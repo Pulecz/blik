@@ -47,4 +47,17 @@ second on stderr; measure.sh prints a `RESULT cpu=.. fps=.. rss=.. gpu_busy=..` 
 Note: a viewer is REACTIVE - it draws only on input, so there is no "sustained fps". The interaction cost
 is the per-zoom-step scale_ms/present_ms from `--bench`; idle and occluded must be ~0% CPU.
 
+## egui path (needs the vendored eframe; gitignored)
+The egui spike patches to `vendor/eframe` (eframe 0.36.1 + egui PR #8398). It is gitignored, so copy it
+back first:
+```
+cp -r ../../../../music_player/vendor/eframe ../../vendor/eframe   # from spikes/gui_hotpath/egui/, adjust as needed
+cargo build --release --manifest-path egui/Cargo.toml
+EBIN=egui/target/release/blik-s1-egui
+$EBIN "$IMG" --bench 30                                  # zoom cost: ~0.1ms/frame flat (GPU transform)
+./measure.sh -s 5    -f '[app_id="BlikEgui"]' -- $EBIN "$IMG"   # idle ~0%
+./measure.sh -s 5 -o -f '[app_id="BlikEgui"]' -- $EBIN "$IMG"   # occluded ~0% (proves the #8398 patch)
+```
+Measured verdict (provisional): egui primary, softbuffer `--no-gpu` fallback. See RESULTS.md.
+
 Run all three paths the same way (swap BIN + app_id: BlikSoftbuffer / BlikWgpu / BlikEgui).

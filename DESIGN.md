@@ -49,6 +49,11 @@ developer (deferred, see decisions); a heavy DAM / catalog-import / cloud-sync p
   - D-5b: repaint REACTIVELY (on input/data), never free-run; a viewer is idle most of the time. Upload the
     decoded image to a GPU texture ONCE and draw a transformed quad for zoom/pan/rotate (texture-cache; do
     not re-tessellate per frame).
+  - D-5 VERDICT (provisional, S1-measured; owner to re-confirm): egui/eframe (wgpu, native Wayland via the
+    vendored PR #8398 eframe) is the PRIMARY; softbuffer is the `--no-gpu` fallback. egui zoom cost is
+    ~0.1ms/frame flat (a texture transform) vs softbuffer 9-19ms scaling with source MP; both 0% idle/
+    occluded; egui costs ~89MB more RSS. Raw winit+wgpu not built (egui is wgpu-backed and also supplies
+    blik's UI chrome). See spikes/gui_hotpath/RESULTS.md.
 - D-6 TUI: gated on spike S4 (ratatui-image in foot/sixel). PASS -> a shared core enables a later TUI
   (the unda model: CLI + strong GUI now, TUI last). FAIL -> GUI-only.
 - D-7 Methodology: the ds/a media library organizer/unda scaffold (see CLAUDE.md + HANDOFF.md).
@@ -217,6 +222,11 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   scaled bitmap, fast_image_resize. Measured present ~0.7ms + zoom re-scale 9-19ms (by source MP) = usable
   --no-gpu fallback. Established the reactive measurement model (per-zoom-step cost, not sustained fps).
   winit_wgpu + egui paths next. See spikes/gui_hotpath/RESULTS.md + journal 0002.
+- 2026-08-26: S1 egui path built + measured (vendored eframe 0.36.1 + PR #8398, copied from music_player).
+  egui zoom 0.088ms(8MP)/0.145ms(16MP) flat, idle 0% + occluded 0% (patch confirmed), RSS ~189MB. vs
+  softbuffer zoom 9-19ms scaling with source. PROVISIONAL D-5 VERDICT: egui primary + softbuffer --no-gpu
+  fallback; raw winit+wgpu skipped (egui is wgpu-backed + supplies UI chrome). Owner to re-confirm. Then
+  S1 Phase 2 (thumbnail grid) on egui. See journal 0003.
 
 ## 11. Open questions (ledger)
 - O-1 Keybinding philosophy: vim-like (vimiv/nsxiv) vs mpv-like vs fully configurable? (UI_UX phase).

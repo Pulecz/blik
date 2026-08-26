@@ -20,7 +20,7 @@ fmt-check: ## verify formatting without changing files
 ascii-check: ## fail if any non-ASCII byte is in tracked *.rs / *.md / *.toml
 	@if grep -RInP '[^\x00-\x7F]' \
 		--include='*.rs' --include='*.md' --include='*.toml' \
-		--exclude-dir=target --exclude-dir=reference --exclude-dir=.git .; then \
+		--exclude-dir=target --exclude-dir=reference --exclude-dir=vendor --exclude-dir=.git .; then \
 		echo "non-ASCII found (see above)"; exit 1; \
 	else echo "ASCII clean"; fi
 

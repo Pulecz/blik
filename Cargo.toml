@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["crates/blik-core"]
+# vendored patched eframe used ONLY by the S1 egui spike (spikes/gui_hotpath/egui); not an app member.
+exclude = ["vendor/eframe"]
 
 # Front-end crates (blik GUI / CLI / TUI) are added in Phase 3, after the blocking spikes decide the
 # toolkit (DESIGN.md D-5, D-6). Spikes under spikes/ are intentionally NOT workspace members - each is

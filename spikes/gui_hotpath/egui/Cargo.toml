@@ -1,0 +1,26 @@
+[package]
+name = "blik-s1-egui"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+# Use eframe's re-exported egui (eframe::egui) - do NOT add a separate egui dep (avoids a 2nd egui crate).
+# NOTE: this vendored eframe is music_player's fork; its App trait uses `ui(&mut Ui, ..)` not `update(..)`.
+eframe = { version = "0.36", default-features = false, features = ["default_fonts", "wgpu", "wayland", "x11"] }
+image = "0.25"
+kamadak-exif = "0.5"
+
+# Optimize deps in debug so `cargo run` is usable; but measure --release (CLAUDE.md / DESIGN D-5a).
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+
+# Standalone spike workspace.
+[workspace]
+
+# Use the vendored eframe 0.36.1 + PR #8398 (see ../../../vendor/eframe/BLIK-NOTE.md).
+[patch.crates-io]
+eframe = { path = "../../../vendor/eframe" }

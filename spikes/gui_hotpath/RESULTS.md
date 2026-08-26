@@ -1,41 +1,40 @@
 # S1 - GUI hot-path: RESULTS
 
-**Verdict: softbuffer PASS as a fallback (see below). winit_wgpu + egui: PENDING build.** D-5 decided once
-all three are measured.
+**Verdict (provisional, Claude-measured on the dev sway session; owner to re-confirm):**
+D-5 -> **egui (eframe/wgpu) as the primary GPU path + softbuffer as the `--no-gpu` fallback.** The raw
+winit+wgpu path was not built - egui IS wgpu-backed (its numbers are the GPU numbers) and it also gives the
+UI chrome blik needs (thumbnail grid, dialogs, config, text overlay) that raw wgpu would not. Build the raw
+path later only if egui's overhead ever becomes a problem.
 
-A viewer is REACTIVE (idle until you zoom/pan/next), so the metrics are: idle CPU (~0), occluded CPU (~0),
-open-to-pixels, and the per-zoom-step cost (`--bench`: scale_ms = re-scale on a zoom change, present_ms =
-background+blit). NOT sustained fps (that only mattered for the always-animating music player).
+A viewer is REACTIVE, so the metrics are idle/occluded CPU (~0), open-to-pixels, and per-zoom-step cost.
 
-## Per-path measurements (RELEASE)
+## Per-path measurements (RELEASE, dev sway, 4K PNG / 16MP JPEG)
 
-| path | open-to-pixels | idle cpu | occluded cpu | zoom scale_ms | present_ms | RSS | gpu_busy | verdict |
-|------|----------------|----------|--------------|---------------|------------|-----|----------|---------|
-| softbuffer (CPU) | 86-105 ms* | ~0% (reactive) | ~0% (reactive) | 8.9 (8MP) / 18.6 (16MP) | 0.7 | ~100 MB idle | n/a | PASS (fallback) |
-| winit_wgpu |  |  |  |  |  |  |  | PENDING build |
-| egui (vendored eframe) |  |  |  |  |  |  |  | PENDING build |
+| path | open-to-pixels | idle cpu | occluded cpu | zoom cost / frame | RSS | gpu_busy | verdict |
+|------|----------------|----------|--------------|-------------------|-----|----------|---------|
+| egui (eframe/wgpu) | 84-112 ms | 0.0% | 0.0% | 0.088 ms (8MP) / 0.145 ms (16MP), flat | ~189 MB | 0 idle | PRIMARY |
+| softbuffer (CPU) | 86-105 ms | 0.0% | 0.0% | scale 8.9 (8MP) / 18.6 (16MP) + present ~0.7 ms | ~100 MB | n/a | FALLBACK (--no-gpu) |
+| winit_wgpu (raw) | - | - | - | - | - | - | not built (see verdict) |
 
-*open-to-pixels is decode-bound (see S2); includes to_rgba8 + EXIF read.
+Notes:
+- egui zoom cost is the update() CPU-build time per frame (measured with `--bench 30`); it is ~flat vs
+  source megapixels because zoom is a transform on a once-uploaded texture (the first frame's ~2.6-4.3 ms
+  max is the one-time texture upload). This is the GPU bet, confirmed.
+- softbuffer re-scales from full-res on the CPU each zoom step, so its cost grows with source MP (usable to
+  ~8MP, borderline at 16MP). Present/pan ~0.7 ms.
+- Both are 0% idle and 0% occluded (reactive; egui via the vendored eframe + PR #8398 - occluded 0% proves
+  the patch). egui costs ~89 MB more RSS + GPU/VRAM; softbuffer is lighter but janky on big-image zoom.
+- open-to-pixels is decode-bound (S2); O-8 scaled-decode-to-fit + embedded-thumb would cut it and also make
+  softbuffer's re-scale cheaper.
 
-Softbuffer measured by Claude on the dev sway session, window 800x600, `--bench 30`:
-- 4K PNG (3840x2160, 8.3 MP source): scale_ms mean 8.88 (6.71-13.88), present_ms mean 0.74.
-- G80 JPEG (16 MP source): scale_ms mean 18.63 (12.14-28.07), present_ms mean 0.79.
-- idle was 0.0% in the earlier reactive run; the 99% figures were a busy-loop bug (now removed).
+## Decision - D-5 (provisional)
+egui/eframe (wgpu, native Wayland via the vendored PR #8398 eframe) is the primary; softbuffer is the
+`--no-gpu` fallback. Owner to re-confirm on their setup; then lock in DESIGN D-5 and start S1 Phase 2
+(virtualized thumbnail grid) on egui. If the owner wants the raw winit+wgpu data point, it can still be
+built (unlikely to change the pick, given egui provides blik's UI chrome).
 
-## Observations
-- CACHING + fast_image_resize (SIMD) turned a naive 40ms/frame re-scale into a ~9-19ms re-scale that runs
-  ONLY on a zoom change; pan/present is ~0.7ms. So CPU display is a viable `--no-gpu` fallback: smooth on
-  ~8MP, borderline (~18ms = ~54 Hz) on 16MP, and it re-scales from the FULL-res source each zoom step.
-- Two caveats to measure at scale: scale_ms grows with SOURCE megapixels (a decode-to-fit / cached
-  intermediate would cut it - see O-8); present_ms grows with WINDOW pixels (this bench was 800x600; rerun
-  maximized for 4K-window present cost).
-- Expectation for the GPU paths: zoom = a transform on a once-uploaded texture, so scale_ms ~ 0 regardless
-  of source size. That is the case GPU-primary is betting on; the wgpu/egui numbers will confirm it.
-
-## Owner to confirm (optional)
-`spikes/gui_hotpath/RUN.md` idle + occluded runs on a maximized window (the reactive design should give
-~0% for both). Then the wgpu + egui rows.
-
-## Decision - D-5 (fill once all three built)
-- Chosen default toolkit + why; CPU softbuffer kept as `--no-gpu` fallback (measured usable). Fold into
-  DESIGN D-5 + decision log; then S1 Phase 2 (thumbnail grid) on the winner.
+## Caveats
+- Numbers are one machine (dev sway) at 800x600 / 1280x800 windows; the owner should re-run maximized on
+  their desktop + panel Hz, especially softbuffer present at 4K.
+- Blik's real app should use a CLEANLY vendored eframe (standard `update()` API); this spike borrowed
+  music_player's fork (App::ui) for speed - the GPU numbers are unaffected.

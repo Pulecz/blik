@@ -14,6 +14,11 @@
 # Throwaway spike build output (each spike is its own crate with its own target)
 /spikes/*/target
 
+# Vendored eframe fork (borrowed from music_player for the throwaway S1 egui spike). Not committed - the
+# D-5 verdict is captured in DESIGN/RESULTS/journal. To rebuild that spike, copy it back:
+#   cp -r ../music_player/vendor/eframe vendor/eframe   (eframe 0.36.1 + egui PR #8398)
+/vendor/
+
 # uv / Python (the kenning name tool lives in another project; nothing here needs it)
 .venv
 
