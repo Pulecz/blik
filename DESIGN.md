@@ -49,7 +49,7 @@ developer (deferred, see decisions); a heavy DAM / catalog-import / cloud-sync p
   - D-5b: repaint REACTIVELY (on input/data), never free-run; a viewer is idle most of the time. Upload the
     decoded image to a GPU texture ONCE and draw a transformed quad for zoom/pan/rotate (texture-cache; do
     not re-tessellate per frame).
-  - D-5 VERDICT (provisional, S1-measured; owner to re-confirm): egui/eframe (wgpu, native Wayland via the
+  - D-5 VERDICT (DECIDED, S1-measured on the owner's desktop; owner delegated the call): egui/eframe (wgpu, native Wayland via the
     vendored PR #8398 eframe) is the PRIMARY; softbuffer is the `--no-gpu` fallback. egui zoom cost is
     ~0.1ms/frame flat (a texture transform) vs softbuffer 9-19ms scaling with source MP; both 0% idle/
     occluded; egui costs ~89MB more RSS. Raw winit+wgpu not built (egui is wgpu-backed and also supplies

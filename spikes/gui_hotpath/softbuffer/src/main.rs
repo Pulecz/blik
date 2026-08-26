@@ -235,8 +235,16 @@ impl App {
 
 impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        event_loop.set_control_flow(ControlFlow::Wait);
-        let mut attrs = Window::default_attributes().with_title("blik s1 softbuffer");
+        // Reactive (Wait) for interactive use; Poll while benching so about_to_wait keeps firing until the
+        // window is configured (then the bench runs and exits).
+        event_loop.set_control_flow(if self.bench.is_some() {
+            ControlFlow::Poll
+        } else {
+            ControlFlow::Wait
+        });
+        let mut attrs = Window::default_attributes()
+            .with_title("blik s1 softbuffer")
+            .with_inner_size(winit::dpi::LogicalSize::new(1920.0, 1080.0));
         #[cfg(target_os = "linux")]
         {
             use winit::platform::wayland::WindowAttributesExtWayland;
@@ -260,16 +268,7 @@ impl ApplicationHandler for App {
                     w.request_redraw();
                 }
             }
-            WindowEvent::RedrawRequested => {
-                if let Some(n) = self.bench {
-                    if !self.bench_done {
-                        self.bench_done = true;
-                        self.run_bench(n, event_loop);
-                        return;
-                    }
-                }
-                self.redraw();
-            }
+            WindowEvent::RedrawRequested => self.redraw(),
             WindowEvent::KeyboardInput {
                 event:
                     KeyEvent {
@@ -318,6 +317,22 @@ impl ApplicationHandler for App {
             _ => {}
         }
     }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        // Reliable bench trigger: fires once the window exists and is configured (a real size), unlike the
+        // first RedrawRequested which may never arrive on some compositors.
+        if let Some(n) = self.bench {
+            if !self.bench_done {
+                if let Some(w) = &self.window {
+                    let size = w.inner_size();
+                    if size.width > 100 && size.height > 100 {
+                        self.bench_done = true;
+                        self.run_bench(n, event_loop);
+                    }
+                }
+            }
+        }
+    }
 }
 
 fn main() {
@@ -353,6 +368,15 @@ fn main() {
         base.width(),
         base.height()
     );
+
+    // Watchdog: a --bench run must never hang. Exit hard after 15s no matter what.
+    if bench.is_some() {
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(15));
+            eprintln!("watchdog: bench exceeded 15s, exiting");
+            std::process::exit(0);
+        });
+    }
 
     let event_loop = EventLoop::new().unwrap();
     let mut app = App::new(base, bench);
