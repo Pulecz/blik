@@ -1,0 +1,19 @@
+[package]
+name = "blik-s1-softbuffer"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Standalone spike (own workspace); the CPU/software display path = blik's --no-gpu fallback.
+[workspace]
+
+[dependencies]
+winit = "0.30"
+softbuffer = "0.4"
+image = "0.25"
+kamadak-exif = "0.5"
+# NOTE: v1 scales with image::imageops (stable API). The production CPU path should use
+# fast_image_resize (SIMD) - swap in once this path proves worth measuring (see RESULTS.md).
+
+[profile.release]
+opt-level = 3
