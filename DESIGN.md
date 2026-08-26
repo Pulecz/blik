@@ -40,8 +40,15 @@ developer (deferred, see decisions); a heavy DAM / catalog-import / cloud-sync p
   adjustments (brightness/contrast/levels) MAYBE later, not critical. Anything beyond -> GIMP.
 - D-4 Formats: common + modern - JPEG, PNG, GIF (animated), WebP, AVIF, HEIF, SVG. RAW deferred but
   planned-for: a pluggable decoder trait so a RAW backend (libraw) can slot in later without redesign.
-- D-5 GUI stack: UNDECIDED BY DESIGN. Decided by spike S1 (egui vs winit+wgpu, optional gpui). Measure
-  the real hot-path, then choose. Do not pre-commit.
+- D-5 GUI stack: GPU-PRIMARY, native Wayland (wgpu-backed). Wayland users have a GPU; use it. Toolkit
+  chosen by spike S1 (egui vs winit+wgpu vs a CPU softbuffer baseline). The CPU/software path is ALSO the
+  opt-in low-VRAM fallback (`--no-gpu`). swayimg's speed came from a good event loop, not from avoiding the
+  GPU (RESEARCH_swayimg.md).
+  - D-5a: performance is judged on RELEASE builds ONLY (egui debug is ~5x slower per frame; dev deps at
+    opt-level 2). Source: music_player docs/EGUI_CPU.md. Also a CLAUDE.md rule.
+  - D-5b: repaint REACTIVELY (on input/data), never free-run; a viewer is idle most of the time. Upload the
+    decoded image to a GPU texture ONCE and draw a transformed quad for zoom/pan/rotate (texture-cache; do
+    not re-tessellate per frame).
 - D-6 TUI: gated on spike S4 (ratatui-image in foot/sixel). PASS -> a shared core enables a later TUI
   (the unda model: CLI + strong GUI now, TUI last). FAIL -> GUI-only.
 - D-7 Methodology: the ds/a media library organizer/unda scaffold (see CLAUDE.md + HANDOFF.md).
@@ -113,12 +120,13 @@ RAW
 Each spike is spikes/<name>/ with RUN.md (exact commands, the risk it answers, the pass/fail budget)
 and RESULTS.md (bold Verdict, real numbers, decision, follow-ups folded here). Spike code is throwaway.
 
-- S1 GUI hot-path: egui vs winit+wgpu (optional gpui) PLUS a CPU baseline (softbuffer + fast_image_resize).
-  Decode -> display -> zoom/pan/rotate, plus a virtualized thumbnail grid over a big folder (5k-50k images).
-  Measure frame time, memory, lines-of-code / ergonomics. DECIDES D-5. NOTE [swayimg]: swayimg is the
-  owner's speed reference and is PURE-CPU (wl_shm, no GPU) - so a CPU path may suffice for the single-image
-  viewer; GPU's real win is the thumbnail grid + continuous-zoom smoothness. Measure the CPU baseline, do
-  not assume GPU is required.
+- S1 GUI hot-path: THREE display paths on the same image hot-path - egui (eframe, native Wayland via the
+  vendored egui PR #8398 patch), winit+wgpu (no framework), and a CPU softbuffer baseline (fast_image_resize,
+  swayimg's model) that doubles as the `--no-gpu` fallback. Decode -> display -> zoom/pan/rotate + a
+  virtualized thumbnail grid over a big folder (5k-50k). Measure (RELEASE ONLY, per D-5a): frame time, idle
+  CPU (reactive -> ~0%), occluded CPU (~0%, proves the eframe patch), memory, grid-scroll cost, LoC /
+  ergonomics. Rig adapted from music_player/spikes/gui_cost/measure.sh. DECIDES D-5 - GPU is primary; the
+  CPU path is the low-VRAM fallback + baseline, not the default.
 - S2 Decode + lazy-load throughput: image + fast_image_resize. Open-first-image latency, neighbor
   prefetch, EXIF-orientation correctness, big-folder scan time. Decides the perf model behind principle 1.
 - S3 Format coverage: webp / avif / heif (libheif-rs) / svg (resvg) / animated GIF. Which decode
@@ -155,15 +163,19 @@ there is a real market gap. Lands as a positioning section in SURVEY.md and summ
 
 ## 8. Risk register
 
-- R-1 GUI toolkit churn / wrong choice. Mitigation: S1 measures before committing (now incl. a CPU
-  baseline - swayimg proves CPU present is fast enough for the viewer); core stays toolkit-agnostic behind
-  a Ui-style seam (lock_surface -> pixmap) so a re-host is bounded.
+- R-1 GUI toolkit churn / wrong choice. Mitigation: S1 measures three paths (RELEASE) before committing;
+  core stays toolkit-agnostic behind a Ui-style seam (lock_surface -> pixmap) so a re-host is bounded. GPU
+  is primary; the CPU softbuffer path is kept as a fallback so a toolkit problem cannot strand the viewer.
 - R-2 Format coverage gaps (HEIF/AVIF/animated) surprise us late. Mitigation: S3 up front.
 - R-3 "Fast open" not actually fast on real folders (network mounts, huge dirs). Mitigation: S2/S5 on
   the owner's real data; owner runs the heavy measurements.
 - R-4 Scope creep toward an editor or a DAM. Mitigation: principle 3 + scope section; every feature
   request checked against IS-NOT before it enters the catalog.
 - R-5 Lossless JPEG rotate/crop expectations vs re-encode. Mitigation: decide per-op during S3/edit design.
+- R-6 eframe-on-Wayland occluded spin: eframe 0.36.1 pins a core (~100%) when the window is occluded on
+  native Wayland (a ControlFlow::Poll bug), fixed upstream in egui PR #8398 (unreleased as of 2026-08-26).
+  Mitigation: the egui path vendors eframe 0.36.1 + the two-hunk patch (see music_player/vendor/eframe/
+  UNDA-PATCH.md); delete the vendored copy once a release carries #8398 (tracked in section 11).
 
 ## 9. Naming
 
@@ -185,12 +197,21 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   confirmed: blik makes cull move/copy/trash-to-target a BUILT-IN (swayimg leaves file ops to Lua). Finding:
   swayimg is pure-CPU and fast -> S1 must measure a CPU baseline. REJECT: DRM backend, compositor overlay,
   full Lua config engine, exotic-format breadth, blurred backgrounds. nomacs flagged as an organizer study.
+- 2026-08-26: Session 2 decisions - GPU-PRIMARY native Wayland (D-5 rewrite); CPU softbuffer = opt-in
+  low-VRAM fallback + S1 baseline; RELEASE-only performance-measurement rule (D-5a, from music_player
+  EGUI_CPU.md); reactive repaint + texture-cache the image (D-5b); config = TOML, Lua reserved for optional
+  scripting only (O-1); added R-6 (eframe occluded-spin) mitigated by the vendored PR #8398 patch. S2 ran on
+  small PNGs (partial pass; needs large-image data). Building S1 (three paths) next.
 
 ## 11. Open questions (ledger)
-- O-1 Keybinding philosophy: vim-like (vimiv/nsxiv) vs mpv-like vs fully configurable? (UI_UX phase)
+- O-1 Keybinding philosophy: vim-like (vimiv/nsxiv) vs mpv-like vs fully configurable? (UI_UX phase).
+  DECIDED so far: config FORMAT is TOML (keybinds + settings); Lua is reserved for an OPTIONAL scripting
+  layer only (hooks / custom actions), never the config format.
 - O-2 CLI batch engine: native (image/oxipng crates) vs shell-out to imagemagick/oxipng vs hybrid?
   (decide after Processing/Compression research)
-- O-3 Single-instance / IPC (open-in-existing-window)? config format (TOML assumed)?
-- O-4 Thumbnail cache: freedesktop thumbnail spec vs blik's own cache?
+- O-3 Single-instance / IPC (open-in-existing-window)? (config format DECIDED: TOML - see O-1.)
+- O-4 Thumbnail cache: freedesktop thumbnail spec vs blik's own cache (swayimg keys its by inode+size)?
 - O-5 Opt-in metadata DB schema and when it activates.
 - O-6 Lossless vs re-encode policy for JPEG structural edits.
+- O-7 Delete the vendored eframe (+ PR #8398 patch) used by the S1 egui path once an eframe release carries
+  the fix; re-run the S1 occluded-CPU measurement. (Mirrors music_player O-19.)

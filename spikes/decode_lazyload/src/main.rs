@@ -81,11 +81,15 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (w, h) = decode(first)?;
     let cold = t.elapsed();
     let ori = read_orientation(first);
+    let mp = (w as f64 * h as f64) / 1.0e6;
+    let mib = std::fs::metadata(first).map(|m| m.len()).unwrap_or(0) as f64 / (1024.0 * 1024.0);
     println!(
-        "open-to-pixels (cold): {:.3?}  {}x{}  exif_orientation={:?}  [{}]",
+        "open-to-pixels (cold): {:.3?}  {}x{} ({:.1} MP, {:.2} MiB)  exif_orientation={:?}  [{}]",
         cold,
         w,
         h,
+        mp,
+        mib,
         ori,
         first.display()
     );
@@ -154,5 +158,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("avg decode / image  : {:.3?}", seq / n as u32);
     println!("prefetch batch ({:>2}) : {:.3?}", n, par);
     println!("exif orientation    : {:?} (1 = normal; 3/6/8 = rotated -> must apply on display)", ori);
+    println!("note: decodes frame 0 only; animated-GIF / HEIF / AVIF cost belongs to spike S3.");
     Ok(())
 }

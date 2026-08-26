@@ -46,6 +46,10 @@ Each spike is its own crate under spikes/<name>/ with its own RUN.md (exact comm
   strings that ARE test data.
 - NO invented abbreviations in identifiers or docs; spell names out.
 - Prefer reusing proven crates over new code; minimize and pin dependencies.
+- MEASURE RELEASE: judge performance only on `--release` builds - an egui/wgpu debug build is ~5x slower
+  per frame. Set dev deps to opt-level 2 (`[profile.dev.package."*"] opt-level = 2`) for a usable
+  `cargo run`, but never conclude a toolkit is slow from a debug build. (Earned from music_player
+  docs/EGUI_CPU.md; see DESIGN D-5a.)
 
 ## Git / commits (a media library organizer/unda variant)
 - Commit each self-contained change unasked. Conventional Commits: feat / fix / docs / refactor / perf /
