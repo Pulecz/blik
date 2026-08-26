@@ -85,7 +85,8 @@ Invocation (north-star UX):
 Status legend: PLANNED (in scope, not built), SPIKE (being de-risked), MAYBE (candidate), OUT (rejected).
 
 Viewer
-- Open-to-pixels fast path - lazy decode current, dedicated read-ahead thread + preload/history caches [swayimg] - SPIKE (S2)
+- Open-to-pixels fast path - lazy decode current, dedicated read-ahead thread + preload/history caches [swayimg] - S2 PASS (16MP JPEG 73ms cold)
+- Scaled decode-to-fit + embedded-thumbnail-first paint [S2 finding; O-8] - PLANNED (keeps 4K/8K + fast scrubbing snappy)
 - Zoom / pan - view state fed to renderer (GPU or CPU, see S1) - SPIKE (S1)
 - Fixed-scale modes: optimal/fit/fill/width/height/real/keep [swayimg] - keys - PLANNED
 - Rotate (view) + honor EXIF orientation - kamadak-exif - PLANNED
@@ -202,6 +203,9 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   EGUI_CPU.md); reactive repaint + texture-cache the image (D-5b); config = TOML, Lua reserved for optional
   scripting only (O-1); added R-6 (eframe occluded-spin) mitigated by the vendored PR #8398 patch. S2 ran on
   small PNGs (partial pass; needs large-image data). Building S1 (three paths) next.
+- 2026-08-26: S2 large-image result - 16MP G80 JPEG open-to-pixels 73ms cold (PASS, < 100ms budget); 4K PNG
+  98ms, 8K PNG 388ms (worst-case plasma). S2 = PASS with follow-ups: O-8 scaled decode-to-fit,
+  embedded-thumbnail-first paint, decode-pool-for-scrubbing. See spikes/decode_lazyload/RESULTS.md.
 
 ## 11. Open questions (ledger)
 - O-1 Keybinding philosophy: vim-like (vimiv/nsxiv) vs mpv-like vs fully configurable? (UI_UX phase).
@@ -215,3 +219,6 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
 - O-6 Lossless vs re-encode policy for JPEG structural edits.
 - O-7 Delete the vendored eframe (+ PR #8398 patch) used by the S1 egui path once an eframe release carries
   the fix; re-run the S1 occluded-CPU measurement. (Mirrors music_player O-19.)
+- O-8 Scaled decode-to-fit: which backend gives 1/2..1/8 JPEG decode (turbojpeg / mozjpeg / jpeg-decoder)?
+  Decide when building the real decode path; the `image` crate default (zune-jpeg) has no scaled decode.
+  Pairs with embedded-thumbnail-first paint. (From S2: 16MP JPEG 73ms, 8K PNG 388ms.)

@@ -1,48 +1,44 @@
 # S2 - decode + lazy-load: RESULTS
 
-**Verdict: PARTIAL PASS** - trivially fast on small web screenshots; NOT yet decisive. Needs a rerun on
-large images (full-size camera JPEGs 12-50MP, 4K PNGs) before S2 is called PASS. Does not block S1.
+**Verdict: PASS (on the <100ms open-to-pixels budget for typical camera JPEG), with follow-ups.** A 16MP
+Panasonic G80 JPEG decodes cold in 73ms. Worst-case large PNGs push past the budget and motivate a
+scaled/embedded-thumbnail fast path (O-8) for the app - but the core "fast open" bet holds.
 
 ## Environment
-- Machine / CPU: owner's dev box (Arch Linux). (fill CPU)
-- Disk: (fill - SSD/NVMe)
-- Rust: 1.98
-- image crate: 0.25.10 (from Cargo.lock)
-- Date: 2026-08-26
+- Machine: owner's dev box (Arch Linux); PNG figures measured by Claude on the same repo checkout.
+- Rust 1.98; image crate 0.25.10 (Cargo.lock); single-threaded decode via the `image` crate.
+- Date: 2026-08-26.
 
-## Measurements
+## Measurements (open-to-pixels = cold decode of one file to RGBA)
 
-Run 1 - owner, `~/tmp/pics` (27 PNG, mostly ~460x480 web screenshots), default preload (8):
-| metric | value | budget | pass? |
-|--------|-------|--------|-------|
-| scan (27 files) | 0.053 ms | < 1 s @ ~10k | yes (tiny set) |
-| open-to-pixels (cold, 460x480 PNG) | 1.744 ms | < 100 ms warm | yes |
-| avg decode / image | 6.075 ms | < ~150 ms | yes |
-| sequential decode (8) | 48.599 ms | - | - |
-| threaded prefetch (8) | 50.531 ms (first ready 2.135 ms) | < sequential-ish | ok (background thread keeps up) |
-| exif orientation | None (screenshots carry none) | readable | n/a here |
+| image | dims | MP | file | open-to-pixels | notes |
+|-------|------|----|------|----------------|-------|
+| web screenshot PNG | 460x480 | 0.2 | small | 1.744 ms | trivial |
+| Panasonic G80 JPEG | 4592x3448 | 15.8 | 8.56 MiB | 73.458 ms | THE typical case; under budget; exif orientation Some(1) |
+| test PNG 4K (plasma) | 3840x2160 | 8.3 | 41 MiB | 97.942 ms | worst-case incompressible PNG; real 4K screenshots decode faster |
+| test PNG 8K (plasma) | 7680x4320 | 33.2 | 163 MiB | 388.478 ms | 33MP is beyond typical; shows PNG decode scales with pixels |
 
-Reading: for small PNGs everything is sub-10ms and the read-ahead thread trivially stays ahead of any
-human browse cadence. This confirms the MECHANISM but not the hard case.
+Folder throughput (owner, 10x G80 JPEGs): scan 10 files in 0.039 ms; sequential decode avg 59.2 ms/image;
+single background read-ahead thread ~55 ms/image (~18 images/s). A single thread keeps ahead of normal
+next/next browsing; fast scrubbing through big JPEGs would want a decode pool.
 
-## Still needed (owner rerun)
-Point the harness at REAL photo folders and record:
-- Full-size camera JPEGs (12-50 MP) - the true open-to-pixels test. The harness now prints MP + MiB.
-- Large 4K+ PNG screenshots.
-- A folder large enough to matter for scan time (thousands of files).
-Command: `./target/release/blik-spike-s2-decode-lazyload /path/to/big/photos 16` (run twice: cold, then warm).
-Out of scope here (-> S3): animated GIF (this decodes frame 0 only), HEIF/AVIF (need extra backends).
+## Follow-ups (fold into DESIGN)
+- O-8 SCALED DECODE-TO-FIT (biggest win): a 16MP image shown fit-to-window on a 1080p/4K screen does not
+  need full-res pixels; libjpeg-turbo decodes JPEG at 1/2..1/8 scale 4-16x faster. `image`/zune-jpeg has no
+  scaled decode -> evaluate `turbojpeg` / `mozjpeg` / `jpeg-decoder` scaling. Also decode thumbnails at
+  target size, never full then downscale.
+- EMBEDDED-THUMBNAIL-FIRST paint: camera JPEGs embed an EXIF preview; decode it (near-instant) for the first
+  paint, swap in full-res when the background decode finishes (swayimg embedded_thumb).
+- DECODE POOL vs single read-ahead thread, for fast scrubbing through large images.
 
-## Decision (fill after the large-image run)
-- Is open-to-pixels fast enough for big JPEGs, or does blik need an embedded-thumbnail fast path /
-  progressive / low-res-first decode?
-- Is one read-ahead thread enough, or a small decode pool?
-- Any format too slow -> different backend?
+## Decision
+- The "fast open" principle is viable with off-the-shelf decode for the common case (camera JPEG < 100ms
+  cold, faster warm). The app should still add scaled/embedded-thumb fast paths (O-8) so 4K/8K and rapid
+  scrubbing stay snappy. Single read-ahead thread is enough for browsing; add a pool later if scrubbing
+  needs it.
 
-## Follow-ups folded elsewhere
-- Feeds S1 (the grid + viewer reuse this decode path) and O-4 (thumbnail cache).
-- DESIGN section 5 "Open-to-pixels fast path" stays SPIKE(S2) until the large-image numbers land.
-
-## Notes / gotchas found
-- Runtime output uses the micro sign for microseconds (std Duration Debug); when copying values here,
-  convert to ms/us to keep files ASCII (CLAUDE.md rule).
+## Notes / gotchas
+- The 4K/8K test PNGs are `magick plasma:fractal` = incompressible worst case (huge files, max decode work);
+  real screenshots compress and decode much faster. Treat them as an upper bound, not a typical figure.
+- Runtime prints the micro sign for microseconds (std Duration Debug); values copied here are in ms to keep
+  the file ASCII (CLAUDE.md).
