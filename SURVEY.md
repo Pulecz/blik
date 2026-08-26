@@ -12,11 +12,15 @@ relevance to blik (high/med/low), filled during the sweep.
 Framebuffer/console: fbi, fbv, fim, jfbview, timg (terminal).
 Graphical (priority to study in bold intent):
 - imv - lightweight, Wayland + X11, animated GIF, CLI. rel: HIGH (closest Wayland peer).
-- swayimg - not in this list yet; C, Wayland, no toolkit. rel: HIGH (primary source to study).
+- swayimg - Wayland/DRM, no toolkit, C++/MIT. rel: HIGH. STUDIED -> RESEARCH_swayimg.md. Steal: read-ahead
+  thread + preload/history caches, self-probing decoder registry, virtualized gallery + inode+size thumb
+  cache, fd poll loop. Avoid: DRM backend, compositor overlay, heavy Lua engine. Gap it leaves: no built-in
+  file-op culling (blik's differentiator).
 - nsxiv / sxiv - imlib2, X11, tiling-WM friendly, thumbnail mode. rel: HIGH.
 - feh - imlib2, X11, CLI, scriptable. rel: HIGH.
 - qView - Qt, minimalist. rel: HIGH.
-- nomacs - Qt, fast start, configurable panels, some editing. rel: HIGH.
+- nomacs - Qt, fast start, configurable panels, some editing. rel: HIGH. Also a strong ORGANIZER candidate
+  (owner) - see Organizers section.
 - PhotoQt - Qt, highly configurable. rel: MED.
 - pqiv - GTK3, CLI, images inside archives. rel: MED (archive support idea).
 - qimgv - Qt, webm/mp4 via mpv. rel: MED (video-in-viewer idea).
@@ -32,6 +36,8 @@ Graphical (priority to study in bold intent):
   the tool blik most wants to replace), Xviewer.
 
 ## Image organizers / photo managers (16)
+- nomacs - Qt, fast start; ORGANIZER surface: instance sync, EXIF/metadata panels, thumbnail preview,
+  plugins, RAW/PSD loaders. rel: HIGH (owner-flagged for the browse/manage half; also under viewers).
 - gThumb - GTK/GNOME, viewer+browser, some editing. rel: HIGH.
 - Geeqie - GTK, browser+viewer, RAW, fork of GQview. rel: HIGH.
 - Phototonic - Qt, fast viewer+browser. rel: MED.

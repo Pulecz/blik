@@ -78,18 +78,25 @@ Invocation (north-star UX):
 Status legend: PLANNED (in scope, not built), SPIKE (being de-risked), MAYBE (candidate), OUT (rejected).
 
 Viewer
-- Open-to-pixels fast path - lazy decode current, prefetch neighbors - SPIKE (S2)
-- Zoom / pan - GPU textured quad - SPIKE (S1)
+- Open-to-pixels fast path - lazy decode current, dedicated read-ahead thread + preload/history caches [swayimg] - SPIKE (S2)
+- Zoom / pan - view state fed to renderer (GPU or CPU, see S1) - SPIKE (S1)
+- Fixed-scale modes: optimal/fit/fill/width/height/real/keep [swayimg] - keys - PLANNED
 - Rotate (view) + honor EXIF orientation - kamadak-exif - PLANNED
-- Fit / 1:1 / fill zoom modes - keys - PLANNED
-- Animated GIF / WebP playback - decode loop - SPIKE (S3)
-- Slideshow - PLANNED
+- Animated GIF / WebP playback - multiframe + per-frame duration [swayimg] - SPIKE (S3)
+- Mode switch viewer<->grid (one key) + slideshow [swayimg] - PLANNED (slideshow low-pri)
+- Chessboard background for transparency [swayimg] - PLANNED
 - Per-image restore of zoom/rotation/position - idea from shufti - MAYBE
+- Text info overlay (name/size/EXIF, templated) - idea from swayimg - MAYBE
 Browser / organizer
-- Grid / contact-sheet overview (`blik .`) - virtualized - SPIKE (S1)
-- Cull-move to target folder by keypress - core file op - PLANNED
+- Grid / contact-sheet overview (`blik .`) - virtualized visible-scheme + worker-pool thumbs [swayimg] - SPIKE (S1)
+- Thumbnail cache on disk, keyed by inode+size [swayimg pstore] - PLANNED (O-4)
+- Image list: recursive + adjacent load; sort alpha/numeric/mtime/size/random + reverse [swayimg] - PLANNED
+- Navigation: next/prev/first/last/next_dir/prev_dir/random [swayimg] - PLANNED
+- Mark / unmark (in-memory) + skip-from-list [swayimg] - PLANNED
+- Cull: move/copy/trash marked-or-current to target folders by keypress - BUILT-IN (blik's key gap vs swayimg, which leaves this to Lua) - PLANNED
 - Copy / move / rename / delete (trash) - core file ops - PLANNED
-- Opt-in tags / ratings / marks - central SQLite - MAYBE (off by default)
+- Filesystem watch - inotify on parent dir [swayimg] - SPIKE (S5)
+- Opt-in tags / ratings - central SQLite - MAYBE (off by default)
 Structural edit
 - Crop - PLANNED
 - Rotate / flip (write-back) - lossless for JPEG where possible - PLANNED
@@ -106,9 +113,12 @@ RAW
 Each spike is spikes/<name>/ with RUN.md (exact commands, the risk it answers, the pass/fail budget)
 and RESULTS.md (bold Verdict, real numbers, decision, follow-ups folded here). Spike code is throwaway.
 
-- S1 GUI hot-path: egui vs winit+wgpu (optional gpui). Decode -> GPU texture -> zoom/pan/rotate, plus a
-  virtualized thumbnail grid over a big folder (5k-50k images). Measure frame time, memory,
-  lines-of-code / ergonomics. DECIDES D-5.
+- S1 GUI hot-path: egui vs winit+wgpu (optional gpui) PLUS a CPU baseline (softbuffer + fast_image_resize).
+  Decode -> display -> zoom/pan/rotate, plus a virtualized thumbnail grid over a big folder (5k-50k images).
+  Measure frame time, memory, lines-of-code / ergonomics. DECIDES D-5. NOTE [swayimg]: swayimg is the
+  owner's speed reference and is PURE-CPU (wl_shm, no GPU) - so a CPU path may suffice for the single-image
+  viewer; GPU's real win is the thumbnail grid + continuous-zoom smoothness. Measure the CPU baseline, do
+  not assume GPU is required.
 - S2 Decode + lazy-load throughput: image + fast_image_resize. Open-first-image latency, neighbor
   prefetch, EXIF-orientation correctness, big-folder scan time. Decides the perf model behind principle 1.
 - S3 Format coverage: webp / avif / heif (libheif-rs) / svg (resvg) / animated GIF. Which decode
@@ -132,9 +142,10 @@ then rule each feature into this file's feature catalog as HAVE / ADD / REJECT+w
 files are never edited after their commit; the verdict lives here.
 
 Priority tools to study first:
-- Viewers: imv, swayimg, nsxiv/sxiv, feh, qView, nomacs, PhotoQt, pqiv (archives), qimgv (mpv video),
-  gThumb, Geeqie, Ristretto, Viewnior, vimiv, shufti (per-image state restore).
-- Organizers: gThumb, Geeqie, Phototonic, KPhotoAlbum, Shotwell, digiKam (skim only, heavy).
+- Viewers: swayimg [DONE - see RESEARCH_swayimg.md], imv, nsxiv/sxiv, feh, qView, nomacs, PhotoQt,
+  pqiv (archives), qimgv (mpv video), gThumb, Geeqie, Ristretto, Viewnior, vimiv, shufti (per-image state).
+- Organizers: nomacs (owner: strong organizer candidate - study its browse/manage surface), gThumb,
+  Geeqie, Phototonic, KPhotoAlbum, Shotwell, digiKam (skim only, heavy).
 - Processing: ImageMagick, GraphicsMagick, G'MIC, Converseen, Switcheroo, CropGUI, XL Converter.
 - Compression: oxipng, pngquant, jpegoptim, mozjpeg, zopflipng, guetzli, Curtail, Trimage.
 
@@ -144,8 +155,9 @@ there is a real market gap. Lands as a positioning section in SURVEY.md and summ
 
 ## 8. Risk register
 
-- R-1 GUI toolkit churn / wrong choice. Mitigation: S1 measures before committing; core stays
-  toolkit-agnostic so a re-host is bounded.
+- R-1 GUI toolkit churn / wrong choice. Mitigation: S1 measures before committing (now incl. a CPU
+  baseline - swayimg proves CPU present is fast enough for the viewer); core stays toolkit-agnostic behind
+  a Ui-style seam (lock_surface -> pixmap) so a re-host is bounded.
 - R-2 Format coverage gaps (HEIF/AVIF/animated) surprise us late. Mitigation: S3 up front.
 - R-3 "Fast open" not actually fast on real folders (network mounts, huge dirs). Mitigation: S2/S5 on
   the owner's real data; owner runs the heavy measurements.
@@ -167,6 +179,12 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
 
 ## 10. Decision log
 - 2026-08-26: D-1..D-8 set in the kickoff design session (see docs/journal/0000 once written).
+- 2026-08-26: Session 1 research - swayimg (RESEARCH_swayimg.md, docs/journal/0001). Folded verdicts into
+  section 5: ADD sort/nav/recursive+adjacent, fixed-scale set incl "keep", virtualized grid + worker-pool
+  thumbs + inode+size disk cache, dedicated read-ahead thread, mark/skip, chessboard. Key differentiator
+  confirmed: blik makes cull move/copy/trash-to-target a BUILT-IN (swayimg leaves file ops to Lua). Finding:
+  swayimg is pure-CPU and fast -> S1 must measure a CPU baseline. REJECT: DRM backend, compositor overlay,
+  full Lua config engine, exotic-format breadth, blurred backgrounds. nomacs flagged as an organizer study.
 
 ## 11. Open questions (ledger)
 - O-1 Keybinding philosophy: vim-like (vimiv/nsxiv) vs mpv-like vs fully configurable? (UI_UX phase)

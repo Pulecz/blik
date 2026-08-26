@@ -19,4 +19,5 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | DESIGN refs |
 |------|------------|--------------------------|---------|-------------|
+| 0001 | 2026-08-26 | swayimg research         | (this)  | 5,6,7,8,10  |
 | 0000 | (pending)  | spike-phase recap        | (tbd)   | S1-S5       |
