@@ -128,6 +128,12 @@ and RESULTS.md (bold Verdict, real numbers, decision, follow-ups folded here). S
   CPU (reactive -> ~0%), occluded CPU (~0%, proves the eframe patch), memory, grid-scroll cost, LoC /
   ergonomics. Rig adapted from music_player/spikes/gui_cost/measure.sh. DECIDES D-5 - GPU is primary; the
   CPU path is the low-VRAM fallback + baseline, not the default.
+  - MEASUREMENT MODEL: a viewer is REACTIVE (draws only on input), so measure idle CPU (~0), occluded CPU
+    (~0), open-to-pixels, and per-zoom-step cost (`--bench`: re-scale + present) - NOT sustained fps.
+  - softbuffer measured (dev sway, 800x600 window): present ~0.7ms, zoom re-scale 8.9ms (8MP) / 18.6ms
+    (16MP) with caching + fast_image_resize -> a USABLE `--no-gpu` fallback (smooth ~8MP, borderline 16MP;
+    re-scales from full-res each step, so O-8 decode-to-fit helps). GPU should make zoom ~free (transform on
+    a once-uploaded texture); the winit_wgpu/egui rows will confirm.
 - S2 Decode + lazy-load throughput: image + fast_image_resize. Open-first-image latency, neighbor
   prefetch, EXIF-orientation correctness, big-folder scan time. Decides the perf model behind principle 1.
 - S3 Format coverage: webp / avif / heif (libheif-rs) / svg (resvg) / animated GIF. Which decode
@@ -206,6 +212,11 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
 - 2026-08-26: S2 large-image result - 16MP G80 JPEG open-to-pixels 73ms cold (PASS, < 100ms budget); 4K PNG
   98ms, 8K PNG 388ms (worst-case plasma). S2 = PASS with follow-ups: O-8 scaled decode-to-fit,
   embedded-thumbnail-first paint, decode-pool-for-scrubbing. See spikes/decode_lazyload/RESULTS.md.
+- 2026-08-26: S1 softbuffer (CPU) path reworked to the reactive model after a first pass mis-measured
+  (busy-loop + re-scale-every-frame read 99% CPU). Corrected: reactive (idle/occluded ~0%), cache the
+  scaled bitmap, fast_image_resize. Measured present ~0.7ms + zoom re-scale 9-19ms (by source MP) = usable
+  --no-gpu fallback. Established the reactive measurement model (per-zoom-step cost, not sustained fps).
+  winit_wgpu + egui paths next. See spikes/gui_hotpath/RESULTS.md + journal 0002.
 
 ## 11. Open questions (ledger)
 - O-1 Keybinding philosophy: vim-like (vimiv/nsxiv) vs mpv-like vs fully configurable? (UI_UX phase).

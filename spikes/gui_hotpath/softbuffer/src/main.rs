@@ -1,17 +1,23 @@
-//! blik spike S1 - CPU softbuffer viewer (the --no-gpu baseline/fallback).
+//! blik spike S1 - CPU softbuffer viewer (the --no-gpu baseline/fallback), REACTIVE model.
 //!
-//! Opens one image in a winit window, presents via softbuffer (CPU, no GPU), supports zoom/pan/rotate,
-//! and prints a once-per-second `DIAG fps=.. mean=.. focused=..` line on stderr that the shared
-//! measure.sh counts. Reactive by default (idle -> ~0 redraws -> ~0% CPU). `--pace free` renders
-//! continuously with a small zoom oscillation to measure sustained frame cost.
+//! An image viewer is reactive: idle until you zoom/pan/rotate/next. So this draws ONLY on input/resize
+//! (idle and occluded -> ~0% CPU), CACHES the scaled bitmap (re-scale only when zoom/rotation/window-size
+//! changes; pan just moves the blit offset), and presents with a fast raw-slice blit. Scaling uses
+//! fast_image_resize (SIMD).
 //!
-//! THROWAWAY spike. Keys: +/- zoom, arrows pan, [ ] rotate 90, r reset, q/Esc quit.
-//! Usage: blik-s1-softbuffer <image> [--pace free|reactive]
+//! Metrics: idle/occluded CPU come from measure.sh. The zoom-interaction cost comes from `--bench N`,
+//! which does N zoom steps and prints scale_ms/present_ms (mean/min/max) then exits - a bounded benchmark,
+//! not a busy loop.
+//!
+//! Keys: +/- zoom, arrows pan, [ ] rotate 90, r reset, q/Esc quit.
+//! Usage: blik-s1-softbuffer <image> [--bench N]
 
 use std::num::NonZeroU32;
 use std::rc::Rc;
 use std::time::Instant;
 
+use fast_image_resize::images::Image as FirImage;
+use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer};
 use image::RgbaImage;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, KeyEvent, WindowEvent};
@@ -19,13 +25,6 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, NamedKey};
 use winit::window::{Window, WindowId};
 
-#[derive(PartialEq, Clone, Copy)]
-enum Pace {
-    Reactive,
-    Free,
-}
-
-/// Load an image and bake in EXIF orientation so it displays upright.
 fn load_upright(path: &str) -> Result<RgbaImage, String> {
     let dyn_img = image::ImageReader::open(path)
         .map_err(|e| e.to_string())?
@@ -49,7 +48,6 @@ fn read_orientation(path: &str) -> Option<u32> {
         .get_uint(0)
 }
 
-/// Apply the 8 EXIF orientation cases (1 = none).
 fn apply_orientation(img: RgbaImage, orient: u32) -> RgbaImage {
     use image::imageops::{flip_horizontal, flip_vertical, rotate180, rotate270, rotate90};
     match orient {
@@ -64,42 +62,49 @@ fn apply_orientation(img: RgbaImage, orient: u32) -> RgbaImage {
     }
 }
 
+/// A scaled RGBA bitmap cached for the current (window, zoom, rotation).
+struct Scaled {
+    rgba: Vec<u8>,
+    w: u32,
+    h: u32,
+}
+
 struct App {
-    pace: Pace,
-    base: RgbaImage, // upright, unrotated (EXIF applied)
+    base: RgbaImage, // upright (EXIF applied), unrotated
     work: RgbaImage, // base rotated by `rot` quarter-turns
     rot: u8,
     zoom: f32,
     pan: (f32, f32),
-    anim: f32,
+    bench: Option<usize>,
+    bench_done: bool,
+
+    resizer: Resizer,
+    cache: Option<Scaled>,
+    cache_key: Option<(u32, u32, i32, u8)>, // win_w, win_h, zoom*1000, rot
 
     window: Option<Rc<Window>>,
     ctx: Option<softbuffer::Context<Rc<Window>>>,
     surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
-    focused: bool,
-
-    win_frames: u32,
-    win_build_ms: f64,
-    win_start: Instant,
+    occluded: bool,
 }
 
 impl App {
-    fn new(base: RgbaImage, pace: Pace) -> Self {
+    fn new(base: RgbaImage, bench: Option<usize>) -> Self {
         App {
-            pace,
             work: base.clone(),
             base,
             rot: 0,
             zoom: 1.0,
             pan: (0.0, 0.0),
-            anim: 0.0,
+            bench,
+            bench_done: false,
+            resizer: Resizer::new(),
+            cache: None,
+            cache_key: None,
             window: None,
             ctx: None,
             surface: None,
-            focused: true,
-            win_frames: 0,
-            win_build_ms: 0.0,
-            win_start: Instant::now(),
+            occluded: false,
         }
     }
 
@@ -111,80 +116,120 @@ impl App {
             3 => rotate270(&self.base),
             _ => self.base.clone(),
         };
+        self.cache_key = None; // force re-scale
     }
 
-    fn render(&mut self) {
-        let frame_start = Instant::now();
+    /// Re-scale into the cache if the (window,zoom,rot) key changed. Returns Some(scale_ms) if it scaled.
+    fn scale_to(&mut self, win_w: u32, win_h: u32) -> Option<f64> {
+        let key = (win_w, win_h, (self.zoom * 1000.0) as i32, self.rot);
+        if self.cache_key == Some(key) && self.cache.is_some() {
+            return None;
+        }
+        let (iw, ih) = (self.work.width(), self.work.height());
+        let fit = (win_w as f32 / iw as f32).min(win_h as f32 / ih as f32);
+        let scale = (fit * self.zoom).max(0.001);
+        let dw = ((iw as f32 * scale) as u32).max(1);
+        let dh = ((ih as f32 * scale) as u32).max(1);
+
+        let t = Instant::now();
+        let src =
+            FirImage::from_vec_u8(iw, ih, self.work.as_raw().to_vec(), PixelType::U8x4).unwrap();
+        let mut dst = FirImage::new(dw, dh, PixelType::U8x4);
+        let opts = ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::Bilinear));
+        self.resizer.resize(&src, &mut dst, &opts).unwrap();
+        let ms = t.elapsed().as_secs_f64() * 1000.0;
+
+        self.cache = Some(Scaled {
+            rgba: dst.buffer().to_vec(),
+            w: dw,
+            h: dh,
+        });
+        self.cache_key = Some(key);
+        Some(ms)
+    }
+
+    /// Fill background + blit the cached bitmap at the centered+pan offset. Returns present_ms.
+    fn present(&mut self, win_w: u32, win_h: u32) -> f64 {
+        let t = Instant::now();
+        let surface = self.surface.as_mut().unwrap();
+        surface
+            .resize(
+                NonZeroU32::new(win_w).unwrap(),
+                NonZeroU32::new(win_h).unwrap(),
+            )
+            .unwrap();
+        let scaled = self.cache.as_ref().unwrap();
+        let mut buffer = surface.buffer_mut().unwrap();
+        buffer.fill(0x0020_2024); // dark background
+
+        let ox = ((win_w as f32 - scaled.w as f32) / 2.0 + self.pan.0) as i32;
+        let oy = ((win_h as f32 - scaled.h as f32) / 2.0 + self.pan.1) as i32;
+        for row in 0..scaled.h as i32 {
+            let dy = oy + row;
+            if dy < 0 || dy >= win_h as i32 {
+                continue;
+            }
+            let srow = &scaled.rgba[(row as usize * scaled.w as usize * 4)
+                ..((row as usize + 1) * scaled.w as usize * 4)];
+            let dst_row_start = dy as usize * win_w as usize;
+            for (col, px) in srow.chunks_exact(4).enumerate() {
+                let dx = ox + col as i32;
+                if dx < 0 || dx >= win_w as i32 {
+                    continue;
+                }
+                buffer[dst_row_start + dx as usize] =
+                    ((px[0] as u32) << 16) | ((px[1] as u32) << 8) | (px[2] as u32);
+            }
+        }
+        buffer.present().unwrap();
+        t.elapsed().as_secs_f64() * 1000.0
+    }
+
+    fn redraw(&mut self) {
         let window = match &self.window {
             Some(w) => w.clone(),
             None => return,
         };
+        if self.occluded {
+            return;
+        }
         let size = window.inner_size();
         let (w, h) = (size.width.max(1), size.height.max(1));
-        let surface = self.surface.as_mut().unwrap();
-        surface
-            .resize(NonZeroU32::new(w).unwrap(), NonZeroU32::new(h).unwrap())
-            .unwrap();
+        self.scale_to(w, h);
+        self.present(w, h);
+    }
 
-        let (iw, ih) = (self.work.width() as f32, self.work.height() as f32);
-        let fit = (w as f32 / iw).min(h as f32 / ih);
-        // In free/pace mode oscillate the zoom a little so the resize runs each frame (realistic cost).
-        let zoom = if self.pace == Pace::Free {
-            self.anim += 0.03;
-            self.zoom * (1.0 + 0.15 * self.anim.sin())
-        } else {
-            self.zoom
+    fn run_bench(&mut self, n: usize, event_loop: &ActiveEventLoop) {
+        let window = self.window.as_ref().unwrap().clone();
+        let size = window.inner_size();
+        let (w, h) = (size.width.max(1), size.height.max(1));
+        let mut scale_ms: Vec<f64> = Vec::new();
+        let mut present_ms: Vec<f64> = Vec::new();
+        for _ in 0..n {
+            self.zoom *= 1.05;
+            if let Some(s) = self.scale_to(w, h) {
+                scale_ms.push(s);
+            }
+            present_ms.push(self.present(w, h));
+        }
+        let stat = |v: &[f64]| -> (f64, f64, f64) {
+            if v.is_empty() {
+                return (0.0, 0.0, 0.0);
+            }
+            let mean = v.iter().sum::<f64>() / v.len() as f64;
+            let min = v.iter().cloned().fold(f64::INFINITY, f64::min);
+            let max = v.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+            (mean, min, max)
         };
-        let scale = (fit * zoom).max(0.001);
-        let dw = ((iw * scale) as u32).max(1);
-        let dh = ((ih * scale) as u32).max(1);
-        let scaled =
-            image::imageops::resize(&self.work, dw, dh, image::imageops::FilterType::Nearest);
-
-        let mut buffer = surface.buffer_mut().unwrap();
-        for p in buffer.iter_mut() {
-            *p = 0x0020_2024; // dark background
-        }
-        // Blit centered + pan.
-        let ox = (w as f32 - dw as f32) / 2.0 + self.pan.0;
-        let oy = (h as f32 - dh as f32) / 2.0 + self.pan.1;
-        let ox = ox as i32;
-        let oy = oy as i32;
-        for sy in 0..dh as i32 {
-            let dy = oy + sy;
-            if dy < 0 || dy >= h as i32 {
-                continue;
-            }
-            for sx in 0..dw as i32 {
-                let dx = ox + sx;
-                if dx < 0 || dx >= w as i32 {
-                    continue;
-                }
-                let px = scaled.get_pixel(sx as u32, sy as u32).0;
-                let val = ((px[0] as u32) << 16) | ((px[1] as u32) << 8) | (px[2] as u32);
-                buffer[(dy as u32 * w + dx as u32) as usize] = val;
-            }
-        }
-        buffer.present().unwrap();
-
-        self.win_frames += 1;
-        self.win_build_ms += frame_start.elapsed().as_secs_f64() * 1000.0;
-        let win = self.win_start.elapsed();
-        if win.as_secs_f64() >= 1.0 {
-            eprintln!(
-                "DIAG fps={:.1} mean={:.3} focused={}",
-                self.win_frames as f64 / win.as_secs_f64(),
-                self.win_build_ms / self.win_frames as f64,
-                self.focused
-            );
-            self.win_frames = 0;
-            self.win_build_ms = 0.0;
-            self.win_start = Instant::now();
-        }
-
-        if self.pace == Pace::Free {
-            window.request_redraw();
-        }
+        let (sm, smin, smax) = stat(&scale_ms);
+        let (pm, pmin, pmax) = stat(&present_ms);
+        let line = format!(
+            "BENCH softbuffer window={}x{} steps={} scale_ms(mean/min/max)={:.2}/{:.2}/{:.2} present_ms={:.2}/{:.2}/{:.2}",
+            w, h, n, sm, smin, smax, pm, pmin, pmax
+        );
+        println!("{line}");
+        eprintln!("{line}");
+        event_loop.exit();
     }
 }
 
@@ -209,13 +254,22 @@ impl ApplicationHandler for App {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
-            WindowEvent::Focused(f) => self.focused = f,
+            WindowEvent::Occluded(o) => self.occluded = o,
             WindowEvent::Resized(_) => {
                 if let Some(w) = &self.window {
                     w.request_redraw();
                 }
             }
-            WindowEvent::RedrawRequested => self.render(),
+            WindowEvent::RedrawRequested => {
+                if let Some(n) = self.bench {
+                    if !self.bench_done {
+                        self.bench_done = true;
+                        self.run_bench(n, event_loop);
+                        return;
+                    }
+                }
+                self.redraw();
+            }
             WindowEvent::KeyboardInput {
                 event:
                     KeyEvent {
@@ -268,16 +322,11 @@ impl ApplicationHandler for App {
 
 fn main() {
     let mut path: Option<String> = None;
-    let mut pace = Pace::Reactive;
+    let mut bench: Option<usize> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
-            "--pace" => {
-                pace = match args.next().as_deref() {
-                    Some("free") => Pace::Free,
-                    _ => Pace::Reactive,
-                }
-            }
+            "--bench" => bench = args.next().and_then(|s| s.parse().ok()),
             _ if !a.starts_with("--") => path = Some(a),
             _ => {}
         }
@@ -285,7 +334,7 @@ fn main() {
     let path = match path {
         Some(p) => p,
         None => {
-            eprintln!("usage: blik-s1-softbuffer <image> [--pace free|reactive]");
+            eprintln!("usage: blik-s1-softbuffer <image> [--bench N]");
             std::process::exit(2);
         }
     };
@@ -306,6 +355,6 @@ fn main() {
     );
 
     let event_loop = EventLoop::new().unwrap();
-    let mut app = App::new(base, pace);
+    let mut app = App::new(base, bench);
     event_loop.run_app(&mut app).unwrap();
 }

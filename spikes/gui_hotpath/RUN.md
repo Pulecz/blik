@@ -24,14 +24,15 @@ IMG=~/tmp/pics/blik_test_4k.png
 # interactive sanity: open it, try +/- zoom, arrows pan, [ ] rotate, r reset, q quit
 $BIN "$IMG"
 
-# IDLE cpu (reactive: no redraws when nothing changes -> expect ~0%)
+# ZOOM cost (bounded benchmark: N zoom steps, prints scale_ms/present_ms mean-min-max, exits).
+# MAXIMIZE the window first for a representative present cost at your resolution.
+$BIN "$IMG" --bench 30
+
+# IDLE cpu (reactive: no redraws at rest -> expect ~0%)
 ./measure.sh -s 8 -f '[app_id="BlikSoftbuffer"]' -- $BIN "$IMG"
 
-# LOAD (sustained frames: --pace free renders continuously with a zoom oscillation)
-./measure.sh -s 8 -f '[app_id="BlikSoftbuffer"]' -- $BIN "$IMG" --pace free
-
-# OCCLUDED (parked off-screen -> expect ~0%, no frames)
-./measure.sh -s 8 -o -f '[app_id="BlikSoftbuffer"]' -- $BIN "$IMG" --pace free
+# OCCLUDED cpu (parked off-screen -> expect ~0%, no frames)
+./measure.sh -s 8 -o -f '[app_id="BlikSoftbuffer"]' -- $BIN "$IMG"
 ```
 The binary prints `open-to-pixels <ms>` once at startup and a `DIAG fps=.. mean=.. focused=..` line per
 second on stderr; measure.sh prints a `RESULT cpu=.. fps=.. rss=.. gpu_busy=..` line.
@@ -39,8 +40,11 @@ second on stderr; measure.sh prints a `RESULT cpu=.. fps=.. rss=.. gpu_busy=..` 
 ## Budgets (decide PASS/FAIL per path in RESULTS.md)
 - IDLE cpu: ~0% (reactive - a viewer at rest must not burn CPU).
 - OCCLUDED cpu: ~0% (proves the eframe #8398 patch on the egui path; trivially true for softbuffer/wgpu).
-- LOAD: fps at/near the panel rate with a small ms/frame; zoom/pan smooth, no hitching.
+- ZOOM: scale_ms per step small (< ~16ms for 60Hz-feel while holding zoom); present_ms small; pan smooth.
 - open-to-pixels: consistent with S2 (decode dominates).
 - Record RSS (and gpu_busy for the GPU paths) for the memory/VRAM comparison.
+
+Note: a viewer is REACTIVE - it draws only on input, so there is no "sustained fps". The interaction cost
+is the per-zoom-step scale_ms/present_ms from `--bench`; idle and occluded must be ~0% CPU.
 
 Run all three paths the same way (swap BIN + app_id: BlikSoftbuffer / BlikWgpu / BlikEgui).
