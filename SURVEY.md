@@ -11,13 +11,20 @@ relevance to blik (high/med/low), filled during the sweep.
 ## Image viewers (43)
 Framebuffer/console: fbi, fbv, fim, jfbview, timg (terminal).
 Graphical (priority to study in bold intent):
-- imv - lightweight, Wayland + X11, animated GIF, CLI. rel: HIGH (closest Wayland peer).
+- imv - lightweight, Wayland + X11, animated GIF, CLI. rel: HIGH. STUDIED -> RESEARCH_imv.md. Steal:
+  two-level decoder abstraction (tri-state probe + async), trie bind engine + <Mod+Key> grammar, one state
+  surface for title/overlay. Avoid: link-time two-binary backend swap, exec=system()+env-vars, wordexp.
 - swayimg - Wayland/DRM, no toolkit, C++/MIT. rel: HIGH. STUDIED -> RESEARCH_swayimg.md. Steal: read-ahead
   thread + preload/history caches, self-probing decoder registry, virtualized gallery + inode+size thumb
   cache, fd poll loop. Avoid: DRM backend, compositor overlay, heavy Lua engine. Gap it leaves: no built-in
   file-op culling (blik's differentiator).
-- nsxiv / sxiv - imlib2, X11, tiling-WM friendly, thumbnail mode. rel: HIGH.
-- feh - imlib2, X11, CLI, scriptable. rel: HIGH.
+- nsxiv / sxiv - imlib2, X11, tiling-WM friendly, thumbnail mode. rel: HIGH. STUDIED -> RESEARCH_nsxiv.md.
+  Steal: the cull INTERACTION model (keystroke -> action over marked-if-any-else-current) built NATIVE,
+  marks + vim number-prefix, lazy EXIF-fast-path gallery. Avoid: compile-time config, spawn+stat-diff cull.
+- feh - imlib2, X11, CLI, scriptable. rel: HIGH. STUDIED -> RESEARCH_feh.md. Steal: cull-loop semantics
+  (file leaves folder -> drop+advance), format-specifier vocabulary (resolve to argv, no shell), FREEDESKTOP
+  thumbnail cache (resolves O-4), `;`-hold in-place-mutate flag. Avoid: system() actions, hard unlink
+  no-trash, X11 keysyms, wallpaper.
 - qView - Qt, minimalist. rel: HIGH.
 - nomacs - Qt, fast start, configurable panels, some editing. rel: HIGH. Also a strong ORGANIZER candidate
   (owner) - see Organizers section.
@@ -26,7 +33,10 @@ Graphical (priority to study in bold intent):
 - qimgv - Qt, webm/mp4 via mpv. rel: MED (video-in-viewer idea).
 - Ristretto - GTK/Xfce, lightweight. rel: MED.
 - Viewnior - GTK, flip/rotate/animations, configurable mouse. rel: MED.
-- Vimiv (GTK3/Python) and Vimiv Qt port - vim-like keybindings. rel: MED (keybinding model).
+- Vimiv (GTK3/Python) and Vimiv Qt port - vim-like keybindings. rel: HIGH. STUDIED (Qt port) ->
+  RESEARCH_vimiv-qt.md. Steal: key->named-command indirection + per-mode registry (the O-1 anchor), trie +
+  count + which-key, marks-as-multiselect + %m + flat-text tags. Avoid: INI %% escaping, manipulate/editor
+  mode, full miller-column library.
 - shufti - non-destructively saves/restores zoom, rotation, window size, per image/location. rel: MED
   (per-image state restore idea).
 - Others: ImageViewer, CoreImage (Qt), Deepin Image Viewer, Ephoto (EFL), Eye of GNOME, Eye of MATE,

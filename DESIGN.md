@@ -101,15 +101,18 @@ Viewer
 - Per-image restore of zoom/rotation/position - idea from shufti - MAYBE
 - Text info overlay (name/size/EXIF, templated) - idea from swayimg - MAYBE
 Browser / organizer
-- Grid / contact-sheet overview (`blik .`) - virtualized visible-scheme + worker-pool thumbs [swayimg] - SPIKE (S1)
-- Thumbnail cache on disk, keyed by inode+size [swayimg pstore] - PLANNED (O-4)
-- Image list: recursive + adjacent load; sort alpha/numeric/mtime/size/random + reverse [swayimg] - PLANNED
-- Navigation: next/prev/first/last/next_dir/prev_dir/random [swayimg] - PLANNED
-- Mark / unmark (in-memory) + skip-from-list [swayimg] - PLANNED
-- Cull: move/copy/trash marked-or-current to target folders by keypress - BUILT-IN (blik's key gap vs swayimg, which leaves this to Lua) - PLANNED
-- Copy / move / rename / delete (trash) - core file ops - PLANNED
-- Filesystem watch - inotify on parent dir [swayimg] - SPIKE (S5)
-- Opt-in tags / ratings - central SQLite - MAYBE (off by default)
+- Grid / contact-sheet overview (`blik .`) - virtualized visible-scheme + worker-pool thumbs [swayimg/nsxiv] - SPIKE (S1)
+- Thumbnail cache: freedesktop spec ($XDG_CACHE_HOME/thumbnails/<size>/md5(file-URI).png, buckets 128/256/512/1024, Thumb::URI+MTime, mtime-validated) + EXIF-embedded-thumb fast-path [feh/nsxiv] - PLANNED (O-4 resolved)
+- Image list: recursive + adjacent load; sort alpha/numeric/mtime/size/random + reverse; filelists (save/restore a cull session, stdin) [swayimg/feh] - PLANNED
+- Navigation: next/prev/first/last/next_dir/prev_dir/random; ranger-style riffle (cursor-move auto-loads focused image); per-directory cursor memory [imv/vimiv] - PLANNED
+- Marks: first-class multi-select (toggle, count, anchor, range/invert/paint/jump; auto-unmark-on-delete; clear/restore undo); persisted + named bins; a %m-style selection token [nsxiv/vimiv] - PLANNED
+- Cull: a keystroke moves/copies/trashes the target (marked-if-any-ELSE-current) to a TOML-mapped folder, then advances - NATIVE (async, undoable, direct list-model update; NO stat-diff, no ghosts, no UI block); single key per target bin; XDG trash default + undo; permanent delete explicit [built-in; model from nsxiv/feh/vimiv] - PLANNED (blik's differentiator)
+- File ops: copy/move/rename/delete(trash) native; exec argv vectors (no shell) - PLANNED
+- Filesystem watch - inotify on parent dir [swayimg/nsxiv] - SPIKE (S5)
+- Info overlay: user {token} templates over a state vocabulary (name/index/count/dims/EXIF), SAFE interpolation (no shell) [imv/feh] - MAYBE
+- Sidecar captions: dir/img.txt read + in-app edit/save [feh] - MAYBE (cull annotation)
+- Profiles/presets: [profile.cull] / [profile.view] in TOML, --profile [feh themes reframed] - MAYBE
+- Opt-in tags / ratings - central SQLite OR flat-text tag files [vimiv] - MAYBE (off by default)
 Structural edit
 - Crop - PLANNED
 - Rotate / flip (write-back) - lossless for JPEG where possible - PLANNED
@@ -162,8 +165,8 @@ then rule each feature into this file's feature catalog as HAVE / ADD / REJECT+w
 files are never edited after their commit; the verdict lives here.
 
 Priority tools to study first:
-- Viewers: swayimg [DONE - see RESEARCH_swayimg.md], imv, nsxiv/sxiv, feh, qView, nomacs, PhotoQt,
-  pqiv (archives), qimgv (mpv video), gThumb, Geeqie, Ristretto, Viewnior, vimiv, shufti (per-image state).
+- Viewers: swayimg, imv, nsxiv, feh, vimiv-qt all DONE [RESEARCH_*.md]. Remaining: qView, nomacs (organizer),
+  PhotoQt, pqiv (archives), qimgv (mpv video), gThumb, Geeqie, Ristretto, Viewnior, shufti (per-image state).
 - Organizers: nomacs (owner: strong organizer candidate - study its browse/manage surface), gThumb,
   Geeqie, Phototonic, KPhotoAlbum, Shotwell, digiKam (skim only, heavy).
 - Processing: ImageMagick, GraphicsMagick, G'MIC, Converseen, Switcheroo, CropGUI, XL Converter.
@@ -227,15 +230,34 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   softbuffer zoom 9-19ms scaling with source. PROVISIONAL D-5 VERDICT: egui primary + softbuffer --no-gpu
   fallback; raw winit+wgpu skipped (egui is wgpu-backed + supplies UI chrome). Owner to re-confirm. Then
   S1 Phase 2 (thumbnail grid) on egui. See journal 0003.
+- 2026-08-27: D-5 LOCKED = egui primary + softbuffer --no-gpu fallback (softbuffer bench fixed to
+  about_to_wait + a watchdog; @1080p ~25ms/zoom vs egui ~0.1ms). Owner delegated the call.
+- 2026-08-27: Viewer research batch - imv, nsxiv, feh, vimiv-qt (RESEARCH_*.md, journal 0004). RESOLVED O-1
+  (config = TOML + key->named-command indirection + per-mode registry + trie/count/which-key + modes-lite +
+  Lua-at-the-command-layer) and O-4 (freedesktop thumbnail cache). Specced the NATIVE cull (keystroke ->
+  move/copy/trash the target = marked-if-any-else-current, single key per bin, XDG trash + undo, no
+  stat-diff). Added marks/multiselect, ranger-riffle, per-dir cursor memory, info-overlay templates,
+  sidecar captions, profiles. REJECT: system()/shell actions, hard-unlink-no-trash, X11 keysyms,
+  compile-time/INI config, editor/manipulate modes, IPTC keysets.
 
 ## 11. Open questions (ledger)
-- O-1 Keybinding philosophy: vim-like (vimiv/nsxiv) vs mpv-like vs fully configurable? (UI_UX phase).
-  DECIDED so far: config FORMAT is TOML (keybinds + settings); Lua is reserved for an OPTIONAL scripting
-  layer only (hooks / custom actions), never the config format.
+- O-1 RESOLVED (config + input architecture, from the viewer research batch): config FORMAT is TOML. Input
+  uses key -> NAMED-COMMAND indirection with a PER-MODE command registry and a single dispatch sink, so TOML
+  rebinding, a later command palette, and optional Lua all point at ONE command vocabulary - never hardcode
+  key->behavior [vimiv/imv]. Multi-key sequences via a per-mode TRIE + count prefix (`5j`) + timeout +
+  double-esc abort + which-key hint + startup shadow/conflict validation [imv/vimiv/nsxiv]. Modes are LITE:
+  viewer, grid, command (palette, later) + a global layer; NO manipulate/editor mode. TOML keymap uses a
+  `<Mod+Key>` descriptor grammar in string values with platform-neutral (winit/xkb) key names; `unbind`/
+  `nop` kills a default. Typed settings with defaults + validation + live-reload. Lua is the OPTIONAL
+  scripting layer pointing at the SAME command registry + a SAFE state surface (never env-vars/shell).
+  Profiles/presets via `[profile.*]` + `--profile`.
 - O-2 CLI batch engine: native (image/oxipng crates) vs shell-out to imagemagick/oxipng vs hybrid?
   (decide after Processing/Compression research)
 - O-3 Single-instance / IPC (open-in-existing-window)? (config format DECIDED: TOML - see O-1.)
-- O-4 Thumbnail cache: freedesktop thumbnail spec vs blik's own cache (swayimg keys its by inode+size)?
+- O-4 RESOLVED: use the freedesktop Thumbnail Managing Standard shared cache
+  ($XDG_CACHE_HOME/thumbnails/<size>/md5(file://URI).png, size buckets 128/256/512/1024, Thumb::URI+MTime,
+  mtime-validated) [feh] - interop with every Linux image app + near-free correctness; plus an
+  EXIF-embedded-thumbnail fast-path [nsxiv] and visible-window load/unload of GPU textures.
 - O-5 Opt-in metadata DB schema and when it activates.
 - O-6 Lossless vs re-encode policy for JPEG structural edits.
 - O-7 Delete the vendored eframe (+ PR #8398 patch) used by the S1 egui path once an eframe release carries
