@@ -1,0 +1,10 @@
+[package]
+name = "blik-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Core library for blik: decode dispatch, directory scan, thumbnails, structural ops. Design-program stub - no logic yet."
+
+[dependencies]
+# Intentionally empty. Dependencies are added per spike / feature (image, fast_image_resize,
+# kamadak-exif, resvg, libheif-rs, notify, sqlx ...) once a spike justifies each one. See DESIGN.md.

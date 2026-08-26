@@ -1,0 +1,23 @@
+# Rust build output
+/target
+**/target
+
+# Runtime caches produced by blik (thumbnails, decoded tiles)
+/.cache
+*.thumbcache
+
+# Read-only competitor source checkouts: studied for ideas, NEVER built into blik.
+# Keep the README that explains the dir; ignore the checkouts themselves.
+/reference/*
+!/reference/README.md
+
+# Throwaway spike build output (each spike is its own crate with its own target)
+/spikes/*/target
+
+# uv / Python (the kenning name tool lives in another project; nothing here needs it)
+.venv
+
+# Editor / OS noise
+*.swp
+*~
+.DS_Store

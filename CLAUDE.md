@@ -1,0 +1,62 @@
+# CLAUDE.md - blik
+
+Machine-readable rules digest for any agent working on blik. Read this first, then HANDOFF.md
+(onboarding + self-test), then DESIGN.md (the source of truth).
+
+## What blik is (one line)
+A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux/Wayland.
+It views, riffles, and culls. It is NOT a raster editor (that stays GIMP/Krita) and NOT a
+photo-management DAM. Full scope in DESIGN.md.
+
+## Read order for a new session
+1. CLAUDE.md (this file) - rules + commands.
+2. HANDOFF.md - current status, what is carried in-head and not in the repo, a self-test.
+3. DESIGN.md - single source of truth: principles, decisions, feature catalog, risks, research pipeline.
+Then the relevant docs/journal/NNNN-*.md for the area you touch.
+
+## Project status
+Design-program phase. NO application code yet. Blocking spikes (see DESIGN.md "Spikes") must PASS
+before any app code is written. Current work = scaffold + research sweep + spikes.
+
+## Build / run commands
+- `make` or `make help` - list targets (NEVER builds or runs on its own).
+- `make check` / `make test` / `make fmt` - cargo over the workspace.
+- `make ascii-check` - fail if any non-ASCII byte is in tracked *.rs / *.md / *.toml.
+Each spike is its own crate under spikes/<name>/ with its own RUN.md (exact commands) and RESULTS.md.
+
+## Hard rules (each will be earned by a shipped bug; seeded from ds/a media library organizer/unda methodology)
+- SPIKE GATE: prototype risky features in spikes/ (throwaway), measure, record a PASS/FAIL verdict in
+  the spike's RESULTS.md, fold numbers into DESIGN.md + docs/journal/0000. Spike code is NEVER promoted
+  into app code - lift the patterns, rewrite fresh.
+- EXECUTION MODEL: heavy / long-running / interactive runs on the owner's REAL image folders are the
+  OWNER's, not the agent's. The agent writes the code + exact copy-paste commands (RUN.md / Makefile);
+  the owner runs them and reports numbers; the agent folds results into DESIGN/RESULTS and commits.
+  The agent may self-run only tiny read-only smoke checks.
+- JOURNAL: every feature / work-chunk / decide-session gets docs/journal/NNNN-slug.md (copy TEMPLATE.md),
+  committed WITH the code it describes. Plain-English teaching for an owner who does not read Rust
+  fluently, plus an assumptions + risks ledger ("Assumed X. Would break if Y. DESIGN bet Z."). Cite
+  commit + DESIGN section; never restate the diff. Add a row to JOURNAL.md. Small fixes and pure
+  research-inventory tasks get no entry.
+- DOC-SYNC: a change updates every tracked *.md it touches, in the SAME commit. A decision that
+  contradicts an older doc amends that doc (mark old text superseded, point to the new place) - never
+  leave drift. Exception: RESEARCH_*.md are FROZEN raw inventory, never edited after their own commit;
+  verdicts live in DESIGN.md, not back-edited into the research file.
+- ASCII ONLY in code and output: U+002D hyphen-minus only, no en/em dashes, no smart quotes, no unicode
+  bullets or arrows (use `->`). Grep-verified via `make ascii-check` before commit. Only exemption:
+  strings that ARE test data.
+- NO invented abbreviations in identifiers or docs; spell names out.
+- Prefer reusing proven crates over new code; minimize and pin dependencies.
+
+## Git / commits (a media library organizer/unda variant)
+- Commit each self-contained change unasked. Conventional Commits: feat / fix / docs / refactor / perf /
+  test / chore, plus `spike:` for prototype work.
+- Commit body carries a `Reasoning:` section: what was wrong / why this change, evidence, alternatives
+  ruled out.
+- One logical change per commit. `git add` explicit paths, never `-A`. Push only when asked.
+- Tag vX.Y.Z at known-good states, only when the owner confirms.
+- End commit messages with the Co-Authored-By trailer for the model that produced them.
+
+## Naming
+The tool, workspace, and primary binary are all `blik` (Czech "flash of light"; free on crates.io and
+the Arch repos as of 2026-08-26). The core library crate is `blik-core`. See DESIGN.md "Naming" for the
+rejected alternatives and why.

@@ -1,0 +1,28 @@
+# spikes/
+
+Throwaway prototypes that de-risk a DESIGN decision BEFORE any app code is written. Each spike is a
+self-contained sub-project in its own directory with its own Cargo.toml and its own target/ (gitignored).
+
+## Rules
+- One spike answers one risk. It exists to produce a measured PASS/FAIL verdict, not shippable code.
+- Two docs per spike:
+  - RUN.md - which DESIGN risk it answers, prerequisites, and exact copy-paste commands. Ends by
+    pointing at RESULTS.md.
+  - RESULTS.md - opens with a bold `Verdict: PASS/FAIL`, then environment, measurement tables (real
+    numbers vs the stated budget), a Decision section, gotchas found, and "follow-ups folded elsewhere"
+    (which DESIGN sections / open questions were updated).
+- Spike code is NEVER promoted into app code. Lift the patterns and numbers into DESIGN + journal 0000,
+  then write app code fresh.
+- Heavy measurements on the owner's real image folders are the owner's to run (CLAUDE.md execution model).
+
+## Blocking spikes (must PASS before Phase 3 app code)
+- S1 gui_hotpath - egui vs winit+wgpu (optional gpui): decode -> GPU texture -> zoom/pan/rotate + a
+  virtualized thumbnail grid over 5k-50k images. Decides D-5 (GUI stack).
+- S2 decode_lazyload - image + fast_image_resize: open-to-pixels latency, neighbor prefetch,
+  EXIF-orientation, big-folder scan. Validates principle 1.
+- S3 formats - webp / avif / heif (libheif-rs) / svg (resvg) / animated GIF: what decodes, cost, gotchas.
+- S4 tui_feasibility - ratatui-image in foot (sixel): display quality + whether any interaction is
+  usable. Decides D-6 (TUI in scope or not).
+- S5 scan_watch - notify on large dirs, incremental grid population.
+
+Non-blocking / later: thumbnail cache design; opt-in SQLite metadata schema.

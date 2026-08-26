@@ -1,0 +1,71 @@
+# blik - SURVEY
+
+The competitive landscape and the steal/avoid sweep. Source: Arch Wiki List_of_applications/Multimedia
+(local snapshot dated 2025-07-02). This file starts as the raw enumerated inventory (the research
+backlog); each tool gets Steal/Avoid/relevance notes filled during the Phase 1 sweep, and a per-tool
+frozen RESEARCH_<tool>.md when studied in depth. Verdicts land in DESIGN.md, not here.
+
+Tags: [V] viewer, [O] organizer, [P] processor, [C] compressor, picker/palette. rel = expected
+relevance to blik (high/med/low), filled during the sweep.
+
+## Image viewers (43)
+Framebuffer/console: fbi, fbv, fim, jfbview, timg (terminal).
+Graphical (priority to study in bold intent):
+- imv - lightweight, Wayland + X11, animated GIF, CLI. rel: HIGH (closest Wayland peer).
+- swayimg - not in this list yet; C, Wayland, no toolkit. rel: HIGH (primary source to study).
+- nsxiv / sxiv - imlib2, X11, tiling-WM friendly, thumbnail mode. rel: HIGH.
+- feh - imlib2, X11, CLI, scriptable. rel: HIGH.
+- qView - Qt, minimalist. rel: HIGH.
+- nomacs - Qt, fast start, configurable panels, some editing. rel: HIGH.
+- PhotoQt - Qt, highly configurable. rel: MED.
+- pqiv - GTK3, CLI, images inside archives. rel: MED (archive support idea).
+- qimgv - Qt, webm/mp4 via mpv. rel: MED (video-in-viewer idea).
+- Ristretto - GTK/Xfce, lightweight. rel: MED.
+- Viewnior - GTK, flip/rotate/animations, configurable mouse. rel: MED.
+- Vimiv (GTK3/Python) and Vimiv Qt port - vim-like keybindings. rel: MED (keybinding model).
+- shufti - non-destructively saves/restores zoom, rotation, window size, per image/location. rel: MED
+  (per-image state restore idea).
+- Others: ImageViewer, CoreImage (Qt), Deepin Image Viewer, Ephoto (EFL), Eye of GNOME, Eye of MATE,
+  GNOME Image Viewer, GPicView, Gwenview (Qt/KDE), ida (Motif), ImageFan Reloaded, image-roll (GTK/Rust),
+  Koko (Kirigami), KuickShow, LaternaMagica (GNUstep), LxImage-Qt, meh (XLib), Mirage (PyGTK),
+  mpv-gallery-view, Quick Image Viewer, Xloadimage, XnView MP (proprietary; viewer+browser+converter -
+  the tool blik most wants to replace), Xviewer.
+
+## Image organizers / photo managers (16)
+- gThumb - GTK/GNOME, viewer+browser, some editing. rel: HIGH.
+- Geeqie - GTK, browser+viewer, RAW, fork of GQview. rel: HIGH.
+- Phototonic - Qt, fast viewer+browser. rel: MED.
+- KPhotoAlbum - Qt/KDE, cataloging/annotation/search. rel: MED (culling/marks ideas).
+- Shotwell - GTK/GNOME (Vala), photo organizer. rel: MED.
+- digiKam - Qt/KDE, heavy DAM + editing plugins, RAW. rel: LOW-MED (skim only; blik is not a DAM).
+- Others: Fotema, Frogr (Flickr), GNOME Photos, Hydrus (tag/search), Memories (elementary), Pantheon
+  Photos, PhotoPrism (Go/TensorFlow server), Pix (two entries), Rapid Photo Downloader (importer).
+
+## Image processing (12)
+Console: CairoSVG, dcraw (RAW ref), G'MIC, GraphicsMagick, ImageMagick, waifu2x.
+Graphical: Converseen (Qt batch convert/resize), CropGUI (GTK lossless JPEG crop/rotate), ImPPG,
+PosteRazor, Switcheroo (GTK convert+resize), XL Converter (modern formats).
+rel: HIGH for the batch convert/resize/crop tools (Converseen, CropGUI, Switcheroo, XL Converter,
+ImageMagick as a reference for operations); informs O-2.
+
+## Image compression / optimizers (12)
+Console: Guetzli, jpegoptim, optipng, oxipng (Rust, multithreaded), pngcrush, pngquant (lossy),
+zopflipng. Graphical: Curtail (GTK), Halftone (dithered lossy), Image Optimizer (Vala/GTK), OptiImage,
+Trimage (Qt). rel: HIGH for the batch compress path; oxipng is a candidate crate/backend (O-2).
+
+## Color pickers and palettes (20) - last / maybe
+ColorGrab, Color Palette, colorpicker, Color Picker (Pantheon), Contrast, Coulr, Deepin Picker,
+delicolour, Eyedropper, Gcolor3, GPick, hyprpicker (Wayland/wlroots), KColorChooser, Kontrast, MATE
+Color Selection, Pick, Pigment (palette extractor), PrestoPalette, sxcs, xcolor (Rust). rel: LOW for
+blik core; Pigment (extract palette from an image) is the only one adjacent to a viewer.
+
+## Out of scope - raster editors (for reference only)
+GIMP, Krita, Pinta, MyPaint, Drawing, KolourPaint, AzPainter, mtPaint, Pixelitor, PhotoFlare, and the
+annotation tools (Satty, Swappy, Gradia). blik defers all pixel/color editing to these.
+
+## Most-similar program + market gap (TO FILL after the sweep)
+The bonus deliverable: which existing program is closest to blik's exact scope (fast viewer + light
+file-op organizer + structural edit + batch, no DAM, no editor), and is there a real gap? Leading
+hypotheses to test during the sweep: XnView MP (closest in feature-shape, but proprietary/slow),
+gThumb / Geeqie (open, but heavier and GTK-desktop-bound), nomacs (fast, but Qt and more editor-leaning),
+swayimg (fast/Wayland, but viewer-only, no organizer/edit/batch). Conclusion goes here + DESIGN.
