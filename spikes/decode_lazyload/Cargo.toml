@@ -1,0 +1,16 @@
+[package]
+name = "blik-spike-s2-decode-lazyload"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Standalone spike: its own workspace so it never joins the blik app workspace.
+[workspace]
+
+[dependencies]
+image = "0.25"
+kamadak-exif = "0.5"
+walkdir = "2"
+
+[profile.release]
+opt-level = 3
