@@ -474,6 +474,32 @@ fn resolve_target(target: &Path) -> Result<(Vec<PathBuf>, usize), String> {
 }
 
 fn main() -> eframe::Result<()> {
+    // `blik init` seeds the user config with the complete defaults (explicit, opt-in - never automatic).
+    if std::env::args().nth(1).as_deref() == Some("init") {
+        use blik_core::config::InitResult;
+        match blik_core::config::init() {
+            InitResult::Written(p) => println!("blik: wrote {}", p.display()),
+            InitResult::Exists(p) => {
+                println!(
+                    "blik: config already exists at {} (not overwritten)",
+                    p.display()
+                )
+            }
+            InitResult::Failed(e) => {
+                eprintln!("blik: init failed: {e}");
+                std::process::exit(1);
+            }
+        }
+        return Ok(());
+    }
+    // Pacnew-style notice: if the shipped defaults changed and a user config exists, write config.toml.new.
+    if let Some(new_path) = blik_core::config::maybe_write_template_update() {
+        eprintln!(
+            "blik: config defaults changed - wrote {}; diff + merge, then delete it",
+            new_path.display()
+        );
+    }
+
     let mut selftest = false;
     let mut config_path: Option<PathBuf> = None;
     let mut path_arg: Option<PathBuf> = None;
