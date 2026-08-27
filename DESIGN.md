@@ -385,8 +385,10 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   timeout [Geeqie]. The DB is the ONLY metadata default (no sidecars, no XMP write-back - export only).
   [shufti + Geeqie + gThumb, re-engineered]
 - O-6 Lossless vs re-encode policy for JPEG structural edits.
-- O-7 Delete the vendored eframe (+ PR #8398 patch) used by the S1 egui path once an eframe release carries
-  the fix; re-run the S1 occluded-CPU measurement. (Mirrors music_player O-19.)
+- O-7 Delete the vendored eframe (+ PR #8398 patch) once an eframe release carries the fix; then switch the
+  app + spike to the crates.io eframe (rewriting the app's `ui()` to upstream `update()`) and re-run the S1
+  occluded-CPU measurement. As of 2026-08-27 the fix is UNRELEASED (latest eframe 0.36.1 lacks it), so the
+  fork is COMMITTED in-tree (vendor/eframe) and the blik GUI depends on it. (Mirrors music_player O-19.)
 - O-8 Scaled decode-to-fit: which backend gives 1/2..1/8 JPEG decode (turbojpeg / mozjpeg / jpeg-decoder)?
   Decide when building the real decode path; the `image` crate default (zune-jpeg) has no scaled decode.
   Pairs with embedded-thumbnail-first paint. (From S2: 16MP JPEG 73ms, 8K PNG 388ms.)
