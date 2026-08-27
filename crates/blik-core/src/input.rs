@@ -21,6 +21,13 @@ pub enum Command {
     ZoomIn,
     ZoomOut,
     Fit,
+    ScaleFit,
+    ScaleFill,
+    ScaleActual,
+    ScaleWidth,
+    ScaleHeight,
+    RotateCW,
+    RotateCCW,
     PanLeft,
     PanRight,
     PanUp,
@@ -39,6 +46,13 @@ impl Command {
             Command::ZoomIn => "zoom_in",
             Command::ZoomOut => "zoom_out",
             Command::Fit => "fit",
+            Command::ScaleFit => "scale_fit",
+            Command::ScaleFill => "scale_fill",
+            Command::ScaleActual => "scale_actual",
+            Command::ScaleWidth => "scale_width",
+            Command::ScaleHeight => "scale_height",
+            Command::RotateCW => "rotate_cw",
+            Command::RotateCCW => "rotate_ccw",
             Command::PanLeft => "pan_left",
             Command::PanRight => "pan_right",
             Command::PanUp => "pan_up",
@@ -59,6 +73,13 @@ impl FromStr for Command {
             "zoom_in" => Command::ZoomIn,
             "zoom_out" => Command::ZoomOut,
             "fit" => Command::Fit,
+            "scale_fit" => Command::ScaleFit,
+            "scale_fill" => Command::ScaleFill,
+            "scale_actual" => Command::ScaleActual,
+            "scale_width" => Command::ScaleWidth,
+            "scale_height" => Command::ScaleHeight,
+            "rotate_cw" => Command::RotateCW,
+            "rotate_ccw" => Command::RotateCCW,
             "pan_left" => Command::PanLeft,
             "pan_right" => Command::PanRight,
             "pan_up" => Command::PanUp,
@@ -214,8 +235,8 @@ pub struct Keymap {
 }
 
 impl Keymap {
-    /// The built-in defaults: discoverable (arrows, Home/End, +/-, f, q/Esc) with vim-style extras (hjkl,
-    /// g/G) bound alongside. Power-user/legacy preset packs (vim/mc/emacs) come later, on top of this.
+    /// The built-in defaults: discoverable (arrows, Home/End, +/-, f, digits for scale modes, q/Esc) with
+    /// vim-style extras (hjkl, g/G) bound alongside. Preset packs (vim/mc/emacs) come later, on top of this.
     pub fn defaults() -> Self {
         use Command::*;
         use Key::*;
@@ -230,6 +251,7 @@ impl Keymap {
             )
         };
         let binds: &[(KeyChord, Command)] = &[
+            // navigation
             (p(Right), Next),
             (p(Char('l')), Next),
             (p(Char('j')), Next),
@@ -242,15 +264,26 @@ impl Keymap {
             (p(Char('g')), First),
             (p(End), Last),
             (s(Char('g')), Last),
+            // zoom
             (p(Plus), ZoomIn),
             (p(Equals), ZoomIn),
             (p(Minus), ZoomOut),
+            // view reset + scale modes
             (p(Char('f')), Fit),
-            (p(Char('0')), Fit),
+            (p(Char('0')), ScaleFit),
+            (p(Char('1')), ScaleActual),
+            (p(Char('2')), ScaleFill),
+            (p(Char('3')), ScaleWidth),
+            (p(Char('4')), ScaleHeight),
+            // rotate
+            (p(Char('r')), RotateCW),
+            (s(Char('r')), RotateCCW),
+            // pan
             (s(Left), PanLeft),
             (s(Right), PanRight),
             (s(Up), PanUp),
             (s(Down), PanDown),
+            // quit
             (p(Char('q')), Quit),
             (p(Esc), Quit),
         ];
@@ -321,6 +354,11 @@ mod tests {
             Command::Quit,
             Command::PanLeft,
             Command::ZoomIn,
+            Command::RotateCW,
+            Command::RotateCCW,
+            Command::ScaleFill,
+            Command::ScaleActual,
+            Command::ScaleWidth,
         ] {
             assert_eq!(c.name().parse::<Command>().unwrap(), c);
         }
@@ -377,21 +415,25 @@ mod tests {
             Some(Command::Prev)
         );
         assert_eq!(
-            km.lookup(Mode::Viewer, &KeyChord::plain(Key::Char('q'))),
-            Some(Command::Quit)
+            km.lookup(Mode::Viewer, &KeyChord::plain(Key::Char('r'))),
+            Some(Command::RotateCW)
         );
         assert_eq!(
             km.lookup(
                 Mode::Viewer,
                 &KeyChord::new(
-                    Key::Char('g'),
+                    Key::Char('r'),
                     Mods {
                         shift: true,
                         ..Mods::NONE
                     }
                 )
             ),
-            Some(Command::Last)
+            Some(Command::RotateCCW)
+        );
+        assert_eq!(
+            km.lookup(Mode::Viewer, &KeyChord::plain(Key::Char('2'))),
+            Some(Command::ScaleFill)
         );
     }
 
@@ -414,6 +456,6 @@ mod tests {
             km.lookup(Mode::Viewer, &KeyChord::plain(Key::Char('q'))),
             None
         );
-        assert_eq!(w.len(), 1); // only the bogus command warned
+        assert_eq!(w.len(), 1);
     }
 }

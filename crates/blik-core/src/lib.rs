@@ -20,7 +20,7 @@ pub use input::{Command, Key, KeyChord, Keymap, Mode, Mods};
 pub use prefetch::Prefetcher;
 pub use scan::scan_dir;
 pub use source::Source;
-pub use view::{fit_scale, ViewState};
+pub use view::{base_scale, fit_scale, ScaleMode, ViewState};
 
 /// A decoded image held in memory: 8-bit RGBA pixels plus dimensions.
 ///

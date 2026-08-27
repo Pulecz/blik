@@ -1,33 +1,68 @@
 //! Plain view math, toolkit-agnostic (no egui types). A front-end maps these onto its own vectors.
 
-/// The scale that fits an `img_w` x `img_h` image inside an `area_w` x `area_h` region (letterboxed - the
-/// smaller of the two axis ratios). Returns 1.0 for a degenerate image.
-pub fn fit_scale(img_w: u32, img_h: u32, area_w: f32, area_h: f32) -> f32 {
+/// How the image is scaled to the viewport, before the user's zoom multiplier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ScaleMode {
+    /// Fit entirely inside the viewport (letterboxed) - the default.
+    #[default]
+    Fit,
+    /// Fill the viewport (cover; may crop).
+    Fill,
+    /// 1:1 pixels (100%).
+    Actual,
+    /// Fit to the viewport width.
+    Width,
+    /// Fit to the viewport height.
+    Height,
+}
+
+/// The base scale for `mode`, before the user's zoom multiplier. `img_*` are the (rotation-adjusted) image
+/// dimensions; `area_*` the viewport. Returns 1.0 for a degenerate image.
+pub fn base_scale(mode: ScaleMode, img_w: u32, img_h: u32, area_w: f32, area_h: f32) -> f32 {
     if img_w == 0 || img_h == 0 {
         return 1.0;
     }
-    (area_w / img_w as f32).min(area_h / img_h as f32)
+    let sw = area_w / img_w as f32;
+    let sh = area_h / img_h as f32;
+    match mode {
+        ScaleMode::Fit => sw.min(sh),
+        ScaleMode::Fill => sw.max(sh),
+        ScaleMode::Actual => 1.0,
+        ScaleMode::Width => sw,
+        ScaleMode::Height => sh,
+    }
 }
 
-/// The zoom/pan the viewer holds on top of fit-to-window. `zoom` multiplies the fit scale (1.0 = exactly
-/// fit); `pan` is the pixel offset of the image center from the region center.
+/// Fit-to-window scale (== `base_scale(ScaleMode::Fit, ...)`).
+pub fn fit_scale(img_w: u32, img_h: u32, area_w: f32, area_h: f32) -> f32 {
+    base_scale(ScaleMode::Fit, img_w, img_h, area_w, area_h)
+}
+
+/// The scale mode, zoom multiplier, pan, and view rotation the viewer holds on top of the base scale.
+/// `zoom` multiplies the mode's base scale (1.0 = exactly the mode); `pan` is the pixel offset of the image
+/// center from the viewport center; `rotation_quarters` is 0..3 clockwise 90-degree steps applied ON TOP of
+/// the image's baked-in EXIF orientation.
 #[derive(Debug, Clone, Copy)]
 pub struct ViewState {
+    pub mode: ScaleMode,
     pub zoom: f32,
     pub pan: (f32, f32),
+    pub rotation_quarters: u8,
 }
 
 impl Default for ViewState {
     fn default() -> Self {
         ViewState {
+            mode: ScaleMode::Fit,
             zoom: 1.0,
             pan: (0.0, 0.0),
+            rotation_quarters: 0,
         }
     }
 }
 
 impl ViewState {
-    /// Back to fit-to-window, centered.
+    /// Back to fit-to-window, centered, unrotated, 1x - the "make it sane again" reset.
     pub fn reset(&mut self) {
         *self = ViewState::default();
     }
@@ -41,5 +76,53 @@ impl ViewState {
     pub fn pan_by(&mut self, dx: f32, dy: f32) {
         self.pan.0 += dx;
         self.pan.1 += dy;
+    }
+
+    /// Switch scale mode and reset the zoom multiplier (so the mode is exact); keeps pan + rotation.
+    pub fn set_mode(&mut self, mode: ScaleMode) {
+        self.mode = mode;
+        self.zoom = 1.0;
+    }
+
+    /// Rotate the view 90 degrees clockwise.
+    pub fn rotate_cw(&mut self) {
+        self.rotation_quarters = (self.rotation_quarters + 1) % 4;
+    }
+
+    /// Rotate the view 90 degrees counter-clockwise.
+    pub fn rotate_ccw(&mut self) {
+        self.rotation_quarters = (self.rotation_quarters + 3) % 4;
+    }
+
+    /// Whether the current rotation swaps width and height (90 or 270 degrees).
+    pub fn rotation_swaps_axes(&self) -> bool {
+        self.rotation_quarters % 2 == 1
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base_scale_modes() {
+        // 100x100 image in a 200x400 viewport: sw=2, sh=4.
+        let f = |m| base_scale(m, 100, 100, 200.0, 400.0);
+        assert!((f(ScaleMode::Fit) - 2.0).abs() < 1e-6);
+        assert!((f(ScaleMode::Fill) - 4.0).abs() < 1e-6);
+        assert!((f(ScaleMode::Actual) - 1.0).abs() < 1e-6);
+        assert!((f(ScaleMode::Width) - 2.0).abs() < 1e-6);
+        assert!((f(ScaleMode::Height) - 4.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn rotation_wraps_and_swaps() {
+        let mut v = ViewState::default();
+        v.rotate_ccw();
+        assert_eq!(v.rotation_quarters, 3);
+        assert!(v.rotation_swaps_axes());
+        v.rotate_cw();
+        assert_eq!(v.rotation_quarters, 0);
+        assert!(!v.rotation_swaps_axes());
     }
 }
