@@ -115,7 +115,7 @@ Viewer
 - Zoom / pan - view state fed to renderer (GPU or CPU, see S1) - BUILT (v0.1, egui: fit + zoom + pan on a once-uploaded texture)
 - Fixed-scale modes: optimal/fit/fill/width/height/real/keep [swayimg] - keys - BUILT (v0.1.x: fit/fill/actual/width/height; journal 0012)
 - Rotate (view) + honor EXIF orientation - kamadak-exif - both BUILT (EXIF v0.1; interactive view rotate v0.1.x via a mesh; journal 0012)
-- Animated GIF / WebP playback - multiframe + per-frame duration [swayimg] - SPIKE (S3)
+- Animated GIF / WebP playback - multiframe + per-frame duration [swayimg] - BUILT (v0.1.x: Frames model + reactive request_repaint_after + play/pause; journal 0014)
 - Mode switch viewer<->grid (one key) + slideshow [swayimg] - PLANNED (slideshow low-pri)
 - Chessboard background for transparency [swayimg] - PLANNED
 - Per-image restore of zoom/rotation/position - idea from shufti - MAYBE

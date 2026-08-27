@@ -13,15 +13,15 @@ and 8 (risks) - resist drift toward an editor or a DAM.
   PENDING: S3 formats (v0.1.x), S4 TUI (post-v1), S5 watch (v0.3); slow-CPU validation (R-7, owner-run).
 - v0.1 walking skeleton: BUILT (crates/blik-core + crates/blik egui bin). `blik --selftest` validates the
   scan + prefetch + in-flight-handoff riffle loop: browse ~0ms after the first, scrub ~one-decode worst case,
-  race = newest wins. Remaining v0.1.x: animated GIF/WebP playback (static S3-lite formats - SVG default +
-  HEIF/AVIF via --features heif - DONE journal 0013; rotate + scale modes 0012; input arch 0011).
+  race = newest wins. v0.1.x COMPLETE: single-file arg + input arch/keymap/TOML (0011), rotate + fixed-scale
+  modes (0012), static formats SVG + optional HEIF/AVIF (0013), animated GIF/WebP (0014). Next: v0.2 cull.
 - v0.1 GUI validated on the dev box: idle/occluded 0.0% measured, and render + arrow-nav + EXIF-orientation
   verified by screenshot (journal 0010). Owner-side pending: subjective feel + slow-CPU box (R-7).
 
 ## Product milestones (curated from DESIGN section 5)
 Each milestone is a shippable slice; earlier ones validate the core bets before the rest is built.
 
-### v0.1 - minimal viewer (the mpv-replacement bet)  [walking skeleton DONE; v0.1.x = breadth]
+### v0.1 - minimal viewer (the mpv-replacement bet)  [v0.1 + v0.1.x DONE]
 Open one image FAST; riffle (next/prev with lazy prefetch + in-flight handoff); zoom / pan / rotate (view);
 fixed-scale + fit modes; EXIF orientation; common formats (JPEG/PNG/GIF/WebP; HEIF/AVIF/SVG as they land);
 reactive GPU render (egui); arrows + hjkl. `blik pic.png` and `blik` in a folder. VALIDATE on the owner's
