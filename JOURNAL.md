@@ -19,6 +19,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | DESIGN refs |
 |------|------------|--------------------------|---------|-------------|
+| 0008 | 2026-08-27 | a media library organizer use-case; O-2/O-3 resolved; G'MIC example | (this) | 4,7,10,11,12 |
 | 0007 | 2026-08-27 | extensibility + keymap/palette + roadmap milestones | (this) | 12, O-1, O-9/10 |
 | 0006 | 2026-08-27 | organizer sweep + market-gap synthesis | (this) | 2,4,5,7,10,11 |
 | 0005 | 2026-08-27 | viewer sweep finish (qView/pqiv/nomacs/shufti) | (this) | 4,5,7,10,11 |

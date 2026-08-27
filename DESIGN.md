@@ -77,6 +77,9 @@ Front-ends over one shared core. The core holds everything that is not pixels-on
     (embedded JPEG now, full decode on demand) [nomacs]
   - decoders: image (JPEG/PNG/GIF/BMP/TIFF), resvg (SVG), libheif-rs (HEIF/AVIF), webp/ravif as needed;
     RAW backend is a future trait impl, not built yet
+  - a SOURCE abstraction for the decoder INPUT: file path | HTTP(S) URL (+ headers, e.g. Authorization:
+    Bearer) | raw bytes | fd | stdin. blik must NOT assume a filesystem path (a media library organizer's packed images are
+    /blob/<blake3> URLs needing a bearer header; swayimg/pqiv already had stdin + exec sources) [a media library organizer]
   - EXIF orientation handling (kamadak-exif) so images display right-side-up
   - directory scan + watch (notify), the lazy-load + neighbor-prefetch model
   - thumbnail generation (fast_image_resize, SIMD) and an on-disk thumbnail cache
@@ -202,7 +205,9 @@ Priority tools to study first:
   (collections, flag-buckets/marks/ratings, cull engine, LocationSource, central-DB metadata). The heavy
   DAMs (digiKam, Shotwell, KPhotoAlbum, Phototonic) are the "what blik is NOT" reference - not swept
   (import pipelines / tag databases / face recognition / editing = out of scope).
-- Processing: ImageMagick, GraphicsMagick, G'MIC, Converseen, Switcheroo, CropGUI, XL Converter.
+- Processing: ImageMagick, GraphicsMagick, G'MIC, Converseen, Switcheroo, CropGUI, XL Converter. DEFERRED
+  (lean sweep): O-2 resolved native-first WITHOUT it; sweep these later only to refine long-tail ops +
+  which processing features to expose, once feature-selection is done.
 - Compression: oxipng, pngquant, jpegoptim, mozjpeg, zopflipng, guetzli, Curtail, Trimage.
 
 Bonus deliverable: after the sweep, name the MOST-SIMILAR existing program(s) to blik's exact scope
@@ -312,6 +317,16 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   reimplementation = win; blik as a 2026 reference-design spike. ROADMAP curated into product milestones
   (v0.1 mpv-viewer -> v0.2 cull -> v0.3 grid+collections -> v0.4 edit+batch -> v0.5+ -> post-v1). No app code
   yet (owner: no rush).
+- 2026-08-27: a media library organizer use-case study (a private note, journal 0008) + O-2/O-3 resolved. a media library organizer drives mpv via
+  spawn + a per-instance Unix JSON socket; packed images = /blob/<hash> HTTP URLs (bearer), eager load, no
+  prefetch (the 10MB-"next" stall = blik's motivation). Folded: a SOURCE abstraction (file | HTTP+headers |
+  bytes | fd | stdin) into blik-core section 4; O-2 RESOLVED (native-first hybrid - image/fast_image_resize/
+  oxipng/mozjpeg/webp/ravif native + optional shell-out long tail); O-3 RESOLVED (optional single-instance +
+  required MULTI-instance + a BIDIRECTIONAL IPC remote-control protocol, commands-in / events-out, section
+  12); prefetch validated as cross-use-case; G'MIC = section 12's headline WASM example; O-11 (overlay).
+  Filed a media library organizer/docs/blik-request.md (server-side fit renditions + manifest+thumbhash + Range/progressive +
+  prewarm + local fast-path + the shared protocol; the "blik as a media library organizer's Wayland cull client" idea). DEFERRED:
+  the ImageMagick/G'MIC lean sweep until feature-selection.
 
 ## 11. Open questions (ledger)
 - O-1 RESOLVED (config + input architecture, from the viewer research batch): config FORMAT is TOML. Input
@@ -333,12 +348,21 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   command (vim/vimiv), Ctrl+P is a fuzzy finder over commands + files (VS Code) - both over the ONE command
   registry. Fully CUSTOM presets (vim / mc / emacs-chords / own combos) fall out of the trie (`C-x C-s`
   etc.); ship vim + mc example presets; discoverable defaults still rule (presets opt-in).
-- O-2 CLI batch engine: native (image/oxipng crates) vs shell-out to imagemagick/oxipng vs hybrid?
-  (decide after Processing/Compression research)
-- O-3 Single-instance / IPC (open-in-existing-window): DIRECTION [nomacs] - a second launch forwards the
-  file path to the RUNNING instance and raises it via a minimal unix-domain-socket / lockfile forwarder
-  (Wayland-friendly); REJECT shared-mem guards (nomacs abandoned theirs) and TCP peer-sync meshes; decide
-  the exact mechanism at app-build time. (config format DECIDED: TOML - see O-1.)
+- O-2 RESOLVED - NATIVE-FIRST HYBRID: common batch ops native via Rust crates (convert = `image` + format
+  crates; resize = `fast_image_resize`; crop/rotate/flip = `imageops`; PNG lossless = `oxipng` (pure-Rust,
+  best-in-class, cloned); PNG lossy = `imagequant`; JPEG = `mozjpeg`; WebP/AVIF = `webp`/`ravif`). blik is
+  SELF-CONTAINED (one binary, no ImageMagick needed). The long tail (gifsicle, guetzli, zopfli, exotic
+  ops/formats) = OPTIONAL user-configured SHELL-OUT via the Tier-1 external-hook mechanism (argv, no
+  shell-string). The CLI batch = a thin front-end over blik-core's native structural-ops + encoders (same
+  code as the GUI edits). The deferred ImageMagick/G'MIC lean sweep would only refine the long-tail op list,
+  not this decision.
+- O-3 RESOLVED (single-instance + IPC control): single-instance (open-in-existing-window via a minimal
+  unix-socket / lockfile forwarder [nomacs, whose shared-mem guard they abandoned - REJECT that + TCP peer
+  meshes]) is an OPTIONAL DEFAULT for interactive use. blik MUST ALSO support N INDEPENDENT instances, each
+  with its OWN IPC control socket (a media library organizer spawns + reaps many concurrently). The IPC is a BIDIRECTIONAL
+  remote-control protocol (section 12): commands IN (open / load-playlist, next, prev, goto-index, quit,
+  slideshow hold|every-N-s, optional overlay-text) + events OUT (current-item-changed(index/id), action-key,
+  exit) [a media library organizer]. Exact mechanism at app-build time. (config format = TOML, see O-1.)
 - O-4 RESOLVED: use the freedesktop Thumbnail Managing Standard shared cache
   ($XDG_CACHE_HOME/thumbnails/<size>/md5(file://URI).png, size buckets 128/256/512/1024, Thumb::URI+MTime,
   mtime-validated) [feh] - interop with every Linux image app + near-free correctness; plus an
@@ -367,6 +391,9 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   memory is marshalled. Design the SEAM (command registry + state surface) day-0; the ABI itself is post-v1.
 - O-10 Web build (POST-v1): compile blik-core + the egui/wgpu viewer to wasm32 for a client-side browser
   viewer - target, canvas/WebGPU vs WebGL, File System Access vs drag-drop. Viewer-only (no fs/Wayland/cull).
+- O-11 In-player OSD overlay (app-time, minor): does blik render an a media library organizer-pushed text/ASS panel (an
+  overlay-text IPC command), or does a media library organizer drop the in-player info panel for images (the browser lightbox
+  already overlays)? [a media library organizer]
 
 ## 12. Extensibility architecture
 
@@ -377,8 +404,10 @@ that discipline is most at risk.
 - Tier 1 - the SEAM (day-0, cheap): the command/action registry (O-1) + a stable named-action vocabulary +
   a STATE SURFACE (what a hook/plugin sees: current path, selection, index, dims, EXIF, ...). BOTH the
   ':'/Ctrl+P palette AND external hooks target it. External hooks = blik invokes a program with the
-  current/selected file(s) as an argv vector + a defined stdin/stdout contract, PLUS a small IPC socket to
-  drive blik (open/next/mark, imv-msg style). Any language (Python/Lua/bash/a Rust binary). LIMIT: FILE +
+  current/selected file(s) as an argv vector + a defined stdin/stdout contract, PLUS a BIDIRECTIONAL IPC
+  socket to drive blik - commands IN (open / load-playlist, next, prev, goto-index, quit, slideshow,
+  overlay-text) + events OUT (current-item-changed(index/id), action-key, exit); imv-msg style, fully specced
+  by the a media library organizer use-case (a private note / O-3). Any language (Python/Lua/bash/a Rust binary). LIMIT: FILE +
   CONTROL ops ONLY - explicitly NO pixel work (shoving a decoded framebuffer over a process boundary is slow).
 - Tier 2 - in-process image ops (v1): compiled Rust behind CARGO FEATURES / built-in modules (not a runtime
   ABI). Full pixel/GPU access, safe, fast; cost = recompile to add one. A module that proves good enough
@@ -386,8 +415,11 @@ that discipline is most at risk.
 - Post-v1 - WASM as the ONLY runtime in-process plugin path: blik embeds a WASM runtime (wasmtime); a plugin
   is a single `.wasm` (compiled from any language) dropped in a plugins dir, run SANDBOXED via host functions
   (it can only do what blik grants). Pixel-capable at near-native speed with no process-boundary copy - the
-  one thing Tier 1 cannot do and Tier 2 needs a recompile for. Examples: a custom filter, an exotic-format
-  decoder, a local-model captioner - shared as one sandboxed file, no C-ABI, no marketplace.
+  one thing Tier 1 cannot do and Tier 2 needs a recompile for. THE example [owner]: a G'MIC filter plugin -
+  gmic-qt's 500+ filters (G'MIC already has WASM/emscripten builds) packaged as one sandboxed `gmic.wasm`,
+  so the palette gains the whole filter library while blik-core NEVER grows a filter engine (keeps "not an
+  editor"). Others: an exotic-format decoder, a U2Net background remover, a local "describe this image"
+  model, a perceptual-hash near-dup grouper - each one sandboxed file, no C-ABI, no marketplace.
 - SEPARATELY (the mirror): blik-core + egui/wgpu/image all target wasm32, so blik itself can compile to a
   CLIENT-SIDE WEB VIEWER (drag photos into a browser tab, decoded + displayed locally, nothing uploaded).
   Viewer-only on the web: no filesystem, no Wayland, no cull. The symmetry - ONE platform-agnostic blik-core

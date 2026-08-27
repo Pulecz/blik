@@ -38,8 +38,10 @@ processing/compression sweep).
 
 ### v0.5+ - polish + extend
 Ratings (0-5, separate from marks); resume-last-session (O-5 per-image state); info-overlay `{token}`
-templates; the ':' + Ctrl+P command palette; Tier-1 external-process hooks + the IPC socket; follow-mode
-(vimium thumb labels); archive/cbz viewing; config presets (vim/mc); slideshow.
+templates; the ':' + Ctrl+P command palette; Tier-1 external-process hooks + the bidirectional IPC
+remote-control protocol; the a media library organizer image-backend integration (IPC + the non-file Source abstraction - Source
+is designed into blik-core from day 0, the integration ships here); follow-mode (vimium thumb labels);
+archive/cbz viewing; config presets (vim/mc); slideshow.
 
 ### post-v1 - the big/aspirational
 WASM plugins (Tier-2 runtime, DESIGN section 12) + the web build; perceptual near-duplicate grouping
