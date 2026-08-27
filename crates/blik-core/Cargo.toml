@@ -3,8 +3,9 @@ name = "blik-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Core library for blik: decode dispatch, directory scan, thumbnails, structural ops. Design-program stub - no logic yet."
+description = "Core library for blik: decode input sources, decode + EXIF orientation, directory scan, and the background prefetch window. Toolkit-agnostic (no GUI deps) so every front-end reuses it."
 
 [dependencies]
-# Intentionally empty. Dependencies are added per spike / feature (image, fast_image_resize,
-# kamadak-exif, resvg, libheif-rs, notify, sqlx ...) once a spike justifies each one. See DESIGN.md.
+image = "0.25"
+kamadak-exif = "0.5"
+walkdir = "2"

@@ -1,30 +1,39 @@
-//! blik-core - shared core for the blik image viewer/organizer.
+//! blik-core - the toolkit-agnostic core of the blik image viewer/organizer.
 //!
-//! STATUS: design-program STUB. No real logic yet. Application code is gated behind the blocking
-//! spikes S1-S5 (see DESIGN.md section 6). This file only sketches the toolkit-agnostic seam that the
-//! GUI/CLI/TUI front-ends will sit on, so the workspace compiles and the architecture stays legible.
+//! v0.1 walking skeleton: the pieces a front-end sits on - a decode input `Source`, `decode` + EXIF
+//! orientation, a directory `scan`, the background `Prefetcher` window (the read-ahead + in-flight-handoff
+//! model), and plain `view` math. NO GUI/toolkit dependency lives here (DESIGN.md section 4, risk R-1): the
+//! egui front-end (crates/blik) and any future softbuffer / CLI / TUI front-end all reuse this.
+
+pub mod decode;
+pub mod exif;
+pub mod prefetch;
+pub mod scan;
+pub mod source;
+pub mod view;
+
+pub use decode::{decode, DecodeError, Decoder, ImageDecoder};
+pub use prefetch::Prefetcher;
+pub use scan::scan_dir;
+pub use source::Source;
+pub use view::{fit_scale, ViewState};
 
 /// A decoded image held in memory: 8-bit RGBA pixels plus dimensions.
 ///
-/// Placeholder shape only. The real type (color depth, animation frames, ICC handling) is decided
-/// during spikes S2/S3. Kept dependency-free on purpose for now.
+/// `rgba` is row-major RGBA8 with `rgba.len() == width * height * 4`. This is exactly the buffer an egui
+/// `ColorImage` (or a softbuffer blit) wants, so a front-end uploads it without a conversion copy.
 #[derive(Debug, Clone)]
 pub struct DecodedImage {
     pub width: u32,
     pub height: u32,
-    /// Row-major RGBA8; length == width * height * 4. Empty in the stub.
     pub rgba: Vec<u8>,
 }
 
-/// The pluggable decode seam (DESIGN.md D-4): every format backend implements this. A future RAW
-/// backend (libraw) slots in here without touching callers. Real decoders arrive with the format
-/// spike (S3); this trait only fixes the shape.
-pub trait Decoder {
-    /// Lowercase extensions this decoder claims, e.g. `["jpg", "jpeg"]`.
-    fn extensions(&self) -> &'static [&'static str];
-
-    /// Decode raw file bytes into pixels. `Err` carries a human-readable reason for now.
-    fn decode(&self, bytes: &[u8]) -> Result<DecodedImage, String>;
+impl DecodedImage {
+    /// The RGBA8 length invariant: `width * height * 4`.
+    pub fn expected_len(&self) -> usize {
+        self.width as usize * self.height as usize * 4
+    }
 }
 
 #[cfg(test)]
@@ -38,6 +47,6 @@ mod tests {
             height: 0,
             rgba: Vec::new(),
         };
-        assert_eq!(img.rgba.len(), (img.width * img.height * 4) as usize);
+        assert_eq!(img.rgba.len(), img.expected_len());
     }
 }
