@@ -44,6 +44,26 @@ impl DecodedImage {
     }
 }
 
+/// Downscale `img` to fit within `max` pixels on each side, preserving aspect (bilinear). Returns a clone
+/// unchanged if already within bounds. Used to keep a texture under the GPU's max dimension (a huge image
+/// otherwise crashes the wgpu texture upload).
+pub fn downscale_to_fit(img: &DecodedImage, max: u32) -> DecodedImage {
+    if max == 0 || (img.width <= max && img.height <= max) {
+        return img.clone();
+    }
+    let scale = max as f32 / img.width.max(img.height) as f32;
+    let nw = ((img.width as f32 * scale).round() as u32).clamp(1, max);
+    let nh = ((img.height as f32 * scale).round() as u32).clamp(1, max);
+    let buf = image::RgbaImage::from_raw(img.width, img.height, img.rgba.clone())
+        .expect("DecodedImage rgba length matches width*height*4");
+    let resized = image::imageops::resize(&buf, nw, nh, image::imageops::FilterType::Triangle);
+    DecodedImage {
+        width: resized.width(),
+        height: resized.height(),
+        rgba: resized.into_raw(),
+    }
+}
+
 /// One frame of a (possibly animated) image: pixels plus how long to show them.
 #[derive(Debug, Clone)]
 pub struct Frame {

@@ -110,8 +110,10 @@ pub fn decode(src: &Source) -> Result<Frames, DecodeError> {
         Backend::Svg => Ok(Frames::still(svg::decode_svg(&bytes)?)),
         Backend::Heif => Ok(Frames::still(heif::decode_heif(&bytes)?)),
         Backend::Image => {
-            if is_gif(&bytes) || is_webp(&bytes) {
-                // GIF/WebP may animate; decode all frames (a single-frame one comes back as 1 frame).
+            // Animated GIF, or webp that actually has an ANIM chunk, goes through the frame decoder.
+            // A STATIC webp (VP8/VP8L, even with a VP8X header) must NOT - image's into_frames expects
+            // ANMF frames it lacks and fails. Static webp/png/jpeg take the plain decode below.
+            if is_gif(&bytes) || (is_webp(&bytes) && webp_is_animated(&bytes)) {
                 return anim::decode_animated(&bytes, is_gif(&bytes));
             }
             let img = ImageDecoder.decode_bytes(&bytes)?;
@@ -130,6 +132,26 @@ fn is_gif(bytes: &[u8]) -> bool {
 
 fn is_webp(bytes: &[u8]) -> bool {
     bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP"
+}
+
+/// Whether a webp is animated (has an `ANIM` chunk). A static webp has none and must be decoded statically,
+/// not through the animation decoder.
+fn webp_is_animated(bytes: &[u8]) -> bool {
+    let mut off = 12; // past "RIFF"<size>"WEBP"
+    while off + 8 <= bytes.len() {
+        let fourcc = &bytes[off..off + 4];
+        let sz = u32::from_le_bytes([
+            bytes[off + 4],
+            bytes[off + 5],
+            bytes[off + 6],
+            bytes[off + 7],
+        ]) as usize;
+        if fourcc == b"ANIM" {
+            return true;
+        }
+        off += 8 + sz + (sz & 1); // chunks are padded to even size
+    }
+    false
 }
 
 /// SVG backend (resvg, pure Rust). Renders at the SVG's intrinsic size, capped on the long side.
@@ -263,5 +285,35 @@ mod anim {
             return Err(DecodeError::Format("no frames decoded".into()));
         }
         Ok(Frames { frames: out })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Build a minimal RIFF/WEBP with the given (fourcc, payload-size) chunks (zero-filled payloads).
+    fn webp(chunks: &[(&[u8; 4], usize)]) -> Vec<u8> {
+        let mut body = Vec::new();
+        for (fourcc, sz) in chunks {
+            body.extend_from_slice(*fourcc);
+            body.extend_from_slice(&(*sz as u32).to_le_bytes());
+            body.extend(std::iter::repeat(0u8).take(*sz + (*sz & 1)));
+        }
+        let mut d = Vec::new();
+        d.extend_from_slice(b"RIFF");
+        d.extend_from_slice(&((4 + body.len()) as u32).to_le_bytes());
+        d.extend_from_slice(b"WEBP");
+        d.extend_from_slice(&body);
+        d
+    }
+
+    #[test]
+    fn webp_animation_detection() {
+        let still = webp(&[(b"VP8X", 10), (b"VP8 ", 8)]);
+        let animated = webp(&[(b"VP8X", 10), (b"ANIM", 6), (b"ANMF", 8)]);
+        assert!(!webp_is_animated(&still));
+        assert!(webp_is_animated(&animated));
+        assert!(is_webp(&still));
     }
 }
