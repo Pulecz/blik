@@ -8,5 +8,12 @@ description = "Core library for blik: decode input sources, decode + EXIF orient
 [dependencies]
 image = "0.25"
 kamadak-exif = "0.5"
+resvg = "0.44"
 toml = "0.8"
 walkdir = "2"
+# HEIF/AVIF via the system libheif, behind an OPTIONAL feature so the default build stays pure-Rust and
+# clone-buildable without a C library. Enable with `--features heif` (needs the `libheif` system package).
+libheif-rs = { version = "1.0", optional = true }
+
+[features]
+heif = ["dep:libheif-rs"]

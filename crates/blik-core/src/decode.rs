@@ -1,8 +1,8 @@
-//! Decode a `Source` to pixels, upright (EXIF orientation applied).
+//! Decode a `Source` to pixels, upright (EXIF orientation applied for raster formats).
 //!
-//! The `Decoder` trait is the pluggable format-backend seam (DESIGN.md D-4). v0.1 ships exactly one
-//! backend, the `image` crate; resvg (SVG) and libheif (HEIF/AVIF) slot in as more `Decoder` impls with
-//! S3-lite (v0.1.x), and a RAW backend (libraw) later - none of which touches callers.
+//! The `Decoder` trait is the pluggable format-backend seam (DESIGN.md D-4). Backends: the `image` crate
+//! (JPEG/PNG/GIF-frame0/WebP/BMP/TIFF), `resvg` for SVG (default), and libheif for HEIF/AVIF behind the
+//! optional `heif` feature. `decode()` dispatches by extension then magic bytes.
 
 use crate::{exif, source::Source, DecodedImage};
 
@@ -60,15 +60,154 @@ impl Decoder for ImageDecoder {
     }
 }
 
-/// Decode a `Source` to upright pixels: read the bytes, decode via the image backend, then apply EXIF
-/// orientation (skipped for the common orientation 1) so the image displays right-side-up.
+/// Which backend handles these bytes.
+enum Backend {
+    Image,
+    Svg,
+    Heif,
+}
+
+fn backend_for(ext: Option<&str>, bytes: &[u8]) -> Backend {
+    match ext {
+        Some("svg") | Some("svgz") => return Backend::Svg,
+        Some("heic") | Some("heif") | Some("hif") | Some("avif") => return Backend::Heif,
+        _ => {}
+    }
+    if looks_like_svg(bytes) {
+        return Backend::Svg;
+    }
+    if looks_like_heif(bytes) {
+        return Backend::Heif;
+    }
+    Backend::Image
+}
+
+fn looks_like_svg(bytes: &[u8]) -> bool {
+    let head = &bytes[..bytes.len().min(512)];
+    let text = String::from_utf8_lossy(head);
+    let trimmed = text.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    trimmed.starts_with("<svg") || trimmed.starts_with("<?xml")
+}
+
+fn looks_like_heif(bytes: &[u8]) -> bool {
+    // ISO base media file format: bytes 4..8 == "ftyp", brand at 8..12 in a HEIF/AVIF set.
+    bytes.len() >= 12
+        && &bytes[4..8] == b"ftyp"
+        && matches!(
+            &bytes[8..12],
+            b"heic" | b"heix" | b"hevc" | b"heim" | b"heis" | b"mif1" | b"msf1" | b"avif" | b"avis"
+        )
+}
+
+/// Decode a `Source` to upright pixels. Reads the bytes, dispatches to a backend by extension/magic, and
+/// applies EXIF orientation on the raster (`image`) path. SVG and HEIF return already-upright pixels.
 pub fn decode(src: &Source) -> Result<DecodedImage, DecodeError> {
     let bytes = src
         .read_bytes()
         .map_err(|e| DecodeError::Io(e.to_string()))?;
-    let img = ImageDecoder.decode_bytes(&bytes)?;
-    match exif::read_orientation_bytes(&bytes) {
-        Some(o) if o != 1 => Ok(exif::apply_orientation(img, o)),
-        _ => Ok(img),
+    match backend_for(src.ext().as_deref(), &bytes) {
+        Backend::Image => {
+            let img = ImageDecoder.decode_bytes(&bytes)?;
+            Ok(match exif::read_orientation_bytes(&bytes) {
+                Some(o) if o != 1 => exif::apply_orientation(img, o),
+                _ => img,
+            })
+        }
+        Backend::Svg => svg::decode_svg(&bytes),
+        Backend::Heif => heif::decode_heif(&bytes),
+    }
+}
+
+/// SVG backend (resvg, pure Rust). Renders at the SVG's intrinsic size, capped on the long side.
+mod svg {
+    use super::{DecodeError, DecodedImage};
+
+    const MAX_SIDE: f32 = 4096.0;
+
+    pub fn decode_svg(bytes: &[u8]) -> Result<DecodedImage, DecodeError> {
+        let opt = resvg::usvg::Options::default();
+        let tree = resvg::usvg::Tree::from_data(bytes, &opt)
+            .map_err(|e| DecodeError::Format(format!("svg: {e}")))?;
+        let size = tree.size();
+        let long = size.width().max(size.height()).max(1.0);
+        let scale = if long > MAX_SIDE {
+            MAX_SIDE / long
+        } else {
+            1.0
+        };
+        let w = ((size.width() * scale).round() as u32).max(1);
+        let h = ((size.height() * scale).round() as u32).max(1);
+        let mut pixmap = resvg::tiny_skia::Pixmap::new(w, h)
+            .ok_or_else(|| DecodeError::Format("svg: invalid pixmap size".into()))?;
+        let transform = resvg::tiny_skia::Transform::from_scale(scale, scale);
+        resvg::render(&tree, transform, &mut pixmap.as_mut());
+        let mut rgba = pixmap.data().to_vec();
+        unpremultiply(&mut rgba);
+        Ok(DecodedImage {
+            width: w,
+            height: h,
+            rgba,
+        })
+    }
+
+    /// tiny_skia gives premultiplied RGBA; egui wants unmultiplied. Opaque pixels are unchanged.
+    fn unpremultiply(buf: &mut [u8]) {
+        for px in buf.chunks_exact_mut(4) {
+            let a = px[3] as u16;
+            if a > 0 && a < 255 {
+                px[0] = (px[0] as u16 * 255 / a) as u8;
+                px[1] = (px[1] as u16 * 255 / a) as u8;
+                px[2] = (px[2] as u16 * 255 / a) as u8;
+            }
+        }
+    }
+}
+
+/// HEIF/AVIF backend (libheif), behind the `heif` feature.
+#[cfg(feature = "heif")]
+mod heif {
+    use super::{DecodeError, DecodedImage};
+    use libheif_rs::{ColorSpace, HeifContext, LibHeif, RgbChroma};
+
+    pub fn decode_heif(bytes: &[u8]) -> Result<DecodedImage, DecodeError> {
+        let lib = LibHeif::new();
+        let ctx = HeifContext::read_from_bytes(bytes)
+            .map_err(|e| DecodeError::Format(format!("heif: {e}")))?;
+        let handle = ctx
+            .primary_image_handle()
+            .map_err(|e| DecodeError::Format(format!("heif: {e}")))?;
+        let image = lib
+            .decode(&handle, ColorSpace::Rgb(RgbChroma::Rgba), None)
+            .map_err(|e| DecodeError::Format(format!("heif: {e}")))?;
+        let planes = image.planes();
+        let plane = planes
+            .interleaved
+            .ok_or_else(|| DecodeError::Format("heif: no interleaved plane".into()))?;
+        let w = plane.width;
+        let h = plane.height;
+        let stride = plane.stride;
+        let row_bytes = w as usize * 4;
+        let mut rgba = Vec::with_capacity(h as usize * row_bytes);
+        for y in 0..h as usize {
+            let start = y * stride;
+            rgba.extend_from_slice(&plane.data[start..start + row_bytes]);
+        }
+        Ok(DecodedImage {
+            width: w,
+            height: h,
+            rgba,
+        })
+    }
+}
+
+/// Stub when the `heif` feature is off: a clear, non-fatal error the viewer shows on canvas.
+#[cfg(not(feature = "heif"))]
+mod heif {
+    use super::{DecodeError, DecodedImage};
+
+    pub fn decode_heif(_bytes: &[u8]) -> Result<DecodedImage, DecodeError> {
+        Err(DecodeError::Format(
+            "HEIF/AVIF support not compiled in (rebuild with --features heif)".into(),
+        ))
     }
 }

@@ -37,4 +37,14 @@ impl Source {
                 .to_string(),
         }
     }
+
+    /// The lowercase file extension, if any - a hint for decode-backend dispatch.
+    pub fn ext(&self) -> Option<String> {
+        match self {
+            Source::File(p) => p
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_ascii_lowercase()),
+        }
+    }
 }

@@ -4,7 +4,10 @@ use std::path::{Path, PathBuf};
 
 /// Extensions the v0.1 scan treats as images - what the `image`-crate backend decodes. HEIF/AVIF/SVG land
 /// with S3-lite (v0.1.x), extending this list alongside their decoder backends.
-pub const IMG_EXTS: &[&str] = &["jpg", "jpeg", "png", "gif", "webp", "bmp", "tif", "tiff"];
+pub const IMG_EXTS: &[&str] = &[
+    "jpg", "jpeg", "png", "gif", "webp", "bmp", "tif", "tiff", "svg", "svgz", "heic", "heif",
+    "hif", "avif",
+];
 
 /// Whether `p` has an image extension (case-insensitive).
 pub fn is_image(p: &Path) -> bool {
