@@ -8,4 +8,5 @@ description = "Core library for blik: decode input sources, decode + EXIF orient
 [dependencies]
 image = "0.25"
 kamadak-exif = "0.5"
+toml = "0.8"
 walkdir = "2"
