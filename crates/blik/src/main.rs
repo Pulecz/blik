@@ -18,7 +18,8 @@ use std::sync::Arc;
 use eframe::egui;
 
 use blik_core::{
-    fit_scale, scan_dir, Command, Key, KeyChord, Keymap, Mode, Mods, Prefetcher, Source, ViewState,
+    base_scale, scan_dir, Command, Key, KeyChord, Keymap, Mode, Mods, Prefetcher, ScaleMode,
+    Source, ViewState,
 };
 
 /// How many neighbors on each side the prefetch worker decodes ahead.
@@ -88,6 +89,13 @@ impl App {
             Command::ZoomIn => self.view.zoom_by(1.1),
             Command::ZoomOut => self.view.zoom_by(1.0 / 1.1),
             Command::Fit => self.view.reset(),
+            Command::ScaleFit => self.view.set_mode(ScaleMode::Fit),
+            Command::ScaleFill => self.view.set_mode(ScaleMode::Fill),
+            Command::ScaleActual => self.view.set_mode(ScaleMode::Actual),
+            Command::ScaleWidth => self.view.set_mode(ScaleMode::Width),
+            Command::ScaleHeight => self.view.set_mode(ScaleMode::Height),
+            Command::RotateCW => self.view.rotate_cw(),
+            Command::RotateCCW => self.view.rotate_ccw(),
             Command::PanLeft => self.view.pan_by(-PAN_STEP, 0.0),
             Command::PanRight => self.view.pan_by(PAN_STEP, 0.0),
             Command::PanUp => self.view.pan_by(0.0, -PAN_STEP),
@@ -158,16 +166,18 @@ impl eframe::App for App {
         if self.tex_index == Some(self.current) {
             let tex = self.tex.as_ref().unwrap();
             let (w, h) = self.tex_dims;
-            let fit_s = fit_scale(w, h, rect.width(), rect.height());
-            let disp = egui::vec2(w as f32, h as f32) * (fit_s * self.view.zoom);
+            // Base scale uses rotation-adjusted dims so a rotated portrait still fits the viewport.
+            let (fw, fh) = if self.view.rotation_swaps_axes() {
+                (h, w)
+            } else {
+                (w, h)
+            };
+            let scale =
+                base_scale(self.view.mode, fw, fh, rect.width(), rect.height()) * self.view.zoom;
+            let half = egui::vec2(w as f32, h as f32) * (scale * 0.5);
             let center = rect.center() + egui::vec2(self.view.pan.0, self.view.pan.1);
-            let img_rect = egui::Rect::from_center_size(center, disp);
-            painter.image(
-                tex.id(),
-                img_rect,
-                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                egui::Color32::WHITE,
-            );
+            let angle = self.view.rotation_quarters as f32 * std::f32::consts::FRAC_PI_2;
+            draw_image_quad(painter, tex.id(), center, half, angle);
         } else {
             // Not decoded yet (or failed). The worker will wake us when it lands; no continuous repaint.
             let msg = match self.prefetch.error(self.current) {
@@ -278,6 +288,42 @@ fn to_core_mods(m: egui::Modifiers) -> Mods {
         shift: m.shift,
         super_: false,
     }
+}
+
+/// Draw a textured quad centered at `center` with half-extents `half`, rotated by `angle` radians. A mesh
+/// (not `Painter::image`) so 90-degree view rotation is a transform on the once-uploaded texture (D-5b),
+/// never a re-decode.
+fn draw_image_quad(
+    painter: &egui::Painter,
+    tex: egui::TextureId,
+    center: egui::Pos2,
+    half: egui::Vec2,
+    angle: f32,
+) {
+    let (sin, cos) = angle.sin_cos();
+    let corner = |dx: f32, dy: f32| {
+        egui::pos2(
+            center.x + dx * cos - dy * sin,
+            center.y + dx * sin + dy * cos,
+        )
+    };
+    let white = egui::Color32::WHITE;
+    let vert = |pos: egui::Pos2, uv: egui::Pos2| egui::epaint::Vertex {
+        pos,
+        uv,
+        color: white,
+    };
+    let mut mesh = egui::Mesh::with_texture(tex);
+    mesh.vertices
+        .push(vert(corner(-half.x, -half.y), egui::pos2(0.0, 0.0)));
+    mesh.vertices
+        .push(vert(corner(half.x, -half.y), egui::pos2(1.0, 0.0)));
+    mesh.vertices
+        .push(vert(corner(half.x, half.y), egui::pos2(1.0, 1.0)));
+    mesh.vertices
+        .push(vert(corner(-half.x, half.y), egui::pos2(0.0, 1.0)));
+    mesh.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
+    painter.add(mesh);
 }
 
 /// Headless validation of the scan + prefetch loop (no window). Focuses each of the first `n` indices in
