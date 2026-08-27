@@ -19,6 +19,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | DESIGN refs |
 |------|------------|--------------------------|---------|-------------|
+| 0016 | 2026-08-27 | CLI file handling (mpv-style multi-arg, --single, --verbose) + info overlay | (this) | 4, 5 |
 | 0015 | 2026-08-27 | Arch packaging (dist/ + PKGBUILD) + XDG config (init, config.toml.new) | (this) | (packaging) |
 | 0014 | 2026-08-27 | v0.1.x Phase C: animated GIF/WebP playback | (this) | 5, D-5b |
 | 0013 | 2026-08-27 | v0.1.x Phase B: static S3-lite formats (SVG/HEIF/AVIF) | (this) | D-4, 6 |

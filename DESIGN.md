@@ -99,8 +99,9 @@ Front-ends over one shared core. The core holds everything that is not pixels-on
 - blik (TUI, later, gated on S4): ratatui + ratatui-image.
 
 Invocation (north-star UX):
-- `blik pic.png`, or `blik` inside an image folder -> open first/selected image as fast as possible,
-  single-image view, lazy-load neighbors (the user almost always hits "next").
+- `blik pic.png` -> riffle pic.png's folder (immediate dir, NON-recursive) positioned at it; `blik a.png
+  b.png ...` -> exactly those, in order (mpv-style playlist); `--single pic.png` -> just that one file (skip
+  the folder scan; fast on huge/slow dirs). Single-image view, lazy-load neighbors. BUILT (journal 0016).
 - `blik .` or a directory -> grid/contact-sheet overview, toggle to a details view, browse.
 - Culling: set one or more target folders, browse, a keypress moves the current image into a target.
   More file-operation workflows to follow; they are mostly file ops, not metadata.
@@ -119,7 +120,7 @@ Viewer
 - Mode switch viewer<->grid (one key) + slideshow [swayimg] - PLANNED (slideshow low-pri)
 - Chessboard background for transparency [swayimg] - PLANNED
 - Per-image restore of zoom/rotation/position - idea from shufti - MAYBE
-- Text info overlay (name/size/EXIF, templated) - idea from swayimg - MAYBE
+- Text info overlay (name/index/dims/format/scale/zoom) - toggle key `i` - BUILT (v0.1.x; templated {token} + EXIF fields later; journal 0016)
 - Minimal-but-discoverable UX: no persistent chrome, full keyboard always live, info in title/overlay, errors on canvas, one context menu [qView] - PLANNED
 - Cursor-anchored zoom + rounding-error accumulation; nearest/linear filter toggle by zoom (pixel-peep) [qView] - PLANNED
 Browser / organizer
