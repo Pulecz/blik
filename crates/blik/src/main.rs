@@ -1,29 +1,38 @@
-//! blik - v0.1 walking skeleton.
+//! blik - v0.1.x viewer (walking skeleton + the O-1 input architecture).
 //!
-//! `blik <dir>`: scan a folder, open the first image fit-to-window (upright via EXIF), riffle next/prev
-//! with a background prefetch window so navigation is instant, basic zoom/pan. Reactive GPU render
-//! (egui/eframe, the vendored PR #8398 fork - reactive, ~0% idle/occluded on Wayland).
+//! `blik [--config PATH] <path>`: `<path>` is an image FILE (opens positioned at it) or a DIRECTORY (opens
+//! the first image). Scan the folder, open fit-to-window (upright via EXIF), riffle with a background
+//! prefetch window so navigation is instant, basic zoom/pan. Reactive GPU render (egui/eframe, the vendored
+//! PR #8398 fork - reactive, ~0% idle/occluded on Wayland).
 //!
-//! Keys: Right/Space next, Left/Backspace prev, +/- or scroll zoom, drag pan, f fit, q/Esc quit.
+//! Keys route through blik-core's command keymap (DESIGN O-1). Defaults: arrows / hjkl / Space / Backspace
+//! navigate, Home/End (g / shift+g) first/last, +/- zoom, f (or 0) fit, Shift+arrows pan, q/Esc quit.
+//! Override under `[keys.viewer]` in `${XDG_CONFIG_HOME:-~/.config}/blik/config.toml`, or `--config PATH`.
 //!
-//! `blik --selftest <dir>`: headless - drive the scan + prefetch + handoff loop with no window and print
-//! per-image ready latency. Validates the integration seam where a display is not available.
+//! `blik --selftest <path>`: headless - drive the scan + prefetch loop with no window and print per-image
+//! ready latency. Validates the integration seam where a display is not available.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use eframe::egui;
 
-use blik_core::{fit_scale, scan_dir, Prefetcher, Source, ViewState};
+use blik_core::{
+    fit_scale, scan_dir, Command, Key, KeyChord, Keymap, Mode, Mods, Prefetcher, Source, ViewState,
+};
 
 /// How many neighbors on each side the prefetch worker decodes ahead.
 const PREFETCH_RADIUS: usize = 3;
+/// Pixels moved per keyboard pan step.
+const PAN_STEP: f32 = 60.0;
 
 struct App {
     sources: Arc<[Source]>,
     prefetch: Prefetcher,
     current: usize,
     view: ViewState,
+    keymap: Keymap,
+    mode: Mode,
     /// The uploaded texture and which index / dimensions it holds.
     tex: Option<egui::TextureHandle>,
     tex_index: Option<usize>,
@@ -33,18 +42,25 @@ struct App {
 }
 
 impl App {
-    fn new(cc: &eframe::CreationContext<'_>, sources: Arc<[Source]>) -> Self {
+    fn new(
+        cc: &eframe::CreationContext<'_>,
+        sources: Arc<[Source]>,
+        start: usize,
+        keymap: Keymap,
+    ) -> Self {
         // Wake the UI (a repaint) whenever a background decode lands - keeps idle CPU at ~0.
         let ctx = cc.egui_ctx.clone();
         let prefetch = Prefetcher::new(Arc::clone(&sources), PREFETCH_RADIUS, move || {
             ctx.request_repaint()
         });
-        prefetch.focus(0);
+        prefetch.focus(start);
         App {
             sources,
             prefetch,
-            current: 0,
+            current: start,
             view: ViewState::default(),
+            keymap,
+            mode: Mode::Viewer,
             tex: None,
             tex_index: None,
             tex_dims: (0, 0),
@@ -60,42 +76,54 @@ impl App {
             self.prefetch.focus(next);
         }
     }
+
+    /// Run one named command - the key -> command -> fn seam (DESIGN O-1).
+    fn execute(&mut self, cmd: Command, ctx: &egui::Context) {
+        let last = self.sources.len().saturating_sub(1);
+        match cmd {
+            Command::Next => self.go((self.current + 1).min(last)),
+            Command::Prev => self.go(self.current.saturating_sub(1)),
+            Command::First => self.go(0),
+            Command::Last => self.go(last),
+            Command::ZoomIn => self.view.zoom_by(1.1),
+            Command::ZoomOut => self.view.zoom_by(1.0 / 1.1),
+            Command::Fit => self.view.reset(),
+            Command::PanLeft => self.view.pan_by(-PAN_STEP, 0.0),
+            Command::PanRight => self.view.pan_by(PAN_STEP, 0.0),
+            Command::PanUp => self.view.pan_by(0.0, -PAN_STEP),
+            Command::PanDown => self.view.pan_by(0.0, PAN_STEP),
+            Command::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+        }
+    }
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        let last = self.sources.len().saturating_sub(1);
 
-        // --- keyboard intents (gathered inside the input closure, acted on after) ---
-        let (mut next, mut prev, mut zoom_in, mut zoom_out, mut fit, mut quit) =
-            (false, false, false, false, false, false);
-        ctx.input(|i| {
-            next = i.key_pressed(egui::Key::ArrowRight) || i.key_pressed(egui::Key::Space);
-            prev = i.key_pressed(egui::Key::ArrowLeft) || i.key_pressed(egui::Key::Backspace);
-            zoom_in = i.key_pressed(egui::Key::Plus) || i.key_pressed(egui::Key::Equals);
-            zoom_out = i.key_pressed(egui::Key::Minus);
-            fit = i.key_pressed(egui::Key::F);
-            quit = i.key_pressed(egui::Key::Q) || i.key_pressed(egui::Key::Escape);
+        // --- input: turn this frame's key presses into chords, look each up, run its command ---
+        let chords: Vec<KeyChord> = ctx.input(|i| {
+            i.events
+                .iter()
+                .filter_map(|ev| match ev {
+                    egui::Event::Key {
+                        key,
+                        pressed: true,
+                        repeat: false,
+                        modifiers,
+                        ..
+                    } => to_core_key(*key).map(|k| KeyChord::new(k, to_core_mods(*modifiers))),
+                    _ => None,
+                })
+                .collect()
         });
-        if quit {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-            return;
-        }
-        if next {
-            self.go((self.current + 1).min(last));
-        }
-        if prev {
-            self.go(self.current.saturating_sub(1));
-        }
-        if zoom_in {
-            self.view.zoom_by(1.1);
-        }
-        if zoom_out {
-            self.view.zoom_by(1.0 / 1.1);
-        }
-        if fit {
-            self.view.reset();
+        for chord in chords {
+            if let Some(cmd) = self.keymap.lookup(self.mode, &chord) {
+                self.execute(cmd, &ctx);
+                if matches!(cmd, Command::Quit) {
+                    return;
+                }
+            }
         }
 
         // --- draw region: reserve it so drag = pan and scroll = zoom ---
@@ -166,6 +194,89 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
             self.title_index = Some(self.current);
         }
+    }
+}
+
+/// Map an egui key to blik-core's toolkit-agnostic `Key`. Unmapped keys return `None` (ignored). This is
+/// the egui-specific half of the input seam; a TUI front-end writes its own version.
+fn to_core_key(k: egui::Key) -> Option<Key> {
+    use egui::Key as E;
+    Some(match k {
+        E::ArrowLeft => Key::Left,
+        E::ArrowRight => Key::Right,
+        E::ArrowUp => Key::Up,
+        E::ArrowDown => Key::Down,
+        E::Space => Key::Space,
+        E::Enter => Key::Enter,
+        E::Escape => Key::Esc,
+        E::Backspace => Key::Backspace,
+        E::Tab => Key::Tab,
+        E::Home => Key::Home,
+        E::End => Key::End,
+        E::PageUp => Key::PageUp,
+        E::PageDown => Key::PageDown,
+        E::Plus => Key::Plus,
+        E::Minus => Key::Minus,
+        E::Equals => Key::Equals,
+        E::Num0 => Key::Char('0'),
+        E::Num1 => Key::Char('1'),
+        E::Num2 => Key::Char('2'),
+        E::Num3 => Key::Char('3'),
+        E::Num4 => Key::Char('4'),
+        E::Num5 => Key::Char('5'),
+        E::Num6 => Key::Char('6'),
+        E::Num7 => Key::Char('7'),
+        E::Num8 => Key::Char('8'),
+        E::Num9 => Key::Char('9'),
+        E::A => Key::Char('a'),
+        E::B => Key::Char('b'),
+        E::C => Key::Char('c'),
+        E::D => Key::Char('d'),
+        E::E => Key::Char('e'),
+        E::F => Key::Char('f'),
+        E::G => Key::Char('g'),
+        E::H => Key::Char('h'),
+        E::I => Key::Char('i'),
+        E::J => Key::Char('j'),
+        E::K => Key::Char('k'),
+        E::L => Key::Char('l'),
+        E::M => Key::Char('m'),
+        E::N => Key::Char('n'),
+        E::O => Key::Char('o'),
+        E::P => Key::Char('p'),
+        E::Q => Key::Char('q'),
+        E::R => Key::Char('r'),
+        E::S => Key::Char('s'),
+        E::T => Key::Char('t'),
+        E::U => Key::Char('u'),
+        E::V => Key::Char('v'),
+        E::W => Key::Char('w'),
+        E::X => Key::Char('x'),
+        E::Y => Key::Char('y'),
+        E::Z => Key::Char('z'),
+        E::F1 => Key::F(1),
+        E::F2 => Key::F(2),
+        E::F3 => Key::F(3),
+        E::F4 => Key::F(4),
+        E::F5 => Key::F(5),
+        E::F6 => Key::F(6),
+        E::F7 => Key::F(7),
+        E::F8 => Key::F(8),
+        E::F9 => Key::F(9),
+        E::F10 => Key::F(10),
+        E::F11 => Key::F(11),
+        E::F12 => Key::F(12),
+        _ => return None,
+    })
+}
+
+/// Map egui modifiers to blik-core's. egui does not report the Linux Super/Logo key, so `super_` stays false.
+fn to_core_mods(m: egui::Modifiers) -> Mods {
+    Mods {
+        ctrl: m.ctrl,
+        alt: m.alt,
+        shift: m.shift,
+        super_: false,
     }
 }
 
@@ -243,34 +354,63 @@ fn run_race(sources: Arc<[Source]>) {
     );
 }
 
+/// Resolve a CLI path into (sorted image list, start index). A directory -> its images from index 0. A file
+/// -> its directory's images, positioned at the file (index 0 if the file itself is not an image).
+fn resolve_target(target: &Path) -> Result<(Vec<PathBuf>, usize), String> {
+    if target.is_dir() {
+        Ok((scan_dir(target), 0))
+    } else if target.is_file() {
+        let parent = target
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let files = scan_dir(parent);
+        let start = files
+            .iter()
+            .position(|f| f.as_path() == target)
+            .or_else(|| {
+                let ct = target.canonicalize().ok()?;
+                files
+                    .iter()
+                    .position(|f| f.canonicalize().ok().as_deref() == Some(ct.as_path()))
+            })
+            .unwrap_or(0);
+        Ok((files, start))
+    } else {
+        Err(format!("not found: {}", target.display()))
+    }
+}
+
 fn main() -> eframe::Result<()> {
     let mut selftest = false;
-    let mut dir: Option<PathBuf> = None;
-    for a in std::env::args().skip(1) {
+    let mut config_path: Option<PathBuf> = None;
+    let mut path_arg: Option<PathBuf> = None;
+    let mut args = std::env::args().skip(1);
+    while let Some(a) = args.next() {
         match a.as_str() {
             "--selftest" => selftest = true,
-            s if !s.starts_with('-') => dir = Some(PathBuf::from(s)),
+            "--config" => config_path = args.next().map(PathBuf::from),
+            s if !s.starts_with('-') => path_arg = Some(PathBuf::from(s)),
             _ => {}
         }
     }
-    let dir = match dir {
-        Some(d) => d,
+    let target = match path_arg {
+        Some(p) => p,
         None => {
-            eprintln!("usage: blik [--selftest] <dir>");
+            eprintln!("usage: blik [--config PATH] [--selftest] <file-or-dir>");
             std::process::exit(2);
         }
     };
-    if !dir.is_dir() {
-        eprintln!("blik: not a directory: {}", dir.display());
-        std::process::exit(2);
-    }
 
-    let files = scan_dir(&dir);
+    let (files, start) = resolve_target(&target).unwrap_or_else(|e| {
+        eprintln!("blik: {e}");
+        std::process::exit(2);
+    });
     if files.is_empty() {
-        eprintln!("blik: no images in {}", dir.display());
+        eprintln!("blik: no images at {}", target.display());
         std::process::exit(1);
     }
-    eprintln!("blik: {} images in {}", files.len(), dir.display());
+    eprintln!("blik: {} images (start {})", files.len(), start);
     let sources: Arc<[Source]> = files
         .into_iter()
         .map(Source::File)
@@ -287,6 +427,13 @@ fn main() -> eframe::Result<()> {
         return Ok(());
     }
 
+    // Keymap: built-in defaults, then config overrides. A broken config warns but never blocks the viewer.
+    let loaded = blik_core::config::load(config_path.as_deref());
+    for w in &loaded.warnings {
+        eprintln!("blik: {w}");
+    }
+    let keymap = loaded.keymap;
+
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1280.0, 800.0])
@@ -298,6 +445,6 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "blik",
         options,
-        Box::new(move |cc| Ok(Box::new(App::new(cc, sources)))),
+        Box::new(move |cc| Ok(Box::new(App::new(cc, sources, start, keymap)))),
     )
 }
