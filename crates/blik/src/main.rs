@@ -14,6 +14,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use eframe::egui;
 
@@ -36,8 +37,13 @@ struct App {
     mode: Mode,
     /// The uploaded texture and which index / dimensions it holds.
     tex: Option<egui::TextureHandle>,
-    tex_index: Option<usize>,
+    /// (image index, frame index) the current texture holds.
+    tex_key: Option<(usize, usize)>,
     tex_dims: (u32, u32),
+    /// Animation clock: elapsed = anim_offset_ms + (playing ? since anim_base : 0).
+    anim_base: Instant,
+    anim_offset_ms: u32,
+    playing: bool,
     /// Which index the window title currently reflects.
     title_index: Option<usize>,
 }
@@ -63,8 +69,11 @@ impl App {
             keymap,
             mode: Mode::Viewer,
             tex: None,
-            tex_index: None,
+            tex_key: None,
             tex_dims: (0, 0),
+            anim_base: Instant::now(),
+            anim_offset_ms: 0,
+            playing: true,
             title_index: None,
         }
     }
@@ -74,6 +83,9 @@ impl App {
         if next != self.current {
             self.current = next;
             self.view.reset();
+            self.anim_base = Instant::now();
+            self.anim_offset_ms = 0;
+            self.playing = true;
             self.prefetch.focus(next);
         }
     }
@@ -96,11 +108,35 @@ impl App {
             Command::ScaleHeight => self.view.set_mode(ScaleMode::Height),
             Command::RotateCW => self.view.rotate_cw(),
             Command::RotateCCW => self.view.rotate_ccw(),
+            Command::TogglePlay => self.toggle_play(),
             Command::PanLeft => self.view.pan_by(-PAN_STEP, 0.0),
             Command::PanRight => self.view.pan_by(PAN_STEP, 0.0),
             Command::PanUp => self.view.pan_by(0.0, -PAN_STEP),
             Command::PanDown => self.view.pan_by(0.0, PAN_STEP),
             Command::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+        }
+    }
+
+    /// Elapsed milliseconds into the current image's animation clock.
+    fn elapsed_ms(&self) -> u32 {
+        let running = if self.playing {
+            self.anim_base.elapsed().as_millis() as u32
+        } else {
+            0
+        };
+        self.anim_offset_ms.saturating_add(running)
+    }
+
+    /// Pause/resume animation, banking elapsed time on pause.
+    fn toggle_play(&mut self) {
+        if self.playing {
+            self.anim_offset_ms = self
+                .anim_offset_ms
+                .saturating_add(self.anim_base.elapsed().as_millis() as u32);
+            self.playing = false;
+        } else {
+            self.anim_base = Instant::now();
+            self.playing = true;
         }
     }
 }
@@ -146,16 +182,26 @@ impl eframe::App for App {
             self.view.zoom_by(1.0 + scroll * 0.0015);
         }
 
-        // --- upload the current image once it is decoded ---
-        if self.tex_index != Some(self.current) {
-            if let Some(img) = self.prefetch.get(self.current) {
+        // --- resolve the current image's active frame + upload it if changed ---
+        let frames = self.prefetch.get(self.current);
+        let have_tex = frames.is_some();
+        if let Some(frames) = &frames {
+            let elapsed = self.elapsed_ms();
+            let fidx = frames.frame_at(elapsed);
+            if self.tex_key != Some((self.current, fidx)) {
+                let img = &frames.frames[fidx].image;
                 let color = egui::ColorImage::from_rgba_unmultiplied(
                     [img.width as usize, img.height as usize],
                     &img.rgba,
                 );
                 self.tex = Some(ctx.load_texture("current", color, egui::TextureOptions::LINEAR));
-                self.tex_index = Some(self.current);
+                self.tex_key = Some((self.current, fidx));
                 self.tex_dims = (img.width, img.height);
+            }
+            // Reactive animation: wake exactly at the next frame boundary (a still image never does).
+            if self.playing && frames.is_animated() {
+                let next = frames.ms_to_next_frame(elapsed).clamp(1, 1000);
+                ctx.request_repaint_after(Duration::from_millis(next as u64));
             }
         }
 
@@ -163,7 +209,7 @@ impl eframe::App for App {
         let painter = ui.painter();
         painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(0x20, 0x20, 0x24));
 
-        if self.tex_index == Some(self.current) {
+        if have_tex {
             let tex = self.tex.as_ref().unwrap();
             let (w, h) = self.tex_dims;
             // Base scale uses rotation-adjusted dims so a rotated portrait still fits the viewport.
