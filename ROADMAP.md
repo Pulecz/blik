@@ -13,8 +13,8 @@ and 8 (risks) - resist drift toward an editor or a DAM.
   PENDING: S3 formats (v0.1.x), S4 TUI (post-v1), S5 watch (v0.3); slow-CPU validation (R-7, owner-run).
 - v0.1 walking skeleton: BUILT (crates/blik-core + crates/blik egui bin). `blik --selftest` validates the
   scan + prefetch + in-flight-handoff riffle loop: browse ~0ms after the first, scrub ~one-decode worst case,
-  race = newest wins. Remaining v0.1.x: rotate, fixed-scale modes, S3-lite formats (single-file arg, hjkl,
-  and the command-indirection seam + TOML config are DONE - journal 0011).
+  race = newest wins. Remaining v0.1.x: S3-lite formats (rotate + fixed-scale modes DONE journal 0012;
+  single-file arg, hjkl, command-indirection seam + TOML config DONE journal 0011).
 - v0.1 GUI validated on the dev box: idle/occluded 0.0% measured, and render + arrow-nav + EXIF-orientation
   verified by screenshot (journal 0010). Owner-side pending: subjective feel + slow-CPU box (R-7).
 

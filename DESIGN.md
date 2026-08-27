@@ -113,8 +113,8 @@ Viewer
 - Open-to-pixels fast path - lazy decode current, dedicated read-ahead thread + preload/history caches, cost-bounded (byte) eviction + IN-FLIGHT HANDOFF (consume a pending decode if the user races ahead) + lazy folder rescan (only if stale) [swayimg/qView] - S2 PASS (16MP JPEG 73ms cold); v0.1 BUILT (blik-core/prefetch.rs window + handoff)
 - Scaled decode-to-fit + embedded-thumbnail-first paint [S2 finding; O-8] - PLANNED (keeps 4K/8K + fast scrubbing snappy)
 - Zoom / pan - view state fed to renderer (GPU or CPU, see S1) - BUILT (v0.1, egui: fit + zoom + pan on a once-uploaded texture)
-- Fixed-scale modes: optimal/fit/fill/width/height/real/keep [swayimg] - keys - PLANNED (v0.1.x; skeleton = fit only)
-- Rotate (view) + honor EXIF orientation - kamadak-exif - EXIF orientation BUILT (v0.1); interactive rotate PLANNED (v0.1.x)
+- Fixed-scale modes: optimal/fit/fill/width/height/real/keep [swayimg] - keys - BUILT (v0.1.x: fit/fill/actual/width/height; journal 0012)
+- Rotate (view) + honor EXIF orientation - kamadak-exif - both BUILT (EXIF v0.1; interactive view rotate v0.1.x via a mesh; journal 0012)
 - Animated GIF / WebP playback - multiframe + per-frame duration [swayimg] - SPIKE (S3)
 - Mode switch viewer<->grid (one key) + slideshow [swayimg] - PLANNED (slideshow low-pri)
 - Chessboard background for transparency [swayimg] - PLANNED
