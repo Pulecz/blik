@@ -22,6 +22,10 @@ pub use scan::scan_dir;
 pub use source::Source;
 pub use view::{base_scale, fit_scale, ScaleMode, ViewState};
 
+/// The complete shipped default configuration - also the `blik init` payload and the upgrade-notice
+/// template (a packaging standard/xdg-config-defaults.md). blik runs identically with no config file.
+pub const DEFAULT_CONFIG: &str = include_str!("../default-config.toml");
+
 /// A decoded image held in memory: 8-bit RGBA pixels plus dimensions.
 ///
 /// `rgba` is row-major RGBA8 with `rgba.len() == width * height * 4`. This is exactly the buffer an egui

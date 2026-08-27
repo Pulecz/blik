@@ -1,44 +1,86 @@
-//! Load blik's TOML config. v0.1.x reads only keymap overrides. Absent or partial config is fine - the
-//! built-in defaults stand. A broken config yields defaults + warnings, NEVER an error: a viewer must open.
+//! Config loading + XDG path resolution, `init`, and the pacnew-style upgrade notice.
+//! Follows a packaging standard/xdg-config-defaults.md:
+//! - three-layer resolution: `BLIK_CONFIG_HOME` (names the dir) > `XDG_CONFIG_HOME`/blik > `~/.config/blik`;
+//! - the tool runs fully with NO config file (built-in defaults apply in-process);
+//! - a user config is created only by an explicit `init` - never a first-run or package side effect;
+//! - on an upgrade that changed the shipped defaults, write `config.toml.new` beside the user's file
+//!   (marker advances before the write; all failures silent; the user's file is never touched).
 //!
-//! Shape:
-//! ```toml
-//! [keys.viewer]
-//! space = "prev"     # rebind
-//! q = "none"         # unbind a default
-//! "ctrl+p" = "next"  # modifiers + quoted key
-//! ```
+//! Divergence from the standard, on purpose: blik OVERLAYS the user's config on the built-in defaults (so a
+//! partial config tweaks one key rather than disabling every unlisted key - the right model for a keymap).
+//! The defaults live in the shipped `DEFAULT_CONFIG` template that `init` writes complete, so there is no
+//! hidden overriding layer. The upgrade hash uses FNV-1a (change-detection), not filtrum's sha256.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use crate::input::{Keymap, Mode};
+use crate::DEFAULT_CONFIG;
 
-/// The outcome of loading config: the (possibly overridden) keymap, non-fatal warnings to show the user,
-/// and the file actually read (if any).
+// --- path resolution ---------------------------------------------------------------------------------
+
+/// Pure core of [`resolve`]: own override (names the dir directly) > XDG var (names the parent, +/blik) >
+/// HOME + tail. An empty value counts as unset.
+fn resolve_from(
+    own: Option<&OsStr>,
+    xdg: Option<&OsStr>,
+    home: Option<&OsStr>,
+    home_tail: &str,
+) -> Option<PathBuf> {
+    if let Some(v) = own.filter(|v| !v.is_empty()) {
+        return Some(PathBuf::from(v));
+    }
+    if let Some(v) = xdg.filter(|v| !v.is_empty()) {
+        return Some(PathBuf::from(v).join("blik"));
+    }
+    home.filter(|v| !v.is_empty())
+        .map(|h| PathBuf::from(h).join(home_tail))
+}
+
+fn resolve(own_var: &str, xdg_var: &str, home_tail: &str) -> Option<PathBuf> {
+    resolve_from(
+        std::env::var_os(own_var).as_deref(),
+        std::env::var_os(xdg_var).as_deref(),
+        std::env::var_os("HOME").as_deref(),
+        home_tail,
+    )
+}
+
+/// Config dir: `BLIK_CONFIG_HOME` > `XDG_CONFIG_HOME`/blik > `~/.config/blik`.
+pub fn config_dir() -> Option<PathBuf> {
+    resolve("BLIK_CONFIG_HOME", "XDG_CONFIG_HOME", ".config/blik")
+}
+
+/// State dir (the upgrade marker lives here - state, not config/data): `BLIK_STATE_HOME` >
+/// `XDG_STATE_HOME`/blik > `~/.local/state/blik`.
+pub fn state_dir() -> Option<PathBuf> {
+    resolve("BLIK_STATE_HOME", "XDG_STATE_HOME", ".local/state/blik")
+}
+
+/// The user config file: `<config_dir>/config.toml`.
+pub fn config_file() -> Option<PathBuf> {
+    Some(config_dir()?.join("config.toml"))
+}
+
+// --- loading -----------------------------------------------------------------------------------------
+
+/// The outcome of loading config: the (overlaid) keymap, non-fatal warnings, and the file actually read.
 pub struct LoadedConfig {
     pub keymap: Keymap,
     pub warnings: Vec<String>,
     pub path: Option<PathBuf>,
 }
 
-/// Default config path: `${XDG_CONFIG_HOME:-~/.config}/blik/config.toml`.
-pub fn default_path() -> Option<PathBuf> {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .filter(|p| !p.as_os_str().is_empty())
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
-    Some(base.join("blik").join("config.toml"))
-}
-
-/// Load config from `explicit` if given, else the default path. A missing DEFAULT file is silent; a missing
-/// EXPLICIT file warns. A present-but-broken file warns and falls back to defaults.
+/// Load config from `explicit` if given, else the default path. Missing default file = silent + defaults;
+/// missing explicit file = a warning; a broken file = warnings + defaults. NEVER an error (a viewer must
+/// open).
 pub fn load(explicit: Option<&Path>) -> LoadedConfig {
     let mut keymap = Keymap::defaults();
     let mut warnings = Vec::new();
 
     let path = match explicit {
         Some(p) => Some(p.to_path_buf()),
-        None => default_path(),
+        None => config_file(),
     };
     let Some(path) = path else {
         return LoadedConfig {
@@ -47,7 +89,6 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
             path: None,
         };
     };
-
     let text = match std::fs::read_to_string(&path) {
         Ok(t) => t,
         Err(e) => {
@@ -61,19 +102,25 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
             };
         }
     };
+    warnings.extend(apply_toml(&mut keymap, &text, &path.display().to_string()));
+    LoadedConfig {
+        keymap,
+        warnings,
+        path: Some(path),
+    }
+}
 
-    let table: toml::Table = match toml::from_str(&text) {
+/// Overlay the `[keys.<mode>]` tables of a config TOML string onto `keymap`. `label` names the source in
+/// warnings. Returns non-fatal warnings.
+fn apply_toml(keymap: &mut Keymap, text: &str, label: &str) -> Vec<String> {
+    let mut warnings = Vec::new();
+    let table: toml::Table = match toml::from_str(text) {
         Ok(t) => t,
         Err(e) => {
-            warnings.push(format!("config: {} is not valid TOML: {e}", path.display()));
-            return LoadedConfig {
-                keymap,
-                warnings,
-                path: Some(path),
-            };
+            warnings.push(format!("config: {label} is not valid TOML: {e}"));
+            return warnings;
         }
     };
-
     if let Some(keys) = table.get("keys").and_then(|v| v.as_table()) {
         for (mode_name, mode_val) in keys {
             let mode = match mode_name.as_str() {
@@ -87,7 +134,7 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
                 warnings.push(format!("config: [keys.{mode_name}] must be a table"));
                 continue;
             };
-            let mut entries: Vec<(String, String)> = Vec::new();
+            let mut entries = Vec::new();
             for (k, v) in tbl {
                 match v.as_str() {
                     Some(cmd) => entries.push((k.clone(), cmd.to_string())),
@@ -99,10 +146,218 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
             warnings.extend(keymap.apply_table(mode, &entries));
         }
     }
+    warnings
+}
 
-    LoadedConfig {
-        keymap,
-        warnings,
-        path: Some(path),
+// --- init --------------------------------------------------------------------------------------------
+
+/// What `init` did.
+pub enum InitResult {
+    /// Wrote a fresh config file.
+    Written(PathBuf),
+    /// A config file already exists - left untouched.
+    Exists(PathBuf),
+    /// Could not determine or write the path.
+    Failed(String),
+}
+
+/// Write the complete default config to `file` if it does not already exist. Never overwrites (the upgrade
+/// notice handles later template changes). Creates the parent dir.
+fn init_at(file: &Path) -> InitResult {
+    if file.exists() {
+        return InitResult::Exists(file.to_path_buf());
+    }
+    if let Some(parent) = file.parent() {
+        if let Err(e) = std::fs::create_dir_all(parent) {
+            return InitResult::Failed(format!("{}: {e}", parent.display()));
+        }
+    }
+    match std::fs::write(file, DEFAULT_CONFIG) {
+        Ok(()) => InitResult::Written(file.to_path_buf()),
+        Err(e) => InitResult::Failed(format!("{}: {e}", file.display())),
+    }
+}
+
+/// Seed the user's config with the complete defaults, if absent. Explicit, opt-in - never called on a
+/// normal run or by the package. On a fresh write it also advances the upgrade marker to the current
+/// template, so the very next run does not spuriously write a `config.toml.new` identical to what was
+/// just written.
+pub fn init() -> InitResult {
+    let Some(file) = config_file() else {
+        return InitResult::Failed("no config dir (is HOME set?)".into());
+    };
+    let result = init_at(&file);
+    if matches!(result, InitResult::Written(_)) {
+        if let Some(marker) = state_dir().map(|d| d.join("config-template-id")) {
+            if let Some(parent) = marker.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = std::fs::write(&marker, template_id());
+        }
+    }
+    result
+}
+
+// --- upgrade notice ----------------------------------------------------------------------------------
+
+/// Stable short id of the shipped default template (FNV-1a 64, hex). Change-detection only, not crypto.
+pub fn template_id() -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in DEFAULT_CONFIG.bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{h:016x}")
+}
+
+/// Core of [`maybe_write_template_update`], with paths + template injected for testing.
+fn write_update_at(
+    marker: &Path,
+    config: &Path,
+    template: &str,
+    current_id: &str,
+) -> Option<PathBuf> {
+    let stored = std::fs::read_to_string(marker)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default();
+    if stored == current_id {
+        return None;
+    }
+    // Advance the marker BEFORE writing .new, so deleting .new does not respawn it - only the NEXT template
+    // change does. Runs even on a fresh install (no config yet), so a later change is measured from now.
+    if let Some(parent) = marker.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(marker, current_id);
+    if !config.exists() {
+        return None;
+    }
+    let new = config.with_file_name("config.toml.new");
+    match std::fs::write(&new, template) {
+        Ok(()) => Some(new),
+        Err(_) => None,
+    }
+}
+
+/// Pacnew-style upgrade notice: if the shipped defaults changed since last run AND a user config exists,
+/// write `config.toml.new` beside it. All failures silent; the user's file is never touched. Call once at
+/// startup. Returns the `.new` path if one was written.
+pub fn maybe_write_template_update() -> Option<PathBuf> {
+    let marker = state_dir()?.join("config-template-id");
+    let config = config_file()?;
+    write_update_at(&marker, &config, DEFAULT_CONFIG, &template_id())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolution_precedence() {
+        // own override wins and names the dir directly (no /blik appended).
+        assert_eq!(
+            resolve_from(
+                Some(OsStr::new("/own")),
+                Some(OsStr::new("/xdg")),
+                Some(OsStr::new("/home")),
+                ".config/blik"
+            ),
+            Some(PathBuf::from("/own"))
+        );
+        // empty own falls through to xdg, which names the parent (+/blik).
+        assert_eq!(
+            resolve_from(
+                Some(OsStr::new("")),
+                Some(OsStr::new("/xdg")),
+                Some(OsStr::new("/home")),
+                ".config/blik"
+            ),
+            Some(PathBuf::from("/xdg/blik"))
+        );
+        // no own/xdg -> HOME + tail.
+        assert_eq!(
+            resolve_from(None, None, Some(OsStr::new("/home")), ".config/blik"),
+            Some(PathBuf::from("/root/.config/blik"))
+        );
+    }
+
+    #[test]
+    fn template_reproduces_defaults() {
+        // The shipped template, applied to an empty keymap, must equal the built-in defaults (no drift).
+        let mut km = Keymap::default();
+        let warnings = apply_toml(&mut km, DEFAULT_CONFIG, "DEFAULT_CONFIG");
+        assert!(
+            warnings.is_empty(),
+            "template has bad entries: {warnings:?}"
+        );
+        assert_eq!(km, Keymap::defaults());
+    }
+
+    #[test]
+    fn template_id_is_stable_and_content_sensitive() {
+        assert_eq!(template_id(), template_id());
+        // (indirect) a different byte string hashes differently - guards the hash is content-based.
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in b"different" {
+            h ^= *b as u64;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        assert_ne!(format!("{h:016x}"), template_id());
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("blik-cfgtest-{name}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn init_writes_then_reports_exists() {
+        let dir = scratch("init");
+        let file = dir.join("config.toml");
+        match init_at(&file) {
+            InitResult::Written(p) => assert_eq!(p, file),
+            other => panic!(
+                "expected Written, got {:?}",
+                matches!(other, InitResult::Written(_))
+            ),
+        }
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), DEFAULT_CONFIG);
+        assert!(matches!(init_at(&file), InitResult::Exists(_)));
+    }
+
+    #[test]
+    fn upgrade_notice_writes_new_and_does_not_respawn() {
+        let dir = scratch("upgrade");
+        let marker = dir.join("config-template-id");
+        let config = dir.join("config.toml");
+        std::fs::write(&config, "user config").unwrap();
+
+        // First run with a changed (empty marker) template + existing config -> writes .new, advances marker.
+        let new = write_update_at(&marker, &config, "TEMPLATE-V1", "id-v1");
+        assert_eq!(new, Some(config.with_file_name("config.toml.new")));
+        assert_eq!(std::fs::read_to_string(&marker).unwrap(), "id-v1");
+
+        // Delete .new; same id -> nothing respawns.
+        std::fs::remove_file(config.with_file_name("config.toml.new")).unwrap();
+        assert_eq!(
+            write_update_at(&marker, &config, "TEMPLATE-V1", "id-v1"),
+            None
+        );
+        assert!(!config.with_file_name("config.toml.new").exists());
+
+        // A new id writes again.
+        assert!(write_update_at(&marker, &config, "TEMPLATE-V2", "id-v2").is_some());
+    }
+
+    #[test]
+    fn upgrade_notice_no_config_advances_marker_but_writes_nothing() {
+        let dir = scratch("upgrade-noconfig");
+        let marker = dir.join("config-template-id");
+        let config = dir.join("config.toml"); // does not exist
+        assert_eq!(write_update_at(&marker, &config, "T", "id"), None);
+        assert_eq!(std::fs::read_to_string(&marker).unwrap(), "id"); // advanced anyway
     }
 }

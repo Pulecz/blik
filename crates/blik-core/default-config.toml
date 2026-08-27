@@ -1,0 +1,59 @@
+# blik configuration - the COMPLETE default keymap. Edit freely; this file is yours.
+#
+# Create/recreate it with `blik init`. On a package upgrade that changes these defaults, blik writes the new
+# version beside this file as `config.toml.new` (diff it, take what you want, delete it) - your file is never
+# touched. blik also runs perfectly with NO config file: these same defaults apply built-in.
+#
+# Under [keys.viewer], each line is `<chord> = "<command>"`. A chord is a key name, optionally prefixed with
+# modifiers joined by '+', e.g. "l", "ctrl+p", "shift+right". The literal '+' key is written "plus". Use the
+# command "none" to disable a default binding.
+#
+# Key names: letters/digits as themselves ("a", "0"); left right up down; space enter esc backspace tab;
+#   home end pageup pagedown; plus minus equals; f1..f24. Modifiers: ctrl alt shift super.
+# Commands: next prev first last | zoom_in zoom_out | fit | scale_fit scale_actual scale_fill scale_width
+#   scale_height | rotate_cw rotate_ccw | toggle_play | pan_left pan_right pan_up pan_down | quit
+
+[keys.viewer]
+# navigate
+right = "next"
+l = "next"
+j = "next"
+space = "next"
+left = "prev"
+h = "prev"
+k = "prev"
+backspace = "prev"
+home = "first"
+g = "first"
+end = "last"
+"shift+g" = "last"
+
+# zoom
+plus = "zoom_in"
+equals = "zoom_in"
+minus = "zoom_out"
+
+# reset view + scale modes
+f = "fit"
+"0" = "scale_fit"
+"1" = "scale_actual"
+"2" = "scale_fill"
+"3" = "scale_width"
+"4" = "scale_height"
+
+# rotate view
+r = "rotate_cw"
+"shift+r" = "rotate_ccw"
+
+# animation
+p = "toggle_play"
+
+# pan (when zoomed in)
+"shift+left" = "pan_left"
+"shift+right" = "pan_right"
+"shift+up" = "pan_up"
+"shift+down" = "pan_down"
+
+# quit
+q = "quit"
+escape = "quit"

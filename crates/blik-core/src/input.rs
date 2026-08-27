@@ -232,7 +232,7 @@ pub enum Mode {
 }
 
 /// Key-chord -> command tables, one per mode. Built from `defaults()` then overridden/extended by config.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Keymap {
     viewer: HashMap<KeyChord, Command>,
 }
