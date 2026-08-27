@@ -17,11 +17,13 @@ pub fn is_image(p: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// Walk `root` (staying on ONE filesystem, per CLAUDE.md - never cross into network mounts) collecting
-/// image paths, sorted by path for a stable nav order. Unreadable entries are skipped.
+/// List image files in `root` - the immediate directory only (non-recursive: `max_depth(1)`), staying on
+/// ONE filesystem (per CLAUDE.md - never cross into network mounts), sorted by path for a stable nav order.
+/// Unreadable entries are skipped.
 pub fn scan_dir(root: &Path) -> Vec<PathBuf> {
     let mut files: Vec<PathBuf> = walkdir::WalkDir::new(root)
         .same_file_system(true)
+        .max_depth(1)
         .into_iter()
         .filter_map(Result::ok)
         .filter(|e| e.file_type().is_file() && is_image(e.path()))

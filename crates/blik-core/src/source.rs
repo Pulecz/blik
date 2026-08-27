@@ -38,6 +38,13 @@ impl Source {
         }
     }
 
+    /// A full human location for logs/verbose output: the file path (a URL for future non-file sources).
+    pub fn location(&self) -> String {
+        match self {
+            Source::File(p) => p.display().to_string(),
+        }
+    }
+
     /// The lowercase file extension, if any - a hint for decode-backend dispatch.
     pub fn ext(&self) -> Option<String> {
         match self {

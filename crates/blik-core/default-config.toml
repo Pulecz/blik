@@ -48,6 +48,9 @@ r = "rotate_cw"
 # animation
 p = "toggle_play"
 
+# info overlay
+i = "toggle_info"
+
 # pan (when zoomed in)
 "shift+left" = "pan_left"
 "shift+right" = "pan_right"
