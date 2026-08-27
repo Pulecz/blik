@@ -24,6 +24,8 @@ prepare() {
 build() {
 	cd "$pkgname-$pkgver"
 	export CARGO_HOME="$srcdir/cargo-home"
+	# Strip the build path from embedded source strings (else the binary references $srcdir - namcap warns).
+	export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/"
 	# heif ON per the owner's choice (uses the system libheif). Drop --features heif to go pure-Rust.
 	cargo build --frozen --release --package blik --features heif
 }
@@ -31,6 +33,7 @@ build() {
 check() {
 	cd "$pkgname-$pkgver"
 	export CARGO_HOME="$srcdir/cargo-home"
+	export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/"
 	# Default-feature tests (heif has no unit tests; build() already compile-checks the heif path).
 	cargo test --frozen --release --workspace
 }
