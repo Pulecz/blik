@@ -334,7 +334,9 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   the ImageMagick/G'MIC lean sweep until feature-selection.
 
 ## 11. Open questions (ledger)
-- O-1 RESOLVED (config + input architecture, from the viewer research batch): config FORMAT is TOML. Input
+- O-1 RESOLVED + v0.1.x PARTLY BUILT (blik-core input+config: Command / KeyChord / Keymap + TOML [keys.viewer];
+  the egui bin routes key events through it; journal 0011. Deferred: trie/count/which-key, palette, presets,
+  grid mode). (config + input architecture, from the viewer research batch): config FORMAT is TOML. Input
   uses key -> NAMED-COMMAND indirection with a PER-MODE command registry and a single dispatch sink, so TOML
   rebinding, a later command palette, and optional Lua all point at ONE command vocabulary - never hardcode
   key->behavior [vimiv/imv]. Multi-key sequences via a per-mode TRIE + count prefix (`5j`) + timeout +
