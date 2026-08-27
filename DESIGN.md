@@ -31,6 +31,13 @@ very little metadata. A scriptable CLI covers batch convert/resize/compress.
 IS NOT: a raster editor (no pixel/color painting, no layers, no filters beyond structural); a RAW
 developer (deferred, see decisions); a heavy DAM / catalog-import / cloud-sync photo manager.
 
+POSITIONING: no existing tool is fast + light + Wayland-GPU + built-in-keyboard-cull + open ALL AT ONCE -
+that intersection is empty (closest: XnViewMP by feature shape but proprietary/X11; Geeqie by cull workflow
+but GTK/X11/sidecars; swayimg by speed but viewer-only). blik composes that one gap. It is a PERSONAL tool
+(mpv-speed + xnview-culling + irfanview-lightness + swayimg-Wayland); success = ~5 kindred users; the
+vibe-coded prototype is a spike, with a planned clean human rewrite from source as the credibility path.
+Why the space is so fragmented + the full most-similar analysis: SURVEY.md "Positioning / market gap".
+
 ## 3. Locked decisions (this session, 2026-08-26)
 
 - D-1 Language: Rust.
@@ -74,7 +81,13 @@ Front-ends over one shared core. The core holds everything that is not pixels-on
   - directory scan + watch (notify), the lazy-load + neighbor-prefetch model
   - thumbnail generation (fast_image_resize, SIMD) and an on-disk thumbnail cache
   - structural ops (crop/rotate/resize/flip) and format-convert/encode
-  - OPTIONAL metadata store (sqlx/SQLite), central, opt-in, off by default
+  - a LocationSource trait [gThumb FileSource]: folders / collections / flag-buckets / saved-searches all
+    implement one interface (list/read/add/remove/order), so ONE grid + viewer + keymap serve every location
+  - OPTIONAL central metadata/state store (sqlx/SQLite in XDG_STATE_HOME), opt-in, OFF by default: per-image
+    view state (zoom/rotation/pan), marks/flags, ratings, collections, tags - keyed by realpath + optional
+    content-hash; parameterized queries; schema-versioned; orphan GC; deferred batched writes with a timeout
+    [Geeqie]. READS embedded EXIF/XMP into memory for display (merge under one namespace, newer-wins) but
+    NEVER writes metadata back to files (no sidecars) - export-only [gThumb/Geeqie sidecar-tax avoided]
 - blik (GUI, primary): single-image view + virtualized thumbnail grid, GPU display/zoom/pan/rotate,
   keybindings, target-folder cull-moves, config. Toolkit chosen by S1.
 - blik (CLI): thin over core - batch convert/resize/compress, scriptable. Subsumes the roles of the
@@ -117,7 +130,12 @@ Browser / organizer
 - Info overlay: user {token} templates over a state vocabulary (name/index/count/dims/EXIF), SAFE interpolation (no shell) [imv/feh] - MAYBE
 - Sidecar captions: dir/img.txt read + in-app edit/save [feh] - MAYBE (cull annotation)
 - Profiles/presets: [profile.cull] / [profile.view] in TOML, --profile [feh themes reframed] - MAYBE
-- Ratings 0-5 on number keys + tags/marks - opt-in CENTRAL SQLite (NOT XMP write-back; not a DAM) [nomacs/vimiv] - MAYBE (off by default)
+- Marks/flags: a small numbered/lettered bitmask per image + FILTER-BY-FLAG (isolate keep/reject) + set algebra (selection<->flag union/intersect/subtract) - central DB, no sidecar [Geeqie] - PLANNED
+- Flag-buckets: Alt+1/2/3 toss the current image into bucket N while riffling, then flush a bucket to a target folder [gThumb selections] - PLANNED (lightest collect-then-act cull)
+- Ratings 0-5 (+ reject), SEPARATE from binary marks, on number keys -> central DB (NOT XMP write-back) [Geeqie/nomacs] - MAYBE
+- Collections: a named, ordered, CROSS-FOLDER path list that BECOMES the nav set; stored in the central DB (optional .gqv import/export); per-item note, tolerate-missing, go-to-original [Geeqie/gThumb catalogs] - PLANNED
+- Cull engine detail: keypress -> move/copy/trash/append-to-collection to a target, AUTO-ADVANCE, reversible single-level UNDO; targets bound to DIRECT keys [Geeqie sort-bar] - PLANNED
+- Tags - central DB or flat-text [vimiv] - MAYBE (off by default)
 - Follow mode: vimium-style typed labels on thumbnails to jump/select [pqiv] - PLANNED (keyboard cull)
 - Live filter box: narrow the folder by name as you type [nomacs] - PLANNED
 - Pattern-rename primitive: <old> / <d:3> tokens, inline single + multi-file [nomacs] - PLANNED
@@ -180,8 +198,10 @@ Priority tools to study first:
 - Viewers DONE: swayimg, imv, nsxiv, feh, vimiv-qt, qView, pqiv, nomacs, shufti [RESEARCH_*.md]. SKIPPED
   (minor / duplicative / archived): PhotoQt, Ristretto, Viewnior, qimgv (its mpv-video-in-viewer idea
   noted, deferred). gThumb + Geeqie -> the ORGANIZER sweep. Viewer sweep essentially COMPLETE.
-- Organizers: nomacs (owner: strong organizer candidate - study its browse/manage surface), gThumb,
-  Geeqie, Phototonic, KPhotoAlbum, Shotwell, digiKam (skim only, heavy).
+- Organizers DONE: nomacs, gThumb, Geeqie [RESEARCH_*.md] - the light-organizer research is complete
+  (collections, flag-buckets/marks/ratings, cull engine, LocationSource, central-DB metadata). The heavy
+  DAMs (digiKam, Shotwell, KPhotoAlbum, Phototonic) are the "what blik is NOT" reference - not swept
+  (import pipelines / tag databases / face recognition / editing = out of scope).
 - Processing: ImageMagick, GraphicsMagick, G'MIC, Converseen, Switcheroo, CropGUI, XL Converter.
 - Compression: oxipng, pngquant, jpegoptim, mozjpeg, zopflipng, guetzli, Curtail, Trimage.
 
@@ -272,6 +292,16 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   SQLite for per-image state + ratings; realpath + optional content-hash key; XDG_STATE_HOME; versioned;
   orphan GC) and DIRECTED O-3 (unix-socket forwarder, not shared-mem/TCP-mesh). REJECT: XMP/EXIF write-back,
   DAM batch engine, color/tone manipulators, TCP sync mesh, dlopen/C++ plugin marketplace.
+- 2026-08-27: Organizer sweep FINISHED (nomacs earlier + gThumb, Geeqie) + MARKET-GAP synthesis (journal
+  0006). Folded: collections (cross-folder path-lists that become the nav set -> central DB), flag-buckets
+  [gThumb selections], numbered marks + filter-by-flag + set algebra, ratings-separate-from-marks, the
+  sort-bar CULL ENGINE (target move/copy/trash + auto-advance + reversible undo) [Geeqie], the LocationSource
+  one-trait-per-location abstraction [gThumb], deferred batched DB writes. gThumb/Geeqie use sidecars +
+  embedded write-back whose per-op sync tax VALIDATES blik's central-DB-only choice (D-2). O-5 refined.
+  POSITIONING (SURVEY): the fast + light + Wayland-GPU + built-in-cull + open intersection is EMPTY - closest
+  XnViewMP (shape) / Geeqie (cull) / swayimg (speed); blik composes that gap; personal tool, ~5 users,
+  vibe-coded -> clean rewrite. REJECT: sidecars/XMP write-back, import pipelines, DAM/editor batch,
+  boolean query-builder UI.
 
 ## 11. Open questions (ledger)
 - O-1 RESOLVED (config + input architecture, from the viewer research batch): config FORMAT is TOML. Input
@@ -309,7 +339,10 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   Wayland cannot restore) + ratings/marks/tags. KEY by canonical realpath + an OPTIONAL content-hash
   (size + xxhash/blake3) secondary key so state follows moved/renamed files (path default, hash-follow
   opt-in). Parameterized queries; schema versioning (user_version / migrations); orphan GC for vanished
-  files; save on nav + clean exit + debounce (tolerate crashes). [shufti model, re-engineered]
+  files; save on nav + clean exit + debounce (tolerate crashes). Also holds COLLECTIONS (cross-folder
+  path-lists) + flag-buckets; ratings kept SEPARATE from binary marks; DEFERRED batched writes with a
+  timeout [Geeqie]. The DB is the ONLY metadata default (no sidecars, no XMP write-back - export only).
+  [shufti + Geeqie + gThumb, re-engineered]
 - O-6 Lossless vs re-encode policy for JPEG structural edits.
 - O-7 Delete the vendored eframe (+ PR #8398 patch) used by the S1 egui path once an eframe release carries
   the fix; re-run the S1 occluded-CPU measurement. (Mirrors music_player O-19.)

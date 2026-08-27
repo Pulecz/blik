@@ -19,6 +19,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | DESIGN refs |
 |------|------------|--------------------------|---------|-------------|
+| 0006 | 2026-08-27 | organizer sweep + market-gap synthesis | (this) | 2,4,5,7,10,11 |
 | 0005 | 2026-08-27 | viewer sweep finish (qView/pqiv/nomacs/shufti) | (this) | 4,5,7,10,11 |
 | 0004 | 2026-08-27 | viewer research batch (imv/nsxiv/feh/vimiv) | (this) | 5,7,10,11 |
 | 0003 | 2026-08-26 | S1 egui path + D-5 verdict | (this) | D-5, 6, 10 |
