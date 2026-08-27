@@ -1,46 +1,54 @@
 # blik - ROADMAP
 
-Ordered plan, NOT commitments. Items graduate to real work when a session starts them. The source of
-truth for scope is DESIGN.md; this file is only about ORDER. Scope discipline lives in DESIGN sections
-2 (IS/IS NOT) and 8 (risks) - resist drift toward an editor or a DAM.
+Ordered plan, NOT commitments - a wish-list with an order. The source of truth for scope is DESIGN.md;
+this file is only about ORDER + milestone grouping. Scope discipline lives in DESIGN sections 2 (IS/IS NOT)
+and 8 (risks) - resist drift toward an editor or a DAM.
 
-## Implementation order
+## Status (2026-08-27)
+- Scaffold: DONE (doc set, Makefile, blik-core stub).
+- Research sweep: viewers DONE (swayimg, imv, nsxiv, feh, vimiv-qt, qView, pqiv, nomacs, shufti);
+  organizers DONE (nomacs, gThumb, Geeqie); market-gap synthesis DONE (SURVEY). REMAINING: processing +
+  compression sweeps (inform O-2), color pickers (maybe).
+- Spikes: S1 (GUI -> egui primary + softbuffer fallback) DONE; S2 (decode/lazy-load, 73ms/16MP) DONE.
+  PENDING: S3 formats, S4 TUI, S5 scan+watch; slow-CPU validation of S1/S2 (R-7).
+- No application code yet (blik-core is a stub). App code is gated on the blocking spikes.
 
-Phase 0 - Scaffold (this session)
-- Doc set + Makefile + git init + first commit. blik-core as a compiling stub (no logic). DONE when
-  the repo is navigable by a fresh session via HANDOFF.md.
+## Product milestones (curated from DESIGN section 5)
+Each milestone is a shippable slice; earlier ones validate the core bets before the rest is built.
 
-Phase 1 - Research sweep (multi-session)
-- SURVEY.md steal/avoid pass over the Arch Wiki image sections.
-- RESEARCH_<tool>.md per priority tool (viewers first), verdicts ruled into DESIGN feature catalog.
-- Clone priority tools read-only into reference/ for source study (swayimg, imv, nsxiv, qView, nomacs).
-- Deliver the "most-similar program + market gap" positioning.
+### v0.1 - minimal viewer (the mpv-replacement bet)
+Open one image FAST; riffle (next/prev with lazy prefetch + in-flight handoff); zoom / pan / rotate (view);
+fixed-scale + fit modes; EXIF orientation; common formats (JPEG/PNG/GIF/WebP; HEIF/AVIF/SVG as they land);
+reactive GPU render (egui); arrows + hjkl. `blik pic.png` and `blik` in a folder. VALIDATE on the owner's
+real folders + a slow CPU (R-7). This is the "does the core bet hold" milestone.
 
-Phase 2 - Blocking spikes (gate)
-- S2 decode + lazy-load throughput (the "fast open" bet) - do early, it validates principle 1.
-- S3 format coverage.
-- S1 GUI hot-path (egui vs winit+wgpu) - decides the toolkit.
-- S5 directory scan + watch.
-- S4 TUI feasibility (foot/sixel) - decides whether a TUI is ever in scope.
-- Gate: fold every verdict into DESIGN + write docs/journal/0000-spike-phase.md before app code.
+### v0.2 - cull (the differentiator)
+Marks/flags + flag-buckets; set-target-folder (runtime) + move/copy/trash-to-target + AUTO-ADVANCE + UNDO;
+Delete = trash, Shift+Delete = permanent; native file ops (argv, no shell); marked-if-any-else-current.
 
-Phase 3 - v0.1 core + viewer
-- blik-core: scan model, decode dispatch, EXIF orientation, lazy prefetch, thumbnail cache.
-- blik GUI (chosen toolkit): single-image view, zoom/pan/rotate, folder riffle, fit/1:1 modes.
-- End-to-end smoke: `blik pic.png` opens fast; arrow-key riffle with lazy neighbors.
+### v0.3 - grid + light organizer
+Virtualized thumbnail grid (`blik .`) + freedesktop thumbnail cache (toggleable); live filter box;
+collections (central opt-in DB, cross-folder, become the nav set); the LocationSource abstraction; sort
+orders (name/natural/mtime/EXIF-date); recent-dirs.
 
-Phase 4 - Organizer + culling
-- Grid overview (`blik .`), cull-move to target folders by keypress, file ops (copy/move/rename/trash).
+### v0.4 - structural edit + CLI batch
+Crop / rotate / flip / resize / format-convert WRITE-BACK (lossless JPEG where possible); scaled-decode-to-
+fit (O-8) + embedded-thumbnail-first; CLI batch convert/resize/compress (engine per O-2, after the
+processing/compression sweep).
 
-Phase 5 - Structural edits + CLI batch
-- Crop / rotate / flip / resize / convert in the GUI.
-- CLI batch convert/resize/compress (engine decided by O-2 after Compression research).
+### v0.5+ - polish + extend
+Ratings (0-5, separate from marks); resume-last-session (O-5 per-image state); info-overlay `{token}`
+templates; the ':' + Ctrl+P command palette; Tier-1 external-process hooks + the IPC socket; follow-mode
+(vimium thumb labels); archive/cbz viewing; config presets (vim/mc); slideshow.
 
-Later / maybe
-- Opt-in SQLite tags/ratings. Slideshow. Per-image state restore (shufti idea). TUI front-end (if S4
-  passed). RAW decoder backend behind the pluggable trait. Light color adjustments (D-3 "maybe").
+### post-v1 - the big/aspirational
+WASM plugins (Tier-2 runtime, DESIGN section 12) + the web build; perceptual near-duplicate grouping
+(burst culling); TUI front-end (if S4 passes); RAW decoder backend (LibRaw behind the trait); light color
+adjustments (D-3 "maybe", only if it stays disciplined).
 
 ## Environment notes
-- Target: Linux/Wayland (developed on Arch, foot terminal, sway/wlroots).
-- Rust 1.98 (Arch package) as of 2026-08-26.
-- Heavy measurements run on the owner's real image folders, by the owner (see CLAUDE.md execution model).
+- Target: Linux/Wayland (developed on Arch, foot terminal, sway/wlroots; owner's box is a Ryzen 9950X3D -
+  validate on a slow CPU too, R-7).
+- Rust 1.98 (Arch package).
+- Heavy measurements + windowed runs on the owner's real folders are the owner's; Claude runs bounded,
+  self-exiting benchmarks itself when a display is available (see the memory + CLAUDE.md execution model).

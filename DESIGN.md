@@ -302,6 +302,16 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   XnViewMP (shape) / Geeqie (cull) / swayimg (speed); blik composes that gap; personal tool, ~5 users,
   vibe-coded -> clean rewrite. REJECT: sidecars/XMP write-back, import pipelines, DAM/editor batch,
   boolean query-builder UI.
+- 2026-08-27: Extensibility + keymap + roadmap decisions (journal 0007). PALETTE = BOTH ':' (typed command)
+  + Ctrl+P (fuzzy), one registry. KEYMAP: arrows+hjkl default nav; fully custom presets (vim/mc/emacs chords
+  via the trie), vim+mc shipped as examples. EXTENSIBILITY (new section 12): Tier-1 command-registry +
+  state-surface seam (day-0) + external hooks (FILE+CONTROL only, no pixel, any language, IPC socket);
+  Tier-2 in-process ops = cargo features / built-in Rust modules (graduate into core); post-v1 WASM as the
+  ONLY runtime plugin path (wasmtime, sandboxed) + a blik-core->wasm WEB viewer; REJECT Rust-dylib +
+  marketplace. Added O-9 (plugin ABI) + O-10 (web build). POSITIONING broadened: a fork / reuse / clean
+  reimplementation = win; blik as a 2026 reference-design spike. ROADMAP curated into product milestones
+  (v0.1 mpv-viewer -> v0.2 cull -> v0.3 grid+collections -> v0.4 edit+batch -> v0.5+ -> post-v1). No app code
+  yet (owner: no rush).
 
 ## 11. Open questions (ledger)
 - O-1 RESOLVED (config + input architecture, from the viewer research batch): config FORMAT is TOML. Input
@@ -319,7 +329,10 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   welcome; pasting filenames into a shell string is not). DEFAULT keymap is DISCOVERABLE for newcomers
   (Delete = trash, Shift+Delete = permanent, mnemonic copy/move keys); an mc-like layer (F5 copy / F6 move /
   F8 delete) ships as an OPT-IN preset, not the default. Profiles/presets via `[profile.*]` + `--profile`
-  (e.g. `--profile mc`).
+  (e.g. `--profile mc`). Default nav binds BOTH arrows AND hjkl. The PALETTE is TWOFOLD: ':' types a known
+  command (vim/vimiv), Ctrl+P is a fuzzy finder over commands + files (VS Code) - both over the ONE command
+  registry. Fully CUSTOM presets (vim / mc / emacs-chords / own combos) fall out of the trie (`C-x C-s`
+  etc.); ship vim + mc example presets; discoverable defaults still rule (presets opt-in).
 - O-2 CLI batch engine: native (image/oxipng crates) vs shell-out to imagemagick/oxipng vs hybrid?
   (decide after Processing/Compression research)
 - O-3 Single-instance / IPC (open-in-existing-window): DIRECTION [nomacs] - a second launch forwards the
@@ -349,3 +362,39 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
 - O-8 Scaled decode-to-fit: which backend gives 1/2..1/8 JPEG decode (turbojpeg / mozjpeg / jpeg-decoder)?
   Decide when building the real decode path; the `image` crate default (zune-jpeg) has no scaled decode.
   Pairs with embedded-thumbnail-first paint. (From S2: 16MP JPEG 73ms, 8K PNG 388ms.)
+- O-9 Plugin ABI / host-function contract (POST-v1): exactly what a WASM plugin may call (read pixels of the
+  current frame, return a new buffer, read metadata, request a file op via the command registry...) and how
+  memory is marshalled. Design the SEAM (command registry + state surface) day-0; the ABI itself is post-v1.
+- O-10 Web build (POST-v1): compile blik-core + the egui/wgpu viewer to wasm32 for a client-side browser
+  viewer - target, canvas/WebGPU vs WebGL, File System Access vs drag-drop. Viewer-only (no fs/Wayland/cull).
+
+## 12. Extensibility architecture
+
+Two clean tiers; plan the SEAM day-0, build the rest later. The discipline: extensions must respect the
+"natural home" boundary (view/riffle/cull/light-edit/batch; delegate content-work) - the plugin API is where
+that discipline is most at risk.
+
+- Tier 1 - the SEAM (day-0, cheap): the command/action registry (O-1) + a stable named-action vocabulary +
+  a STATE SURFACE (what a hook/plugin sees: current path, selection, index, dims, EXIF, ...). BOTH the
+  ':'/Ctrl+P palette AND external hooks target it. External hooks = blik invokes a program with the
+  current/selected file(s) as an argv vector + a defined stdin/stdout contract, PLUS a small IPC socket to
+  drive blik (open/next/mark, imv-msg style). Any language (Python/Lua/bash/a Rust binary). LIMIT: FILE +
+  CONTROL ops ONLY - explicitly NO pixel work (shoving a decoded framebuffer over a process boundary is slow).
+- Tier 2 - in-process image ops (v1): compiled Rust behind CARGO FEATURES / built-in modules (not a runtime
+  ABI). Full pixel/GPU access, safe, fast; cost = recompile to add one. A module that proves good enough
+  GRADUATES into blik-core. This is where "Rust submodules that do complex image operations" live.
+- Post-v1 - WASM as the ONLY runtime in-process plugin path: blik embeds a WASM runtime (wasmtime); a plugin
+  is a single `.wasm` (compiled from any language) dropped in a plugins dir, run SANDBOXED via host functions
+  (it can only do what blik grants). Pixel-capable at near-native speed with no process-boundary copy - the
+  one thing Tier 1 cannot do and Tier 2 needs a recompile for. Examples: a custom filter, an exotic-format
+  decoder, a local-model captioner - shared as one sandboxed file, no C-ABI, no marketplace.
+- SEPARATELY (the mirror): blik-core + egui/wgpu/image all target wasm32, so blik itself can compile to a
+  CLIENT-SIDE WEB VIEWER (drag photos into a browser tab, decoded + displayed locally, nothing uploaded).
+  Viewer-only on the web: no filesystem, no Wayland, no cull. The symmetry - ONE platform-agnostic blik-core
+  powers native GPU / CPU / TUI / WEB builds AND hosts WASM plugins; a Rust->wasm filter can run in native
+  blik (via wasmtime) and web blik (the browser's engine): write-once, run-both.
+- REJECT: Rust-dylib plugins (Rust has no stable ABI - fragile, unsafe, version-locked; the nomacs/pqiv
+  dlopen trap) and a plugin marketplace/downloader (nomacs had one).
+- Trust: external scripts + Tier-2 modules run with full user privilege (fine for a personal tool - your own
+  code); WASM is the sandboxed path for running OTHERS' plugins safely. Do not pretend un-sandboxed hooks are
+  safe to share.

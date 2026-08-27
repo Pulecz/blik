@@ -159,3 +159,10 @@ LLM-coded origin. Credibility path: the vibe-coded prototype is a spike; a clean
 source (the planned final step) is what makes it trustworthy. blik need not be a market disruptor - filling
 one empty intersection for a handful of kindred keyboard-driven Wayland users is the whole goal, and that
 is enough.
+
+And success is broader still: even if blik ITSELF gains no users, if the code is FORKED, REUSED, or
+clean-room REIMPLEMENTED into a better fast+lite viewer (by a human, from scratch, learning from the scanned
+landscape), that is a win too. blik can be a throwaway 2026-vibe-coded spike whose lasting value is a
+distilled REFERENCE DESIGN - "every open-source viewer scanned; this is the best-of-2026 we can do" - value
+independent of blik's own adoption. The planned clean human rewrite from the source is itself the first such
+reimplementation.
