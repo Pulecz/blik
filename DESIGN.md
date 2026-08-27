@@ -106,7 +106,7 @@ Browser / organizer
 - Image list: recursive + adjacent load; sort alpha/numeric/mtime/size/random + reverse; filelists (save/restore a cull session, stdin) [swayimg/feh] - PLANNED
 - Navigation: next/prev/first/last/next_dir/prev_dir/random; ranger-style riffle (cursor-move auto-loads focused image); per-directory cursor memory [imv/vimiv] - PLANNED
 - Marks: first-class multi-select (toggle, count, anchor, range/invert/paint/jump; auto-unmark-on-delete; clear/restore undo); persisted + named bins; a %m-style selection token [nsxiv/vimiv] - PLANNED
-- Cull: a keystroke moves/copies/trashes the target (marked-if-any-ELSE-current) to a TOML-mapped folder, then advances - NATIVE (async, undoable, direct list-model update; NO stat-diff, no ghosts, no UI block); single key per target bin; XDG trash default + undo; permanent delete explicit [built-in; model from nsxiv/feh/vimiv] - PLANNED (blik's differentiator)
+- Cull: a keystroke moves/copies/trashes the target (marked-if-any-ELSE-current) then advances - NATIVE (async, undoable, direct list-model update; NO stat-diff, no ghosts, no UI block). Target folder set at RUNTIME (interactive "set target" action; it changes often) + favorites bound to 1..9 in TOML. Delete = TRASH (default, XDG trash + undo); Shift+Delete = permanent [built-in; model from nsxiv/feh/vimiv] - PLANNED (blik's differentiator)
 - File ops: copy/move/rename/delete(trash) native; exec argv vectors (no shell) - PLANNED
 - Filesystem watch - inotify on parent dir [swayimg/nsxiv] - SPIKE (S5)
 - Info overlay: user {token} templates over a state vocabulary (name/index/count/dims/EXIF), SAFE interpolation (no shell) [imv/feh] - MAYBE
@@ -191,6 +191,12 @@ there is a real market gap. Lands as a positioning section in SURVEY.md and summ
   native Wayland (a ControlFlow::Poll bug), fixed upstream in egui PR #8398 (unreleased as of 2026-08-26).
   Mitigation: the egui path vendors eframe 0.36.1 + the two-hunk patch (see music_player/vendor/eframe/
   UNDA-PATCH.md); delete the vendored copy once a release carries #8398 (tracked in section 11).
+- R-7 Benchmarks are from a Ryzen 9950X3D (very fast CPU); numbers may not hold on slow CPUs. Mitigation:
+  GPU-primary (D-5) offloads DISPLAY to the GPU, so egui zoom stays smooth regardless of CPU; the remaining
+  slow-CPU bottleneck is DECODE + thumbnail generation, addressed by O-8 (scaled decode-to-fit) +
+  embedded-thumbnail + the thumbnail cache. VALIDATE S1/S2 open-to-pixels + the softbuffer fallback on a
+  slow CPU (owner runs on a slow box) before trusting the "fast open" budget. The softbuffer `--no-gpu`
+  fallback will be noticeably slower on weak CPUs - it is a compatibility path, not a performance one.
 
 ## 9. Naming
 
@@ -239,6 +245,12 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   stat-diff). Added marks/multiselect, ranger-riffle, per-dir cursor memory, info-overlay templates,
   sidecar captions, profiles. REJECT: system()/shell actions, hard-unlink-no-trash, X11 keysyms,
   compile-time/INI config, editor/manipulate modes, IPTC keysets.
+- 2026-08-27: Owner clarifications - scripting is LANGUAGE-AGNOSTIC (structured external-process protocol,
+  any language + optional embedded Lua), and "no shell" means no shell-STRING interpolation (argv/native is
+  fine). Cull TARGET folder set at RUNTIME + favorites in TOML; delete=TRASH default, Shift+Delete=permanent.
+  DEFAULT keymap discoverable (Delete/copy/move mnemonics), mc keys (F5/F6/F8) as an OPT-IN --profile mc,
+  NOT default. Thumbnail on-disk cache toggleable (on by default). Added R-7 (benchmarks are 9950X3D;
+  validate on a slow CPU; softbuffer is a compatibility fallback, not a perf path).
 
 ## 11. Open questions (ledger)
 - O-1 RESOLVED (config + input architecture, from the viewer research batch): config FORMAT is TOML. Input
@@ -248,16 +260,26 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   double-esc abort + which-key hint + startup shadow/conflict validation [imv/vimiv/nsxiv]. Modes are LITE:
   viewer, grid, command (palette, later) + a global layer; NO manipulate/editor mode. TOML keymap uses a
   `<Mod+Key>` descriptor grammar in string values with platform-neutral (winit/xkb) key names; `unbind`/
-  `nop` kills a default. Typed settings with defaults + validation + live-reload. Lua is the OPTIONAL
-  scripting layer pointing at the SAME command registry + a SAFE state surface (never env-vars/shell).
-  Profiles/presets via `[profile.*]` + `--profile`.
+  `nop` kills a default. Typed settings with defaults + validation + live-reload. SCRIPTING is
+  LANGUAGE-AGNOSTIC: a structured external-process protocol (blik execs hooks with an argv vector + a
+  defined stdin/stdout/env contract, so Python / Lua / bash / any language works) PLUS an optional embedded
+  Lua for in-process hooks; both point at the SAME command registry + a safe state surface. NO shell-STRING
+  interpolation for file ops - exec argv vectors or native ops (running external programs is fine and
+  welcome; pasting filenames into a shell string is not). DEFAULT keymap is DISCOVERABLE for newcomers
+  (Delete = trash, Shift+Delete = permanent, mnemonic copy/move keys); an mc-like layer (F5 copy / F6 move /
+  F8 delete) ships as an OPT-IN preset, not the default. Profiles/presets via `[profile.*]` + `--profile`
+  (e.g. `--profile mc`).
 - O-2 CLI batch engine: native (image/oxipng crates) vs shell-out to imagemagick/oxipng vs hybrid?
   (decide after Processing/Compression research)
 - O-3 Single-instance / IPC (open-in-existing-window)? (config format DECIDED: TOML - see O-1.)
 - O-4 RESOLVED: use the freedesktop Thumbnail Managing Standard shared cache
   ($XDG_CACHE_HOME/thumbnails/<size>/md5(file://URI).png, size buckets 128/256/512/1024, Thumb::URI+MTime,
   mtime-validated) [feh] - interop with every Linux image app + near-free correctness; plus an
-  EXIF-embedded-thumbnail fast-path [nsxiv] and visible-window load/unload of GPU textures.
+  EXIF-embedded-thumbnail fast-path [nsxiv] and visible-window load/unload of GPU textures. LAZY: thumbnails
+  are generated as tiles scroll into view (+ background pre-gen just ahead), not a bulk pre-scan of the
+  folder. A SETTING disables the on-disk cache (generate in-memory only, no ~/.cache writes) - ON by default
+  but toggleable, since some users dislike ~/.cache pollution. EXIF is read on demand (orientation at
+  decode, full tags for the overlay on view) - NOT stored in the thumbnail cache.
 - O-5 Opt-in metadata DB schema and when it activates.
 - O-6 Lossless vs re-encode policy for JPEG structural edits.
 - O-7 Delete the vendored eframe (+ PR #8398 patch) used by the S1 egui path once an eframe release carries
