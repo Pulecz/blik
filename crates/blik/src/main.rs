@@ -54,6 +54,8 @@ struct App {
     verbose: bool,
     /// Last image index a `--verbose` "showing" line was printed for.
     verbose_index: Option<usize>,
+    /// GPU max texture dimension - images larger get downscaled before upload (else wgpu panics).
+    max_tex: u32,
 }
 
 impl App {
@@ -66,6 +68,12 @@ impl App {
     ) -> Self {
         // Wake the UI (a repaint) whenever a background decode lands - keeps idle CPU at ~0.
         let ctx = cc.egui_ctx.clone();
+        // GPU max texture dimension (wgpu defaults to 8192); larger images are downscaled before upload.
+        let max_tex = cc
+            .wgpu_render_state
+            .as_ref()
+            .map(|rs| rs.device.limits().max_texture_dimension_2d)
+            .unwrap_or(8192);
         let prefetch = Prefetcher::new(Arc::clone(&sources), PREFETCH_RADIUS, move || {
             ctx.request_repaint()
         });
@@ -87,6 +95,7 @@ impl App {
             show_info: false,
             verbose,
             verbose_index: None,
+            max_tex,
         }
     }
 
@@ -203,9 +212,17 @@ impl eframe::App for App {
             let fidx = frames.frame_at(elapsed);
             if self.tex_key != Some((self.current, fidx)) {
                 let img = &frames.frames[fidx].image;
+                // Stay under the GPU texture limit: downscale a too-large image (keep real dims for fit).
+                let downscaled;
+                let tex_src = if img.width > self.max_tex || img.height > self.max_tex {
+                    downscaled = blik_core::downscale_to_fit(img, self.max_tex);
+                    &downscaled
+                } else {
+                    img
+                };
                 let color = egui::ColorImage::from_rgba_unmultiplied(
-                    [img.width as usize, img.height as usize],
-                    &img.rgba,
+                    [tex_src.width as usize, tex_src.height as usize],
+                    &tex_src.rgba,
                 );
                 self.tex = Some(ctx.load_texture("current", color, egui::TextureOptions::LINEAR));
                 self.tex_key = Some((self.current, fidx));
@@ -249,6 +266,15 @@ impl eframe::App for App {
             let angle = self.view.rotation_quarters as f32 * std::f32::consts::FRAC_PI_2;
             draw_image_quad(painter, tex.id(), center, half, angle);
         } else {
+            if self.verbose && self.verbose_index != Some(self.current) {
+                if let Some(err) = self.prefetch.error(self.current) {
+                    eprintln!(
+                        "blik: cannot decode {}: {err}",
+                        self.sources[self.current].location()
+                    );
+                    self.verbose_index = Some(self.current);
+                }
+            }
             // Not decoded yet (or failed). The worker will wake us when it lands; no continuous repaint.
             let msg = match self.prefetch.error(self.current) {
                 Some(err) => format!("{}: {err}", self.sources[self.current].label()),
