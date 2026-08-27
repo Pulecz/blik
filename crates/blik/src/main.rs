@@ -1,16 +1,18 @@
 //! blik - v0.1.x viewer (walking skeleton + the O-1 input architecture).
 //!
-//! `blik [--config PATH] <path>`: `<path>` is an image FILE (opens positioned at it) or a DIRECTORY (opens
-//! the first image). Scan the folder, open fit-to-window (upright via EXIF), riffle with a background
-//! prefetch window so navigation is instant, basic zoom/pan. Reactive GPU render (egui/eframe, the vendored
-//! PR #8398 fork - reactive, ~0% idle/occluded on Wayland).
+//! `blik <path...>`: one DIRECTORY opens its images; one FILE opens its folder positioned at that file
+//! (riffle); several FILES are an explicit playlist (mpv-style). `--single` opens just the one file without
+//! scanning its folder (fast on huge/slow dirs). The folder scan is non-recursive (immediate dir only).
+//! Open fit-to-window (upright via EXIF), riffle with a background prefetch window, basic zoom/pan/rotate;
+//! reactive GPU render (egui/eframe, the vendored PR #8398 fork).
 //!
 //! Keys route through blik-core's command keymap (DESIGN O-1). Defaults: arrows / hjkl / Space / Backspace
-//! navigate, Home/End (g / shift+g) first/last, +/- zoom, f (or 0) fit, Shift+arrows pan, q/Esc quit.
-//! Override under `[keys.viewer]` in `${XDG_CONFIG_HOME:-~/.config}/blik/config.toml`, or `--config PATH`.
+//! navigate, Home/End (g / shift+g) first/last, +/- zoom, f (or 0) fit, 1-4 scale modes, r / shift+r rotate,
+//! p play/pause, i info overlay, Shift+arrows pan, q/Esc quit. Override under `[keys.viewer]` in the config
+//! (`blik init` seeds it); `--config PATH` for a one-off.
 //!
-//! `blik --selftest <path>`: headless - drive the scan + prefetch loop with no window and print per-image
-//! ready latency. Validates the integration seam where a display is not available.
+//! `--verbose` (`-v`) prints the resolved list + each shown image's path to stdout. `blik --selftest <path>`
+//! is a headless scan + prefetch benchmark (no window).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -46,6 +48,12 @@ struct App {
     playing: bool,
     /// Which index the window title currently reflects.
     title_index: Option<usize>,
+    /// Toggleable on-canvas info overlay (key `i`).
+    show_info: bool,
+    /// `--verbose`: print each shown image's path to stdout.
+    verbose: bool,
+    /// Last image index a `--verbose` "showing" line was printed for.
+    verbose_index: Option<usize>,
 }
 
 impl App {
@@ -54,6 +62,7 @@ impl App {
         sources: Arc<[Source]>,
         start: usize,
         keymap: Keymap,
+        verbose: bool,
     ) -> Self {
         // Wake the UI (a repaint) whenever a background decode lands - keeps idle CPU at ~0.
         let ctx = cc.egui_ctx.clone();
@@ -75,6 +84,9 @@ impl App {
             anim_offset_ms: 0,
             playing: true,
             title_index: None,
+            show_info: false,
+            verbose,
+            verbose_index: None,
         }
     }
 
@@ -109,6 +121,7 @@ impl App {
             Command::RotateCW => self.view.rotate_cw(),
             Command::RotateCCW => self.view.rotate_ccw(),
             Command::TogglePlay => self.toggle_play(),
+            Command::ToggleInfo => self.show_info = !self.show_info,
             Command::PanLeft => self.view.pan_by(-PAN_STEP, 0.0),
             Command::PanRight => self.view.pan_by(PAN_STEP, 0.0),
             Command::PanUp => self.view.pan_by(0.0, -PAN_STEP),
@@ -197,6 +210,17 @@ impl eframe::App for App {
                 self.tex = Some(ctx.load_texture("current", color, egui::TextureOptions::LINEAR));
                 self.tex_key = Some((self.current, fidx));
                 self.tex_dims = (img.width, img.height);
+                if self.verbose && self.verbose_index != Some(self.current) {
+                    println!(
+                        "blik: showing {} ({}/{}) {}x{}",
+                        self.sources[self.current].location(),
+                        self.current + 1,
+                        self.sources.len(),
+                        img.width,
+                        img.height
+                    );
+                    self.verbose_index = Some(self.current);
+                }
             }
             // Reactive animation: wake exactly at the next frame boundary (a still image never does).
             if self.playing && frames.is_animated() {
@@ -237,6 +261,51 @@ impl eframe::App for App {
                 egui::FontId::proportional(18.0),
                 egui::Color32::from_gray(180),
             );
+        }
+
+        // --- info overlay (toggle with `i`) ---
+        if self.show_info {
+            let name = self.sources[self.current].label();
+            let (w, h) = self.tex_dims;
+            let fmt = self.sources[self.current]
+                .ext()
+                .unwrap_or_default()
+                .to_uppercase();
+            let mut lines = vec![
+                name,
+                format!("{}/{}", self.current + 1, self.sources.len()),
+                format!("{w}x{h}  {fmt}"),
+                format!("{:?}  {:.0}%", self.view.mode, self.view.zoom * 100.0),
+            ];
+            if self.view.rotation_quarters != 0 {
+                lines.push(format!(
+                    "rotated {}deg",
+                    self.view.rotation_quarters as u32 * 90
+                ));
+            }
+            if let Some(fr) = frames.as_ref() {
+                if fr.is_animated() {
+                    let paused = if self.playing { "" } else { " (paused)" };
+                    lines.push(format!("{} frames{paused}", fr.frames.len()));
+                }
+            }
+            let pad = 8.0;
+            let lh = 18.0;
+            let origin = rect.min + egui::vec2(10.0, 10.0);
+            let panel = egui::Rect::from_min_size(
+                origin,
+                egui::vec2(340.0, lines.len() as f32 * lh + pad * 2.0),
+            );
+            painter.rect_filled(panel, 4.0, egui::Color32::from_black_alpha(170));
+            for (k, line) in lines.iter().enumerate() {
+                painter.text(
+                    origin + egui::vec2(pad, pad + k as f32 * lh),
+                    egui::Align2::LEFT_TOP,
+                    line,
+                    egui::FontId::monospace(13.0),
+                    egui::Color32::from_gray(235),
+                );
+            }
         }
 
         // --- window title reflects the current image ---
@@ -446,30 +515,48 @@ fn run_race(sources: Arc<[Source]>) {
     );
 }
 
-/// Resolve a CLI path into (sorted image list, start index). A directory -> its images from index 0. A file
-/// -> its directory's images, positioned at the file (index 0 if the file itself is not an image).
-fn resolve_target(target: &Path) -> Result<(Vec<PathBuf>, usize), String> {
-    if target.is_dir() {
-        Ok((scan_dir(target), 0))
-    } else if target.is_file() {
-        let parent = target
+/// Resolve CLI paths into (image list, start index):
+/// - many paths -> exactly those, images only, in arg order (mpv-style playlist);
+/// - one dir -> its images (immediate folder, non-recursive);
+/// - one file -> its folder's images, positioned at the file (the riffle design);
+/// - one file + `single` -> just that file, skipping the folder scan (fast on huge/slow dirs).
+fn resolve_sources(paths: &[PathBuf], single: bool) -> Result<(Vec<PathBuf>, usize), String> {
+    if paths.len() > 1 {
+        let imgs: Vec<PathBuf> = paths
+            .iter()
+            .filter(|p| blik_core::scan::is_image(p))
+            .cloned()
+            .collect();
+        if imgs.is_empty() {
+            return Err("no image files among the given arguments".into());
+        }
+        return Ok((imgs, 0));
+    }
+    let p = &paths[0];
+    if single {
+        return Ok((vec![p.clone()], 0));
+    }
+    if p.is_dir() {
+        Ok((scan_dir(p), 0))
+    } else if p.is_file() {
+        let parent = p
             .parent()
-            .filter(|p| !p.as_os_str().is_empty())
+            .filter(|d| !d.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
         let files = scan_dir(parent);
         let start = files
             .iter()
-            .position(|f| f.as_path() == target)
+            .position(|f| f.as_path() == p.as_path())
             .or_else(|| {
-                let ct = target.canonicalize().ok()?;
+                let cp = p.canonicalize().ok()?;
                 files
                     .iter()
-                    .position(|f| f.canonicalize().ok().as_deref() == Some(ct.as_path()))
+                    .position(|f| f.canonicalize().ok().as_deref() == Some(cp.as_path()))
             })
             .unwrap_or(0);
         Ok((files, start))
     } else {
-        Err(format!("not found: {}", target.display()))
+        Err(format!("not found: {}", p.display()))
     }
 }
 
@@ -501,34 +588,42 @@ fn main() -> eframe::Result<()> {
     }
 
     let mut selftest = false;
+    let mut single = false;
+    let mut verbose = false;
     let mut config_path: Option<PathBuf> = None;
-    let mut path_arg: Option<PathBuf> = None;
+    let mut paths: Vec<PathBuf> = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--selftest" => selftest = true,
+            "--single" => single = true,
+            "--verbose" | "-v" => verbose = true,
             "--config" => config_path = args.next().map(PathBuf::from),
-            s if !s.starts_with('-') => path_arg = Some(PathBuf::from(s)),
-            _ => {}
+            s if !s.starts_with('-') => paths.push(PathBuf::from(s)),
+            other => eprintln!("blik: ignoring unknown flag '{other}'"),
         }
     }
-    let target = match path_arg {
-        Some(p) => p,
-        None => {
-            eprintln!("usage: blik [--config PATH] [--selftest] <file-or-dir>");
-            std::process::exit(2);
-        }
-    };
+    if paths.is_empty() {
+        eprintln!("usage: blik [--single] [--verbose] [--config PATH] [--selftest] <file...|dir>");
+        std::process::exit(2);
+    }
 
-    let (files, start) = resolve_target(&target).unwrap_or_else(|e| {
+    let (files, start) = resolve_sources(&paths, single).unwrap_or_else(|e| {
         eprintln!("blik: {e}");
         std::process::exit(2);
     });
     if files.is_empty() {
-        eprintln!("blik: no images at {}", target.display());
+        eprintln!("blik: no images");
         std::process::exit(1);
     }
     eprintln!("blik: {} images (start {})", files.len(), start);
+    if verbose {
+        println!("blik: {} images:", files.len());
+        for (i, f) in files.iter().enumerate() {
+            let mark = if i == start { '>' } else { ' ' };
+            println!("{mark} {i}: {}", f.display());
+        }
+    }
     let sources: Arc<[Source]> = files
         .into_iter()
         .map(Source::File)
@@ -563,6 +658,6 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "blik",
         options,
-        Box::new(move |cc| Ok(Box::new(App::new(cc, sources, start, keymap)))),
+        Box::new(move |cc| Ok(Box::new(App::new(cc, sources, start, keymap, verbose)))),
     )
 }
