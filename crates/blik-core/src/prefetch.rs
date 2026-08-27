@@ -22,7 +22,7 @@ use std::thread::JoinHandle;
 
 use crate::decode::{decode, DecodeError};
 use crate::source::Source;
-use crate::DecodedImage;
+use crate::Frames;
 
 /// Cap on retained decoded pixels. 16MP RGBA is ~64 MiB, so this keeps roughly 8 large images - plenty for
 /// a browse window, small enough not to eat the machine.
@@ -30,7 +30,7 @@ const CACHE_BYTES_CAP: usize = 512 * 1024 * 1024;
 
 #[derive(Default)]
 struct Cache {
-    ready: HashMap<usize, Arc<DecodedImage>>,
+    ready: HashMap<usize, Arc<Frames>>,
     failed: HashMap<usize, DecodeError>,
 }
 
@@ -64,8 +64,8 @@ impl Prefetcher {
         let _ = self.focus_tx.send(index);
     }
 
-    /// The decoded image for `index`, if ready. Cheap - clones an `Arc`, holds the lock only briefly.
-    pub fn get(&self, index: usize) -> Option<Arc<DecodedImage>> {
+    /// The decoded frames for `index`, if ready. Cheap - clones an `Arc`, holds the lock only briefly.
+    pub fn get(&self, index: usize) -> Option<Arc<Frames>> {
         self.cache.lock().unwrap().ready.get(&index).cloned()
     }
 
@@ -166,7 +166,7 @@ fn window_order(center: usize, radius: usize, len: usize) -> Vec<usize> {
 /// Drop decoded images farthest from `center` until the retained bytes fit the budget. The visible image
 /// (`center`) is never evicted. `failed` entries are strings - kept cheaply within a small window.
 fn evict_to_budget(cache: &mut Cache, center: usize) {
-    let mut total: usize = cache.ready.values().map(|i| i.rgba.len()).sum();
+    let mut total: usize = cache.ready.values().map(|i| i.bytes()).sum();
     if total > CACHE_BYTES_CAP {
         let mut idxs: Vec<usize> = cache.ready.keys().copied().collect();
         // Farthest from center first.
@@ -179,7 +179,7 @@ fn evict_to_budget(cache: &mut Cache, center: usize) {
                 continue;
             }
             if let Some(img) = cache.ready.remove(&i) {
-                total -= img.rgba.len();
+                total -= img.bytes();
             }
         }
     }

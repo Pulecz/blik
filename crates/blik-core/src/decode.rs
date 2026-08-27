@@ -4,7 +4,7 @@
 //! (JPEG/PNG/GIF-frame0/WebP/BMP/TIFF), `resvg` for SVG (default), and libheif for HEIF/AVIF behind the
 //! optional `heif` feature. `decode()` dispatches by extension then magic bytes.
 
-use crate::{exif, source::Source, DecodedImage};
+use crate::{exif, source::Source, DecodedImage, Frames};
 
 /// Why a decode failed. A front-end shows this on-canvas; the prefetch cache records it per-index so a bad
 /// file is not retried every frame.
@@ -99,23 +99,37 @@ fn looks_like_heif(bytes: &[u8]) -> bool {
         )
 }
 
-/// Decode a `Source` to upright pixels. Reads the bytes, dispatches to a backend by extension/magic, and
-/// applies EXIF orientation on the raster (`image`) path. SVG and HEIF return already-upright pixels.
-pub fn decode(src: &Source) -> Result<DecodedImage, DecodeError> {
+/// Decode a `Source` to `Frames` (one frame for a still, many for animated GIF/WebP). Reads the bytes,
+/// dispatches to a backend by extension/magic, and applies EXIF orientation on the still raster (`image`)
+/// path. SVG and HEIF return an already-upright single frame.
+pub fn decode(src: &Source) -> Result<Frames, DecodeError> {
     let bytes = src
         .read_bytes()
         .map_err(|e| DecodeError::Io(e.to_string()))?;
     match backend_for(src.ext().as_deref(), &bytes) {
+        Backend::Svg => Ok(Frames::still(svg::decode_svg(&bytes)?)),
+        Backend::Heif => Ok(Frames::still(heif::decode_heif(&bytes)?)),
         Backend::Image => {
+            if is_gif(&bytes) || is_webp(&bytes) {
+                // GIF/WebP may animate; decode all frames (a single-frame one comes back as 1 frame).
+                return anim::decode_animated(&bytes, is_gif(&bytes));
+            }
             let img = ImageDecoder.decode_bytes(&bytes)?;
-            Ok(match exif::read_orientation_bytes(&bytes) {
+            let img = match exif::read_orientation_bytes(&bytes) {
                 Some(o) if o != 1 => exif::apply_orientation(img, o),
                 _ => img,
-            })
+            };
+            Ok(Frames::still(img))
         }
-        Backend::Svg => svg::decode_svg(&bytes),
-        Backend::Heif => heif::decode_heif(&bytes),
     }
+}
+
+fn is_gif(bytes: &[u8]) -> bool {
+    bytes.len() >= 6 && &bytes[0..4] == b"GIF8"
+}
+
+fn is_webp(bytes: &[u8]) -> bool {
+    bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP"
 }
 
 /// SVG backend (resvg, pure Rust). Renders at the SVG's intrinsic size, capped on the long side.
@@ -209,5 +223,45 @@ mod heif {
         Err(DecodeError::Format(
             "HEIF/AVIF support not compiled in (rebuild with --features heif)".into(),
         ))
+    }
+}
+
+/// Animated GIF / WebP backend (image crate): every frame to full-canvas RGBA + a per-frame delay.
+mod anim {
+    use super::DecodeError;
+    use crate::{DecodedImage, Frame, Frames};
+    use image::AnimationDecoder;
+
+    pub fn decode_animated(bytes: &[u8], is_gif: bool) -> Result<Frames, DecodeError> {
+        let cursor = std::io::Cursor::new(bytes);
+        let frames_iter = if is_gif {
+            image::codecs::gif::GifDecoder::new(cursor)
+                .map_err(|e| DecodeError::Format(format!("gif: {e}")))?
+                .into_frames()
+        } else {
+            image::codecs::webp::WebPDecoder::new(cursor)
+                .map_err(|e| DecodeError::Format(format!("webp: {e}")))?
+                .into_frames()
+        };
+        let mut out = Vec::new();
+        for frame in frames_iter {
+            let frame = frame.map_err(|e| DecodeError::Format(format!("frame: {e}")))?;
+            let (num, den) = frame.delay().numer_denom_ms();
+            let delay_ms = if den == 0 { 100 } else { (num / den) as u16 };
+            let buf = frame.into_buffer();
+            let (w, h) = (buf.width(), buf.height());
+            out.push(Frame {
+                image: DecodedImage {
+                    width: w,
+                    height: h,
+                    rgba: buf.into_raw(),
+                },
+                delay_ms: delay_ms.max(20),
+            });
+        }
+        if out.is_empty() {
+            return Err(DecodeError::Format("no frames decoded".into()));
+        }
+        Ok(Frames { frames: out })
     }
 }

@@ -28,6 +28,7 @@ pub enum Command {
     ScaleHeight,
     RotateCW,
     RotateCCW,
+    TogglePlay,
     PanLeft,
     PanRight,
     PanUp,
@@ -53,6 +54,7 @@ impl Command {
             Command::ScaleHeight => "scale_height",
             Command::RotateCW => "rotate_cw",
             Command::RotateCCW => "rotate_ccw",
+            Command::TogglePlay => "toggle_play",
             Command::PanLeft => "pan_left",
             Command::PanRight => "pan_right",
             Command::PanUp => "pan_up",
@@ -80,6 +82,7 @@ impl FromStr for Command {
             "scale_height" => Command::ScaleHeight,
             "rotate_cw" => Command::RotateCW,
             "rotate_ccw" => Command::RotateCCW,
+            "toggle_play" => Command::TogglePlay,
             "pan_left" => Command::PanLeft,
             "pan_right" => Command::PanRight,
             "pan_up" => Command::PanUp,
@@ -278,6 +281,8 @@ impl Keymap {
             // rotate
             (p(Char('r')), RotateCW),
             (s(Char('r')), RotateCCW),
+            // animation
+            (p(Char('p')), TogglePlay),
             // pan
             (s(Left), PanLeft),
             (s(Right), PanRight),

@@ -40,6 +40,82 @@ impl DecodedImage {
     }
 }
 
+/// One frame of a (possibly animated) image: pixels plus how long to show them.
+#[derive(Debug, Clone)]
+pub struct Frame {
+    pub image: DecodedImage,
+    /// Display duration in milliseconds (0 for a still image; clamped to a sane minimum for animations).
+    pub delay_ms: u16,
+}
+
+/// A decoded image as one or more frames. A still image is exactly one frame (delay 0); an animated GIF /
+/// WebP is many. This is what the decoder returns and the prefetch cache holds.
+#[derive(Debug, Clone)]
+pub struct Frames {
+    pub frames: Vec<Frame>,
+}
+
+impl Frames {
+    /// Wrap a single still image.
+    pub fn still(image: DecodedImage) -> Self {
+        Frames {
+            frames: vec![Frame { image, delay_ms: 0 }],
+        }
+    }
+
+    /// More than one frame.
+    pub fn is_animated(&self) -> bool {
+        self.frames.len() > 1
+    }
+
+    /// Total decoded bytes across all frames (for cache budgeting).
+    pub fn bytes(&self) -> usize {
+        self.frames.iter().map(|f| f.image.rgba.len()).sum()
+    }
+
+    /// Total loop duration in milliseconds (at least 1).
+    pub fn total_ms(&self) -> u32 {
+        self.frames
+            .iter()
+            .map(|f| f.delay_ms.max(1) as u32)
+            .sum::<u32>()
+            .max(1)
+    }
+
+    /// The frame index shown at `elapsed_ms` into a looping animation.
+    pub fn frame_at(&self, elapsed_ms: u32) -> usize {
+        if self.frames.len() <= 1 {
+            return 0;
+        }
+        let mut t = elapsed_ms % self.total_ms();
+        for (i, f) in self.frames.iter().enumerate() {
+            let d = f.delay_ms.max(1) as u32;
+            if t < d {
+                return i;
+            }
+            t -= d;
+        }
+        self.frames.len() - 1
+    }
+
+    /// Milliseconds from `elapsed_ms` until the next frame boundary (for scheduling a repaint). `u32::MAX`
+    /// for a still image (never repaint on a timer).
+    pub fn ms_to_next_frame(&self, elapsed_ms: u32) -> u32 {
+        if self.frames.len() <= 1 {
+            return u32::MAX;
+        }
+        let mut t = elapsed_ms % self.total_ms();
+        for f in &self.frames {
+            let d = f.delay_ms.max(1) as u32;
+            if t < d {
+                return d - t;
+            }
+            t -= d;
+        }
+        1
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
