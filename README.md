@@ -15,7 +15,11 @@ HEIF/AVIF). See DESIGN.md for scope and decisions, ROADMAP.md for order, HANDOFF
 - `cargo build --release`, then `blik <file-or-dir>` (a file opens its folder positioned at that image).
 - `cargo build --release --features heif` adds HEIC/AVIF decoding (needs the system `libheif`); the default
   build is pure-Rust and needs no C libraries.
-- Keys: arrows / hjkl navigate, +/- zoom, f fit, r rotate, 1-4 scale modes, q quit. Rebind under
-  `[keys.viewer]` in `~/.config/blik/config.toml`.
+- Package it (Arch): `make build` stages `dist/` and runs makepkg, then
+  `sudo pacman -U dist/blik-*.pkg.tar.zst`. Bare `make` lists targets.
+- `blik init` writes a complete, commented default config to `~/.config/blik/config.toml` (or
+  `$BLIK_CONFIG_HOME`). Editing it is optional - blik runs on the built-in defaults with no config file.
+- Keys: arrows / hjkl navigate, +/- or scroll zoom, f fit, r / shift+r rotate, 0-4 scale modes,
+  p play/pause (animations), drag to pan, q quit. Rebind under `[keys.viewer]` in the config.
 
 Name: Czech "blik", a flash of light.
