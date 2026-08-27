@@ -395,7 +395,10 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   app + spike to the crates.io eframe (rewriting the app's `ui()` to upstream `update()`) and re-run the S1
   occluded-CPU measurement. As of 2026-08-27 the fix is UNRELEASED (latest eframe 0.36.1 lacks it), so the
   fork is COMMITTED in-tree (vendor/eframe) and the blik GUI depends on it. (Mirrors music_player O-19.)
-- O-8 Scaled decode-to-fit: which backend gives 1/2..1/8 JPEG decode (turbojpeg / mozjpeg / jpeg-decoder)?
+- O-8 Scaled decode-to-fit. v0.1.x STOPGAP added: `downscale_to_fit` shrinks a decoded image under the GPU
+  max texture dimension before upload (journal 0017) - avoids the crash but still DECODES full res. Open:
+  the real scaled-DECODE (turbojpeg / mozjpeg / jpeg-decoder at 1/2..1/8) + full-res-on-zoom.
+- O-8 (orig) Scaled decode-to-fit: which backend gives 1/2..1/8 JPEG decode (turbojpeg / mozjpeg / jpeg-decoder)?
   Decide when building the real decode path; the `image` crate default (zune-jpeg) has no scaled decode.
   Pairs with embedded-thumbnail-first paint. (From S2: 16MP JPEG 73ms, 8K PNG 388ms.)
 - O-9 Plugin ABI / host-function contract (POST-v1): exactly what a WASM plugin may call (read pixels of the
