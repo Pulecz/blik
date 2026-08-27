@@ -1,6 +1,11 @@
 # blik - self-documenting Makefile. Bare `make` prints help and NEVER builds or runs.
 .DEFAULT_GOAL := help
 
+PKGNAME := blik
+PKGVER  := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+DIST    := dist
+TARBALL := $(DIST)/$(PKGNAME)-$(PKGVER).tar.gz
+
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
 		| awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -24,4 +29,26 @@ ascii-check: ## fail if any non-ASCII byte is in tracked *.rs / *.md / *.toml
 		echo "non-ASCII found (see above)"; exit 1; \
 	else echo "ASCII clean"; fi
 
-.PHONY: help check test fmt fmt-check ascii-check
+# --- packaging (a packaging standard: stage into dist/, print pacman commands) ---
+dist: check-pkgver $(TARBALL) ## stage a source tarball into dist/<pkg>-<ver>.tar.gz
+
+$(TARBALL):
+	@mkdir -p $(DIST)
+	git ls-files | tar --transform 's,^,$(PKGNAME)-$(PKGVER)/,' -T - -czf $@
+	@echo "wrote $@"
+
+check-pkgver:
+	@grep -qx 'pkgver=$(PKGVER)' $(DIST)/PKGBUILD || { \
+		echo "dist/PKGBUILD pkgver != $(PKGVER) (from Cargo.toml) - update dist/PKGBUILD"; exit 1; }
+
+build: dist ## build the package with makepkg inside dist/
+	cd $(DIST) && makepkg -f -C
+
+install: build ## build, then PRINT the pacman install command (never runs sudo)
+	@echo; echo "built. install it with:"; \
+	echo "  sudo pacman -U $(DIST)/$(PKGNAME)-$(PKGVER)-*.pkg.tar.zst"
+
+uninstall: ## PRINT the pacman remove command
+	@echo "remove it with:  sudo pacman -R $(PKGNAME)"
+
+.PHONY: help check test fmt fmt-check ascii-check dist check-pkgver build install uninstall

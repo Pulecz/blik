@@ -2,6 +2,12 @@
 /target
 **/target
 
+# dist/ is the packaging work area: PKGBUILD + its own .gitignore are tracked, artifacts are not.
+# (dist/* not dist/ -- git cannot re-include a file whose parent directory is excluded.)
+dist/*
+!dist/.gitignore
+!dist/PKGBUILD
+
 # Runtime caches produced by blik (thumbnails, decoded tiles)
 /.cache
 *.thumbcache

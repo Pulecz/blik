@@ -1,0 +1,46 @@
+# Maintainer: pulec
+# Local build-from-tree: `make dist` stages ../ into blik-$pkgver.tar.gz next to this file, then
+# `make build` runs makepkg here. pkgver is kept in sync with Cargo.toml by the Makefile's check-pkgver.
+pkgname=blik
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Fast keyboard-driven Wayland-native image viewer and light organizer"
+arch=('x86_64')
+url="https://github.com/pulec/blik"
+license=('MIT' 'Apache-2.0')
+depends=('gcc-libs' 'wayland' 'libxkbcommon' 'fontconfig' 'vulkan-icd-loader' 'libheif')
+makedepends=('cargo' 'libheif')
+optdepends=('vulkan-driver: GPU rendering backend for wgpu (e.g. vulkan-radeon, nvidia-utils)')
+options=('!debug')
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+prepare() {
+	cd "$pkgname-$pkgver"
+	export CARGO_HOME="$srcdir/cargo-home"
+	cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+	cd "$pkgname-$pkgver"
+	export CARGO_HOME="$srcdir/cargo-home"
+	# heif ON per the owner's choice (uses the system libheif). Drop --features heif to go pure-Rust.
+	cargo build --frozen --release --package blik --features heif
+}
+
+check() {
+	cd "$pkgname-$pkgver"
+	export CARGO_HOME="$srcdir/cargo-home"
+	# Default-feature tests (heif has no unit tests; build() already compile-checks the heif path).
+	cargo test --frozen --release --workspace
+}
+
+package() {
+	cd "$pkgname-$pkgver"
+	install -Dm755 "target/release/$pkgname" "$pkgdir/usr/bin/$pkgname"
+	install -Dm644 LICENSE-MIT "$pkgdir/usr/share/licenses/$pkgname/LICENSE-MIT"
+	install -Dm644 LICENSE-APACHE "$pkgdir/usr/share/licenses/$pkgname/LICENSE-APACHE"
+	install -Dm644 crates/blik-core/default-config.toml \
+		"$pkgdir/usr/share/doc/$pkgname/config.toml.example"
+	install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+}

@@ -15,3 +15,7 @@ blik-core = { path = "../blik-core" }
 # The workspace-root [patch.crates-io] redirects eframe to the vendored 0.36.1 + PR #8398 fork (native
 # Wayland, reactive, 0% idle/occluded). See vendor/eframe + DESIGN.md D-5 / O-7.
 eframe = { version = "0.36", default-features = false, features = ["default_fonts", "wgpu", "wayland", "x11"] }
+
+[features]
+# Pass-through so `cargo build -p blik --features heif` enables blik-core's HEIF/AVIF (needs system libheif).
+heif = ["blik-core/heif"]
