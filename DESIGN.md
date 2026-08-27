@@ -109,11 +109,11 @@ Invocation (north-star UX):
 Status legend: PLANNED (in scope, not built), SPIKE (being de-risked), MAYBE (candidate), OUT (rejected).
 
 Viewer
-- Open-to-pixels fast path - lazy decode current, dedicated read-ahead thread + preload/history caches, cost-bounded (byte) eviction + IN-FLIGHT HANDOFF (consume a pending decode if the user races ahead) + lazy folder rescan (only if stale) [swayimg/qView] - S2 PASS (16MP JPEG 73ms cold)
+- Open-to-pixels fast path - lazy decode current, dedicated read-ahead thread + preload/history caches, cost-bounded (byte) eviction + IN-FLIGHT HANDOFF (consume a pending decode if the user races ahead) + lazy folder rescan (only if stale) [swayimg/qView] - S2 PASS (16MP JPEG 73ms cold); v0.1 BUILT (blik-core/prefetch.rs window + handoff)
 - Scaled decode-to-fit + embedded-thumbnail-first paint [S2 finding; O-8] - PLANNED (keeps 4K/8K + fast scrubbing snappy)
-- Zoom / pan - view state fed to renderer (GPU or CPU, see S1) - SPIKE (S1)
-- Fixed-scale modes: optimal/fit/fill/width/height/real/keep [swayimg] - keys - PLANNED
-- Rotate (view) + honor EXIF orientation - kamadak-exif - PLANNED
+- Zoom / pan - view state fed to renderer (GPU or CPU, see S1) - BUILT (v0.1, egui: fit + zoom + pan on a once-uploaded texture)
+- Fixed-scale modes: optimal/fit/fill/width/height/real/keep [swayimg] - keys - PLANNED (v0.1.x; skeleton = fit only)
+- Rotate (view) + honor EXIF orientation - kamadak-exif - EXIF orientation BUILT (v0.1); interactive rotate PLANNED (v0.1.x)
 - Animated GIF / WebP playback - multiframe + per-frame duration [swayimg] - SPIKE (S3)
 - Mode switch viewer<->grid (one key) + slideshow [swayimg] - PLANNED (slideshow low-pri)
 - Chessboard background for transparency [swayimg] - PLANNED
@@ -157,7 +157,11 @@ CLI / batch
 RAW
 - RAW decode/preview - pluggable decoder trait, backend deferred - OUT for v0, planned-for later
 
-## 6. Spikes (blocking - gate before app code)
+## 6. Spikes (gate before app code - revisited 2026-08-27)
+
+STATUS: S1 + S2 (toolkit + fast decode/prefetch) were the real blockers and PASSED; v0.1 app code started
+on them (journals 0000, 0009). S3 (formats) is a quick v0.1.x confirm; S4 (TUI) is post-v1; S5's watch is
+v0.3. The original "blocking S1-S5" gate was over-broad.
 
 Each spike is spikes/<name>/ with RUN.md (exact commands, the risk it answers, the pass/fail budget)
 and RESULTS.md (bold Verdict, real numbers, decision, follow-ups folded here). Spike code is throwaway.

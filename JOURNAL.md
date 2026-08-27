@@ -19,6 +19,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | DESIGN refs |
 |------|------------|--------------------------|---------|-------------|
+| 0009 | 2026-08-27 | v0.1 walking skeleton (integrated riffle loop) | (this) | 4,5,6 |
 | 0008 | 2026-08-27 | a media library organizer use-case; O-2/O-3 resolved; G'MIC example | (this) | 4,7,10,11,12 |
 | 0007 | 2026-08-27 | extensibility + keymap/palette + roadmap milestones | (this) | 12, O-1, O-9/10 |
 | 0006 | 2026-08-27 | organizer sweep + market-gap synthesis | (this) | 2,4,5,7,10,11 |
@@ -27,4 +28,4 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 | 0003 | 2026-08-26 | S1 egui path + D-5 verdict | (this) | D-5, 6, 10 |
 | 0002 | 2026-08-26 | S1 GUI hot-path (softbuffer + rig) | (this) | D-5, 6 |
 | 0001 | 2026-08-26 | swayimg research         | (this)  | 5,6,7,8,10  |
-| 0000 | (pending)  | spike-phase recap        | (tbd)   | S1-S5       |
+| 0000 | 2026-08-27 | spike-phase recap        | (this)  | 4,5,6       |

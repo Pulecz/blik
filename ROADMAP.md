@@ -10,13 +10,17 @@ and 8 (risks) - resist drift toward an editor or a DAM.
   organizers DONE (nomacs, gThumb, Geeqie); market-gap synthesis DONE (SURVEY). REMAINING: processing +
   compression sweeps (inform O-2), color pickers (maybe).
 - Spikes: S1 (GUI -> egui primary + softbuffer fallback) DONE; S2 (decode/lazy-load, 73ms/16MP) DONE.
-  PENDING: S3 formats, S4 TUI, S5 scan+watch; slow-CPU validation of S1/S2 (R-7).
-- No application code yet (blik-core is a stub). App code is gated on the blocking spikes.
+  PENDING: S3 formats (v0.1.x), S4 TUI (post-v1), S5 watch (v0.3); slow-CPU validation (R-7, owner-run).
+- v0.1 walking skeleton: BUILT (crates/blik-core + crates/blik egui bin). `blik --selftest` validates the
+  scan + prefetch + in-flight-handoff riffle loop: browse ~0ms after the first, scrub ~one-decode worst case,
+  race = newest wins. Remaining v0.1.x: single-file arg, rotate, fixed-scale modes, S3-lite formats, the
+  command-indirection seam + TOML, hjkl. Owner-side pending: interactive browse + measure.sh idle/occluded +
+  slow-CPU (R-7).
 
 ## Product milestones (curated from DESIGN section 5)
 Each milestone is a shippable slice; earlier ones validate the core bets before the rest is built.
 
-### v0.1 - minimal viewer (the mpv-replacement bet)
+### v0.1 - minimal viewer (the mpv-replacement bet)  [walking skeleton DONE; v0.1.x = breadth]
 Open one image FAST; riffle (next/prev with lazy prefetch + in-flight handoff); zoom / pan / rotate (view);
 fixed-scale + fit modes; EXIF orientation; common formats (JPEG/PNG/GIF/WebP; HEIF/AVIF/SVG as they land);
 reactive GPU render (egui); arrows + hjkl. `blik pic.png` and `blik` in a folder. VALIDATE on the owner's

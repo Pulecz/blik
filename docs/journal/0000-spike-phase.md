@@ -1,18 +1,38 @@
 # 0000 - spike-phase recap
 
-- Date: (pending - written once blocking spikes S1-S5 pass)
-- Commits / spikes: S1 GUI, S2 decode/lazy-load, S3 formats, S4 TUI, S5 scan/watch
+- Date: 2026-08-27 (written as the first app code landed)
+- Commits / spikes: S1 GUI hot-path, S2 decode/lazy-load (both PASS); S3/S4/S5 deferred (below)
 - DESIGN refs: sections 4, 5, 6; decisions D-5, D-6
 
 ## What + why
-STUB. This entry is written after the blocking spikes finish. It will summarize, per spike: the risk it
-answered, the PASS/FAIL verdict, the key numbers, and the idioms/patterns it introduced that app code
-will reuse (rewritten fresh - spike code is throwaway). It is the bridge from the design-program phase
-to Phase 3 app code.
+The bridge from the design-program phase to application code. Per the charter, entry 0000 is written once the
+BLOCKING spikes pass. Revisiting the gate honestly: S1 (toolkit) and S2 (fast decode + prefetch) were the
+real blockers and both PASSED; S3/S4/S5 were originally listed blocking but are NOT v0.1-blocking (below), so
+app code (journal 0009) starts on the S1/S2 foundation.
 
-## Placeholder checklist (fill as spikes land)
-- [ ] S1 GUI hot-path - toolkit chosen (D-5 resolved): ...
-- [ ] S2 decode + lazy-load - open-to-pixels number vs budget: ...
-- [ ] S3 format coverage - which of JPEG/PNG/GIF/WebP/AVIF/HEIF/SVG decode cleanly + cost: ...
-- [ ] S4 TUI feasibility - D-6 resolved (shared core for TUI, or GUI-only): ...
-- [ ] S5 scan + watch - big-folder scan time + incremental population: ...
+## Per-spike verdict + the idioms app code reuses (rewritten fresh - spike code is throwaway)
+- S1 GUI hot-path - PASS, D-5 resolved: egui primary, softbuffer `--no-gpu` fallback. Three paths measured
+  RELEASE on the owner's desktop: egui zoom ~0.1ms/frame (a texture transform), softbuffer 9-19ms re-scale,
+  both 0% idle/occluded (the vendored PR #8398 eframe fixes the Wayland occluded busy-spin). Idioms into app
+  code: eframe `ui()` reactive draw; upload the decoded image to a GPU texture ONCE and draw a transformed
+  quad for zoom/pan (never re-tessellate); EXIF `apply_orientation` (all 8 cases). See spikes/gui_hotpath/.
+- S2 decode + lazy-load - PASS, <100ms open-to-pixels for the typical camera JPEG. 16MP G80 JPEG 73ms cold; a
+  single background read-ahead thread ~18 images/s keeps ahead of browsing; folder scan trivial. Idioms:
+  walkdir same-filesystem scan; the mpsc worker-thread read-ahead, generalized in blik-core/prefetch.rs from
+  a one-shot batch to a moving window + in-flight handoff. Follow-up O-8 (scaled / embedded-thumb decode)
+  noted for 4K/8K + fast scrubbing. See spikes/decode_lazyload/.
+- S3 format coverage - DEFERRED, not v0.1-blocking. v0.1 ships what the `image` crate decodes (JPEG/PNG/GIF/
+  WebP/BMP/TIFF), already exercised by S2. HEIF/AVIF/SVG/animated-GIF are "as they land" (D-4); S3-lite runs
+  with those decoder backends in v0.1.x.
+- S4 TUI feasibility - DEFERRED, post-v1 (D-6 stays open). GUI-first (the unda model); no bearing on v0.1.
+- S5 scan + watch - scan is PROVEN (S2); the inotify WATCH + large-dir grid population is a v0.3 (grid)
+  concern, deferred.
+
+## Slow-CPU caveat (R-7)
+All spike numbers are from the owner's Ryzen 9950X3D. The "fast open" bet must still be confirmed on a slow
+box; that validation is folded into v0.1 (owner-run), not a separate spike.
+
+## Bridge
+App code begins in journal 0009 (the v0.1 walking skeleton): blik-core promotes the S1/S2 idioms into
+toolkit-agnostic modules, and the `blik` egui binary wires the integrated riffle loop the spikes never ran
+together.
