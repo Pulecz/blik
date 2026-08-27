@@ -64,7 +64,10 @@ developer (deferred, see decisions); a heavy DAM / catalog-import / cloud-sync p
 Front-ends over one shared core. The core holds everything that is not pixels-on-a-specific-toolkit.
 
 - blik-core (library):
-  - format detection (infer, magic bytes), decode dispatch through a pluggable `Decoder` trait
+  - format detection (infer, magic bytes), decode dispatch through a pluggable `Decoder` trait: split
+    ENUMERATE (cheap) / DECODE (lazy) [pqiv] so one file (archive / multi-frame) expands to N nav nodes;
+    tri-state probe + ordered fallback [imv]; animation via a per-frame ms hook; fast-preview-first for RAW
+    (embedded JPEG now, full decode on demand) [nomacs]
   - decoders: image (JPEG/PNG/GIF/BMP/TIFF), resvg (SVG), libheif-rs (HEIF/AVIF), webp/ravif as needed;
     RAW backend is a future trait impl, not built yet
   - EXIF orientation handling (kamadak-exif) so images display right-side-up
@@ -90,7 +93,7 @@ Invocation (north-star UX):
 Status legend: PLANNED (in scope, not built), SPIKE (being de-risked), MAYBE (candidate), OUT (rejected).
 
 Viewer
-- Open-to-pixels fast path - lazy decode current, dedicated read-ahead thread + preload/history caches [swayimg] - S2 PASS (16MP JPEG 73ms cold)
+- Open-to-pixels fast path - lazy decode current, dedicated read-ahead thread + preload/history caches, cost-bounded (byte) eviction + IN-FLIGHT HANDOFF (consume a pending decode if the user races ahead) + lazy folder rescan (only if stale) [swayimg/qView] - S2 PASS (16MP JPEG 73ms cold)
 - Scaled decode-to-fit + embedded-thumbnail-first paint [S2 finding; O-8] - PLANNED (keeps 4K/8K + fast scrubbing snappy)
 - Zoom / pan - view state fed to renderer (GPU or CPU, see S1) - SPIKE (S1)
 - Fixed-scale modes: optimal/fit/fill/width/height/real/keep [swayimg] - keys - PLANNED
@@ -100,6 +103,8 @@ Viewer
 - Chessboard background for transparency [swayimg] - PLANNED
 - Per-image restore of zoom/rotation/position - idea from shufti - MAYBE
 - Text info overlay (name/size/EXIF, templated) - idea from swayimg - MAYBE
+- Minimal-but-discoverable UX: no persistent chrome, full keyboard always live, info in title/overlay, errors on canvas, one context menu [qView] - PLANNED
+- Cursor-anchored zoom + rounding-error accumulation; nearest/linear filter toggle by zoom (pixel-peep) [qView] - PLANNED
 Browser / organizer
 - Grid / contact-sheet overview (`blik .`) - virtualized visible-scheme + worker-pool thumbs [swayimg/nsxiv] - SPIKE (S1)
 - Thumbnail cache: freedesktop spec ($XDG_CACHE_HOME/thumbnails/<size>/md5(file-URI).png, buckets 128/256/512/1024, Thumb::URI+MTime, mtime-validated) + EXIF-embedded-thumb fast-path [feh/nsxiv] - PLANNED (O-4 resolved)
@@ -112,7 +117,14 @@ Browser / organizer
 - Info overlay: user {token} templates over a state vocabulary (name/index/count/dims/EXIF), SAFE interpolation (no shell) [imv/feh] - MAYBE
 - Sidecar captions: dir/img.txt read + in-app edit/save [feh] - MAYBE (cull annotation)
 - Profiles/presets: [profile.cull] / [profile.view] in TOML, --profile [feh themes reframed] - MAYBE
-- Opt-in tags / ratings - central SQLite OR flat-text tag files [vimiv] - MAYBE (off by default)
+- Ratings 0-5 on number keys + tags/marks - opt-in CENTRAL SQLite (NOT XMP write-back; not a DAM) [nomacs/vimiv] - MAYBE (off by default)
+- Follow mode: vimium-style typed labels on thumbnails to jump/select [pqiv] - PLANNED (keyboard cull)
+- Live filter box: narrow the folder by name as you type [nomacs] - PLANNED
+- Pattern-rename primitive: <old> / <d:3> tokens, inline single + multi-file [nomacs] - PLANNED
+- Archive viewing: cbz/cbt as virtual nodes in the one nav list (zip/tar random-access; cbr/cb7 deferred) [pqiv] - MAYBE
+- Resume last session: reopen last folder + cursor + per-image zoom/rotation/pan [qView gap + shufti; O-5] - PLANNED
+- Unix glue: stdin image, filelist-from-stdin, output-selection to stdout [pqiv/feh] - PLANNED
+- Recent dirs with pinning [nomacs/qView] - PLANNED
 Structural edit
 - Crop - PLANNED
 - Rotate / flip (write-back) - lossless for JPEG where possible - PLANNED
@@ -165,8 +177,9 @@ then rule each feature into this file's feature catalog as HAVE / ADD / REJECT+w
 files are never edited after their commit; the verdict lives here.
 
 Priority tools to study first:
-- Viewers: swayimg, imv, nsxiv, feh, vimiv-qt all DONE [RESEARCH_*.md]. Remaining: qView, nomacs (organizer),
-  PhotoQt, pqiv (archives), qimgv (mpv video), gThumb, Geeqie, Ristretto, Viewnior, shufti (per-image state).
+- Viewers DONE: swayimg, imv, nsxiv, feh, vimiv-qt, qView, pqiv, nomacs, shufti [RESEARCH_*.md]. SKIPPED
+  (minor / duplicative / archived): PhotoQt, Ristretto, Viewnior, qimgv (its mpv-video-in-viewer idea
+  noted, deferred). gThumb + Geeqie -> the ORGANIZER sweep. Viewer sweep essentially COMPLETE.
 - Organizers: nomacs (owner: strong organizer candidate - study its browse/manage surface), gThumb,
   Geeqie, Phototonic, KPhotoAlbum, Shotwell, digiKam (skim only, heavy).
 - Processing: ImageMagick, GraphicsMagick, G'MIC, Converseen, Switcheroo, CropGUI, XL Converter.
@@ -251,6 +264,14 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   DEFAULT keymap discoverable (Delete/copy/move mnemonics), mc keys (F5/F6/F8) as an OPT-IN --profile mc,
   NOT default. Thumbnail on-disk cache toggleable (on by default). Added R-7 (benchmarks are 9950X3D;
   validate on a slow CPU; softbuffer is a compatibility fallback, not a perf path).
+- 2026-08-27: Viewer sweep FINISHED - qView, pqiv, nomacs, shufti (RESEARCH_*.md, journal 0005). Folded:
+  prefetch in-flight-handoff + cost-bounded cache + lazy rescan [qView]; Decoder enumerate/decode split +
+  archive (cbz) virtual nodes + fast-preview-first RAW [pqiv/nomacs]; follow-mode (vimium thumb labels),
+  live filter box, pattern-rename primitive, ratings 0-5 -> opt-in DB, recent-dirs pinning [pqiv/nomacs];
+  minimal-UX recipe + resume-last-session + cursor-anchored zoom [qView]. RESOLVED O-5 (central opt-in
+  SQLite for per-image state + ratings; realpath + optional content-hash key; XDG_STATE_HOME; versioned;
+  orphan GC) and DIRECTED O-3 (unix-socket forwarder, not shared-mem/TCP-mesh). REJECT: XMP/EXIF write-back,
+  DAM batch engine, color/tone manipulators, TCP sync mesh, dlopen/C++ plugin marketplace.
 
 ## 11. Open questions (ledger)
 - O-1 RESOLVED (config + input architecture, from the viewer research batch): config FORMAT is TOML. Input
@@ -271,7 +292,10 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   (e.g. `--profile mc`).
 - O-2 CLI batch engine: native (image/oxipng crates) vs shell-out to imagemagick/oxipng vs hybrid?
   (decide after Processing/Compression research)
-- O-3 Single-instance / IPC (open-in-existing-window)? (config format DECIDED: TOML - see O-1.)
+- O-3 Single-instance / IPC (open-in-existing-window): DIRECTION [nomacs] - a second launch forwards the
+  file path to the RUNNING instance and raises it via a minimal unix-domain-socket / lockfile forwarder
+  (Wayland-friendly); REJECT shared-mem guards (nomacs abandoned theirs) and TCP peer-sync meshes; decide
+  the exact mechanism at app-build time. (config format DECIDED: TOML - see O-1.)
 - O-4 RESOLVED: use the freedesktop Thumbnail Managing Standard shared cache
   ($XDG_CACHE_HOME/thumbnails/<size>/md5(file://URI).png, size buckets 128/256/512/1024, Thumb::URI+MTime,
   mtime-validated) [feh] - interop with every Linux image app + near-free correctness; plus an
@@ -280,7 +304,12 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   folder. A SETTING disables the on-disk cache (generate in-memory only, no ~/.cache writes) - ON by default
   but toggleable, since some users dislike ~/.cache pollution. EXIF is read on demand (orientation at
   decode, full tags for the overlay on view) - NOT stored in the thumbnail cache.
-- O-5 Opt-in metadata DB schema and when it activates.
+- O-5 RESOLVED (opt-in metadata/state DB): a central SQLite DB (OFF by default) in XDG_STATE_HOME
+  (~/.local/state/blik), holding per-image view state (zoom/rotation/pan - NOT window geometry, which
+  Wayland cannot restore) + ratings/marks/tags. KEY by canonical realpath + an OPTIONAL content-hash
+  (size + xxhash/blake3) secondary key so state follows moved/renamed files (path default, hash-follow
+  opt-in). Parameterized queries; schema versioning (user_version / migrations); orphan GC for vanished
+  files; save on nav + clean exit + debounce (tolerate crashes). [shufti model, re-engineered]
 - O-6 Lossless vs re-encode policy for JPEG structural edits.
 - O-7 Delete the vendored eframe (+ PR #8398 patch) used by the S1 egui path once an eframe release carries
   the fix; re-run the S1 occluded-CPU measurement. (Mirrors music_player O-19.)

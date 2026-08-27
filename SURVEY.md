@@ -25,11 +25,19 @@ Graphical (priority to study in bold intent):
   (file leaves folder -> drop+advance), format-specifier vocabulary (resolve to argv, no shell), FREEDESKTOP
   thumbnail cache (resolves O-4), `;`-hold in-place-mutate flag. Avoid: system() actions, hard unlink
   no-trash, X11 keysyms, wallpaper.
-- qView - Qt, minimalist. rel: HIGH.
+- qView - Qt, minimalist. rel: HIGH. STUDIED -> RESEARCH_qView.md. Steal: async neighbor-preload +
+  cost-bounded cache + IN-FLIGHT HANDOFF (instant next/prev), cursor-anchored zoom + nearest/linear toggle,
+  minimal-but-discoverable UX (no chrome, keyboard-live, info in title, errors on canvas); BEAT its gap with
+  resume-last-session. Avoid: GUI options dialog, CPU-resample tier, auto-resize-to-image.
 - nomacs - Qt, fast start, configurable panels, some editing. rel: HIGH. Also a strong ORGANIZER candidate
-  (owner) - see Organizers section.
+  (owner). STUDIED -> RESEARCH_nomacs.md. Steal: rate-to-cull (0-5 on number keys -> opt-in DB), grid as a
+  file manager (range multi-select + drag-drop move/copy + trash-confirm + live filter), pattern-rename,
+  fast-preview-first RAW. Avoid: XMP/EXIF write-back, DAM batch engine, TCP sync mesh, C++ plugin marketplace.
 - PhotoQt - Qt, highly configurable. rel: MED.
-- pqiv - GTK3, CLI, images inside archives. rel: MED (archive support idea).
+- pqiv - GTK3, CLI, images inside archives. rel: HIGH. STUDIED -> RESEARCH_pqiv.md. Steal: two-phase backend
+  (enumerate/decode) + archive-as-virtual-nodes (cbz), action-enum keymap (key->[actions] + contexts +
+  chords), follow-mode (vimium thumb labels) + Unix glue (stdin/filelist/output-selection). Avoid:
+  whole-archive-in-RAM + O(N^2) rescan, dlopen plugins, custom INI grammar, image-filter-pipe.
 - qimgv - Qt, webm/mp4 via mpv. rel: MED (video-in-viewer idea).
 - Ristretto - GTK/Xfce, lightweight. rel: MED.
 - Viewnior - GTK, flip/rotate/animations, configurable mouse. rel: MED.
@@ -37,8 +45,10 @@ Graphical (priority to study in bold intent):
   RESEARCH_vimiv-qt.md. Steal: key->named-command indirection + per-mode registry (the O-1 anchor), trie +
   count + which-key, marks-as-multiselect + %m + flat-text tags. Avoid: INI %% escaping, manipulate/editor
   mode, full miller-column library.
-- shufti - non-destructively saves/restores zoom, rotation, window size, per image/location. rel: MED
-  (per-image state restore idea).
+- shufti - saves/restores per-image zoom/rotation/window/pan in SQLite. rel: HIGH. STUDIED ->
+  RESEARCH_shufti.md. Steal: central SQLite for opt-in per-image view state (zoom/rotation/pan) - but key by
+  realpath + optional content-hash, versioned, orphan-GC, in XDG_STATE_HOME (O-5). Avoid: window-geometry
+  persistence (Wayland), path-only keying, SQL string interpolation.
 - Others: ImageViewer, CoreImage (Qt), Deepin Image Viewer, Ephoto (EFL), Eye of GNOME, Eye of MATE,
   GNOME Image Viewer, GPicView, Gwenview (Qt/KDE), ida (Motif), ImageFan Reloaded, image-roll (GTK/Rust),
   Koko (Kirigami), KuickShow, LaternaMagica (GNUstep), LxImage-Qt, meh (XLib), Mirage (PyGTK),
