@@ -183,7 +183,9 @@ and RESULTS.md (bold Verdict, real numbers, decision, follow-ups folded here). S
 - S2 Decode + lazy-load throughput: image + fast_image_resize. Open-first-image latency, neighbor
   prefetch, EXIF-orientation correctness, big-folder scan time. Decides the perf model behind principle 1.
 - S3 Format coverage: webp / avif / heif (libheif-rs) / svg (resvg) / animated GIF. Which decode
-  cleanly, at what cost, what gotchas. Confirms D-4.
+  cleanly, at what cost, what gotchas. Confirms D-4. v0.1.x DONE (static): SVG (resvg, default) + HEIF/AVIF
+  (libheif, `heif` feature, default off) all decode; HEIC/AVIF ~22ms (2MP-source); SVG colors correct.
+  Animated GIF/WebP = Phase C. (journal 0013)
 - S4 TUI feasibility: ratatui-image in foot (sixel). Display quality, and whether ANY interaction
   (zoom region, crop selection) is usable in a terminal. DECIDES D-6.
 - S5 Directory scan + watch: notify on large dirs, incremental grid population. (Supports S1/S2.)

@@ -19,6 +19,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | DESIGN refs |
 |------|------------|--------------------------|---------|-------------|
+| 0013 | 2026-08-27 | v0.1.x Phase B: static S3-lite formats (SVG/HEIF/AVIF) | (this) | D-4, 6 |
 | 0012 | 2026-08-27 | v0.1.x Phase A: view rotate + fixed-scale modes | (this) | 5, D-5b |
 | 0011 | 2026-08-27 | input architecture: command indirection + TOML keymap (O-1) | (this) | 5, O-1 |
 | 0010 | 2026-08-27 | v0.1 GUI validation (idle/occluded 0%, screenshot render/nav/orientation) | (this) | 5,6 |
