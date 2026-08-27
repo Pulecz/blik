@@ -14,8 +14,9 @@ and 8 (risks) - resist drift toward an editor or a DAM.
 - v0.1 walking skeleton: BUILT (crates/blik-core + crates/blik egui bin). `blik --selftest` validates the
   scan + prefetch + in-flight-handoff riffle loop: browse ~0ms after the first, scrub ~one-decode worst case,
   race = newest wins. Remaining v0.1.x: single-file arg, rotate, fixed-scale modes, S3-lite formats, the
-  command-indirection seam + TOML, hjkl. Owner-side pending: interactive browse + measure.sh idle/occluded +
-  slow-CPU (R-7).
+  command-indirection seam + TOML, hjkl.
+- v0.1 GUI validated on the dev box: idle/occluded 0.0% measured, and render + arrow-nav + EXIF-orientation
+  verified by screenshot (journal 0010). Owner-side pending: subjective feel + slow-CPU box (R-7).
 
 ## Product milestones (curated from DESIGN section 5)
 Each milestone is a shippable slice; earlier ones validate the core bets before the rest is built.
