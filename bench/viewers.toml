@@ -1,0 +1,106 @@
+# Contenders for bench/bench.py. One table per viewer; the key is the CSV "viewer" column.
+#
+# cmd        argv template. Placeholders: {file} (image 1), {dir} (its folder), {blik} (target/release/blik).
+# grid_cmd   argv template for the gallery-open metric ({dir}); omit = viewer has no gallery start mode.
+# next_key   xkb keysym name wtype sends for "next image".
+# bin        process name for the `pgrep -x` / `pkill -x` whitelist (exact comm, max 15 chars).
+# pkg        pacman package for the version column; "self" = run `{blik} --version`.
+# env        extra environment; XDG_* are ALWAYS redirected into the scratch dir by the driver.
+# note       what is unequal about this viewer (printed into the CSV note + BENCHMARKS.md per-viewer notes).
+#
+# Never put a quit / delete key here. The driver ends every run with SIGTERM.
+
+[blik]
+cmd = ["{blik}", "--verbose", "{file}"]
+grid_cmd = ["{blik}", "--verbose", "--grid", "{dir}"]
+next_key = "Right"
+bin = "blik"
+pkg = "self"
+note = "default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against"
+
+[swayimg]
+# -e runs Lua before the window: fit scale, no text overlay, no decoration, name order. adjacent=true makes a
+# single-file argument list its folder (5.5 default gave a one-image list: no next image).
+cmd = ["swayimg", "-e", "swayimg.viewer.default_scale=\"fit\"; swayimg.text.visible=false; swayimg.decoration=false; swayimg.overlay=false; swayimg.imagelist.order=\"alpha\"; swayimg.imagelist.adjacent=true", "{file}"]
+grid_cmd = ["swayimg", "-g", "-e", "swayimg.text.visible=false; swayimg.decoration=false; swayimg.gallery.pstore=false; swayimg.imagelist.order=\"alpha\"", "{dir}"]
+next_key = "Page_Down"
+bin = "swayimg"
+pkg = "swayimg"
+note = "no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default"
+
+[oculante]
+# 0.9.2 aborts on native Wayland here (wl_shm opcode error from its winit 0.28) - X11 backend under Xwayland.
+cmd = ["oculante", "{file}"]
+next_key = "Right"
+bin = "oculante"
+pkg = "oculante"
+env = { WINIT_UNIX_BACKEND = "x11" }
+note = "runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images"
+
+[nomacs]
+cmd = ["nomacs", "{file}"]
+next_key = "Right"
+bin = "nomacs"
+pkg = "nomacs"
+note = "Qt6 native Wayland; menubar + statusbar visible (window layout as shipped); seed conf skips first-run"
+
+[feh]
+# feh shows 1:1 unless --scale-down; a single-file argument would have no neighbours, so start-at + dir.
+cmd = ["feh", "--scale-down", "-x", "-N", "-B", "black", "--sort", "filename", "--start-at", "{file}", "{dir}"]
+next_key = "Right"
+bin = "feh"
+pkg = "feh"
+note = "X11 client under Xwayland; --scale-down for fit; no prefetch"
+
+[xnviewmp]
+cmd = ["xnviewmp", "{file}"]
+next_key = "Page_Down"
+bin = "XnView"
+pkg = "xnviewmp"
+# XnViewMP ignores XDG_CONFIG_HOME and reads $HOME/.config/xnviewmp: give it a private HOME (seed ini lands there).
+home = true
+note = "proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey"
+
+# --- installed on demand (the driver skips a viewer whose binary is missing and says so) ---
+
+[imv]
+cmd = ["imv", "-s", "shrink", "{file}"]
+next_key = "bracketright"
+bin = "imv"
+pkg = "imv"
+note = "imv-wayland; ] = next image (default keys); shrink scaling = fit-down"
+
+[loupe]
+cmd = ["loupe", "{file}"]
+next_key = "Right"
+bin = "loupe"
+pkg = "loupe"
+note = "GTK4 + glycin sandboxed decoders; animated transitions; run from the CLI so the pid owns the window"
+
+[qview]
+cmd = ["qview", "{file}"]
+next_key = "Right"
+bin = "qview"
+pkg = "qview"
+note = "Qt6; AUR package"
+
+[geeqie]
+cmd = ["geeqie", "{file}"]
+next_key = "Page_Down"
+bin = "geeqie"
+pkg = "geeqie"
+note = "GTK4 organizer; opens with its browser panes (as shipped)"
+
+[pqiv]
+cmd = ["pqiv", "--sort", "{file}"]
+next_key = "space"
+bin = "pqiv"
+pkg = "pqiv"
+note = "GTK3; --sort = natural name order"
+
+[nsxiv]
+cmd = ["nsxiv", "{file}"]
+next_key = "space"
+bin = "nsxiv"
+pkg = "nsxiv"
+note = "X11 client under Xwayland; Imlib2"

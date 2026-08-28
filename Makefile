@@ -51,4 +51,12 @@ install: build ## build, then PRINT the pacman install command (never runs sudo)
 uninstall: ## PRINT the pacman remove command
 	@echo "remove it with:  sudo pacman -R $(PKGNAME)"
 
-.PHONY: help check test fmt fmt-check ascii-check dist check-pkgver build install uninstall
+bench: ## PRINT the cross-viewer benchmark commands (bench/README.md; never runs on its own)
+	@echo "cross-viewer benchmark (sway only; takes the display for ~20 min, hands off):"; \
+	echo "  cargo build --release -p blik"; \
+	echo "  python3 bench/bench.py --preflight"; \
+	echo "  python3 bench/bench.py --calibrate"; \
+	echo "  python3 bench/bench.py --runs 20 --cold --cold-runs 10 --next --idle --occluded"; \
+	echo "  python3 bench/plot.py bench/results/<date>-<host>.csv --table bench/results/<date>-<host>-tables.md"
+
+.PHONY: help check test fmt fmt-check ascii-check dist check-pkgver build install uninstall bench

@@ -1,0 +1,775 @@
+#!/usr/bin/env python3
+"""blik cross-viewer benchmark driver (sway / wlroots only). See bench/README.md for the method.
+
+What it measures, from OUTSIDE the viewer (so every contender is measured the same way):
+  open      t_map    window appears in the sway tree
+            t_change first probe sample that differs from the pre-launch screen
+            t_image  first probe sample with image CONTENT (off-centre region, non-uniform, stable)
+  next      key press -> the next image's content on screen
+  idle      CPU% + RSS of the viewer sitting still, focused; occluded = same on a hidden workspace
+  gallery   open a folder in the viewer's thumbnail mode -> first thumbnails on screen
+
+The probe is `grim` sampling one small off-centre region of the output in a loop (a sample every
+~10-25 ms on this rig). Detection times are the mid-point of the grim call that saw the change; the
+call duration is logged with every sample, so the resolution is a printed number, not a guess.
+
+Safety: the driver never sends a key that can quit, delete or modify anything; every run ends with
+SIGTERM (then SIGKILL); every synthetic key is preceded by a focus assertion (focused sway node pid ==
+the viewer pid); images are read-only copies in a scratch dir carrying a sentinel file; every viewer
+gets private XDG_* dirs under the scratch so the owner's real configs are never touched.
+"""
+import argparse
+import csv
+import json
+import os
+import shutil
+import signal
+import statistics
+import subprocess
+import sys
+import threading
+import time
+import tomllib
+from datetime import date
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent
+SENTINEL = ".blik-bench-sandbox"
+REGION = 96  # probe region edge, px
+STDDEV_TH = 8.0  # grayscale stddev above which a region holds "content"
+CHANGE_TH = 6.0  # mean abs diff vs the baseline / previous image above which "something changed"
+FORBIDDEN_KEYS = {"q", "Escape", "x", "Delete", "Insert", "Return", "KP_Enter"}
+
+
+def log(msg):
+    print(f"bench: {msg}", file=sys.stderr, flush=True)
+
+
+def sh(argv, **kw):
+    return subprocess.run(argv, capture_output=True, text=True, **kw)
+
+
+def swaymsg(*args):
+    r = sh(["swaymsg", "-r", *args])
+    return r.stdout
+
+
+def sway_json(kind):
+    return json.loads(sh(["swaymsg", "-r", "-t", kind]).stdout)
+
+
+def find_node(tree, pid):
+    """Depth-first search of the sway tree for the first window node owned by `pid`."""
+    stack = [tree]
+    while stack:
+        n = stack.pop()
+        if n.get("pid") == pid and n.get("type") in ("con", "floating_con") and n.get("rect"):
+            if n.get("app_id") is not None or n.get("window_properties") is not None or n.get("shell"):
+                return n
+        for k in ("nodes", "floating_nodes"):
+            stack.extend(n.get(k, []))
+    return None
+
+
+def focused_pid():
+    stack = [sway_json("get_tree")]
+    while stack:
+        n = stack.pop()
+        if n.get("focused"):
+            return n.get("pid")
+        for k in ("nodes", "floating_nodes"):
+            stack.extend(n.get(k, []))
+    return None
+
+
+def grab(region):
+    """One grim capture of (x, y, w, h) -> (grayscale float array, t_start, t_end)."""
+    x, y, w, h = region
+    t0 = time.monotonic()
+    r = subprocess.run(["grim", "-g", f"{x},{y} {w}x{h}", "-t", "ppm", "-"], capture_output=True)
+    t1 = time.monotonic()
+    if r.returncode != 0:
+        raise RuntimeError(f"grim failed: {r.stderr.decode(errors='replace').strip()}")
+    data = r.stdout
+    # P6\n<w> <h>\n255\n<rgb bytes>
+    parts = data.split(b"\n", 3)
+    pw, ph = (int(v) for v in parts[1].split())
+    px = np.frombuffer(parts[3], dtype=np.uint8, count=pw * ph * 3).reshape(ph, pw, 3)
+    gray = px.astype(np.float32) @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
+    return gray, t0, t1
+
+
+def stats(gray):
+    return float(gray.mean()), float(gray.std())
+
+
+def ncc(a, b):
+    """Normalized cross-correlation of two equal-shape arrays (block means recommended); -1..1."""
+    a = a - a.mean()
+    b = b - b.mean()
+    d = float(np.sqrt((a * a).sum() * (b * b).sum()))
+    return float((a * b).sum() / d) if d > 0 else 0.0
+
+
+def blocks(gray, n=12):
+    h, w = gray.shape
+    return gray[: h - h % n, : w - w % n].reshape(h // n, n, w // n, n).mean(axis=(1, 3))
+
+
+class Keys:
+    """Key injection through a virtual keyboard on /dev/uinput (python-evdev). The compositor sees a real
+    keyboard, so the client gets its normal keymap. wtype's virtual-keyboard protocol ships its OWN keymap,
+    which clients that read the keymap once (swayimg, winit-0.28 X11 apps) then misinterpret - measured
+    here: swayimg and oculante ignored every wtype key while blik, feh and nomacs took them."""
+
+    NAMES = {
+        "Right": "KEY_RIGHT", "Left": "KEY_LEFT", "Page_Down": "KEY_PAGEDOWN", "Page_Up": "KEY_PAGEUP",
+        "space": "KEY_SPACE", "bracketright": "KEY_RIGHTBRACE", "n": "KEY_N", "i": "KEY_I", "f": "KEY_F",
+    }
+
+    def __init__(self):
+        import evdev  # noqa: PLC0415 - optional dependency, only when keys are needed
+        from evdev import ecodes as e
+
+        self.e = e
+        codes = [getattr(e, v) for v in self.NAMES.values()]
+        self.dev = evdev.UInput({e.EV_KEY: codes}, name="blik-bench-keyboard")
+        time.sleep(0.5)  # let the compositor pick the device up
+
+    def tap(self, name):
+        code = getattr(self.e, self.NAMES[name])
+        self.dev.write(self.e.EV_KEY, code, 1)
+        self.dev.syn()
+        time.sleep(0.02)
+        self.dev.write(self.e.EV_KEY, code, 0)
+        self.dev.syn()
+
+    def close(self):
+        self.dev.close()
+
+
+class Probe(threading.Thread):
+    """Samples one region in a loop; keeps (t_mid, dur, mean, std, gray) tuples since `clear()`."""
+
+    def __init__(self, region):
+        super().__init__(daemon=True)
+        self.region = region
+        self.lock = threading.Lock()
+        self.samples = []
+        self.stop = threading.Event()
+        self.error = None
+
+    def run(self):
+        while not self.stop.is_set():
+            try:
+                gray, t0, t1 = grab(self.region)
+            except Exception as e:  # noqa: BLE001 - surfaced to the driver
+                self.error = e
+                return
+            m, s = stats(gray)
+            with self.lock:
+                self.samples.append(((t0 + t1) / 2, t1 - t0, m, s, gray))
+                if len(self.samples) > 20000:
+                    del self.samples[:10000]
+
+    def clear(self):
+        with self.lock:
+            self.samples.clear()
+
+    def snapshot(self):
+        with self.lock:
+            return list(self.samples)
+
+
+def wait_for(pred, timeout, period=0.005):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        v = pred()
+        if v is not None:
+            return v
+        time.sleep(period)
+    return None
+
+
+class Rig:
+    """Everything about the machine that goes into the CSV header."""
+
+    @staticmethod
+    def describe():
+        def pkg(name):
+            r = sh(["pacman", "-Q", name])
+            return r.stdout.strip() if r.returncode == 0 else f"{name} (not installed)"
+
+        gov = Path("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor")
+        cpu = ""
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("model name"):
+                cpu = line.split(":", 1)[1].strip()
+                break
+        outs = [o for o in sway_json("get_outputs") if o.get("active")]
+        mode = ", ".join(
+            f"{o['name']} {o['current_mode']['width']}x{o['current_mode']['height']}@{o['current_mode']['refresh'] / 1000:.0f}Hz scale {o.get('scale', 1)}"
+            for o in outs
+        )
+        return {
+            "date": date.today().isoformat(),
+            "host": Path("/etc/hostname").read_text().strip() if Path("/etc/hostname").exists() else os.uname().nodename,
+            "kernel": os.uname().release,
+            "cpu": cpu,
+            "governor": gov.read_text().strip() if gov.exists() else "?",
+            "sway": pkg("sway"),
+            "mesa": pkg("mesa"),
+            "grim": pkg("grim"),
+            "wtype": pkg("wtype"),
+            "output": mode,
+        }
+
+
+class Viewer:
+    def __init__(self, name, spec, blik_bin):
+        self.name = name
+        self.spec = spec
+        self.blik_bin = blik_bin
+        self.bin = spec["bin"]
+        self.next_key = spec["next_key"]
+        if self.next_key in FORBIDDEN_KEYS:
+            raise SystemExit(f"{name}: next_key {self.next_key!r} is forbidden")
+
+    def installed(self):
+        exe = self.spec["cmd"][0].replace("{blik}", str(self.blik_bin))
+        if self.spec["pkg"] == "self":
+            return Path(exe).exists()
+        # The package must be installed, not just a binary of that name: /usr/bin/imv on this box is
+        # renameutils' interactive-move, not the imv viewer.
+        return shutil.which(exe) is not None and sh(["pacman", "-Q", self.spec["pkg"]]).returncode == 0
+
+    def version(self):
+        if self.spec["pkg"] == "self":
+            return sh([str(self.blik_bin), "--version"]).stdout.strip()
+        r = sh(["pacman", "-Q", self.spec["pkg"]])
+        return r.stdout.strip() if r.returncode == 0 else "?"
+
+    def argv(self, key, file, dir_):
+        tmpl = self.spec.get(key)
+        if not tmpl:
+            return None
+        return [a.replace("{blik}", str(self.blik_bin)).replace("{file}", str(file)).replace("{dir}", str(dir_)) for a in tmpl]
+
+
+class Bench:
+    def __init__(self, args):
+        self.args = args
+        self.scratch = Path(args.scratch).expanduser()
+        self.img_dir = self.scratch / "img"
+        self.results_dir = HERE / "results"
+        self.blik_bin = REPO / "target" / "release" / "blik"
+        spec = tomllib.loads((HERE / "viewers.toml").read_text())
+        self.viewers = {k: Viewer(k, v, self.blik_bin) for k, v in spec.items()}
+        self.ws_prev = None
+        self.probe = None
+        self.region = None
+        self.confirm_region = None
+        self.rig = Rig.describe()
+        self.csv_path = self.results_dir / f"{self.rig['date']}-{self.rig['host']}.csv"
+        self.proof_dir = self.results_dir / f"{self.rig['date']}-{self.rig['host']}" / "proof"
+
+    # ---------- setup ----------
+    def prepare_images(self, src_dir, first, second):
+        self.img_dir.mkdir(parents=True, exist_ok=True)
+        (self.scratch / SENTINEL).touch()
+        for f in sorted(Path(src_dir).glob("*")):
+            if f.suffix.lower() in (".jpg", ".jpeg"):
+                dst = self.img_dir / f.name
+                if not dst.exists():
+                    shutil.copy2(f, dst)
+                    dst.chmod(0o444)
+        # Read-only files in a read-only dir: a stray Delete in a viewer can neither unlink nor rename.
+        self.img_dir.chmod(0o555)
+        self.file1 = self.img_dir / first
+        self.file2 = self.img_dir / second
+        for f in (self.file1, self.file2):
+            if not f.exists():
+                raise SystemExit(f"missing test image {f}")
+        names = sorted(p.name for p in self.img_dir.iterdir() if p.is_file())
+        i1, i2 = names.index(first), names.index(second)
+        if i2 != i1 + 1:
+            raise SystemExit(f"{second} must directly follow {first} in name order (got {names})")
+        self.image_size = Image.open(self.file1).size
+
+    def xdg(self, viewer):
+        base = self.scratch / "xdg" / viewer.name
+        env = dict(os.environ)
+        for var, sub in (("XDG_CONFIG_HOME", "config"), ("XDG_CACHE_HOME", "cache"), ("XDG_DATA_HOME", "data"), ("XDG_STATE_HOME", "state")):
+            d = base / sub
+            d.mkdir(parents=True, exist_ok=True)
+            env[var] = str(d)
+        if viewer.spec.get("home"):
+            # Viewers that ignore XDG_CONFIG_HOME (XnViewMP writes $HOME/.config/xnviewmp directly) get a
+            # private HOME; fonts/themes still resolve from /etc and /usr.
+            home = base / "home"
+            (home / ".config").mkdir(parents=True, exist_ok=True)
+            env["HOME"] = str(home)
+            env["XDG_CONFIG_HOME"] = str(home / ".config")
+        seed = HERE / "seed" / viewer.name
+        if seed.exists() and not (base / ".seeded").exists():
+            shutil.copytree(seed, Path(env["XDG_CONFIG_HOME"]), dirs_exist_ok=True)
+            (base / ".seeded").touch()
+        env.update(viewer.spec.get("env", {}))
+        return env
+
+    def workspace_setup(self):
+        ws = [w for w in sway_json("get_workspaces") if w.get("focused")]
+        self.ws_prev = ws[0]["name"] if ws else None
+        swaymsg("workspace", self.args.workspace)
+        outs = [o for o in sway_json("get_outputs") if o.get("focused")]
+        self.output = outs[0]["name"]
+        wsrect = [w for w in sway_json("get_workspaces") if w["name"] == self.args.workspace][0]["rect"]
+        self.ws_rect = (wsrect["x"], wsrect["y"], wsrect["width"], wsrect["height"])
+        # Park the pointer INSIDE the workspace, bottom-left corner: with focus_follows_mouse the viewer
+        # window (tiled to the whole workspace) then owns focus; the corner is far from the probe regions.
+        wx, wy, ww, wh = self.ws_rect
+        swaymsg("seat", "-", "cursor", "set", str(wx + 4), str(wy + wh - 4))
+        self.pick_regions()
+
+    def pick_regions(self):
+        """Choose the probe region: inside the fitted image rect, off-centre, where the reference has the
+        highest local contrast (a flat sky patch would never cross STDDEV_TH). Second-best far away = confirm."""
+        wx, wy, ww, wh = self.ws_rect
+        iw, ih = self.image_size
+        scale = min(ww / iw, wh / ih)
+        fw, fh = iw * scale, ih * scale
+        fx, fy = wx + (ww - fw) / 2, wy + (wh - fh) / 2
+        ref = Image.open(self.file1).convert("L").resize((max(1, int(fw)), max(1, int(fh))), Image.BILINEAR)
+        ref = np.asarray(ref, dtype=np.float32)
+        cands = []
+        for ry in (0.2, 0.3, 0.4, 0.6, 0.7, 0.8):
+            for rx in (0.15, 0.25, 0.35, 0.65, 0.75, 0.85):
+                x = int(fx + rx * fw - REGION / 2)
+                y = int(fy + ry * fh - REGION / 2)
+                lx, ly = int(x - fx), int(y - fy)
+                if lx < 0 or ly < 0 or lx + REGION > ref.shape[1] or ly + REGION > ref.shape[0]:
+                    continue
+                crop = ref[ly : ly + REGION, lx : lx + REGION]
+                cands.append((float(crop.std()), (x, y, REGION, REGION), crop))
+        cands.sort(key=lambda c: -c[0])
+        self.region = cands[0][1]
+        self.region_ref = cands[0][2]
+        far = [c for c in cands[1:] if abs(c[1][0] - self.region[0]) > 600 or abs(c[1][1] - self.region[1]) > 400]
+        self.confirm_region = (far or cands[1:])[0][1]
+        self.fit_rect = (fx, fy, fw, fh)
+        log(f"probe region {self.region} (ref stddev {cands[0][0]:.1f}), confirm {self.confirm_region}; fit rect {tuple(round(v) for v in self.fit_rect)}")
+
+    def workspace_restore(self):
+        swaymsg("workspace", self.args.workspace)
+        if self.ws_prev:
+            swaymsg("workspace", self.ws_prev)
+
+    # ---------- process control ----------
+    def contenders_running(self):
+        names = sorted({v.bin for v in self.viewers.values()})
+        r = sh(["pgrep", "-x", "-a", "|".join(names)]) if False else None  # pgrep has no alternation on -x
+        found = []
+        for n in names:
+            if sh(["pgrep", "-x", n]).returncode == 0:
+                found.append(n)
+        return found
+
+    def terminate(self, proc, viewer):
+        if proc.poll() is None:
+            proc.send_signal(signal.SIGTERM)
+            try:
+                proc.wait(2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(2)
+        # A viewer that forked helpers: kill by exact process name, whitelist only.
+        sh(["pkill", "-x", viewer.bin])
+
+    # ---------- probes ----------
+    def baseline(self, n=5):
+        s = []
+        for _ in range(n):
+            g, _, _ = grab(self.region)
+            s.append(g)
+        return np.median(np.stack(s), axis=0)
+
+    def detect_image(self, probe, since, base, timeout, prev_image=None):
+        """Return (t_change, t_image, gray_at_image, sample_dur_max) or None on timeout.
+        Change = differs from `base` (the empty workspace, or the previous image); content = stddev over the
+        threshold and differing from `prev_image` if given, for two consecutive samples; then the confirm
+        region must also hold content (a splash or a placeholder at the centre never covers both)."""
+        t_change = None
+        streak = 0
+        seen = 0
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            samples = probe.snapshot()
+            new = [s for s in samples[seen:] if s[0] >= since]
+            seen = len(samples)
+            for t_mid, dur, mean, std, gray in new:
+                diff = float(np.abs(gray - base).mean())
+                if t_change is None and diff > CHANGE_TH:
+                    t_change = t_mid
+                content = std > STDDEV_TH and diff > CHANGE_TH
+                if content and prev_image is not None:
+                    content = float(np.abs(gray - prev_image).mean()) > CHANGE_TH
+                streak = streak + 1 if content else 0
+                if streak >= 2:
+                    cg, _, _ = grab(self.confirm_region)
+                    if cg.std() > STDDEV_TH:
+                        return t_change, t_mid, gray, max(s[1] for s in samples[-50:])
+                    streak = 0
+            time.sleep(0.002)
+        return None
+
+    def window_of(self, pid, timeout):
+        t_end = time.monotonic() + timeout
+        while time.monotonic() < t_end:
+            n = find_node(sway_json("get_tree"), pid)
+            if n:
+                return n, time.monotonic()
+            time.sleep(0.004)
+        return None, None
+
+    # ---------- one open run ----------
+    def run_open(self, viewer, cond, run, writer, keys=False, dwell_ms=1500, idle=False, occluded=False, grid=False, calibrate=False):
+        file, dir_ = self.file1, self.img_dir
+        argv = viewer.argv("grid_cmd" if grid else "cmd", file, dir_ if not grid else self.gallery_dir)
+        if argv is None:
+            return
+        env = self.xdg(viewer)
+        note = viewer.spec.get("note", "")
+        if cond == "file-cold":
+            for f in (self.file1, self.file2):
+                sh(["dd", f"if={f}", "iflag=nocache", "count=0", "status=none"])
+                res = sh(["fincore", "-b", "-n", str(f)]).stdout.split()
+                if res and res[0] != "0":
+                    log(f"WARNING {f.name} still has {res[0]} bytes resident after nocache")
+        elif cond == "full-cold":
+            print("\n>>> owner step: run   sudo sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches'   then press Enter here", flush=True)
+            input()
+        else:
+            for f in (self.file1, self.file2):
+                f.read_bytes()
+        base = self.baseline()
+        self.probe.clear()
+        proc_out = subprocess.PIPE if viewer.spec["pkg"] == "self" else subprocess.DEVNULL
+        t0_unix = time.time()
+        t0 = time.monotonic()
+        proc = subprocess.Popen(argv, env=env, stdout=proc_out, stderr=subprocess.DEVNULL, cwd=str(self.scratch))
+        timeout = 60 if cond in ("file-cold", "full-cold") or run == 0 else 20
+        valid = True
+        rows = []
+
+        def add(metric, unit, value, extra=""):
+            rows.append([viewer.name, viewer.version(), cond, metric, unit, run, f"{value:.1f}" if isinstance(value, float) else value, "yes" if valid else "no", (note + "; " + extra).strip("; ")])
+
+        node, t_map = self.window_of(proc.pid, timeout)
+        if node is None:
+            valid = False
+            log(f"{viewer.name} run {run}: no window within {timeout}s")
+            add("open_t_map", "ms", "", "no window")
+            self.terminate(proc, viewer)
+            writer.writerows(rows)
+            return
+        ident = f"app_id={node.get('app_id')} class={(node.get('window_properties') or {}).get('class')} shell={node.get('shell')} rect={node['rect']['width']}x{node['rect']['height']}"
+        det = self.detect_image(self.probe, t0, base, timeout)
+        if det is None:
+            valid = False
+            log(f"{viewer.name} run {run}: no image content within {timeout}s ({ident})")
+            add("open_t_map", "ms", (t_map - t0) * 1000, ident)
+            self.terminate(proc, viewer)
+            writer.writerows(rows)
+            return
+        t_change, t_image, gray1, dur_max = det
+        add("open_t_map", "ms", (t_map - t0) * 1000, ident)
+        add("open_t_change", "ms", ((t_change or t_image) - t0) * 1000, ident)
+        add("open_t_image", "ms", (t_image - t0) * 1000, f"{ident}; probe_period_max={dur_max * 1000:.0f}ms")
+        # NCC of the detected region against the reference under a fit mapping: an informational sanity value.
+        try:
+            score = ncc(blocks(gray1), blocks(self.region_ref))
+        except Exception:  # noqa: BLE001
+            score = float("nan")
+        add("open_ncc_fit", "ratio", score, ident)
+        log(f"{viewer.name} {cond} run {run}: map {((t_map - t0) * 1000):.0f} change {(((t_change or t_image) - t0) * 1000):.0f} image {((t_image - t0) * 1000):.0f} ms  ncc {score:.2f}  {ident}")
+        if calibrate:
+            time.sleep(0.5)
+            shot = self.results_dir / f"calib-{viewer.name}.jpg"
+            shot.parent.mkdir(parents=True, exist_ok=True)
+            sh(["grim", "-o", self.output, "-t", "jpeg", "-q", "80", str(shot)])
+            tree = sway_json("get_tree")
+            count = 0
+            stack = [tree]
+            while stack:
+                n = stack.pop()
+                if n.get("pid") == proc.pid and (n.get("app_id") or n.get("window_properties")):
+                    count += 1
+                for k in ("nodes", "floating_nodes"):
+                    stack.extend(n.get(k, []))
+            log(f"calibrate {viewer.name}: toplevels for pid: {count}; screenshot {shot}")
+        if viewer.spec["pkg"] == "self":
+            # blik prints its own first-paint stamp: external - internal = the probe's latency.
+            try:
+                proc.stdout.flush()
+            except Exception:  # noqa: BLE001
+                pass
+            internal = self.read_first_paint(proc, 2.0)
+            if internal is not None:
+                delta = (t_image - t0) * 1000 - (internal - t0_unix * 1000)
+                add("probe_delta_internal", "ms", delta, "external t_image minus blik's own first-paint stamp")
+                log(f"blik internal first-paint +{internal - t0_unix * 1000:.0f} ms; probe saw it {delta:+.0f} ms later")
+        if run == 1 and not grid:
+            time.sleep(0.3)
+            self.proof_dir.mkdir(parents=True, exist_ok=True)
+            sh(["grim", "-o", self.output, "-t", "jpeg", "-q", "70", str(self.proof_dir / f"{viewer.name}-{cond}-open.jpg")])
+        if keys and not grid:
+            self.run_next(viewer, cond, run, proc, gray1, dwell_ms, add)
+        if idle and not grid:
+            self.run_idle(viewer, cond, run, proc, add, occluded)
+        self.terminate(proc, viewer)
+        writer.writerows(rows)
+
+    def read_first_paint(self, proc, timeout):
+        end = time.monotonic() + timeout
+        fd = proc.stdout
+        os.set_blocking(fd.fileno(), False)
+        buf = b""
+        while time.monotonic() < end:
+            try:
+                chunk = os.read(fd.fileno(), 65536)
+            except BlockingIOError:
+                chunk = b""
+            if chunk:
+                buf += chunk
+                for line in buf.decode(errors="replace").splitlines():
+                    if "first-paint unix_ms=" in line:
+                        return float(line.split("unix_ms=")[1].split()[0])
+            time.sleep(0.01)
+        return None
+
+    def run_next(self, viewer, cond, run, proc, gray1, dwell_ms, add):
+        time.sleep(dwell_ms / 1000)
+        if focused_pid() != proc.pid:
+            log(f"{viewer.name} run {run}: focus is not on the viewer - no key sent")
+            add("next_t_image", "ms", "", f"dwell={dwell_ms}; focus guard failed")
+            return
+        base = grab(self.region)[0]
+        self.probe.clear()
+        t_key = time.monotonic()
+        try:
+            self.keys.tap(viewer.next_key)
+        except Exception as ex:  # noqa: BLE001
+            add("next_t_image", "ms", "", f"dwell={dwell_ms}; key injection failed: {ex}")
+            return
+        t_key_done = time.monotonic()
+        det = self.detect_image(self.probe, t_key, base, 20, prev_image=gray1)
+        if det is None:
+            add("next_t_image", "ms", "", f"dwell={dwell_ms}; no change within 20s")
+            log(f"{viewer.name} run {run}: next-image not detected")
+            return
+        _, t_img, gray2, dur_max = det
+        add("next_t_image", "ms", (t_img - t_key) * 1000, f"dwell={dwell_ms}; key={viewer.next_key}; tap={(t_key_done - t_key) * 1000:.0f}ms; probe_period_max={dur_max * 1000:.0f}ms")
+        log(f"{viewer.name} {cond} run {run}: next {((t_img - t_key) * 1000):.0f} ms (dwell {dwell_ms})")
+        # A third image within 1 s would mean auto-repeat / a double advance.
+        time.sleep(1.0)
+        g3 = grab(self.region)[0]
+        if float(np.abs(g3 - gray2).mean()) > CHANGE_TH:
+            add("next_t_image", "ms", "", "content changed again within 1 s (auto-repeat?) - run suspect")
+
+    def cpu_sample(self, pid, secs):
+        def ticks():
+            st = Path(f"/proc/{pid}/stat").read_text()
+            fields = st[st.rindex(")") + 2 :].split()
+            return int(fields[11]) + int(fields[12])
+
+        clk = os.sysconf("SC_CLK_TCK")
+        a = ticks()
+        t0 = time.monotonic()
+        time.sleep(secs)
+        b = ticks()
+        el = time.monotonic() - t0
+        rss = ""
+        for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+            if line.startswith("VmRSS:"):
+                rss = int(line.split()[1])
+        return (b - a) / clk / el * 100, rss
+
+    def run_idle(self, viewer, cond, run, proc, add, occluded):
+        time.sleep(3.0)
+        cpu, rss = self.cpu_sample(proc.pid, self.args.idle_secs)
+        add("idle_cpu", "pct", cpu, f"{self.args.idle_secs}s after a 3s settle")
+        add("idle_rss", "kB", rss, "VmRSS after the idle window")
+        log(f"{viewer.name} run {run}: idle cpu {cpu:.1f}% rss {rss / 1024:.0f} MB")
+        if occluded:
+            swaymsg("workspace", self.ws_prev or "1")
+            time.sleep(1.0)
+            cpu, _ = self.cpu_sample(proc.pid, self.args.idle_secs)
+            swaymsg("workspace", self.args.workspace)
+            add("occluded_cpu", "pct", cpu, f"{self.args.idle_secs}s on a hidden workspace")
+            log(f"{viewer.name} run {run}: occluded cpu {cpu:.1f}%")
+
+    # ---------- top level ----------
+    def preflight(self):
+        free = shutil.disk_usage(self.scratch).free / 2**30
+        load = os.getloadavg()[0]
+        running = self.contenders_running()
+        fs = sh(["stat", "-f", "-c", "%T", str(self.scratch)]).stdout.strip()
+        log(f"scratch {self.scratch} fs={fs} free={free:.1f}G load1={load:.2f} governor={self.rig['governor']}")
+        ok = True
+        if free < 10:
+            log("FAIL: need >= 10 GB free on the scratch filesystem")
+            ok = False
+        if fs == "tmpfs":
+            log("FAIL: scratch on tmpfs can never be file-cold")
+            ok = False
+        if load > 2.0:
+            log("FAIL: 1-minute load above 2")
+            ok = False
+        if running:
+            log(f"FAIL: contenders already running: {running} (single-instance handoff would time a no-op)")
+            ok = False
+        if not self.blik_bin.exists():
+            log(f"FAIL: {self.blik_bin} missing (cargo build --release -p blik)")
+            ok = False
+        for v in self.viewers.values():
+            log(f"  {v.name:10} {'ok ' if v.installed() else 'ABSENT'} {v.version()}")
+        # False-positive check: 5 s of probe on the empty workspace must show no change.
+        base = self.baseline()
+        p = Probe(self.region)
+        p.start()
+        time.sleep(5)
+        p.stop.set()
+        s = p.snapshot()
+        durs = [x[1] * 1000 for x in s]
+        fired = [x for x in s if float(np.abs(x[4] - base).mean()) > CHANGE_TH]
+        log(f"probe: {len(s)} samples in 5 s, period median {statistics.median(durs):.1f} ms max {max(durs):.1f} ms, false positives {len(fired)}")
+        if fired:
+            log("FAIL: the probe fired on an untouched screen (wallpaper animation? notification?)")
+            ok = False
+        return ok
+
+    def main(self):
+        self.prepare_images(self.args.images, self.args.first, self.args.second)
+        self.results_dir.mkdir(exist_ok=True)
+        self.workspace_setup()
+        try:
+            if not self.preflight():
+                if not self.args.force:
+                    log("preflight failed (use --force to run anyway)")
+                    return 1
+            if self.args.preflight:
+                return 0
+            names = self.args.viewers.split(",") if self.args.viewers else list(self.viewers)
+            vs = []
+            for n in names:
+                v = self.viewers[n]
+                if not v.installed():
+                    log(f"skip {n}: not installed")
+                    continue
+                vs.append(v)
+            if self.args.gallery:
+                self.make_gallery_dir()
+            new = not self.csv_path.exists()
+            with open(self.csv_path, "a", newline="") as fh:
+                if new:
+                    for k, v in self.rig.items():
+                        fh.write(f"# {k}: {v}\n")
+                    fh.write("# metric units: ms | pct | kB | ratio; valid=no rows are kept for the record and excluded from the charts\n")
+                w = csv.writer(fh)
+                if new:
+                    w.writerow(["viewer", "version", "condition", "metric", "unit", "run", "value", "valid", "note"])
+                self.probe = Probe(self.region)
+                self.probe.start()
+                self.keys = Keys() if (self.args.next or self.args.calibrate) else None
+                if self.args.calibrate:
+                    for v in vs:
+                        self.run_open(v, "calibrate", 0, w, keys=True, dwell_ms=self.args.dwell, calibrate=True)
+                        fh.flush()
+                    return 0
+                conds = ["warm"]
+                if self.args.cold:
+                    conds.append("file-cold")
+                if self.args.full_cold:
+                    conds.append("full-cold")
+                for cond in conds:
+                    n = {"warm": self.args.runs, "file-cold": self.args.cold_runs, "full-cold": self.args.full_cold_runs}[cond]
+                    # run 0 = first run (fresh caches / configs), recorded under its own condition name.
+                    for run in range(0, n + 1):
+                        for v in vs:  # round-robin: drift is shared, not attributed to one viewer
+                            c = "first-run" if run == 0 and cond == "warm" else cond
+                            if run == 0 and cond != "warm":
+                                continue
+                            do_idle = self.args.idle and cond == "warm" and 1 <= run <= self.args.idle_runs
+                            self.run_open(v, c, run, w, keys=self.args.next, dwell_ms=self.args.dwell, idle=do_idle, occluded=do_idle and self.args.occluded)
+                            fh.flush()
+                            if self.probe.error:
+                                raise SystemExit(f"probe died: {self.probe.error}")
+                if self.args.gallery:
+                    for run in range(0, self.args.gallery_runs + 1):
+                        for v in vs:
+                            if v.spec.get("grid_cmd"):
+                                self.run_open(v, "gallery-first-run" if run == 0 else "gallery-warm", run, w, grid=True)
+                                fh.flush()
+                self.probe.stop.set()
+            log(f"results appended to {self.csv_path}")
+            return 0
+        finally:
+            for v in self.viewers.values():
+                sh(["pkill", "-x", v.bin])
+            self.workspace_restore()
+
+    def make_gallery_dir(self):
+        """10k hardlinks of the test JPEGs on tmpfs (10 inodes, ~60 MB): decode + layout throughput, not I/O."""
+        d = Path("/tmp") / "blik-bench-gallery"
+        if d.exists() and len(list(d.iterdir())) >= self.args.gallery_count:
+            self.gallery_dir = d
+            return
+        shutil.rmtree(d, ignore_errors=True)
+        d.mkdir()
+        srcs = sorted(self.img_dir.glob("*.JPG")) + sorted(self.img_dir.glob("*.jpg"))
+        # hardlinks need the same filesystem; tmpfs is not the scratch disk, so copy the 10 sources once.
+        base = []
+        for s in srcs:
+            t = d / f"src-{s.name}"
+            shutil.copy2(s, t)
+            base.append(t)
+        for i in range(self.args.gallery_count):
+            os.link(base[i % len(base)], d / f"img{i:05d}.jpg")
+        self.gallery_dir = d
+        log(f"gallery dir {d}: {self.args.gallery_count} files")
+
+
+def parse():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--images", default=str(Path.home() / "tmp" / "pics"), help="folder holding the test JPEGs (copied read-only into the scratch)")
+    ap.add_argument("--first", default="P1260112.JPG")
+    ap.add_argument("--second", default="P1260118.JPG", help="must directly follow --first in name order")
+    ap.add_argument("--scratch", default="~/tmp/blik-bench", help="on a REAL filesystem (file-cold needs one)")
+    ap.add_argument("--workspace", default="bench")
+    ap.add_argument("--viewers", default="", help="comma list; default = every installed contender in viewers.toml")
+    ap.add_argument("--runs", type=int, default=20, help="warm runs per viewer (plus run 0 = first-run)")
+    ap.add_argument("--cold", action="store_true", help="add the file-cold condition")
+    ap.add_argument("--cold-runs", type=int, default=10)
+    ap.add_argument("--full-cold", action="store_true", help="add the owner-assisted full-cold condition (drop_caches between runs)")
+    ap.add_argument("--full-cold-runs", type=int, default=5)
+    ap.add_argument("--next", action="store_true", help="measure next-image latency after each open")
+    ap.add_argument("--dwell", type=int, default=1500, help="ms between the image on screen and the next key")
+    ap.add_argument("--idle", action="store_true", help="measure idle CPU + RSS after each warm open")
+    ap.add_argument("--occluded", action="store_true", help="also measure CPU on a hidden workspace")
+    ap.add_argument("--idle-secs", type=float, default=5.0)
+    ap.add_argument("--idle-runs", type=int, default=3, help="measure idle/occluded on warm runs 1..N only")
+    ap.add_argument("--gallery", action="store_true", help="gallery-open metric on a 10k-file folder")
+    ap.add_argument("--gallery-runs", type=int, default=5)
+    ap.add_argument("--gallery-count", type=int, default=10000)
+    ap.add_argument("--calibrate", action="store_true", help="one instrumented run per viewer + screenshot, no CSV rows beyond condition=calibrate")
+    ap.add_argument("--preflight", action="store_true", help="checks only")
+    ap.add_argument("--force", action="store_true", help="run even if preflight failed")
+    return ap.parse_args()
+
+
+if __name__ == "__main__":
+    sys.exit(Bench(parse()).main())

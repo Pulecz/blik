@@ -1,0 +1,3 @@
+results/*/
+results/calib-*.jpg
+__pycache__/
