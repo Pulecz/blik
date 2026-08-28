@@ -8,7 +8,9 @@
 pub mod config;
 pub mod decode;
 pub mod exif;
+pub mod fileops;
 pub mod input;
+pub mod playlist;
 pub mod prefetch;
 pub mod scan;
 pub mod source;
@@ -17,6 +19,7 @@ pub mod view;
 pub use config::LoadedConfig;
 pub use decode::{decode, DecodeError, Decoder, ImageDecoder};
 pub use input::{Command, Key, KeyChord, Keymap, Mode, Mods};
+pub use playlist::{Item, ItemId, Playlist};
 pub use prefetch::Prefetcher;
 pub use scan::scan_dir;
 pub use source::Source;

@@ -45,6 +45,14 @@ impl Source {
         }
     }
 
+    /// The filesystem path, if this is a `File` source - needed by cull file operations (move/trash).
+    /// `None` for the future URL/bytes/stdin variants (which cannot be file-op'd).
+    pub fn path(&self) -> Option<&std::path::Path> {
+        match self {
+            Source::File(p) => Some(p.as_path()),
+        }
+    }
+
     /// The lowercase file extension, if any - a hint for decode-backend dispatch.
     pub fn ext(&self) -> Option<String> {
         match self {

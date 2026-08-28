@@ -11,6 +11,8 @@ kamadak-exif = "0.5"
 resvg = "0.44"
 toml = "0.8"
 walkdir = "2"
+# XDG trash for cull's recoverable delete (DESIGN R-8). Native ops only.
+trash = "5"
 # HEIF/AVIF via the system libheif, behind an OPTIONAL feature so the default build stays pure-Rust and
 # clone-buildable without a C library. Enable with `--features heif` (needs the `libheif` system package).
 libheif-rs = { version = "1.0", optional = true }
