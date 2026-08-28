@@ -438,7 +438,8 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   are IN-MEMORY (persisted / named bins = O-5 SQLite, deferred). Rests on the generation-gated id-keyed
   prefetch (slice 2) so the mutable list holds the D-5b ~0%-idle bet. Impl: blik-core `Playlist` (stable
   `ItemId` + marks) + `fileops` + the bin's egui-free `cull.rs`; headless `--selftest-cull` (sentinel-guarded)
-  round-trips single + batch move/copy/trash + undo. R-8 covers the data-loss risk. (journal 0018)
+  round-trips single + batch move/copy/trash + undo. A v0.2 GUI session re-confirmed idle 0.00% in-app (RSS
+  live) with the mark HUD rendering. R-8 covers the data-loss risk. (journal 0018)
 
 ## 12. Extensibility architecture
 

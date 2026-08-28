@@ -7,10 +7,14 @@ your understanding before touching anything.
 A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux/Wayland. Views,
 riffles, culls. NOT a raster editor, NOT a DAM. Full scope: DESIGN.md sections 1-2.
 
-## Current status (2026-08-26)
-Design-program phase, Phase 0 scaffold just laid. NO application code. blik-core is a compiling STUB.
-Next real work: Phase 1 research sweep and Phase 2 blocking spikes (ROADMAP.md). App code is gated
-behind spikes S1-S5 passing.
+## Current status (2026-08-28)
+v0.2 SHIPPED (released as 0.2.0). Built: v0.1 viewer (riffle + background prefetch, reactive GPU render at
+0% idle) and v0.2 CULL (keystroke trash/move/copy into config `[targets]` bins, first-class marks + batch,
+single-level undo). blik-core is a real toolkit-agnostic library (decode + EXIF, scan, prefetch, playlist,
+fileops, config, input); the egui/eframe bin (crates/blik) is the front-end. Spikes done: S1 grid PASS, S2
+decode PASS, cull PASS; S5 async-scan SUPERSEDED (blik's scan is fast - the ~85s was `ls -l` stat-storm, not
+blik; see DESIGN R-3). NEXT: v0.3 grid overview (folder-grid, in-memory thumbs, Enter toggles viewer<->grid;
+app code, not spike-gated).
 
 ## Read order
 1. CLAUDE.md - rules + commands.
@@ -26,7 +30,8 @@ Then SURVEY.md for the competitive landscape, and docs/journal/ for the area you
 - The dominant real-world action is riffling next/next/next through a folder - hence the lazy-load +
   prefetch obsession (principle 2).
 - The organizer is FILE OPERATIONS, not metadata. Culling = move files to target folders by keypress.
-- GUI toolkit is deliberately NOT chosen; spike S1 decides it. Do not assume egui or winit+wgpu.
+- GUI toolkit was chosen by spike S1 = egui/eframe on wgpu (a vendored 0.36 fork with the PR #8398 Wayland
+  occluded-CPU fix). blik-core stays toolkit-agnostic (R-1) so a future TUI/softbuffer front-end can reuse it.
 - The reusable decode crates (image, fast_image_resize, kamadak-exif, libheif-rs, resvg, thumbhash,
   notify, sqlx) were chosen on their own merit, not copied from any other project.
 - Spike code is throwaway reference. Lift patterns and numbers into DESIGN + journal 0000; never copy a
