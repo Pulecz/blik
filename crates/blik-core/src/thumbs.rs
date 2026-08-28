@@ -1,0 +1,340 @@
+//! Background thumbnail worker-POOL for the grid overview (DESIGN.md section 5, "Grid"; v0.3 G2).
+//!
+//! The viewer's [`Prefetcher`](crate::Prefetcher) is a SINGLE worker decoding a handful of full-size images
+//! around the cursor. The grid is different: it shows hundreds of small thumbnails at once and scrolls a
+//! 150k-image folder, so it needs PARALLEL decode throughput. This is a pool of N worker threads sharing one
+//! work queue.
+//!
+//! Model (mirrors the prefetch patterns: id-keyed cache, byte-budget eviction, reactive wake, ~0% idle):
+//! - The UI computes the visible-plus-read-ahead window each frame and calls [`Thumbnailer::set_want`] with
+//!   the `(ItemId, Source)` list in priority order (nearest the viewport first).
+//! - The cache is keyed by STABLE `ItemId`, never a grid position: a cull removal shifts every later cell but
+//!   never mis-keys a decoded thumb.
+//! - `set_want` refills the work queue and wakes the pool ONLY when the id-window actually changed. An
+//!   unchanged window touches nothing and wakes no one, so a still grid holds ~0% idle CPU (the D-5b bet; the
+//!   S1 grid spike measured idle/occluded 0.0%). Workers BLOCK on a condvar when the queue drains.
+//! - CANCELLATION: a worker skips any popped id no longer in the wanted window (the viewport scrolled past it
+//!   before its decode began), bounding wasted decodes on a fast scroll (the S1 pattern).
+//! - Memory is bounded by a decoded-byte budget: thumbs OUTSIDE the window are evicted first, then the
+//!   farthest inside it, never the center. This is the CPU-side RSS bound the S1 spike deliberately omitted
+//!   (its thumb cache was unbounded throwaway); the GPU-texture bound lives in the front-end (visible-window
+//!   load/unload).
+//! - The UI reads a decoded thumb with [`Thumbnailer::get`] each frame - a brief lock, never a blocking
+//!   decode on the UI thread. A landed decode calls `wake` (a repaint).
+
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread::JoinHandle;
+
+use crate::decode::{decode, DecodeError};
+use crate::playlist::ItemId;
+use crate::source::Source;
+use crate::{downscale_to_fit, DecodedImage};
+
+/// Longest side of a decoded thumbnail, in pixels (aspect preserved). A 256px RGBA thumb is ~256 KiB.
+const THUMB_PX: u32 = 256;
+
+/// Cap on retained decoded thumbnail bytes. ~256 KiB per thumb, so this keeps roughly a thousand warm - far
+/// more than any visible window plus read-ahead, small enough to stay flat on a full-folder scroll.
+const THUMB_BYTES_CAP: usize = 256 * 1024 * 1024;
+
+/// The window the UI wants decoded. `queue` is the pending work in priority order (nearest first); `wanted`
+/// is the same ids as a membership set (O(1) cancellation check); `order` is the ids in priority order for
+/// eviction ranking (`order[0]` is the center, never evicted). `stop` ends every worker.
+#[derive(Default)]
+struct Want {
+    queue: VecDeque<(ItemId, Source)>,
+    wanted: HashSet<ItemId>,
+    order: Vec<ItemId>,
+    stop: bool,
+}
+
+#[derive(Default)]
+struct Cache {
+    ready: HashMap<ItemId, Arc<DecodedImage>>,
+    failed: HashMap<ItemId, DecodeError>,
+}
+
+struct Shared {
+    want: Mutex<Want>,
+    cache: Mutex<Cache>,
+    cv: Condvar,
+}
+
+/// A handle to the background thumbnail worker-pool. Dropping it stops and joins every worker.
+pub struct Thumbnailer {
+    shared: Arc<Shared>,
+    workers: Vec<JoinHandle<()>>,
+}
+
+impl Thumbnailer {
+    /// Spawn the worker pool (one thread per CPU, at least 2). `wake` is called after each thumb lands - a
+    /// front-end passes a repaint request. The window is empty until the first [`set_want`](Self::set_want).
+    pub fn new(wake: impl Fn() + Send + Clone + 'static) -> Self {
+        let shared = Arc::new(Shared {
+            want: Mutex::new(Want::default()),
+            cache: Mutex::new(Cache::default()),
+            cv: Condvar::new(),
+        });
+        let n = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4)
+            .max(2);
+        let mut workers = Vec::with_capacity(n);
+        for i in 0..n {
+            let worker_shared = Arc::clone(&shared);
+            let worker_wake = wake.clone();
+            let handle = std::thread::Builder::new()
+                .name(format!("blik-thumb-{i}"))
+                .spawn(move || worker_loop(worker_shared, worker_wake))
+                .expect("spawn blik-thumb thread");
+            workers.push(handle);
+        }
+        Thumbnailer { shared, workers }
+    }
+
+    /// Set the desired thumbnail window (priority order; `items[0]` is the center, never evicted). Refills
+    /// the work queue and wakes the pool ONLY when the id-window changed - an unchanged window is a no-op, so
+    /// a still grid holds idle CPU at ~0.
+    pub fn set_want(&self, items: Vec<(ItemId, Source)>) {
+        let ids: Vec<ItemId> = items.iter().map(|(id, _)| *id).collect();
+        let mut w = self.shared.want.lock().unwrap();
+        if w.order == ids {
+            return; // window unchanged: do not touch the queue, do not wake - this is the anti-spin gate
+        }
+        w.wanted = ids.iter().copied().collect();
+        w.order = ids;
+        w.queue.clear();
+        w.queue.extend(items);
+        drop(w);
+        self.shared.cv.notify_all();
+    }
+
+    /// The decoded thumbnail for `id`, if ready. Cheap - clones an `Arc`, holds the lock only briefly.
+    pub fn get(&self, id: ItemId) -> Option<Arc<DecodedImage>> {
+        self.shared.cache.lock().unwrap().ready.get(&id).cloned()
+    }
+
+    /// A decode error recorded for `id`, if the file failed (so the UI can mark the cell and not spin).
+    pub fn error(&self, id: ItemId) -> Option<String> {
+        self.shared
+            .cache
+            .lock()
+            .unwrap()
+            .failed
+            .get(&id)
+            .map(|e| e.to_string())
+    }
+}
+
+impl Drop for Thumbnailer {
+    fn drop(&mut self) {
+        {
+            let mut w = self.shared.want.lock().unwrap();
+            w.stop = true;
+        }
+        self.shared.cv.notify_all();
+        for h in self.workers.drain(..) {
+            let _ = h.join();
+        }
+    }
+}
+
+fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
+    loop {
+        // Pop the next wanted work item, blocking on the condvar while the queue is empty (~0% idle here).
+        let (id, source, order) = {
+            let mut w = shared.want.lock().unwrap();
+            loop {
+                if w.stop {
+                    return;
+                }
+                match w.queue.pop_front() {
+                    Some((id, source)) => {
+                        // Cancellation: the viewport scrolled past this id before we started - skip it.
+                        if !w.wanted.contains(&id) {
+                            continue;
+                        }
+                        let order = w.order.clone();
+                        break (id, source, order);
+                    }
+                    None => {
+                        w = shared.cv.wait(w).unwrap();
+                    }
+                }
+            }
+        };
+        let center = order.first().copied();
+        // Skip anything already decoded or already known-bad (another worker may have raced it).
+        {
+            let c = shared.cache.lock().unwrap();
+            if c.ready.contains_key(&id) || c.failed.contains_key(&id) {
+                continue;
+            }
+        }
+        let result = decode_thumb(&source);
+        {
+            let mut c = shared.cache.lock().unwrap();
+            match result {
+                Ok(img) => {
+                    c.ready.insert(id, Arc::new(img));
+                }
+                Err(e) => {
+                    c.failed.insert(id, e);
+                }
+            }
+            evict_to_budget(&mut c, &order, center, THUMB_BYTES_CAP);
+        }
+        wake();
+    }
+}
+
+/// Decode `source` and downscale its first frame to a `THUMB_PX` thumbnail (aspect preserved). Animated
+/// images thumbnail their first frame; the grid is a still overview.
+fn decode_thumb(source: &Source) -> Result<DecodedImage, DecodeError> {
+    let frames = decode(source)?;
+    let first = frames
+        .frames
+        .first()
+        .ok_or_else(|| DecodeError::Format("decoded image had no frames".into()))?;
+    Ok(downscale_to_fit(&first.image, THUMB_PX))
+}
+
+/// Drop decoded thumbs until the retained bytes fit `cap`: thumbs OUTSIDE the window go first, then the
+/// farthest inside it (by priority position), never the `center`. Failed entries are pruned to the window.
+/// (The same shape as the prefetch budget, keyed on thumbnail pixel bytes.)
+fn evict_to_budget(cache: &mut Cache, order: &[ItemId], center: Option<ItemId>, cap: usize) {
+    let mut total: usize = cache.ready.values().map(|i| i.rgba.len()).sum();
+    if total > cap {
+        // Rank by priority position in the window; out-of-window ids get usize::MAX (evicted first).
+        let rank = |id: &ItemId| order.iter().position(|w| w == id).unwrap_or(usize::MAX);
+        let mut ids: Vec<ItemId> = cache.ready.keys().copied().collect();
+        ids.sort_by_key(|id| rank(id));
+        // Evict from the back (highest rank = out-of-window / farthest).
+        while total > cap {
+            match ids.pop() {
+                Some(id) => {
+                    if Some(id) == center {
+                        continue;
+                    }
+                    if let Some(i) = cache.ready.remove(&id) {
+                        total -= i.rgba.len();
+                    }
+                }
+                None => break,
+            }
+        }
+    }
+    let win: HashSet<ItemId> = order.iter().copied().collect();
+    cache.failed.retain(|id, _| win.contains(id));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    /// A decoded thumb of a chosen byte size (a 1-row RGBA image of `bytes/4` pixels).
+    fn thumb_of(bytes: usize) -> Arc<DecodedImage> {
+        let px = (bytes / 4).max(1);
+        Arc::new(DecodedImage {
+            width: px as u32,
+            height: 1,
+            rgba: vec![0u8; px * 4],
+        })
+    }
+
+    #[test]
+    fn evict_drops_out_of_window_first_and_keeps_center() {
+        let mut c = Cache::default();
+        for id in [10u64, 11, 12, 13] {
+            c.ready.insert(id, thumb_of(100));
+        }
+        // Window is [12 (center), 13]; cap fits only 2 of the 4 thumbs.
+        evict_to_budget(&mut c, &[12, 13], Some(12), 250);
+        assert!(c.ready.contains_key(&12), "center kept");
+        assert!(c.ready.contains_key(&13), "in-window kept");
+        assert!(!c.ready.contains_key(&10), "out-of-window evicted");
+        assert!(!c.ready.contains_key(&11), "out-of-window evicted");
+    }
+
+    #[test]
+    fn evict_never_drops_center_even_when_over_budget() {
+        let mut c = Cache::default();
+        c.ready.insert(7, thumb_of(1000));
+        evict_to_budget(&mut c, &[7], Some(7), 10);
+        assert!(c.ready.contains_key(&7));
+    }
+
+    /// A unique temp path so parallel test runs never collide (pid + a process-local counter).
+    fn temp_png_path() -> PathBuf {
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!("blik_thumb_test_{}_{}.png", std::process::id(), n))
+    }
+
+    /// Poll `f` up to ~2s (200 * 10ms) for a `Some`, so the pool has time to decode off-thread.
+    fn poll_some<T>(mut f: impl FnMut() -> Option<T>) -> Option<T> {
+        for _ in 0..200 {
+            if let Some(v) = f() {
+                return Some(v);
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        None
+    }
+
+    #[test]
+    fn thumbnailer_decodes_and_downscales_a_real_png() {
+        // A 512x300 image downscales to fit THUMB_PX (256) on the long side: 256x150.
+        let path = temp_png_path();
+        let img = image::RgbaImage::from_fn(512, 300, |x, y| {
+            image::Rgba([(x % 256) as u8, (y % 256) as u8, 128, 255])
+        });
+        img.save(&path).expect("write test png");
+
+        let t = Thumbnailer::new(|| {});
+        t.set_want(vec![(1u64, Source::File(path.clone()))]);
+        let d = poll_some(|| t.get(1)).expect("thumb decoded within timeout");
+
+        assert!(d.width <= THUMB_PX && d.height <= THUMB_PX, "within bucket");
+        assert_eq!(
+            (d.width, d.height),
+            (256, 150),
+            "aspect preserved to the long side"
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn thumbnailer_records_a_decode_failure() {
+        let t = Thumbnailer::new(|| {});
+        let missing = temp_png_path(); // never created
+        t.set_want(vec![(9u64, Source::File(missing))]);
+        let err = poll_some(|| t.error(9));
+        assert!(err.is_some(), "a missing file lands in the failed map");
+    }
+
+    #[test]
+    fn set_want_is_a_noop_when_the_window_is_unchanged() {
+        // The anti-spin gate: an identical id-window must not refill the queue. We check via the internal
+        // state rather than CPU: after a decode drains the queue, an identical set_want leaves it empty.
+        let t = Thumbnailer::new(|| {});
+        let path = temp_png_path();
+        image::RgbaImage::from_fn(16, 16, |_, _| image::Rgba([1, 2, 3, 255]))
+            .save(&path)
+            .expect("write test png");
+        let want = vec![(5u64, Source::File(path.clone()))];
+        t.set_want(want.clone());
+        poll_some(|| t.get(5)).expect("decoded");
+        // Same window again: the queue must stay empty (no re-enqueue of an already-decoded id).
+        t.set_want(want);
+        assert!(
+            t.shared.want.lock().unwrap().queue.is_empty(),
+            "unchanged window does not refill the queue"
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+}

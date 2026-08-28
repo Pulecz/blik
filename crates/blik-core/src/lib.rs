@@ -14,6 +14,7 @@ pub mod playlist;
 pub mod prefetch;
 pub mod scan;
 pub mod source;
+pub mod thumbs;
 pub mod view;
 
 pub use config::LoadedConfig;
@@ -23,6 +24,7 @@ pub use playlist::{Item, ItemId, Playlist};
 pub use prefetch::Prefetcher;
 pub use scan::scan_dir;
 pub use source::Source;
+pub use thumbs::Thumbnailer;
 pub use view::{base_scale, fit_scale, ScaleMode, ViewState};
 
 /// The complete shipped default configuration - also the `blik init` payload and the upgrade-notice
