@@ -71,19 +71,20 @@ pub struct Thumbnailer {
 }
 
 impl Thumbnailer {
-    /// Spawn the worker pool (one thread per CPU, at least 2). `wake` is called after each thumb lands - a
-    /// front-end passes a repaint request. The window is empty until the first [`set_want`](Self::set_want).
-    pub fn new(wake: impl Fn() + Send + Clone + 'static) -> Self {
+    /// Spawn the worker pool with `workers` decode threads (clamped to at least 1). The width is a deliberate
+    /// tunable, not `available_parallelism`: each worker holds a full-size decode, so a wide pool on a folder
+    /// of very large images can hold gigabytes of transient buffers. The caller passes the configured value
+    /// (`[perf] thumb_workers`, default `config::DEFAULT_THUMB_WORKERS`). `wake` is called after each thumb
+    /// lands - a front-end passes a repaint request. The window is empty until the first
+    /// [`set_want`](Self::set_want).
+    pub fn new(wake: impl Fn() + Send + Clone + 'static, workers: usize) -> Self {
         let shared = Arc::new(Shared {
             want: Mutex::new(Want::default()),
             cache: Mutex::new(Cache::default()),
             cv: Condvar::new(),
             decoded: AtomicUsize::new(0),
         });
-        let n = std::thread::available_parallelism()
-            .map(|n| n.get())
-            .unwrap_or(4)
-            .max(2);
+        let n = workers.max(1);
         let mut workers = Vec::with_capacity(n);
         for i in 0..n {
             let worker_shared = Arc::clone(&shared);
@@ -318,7 +319,7 @@ mod tests {
         });
         img.save(&path).expect("write test png");
 
-        let t = Thumbnailer::new(|| {});
+        let t = Thumbnailer::new(|| {}, 3);
         t.set_want(vec![(1u64, Source::File(path.clone()))]);
         let d = poll_some(|| t.get(1)).expect("thumb decoded within timeout");
 
@@ -333,7 +334,7 @@ mod tests {
 
     #[test]
     fn thumbnailer_records_a_decode_failure() {
-        let t = Thumbnailer::new(|| {});
+        let t = Thumbnailer::new(|| {}, 3);
         let missing = temp_png_path(); // never created
         t.set_want(vec![(9u64, Source::File(missing))]);
         let err = poll_some(|| t.error(9));
@@ -344,7 +345,7 @@ mod tests {
     fn set_want_is_a_noop_when_the_window_is_unchanged() {
         // The anti-spin gate: an identical id-window must not refill the queue. We check via the internal
         // state rather than CPU: after a decode drains the queue, an identical set_want leaves it empty.
-        let t = Thumbnailer::new(|| {});
+        let t = Thumbnailer::new(|| {}, 3);
         let path = temp_png_path();
         image::RgbaImage::from_fn(16, 16, |_, _| image::Rgba([1, 2, 3, 255]))
             .save(&path)

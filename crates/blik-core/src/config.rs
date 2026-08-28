@@ -64,11 +64,21 @@ pub fn config_file() -> Option<PathBuf> {
 
 // --- loading -----------------------------------------------------------------------------------------
 
+/// Default thumbnail-decode pool width. Bounds peak RSS: the pool decodes this many full-size images to RGBA
+/// at once, and a huge source image is tens of MB decoded, so a wide pool on a folder of 4K images can hold
+/// gigabytes of transient decode buffers. 6 keeps peak RSS modest while filling the grid fast; tune it with
+/// `[perf] thumb_workers` (raise it on a big-RAM machine, lower it on a small one).
+pub const DEFAULT_THUMB_WORKERS: usize = 6;
+/// Accepted range for `[perf] thumb_workers` (a sanity bound, not a hardware limit).
+const THUMB_WORKERS_RANGE: std::ops::RangeInclusive<i64> = 1..=64;
+
 /// The outcome of loading config: the (overlaid) keymap, cull target folders (slots 1..=9, index 0 -> slot
-/// 1), non-fatal warnings, and the file actually read.
+/// 1), performance tunables, non-fatal warnings, and the file actually read.
 pub struct LoadedConfig {
     pub keymap: Keymap,
     pub targets: [Option<PathBuf>; 9],
+    /// Thumbnail-decode pool width (`[perf] thumb_workers`), defaulted + clamped. See [`DEFAULT_THUMB_WORKERS`].
+    pub thumb_workers: usize,
     pub warnings: Vec<String>,
     pub path: Option<PathBuf>,
 }
@@ -93,6 +103,7 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
         return LoadedConfig {
             keymap,
             targets: no_targets(),
+            thumb_workers: DEFAULT_THUMB_WORKERS,
             warnings,
             path: None,
         };
@@ -106,6 +117,7 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
             return LoadedConfig {
                 keymap,
                 targets: no_targets(),
+                thumb_workers: DEFAULT_THUMB_WORKERS,
                 warnings,
                 path: None,
             };
@@ -114,11 +126,42 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
     let label = path.display().to_string();
     warnings.extend(apply_toml(&mut keymap, &text, &label));
     let targets = targets_from_toml(&text, &label, &mut warnings);
+    let thumb_workers = perf_thumb_workers(&text, &label, &mut warnings);
     LoadedConfig {
         keymap,
         targets,
+        thumb_workers,
         warnings,
         path: Some(path),
+    }
+}
+
+/// Parse `[perf] thumb_workers` (an integer in [`THUMB_WORKERS_RANGE`]) into a pool width. An unset key or a
+/// broken table yields [`DEFAULT_THUMB_WORKERS`]; an out-of-range or non-integer value warns and defaults.
+fn perf_thumb_workers(text: &str, label: &str, warnings: &mut Vec<String>) -> usize {
+    let Ok(table) = toml::from_str::<toml::Table>(text) else {
+        return DEFAULT_THUMB_WORKERS;
+    };
+    let Some(perf) = table.get("perf").and_then(|v| v.as_table()) else {
+        return DEFAULT_THUMB_WORKERS;
+    };
+    let Some(val) = perf.get("thumb_workers") else {
+        return DEFAULT_THUMB_WORKERS;
+    };
+    match val.as_integer() {
+        Some(n) if THUMB_WORKERS_RANGE.contains(&n) => n as usize,
+        Some(n) => {
+            warnings.push(format!(
+                "config: {label} [perf] thumb_workers {n} is out of 1..64, using {DEFAULT_THUMB_WORKERS}"
+            ));
+            DEFAULT_THUMB_WORKERS
+        }
+        None => {
+            warnings.push(format!(
+                "config: {label} [perf] thumb_workers must be an integer, using {DEFAULT_THUMB_WORKERS}"
+            ));
+            DEFAULT_THUMB_WORKERS
+        }
     }
 }
 
@@ -375,6 +418,48 @@ mod tests {
         let mut warnings = Vec::new();
         let t = targets_from_toml(DEFAULT_CONFIG, "DEFAULT_CONFIG", &mut warnings);
         assert!(t.iter().all(|s| s.is_none()));
+    }
+
+    #[test]
+    fn perf_thumb_workers_parses_defaults_and_clamps() {
+        let mut w = Vec::new();
+        // a valid value is taken verbatim
+        assert_eq!(
+            perf_thumb_workers("[perf]\nthumb_workers = 14\n", "t", &mut w),
+            14
+        );
+        assert!(w.is_empty());
+        // unset -> default, no warning
+        assert_eq!(
+            perf_thumb_workers("[keys.viewer]\nq = \"quit\"\n", "t", &mut w),
+            DEFAULT_THUMB_WORKERS
+        );
+        assert!(w.is_empty());
+        // out of range / non-integer -> default, with a warning each
+        assert_eq!(
+            perf_thumb_workers("[perf]\nthumb_workers = 0\n", "t", &mut w),
+            DEFAULT_THUMB_WORKERS
+        );
+        assert_eq!(
+            perf_thumb_workers("[perf]\nthumb_workers = 999\n", "t", &mut w),
+            DEFAULT_THUMB_WORKERS
+        );
+        assert_eq!(
+            perf_thumb_workers("[perf]\nthumb_workers = \"lots\"\n", "t", &mut w),
+            DEFAULT_THUMB_WORKERS
+        );
+        assert_eq!(w.len(), 3, "each invalid value warns once");
+    }
+
+    #[test]
+    fn default_config_uses_default_thumb_workers() {
+        // The shipped template leaves [perf] commented, so a fresh install uses the built-in default.
+        let mut w = Vec::new();
+        assert_eq!(
+            perf_thumb_workers(DEFAULT_CONFIG, "DEFAULT_CONFIG", &mut w),
+            DEFAULT_THUMB_WORKERS
+        );
+        assert!(w.is_empty());
     }
 
     #[test]

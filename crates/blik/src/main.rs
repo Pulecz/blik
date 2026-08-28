@@ -99,6 +99,7 @@ impl App {
         playlist: Playlist,
         keymap: Keymap,
         targets: [Option<std::path::PathBuf>; 9],
+        thumb_workers: usize,
         verbose: bool,
     ) -> Self {
         // Wake the UI (a repaint) whenever a background decode lands - keeps idle CPU at ~0.
@@ -113,8 +114,9 @@ impl App {
             let ctx = ctx.clone();
             move || ctx.request_repaint()
         });
-        // The grid pool shares the same reactive wake (a repaint per landed thumbnail).
-        let thumbs = Thumbnailer::new(move || ctx.request_repaint());
+        // The grid pool shares the same reactive wake (a repaint per landed thumbnail). Its width bounds peak
+        // RSS (each worker holds a full-size decode); it comes from `[perf] thumb_workers` (default 6).
+        let thumbs = Thumbnailer::new(move || ctx.request_repaint(), thumb_workers);
         let mut app = App {
             playlist,
             prefetch,
@@ -791,14 +793,16 @@ fn run_selftest_thumbs(dir: &Path, max: Option<usize>) -> i32 {
     }
     let limit = max.map_or(n, |m| m.min(n));
     let pl = Playlist::new(files.into_iter().map(Source::File), 0);
-    let thumbs = Thumbnailer::new(|| {});
+    // Use the configured pool width so tuning `[perf] thumb_workers` and re-benching reflects the real app.
+    let workers = blik_core::config::load(None).thumb_workers;
+    let thumbs = Thumbnailer::new(|| {}, workers);
 
     println!(
         "selftest-thumbs: {n} images in {} (scrolling up to {limit}, budget {BUDGET_SECS}s)",
         dir.display()
     );
     println!(
-        "  scan: {scan_ms:.0} ms  (grid window {window} cells, step {step}, dwell {DWELL_MS}ms)"
+        "  scan: {scan_ms:.0} ms  ({workers} workers, grid window {window} cells, step {step}, dwell {DWELL_MS}ms)"
     );
 
     let mut peak_rss = rss_kb();
@@ -1150,6 +1154,7 @@ fn main() -> eframe::Result<()> {
     }
     let keymap = loaded.keymap;
     let targets = loaded.targets;
+    let thumb_workers = loaded.thumb_workers;
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -1163,6 +1168,15 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "blik",
         options,
-        Box::new(move |cc| Ok(Box::new(App::new(cc, playlist, keymap, targets, verbose)))),
+        Box::new(move |cc| {
+            Ok(Box::new(App::new(
+                cc,
+                playlist,
+                keymap,
+                targets,
+                thumb_workers,
+                verbose,
+            )))
+        }),
     )
 }

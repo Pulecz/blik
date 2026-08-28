@@ -151,3 +151,19 @@ escape = "quit"
 # 2 = "~/photos/portfolio"
 # 5 = "~/photos/print"
 # 9 = "~/photos/maybe"
+
+# Performance / advanced tunables. The defaults apply with this section absent - only change these if you
+# know why; blik runs identically with no config file.
+#
+# thumb_workers: how many images the GRID decodes at once (its thumbnail worker-pool width) - the main
+#   memory-vs-speed knob. Each worker decodes a FULL-size image to pixels before shrinking it to a
+#   thumbnail, so while you scroll, a folder of very large images (e.g. 4K AI renders) holds roughly
+#   `thumb_workers x full-image-size` of transient RAM. The decoded THUMBNAILS themselves are separately
+#   capped (a fixed memory budget), so it is this decode width, not the folder size, that sets peak memory.
+#   Default 6 keeps peak memory modest while still filling the grid quickly. Raise it (up to 64) on a
+#   big-RAM machine for faster thumbnails; lower it (down to 1) on a small or slow machine. Out-of-range or
+#   non-integer values warn and fall back to 6. Measure the effect with
+#   `blik --selftest-thumbs <dir>` - a read-only, no-window benchmark that prints decode throughput and
+#   peak RSS for the currently configured width.
+# [perf]
+# thumb_workers = 6
