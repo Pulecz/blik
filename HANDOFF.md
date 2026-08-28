@@ -8,13 +8,19 @@ A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux
 riffles, culls. NOT a raster editor, NOT a DAM. Full scope: DESIGN.md sections 1-2.
 
 ## Current status (2026-08-28)
-v0.2 SHIPPED (released as 0.2.0). Built: v0.1 viewer (riffle + background prefetch, reactive GPU render at
-0% idle) and v0.2 CULL (keystroke trash/move/copy into config `[targets]` bins, first-class marks + batch,
-single-level undo). blik-core is a real toolkit-agnostic library (decode + EXIF, scan, prefetch, playlist,
-fileops, config, input); the egui/eframe bin (crates/blik) is the front-end. Spikes done: S1 grid PASS, S2
-decode PASS, cull PASS; S5 async-scan SUPERSEDED (blik's scan is fast - the ~85s was `ls -l` stat-storm, not
-blik; see DESIGN R-3). NEXT: v0.3 grid overview (folder-grid, in-memory thumbs, Enter toggles viewer<->grid;
-app code, not spike-gated).
+v0.2 SHIPPED (released as 0.2.0, tagged). Built: v0.1 viewer (riffle + background prefetch, reactive GPU
+render at 0% idle), v0.2 CULL (keystroke trash/move/copy into config `[targets]` bins, first-class marks +
+batch, single-level undo), and v0.3 GRID overview (BUILT, unreleased): a virtualized thumbnail grid backed
+by a blik-core `Thumbnailer` worker-pool (byte-budget cache, anti-spin gate, visible-window GPU textures);
+Enter toggles viewer<->grid, keyboard cursor nav, and cull-from-grid reusing the viewer's cull code. Decode
+pool width is a config knob `[perf] thumb_workers` (default 6) - it bounds peak RSS (the pool decodes
+full-size images before shrinking; the `--selftest-thumbs` headless bench on the owner's real 153k folder
+measured thumb cache bounded at 255MB but peak RSS 1.9GB @ 6 / 3.9GB @ 14 - the transient decode buffers).
+blik-core is a real toolkit-agnostic library (decode + EXIF, scan, prefetch, playlist, fileops, config,
+input, thumbs); the egui/eframe bin (crates/blik) is the front-end. Spikes done: S1 grid PASS, S2 decode
+PASS, cull PASS; S5 async-scan SUPERSEDED (blik's scan is fast - the ~85s was `ls -l` stat-storm, not blik;
+see DESIGN R-3). NEXT: v0.3 release (bump + PKGBUILD), then O-4 (on-disk thumb cache + reduced-scale decode,
+the real fix for the transient-decode peak RSS).
 
 ## Read order
 1. CLAUDE.md - rules + commands.
