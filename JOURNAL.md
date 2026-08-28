@@ -19,6 +19,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | DESIGN refs |
 |------|------------|--------------------------|---------|-------------|
+| 0018 | 2026-08-28 | v0.2 cull: keystroke sort/trash/move + marks + single-level undo | 6b0bf1f,2eb02f7,305d881,(this) | 5, 8(R-8), O-12, D-5b |
 | 0017 | 2026-08-27 | fixes: static webp decode + huge-image GPU-texture crash (downscale) | (this) | 4, 5, O-8 |
 | 0016 | 2026-08-27 | CLI file handling (mpv-style multi-arg, --single, --verbose) + info overlay | (this) | 4, 5 |
 | 0015 | 2026-08-27 | Arch packaging (dist/ + PKGBUILD) + XDG config (init, config.toml.new) | (this) | (packaging) |

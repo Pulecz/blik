@@ -9,6 +9,8 @@
 //! The cull spike (spikes/cull, PASS) validated this shape. This is a fresh rewrite - no spike code is
 //! promoted.
 
+use std::collections::HashSet;
+
 use crate::source::Source;
 
 /// A stable, never-reused identity for an item, independent of its current position in the list.
@@ -31,6 +33,9 @@ pub struct Playlist {
     /// only ever RESTORES existing ids (undo re-inserts the same `Item`), so nothing mints from it yet.
     #[allow(dead_code)]
     next_id: ItemId,
+    /// Multi-select marks, keyed by stable id (a removal auto-unmarks). In-memory only (persisted / named
+    /// bins are the deferred O-5 SQLite feature).
+    marks: HashSet<ItemId>,
 }
 
 impl Playlist {
@@ -54,6 +59,7 @@ impl Playlist {
             items,
             cursor,
             next_id,
+            marks: HashSet::new(),
         }
     }
 
@@ -109,6 +115,7 @@ impl Playlist {
             return None;
         }
         let it = self.items.remove(idx);
+        self.marks.remove(&it.id); // a culled item is auto-unmarked (no dangling marks)
         if self.cursor >= self.items.len() {
             self.cursor = self.items.len().saturating_sub(1);
         }
@@ -126,6 +133,40 @@ impl Playlist {
     pub fn set_source(&mut self, id: ItemId, source: Source) {
         if let Some(it) = self.items.iter_mut().find(|it| it.id == id) {
             it.source = source;
+        }
+    }
+
+    // ---- marks / multi-select (in-memory; a removal auto-unmarks) ----
+    /// Toggle the mark on `id`.
+    pub fn mark_toggle(&mut self, id: ItemId) {
+        if !self.marks.remove(&id) {
+            self.marks.insert(id);
+        }
+    }
+    /// Whether `id` is marked.
+    pub fn is_marked(&self, id: ItemId) -> bool {
+        self.marks.contains(&id)
+    }
+    /// How many items are marked.
+    pub fn marked_count(&self) -> usize {
+        self.marks.len()
+    }
+    /// Clear all marks.
+    pub fn clear_marks(&mut self) {
+        self.marks.clear();
+    }
+
+    /// The ids a cull op should act on: all MARKED ids in list order if any are marked, else just the
+    /// current id (the "marked-if-any-else-current" rule). Empty only when the list is empty.
+    pub fn action_targets(&self) -> Vec<ItemId> {
+        if self.marks.is_empty() {
+            self.current_id().into_iter().collect()
+        } else {
+            self.items
+                .iter()
+                .filter(|it| self.marks.contains(&it.id))
+                .map(|it| it.id)
+                .collect()
         }
     }
 
@@ -222,6 +263,38 @@ mod tests {
         assert_eq!(p.window_ids(2), vec![2, 3, 1, 4, 0]);
         let p0 = pl(5, 0);
         assert_eq!(p0.window_ids(2), vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn mark_toggle_and_auto_unmark_on_remove() {
+        let mut p = pl(4, 0);
+        p.mark_toggle(1);
+        p.mark_toggle(2);
+        assert!(p.is_marked(1) && p.is_marked(2));
+        assert_eq!(p.marked_count(), 2);
+        p.mark_toggle(1); // toggle back off
+        assert!(!p.is_marked(1));
+        assert_eq!(p.marked_count(), 1);
+        // removing a marked item auto-unmarks it (no dangling marks)
+        let idx = p.index_of(2).unwrap();
+        p.remove(idx);
+        assert!(!p.is_marked(2));
+        assert_eq!(p.marked_count(), 0);
+    }
+
+    #[test]
+    fn action_targets_marked_else_current() {
+        let mut p = pl(5, 3); // cursor on id 3
+        assert_eq!(p.action_targets(), vec![3], "no marks -> the current id");
+        p.mark_toggle(4);
+        p.mark_toggle(1);
+        assert_eq!(
+            p.action_targets(),
+            vec![1, 4],
+            "marked ids come back in list order"
+        );
+        p.clear_marks();
+        assert_eq!(p.action_targets(), vec![3], "cleared -> back to current");
     }
 
     #[test]

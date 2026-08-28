@@ -180,11 +180,11 @@ impl App {
             Command::ScaleCycleNext => self.view.cycle_mode(),
             Command::ScaleCyclePrev => self.view.cycle_mode_rev(),
             Command::Trash => {
-                let o = cull::trash_current(&mut self.playlist, &mut self.last_undo, false);
+                let o = cull::trash_targets(&mut self.playlist, &mut self.last_undo, false);
                 self.apply_outcome(o);
             }
             Command::DeletePermanent => {
-                let o = cull::trash_current(&mut self.playlist, &mut self.last_undo, true);
+                let o = cull::trash_targets(&mut self.playlist, &mut self.last_undo, true);
                 self.apply_outcome(o);
             }
             Command::Undo => {
@@ -192,7 +192,7 @@ impl App {
                 self.apply_outcome(o);
             }
             Command::MoveToTarget(n) => {
-                let o = cull::send_current(
+                let o = cull::send_targets(
                     &mut self.playlist,
                     &self.targets,
                     &mut self.last_undo,
@@ -202,7 +202,7 @@ impl App {
                 self.apply_outcome(o);
             }
             Command::CopyToTarget(n) => {
-                let o = cull::send_current(
+                let o = cull::send_targets(
                     &mut self.playlist,
                     &self.targets,
                     &mut self.last_undo,
@@ -210,6 +210,16 @@ impl App {
                     true,
                 );
                 self.apply_outcome(o);
+            }
+            Command::MarkToggle => {
+                if let Some(id) = self.playlist.current_id() {
+                    self.playlist.mark_toggle(id);
+                    self.status = Some(format!("{} marked", self.playlist.marked_count()));
+                }
+            }
+            Command::MarkClear => {
+                self.playlist.clear_marks();
+                self.status = Some("marks cleared".to_string());
             }
             Command::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
         }
@@ -285,6 +295,10 @@ impl eframe::App for App {
         let cursor = self.playlist.cursor();
         let cur_id = self.playlist.current_id();
         let cur_source = self.playlist.current().map(|it| it.source.clone());
+        let marked_count = self.playlist.marked_count();
+        let cur_marked = cur_id
+            .map(|id| self.playlist.is_marked(id))
+            .unwrap_or(false);
 
         // --- resolve the current image's active frame + upload it if changed ---
         let frames = cur_id.and_then(|id| self.prefetch.get(id));
@@ -438,6 +452,33 @@ impl eframe::App for App {
                 msg,
                 egui::FontId::monospace(13.0),
                 egui::Color32::from_gray(235),
+            );
+        }
+
+        // --- marks: a dot top-right when the current image is marked, a count bottom-right ---
+        if cur_marked {
+            painter.circle_filled(
+                rect.right_top() + egui::vec2(-16.0, 16.0),
+                6.0,
+                egui::Color32::from_rgb(0xf0, 0xc0, 0x40),
+            );
+        }
+        if marked_count > 0 {
+            let at = rect.right_bottom() + egui::vec2(-10.0, -10.0);
+            let msg = format!("{marked_count} marked");
+            painter.text(
+                at + egui::vec2(1.0, 1.0),
+                egui::Align2::RIGHT_BOTTOM,
+                &msg,
+                egui::FontId::monospace(13.0),
+                egui::Color32::from_black_alpha(200),
+            );
+            painter.text(
+                at,
+                egui::Align2::RIGHT_BOTTOM,
+                &msg,
+                egui::FontId::monospace(13.0),
+                egui::Color32::from_rgb(0xf0, 0xc0, 0x40),
             );
         }
 
@@ -688,7 +729,7 @@ fn run_selftest_cull(dir: &Path) -> i32 {
 
     // move current -> slot 1, then undo
     let name = pl.current().unwrap().source.label();
-    let o = cull::send_current(&mut pl, &targets, &mut undo, 1, false);
+    let o = cull::send_targets(&mut pl, &targets, &mut undo, 1, false);
     println!("CULL {}", o.status);
     check(
         pl.len() == start_len - 1,
@@ -710,7 +751,7 @@ fn run_selftest_cull(dir: &Path) -> i32 {
 
     // copy current -> slot 2, then undo
     let name = pl.current().unwrap().source.label();
-    let o = cull::send_current(&mut pl, &targets, &mut undo, 2, true);
+    let o = cull::send_targets(&mut pl, &targets, &mut undo, 2, true);
     println!("CULL {}", o.status);
     check(pl.len() == start_len, "copy did not change the list");
     check(
@@ -731,7 +772,7 @@ fn run_selftest_cull(dir: &Path) -> i32 {
 
     // trash current, then undo (round-trips the XDG trash)
     let name = pl.current().unwrap().source.label();
-    let o = cull::trash_current(&mut pl, &mut undo, false);
+    let o = cull::trash_targets(&mut pl, &mut undo, false);
     println!("CULL {}", o.status);
     check(
         pl.len() == start_len - 1,
@@ -745,6 +786,38 @@ fn run_selftest_cull(dir: &Path) -> i32 {
         dir.join(&name).exists(),
         "undo restored the file from the trash",
     );
+
+    // batch: mark several, cull them in one keystroke, undo restores all + auto-unmark
+    if pl.len() >= 3 {
+        let before = pl.len();
+        let ids: Vec<u64> = pl.items().iter().take(3).map(|it| it.id).collect();
+        let names: Vec<String> = ids
+            .iter()
+            .filter_map(|id| pl.get(*id).map(|it| it.source.label()))
+            .collect();
+        for id in &ids {
+            pl.mark_toggle(*id);
+        }
+        check(pl.marked_count() == 3, "marked 3 images");
+        let o = cull::trash_targets(&mut pl, &mut undo, false);
+        println!("CULL {}", o.status);
+        check(
+            pl.len() == before - 3,
+            "batch trash removed 3 from the list",
+        );
+        check(pl.marked_count() == 0, "batch trash auto-unmarked the 3");
+        check(
+            names.iter().all(|n| !dir.join(n).exists()),
+            "all 3 left the inbox",
+        );
+        let o = cull::undo_last(&mut pl, &mut undo);
+        println!("UNDO {}", o.status);
+        check(pl.len() == before, "undo restored all 3");
+        check(
+            names.iter().all(|n| dir.join(n).exists()),
+            "all 3 back in the inbox",
+        );
+    }
 
     println!("selftest-cull: {}", if ok { "PASS" } else { "FAIL" });
     i32::from(!ok)

@@ -58,9 +58,13 @@ i = "toggle_info"
 "shift+down" = "pan_down"
 
 # cull (v0.2): Delete trashes (recoverable), Shift+Delete deletes permanently (NOT undoable), u undoes.
+# m toggles the mark on the current image; shift+m clears all marks. A cull op (move/copy/trash) acts on
+# every MARKED image if any are marked, else just the current one.
 delete = "trash"
 "shift+delete" = "delete_permanent"
 u = "undo"
+m = "mark_toggle"
+"shift+m" = "mark_clear"
 
 # cull move/copy into target slots (dirs set under [targets] below). Bare digit MOVES the current (or all
 # marked) images into slot N and advances; shift+digit COPIES them (originals stay). To swap the defaults so

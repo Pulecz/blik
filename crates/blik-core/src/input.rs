@@ -44,6 +44,10 @@ pub enum Command {
     DeletePermanent,
     /// Reverse the last cull op (single level).
     Undo,
+    /// Toggle the mark on the current image.
+    MarkToggle,
+    /// Clear all marks.
+    MarkClear,
     /// Move the target(s) into configured target slot `n` (1..=9).
     MoveToTarget(u8),
     /// Copy the target(s) into configured target slot `n` (1..=9), leaving the originals.
@@ -116,6 +120,8 @@ impl Command {
             Command::Trash => "trash",
             Command::DeletePermanent => "delete_permanent",
             Command::Undo => "undo",
+            Command::MarkToggle => "mark_toggle",
+            Command::MarkClear => "mark_clear",
             Command::MoveToTarget(n) => target_name(&MOVE_NAMES, n),
             Command::CopyToTarget(n) => target_name(&COPY_NAMES, n),
             Command::Quit => "quit",
@@ -152,6 +158,8 @@ impl FromStr for Command {
             "trash" => Command::Trash,
             "delete_permanent" => Command::DeletePermanent,
             "undo" => Command::Undo,
+            "mark_toggle" => Command::MarkToggle,
+            "mark_clear" => Command::MarkClear,
             "quit" => Command::Quit,
             other => {
                 if let Some(n) = parse_target(other, "move_to_") {
@@ -367,6 +375,8 @@ impl Keymap {
             (p(Delete), Trash),
             (s(Delete), DeletePermanent),
             (p(Char('u')), Undo),
+            (p(Char('m')), MarkToggle),
+            (s(Char('m')), MarkClear),
             // quit
             (p(Char('q')), Quit),
             (p(Esc), Quit),
@@ -463,6 +473,8 @@ mod tests {
             Command::Trash,
             Command::DeletePermanent,
             Command::Undo,
+            Command::MarkToggle,
+            Command::MarkClear,
             Command::MoveToTarget(1),
             Command::MoveToTarget(9),
             Command::CopyToTarget(3),
