@@ -153,6 +153,44 @@ impl App {
         }
     }
 
+    /// Toggle between the single-image viewer and the grid overview. Returning to the viewer re-centers the
+    /// prefetch window on the (possibly moved) grid cursor.
+    fn toggle_grid(&mut self) {
+        self.mode = match self.mode {
+            Mode::Grid => Mode::Viewer,
+            _ => Mode::Grid,
+        };
+        if self.mode == Mode::Viewer {
+            self.on_current_changed();
+        }
+    }
+
+    /// v0.3 G1 placeholder: the grid overview is a text panel until the thumbnail worker-pool + virtualized
+    /// layout land (G2). Nav already moves the shared cursor, so this proves the mode-switch + keymap wiring.
+    fn draw_grid_placeholder(&self, ui: &egui::Ui) {
+        let rect = ui.max_rect();
+        let painter = ui.painter();
+        painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(0x16, 0x16, 0x1a));
+        let name = self
+            .playlist
+            .current()
+            .map(|it| it.source.label())
+            .unwrap_or_else(|| "(empty)".to_string());
+        let msg = format!(
+            "GRID  -  {} images  -  cursor {} / {}  [{name}]\nEnter: view    arrows / hjkl: move    q / Esc: quit",
+            self.playlist.len(),
+            self.playlist.cursor() + 1,
+            self.playlist.len(),
+        );
+        painter.text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            msg,
+            egui::FontId::monospace(18.0),
+            egui::Color32::from_gray(210),
+        );
+    }
+
     /// Run one named command - the key -> command -> fn seam (DESIGN O-1).
     fn execute(&mut self, cmd: Command, ctx: &egui::Context) {
         let last = self.playlist.len().saturating_sub(1);
@@ -221,6 +259,7 @@ impl App {
                 self.playlist.clear_marks();
                 self.status = Some("marks cleared".to_string());
             }
+            Command::ToggleGrid => self.toggle_grid(),
             Command::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
         }
     }
@@ -276,6 +315,12 @@ impl eframe::App for App {
                     return;
                 }
             }
+        }
+
+        // Grid overview: draw the placeholder and skip the viewer's draw + pointer interaction (G1).
+        if self.mode == Mode::Grid {
+            self.draw_grid_placeholder(ui);
+            return;
         }
 
         // --- draw region: reserve it so drag = pan and scroll = zoom ---

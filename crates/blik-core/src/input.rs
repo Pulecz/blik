@@ -3,9 +3,9 @@
 //! up the command, and executes it. This lives in blik-core (not the egui bin) so a future TUI front-end
 //! reuses the same commands + config (R-1, D-6).
 //!
-//! v0.1.x scope: single-key chords with modifiers, one wired mode (Viewer), TOML override. Deferred (the
-//! types leave room): multi-key chord sequences + count prefixes, which-key, the command palette, presets,
-//! and the Grid/Command modes.
+//! Scope: single-key chords with modifiers, two wired modes (Viewer + Grid, v0.3), TOML override. Deferred
+//! (the types leave room): multi-key chord sequences + count prefixes, which-key, the command palette,
+//! presets, and the Command (palette) mode.
 
 use std::collections::HashMap;
 use std::str::FromStr;
@@ -30,6 +30,9 @@ pub enum Command {
     RotateCCW,
     TogglePlay,
     ToggleInfo,
+    /// Toggle between the single-image viewer and the thumbnail grid overview (Enter). From the grid it
+    /// opens the selected cell in the viewer.
+    ToggleGrid,
     PanLeft,
     PanRight,
     PanUp,
@@ -111,6 +114,7 @@ impl Command {
             Command::RotateCCW => "rotate_ccw",
             Command::TogglePlay => "toggle_play",
             Command::ToggleInfo => "toggle_info",
+            Command::ToggleGrid => "toggle_grid",
             Command::PanLeft => "pan_left",
             Command::PanRight => "pan_right",
             Command::PanUp => "pan_up",
@@ -149,6 +153,7 @@ impl FromStr for Command {
             "rotate_ccw" => Command::RotateCCW,
             "toggle_play" => Command::TogglePlay,
             "toggle_info" => Command::ToggleInfo,
+            "toggle_grid" => Command::ToggleGrid,
             "pan_left" => Command::PanLeft,
             "pan_right" => Command::PanRight,
             "pan_up" => Command::PanUp,
@@ -307,17 +312,20 @@ impl FromStr for KeyChord {
     }
 }
 
-/// Input mode - which keymap table is active. Only `Viewer` is wired in v0.1.x.
+/// Input mode - which keymap table is active.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Mode {
     Viewer,
-    // Grid, Command - reserved for v0.3+
+    /// Thumbnail grid overview (v0.3).
+    Grid,
+    // Command (palette) - reserved for later.
 }
 
 /// Key-chord -> command tables, one per mode. Built from `defaults()` then overridden/extended by config.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Keymap {
     viewer: HashMap<KeyChord, Command>,
+    grid: HashMap<KeyChord, Command>,
 }
 
 impl Keymap {
@@ -377,6 +385,8 @@ impl Keymap {
             (p(Char('u')), Undo),
             (p(Char('m')), MarkToggle),
             (s(Char('m')), MarkClear),
+            // grid overview toggle (Enter)
+            (p(Enter), ToggleGrid),
             // quit
             (p(Char('q')), Quit),
             (p(Esc), Quit),
@@ -400,12 +410,32 @@ impl Keymap {
                 Command::CopyToTarget(n),
             );
         }
-        Keymap { viewer }
+        // Grid overview keymap: Enter returns to the viewer at the selected cell; cell nav reuses the same
+        // Next/Prev/First/Last commands (the grid cursor IS the playlist cursor). Row/page nav lands in G2.
+        let grid_binds: &[(KeyChord, Command)] = &[
+            (p(Enter), ToggleGrid),
+            (p(Right), Next),
+            (p(Char('l')), Next),
+            (p(Left), Prev),
+            (p(Char('h')), Prev),
+            (p(Home), First),
+            (p(Char('g')), First),
+            (p(End), Last),
+            (s(Char('g')), Last),
+            (p(Char('q')), Quit),
+            (p(Esc), Quit),
+        ];
+        let mut grid = HashMap::new();
+        for (chord, cmd) in grid_binds {
+            grid.insert(*chord, *cmd);
+        }
+        Keymap { viewer, grid }
     }
 
     fn table_mut(&mut self, mode: Mode) -> &mut HashMap<KeyChord, Command> {
         match mode {
             Mode::Viewer => &mut self.viewer,
+            Mode::Grid => &mut self.grid,
         }
     }
 
@@ -413,6 +443,7 @@ impl Keymap {
     pub fn lookup(&self, mode: Mode, chord: &KeyChord) -> Option<Command> {
         match mode {
             Mode::Viewer => self.viewer.get(chord).copied(),
+            Mode::Grid => self.grid.get(chord).copied(),
         }
     }
 
@@ -470,6 +501,7 @@ mod tests {
             Command::ScaleWidth,
             Command::ScaleCycleNext,
             Command::ScaleCyclePrev,
+            Command::ToggleGrid,
             Command::Trash,
             Command::DeletePermanent,
             Command::Undo,
@@ -578,6 +610,34 @@ mod tests {
         assert_eq!(
             km.lookup(Mode::Viewer, &KeyChord::plain(Key::Delete)),
             Some(Command::Trash)
+        );
+    }
+
+    #[test]
+    fn grid_mode_and_enter_toggle() {
+        let km = Keymap::defaults();
+        // Enter toggles the grid from either mode.
+        assert_eq!(
+            km.lookup(Mode::Viewer, &KeyChord::plain(Key::Enter)),
+            Some(Command::ToggleGrid)
+        );
+        assert_eq!(
+            km.lookup(Mode::Grid, &KeyChord::plain(Key::Enter)),
+            Some(Command::ToggleGrid)
+        );
+        // grid cell nav reuses next/prev.
+        assert_eq!(
+            km.lookup(Mode::Grid, &KeyChord::plain(Key::Right)),
+            Some(Command::Next)
+        );
+        assert_eq!(
+            km.lookup(Mode::Grid, &KeyChord::plain(Key::Char('h'))),
+            Some(Command::Prev)
+        );
+        // grid has no viewer-only binds (e.g. fit).
+        assert_eq!(
+            km.lookup(Mode::Grid, &KeyChord::plain(Key::Char('f'))),
+            None
         );
     }
 

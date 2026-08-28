@@ -182,6 +182,7 @@ fn apply_toml(keymap: &mut Keymap, text: &str, label: &str) -> Vec<String> {
         for (mode_name, mode_val) in keys {
             let mode = match mode_name.as_str() {
                 "viewer" => Mode::Viewer,
+                "grid" => Mode::Grid,
                 other => {
                     warnings.push(format!("config: unknown mode '[keys.{other}]' ignored"));
                     continue;

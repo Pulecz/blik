@@ -66,6 +66,9 @@ u = "undo"
 m = "mark_toggle"
 "shift+m" = "mark_clear"
 
+# grid overview toggle (Enter); from the grid, Enter opens the selected cell in the viewer
+enter = "toggle_grid"
+
 # cull move/copy into target slots (dirs set under [targets] below). Bare digit MOVES the current (or all
 # marked) images into slot N and advances; shift+digit COPIES them (originals stay). To swap the defaults so
 # a bare press copies and shift moves, rebind here (e.g. `"1" = "copy_to_1"` and `"shift+1" = "move_to_1"`).
@@ -89,6 +92,21 @@ m = "mark_toggle"
 "shift+9" = "copy_to_9"
 
 # quit
+q = "quit"
+escape = "quit"
+
+# Grid overview keymap (active in the thumbnail grid). Cell nav reuses next/prev/first/last; Enter returns
+# to the viewer at the selected cell. Row/page nav is added as the grid lands.
+[keys.grid]
+enter = "toggle_grid"
+right = "next"
+l = "next"
+left = "prev"
+h = "prev"
+home = "first"
+g = "first"
+end = "last"
+"shift+g" = "last"
 q = "quit"
 escape = "quit"
 
