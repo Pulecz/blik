@@ -15,6 +15,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use crate::input::{Keymap, Mode};
+use crate::scan::SortKey;
 use crate::DEFAULT_CONFIG;
 
 // --- path resolution ---------------------------------------------------------------------------------
@@ -82,6 +83,9 @@ pub struct LoadedConfig {
     /// Whether the cull digit keys (1-9 move/copy) start ARMED (`[cull] arm_on_start`, default false =
     /// locked). A safety against accidental moves: locked, the digits are a no-op until `c` arms them.
     pub cull_arm_on_start: bool,
+    /// Folder image sort order (`[view] sort`) + whether reversed (`sort_reverse`); default Name, ascending.
+    pub sort: SortKey,
+    pub sort_reverse: bool,
     pub warnings: Vec<String>,
     pub path: Option<PathBuf>,
 }
@@ -108,6 +112,8 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
             targets: no_targets(),
             thumb_workers: DEFAULT_THUMB_WORKERS,
             cull_arm_on_start: false,
+            sort: SortKey::Name,
+            sort_reverse: false,
             warnings,
             path: None,
         };
@@ -123,6 +129,8 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
                 targets: no_targets(),
                 thumb_workers: DEFAULT_THUMB_WORKERS,
                 cull_arm_on_start: false,
+                sort: SortKey::Name,
+                sort_reverse: false,
                 warnings,
                 path: None,
             };
@@ -133,14 +141,53 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
     let targets = targets_from_toml(&text, &label, &mut warnings);
     let thumb_workers = perf_thumb_workers(&text, &label, &mut warnings);
     let cull_arm_on_start = cull_arm_from_toml(&text, &label, &mut warnings);
+    let (sort, sort_reverse) = view_sort_from_toml(&text, &label, &mut warnings);
     LoadedConfig {
         keymap,
         targets,
         thumb_workers,
         cull_arm_on_start,
+        sort,
+        sort_reverse,
         warnings,
         path: Some(path),
     }
+}
+
+/// Parse `[view] sort` (name | mtime | size, default name) and `[view] sort_reverse` (bool, default false).
+/// Unknown / wrong-typed values warn and fall back to the default.
+fn view_sort_from_toml(text: &str, label: &str, warnings: &mut Vec<String>) -> (SortKey, bool) {
+    let Ok(table) = toml::from_str::<toml::Table>(text) else {
+        return (SortKey::Name, false);
+    };
+    let Some(view) = table.get("view").and_then(|v| v.as_table()) else {
+        return (SortKey::Name, false);
+    };
+    let sort = match view.get("sort") {
+        None => SortKey::Name,
+        Some(v) => match v.as_str() {
+            Some(s) => s.parse().unwrap_or_else(|e: String| {
+                warnings.push(format!("config: {label} [view] {e}"));
+                SortKey::Name
+            }),
+            None => {
+                warnings.push(format!(
+                    "config: {label} [view] sort must be a string (name | mtime | size)"
+                ));
+                SortKey::Name
+            }
+        },
+    };
+    let reverse = match view.get("sort_reverse") {
+        None => false,
+        Some(v) => v.as_bool().unwrap_or_else(|| {
+            warnings.push(format!(
+                "config: {label} [view] sort_reverse must be true or false"
+            ));
+            false
+        }),
+    };
+    (sort, reverse)
 }
 
 /// Parse `[cull] arm_on_start` (a boolean; default false = digits locked). A missing key / broken table
@@ -515,6 +562,32 @@ mod tests {
             "DEFAULT_CONFIG",
             &mut Vec::new()
         ));
+    }
+
+    #[test]
+    fn view_sort_parses_and_defaults() {
+        let mut w = Vec::new();
+        assert_eq!(
+            view_sort_from_toml(
+                "[view]\nsort = \"mtime\"\nsort_reverse = true\n",
+                "t",
+                &mut w
+            ),
+            (SortKey::MTime, true)
+        );
+        assert!(w.is_empty());
+        // unset -> (Name, false), no warning
+        assert_eq!(
+            view_sort_from_toml("[perf]\nthumb_workers = 6\n", "t", &mut w),
+            (SortKey::Name, false)
+        );
+        assert!(w.is_empty());
+        // bad sort + bad reverse -> defaults, two warnings
+        assert_eq!(
+            view_sort_from_toml("[view]\nsort = \"bogus\"\nsort_reverse = 3\n", "t", &mut w),
+            (SortKey::Name, false)
+        );
+        assert_eq!(w.len(), 2);
     }
 
     #[test]

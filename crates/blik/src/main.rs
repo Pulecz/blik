@@ -1174,7 +1174,13 @@ fn main() -> eframe::Result<()> {
         std::process::exit(run_selftest_thumbs(dir, max));
     }
 
-    let (files, start) = resolve_sources(&paths, single).unwrap_or_else(|e| {
+    // Config first: keymap, targets, tunables, and the folder sort order (needed before building the list).
+    let loaded = blik_core::config::load(config_path.as_deref());
+    for w in &loaded.warnings {
+        eprintln!("blik: {w}");
+    }
+
+    let (mut files, start) = resolve_sources(&paths, single).unwrap_or_else(|e| {
         eprintln!("blik: {e}");
         std::process::exit(2);
     });
@@ -1182,6 +1188,17 @@ fn main() -> eframe::Result<()> {
         eprintln!("blik: no images");
         std::process::exit(1);
     }
+    // Sort a SCANNED folder (a single dir, or a single file's folder) by the configured order. An explicit
+    // multi-file playlist keeps its given order; --single is a one-item list. Keep `start` on the opened file.
+    let start = if paths.len() == 1 && !single {
+        let anchor = files.get(start).cloned();
+        blik_core::sort_paths(&mut files, loaded.sort, loaded.sort_reverse);
+        anchor
+            .and_then(|a| files.iter().position(|f| *f == a))
+            .unwrap_or(0)
+    } else {
+        start
+    };
     eprintln!("blik: {} images (start {})", files.len(), start);
     if verbose {
         println!("blik: {} images:", files.len());
@@ -1202,11 +1219,7 @@ fn main() -> eframe::Result<()> {
         return Ok(());
     }
 
-    // Keymap: built-in defaults, then config overrides. A broken config warns but never blocks the viewer.
-    let loaded = blik_core::config::load(config_path.as_deref());
-    for w in &loaded.warnings {
-        eprintln!("blik: {w}");
-    }
+    // Built-in defaults overlaid by config were already loaded above (needed for the sort); use them now.
     let keymap = loaded.keymap;
     let targets = loaded.targets;
     let thumb_workers = loaded.thumb_workers;

@@ -155,6 +155,15 @@ escape = "quit"
 # 5 = "~/photos/print"
 # 9 = "~/photos/maybe"
 
+# View / browsing. `sort` orders a scanned folder's images before you start browsing.
+#   "name" (default): by filename / path - no per-file stat, fast on any directory.
+#   "mtime": by last-modified time.   "size": by file size in bytes.
+#   NOTE: mtime and size STAT every file, which can be slow on a huge or network folder; name never stats.
+#   `sort_reverse` flips the order. An explicit multi-file playlist keeps its given command-line order.
+# [view]
+# sort = "name"
+# sort_reverse = false
+
 # Cull safety. `arm_on_start` decides whether the 1-9 move/copy keys are live at startup.
 #   false (default): the digits are LOCKED - a no-op until you press `c` to arm cull (a "CULL ARMED" HUD
 #     appears). Prevents accidentally moving an image while you are just viewing; once armed, rapid 1-9

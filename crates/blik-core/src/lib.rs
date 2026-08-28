@@ -22,7 +22,7 @@ pub use decode::{decode, DecodeError, Decoder, ImageDecoder};
 pub use input::{Command, Key, KeyChord, Keymap, Mode, Mods};
 pub use playlist::{Item, ItemId, Playlist};
 pub use prefetch::Prefetcher;
-pub use scan::scan_dir;
+pub use scan::{scan_dir, sort_paths, SortKey};
 pub use source::Source;
 pub use thumbs::Thumbnailer;
 pub use view::{base_scale, fit_scale, ScaleMode, ViewState};
