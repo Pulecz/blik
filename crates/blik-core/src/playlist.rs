@@ -27,6 +27,9 @@ pub struct Item {
 pub struct Playlist {
     items: Vec<Item>,
     cursor: usize,
+    /// Monotonic id source, never reused. Reserved for appended items (a future scan-append / paste); v0.2
+    /// only ever RESTORES existing ids (undo re-inserts the same `Item`), so nothing mints from it yet.
+    #[allow(dead_code)]
     next_id: ItemId,
 }
 

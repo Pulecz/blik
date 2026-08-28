@@ -2,25 +2,30 @@
 //! user, so next/prev is instant. This is the seam v0.1 exists to validate (DESIGN.md section 5,
 //! "open-to-pixels fast path" + in-flight handoff).
 //!
-//! Model:
-//! - The UI calls [`Prefetcher::focus`] whenever the current index changes.
-//! - The worker decodes the focused index FIRST (in-flight handoff: if the user races ahead, the newest
-//!   focus wins and the worker jumps to it after at most the one decode already in progress - the image
-//!   crate cannot be cancelled mid-decode), then the neighbors within `radius`, into a shared cache.
+//! Model (v0.2: id-keyed + generation-gated, for the mutable `Playlist`):
+//! - The UI computes the desired window (nearest-first `(ItemId, Source)` pairs) and calls
+//!   [`Prefetcher::set_want`] whenever the cursor moves or the list mutates.
+//! - The cache is keyed by STABLE `ItemId`, not by list position: a cull removal in the middle shifts every
+//!   later index but never mis-keys an already-decoded image.
+//! - The worker decodes the window nearest-first, bailing to re-center the instant a newer window arrives
+//!   (in-flight handoff: the image crate cannot be cancelled mid-decode, so the newest want wins after at
+//!   most the one decode already running). It then BLOCKS on a condvar until the window changes again.
+//! - GENERATION GATE (the load-bearing bet, D-5b): `set_want` bumps a generation counter and wakes the
+//!   worker ONLY when the wanted id-sequence actually changed. Identical ids -> no wake -> the worker stays
+//!   blocked -> ~0% idle CPU. The cull spike proved a naive re-notify/re-scan span the worker at 99.9%.
 //! - The UI reads the cache with [`Prefetcher::get`] each frame - a brief lock, NEVER a blocking decode on
-//!   the UI thread. That is the whole point: the event loop must never stall on I/O.
-//! - When a decode lands the worker calls the `wake` callback (the front-end wires this to a repaint), so
-//!   the UI stays reactive: ~0% CPU while idle, a repaint exactly when a new image is ready.
+//!   the UI thread. A landed decode calls `wake` (a repaint), so idle is ~0% with a repaint exactly when a
+//!   new image is ready.
 //!
-//! Memory is bounded by a decoded-byte budget (a viewer, not a DAM): the farthest images from the current
-//! index are evicted first, the visible image never.
+//! Memory is bounded by a decoded-byte budget (a viewer, not a DAM): images outside the window are evicted
+//! first, then the farthest inside it; the visible image (the window center) never.
 
-use std::collections::HashMap;
-use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
-use std::sync::{Arc, Mutex};
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 
 use crate::decode::{decode, DecodeError};
+use crate::playlist::ItemId;
 use crate::source::Source;
 use crate::Frames;
 
@@ -28,172 +33,242 @@ use crate::Frames;
 /// a browse window, small enough not to eat the machine.
 const CACHE_BYTES_CAP: usize = 512 * 1024 * 1024;
 
-#[derive(Default)]
-struct Cache {
-    ready: HashMap<usize, Arc<Frames>>,
-    failed: HashMap<usize, DecodeError>,
+/// The window the UI wants decoded: nearest-first `(id, source)`; `items[0]` is the center (never evicted).
+/// `gen` advances every time the id-sequence changes; the worker blocks until it does. `stop` ends the worker.
+struct Want {
+    gen: u64,
+    items: Vec<(ItemId, Source)>,
+    stop: bool,
 }
 
-/// A handle to the background prefetch worker. Dropping it disconnects the channel and the worker exits.
+#[derive(Default)]
+struct Cache {
+    ready: HashMap<ItemId, Arc<Frames>>,
+    failed: HashMap<ItemId, DecodeError>,
+}
+
+struct Shared {
+    want: Mutex<Want>,
+    cache: Mutex<Cache>,
+    cv: Condvar,
+}
+
+/// A handle to the background prefetch worker. Dropping it stops the worker and joins on thread exit.
 pub struct Prefetcher {
-    focus_tx: Sender<usize>,
-    cache: Arc<Mutex<Cache>>,
+    shared: Arc<Shared>,
     _worker: JoinHandle<()>,
 }
 
 impl Prefetcher {
-    /// Spawn the worker over `sources`. `radius` neighbors on each side of the focused index are decoded
-    /// ahead. `wake` is called after each decode lands - a front-end passes a repaint request.
-    pub fn new(sources: Arc<[Source]>, radius: usize, wake: impl Fn() + Send + 'static) -> Self {
-        let cache = Arc::new(Mutex::new(Cache::default()));
-        let (focus_tx, focus_rx) = mpsc::channel::<usize>();
-        let worker_cache = Arc::clone(&cache);
+    /// Spawn the worker. `wake` is called after each decode lands - a front-end passes a repaint request.
+    /// The window is empty until the first [`set_want`](Self::set_want).
+    pub fn new(wake: impl Fn() + Send + 'static) -> Self {
+        let shared = Arc::new(Shared {
+            want: Mutex::new(Want {
+                gen: 0,
+                items: Vec::new(),
+                stop: false,
+            }),
+            cache: Mutex::new(Cache::default()),
+            cv: Condvar::new(),
+        });
+        let worker_shared = Arc::clone(&shared);
         let worker = std::thread::Builder::new()
             .name("blik-prefetch".into())
-            .spawn(move || worker_loop(sources, radius, worker_cache, focus_rx, wake))
+            .spawn(move || worker_loop(worker_shared, wake))
             .expect("spawn blik-prefetch thread");
         Prefetcher {
-            focus_tx,
-            cache,
+            shared,
             _worker: worker,
         }
     }
 
-    /// Tell the worker the current index changed. Coalesced: only the newest focus matters.
-    pub fn focus(&self, index: usize) {
-        let _ = self.focus_tx.send(index);
+    /// Set the desired prefetch window (nearest-first; `items[0]` is the center, never evicted). Always
+    /// refreshes the stored `Source`s (so a moved item's new path is used on any later re-decode), but wakes
+    /// the worker ONLY when the id-sequence changed - that gate is what holds idle CPU at ~0 (the cull spike
+    /// measured a naive always-wake spinning the worker at 99.9%).
+    pub fn set_want(&self, items: Vec<(ItemId, Source)>) {
+        let mut w = self.shared.want.lock().unwrap();
+        let changed = {
+            let old = w.items.iter().map(|(id, _)| *id);
+            let new = items.iter().map(|(id, _)| *id);
+            old.ne(new)
+        };
+        w.items = items;
+        if changed {
+            w.gen = w.gen.wrapping_add(1);
+            drop(w);
+            self.shared.cv.notify_one();
+        }
     }
 
-    /// The decoded frames for `index`, if ready. Cheap - clones an `Arc`, holds the lock only briefly.
-    pub fn get(&self, index: usize) -> Option<Arc<Frames>> {
-        self.cache.lock().unwrap().ready.get(&index).cloned()
+    /// The decoded frames for `id`, if ready. Cheap - clones an `Arc`, holds the lock only briefly.
+    pub fn get(&self, id: ItemId) -> Option<Arc<Frames>> {
+        self.shared.cache.lock().unwrap().ready.get(&id).cloned()
     }
 
-    /// A decode error recorded for `index`, if the file failed (so the UI can show it and not spin).
-    pub fn error(&self, index: usize) -> Option<String> {
-        self.cache
+    /// A decode error recorded for `id`, if the file failed (so the UI can show it and not spin).
+    pub fn error(&self, id: ItemId) -> Option<String> {
+        self.shared
+            .cache
             .lock()
             .unwrap()
             .failed
-            .get(&index)
+            .get(&id)
             .map(|e| e.to_string())
+    }
+
+    #[cfg(test)]
+    fn generation(&self) -> u64 {
+        self.shared.want.lock().unwrap().gen
     }
 }
 
-fn worker_loop(
-    sources: Arc<[Source]>,
-    radius: usize,
-    cache: Arc<Mutex<Cache>>,
-    focus_rx: Receiver<usize>,
-    wake: impl Fn(),
-) {
-    let len = sources.len();
-    if len == 0 {
-        return;
-    }
-    // A center carried over from an interrupted window; else we block for the next focus.
-    let mut pending: Option<usize> = None;
-
-    loop {
-        let mut center = match pending.take() {
-            Some(c) => c,
-            None => match focus_rx.recv() {
-                Ok(c) => c,
-                Err(_) => return, // UI dropped the Prefetcher.
-            },
-        };
-        // Coalesce any already-queued focuses to the newest.
-        while let Ok(c) = focus_rx.try_recv() {
-            center = c;
+impl Drop for Prefetcher {
+    fn drop(&mut self) {
+        {
+            let mut w = self.shared.want.lock().unwrap();
+            w.stop = true;
         }
+        self.shared.cv.notify_one();
+    }
+}
 
-        // Decode the window nearest-first, bailing to re-center the instant a newer focus arrives.
-        for idx in window_order(center, radius, len) {
-            match focus_rx.try_recv() {
-                Ok(mut newer) => {
-                    while let Ok(c) = focus_rx.try_recv() {
-                        newer = c;
-                    }
-                    pending = Some(newer);
+fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
+    let mut seen: u64 = 0;
+    loop {
+        // Block until the wanted window changes (gen advances) or we are told to stop. ~0% idle here.
+        let (gen, items) = {
+            let mut w = shared.want.lock().unwrap();
+            while w.gen == seen && !w.stop {
+                w = shared.cv.wait(w).unwrap();
+            }
+            if w.stop {
+                return;
+            }
+            seen = w.gen;
+            (w.gen, w.items.clone())
+        };
+        let want_ids: Vec<ItemId> = items.iter().map(|(id, _)| *id).collect();
+        let center = want_ids.first().copied();
+
+        // Decode the window nearest-first, bailing to re-read the instant a newer window arrives.
+        for (id, source) in &items {
+            {
+                let w = shared.want.lock().unwrap();
+                if w.stop || w.gen != gen {
                     break;
                 }
-                Err(TryRecvError::Disconnected) => return,
-                Err(TryRecvError::Empty) => {}
             }
             // Skip anything already decoded or already known-bad.
             {
-                let c = cache.lock().unwrap();
-                if c.ready.contains_key(&idx) || c.failed.contains_key(&idx) {
+                let c = shared.cache.lock().unwrap();
+                if c.ready.contains_key(id) || c.failed.contains_key(id) {
                     continue;
                 }
             }
-            let result = decode(&sources[idx]);
+            let result = decode(source);
             {
-                let mut c = cache.lock().unwrap();
+                let mut c = shared.cache.lock().unwrap();
                 match result {
                     Ok(img) => {
-                        c.ready.insert(idx, Arc::new(img));
+                        c.ready.insert(*id, Arc::new(img));
                     }
                     Err(e) => {
-                        c.failed.insert(idx, e);
+                        c.failed.insert(*id, e);
                     }
                 }
-                evict_to_budget(&mut c, center);
+                evict_to_budget(&mut c, &want_ids, center, CACHE_BYTES_CAP);
             }
             wake();
         }
     }
 }
 
-/// Indices to decode around `center`, nearest first: center, +1, -1, +2, -2, ... within `radius`, clamped
-/// to `[0, len)`.
-fn window_order(center: usize, radius: usize, len: usize) -> Vec<usize> {
-    let mut out = Vec::with_capacity(radius * 2 + 1);
-    if center < len {
-        out.push(center);
-    }
-    for d in 1..=radius {
-        if center + d < len {
-            out.push(center + d);
-        }
-        if center >= d {
-            out.push(center - d);
-        }
-    }
-    out
-}
-
-/// Drop decoded images farthest from `center` until the retained bytes fit the budget. The visible image
-/// (`center`) is never evicted. `failed` entries are strings - kept cheaply within a small window.
-fn evict_to_budget(cache: &mut Cache, center: usize) {
-    let mut total: usize = cache.ready.values().map(|i| i.bytes()).sum();
-    if total > CACHE_BYTES_CAP {
-        let mut idxs: Vec<usize> = cache.ready.keys().copied().collect();
-        // Farthest from center first.
-        idxs.sort_by_key(|&i| std::cmp::Reverse(i.abs_diff(center)));
-        for i in idxs {
-            if total <= CACHE_BYTES_CAP {
-                break;
-            }
-            if i == center {
-                continue;
-            }
-            if let Some(img) = cache.ready.remove(&i) {
-                total -= img.bytes();
+/// Drop decoded images until the retained bytes fit `cap`: images OUTSIDE the window go first, then the
+/// farthest inside it (by nearest-first position), never the `center`. Failed entries are pruned to the
+/// window (cheap strings, bounded to what is on screen).
+fn evict_to_budget(cache: &mut Cache, want_ids: &[ItemId], center: Option<ItemId>, cap: usize) {
+    let mut total: usize = cache.ready.values().map(|f| f.bytes()).sum();
+    if total > cap {
+        // Rank by nearest-first position in the window; out-of-window ids get usize::MAX (evicted first).
+        let rank = |id: &ItemId| want_ids.iter().position(|w| w == id).unwrap_or(usize::MAX);
+        let mut ids: Vec<ItemId> = cache.ready.keys().copied().collect();
+        ids.sort_by_key(|id| rank(id));
+        // Evict from the back (highest rank = out-of-window / farthest).
+        while total > cap {
+            match ids.pop() {
+                Some(id) => {
+                    if Some(id) == center {
+                        continue;
+                    }
+                    if let Some(f) = cache.ready.remove(&id) {
+                        total -= f.bytes();
+                    }
+                }
+                None => break,
             }
         }
     }
-    cache.failed.retain(|&i, _| i.abs_diff(center) <= 8);
+    let win: HashSet<ItemId> = want_ids.iter().copied().collect();
+    cache.failed.retain(|id, _| win.contains(id));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{DecodedImage, Frames};
+    use std::path::PathBuf;
+
+    /// A `Frames` of a chosen decoded-byte size (a 1-row RGBA image of `bytes/4` pixels).
+    fn frames_of(bytes: usize) -> Arc<Frames> {
+        let px = (bytes / 4).max(1);
+        let img = DecodedImage {
+            width: px as u32,
+            height: 1,
+            rgba: vec![0u8; px * 4],
+        };
+        Arc::new(Frames::still(img))
+    }
 
     #[test]
-    fn window_order_is_nearest_first_and_clamped() {
-        assert_eq!(window_order(0, 2, 5), vec![0, 1, 2]);
-        assert_eq!(window_order(3, 2, 5), vec![3, 4, 2, 1]);
-        assert_eq!(window_order(2, 2, 5), vec![2, 3, 1, 4, 0]);
+    fn evict_drops_out_of_window_first_and_keeps_center() {
+        let mut c = Cache::default();
+        for id in [10u64, 11, 12, 13] {
+            c.ready.insert(id, frames_of(100));
+        }
+        // Window is [12 (center), 13]; cap fits only 2 of the 4 images.
+        evict_to_budget(&mut c, &[12, 13], Some(12), 250);
+        assert!(c.ready.contains_key(&12), "center kept");
+        assert!(c.ready.contains_key(&13), "in-window kept");
+        assert!(!c.ready.contains_key(&10), "out-of-window evicted");
+        assert!(!c.ready.contains_key(&11), "out-of-window evicted");
+    }
+
+    #[test]
+    fn evict_never_drops_center_even_when_over_budget() {
+        let mut c = Cache::default();
+        c.ready.insert(7, frames_of(1000));
+        // Cap far below the single image, but the center must survive.
+        evict_to_budget(&mut c, &[7], Some(7), 10);
+        assert!(c.ready.contains_key(&7));
+    }
+
+    #[test]
+    fn set_want_bumps_generation_only_on_id_change() {
+        let pf = Prefetcher::new(|| {});
+        let src = |n: u64| (n, Source::File(PathBuf::from(format!("no_such_{n}.png"))));
+        assert_eq!(pf.generation(), 0);
+        pf.set_want(vec![src(1), src(2)]);
+        let g1 = pf.generation();
+        assert_eq!(g1, 1, "first non-empty want bumps gen");
+        // Same id-sequence -> NO bump (this is the anti-spin gate).
+        pf.set_want(vec![src(1), src(2)]);
+        assert_eq!(pf.generation(), g1, "identical ids do not bump gen");
+        // Different id-sequence -> bump.
+        pf.set_want(vec![src(2), src(1)]);
+        assert_eq!(pf.generation(), 2, "reordered ids bump gen");
+        pf.set_want(vec![src(3)]);
+        assert_eq!(pf.generation(), 3, "changed ids bump gen");
     }
 }

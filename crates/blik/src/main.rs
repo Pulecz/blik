@@ -15,15 +15,23 @@
 //! is a headless scan + prefetch benchmark (no window).
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use eframe::egui;
 
 use blik_core::{
-    base_scale, scan_dir, Command, Key, KeyChord, Keymap, Mode, Mods, Prefetcher, ScaleMode,
-    Source, ViewState,
+    base_scale, scan_dir, Command, ItemId, Key, KeyChord, Keymap, Mode, Mods, Playlist, Prefetcher,
+    ScaleMode, Source, ViewState,
 };
+
+/// The prefetch window the UI wants, nearest-first: each id paired with a fresh clone of its source (so a
+/// moved item's new path is what a later re-decode uses). Shared by the App and the headless benchmarks.
+fn window_items(pl: &Playlist, radius: usize) -> Vec<(ItemId, Source)> {
+    pl.window_ids(radius)
+        .into_iter()
+        .filter_map(|id| pl.get(id).map(|it| (id, it.source.clone())))
+        .collect()
+}
 
 /// How many neighbors on each side the prefetch worker decodes ahead.
 const PREFETCH_RADIUS: usize = 3;
@@ -31,29 +39,29 @@ const PREFETCH_RADIUS: usize = 3;
 const PAN_STEP: f32 = 60.0;
 
 struct App {
-    sources: Arc<[Source]>,
+    /// The mutable image list + cursor (v0.2: the identity is the stable `ItemId`, not the position).
+    playlist: Playlist,
     prefetch: Prefetcher,
-    current: usize,
     view: ViewState,
     keymap: Keymap,
     mode: Mode,
-    /// The uploaded texture and which index / dimensions it holds.
+    /// The uploaded texture.
     tex: Option<egui::TextureHandle>,
-    /// (image index, frame index) the current texture holds.
-    tex_key: Option<(usize, usize)>,
+    /// (image id, frame index) the current texture holds - keyed by stable id so a cull mutation re-uploads.
+    tex_key: Option<(ItemId, usize)>,
     tex_dims: (u32, u32),
     /// Animation clock: elapsed = anim_offset_ms + (playing ? since anim_base : 0).
     anim_base: Instant,
     anim_offset_ms: u32,
     playing: bool,
-    /// Which index the window title currently reflects.
-    title_index: Option<usize>,
+    /// Which image id the window title currently reflects.
+    title_id: Option<ItemId>,
     /// Toggleable on-canvas info overlay (key `i`).
     show_info: bool,
     /// `--verbose`: print each shown image's path to stdout.
     verbose: bool,
-    /// Last image index a `--verbose` "showing" line was printed for.
-    verbose_index: Option<usize>,
+    /// Last image id a `--verbose` "showing" line was printed for.
+    verbose_id: Option<ItemId>,
     /// GPU max texture dimension - images larger get downscaled before upload (else wgpu panics).
     max_tex: u32,
 }
@@ -61,8 +69,7 @@ struct App {
 impl App {
     fn new(
         cc: &eframe::CreationContext<'_>,
-        sources: Arc<[Source]>,
-        start: usize,
+        playlist: Playlist,
         keymap: Keymap,
         verbose: bool,
     ) -> Self {
@@ -74,14 +81,10 @@ impl App {
             .as_ref()
             .map(|rs| rs.device.limits().max_texture_dimension_2d)
             .unwrap_or(8192);
-        let prefetch = Prefetcher::new(Arc::clone(&sources), PREFETCH_RADIUS, move || {
-            ctx.request_repaint()
-        });
-        prefetch.focus(start);
-        App {
-            sources,
+        let prefetch = Prefetcher::new(move || ctx.request_repaint());
+        let mut app = App {
+            playlist,
             prefetch,
-            current: start,
             view: ViewState::default(),
             keymap,
             mode: Mode::Viewer,
@@ -91,32 +94,41 @@ impl App {
             anim_base: Instant::now(),
             anim_offset_ms: 0,
             playing: true,
-            title_index: None,
+            title_id: None,
             show_info: false,
             verbose,
-            verbose_index: None,
+            verbose_id: None,
             max_tex,
-        }
+        };
+        app.refocus();
+        app
     }
 
-    /// Move to `next`, reset the view to fit, and tell the prefetch worker to re-center.
+    /// Hand the prefetch worker the window around the current cursor. Called after every cursor move or list
+    /// mutation; a no-op wake when the id-set is unchanged (the gen-gate keeps idle at ~0).
+    fn refocus(&mut self) {
+        let items = window_items(&self.playlist, PREFETCH_RADIUS);
+        self.prefetch.set_want(items);
+    }
+
+    /// Move the cursor to `next`, reset the view to fit, and re-center the prefetch window.
     fn go(&mut self, next: usize) {
-        if next != self.current {
-            self.current = next;
+        if next != self.playlist.cursor() {
+            self.playlist.go(next);
             self.view.reset();
             self.anim_base = Instant::now();
             self.anim_offset_ms = 0;
             self.playing = true;
-            self.prefetch.focus(next);
+            self.refocus();
         }
     }
 
     /// Run one named command - the key -> command -> fn seam (DESIGN O-1).
     fn execute(&mut self, cmd: Command, ctx: &egui::Context) {
-        let last = self.sources.len().saturating_sub(1);
+        let last = self.playlist.len().saturating_sub(1);
         match cmd {
-            Command::Next => self.go((self.current + 1).min(last)),
-            Command::Prev => self.go(self.current.saturating_sub(1)),
+            Command::Next => self.go((self.playlist.cursor() + 1).min(last)),
+            Command::Prev => self.go(self.playlist.cursor().saturating_sub(1)),
             Command::First => self.go(0),
             Command::Last => self.go(last),
             Command::ZoomIn => self.view.zoom_by(1.1),
@@ -204,13 +216,19 @@ impl eframe::App for App {
             self.view.zoom_by(1.0 + scroll * 0.0015);
         }
 
+        // --- current-item facts (identity is the stable id now; the list can be empty after a cull) ---
+        let len = self.playlist.len();
+        let cursor = self.playlist.cursor();
+        let cur_id = self.playlist.current_id();
+        let cur_source = self.playlist.current().map(|it| it.source.clone());
+
         // --- resolve the current image's active frame + upload it if changed ---
-        let frames = self.prefetch.get(self.current);
+        let frames = cur_id.and_then(|id| self.prefetch.get(id));
         let have_tex = frames.is_some();
-        if let Some(frames) = &frames {
+        if let (Some(frames), Some(id), Some(src)) = (&frames, cur_id, &cur_source) {
             let elapsed = self.elapsed_ms();
             let fidx = frames.frame_at(elapsed);
-            if self.tex_key != Some((self.current, fidx)) {
+            if self.tex_key != Some((id, fidx)) {
                 let img = &frames.frames[fidx].image;
                 // Stay under the GPU texture limit: downscale a too-large image (keep real dims for fit).
                 let downscaled;
@@ -225,18 +243,18 @@ impl eframe::App for App {
                     &tex_src.rgba,
                 );
                 self.tex = Some(ctx.load_texture("current", color, egui::TextureOptions::LINEAR));
-                self.tex_key = Some((self.current, fidx));
+                self.tex_key = Some((id, fidx));
                 self.tex_dims = (img.width, img.height);
-                if self.verbose && self.verbose_index != Some(self.current) {
+                if self.verbose && self.verbose_id != Some(id) {
                     println!(
                         "blik: showing {} ({}/{}) {}x{}",
-                        self.sources[self.current].location(),
-                        self.current + 1,
-                        self.sources.len(),
+                        src.location(),
+                        cursor + 1,
+                        len,
                         img.width,
                         img.height
                     );
-                    self.verbose_index = Some(self.current);
+                    self.verbose_id = Some(id);
                 }
             }
             // Reactive animation: wake exactly at the next frame boundary (a still image never does).
@@ -265,20 +283,18 @@ impl eframe::App for App {
             let center = rect.center() + egui::vec2(self.view.pan.0, self.view.pan.1);
             let angle = self.view.rotation_quarters as f32 * std::f32::consts::FRAC_PI_2;
             draw_image_quad(painter, tex.id(), center, half, angle);
-        } else {
-            if self.verbose && self.verbose_index != Some(self.current) {
-                if let Some(err) = self.prefetch.error(self.current) {
-                    eprintln!(
-                        "blik: cannot decode {}: {err}",
-                        self.sources[self.current].location()
-                    );
-                    self.verbose_index = Some(self.current);
+        } else if let Some(src) = &cur_source {
+            let err = cur_id.and_then(|id| self.prefetch.error(id));
+            if self.verbose && self.verbose_id != cur_id {
+                if let Some(e) = &err {
+                    eprintln!("blik: cannot decode {}: {e}", src.location());
+                    self.verbose_id = cur_id;
                 }
             }
             // Not decoded yet (or failed). The worker will wake us when it lands; no continuous repaint.
-            let msg = match self.prefetch.error(self.current) {
-                Some(err) => format!("{}: {err}", self.sources[self.current].label()),
-                None => format!("decoding {}/{} ...", self.current + 1, self.sources.len()),
+            let msg = match err {
+                Some(e) => format!("{}: {e}", src.label()),
+                None => format!("decoding {}/{} ...", cursor + 1, len),
             };
             painter.text(
                 rect.center(),
@@ -287,63 +303,68 @@ impl eframe::App for App {
                 egui::FontId::proportional(18.0),
                 egui::Color32::from_gray(180),
             );
+        } else {
+            // The list is empty (everything culled). Nothing to show.
+            painter.text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                "no images",
+                egui::FontId::proportional(18.0),
+                egui::Color32::from_gray(180),
+            );
         }
 
         // --- info overlay (toggle with `i`) ---
         if self.show_info {
-            let name = self.sources[self.current].label();
-            let (w, h) = self.tex_dims;
-            let fmt = self.sources[self.current]
-                .ext()
-                .unwrap_or_default()
-                .to_uppercase();
-            let mut lines = vec![
-                name,
-                format!("{}/{}", self.current + 1, self.sources.len()),
-                format!("{w}x{h}  {fmt}"),
-                format!("{:?}  {:.0}%", self.view.mode, self.view.zoom * 100.0),
-            ];
-            if self.view.rotation_quarters != 0 {
-                lines.push(format!(
-                    "rotated {}deg",
-                    self.view.rotation_quarters as u32 * 90
-                ));
-            }
-            if let Some(fr) = frames.as_ref() {
-                if fr.is_animated() {
-                    let paused = if self.playing { "" } else { " (paused)" };
-                    lines.push(format!("{} frames{paused}", fr.frames.len()));
+            if let Some(src) = &cur_source {
+                let (w, h) = self.tex_dims;
+                let fmt = src.ext().unwrap_or_default().to_uppercase();
+                let mut lines = vec![
+                    src.label(),
+                    format!("{}/{}", cursor + 1, len),
+                    format!("{w}x{h}  {fmt}"),
+                    format!("{:?}  {:.0}%", self.view.mode, self.view.zoom * 100.0),
+                ];
+                if self.view.rotation_quarters != 0 {
+                    lines.push(format!(
+                        "rotated {}deg",
+                        self.view.rotation_quarters as u32 * 90
+                    ));
                 }
-            }
-            let pad = 8.0;
-            let lh = 18.0;
-            let origin = rect.min + egui::vec2(10.0, 10.0);
-            let panel = egui::Rect::from_min_size(
-                origin,
-                egui::vec2(340.0, lines.len() as f32 * lh + pad * 2.0),
-            );
-            painter.rect_filled(panel, 4.0, egui::Color32::from_black_alpha(170));
-            for (k, line) in lines.iter().enumerate() {
-                painter.text(
-                    origin + egui::vec2(pad, pad + k as f32 * lh),
-                    egui::Align2::LEFT_TOP,
-                    line,
-                    egui::FontId::monospace(13.0),
-                    egui::Color32::from_gray(235),
+                if let Some(fr) = frames.as_ref() {
+                    if fr.is_animated() {
+                        let paused = if self.playing { "" } else { " (paused)" };
+                        lines.push(format!("{} frames{paused}", fr.frames.len()));
+                    }
+                }
+                let pad = 8.0;
+                let lh = 18.0;
+                let origin = rect.min + egui::vec2(10.0, 10.0);
+                let panel = egui::Rect::from_min_size(
+                    origin,
+                    egui::vec2(340.0, lines.len() as f32 * lh + pad * 2.0),
                 );
+                painter.rect_filled(panel, 4.0, egui::Color32::from_black_alpha(170));
+                for (k, line) in lines.iter().enumerate() {
+                    painter.text(
+                        origin + egui::vec2(pad, pad + k as f32 * lh),
+                        egui::Align2::LEFT_TOP,
+                        line,
+                        egui::FontId::monospace(13.0),
+                        egui::Color32::from_gray(235),
+                    );
+                }
             }
         }
 
         // --- window title reflects the current image ---
-        if self.title_index != Some(self.current) {
-            let title = format!(
-                "blik - {} ({}/{})",
-                self.sources[self.current].label(),
-                self.current + 1,
-                self.sources.len()
-            );
+        if self.title_id != cur_id {
+            let title = match &cur_source {
+                Some(src) => format!("blik - {} ({}/{})", src.label(), cursor + 1, len),
+                None => "blik - (empty)".to_string(),
+            };
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
-            self.title_index = Some(self.current);
+            self.title_id = cur_id;
         }
     }
 }
@@ -470,38 +491,40 @@ fn draw_image_quad(
 /// Headless validation of the scan + prefetch loop (no window). Focuses each of the first `n` indices in
 /// turn and measures how long until it is ready. `dwell_ms` models the user pausing to look at each image
 /// (browse), which lets the worker run ahead; 0 means scrubbing as fast as decode allows (worst case).
-fn run_selftest(sources: Arc<[Source]>, n: usize, dwell_ms: u64) {
+fn run_selftest(mut playlist: Playlist, n: usize, dwell_ms: u64) {
     use std::time::{Duration, Instant};
     let mode = if dwell_ms > 0 { "browse" } else { "scrub" };
-    let pf = Prefetcher::new(Arc::clone(&sources), PREFETCH_RADIUS, || {});
-    let n = n.min(sources.len());
+    let pf = Prefetcher::new(|| {});
+    let n = n.min(playlist.len());
     let mut worst = 0.0_f64;
     for i in 0..n {
+        playlist.go(i);
+        let Some(id) = playlist.current_id() else {
+            break;
+        };
+        let label = playlist
+            .current()
+            .map(|it| it.source.label())
+            .unwrap_or_default();
         let t = Instant::now();
-        pf.focus(i);
+        pf.set_want(window_items(&playlist, PREFETCH_RADIUS));
         loop {
-            if pf.get(i).is_some() {
+            if pf.get(id).is_some() {
                 break;
             }
-            if let Some(e) = pf.error(i) {
-                println!("  [{}/{}] {} FAILED: {e}", i + 1, n, sources[i].label());
+            if let Some(e) = pf.error(id) {
+                println!("  [{}/{}] {label} FAILED: {e}", i + 1, n);
                 break;
             }
             if t.elapsed() > Duration::from_secs(30) {
-                println!("  [{}/{}] {} TIMEOUT", i + 1, n, sources[i].label());
+                println!("  [{}/{}] {label} TIMEOUT", i + 1, n);
                 break;
             }
             std::thread::sleep(Duration::from_millis(1));
         }
         let ms = t.elapsed().as_secs_f64() * 1000.0;
         worst = worst.max(ms);
-        println!(
-            "  [{}/{}] {} ready in {:.1} ms",
-            i + 1,
-            n,
-            sources[i].label(),
-            ms
-        );
+        println!("  [{}/{}] {label} ready in {:.1} ms", i + 1, n, ms);
         if dwell_ms > 0 {
             std::thread::sleep(Duration::from_millis(dwell_ms));
         }
@@ -511,21 +534,24 @@ fn run_selftest(sources: Arc<[Source]>, n: usize, dwell_ms: u64) {
 
 /// Validate the in-flight handoff: fire several focus jumps WITHOUT waiting, then time until the newest is
 /// ready. The worker must abandon the stale window and prioritize the latest focus (newest wins).
-fn run_race(sources: Arc<[Source]>) {
+fn run_race(mut playlist: Playlist) {
     use std::time::{Duration, Instant};
-    let len = sources.len();
+    let len = playlist.len();
     if len < 3 {
         return;
     }
-    let pf = Prefetcher::new(Arc::clone(&sources), PREFETCH_RADIUS, || {});
+    let pf = Prefetcher::new(|| {});
     let targets = [0usize, len / 2, len - 2];
     let final_idx = targets[targets.len() - 1];
     let t = Instant::now();
+    // Fire the focus jumps back-to-back without waiting; the gen-gate makes the newest window win.
     for &i in &targets {
-        pf.focus(i);
+        playlist.go(i);
+        pf.set_want(window_items(&playlist, PREFETCH_RADIUS));
     }
+    let final_id = playlist.current_id().unwrap();
     loop {
-        if pf.get(final_idx).is_some() || pf.error(final_idx).is_some() {
+        if pf.get(final_id).is_some() || pf.error(final_id).is_some() {
             break;
         }
         if t.elapsed() > Duration::from_secs(30) {
@@ -650,19 +676,15 @@ fn main() -> eframe::Result<()> {
             println!("{mark} {i}: {}", f.display());
         }
     }
-    let sources: Arc<[Source]> = files
-        .into_iter()
-        .map(Source::File)
-        .collect::<Vec<_>>()
-        .into();
+    let sources: Vec<Source> = files.into_iter().map(Source::File).collect();
 
     if selftest {
         println!("=== browse (dwell 150ms: prefetch runs ahead -> should be near-zero) ===");
-        run_selftest(Arc::clone(&sources), 20, 150);
+        run_selftest(Playlist::new(sources.clone(), start), 20, 150);
         println!("=== scrub (no dwell: worst case ~ one decode each) ===");
-        run_selftest(Arc::clone(&sources), 20, 0);
+        run_selftest(Playlist::new(sources.clone(), start), 20, 0);
         println!("=== race (rapid focus jumps: in-flight handoff, newest wins) ===");
-        run_race(sources);
+        run_race(Playlist::new(sources, start));
         return Ok(());
     }
 
@@ -681,9 +703,10 @@ fn main() -> eframe::Result<()> {
         renderer: eframe::Renderer::Wgpu,
         ..Default::default()
     };
+    let playlist = Playlist::new(sources, start);
     eframe::run_native(
         "blik",
         options,
-        Box::new(move |cc| Ok(Box::new(App::new(cc, sources, start, keymap, verbose)))),
+        Box::new(move |cc| Ok(Box::new(App::new(cc, playlist, keymap, verbose)))),
     )
 }
