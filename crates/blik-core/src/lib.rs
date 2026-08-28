@@ -111,6 +111,18 @@ impl Frames {
             .max(1)
     }
 
+    /// Cumulative delay in milliseconds to the START of frame `k` (0 for frame 0). Feeding this to the
+    /// animation clock pins the view on frame `k` - used by mpv-style manual frame stepping (`,` / `.`).
+    /// `k` past the last frame clamps to the last frame's start.
+    pub fn start_ms_of_frame(&self, k: usize) -> u32 {
+        let k = k.min(self.frames.len().saturating_sub(1));
+        self.frames
+            .iter()
+            .take(k)
+            .map(|f| f.delay_ms.max(1) as u32)
+            .sum()
+    }
+
     /// The frame index shown at `elapsed_ms` into a looping animation.
     pub fn frame_at(&self, elapsed_ms: u32) -> usize {
         if self.frames.len() <= 1 {
@@ -148,6 +160,28 @@ impl Frames {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn start_ms_of_frame_accumulates_delays() {
+        let frame = |d: u16| Frame {
+            image: DecodedImage {
+                width: 1,
+                height: 1,
+                rgba: vec![0; 4],
+            },
+            delay_ms: d,
+        };
+        let fs = Frames {
+            frames: vec![frame(100), frame(50), frame(30)],
+        };
+        assert_eq!(fs.start_ms_of_frame(0), 0);
+        assert_eq!(fs.start_ms_of_frame(1), 100);
+        assert_eq!(fs.start_ms_of_frame(2), 150);
+        // pinning the clock to a frame's start ms round-trips through frame_at
+        assert_eq!(fs.frame_at(fs.start_ms_of_frame(2)), 2);
+        // past the end clamps to the last frame's start
+        assert_eq!(fs.start_ms_of_frame(99), 150);
+    }
 
     #[test]
     fn decoded_image_len_invariant_holds_for_empty() {

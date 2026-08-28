@@ -249,6 +249,8 @@ impl App {
             Command::RotateCW => self.view.rotate_cw(),
             Command::RotateCCW => self.view.rotate_ccw(),
             Command::TogglePlay => self.toggle_play(),
+            Command::FramePrev => self.frame_step(-1),
+            Command::FrameNext => self.frame_step(1),
             Command::ToggleInfo => self.show_info = !self.show_info,
             Command::ToggleSlideshow => {
                 self.slideshow = !self.slideshow;
@@ -355,6 +357,27 @@ impl App {
             self.anim_base = Instant::now();
             self.playing = true;
         }
+    }
+
+    /// Step the current animation `delta` frames (mpv-style `,` / `.`), pausing and pinning the clock to that
+    /// frame's start so the paint shows exactly it. A no-op on a still image.
+    fn frame_step(&mut self, delta: isize) {
+        let Some(id) = self.playlist.current_id() else {
+            return;
+        };
+        let Some(frames) = self.prefetch.get(id) else {
+            return;
+        };
+        let n = frames.frames.len();
+        if n <= 1 {
+            return;
+        }
+        let cur = frames.frame_at(self.elapsed_ms());
+        let next = (cur as isize + delta).rem_euclid(n as isize) as usize;
+        self.playing = false;
+        self.anim_offset_ms = frames.start_ms_of_frame(next);
+        self.anim_base = Instant::now();
+        self.status = Some(format!("frame {}/{} (paused)", next + 1, n));
     }
 }
 
@@ -703,6 +726,8 @@ fn to_core_key(k: egui::Key) -> Option<Key> {
         E::Plus => Key::Plus,
         E::Minus => Key::Minus,
         E::Equals => Key::Equals,
+        E::Comma => Key::Char(','),
+        E::Period => Key::Char('.'),
         E::Num0 => Key::Char('0'),
         E::Num1 => Key::Char('1'),
         E::Num2 => Key::Char('2'),

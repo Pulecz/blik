@@ -12,7 +12,8 @@
 #   tab; home end pageup pagedown; plus minus equals; f1..f24. Modifiers: ctrl alt shift super.
 # Commands: next prev first last | zoom_in zoom_out | fit | scale_cycle scale_cycle_rev |
 #   scale_fit scale_actual scale_fill scale_width scale_height (the exact modes, bindable but off the digit
-#   row by default) | rotate_cw rotate_ccw | toggle_play | toggle_info | toggle_slideshow | toggle_grid |
+#   row by default) | rotate_cw rotate_ccw | toggle_play | frame_prev frame_next | toggle_info |
+#   toggle_slideshow | toggle_grid |
 #   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
 #   pan_left pan_right pan_up pan_down | trash delete_permanent undo | mark_toggle mark_clear |
 #   move_to_1..move_to_9 copy_to_1..copy_to_9 | quit
@@ -47,8 +48,10 @@ f = "fit"
 r = "rotate_cw"
 "shift+r" = "rotate_ccw"
 
-# animation
+# animation (p play/pause; , and . step one frame back/forward on a gif/webp, pausing - mpv-style)
 p = "toggle_play"
+"," = "frame_prev"
+"." = "frame_next"
 
 # info overlay
 i = "toggle_info"

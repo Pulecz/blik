@@ -29,6 +29,9 @@ pub enum Command {
     RotateCW,
     RotateCCW,
     TogglePlay,
+    /// Step one animation frame back / forward (mpv-style `,` / `.`), pausing playback. No-op on a still.
+    FramePrev,
+    FrameNext,
     ToggleInfo,
     /// Toggle the timed slideshow (auto-advance every `[view] slideshow_secs`).
     ToggleSlideshow,
@@ -128,6 +131,8 @@ impl Command {
             Command::RotateCW => "rotate_cw",
             Command::RotateCCW => "rotate_ccw",
             Command::TogglePlay => "toggle_play",
+            Command::FramePrev => "frame_prev",
+            Command::FrameNext => "frame_next",
             Command::ToggleInfo => "toggle_info",
             Command::ToggleSlideshow => "toggle_slideshow",
             Command::ToggleGrid => "toggle_grid",
@@ -173,6 +178,8 @@ impl FromStr for Command {
             "rotate_cw" => Command::RotateCW,
             "rotate_ccw" => Command::RotateCCW,
             "toggle_play" => Command::TogglePlay,
+            "frame_prev" => Command::FramePrev,
+            "frame_next" => Command::FrameNext,
             "toggle_info" => Command::ToggleInfo,
             "toggle_slideshow" => Command::ToggleSlideshow,
             "toggle_grid" => Command::ToggleGrid,
@@ -399,6 +406,8 @@ impl Keymap {
             (s(Char('r')), RotateCCW),
             // animation + info + slideshow
             (p(Char('p')), TogglePlay),
+            (p(Char(',')), FramePrev),
+            (p(Char('.')), FrameNext),
             (p(Char('i')), ToggleInfo),
             (p(Char('s')), ToggleSlideshow),
             // pan
@@ -563,6 +572,8 @@ mod tests {
             Command::ScaleWidth,
             Command::ScaleCycleNext,
             Command::ScaleCyclePrev,
+            Command::FramePrev,
+            Command::FrameNext,
             Command::ToggleSlideshow,
             Command::ToggleGrid,
             Command::GridUp,
