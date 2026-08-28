@@ -187,10 +187,18 @@ fn move_into(from: &Path, dir: &Path) -> Result<PathBuf, String> {
 // Prefetch: id-keyed cache over the MUTABLE list (the rework the spike proves)
 // ---------------------------------------------------------------------------------------------------
 
+/// The focus window + a generation counter. The worker blocks until `gen` changes (a real window move),
+/// so an idle viewer does NOT spin. (First cut re-scanned `ids` every loop -> 100% idle CPU; spike finding.)
+#[derive(Default)]
+struct WantState {
+    gen: u64,
+    ids: Vec<u64>,
+}
+
 struct Shared {
     paths: Mutex<HashMap<u64, PathBuf>>, // id -> live path (move updates it; trash/delete removes it)
     cache: Mutex<HashMap<u64, Arc<egui::ColorImage>>>,
-    want: Mutex<Vec<u64>>, // ids to prefetch, nearest-first
+    want: Mutex<WantState>, // ids to prefetch (nearest-first) + a change generation
     cv: Condvar,
     stop: AtomicBool,
     ctx: egui::Context,
@@ -207,7 +215,7 @@ impl Prefetch {
         let shared = Arc::new(Shared {
             paths: Mutex::new(paths),
             cache: Mutex::new(HashMap::new()),
-            want: Mutex::new(Vec::new()),
+            want: Mutex::new(WantState::default()),
             cv: Condvar::new(),
             stop: AtomicBool::new(false),
             ctx,
@@ -223,17 +231,24 @@ impl Prefetch {
         }
     }
 
-    /// Set the focus window; evict cache entries outside it; wake the worker.
+    /// Set the focus window. If it is UNCHANGED, do nothing and do NOT wake the worker (the App calls this
+    /// every frame; waking on an unchanged window is what made the worker spin). On a real change, bump the
+    /// generation, evict cache entries outside the new window, and wake the worker once.
     fn set_want(&self, ids: Vec<u64>) {
         {
-            let keep: HashSet<u64> = ids.iter().copied().collect();
-            self.shared
-                .cache
-                .lock()
-                .unwrap()
-                .retain(|id, _| keep.contains(id));
+            let mut w = self.shared.want.lock().unwrap();
+            if w.ids == ids {
+                return;
+            }
+            w.ids = ids.clone();
+            w.gen = w.gen.wrapping_add(1);
         }
-        *self.shared.want.lock().unwrap() = ids;
+        let keep: HashSet<u64> = ids.into_iter().collect();
+        self.shared
+            .cache
+            .lock()
+            .unwrap()
+            .retain(|id, _| keep.contains(id));
         self.shared.cv.notify_all();
     }
     fn get(&self, id: u64) -> Option<Arc<egui::ColorImage>> {
@@ -261,16 +276,20 @@ impl Drop for Prefetch {
 }
 
 fn worker_loop(sh: Arc<Shared>) {
+    let mut seen: u64 = 0;
     loop {
         let want = {
             let mut w = sh.want.lock().unwrap();
-            while w.is_empty() && !sh.stop.load(Ordering::Relaxed) {
+            // Block until the window generation changes (or stop). NOT `while ids.is_empty()` - a non-empty
+            // unchanged window must still block, else the worker re-scans it forever at 100% CPU.
+            while w.gen == seen && !sh.stop.load(Ordering::Relaxed) {
                 w = sh.cv.wait(w).unwrap();
             }
             if sh.stop.load(Ordering::Relaxed) {
                 return;
             }
-            w.clone()
+            seen = w.gen;
+            w.ids.clone()
         };
         for id in want {
             if sh.stop.load(Ordering::Relaxed) {

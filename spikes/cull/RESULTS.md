@@ -1,9 +1,11 @@
 # Cull spike: RESULTS
 
-**Verdict: PASS.** The mutable list-model + id-keyed prefetch keeps idle 0.0% (reactive), and
-trash/undo/move/collision/batch/permanent all round-trip correctly on the sandbox (12/12 headless selftest
-checks + a GUI input-path check). The v0.2 cull data-model + file-ops shape is de-risked; write the app code
-fresh, adopting the takeaways below.
+**Verdict: PASS - with one bug caught and fixed.** The mutable list-model + id-keyed prefetch keeps idle
+0.0% (reactive) **once the worker is GENERATION-GATED**; a naive first cut (re-scan the `want` set each loop)
+busy-spun at **99.9%** idle. Trash/undo/move/collision/batch/permanent all round-trip correctly on the
+sandbox (12/12 headless selftest + a fullscreen GUI input-path run). The v0.2 cull data-model + file-ops
+shape is de-risked; write the app code fresh, adopting the takeaways below - especially the gen-gated
+prefetch.
 
 ## Risk
 Prove the v0.2 cull SHAPE before app code: a mutable playlist with stable IDs + an id-keyed prefetch over it
@@ -20,7 +22,7 @@ Prove the v0.2 cull SHAPE before app code: a mutable playlist with stable IDs + 
 | check | expected | got |
 |-------|----------|-----|
 | nav after culls (id vs index) | consistent list, correct image | PASS (remove/restore keeps stable id) |
-| idle CPU at rest | ~0% | 0.0% (measure.sh; no repaints - reactive) |
+| idle CPU at rest | ~0% | 99.9% (naive re-scan) -> 0.0% (gen-gated); rss=134MB confirms live |
 | trash + undo round-trip | XDG trash; restore re-inserts at old index | PASS (trash::os_limited restore) |
 | move + name collision | `img_001 (1).png` | PASS |
 | cross-fs EXDEV copy+delete | falls back (if a 2nd fs is used) | code present; NOT exercised (same fs) |
@@ -38,6 +40,13 @@ blik-core/prefetch.rs; a fileops module (trash crate + collision + EXDEV + singl
 FAIL -> what broke (prefetch rework cost idle? undo-restore fragile? collision/EXDEV wrong?) + the fix.>
 
 ## Gotchas found
+- **BUSY-SPIN in the first id-keyed prefetch (the load-bearing catch).** The naive worker looped
+  `{ take want; decode uncached }` with no block once everything was cached, re-scanning the window forever
+  at 99.9% idle CPU. The App also called `set_want` every frame and notified unconditionally. FIX: a
+  GENERATION counter - `set_want` skips an unchanged window (no notify) and bumps `gen` only on a real move;
+  the worker blocks on the condvar until `gen` changes (NOT `while ids.is_empty()`). App code MUST carry
+  this. Also: my first idle measurement read "0.0%" but it was a DEAD process (`rss=n/a` was the tell) -
+  always confirm the process is live (rss present) before trusting an idle number.
 - **Undo-restore does a full `trash::os_limited::list()`** and matches on original path + newest
   `time_deleted`. This is O(whole XDG trash) and gets slow as the trash fills - app code should keep the
   `TrashItem` handle returned/derivable at delete time and restore THAT, rather than re-listing. (This also

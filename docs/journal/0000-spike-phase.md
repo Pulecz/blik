@@ -40,11 +40,15 @@ app code (journal 0009) starts on the S1/S2 foundation.
 - CULL shape (v0.2 de-risk, 2026-08-28, spikes/cull/) - PASS. Not one of the original S1-S5 blockers; the
   owner asked to de-risk cull because it forces a data-model change (the v0.1 Prefetcher is a frozen
   Arc<[Source]> + an index-keyed cache, which a removal/move would stale). Proved: a MUTABLE playlist with
-  STABLE IDs + an id-keyed prefetch that keeps idle 0.0% (D-5b holds through the rework); trash + single-
-  level undo (XDG trash via `trash::os_limited` restore); move with rename-on-collision + cross-fs EXDEV
-  copy+delete; marks/batch (marked-else-current, auto-unmark-on-delete). 12/12 headless `--selftest` checks.
-  Idioms into app code: id-keyed cache + a live id->path map (`forget` on trash, `repath` on move); undo
-  keeps the trash handle (list() is O(trash size)); a `.blik-cull-sandbox` sentinel guards destructive runs.
+  STABLE IDs + an id-keyed prefetch; trash + single-level undo (XDG trash via `trash::os_limited` restore);
+  move with rename-on-collision + cross-fs EXDEV copy+delete; marks/batch (marked-else-current,
+  auto-unmark-on-delete). 12/12 headless `--selftest` checks. CAUGHT A REAL BUG: the first id-keyed prefetch
+  BUSY-SPUN at 99.9% idle (it re-scanned the `want` set with no block once cached); fixed with a GENERATION
+  gate (set_want skips an unchanged window; the worker blocks until gen changes) -> idle 0.0%. (A first idle
+  reading of "0.0%" was a dead process - rss=n/a; always confirm the process is live before trusting it.)
+  Idioms into app code: gen-gated id-keyed cache + a live id->path map (`forget` on trash, `repath` on
+  move); undo keeps the trash handle (list() is O(trash size)); a `.blik-cull-sandbox` sentinel guards
+  destructive runs.
   Added DESIGN R-8 (destructive-op data loss). See spikes/cull/RESULTS.md.
 
 ## Slow-CPU caveat (R-7)
