@@ -19,6 +19,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | DESIGN refs |
 |------|------------|--------------------------|---------|-------------|
+| 0020 | 2026-08-28 | v0.4 viewer polish: zoom-to-cursor + cull arm-lock + sort + slideshow + gif frame-step + configurable info | 18f39ef,d4a5c51,5547a9a,e49bc6a,2151bbc,5beade0,(this) | 5, O-1, O-12 |
 | 0019 | 2026-08-28 | v0.3 grid overview: virtualized thumbnails + keyboard nav + cull-from-grid + configurable pool | 9413549,746f5fd,7def0df,788fa8d,98516b1,5ef998d,(this) | 5, 6(S1), R-3/S5, O-4, D-5b |
 | 0018 | 2026-08-28 | v0.2 cull: keystroke sort/trash/move + marks + single-level undo | 6b0bf1f,2eb02f7,305d881,(this) | 5, 8(R-8), O-12, D-5b |
 | 0017 | 2026-08-27 | fixes: static webp decode + huge-image GPU-texture crash (downscale) | (this) | 4, 5, O-8 |

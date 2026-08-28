@@ -8,19 +8,21 @@ A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux
 riffles, culls. NOT a raster editor, NOT a DAM. Full scope: DESIGN.md sections 1-2.
 
 ## Current status (2026-08-28)
-v0.2 SHIPPED (released as 0.2.0, tagged). Built: v0.1 viewer (riffle + background prefetch, reactive GPU
+v0.3 SHIPPED (released as 0.3.0, tagged). Built: v0.1 viewer (riffle + background prefetch, reactive GPU
 render at 0% idle), v0.2 CULL (keystroke trash/move/copy into config `[targets]` bins, first-class marks +
-batch, single-level undo), and v0.3 GRID overview (BUILT, unreleased): a virtualized thumbnail grid backed
-by a blik-core `Thumbnailer` worker-pool (byte-budget cache, anti-spin gate, visible-window GPU textures);
-Enter toggles viewer<->grid, keyboard cursor nav, and cull-from-grid reusing the viewer's cull code. Decode
-pool width is a config knob `[perf] thumb_workers` (default 6) - it bounds peak RSS (the pool decodes
-full-size images before shrinking; the `--selftest-thumbs` headless bench on the owner's real 153k folder
-measured thumb cache bounded at 255MB but peak RSS 1.9GB @ 6 / 3.9GB @ 14 - the transient decode buffers).
-blik-core is a real toolkit-agnostic library (decode + EXIF, scan, prefetch, playlist, fileops, config,
-input, thumbs); the egui/eframe bin (crates/blik) is the front-end. Spikes done: S1 grid PASS, S2 decode
-PASS, cull PASS; S5 async-scan SUPERSEDED (blik's scan is fast - the ~85s was `ls -l` stat-storm, not blik;
-see DESIGN R-3). NEXT: v0.3 release (bump + PKGBUILD), then O-4 (on-disk thumb cache + reduced-scale decode,
-the real fix for the transient-decode peak RSS).
+batch, single-level undo), v0.3 GRID overview (virtualized thumbnail grid backed by a blik-core
+`Thumbnailer` worker-pool - byte-budget cache, anti-spin gate, visible-window GPU textures; Enter toggles
+viewer<->grid, keyboard cursor nav, cull-from-grid; pool width `[perf] thumb_workers` default 6 bounds peak
+RSS - the `--selftest-thumbs` bench on the real 153k folder measured cache bounded 255MB but peak RSS
+1.9GB@6 / 3.9GB@14, the transient full-size-decode buffers), and v0.4 VIEWER POLISH (BUILT, unreleased,
+journal 0020): cursor-anchored zoom, a cull ARM-LOCK (`c`, locked by default via `[cull] arm_on_start`),
+folder SORT (`[view] sort` name/mtime/size), a SLIDESHOW (`s`, `[view] slideshow_secs`), mpv-style gif
+FRAME-STEP (`,`/`.` with a counter), and a field-configurable INFO overlay (`[info] fields`). blik-core is a
+real toolkit-agnostic library (decode + EXIF, scan, prefetch, playlist, fileops, config, input, thumbs); the
+egui/eframe bin (crates/blik) is the front-end. Spikes done: S1 grid PASS, S2 decode PASS, cull PASS; S5
+async-scan SUPERSEDED. NEXT: v0.4 release (bump + PKGBUILD); a TREE-PANEL spike (new SidePanel/context-menu
+UI + subdir scan + LocationSource) then the v0.5 tree + runtime "set target"; O-4 on-disk thumb cache +
+reduced-scale decode (the real fix for the transient-decode peak RSS).
 
 ## Read order
 1. CLAUDE.md - rules + commands.
