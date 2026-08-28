@@ -7,13 +7,13 @@ grid overview of a directory, does structural quick-edits (crop, rotate, resize,
 culls by moving files into target folders with a keypress. It is deliberately NOT a raster editor
 (that is GIMP/Krita) and NOT a photo-management DAM.
 
-Status: v0.3 released; v0.4 (viewer polish) built. A fast viewer exists - background-prefetch riffle, zoom
-(cursor-anchored) / pan / rotate, fixed-scale modes, EXIF orientation, animated gif/webp with frame-step,
-SVG (plus optional HEIF/AVIF) - alongside keystroke CULL (trash / move / copy into target bins, marks +
-batch + single-level undo, with a lock against accidental moves) and a virtualized thumbnail GRID overview
-(Enter toggles it; keyboard cursor nav + cull from the grid), plus a slideshow, folder sort options, and a
-configurable info overlay. All keys are a TOML-configurable command map. See DESIGN.md for scope and
-decisions, ROADMAP.md for order, HANDOFF.md to get oriented.
+Status: v0.4.1 released. A fast viewer exists - background-prefetch riffle, zoom (cursor-anchored) / pan /
+rotate, fixed-scale modes, EXIF orientation, animated gif/webp with frame-step, SVG (plus optional
+HEIF/AVIF) - alongside keystroke CULL (trash / move / copy into target bins, marks + batch + single-level
+undo that never overwrites a file, with a lock against accidental moves) and a virtualized thumbnail GRID
+overview (Enter toggles it; keyboard + mouse cursor nav, cull from the grid), plus a slideshow, folder sort
+options, and a configurable info overlay. All keys are a TOML-configurable command map; the mouse is
+optional. See DESIGN.md for scope and decisions, ROADMAP.md for order, HANDOFF.md to get oriented.
 
 ## Build / run
 - `cargo build --release`, then `blik <file...|dir>`: one file riffles its folder positioned at it (the named
@@ -30,12 +30,14 @@ decisions, ROADMAP.md for order, HANDOFF.md to get oriented.
   upgrade changes the shipped defaults, blik writes `config.toml.new` beside your file (never touching it;
   it remembers the shipped version in `$XDG_STATE_HOME/blik/config-template-id`). Deleting = XDG trash.
   blik writes nothing else on its own - no cache or data directory.
-- Keys: arrows / hjkl navigate (held keys repeat), +/- or scroll zoom (scroll-zoom follows the cursor), f
-  fit, 0 / shift+0 cycle scale mode, r / shift+r rotate, p play/pause, `,` / `.` step gif frames, s slideshow,
-  i info overlay, drag to pan, Enter grid overview, q quit. Cull: Delete trash (u undo), c arms the 1-9 move
-  keys (locked by default), then 1-9 move the current/marked image into target bin N (shift+1-9 copy), m
-  mark. Rebind under `[keys.viewer]` / `[keys.grid]`; tune sort/slideshow under `[view]`, the overlay under
-  `[info]`, the cull lock under `[cull]`, the grid decode pool under `[perf]`.
+- Keys: arrows / hjkl / space / backspace navigate (held keys repeat), home / end (g / G) first / last, +/-
+  or scroll zoom (scroll-zoom follows the cursor), shift+arrows pan, f fit, 0 / shift+0 cycle scale mode,
+  r / shift+r rotate, p play/pause, `,` / `.` step gif frames, s slideshow, i info overlay, Enter grid
+  overview (there: up/down rows, PageUp/PageDown pages), q / Esc quit. Cull: Delete = trash (u undo);
+  **shift+Delete = permanent delete, the one key with no undo**; c arms the 1-9 move keys (locked by default),
+  then 1-9 move the current/marked image into target bin N (shift+1-9 copy); m marks, shift+m clears marks.
+  Rebind under `[keys.viewer]` / `[keys.grid]`; tune sort/slideshow under `[view]`, the overlay under
+  `[info]`, the cull lock under `[cull]`, the mouse under `[mouse]`, the grid decode pool under `[perf]`.
 - Mouse (never required): in the viewer left / right click = next / prev (`[mouse] click_navigates = false`
   turns that off), middle click = fit, drag = pan, wheel = zoom at the pointer; in the grid click selects a
   cell, double-click opens it, right-click toggles its mark.

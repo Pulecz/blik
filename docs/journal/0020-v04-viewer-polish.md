@@ -56,7 +56,8 @@ wants is being taken separately as a throwaway spike, since it is a whole new UI
   cleaner; the field list is theirs to set.
 
 ## How to verify
-- `make test` (56 core + bin tests), `cargo clippy --all-targets`, `cargo fmt --all -- --check`,
+- `make test` (51 blik-core tests at the time; the bin crate had none until 0021), `cargo clippy
+  --all-targets`, `cargo fmt --all -- --check`,
   `make ascii-check` all green.
 - GUI (confirmed 2026-08-28, fullscreen): scroll-zoom holds the pixel under the cursor; `i` shows the
   configured fields incl. size + a live "frame X/N" on a gif; `,`/`.` step frames (counter + "paused");

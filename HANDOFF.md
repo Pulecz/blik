@@ -8,21 +8,25 @@ A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux
 riffles, culls. NOT a raster editor, NOT a DAM. Full scope: DESIGN.md sections 1-2.
 
 ## Current status (2026-08-28)
-v0.3 SHIPPED (released as 0.3.0, tagged). Built: v0.1 viewer (riffle + background prefetch, reactive GPU
-render at 0% idle), v0.2 CULL (keystroke trash/move/copy into config `[targets]` bins, first-class marks +
-batch, single-level undo), v0.3 GRID overview (virtualized thumbnail grid backed by a blik-core
-`Thumbnailer` worker-pool - byte-budget cache, anti-spin gate, visible-window GPU textures; Enter toggles
-viewer<->grid, keyboard cursor nav, cull-from-grid; pool width `[perf] thumb_workers` default 6 bounds peak
-RSS - the `--selftest-thumbs` bench on the real 153k folder measured cache bounded 255MB but peak RSS
-1.9GB@6 / 3.9GB@14, the transient full-size-decode buffers), and v0.4 VIEWER POLISH (BUILT, unreleased,
-journal 0020): cursor-anchored zoom, a cull ARM-LOCK (`c`, locked by default via `[cull] arm_on_start`),
-folder SORT (`[view] sort` name/mtime/size), a SLIDESHOW (`s`, `[view] slideshow_secs`), mpv-style gif
-FRAME-STEP (`,`/`.` with a counter), and a field-configurable INFO overlay (`[info] fields`). blik-core is a
-real toolkit-agnostic library (decode + EXIF, scan, prefetch, playlist, fileops, config, input, thumbs); the
-egui/eframe bin (crates/blik) is the front-end. Spikes done: S1 grid PASS, S2 decode PASS, cull PASS; S5
-async-scan SUPERSEDED. NEXT: v0.4 release (bump + PKGBUILD); a TREE-PANEL spike (new SidePanel/context-menu
-UI + subdir scan + LocationSource) then the v0.5 tree + runtime "set target"; O-4 on-disk thumb cache +
-reduced-scale decode (the real fix for the transient-decode peak RSS).
+v0.4.1 SHIPPED (packaged; v0.4.0 tagged, v0.4.1 tagged on the owner's confirm). Built: v0.1 viewer (riffle
++ background prefetch, reactive GPU render at 0% idle), v0.2 CULL (keystroke trash/move/copy into config
+`[targets]` bins, first-class marks + batch, single-level undo), v0.3 GRID overview (virtualized thumbnail
+grid backed by a blik-core `Thumbnailer` worker-pool - byte-budget cache, anti-spin gate, visible-window GPU
+textures; Enter toggles viewer<->grid, keyboard cursor nav, cull-from-grid; pool width `[perf]
+thumb_workers` default 6 bounds peak RSS - the `--selftest-thumbs` bench on the real 153k folder measured
+cache bounded 255MB but peak RSS 1.9GB@6 / 3.9GB@14, the transient full-size-decode buffers), v0.4 VIEWER
+POLISH (journal 0020: cursor-anchored zoom, a cull ARM-LOCK `c` locked by default via `[cull]
+arm_on_start`, folder SORT `[view] sort`, a SLIDESHOW `s`, mpv-style gif FRAME-STEP `,`/`.`, a
+field-configurable INFO overlay `[info] fields`), and v0.4.1 (journal 0021): MOUSE (grid click / double-click
+/ right-click, viewer click nav + middle-click fit, `[mouse] click_navigates`), key auto-repeat for movement
+only, `[view] slideshow_loop`, and a review-driven HARDENING sweep - cull undo can no longer overwrite files
+or desync the list (cull.rs moved into blik-core and unit-tested), config warns on typos and applies keys in
+file order, CLI usage errors + `--help`, the overlay reads the current image. blik-core is a real
+toolkit-agnostic library (decode + EXIF, scan, prefetch, playlist, fileops, cull, config, input, thumbs);
+the egui/eframe bin (crates/blik) is the front-end. Spikes done: S1 grid PASS, S2 decode PASS, cull PASS;
+S5 async-scan SUPERSEDED. NEXT: the TREE-PANEL spike (new SidePanel/context-menu UI + subdir scan +
+LocationSource; the owner wants Opus 4.8 on it) then the v0.5 tree + runtime "set target"; O-4 on-disk thumb
+cache + reduced-scale decode (the real fix for the transient-decode peak RSS). Order: ROADMAP.md.
 
 ## Read order
 1. CLAUDE.md - rules + commands.
@@ -54,8 +58,12 @@ image folders are the owner's - the agent writes code + exact commands, the owne
 2. Where does a per-tool competitive finding get recorded, and where does the resulting verdict go?
    (Answer: finding -> frozen RESEARCH_<tool>.md; verdict -> DESIGN feature catalog. Never edit the
    RESEARCH file after commit.)
-3. Which GUI toolkit does blik use? (Answer: undecided; spike S1 decides. If you assumed one, re-read D-5.)
-4. Can you run a 50k-image scan benchmark yourself and paste the numbers? (Answer: no - that is a heavy
-   run on the owner's real data; write the code + command, the owner runs it.)
+3. Which GUI toolkit does blik use? (Answer: egui/eframe on wgpu - the vendored 0.36 fork carrying the PR
+   #8398 Wayland occluded-CPU fix - decided by spike S1 (D-5). blik-core stays toolkit-agnostic so a
+   TUI/softbuffer front-end can follow; the app paints one full-rect canvas via the fork's `ui()`.)
+4. Can you run a 50k-image scan benchmark yourself and paste the numbers? (Answer: not on the owner's REAL
+   folders - write the code + exact command, the owner runs it and reports. Bounded, self-exiting checks on
+   a sandbox - unit tests, `--selftest*` on generated images, a fullscreen GUI capture driven by swaymsg +
+   wtype + grim - you run yourself.)
 5. What does blik store per image on disk for tags/ratings? (Answer: nothing by default; opt-in CENTRAL
    SQLite only. No per-file sidecars - D-2.)

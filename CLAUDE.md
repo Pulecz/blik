@@ -15,8 +15,9 @@ photo-management DAM. Full scope in DESIGN.md.
 Then the relevant docs/journal/NNNN-*.md for the area you touch.
 
 ## Project status
-Design-program phase. NO application code yet. Blocking spikes (see DESIGN.md "Spikes") must PASS
-before any app code is written. Current work = scaffold + research sweep + spikes.
+Shipping: v0.4.1 (2026-08-28). App code lives in crates/blik-core (toolkit-agnostic library) + crates/blik
+(the egui/eframe front-end); see HANDOFF.md for what each release built. The SPIKE GATE below still applies
+to every NEW risky feature (next: the folder tree panel) - it is not a phase that ended.
 
 ## Build / run commands
 - `make` or `make help` - list targets (NEVER builds or runs on its own).

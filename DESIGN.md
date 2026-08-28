@@ -3,7 +3,8 @@
 Single source of truth. When someone asks "why does blik do X" or "why does it NOT have Y", the answer
 is here or gets added here. Research findings live in RESEARCH_*.md and SURVEY.md; DECISIONS live here.
 
-Status: design-program v0 (2026-08-26). No application code yet. Blocking spikes gate app code.
+Status: v0.4.1 shipped (2026-08-28); the design program began 2026-08-26. App code lives in crates/
+(blik-core + the egui bin); spikes still gate every NEW risky feature (next: the tree panel, section 6).
 
 ---
 
@@ -125,15 +126,15 @@ Viewer
 - Per-image restore of zoom/rotation/position - idea from shufti - MAYBE
 - Text info overlay (name/index/dims/format/scale/zoom) - toggle key `i` - BUILT (v0.1.x; templated {token} + EXIF fields later; journal 0016)
 - Minimal-but-discoverable UX: no persistent chrome, full keyboard always live, info in title/overlay, errors on canvas, one context menu [qView] - the `i` info OVERLAY is BUILT + field-configurable (`[info] fields`: name/index/path/dims/format/size/mtime/zoom/rotation/frame; v0.4, journal 0020; v0.4.1: dims/zoom read the CURRENT decoded image - never the previous image's texture - zoom shows the effective on-screen scale "N% of actual size", sizes are 1024-based KiB/MiB, mtime UTC; a thumbnail that failed to decode is a red-cross grid cell, not a forever-gray placeholder); the one context menu is PLANNED (with the tree-panel spike)
-- Cursor-anchored zoom + rounding-error accumulation; nearest/linear filter toggle by zoom (pixel-peep) [qView] - PLANNED
+- Cursor-anchored zoom + rounding-error accumulation; nearest/linear filter toggle by zoom (pixel-peep) [qView] - cursor-anchored zoom BUILT (v0.4, see "Zoom / pan" above); the nearest/linear filter toggle PLANNED
 Browser / organizer
 - Grid / contact-sheet overview (`blik .`) - virtualized visible-scheme + worker-pool thumbs [swayimg/nsxiv] - S1 Phase 2 PASS (spikes/grid; 40k @ fullscreen: idle/occluded 0.0%, scroll 0.66ms/frame, RSS 267MB visible-window-bounded). App code = thumbs pool WITH byte-budget eviction + row-bounded read-ahead; scan runs OFF-THREAD (fast: 153k in ~1-2s; the ~85s was `ls -l`, not blik - S5 spike SUPERSEDED, see sec 6). v0.3 BUILT (journal 0019): virtualized `ScrollArea::show_viewport` grid + a blik-core `Thumbnailer` worker-pool (id-keyed cache, 256MB byte-budget eviction, condvar anti-spin gate, row-capped read-ahead) + visible-window GPU texture load/unload; Enter toggles viewer<->grid, the grid cursor IS the playlist cursor, cull-from-grid reuses the viewer's cull code (mark/move/copy/trash/undo); v0.4.1 adds MOUSE cells (click selects, double-click opens, right-click marks - `grid.rs` records the click during the paint pass and applies it after, one repaint per click) and fixes the first-frame row move (`grid::geometry` runs before the key loop). Pool width is a config tunable `[perf] thumb_workers` (default 6) - see O-4. Measured on the owner's real 153,227-image folder (`--selftest-thumbs`, read-only): scan 4.5s off-thread; thumb cache stays 255MB (bounded); peak RSS 1.9GB @ 6 workers / 3.9GB @ 14 (the pool's transient full-size decode buffers, NOT the cache)
 - Thumbnail cache: freedesktop spec ($XDG_CACHE_HOME/thumbnails/<size>/md5(file-URI).png, buckets 128/256/512/1024, Thumb::URI+MTime, mtime-validated) + EXIF-embedded-thumb fast-path [feh/nsxiv] - IN-MEMORY byte-budget thumb cache BUILT (v0.3, bounded 256MB); the ON-DISK freedesktop cache + a reduced-scale/streaming decode path stay PLANNED (O-4) and are the real fix for the transient FULL-size-decode peak RSS the v0.3 bench surfaced (currently mitigated by the `[perf] thumb_workers` knob, journal 0019)
 - Image list: recursive + adjacent load; sort alpha/numeric/mtime/size/random + reverse; filelists (save/restore a cull session, stdin) [swayimg/feh] - SORT name/mtime/size + reverse BUILT (v0.4, `[view] sort`/`sort_reverse`; name is stat-free + the default, mtime/size stat per file; journal 0020). Recursive + adjacent + random + filelists still PLANNED
-- Navigation: next/prev/first/last/next_dir/prev_dir/random; ranger-style riffle (cursor-move auto-loads focused image); per-directory cursor memory [imv/vimiv] - PLANNED
+- Navigation: next/prev/first/last/next_dir/prev_dir/random; ranger-style riffle (cursor-move auto-loads focused image); per-directory cursor memory [imv/vimiv] - next/prev/first/last BUILT (v0.1; held keys auto-repeat since v0.4.1, cull keys never); next_dir/prev_dir/random + per-directory cursor memory PLANNED
 - Marks: first-class multi-select (toggle, count, anchor, range/invert/paint/jump; auto-unmark-on-delete; clear/restore undo); persisted + named bins; a %m-style selection token [nsxiv/vimiv] - v0.2 BUILT (in-memory: m toggle / shift+m clear / count + auto-unmark-on-remove; marked-if-any-else-current drives every cull op; journal 0018). PLANNED still: anchor + range/invert/paint/jump, persisted + NAMED bins (O-5 SQLite), the %m token.
 - Cull: a keystroke moves/copies/trashes the target (marked-if-any-ELSE-current) then advances - NATIVE (async, undoable, direct list-model update; NO stat-diff, no ghosts, no UI block). Targets = config `[targets]` slots 1..9 -> dirs (v0.2; the interactive RUNTIME "set target" action is DEFERRED to a later slice - supersedes the earlier "set at runtime, favorites in TOML" plan). Keymap LOCKED 2026-08-28 (superseding the digit scale-modes): bare 1-9 MOVE current -> slot N + advance, shift+1-9 COPY (leaves original; config-swappable), 0 / shift+0 cycle scale mode, Delete = TRASH (XDG + undo), Shift+Delete = permanent (the ONLY non-undoable op; NO modal - the tool's speed ethos, HUD says so), u = undo. Move + trash REMOVE the item from the list; copy LEAVES it (multi-bin). [model from nsxiv/feh/vimiv] - DE-RISKED (spikes/cull PASS) + v0.2 SINGLE-ITEM BUILT (trash/permanent/move/copy + collision/EXDEV + single-level undo + HUD; blik-core Playlist/fileops/cull - cull.rs moved from the bin into blik-core in v0.4.1; `--selftest-cull` PASS): stable-id mutable list + GENERATION-GATED id-keyed prefetch (idle 0.0%; a naive re-scan spun 99.9% - the worker must block until the focus window changes). Marks (m toggle / shift+m clear) + BATCH (marked-if-any-else-current, auto-unmark, one undo restores the whole batch to exact positions) now BUILT too (v0.2 COMPLETE; journal 0018, O-12). v0.4 adds a cull ARM-LOCK: `c` toggles whether the 1-9 move/copy keys are live (LOCKED by default via `[cull] arm_on_start`; a "CULL ARMED" HUD shows the state), a safety against accidental moves while just viewing - Trash/Delete/Undo are never gated (journal 0020). R-8. (blik's differentiator)
-- File ops: copy/move/rename/delete(trash) native; exec argv vectors (no shell) - PLANNED
+- File ops: copy/move/rename/delete(trash) native; exec argv vectors (no shell) - copy/move/trash BUILT (v0.2 `fileops`, hardened v0.4.1 - see R-8); rename + the exec-argv hooks PLANNED (section 12 Tier 1)
 - Filesystem watch - inotify on parent dir [swayimg/nsxiv] - SPIKE (S5)
 - Info overlay: user {token} templates over a state vocabulary (name/index/count/dims/EXIF), SAFE interpolation (no shell) [imv/feh] - MAYBE
 - Sidecar captions: dir/img.txt read + in-app edit/save [feh] - MAYBE (cull annotation)
@@ -142,7 +143,7 @@ Browser / organizer
 - Flag-buckets: Alt+1/2/3 toss the current image into bucket N while riffling, then flush a bucket to a target folder [gThumb selections] - PLANNED (lightest collect-then-act cull)
 - Ratings 0-5 (+ reject), SEPARATE from binary marks, on number keys -> central DB (NOT XMP write-back) [Geeqie/nomacs] - MAYBE
 - Collections: a named, ordered, CROSS-FOLDER path list that BECOMES the nav set; stored in the central DB (optional .gqv import/export); per-item note, tolerate-missing, go-to-original [Geeqie/gThumb catalogs] - PLANNED
-- Cull engine detail: keypress -> move/copy/trash/append-to-collection to a target, AUTO-ADVANCE, reversible single-level UNDO; targets bound to DIRECT keys [Geeqie sort-bar] - PLANNED
+- Cull engine detail: keypress -> move/copy/trash/append-to-collection to a target, AUTO-ADVANCE, reversible single-level UNDO; targets bound to DIRECT keys [Geeqie sort-bar] - BUILT (v0.2, the "Cull" entry above is the record); append-to-collection PLANNED with collections
 - Tags - central DB or flat-text [vimiv] - MAYBE (off by default)
 - Follow mode: vimium-style typed labels on thumbnails to jump/select [pqiv] - PLANNED (keyboard cull)
 - Live filter box: narrow the folder by name as you type [nomacs] - PLANNED
@@ -360,7 +361,8 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   marketplace. Added O-9 (plugin ABI) + O-10 (web build). POSITIONING broadened: a fork / reuse / clean
   reimplementation = win; blik as a 2026 reference-design spike. ROADMAP curated into product milestones
   (v0.1 mpv-viewer -> v0.2 cull -> v0.3 grid+collections -> v0.4 edit+batch -> v0.5+ -> post-v1). No app code
-  yet (owner: no rush).
+  yet (owner: no rush). [SUPERSEDED: the v0.1 walking skeleton landed the same day; the milestones were
+  re-cut 2026-08-28 after v0.4.1 - see ROADMAP.md.]
 - 2026-08-27: a media library organizer use-case study (a private note, journal 0008) + O-2/O-3 resolved. a media library organizer drives mpv via
   spawn + a per-instance Unix JSON socket; packed images = /blob/<hash> HTTP URLs (bearer), eager load, no
   prefetch (the 10MB-"next" stall = blik's motivation). Folded: a SOURCE abstraction (file | HTTP+headers |
@@ -409,7 +411,10 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   with its OWN IPC control socket (a media library organizer spawns + reaps many concurrently). The IPC is a BIDIRECTIONAL
   remote-control protocol (section 12): commands IN (open / load-playlist, next, prev, goto-index, quit,
   slideshow hold|every-N-s, optional overlay-text) + events OUT (current-item-changed(index/id), action-key,
-  exit) [a media library organizer]. Exact mechanism at app-build time. (config format = TOML, see O-1.)
+  exit) [a media library organizer]. Exact mechanism at app-build time. (config format = TOML, see O-1.) Candidate from the
+  owner (v0.4.1): a grid MIDDLE-CLICK opening the cell in a SECOND blik instance that inherits the first
+  one's decoded memory - that needs the shared-memory / IPC design here, so middle-click stays unbound until
+  then (a plain `blik <file>` spawn would be ~10 lines but decodes from scratch).
 - O-4 RESOLVED: use the freedesktop Thumbnail Managing Standard shared cache
   ($XDG_CACHE_HOME/thumbnails/<size>/md5(file://URI).png, size buckets 128/256/512/1024, Thumb::URI+MTime,
   mtime-validated) [feh] - interop with every Linux image app + near-free correctness; plus an
