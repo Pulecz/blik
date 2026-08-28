@@ -188,7 +188,7 @@ mod svg {
 
     /// tiny_skia gives premultiplied RGBA; egui wants unmultiplied. Opaque pixels are unchanged.
     fn unpremultiply(buf: &mut [u8]) {
-        for px in buf.chunks_exact_mut(4) {
+        for px in buf.as_chunks_mut::<4>().0 {
             let a = px[3] as u16;
             if a > 0 && a < 255 {
                 px[0] = (px[0] as u16 * 255 / a) as u8;
@@ -269,7 +269,7 @@ mod anim {
         for frame in frames_iter {
             let frame = frame.map_err(|e| DecodeError::Format(format!("frame: {e}")))?;
             let (num, den) = frame.delay().numer_denom_ms();
-            let delay_ms = if den == 0 { 100 } else { (num / den) as u16 };
+            let delay_ms = num.checked_div(den).unwrap_or(100) as u16;
             let buf = frame.into_buffer();
             let (w, h) = (buf.width(), buf.height());
             out.push(Frame {
@@ -298,7 +298,7 @@ mod tests {
         for (fourcc, sz) in chunks {
             body.extend_from_slice(*fourcc);
             body.extend_from_slice(&(*sz as u32).to_le_bytes());
-            body.extend(std::iter::repeat(0u8).take(*sz + (*sz & 1)));
+            body.extend(std::iter::repeat_n(0u8, *sz + (*sz & 1)));
         }
         let mut d = Vec::new();
         d.extend_from_slice(b"RIFF");
