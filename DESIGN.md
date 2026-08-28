@@ -3,8 +3,9 @@
 Single source of truth. When someone asks "why does blik do X" or "why does it NOT have Y", the answer
 is here or gets added here. Research findings live in RESEARCH_*.md and SURVEY.md; DECISIONS live here.
 
-Status: v0.4.1 shipped (2026-08-28); the design program began 2026-08-26. App code lives in crates/
-(blik-core + the egui bin); spikes still gate every NEW risky feature (next: the tree panel, section 6).
+Status: v0.4.1 shipped (2026-08-28); the tree-panel spike S6 PASSED the same evening (section 6) and the
+v0.5 tree build is next; the design program began 2026-08-26. App code lives in crates/ (blik-core + the
+egui bin); spikes still gate every NEW risky feature.
 
 ---
 
@@ -125,7 +126,7 @@ Viewer
 - Chessboard background for transparency [swayimg] - PLANNED
 - Per-image restore of zoom/rotation/position - idea from shufti - MAYBE
 - Text info overlay (name/index/dims/format/scale/zoom) - toggle key `i` - BUILT (v0.1.x; templated {token} + EXIF fields later; journal 0016)
-- Minimal-but-discoverable UX: no persistent chrome, full keyboard always live, info in title/overlay, errors on canvas, one context menu [qView] - the `i` info OVERLAY is BUILT + field-configurable (`[info] fields`: name/index/path/dims/format/size/mtime/zoom/rotation/frame; v0.4, journal 0020; v0.4.1: dims/zoom read the CURRENT decoded image - never the previous image's texture - zoom shows the effective on-screen scale "N% of actual size", sizes are 1024-based KiB/MiB, mtime UTC; a thumbnail that failed to decode is a red-cross grid cell, not a forever-gray placeholder); the one context menu is PLANNED (with the tree-panel spike)
+- Minimal-but-discoverable UX: no persistent chrome, full keyboard always live, info in title/overlay, errors on canvas, one context menu [qView] - the `i` info OVERLAY is BUILT + field-configurable (`[info] fields`: name/index/path/dims/format/size/mtime/zoom/rotation/frame; v0.4, journal 0020; v0.4.1: dims/zoom read the CURRENT decoded image - never the previous image's texture - zoom shows the effective on-screen scale "N% of actual size", sizes are 1024-based KiB/MiB, mtime UTC; a thumbnail that failed to decode is a red-cross grid cell, not a forever-gray placeholder); the one context menu is DE-RISKED (S6 PASS, 2026-08-28: a row context menu + modal prompts inside the fork's `ui()` at 0% idle) and lands with the v0.5 tree panel
 - Cursor-anchored zoom + rounding-error accumulation; nearest/linear filter toggle by zoom (pixel-peep) [qView] - cursor-anchored zoom BUILT (v0.4, see "Zoom / pan" above); the nearest/linear filter toggle PLANNED
 Browser / organizer
 - Grid / contact-sheet overview (`blik .`) - virtualized visible-scheme + worker-pool thumbs [swayimg/nsxiv] - S1 Phase 2 PASS (spikes/grid; 40k @ fullscreen: idle/occluded 0.0%, scroll 0.66ms/frame, RSS 267MB visible-window-bounded). App code = thumbs pool WITH byte-budget eviction + row-bounded read-ahead; scan runs OFF-THREAD (fast: 153k in ~1-2s; the ~85s was `ls -l`, not blik - S5 spike SUPERSEDED, see sec 6). v0.3 BUILT (journal 0019): virtualized `ScrollArea::show_viewport` grid + a blik-core `Thumbnailer` worker-pool (id-keyed cache, 256MB byte-budget eviction, condvar anti-spin gate, row-capped read-ahead) + visible-window GPU texture load/unload; Enter toggles viewer<->grid, the grid cursor IS the playlist cursor, cull-from-grid reuses the viewer's cull code (mark/move/copy/trash/undo); v0.4.1 adds MOUSE cells (click selects, double-click opens, right-click marks - `grid.rs` records the click during the paint pass and applies it after, one repaint per click) and fixes the first-frame row move (`grid::geometry` runs before the key loop). Pool width is a config tunable `[perf] thumb_workers` (default 6) - see O-4. Measured on the owner's real 153,227-image folder (`--selftest-thumbs`, read-only): scan 4.5s off-thread; thumb cache stays 255MB (bounded); peak RSS 1.9GB @ 6 workers / 3.9GB @ 14 (the pool's transient full-size decode buffers, NOT the cache)
@@ -133,7 +134,7 @@ Browser / organizer
 - Image list: recursive + adjacent load; sort alpha/numeric/mtime/size/random + reverse; filelists (save/restore a cull session, stdin) [swayimg/feh] - SORT name/mtime/size + reverse BUILT (v0.4, `[view] sort`/`sort_reverse`; name is stat-free + the default, mtime/size stat per file; journal 0020). Recursive + adjacent + random + filelists still PLANNED
 - Navigation: next/prev/first/last/next_dir/prev_dir/random; ranger-style riffle (cursor-move auto-loads focused image); per-directory cursor memory [imv/vimiv] - next/prev/first/last BUILT (v0.1; held keys auto-repeat since v0.4.1, cull keys never); next_dir/prev_dir/random + per-directory cursor memory PLANNED
 - Marks: first-class multi-select (toggle, count, anchor, range/invert/paint/jump; auto-unmark-on-delete; clear/restore undo); persisted + named bins; a %m-style selection token [nsxiv/vimiv] - v0.2 BUILT (in-memory: m toggle / shift+m clear / count + auto-unmark-on-remove; marked-if-any-else-current drives every cull op; journal 0018). PLANNED still: anchor + range/invert/paint/jump, persisted + NAMED bins (O-5 SQLite), the %m token.
-- Cull: a keystroke moves/copies/trashes the target (marked-if-any-ELSE-current) then advances - NATIVE (async, undoable, direct list-model update; NO stat-diff, no ghosts, no UI block). Targets = config `[targets]` slots 1..9 -> dirs (v0.2; the interactive RUNTIME "set target" action is DEFERRED to a later slice - supersedes the earlier "set at runtime, favorites in TOML" plan). Keymap LOCKED 2026-08-28 (superseding the digit scale-modes): bare 1-9 MOVE current -> slot N + advance, shift+1-9 COPY (leaves original; config-swappable), 0 / shift+0 cycle scale mode, Delete = TRASH (XDG + undo), Shift+Delete = permanent (the ONLY non-undoable op; NO modal - the tool's speed ethos, HUD says so), u = undo. Move + trash REMOVE the item from the list; copy LEAVES it (multi-bin). [model from nsxiv/feh/vimiv] - DE-RISKED (spikes/cull PASS) + v0.2 SINGLE-ITEM BUILT (trash/permanent/move/copy + collision/EXDEV + single-level undo + HUD; blik-core Playlist/fileops/cull - cull.rs moved from the bin into blik-core in v0.4.1; `--selftest-cull` PASS): stable-id mutable list + GENERATION-GATED id-keyed prefetch (idle 0.0%; a naive re-scan spun 99.9% - the worker must block until the focus window changes). Marks (m toggle / shift+m clear) + BATCH (marked-if-any-else-current, auto-unmark, one undo restores the whole batch to exact positions) now BUILT too (v0.2 COMPLETE; journal 0018, O-12). v0.4 adds a cull ARM-LOCK: `c` toggles whether the 1-9 move/copy keys are live (LOCKED by default via `[cull] arm_on_start`; a "CULL ARMED" HUD shows the state), a safety against accidental moves while just viewing - Trash/Delete/Undo are never gated (journal 0020). R-8. (blik's differentiator)
+- Cull: a keystroke moves/copies/trashes the target (marked-if-any-ELSE-current) then advances - NATIVE (async, undoable, direct list-model update; NO stat-diff, no ghosts, no UI block). Targets = config `[targets]` slots 1..9 -> dirs (v0.2); the RUNTIME "set target" action is v0.5, DE-RISKED by S6 (2026-08-28): digits or the context menu in the tree panel set slot N to the cursor folder, runtime targets persist in `$XDG_STATE_HOME/blik/targets.toml` (loaded over config `[targets]`) with a save-or-forget prompt on exit when they changed - the owner's choice, superseding both the v0.2 "deferred" note and the earlier "favorites in TOML" plan. Keymap LOCKED 2026-08-28 (superseding the digit scale-modes): bare 1-9 MOVE current -> slot N + advance, shift+1-9 COPY (leaves original; config-swappable), 0 / shift+0 cycle scale mode, Delete = TRASH (XDG + undo), Shift+Delete = permanent (the ONLY non-undoable op; NO modal - the tool's speed ethos, HUD says so), u = undo. Move + trash REMOVE the item from the list; copy LEAVES it (multi-bin). [model from nsxiv/feh/vimiv] - DE-RISKED (spikes/cull PASS) + v0.2 SINGLE-ITEM BUILT (trash/permanent/move/copy + collision/EXDEV + single-level undo + HUD; blik-core Playlist/fileops/cull - cull.rs moved from the bin into blik-core in v0.4.1; `--selftest-cull` PASS): stable-id mutable list + GENERATION-GATED id-keyed prefetch (idle 0.0%; a naive re-scan spun 99.9% - the worker must block until the focus window changes). Marks (m toggle / shift+m clear) + BATCH (marked-if-any-else-current, auto-unmark, one undo restores the whole batch to exact positions) now BUILT too (v0.2 COMPLETE; journal 0018, O-12). v0.4 adds a cull ARM-LOCK: `c` toggles whether the 1-9 move/copy keys are live (LOCKED by default via `[cull] arm_on_start`; a "CULL ARMED" HUD shows the state), a safety against accidental moves while just viewing - Trash/Delete/Undo are never gated (journal 0020). R-8. (blik's differentiator)
 - File ops: copy/move/rename/delete(trash) native; exec argv vectors (no shell) - copy/move/trash BUILT (v0.2 `fileops`, hardened v0.4.1 - see R-8); rename + the exec-argv hooks PLANNED (section 12 Tier 1)
 - Filesystem watch - inotify on parent dir [swayimg/nsxiv] - SPIKE (S5)
 - Info overlay: user {token} templates over a state vocabulary (name/index/count/dims/EXIF), SAFE interpolation (no shell) [imv/feh] - MAYBE
@@ -152,6 +153,9 @@ Browser / organizer
 - Resume last session: reopen last folder + cursor + per-image zoom/rotation/pan [qView gap + shufti; O-5] - PLANNED
 - Unix glue: stdin image, filelist-from-stdin, output-selection to stdout [pqiv/feh] - PLANNED
 - Recent dirs with pinning [nomacs/qView] - PLANNED
+- Folder TREE side panel [XnViewMP/nomacs/Geeqie] - a LAZY whole-filesystem tree from `/` (one readdir per expand, never recursive; mount points flagged from /proc/self/mountinfo and never auto-descended; symlinked dirs marked, followed only on explicit expand; dotdirs behind a toggle), revealed to the opened folder at start, a toggle in BOTH viewer and grid (default hidden), its own `[keys.tree]` table (`t` toggle+focus, Tab hop, j/k, l/h expand-or-child / collapse-or-parent, Enter loads the folder, 1-9 set target N, n new folder, `.` hidden; digits in the tree never cull), click = load, right-click = the one context menu, lazy image COUNTS on visible rows (`[tree] counts`, default on) - SPIKE S6 PASS (2026-08-28, spikes/tree_panel: idle/occluded 0.0% with panel + menu + modal open, flatten 2 ms at 10k rows, paint 0.1 ms/frame) -> v0.5. Reverses RESEARCH_nomacs's "DEFER the tree dock" verdict (decision log 2026-08-28)
+- Drag-and-drop cull [XnViewMP] - drag the current / marked images from the grid onto a tree folder = move (shift = copy), a collapsed row spring-expands after ~0.7 s of hovering; reuses `cull::send_targets` - S6 PASS -> v0.5
+- New folder from the tree - context menu / `n`, a modal one-line prompt (mkdir a cull bin on the fly, then set it as a target) - S6 PASS -> v0.5
 Structural edit
 - Crop - PLANNED
 - Rotate / flip (write-back) - lossless for JPEG where possible - PLANNED
@@ -207,6 +211,18 @@ and RESULTS.md (bold Verdict, real numbers, decision, follow-ups folded here). S
   enumerate is readdir-fast (153k in ~1-2s; the "~85s" was `ls -l`, not blik), so v0.3 just scans off-thread,
   no spike. The watch half (notify/inotify -> live grid updates) is deferred POLISH, not a gate. (See sec 5
   Grid + R-3.)
+- S6 tree panel (2026-08-28, spikes/tree_panel/) - PASS. A lazy folder tree as `egui::Panel::left` +
+  `CentralPanel` inside the fork's root `ui()`, a row context menu, drag-and-drop from the grid onto rows
+  (spring-load), modal prompts, a window-close intercept. RELEASE, fullscreen 3440x1440: idle 0.0%,
+  occluded 0.0%, 0.0% with the menu / a modal / the prompt open or the pointer parked on the resize edge;
+  10.5k expanded rows: flatten 2.1 ms (on change only), paint 0.11 ms/frame; expand of 10k subdirs 5-6 ms;
+  reveal to depth 20 under 1 ms (39 ms cold over sshfs); 115k folder-counts/s in the background; RSS 120
+  MB. App-code takeaways: `egui::Panel` (there is no `SidePanel` in 0.36); the four zero-idle style knobs
+  (animation_time 0, text-cursor blink off, scroll animation none, no tooltips); read app keys from RAW
+  events and keep rows / cells non-focusable (egui's own Tab traversal contests Tab); `close_requested()`
+  is a one-frame flag (CancelClose in that frame, latch the quit); no stat per entry (d_type + one
+  mountinfo read); the pure `Nav` contract + lazy model unit-tested. See spikes/tree_panel/RESULTS.md and
+  journal 0022.
 
 Non-blocking / later: on-disk thumbnail cache design; opt-in SQLite metadata schema.
 
@@ -465,7 +481,8 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   (EXDEV); undo onto an occupied original is REFUSED and retryable (v0.4.1, R-8).
   The `CullOp` undo record holds the whole batch and restores exact positions (ascending re-insert; after a
   partial failure it holds just the entries still to restore). Targets
-  from config `[targets]` (slots 1..9 -> dirs, `~` expands); a RUNTIME "set target" action is DEFERRED. Marks
+  from config `[targets]` (slots 1..9 -> dirs, `~` expands); the RUNTIME "set target" action is v0.5 (S6 PASS: tree digits / context menu, a state file
+  + an exit prompt - see the Cull line in section 5). Marks
   are IN-MEMORY (persisted / named bins = O-5 SQLite, deferred). Rests on the generation-gated id-keyed
   prefetch (slice 2) so the mutable list holds the D-5b ~0%-idle bet. Impl: blik-core `Playlist` (stable
   `ItemId` + marks) + `fileops` + the toolkit-free `cull.rs` (in blik-core since v0.4.1; it began life in the bin); headless `--selftest-cull` (sentinel-guarded)

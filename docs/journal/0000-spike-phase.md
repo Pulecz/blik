@@ -50,6 +50,19 @@ app code (journal 0009) starts on the S1/S2 foundation.
   move); undo keeps the trash handle (list() is O(trash size)); a `.blik-cull-sandbox` sentinel guards
   destructive runs.
   Added DESIGN R-8 (destructive-op data loss). See spikes/cull/RESULTS.md.
+- S6 TREE PANEL (2026-08-28, spikes/tree_panel/) - PASS. Gates v0.5 (the owner's XnViewMP-style folder
+  tree + runtime targets). Proved inside the fork's single-`ui()` model: `egui::Panel::left` +
+  `CentralPanel` (no `SidePanel` in 0.36), a row context menu, drag-and-drop from the grid onto folder rows
+  with spring-load, `Modal` prompts, a window-close intercept - at idle 0.0% / occluded 0.0% / 0.0% with any
+  of those open; 10.5k expanded rows flatten in 2 ms (on change only) and paint in 0.1 ms; a 10k-subdir
+  readdir + natural sort is 5 ms; 115k folder-counts/s in the background. Idioms into app code: a lazy
+  children cache keyed by PATH + an expand SET of paths + the cursor as a path key (never a row index);
+  flatten only on change; `Nav` as a pure function over (rows, tree) with unit tests; the condvar-gated
+  counts pool (the thumbs gate again); mount points from one /proc/self/mountinfo read, never a stat per
+  entry; app keys from RAW events with rows / cells non-focusable (egui's Tab traversal contests Tab); the
+  four zero-idle style knobs (animation_time 0, cursor blink off, scroll animation none, no tooltips). Rig
+  lesson: guard every scripted key with a focus assertion, and use `wlrctl` for pointer drags. See
+  spikes/tree_panel/RESULTS.md + journal 0022.
 
 ## Slow-CPU caveat (R-7)
 All spike numbers are from the owner's Ryzen 9950X3D. The "fast open" bet must still be confirmed on a slow

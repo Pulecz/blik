@@ -23,10 +23,13 @@ only, `[view] slideshow_loop`, and a review-driven HARDENING sweep - cull undo c
 or desync the list (cull.rs moved into blik-core and unit-tested), config warns on typos and applies keys in
 file order, CLI usage errors + `--help`, the overlay reads the current image. blik-core is a real
 toolkit-agnostic library (decode + EXIF, scan, prefetch, playlist, fileops, cull, config, input, thumbs);
-the egui/eframe bin (crates/blik) is the front-end. Spikes done: S1 grid PASS, S2 decode PASS, cull PASS;
-S5 async-scan SUPERSEDED. NEXT: the TREE-PANEL spike (new SidePanel/context-menu UI + subdir scan +
-LocationSource; the owner wants Opus 4.8 on it) then the v0.5 tree + runtime "set target"; O-4 on-disk thumb
-cache + reduced-scale decode (the real fix for the transient-decode peak RSS). Order: ROADMAP.md.
+the egui/eframe bin (crates/blik) is the front-end. After v0.4.1 (same day, journal 0022): the two 0021
+ledger guards (68f3585), the TREE-PANEL spike S6 - PASS (spikes/tree_panel: a lazy whole-filesystem tree as
+`egui::Panel::left` + `CentralPanel` inside the fork's `ui()`, context menu, drag-and-drop, modal prompts,
+0.0% idle throughout; RESULTS.md "Decision" is the v0.5 build shape), a research-gap audit (DESIGN sec 7)
+and the owner's v1.0 definition (ROADMAP). Spikes done: S1 grid, S2 decode, cull, S6 tree - all PASS; S5
+SUPERSEDED. NEXT: the v0.5 tree BUILD (who builds it - Opus 4.8 or Fable 5 - is the owner's call: ask);
+then v0.6 edit + O-4 / O-8. Order: ROADMAP.md.
 
 ## Read order
 1. CLAUDE.md - rules + commands.
@@ -60,7 +63,9 @@ image folders are the owner's - the agent writes code + exact commands, the owne
    RESEARCH file after commit.)
 3. Which GUI toolkit does blik use? (Answer: egui/eframe on wgpu - the vendored 0.36 fork carrying the PR
    #8398 Wayland occluded-CPU fix - decided by spike S1 (D-5). blik-core stays toolkit-agnostic so a
-   TUI/softbuffer front-end can follow; the app paints one full-rect canvas via the fork's `ui()`.)
+   TUI/softbuffer front-end can follow; the app paints one full-rect canvas via the fork's `ui()`. S6
+   proved `egui::Panel::left(..).show(ui, ..)` + `CentralPanel` work inside that root `Ui` - there is no
+   `SidePanel` in egui 0.36 - which is how v0.5 adds the tree panel.)
 4. Can you run a 50k-image scan benchmark yourself and paste the numbers? (Answer: not on the owner's REAL
    folders - write the code + exact command, the owner runs it and reports. Bounded, self-exiting checks on
    a sandbox - unit tests, `--selftest*` on generated images, a fullscreen GUI capture driven by swaymsg +

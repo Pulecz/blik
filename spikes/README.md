@@ -26,3 +26,9 @@ self-contained sub-project in its own directory with its own Cargo.toml and its 
 - S5 scan_watch - notify on large dirs, incremental grid population.
 
 Non-blocking / later: thumbnail cache design; opt-in SQLite metadata schema.
+
+## Feature spikes (after app code began - the gate never ended)
+- cull - the keystroke-cull data model (mutable playlist, id-keyed prefetch, trash + undo) - PASS (v0.2).
+- grid - S1 Phase 2, the virtualized thumbnail grid + worker pool - PASS (v0.3).
+- tree_panel - S6, the folder-tree side panel + context menu + drag-and-drop + modal prompts inside the
+  fork's `ui()`, lazy whole-filesystem model, background counts - PASS (2026-08-28; gates v0.5).

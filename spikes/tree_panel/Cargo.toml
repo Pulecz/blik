@@ -1,0 +1,28 @@
+[package]
+name = "blik-spike-s6-tree-panel"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "blik-tree-spike"
+path = "src/main.rs"
+
+# Standalone spike: its own workspace so it never joins the blik app workspace.
+[workspace]
+
+[dependencies]
+# eframe re-exports egui (eframe::egui) - do NOT add a separate egui dep (avoids a 2nd egui crate).
+# NOTE: the vendored eframe fork's App trait uses `ui(&mut Ui, ..)` not `update(..)`.
+eframe = { version = "0.36", default-features = false, features = ["default_fonts", "wgpu", "wayland", "x11"] }
+
+# Optimize deps in debug so `cargo run` is usable; but measure --release (CLAUDE.md / DESIGN D-5a).
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+
+# Use the vendored eframe 0.36.1 + egui PR #8398 (native Wayland, reactive, 0% idle/occluded).
+[patch.crates-io]
+eframe = { path = "../../vendor/eframe" }
