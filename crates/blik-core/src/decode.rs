@@ -223,6 +223,24 @@ mod heif {
         let h = plane.height;
         let stride = plane.stride;
         let row_bytes = w as usize * 4;
+        // Trust nothing about the plane's reported geometry: the row copy below indexes `plane.data`
+        // by stride, so a stride shorter than a row, a buffer shorter than the last row's end, or a
+        // non-32-bit plane would panic the decode worker instead of returning a decode error.
+        let last_row_end = (h as usize)
+            .checked_sub(1)
+            .and_then(|last| last.checked_mul(stride))
+            .and_then(|off| off.checked_add(row_bytes));
+        let geometry_ok = w > 0
+            && plane.bits_per_pixel == 32
+            && stride >= row_bytes
+            && last_row_end.is_some_and(|end| end <= plane.data.len());
+        if !geometry_ok {
+            return Err(DecodeError::Format(format!(
+                "heif: bad plane geometry ({w}x{h}, stride {stride}, {} bytes, {} bpp)",
+                plane.data.len(),
+                plane.bits_per_pixel
+            )));
+        }
         let mut rgba = Vec::with_capacity(h as usize * row_bytes);
         for y in 0..h as usize {
             let start = y * stride;
@@ -269,7 +287,6 @@ mod anim {
         for frame in frames_iter {
             let frame = frame.map_err(|e| DecodeError::Format(format!("frame: {e}")))?;
             let (num, den) = frame.delay().numer_denom_ms();
-            let delay_ms = num.checked_div(den).unwrap_or(100) as u16;
             let buf = frame.into_buffer();
             let (w, h) = (buf.width(), buf.height());
             out.push(Frame {
@@ -278,13 +295,22 @@ mod anim {
                     height: h,
                     rgba: buf.into_raw(),
                 },
-                delay_ms: delay_ms.max(20),
+                delay_ms: frame_delay_ms(num, den),
             });
         }
         if out.is_empty() {
             return Err(DecodeError::Format("no frames decoded".into()));
         }
         Ok(Frames { frames: out })
+    }
+
+    /// A frame delay given as a `num/den` millisecond ratio, made safe for the `u16` clock: a zero
+    /// denominator falls back to 100 ms (the browsers' convention), anything past `u16::MAX` clamps
+    /// instead of wrapping (a 70 s delay used to come out as ~4.5 s), and the floor is 20 ms (the
+    /// browsers' treatment of "0 delay" gifs).
+    pub(super) fn frame_delay_ms(num: u32, den: u32) -> u16 {
+        let ms = num.checked_div(den).unwrap_or(100);
+        (ms.min(u16::MAX as u32) as u16).max(20)
     }
 }
 
@@ -306,6 +332,24 @@ mod tests {
         d.extend_from_slice(b"WEBP");
         d.extend_from_slice(&body);
         d
+    }
+
+    #[test]
+    fn frame_delay_clamps_to_u16_and_floors_at_20ms() {
+        assert_eq!(anim::frame_delay_ms(1000, 10), 100);
+        assert_eq!(
+            anim::frame_delay_ms(100, 0),
+            100,
+            "zero denominator -> 100 ms"
+        );
+        assert_eq!(anim::frame_delay_ms(5, 1), 20, "floor");
+        assert_eq!(anim::frame_delay_ms(0, 1), 20, "zero delay -> floor");
+        assert_eq!(
+            anim::frame_delay_ms(u32::MAX, 1),
+            u16::MAX,
+            "clamp, not wrap"
+        );
+        assert_eq!(anim::frame_delay_ms(70_000, 1), u16::MAX);
     }
 
     #[test]

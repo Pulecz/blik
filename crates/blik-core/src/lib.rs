@@ -103,25 +103,27 @@ impl Frames {
         self.frames.iter().map(|f| f.image.rgba.len()).sum()
     }
 
-    /// Total loop duration in milliseconds (at least 1).
+    /// Total loop duration in milliseconds (at least 1). Saturates at `u32::MAX` rather than overflowing:
+    /// a hostile file with 65k+ frames of maximal delay must not panic the decode path (it just loops
+    /// once per ~49 days).
     pub fn total_ms(&self) -> u32 {
         self.frames
             .iter()
             .map(|f| f.delay_ms.max(1) as u32)
-            .sum::<u32>()
+            .fold(0u32, |acc, d| acc.saturating_add(d))
             .max(1)
     }
 
     /// Cumulative delay in milliseconds to the START of frame `k` (0 for frame 0). Feeding this to the
     /// animation clock pins the view on frame `k` - used by mpv-style manual frame stepping (`,` / `.`).
-    /// `k` past the last frame clamps to the last frame's start.
+    /// `k` past the last frame clamps to the last frame's start. Saturating, like `total_ms`.
     pub fn start_ms_of_frame(&self, k: usize) -> u32 {
         let k = k.min(self.frames.len().saturating_sub(1));
         self.frames
             .iter()
             .take(k)
             .map(|f| f.delay_ms.max(1) as u32)
-            .sum()
+            .fold(0u32, |acc, d| acc.saturating_add(d))
     }
 
     /// The frame index shown at `elapsed_ms` into a looping animation.
@@ -182,6 +184,27 @@ mod tests {
         assert_eq!(fs.frame_at(fs.start_ms_of_frame(2)), 2);
         // past the end clamps to the last frame's start
         assert_eq!(fs.start_ms_of_frame(99), 150);
+    }
+
+    #[test]
+    fn animation_clocks_saturate_on_pathological_delays() {
+        // 65,600 frames x 65,535 ms exceeds u32::MAX; the sum must saturate, never panic or wrap.
+        let frame = Frame {
+            image: DecodedImage {
+                width: 1,
+                height: 1,
+                rgba: vec![0; 4],
+            },
+            delay_ms: u16::MAX,
+        };
+        let fs = Frames {
+            frames: vec![frame; 65_600],
+        };
+        assert_eq!(fs.total_ms(), u32::MAX);
+        assert_eq!(fs.start_ms_of_frame(65_599), u32::MAX);
+        // the clock helpers still answer with in-range values
+        assert!(fs.frame_at(u32::MAX - 1) < fs.frames.len());
+        assert!(fs.ms_to_next_frame(u32::MAX - 1) >= 1);
     }
 
     #[test]
