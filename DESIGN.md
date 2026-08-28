@@ -129,7 +129,7 @@ Browser / organizer
 - Image list: recursive + adjacent load; sort alpha/numeric/mtime/size/random + reverse; filelists (save/restore a cull session, stdin) [swayimg/feh] - PLANNED
 - Navigation: next/prev/first/last/next_dir/prev_dir/random; ranger-style riffle (cursor-move auto-loads focused image); per-directory cursor memory [imv/vimiv] - PLANNED
 - Marks: first-class multi-select (toggle, count, anchor, range/invert/paint/jump; auto-unmark-on-delete; clear/restore undo); persisted + named bins; a %m-style selection token [nsxiv/vimiv] - PLANNED
-- Cull: a keystroke moves/copies/trashes the target (marked-if-any-ELSE-current) then advances - NATIVE (async, undoable, direct list-model update; NO stat-diff, no ghosts, no UI block). Target folder set at RUNTIME (interactive "set target" action; it changes often) + favorites bound to 1..9 in TOML. Delete = TRASH (default, XDG trash + undo); Shift+Delete = permanent [built-in; model from nsxiv/feh/vimiv] - PLANNED (blik's differentiator)
+- Cull: a keystroke moves/copies/trashes the target (marked-if-any-ELSE-current) then advances - NATIVE (async, undoable, direct list-model update; NO stat-diff, no ghosts, no UI block). Target folder set at RUNTIME (interactive "set target" action; it changes often) + favorites bound to 1..9 in TOML. Delete = TRASH (default, XDG trash + undo); Shift+Delete = permanent [built-in; model from nsxiv/feh/vimiv] - DATA-MODEL + FILE-OPS DE-RISKED (spikes/cull PASS): stable-id mutable list + id-keyed prefetch (idle 0.0%, keeps D-5b) + trash/undo + collision/EXDEV move + marks/batch; app code adds an O-* (cull mechanism) + R-8. (blik's differentiator)
 - File ops: copy/move/rename/delete(trash) native; exec argv vectors (no shell) - PLANNED
 - Filesystem watch - inotify on parent dir [swayimg/nsxiv] - SPIKE (S5)
 - Info overlay: user {token} templates over a state vocabulary (name/index/count/dims/EXIF), SAFE interpolation (no shell) [imv/feh] - MAYBE
@@ -249,6 +249,12 @@ there is a real market gap. Lands as a positioning section in SURVEY.md and summ
   embedded-thumbnail + the thumbnail cache. VALIDATE S1/S2 open-to-pixels + the softbuffer fallback on a
   slow CPU (owner runs on a slow box) before trusting the "fast open" budget. The softbuffer `--no-gpu`
   fallback will be noticeably slower on weak CPUs - it is a compatibility path, not a performance one.
+- R-8 Destructive file-ops data loss (cull is blik's differentiator and inherently destructive). Mitigation:
+  Delete = XDG TRASH default (recoverable) + single-level undo; Shift+Delete = permanent is the ONLY
+  non-recoverable path; move handles name COLLISION (rename ` (n)`) + CROSS-FILESYSTEM (EXDEV copy+delete);
+  native ops only (no shell interpolation). Undo keeps the trash handle rather than re-listing the whole XDG
+  trash. Proven in spikes/cull (12/12 selftest); app code carries unit tests + a sandbox sentinel guard for
+  any destructive test. (Was absent from the register until the cull spike; earned 2026-08-28.)
 
 ## 9. Naming
 

@@ -35,7 +35,17 @@ app code (journal 0009) starts on the S1/S2 foundation.
   with those decoder backends in v0.1.x.
 - S4 TUI feasibility - DEFERRED, post-v1 (D-6 stays open). GUI-first (the unda model); no bearing on v0.1.
 - S5 scan + watch - scan is PROVEN (S2); the inotify WATCH + large-dir grid population is a v0.3 (grid)
-  concern, deferred.
+  concern, deferred. (S1 Phase 2's 153k-NAS run showed cold enumerate ~85s, so S5 must make the scan
+  async/streamed before the grid app code - see the S1 Phase 2 bullet.)
+- CULL shape (v0.2 de-risk, 2026-08-28, spikes/cull/) - PASS. Not one of the original S1-S5 blockers; the
+  owner asked to de-risk cull because it forces a data-model change (the v0.1 Prefetcher is a frozen
+  Arc<[Source]> + an index-keyed cache, which a removal/move would stale). Proved: a MUTABLE playlist with
+  STABLE IDs + an id-keyed prefetch that keeps idle 0.0% (D-5b holds through the rework); trash + single-
+  level undo (XDG trash via `trash::os_limited` restore); move with rename-on-collision + cross-fs EXDEV
+  copy+delete; marks/batch (marked-else-current, auto-unmark-on-delete). 12/12 headless `--selftest` checks.
+  Idioms into app code: id-keyed cache + a live id->path map (`forget` on trash, `repath` on move); undo
+  keeps the trash handle (list() is O(trash size)); a `.blik-cull-sandbox` sentinel guards destructive runs.
+  Added DESIGN R-8 (destructive-op data loss). See spikes/cull/RESULTS.md.
 
 ## Slow-CPU caveat (R-7)
 All spike numbers are from the owner's Ryzen 9950X3D. The "fast open" bet must still be confirmed on a slow
