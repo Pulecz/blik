@@ -12,8 +12,10 @@
 #   tab; home end pageup pagedown; plus minus equals; f1..f24. Modifiers: ctrl alt shift super.
 # Commands: next prev first last | zoom_in zoom_out | fit | scale_cycle scale_cycle_rev |
 #   scale_fit scale_actual scale_fill scale_width scale_height (the exact modes, bindable but off the digit
-#   row by default) | rotate_cw rotate_ccw | toggle_play | toggle_info | pan_left pan_right pan_up pan_down |
-#   trash delete_permanent undo | move_to_1..move_to_9 copy_to_1..copy_to_9 | quit
+#   row by default) | rotate_cw rotate_ccw | toggle_play | toggle_info | toggle_grid |
+#   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
+#   pan_left pan_right pan_up pan_down | trash delete_permanent undo | mark_toggle mark_clear |
+#   move_to_1..move_to_9 copy_to_1..copy_to_9 | quit
 
 [keys.viewer]
 # navigate
@@ -95,18 +97,49 @@ enter = "toggle_grid"
 q = "quit"
 escape = "quit"
 
-# Grid overview keymap (active in the thumbnail grid). Cell nav reuses next/prev/first/last; Enter returns
-# to the viewer at the selected cell. Row/page nav is added as the grid lands.
+# Grid overview keymap (active in the thumbnail grid). The grid cursor IS the playlist cursor: left/right
+# (h/l) step one cell, up/down (k/j) one row, PageUp/PageDown a page; Enter returns to the viewer at the
+# selected cell. Cull keys mirror the viewer and act on the marked-or-current set (bare digit MOVES into
+# slot N, shift+digit COPIES); target dirs come from [targets] below, same as in the viewer.
 [keys.grid]
 enter = "toggle_grid"
 right = "next"
 l = "next"
 left = "prev"
 h = "prev"
+up = "grid_up"
+k = "grid_up"
+down = "grid_down"
+j = "grid_down"
+pageup = "grid_page_up"
+pagedown = "grid_page_down"
 home = "first"
 g = "first"
 end = "last"
 "shift+g" = "last"
+delete = "trash"
+"shift+delete" = "delete_permanent"
+u = "undo"
+m = "mark_toggle"
+"shift+m" = "mark_clear"
+"1" = "move_to_1"
+"2" = "move_to_2"
+"3" = "move_to_3"
+"4" = "move_to_4"
+"5" = "move_to_5"
+"6" = "move_to_6"
+"7" = "move_to_7"
+"8" = "move_to_8"
+"9" = "move_to_9"
+"shift+1" = "copy_to_1"
+"shift+2" = "copy_to_2"
+"shift+3" = "copy_to_3"
+"shift+4" = "copy_to_4"
+"shift+5" = "copy_to_5"
+"shift+6" = "copy_to_6"
+"shift+7" = "copy_to_7"
+"shift+8" = "copy_to_8"
+"shift+9" = "copy_to_9"
 q = "quit"
 escape = "quit"
 

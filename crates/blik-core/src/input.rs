@@ -40,6 +40,17 @@ pub enum Command {
     /// Step the scale mode forward / backward through `ScaleMode::CYCLE` (the `0` / `shift+0` keys).
     ScaleCycleNext,
     ScaleCyclePrev,
+    // --- grid overview nav (v0.3) ---
+    // Row/page moves of the grid cursor. The front-end resolves the actual index step against the runtime
+    // column count (which core cannot know), so these carry no amount.
+    /// Move the grid cursor one ROW up (same column, previous row).
+    GridUp,
+    /// Move the grid cursor one ROW down.
+    GridDown,
+    /// Move the grid cursor one PAGE up (one visible-rows worth).
+    GridPageUp,
+    /// Move the grid cursor one PAGE down.
+    GridPageDown,
     // --- cull (v0.2) ---
     /// Send the target(s) to the XDG trash (recoverable, undoable).
     Trash,
@@ -121,6 +132,10 @@ impl Command {
             Command::PanDown => "pan_down",
             Command::ScaleCycleNext => "scale_cycle",
             Command::ScaleCyclePrev => "scale_cycle_rev",
+            Command::GridUp => "grid_up",
+            Command::GridDown => "grid_down",
+            Command::GridPageUp => "grid_page_up",
+            Command::GridPageDown => "grid_page_down",
             Command::Trash => "trash",
             Command::DeletePermanent => "delete_permanent",
             Command::Undo => "undo",
@@ -160,6 +175,10 @@ impl FromStr for Command {
             "pan_down" => Command::PanDown,
             "scale_cycle" => Command::ScaleCycleNext,
             "scale_cycle_rev" => Command::ScaleCyclePrev,
+            "grid_up" => Command::GridUp,
+            "grid_down" => Command::GridDown,
+            "grid_page_up" => Command::GridPageUp,
+            "grid_page_down" => Command::GridPageDown,
             "trash" => Command::Trash,
             "delete_permanent" => Command::DeletePermanent,
             "undo" => Command::Undo,
@@ -410,24 +429,54 @@ impl Keymap {
                 Command::CopyToTarget(n),
             );
         }
-        // Grid overview keymap: Enter returns to the viewer at the selected cell; cell nav reuses the same
-        // Next/Prev/First/Last commands (the grid cursor IS the playlist cursor). Row/page nav lands in G2.
+        // Grid overview keymap (v0.3): the grid cursor IS the playlist cursor. Enter returns to the viewer
+        // at the selected cell; left/right (h/l) step one cell, up/down (k/j) one row, PageUp/PageDown a
+        // page. Cull keys mirror the viewer - they act on the marked-or-current set, same as in the viewer.
         let grid_binds: &[(KeyChord, Command)] = &[
             (p(Enter), ToggleGrid),
+            // cell + row + page nav
             (p(Right), Next),
             (p(Char('l')), Next),
             (p(Left), Prev),
             (p(Char('h')), Prev),
+            (p(Up), GridUp),
+            (p(Char('k')), GridUp),
+            (p(Down), GridDown),
+            (p(Char('j')), GridDown),
+            (p(PageUp), GridPageUp),
+            (p(PageDown), GridPageDown),
             (p(Home), First),
             (p(Char('g')), First),
             (p(End), Last),
             (s(Char('g')), Last),
+            // cull from the grid (marked-or-current set)
+            (p(Delete), Trash),
+            (s(Delete), DeletePermanent),
+            (p(Char('u')), Undo),
+            (p(Char('m')), MarkToggle),
+            (s(Char('m')), MarkClear),
+            // quit
             (p(Char('q')), Quit),
             (p(Esc), Quit),
         ];
         let mut grid = HashMap::new();
         for (chord, cmd) in grid_binds {
             grid.insert(*chord, *cmd);
+        }
+        // Digit row in the grid too: N moves the current/marked into slot N; shift+N copies (slots 1..=9).
+        for n in 1..=9u8 {
+            let c = char::from_digit(n as u32, 10).expect("1..=9 is a decimal digit");
+            grid.insert(KeyChord::plain(Key::Char(c)), Command::MoveToTarget(n));
+            grid.insert(
+                KeyChord::new(
+                    Key::Char(c),
+                    Mods {
+                        shift: true,
+                        ..Mods::NONE
+                    },
+                ),
+                Command::CopyToTarget(n),
+            );
         }
         Keymap { viewer, grid }
     }
@@ -502,6 +551,10 @@ mod tests {
             Command::ScaleCycleNext,
             Command::ScaleCyclePrev,
             Command::ToggleGrid,
+            Command::GridUp,
+            Command::GridDown,
+            Command::GridPageUp,
+            Command::GridPageDown,
             Command::Trash,
             Command::DeletePermanent,
             Command::Undo,
@@ -638,6 +691,43 @@ mod tests {
         assert_eq!(
             km.lookup(Mode::Grid, &KeyChord::plain(Key::Char('f'))),
             None
+        );
+    }
+
+    #[test]
+    fn grid_nav_and_cull_binds() {
+        let km = Keymap::defaults();
+        let g = |chord: KeyChord| km.lookup(Mode::Grid, &chord);
+        // row + page nav (grid-specific; the viewer binds j/k to next/prev instead)
+        assert_eq!(g(KeyChord::plain(Key::Down)), Some(Command::GridDown));
+        assert_eq!(g(KeyChord::plain(Key::Char('j'))), Some(Command::GridDown));
+        assert_eq!(g(KeyChord::plain(Key::Up)), Some(Command::GridUp));
+        assert_eq!(g(KeyChord::plain(Key::Char('k'))), Some(Command::GridUp));
+        assert_eq!(
+            g(KeyChord::plain(Key::PageDown)),
+            Some(Command::GridPageDown)
+        );
+        assert_eq!(g(KeyChord::plain(Key::PageUp)), Some(Command::GridPageUp));
+        // cull from the grid: same commands as the viewer
+        assert_eq!(g(KeyChord::plain(Key::Delete)), Some(Command::Trash));
+        assert_eq!(g(KeyChord::plain(Key::Char('u'))), Some(Command::Undo));
+        assert_eq!(
+            g(KeyChord::plain(Key::Char('m'))),
+            Some(Command::MarkToggle)
+        );
+        assert_eq!(
+            g(KeyChord::plain(Key::Char('1'))),
+            Some(Command::MoveToTarget(1))
+        );
+        assert_eq!(
+            g(KeyChord::new(
+                Key::Char('2'),
+                Mods {
+                    shift: true,
+                    ..Mods::NONE
+                }
+            )),
+            Some(Command::CopyToTarget(2))
         );
     }
 

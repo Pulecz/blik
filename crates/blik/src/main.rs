@@ -83,6 +83,13 @@ struct App {
     grid_scroll_y: f32,
     /// Uploaded grid-cell textures, keyed by stable id; bounded to the visible window (load/unload).
     grid_tex: HashMap<ItemId, egui::TextureHandle>,
+    /// Grid geometry from the last grid frame: columns and fully-visible rows. `execute()` resolves the
+    /// grid row/page nav commands against these (blik-core cannot know the runtime column count).
+    grid_cols: usize,
+    grid_vis_rows: usize,
+    /// Set when a keyboard move changed the grid cursor, so the next grid frame scrolls it into view. Not
+    /// set by a mouse-wheel scroll, so the wheel never fights the cursor.
+    grid_scroll_to_cursor: bool,
 }
 
 impl App {
@@ -130,6 +137,9 @@ impl App {
             thumbs,
             grid_scroll_y: 0.0,
             grid_tex: HashMap::new(),
+            grid_cols: 0,
+            grid_vis_rows: 1,
+            grid_scroll_to_cursor: false,
         };
         app.refocus();
         app
@@ -148,6 +158,16 @@ impl App {
             self.playlist.go(next);
             self.on_current_changed();
         }
+    }
+
+    /// Move the grid cursor by `delta` cells (clamped to the list), for the grid row/page nav commands.
+    fn grid_move(&mut self, delta: isize) {
+        let len = self.playlist.len() as isize;
+        if len == 0 {
+            return;
+        }
+        let next = (self.playlist.cursor() as isize + delta).clamp(0, len - 1) as usize;
+        self.go(next);
     }
 
     /// The current image changed (nav OR a cull auto-advance): reset the view to fit, restart the animation
@@ -207,6 +227,16 @@ impl App {
             Command::PanDown => self.view.pan_by(0.0, PAN_STEP),
             Command::ScaleCycleNext => self.view.cycle_mode(),
             Command::ScaleCyclePrev => self.view.cycle_mode_rev(),
+            Command::GridUp => self.grid_move(-(self.grid_cols.max(1) as isize)),
+            Command::GridDown => self.grid_move(self.grid_cols.max(1) as isize),
+            Command::GridPageUp => {
+                let page = (self.grid_cols.max(1) * self.grid_vis_rows.max(1)) as isize;
+                self.grid_move(-page);
+            }
+            Command::GridPageDown => {
+                let page = (self.grid_cols.max(1) * self.grid_vis_rows.max(1)) as isize;
+                self.grid_move(page);
+            }
             Command::Trash => {
                 let o = cull::trash_targets(&mut self.playlist, &mut self.last_undo, false);
                 self.apply_outcome(o);
@@ -300,9 +330,14 @@ impl eframe::App for App {
         });
         for chord in chords {
             if let Some(cmd) = self.keymap.lookup(self.mode, &chord) {
+                let before = self.playlist.cursor();
                 self.execute(cmd, &ctx);
                 if matches!(cmd, Command::Quit) {
                     return;
+                }
+                // A keyboard move of the grid cursor should scroll it into view (a wheel scroll must not).
+                if self.mode == Mode::Grid && self.playlist.cursor() != before {
+                    self.grid_scroll_to_cursor = true;
                 }
             }
         }
