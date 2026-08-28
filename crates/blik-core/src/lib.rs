@@ -6,6 +6,7 @@
 //! egui front-end (crates/blik) and any future softbuffer / CLI / TUI front-end all reuse this.
 
 pub mod config;
+pub mod cull;
 pub mod decode;
 pub mod exif;
 pub mod fileops;

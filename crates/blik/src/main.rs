@@ -29,11 +29,10 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use blik_core::{
-    base_scale, scan_dir, Command, ItemId, Key, KeyChord, Keymap, Mode, Mods, Playlist, Prefetcher,
-    ScaleMode, Source, Thumbnailer, ViewState,
+    base_scale, cull, scan_dir, Command, ItemId, Key, KeyChord, Keymap, Mode, Mods, Playlist,
+    Prefetcher, ScaleMode, Source, Thumbnailer, ViewState,
 };
 
-mod cull;
 mod grid;
 
 /// The prefetch window the UI wants, nearest-first: each id paired with a fresh clone of its source (so a
@@ -211,12 +210,21 @@ impl App {
         self.refocus();
     }
 
-    /// Apply a cull [`Outcome`](cull::Outcome): record its status line, and if it advanced past the culled
-    /// image, refresh the view + prefetch for the new current image.
+    /// Apply a cull [`Outcome`](cull::Outcome): forget cached decodes for ids whose file came back (an undo
+    /// restored it - a cached FAILURE would otherwise pin a "read error" on a file that now exists), record
+    /// the status line, and if the CURRENT image changed reset the view + prefetch for it; otherwise only
+    /// re-center the prefetch window (the neighbours moved). `forget` runs before `refocus` so the one
+    /// `set_want` the refocus issues is what wakes the worker for the re-decode.
     fn apply_outcome(&mut self, o: cull::Outcome) {
+        for id in &o.invalidated_ids {
+            self.prefetch.forget(*id);
+            self.thumbs.forget(*id);
+        }
         self.status = Some(o.status);
         if o.changed {
             self.on_current_changed();
+        } else {
+            self.refocus();
         }
     }
 
@@ -1136,6 +1144,10 @@ fn run_selftest_cull(dir: &Path) -> i32 {
         );
         return 2;
     }
+    // Keep the trash round-trip out of the user's real trash: the `trash` crate puts a file that lives on
+    // the home filesystem into `$XDG_DATA_HOME/Trash`, so point that at the sandbox. (A sandbox on another
+    // mount uses that mount's `.Trash-<uid>` regardless.) Single-threaded here, so setting the env is safe.
+    std::env::set_var("XDG_DATA_HOME", dir.join("xdg-data"));
     let mut pl = Playlist::new(files.into_iter().map(Source::File), 0);
     let start_len = pl.len();
     let mut targets: [Option<PathBuf>; 9] = std::array::from_fn(|_| None);
@@ -1169,6 +1181,36 @@ fn run_selftest_cull(dir: &Path) -> i32 {
         "undo moved the file back to the inbox",
     );
     check(!dir.join("bin1").join(&name).exists(), "undo emptied bin1");
+
+    // move again, seed an occupant at the original path, undo must REFUSE (never clobber), keep the entry
+    // for a retry, and add no phantom list entry; clearing the occupant lets the retry succeed
+    let name = pl.current().unwrap().source.label();
+    let len_before = pl.len();
+    let o = cull::send_targets(&mut pl, &targets, &mut undo, 1, false);
+    println!("CULL {}", o.status);
+    std::fs::write(dir.join(&name), b"occupant").unwrap_or_else(|e| eprintln!("seed: {e}"));
+    let o = cull::undo_last(&mut pl, &mut undo);
+    println!("UNDO {}", o.status);
+    check(
+        o.status.contains("1 failed (u retries)"),
+        "undo onto an occupied original is refused + retryable",
+    );
+    check(
+        std::fs::read(dir.join(&name)).ok().as_deref() == Some(b"occupant"),
+        "the occupant was not overwritten",
+    );
+    check(
+        pl.len() == len_before - 1,
+        "no phantom list entry for the unrestored file",
+    );
+    check(undo.is_some(), "the failed entry stays in the undo record");
+    std::fs::remove_file(dir.join(&name)).unwrap_or_else(|e| eprintln!("unseed: {e}"));
+    let o = cull::undo_last(&mut pl, &mut undo);
+    println!("UNDO {}", o.status);
+    check(
+        pl.len() == len_before && dir.join(&name).exists(),
+        "the retry restored the file + list entry",
+    );
 
     // copy current -> slot 2, then undo
     let name = pl.current().unwrap().source.label();

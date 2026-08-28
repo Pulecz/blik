@@ -108,28 +108,41 @@ impl Playlist {
     }
 
     // ---- mutation (cull) ----
-    /// Remove the item at `idx`, returning `(idx, item)` for undo. The cursor stays put, so the next item
-    /// slides into it (DESIGN's "then advances"); clamped at the end.
+    /// Remove the item at `idx`, returning `(idx, item)` for undo. The SAME image stays current: a removal
+    /// BEFORE the cursor shifts the cursor down with it (a batch cull of marked images must never change
+    /// what you are looking at); a removal AT the cursor lets the next item slide in (DESIGN's "then
+    /// advances"); clamped at the end.
     pub fn remove(&mut self, idx: usize) -> Option<(usize, Item)> {
         if idx >= self.items.len() {
             return None;
         }
         let it = self.items.remove(idx);
         self.marks.remove(&it.id); // a culled item is auto-unmarked (no dangling marks)
+        if idx < self.cursor {
+            self.cursor -= 1;
+        }
         if self.cursor >= self.items.len() {
             self.cursor = self.items.len().saturating_sub(1);
         }
         Some((idx, it))
     }
 
-    /// Re-insert an item at `idx` (undo of a remove). The cursor lands on the restored item.
-    pub fn insert(&mut self, idx: usize, item: Item) {
-        let idx = idx.min(self.items.len());
-        self.items.insert(idx, item);
-        self.cursor = idx;
+    /// Re-insert an item at `idx` (clamped to the end; undo of a remove), returning where it landed. The SAME
+    /// image stays current: an insert at or before the cursor shifts the cursor up with it. A caller that
+    /// wants to SHOW the restored item calls [`go`](Self::go) with the landing index.
+    pub fn insert(&mut self, idx: usize, item: Item) -> usize {
+        let had_items = !self.items.is_empty();
+        let landing = idx.min(self.items.len());
+        self.items.insert(landing, item);
+        if had_items && landing <= self.cursor {
+            self.cursor += 1;
+        }
+        landing
     }
 
-    /// Update an item's source in place (e.g. a move changed its path). No-op if the id is gone.
+    /// Update an item's source in place (e.g. a move changed its path). No-op if the id is gone. Contract
+    /// for callers: the id-keyed decode caches do not see this - `forget(id)` on them, then `set_want`, or a
+    /// stale (or stale-FAILED) decode stays attached to the id.
     pub fn set_source(&mut self, id: ItemId, source: Source) {
         if let Some(it) = self.items.iter_mut().find(|it| it.id == id) {
             it.source = source;
@@ -245,16 +258,67 @@ mod tests {
     }
 
     #[test]
-    fn insert_restores_and_points_cursor() {
+    fn insert_after_cursor_keeps_current() {
         let mut p = pl(3, 0);
         let (idx, item) = p.remove(1).unwrap();
-        p.insert(idx, item);
-        assert_eq!(p.cursor(), 1);
-        assert_eq!(p.current_id(), Some(1));
+        assert_eq!(p.insert(idx, item), 1, "landed at its original index");
+        // The cursor does not jump to the restored item; the caller decides (cull undo calls `go`).
+        assert_eq!(p.cursor(), 0);
+        assert_eq!(p.current_id(), Some(0));
         assert_eq!(
             p.items().iter().map(|it| it.id).collect::<Vec<_>>(),
             vec![0, 1, 2]
         );
+    }
+
+    #[test]
+    fn remove_before_cursor_keeps_current_item() {
+        let mut p = pl(4, 2); // cursor on id 2
+        p.remove(0).unwrap();
+        assert_eq!(p.cursor(), 1, "cursor shifted down with the removal");
+        assert_eq!(p.current_id(), Some(2), "the same image stays current");
+    }
+
+    #[test]
+    fn remove_after_cursor_keeps_cursor() {
+        let mut p = pl(4, 1);
+        p.remove(3).unwrap();
+        assert_eq!(p.cursor(), 1);
+        assert_eq!(p.current_id(), Some(1));
+    }
+
+    #[test]
+    fn insert_at_or_before_cursor_shifts_and_keeps_current() {
+        let mut p = pl(3, 1); // cursor on id 1
+        let (idx, item) = p.remove(0).unwrap();
+        assert_eq!(p.current_id(), Some(1));
+        p.insert(idx, item); // insert BEFORE the cursor
+        assert_eq!(p.cursor(), 1);
+        assert_eq!(p.current_id(), Some(1));
+        // insert AT the cursor: the current item moves up one, still current
+        let (idx, item) = p.remove(1).unwrap(); // removes id 1, id 2 slides in
+        assert_eq!(p.current_id(), Some(2));
+        p.insert(idx, item);
+        assert_eq!(p.cursor(), 2);
+        assert_eq!(p.current_id(), Some(2));
+    }
+
+    #[test]
+    fn insert_into_empty_list_makes_it_current() {
+        let mut p = pl(1, 0);
+        let (idx, item) = p.remove(0).unwrap();
+        assert!(p.is_empty());
+        assert_eq!(p.insert(idx, item), 0);
+        assert_eq!(p.cursor(), 0);
+        assert_eq!(p.current_id(), Some(0));
+    }
+
+    #[test]
+    fn insert_returns_clamped_landing_index() {
+        let mut p = pl(2, 0);
+        let (_, item) = p.remove(1).unwrap();
+        assert_eq!(p.insert(99, item), 1, "clamped to the end");
+        assert_eq!(p.len(), 2);
     }
 
     #[test]

@@ -5,9 +5,25 @@
 //! separate, explicit call. Move handles the two cases DESIGN originally omitted - a name COLLISION in the
 //! target (rename to ` (n)`) and a CROSS-FILESYSTEM move (rename returns EXDEV -> copy then delete). All
 //! native ops; no shell. Validated in spikes/cull (this is a fresh rewrite, not promoted spike code).
+//!
+//! Invariants (v0.4.1, each earned by an audit finding):
+//! - NOTHING here ever overwrites an existing file. A move/copy INTO a bin renames on collision; a move BACK
+//!   (undo) REFUSES an occupied original instead (a renamed restore would desync the list's path).
+//! - "Occupied" means anything at the path, including a DANGLING symlink (`Path::exists` says false for
+//!   those, and a rename would clobber the link).
+//! - A failed cross-filesystem copy leaves NO partial file in the bin.
+//! - A move never dereferences a symlink: same-device `rename` moves the link itself; across filesystems it
+//!   is refused (copying would silently turn the link into a full file). A COPY always follows the link (a
+//!   copy of the image into a bin is what was asked for).
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+
+/// Whether anything sits at `path`: a file, a directory, or a symlink - even a dangling one. (`Path::exists`
+/// follows links and reports a dangling one as absent, which would let a rename clobber it.)
+pub fn occupied(path: &Path) -> bool {
+    path.symlink_metadata().is_ok()
+}
 
 /// Send `path` to the XDG trash (recoverable).
 pub fn trash(path: &Path) -> Result<(), String> {
@@ -40,7 +56,7 @@ pub fn permanent_delete(path: &Path) -> Result<(), String> {
 /// `foo (2).png`, ...
 pub fn unique_dest(dir: &Path, name: &OsStr) -> PathBuf {
     let dest = dir.join(name);
-    if !dest.exists() {
+    if !occupied(&dest) {
         return dest;
     }
     let p = Path::new(name);
@@ -52,15 +68,52 @@ pub fn unique_dest(dir: &Path, name: &OsStr) -> PathBuf {
             None => format!("{stem} ({n})"),
         };
         let dest = dir.join(cand);
-        if !dest.exists() {
+        if !occupied(&dest) {
             return dest;
         }
     }
     unreachable!("the collision counter is unbounded")
 }
 
+/// Copy `from` to the not-yet-occupied `dest`. If the copy fails part-way (ENOSPC, EIO, a network drop) the
+/// partial `dest` is removed, so a truncated image never lingers in a bin under a plausible name. Every
+/// caller established `dest` was unoccupied first, so the only file this can remove is the partial one it
+/// made itself.
+fn copy_no_partial(from: &Path, dest: &Path) -> Result<(), String> {
+    match std::fs::copy(from, dest) {
+        Ok(_) => Ok(()),
+        Err(e) => {
+            let _ = std::fs::remove_file(dest);
+            Err(format!(
+                "copy {} -> {}: {e}",
+                from.display(),
+                dest.display()
+            ))
+        }
+    }
+}
+
+/// The cross-filesystem move (`rename` returned EXDEV): copy, then remove the source. A symlink source is
+/// REFUSED rather than silently dereferenced (a same-device rename moves the link; copying would turn it
+/// into a full file and lose the link). A failed copy leaves nothing at `dest`; a failed source removal
+/// KEEPS `dest` (a duplicate is recoverable, a deletion is not) and reports the error.
+fn copy_then_remove(from: &Path, dest: &Path) -> Result<(), String> {
+    let is_link = from
+        .symlink_metadata()
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false);
+    if is_link {
+        return Err(format!(
+            "move {}: a symlink cannot be moved across filesystems",
+            from.display()
+        ));
+    }
+    copy_no_partial(from, dest)?;
+    std::fs::remove_file(from).map_err(|e| format!("rm after copy {}: {e}", from.display()))
+}
+
 /// Move `from` into directory `dir`, returning the final destination path. Renames on name collision; on a
-/// cross-filesystem move (rename returns EXDEV) falls back to copy + delete.
+/// cross-filesystem move (rename returns EXDEV) falls back to copy + delete (see [`copy_then_remove`]).
 pub fn move_into(from: &Path, dir: &Path) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
     let name = from
@@ -71,9 +124,7 @@ pub fn move_into(from: &Path, dir: &Path) -> Result<PathBuf, String> {
         Ok(()) => Ok(dest),
         // EXDEV (18 on Linux): rename cannot cross filesystems -> copy then remove the source.
         Err(e) if e.raw_os_error() == Some(EXDEV) => {
-            std::fs::copy(from, &dest).map_err(|e| format!("copy {}: {e}", from.display()))?;
-            std::fs::remove_file(from)
-                .map_err(|e| format!("rm after copy {}: {e}", from.display()))?;
+            copy_then_remove(from, &dest)?;
             Ok(dest)
         }
         Err(e) => Err(format!(
@@ -84,29 +135,36 @@ pub fn move_into(from: &Path, dir: &Path) -> Result<PathBuf, String> {
     }
 }
 
-/// Copy `from` into directory `dir`, returning the final destination path. Renames on name collision.
-/// Unlike [`move_into`] the source is LEFT in place - cull "copy" tags an image into a bin without removing
-/// it from the inbox. Undo of a copy is deleting the made copy (see [`permanent_delete`]).
+/// Copy `from` into directory `dir`, returning the final destination path. Renames on name collision; a
+/// failed copy leaves no partial file. Unlike [`move_into`] the source is LEFT in place - cull "copy" tags
+/// an image into a bin without removing it from the inbox. Undo of a copy is deleting the made copy (see
+/// [`permanent_delete`]).
 pub fn copy_into(from: &Path, dir: &Path) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
     let name = from
         .file_name()
         .ok_or_else(|| format!("no file name: {}", from.display()))?;
     let dest = unique_dest(dir, name);
-    std::fs::copy(from, &dest)
-        .map_err(|e| format!("copy {} -> {}: {e}", from.display(), dest.display()))?;
+    copy_no_partial(from, &dest)?;
     Ok(dest)
 }
 
-/// Move `from` back to the exact path `to` (undo of a move). `to` was vacated by the original move.
+/// Move `from` back to the exact path `to` (undo of a move). REFUSES if anything now occupies `to`: an undo
+/// must never overwrite a file that appeared meanwhile (the trash crate's restore refuses the same way), and
+/// a renamed restore would desync the list, whose item still names the original path. The caller keeps the
+/// entry retryable: move the occupant away and undo again. (Check-then-rename leaves a tiny race window;
+/// `renameat2(RENAME_NOREPLACE)` would close it at the cost of a libc dependency and per-filesystem support -
+/// accepted for a single-user desktop tool.)
 pub fn move_back(from: &Path, to: &Path) -> Result<(), String> {
+    if occupied(to) {
+        return Err(format!(
+            "move back -> {}: destination exists (move it away, then undo again)",
+            to.display()
+        ));
+    }
     match std::fs::rename(from, to) {
         Ok(()) => Ok(()),
-        Err(e) if e.raw_os_error() == Some(EXDEV) => {
-            std::fs::copy(from, to).map_err(|e| format!("copy back: {e}"))?;
-            std::fs::remove_file(from).map_err(|e| format!("rm after copy back: {e}"))?;
-            Ok(())
-        }
+        Err(e) if e.raw_os_error() == Some(EXDEV) => copy_then_remove(from, to),
         Err(e) => Err(format!("move back -> {}: {e}", to.display())),
     }
 }
@@ -195,5 +253,89 @@ mod tests {
         permanent_delete(&f).unwrap();
         assert!(!f.exists());
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn move_back_refuses_occupied_original() {
+        let src = scratch();
+        let dst = scratch();
+        let f = src.join("img.png");
+        std::fs::write(&f, b"original").unwrap();
+        let landed = move_into(&f, &dst).unwrap();
+        // Something else appears at the original path before the undo.
+        std::fs::write(&f, b"occupant").unwrap();
+        let err = move_back(&landed, &f).unwrap_err();
+        assert!(err.contains("destination exists"), "{err}");
+        assert_eq!(
+            std::fs::read(&f).unwrap(),
+            b"occupant",
+            "occupant untouched"
+        );
+        assert!(
+            landed.exists(),
+            "the moved file stays in the bin, retryable"
+        );
+        // Occupant gone -> the retry succeeds.
+        std::fs::remove_file(&f).unwrap();
+        move_back(&landed, &f).unwrap();
+        assert_eq!(std::fs::read(&f).unwrap(), b"original");
+        std::fs::remove_dir_all(&src).unwrap();
+        std::fs::remove_dir_all(&dst).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dangling_symlink_counts_as_occupied() {
+        let src = scratch();
+        let dst = scratch();
+        // unique_dest must step past a dangling link (Path::exists would say "free").
+        std::os::unix::fs::symlink(dst.join("nowhere"), dst.join("foo.png")).unwrap();
+        assert!(!dst.join("foo.png").exists(), "precondition: dangling");
+        assert_eq!(
+            unique_dest(&dst, OsStr::new("foo.png")),
+            dst.join("foo (1).png")
+        );
+        // move_back must refuse to clobber a dangling link at the original path.
+        let f = src.join("img.png");
+        touch(&f);
+        let landed = move_into(&f, &dst).unwrap();
+        std::os::unix::fs::symlink(src.join("nowhere"), &f).unwrap();
+        assert!(move_back(&landed, &f).is_err());
+        assert!(f.symlink_metadata().unwrap().file_type().is_symlink());
+        std::fs::remove_dir_all(&src).unwrap();
+        std::fs::remove_dir_all(&dst).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn copy_then_remove_refuses_symlink_source() {
+        let src = scratch();
+        let dst = scratch();
+        let target = src.join("real.png");
+        touch(&target);
+        let link = src.join("link.png");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let err = copy_then_remove(&link, &dst.join("link.png")).unwrap_err();
+        assert!(err.contains("symlink"), "{err}");
+        assert!(link.symlink_metadata().is_ok(), "link intact");
+        assert!(!dst.join("link.png").exists(), "nothing landed in the bin");
+        std::fs::remove_dir_all(&src).unwrap();
+        std::fs::remove_dir_all(&dst).unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn copy_no_partial_removes_partial_dest_on_read_failure() {
+        // /proc/self/mem is a regular file whose read fails (EIO) after std has already created `dest`.
+        let source = Path::new("/proc/self/mem");
+        if !source.exists() {
+            return;
+        }
+        let dst = scratch();
+        let dest = dst.join("partial.png");
+        let res = copy_no_partial(source, &dest);
+        assert!(res.is_err(), "reading /proc/self/mem must fail");
+        assert!(!occupied(&dest), "the partial dest was removed");
+        std::fs::remove_dir_all(&dst).unwrap();
     }
 }

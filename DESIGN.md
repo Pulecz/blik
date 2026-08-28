@@ -132,7 +132,7 @@ Browser / organizer
 - Image list: recursive + adjacent load; sort alpha/numeric/mtime/size/random + reverse; filelists (save/restore a cull session, stdin) [swayimg/feh] - SORT name/mtime/size + reverse BUILT (v0.4, `[view] sort`/`sort_reverse`; name is stat-free + the default, mtime/size stat per file; journal 0020). Recursive + adjacent + random + filelists still PLANNED
 - Navigation: next/prev/first/last/next_dir/prev_dir/random; ranger-style riffle (cursor-move auto-loads focused image); per-directory cursor memory [imv/vimiv] - PLANNED
 - Marks: first-class multi-select (toggle, count, anchor, range/invert/paint/jump; auto-unmark-on-delete; clear/restore undo); persisted + named bins; a %m-style selection token [nsxiv/vimiv] - v0.2 BUILT (in-memory: m toggle / shift+m clear / count + auto-unmark-on-remove; marked-if-any-else-current drives every cull op; journal 0018). PLANNED still: anchor + range/invert/paint/jump, persisted + NAMED bins (O-5 SQLite), the %m token.
-- Cull: a keystroke moves/copies/trashes the target (marked-if-any-ELSE-current) then advances - NATIVE (async, undoable, direct list-model update; NO stat-diff, no ghosts, no UI block). Targets = config `[targets]` slots 1..9 -> dirs (v0.2; the interactive RUNTIME "set target" action is DEFERRED to a later slice - supersedes the earlier "set at runtime, favorites in TOML" plan). Keymap LOCKED 2026-08-28 (superseding the digit scale-modes): bare 1-9 MOVE current -> slot N + advance, shift+1-9 COPY (leaves original; config-swappable), 0 / shift+0 cycle scale mode, Delete = TRASH (XDG + undo), Shift+Delete = permanent (the ONLY non-undoable op; NO modal - the tool's speed ethos, HUD says so), u = undo. Move + trash REMOVE the item from the list; copy LEAVES it (multi-bin). [model from nsxiv/feh/vimiv] - DE-RISKED (spikes/cull PASS) + v0.2 SINGLE-ITEM BUILT (trash/permanent/move/copy + collision/EXDEV + single-level undo + HUD; blik-core Playlist/fileops + bin cull.rs; `--selftest-cull` PASS): stable-id mutable list + GENERATION-GATED id-keyed prefetch (idle 0.0%; a naive re-scan spun 99.9% - the worker must block until the focus window changes). Marks (m toggle / shift+m clear) + BATCH (marked-if-any-else-current, auto-unmark, one undo restores the whole batch to exact positions) now BUILT too (v0.2 COMPLETE; journal 0018, O-12). v0.4 adds a cull ARM-LOCK: `c` toggles whether the 1-9 move/copy keys are live (LOCKED by default via `[cull] arm_on_start`; a "CULL ARMED" HUD shows the state), a safety against accidental moves while just viewing - Trash/Delete/Undo are never gated (journal 0020). R-8. (blik's differentiator)
+- Cull: a keystroke moves/copies/trashes the target (marked-if-any-ELSE-current) then advances - NATIVE (async, undoable, direct list-model update; NO stat-diff, no ghosts, no UI block). Targets = config `[targets]` slots 1..9 -> dirs (v0.2; the interactive RUNTIME "set target" action is DEFERRED to a later slice - supersedes the earlier "set at runtime, favorites in TOML" plan). Keymap LOCKED 2026-08-28 (superseding the digit scale-modes): bare 1-9 MOVE current -> slot N + advance, shift+1-9 COPY (leaves original; config-swappable), 0 / shift+0 cycle scale mode, Delete = TRASH (XDG + undo), Shift+Delete = permanent (the ONLY non-undoable op; NO modal - the tool's speed ethos, HUD says so), u = undo. Move + trash REMOVE the item from the list; copy LEAVES it (multi-bin). [model from nsxiv/feh/vimiv] - DE-RISKED (spikes/cull PASS) + v0.2 SINGLE-ITEM BUILT (trash/permanent/move/copy + collision/EXDEV + single-level undo + HUD; blik-core Playlist/fileops/cull - cull.rs moved from the bin into blik-core in v0.4.1; `--selftest-cull` PASS): stable-id mutable list + GENERATION-GATED id-keyed prefetch (idle 0.0%; a naive re-scan spun 99.9% - the worker must block until the focus window changes). Marks (m toggle / shift+m clear) + BATCH (marked-if-any-else-current, auto-unmark, one undo restores the whole batch to exact positions) now BUILT too (v0.2 COMPLETE; journal 0018, O-12). v0.4 adds a cull ARM-LOCK: `c` toggles whether the 1-9 move/copy keys are live (LOCKED by default via `[cull] arm_on_start`; a "CULL ARMED" HUD shows the state), a safety against accidental moves while just viewing - Trash/Delete/Undo are never gated (journal 0020). R-8. (blik's differentiator)
 - File ops: copy/move/rename/delete(trash) native; exec argv vectors (no shell) - PLANNED
 - Filesystem watch - inotify on parent dir [swayimg/nsxiv] - SPIKE (S5)
 - Info overlay: user {token} templates over a state vocabulary (name/index/count/dims/EXIF), SAFE interpolation (no shell) [imv/feh] - MAYBE
@@ -264,10 +264,21 @@ there is a real market gap. Lands as a positioning section in SURVEY.md and summ
   fallback will be noticeably slower on weak CPUs - it is a compatibility path, not a performance one.
 - R-8 Destructive file-ops data loss (cull is blik's differentiator and inherently destructive). Mitigation:
   Delete = XDG TRASH default (recoverable) + single-level undo; Shift+Delete = permanent is the ONLY
-  non-recoverable path; move handles name COLLISION (rename ` (n)`) + CROSS-FILESYSTEM (EXDEV copy+delete);
-  native ops only (no shell interpolation). Undo keeps the trash handle rather than re-listing the whole XDG
-  trash. Proven in spikes/cull (12/12 selftest); app code carries unit tests + a sandbox sentinel guard for
-  any destructive test. (Was absent from the register until the cull spike; earned 2026-08-28.)
+  non-recoverable path; a move INTO a bin handles name COLLISION (rename ` (n)`) + CROSS-FILESYSTEM (EXDEV
+  copy+delete); native ops only (no shell interpolation). Undo restores from the trash by original path (it
+  re-lists the trash; keeping the trash handle is a possible optimization, not what ships). Proven in
+  spikes/cull (12/12 selftest); app code carries unit tests + a sandbox sentinel guard for any destructive
+  test. (Was absent from the register until the cull spike; earned 2026-08-28.) v0.4.1 HARDENING (a
+  review found undo could overwrite files and desync the list): NOTHING in `fileops` ever overwrites an
+  existing file - undo of a move REFUSES an occupied original (as the trash crate's restore does) and the
+  entry stays in the undo record so `u` retries it; an entry whose restore failed is never re-inserted into
+  the list (no phantom entries); an op that changed nothing leaves the previous undo record intact; a
+  dangling symlink counts as occupied; a failed EXDEV copy leaves no partial file in the bin; a move never
+  dereferences a symlink (same-device rename moves the link, cross-filesystem is refused); a batch cull of
+  marked images keeps the SAME image current (cursor bookkeeping in `Playlist::remove`/`insert`); and a
+  restored file's cached decode - or cached FAILURE - is forgotten (`Prefetcher::forget` / `Thumbnailer::
+  forget`) so it re-decodes. The orchestration (`cull.rs`) moved from the bin into blik-core so all of this
+  is unit-tested (journal 0021).
 
 ## 9. Naming
 
@@ -445,12 +456,14 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   cycle scale mode (superseding the old digit scale bindings), Delete = TRASH (XDG, recoverable), Shift+Delete
   = permanent (the ONLY non-undoable op; NO confirm modal - speed ethos, the HUD says so), u = single-level
   UNDO, m = mark toggle, shift+m = clear marks. SEMANTICS: move + trash REMOVE items, advance + auto-unmark;
-  copy LEAVES items + marks (multi-bin). Collision -> ` (n)` rename; cross-filesystem -> copy+delete (EXDEV).
-  The `CullOp` undo record holds the whole batch and restores exact positions (ascending re-insert). Targets
+  copy LEAVES items + marks (multi-bin). Collision INTO a bin -> ` (n)` rename; cross-filesystem -> copy+delete
+  (EXDEV); undo onto an occupied original is REFUSED and retryable (v0.4.1, R-8).
+  The `CullOp` undo record holds the whole batch and restores exact positions (ascending re-insert; after a
+  partial failure it holds just the entries still to restore). Targets
   from config `[targets]` (slots 1..9 -> dirs, `~` expands); a RUNTIME "set target" action is DEFERRED. Marks
   are IN-MEMORY (persisted / named bins = O-5 SQLite, deferred). Rests on the generation-gated id-keyed
   prefetch (slice 2) so the mutable list holds the D-5b ~0%-idle bet. Impl: blik-core `Playlist` (stable
-  `ItemId` + marks) + `fileops` + the bin's egui-free `cull.rs`; headless `--selftest-cull` (sentinel-guarded)
+  `ItemId` + marks) + `fileops` + the toolkit-free `cull.rs` (in blik-core since v0.4.1; it began life in the bin); headless `--selftest-cull` (sentinel-guarded)
   round-trips single + batch move/copy/trash + undo. A v0.2 GUI session re-confirmed idle 0.00% in-app (RSS
   live) with the mark HUD rendering. R-8 covers the data-loss risk. (journal 0018)
 

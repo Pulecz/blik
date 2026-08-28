@@ -34,10 +34,13 @@ use crate::Frames;
 const CACHE_BYTES_CAP: usize = 512 * 1024 * 1024;
 
 /// The window the UI wants decoded: nearest-first `(id, source)`; `items[0]` is the center (never evicted).
-/// `gen` advances every time the id-sequence changes; the worker blocks until it does. `stop` ends the worker.
+/// `gen` advances every time the id-sequence changes; the worker blocks until it does. `dirty` is set by
+/// [`Prefetcher::forget`] for an id inside the window, so the NEXT `set_want` bumps `gen` even when the ids
+/// are unchanged (the worker must revisit that id). `stop` ends the worker.
 struct Want {
     gen: u64,
     items: Vec<(ItemId, Source)>,
+    dirty: bool,
     stop: bool,
 }
 
@@ -53,7 +56,9 @@ struct Shared {
     cv: Condvar,
 }
 
-/// A handle to the background prefetch worker. Dropping it stops the worker and joins on thread exit.
+/// A handle to the background prefetch worker. Dropping it tells the worker to stop; the thread is DETACHED
+/// (never joined), so quitting is never blocked by the one decode that may still be in flight - it exits on
+/// its own right after. (The `Thumbnailer` pool joins instead: its workers are many and short.)
 pub struct Prefetcher {
     shared: Arc<Shared>,
     _worker: JoinHandle<()>,
@@ -67,6 +72,7 @@ impl Prefetcher {
             want: Mutex::new(Want {
                 gen: 0,
                 items: Vec::new(),
+                dirty: false,
                 stop: false,
             }),
             cache: Mutex::new(Cache::default()),
@@ -84,21 +90,41 @@ impl Prefetcher {
     }
 
     /// Set the desired prefetch window (nearest-first; `items[0]` is the center, never evicted). Always
-    /// refreshes the stored `Source`s (so a moved item's new path is used on any later re-decode), but wakes
-    /// the worker ONLY when the id-sequence changed - that gate is what holds idle CPU at ~0 (the cull spike
-    /// measured a naive always-wake spinning the worker at 99.9%).
+    /// refreshes the stored `Source`s, but wakes the worker ONLY when the id-sequence changed (or a
+    /// [`forget`](Self::forget) marked the window dirty) - that gate is what holds idle CPU at ~0 (the cull
+    /// spike measured a naive always-wake spinning the worker at 99.9%). Note the worker skips ids it
+    /// already has as ready or failed, so a refreshed `Source` alone never re-decodes an id: a path change
+    /// must go through `forget`.
     pub fn set_want(&self, items: Vec<(ItemId, Source)>) {
         let mut w = self.shared.want.lock().unwrap();
-        let changed = {
+        let changed = w.dirty || {
             let old = w.items.iter().map(|(id, _)| *id);
             let new = items.iter().map(|(id, _)| *id);
             old.ne(new)
         };
         w.items = items;
+        w.dirty = false;
         if changed {
             w.gen = w.gen.wrapping_add(1);
             drop(w);
             self.shared.cv.notify_one();
+        }
+    }
+
+    /// Drop any decoded OR failed entry for `id`: its bytes on disk changed identity (an undo restored the
+    /// file, a source path changed), so a cached decode - or a cached FAILURE, which would otherwise pin a
+    /// "read error" on a file that now exists - is stale. If the id is inside the current window the window
+    /// is marked dirty, so the app's next `set_want` (issued after every list mutation anyway) wakes the
+    /// worker to re-decode it: no extra wakeup of its own.
+    pub fn forget(&self, id: ItemId) {
+        {
+            let mut c = self.shared.cache.lock().unwrap();
+            c.ready.remove(&id);
+            c.failed.remove(&id);
+        }
+        let mut w = self.shared.want.lock().unwrap();
+        if w.items.iter().any(|(i, _)| *i == id) {
+            w.dirty = true;
         }
     }
 
@@ -270,5 +296,58 @@ mod tests {
         assert_eq!(pf.generation(), 2, "reordered ids bump gen");
         pf.set_want(vec![src(3)]);
         assert_eq!(pf.generation(), 3, "changed ids bump gen");
+    }
+
+    /// Poll `f` up to ~2s for a `Some`, so the worker has time to run off-thread.
+    fn poll_some<T>(mut f: impl FnMut() -> Option<T>) -> Option<T> {
+        for _ in 0..200 {
+            if let Some(v) = f() {
+                return Some(v);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        None
+    }
+
+    #[test]
+    fn forget_drops_failed_entry_and_dirties_window() {
+        let pf = Prefetcher::new(|| {});
+        let missing = (
+            1u64,
+            Source::File(PathBuf::from("/nonexistent/blik_forget_test.png")),
+        );
+        pf.set_want(vec![missing.clone()]);
+        assert!(
+            poll_some(|| pf.error(1)).is_some(),
+            "the missing file lands as failed"
+        );
+        let gen_before = pf.generation();
+        pf.forget(1);
+        assert!(pf.error(1).is_none(), "the failure is forgotten");
+        // The SAME window now bumps the generation (dirty), so the worker revisits the id.
+        pf.set_want(vec![missing.clone()]);
+        assert_eq!(
+            pf.generation(),
+            gen_before + 1,
+            "dirty window wakes the worker once"
+        );
+        // ...and only once: dirty is consumed.
+        pf.set_want(vec![missing]);
+        assert_eq!(pf.generation(), gen_before + 1);
+    }
+
+    #[test]
+    fn forget_of_id_outside_window_does_not_bump() {
+        let pf = Prefetcher::new(|| {});
+        let src = |n: u64| (n, Source::File(PathBuf::from(format!("no_such_{n}.png"))));
+        pf.set_want(vec![src(1)]);
+        let g = pf.generation();
+        pf.forget(42);
+        pf.set_want(vec![src(1)]);
+        assert_eq!(
+            pf.generation(),
+            g,
+            "an id outside the window does not dirty it"
+        );
     }
 }

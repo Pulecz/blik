@@ -41,12 +41,15 @@ const THUMB_BYTES_CAP: usize = 256 * 1024 * 1024;
 
 /// The window the UI wants decoded. `queue` is the pending work in priority order (nearest first); `wanted`
 /// is the same ids as a membership set (O(1) cancellation check); `order` is the ids in priority order for
-/// eviction ranking (`order[0]` is the center, never evicted). `stop` ends every worker.
+/// eviction ranking (`order[0]` is the center, never evicted). `dirty` is set by [`Thumbnailer::forget`] for
+/// an id inside the window, so the NEXT `set_want` refills the queue even when the ids are unchanged. `stop`
+/// ends every worker.
 #[derive(Default)]
 struct Want {
     queue: VecDeque<(ItemId, Source)>,
     wanted: HashSet<ItemId>,
     order: Vec<ItemId>,
+    dirty: bool,
     stop: bool,
 }
 
@@ -104,15 +107,31 @@ impl Thumbnailer {
     pub fn set_want(&self, items: Vec<(ItemId, Source)>) {
         let ids: Vec<ItemId> = items.iter().map(|(id, _)| *id).collect();
         let mut w = self.shared.want.lock().unwrap();
-        if w.order == ids {
+        if !w.dirty && w.order == ids {
             return; // window unchanged: do not touch the queue, do not wake - this is the anti-spin gate
         }
+        w.dirty = false;
         w.wanted = ids.iter().copied().collect();
         w.order = ids;
         w.queue.clear();
         w.queue.extend(items);
         drop(w);
         self.shared.cv.notify_all();
+    }
+
+    /// Drop any decoded OR failed thumbnail for `id` (its file changed identity: an undo restored it, a path
+    /// changed). Marks the window dirty if the id is in it, so the grid's next per-frame `set_want` refills
+    /// the queue and a worker re-decodes it - no extra wakeup of its own.
+    pub fn forget(&self, id: ItemId) {
+        {
+            let mut c = self.shared.cache.lock().unwrap();
+            c.ready.remove(&id);
+            c.failed.remove(&id);
+        }
+        let mut w = self.shared.want.lock().unwrap();
+        if w.wanted.contains(&id) {
+            w.dirty = true;
+        }
     }
 
     /// The decoded thumbnail for `id`, if ready. Cheap - clones an `Arc`, holds the lock only briefly.
@@ -358,6 +377,31 @@ mod tests {
         assert!(
             t.shared.want.lock().unwrap().queue.is_empty(),
             "unchanged window does not refill the queue"
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn forget_refills_queue_on_unchanged_window() {
+        let t = Thumbnailer::new(|| {}, 2);
+        let path = temp_png_path();
+        image::RgbaImage::from_fn(16, 16, |_, _| image::Rgba([4, 5, 6, 255]))
+            .save(&path)
+            .expect("write test png");
+        let want = vec![(5u64, Source::File(path.clone()))];
+        t.set_want(want.clone());
+        poll_some(|| t.get(5)).expect("decoded");
+        assert_eq!(t.decoded_count(), 1);
+        t.forget(5);
+        assert!(t.get(5).is_none(), "the thumb is forgotten");
+        // The SAME window now re-decodes it (dirty), exactly once.
+        t.set_want(want.clone());
+        poll_some(|| t.get(5)).expect("re-decoded after forget");
+        assert_eq!(t.decoded_count(), 2);
+        t.set_want(want);
+        assert!(
+            t.shared.want.lock().unwrap().queue.is_empty(),
+            "dirty was consumed: the next unchanged window is a no-op again"
         );
         let _ = std::fs::remove_file(&path);
     }
