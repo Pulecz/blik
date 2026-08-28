@@ -34,7 +34,57 @@ pub enum Command {
     PanRight,
     PanUp,
     PanDown,
+    /// Step the scale mode forward / backward through `ScaleMode::CYCLE` (the `0` / `shift+0` keys).
+    ScaleCycleNext,
+    ScaleCyclePrev,
+    // --- cull (v0.2) ---
+    /// Send the target(s) to the XDG trash (recoverable, undoable).
+    Trash,
+    /// Permanently delete the target(s) - the only non-undoable op.
+    DeletePermanent,
+    /// Reverse the last cull op (single level).
+    Undo,
+    /// Move the target(s) into configured target slot `n` (1..=9).
+    MoveToTarget(u8),
+    /// Copy the target(s) into configured target slot `n` (1..=9), leaving the originals.
+    CopyToTarget(u8),
     Quit,
+}
+
+/// Config names for `move_to_1..9` (index 0 -> slot 1).
+const MOVE_NAMES: [&str; 9] = [
+    "move_to_1",
+    "move_to_2",
+    "move_to_3",
+    "move_to_4",
+    "move_to_5",
+    "move_to_6",
+    "move_to_7",
+    "move_to_8",
+    "move_to_9",
+];
+/// Config names for `copy_to_1..9` (index 0 -> slot 1).
+const COPY_NAMES: [&str; 9] = [
+    "copy_to_1",
+    "copy_to_2",
+    "copy_to_3",
+    "copy_to_4",
+    "copy_to_5",
+    "copy_to_6",
+    "copy_to_7",
+    "copy_to_8",
+    "copy_to_9",
+];
+
+/// The static config name for a target command in slot `n` (clamped to 1..=9).
+fn target_name(names: &'static [&'static str; 9], n: u8) -> &'static str {
+    names[(n.clamp(1, 9) - 1) as usize]
+}
+
+/// Parse `"<prefix><n>"` (n in 1..=9) into the slot number, e.g. `parse_target("move_to_3", "move_to_")`.
+fn parse_target(s: &str, prefix: &str) -> Option<u8> {
+    let n: u8 = s.strip_prefix(prefix)?.parse().ok()?;
+    (1..=9).contains(&n).then_some(n)
 }
 
 impl Command {
@@ -61,6 +111,13 @@ impl Command {
             Command::PanRight => "pan_right",
             Command::PanUp => "pan_up",
             Command::PanDown => "pan_down",
+            Command::ScaleCycleNext => "scale_cycle",
+            Command::ScaleCyclePrev => "scale_cycle_rev",
+            Command::Trash => "trash",
+            Command::DeletePermanent => "delete_permanent",
+            Command::Undo => "undo",
+            Command::MoveToTarget(n) => target_name(&MOVE_NAMES, n),
+            Command::CopyToTarget(n) => target_name(&COPY_NAMES, n),
             Command::Quit => "quit",
         }
     }
@@ -90,8 +147,21 @@ impl FromStr for Command {
             "pan_right" => Command::PanRight,
             "pan_up" => Command::PanUp,
             "pan_down" => Command::PanDown,
+            "scale_cycle" => Command::ScaleCycleNext,
+            "scale_cycle_rev" => Command::ScaleCyclePrev,
+            "trash" => Command::Trash,
+            "delete_permanent" => Command::DeletePermanent,
+            "undo" => Command::Undo,
             "quit" => Command::Quit,
-            other => return Err(format!("unknown command '{other}'")),
+            other => {
+                if let Some(n) = parse_target(other, "move_to_") {
+                    return Ok(Command::MoveToTarget(n));
+                }
+                if let Some(n) = parse_target(other, "copy_to_") {
+                    return Ok(Command::CopyToTarget(n));
+                }
+                return Err(format!("unknown command '{other}'"));
+            }
         })
     }
 }
@@ -109,6 +179,7 @@ pub enum Key {
     Enter,
     Esc,
     Backspace,
+    Delete,
     Tab,
     Home,
     End,
@@ -134,6 +205,7 @@ impl Key {
             "enter" | "return" => Key::Enter,
             "esc" | "escape" => Key::Esc,
             "backspace" => Key::Backspace,
+            "delete" | "del" => Key::Delete,
             "tab" => Key::Tab,
             "home" => Key::Home,
             "end" => Key::End,
@@ -274,13 +346,11 @@ impl Keymap {
             (p(Plus), ZoomIn),
             (p(Equals), ZoomIn),
             (p(Minus), ZoomOut),
-            // view reset + scale modes
+            // view reset + scale-mode cycle (0 / shift+0). The four exact modes (scale_actual/fill/width/
+            // height) stay config-bindable but are off the digit row - the digits are cull target slots.
             (p(Char('f')), Fit),
-            (p(Char('0')), ScaleFit),
-            (p(Char('1')), ScaleActual),
-            (p(Char('2')), ScaleFill),
-            (p(Char('3')), ScaleWidth),
-            (p(Char('4')), ScaleHeight),
+            (p(Char('0')), ScaleCycleNext),
+            (s(Char('0')), ScaleCyclePrev),
             // rotate
             (p(Char('r')), RotateCW),
             (s(Char('r')), RotateCCW),
@@ -292,6 +362,11 @@ impl Keymap {
             (s(Right), PanRight),
             (s(Up), PanUp),
             (s(Down), PanDown),
+            // cull (v0.2): Delete trashes, Shift+Delete permanently deletes, u undoes. The digit-row
+            // move/copy binds (1..9 move, shift+1..9 copy) are added by the loop below.
+            (p(Delete), Trash),
+            (s(Delete), DeletePermanent),
+            (p(Char('u')), Undo),
             // quit
             (p(Char('q')), Quit),
             (p(Esc), Quit),
@@ -299,6 +374,21 @@ impl Keymap {
         let mut viewer = HashMap::new();
         for (chord, cmd) in binds {
             viewer.insert(*chord, *cmd);
+        }
+        // Digit row: N moves the current/marked to target slot N; shift+N copies (slots 1..=9).
+        for n in 1..=9u8 {
+            let c = char::from_digit(n as u32, 10).expect("1..=9 is a decimal digit");
+            viewer.insert(KeyChord::plain(Key::Char(c)), Command::MoveToTarget(n));
+            viewer.insert(
+                KeyChord::new(
+                    Key::Char(c),
+                    Mods {
+                        shift: true,
+                        ..Mods::NONE
+                    },
+                ),
+                Command::CopyToTarget(n),
+            );
         }
         Keymap { viewer }
     }
@@ -368,10 +458,21 @@ mod tests {
             Command::ScaleFill,
             Command::ScaleActual,
             Command::ScaleWidth,
+            Command::ScaleCycleNext,
+            Command::ScaleCyclePrev,
+            Command::Trash,
+            Command::DeletePermanent,
+            Command::Undo,
+            Command::MoveToTarget(1),
+            Command::MoveToTarget(9),
+            Command::CopyToTarget(3),
         ] {
             assert_eq!(c.name().parse::<Command>().unwrap(), c);
         }
         assert!("bogus".parse::<Command>().is_err());
+        // target slots are 1..=9 only
+        assert!("move_to_0".parse::<Command>().is_err());
+        assert!("copy_to_10".parse::<Command>().is_err());
     }
 
     #[test]
@@ -440,9 +541,31 @@ mod tests {
             ),
             Some(Command::RotateCCW)
         );
+        // digit row is now cull target slots (bare = move, shift = copy); 0 cycles scale mode.
         assert_eq!(
             km.lookup(Mode::Viewer, &KeyChord::plain(Key::Char('2'))),
-            Some(Command::ScaleFill)
+            Some(Command::MoveToTarget(2))
+        );
+        assert_eq!(
+            km.lookup(
+                Mode::Viewer,
+                &KeyChord::new(
+                    Key::Char('3'),
+                    Mods {
+                        shift: true,
+                        ..Mods::NONE
+                    }
+                )
+            ),
+            Some(Command::CopyToTarget(3))
+        );
+        assert_eq!(
+            km.lookup(Mode::Viewer, &KeyChord::plain(Key::Char('0'))),
+            Some(Command::ScaleCycleNext)
+        );
+        assert_eq!(
+            km.lookup(Mode::Viewer, &KeyChord::plain(Key::Delete)),
+            Some(Command::Trash)
         );
     }
 

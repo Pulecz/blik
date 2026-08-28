@@ -114,7 +114,7 @@ Viewer
 - Open-to-pixels fast path - lazy decode current, dedicated read-ahead thread + preload/history caches, cost-bounded (byte) eviction + IN-FLIGHT HANDOFF (consume a pending decode if the user races ahead) + lazy folder rescan (only if stale) [swayimg/qView] - S2 PASS (16MP JPEG 73ms cold); v0.1 BUILT (blik-core/prefetch.rs window + handoff)
 - Scaled decode-to-fit + embedded-thumbnail-first paint [S2 finding; O-8] - PLANNED (keeps 4K/8K + fast scrubbing snappy)
 - Zoom / pan - view state fed to renderer (GPU or CPU, see S1) - BUILT (v0.1, egui: fit + zoom + pan on a once-uploaded texture)
-- Fixed-scale modes: optimal/fit/fill/width/height/real/keep [swayimg] - keys - BUILT (v0.1.x: fit/fill/actual/width/height; journal 0012)
+- Fixed-scale modes: optimal/fit/fill/width/height/real/keep [swayimg] - keys - BUILT (v0.1.x: fit/fill/actual/width/height; journal 0012). v0.2 SUPERSEDES the digit bindings: the number row became cull target slots, so `0` / `shift+0` now CYCLE the modes (ScaleMode::CYCLE) and the four exact modes stay config-bindable only (see Cull).
 - Rotate (view) + honor EXIF orientation - kamadak-exif - both BUILT (EXIF v0.1; interactive view rotate v0.1.x via a mesh; journal 0012)
 - Animated GIF / WebP playback - multiframe + per-frame duration [swayimg] - BUILT (v0.1.x: Frames model + reactive request_repaint_after + play/pause; journal 0014)
 - Mode switch viewer<->grid (one key) + slideshow [swayimg] - PLANNED (slideshow low-pri)
@@ -129,7 +129,7 @@ Browser / organizer
 - Image list: recursive + adjacent load; sort alpha/numeric/mtime/size/random + reverse; filelists (save/restore a cull session, stdin) [swayimg/feh] - PLANNED
 - Navigation: next/prev/first/last/next_dir/prev_dir/random; ranger-style riffle (cursor-move auto-loads focused image); per-directory cursor memory [imv/vimiv] - PLANNED
 - Marks: first-class multi-select (toggle, count, anchor, range/invert/paint/jump; auto-unmark-on-delete; clear/restore undo); persisted + named bins; a %m-style selection token [nsxiv/vimiv] - PLANNED
-- Cull: a keystroke moves/copies/trashes the target (marked-if-any-ELSE-current) then advances - NATIVE (async, undoable, direct list-model update; NO stat-diff, no ghosts, no UI block). Target folder set at RUNTIME (interactive "set target" action; it changes often) + favorites bound to 1..9 in TOML. Delete = TRASH (default, XDG trash + undo); Shift+Delete = permanent [built-in; model from nsxiv/feh/vimiv] - DATA-MODEL + FILE-OPS DE-RISKED (spikes/cull PASS): stable-id mutable list + GENERATION-GATED id-keyed prefetch (idle 0.0%; a naive re-scan spun 99.9% - the worker must block until the focus window changes) + trash/undo + collision/EXDEV move + marks/batch; app code adds an O-* (cull mechanism) + R-8. (blik's differentiator)
+- Cull: a keystroke moves/copies/trashes the target (marked-if-any-ELSE-current) then advances - NATIVE (async, undoable, direct list-model update; NO stat-diff, no ghosts, no UI block). Targets = config `[targets]` slots 1..9 -> dirs (v0.2; the interactive RUNTIME "set target" action is DEFERRED to a later slice - supersedes the earlier "set at runtime, favorites in TOML" plan). Keymap LOCKED 2026-08-28 (superseding the digit scale-modes): bare 1-9 MOVE current -> slot N + advance, shift+1-9 COPY (leaves original; config-swappable), 0 / shift+0 cycle scale mode, Delete = TRASH (XDG + undo), Shift+Delete = permanent (the ONLY non-undoable op; NO modal - the tool's speed ethos, HUD says so), u = undo. Move + trash REMOVE the item from the list; copy LEAVES it (multi-bin). [model from nsxiv/feh/vimiv] - DE-RISKED (spikes/cull PASS) + v0.2 SINGLE-ITEM BUILT (trash/permanent/move/copy + collision/EXDEV + single-level undo + HUD; blik-core Playlist/fileops + bin cull.rs; `--selftest-cull` PASS): stable-id mutable list + GENERATION-GATED id-keyed prefetch (idle 0.0%; a naive re-scan spun 99.9% - the worker must block until the focus window changes). Marks (m / shift+m) + batch + an O-* (cull mechanism) = NEXT slice; R-8. (blik's differentiator)
 - File ops: copy/move/rename/delete(trash) native; exec argv vectors (no shell) - PLANNED
 - Filesystem watch - inotify on parent dir [swayimg/nsxiv] - SPIKE (S5)
 - Info overlay: user {token} templates over a state vocabulary (name/index/count/dims/EXIF), SAFE interpolation (no shell) [imv/feh] - MAYBE
@@ -364,7 +364,8 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   Lua for in-process hooks; both point at the SAME command registry + a safe state surface. NO shell-STRING
   interpolation for file ops - exec argv vectors or native ops (running external programs is fine and
   welcome; pasting filenames into a shell string is not). DEFAULT keymap is DISCOVERABLE for newcomers
-  (Delete = trash, Shift+Delete = permanent, mnemonic copy/move keys); an mc-like layer (F5 copy / F6 move /
+  (Delete = trash, Shift+Delete = permanent, digit-slot move/copy: bare 1-9 move / shift+1-9 copy - see Cull);
+  an mc-like layer (F5 copy / F6 move /
   F8 delete) ships as an OPT-IN preset, not the default. Profiles/presets via `[profile.*]` + `--profile`
   (e.g. `--profile mc`). Default nav binds BOTH arrows AND hjkl. The PALETTE is TWOFOLD: ':' types a known
   command (vim/vimiv), Ctrl+P is a fuzzy finder over commands + files (VS Code) - both over the ONE command

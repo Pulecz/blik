@@ -64,11 +64,18 @@ pub fn config_file() -> Option<PathBuf> {
 
 // --- loading -----------------------------------------------------------------------------------------
 
-/// The outcome of loading config: the (overlaid) keymap, non-fatal warnings, and the file actually read.
+/// The outcome of loading config: the (overlaid) keymap, cull target folders (slots 1..=9, index 0 -> slot
+/// 1), non-fatal warnings, and the file actually read.
 pub struct LoadedConfig {
     pub keymap: Keymap,
+    pub targets: [Option<PathBuf>; 9],
     pub warnings: Vec<String>,
     pub path: Option<PathBuf>,
+}
+
+/// An empty target table (no slots bound).
+fn no_targets() -> [Option<PathBuf>; 9] {
+    std::array::from_fn(|_| None)
 }
 
 /// Load config from `explicit` if given, else the default path. Missing default file = silent + defaults;
@@ -85,6 +92,7 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
     let Some(path) = path else {
         return LoadedConfig {
             keymap,
+            targets: no_targets(),
             warnings,
             path: None,
         };
@@ -97,17 +105,66 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
             }
             return LoadedConfig {
                 keymap,
+                targets: no_targets(),
                 warnings,
                 path: None,
             };
         }
     };
-    warnings.extend(apply_toml(&mut keymap, &text, &path.display().to_string()));
+    let label = path.display().to_string();
+    warnings.extend(apply_toml(&mut keymap, &text, &label));
+    let targets = targets_from_toml(&text, &label, &mut warnings);
     LoadedConfig {
         keymap,
+        targets,
         warnings,
         path: Some(path),
     }
+}
+
+/// Parse the `[targets]` table (slots "1".."9" -> directory path; leading `~` expands to $HOME) into a
+/// 9-slot array. Invalid slot names / non-string values warn and are skipped. Invalid TOML is left to
+/// [`apply_toml`] to report; here it just yields no targets.
+fn targets_from_toml(text: &str, label: &str, warnings: &mut Vec<String>) -> [Option<PathBuf>; 9] {
+    let mut targets = no_targets();
+    let Ok(table) = toml::from_str::<toml::Table>(text) else {
+        return targets;
+    };
+    let Some(tt) = table.get("targets").and_then(|v| v.as_table()) else {
+        return targets;
+    };
+    for (slot, val) in tt {
+        let n = match slot.parse::<u8>() {
+            Ok(n) if (1..=9).contains(&n) => n as usize,
+            _ => {
+                warnings.push(format!(
+                    "config: {label} [targets] slot '{slot}' is not 1..9, ignored"
+                ));
+                continue;
+            }
+        };
+        match val.as_str() {
+            Some(s) => targets[n - 1] = Some(expand_tilde(s)),
+            None => warnings.push(format!(
+                "config: {label} [targets] slot '{slot}' must be a string path"
+            )),
+        }
+    }
+    targets
+}
+
+/// Expand a leading `~/` or a bare `~` to `$HOME`; otherwise the path verbatim.
+fn expand_tilde(s: &str) -> PathBuf {
+    if let Some(rest) = s.strip_prefix("~/") {
+        if let Some(home) = std::env::var_os("HOME") {
+            return PathBuf::from(home).join(rest);
+        }
+    } else if s == "~" {
+        if let Some(home) = std::env::var_os("HOME") {
+            return PathBuf::from(home);
+        }
+    }
+    PathBuf::from(s)
 }
 
 /// Overlay the `[keys.<mode>]` tables of a config TOML string onto `keymap`. `label` names the source in
@@ -292,6 +349,31 @@ mod tests {
             "template has bad entries: {warnings:?}"
         );
         assert_eq!(km, Keymap::defaults());
+    }
+
+    #[test]
+    fn targets_parse_slots_and_expand_tilde() {
+        let mut warnings = Vec::new();
+        let text = "[targets]\n1 = \"/abs/keep\"\n3 = \"~/pics/print\"\n0 = \"/bad/slot\"\n";
+        let t = targets_from_toml(text, "test", &mut warnings);
+        assert_eq!(t[0], Some(PathBuf::from("/abs/keep")));
+        let expected3 = std::env::var_os("HOME")
+            .map(|h| PathBuf::from(h).join("pics/print"))
+            .unwrap_or_else(|| PathBuf::from("~/pics/print"));
+        assert_eq!(t[2], Some(expected3), "slot 3 -> index 2, tilde expanded");
+        assert!(t[1].is_none(), "slot 2 unset");
+        assert!(
+            warnings.iter().any(|w| w.contains("slot '0'")),
+            "slot 0 is out of range and warns"
+        );
+    }
+
+    #[test]
+    fn default_config_binds_no_targets() {
+        // The shipped template leaves [targets] commented, so a fresh install has no bins bound.
+        let mut warnings = Vec::new();
+        let t = targets_from_toml(DEFAULT_CONFIG, "DEFAULT_CONFIG", &mut warnings);
+        assert!(t.iter().all(|s| s.is_none()));
     }
 
     #[test]

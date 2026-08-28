@@ -16,6 +16,29 @@ pub enum ScaleMode {
     Height,
 }
 
+impl ScaleMode {
+    /// The modes in cycle order - what the `0` / `shift+0` keys step through.
+    pub const CYCLE: [ScaleMode; 5] = [
+        ScaleMode::Fit,
+        ScaleMode::Actual,
+        ScaleMode::Width,
+        ScaleMode::Height,
+        ScaleMode::Fill,
+    ];
+
+    /// The next mode in [`CYCLE`](Self::CYCLE), wrapping.
+    pub fn next(self) -> ScaleMode {
+        let i = Self::CYCLE.iter().position(|&m| m == self).unwrap_or(0);
+        Self::CYCLE[(i + 1) % Self::CYCLE.len()]
+    }
+
+    /// The previous mode in [`CYCLE`](Self::CYCLE), wrapping.
+    pub fn prev(self) -> ScaleMode {
+        let i = Self::CYCLE.iter().position(|&m| m == self).unwrap_or(0);
+        Self::CYCLE[(i + Self::CYCLE.len() - 1) % Self::CYCLE.len()]
+    }
+}
+
 /// The base scale for `mode`, before the user's zoom multiplier. `img_*` are the (rotation-adjusted) image
 /// dimensions; `area_*` the viewport. Returns 1.0 for a degenerate image.
 pub fn base_scale(mode: ScaleMode, img_w: u32, img_h: u32, area_w: f32, area_h: f32) -> f32 {
@@ -84,6 +107,16 @@ impl ViewState {
         self.zoom = 1.0;
     }
 
+    /// Step to the next scale mode in the cycle (the `0` key).
+    pub fn cycle_mode(&mut self) {
+        self.set_mode(self.mode.next());
+    }
+
+    /// Step to the previous scale mode in the cycle (`shift+0`).
+    pub fn cycle_mode_rev(&mut self) {
+        self.set_mode(self.mode.prev());
+    }
+
     /// Rotate the view 90 degrees clockwise.
     pub fn rotate_cw(&mut self) {
         self.rotation_quarters = (self.rotation_quarters + 1) % 4;
@@ -113,6 +146,25 @@ mod tests {
         assert!((f(ScaleMode::Actual) - 1.0).abs() < 1e-6);
         assert!((f(ScaleMode::Width) - 2.0).abs() < 1e-6);
         assert!((f(ScaleMode::Height) - 4.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn scale_mode_cycle_wraps_both_ways() {
+        // Forward through all five, wrapping back to Fit.
+        let mut m = ScaleMode::Fit;
+        for expected in [
+            ScaleMode::Actual,
+            ScaleMode::Width,
+            ScaleMode::Height,
+            ScaleMode::Fill,
+            ScaleMode::Fit,
+        ] {
+            m = m.next();
+            assert_eq!(m, expected);
+        }
+        // Reverse wraps the other way.
+        assert_eq!(ScaleMode::Fit.prev(), ScaleMode::Fill);
+        assert_eq!(ScaleMode::Actual.prev(), ScaleMode::Fit);
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! blik - v0.1.x viewer (walking skeleton + the O-1 input architecture).
+//! blik - v0.2 viewer + cull (walking skeleton + the O-1 input architecture).
 //!
 //! `blik <path...>`: one DIRECTORY opens its images; one FILE opens its folder positioned at that file
 //! (riffle); several FILES are an explicit playlist (mpv-style). `--single` opens just the one file without
@@ -7,12 +7,15 @@
 //! reactive GPU render (egui/eframe, the vendored PR #8398 fork).
 //!
 //! Keys route through blik-core's command keymap (DESIGN O-1). Defaults: arrows / hjkl / Space / Backspace
-//! navigate, Home/End (g / shift+g) first/last, +/- zoom, f (or 0) fit, 1-4 scale modes, r / shift+r rotate,
-//! p play/pause, i info overlay, Shift+arrows pan, q/Esc quit. Override under `[keys.viewer]` in the config
-//! (`blik init` seeds it); `--config PATH` for a one-off.
+//! navigate, Home/End (g / shift+g) first/last, +/- zoom, f fit, 0 / shift+0 cycle scale mode, r / shift+r
+//! rotate, p play/pause, i info overlay, Shift+arrows pan, q/Esc quit. Cull (v0.2): Delete trashes,
+//! Shift+Delete deletes permanently, u undoes, 1-9 move the current image into target slot N (shift+1-9
+//! copies); target dirs are set under `[targets]` in the config. Override keys under `[keys.viewer]`
+//! (`blik init` seeds the config); `--config PATH` for a one-off.
 //!
 //! `--verbose` (`-v`) prints the resolved list + each shown image's path to stdout. `blik --selftest <path>`
-//! is a headless scan + prefetch benchmark (no window).
+//! is a headless scan + prefetch benchmark (no window); `blik --selftest-cull <sandbox>` is a headless,
+//! DESTRUCTIVE cull round-trip check (guarded by a `.blik-cull-sandbox` sentinel).
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -23,6 +26,8 @@ use blik_core::{
     base_scale, scan_dir, Command, ItemId, Key, KeyChord, Keymap, Mode, Mods, Playlist, Prefetcher,
     ScaleMode, Source, ViewState,
 };
+
+mod cull;
 
 /// The prefetch window the UI wants, nearest-first: each id paired with a fresh clone of its source (so a
 /// moved item's new path is what a later re-decode uses). Shared by the App and the headless benchmarks.
@@ -42,6 +47,12 @@ struct App {
     /// The mutable image list + cursor (v0.2: the identity is the stable `ItemId`, not the position).
     playlist: Playlist,
     prefetch: Prefetcher,
+    /// Cull target folders (slots 1..=9, index 0 -> slot 1) from `[targets]` in the config.
+    targets: [Option<std::path::PathBuf>; 9],
+    /// The last cull op, for single-level undo (`u`). None after a permanent delete.
+    last_undo: Option<cull::CullOp>,
+    /// The cull status line shown at the bottom-left (last op + undo hint, or a warning).
+    status: Option<String>,
     view: ViewState,
     keymap: Keymap,
     mode: Mode,
@@ -71,6 +82,7 @@ impl App {
         cc: &eframe::CreationContext<'_>,
         playlist: Playlist,
         keymap: Keymap,
+        targets: [Option<std::path::PathBuf>; 9],
         verbose: bool,
     ) -> Self {
         // Wake the UI (a repaint) whenever a background decode lands - keeps idle CPU at ~0.
@@ -85,6 +97,9 @@ impl App {
         let mut app = App {
             playlist,
             prefetch,
+            targets,
+            last_undo: None,
+            status: None,
             view: ViewState::default(),
             keymap,
             mode: Mode::Viewer,
@@ -111,15 +126,30 @@ impl App {
         self.prefetch.set_want(items);
     }
 
-    /// Move the cursor to `next`, reset the view to fit, and re-center the prefetch window.
+    /// Move the cursor to `next`, resetting the view + re-centering prefetch if it actually changed.
     fn go(&mut self, next: usize) {
         if next != self.playlist.cursor() {
             self.playlist.go(next);
-            self.view.reset();
-            self.anim_base = Instant::now();
-            self.anim_offset_ms = 0;
-            self.playing = true;
-            self.refocus();
+            self.on_current_changed();
+        }
+    }
+
+    /// The current image changed (nav OR a cull auto-advance): reset the view to fit, restart the animation
+    /// clock, and re-center the prefetch window.
+    fn on_current_changed(&mut self) {
+        self.view.reset();
+        self.anim_base = Instant::now();
+        self.anim_offset_ms = 0;
+        self.playing = true;
+        self.refocus();
+    }
+
+    /// Apply a cull [`Outcome`](cull::Outcome): record its status line, and if it advanced past the culled
+    /// image, refresh the view + prefetch for the new current image.
+    fn apply_outcome(&mut self, o: cull::Outcome) {
+        self.status = Some(o.status);
+        if o.changed {
+            self.on_current_changed();
         }
     }
 
@@ -147,6 +177,40 @@ impl App {
             Command::PanRight => self.view.pan_by(PAN_STEP, 0.0),
             Command::PanUp => self.view.pan_by(0.0, -PAN_STEP),
             Command::PanDown => self.view.pan_by(0.0, PAN_STEP),
+            Command::ScaleCycleNext => self.view.cycle_mode(),
+            Command::ScaleCyclePrev => self.view.cycle_mode_rev(),
+            Command::Trash => {
+                let o = cull::trash_current(&mut self.playlist, &mut self.last_undo, false);
+                self.apply_outcome(o);
+            }
+            Command::DeletePermanent => {
+                let o = cull::trash_current(&mut self.playlist, &mut self.last_undo, true);
+                self.apply_outcome(o);
+            }
+            Command::Undo => {
+                let o = cull::undo_last(&mut self.playlist, &mut self.last_undo);
+                self.apply_outcome(o);
+            }
+            Command::MoveToTarget(n) => {
+                let o = cull::send_current(
+                    &mut self.playlist,
+                    &self.targets,
+                    &mut self.last_undo,
+                    n,
+                    false,
+                );
+                self.apply_outcome(o);
+            }
+            Command::CopyToTarget(n) => {
+                let o = cull::send_current(
+                    &mut self.playlist,
+                    &self.targets,
+                    &mut self.last_undo,
+                    n,
+                    true,
+                );
+                self.apply_outcome(o);
+            }
             Command::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
         }
     }
@@ -357,6 +421,26 @@ impl eframe::App for App {
             }
         }
 
+        // --- cull status line (bottom-left): last op + undo hint, or a warning ---
+        if let Some(msg) = &self.status {
+            let at = rect.left_bottom() + egui::vec2(10.0, -10.0);
+            // A shadow for legibility over any image.
+            painter.text(
+                at + egui::vec2(1.0, 1.0),
+                egui::Align2::LEFT_BOTTOM,
+                msg,
+                egui::FontId::monospace(13.0),
+                egui::Color32::from_black_alpha(200),
+            );
+            painter.text(
+                at,
+                egui::Align2::LEFT_BOTTOM,
+                msg,
+                egui::FontId::monospace(13.0),
+                egui::Color32::from_gray(235),
+            );
+        }
+
         // --- window title reflects the current image ---
         if self.title_id != cur_id {
             let title = match &cur_source {
@@ -382,6 +466,7 @@ fn to_core_key(k: egui::Key) -> Option<Key> {
         E::Enter => Key::Enter,
         E::Escape => Key::Esc,
         E::Backspace => Key::Backspace,
+        E::Delete => Key::Delete,
         E::Tab => Key::Tab,
         E::Home => Key::Home,
         E::End => Key::End,
@@ -567,6 +652,104 @@ fn run_race(mut playlist: Playlist) {
     );
 }
 
+/// Headless, DESTRUCTIVE cull smoke: drive the real `cull::` functions (move/copy/trash + undo) over a
+/// throwaway sandbox and assert the filesystem + list effects. Refuses to run unless the dir holds a
+/// `.blik-cull-sandbox` sentinel (so it can never touch real photos). Returns a process exit code.
+fn run_selftest_cull(dir: &Path) -> i32 {
+    use std::path::PathBuf;
+    if !dir.join(".blik-cull-sandbox").exists() {
+        eprintln!(
+            "blik: refusing --selftest-cull: {} has no .blik-cull-sandbox sentinel.\n      \
+             This test TRASHES and MOVES files - point it only at a throwaway sandbox \
+             (see scripts/gen_cull_sandbox.sh).",
+            dir.display()
+        );
+        return 2;
+    }
+    let files = scan_dir(dir);
+    if files.len() < 2 {
+        eprintln!(
+            "blik: --selftest-cull needs at least 2 images in {}",
+            dir.display()
+        );
+        return 2;
+    }
+    let mut pl = Playlist::new(files.into_iter().map(Source::File), 0);
+    let start_len = pl.len();
+    let mut targets: [Option<PathBuf>; 9] = std::array::from_fn(|_| None);
+    targets[0] = Some(dir.join("bin1"));
+    targets[1] = Some(dir.join("bin2"));
+    let mut undo: Option<cull::CullOp> = None;
+    let mut ok = true;
+    let mut check = |cond: bool, what: &str| {
+        println!("  [{}] {what}", if cond { "OK " } else { "FAIL" });
+        ok &= cond;
+    };
+
+    // move current -> slot 1, then undo
+    let name = pl.current().unwrap().source.label();
+    let o = cull::send_current(&mut pl, &targets, &mut undo, 1, false);
+    println!("CULL {}", o.status);
+    check(
+        pl.len() == start_len - 1,
+        "move removed the item from the list",
+    );
+    check(
+        dir.join("bin1").join(&name).exists(),
+        "moved file landed in bin1",
+    );
+    check(!dir.join(&name).exists(), "moved file left the inbox");
+    let o = cull::undo_last(&mut pl, &mut undo);
+    println!("UNDO {}", o.status);
+    check(pl.len() == start_len, "undo restored the list length");
+    check(
+        dir.join(&name).exists(),
+        "undo moved the file back to the inbox",
+    );
+    check(!dir.join("bin1").join(&name).exists(), "undo emptied bin1");
+
+    // copy current -> slot 2, then undo
+    let name = pl.current().unwrap().source.label();
+    let o = cull::send_current(&mut pl, &targets, &mut undo, 2, true);
+    println!("CULL {}", o.status);
+    check(pl.len() == start_len, "copy did not change the list");
+    check(
+        dir.join(&name).exists(),
+        "copy left the original in the inbox",
+    );
+    check(dir.join("bin2").join(&name).exists(), "copy landed in bin2");
+    let o = cull::undo_last(&mut pl, &mut undo);
+    println!("UNDO {}", o.status);
+    check(
+        !dir.join("bin2").join(&name).exists(),
+        "undo removed the copy",
+    );
+    check(
+        dir.join(&name).exists(),
+        "original still present after copy-undo",
+    );
+
+    // trash current, then undo (round-trips the XDG trash)
+    let name = pl.current().unwrap().source.label();
+    let o = cull::trash_current(&mut pl, &mut undo, false);
+    println!("CULL {}", o.status);
+    check(
+        pl.len() == start_len - 1,
+        "trash removed the item from the list",
+    );
+    check(!dir.join(&name).exists(), "trashed file left the inbox");
+    let o = cull::undo_last(&mut pl, &mut undo);
+    println!("UNDO {}", o.status);
+    check(pl.len() == start_len, "undo restored the list length");
+    check(
+        dir.join(&name).exists(),
+        "undo restored the file from the trash",
+    );
+
+    println!("selftest-cull: {}", if ok { "PASS" } else { "FAIL" });
+    i32::from(!ok)
+}
+
 /// Resolve CLI paths into (image list, start index):
 /// - many paths -> exactly those, images only, in arg order (mpv-style playlist);
 /// - one dir -> its images (immediate folder, non-recursive);
@@ -640,6 +823,7 @@ fn main() -> eframe::Result<()> {
     }
 
     let mut selftest = false;
+    let mut selftest_cull = false;
     let mut single = false;
     let mut verbose = false;
     let mut config_path: Option<PathBuf> = None;
@@ -648,6 +832,7 @@ fn main() -> eframe::Result<()> {
     while let Some(a) = args.next() {
         match a.as_str() {
             "--selftest" => selftest = true,
+            "--selftest-cull" => selftest_cull = true,
             "--single" => single = true,
             "--verbose" | "-v" => verbose = true,
             "--config" => config_path = args.next().map(PathBuf::from),
@@ -658,6 +843,16 @@ fn main() -> eframe::Result<()> {
     if paths.is_empty() {
         eprintln!("usage: blik [--single] [--verbose] [--config PATH] [--selftest] <file...|dir>");
         std::process::exit(2);
+    }
+
+    // Destructive cull smoke on a throwaway sandbox (guarded by a sentinel inside run_selftest_cull).
+    if selftest_cull {
+        let dir = &paths[0];
+        if !dir.is_dir() {
+            eprintln!("blik: --selftest-cull needs a directory (a .blik-cull-sandbox)");
+            std::process::exit(2);
+        }
+        std::process::exit(run_selftest_cull(dir));
     }
 
     let (files, start) = resolve_sources(&paths, single).unwrap_or_else(|e| {
@@ -694,6 +889,7 @@ fn main() -> eframe::Result<()> {
         eprintln!("blik: {w}");
     }
     let keymap = loaded.keymap;
+    let targets = loaded.targets;
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -707,6 +903,6 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "blik",
         options,
-        Box::new(move |cc| Ok(Box::new(App::new(cc, playlist, keymap, verbose)))),
+        Box::new(move |cc| Ok(Box::new(App::new(cc, playlist, keymap, targets, verbose)))),
     )
 }

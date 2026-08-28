@@ -8,10 +8,12 @@
 # modifiers joined by '+', e.g. "l", "ctrl+p", "shift+right". The literal '+' key is written "plus". Use the
 # command "none" to disable a default binding.
 #
-# Key names: letters/digits as themselves ("a", "0"); left right up down; space enter esc backspace tab;
-#   home end pageup pagedown; plus minus equals; f1..f24. Modifiers: ctrl alt shift super.
-# Commands: next prev first last | zoom_in zoom_out | fit | scale_fit scale_actual scale_fill scale_width
-#   scale_height | rotate_cw rotate_ccw | toggle_play | pan_left pan_right pan_up pan_down | quit
+# Key names: letters/digits as themselves ("a", "0"); left right up down; space enter esc backspace delete
+#   tab; home end pageup pagedown; plus minus equals; f1..f24. Modifiers: ctrl alt shift super.
+# Commands: next prev first last | zoom_in zoom_out | fit | scale_cycle scale_cycle_rev |
+#   scale_fit scale_actual scale_fill scale_width scale_height (the exact modes, bindable but off the digit
+#   row by default) | rotate_cw rotate_ccw | toggle_play | toggle_info | pan_left pan_right pan_up pan_down |
+#   trash delete_permanent undo | move_to_1..move_to_9 copy_to_1..copy_to_9 | quit
 
 [keys.viewer]
 # navigate
@@ -33,13 +35,11 @@ plus = "zoom_in"
 equals = "zoom_in"
 minus = "zoom_out"
 
-# reset view + scale modes
+# reset view + scale-mode cycle. `f` fits instantly; `0` cycles fit -> actual -> width -> height -> fill,
+# `shift+0` cycles the other way. The four exact modes are still bindable (e.g. `"ctrl+1" = "scale_actual"`).
 f = "fit"
-"0" = "scale_fit"
-"1" = "scale_actual"
-"2" = "scale_fill"
-"3" = "scale_width"
-"4" = "scale_height"
+"0" = "scale_cycle"
+"shift+0" = "scale_cycle_rev"
 
 # rotate view
 r = "rotate_cw"
@@ -57,6 +57,42 @@ i = "toggle_info"
 "shift+up" = "pan_up"
 "shift+down" = "pan_down"
 
+# cull (v0.2): Delete trashes (recoverable), Shift+Delete deletes permanently (NOT undoable), u undoes.
+delete = "trash"
+"shift+delete" = "delete_permanent"
+u = "undo"
+
+# cull move/copy into target slots (dirs set under [targets] below). Bare digit MOVES the current (or all
+# marked) images into slot N and advances; shift+digit COPIES them (originals stay). To swap the defaults so
+# a bare press copies and shift moves, rebind here (e.g. `"1" = "copy_to_1"` and `"shift+1" = "move_to_1"`).
+"1" = "move_to_1"
+"2" = "move_to_2"
+"3" = "move_to_3"
+"4" = "move_to_4"
+"5" = "move_to_5"
+"6" = "move_to_6"
+"7" = "move_to_7"
+"8" = "move_to_8"
+"9" = "move_to_9"
+"shift+1" = "copy_to_1"
+"shift+2" = "copy_to_2"
+"shift+3" = "copy_to_3"
+"shift+4" = "copy_to_4"
+"shift+5" = "copy_to_5"
+"shift+6" = "copy_to_6"
+"shift+7" = "copy_to_7"
+"shift+8" = "copy_to_8"
+"shift+9" = "copy_to_9"
+
 # quit
 q = "quit"
 escape = "quit"
+
+# Cull target folders: bind digit slots 1..9 to destination directories. A leading `~` expands to $HOME.
+# An unset slot is a no-op (a status-line warning), never an error. blik creates a target dir on first use.
+# Example - uncomment and edit:
+# [targets]
+# 1 = "~/photos/keep"
+# 2 = "~/photos/portfolio"
+# 5 = "~/photos/print"
+# 9 = "~/photos/maybe"

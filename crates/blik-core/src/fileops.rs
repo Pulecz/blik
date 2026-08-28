@@ -84,6 +84,20 @@ pub fn move_into(from: &Path, dir: &Path) -> Result<PathBuf, String> {
     }
 }
 
+/// Copy `from` into directory `dir`, returning the final destination path. Renames on name collision.
+/// Unlike [`move_into`] the source is LEFT in place - cull "copy" tags an image into a bin without removing
+/// it from the inbox. Undo of a copy is deleting the made copy (see [`permanent_delete`]).
+pub fn copy_into(from: &Path, dir: &Path) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
+    let name = from
+        .file_name()
+        .ok_or_else(|| format!("no file name: {}", from.display()))?;
+    let dest = unique_dest(dir, name);
+    std::fs::copy(from, &dest)
+        .map_err(|e| format!("copy {} -> {}: {e}", from.display(), dest.display()))?;
+    Ok(dest)
+}
+
 /// Move `from` back to the exact path `to` (undo of a move). `to` was vacated by the original move.
 pub fn move_back(from: &Path, to: &Path) -> Result<(), String> {
     match std::fs::rename(from, to) {
@@ -151,6 +165,24 @@ mod tests {
         // move back to the original path
         move_back(&landed, &f).unwrap();
         assert!(f.exists() && !landed.exists());
+        std::fs::remove_dir_all(&src).unwrap();
+        std::fs::remove_dir_all(&dst).unwrap();
+    }
+
+    #[test]
+    fn copy_into_leaves_source_and_renames_on_collision() {
+        let src = scratch();
+        let dst = scratch();
+        let f = src.join("pic.png");
+        touch(&f);
+        touch(&dst.join("pic.png")); // force a collision
+        let made = copy_into(&f, &dst).unwrap();
+        assert_eq!(made, dst.join("pic (1).png"));
+        assert!(f.exists(), "copy leaves the source in place");
+        assert!(made.exists());
+        // undo-of-copy = delete the made copy
+        permanent_delete(&made).unwrap();
+        assert!(!made.exists());
         std::fs::remove_dir_all(&src).unwrap();
         std::fs::remove_dir_all(&dst).unwrap();
     }
