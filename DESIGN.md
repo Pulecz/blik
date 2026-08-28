@@ -124,7 +124,7 @@ Viewer
 - Minimal-but-discoverable UX: no persistent chrome, full keyboard always live, info in title/overlay, errors on canvas, one context menu [qView] - PLANNED
 - Cursor-anchored zoom + rounding-error accumulation; nearest/linear filter toggle by zoom (pixel-peep) [qView] - PLANNED
 Browser / organizer
-- Grid / contact-sheet overview (`blik .`) - virtualized visible-scheme + worker-pool thumbs [swayimg/nsxiv] - S1 Phase 2 PASS (spikes/grid; 40k @ fullscreen: idle/occluded 0.0%, scroll 0.66ms/frame, RSS 267MB visible-window-bounded). App code = thumbs pool WITH byte-budget eviction + row-bounded read-ahead; needs S5 async scan first (cold NAS enumerate ~85s)
+- Grid / contact-sheet overview (`blik .`) - virtualized visible-scheme + worker-pool thumbs [swayimg/nsxiv] - S1 Phase 2 PASS (spikes/grid; 40k @ fullscreen: idle/occluded 0.0%, scroll 0.66ms/frame, RSS 267MB visible-window-bounded). App code = thumbs pool WITH byte-budget eviction + row-bounded read-ahead; scan runs OFF-THREAD (fast: 153k in ~1-2s; the ~85s was `ls -l`, not blik - S5 spike SUPERSEDED, see sec 6). v0.3 IN PROGRESS: G1 Mode::Grid + Enter toggle BUILT (commit 9413549; journal at v0.3 completion)
 - Thumbnail cache: freedesktop spec ($XDG_CACHE_HOME/thumbnails/<size>/md5(file-URI).png, buckets 128/256/512/1024, Thumb::URI+MTime, mtime-validated) + EXIF-embedded-thumb fast-path [feh/nsxiv] - PLANNED (O-4 resolved)
 - Image list: recursive + adjacent load; sort alpha/numeric/mtime/size/random + reverse; filelists (save/restore a cull session, stdin) [swayimg/feh] - PLANNED
 - Navigation: next/prev/first/last/next_dir/prev_dir/random; ranger-style riffle (cursor-move auto-loads focused image); per-directory cursor memory [imv/vimiv] - PLANNED
@@ -186,7 +186,11 @@ and RESULTS.md (bold Verdict, real numbers, decision, follow-ups folded here). S
     3440x1440: idle 0.0%, occluded 0.0% (reactive), grid-scroll 0.66ms/frame build, open-to-first-thumbs
     36ms, RSS 267MB (bounded by visible textures, NOT folder size). App-code takeaways: row-bounded
     read-ahead (never raw geometry); byte-budget eviction of the CPU thumb cache (spike left it unbounded).
-    The owner's 153k-NAS run exposed cold enumerate ~85s -> S5 async/streamed scan needed before grid code.
+    CORRECTION (2026-08-28, measured on the owner's real 153k folder): blik's scan is FAST - 153,227 images
+    enumerated in ~1-2s (walkdir uses readdir d_type, NO per-file stat; raw readdir of 306k entries = 1.4s).
+    The earlier "~85s NAS" was `ls -l` stat-storming every file cold over the network, NOT blik. So the S5
+    async-scan SPIKE is SUPERSEDED (unnecessary); v0.3 just runs `scan_dir` off-thread so the first frame is
+    instant during that ~1-2s.
 - S2 Decode + lazy-load throughput: image + fast_image_resize. Open-first-image latency, neighbor
   prefetch, EXIF-orientation correctness, big-folder scan time. Decides the perf model behind principle 1.
 - S3 Format coverage: webp / avif / heif (libheif-rs) / svg (resvg) / animated GIF. Which decode
@@ -195,7 +199,10 @@ and RESULTS.md (bold Verdict, real numbers, decision, follow-ups folded here). S
   Animated GIF/WebP = Phase C. (journal 0013)
 - S4 TUI feasibility: ratatui-image in foot (sixel). Display quality, and whether ANY interaction
   (zoom region, crop selection) is usable in a terminal. DECIDES D-6.
-- S5 Directory scan + watch: notify on large dirs, incremental grid population. (Supports S1/S2.)
+- S5 Directory scan + watch: SUPERSEDED as a spike (2026-08-28). The scan half is a non-issue - blik's
+  enumerate is readdir-fast (153k in ~1-2s; the "~85s" was `ls -l`, not blik), so v0.3 just scans off-thread,
+  no spike. The watch half (notify/inotify -> live grid updates) is deferred POLISH, not a gate. (See sec 5
+  Grid + R-3.)
 
 Non-blocking / later: on-disk thumbnail cache design; opt-in SQLite metadata schema.
 
@@ -234,8 +241,11 @@ there is a real market gap. Lands as a positioning section in SURVEY.md and summ
   core stays toolkit-agnostic behind a Ui-style seam (lock_surface -> pixmap) so a re-host is bounded. GPU
   is primary; the CPU softbuffer path is kept as a fallback so a toolkit problem cannot strand the viewer.
 - R-2 Format coverage gaps (HEIF/AVIF/animated) surprise us late. Mitigation: S3 up front.
-- R-3 "Fast open" not actually fast on real folders (network mounts, huge dirs). Mitigation: S2/S5 on
-  the owner's real data; owner runs the heavy measurements.
+- R-3 "Fast open" not actually fast on real folders (network mounts, huge dirs). DOWNGRADED (2026-08-28,
+  measured): blik's enumerate IS cheap - readdir/walkdir with d_type, 153k in ~1-2s; the "~85s" scare was
+  `ls -l` stat-storming cold over NFS, not blik. Residual: a ~1-2s scan on the main thread would hitch the
+  first frame, so v0.3 scans OFF-THREAD (window paints immediately). Decode throughput stays S2's domain.
+  The S5 async-scan spike is superseded (see sec 6).
 - R-4 Scope creep toward an editor or a DAM. Mitigation: principle 3 + scope section; every feature
   request checked against IS-NOT before it enters the catalog.
 - R-5 Lossless JPEG rotate/crop expectations vs re-encode. Mitigation: decide per-op during S3/edit design.
