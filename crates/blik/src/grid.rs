@@ -158,6 +158,15 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             MARK,
         );
     }
+    if app.cull_armed {
+        shadow_text(
+            painter,
+            full.center_top() + egui::vec2(0.0, 12.0),
+            egui::Align2::CENTER_TOP,
+            "CULL ARMED",
+            egui::Color32::from_rgb(0xf0, 0x70, 0x40),
+        );
+    }
 }
 
 /// Upload a texture for each visible thumbnail that is ready and not yet uploaded; drop every texture outside

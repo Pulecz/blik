@@ -9,8 +9,9 @@
 //! Keys route through blik-core's command keymap (DESIGN O-1). Defaults: arrows / hjkl / Space / Backspace
 //! navigate, Home/End (g / shift+g) first/last, +/- zoom, f fit, 0 / shift+0 cycle scale mode, r / shift+r
 //! rotate, p play/pause, i info overlay, Shift+arrows pan, q/Esc quit. Cull (v0.2): Delete trashes,
-//! Shift+Delete deletes permanently, u undoes, 1-9 move the current image into target slot N (shift+1-9
-//! copies); target dirs are set under `[targets]` in the config. Override keys under `[keys.viewer]`
+//! Shift+Delete deletes permanently, u undoes; c arms the 1-9 move keys (locked by default, v0.4 safety),
+//! then 1-9 move the current/marked image into target slot N (shift+1-9 copies); target dirs are set under
+//! `[targets]` in the config. Override keys under `[keys.viewer]`
 //! (`blik init` seeds the config); `--config PATH` for a one-off.
 //!
 //! `--verbose` (`-v`) prints the resolved list + each shown image's path to stdout. `blik --selftest <path>`
@@ -54,6 +55,9 @@ struct App {
     targets: [Option<std::path::PathBuf>; 9],
     /// The last cull op, for single-level undo (`u`). None after a permanent delete.
     last_undo: Option<cull::CullOp>,
+    /// Whether the cull digit keys (1-9 move / shift+1-9 copy) are armed. Locked (false) by default,
+    /// toggled by `c` - a safety against accidental moves. Trash/Delete/Undo are never gated by this.
+    cull_armed: bool,
     /// The cull status line shown at the bottom-left (last op + undo hint, or a warning).
     status: Option<String>,
     view: ViewState,
@@ -100,6 +104,7 @@ impl App {
         keymap: Keymap,
         targets: [Option<std::path::PathBuf>; 9],
         thumb_workers: usize,
+        cull_arm_on_start: bool,
         verbose: bool,
     ) -> Self {
         // Wake the UI (a repaint) whenever a background decode lands - keeps idle CPU at ~0.
@@ -122,6 +127,7 @@ impl App {
             prefetch,
             targets,
             last_undo: None,
+            cull_armed: cull_arm_on_start,
             status: None,
             view: ViewState::default(),
             keymap,
@@ -192,6 +198,15 @@ impl App {
         }
     }
 
+    /// The cull arm-lock: returns whether the digit move/copy keys may fire, setting a "locked" status when
+    /// they may not. Trash/Delete/Undo do not call this - only the accident-prone 1-9 sends are gated.
+    fn cull_gate(&mut self) -> bool {
+        if !self.cull_armed {
+            self.status = Some("cull locked - press c to arm".to_string());
+        }
+        self.cull_armed
+    }
+
     /// Toggle between the single-image viewer and the grid overview. Returning to the viewer re-centers the
     /// prefetch window on the (possibly moved) grid cursor.
     fn toggle_grid(&mut self) {
@@ -253,24 +268,36 @@ impl App {
                 self.apply_outcome(o);
             }
             Command::MoveToTarget(n) => {
-                let o = cull::send_targets(
-                    &mut self.playlist,
-                    &self.targets,
-                    &mut self.last_undo,
-                    n,
-                    false,
-                );
-                self.apply_outcome(o);
+                if self.cull_gate() {
+                    let o = cull::send_targets(
+                        &mut self.playlist,
+                        &self.targets,
+                        &mut self.last_undo,
+                        n,
+                        false,
+                    );
+                    self.apply_outcome(o);
+                }
             }
             Command::CopyToTarget(n) => {
-                let o = cull::send_targets(
-                    &mut self.playlist,
-                    &self.targets,
-                    &mut self.last_undo,
-                    n,
-                    true,
-                );
-                self.apply_outcome(o);
+                if self.cull_gate() {
+                    let o = cull::send_targets(
+                        &mut self.playlist,
+                        &self.targets,
+                        &mut self.last_undo,
+                        n,
+                        true,
+                    );
+                    self.apply_outcome(o);
+                }
+            }
+            Command::ToggleCullArm => {
+                self.cull_armed = !self.cull_armed;
+                self.status = Some(if self.cull_armed {
+                    "CULL ARMED - 1-9 move, c locks".to_string()
+                } else {
+                    "cull locked".to_string()
+                });
             }
             Command::MarkToggle => {
                 if let Some(id) = self.playlist.current_id() {
@@ -561,6 +588,25 @@ impl eframe::App for App {
                 &msg,
                 egui::FontId::monospace(13.0),
                 egui::Color32::from_rgb(0xf0, 0xc0, 0x40),
+            );
+        }
+
+        // --- cull-armed badge (top-center): the 1-9 keys are live and will move files ---
+        if self.cull_armed {
+            let at = rect.center_top() + egui::vec2(0.0, 12.0);
+            painter.text(
+                at + egui::vec2(1.0, 1.0),
+                egui::Align2::CENTER_TOP,
+                "CULL ARMED",
+                egui::FontId::monospace(14.0),
+                egui::Color32::from_black_alpha(200),
+            );
+            painter.text(
+                at,
+                egui::Align2::CENTER_TOP,
+                "CULL ARMED",
+                egui::FontId::monospace(14.0),
+                egui::Color32::from_rgb(0xf0, 0x70, 0x40),
             );
         }
 
@@ -1164,6 +1210,7 @@ fn main() -> eframe::Result<()> {
     let keymap = loaded.keymap;
     let targets = loaded.targets;
     let thumb_workers = loaded.thumb_workers;
+    let cull_arm_on_start = loaded.cull_arm_on_start;
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -1184,6 +1231,7 @@ fn main() -> eframe::Result<()> {
                 keymap,
                 targets,
                 thumb_workers,
+                cull_arm_on_start,
                 verbose,
             )))
         }),

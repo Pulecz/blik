@@ -62,6 +62,8 @@ pub enum Command {
     MarkToggle,
     /// Clear all marks.
     MarkClear,
+    /// Arm / disarm the cull digit keys (1-9 move, shift+1-9 copy) - a lock against accidental moves.
+    ToggleCullArm,
     /// Move the target(s) into configured target slot `n` (1..=9).
     MoveToTarget(u8),
     /// Copy the target(s) into configured target slot `n` (1..=9), leaving the originals.
@@ -141,6 +143,7 @@ impl Command {
             Command::Undo => "undo",
             Command::MarkToggle => "mark_toggle",
             Command::MarkClear => "mark_clear",
+            Command::ToggleCullArm => "toggle_cull_arm",
             Command::MoveToTarget(n) => target_name(&MOVE_NAMES, n),
             Command::CopyToTarget(n) => target_name(&COPY_NAMES, n),
             Command::Quit => "quit",
@@ -184,6 +187,7 @@ impl FromStr for Command {
             "undo" => Command::Undo,
             "mark_toggle" => Command::MarkToggle,
             "mark_clear" => Command::MarkClear,
+            "toggle_cull_arm" => Command::ToggleCullArm,
             "quit" => Command::Quit,
             other => {
                 if let Some(n) = parse_target(other, "move_to_") {
@@ -404,6 +408,8 @@ impl Keymap {
             (p(Char('u')), Undo),
             (p(Char('m')), MarkToggle),
             (s(Char('m')), MarkClear),
+            // cull safety: `c` arms/disarms the 1-9 move/copy keys (locked by default, see [cull] config)
+            (p(Char('c')), ToggleCullArm),
             // grid overview toggle (Enter)
             (p(Enter), ToggleGrid),
             // quit
@@ -455,6 +461,7 @@ impl Keymap {
             (p(Char('u')), Undo),
             (p(Char('m')), MarkToggle),
             (s(Char('m')), MarkClear),
+            (p(Char('c')), ToggleCullArm),
             // quit
             (p(Char('q')), Quit),
             (p(Esc), Quit),
@@ -560,6 +567,7 @@ mod tests {
             Command::Undo,
             Command::MarkToggle,
             Command::MarkClear,
+            Command::ToggleCullArm,
             Command::MoveToTarget(1),
             Command::MoveToTarget(9),
             Command::CopyToTarget(3),

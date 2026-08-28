@@ -67,6 +67,8 @@ delete = "trash"
 u = "undo"
 m = "mark_toggle"
 "shift+m" = "mark_clear"
+# c arms/disarms the 1-9 move/copy keys (locked by default; see [cull] below). Trash/Delete are NOT gated.
+c = "toggle_cull_arm"
 
 # grid overview toggle (Enter); from the grid, Enter opens the selected cell in the viewer
 enter = "toggle_grid"
@@ -122,6 +124,7 @@ delete = "trash"
 u = "undo"
 m = "mark_toggle"
 "shift+m" = "mark_clear"
+c = "toggle_cull_arm"
 "1" = "move_to_1"
 "2" = "move_to_2"
 "3" = "move_to_3"
@@ -151,6 +154,15 @@ escape = "quit"
 # 2 = "~/photos/portfolio"
 # 5 = "~/photos/print"
 # 9 = "~/photos/maybe"
+
+# Cull safety. `arm_on_start` decides whether the 1-9 move/copy keys are live at startup.
+#   false (default): the digits are LOCKED - a no-op until you press `c` to arm cull (a "CULL ARMED" HUD
+#     appears). Prevents accidentally moving an image while you are just viewing; once armed, rapid 1-9
+#     works and `c` locks again. Trash (Delete) and Undo are never gated by this.
+#   true: the digits move immediately from startup (no arming step) - the fast-cull flow, if you accept the
+#     accident risk; `c` then acts as a temporary lock you toggle on.
+# [cull]
+# arm_on_start = false
 
 # Performance / advanced tunables. The defaults apply with this section absent - only change these if you
 # know why; blik runs identically with no config file.

@@ -79,6 +79,9 @@ pub struct LoadedConfig {
     pub targets: [Option<PathBuf>; 9],
     /// Thumbnail-decode pool width (`[perf] thumb_workers`), defaulted + clamped. See [`DEFAULT_THUMB_WORKERS`].
     pub thumb_workers: usize,
+    /// Whether the cull digit keys (1-9 move/copy) start ARMED (`[cull] arm_on_start`, default false =
+    /// locked). A safety against accidental moves: locked, the digits are a no-op until `c` arms them.
+    pub cull_arm_on_start: bool,
     pub warnings: Vec<String>,
     pub path: Option<PathBuf>,
 }
@@ -104,6 +107,7 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
             keymap,
             targets: no_targets(),
             thumb_workers: DEFAULT_THUMB_WORKERS,
+            cull_arm_on_start: false,
             warnings,
             path: None,
         };
@@ -118,6 +122,7 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
                 keymap,
                 targets: no_targets(),
                 thumb_workers: DEFAULT_THUMB_WORKERS,
+                cull_arm_on_start: false,
                 warnings,
                 path: None,
             };
@@ -127,12 +132,37 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
     warnings.extend(apply_toml(&mut keymap, &text, &label));
     let targets = targets_from_toml(&text, &label, &mut warnings);
     let thumb_workers = perf_thumb_workers(&text, &label, &mut warnings);
+    let cull_arm_on_start = cull_arm_from_toml(&text, &label, &mut warnings);
     LoadedConfig {
         keymap,
         targets,
         thumb_workers,
+        cull_arm_on_start,
         warnings,
         path: Some(path),
+    }
+}
+
+/// Parse `[cull] arm_on_start` (a boolean; default false = digits locked). A missing key / broken table
+/// yields false; a non-boolean value warns and defaults to false.
+fn cull_arm_from_toml(text: &str, label: &str, warnings: &mut Vec<String>) -> bool {
+    let Ok(table) = toml::from_str::<toml::Table>(text) else {
+        return false;
+    };
+    let Some(cull) = table.get("cull").and_then(|v| v.as_table()) else {
+        return false;
+    };
+    let Some(val) = cull.get("arm_on_start") else {
+        return false;
+    };
+    match val.as_bool() {
+        Some(b) => b,
+        None => {
+            warnings.push(format!(
+                "config: {label} [cull] arm_on_start must be true or false, using false"
+            ));
+            false
+        }
     }
 }
 
@@ -449,6 +479,42 @@ mod tests {
             DEFAULT_THUMB_WORKERS
         );
         assert_eq!(w.len(), 3, "each invalid value warns once");
+    }
+
+    #[test]
+    fn cull_arm_parses_and_defaults_locked() {
+        let mut w = Vec::new();
+        assert!(cull_arm_from_toml(
+            "[cull]\narm_on_start = true\n",
+            "t",
+            &mut w
+        ));
+        assert!(!cull_arm_from_toml(
+            "[cull]\narm_on_start = false\n",
+            "t",
+            &mut w
+        ));
+        assert!(w.is_empty());
+        // unset -> locked (false), no warning
+        assert!(!cull_arm_from_toml(
+            "[perf]\nthumb_workers = 6\n",
+            "t",
+            &mut w
+        ));
+        assert!(w.is_empty());
+        // non-boolean -> false, with a warning
+        assert!(!cull_arm_from_toml(
+            "[cull]\narm_on_start = \"yes\"\n",
+            "t",
+            &mut w
+        ));
+        assert_eq!(w.len(), 1);
+        // the shipped template leaves [cull] commented -> locked by default
+        assert!(!cull_arm_from_toml(
+            DEFAULT_CONFIG,
+            "DEFAULT_CONFIG",
+            &mut Vec::new()
+        ));
     }
 
     #[test]
