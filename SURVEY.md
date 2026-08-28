@@ -166,3 +166,14 @@ landscape), that is a win too. blik can be a throwaway 2026-vibe-coded spike who
 distilled REFERENCE DESIGN - "every open-source viewer scanned; this is the best-of-2026 we can do" - value
 independent of blik's own adoption. The planned clean human rewrite from the source is itself the first such
 reimplementation.
+
+### Audit note (2026-08-28)
+A second-model review of this section against the corpus (DESIGN sec 7 "Research gaps"): (1) "almost none
+are Wayland-native - swayimg, imv" holds only for no-toolkit clients; every GTK4 (Loupe, gThumb) and Qt6
+(Gwenview, qView, nomacs, vimiv-qt) app is a native Wayland client and GPU-rendered, so the "Wayland-GPU"
+leg of the intersection is weaker than written. (2) "faster" (vs XnViewMP, mpv) is asserted, never timed;
+XnViewMP and IrfanView, the anchors of this section, have no RESEARCH file. (3) The culling-native tools
+(Photo Mechanic, FastRawViewer, Narrative Select, the darktable / digiKam light tables) and the Rust / GPU
+peers (oculante, Emulsion, Loupe, swiv) were not studied; "the intersection is EMPTY" has not been checked
+against them. The honest position above (a personal tool, ~5 users, a reference design) stands; the
+stronger claim is downgraded to a hypothesis until the v1.0 research re-check (ROADMAP).

@@ -19,6 +19,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | DESIGN refs |
 |------|------------|--------------------------|---------|-------------|
+| 0022 | 2026-08-28 | 0021 ledger guards + S6 tree-panel spike (PASS) + research-gap audit + the owner's v1.0 definition | 68f3585,bd02dda,(this) | 2, 5, 6, 7, O-12 |
 | 0021 | 2026-08-28 | v0.4.1 mouse support + review hardening: cull undo safety, config typo warnings, CLI usage errors, overlay correctness, doc-rot sweep | eb6ab19,72bfff2,36d1a3c,21c2695,(this) | 1, 5, 8(R-8), O-3 |
 | 0020 | 2026-08-28 | v0.4 viewer polish: zoom-to-cursor + cull arm-lock + sort + slideshow + gif frame-step + configurable info | 18f39ef,d4a5c51,5547a9a,e49bc6a,2151bbc,5beade0,(this) | 5, O-1, O-12 |
 | 0019 | 2026-08-28 | v0.3 grid overview: virtualized thumbnails + keyboard nav + cull-from-grid + configurable pool | 9413549,746f5fd,7def0df,788fa8d,98516b1,5ef998d,(this) | 5, 6(S1), R-3/S5, O-4, D-5b |
