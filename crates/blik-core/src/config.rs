@@ -72,6 +72,8 @@ pub fn config_file() -> Option<PathBuf> {
 pub const DEFAULT_THUMB_WORKERS: usize = 6;
 /// Accepted range for `[perf] thumb_workers` (a sanity bound, not a hardware limit).
 const THUMB_WORKERS_RANGE: std::ops::RangeInclusive<i64> = 1..=64;
+/// Default slideshow auto-advance interval, seconds (`[view] slideshow_secs`).
+const DEFAULT_SLIDESHOW_SECS: f32 = 4.0;
 
 /// The outcome of loading config: the (overlaid) keymap, cull target folders (slots 1..=9, index 0 -> slot
 /// 1), performance tunables, non-fatal warnings, and the file actually read.
@@ -86,6 +88,8 @@ pub struct LoadedConfig {
     /// Folder image sort order (`[view] sort`) + whether reversed (`sort_reverse`); default Name, ascending.
     pub sort: SortKey,
     pub sort_reverse: bool,
+    /// Slideshow auto-advance interval in seconds (`[view] slideshow_secs`, default 4).
+    pub slideshow_secs: f32,
     pub warnings: Vec<String>,
     pub path: Option<PathBuf>,
 }
@@ -114,6 +118,7 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
             cull_arm_on_start: false,
             sort: SortKey::Name,
             sort_reverse: false,
+            slideshow_secs: DEFAULT_SLIDESHOW_SECS,
             warnings,
             path: None,
         };
@@ -131,6 +136,7 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
                 cull_arm_on_start: false,
                 sort: SortKey::Name,
                 sort_reverse: false,
+                slideshow_secs: DEFAULT_SLIDESHOW_SECS,
                 warnings,
                 path: None,
             };
@@ -142,6 +148,7 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
     let thumb_workers = perf_thumb_workers(&text, &label, &mut warnings);
     let cull_arm_on_start = cull_arm_from_toml(&text, &label, &mut warnings);
     let (sort, sort_reverse) = view_sort_from_toml(&text, &label, &mut warnings);
+    let slideshow_secs = view_slideshow_secs(&text, &label, &mut warnings);
     LoadedConfig {
         keymap,
         targets,
@@ -149,8 +156,41 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
         cull_arm_on_start,
         sort,
         sort_reverse,
+        slideshow_secs,
         warnings,
         path: Some(path),
+    }
+}
+
+/// Parse `[view] slideshow_secs` (a number, seconds; default 4). Values below 0.1s or wrong-typed warn and
+/// fall back to the default (a runaway-fast slideshow is almost certainly a mistake).
+fn view_slideshow_secs(text: &str, label: &str, warnings: &mut Vec<String>) -> f32 {
+    let Ok(table) = toml::from_str::<toml::Table>(text) else {
+        return DEFAULT_SLIDESHOW_SECS;
+    };
+    let Some(view) = table.get("view").and_then(|v| v.as_table()) else {
+        return DEFAULT_SLIDESHOW_SECS;
+    };
+    let Some(val) = view.get("slideshow_secs") else {
+        return DEFAULT_SLIDESHOW_SECS;
+    };
+    let secs = val
+        .as_float()
+        .or_else(|| val.as_integer().map(|i| i as f64));
+    match secs {
+        Some(s) if s >= 0.1 => s as f32,
+        Some(_) => {
+            warnings.push(format!(
+                "config: {label} [view] slideshow_secs must be at least 0.1, using {DEFAULT_SLIDESHOW_SECS}"
+            ));
+            DEFAULT_SLIDESHOW_SECS
+        }
+        None => {
+            warnings.push(format!(
+                "config: {label} [view] slideshow_secs must be a number, using {DEFAULT_SLIDESHOW_SECS}"
+            ));
+            DEFAULT_SLIDESHOW_SECS
+        }
     }
 }
 
@@ -586,6 +626,33 @@ mod tests {
         assert_eq!(
             view_sort_from_toml("[view]\nsort = \"bogus\"\nsort_reverse = 3\n", "t", &mut w),
             (SortKey::Name, false)
+        );
+        assert_eq!(w.len(), 2);
+    }
+
+    #[test]
+    fn view_slideshow_secs_parses_and_defaults() {
+        let mut w = Vec::new();
+        assert!(
+            (view_slideshow_secs("[view]\nslideshow_secs = 2.5\n", "t", &mut w) - 2.5).abs() < 1e-6
+        );
+        assert!(
+            (view_slideshow_secs("[view]\nslideshow_secs = 10\n", "t", &mut w) - 10.0).abs() < 1e-6
+        );
+        assert!(w.is_empty());
+        // unset -> default, no warning
+        assert!(
+            (view_slideshow_secs("[cull]\narm_on_start = true\n", "t", &mut w) - 4.0).abs() < 1e-6
+        );
+        assert!(w.is_empty());
+        // too small / wrong type -> default, with a warning each
+        assert!(
+            (view_slideshow_secs("[view]\nslideshow_secs = 0.01\n", "t", &mut w) - 4.0).abs()
+                < 1e-6
+        );
+        assert!(
+            (view_slideshow_secs("[view]\nslideshow_secs = \"fast\"\n", "t", &mut w) - 4.0).abs()
+                < 1e-6
         );
         assert_eq!(w.len(), 2);
     }

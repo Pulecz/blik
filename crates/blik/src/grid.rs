@@ -167,6 +167,15 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             egui::Color32::from_rgb(0xf0, 0x70, 0x40),
         );
     }
+    if app.slideshow {
+        shadow_text(
+            painter,
+            full.center_bottom() + egui::vec2(0.0, -10.0),
+            egui::Align2::CENTER_BOTTOM,
+            "SLIDESHOW",
+            egui::Color32::from_rgb(0x80, 0xd0, 0x80),
+        );
+    }
 }
 
 /// Upload a texture for each visible thumbnail that is ready and not yet uploaded; drop every texture outside

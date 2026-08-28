@@ -30,6 +30,8 @@ pub enum Command {
     RotateCCW,
     TogglePlay,
     ToggleInfo,
+    /// Toggle the timed slideshow (auto-advance every `[view] slideshow_secs`).
+    ToggleSlideshow,
     /// Toggle between the single-image viewer and the thumbnail grid overview (Enter). From the grid it
     /// opens the selected cell in the viewer.
     ToggleGrid,
@@ -127,6 +129,7 @@ impl Command {
             Command::RotateCCW => "rotate_ccw",
             Command::TogglePlay => "toggle_play",
             Command::ToggleInfo => "toggle_info",
+            Command::ToggleSlideshow => "toggle_slideshow",
             Command::ToggleGrid => "toggle_grid",
             Command::PanLeft => "pan_left",
             Command::PanRight => "pan_right",
@@ -171,6 +174,7 @@ impl FromStr for Command {
             "rotate_ccw" => Command::RotateCCW,
             "toggle_play" => Command::TogglePlay,
             "toggle_info" => Command::ToggleInfo,
+            "toggle_slideshow" => Command::ToggleSlideshow,
             "toggle_grid" => Command::ToggleGrid,
             "pan_left" => Command::PanLeft,
             "pan_right" => Command::PanRight,
@@ -393,9 +397,10 @@ impl Keymap {
             // rotate
             (p(Char('r')), RotateCW),
             (s(Char('r')), RotateCCW),
-            // animation + info
+            // animation + info + slideshow
             (p(Char('p')), TogglePlay),
             (p(Char('i')), ToggleInfo),
+            (p(Char('s')), ToggleSlideshow),
             // pan
             (s(Left), PanLeft),
             (s(Right), PanRight),
@@ -455,6 +460,7 @@ impl Keymap {
             (p(Char('g')), First),
             (p(End), Last),
             (s(Char('g')), Last),
+            (p(Char('s')), ToggleSlideshow),
             // cull from the grid (marked-or-current set)
             (p(Delete), Trash),
             (s(Delete), DeletePermanent),
@@ -557,6 +563,7 @@ mod tests {
             Command::ScaleWidth,
             Command::ScaleCycleNext,
             Command::ScaleCyclePrev,
+            Command::ToggleSlideshow,
             Command::ToggleGrid,
             Command::GridUp,
             Command::GridDown,

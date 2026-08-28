@@ -72,6 +72,11 @@ struct App {
     anim_base: Instant,
     anim_offset_ms: u32,
     playing: bool,
+    /// Slideshow auto-advance: `s` toggles it; `slideshow_secs` (from `[view]`) is the interval; `slideshow_
+    /// last` marks the last advance. Off = no repaint scheduled (idle stays 0%).
+    slideshow: bool,
+    slideshow_secs: f32,
+    slideshow_last: Instant,
     /// Which image id the window title currently reflects.
     title_id: Option<ItemId>,
     /// Toggleable on-canvas info overlay (key `i`).
@@ -101,12 +106,15 @@ impl App {
     fn new(
         cc: &eframe::CreationContext<'_>,
         playlist: Playlist,
-        keymap: Keymap,
-        targets: [Option<std::path::PathBuf>; 9],
-        thumb_workers: usize,
-        cull_arm_on_start: bool,
+        loaded: blik_core::LoadedConfig,
         verbose: bool,
     ) -> Self {
+        // The config-derived settings (the keymap, cull bins, and the [perf]/[cull]/[view] tunables).
+        let keymap = loaded.keymap;
+        let targets = loaded.targets;
+        let thumb_workers = loaded.thumb_workers;
+        let cull_arm_on_start = loaded.cull_arm_on_start;
+        let slideshow_secs = loaded.slideshow_secs;
         // Wake the UI (a repaint) whenever a background decode lands - keeps idle CPU at ~0.
         let ctx = cc.egui_ctx.clone();
         // GPU max texture dimension (wgpu defaults to 8192); larger images are downscaled before upload.
@@ -138,6 +146,9 @@ impl App {
             anim_base: Instant::now(),
             anim_offset_ms: 0,
             playing: true,
+            slideshow: false,
+            slideshow_secs,
+            slideshow_last: Instant::now(),
             title_id: None,
             show_info: false,
             verbose,
@@ -239,6 +250,15 @@ impl App {
             Command::RotateCCW => self.view.rotate_ccw(),
             Command::TogglePlay => self.toggle_play(),
             Command::ToggleInfo => self.show_info = !self.show_info,
+            Command::ToggleSlideshow => {
+                self.slideshow = !self.slideshow;
+                self.slideshow_last = Instant::now();
+                self.status = Some(if self.slideshow {
+                    format!("slideshow on ({:.1}s)", self.slideshow_secs)
+                } else {
+                    "slideshow off".to_string()
+                });
+            }
             Command::PanLeft => self.view.pan_by(-PAN_STEP, 0.0),
             Command::PanRight => self.view.pan_by(PAN_STEP, 0.0),
             Command::PanUp => self.view.pan_by(0.0, -PAN_STEP),
@@ -370,6 +390,26 @@ impl eframe::App for App {
                     self.grid_scroll_to_cursor = true;
                 }
             }
+        }
+
+        // Slideshow: while on, advance on each interval and schedule the next wake. Off => no repaint queued,
+        // so idle CPU stays ~0 (the reactive model). Works in either mode.
+        if self.slideshow {
+            let interval = Duration::from_secs_f32(self.slideshow_secs.max(0.1));
+            if self.slideshow_last.elapsed() >= interval {
+                let last = self.playlist.len().saturating_sub(1);
+                let next = if self.playlist.cursor() >= last {
+                    0
+                } else {
+                    self.playlist.cursor() + 1
+                };
+                self.go(next);
+                if self.mode == Mode::Grid {
+                    self.grid_scroll_to_cursor = true;
+                }
+                self.slideshow_last = Instant::now();
+            }
+            ctx.request_repaint_after(interval.saturating_sub(self.slideshow_last.elapsed()));
         }
 
         // Grid overview: draw the virtualized thumbnail grid and skip the viewer's draw + pointer handling.
@@ -607,6 +647,25 @@ impl eframe::App for App {
                 "CULL ARMED",
                 egui::FontId::monospace(14.0),
                 egui::Color32::from_rgb(0xf0, 0x70, 0x40),
+            );
+        }
+
+        // --- slideshow badge (bottom-center) ---
+        if self.slideshow {
+            let at = rect.center_bottom() + egui::vec2(0.0, -10.0);
+            painter.text(
+                at + egui::vec2(1.0, 1.0),
+                egui::Align2::CENTER_BOTTOM,
+                "SLIDESHOW",
+                egui::FontId::monospace(13.0),
+                egui::Color32::from_black_alpha(200),
+            );
+            painter.text(
+                at,
+                egui::Align2::CENTER_BOTTOM,
+                "SLIDESHOW",
+                egui::FontId::monospace(13.0),
+                egui::Color32::from_rgb(0x80, 0xd0, 0x80),
             );
         }
 
@@ -1219,12 +1278,7 @@ fn main() -> eframe::Result<()> {
         return Ok(());
     }
 
-    // Built-in defaults overlaid by config were already loaded above (needed for the sort); use them now.
-    let keymap = loaded.keymap;
-    let targets = loaded.targets;
-    let thumb_workers = loaded.thumb_workers;
-    let cull_arm_on_start = loaded.cull_arm_on_start;
-
+    // Config was already loaded above (needed for the sort); App::new pulls its settings from it.
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1280.0, 800.0])
@@ -1237,16 +1291,6 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "blik",
         options,
-        Box::new(move |cc| {
-            Ok(Box::new(App::new(
-                cc,
-                playlist,
-                keymap,
-                targets,
-                thumb_workers,
-                cull_arm_on_start,
-                verbose,
-            )))
-        }),
+        Box::new(move |cc| Ok(Box::new(App::new(cc, playlist, loaded, verbose)))),
     )
 }
