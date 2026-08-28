@@ -13,10 +13,52 @@
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+use std::str::FromStr;
 
 use crate::input::{Keymap, Mode};
 use crate::scan::SortKey;
 use crate::DEFAULT_CONFIG;
+
+/// A line the `i` info overlay can show, selected + ordered by `[info] fields`. A field with nothing to show
+/// (e.g. Rotation at 0, Frame on a still) renders nothing. The front-end maps each to its text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InfoField {
+    Name,
+    Index,
+    Path,
+    Dims,
+    Format,
+    Size,
+    MTime,
+    Zoom,
+    Rotation,
+    Frame,
+}
+
+impl FromStr for InfoField {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "name" => Ok(InfoField::Name),
+            "index" => Ok(InfoField::Index),
+            "path" => Ok(InfoField::Path),
+            "dims" | "size_px" | "dimensions" => Ok(InfoField::Dims),
+            "format" | "fmt" => Ok(InfoField::Format),
+            "size" | "bytes" => Ok(InfoField::Size),
+            "mtime" | "modified" => Ok(InfoField::MTime),
+            "zoom" | "scale" => Ok(InfoField::Zoom),
+            "rotation" | "rotate" => Ok(InfoField::Rotation),
+            "frame" | "frames" => Ok(InfoField::Frame),
+            other => Err(format!("unknown info field '{other}'")),
+        }
+    }
+}
+
+/// The default `i` overlay fields (a superset of the pre-v0.4 overlay, adding file size).
+pub fn default_info_fields() -> Vec<InfoField> {
+    use InfoField::*;
+    vec![Name, Index, Dims, Format, Size, Zoom, Rotation, Frame]
+}
 
 // --- path resolution ---------------------------------------------------------------------------------
 
@@ -90,6 +132,8 @@ pub struct LoadedConfig {
     pub sort_reverse: bool,
     /// Slideshow auto-advance interval in seconds (`[view] slideshow_secs`, default 4).
     pub slideshow_secs: f32,
+    /// Which fields the `i` info overlay shows, in order (`[info] fields`); default [`default_info_fields`].
+    pub info_fields: Vec<InfoField>,
     pub warnings: Vec<String>,
     pub path: Option<PathBuf>,
 }
@@ -119,6 +163,7 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
             sort: SortKey::Name,
             sort_reverse: false,
             slideshow_secs: DEFAULT_SLIDESHOW_SECS,
+            info_fields: default_info_fields(),
             warnings,
             path: None,
         };
@@ -137,6 +182,7 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
                 sort: SortKey::Name,
                 sort_reverse: false,
                 slideshow_secs: DEFAULT_SLIDESHOW_SECS,
+                info_fields: default_info_fields(),
                 warnings,
                 path: None,
             };
@@ -149,6 +195,7 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
     let cull_arm_on_start = cull_arm_from_toml(&text, &label, &mut warnings);
     let (sort, sort_reverse) = view_sort_from_toml(&text, &label, &mut warnings);
     let slideshow_secs = view_slideshow_secs(&text, &label, &mut warnings);
+    let info_fields = info_fields_from_toml(&text, &label, &mut warnings);
     LoadedConfig {
         keymap,
         targets,
@@ -157,9 +204,44 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
         sort,
         sort_reverse,
         slideshow_secs,
+        info_fields,
         warnings,
         path: Some(path),
     }
+}
+
+/// Parse `[info] fields` (an array of field-name strings) into the overlay's field list. An unset key / bad
+/// table yields [`default_info_fields`]; unknown names or non-strings warn and are skipped; an explicit empty
+/// array yields an empty overlay (the user asked for nothing).
+fn info_fields_from_toml(text: &str, label: &str, warnings: &mut Vec<String>) -> Vec<InfoField> {
+    let Ok(table) = toml::from_str::<toml::Table>(text) else {
+        return default_info_fields();
+    };
+    let Some(info) = table.get("info").and_then(|v| v.as_table()) else {
+        return default_info_fields();
+    };
+    let Some(val) = info.get("fields") else {
+        return default_info_fields();
+    };
+    let Some(arr) = val.as_array() else {
+        warnings.push(format!(
+            "config: {label} [info] fields must be an array of strings, using defaults"
+        ));
+        return default_info_fields();
+    };
+    let mut fields = Vec::new();
+    for item in arr {
+        match item.as_str() {
+            Some(s) => match s.parse::<InfoField>() {
+                Ok(f) => fields.push(f),
+                Err(e) => warnings.push(format!("config: {label} [info] {e}")),
+            },
+            None => warnings.push(format!(
+                "config: {label} [info] fields entries must be strings"
+            )),
+        }
+    }
+    fields
 }
 
 /// Parse `[view] slideshow_secs` (a number, seconds; default 4). Values below 0.1s or wrong-typed warn and
@@ -655,6 +737,40 @@ mod tests {
                 < 1e-6
         );
         assert_eq!(w.len(), 2);
+    }
+
+    #[test]
+    fn info_fields_parse_select_warn_and_default() {
+        let mut w = Vec::new();
+        // a chosen list is taken in order
+        assert_eq!(
+            info_fields_from_toml(
+                "[info]\nfields = [\"path\", \"size\", \"mtime\"]\n",
+                "t",
+                &mut w
+            ),
+            vec![InfoField::Path, InfoField::Size, InfoField::MTime]
+        );
+        assert!(w.is_empty());
+        // unset -> defaults, no warning
+        assert_eq!(
+            info_fields_from_toml("[view]\nsort = \"name\"\n", "t", &mut w),
+            default_info_fields()
+        );
+        assert!(w.is_empty());
+        // unknown names warn and are skipped; the rest survive
+        assert_eq!(
+            info_fields_from_toml("[info]\nfields = [\"name\", \"bogus\"]\n", "t", &mut w),
+            vec![InfoField::Name]
+        );
+        assert_eq!(w.len(), 1);
+        // an explicit empty array = an empty overlay
+        assert!(info_fields_from_toml("[info]\nfields = []\n", "t", &mut Vec::new()).is_empty());
+        // the shipped template leaves [info] commented -> defaults
+        assert_eq!(
+            info_fields_from_toml(DEFAULT_CONFIG, "DEFAULT_CONFIG", &mut Vec::new()),
+            default_info_fields()
+        );
     }
 
     #[test]

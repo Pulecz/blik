@@ -173,6 +173,13 @@ escape = "quit"
 # sort_reverse = false
 # slideshow_secs = 4
 
+# Info overlay (`i`). `fields` chooses which lines show, in order. Available field names:
+#   name index path dims format size mtime zoom rotation frame
+#   (rotation appears only when the view is rotated; frame only on an animated gif/webp; size and mtime
+#   stat the file). An empty list hides the overlay content. The default (used when [info] is absent) is:
+# [info]
+# fields = ["name", "index", "dims", "format", "size", "zoom", "rotation", "frame"]
+
 # Cull safety. `arm_on_start` decides whether the 1-9 move/copy keys are live at startup.
 #   false (default): the digits are LOCKED - a no-op until you press `c` to arm cull (a "CULL ARMED" HUD
 #     appears). Prevents accidentally moving an image while you are just viewing; once armed, rapid 1-9

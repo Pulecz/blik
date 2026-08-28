@@ -81,6 +81,8 @@ struct App {
     title_id: Option<ItemId>,
     /// Toggleable on-canvas info overlay (key `i`).
     show_info: bool,
+    /// Which fields the `i` overlay shows, in order (from `[info] fields`).
+    info_fields: Vec<blik_core::InfoField>,
     /// `--verbose`: print each shown image's path to stdout.
     verbose: bool,
     /// Last image id a `--verbose` "showing" line was printed for.
@@ -115,6 +117,7 @@ impl App {
         let thumb_workers = loaded.thumb_workers;
         let cull_arm_on_start = loaded.cull_arm_on_start;
         let slideshow_secs = loaded.slideshow_secs;
+        let info_fields = loaded.info_fields;
         // Wake the UI (a repaint) whenever a background decode lands - keeps idle CPU at ~0.
         let ctx = cc.egui_ctx.clone();
         // GPU max texture dimension (wgpu defaults to 8192); larger images are downscaled before upload.
@@ -151,6 +154,7 @@ impl App {
             slideshow_last: Instant::now(),
             title_id: None,
             show_info: false,
+            info_fields,
             verbose,
             verbose_id: None,
             max_tex,
@@ -567,42 +571,69 @@ impl eframe::App for App {
         // --- info overlay (toggle with `i`) ---
         if self.show_info {
             if let Some(src) = &cur_source {
+                use blik_core::InfoField as F;
                 let (w, h) = self.tex_dims;
-                let fmt = src.ext().unwrap_or_default().to_uppercase();
-                let mut lines = vec![
-                    src.label(),
-                    format!("{}/{}", cursor + 1, len),
-                    format!("{w}x{h}  {fmt}"),
-                    format!("{:?}  {:.0}%", self.view.mode, self.view.zoom * 100.0),
-                ];
-                if self.view.rotation_quarters != 0 {
-                    lines.push(format!(
-                        "rotated {}deg",
-                        self.view.rotation_quarters as u32 * 90
-                    ));
-                }
-                if let Some(fr) = frames.as_ref() {
-                    if fr.is_animated() {
-                        let paused = if self.playing { "" } else { " (paused)" };
-                        lines.push(format!("{} frames{paused}", fr.frames.len()));
+                let elapsed = self.elapsed_ms();
+                // One stat for the whole overlay, only if a field needs it (Size / MTime).
+                let needs_meta = self
+                    .info_fields
+                    .iter()
+                    .any(|f| matches!(f, F::Size | F::MTime));
+                let meta = needs_meta
+                    .then(|| src.path().and_then(|p| std::fs::metadata(p).ok()))
+                    .flatten();
+                let mut lines: Vec<String> = Vec::new();
+                for field in &self.info_fields {
+                    let line = match field {
+                        F::Name => Some(src.label()),
+                        F::Index => Some(format!("{}/{}", cursor + 1, len)),
+                        F::Path => Some(src.location()),
+                        F::Dims => Some(format!("{w} x {h} px")),
+                        F::Format => Some(src.ext().unwrap_or_default().to_uppercase()),
+                        F::Size => meta.as_ref().map(|m| human_bytes(m.len())),
+                        F::MTime => meta
+                            .as_ref()
+                            .and_then(|m| m.modified().ok())
+                            .map(fmt_mtime_utc),
+                        F::Zoom => Some(format!(
+                            "{:?}  {:.0}%",
+                            self.view.mode,
+                            self.view.zoom * 100.0
+                        )),
+                        F::Rotation => (self.view.rotation_quarters != 0).then(|| {
+                            format!("rotated {}deg", self.view.rotation_quarters as u32 * 90)
+                        }),
+                        F::Frame => frames.as_ref().filter(|f| f.is_animated()).map(|f| {
+                            let paused = if self.playing { "" } else { " paused" };
+                            format!(
+                                "frame {}/{}{paused}",
+                                f.frame_at(elapsed) + 1,
+                                f.frames.len()
+                            )
+                        }),
+                    };
+                    if let Some(l) = line {
+                        lines.push(l);
                     }
                 }
-                let pad = 8.0;
-                let lh = 18.0;
-                let origin = rect.min + egui::vec2(10.0, 10.0);
-                let panel = egui::Rect::from_min_size(
-                    origin,
-                    egui::vec2(340.0, lines.len() as f32 * lh + pad * 2.0),
-                );
-                painter.rect_filled(panel, 4.0, egui::Color32::from_black_alpha(170));
-                for (k, line) in lines.iter().enumerate() {
-                    painter.text(
-                        origin + egui::vec2(pad, pad + k as f32 * lh),
-                        egui::Align2::LEFT_TOP,
-                        line,
-                        egui::FontId::monospace(13.0),
-                        egui::Color32::from_gray(235),
+                if !lines.is_empty() {
+                    let pad = 8.0;
+                    let lh = 18.0;
+                    let origin = rect.min + egui::vec2(10.0, 10.0);
+                    let panel = egui::Rect::from_min_size(
+                        origin,
+                        egui::vec2(420.0, lines.len() as f32 * lh + pad * 2.0),
                     );
+                    painter.rect_filled(panel, 4.0, egui::Color32::from_black_alpha(170));
+                    for (k, line) in lines.iter().enumerate() {
+                        painter.text(
+                            origin + egui::vec2(pad, pad + k as f32 * lh),
+                            egui::Align2::LEFT_TOP,
+                            line,
+                            egui::FontId::monospace(13.0),
+                            egui::Color32::from_gray(235),
+                        );
+                    }
                 }
             }
         }
@@ -788,6 +819,49 @@ fn to_core_mods(m: egui::Modifiers) -> Mods {
         shift: m.shift,
         super_: false,
     }
+}
+
+/// Human-readable byte size for the info overlay, e.g. "3.4 MB". Exact bytes below 1 KiB.
+fn human_bytes(n: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut f = n as f64;
+    let mut i = 0;
+    while f >= 1024.0 && i < UNITS.len() - 1 {
+        f /= 1024.0;
+        i += 1;
+    }
+    if i == 0 {
+        format!("{n} B")
+    } else {
+        format!("{f:.1} {}", UNITS[i])
+    }
+}
+
+/// Format a modification time as `YYYY-MM-DD HH:MM:SS UTC` (no timezone/locale dependency, no extra crate).
+fn fmt_mtime_utc(t: std::time::SystemTime) -> String {
+    let secs = t
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0) as i64;
+    let (days, tod) = (secs.div_euclid(86400), secs.rem_euclid(86400));
+    let (h, mi, s) = (tod / 3600, (tod % 3600) / 60, tod % 60);
+    let (y, m, d) = civil_from_days(days);
+    format!("{y:04}-{m:02}-{d:02} {h:02}:{mi:02}:{s:02} UTC")
+}
+
+/// Civil (Gregorian) date from a count of days since 1970-01-01 (Howard Hinnant's algorithm). Returns
+/// (year, month 1..12, day 1..31).
+fn civil_from_days(z: i64) -> (i64, u32, u32) {
+    let z = z + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097; // [0, 146096]
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365; // [0, 399]
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); // [0, 365]
+    let mp = (5 * doy + 2) / 153; // [0, 11]
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32; // [1, 31]
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32; // [1, 12]
+    (y + if m <= 2 { 1 } else { 0 }, m, d)
 }
 
 /// Draw a textured quad centered at `center` with half-extents `half`, rotated by `angle` radians. A mesh
