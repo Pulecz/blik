@@ -272,7 +272,7 @@ dependencies = [
 
 [[package]]
 name = "blik"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "blik-core",
  "eframe",
@@ -280,7 +280,7 @@ dependencies = [
 
 [[package]]
 name = "blik-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "image",
  "kamadak-exif",
