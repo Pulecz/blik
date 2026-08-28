@@ -278,6 +278,15 @@ fn draw_cell(painter: &egui::Painter, cell: egui::Rect, idx: usize, cursor: usiz
         let draw = egui::Rect::from_center_size(inner.center(), egui::vec2(tw * scale, th * scale));
         let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
         painter.image(tex.id(), draw, uv, egui::Color32::WHITE);
+    } else if app.thumbs.error(it.id).is_some() {
+        // A thumbnail that failed to decode: a dim red cell with a cross, not a placeholder that looks
+        // like "still loading" forever.
+        painter.rect_filled(inner, 2.0, egui::Color32::from_rgb(0x3a, 0x22, 0x22));
+        let stroke = egui::Stroke::new(2.0, egui::Color32::from_rgb(0xb0, 0x40, 0x40));
+        let c = inner.center();
+        let r = inner.width().min(inner.height()) * 0.18;
+        painter.line_segment([c + egui::vec2(-r, -r), c + egui::vec2(r, r)], stroke);
+        painter.line_segment([c + egui::vec2(-r, r), c + egui::vec2(r, -r)], stroke);
     } else {
         painter.rect_filled(inner, 2.0, egui::Color32::from_gray(0x2a));
     }

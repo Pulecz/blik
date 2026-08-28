@@ -629,7 +629,12 @@ impl eframe::App for App {
         if self.show_info {
             if let Some(src) = &cur_source {
                 use blik_core::InfoField as F;
-                let (w, h) = self.tex_dims;
+                // Dims / zoom come from the CURRENT decoded image (None while it is still decoding), never
+                // from `tex_dims`, which still describes the previous image's texture at that point.
+                let cur_dims = frames
+                    .as_ref()
+                    .and_then(|f| f.frames.first())
+                    .map(|fr| (fr.image.width, fr.image.height));
                 let elapsed = self.elapsed_ms();
                 // One stat for the whole overlay, only if a field needs it (Size / MTime).
                 let needs_meta = self
@@ -645,18 +650,33 @@ impl eframe::App for App {
                         F::Name => Some(src.label()),
                         F::Index => Some(format!("{}/{}", cursor + 1, len)),
                         F::Path => Some(src.location()),
-                        F::Dims => Some(format!("{w} x {h} px")),
+                        F::Dims => cur_dims.map(|(w, h)| format!("{w} x {h} px")),
                         F::Format => Some(src.ext().unwrap_or_default().to_uppercase()),
                         F::Size => meta.as_ref().map(|m| human_bytes(m.len())),
                         F::MTime => meta
                             .as_ref()
                             .and_then(|m| m.modified().ok())
                             .map(fmt_mtime_utc),
-                        F::Zoom => Some(format!(
-                            "{:?}  {:.0}%",
-                            self.view.mode,
-                            self.view.zoom * 100.0
-                        )),
+                        // The EFFECTIVE on-screen scale (100% = one image pixel per point), not the bare
+                        // zoom multiplier - "Fit 100%" used to read as 1:1 while meaning "100% of fit".
+                        F::Zoom => Some(match cur_dims {
+                            Some((w, h)) => {
+                                let (fw, fh) = if self.view.rotation_swaps_axes() {
+                                    (h, w)
+                                } else {
+                                    (w, h)
+                                };
+                                let scale =
+                                    base_scale(self.view.mode, fw, fh, rect.width(), rect.height())
+                                        * self.view.zoom;
+                                format!(
+                                    "{:?}  {:.0}% of actual size",
+                                    self.view.mode,
+                                    scale * 100.0
+                                )
+                            }
+                            None => format!("{:?}", self.view.mode),
+                        }),
                         F::Rotation => (self.view.rotation_quarters != 0).then(|| {
                             format!("rotated {}deg", self.view.rotation_quarters as u32 * 90)
                         }),
@@ -878,9 +898,10 @@ fn to_core_mods(m: egui::Modifiers) -> Mods {
     }
 }
 
-/// Human-readable byte size for the info overlay, e.g. "3.4 MB". Exact bytes below 1 KiB.
+/// Human-readable byte size for the info overlay, e.g. "3.4 MiB" (1024-based, labeled as such - like
+/// `ls -h` / `du`). Exact bytes below 1 KiB.
 fn human_bytes(n: u64) -> String {
-    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
     let mut f = n as f64;
     let mut i = 0;
     while f >= 1024.0 && i < UNITS.len() - 1 {
@@ -1625,5 +1646,21 @@ mod tests {
         let (files, _) = resolve_sources(&[d.join("b.png"), d.join("a.png")], false).unwrap();
         assert_eq!(files, vec![d.join("b.png"), d.join("a.png")]);
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn human_bytes_is_1024_based_and_says_so() {
+        assert_eq!(human_bytes(512), "512 B");
+        assert_eq!(human_bytes(1024), "1.0 KiB");
+        assert_eq!(human_bytes(1_048_576), "1.0 MiB");
+        assert_eq!(human_bytes(3 * 1024 * 1024 + 400 * 1024), "3.4 MiB");
+    }
+
+    #[test]
+    fn mtime_formats_as_utc_civil_time() {
+        let t = std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        assert_eq!(fmt_mtime_utc(t), "2023-11-14 22:13:20 UTC");
+        assert_eq!(civil_from_days(0), (1970, 1, 1));
+        assert_eq!(civil_from_days(-1), (1969, 12, 31));
     }
 }
