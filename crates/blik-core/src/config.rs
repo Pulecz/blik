@@ -134,6 +134,9 @@ pub struct LoadedConfig {
     pub slideshow_secs: f32,
     /// Which fields the `i` info overlay shows, in order (`[info] fields`); default [`default_info_fields`].
     pub info_fields: Vec<InfoField>,
+    /// Whether a plain left / right click in the viewer goes next / prev (`[mouse] click_navigates`, default
+    /// true). Drag-to-pan, wheel-zoom and middle-click fit are always on.
+    pub mouse_click_navigates: bool,
     pub warnings: Vec<String>,
     pub path: Option<PathBuf>,
 }
@@ -164,6 +167,7 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
             sort_reverse: false,
             slideshow_secs: DEFAULT_SLIDESHOW_SECS,
             info_fields: default_info_fields(),
+            mouse_click_navigates: true,
             warnings,
             path: None,
         };
@@ -183,6 +187,7 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
                 sort_reverse: false,
                 slideshow_secs: DEFAULT_SLIDESHOW_SECS,
                 info_fields: default_info_fields(),
+                mouse_click_navigates: true,
                 warnings,
                 path: None,
             };
@@ -196,6 +201,14 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
     let (sort, sort_reverse) = view_sort_from_toml(&text, &label, &mut warnings);
     let slideshow_secs = view_slideshow_secs(&text, &label, &mut warnings);
     let info_fields = info_fields_from_toml(&text, &label, &mut warnings);
+    let mouse_click_navigates = section_bool(
+        &text,
+        "mouse",
+        "click_navigates",
+        true,
+        &label,
+        &mut warnings,
+    );
     LoadedConfig {
         keymap,
         targets,
@@ -205,6 +218,7 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
         sort_reverse,
         slideshow_secs,
         info_fields,
+        mouse_click_navigates,
         warnings,
         path: Some(path),
     }
@@ -315,22 +329,35 @@ fn view_sort_from_toml(text: &str, label: &str, warnings: &mut Vec<String>) -> (
 /// Parse `[cull] arm_on_start` (a boolean; default false = digits locked). A missing key / broken table
 /// yields false; a non-boolean value warns and defaults to false.
 fn cull_arm_from_toml(text: &str, label: &str, warnings: &mut Vec<String>) -> bool {
+    section_bool(text, "cull", "arm_on_start", false, label, warnings)
+}
+
+/// Parse a boolean `[section] key`. A missing section / key / broken table yields `default`; a non-boolean
+/// value warns and yields `default`.
+fn section_bool(
+    text: &str,
+    section: &str,
+    key: &str,
+    default: bool,
+    label: &str,
+    warnings: &mut Vec<String>,
+) -> bool {
     let Ok(table) = toml::from_str::<toml::Table>(text) else {
-        return false;
+        return default;
     };
-    let Some(cull) = table.get("cull").and_then(|v| v.as_table()) else {
-        return false;
+    let Some(sect) = table.get(section).and_then(|v| v.as_table()) else {
+        return default;
     };
-    let Some(val) = cull.get("arm_on_start") else {
-        return false;
+    let Some(val) = sect.get(key) else {
+        return default;
     };
     match val.as_bool() {
         Some(b) => b,
         None => {
             warnings.push(format!(
-                "config: {label} [cull] arm_on_start must be true or false, using false"
+                "config: {label} [{section}] {key} must be true or false, using {default}"
             ));
-            false
+            default
         }
     }
 }
@@ -681,6 +708,48 @@ mod tests {
         // the shipped template leaves [cull] commented -> locked by default
         assert!(!cull_arm_from_toml(
             DEFAULT_CONFIG,
+            "DEFAULT_CONFIG",
+            &mut Vec::new()
+        ));
+    }
+
+    #[test]
+    fn mouse_click_navigates_parses_and_defaults_on() {
+        let mut w = Vec::new();
+        assert!(!section_bool(
+            "[mouse]\nclick_navigates = false\n",
+            "mouse",
+            "click_navigates",
+            true,
+            "t",
+            &mut w
+        ));
+        // unset -> on, no warning
+        assert!(section_bool(
+            "[cull]\narm_on_start = true\n",
+            "mouse",
+            "click_navigates",
+            true,
+            "t",
+            &mut w
+        ));
+        assert!(w.is_empty());
+        // non-boolean -> default (on), with a warning
+        assert!(section_bool(
+            "[mouse]\nclick_navigates = 1\n",
+            "mouse",
+            "click_navigates",
+            true,
+            "t",
+            &mut w
+        ));
+        assert_eq!(w.len(), 1);
+        // the shipped template leaves [mouse] commented -> on
+        assert!(section_bool(
+            DEFAULT_CONFIG,
+            "mouse",
+            "click_navigates",
+            true,
             "DEFAULT_CONFIG",
             &mut Vec::new()
         ));

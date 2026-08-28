@@ -25,11 +25,14 @@ decisions, ROADMAP.md for order, HANDOFF.md to get oriented.
   `sudo pacman -U dist/blik-*.pkg.tar.zst`. Bare `make` lists targets.
 - `blik init` writes a complete, commented default config to `~/.config/blik/config.toml` (or
   `$BLIK_CONFIG_HOME`). Editing it is optional - blik runs on the built-in defaults with no config file.
-- Keys: arrows / hjkl navigate, +/- or scroll zoom (scroll-zoom follows the cursor), f fit, 0 / shift+0
-  cycle scale mode, r / shift+r rotate, p play/pause, `,` / `.` step gif frames, s slideshow, i info overlay,
-  drag to pan, Enter grid overview, q quit. Cull: Delete trash (u undo), c arms the 1-9 move keys (locked by
-  default), then 1-9 move the current/marked image into target bin N (shift+1-9 copy), m mark. Rebind under
-  `[keys.viewer]` / `[keys.grid]`; tune sort/slideshow under `[view]`, the overlay under `[info]`, the cull
-  lock under `[cull]`, the grid decode pool under `[perf]`.
+- Keys: arrows / hjkl navigate (held keys repeat), +/- or scroll zoom (scroll-zoom follows the cursor), f
+  fit, 0 / shift+0 cycle scale mode, r / shift+r rotate, p play/pause, `,` / `.` step gif frames, s slideshow,
+  i info overlay, drag to pan, Enter grid overview, q quit. Cull: Delete trash (u undo), c arms the 1-9 move
+  keys (locked by default), then 1-9 move the current/marked image into target bin N (shift+1-9 copy), m
+  mark. Rebind under `[keys.viewer]` / `[keys.grid]`; tune sort/slideshow under `[view]`, the overlay under
+  `[info]`, the cull lock under `[cull]`, the grid decode pool under `[perf]`.
+- Mouse (never required): in the viewer left / right click = next / prev (`[mouse] click_navigates = false`
+  turns that off), middle click = fit, drag = pan, wheel = zoom at the pointer; in the grid click selects a
+  cell, double-click opens it, right-click toggles its mark.
 
 Name: Czech "blik", a flash of light.

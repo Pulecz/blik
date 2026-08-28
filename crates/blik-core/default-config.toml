@@ -189,6 +189,14 @@ escape = "quit"
 # [cull]
 # arm_on_start = false
 
+# Mouse. Never required (every action has a key), on by default:
+#   viewer: drag pans, the wheel zooms toward the pointer, MIDDLE click fits (resets the view), and with
+#     `click_navigates` a plain LEFT click goes to the next image, RIGHT click to the previous one (a click
+#     that turns into a drag is a pan, never a step). Set it false if stray clicks while panning annoy you.
+#   grid: click selects a cell, double-click opens it in the viewer, right-click toggles its mark.
+# [mouse]
+# click_navigates = true
+
 # Performance / advanced tunables. The defaults apply with this section absent - only change these if you
 # know why; blik runs identically with no config file.
 #

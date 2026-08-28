@@ -12,15 +12,27 @@
 //! The thumbnails themselves decode off-thread in [`blik_core::Thumbnailer`] (the CPU-side byte-budget bound).
 //! G3 adds the keyboard cursor (the grid cursor IS the playlist cursor), cursor + mark highlights, and cull
 //! from the grid (the same `cull::` functions as the viewer). Row/page nav is resolved in `main.rs` against
-//! the column count this module writes back each frame.
+//! the column count from [`geometry`]. v0.4.1 adds the mouse: click selects a cell, double-click opens it in
+//! the viewer, right-click toggles its mark (the same commands the keys run - the mouse is never required).
 
 use std::collections::HashSet;
 
 use eframe::egui;
 
-use blik_core::{ItemId, Source};
+use blik_core::{Command, ItemId, Source};
 
 use crate::App;
+
+/// What a mouse click on a cell asks for; applied after the paint pass (the paint closure only reads `App`).
+#[derive(Clone, Copy)]
+enum GridClick {
+    /// Left click: move the cursor to the cell.
+    Select,
+    /// Double click: select the cell and open it in the viewer (like Enter).
+    Open,
+    /// Right click: select the cell and toggle its mark (like `m`).
+    Mark,
+}
 
 /// Square cell side, in points.
 const CELL: f32 = 160.0;
@@ -60,18 +72,16 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     }
 
     let avail_w = ui.available_width().clamp(0.0, 10_000.0);
-    let avail_h = ui.available_height().clamp(0.0, 10_000.0);
     // Occlusion / zero-size guard: never compute a window from a degenerate frame.
-    if avail_w < CELL || avail_h < CELL {
+    let Some((cols, vis_rows)) = geometry(avail_w, ui.available_height()) else {
         return;
-    }
-
-    let cols = (((avail_w - SCROLLBAR_W) / CELL).floor() as usize).max(1);
+    };
     let rows = n.div_ceil(cols);
     let total_h = rows as f32 * CELL;
-    let vis_rows = ((avail_h / CELL).ceil() as isize).clamp(1, MAX_VIS_ROWS);
+    let vis_rows = vis_rows as isize;
 
-    // Hand the geometry back so execute() can resolve the row/page nav commands against it.
+    // Hand the geometry back so execute() can resolve the row/page nav commands against it. (`ui()` also
+    // refreshes it BEFORE the key loop, so a row move on the very first grid frame already knows the columns.)
     app.grid_cols = cols;
     app.grid_vis_rows = vis_rows as usize;
     let cursor = app.playlist.cursor();
@@ -100,12 +110,13 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     sync_textures(app, ctx, tex_start..tex_end);
 
     // --- paint only the rows inside the live viewport rect ---
+    let mut click: Option<(GridClick, usize)> = None;
     let out = egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show_viewport(ui, |ui, viewport| {
-            let (area, _) = ui.allocate_exact_size(
+            let (area, resp) = ui.allocate_exact_size(
                 egui::vec2(avail_w - SCROLLBAR_W, total_h),
-                egui::Sense::hover(),
+                egui::Sense::click(),
             );
             let origin = area.min;
             let cell_at = |idx: usize| -> egui::Rect {
@@ -115,6 +126,32 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                     egui::vec2(CELL, CELL),
                 )
             };
+            // Mouse: the cell under the pointer (None in the gap right of the last column or past the end).
+            let idx_at = |pos: egui::Pos2| -> Option<usize> {
+                let rel = pos - origin;
+                if rel.x < 0.0 || rel.y < 0.0 {
+                    return None;
+                }
+                let (col, row) = ((rel.x / CELL) as usize, (rel.y / CELL) as usize);
+                (col < cols)
+                    .then(|| row * cols + col)
+                    .filter(|&idx| idx < n)
+            };
+            if let Some(pos) = resp.interact_pointer_pos() {
+                // A double-click's second press also reports `clicked()`, so test the double first.
+                let action = if resp.double_clicked() {
+                    Some(GridClick::Open)
+                } else if resp.clicked() {
+                    Some(GridClick::Select)
+                } else if resp.secondary_clicked() {
+                    Some(GridClick::Mark)
+                } else {
+                    None
+                };
+                if let (Some(action), Some(idx)) = (action, idx_at(pos)) {
+                    click = Some((action, idx));
+                }
+            }
             // Bring the keyboard cursor into view (only after a keyboard move, never a wheel scroll).
             if scroll_to_cursor {
                 ui.scroll_to_rect(cell_at(cursor), None);
@@ -134,6 +171,18 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         });
     app.grid_scroll_y = out.state.offset.y;
     app.grid_scroll_to_cursor = false;
+
+    // Apply the click after the paint pass (the closure only reads `app`). The state changed after this
+    // frame was painted, so ask for one more frame to show it - one repaint per click, never a spin.
+    if let Some((action, idx)) = click {
+        app.go(idx);
+        match action {
+            GridClick::Select => {}
+            GridClick::Open => app.toggle_grid(),
+            GridClick::Mark => app.execute(Command::MarkToggle, ctx),
+        }
+        ctx.request_repaint();
+    }
 
     // --- HUD (on top): cursor position or cull status bottom-left, marked count bottom-right ---
     let painter = ui.painter();
@@ -176,6 +225,20 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             egui::Color32::from_rgb(0x80, 0xd0, 0x80),
         );
     }
+}
+
+/// Grid geometry for a viewport of `avail_w` x `avail_h` points: (columns, visible rows). `None` when the
+/// frame is degenerate (occluded / smaller than one cell), so no request window is ever computed from it.
+/// Rows are capped at `MAX_VIS_ROWS` (the S1 spike's lesson: never trust raw egui geometry for a window).
+pub fn geometry(avail_w: f32, avail_h: f32) -> Option<(usize, usize)> {
+    let avail_w = avail_w.clamp(0.0, 10_000.0);
+    let avail_h = avail_h.clamp(0.0, 10_000.0);
+    if avail_w < CELL || avail_h < CELL {
+        return None;
+    }
+    let cols = (((avail_w - SCROLLBAR_W) / CELL).floor() as usize).max(1);
+    let vis_rows = ((avail_h / CELL).ceil() as isize).clamp(1, MAX_VIS_ROWS) as usize;
+    Some((cols, vis_rows))
 }
 
 /// Upload a texture for each visible thumbnail that is ready and not yet uploaded; drop every texture outside

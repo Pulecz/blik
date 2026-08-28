@@ -157,6 +157,29 @@ impl Command {
             Command::Quit => "quit",
         }
     }
+
+    /// Whether a HELD key may auto-repeat this command. Only movement-like commands repeat (riffle, grid
+    /// rows/pages, zoom, pan, frame-step); everything else - cull, marks, toggles, quit - fires once per
+    /// press, so a held `1` can never empty a folder.
+    pub fn repeats(self) -> bool {
+        matches!(
+            self,
+            Command::Next
+                | Command::Prev
+                | Command::GridUp
+                | Command::GridDown
+                | Command::GridPageUp
+                | Command::GridPageDown
+                | Command::ZoomIn
+                | Command::ZoomOut
+                | Command::PanLeft
+                | Command::PanRight
+                | Command::PanUp
+                | Command::PanDown
+                | Command::FramePrev
+                | Command::FrameNext
+        )
+    }
 }
 
 impl FromStr for Command {
@@ -557,6 +580,37 @@ impl Keymap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_movement_commands_repeat() {
+        for c in [
+            Command::Trash,
+            Command::DeletePermanent,
+            Command::Undo,
+            Command::MarkToggle,
+            Command::MarkClear,
+            Command::ToggleCullArm,
+            Command::MoveToTarget(1),
+            Command::CopyToTarget(9),
+            Command::ToggleGrid,
+            Command::ToggleSlideshow,
+            Command::RotateCW,
+            Command::Quit,
+        ] {
+            assert!(!c.repeats(), "{} must not auto-repeat", c.name());
+        }
+        for c in [
+            Command::Next,
+            Command::Prev,
+            Command::GridDown,
+            Command::GridPageUp,
+            Command::ZoomIn,
+            Command::PanLeft,
+            Command::FrameNext,
+        ] {
+            assert!(c.repeats(), "{} should auto-repeat", c.name());
+        }
+    }
 
     #[test]
     fn command_name_roundtrips() {

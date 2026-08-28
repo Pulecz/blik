@@ -12,7 +12,10 @@
 //! Shift+Delete deletes permanently, u undoes; c arms the 1-9 move keys (locked by default, v0.4 safety),
 //! then 1-9 move the current/marked image into target slot N (shift+1-9 copies); target dirs are set under
 //! `[targets]` in the config. Override keys under `[keys.viewer]`
-//! (`blik init` seeds the config); `--config PATH` for a one-off.
+//! (`blik init` seeds the config); `--config PATH` for a one-off. Held nav / zoom / pan keys auto-repeat;
+//! cull keys never do. Mouse (never required): drag pans, wheel zooms at the pointer, middle click fits,
+//! left / right click next / prev (`[mouse] click_navigates`); in the grid click selects, double-click
+//! opens, right-click marks.
 //!
 //! `--verbose` (`-v`) prints the resolved list + each shown image's path to stdout. `blik --selftest <path>`
 //! is a headless scan + prefetch benchmark (no window); `blik --selftest-thumbs <dir> [max]` is a headless,
@@ -58,6 +61,8 @@ struct App {
     /// Whether the cull digit keys (1-9 move / shift+1-9 copy) are armed. Locked (false) by default,
     /// toggled by `c` - a safety against accidental moves. Trash/Delete/Undo are never gated by this.
     cull_armed: bool,
+    /// `[mouse] click_navigates`: a plain left / right click in the viewer steps next / prev.
+    mouse_click_navigates: bool,
     /// The cull status line shown at the bottom-left (last op + undo hint, or a warning).
     status: Option<String>,
     view: ViewState,
@@ -118,6 +123,7 @@ impl App {
         let cull_arm_on_start = loaded.cull_arm_on_start;
         let slideshow_secs = loaded.slideshow_secs;
         let info_fields = loaded.info_fields;
+        let mouse_click_navigates = loaded.mouse_click_navigates;
         // Wake the UI (a repaint) whenever a background decode lands - keeps idle CPU at ~0.
         let ctx = cc.egui_ctx.clone();
         // GPU max texture dimension (wgpu defaults to 8192); larger images are downscaled before upload.
@@ -139,6 +145,7 @@ impl App {
             targets,
             last_undo: None,
             cull_armed: cull_arm_on_start,
+            mouse_click_navigates,
             status: None,
             view: ViewState::default(),
             keymap,
@@ -389,24 +396,41 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
 
-        // --- input: turn this frame's key presses into chords, look each up, run its command ---
-        let chords: Vec<KeyChord> = ctx.input(|i| {
+        // --- grid geometry BEFORE the key loop, so a row/page move on the first grid frame (or right after a
+        // resize) already knows the column count; the grid paints later this frame at the same size.
+        if self.mode == Mode::Grid {
+            if let Some((cols, vis_rows)) =
+                grid::geometry(ui.available_width(), ui.available_height())
+            {
+                self.grid_cols = cols;
+                self.grid_vis_rows = vis_rows;
+            }
+        }
+
+        // --- input: turn this frame's key presses into chords, look each up, run its command. A held key's
+        // auto-repeat only drives movement-like commands (`Command::repeats`): riffle / zoom / pan repeat,
+        // cull never does.
+        let chords: Vec<(KeyChord, bool)> = ctx.input(|i| {
             i.events
                 .iter()
                 .filter_map(|ev| match ev {
                     egui::Event::Key {
                         key,
                         pressed: true,
-                        repeat: false,
+                        repeat,
                         modifiers,
                         ..
-                    } => to_core_key(*key).map(|k| KeyChord::new(k, to_core_mods(*modifiers))),
+                    } => to_core_key(*key)
+                        .map(|k| (KeyChord::new(k, to_core_mods(*modifiers)), *repeat)),
                     _ => None,
                 })
                 .collect()
         });
-        for chord in chords {
+        for (chord, repeat) in chords {
             if let Some(cmd) = self.keymap.lookup(self.mode, &chord) {
+                if repeat && !cmd.repeats() {
+                    continue;
+                }
                 let before = self.playlist.cursor();
                 self.execute(cmd, &ctx);
                 if matches!(cmd, Command::Quit) {
@@ -463,6 +487,18 @@ impl eframe::App for App {
                     self.view.zoom_at(factor, (a.x, a.y));
                 }
                 None => self.view.zoom_by(factor),
+            }
+        }
+        // Mouse clicks (egui reports no click for a press that became a drag, so panning never steps):
+        // middle = fit; with `[mouse] click_navigates`, left = next and right = prev.
+        if resp.middle_clicked() {
+            self.execute(Command::Fit, &ctx);
+        }
+        if self.mouse_click_navigates {
+            if resp.clicked() {
+                self.execute(Command::Next, &ctx);
+            } else if resp.secondary_clicked() {
+                self.execute(Command::Prev, &ctx);
             }
         }
 
