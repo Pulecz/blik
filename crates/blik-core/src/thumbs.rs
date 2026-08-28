@@ -23,6 +23,7 @@
 //!   decode on the UI thread. A landed decode calls `wake` (a repaint).
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 
@@ -59,6 +60,8 @@ struct Shared {
     want: Mutex<Want>,
     cache: Mutex<Cache>,
     cv: Condvar,
+    /// Total thumbnails successfully decoded over the pool's life (observability; drives the headless bench).
+    decoded: AtomicUsize,
 }
 
 /// A handle to the background thumbnail worker-pool. Dropping it stops and joins every worker.
@@ -75,6 +78,7 @@ impl Thumbnailer {
             want: Mutex::new(Want::default()),
             cache: Mutex::new(Cache::default()),
             cv: Condvar::new(),
+            decoded: AtomicUsize::new(0),
         });
         let n = std::thread::available_parallelism()
             .map(|n| n.get())
@@ -124,6 +128,24 @@ impl Thumbnailer {
             .failed
             .get(&id)
             .map(|e| e.to_string())
+    }
+
+    /// Total thumbnails successfully decoded over this pool's life (observability / bench).
+    pub fn decoded_count(&self) -> usize {
+        self.shared.decoded.load(Ordering::Relaxed)
+    }
+
+    /// Bytes of decoded thumbnails currently retained (the byte-budget-capped cache; NOT the in-flight
+    /// full-size decode buffers, which dominate RSS on very large source images).
+    pub fn cache_bytes(&self) -> usize {
+        self.shared
+            .cache
+            .lock()
+            .unwrap()
+            .ready
+            .values()
+            .map(|i| i.rgba.len())
+            .sum()
     }
 }
 
@@ -178,6 +200,7 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
             match result {
                 Ok(img) => {
                     c.ready.insert(id, Arc::new(img));
+                    shared.decoded.fetch_add(1, Ordering::Relaxed);
                 }
                 Err(e) => {
                     c.failed.insert(id, e);

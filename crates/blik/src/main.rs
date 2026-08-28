@@ -14,8 +14,9 @@
 //! (`blik init` seeds the config); `--config PATH` for a one-off.
 //!
 //! `--verbose` (`-v`) prints the resolved list + each shown image's path to stdout. `blik --selftest <path>`
-//! is a headless scan + prefetch benchmark (no window); `blik --selftest-cull <sandbox>` is a headless,
-//! DESTRUCTIVE cull round-trip check (guarded by a `.blik-cull-sandbox` sentinel).
+//! is a headless scan + prefetch benchmark (no window); `blik --selftest-thumbs <dir> [max]` is a headless,
+//! READ-ONLY grid-thumbnail benchmark (scan + decode throughput + flat RSS); `blik --selftest-cull
+//! <sandbox>` is a headless, DESTRUCTIVE cull round-trip check (guarded by a `.blik-cull-sandbox` sentinel).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -763,6 +764,103 @@ fn run_race(mut playlist: Playlist) {
     );
 }
 
+/// Read-only headless thumbnail bench (NO window): scan the folder, then slide a fixed grid window across
+/// the whole list decoding thumbnails through the `Thumbnailer` pool. Reports scan time, decode throughput,
+/// and peak/final RSS - the flat RSS across a big folder is the proof the byte-budget thumb cache stays
+/// bounded (does not track folder size). This is the "just CLI, no screen" grid bench.
+fn run_selftest_thumbs(dir: &Path, max: Option<usize>) -> i32 {
+    use blik_core::Thumbnailer;
+    // A representative on-screen grid plus read-ahead; step one row per tick (matches grid.rs bookkeeping).
+    const COLS: usize = 8;
+    const ROWS: usize = 6;
+    const READAHEAD_ROWS: usize = 3;
+    // Scroll at a fixed cadence (a fast flick) rather than waiting per window - so the bench measures real
+    // streaming throughput + RSS, always terminates, and never stalls on slow (e.g. NAS) I/O.
+    const DWELL_MS: u64 = 25;
+    const BUDGET_SECS: u64 = 40;
+    let window = COLS * (ROWS + READAHEAD_ROWS);
+    let step = COLS;
+
+    let t0 = Instant::now();
+    let files = scan_dir(dir);
+    let scan_ms = t0.elapsed().as_secs_f64() * 1000.0;
+    let n = files.len();
+    if n == 0 {
+        eprintln!("blik: --selftest-thumbs: no images in {}", dir.display());
+        return 2;
+    }
+    let limit = max.map_or(n, |m| m.min(n));
+    let pl = Playlist::new(files.into_iter().map(Source::File), 0);
+    let thumbs = Thumbnailer::new(|| {});
+
+    println!(
+        "selftest-thumbs: {n} images in {} (scrolling up to {limit}, budget {BUDGET_SECS}s)",
+        dir.display()
+    );
+    println!(
+        "  scan: {scan_ms:.0} ms  (grid window {window} cells, step {step}, dwell {DWELL_MS}ms)"
+    );
+
+    let mut peak_rss = rss_kb();
+    let mut center = 0usize;
+    let mut last_print = Instant::now();
+    let t1 = Instant::now();
+    while center < limit && t1.elapsed() < Duration::from_secs(BUDGET_SECS) {
+        let end = (center + window).min(n);
+        let want: Vec<(ItemId, Source)> = (center..end)
+            .filter_map(|i| pl.items().get(i).map(|it| (it.id, it.source.clone())))
+            .collect();
+        thumbs.set_want(want);
+        std::thread::sleep(Duration::from_millis(DWELL_MS));
+        peak_rss = peak_rss.max(rss_kb());
+        center += step;
+        if last_print.elapsed() >= Duration::from_secs(5) {
+            println!(
+                "  ... scrolled {center}/{limit}, decoded {}, RSS {} MB",
+                thumbs.decoded_count(),
+                rss_kb() / 1024
+            );
+            last_print = Instant::now();
+        }
+    }
+    // Let the final windows' in-flight decodes settle so the count is not truncated, sampling RSS meanwhile.
+    let settle = Instant::now();
+    while settle.elapsed() < Duration::from_secs(2) {
+        peak_rss = peak_rss.max(rss_kb());
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    let run_ms = t1.elapsed().as_secs_f64() * 1000.0;
+    let decoded = thumbs.decoded_count();
+    let per_s = decoded as f64 / (run_ms / 1000.0).max(0.001);
+    println!(
+        "  scrolled {center} images, decoded {decoded} thumbs in {run_ms:.0} ms ({per_s:.0}/s)"
+    );
+    println!(
+        "  thumb cache: {} MB retained (byte-budget bound)",
+        thumbs.cache_bytes() / 1024 / 1024
+    );
+    println!(
+        "  RSS: peak {} MB, final {} MB  (RSS above the cache = in-flight full-size decode buffers)",
+        peak_rss / 1024,
+        rss_kb() / 1024
+    );
+    0
+}
+
+/// Current resident set size in kB from /proc/self/status (0 if unavailable, e.g. non-Linux).
+fn rss_kb() -> usize {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|s| {
+            s.lines()
+                .find(|l| l.starts_with("VmRSS:"))
+                .and_then(|l| l.split_whitespace().nth(1))
+                .and_then(|v| v.parse().ok())
+        })
+        .unwrap_or(0)
+}
+
 /// Headless, DESTRUCTIVE cull smoke: drive the real `cull::` functions (move/copy/trash + undo) over a
 /// throwaway sandbox and assert the filesystem + list effects. Refuses to run unless the dir holds a
 /// `.blik-cull-sandbox` sentinel (so it can never touch real photos). Returns a process exit code.
@@ -967,6 +1065,7 @@ fn main() -> eframe::Result<()> {
 
     let mut selftest = false;
     let mut selftest_cull = false;
+    let mut selftest_thumbs = false;
     let mut single = false;
     let mut verbose = false;
     let mut config_path: Option<PathBuf> = None;
@@ -976,6 +1075,7 @@ fn main() -> eframe::Result<()> {
         match a.as_str() {
             "--selftest" => selftest = true,
             "--selftest-cull" => selftest_cull = true,
+            "--selftest-thumbs" => selftest_thumbs = true,
             "--single" => single = true,
             "--verbose" | "-v" => verbose = true,
             "--config" => config_path = args.next().map(PathBuf::from),
@@ -984,7 +1084,9 @@ fn main() -> eframe::Result<()> {
         }
     }
     if paths.is_empty() {
-        eprintln!("usage: blik [--single] [--verbose] [--config PATH] [--selftest] <file...|dir>");
+        eprintln!(
+            "usage: blik [--single] [--verbose] [--config PATH] [--selftest] [--selftest-thumbs] <file...|dir>"
+        );
         std::process::exit(2);
     }
 
@@ -996,6 +1098,21 @@ fn main() -> eframe::Result<()> {
             std::process::exit(2);
         }
         std::process::exit(run_selftest_cull(dir));
+    }
+
+    // Headless thumbnail bench (READ ONLY, no window): scan + decode throughput + flat RSS on a big folder.
+    // Optional second arg caps the images traversed (a bounded run still shows the RSS plateau).
+    if selftest_thumbs {
+        let dir = &paths[0];
+        if !dir.is_dir() {
+            eprintln!("blik: --selftest-thumbs needs a directory [max_images]");
+            std::process::exit(2);
+        }
+        let max = paths
+            .get(1)
+            .and_then(|p| p.to_str())
+            .and_then(|s| s.parse::<usize>().ok());
+        std::process::exit(run_selftest_thumbs(dir, max));
     }
 
     let (files, start) = resolve_sources(&paths, single).unwrap_or_else(|e| {
