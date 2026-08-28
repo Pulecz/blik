@@ -17,6 +17,7 @@
 //! is a headless scan + prefetch benchmark (no window); `blik --selftest-cull <sandbox>` is a headless,
 //! DESTRUCTIVE cull round-trip check (guarded by a `.blik-cull-sandbox` sentinel).
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -24,10 +25,11 @@ use eframe::egui;
 
 use blik_core::{
     base_scale, scan_dir, Command, ItemId, Key, KeyChord, Keymap, Mode, Mods, Playlist, Prefetcher,
-    ScaleMode, Source, ViewState,
+    ScaleMode, Source, Thumbnailer, ViewState,
 };
 
 mod cull;
+mod grid;
 
 /// The prefetch window the UI wants, nearest-first: each id paired with a fresh clone of its source (so a
 /// moved item's new path is what a later re-decode uses). Shared by the App and the headless benchmarks.
@@ -75,6 +77,12 @@ struct App {
     verbose_id: Option<ItemId>,
     /// GPU max texture dimension - images larger get downscaled before upload (else wgpu panics).
     max_tex: u32,
+    /// The grid thumbnail worker-pool (v0.3 G2): decodes visible thumbnails off the UI thread.
+    thumbs: Thumbnailer,
+    /// The grid's vertical scroll offset, persisted across frames to compute the visible window.
+    grid_scroll_y: f32,
+    /// Uploaded grid-cell textures, keyed by stable id; bounded to the visible window (load/unload).
+    grid_tex: HashMap<ItemId, egui::TextureHandle>,
 }
 
 impl App {
@@ -93,7 +101,12 @@ impl App {
             .as_ref()
             .map(|rs| rs.device.limits().max_texture_dimension_2d)
             .unwrap_or(8192);
-        let prefetch = Prefetcher::new(move || ctx.request_repaint());
+        let prefetch = Prefetcher::new({
+            let ctx = ctx.clone();
+            move || ctx.request_repaint()
+        });
+        // The grid pool shares the same reactive wake (a repaint per landed thumbnail).
+        let thumbs = Thumbnailer::new(move || ctx.request_repaint());
         let mut app = App {
             playlist,
             prefetch,
@@ -114,6 +127,9 @@ impl App {
             verbose,
             verbose_id: None,
             max_tex,
+            thumbs,
+            grid_scroll_y: 0.0,
+            grid_tex: HashMap::new(),
         };
         app.refocus();
         app
@@ -163,32 +179,6 @@ impl App {
         if self.mode == Mode::Viewer {
             self.on_current_changed();
         }
-    }
-
-    /// v0.3 G1 placeholder: the grid overview is a text panel until the thumbnail worker-pool + virtualized
-    /// layout land (G2). Nav already moves the shared cursor, so this proves the mode-switch + keymap wiring.
-    fn draw_grid_placeholder(&self, ui: &egui::Ui) {
-        let rect = ui.max_rect();
-        let painter = ui.painter();
-        painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(0x16, 0x16, 0x1a));
-        let name = self
-            .playlist
-            .current()
-            .map(|it| it.source.label())
-            .unwrap_or_else(|| "(empty)".to_string());
-        let msg = format!(
-            "GRID  -  {} images  -  cursor {} / {}  [{name}]\nEnter: view    arrows / hjkl: move    q / Esc: quit",
-            self.playlist.len(),
-            self.playlist.cursor() + 1,
-            self.playlist.len(),
-        );
-        painter.text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            msg,
-            egui::FontId::monospace(18.0),
-            egui::Color32::from_gray(210),
-        );
     }
 
     /// Run one named command - the key -> command -> fn seam (DESIGN O-1).
@@ -317,9 +307,9 @@ impl eframe::App for App {
             }
         }
 
-        // Grid overview: draw the placeholder and skip the viewer's draw + pointer interaction (G1).
+        // Grid overview: draw the virtualized thumbnail grid and skip the viewer's draw + pointer handling.
         if self.mode == Mode::Grid {
-            self.draw_grid_placeholder(ui);
+            grid::draw(self, ui, &ctx);
             return;
         }
 
