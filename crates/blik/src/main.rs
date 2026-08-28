@@ -360,7 +360,16 @@ impl eframe::App for App {
         }
         let scroll = ui.input(|i| i.smooth_scroll_delta.y);
         if scroll != 0.0 && resp.hovered() {
-            self.view.zoom_by(1.0 + scroll * 0.0015);
+            let factor = 1.0 + scroll * 0.0015;
+            // Zoom toward the cursor: the image pixel under the mouse stays put. Anchor is the pointer
+            // offset from the viewport center; fall back to center-zoom if the pointer is unavailable.
+            match resp.hover_pos() {
+                Some(cursor) => {
+                    let a = cursor - rect.center();
+                    self.view.zoom_at(factor, (a.x, a.y));
+                }
+                None => self.view.zoom_by(factor),
+            }
         }
 
         // --- current-item facts (identity is the stable id now; the list can be empty after a cull) ---

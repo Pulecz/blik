@@ -95,6 +95,23 @@ impl ViewState {
         self.zoom = (self.zoom * factor).clamp(0.05, 50.0);
     }
 
+    /// Zoom by `factor` while keeping the point at screen offset `anchor` (measured from the viewport center,
+    /// in pixels - i.e. `cursor - viewport_center`) fixed on screen. This is zoom-to-cursor: the pixel under
+    /// the mouse stays put as you scroll-zoom. `anchor == (0,0)` is center-anchored (same as [`zoom_by`]).
+    ///
+    /// The image center sits at `viewport_center + pan`, so the anchor's offset from the image center is
+    /// `anchor - pan`; that offset scales with the zoom, so to hold the anchor fixed as the applied ratio is
+    /// `r`, pan absorbs the change: `pan' = anchor*(1-r) + pan*r`. `r` is taken from the ACTUAL zoom change
+    /// (so hitting the clamp cleanly leaves pan untouched). Rotation needs no special-casing - the anchor is
+    /// screen-space and rotation is a rigid turn about the image center, which this never moves off-anchor.
+    pub fn zoom_at(&mut self, factor: f32, anchor: (f32, f32)) {
+        let before = self.zoom;
+        self.zoom_by(factor);
+        let ratio = self.zoom / before;
+        self.pan.0 = anchor.0 * (1.0 - ratio) + self.pan.0 * ratio;
+        self.pan.1 = anchor.1 * (1.0 - ratio) + self.pan.1 * ratio;
+    }
+
     /// Add to the pan offset.
     pub fn pan_by(&mut self, dx: f32, dy: f32) {
         self.pan.0 += dx;
@@ -165,6 +182,29 @@ mod tests {
         // Reverse wraps the other way.
         assert_eq!(ScaleMode::Fit.prev(), ScaleMode::Fill);
         assert_eq!(ScaleMode::Actual.prev(), ScaleMode::Fit);
+    }
+
+    #[test]
+    fn zoom_at_keeps_the_anchor_fixed() {
+        // Zoom 2x at a point 100px right of center: to hold it, the image center shifts left by 100.
+        let mut v = ViewState::default();
+        v.zoom_at(2.0, (100.0, 0.0));
+        assert!((v.zoom - 2.0).abs() < 1e-6);
+        assert!((v.pan.0 - (-100.0)).abs() < 1e-4, "pan.x = {}", v.pan.0);
+        assert!((v.pan.1 - 0.0).abs() < 1e-4);
+        // Anchoring at the center is exactly center-zoom: pan stays put.
+        let mut c = ViewState::default();
+        c.zoom_at(3.0, (0.0, 0.0));
+        assert_eq!(c.pan, (0.0, 0.0));
+        // At the zoom clamp the ratio is 1, so pan is untouched (no phantom drift).
+        let mut m = ViewState {
+            zoom: 50.0,
+            pan: (7.0, -3.0),
+            ..Default::default()
+        };
+        m.zoom_at(4.0, (200.0, 200.0));
+        assert_eq!(m.pan, (7.0, -3.0));
+        assert!((m.zoom - 50.0).abs() < 1e-6);
     }
 
     #[test]
