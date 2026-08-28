@@ -124,7 +124,7 @@ Viewer
 - Minimal-but-discoverable UX: no persistent chrome, full keyboard always live, info in title/overlay, errors on canvas, one context menu [qView] - PLANNED
 - Cursor-anchored zoom + rounding-error accumulation; nearest/linear filter toggle by zoom (pixel-peep) [qView] - PLANNED
 Browser / organizer
-- Grid / contact-sheet overview (`blik .`) - virtualized visible-scheme + worker-pool thumbs [swayimg/nsxiv] - SPIKE (S1)
+- Grid / contact-sheet overview (`blik .`) - virtualized visible-scheme + worker-pool thumbs [swayimg/nsxiv] - S1 Phase 2 PASS (spikes/grid; 40k @ fullscreen: idle/occluded 0.0%, scroll 0.66ms/frame, RSS 267MB visible-window-bounded). App code = thumbs pool WITH byte-budget eviction + row-bounded read-ahead; needs S5 async scan first (cold NAS enumerate ~85s)
 - Thumbnail cache: freedesktop spec ($XDG_CACHE_HOME/thumbnails/<size>/md5(file-URI).png, buckets 128/256/512/1024, Thumb::URI+MTime, mtime-validated) + EXIF-embedded-thumb fast-path [feh/nsxiv] - PLANNED (O-4 resolved)
 - Image list: recursive + adjacent load; sort alpha/numeric/mtime/size/random + reverse; filelists (save/restore a cull session, stdin) [swayimg/feh] - PLANNED
 - Navigation: next/prev/first/last/next_dir/prev_dir/random; ranger-style riffle (cursor-move auto-loads focused image); per-directory cursor memory [imv/vimiv] - PLANNED
@@ -181,6 +181,12 @@ and RESULTS.md (bold Verdict, real numbers, decision, follow-ups folded here). S
     (16MP) with caching + fast_image_resize -> a USABLE `--no-gpu` fallback (smooth ~8MP, borderline 16MP;
     re-scales from full-res each step, so O-8 decode-to-fit helps). GPU should make zoom ~free (transform on
     a once-uploaded texture); the winit_wgpu/egui rows will confirm.
+  - S1 PHASE 2 (thumbnail grid) - PASS (2026-08-28, spikes/grid/): virtualized `ScrollArea::show_viewport`
+    + a std::thread thumb worker-pool + visible-window texture load/unload. RELEASE, 40k @ fullscreen
+    3440x1440: idle 0.0%, occluded 0.0% (reactive), grid-scroll 0.66ms/frame build, open-to-first-thumbs
+    36ms, RSS 267MB (bounded by visible textures, NOT folder size). App-code takeaways: row-bounded
+    read-ahead (never raw geometry); byte-budget eviction of the CPU thumb cache (spike left it unbounded).
+    The owner's 153k-NAS run exposed cold enumerate ~85s -> S5 async/streamed scan needed before grid code.
 - S2 Decode + lazy-load throughput: image + fast_image_resize. Open-first-image latency, neighbor
   prefetch, EXIF-orientation correctness, big-folder scan time. Decides the perf model behind principle 1.
 - S3 Format coverage: webp / avif / heif (libheif-rs) / svg (resvg) / animated GIF. Which decode
@@ -380,7 +386,10 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   are generated as tiles scroll into view (+ background pre-gen just ahead), not a bulk pre-scan of the
   folder. A SETTING disables the on-disk cache (generate in-memory only, no ~/.cache writes) - ON by default
   but toggleable, since some users dislike ~/.cache pollution. EXIF is read on demand (orientation at
-  decode, full tags for the overlay on view) - NOT stored in the thumbnail cache.
+  decode, full tags for the overlay on view) - NOT stored in the thumbnail cache. S1 Phase 2 (spikes/grid)
+  CONFIRMED the visible-window GPU-texture load/unload keeps RSS bounded by visible cells (not folder size);
+  the in-memory thumb cache still needs byte-budget eviction (the spike left it unbounded), which the
+  on-disk cache backs.
 - O-5 RESOLVED (opt-in metadata/state DB): a central SQLite DB (OFF by default) in XDG_STATE_HOME
   (~/.local/state/blik), holding per-image view state (zoom/rotation/pan - NOT window geometry, which
   Wayland cannot restore) + ratings/marks/tags. KEY by canonical realpath + an OPTIONAL content-hash

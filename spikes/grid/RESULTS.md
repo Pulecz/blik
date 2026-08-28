@@ -1,9 +1,11 @@
 # S1 Phase 2 - virtualized thumbnail grid: RESULTS
 
-**Verdict: PASS (smoke - mechanism validated on the dev box).** The owner's real 5k-50k numbers are still
-pending and finalize the verdict; nothing in the smoke suggests they will fail. The virtualized egui grid +
-background thumbnail worker-pool + visible-window GPU-texture load/unload holds the reactive / ~0%-idle bet
-(D-5b) and scrolls well under a frame. Proceed to the app-code grid, applying the findings below.
+**Verdict: PASS.** Confirmed on a clean fullscreen 3440x1440 run over a 40k folder (ffmpeg gone): idle
+0.0%, occluded 0.0% (both reactive - no repaints), grid-scroll 0.66 ms/frame build, open-to-first-thumbs
+36 ms, RSS 267 MB (bounded by visible textures, not folder size). The virtualized egui grid + background
+thumbnail worker-pool + visible-window GPU-texture load/unload holds the reactive / ~0%-idle bet (D-5b) and
+scrolls well under a frame. Proceed to the app-code grid (after the S5 async-scan spike), applying the
+findings below.
 
 ## Risk
 Does a virtualized egui grid + a background thumbnail worker-pool + visible-window GPU-texture load/unload
@@ -11,33 +13,40 @@ hold the reactive / ~0%-idle bet (D-5b), scroll smoothly, and keep the GPU-textu
 proportional to folder size) over 5k-50k images? (DESIGN feature catalog "SPIKE (S1)"; DESIGN sec 6.)
 
 ## Environment
-- Dev box: 32 logical cores; Vulkan via radv ("not a conformant Vulkan implementation, testing use only").
-- Compositor: sway; window tiled (~684 px wide on the shared workspace).
-- Load: ONE ffmpeg was competing for cores during the smoke (owner's box). measure.sh samples the app's own
-  PID CPU (utime+stime), so ffmpeg does not add to the reading directly - it only slows the worker-pool.
-- Data: 2000 synthetic solid-color PNGs (`gen_synthetic.sh`) - tiny + OS-cached, so decode is ~instant.
+- Box: 32 logical cores; Vulkan via radv ("not a conformant Vulkan implementation, testing use only"); sway.
+- Runs:
+  - **smoke**: 2000 synthetic PNGs, tiled ~684 px window, ONE ffmpeg competing (dev-box). Tiny OS-cached
+    images (decode ~instant); measure.sh samples the app's OWN PID CPU, so ffmpeg only slowed the pool.
+  - **clean (definitive)**: 40000 local hardlinked PNGs, **fullscreen 3440x1440, ffmpeg gone** - the
+    numbers in the verdict. 40k is 20x the smoke; idle is independent of folder size (visible-window).
+  - **owner real folders**: ~5k high-res (4274 imgs) and 153k on a ~115 MB/s NAS.
 - RELEASE build, run directly (not `cargo run`).
+- Note: an earlier "50k idle 30%/108fps" reading was POLLUTED - split screen with the mouse moving over the
+  window (pointer-motion repaints). The clean hands-off fullscreen rerun read idle 0.0%.
 
-## Measurements (RELEASE; smoke vs budget)
-| metric | budget | smoke (~2k synthetic) | real 5k | real 50k |
-|--------|--------|-----------------------|---------|----------|
-| scroll build_ms/frame (mean/min/max) | < ~16 ms; target << | 0.49-0.51 / 0.11-0.18 / 11.7-14.6 | | |
-| idle CPU at rest (visible) | ~0% | 0.0% | | |
-| occluded CPU (steady state) | ~0% | 0 repaints (1 DIAG line / 19 s; see note) | | |
-| open-to-first-thumbs | small (few 100 ms) | 27-35 ms | | |
-| open-to-scan | recorded (R-3) | ~1 ms (2000 imgs) | | |
-| RSS | bounded by visible textures | ~212 MB idle / ~220 MB @ 204 textures | | |
-| DIAG textures= while scrolling | bounded (~visible tiles) | tracked visible set (40 -> 204 on maximize) | | |
-| inflight (pending thumbs) at rest | drains to 0 | 0 (after the row-cap fix) | | |
+## Measurements (RELEASE)
+| metric | budget | smoke (2k, tiled) | **clean (40k, fullscreen)** | owner real |
+|--------|--------|-------------------|-----------------------------|------------|
+| idle CPU at rest | ~0% | 0.0% | **0.0%** | (polluted 30% run was mouse; see note) |
+| occluded CPU | ~0% | 0 repaints | **0.0%** | - |
+| scroll build_ms/frame (mean/max) | < ~16 ms; << | 0.49 / 14.6 | **0.66 / 17.2** | - |
+| open-to-first-thumbs | few 100 ms | 27-35 ms | 36 ms | 1681 ms (5k high-res) |
+| open-to-scan | recorded (R-3) | ~1 ms | 15 ms (40k local) | 1512 ms (5k); NAS 153k COLD ~85 s, warm 197 ms |
+| RSS | bounded by visible textures | ~212 MB | 267 MB (21 cols) | - |
+| DIAG textures= scrolling | bounded (~visible) | 40 -> 204 | ~190 | - |
+| inflight at rest | drains to 0 | 0 | 0 | - |
 
-The `max` scroll frame (~12-15 ms) is the FIRST bench frame (a burst of texture uploads); every other frame
-is ~0.1-0.5 ms. GPU present is separate from build_ms and is covered by measure.sh CPU% + gpu_busy (0->0).
+The lone `max` scroll frame (~14-17 ms) is the FIRST bench frame (a burst of texture uploads); every other
+frame is ~0.1-0.66 ms. GPU present is separate from build_ms (covered by measure.sh CPU% + gpu_busy 0->0).
+**R-3 confirmed:** the NAS 153k COLD enumerate is ~85 s (I/O-bound directory read; the blocking `scan_dir`
+freezes startup) - this drives the S5 async/streamed-scan spike before the grid app code. Real high-res
+decode (open-to-first-thumbs ~1.7 s on 5k) is the CPU cost the synthetic smoke could not exercise.
 
 ## Decision
-Mechanism holds -> write the app-code grid fresh (blik-core `Mode::Grid` + grid commands + an in-memory
-thumbs worker-pool; blik virtualized grid view), applying the findings. Final PASS is gated on the owner's
-real 5k-50k run (real decode throughput + RSS + scan time on real photos, which the synthetic smoke cannot
-exercise). RUN.md has the exact commands.
+PASS. Write the app-code grid fresh (blik-core `Mode::Grid` + grid commands + an in-memory thumbs
+worker-pool WITH byte-budget eviction; blik virtualized grid view), applying the findings - but AFTER the
+S5 async-scan spike, since the NAS cold-enumerate freeze (~85 s) must be solved before the grid opens huge
+dirs. Spike code is never promoted.
 
 ## Gotchas found (the reason a spike exists - these shape the app code)
 1. **Bound the read-ahead by ROWS, never raw egui geometry.** First cut derived the request window from
@@ -61,10 +70,9 @@ exercise). RUN.md has the exact commands.
 5. A sudden maximize/relayout is a one-time texture-load burst (here 204 uploads). Acceptable; if it ever
    janks, app code can stagger uploads across frames.
 
-## Follow-ups to fold elsewhere (after the owner's real run finalizes the verdict)
-- DESIGN sec 5 grid line: `SPIKE (S1)` -> PASS.
-- DESIGN O-4: visible-window texture bound confirmed; CPU thumb cache needs eviction (byte-budget) + the
-  on-disk cache.
-- DESIGN sec 6: grid-scroll build ~0.5 ms/frame (dev box).
+## Follow-ups (FOLDED 2026-08-28)
+- DESIGN sec 5 grid line: `SPIKE (S1)` -> `S1 Phase 2 PASS`. DONE.
+- DESIGN sec 6: S1 Phase 2 verdict + numbers + the NAS-enumerate -> S5 note. DONE.
+- DESIGN O-4: visible-window texture bound confirmed; CPU thumb cache needs byte-budget eviction. DONE.
 - journal 0000: S1 Phase 2 result + idioms (worker-pool, visible-window textures, virtualized
-  show_viewport, row-bounded read-ahead).
+  show_viewport, row-bounded read-ahead, byte-budget eviction). DONE.

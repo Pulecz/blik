@@ -16,6 +16,15 @@ app code (journal 0009) starts on the S1/S2 foundation.
   both 0% idle/occluded (the vendored PR #8398 eframe fixes the Wayland occluded busy-spin). Idioms into app
   code: eframe `ui()` reactive draw; upload the decoded image to a GPU texture ONCE and draw a transformed
   quad for zoom/pan (never re-tessellate); EXIF `apply_orientation` (all 8 cases). See spikes/gui_hotpath/.
+- S1 Phase 2 (thumbnail grid) - PASS (2026-08-28, spikes/grid/). Virtualized egui
+  `ScrollArea::show_viewport` + a std::thread thumbnail worker-pool + visible-window GPU-texture load/unload.
+  Measured RELEASE, 40k folder, fullscreen 3440x1440: idle 0.0%, occluded 0.0% (both reactive, no repaints),
+  grid-scroll 0.66ms/frame build, open-to-first-thumbs 36ms, RSS 267MB (bounded by VISIBLE textures, not
+  folder size). Idioms into app code: bound the read-ahead by a FIXED ROW count, never raw egui geometry (an
+  unclamped window ballooned the request set); EVICT the in-memory thumb cache by byte-budget (the spike left
+  it unbounded); a visible-window texture map with RAII unload. Gotcha: the owner's 153k-NAS run showed cold
+  directory enumerate ~85s - a blocking scan_dir freezes startup, so S5 async/streamed scan is needed BEFORE
+  the grid app code. See spikes/grid/RESULTS.md.
 - S2 decode + lazy-load - PASS, <100ms open-to-pixels for the typical camera JPEG. 16MP G80 JPEG 73ms cold; a
   single background read-ahead thread ~18 images/s keeps ahead of browsing; folder scan trivial. Idioms:
   walkdir same-filesystem scan; the mpsc worker-thread read-ahead, generalized in blik-core/prefetch.rs from
