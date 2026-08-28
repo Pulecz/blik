@@ -260,6 +260,8 @@ fn sync_textures(app: &mut App, ctx: &egui::Context, vis: std::ops::Range<usize>
             );
             let tex = ctx.load_texture(format!("thumb{id}"), color, egui::TextureOptions::LINEAR);
             app.grid_tex.insert(id, tex);
+            // A `--grid` start: the first thumbnail on screen is the first paint.
+            app.note_first_paint();
         }
     }
 }

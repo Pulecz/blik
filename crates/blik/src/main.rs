@@ -93,6 +93,11 @@ struct App {
     verbose: bool,
     /// Last image id a `--verbose` "showing" line was printed for.
     verbose_id: Option<ItemId>,
+    /// Process start (top of `main`), for the `--verbose` first-paint timestamp.
+    started: Instant,
+    /// Whether the `--verbose` first-paint line was printed (once per process: the first frame that puts
+    /// image pixels on screen, viewer or grid). The external benchmark probe compares against it.
+    first_paint_done: bool,
     /// GPU max texture dimension - images larger get downscaled before upload (else wgpu panics).
     max_tex: u32,
     /// The grid thumbnail worker-pool (v0.3 G2): decodes visible thumbnails off the UI thread.
@@ -116,6 +121,8 @@ impl App {
         playlist: Playlist,
         loaded: blik_core::LoadedConfig,
         verbose: bool,
+        start_grid: bool,
+        started: Instant,
     ) -> Self {
         // The config-derived settings (the keymap, cull bins, and the [perf]/[cull]/[view] tunables).
         let keymap = loaded.keymap;
@@ -151,7 +158,7 @@ impl App {
             status: None,
             view: ViewState::default(),
             keymap,
-            mode: Mode::Viewer,
+            mode: if start_grid { Mode::Grid } else { Mode::Viewer },
             tex: None,
             tex_key: None,
             tex_dims: (0, 0),
@@ -167,6 +174,8 @@ impl App {
             info_fields,
             verbose,
             verbose_id: None,
+            started,
+            first_paint_done: false,
             max_tex,
             thumbs,
             grid_scroll_y: 0.0,
@@ -177,6 +186,27 @@ impl App {
         };
         app.refocus();
         app
+    }
+
+    /// The frame that first puts image pixels on screen: print the `--verbose` first-paint line once. The
+    /// wall-clock stamp (unix ms) lets an EXTERNAL screen probe subtract its own latency; `mono_ms` is
+    /// the time since the top of `main` (window + GPU init + decode + upload). Printed at texture upload,
+    /// i.e. one present (a frame) before the pixels are actually on the output.
+    fn note_first_paint(&mut self) {
+        if self.first_paint_done {
+            return;
+        }
+        self.first_paint_done = true;
+        if self.verbose {
+            let unix_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0);
+            println!(
+                "blik: first-paint unix_ms={unix_ms} mono_ms={}",
+                self.started.elapsed().as_millis()
+            );
+        }
     }
 
     /// Hand the prefetch worker the window around the current cursor. Called after every cursor move or list
@@ -556,6 +586,7 @@ impl eframe::App for App {
                 self.tex = Some(ctx.load_texture("current", color, egui::TextureOptions::LINEAR));
                 self.tex_key = Some((id, fidx));
                 self.tex_dims = (img.width, img.height);
+                self.note_first_paint();
                 if self.verbose && self.verbose_id != Some(id) {
                     println!(
                         "blik: showing {} ({}/{}) {}x{}",
@@ -1394,8 +1425,9 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir>
 
   one file  opens its folder positioned at it (riffle); several files = a playlist; a dir = its images
   --single         open just the one file, no folder scan (fast on a huge or slow folder)
+  --grid           start in the thumbnail grid instead of the viewer
   --config PATH    use this config file for the run
-  --verbose, -v    print the resolved list, then each shown image, to stdout
+  --verbose, -v    print the resolved list, a first-paint timestamp, then each shown image, to stdout
   --selftest <dir|file>          headless scan + prefetch benchmark (read-only)
   --selftest-thumbs <dir> [max]  headless thumbnail-pool benchmark (read-only)
   --selftest-cull <sandbox>      headless cull round-trip (DESTRUCTIVE; needs a .blik-cull-sandbox file)";
@@ -1407,11 +1439,13 @@ fn usage_error(msg: &str) -> ! {
 }
 
 fn main() -> eframe::Result<()> {
+    let started = Instant::now();
     let mut init = false;
     let mut selftest = false;
     let mut selftest_cull = false;
     let mut selftest_thumbs = false;
     let mut single = false;
+    let mut start_grid = false;
     let mut verbose = false;
     let mut config_path: Option<PathBuf> = None;
     let mut paths: Vec<PathBuf> = Vec::new();
@@ -1430,6 +1464,7 @@ fn main() -> eframe::Result<()> {
             "--selftest-cull" => selftest_cull = true,
             "--selftest-thumbs" => selftest_thumbs = true,
             "--single" => single = true,
+            "--grid" => start_grid = true,
             "--verbose" | "-v" => verbose = true,
             "--config" => match args.next() {
                 Some(p) => config_path = Some(PathBuf::from(p)),
@@ -1554,7 +1589,11 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "blik",
         options,
-        Box::new(move |cc| Ok(Box::new(App::new(cc, playlist, loaded, verbose)))),
+        Box::new(move |cc| {
+            Ok(Box::new(App::new(
+                cc, playlist, loaded, verbose, start_grid, started,
+            )))
+        }),
     )
 }
 

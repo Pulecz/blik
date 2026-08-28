@@ -18,8 +18,10 @@ optional. See DESIGN.md for scope and decisions, ROADMAP.md for order, HANDOFF.m
 ## Build / run
 - `cargo build --release`, then `blik <file...|dir>`: one file riffles its folder positioned at it (the named
   file always opens, whatever its extension - the decoder sniffs the bytes), several files are a playlist
-  (mpv-style), a directory opens its images. `--single` opens just one file (no folder scan); `--verbose`
-  prints what it opened; `--help` lists every flag. Unknown flags and bad arguments are usage errors.
+  (mpv-style), a directory opens its images. `--single` opens just one file (no folder scan); `--grid`
+  starts in the thumbnail grid; `--verbose` prints what it opened plus a first-paint timestamp (the
+  benchmark probe is validated against it); `--help` lists every flag. Unknown flags and bad arguments
+  are usage errors.
 - `cargo build --release --features heif` adds HEIC/AVIF decoding (needs the system `libheif`); the default
   build is pure-Rust and needs no C libraries.
 - Package it (Arch): `make build` stages `dist/` and runs makepkg, then
