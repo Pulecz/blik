@@ -16,15 +16,20 @@ configurable info overlay. All keys are a TOML-configurable command map. See DES
 decisions, ROADMAP.md for order, HANDOFF.md to get oriented.
 
 ## Build / run
-- `cargo build --release`, then `blik <file...|dir>`: one file riffles its folder positioned at it, several
-  files are a playlist (mpv-style), a directory opens its images. `--single` opens just one file (no folder
-  scan); `--verbose` prints what it opened.
+- `cargo build --release`, then `blik <file...|dir>`: one file riffles its folder positioned at it (the named
+  file always opens, whatever its extension - the decoder sniffs the bytes), several files are a playlist
+  (mpv-style), a directory opens its images. `--single` opens just one file (no folder scan); `--verbose`
+  prints what it opened; `--help` lists every flag. Unknown flags and bad arguments are usage errors.
 - `cargo build --release --features heif` adds HEIC/AVIF decoding (needs the system `libheif`); the default
   build is pure-Rust and needs no C libraries.
 - Package it (Arch): `make build` stages `dist/` and runs makepkg, then
   `sudo pacman -U dist/blik-*.pkg.tar.zst`. Bare `make` lists targets.
-- `blik init` writes a complete, commented default config to `~/.config/blik/config.toml` (or
-  `$BLIK_CONFIG_HOME`). Editing it is optional - blik runs on the built-in defaults with no config file.
+- `blik init` writes a complete, commented default config to `$BLIK_CONFIG_HOME/config.toml`, else
+  `$XDG_CONFIG_HOME/blik/config.toml`, else `~/.config/blik/config.toml`. Editing it is optional - blik runs
+  on the built-in defaults with no config file; a misspelled key or table warns on stderr. When a package
+  upgrade changes the shipped defaults, blik writes `config.toml.new` beside your file (never touching it;
+  it remembers the shipped version in `$XDG_STATE_HOME/blik/config-template-id`). Deleting = XDG trash.
+  blik writes nothing else on its own - no cache or data directory.
 - Keys: arrows / hjkl navigate (held keys repeat), +/- or scroll zoom (scroll-zoom follows the cursor), f
   fit, 0 / shift+0 cycle scale mode, r / shift+r rotate, p play/pause, `,` / `.` step gif frames, s slideshow,
   i info overlay, drag to pan, Enter grid overview, q quit. Cull: Delete trash (u undo), c arms the 1-9 move

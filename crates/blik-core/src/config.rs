@@ -116,6 +116,9 @@ pub const DEFAULT_THUMB_WORKERS: usize = 6;
 const THUMB_WORKERS_RANGE: std::ops::RangeInclusive<i64> = 1..=64;
 /// Default slideshow auto-advance interval, seconds (`[view] slideshow_secs`).
 const DEFAULT_SLIDESHOW_SECS: f32 = 4.0;
+/// Accepted `slideshow_secs` (0.1s .. one day). Anything else - including the `inf` an absurd literal like
+/// `1e300` becomes as f32 - would panic `Duration::from_secs_f32` in the front-end.
+const SLIDESHOW_SECS_RANGE: std::ops::RangeInclusive<f64> = 0.1..=86_400.0;
 
 /// The outcome of loading config: the (overlaid) keymap, cull target folders (slots 1..=9, index 0 -> slot
 /// 1), performance tunables, non-fatal warnings, and the file actually read.
@@ -132,6 +135,9 @@ pub struct LoadedConfig {
     pub sort_reverse: bool,
     /// Slideshow auto-advance interval in seconds (`[view] slideshow_secs`, default 4).
     pub slideshow_secs: f32,
+    /// Whether the slideshow wraps from the last image to the first (`[view] slideshow_loop`, default true)
+    /// or stops there.
+    pub slideshow_loop: bool,
     /// Which fields the `i` info overlay shows, in order (`[info] fields`); default [`default_info_fields`].
     pub info_fields: Vec<InfoField>,
     /// Whether a plain left / right click in the viewer goes next / prev (`[mouse] click_navigates`, default
@@ -146,91 +152,134 @@ fn no_targets() -> [Option<PathBuf>; 9] {
     std::array::from_fn(|_| None)
 }
 
-/// Load config from `explicit` if given, else the default path. Missing default file = silent + defaults;
-/// missing explicit file = a warning; a broken file = warnings + defaults. NEVER an error (a viewer must
-/// open).
-pub fn load(explicit: Option<&Path>) -> LoadedConfig {
-    let mut keymap = Keymap::defaults();
-    let mut warnings = Vec::new();
-
-    let path = match explicit {
-        Some(p) => Some(p.to_path_buf()),
-        None => config_file(),
-    };
-    let Some(path) = path else {
-        return LoadedConfig {
-            keymap,
+impl LoadedConfig {
+    /// The built-in defaults - exactly what blik runs on with no config file.
+    fn builtin() -> Self {
+        LoadedConfig {
+            keymap: Keymap::defaults(),
             targets: no_targets(),
             thumb_workers: DEFAULT_THUMB_WORKERS,
             cull_arm_on_start: false,
             sort: SortKey::Name,
             sort_reverse: false,
             slideshow_secs: DEFAULT_SLIDESHOW_SECS,
+            slideshow_loop: true,
             info_fields: default_info_fields(),
             mouse_click_navigates: true,
-            warnings,
+            warnings: Vec::new(),
             path: None,
-        };
+        }
+    }
+}
+
+/// Load config from `explicit` if given, else the default path. Missing default file = silent + defaults;
+/// missing explicit file = a warning; a broken file = warnings + defaults. NEVER an error (a viewer must
+/// open).
+pub fn load(explicit: Option<&Path>) -> LoadedConfig {
+    let path = match explicit {
+        Some(p) => Some(p.to_path_buf()),
+        None => config_file(),
+    };
+    let Some(path) = path else {
+        return LoadedConfig::builtin();
     };
     let text = match std::fs::read_to_string(&path) {
         Ok(t) => t,
         Err(e) => {
+            let mut cfg = LoadedConfig::builtin();
             if explicit.is_some() {
-                warnings.push(format!("config: cannot read {}: {e}", path.display()));
+                cfg.warnings
+                    .push(format!("config: cannot read {}: {e}", path.display()));
             }
-            return LoadedConfig {
-                keymap,
-                targets: no_targets(),
-                thumb_workers: DEFAULT_THUMB_WORKERS,
-                cull_arm_on_start: false,
-                sort: SortKey::Name,
-                sort_reverse: false,
-                slideshow_secs: DEFAULT_SLIDESHOW_SECS,
-                info_fields: default_info_fields(),
-                mouse_click_navigates: true,
-                warnings,
-                path: None,
-            };
+            return cfg;
         }
     };
-    let label = path.display().to_string();
-    warnings.extend(apply_toml(&mut keymap, &text, &label));
-    let targets = targets_from_toml(&text, &label, &mut warnings);
-    let thumb_workers = perf_thumb_workers(&text, &label, &mut warnings);
-    let cull_arm_on_start = cull_arm_from_toml(&text, &label, &mut warnings);
-    let (sort, sort_reverse) = view_sort_from_toml(&text, &label, &mut warnings);
-    let slideshow_secs = view_slideshow_secs(&text, &label, &mut warnings);
-    let info_fields = info_fields_from_toml(&text, &label, &mut warnings);
-    let mouse_click_navigates = section_bool(
-        &text,
-        "mouse",
-        "click_navigates",
-        true,
-        &label,
-        &mut warnings,
-    );
-    LoadedConfig {
-        keymap,
-        targets,
-        thumb_workers,
-        cull_arm_on_start,
-        sort,
-        sort_reverse,
-        slideshow_secs,
-        info_fields,
-        mouse_click_navigates,
-        warnings,
-        path: Some(path),
+    let mut cfg = parse(&text, &path.display().to_string());
+    cfg.path = Some(path);
+    cfg
+}
+
+/// The settings tables blik knows and their keys, for the unknown-key warnings. `[targets]` (slots 1..9)
+/// and `[keys.<mode>]` validate their own entries.
+const KNOWN_TABLES: &[(&str, &[&str])] = &[
+    (
+        "view",
+        &["sort", "sort_reverse", "slideshow_secs", "slideshow_loop"],
+    ),
+    ("cull", &["arm_on_start"]),
+    ("perf", &["thumb_workers"]),
+    ("info", &["fields"]),
+    ("mouse", &["click_navigates"]),
+];
+
+/// Parse a config TOML text (overlaid on the built-in defaults) into a `LoadedConfig`. The text is parsed
+/// ONCE and every section reads the same table. A syntax error warns once and yields the pure defaults -
+/// the warning says so, since every section (not just the keymap) is dropped. Unknown tables and keys warn:
+/// a config is blik's whole UI surface, so a silent typo would be an invisible no-op.
+pub fn parse(text: &str, label: &str) -> LoadedConfig {
+    let mut cfg = LoadedConfig::builtin();
+    let table: toml::Table = match toml::from_str(text) {
+        Ok(t) => t,
+        Err(e) => {
+            cfg.warnings.push(format!(
+                "config: {label} is not valid TOML ({e}) - ALL settings fall back to the built-in defaults"
+            ));
+            return cfg;
+        }
+    };
+    let w = &mut cfg.warnings;
+    warn_unknown_entries(&table, label, w);
+    w.extend(apply_keys(&mut cfg.keymap, &table, label));
+    cfg.targets = targets_from_toml(&table, label, w);
+    cfg.thumb_workers = perf_thumb_workers(&table, label, w);
+    cfg.cull_arm_on_start = section_bool(&table, "cull", "arm_on_start", false, label, w);
+    let (sort, sort_reverse) = view_sort_from_toml(&table, label, w);
+    cfg.sort = sort;
+    cfg.sort_reverse = sort_reverse;
+    cfg.slideshow_secs = view_slideshow_secs(&table, label, w);
+    cfg.slideshow_loop = section_bool(&table, "view", "slideshow_loop", true, label, w);
+    cfg.info_fields = info_fields_from_toml(&table, label, w);
+    cfg.mouse_click_navigates = section_bool(&table, "mouse", "click_navigates", true, label, w);
+    cfg
+}
+
+/// Warn about tables and keys blik does not know (a typo like `[perf] thumb_wokers` must not be silent).
+fn warn_unknown_entries(table: &toml::Table, label: &str, warnings: &mut Vec<String>) {
+    for (name, value) in table {
+        if name == "targets" || name == "keys" {
+            continue;
+        }
+        let Some((_, known_keys)) = KNOWN_TABLES.iter().find(|(t, _)| *t == name) else {
+            let kind = if value.is_table() {
+                "table"
+            } else {
+                "top-level key"
+            };
+            warnings.push(format!("config: {label} unknown {kind} '{name}' ignored"));
+            continue;
+        };
+        let Some(sect) = value.as_table() else {
+            warnings.push(format!("config: {label} [{name}] must be a table"));
+            continue;
+        };
+        for key in sect.keys() {
+            if !known_keys.contains(&key.as_str()) {
+                warnings.push(format!(
+                    "config: {label} unknown key [{name}] {key} ignored"
+                ));
+            }
+        }
     }
 }
 
 /// Parse `[info] fields` (an array of field-name strings) into the overlay's field list. An unset key / bad
 /// table yields [`default_info_fields`]; unknown names or non-strings warn and are skipped; an explicit empty
 /// array yields an empty overlay (the user asked for nothing).
-fn info_fields_from_toml(text: &str, label: &str, warnings: &mut Vec<String>) -> Vec<InfoField> {
-    let Ok(table) = toml::from_str::<toml::Table>(text) else {
-        return default_info_fields();
-    };
+fn info_fields_from_toml(
+    table: &toml::Table,
+    label: &str,
+    warnings: &mut Vec<String>,
+) -> Vec<InfoField> {
     let Some(info) = table.get("info").and_then(|v| v.as_table()) else {
         return default_info_fields();
     };
@@ -258,12 +307,10 @@ fn info_fields_from_toml(text: &str, label: &str, warnings: &mut Vec<String>) ->
     fields
 }
 
-/// Parse `[view] slideshow_secs` (a number, seconds; default 4). Values below 0.1s or wrong-typed warn and
-/// fall back to the default (a runaway-fast slideshow is almost certainly a mistake).
-fn view_slideshow_secs(text: &str, label: &str, warnings: &mut Vec<String>) -> f32 {
-    let Ok(table) = toml::from_str::<toml::Table>(text) else {
-        return DEFAULT_SLIDESHOW_SECS;
-    };
+/// Parse `[view] slideshow_secs` (a number, seconds; default 4). Values outside [`SLIDESHOW_SECS_RANGE`],
+/// non-finite, or wrong-typed warn and fall back to the default (a runaway-fast slideshow is almost certainly
+/// a mistake; an infinite one would panic the timer).
+fn view_slideshow_secs(table: &toml::Table, label: &str, warnings: &mut Vec<String>) -> f32 {
     let Some(view) = table.get("view").and_then(|v| v.as_table()) else {
         return DEFAULT_SLIDESHOW_SECS;
     };
@@ -274,10 +321,10 @@ fn view_slideshow_secs(text: &str, label: &str, warnings: &mut Vec<String>) -> f
         .as_float()
         .or_else(|| val.as_integer().map(|i| i as f64));
     match secs {
-        Some(s) if s >= 0.1 => s as f32,
+        Some(s) if s.is_finite() && SLIDESHOW_SECS_RANGE.contains(&s) => s as f32,
         Some(_) => {
             warnings.push(format!(
-                "config: {label} [view] slideshow_secs must be at least 0.1, using {DEFAULT_SLIDESHOW_SECS}"
+                "config: {label} [view] slideshow_secs must be between 0.1 and 86400, using {DEFAULT_SLIDESHOW_SECS}"
             ));
             DEFAULT_SLIDESHOW_SECS
         }
@@ -292,10 +339,11 @@ fn view_slideshow_secs(text: &str, label: &str, warnings: &mut Vec<String>) -> f
 
 /// Parse `[view] sort` (name | mtime | size, default name) and `[view] sort_reverse` (bool, default false).
 /// Unknown / wrong-typed values warn and fall back to the default.
-fn view_sort_from_toml(text: &str, label: &str, warnings: &mut Vec<String>) -> (SortKey, bool) {
-    let Ok(table) = toml::from_str::<toml::Table>(text) else {
-        return (SortKey::Name, false);
-    };
+fn view_sort_from_toml(
+    table: &toml::Table,
+    label: &str,
+    warnings: &mut Vec<String>,
+) -> (SortKey, bool) {
     let Some(view) = table.get("view").and_then(|v| v.as_table()) else {
         return (SortKey::Name, false);
     };
@@ -326,25 +374,17 @@ fn view_sort_from_toml(text: &str, label: &str, warnings: &mut Vec<String>) -> (
     (sort, reverse)
 }
 
-/// Parse `[cull] arm_on_start` (a boolean; default false = digits locked). A missing key / broken table
-/// yields false; a non-boolean value warns and defaults to false.
-fn cull_arm_from_toml(text: &str, label: &str, warnings: &mut Vec<String>) -> bool {
-    section_bool(text, "cull", "arm_on_start", false, label, warnings)
-}
-
-/// Parse a boolean `[section] key`. A missing section / key / broken table yields `default`; a non-boolean
-/// value warns and yields `default`.
+/// Parse a boolean `[section] key` (`[cull] arm_on_start`, `[view] slideshow_loop`, `[mouse]
+/// click_navigates`). A missing section / key yields `default`; a non-boolean value warns and yields
+/// `default`.
 fn section_bool(
-    text: &str,
+    table: &toml::Table,
     section: &str,
     key: &str,
     default: bool,
     label: &str,
     warnings: &mut Vec<String>,
 ) -> bool {
-    let Ok(table) = toml::from_str::<toml::Table>(text) else {
-        return default;
-    };
     let Some(sect) = table.get(section).and_then(|v| v.as_table()) else {
         return default;
     };
@@ -362,12 +402,9 @@ fn section_bool(
     }
 }
 
-/// Parse `[perf] thumb_workers` (an integer in [`THUMB_WORKERS_RANGE`]) into a pool width. An unset key or a
-/// broken table yields [`DEFAULT_THUMB_WORKERS`]; an out-of-range or non-integer value warns and defaults.
-fn perf_thumb_workers(text: &str, label: &str, warnings: &mut Vec<String>) -> usize {
-    let Ok(table) = toml::from_str::<toml::Table>(text) else {
-        return DEFAULT_THUMB_WORKERS;
-    };
+/// Parse `[perf] thumb_workers` (an integer in [`THUMB_WORKERS_RANGE`]) into a pool width. An unset key
+/// yields [`DEFAULT_THUMB_WORKERS`]; an out-of-range or non-integer value warns and defaults.
+fn perf_thumb_workers(table: &toml::Table, label: &str, warnings: &mut Vec<String>) -> usize {
     let Some(perf) = table.get("perf").and_then(|v| v.as_table()) else {
         return DEFAULT_THUMB_WORKERS;
     };
@@ -392,13 +429,13 @@ fn perf_thumb_workers(text: &str, label: &str, warnings: &mut Vec<String>) -> us
 }
 
 /// Parse the `[targets]` table (slots "1".."9" -> directory path; leading `~` expands to $HOME) into a
-/// 9-slot array. Invalid slot names / non-string values warn and are skipped. Invalid TOML is left to
-/// [`apply_toml`] to report; here it just yields no targets.
-fn targets_from_toml(text: &str, label: &str, warnings: &mut Vec<String>) -> [Option<PathBuf>; 9] {
+/// 9-slot array. Invalid slot names / non-string values warn and are skipped.
+fn targets_from_toml(
+    table: &toml::Table,
+    label: &str,
+    warnings: &mut Vec<String>,
+) -> [Option<PathBuf>; 9] {
     let mut targets = no_targets();
-    let Ok(table) = toml::from_str::<toml::Table>(text) else {
-        return targets;
-    };
     let Some(tt) = table.get("targets").and_then(|v| v.as_table()) else {
         return targets;
     };
@@ -436,29 +473,27 @@ fn expand_tilde(s: &str) -> PathBuf {
     PathBuf::from(s)
 }
 
-/// Overlay the `[keys.<mode>]` tables of a config TOML string onto `keymap`. `label` names the source in
-/// warnings. Returns non-fatal warnings.
-fn apply_toml(keymap: &mut Keymap, text: &str, label: &str) -> Vec<String> {
+/// Overlay the `[keys.<mode>]` tables onto `keymap`. Entries apply in FILE order (the `toml` crate's
+/// `preserve_order`), so when two spellings name the same key the later line wins - and warns. `label`
+/// names the source in warnings. Returns non-fatal warnings.
+fn apply_keys(keymap: &mut Keymap, table: &toml::Table, label: &str) -> Vec<String> {
     let mut warnings = Vec::new();
-    let table: toml::Table = match toml::from_str(text) {
-        Ok(t) => t,
-        Err(e) => {
-            warnings.push(format!("config: {label} is not valid TOML: {e}"));
-            return warnings;
-        }
-    };
     if let Some(keys) = table.get("keys").and_then(|v| v.as_table()) {
         for (mode_name, mode_val) in keys {
             let mode = match mode_name.as_str() {
                 "viewer" => Mode::Viewer,
                 "grid" => Mode::Grid,
                 other => {
-                    warnings.push(format!("config: unknown mode '[keys.{other}]' ignored"));
+                    warnings.push(format!(
+                        "config: {label} unknown mode '[keys.{other}]' ignored"
+                    ));
                     continue;
                 }
             };
             let Some(tbl) = mode_val.as_table() else {
-                warnings.push(format!("config: [keys.{mode_name}] must be a table"));
+                warnings.push(format!(
+                    "config: {label} [keys.{mode_name}] must be a table"
+                ));
                 continue;
             };
             let mut entries = Vec::new();
@@ -466,11 +501,16 @@ fn apply_toml(keymap: &mut Keymap, text: &str, label: &str) -> Vec<String> {
                 match v.as_str() {
                     Some(cmd) => entries.push((k.clone(), cmd.to_string())),
                     None => warnings.push(format!(
-                        "config: [keys.{mode_name}] '{k}' must map to a string command"
+                        "config: {label} [keys.{mode_name}] '{k}' must map to a string command"
                     )),
                 }
             }
-            warnings.extend(keymap.apply_table(mode, &entries));
+            warnings.extend(
+                keymap
+                    .apply_table(mode, &entries)
+                    .into_iter()
+                    .map(|w| format!("config: {label} {w}")),
+            );
         }
     }
     warnings
@@ -609,11 +649,16 @@ mod tests {
         );
     }
 
+    /// A TOML literal as the table the section helpers read (the app parses once in [`parse`]).
+    fn table(text: &str) -> toml::Table {
+        toml::from_str(text).expect("test toml")
+    }
+
     #[test]
     fn template_reproduces_defaults() {
         // The shipped template, applied to an empty keymap, must equal the built-in defaults (no drift).
         let mut km = Keymap::default();
-        let warnings = apply_toml(&mut km, DEFAULT_CONFIG, "DEFAULT_CONFIG");
+        let warnings = apply_keys(&mut km, &table(DEFAULT_CONFIG), "DEFAULT_CONFIG");
         assert!(
             warnings.is_empty(),
             "template has bad entries: {warnings:?}"
@@ -622,10 +667,27 @@ mod tests {
     }
 
     #[test]
+    fn template_parses_clean_to_the_builtin_defaults() {
+        // The whole shipped template through the real parser: no warnings (no unknown keys, no typos), and
+        // every setting equals the built-in default - the template's commented examples MATCH the code.
+        let cfg = parse(DEFAULT_CONFIG, "DEFAULT_CONFIG");
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        assert_eq!(cfg.keymap, Keymap::defaults());
+        assert!(cfg.targets.iter().all(|s| s.is_none()));
+        assert_eq!(cfg.thumb_workers, DEFAULT_THUMB_WORKERS);
+        assert!(!cfg.cull_arm_on_start);
+        assert_eq!((cfg.sort, cfg.sort_reverse), (SortKey::Name, false));
+        assert!((cfg.slideshow_secs - DEFAULT_SLIDESHOW_SECS).abs() < 1e-6);
+        assert!(cfg.slideshow_loop);
+        assert_eq!(cfg.info_fields, default_info_fields());
+        assert!(cfg.mouse_click_navigates);
+    }
+
+    #[test]
     fn targets_parse_slots_and_expand_tilde() {
         let mut warnings = Vec::new();
         let text = "[targets]\n1 = \"/abs/keep\"\n3 = \"~/pics/print\"\n0 = \"/bad/slot\"\n";
-        let t = targets_from_toml(text, "test", &mut warnings);
+        let t = targets_from_toml(&table(text), "test", &mut warnings);
         assert_eq!(t[0], Some(PathBuf::from("/abs/keep")));
         let expected3 = std::env::var_os("HOME")
             .map(|h| PathBuf::from(h).join("pics/print"))
@@ -639,120 +701,56 @@ mod tests {
     }
 
     #[test]
-    fn default_config_binds_no_targets() {
-        // The shipped template leaves [targets] commented, so a fresh install has no bins bound.
-        let mut warnings = Vec::new();
-        let t = targets_from_toml(DEFAULT_CONFIG, "DEFAULT_CONFIG", &mut warnings);
-        assert!(t.iter().all(|s| s.is_none()));
-    }
-
-    #[test]
     fn perf_thumb_workers_parses_defaults_and_clamps() {
         let mut w = Vec::new();
         // a valid value is taken verbatim
         assert_eq!(
-            perf_thumb_workers("[perf]\nthumb_workers = 14\n", "t", &mut w),
+            perf_thumb_workers(&table("[perf]\nthumb_workers = 14\n"), "t", &mut w),
             14
         );
         assert!(w.is_empty());
         // unset -> default, no warning
         assert_eq!(
-            perf_thumb_workers("[keys.viewer]\nq = \"quit\"\n", "t", &mut w),
+            perf_thumb_workers(&table("[keys.viewer]\nq = \"quit\"\n"), "t", &mut w),
             DEFAULT_THUMB_WORKERS
         );
         assert!(w.is_empty());
         // out of range / non-integer -> default, with a warning each
         assert_eq!(
-            perf_thumb_workers("[perf]\nthumb_workers = 0\n", "t", &mut w),
+            perf_thumb_workers(&table("[perf]\nthumb_workers = 0\n"), "t", &mut w),
             DEFAULT_THUMB_WORKERS
         );
         assert_eq!(
-            perf_thumb_workers("[perf]\nthumb_workers = 999\n", "t", &mut w),
+            perf_thumb_workers(&table("[perf]\nthumb_workers = 999\n"), "t", &mut w),
             DEFAULT_THUMB_WORKERS
         );
         assert_eq!(
-            perf_thumb_workers("[perf]\nthumb_workers = \"lots\"\n", "t", &mut w),
+            perf_thumb_workers(&table("[perf]\nthumb_workers = \"lots\"\n"), "t", &mut w),
             DEFAULT_THUMB_WORKERS
         );
         assert_eq!(w.len(), 3, "each invalid value warns once");
     }
 
     #[test]
-    fn cull_arm_parses_and_defaults_locked() {
+    fn section_bools_parse_and_default() {
         let mut w = Vec::new();
-        assert!(cull_arm_from_toml(
-            "[cull]\narm_on_start = true\n",
-            "t",
-            &mut w
-        ));
-        assert!(!cull_arm_from_toml(
-            "[cull]\narm_on_start = false\n",
-            "t",
-            &mut w
-        ));
+        let arm = |text: &str, w: &mut Vec<String>| {
+            section_bool(&table(text), "cull", "arm_on_start", false, "t", w)
+        };
+        let click = |text: &str, w: &mut Vec<String>| {
+            section_bool(&table(text), "mouse", "click_navigates", true, "t", w)
+        };
+        assert!(arm("[cull]\narm_on_start = true\n", &mut w));
+        assert!(!arm("[cull]\narm_on_start = false\n", &mut w));
+        assert!(!click("[mouse]\nclick_navigates = false\n", &mut w));
+        // unset -> the default (locked / clicks on), no warning
+        assert!(!arm("[perf]\nthumb_workers = 6\n", &mut w));
+        assert!(click("[cull]\narm_on_start = true\n", &mut w));
         assert!(w.is_empty());
-        // unset -> locked (false), no warning
-        assert!(!cull_arm_from_toml(
-            "[perf]\nthumb_workers = 6\n",
-            "t",
-            &mut w
-        ));
-        assert!(w.is_empty());
-        // non-boolean -> false, with a warning
-        assert!(!cull_arm_from_toml(
-            "[cull]\narm_on_start = \"yes\"\n",
-            "t",
-            &mut w
-        ));
-        assert_eq!(w.len(), 1);
-        // the shipped template leaves [cull] commented -> locked by default
-        assert!(!cull_arm_from_toml(
-            DEFAULT_CONFIG,
-            "DEFAULT_CONFIG",
-            &mut Vec::new()
-        ));
-    }
-
-    #[test]
-    fn mouse_click_navigates_parses_and_defaults_on() {
-        let mut w = Vec::new();
-        assert!(!section_bool(
-            "[mouse]\nclick_navigates = false\n",
-            "mouse",
-            "click_navigates",
-            true,
-            "t",
-            &mut w
-        ));
-        // unset -> on, no warning
-        assert!(section_bool(
-            "[cull]\narm_on_start = true\n",
-            "mouse",
-            "click_navigates",
-            true,
-            "t",
-            &mut w
-        ));
-        assert!(w.is_empty());
-        // non-boolean -> default (on), with a warning
-        assert!(section_bool(
-            "[mouse]\nclick_navigates = 1\n",
-            "mouse",
-            "click_navigates",
-            true,
-            "t",
-            &mut w
-        ));
-        assert_eq!(w.len(), 1);
-        // the shipped template leaves [mouse] commented -> on
-        assert!(section_bool(
-            DEFAULT_CONFIG,
-            "mouse",
-            "click_navigates",
-            true,
-            "DEFAULT_CONFIG",
-            &mut Vec::new()
-        ));
+        // non-boolean -> the default, with a warning each
+        assert!(!arm("[cull]\narm_on_start = \"yes\"\n", &mut w));
+        assert!(click("[mouse]\nclick_navigates = 1\n", &mut w));
+        assert_eq!(w.len(), 2);
     }
 
     #[test]
@@ -760,7 +758,7 @@ mod tests {
         let mut w = Vec::new();
         assert_eq!(
             view_sort_from_toml(
-                "[view]\nsort = \"mtime\"\nsort_reverse = true\n",
+                &table("[view]\nsort = \"mtime\"\nsort_reverse = true\n"),
                 "t",
                 &mut w
             ),
@@ -769,43 +767,45 @@ mod tests {
         assert!(w.is_empty());
         // unset -> (Name, false), no warning
         assert_eq!(
-            view_sort_from_toml("[perf]\nthumb_workers = 6\n", "t", &mut w),
+            view_sort_from_toml(&table("[perf]\nthumb_workers = 6\n"), "t", &mut w),
             (SortKey::Name, false)
         );
         assert!(w.is_empty());
         // bad sort + bad reverse -> defaults, two warnings
         assert_eq!(
-            view_sort_from_toml("[view]\nsort = \"bogus\"\nsort_reverse = 3\n", "t", &mut w),
+            view_sort_from_toml(
+                &table("[view]\nsort = \"bogus\"\nsort_reverse = 3\n"),
+                "t",
+                &mut w
+            ),
             (SortKey::Name, false)
         );
         assert_eq!(w.len(), 2);
     }
 
     #[test]
-    fn view_slideshow_secs_parses_and_defaults() {
+    fn view_slideshow_secs_parses_defaults_and_rejects_the_absurd() {
         let mut w = Vec::new();
-        assert!(
-            (view_slideshow_secs("[view]\nslideshow_secs = 2.5\n", "t", &mut w) - 2.5).abs() < 1e-6
-        );
-        assert!(
-            (view_slideshow_secs("[view]\nslideshow_secs = 10\n", "t", &mut w) - 10.0).abs() < 1e-6
-        );
+        let secs = |text: &str, w: &mut Vec<String>| view_slideshow_secs(&table(text), "t", w);
+        assert!((secs("[view]\nslideshow_secs = 2.5\n", &mut w) - 2.5).abs() < 1e-6);
+        assert!((secs("[view]\nslideshow_secs = 10\n", &mut w) - 10.0).abs() < 1e-6);
         assert!(w.is_empty());
         // unset -> default, no warning
-        assert!(
-            (view_slideshow_secs("[cull]\narm_on_start = true\n", "t", &mut w) - 4.0).abs() < 1e-6
-        );
+        assert!((secs("[cull]\narm_on_start = true\n", &mut w) - 4.0).abs() < 1e-6);
         assert!(w.is_empty());
-        // too small / wrong type -> default, with a warning each
-        assert!(
-            (view_slideshow_secs("[view]\nslideshow_secs = 0.01\n", "t", &mut w) - 4.0).abs()
-                < 1e-6
-        );
-        assert!(
-            (view_slideshow_secs("[view]\nslideshow_secs = \"fast\"\n", "t", &mut w) - 4.0).abs()
-                < 1e-6
-        );
-        assert_eq!(w.len(), 2);
+        // too small / too big / non-finite / wrong type -> default, with a warning each. `1e300` as f32 is
+        // infinity and `inf` is legal TOML: either would panic the front-end's Duration.
+        for bad in [
+            "[view]\nslideshow_secs = 0.01\n",
+            "[view]\nslideshow_secs = 1e300\n",
+            "[view]\nslideshow_secs = inf\n",
+            "[view]\nslideshow_secs = nan\n",
+            "[view]\nslideshow_secs = \"fast\"\n",
+        ] {
+            let v = secs(bad, &mut w);
+            assert!((v - 4.0).abs() < 1e-6 && v.is_finite(), "{bad}");
+        }
+        assert_eq!(w.len(), 5);
     }
 
     #[test]
@@ -814,7 +814,7 @@ mod tests {
         // a chosen list is taken in order
         assert_eq!(
             info_fields_from_toml(
-                "[info]\nfields = [\"path\", \"size\", \"mtime\"]\n",
+                &table("[info]\nfields = [\"path\", \"size\", \"mtime\"]\n"),
                 "t",
                 &mut w
             ),
@@ -823,34 +823,97 @@ mod tests {
         assert!(w.is_empty());
         // unset -> defaults, no warning
         assert_eq!(
-            info_fields_from_toml("[view]\nsort = \"name\"\n", "t", &mut w),
+            info_fields_from_toml(&table("[view]\nsort = \"name\"\n"), "t", &mut w),
             default_info_fields()
         );
         assert!(w.is_empty());
         // unknown names warn and are skipped; the rest survive
         assert_eq!(
-            info_fields_from_toml("[info]\nfields = [\"name\", \"bogus\"]\n", "t", &mut w),
+            info_fields_from_toml(
+                &table("[info]\nfields = [\"name\", \"bogus\"]\n"),
+                "t",
+                &mut w
+            ),
             vec![InfoField::Name]
         );
         assert_eq!(w.len(), 1);
         // an explicit empty array = an empty overlay
-        assert!(info_fields_from_toml("[info]\nfields = []\n", "t", &mut Vec::new()).is_empty());
-        // the shipped template leaves [info] commented -> defaults
-        assert_eq!(
-            info_fields_from_toml(DEFAULT_CONFIG, "DEFAULT_CONFIG", &mut Vec::new()),
-            default_info_fields()
+        assert!(
+            info_fields_from_toml(&table("[info]\nfields = []\n"), "t", &mut Vec::new()).is_empty()
         );
     }
 
     #[test]
-    fn default_config_uses_default_thumb_workers() {
-        // The shipped template leaves [perf] commented, so a fresh install uses the built-in default.
-        let mut w = Vec::new();
-        assert_eq!(
-            perf_thumb_workers(DEFAULT_CONFIG, "DEFAULT_CONFIG", &mut w),
-            DEFAULT_THUMB_WORKERS
+    fn parse_warns_on_unknown_tables_and_keys() {
+        let text =
+            "zoom = 2\n[view]\nslideshow_sec = 2\nsort = \"size\"\n[perff]\nthumb_workers = 3\n";
+        let cfg = parse(text, "t");
+        let w = &cfg.warnings;
+        assert_eq!(w.len(), 3, "{w:?}");
+        assert!(
+            w.iter().any(|m| m.contains("unknown top-level key 'zoom'")),
+            "{w:?}"
         );
-        assert!(w.is_empty());
+        assert!(
+            w.iter()
+                .any(|m| m.contains("unknown key [view] slideshow_sec")),
+            "{w:?}"
+        );
+        assert!(
+            w.iter().any(|m| m.contains("unknown table 'perff'")),
+            "{w:?}"
+        );
+        // the typos did nothing; the valid key next to them still applied
+        assert!((cfg.slideshow_secs - DEFAULT_SLIDESHOW_SECS).abs() < 1e-6);
+        assert_eq!(cfg.thumb_workers, DEFAULT_THUMB_WORKERS);
+        assert_eq!(cfg.sort, SortKey::Size);
+    }
+
+    #[test]
+    fn parse_syntax_error_yields_defaults_with_one_warning() {
+        let cfg = parse("[view\nsort = \"mtime\"\n", "t");
+        assert_eq!(cfg.warnings.len(), 1, "{:?}", cfg.warnings);
+        assert!(cfg.warnings[0].contains("ALL settings fall back"));
+        assert_eq!(
+            cfg.sort,
+            SortKey::Name,
+            "nothing from a broken file applies"
+        );
+        assert_eq!(cfg.keymap, Keymap::defaults());
+    }
+
+    #[test]
+    fn keys_apply_in_file_order_with_a_same_key_warning() {
+        use crate::input::{Key, KeyChord};
+        let cfg = parse("[keys.viewer]\nescape = \"next\"\nesc = \"none\"\n", "t");
+        assert_eq!(cfg.warnings.len(), 1, "{:?}", cfg.warnings);
+        assert!(cfg.warnings[0].contains("same key"));
+        assert_eq!(
+            cfg.keymap.lookup(Mode::Viewer, &KeyChord::plain(Key::Esc)),
+            None,
+            "the later line (esc = none) won"
+        );
+    }
+
+    #[test]
+    fn load_reads_a_file_and_warns_only_for_a_missing_explicit_one() {
+        let dir = scratch("load");
+        let file = dir.join("config.toml");
+        std::fs::write(
+            &file,
+            "[view]\nsort = \"size\"\n[perf]\nthumb_workers = 3\n",
+        )
+        .unwrap();
+        let cfg = load(Some(&file));
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        assert_eq!(cfg.sort, SortKey::Size);
+        assert_eq!(cfg.thumb_workers, 3);
+        assert_eq!(cfg.path.as_deref(), Some(file.as_path()));
+        let missing = load(Some(&dir.join("nope.toml")));
+        assert_eq!(missing.warnings.len(), 1, "an explicit missing file warns");
+        assert!(missing.path.is_none());
+        assert_eq!(missing.thumb_workers, DEFAULT_THUMB_WORKERS);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

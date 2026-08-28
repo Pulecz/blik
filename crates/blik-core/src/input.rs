@@ -551,18 +551,36 @@ impl Keymap {
         self.table_mut(mode).remove(chord);
     }
 
-    /// Apply `(chord_string, command_string)` config entries, overriding/extending the mode. Returns a
-    /// warning per entry that failed to parse (bad key or command); those entries are skipped, never fatal.
+    /// Apply `(chord_string, command_string)` config entries in order, overriding/extending the mode (a
+    /// later entry for the same key wins). Returns a warning per entry that failed to parse (bad key or
+    /// command - skipped, never fatal), per pair of spellings that name the SAME key (`esc` and `escape`,
+    /// `L` and `l` - the later one silently won before), and per `super+` chord (no front-end delivers the
+    /// Super modifier today, so such a bind never fires).
     pub fn apply_table(&mut self, mode: Mode, entries: &[(String, String)]) -> Vec<String> {
+        let mode_name = match mode {
+            Mode::Viewer => "viewer",
+            Mode::Grid => "grid",
+        };
         let mut warnings = Vec::new();
+        let mut seen: HashMap<KeyChord, &str> = HashMap::new();
         for (k, c) in entries {
             let chord = match k.parse::<KeyChord>() {
                 Ok(ch) => ch,
                 Err(e) => {
-                    warnings.push(e);
+                    warnings.push(format!("[keys.{mode_name}] {e}"));
                     continue;
                 }
             };
+            if let Some(earlier) = seen.insert(chord, k.as_str()) {
+                warnings.push(format!(
+                    "[keys.{mode_name}] '{k}' is the same key as '{earlier}' above - the later line wins"
+                ));
+            }
+            if chord.mods.super_ {
+                warnings.push(format!(
+                    "[keys.{mode_name}] '{k}': the super modifier is not delivered by the egui front-end, so this bind never fires"
+                ));
+            }
             let cmd_str = c.trim();
             if cmd_str == "none" || cmd_str == "unbind" {
                 self.unbind(mode, &chord);
@@ -570,7 +588,7 @@ impl Keymap {
             }
             match cmd_str.parse::<Command>() {
                 Ok(cmd) => self.bind(mode, chord, cmd),
-                Err(e) => warnings.push(e),
+                Err(e) => warnings.push(format!("[keys.{mode_name}] '{k}': {e}")),
             }
         }
         warnings
@@ -580,6 +598,33 @@ impl Keymap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn apply_table_warns_on_same_key_spellings_and_super() {
+        let mut km = Keymap::defaults();
+        let entries = vec![
+            ("escape".to_string(), "next".to_string()),
+            ("esc".to_string(), "none".to_string()),
+            ("super+x".to_string(), "fit".to_string()),
+            ("L".to_string(), "prev".to_string()),
+            ("l".to_string(), "next".to_string()),
+        ];
+        let w = km.apply_table(Mode::Viewer, &entries);
+        assert_eq!(w.len(), 3, "{w:?}");
+        assert!(
+            w[0].contains("'esc' is the same key as 'escape'"),
+            "{}",
+            w[0]
+        );
+        assert!(w[1].contains("super modifier"), "{}", w[1]);
+        assert!(w[2].contains("'l' is the same key as 'L'"), "{}", w[2]);
+        // Later line wins: esc = none unbound it; l = next won over L = prev.
+        assert_eq!(km.lookup(Mode::Viewer, &KeyChord::plain(Key::Esc)), None);
+        assert_eq!(
+            km.lookup(Mode::Viewer, &KeyChord::plain(Key::Char('l'))),
+            Some(Command::Next)
+        );
+    }
 
     #[test]
     fn only_movement_commands_repeat() {

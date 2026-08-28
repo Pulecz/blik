@@ -9,7 +9,8 @@ description = "Core library for blik: decode input sources, decode + EXIF orient
 image = "0.25"
 kamadak-exif = "0.5"
 resvg = "0.44"
-toml = "0.8"
+# preserve_order: `[keys.*]` entries apply in FILE order (last line wins), not BTreeMap order.
+toml = { version = "0.8", features = ["preserve_order"] }
 walkdir = "2"
 # XDG trash for cull's recoverable delete (DESIGN R-8). Native ops only.
 trash = "5"

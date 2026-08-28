@@ -80,6 +80,8 @@ struct App {
     /// last` marks the last advance. Off = no repaint scheduled (idle stays 0%).
     slideshow: bool,
     slideshow_secs: f32,
+    /// `[view] slideshow_loop`: wrap to the first image after the last (true) or stop there.
+    slideshow_loop: bool,
     slideshow_last: Instant,
     /// Which image id the window title currently reflects.
     title_id: Option<ItemId>,
@@ -121,6 +123,7 @@ impl App {
         let thumb_workers = loaded.thumb_workers;
         let cull_arm_on_start = loaded.cull_arm_on_start;
         let slideshow_secs = loaded.slideshow_secs;
+        let slideshow_loop = loaded.slideshow_loop;
         let info_fields = loaded.info_fields;
         let mouse_click_navigates = loaded.mouse_click_navigates;
         // Wake the UI (a repaint) whenever a background decode lands - keeps idle CPU at ~0.
@@ -157,6 +160,7 @@ impl App {
             playing: true,
             slideshow: false,
             slideshow_secs,
+            slideshow_loop,
             slideshow_last: Instant::now(),
             title_id: None,
             show_info: false,
@@ -457,18 +461,27 @@ impl eframe::App for App {
             let interval = Duration::from_secs_f32(self.slideshow_secs.max(0.1));
             if self.slideshow_last.elapsed() >= interval {
                 let last = self.playlist.len().saturating_sub(1);
-                let next = if self.playlist.cursor() >= last {
-                    0
+                let at_end = self.playlist.cursor() >= last;
+                if at_end && !self.slideshow_loop {
+                    // `[view] slideshow_loop = false`: stop on the last image instead of wrapping.
+                    self.slideshow = false;
+                    self.status = Some("slideshow finished".to_string());
                 } else {
-                    self.playlist.cursor() + 1
-                };
-                self.go(next);
-                if self.mode == Mode::Grid {
-                    self.grid_scroll_to_cursor = true;
+                    let next = if at_end {
+                        0
+                    } else {
+                        self.playlist.cursor() + 1
+                    };
+                    self.go(next);
+                    if self.mode == Mode::Grid {
+                        self.grid_scroll_to_cursor = true;
+                    }
+                    self.slideshow_last = Instant::now();
                 }
-                self.slideshow_last = Instant::now();
             }
-            ctx.request_repaint_after(interval.saturating_sub(self.slideshow_last.elapsed()));
+            if self.slideshow {
+                ctx.request_repaint_after(interval.saturating_sub(self.slideshow_last.elapsed()));
+            }
         }
 
         // Grid overview: draw the virtualized thumbnail grid and skip the viewer's draw + pointer handling.
@@ -1027,7 +1040,7 @@ fn run_race(mut playlist: Playlist) {
 /// the whole list decoding thumbnails through the `Thumbnailer` pool. Reports scan time, decode throughput,
 /// and peak/final RSS - the flat RSS across a big folder is the proof the byte-budget thumb cache stays
 /// bounded (does not track folder size). This is the "just CLI, no screen" grid bench.
-fn run_selftest_thumbs(dir: &Path, max: Option<usize>) -> i32 {
+fn run_selftest_thumbs(dir: &Path, max: Option<usize>, config_path: Option<&Path>) -> i32 {
     use blik_core::Thumbnailer;
     // A representative on-screen grid plus read-ahead; step one row per tick (matches grid.rs bookkeeping).
     const COLS: usize = 8;
@@ -1051,7 +1064,7 @@ fn run_selftest_thumbs(dir: &Path, max: Option<usize>) -> i32 {
     let limit = max.map_or(n, |m| m.min(n));
     let pl = Playlist::new(files.into_iter().map(Source::File), 0);
     // Use the configured pool width so tuning `[perf] thumb_workers` and re-benching reflects the real app.
-    let workers = blik_core::config::load(None).thumb_workers;
+    let workers = blik_core::config::load(config_path).thumb_workers;
     let thumbs = Thumbnailer::new(|| {}, workers);
 
     println!(
@@ -1305,7 +1318,16 @@ fn resolve_sources(paths: &[PathBuf], single: bool) -> Result<(Vec<PathBuf>, usi
     }
     let p = &paths[0];
     if single {
-        return Ok((vec![p.clone()], 0));
+        return if p.is_file() {
+            Ok((vec![p.clone()], 0))
+        } else if p.is_dir() {
+            Err(format!(
+                "--single needs a file, not a directory: {}",
+                p.display()
+            ))
+        } else {
+            Err(format!("not found: {}", p.display()))
+        };
     }
     if p.is_dir() {
         Ok((scan_dir(p), 0))
@@ -1314,8 +1336,8 @@ fn resolve_sources(paths: &[PathBuf], single: bool) -> Result<(Vec<PathBuf>, usi
             .parent()
             .filter(|d| !d.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
-        let files = scan_dir(parent);
-        let start = files
+        let mut files = scan_dir(parent);
+        let found = files
             .iter()
             .position(|f| f.as_path() == p.as_path())
             .or_else(|| {
@@ -1323,17 +1345,85 @@ fn resolve_sources(paths: &[PathBuf], single: bool) -> Result<(Vec<PathBuf>, usi
                 files
                     .iter()
                     .position(|f| f.canonicalize().ok().as_deref() == Some(cp.as_path()))
-            })
-            .unwrap_or(0);
+            });
+        let start = match found {
+            Some(i) => i,
+            None => {
+                // The named file is ALWAYS in the list: the folder scan admits only known extensions (the
+                // decoder sniffs magic bytes, so `shot.jpeg.bak` still decodes) and may come back empty
+                // (an unreadable folder) - either way the user asked for THIS file, never for "the first
+                // image of the folder" instead.
+                let name = p
+                    .file_name()
+                    .ok_or_else(|| format!("no file name: {}", p.display()))?;
+                files.push(parent.join(name));
+                files.len() - 1
+            }
+        };
         Ok((files, start))
     } else {
         Err(format!("not found: {}", p.display()))
     }
 }
 
+/// The command-line usage (`--help`, and the tail of every usage error).
+const USAGE: &str = "usage: blik [OPTIONS] <file...|dir>
+       blik init            write the complete default config (never overwrites an existing one)
+       blik --help | --version
+
+  one file  opens its folder positioned at it (riffle); several files = a playlist; a dir = its images
+  --single         open just the one file, no folder scan (fast on a huge or slow folder)
+  --config PATH    use this config file for the run
+  --verbose, -v    print the resolved list, then each shown image, to stdout
+  --selftest <dir|file>          headless scan + prefetch benchmark (read-only)
+  --selftest-thumbs <dir> [max]  headless thumbnail-pool benchmark (read-only)
+  --selftest-cull <sandbox>      headless cull round-trip (DESTRUCTIVE; needs a .blik-cull-sandbox file)";
+
+/// Print a usage error + the usage text to stderr and exit 2.
+fn usage_error(msg: &str) -> ! {
+    eprintln!("blik: {msg}\n{USAGE}");
+    std::process::exit(2);
+}
+
 fn main() -> eframe::Result<()> {
+    let mut init = false;
+    let mut selftest = false;
+    let mut selftest_cull = false;
+    let mut selftest_thumbs = false;
+    let mut single = false;
+    let mut verbose = false;
+    let mut config_path: Option<PathBuf> = None;
+    let mut paths: Vec<PathBuf> = Vec::new();
+    let mut args = std::env::args().skip(1);
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--help" | "-h" => {
+                println!("{USAGE}");
+                return Ok(());
+            }
+            "--version" | "-V" => {
+                println!("blik {}", env!("CARGO_PKG_VERSION"));
+                return Ok(());
+            }
+            "--selftest" => selftest = true,
+            "--selftest-cull" => selftest_cull = true,
+            "--selftest-thumbs" => selftest_thumbs = true,
+            "--single" => single = true,
+            "--verbose" | "-v" => verbose = true,
+            "--config" => match args.next() {
+                Some(p) => config_path = Some(PathBuf::from(p)),
+                None => usage_error("--config needs a PATH"),
+            },
+            // `init` as the first non-flag argument is the subcommand (flags may precede it); a file
+            // literally named init opens as `./init`.
+            "init" if paths.is_empty() && !init => init = true,
+            s if !s.starts_with('-') => paths.push(PathBuf::from(s)),
+            other => usage_error(&format!("unknown flag '{other}'")),
+        }
+    }
+
     // `blik init` seeds the user config with the complete defaults (explicit, opt-in - never automatic).
-    if std::env::args().nth(1).as_deref() == Some("init") {
+    if init {
         use blik_core::config::InitResult;
         match blik_core::config::init() {
             InitResult::Written(p) => println!("blik: wrote {}", p.display()),
@@ -1350,7 +1440,12 @@ fn main() -> eframe::Result<()> {
         }
         return Ok(());
     }
+    if paths.is_empty() {
+        usage_error("no file or directory given");
+    }
+
     // Pacnew-style notice: if the shipped defaults changed and a user config exists, write config.toml.new.
+    // After argument parsing on purpose: `--help` and a usage error must write nothing under $HOME.
     if let Some(new_path) = blik_core::config::maybe_write_template_update() {
         eprintln!(
             "blik: config defaults changed - wrote {}; diff + merge, then delete it",
@@ -1358,39 +1453,11 @@ fn main() -> eframe::Result<()> {
         );
     }
 
-    let mut selftest = false;
-    let mut selftest_cull = false;
-    let mut selftest_thumbs = false;
-    let mut single = false;
-    let mut verbose = false;
-    let mut config_path: Option<PathBuf> = None;
-    let mut paths: Vec<PathBuf> = Vec::new();
-    let mut args = std::env::args().skip(1);
-    while let Some(a) = args.next() {
-        match a.as_str() {
-            "--selftest" => selftest = true,
-            "--selftest-cull" => selftest_cull = true,
-            "--selftest-thumbs" => selftest_thumbs = true,
-            "--single" => single = true,
-            "--verbose" | "-v" => verbose = true,
-            "--config" => config_path = args.next().map(PathBuf::from),
-            s if !s.starts_with('-') => paths.push(PathBuf::from(s)),
-            other => eprintln!("blik: ignoring unknown flag '{other}'"),
-        }
-    }
-    if paths.is_empty() {
-        eprintln!(
-            "usage: blik [--single] [--verbose] [--config PATH] [--selftest] [--selftest-thumbs] <file...|dir>"
-        );
-        std::process::exit(2);
-    }
-
     // Destructive cull smoke on a throwaway sandbox (guarded by a sentinel inside run_selftest_cull).
     if selftest_cull {
         let dir = &paths[0];
         if !dir.is_dir() {
-            eprintln!("blik: --selftest-cull needs a directory (a .blik-cull-sandbox)");
-            std::process::exit(2);
+            usage_error("--selftest-cull needs a directory (a .blik-cull-sandbox)");
         }
         std::process::exit(run_selftest_cull(dir));
     }
@@ -1400,14 +1467,16 @@ fn main() -> eframe::Result<()> {
     if selftest_thumbs {
         let dir = &paths[0];
         if !dir.is_dir() {
-            eprintln!("blik: --selftest-thumbs needs a directory [max_images]");
-            std::process::exit(2);
+            usage_error("--selftest-thumbs needs a directory [max_images]");
         }
-        let max = paths
-            .get(1)
-            .and_then(|p| p.to_str())
-            .and_then(|s| s.parse::<usize>().ok());
-        std::process::exit(run_selftest_thumbs(dir, max));
+        let max = match paths.get(1) {
+            None => None,
+            Some(p) => match p.to_str().and_then(|s| s.parse::<usize>().ok()) {
+                Some(n) => Some(n),
+                None => usage_error("--selftest-thumbs [max] must be a number"),
+            },
+        };
+        std::process::exit(run_selftest_thumbs(dir, max, config_path.as_deref()));
     }
 
     // Config first: keymap, targets, tunables, and the folder sort order (needed before building the list).
@@ -1416,12 +1485,9 @@ fn main() -> eframe::Result<()> {
         eprintln!("blik: {w}");
     }
 
-    let (mut files, start) = resolve_sources(&paths, single).unwrap_or_else(|e| {
-        eprintln!("blik: {e}");
-        std::process::exit(2);
-    });
+    let (mut files, start) = resolve_sources(&paths, single).unwrap_or_else(|e| usage_error(&e));
     if files.is_empty() {
-        eprintln!("blik: no images");
+        eprintln!("blik: no images in {}", paths[0].display());
         std::process::exit(1);
     }
     // Sort a SCANNED folder (a single dir, or a single file's folder) by the configured order. An explicit
@@ -1435,9 +1501,8 @@ fn main() -> eframe::Result<()> {
     } else {
         start
     };
-    eprintln!("blik: {} images (start {})", files.len(), start);
     if verbose {
-        println!("blik: {} images:", files.len());
+        println!("blik: {} images (start {}):", files.len(), start);
         for (i, f) in files.iter().enumerate() {
             let mark = if i == start { '>' } else { ' ' };
             println!("{mark} {i}: {}", f.display());
@@ -1470,4 +1535,95 @@ fn main() -> eframe::Result<()> {
         options,
         Box::new(move |cc| Ok(Box::new(App::new(cc, playlist, loaded, verbose)))),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    static COUNTER: AtomicU32 = AtomicU32::new(0);
+
+    /// A unique scratch dir under the system temp dir. Removed by the test.
+    fn scratch() -> PathBuf {
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("blik-main-{}-{}", std::process::id(), n));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn touch(p: &Path) {
+        std::fs::write(p, b"x").unwrap();
+    }
+
+    #[test]
+    fn resolve_one_file_opens_its_folder_positioned_at_it() {
+        let d = scratch();
+        touch(&d.join("a.png"));
+        touch(&d.join("b.png"));
+        let (files, start) = resolve_sources(&[d.join("b.png")], false).unwrap();
+        assert_eq!(files.len(), 2);
+        assert_eq!(files[start], d.join("b.png"));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn resolve_named_file_with_unknown_extension_is_still_the_one_opened() {
+        let d = scratch();
+        touch(&d.join("a.png"));
+        touch(&d.join("shot.jpeg.bak"));
+        let (files, start) = resolve_sources(&[d.join("shot.jpeg.bak")], false).unwrap();
+        assert_eq!(
+            files[start],
+            d.join("shot.jpeg.bak"),
+            "not the folder's first image"
+        );
+        assert!(
+            files.contains(&d.join("a.png")),
+            "the siblings still riffle"
+        );
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn resolve_lone_file_with_no_image_siblings_opens_alone() {
+        let d = scratch();
+        touch(&d.join("only.bak"));
+        let (files, start) = resolve_sources(&[d.join("only.bak")], false).unwrap();
+        assert_eq!(files, vec![d.join("only.bak")]);
+        assert_eq!(start, 0);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn resolve_single_rejects_a_directory_and_a_missing_path() {
+        let d = scratch();
+        touch(&d.join("a.png"));
+        assert!(resolve_sources(std::slice::from_ref(&d), true)
+            .unwrap_err()
+            .contains("--single needs a file"));
+        assert!(resolve_sources(&[d.join("nope.png")], true)
+            .unwrap_err()
+            .contains("not found"));
+        assert_eq!(
+            resolve_sources(&[d.join("a.png")], true).unwrap(),
+            (vec![d.join("a.png")], 0)
+        );
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn resolve_dir_and_playlist() {
+        let d = scratch();
+        touch(&d.join("a.png"));
+        touch(&d.join("b.png"));
+        touch(&d.join("notes.txt"));
+        let (files, start) = resolve_sources(std::slice::from_ref(&d), false).unwrap();
+        assert_eq!(files, vec![d.join("a.png"), d.join("b.png")]);
+        assert_eq!(start, 0);
+        // several paths = an explicit playlist in the given order
+        let (files, _) = resolve_sources(&[d.join("b.png"), d.join("a.png")], false).unwrap();
+        assert_eq!(files, vec![d.join("b.png"), d.join("a.png")]);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 }

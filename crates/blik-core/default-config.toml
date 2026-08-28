@@ -1,22 +1,30 @@
 # blik configuration - the COMPLETE default keymap. Edit freely; this file is yours.
 #
-# Create/recreate it with `blik init`. On a package upgrade that changes these defaults, blik writes the new
-# version beside this file as `config.toml.new` (diff it, take what you want, delete it) - your file is never
-# touched. blik also runs perfectly with NO config file: these same defaults apply built-in.
+# Where it lives: $BLIK_CONFIG_HOME/config.toml, else $XDG_CONFIG_HOME/blik/config.toml, else
+# ~/.config/blik/config.toml (`--config PATH` overrides for one run). Create/recreate it with `blik init`.
+# On a package upgrade that changes these defaults, blik writes the new version beside this file as
+# `config.toml.new` (diff it, take what you want, delete it) - your file is never touched. (It remembers the
+# shipped version in $XDG_STATE_HOME/blik/config-template-id, the only other file blik writes on its own.)
+# blik also runs perfectly with NO config file: these same defaults apply built-in. Anything blik does not
+# recognise here - a misspelled key or table - is reported on stderr at startup, never silently ignored.
 #
 # Under [keys.viewer], each line is `<chord> = "<command>"`. A chord is a key name, optionally prefixed with
 # modifiers joined by '+', e.g. "l", "ctrl+p", "shift+right". The literal '+' key is written "plus". Use the
-# command "none" to disable a default binding.
+# command "none" to disable a default binding. Lines apply top to bottom, so a later line for the same key
+# wins (blik warns when two spellings such as "esc" and "escape" name the same key).
 #
-# Key names: letters/digits as themselves ("a", "0"); left right up down; space enter esc backspace delete
-#   tab; home end pageup pagedown; plus minus equals; f1..f24. Modifiers: ctrl alt shift super.
+# Key names: letters/digits/punctuation as themselves ("a", "0", ",", "."); left right up down; space enter
+#   esc backspace delete tab; home end pageup pagedown; plus minus equals; f1..f24. Modifiers: ctrl alt
+#   shift. (The super/logo key is accepted by the parser but never delivered by the egui front-end, so a
+#   "super+..." bind never fires - blik warns about it.)
 # Commands: next prev first last | zoom_in zoom_out | fit | scale_cycle scale_cycle_rev |
 #   scale_fit scale_actual scale_fill scale_width scale_height (the exact modes, bindable but off the digit
 #   row by default) | rotate_cw rotate_ccw | toggle_play | frame_prev frame_next | toggle_info |
 #   toggle_slideshow | toggle_grid |
 #   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
 #   pan_left pan_right pan_up pan_down | trash delete_permanent undo | mark_toggle mark_clear |
-#   move_to_1..move_to_9 copy_to_1..copy_to_9 | quit
+#   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | quit
+# Held keys auto-repeat only for movement (next/prev, grid moves, zoom, pan, frame steps) - never for cull.
 
 [keys.viewer]
 # navigate
@@ -167,16 +175,20 @@ escape = "quit"
 #   "mtime": by last-modified time.   "size": by file size in bytes.
 #   NOTE: mtime and size STAT every file, which can be slow on a huge or network folder; name never stats.
 #   `sort_reverse` flips the order. An explicit multi-file playlist keeps its given command-line order.
-# `slideshow_secs` is the auto-advance interval (seconds) for the slideshow (`s`); default 4, minimum 0.1.
+# `slideshow_secs` is the auto-advance interval (seconds) for the slideshow (`s`); default 4, accepted
+#   0.1 .. 86400. `slideshow_loop` = true (default) wraps from the last image back to the first; false stops
+#   the slideshow on the last image ("slideshow finished" in the status line).
 # [view]
 # sort = "name"
 # sort_reverse = false
 # slideshow_secs = 4
+# slideshow_loop = true
 
 # Info overlay (`i`). `fields` chooses which lines show, in order. Available field names:
 #   name index path dims format size mtime zoom rotation frame
 #   (rotation appears only when the view is rotated; frame only on an animated gif/webp; size and mtime
-#   stat the file). An empty list hides the overlay content. The default (used when [info] is absent) is:
+#   stat the file; mtime is shown in UTC; size in KiB/MiB, 1024-based). An empty list hides the overlay
+#   content. The default (used when [info] is absent) is:
 # [info]
 # fields = ["name", "index", "dims", "format", "size", "zoom", "rotation", "frame"]
 
