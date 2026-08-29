@@ -4,12 +4,14 @@ Ordered plan, NOT commitments - a wish-list with an order. The source of truth f
 this file is only about ORDER + milestone grouping. Scope discipline lives in DESIGN sections 2 (IS/IS NOT)
 and 8 (risks) - resist drift toward an editor or a DAM.
 
-## Status (2026-08-28, evening)
-- Scaffold + research sweep: DONE (viewers, organizers, market-gap synthesis in SURVEY). REMAINING sweeps:
-  processing + compression (inform O-2 before v0.7), color pickers (maybe), and the RESEARCH-GAP re-check
-  the 2026-08-28 audit filed (DESIGN sec 7: no culling-native tool studied, the anchor tools XnViewMP /
-  IrfanView never studied, the Rust/GPU peers oculante / Loupe / Emulsion / swiv absent, zero competitor
-  timings) - a v1.0 gate item, timing = owner's call.
+## Status (2026-08-29)
+- Scaffold + research sweep: DONE (viewers, organizers, market-gap synthesis in SURVEY). The RESEARCH-GAP
+  re-check the 2026-08-28 audit filed is DONE 2026-08-29: 11 new RESEARCH files (landscape 2026, culling
+  tools, oculante, Loupe, Emulsion, swiv, mcomix, YACReader, XnViewMP, IrfanView, terminal viewers), the
+  corpus unfrozen into living inventories and re-verified, and BENCHMARKS.md measured blik against six
+  viewers (blik 0.4.1: slowest open at 269 ms, heaviest RSS at 498 MB, ties fastest next-image at 40 ms,
+  idle 0% like everyone). REMAINING sweeps: processing + compression (inform O-2 before v0.7), color
+  pickers (maybe).
 - Spikes: S1 (GUI -> egui primary + softbuffer fallback) DONE; S2 (decode/lazy-load) DONE; cull spike DONE;
   S5 watch SUPERSEDED; **S6 tree panel PASS (spikes/tree_panel, 2026-08-28)**. PENDING: S3 formats (as
   needed), S4 TUI (post-v1), slow-CPU validation (R-7, owner-run).
@@ -17,14 +19,19 @@ and 8 (risks) - resist drift toward an editor or a DAM.
   0009-0021; HANDOFF.md has the one-paragraph summary). Every release is packaged via `make build`
   (dist/PKGBUILD). After v0.4.1: the two 0021 ledger guards (68f3585) + S6 + the audit (journal 0022).
 - Owner-side pending: `v0.4.1` tag + `pacman -U`; subjective feel on real folders; a slow-CPU box (R-7);
-  WHO builds v0.5 (Opus 4.8 was the plan for the spike; Fable 5 ran it - the build assignment is open).
+  WHO builds v0.5 (Opus 4.8 was the plan for the spike; Fable 5 ran it - the build assignment is open);
+  the second benchmark image set (`make bench` prints the pics2 line) on the next hands-off window.
 
-## v1.0 definition (owner, 2026-08-28)
-v1.0 = v0.5 + v0.6 + v0.7 + v0.8 below: the three feature milestones, the viewer TABLE STAKES, the three
-open items O-4 / O-8 / O-7, and the R-7 slow-CPU validation. EVERYTHING ELSE (collections, flags /
-buckets, ratings, the palette, IPC / hooks, `--no-gpu`, follow-mode, live filter, archives, presets, ...)
-is post-1.0. Also a v1.0 gate: the research re-check above (so "faster + open + cull" is a measured claim,
-not an asserted one).
+## v1.0 definition (owner, 2026-08-28; amended 2026-08-29 after the research re-check + BENCHMARKS.md)
+v1.0 = v0.5 + v0.6 + v0.7 + v0.8 + v0.9 below: the three feature milestones, then TABLE STAKES + the
+two PERF DEBTS the benchmark measured (viewer memory budget, startup cost) + O-4 / O-8 in v0.8, then the
+research-driven v0.9 (COMPARE view, COLOR MANAGEMENT, JXL, RAW as embedded preview after spike S7), and
+finally O-7 + R-7 + a BENCHMARKS re-run as the v1.0 gate. EVERYTHING ELSE (collections, persistent
+marks / flags / buckets, ratings, the palette, IPC / hooks, `--no-gpu`, follow-mode, live filter,
+archives, presets, full RAW decode, ...) is post-1.0. The 2026-08-28 version of this paragraph (v0.8 as
+the last pre-1.0 slice, compare + color management post-1.0, RAW post-v1) is SUPERSEDED by the owner's
+2026-08-29 rulings: the research showed compare + color management are the widest gaps against every
+culler, and 3 of 4 pro cullers open a RAW by its embedded JPEG, which is cheap.
 
 ## Product milestones (curated from DESIGN section 5)
 Each milestone is a shippable slice; earlier ones validate the core bets before the rest is built. The
@@ -65,25 +72,43 @@ replace` + cache resets; `[tree]` config; targets state-file writer). Also here:
 LocationSource seam if it falls out naturally. Assignment: owner's call.
 
 ### v0.6 - structural edit
-Crop / rotate / flip / resize / format-convert WRITE-BACK (lossless JPEG where possible, O-6);
-scaled-decode-to-fit (O-8) + embedded-thumbnail-first; the on-disk freedesktop thumbnail cache (O-4) - the
-real fix for the transient full-size-decode peak RSS.
+Crop / rotate / flip / resize / format-convert WRITE-BACK (lossless JPEG where possible, O-6; oculante
+does the JPEG rotate through turbojpeg's lossless transform - the same recipe). O-8 and O-4 moved to
+v0.8 on 2026-08-29: they are perf debts the benchmark measured, not edit features.
 
 ### v0.7 - CLI batch
 CLI batch convert/resize/compress (engine per O-2, after the processing/compression sweep) as a thin
 front-end over blik-core's native structural ops + encoders (the same code as the GUI edits).
 
-### v0.8 - table stakes + the fork  [the last pre-1.0 slice]
-What every daily-driver viewer has and blik still lacks (2026-08-28 audit): fullscreen toggle; chessboard
-background for transparency; NATURAL sort (numeric-aware; `img2` before `img10` - the owner's folders are
-numbered) as the default name order; JPEG XL decode; copy image / path to the clipboard; drag-and-drop a
-file INTO the window to open it; recent dirs; resume last session (folder + cursor, O-5-lite without the
-DB); nearest/linear filter toggle when pixel-peeping. Plus O-7 (drop the vendored eframe once a release
-carries PR #8398; rewrite `ui()` to upstream `update()`; re-measure occluded CPU) and R-7 (open-to-pixels +
-grid on a slow CPU, owner-run).
+### v0.8 - table stakes + perf debts  [re-sliced 2026-08-29]
+TABLE STAKES, what every daily-driver viewer has and blik still lacks (2026-08-28 audit): fullscreen
+toggle with its own default fit [XnViewMP]; chessboard background for transparency; NATURAL sort as a
+named `[view] sort = "natural"` mode (numeric-aware; `img2` before `img10` - the owner's folders are
+numbered; XnViewMP ships two named name-sorts, pqiv one) and the default; copy image / path to the
+clipboard; drag-and-drop a file INTO the window to open it; recent dirs; resume last session (folder +
+cursor, O-5-lite without the DB); nearest/linear filter toggle when pixel-peeping; magic-byte format
+sniffing [Loupe/glycin]. PERF DEBTS from BENCHMARKS.md (2026-08-29): a VIEWER MEMORY BUDGET (`[perf]
+cache_mb`, default 256, prefetch radius derived from it; today a hard-coded radius 3 holds 7 full-res
+frames = 498 MB on a 16 MP folder, worst of seven viewers) with O-8 scaled-decode-to-fit so neighbours
+are cached at fit size + embedded-thumbnail-first; STARTUP COST (window mapped at 191 ms, last of
+seven: split and cut the wgpu adapter / surface / pipeline init - PipelineCache, lazy font atlas,
+measure each with the `--verbose` stamps; O-13); the on-disk freedesktop thumbnail cache (O-4) - the
+real fix for the transient full-size-decode peak RSS in the grid.
+
+### v0.9 - compare + color + formats  [new 2026-08-29, from the research re-check]
+COMPARE VIEW: 2-up, linked zoom / pan, one active + one reference pane, cull keys live inside it (the
+Photo Mechanic / FastRawViewer / darktable / digiKam consensus; XnViewMP's N<=4 tiles post-1.0). COLOR
+MANAGEMENT: embedded ICC -> sRGB on decode via moxcms (the glycin recipe; untagged = sRGB; monitor
+profiles post-1.0). JPEG XL decode (jxl-oxide, pure Rust, as glycin uses). RAW = EMBEDDED PREVIEW FIRST:
+open a RAW by its embedded JPEG (what 3 of 4 pro cullers do by default; size gate + orientation), behind
+the decoder trait; spike S7 picks the crate and gates it; full decode stays post-1.0. JXL + RAW preview
+are also the first S3 format spikes.
 
 ### v1.0
-= the above shipped + packaged, and the research re-check done. Tag on the owner's confirm.
+= the above shipped + packaged; O-7 (drop the vendored eframe once a release carries PR #8398; rewrite
+`ui()` to upstream `update()`; re-measure occluded CPU); R-7 (open-to-pixels + grid on a slow CPU,
+owner-run); BENCHMARKS.md RE-RUN with the same harness so the v1.0 numbers replace the 0.4.1 ones. Tag on
+the owner's confirm.
 
 ### post-1.0 - polish + extend
 Live filter box; collections (central opt-in DB, cross-folder, become the nav set; O-5 SQLite); flag-
@@ -92,13 +117,18 @@ buckets; mark range/invert; ratings (0-5, separate from marks); per-image view s
 remote-control protocol (O-3; also the home of the "second instance inheriting memory" idea); the a media library organizer
 image-backend integration; follow-mode (vimium thumb labels); archive/cbz viewing; config presets (vim/mc);
 sort by EXIF date; recursive + adjacent folder loads; the `--no-gpu` softbuffer fallback D-5 promised;
-inotify watch; compare / side-by-side view (the one culling staple the audit found missing from the
-catalog - Lightroom survey / XnView compare / Geeqie split).
+inotify watch; persistent marks / flags with filter-by-flag (Geeqie's 10 marks) and collections
+(.gqv-style cross-folder lists) - not before 1.0 because blik's target folders ARE the persistent state;
+compare view with N<=4 tiles and per-tile offsets (2-up is v0.9); monitor ICC profiles; a pane-aware
+benchmark detector + the five calibrate-only viewers published; the gallery-open metric on the 150k
+folder (owner-run).
 
 ### post-v1 - the big/aspirational
 WASM plugins (Tier-2 runtime, DESIGN section 12) + the web build; perceptual near-duplicate grouping
-(burst culling); TUI front-end (if S4 passes); RAW decoder backend (LibRaw behind the trait); light color
-adjustments (D-3 "maybe", only if it stays disciplined); color management (ICC / wide-gamut displays).
+(burst culling); TUI re-scoped 2026-08-29 to a cull STRIP + one `--print` / thumb-to-file CLI verb
+(kitty graphics protocol, sixel only where foot is the terminal - S4 gates it); full RAW decode backend
+(LibRaw or rawler behind the trait; the embedded preview ships in v0.9); light color adjustments (D-3
+"maybe", only if it stays disciplined). Color management moved to v0.9 on 2026-08-29.
 
 ## Environment notes
 - Target: Linux/Wayland (developed on Arch, foot terminal, sway/wlroots; owner's box is a Ryzen 9950X3D -

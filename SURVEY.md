@@ -9,7 +9,9 @@ Tags: [V] viewer, [O] organizer, [P] processor, [C] compressor, picker/palette. 
 relevance to blik (high/med/low), filled during the sweep.
 
 ## Image viewers (43)
-Framebuffer/console: fbi, fbv, fim, jfbview, timg (terminal).
+Framebuffer/console: fbi, fbv, fim, jfbview; terminal: timg, chafa, viu, kitty icat, ueberzugpp (+ the
+yazi / ranger previewers) - STUDIED -> RESEARCH_terminal-viewers.md (kitty graphics protocol is the
+target, sixel only on foot; blik's S4 re-scoped to a cull strip + one `--print` verb).
 Graphical (priority to study in bold intent):
 - imv - lightweight, Wayland + X11, animated GIF, CLI. rel: HIGH. STUDIED -> RESEARCH_imv.md. Steal:
   two-level decoder abstraction (tri-state probe + async), trie bind engine + <Mod+Key> grammar, one state
@@ -54,6 +56,31 @@ Graphical (priority to study in bold intent):
   Koko (Kirigami), KuickShow, LaternaMagica (GNUstep), LxImage-Qt, meh (XLib), Mirage (PyGTK),
   mpv-gallery-view, Quick Image Viewer, Xloadimage, XnView MP (proprietary; viewer+browser+converter -
   the tool blik most wants to replace), Xviewer.
+
+- oculante - Rust, notan/wgpu, edit stack + RAW/JXL/HEIF via crates; maintenance mode on winit 0.28 (aborts on
+  native Wayland here, runs under Xwayland). rel: HIGH. STUDIED -> RESEARCH_oculante.md. Steal: turbojpeg
+  lossless rotate, format breadth per crate. Avoid: the edit stack, the winit pin. Measured: 153 ms open,
+  87 ms next, 337 MB (BENCHMARKS.md).
+- Loupe (GNOME) - Rust/GTK4 + glycin sandboxed decoders, moxcms color management, JXL/HEIF, no cull. rel:
+  HIGH (the v0.9 recipe). STUDIED -> RESEARCH_Loupe.md. Steal: ICC -> sRGB on decode, magic-byte sniff,
+  sealed-memfd zero-copy idea. Avoid: sandbox processes, no scaled decode. Measured: 248 ms open, 37 ms
+  next, 271 MB.
+- Emulsion - Rust, custom GL UI (gelatin), minimal viewer, DISCONTINUED. rel: LOW. STUDIED -> RESEARCH_Emulsion.md.
+- swiv - sxiv fork on Wayland, dormant; marks + thumbnail mode. rel: MED. STUDIED -> RESEARCH_swiv.md.
+- XnViewMP - proprietary (freeware) browser + viewer + batch + SQLite catalog, bundled Qt 5.15, native
+  Wayland since 1.5.2; the owner's prior tool. rel: HIGH (anchor). STUDIED -> RESEARCH_XnViewMP.md
+  (manuals, installed files, forums). Steal: recent-target list in the move dialog, two named name-sorts,
+  fullscreen's own fit, compare = one shared transform over <= 4 tiles. Avoid: the catalog DB, Thumb.db
+  without limits, XMP write-back, dialog-only move. Gap it leaves: NO key-to-folder cull. Measured: 200 ms
+  open (with splash), 99 ms next, 404 MB.
+- IrfanView - proprietary Windows viewer, the "lightness" reference; F7/F8 preset-folder copy/move with
+  no dialog + auto-advance; no ratings / compare / file-op undo. rel: HIGH (anchor). STUDIED ->
+  RESEARCH_IrfanView.md (help + hotkeys). Steal: the no-dialog move. Avoid: nothing to port (Wine only).
+- mcomix / YACReader - comic/archive viewers (cbz/cbr/cb7/pdf), double-page with the "portrait pair /
+  landscape or cover alone" rule, extraction in viewing order. rel: LOW-MED (archive nodes post-1.0).
+  STUDIED -> RESEARCH_mcomix.md, RESEARCH_YACReader.md.
+- Whole-market overview 2026 (open + closed: FastStone, ACDSee, Honeyview, ImageGlass, JPEGView, Bridge,
+  the cullers) with one matrix on blik's criteria: RESEARCH_landscape-2026.md.
 
 ## Image organizers / photo managers (16)
 - nomacs - Qt, fast start; ORGANIZER surface: instance sync, EXIF/metadata panels, thumbnail preview,
@@ -129,30 +156,40 @@ culler niche - and the feature-set blik wants is SPLIT across tools, none combin
 - Geeqie - the CLOSEST open tool to blik's culler (collections + numbered marks + a sort-bar move/copy/
   trash-to-target engine with auto-advance + undo) - but GTK/X11, heavier, marks/ratings ship with NO
   default keys, sidecar/XMP metadata.
-No single tool is fast + light + Wayland-native + GPU + BUILT-IN keyboard cull + open. That intersection is
-EMPTY. blik aims at exactly it.
+SUPERSEDED 2026-08-29 (RESEARCH_landscape-2026.md + BENCHMARKS.md): that intersection is NOT empty -
+swayimg is fast + light + Wayland-native + GPU + open and leaves only the built-in cull to Lua. blik's one
+unique leg is the numbered-target cull loop with undo in the same binary as a virtualized grid and a folder
+tree. And measured, blik 0.4.1 is neither the fastest to open (slowest of seven) nor light (heaviest); it
+ties for fastest next-image. The "mc of image viewers" opening is real; the speed claim is a debt.
 
 ### Most-similar programs (and how blik differs)
-- XnViewMP - closest by FEATURE shape (the owner's prior tool). blik differs: open, Wayland-native GPU,
-  faster, native keyboard cull loop, no closed unknown stack. ("Open XnViewMP-lite for Wayland, minus the
-  DAM/editor bloat.")
+- XnViewMP - closest by FEATURE shape (the owner's prior tool). blik differs: open, native keyboard cull
+  loop (XnViewMP has none - Alt+M opens a dialog), no closed unknown stack. NOT "faster" as of 0.4.1:
+  XnViewMP opens in 200 ms with its splash, blik in 269 (BENCHMARKS.md); RSS 404 vs 498. ("Open
+  XnViewMP-lite for Wayland, minus the DAM/editor bloat.")
 - Geeqie - closest by CULL WORKFLOW. blik differs: Wayland/GPU + egui (not GTK), central-DB (not sidecars),
   sensible default cull keys, lighter.
-- swayimg - closest by SPEED + Wayland-nativeness. blik differs: built-in cull/grid/light-edit vs
-  viewer-only + Lua.
+- swayimg - closest by SPEED + Wayland-nativeness, and the bar blik has to meet: 139 ms open / 40 ms
+  next / 179 MB vs blik's 269 / 40 / 498 (BENCHMARKS.md). blik differs: built-in cull/grid/tree/light-edit
+  vs viewer-only + Lua (its gallery since 2.5 is a real thumbnail mode, though).
+- Photo Mechanic / FastRawViewer / Narrative / AfterShoot - closest by PURPOSE (culling-native). blik
+  differs: moves files instead of flagging into XMP, no RAW decode (embedded preview in v0.9), no compare
+  yet (v0.9), open source, Linux. RESEARCH_culling-tools.md.
 - nomacs - closest by ORGANIZER surface. blik differs: keyboard-first cull loop, no editor/DAM drift,
   GPU/Wayland.
 
 ### blik's honest position
 blik is a PERSONAL tool that composes one workflow the owner already wants but no single tool provides:
-mpv's riffle SPEED + XnViewMP's CULLING + IrfanView's LIGHTNESS + swayimg's WAYLAND-nativeness, GPU-
-accelerated, with a BUILT-IN keyboard cull loop (marks / flag-buckets / collections -> move/copy/trash to
+mpv's riffle SPEED (measured: yes, 40 ms next-image ties the best) + XnViewMP's CULLING + IrfanView's
+LIGHTNESS (measured 2026-08-29: NOT yet - 498 MB and the slowest open; ROADMAP v0.8) + swayimg's
+WAYLAND-nativeness, GPU-accelerated, with a BUILT-IN keyboard cull loop (marks / flag-buckets / collections -> move/copy/trash to
 targets, auto-advance, undo), TOML config + language-agnostic scripting, opt-in central-DB state (no
 sidecars). NOT a DAM, NOT an editor - that discipline is the point. The differentiator is narrow and
 concrete (native cull loop + Wayland-GPU + open), like ds's (live per-pane shells + NAS-awareness) - not
 "prettier." What every existing viewer SIDESTEPS rather than solves: swayimg sidesteps cull (punts to Lua),
-XnViewMP sidesteps open + Wayland + speed, feh/nsxiv sidestep GPU/modern-formats/Wayland, nomacs sidesteps
-the fast keyboard cull loop. blik solves that one intersection.
+XnViewMP sidesteps open + key-to-folder cull (it is native Wayland and, measured, not slow), feh/nsxiv
+sidestep GPU/modern-formats/Wayland, nomacs sidesteps the fast keyboard cull loop, the pro cullers
+sidestep moving files at all. blik solves that one intersection - and owes the speed it promised.
 
 Success bar is modest and honest: ~5 users who share the owner's preferences and accept the vibe-designed /
 LLM-coded origin. Credibility path: the vibe-coded prototype is a spike; a clean human rewrite from the
@@ -167,7 +204,7 @@ distilled REFERENCE DESIGN - "every open-source viewer scanned; this is the best
 independent of blik's own adoption. The planned clean human rewrite from the source is itself the first such
 reimplementation.
 
-### Audit note (2026-08-28)
+### Audit note (2026-08-28) - SUPERSEDED 2026-08-29 by DESIGN sec 2 + BENCHMARKS.md (kept as the record)
 A second-model review of this section against the corpus (DESIGN sec 7 "Research gaps"): (1) "almost none
 are Wayland-native - swayimg, imv" holds only for no-toolkit clients; every GTK4 (Loupe, gThumb) and Qt6
 (Gwenview, qView, nomacs, vimiv-qt) app is a native Wayland client and GPU-rendered, so the "Wayland-GPU"

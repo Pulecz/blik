@@ -18,7 +18,10 @@ Then the relevant docs/journal/NNNN-*.md for the area you touch.
 Shipping: v0.4.1 (2026-08-28). App code lives in crates/blik-core (toolkit-agnostic library) + crates/blik
 (the egui/eframe front-end); see HANDOFF.md for what each release built. The SPIKE GATE below still applies
 to every NEW risky feature - it is not a phase that ended (the folder-tree spike S6 passed 2026-08-28 and
-gates the v0.5 tree build; structural-edit write-back is the next spike candidate).
+gates the v0.5 tree build; structural-edit write-back is the next spike candidate). BENCHMARKS.md
+measured 0.4.1 on 2026-08-29 (slowest open, heaviest RSS, ties fastest next-image of seven viewers):
+v0.8 carries the perf debts (O-13 startup, O-14 memory budget), v0.9 compare + color + JXL + RAW
+preview; `make bench` re-measures at every release.
 
 ## Build / run commands
 - `make` or `make help` - list targets (NEVER builds or runs on its own).

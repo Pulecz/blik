@@ -7,7 +7,7 @@ your understanding before touching anything.
 A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux/Wayland. Views,
 riffles, culls. NOT a raster editor, NOT a DAM. Full scope: DESIGN.md sections 1-2.
 
-## Current status (2026-08-28)
+## Current status (2026-08-29)
 v0.4.1 SHIPPED (packaged; v0.4.0 tagged, v0.4.1 tagged on the owner's confirm). Built: v0.1 viewer (riffle
 + background prefetch, reactive GPU render at 0% idle), v0.2 CULL (keystroke trash/move/copy into config
 `[targets]` bins, first-class marks + batch, single-level undo), v0.3 GRID overview (virtualized thumbnail
@@ -28,8 +28,16 @@ ledger guards (68f3585), the TREE-PANEL spike S6 - PASS (spikes/tree_panel: a la
 `egui::Panel::left` + `CentralPanel` inside the fork's `ui()`, context menu, drag-and-drop, modal prompts,
 0.0% idle throughout; RESULTS.md "Decision" is the v0.5 build shape), a research-gap audit (DESIGN sec 7)
 and the owner's v1.0 definition (ROADMAP). Spikes done: S1 grid, S2 decode, cull, S6 tree - all PASS; S5
-SUPERSEDED. NEXT: the v0.5 tree BUILD (who builds it - Opus 4.8 or Fable 5 - is the owner's call: ask);
-then v0.6 edit + O-4 / O-8. Order: ROADMAP.md.
+SUPERSEDED. 2026-08-29 (journal 0023): the RESEARCH RE-CHECK is done and the corpus is unfrozen (living, dated
+RESEARCH files, re-verified), and BENCHMARKS.md MEASURED blik 0.4.1 against six viewers - slowest to
+open (269 ms, wgpu/winit maps the window last), heaviest (498 MB, prefetch radius 3 x 63 MB frames),
+ties fastest next-image (40 ms), idle 0% like everyone. The owner re-sliced v1.0: v0.8 = table stakes +
+those two perf debts (O-13, O-14) + O-8 / O-4; v0.9 = compare view + color management + JXL + RAW as
+embedded preview (spike S7); v1.0 = O-7 + R-7 + a BENCHMARKS re-run.
+NEXT: the v0.5 tree BUILD (who builds it - Opus 4.8 or Fable 5 - is the owner's call: ask); then v0.6
+edit, v0.7 CLI, v0.8 perf debts. BENCHMARKS.md is the honesty gate: re-run `make bench` at every
+release. Pending owner-side: the second benchmark image set (pics2) on a hands-off window; the XnViewMP
+live check for RESEARCH_XnViewMP.md (two LIVE-CHECK PENDING items). Order: ROADMAP.md.
 
 ## Read order
 1. CLAUDE.md - rules + commands.
