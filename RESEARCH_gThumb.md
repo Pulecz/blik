@@ -1,77 +1,128 @@
 # RESEARCH: gThumb
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-27. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change). Source: reference/gthumb/src (Vala/GTK4). License:
-GPL-2.0-or-later (confirmed) - behavior + ideas only, no code copied. Headline contrast with blik: gThumb
-has NO database anywhere (grep sqlite = empty) - all state is XML files + per-file sidecars.
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, deepened).
+Source: reference/gthumb (shallow clone, single commit 41c193b 2026-08-25 "Update Georgian translation", no
+tags; `version: '4.0.beta'` [meson.build:3]). The tree is the 4.0 line: "Ported to GTK4, rewritten in Vala"
+[NEWS:27-32] - 252 .vala files under src/ + src/Ext/<extension>/, 41 .c files left in src/lib. Every line
+number below is against THAT checkout; the 2026-08-27 file cited the 3.x C tree (extensions/*.c), those
+citations are gone. License: GPL-2.0-or-later (COPYING) - behavior + ideas only, no code copied.
+Identity + maintenance: GNOME's browser + viewer + light editor + importer (Paolo Bacchilega). ACTIVE,
+mid-rewrite: 4.0.alpha 2026-04-26, 4.0.beta 2026-06-22 [NEWS:1-3, 27-29; gitlab.gnome.org/GNOME/gthumb tags,
+accessed 2026-08-29]; last 3.x stable 3.12.10 2026-02-10 [NEWS:39-41]. The rewrite DROPPED web albums,
+contact sheet, adjust time and the duplicate finder [NEWS:37] and ADDED a metadata attribute cache, JXL
+save, WEBP/PNG animation [NEWS:5-6, 33-34]. Headline contrast with blik still holds: NO database anywhere
+(grep sqlite over src = empty) - state is XML files, per-file sidecars, and now a per-file metadata cache.
 
-## 1. Catalogs / collections (highest-value idea)
-- A catalog is a small XML file = a flat, ordered list of `<file uri>` references to images that STAY in
-  their real folders (bytes never touched); has a name/date/sort. Stored centrally in
-  ~/.local/share/gthumb/catalogs/. Surfaced as a virtual folder via a `catalog:///` URI scheme (a
-  FileSource) so the browser renders it exactly like a directory. `catalog:///` subdirs = "libraries"
-  (nestable folders of catalogs). Import can auto-create per-day / "Last Imported" / event catalogs.
-  - blik: ADD (highest value) - a catalog = "a named, ordered list of path references shown as a virtual
-    folder" = collections WITHOUT a DAM. In blik: rows in the opt-in central SQLite (collection +
-    collection_member(path, order)), surfaced as a synthetic location in the SAME grid. Keep the discipline:
-    REFERENCES ONLY, never move/copy a file to join a collection. Reject XML-file-per-collection (use the DB).
+## 1. Catalogs (the highest-value idea, now confirmed in 4.0)
+- A catalog is an XML file `<catalog version=...>` with `<name>`, `<date>` (EXIF date form), `<order
+  type=... inverse=0|1>` and `<files><file uri="..."/>...</files>` - a flat, ORDERED list of URI REFERENCES
+  to files that stay where they are [src/Ext/Catalogs/Catalog.vala:269-300]. Stored under
+  `$XDG_DATA_HOME/gthumb/catalogs/` [Catalog.vala:116-120; src/UserDir.vala:12]; `.catalog` extension,
+  `.search` for saved searches [src/Ext/Catalogs/NewCatalogDialog.vala:7;
+  src/Ext/Catalogs/FileSourceCatalogs.vala:16].
+- Surfaced as a VIRTUAL FOLDER through the `catalog:///` URI scheme by a FileSource (sec 5)
+  [FileSourceCatalogs.vala:3; Catalog.vala:21-28]; subdirectories are "libraries" (content type
+  `gthumb/library`), leaves are `gthumb/catalog` / `gthumb/search`; a broken file still renders with a cross
+  icon and `gthumb::no-child` [Catalog.vala:125-160]. Date-based auto-placement:
+  `catalog:///YYYY/YYYY-MM-DD.catalog` [Catalog.vala:103-112] (the importer's per-day catalogs).
+- add_files = load the XML, append, save, fire `files_added` [Catalog.vala:188-200]. Shortcut: Ctrl+Shift+C
+  shows the catalogs pane [src/Ext/Shortcuts/Shortcuts.vala:159]; there is no "add current to catalog N"
+  key.
+- blik: MISSING. PROPOSED: POST-1.0 (collections are post-1.0 by ruling). Lift then: references only, an
+  order + sort stored WITH the list, one file per collection is fine at blik's scale - the 2026-08-27 "rows
+  in the central SQLite" proposal is withdrawn (no DB is scheduled).
 
-## 2. Selections = keyboard flag-buckets (the sleeper hit for a culler)
-- Exactly 3 in-memory buckets, each a URI set, surfaced as virtual folders `selection:///1..3`. Keyboard,
-  active in BOTH browser and viewer: Alt+1/2/3 add current to bucket n; Ctrl+Alt+1/2/3 remove; Ctrl+1/2/3
-  jump to bucket. Persisted in ONE ~/.config/gthumb/selections.xml (not sidecars). "Catalogs-lite": instant
-  scratch buckets you then flush en masse (move/copy/trash the whole bucket to a target).
-  - blik: ADD (steal wholesale, adapted) - the missing piece nomacs did not cover. Press one key to toss the
-    current image into bucket 1/2/3 while riffling, then flush a bucket to a target folder. Natural superset
-    of rate-to-cull; maps exactly onto blik's keypress->target-folder cull. blik: N configurable buckets in
-    TOML, state in SQLite, each a virtual location.
+## 2. Selections = keyboard flag-buckets (the sleeper hit for a culler, unchanged in 4.0)
+- Exactly THREE buckets: `MAX_SELECTIONS = 3` [src/Ext/Selections/Selection.vala:2], each an ordered file
+  list, surfaced as virtual folders `selection:///1..3` by their own FileSource
+  [src/Ext/Selections/FileSourceSelections.vala:1-3, 44-58]. Listing a bucket reads each member's metadata
+  and silently REMOVES entries that fail to read (auto-prune of vanished files)
+  [FileSourceSelections.vala:66-100]. add_files appends to the bucket [FileSourceSelections.vala:114-120].
+- Keys, active in BOTH browser and viewer: Alt+1/2/3 add current to bucket n, Ctrl+Alt+1/2/3 remove,
+  Ctrl+1/2/3 show the bucket [src/Ext/Shortcuts/Shortcuts.vala:194-202]; a status bar widget shows the three
+  counts [src/Ext/Selections/SelectionsStatus.vala:3-10; src/MainWindow.vala:1122-1126].
+- Persisted in ONE `selections.xml` (`<selections version=...>` + one element per bucket) in the user CONFIG
+  dir, written when the last window closes [src/Types.vala:8; src/Ext/Selections/Selections.vala:19-45;
+  src/MainWindow.vala:1135-1143] - no sidecars. Crash before close = lost buckets.
+- blik: PARTIAL (one mark bit `m` per image; named bins PLANNED). PROPOSED: POST-1.0 (flag-buckets are
+  post-1.0 by ruling). The design to lift then: N small numbered buckets, one key to toss / one to view,
+  flush a bucket to a target, state in `$XDG_STATE_HOME/blik`, written on change not only at exit.
 
-## 3. Saved searches
-- A `.search` file = a catalog whose members are RECOMPUTED from a stored query (sources + a tests
-  expression tree over type/name/size/dates/rating/tags, with and/or/not).
-  - blik: DEFER - a DB makes this near-free (a stored WHERE clause materialized as a virtual location). Ship
-    a live FILTER box first (rating/name/type in the current view); promote to named saved searches later.
-    REJECT the boolean query-builder dialog (DAM-ish).
+## 3. Saved searches + the live filter
+- A `.search` is a catalog subtype whose members are recomputed from stored sources + a test tree
+  [src/Ext/Catalogs/Catalog.vala:145; src/Ext/Search/SearchEditor.vala:2-49; src/Ext/Search/*]; the tests
+  are shared with the filter bar: aspect ratio, date, int, size, string, string-list, expression groups
+  [src/Ext/Filters/Test*.vala]; a FilterBar with named filters sits over the grid
+  [src/Ext/Filters/FilterBar.vala:1-22].
+- blik: MISSING. PROPOSED: POST-1.0 (live filter box is post-1.0); REJECT the query-builder dialog and saved
+  searches (DAM).
 
-## 4. Metadata storage (validates blik's central DB)
-- gThumb uses BOTH sidecars AND embedded write-back - the two things blik rejects. Sidecar (default):
-  caption/note/place/RATING 0-5/tags/datetime -> per-image XML at <folder>/.comments/<file>.xml; embedded
-  (opt-in pref): writes EXIF/IPTC/XMP INTO the file via Exiv2 and deletes the sidecar; also reads/writes
-  .xmp sidecars. An ordered MetadataProvider registry (File -> Exiv2 -> Image -> Video -> Comment) merges
-  into one `Metadata::*` namespace; "newer source wins" on read.
-- THE COST blik avoids (concrete): because metadata lives beside/inside files, EVERY file op hand-syncs
-  sidecars - CopyOperation copies the .comments + .xmp; DeleteOperation deletes both; move special-cases
-  "sidecar already moved." That threading through the whole file layer is the maintenance tax a central DB
-  removes.
-  - blik: REJECT sidecars + REJECT embedded write-back (confirms D-2). ADD the READ-SIDE aggregation shape
-    (read embedded EXIF/XMP into memory for display, merge with DB state under one namespace, never write
-    back; "newer source wins" is a useful read-only merge precedent). Ratings/tags/notes -> the opt-in
-    central SQLite keyed by path/inode, so file ops touch ZERO extra files. Cite gThumb's opt-in-embed
-    toggle as the anti-pattern (sidecar sprawl + write-back corruption risk) blik exists to avoid.
+## 4. Metadata storage - the DEFAULT FLIPPED to embedded write-back in 4.0
+- `store-metadata-in-files` defaults to TRUE [data/schemas/org.gnome.gthumb.gschema.xml:3-5]; the writer
+  then sets PREFER_EMBEDDED and, when Exiv2 can write the content type, loads the file, rewrites its
+  EXIF/IPTC/XMP block and saves it back, then DELETES the sidecar; only when it cannot embed does it write
+  `<folder>/.comments/<file>.xml` [src/Ext/Metadata/MetadataWriter.vala:5-10, 29-52;
+  src/Ext/Comments/Comment.vala:133-143]. The 2026-08-27 file's "sidecar default, embedded opt-in" described
+  3.x; in 4.0 the original is mutated by default on every rating / tag / comment edit.
+- THE COST blik avoids, still there: the file manager copies / moves the `.comments` XML and the `.xmp`
+  sidecar alongside each file and special-cases "sidecar already moved"
+  [src/Ext/FileManager/FileManager.vala:393, 420, 487-497].
+- NEW in 4.0.beta: a per-file metadata attribute cache under
+  `$XDG_CACHE_HOME/gthumb/metadata/<provider>-<hash>` keyed by provider id, invalidated on mtime change
+  [src/Ext/Metadata/MetadataCache.vala:1-45, 267-274]. A `Migration` map renames 3.x attribute ids to the
+  new `Namespace::Name` scheme [src/Migration.vala:1-30]. Ratings live in `Xmp::xmp::Rating`
+  [src/Ext/Exiv2/ExifMetadata.vala:125].
+- blik: N/A by design (per-file sidecars written by blik and XMP write-back are REJECTED; blik reads EXIF
+  orientation only). PROPOSED: REJECT both write paths - gThumb 4.0 is now the anti-pattern in its strongest
+  form (mutate originals by default). The read-side cache idea maps to blik's O-4 on-disk thumbs (v0.8), not
+  to a metadata cache (blik shows `[info] fields` from the decode, no persistent metadata read).
 
-## 5. Browse+view split, the FileSource abstraction, import
-- One window: folder tree + thumbnail grid + a full viewer. The FileSource abstraction is the unifier:
-  folders (file://), catalogs (catalog:///), selections (selection:///) ALL implement the same interface
-  (get_roots/foreach_child/read_metadata/add_files/remove_files/save_order), so ONE tree + ONE grid render
-  every location type; the browser just switches the context menu by URI scheme.
-  - blik: HAVE the browse+view split. ADD the FileSource / one-interface-per-location abstraction (a Rust
-    `LocationSource` trait) - it is what makes folders + collections + buckets share the same grid, viewer,
-    sorting, and keybindings cheaply. REJECT the import subsystem (device ingest, date-subfoldering,
-    auto-cataloging = photo-manager scope creep); auto-date-subfolder-on-move could be a DEFERred power option.
+## 5. Browse + view + the FileSource abstraction + preloading
+- One window with a browser page (folder tree + file grid) and a viewer page; `Gth.FileSource` is the
+  unifier: abstract `supports_scheme / get_roots / get_display_info / read_metadata / foreach_child /
+  add_files / remove_files`, virtual `monitor_directory / is_reorderable / save_order / files_renamed`
+  [src/FileSource.vala:1-47]; registered sources: VFS folders, catalogs, selections
+  [src/Application.vala:118; src/Ext/FileManager/FileSourceVfs.vala]. One tree + one grid render every
+  location type.
+- Preloading is exactly ONE image ahead and ONE behind, with `NO_BIG_IMAGES`, through a small ImageCache
+  [src/Ext/Image/ImageViewer.vala:110-135; src/Ext/Preloader/Preloader.vala:1-35]. The viewer widget keeps a
+  left/right preloaded neighbour for swipe transitions [src/SwipeableView.vala:20-77].
+- Import subsystem (device ingest, date subfolders, auto per-day catalogs) [src/Ext/Import/].
+- blik: HAVE the browse+view split (Enter toggles viewer <-> grid; prefetch radius 3 each side, 512 MiB byte
+  budget, in-flight handoff - deeper than gThumb's 1+1). PROPOSED: KEEP; a `LocationSource`-style trait is
+  only worth it when a second location type exists (collections / buckets = post-1.0), so DEFER it; the v0.5
+  tree browses folders only. REJECT the import subsystem.
 
 ## 6. Batch tools
-- Batch rename with a template mini-language (%F/%G/%E name/base/ext, %N number, %C/%M/%D dates+strftime,
-  %A{attr}, ## counter, live preview). Batch convert/resize/lossless-rotate/clear-metadata/regen-thumbnail.
-  - blik: DEFER a LEAN template rename (subset %F %E %D ## strftime, one action, no dialog - pairs with
-    move-to-target). REJECT convert/resize/rotate/clear-metadata (editor/processing - shell out or skip).
+- Rename template codes: `%F` name, `%G` name without extension, `%E` extension, `%N` original number, `%C`
+  creation time, `%M` modification time, `%D` digitization time, `%T` timestamp, `%A{attr}`, `##` counter,
+  strftime sub-codes inside the time codes, live preview with highlighting
+  [src/Ext/Rename/RenameTemplate.vala:2-12, 20-63]. Scripts use a sibling template (`%U %F %B %N %E %P %T %?
+  %A`) [src/Ext/Scripts/ScriptTemplate.vala:2-11]. Convert / resize / rotate / editor filters live in
+  src/Ext/Tools, Editor, Savers.
+- Sorting: filename key = `collate_key_for_filename` (natural-ish, locale collation) [src/FileData.vala:84];
+  comparators for basename / uri / size / dimensions / aspect ratio [src/DefaultSorters.vala:1-80].
+- blik: MISSING pattern rename; structural edits = v0.6, CLI batch convert/resize/compress = v0.7, natural
+  sort = v0.8. PROPOSED: POST-1.0 for pattern rename (ruling); the code vocabulary above is the template to
+  copy then. KEEP v0.6/v0.7 as ruled.
+
+## 7. Keys
+- 140 registered shortcuts with contexts (browser / viewer / both / slideshow) and categories, user-editable
+  [src/Ext/Shortcuts/Shortcuts.vala]: `f` fullscreen [186], Delete = remove (from the current
+  catalog/selection/folder view), Shift+Delete = delete from disk, Move to Trash unbound [174-176], Right =
+  next in slideshow [268], selections as in sec 2. No rating keys are registered (grep rating/star over
+  Shortcuts.vala = empty).
+- blik: HAVE (`[keys]` tables, every action rebindable, applied in file order). PROPOSED: KEEP; the
+  per-context split idea is the v0.5 `[keys.tree]`.
 
 ## Top 3 to steal
-1. Selections = keyboard flag-buckets (Alt+n toss -> virtual folder -> flush to target) - the lightest
-   collect-then-act cull primitive.
-2. Catalog = ordered list of path-references surfaced as a virtual folder (collections without a DAM;
-   references only; store in the DB).
-3. The FileSource one-interface-per-location abstraction (folders/collections/buckets = same trait) - what
-   makes 1 and 2 cheap.
+1. Selections = keyboard flag-buckets (Alt+n toss -> virtual folder -> flush) - the lightest
+   collect-then-act cull primitive (post-1.0 flag-buckets).
+2. Catalog = ordered list of URI references with its own sort, surfaced as a virtual folder; references only
+   (post-1.0 collections).
+3. The FileSource one-interface-per-location shape - only when blik grows a second location type.
 
-## DAM scope-creep to AVOID
-Per-file sidecars + embedded write-back + the sidecar-sync tax in every copy/move/delete; the import
-subsystem; editing/processing batch tools; the full boolean query-builder saved-search UI.
+## Reject / overkill for blik
+Embedded write-back ON BY DEFAULT plus the sidecar-sync tax in every copy/move; the import subsystem; the
+editor / filter stack; saved searches + the query builder; a metadata cache for a viewer that shows no
+persisted metadata; GTK4/libadwaita.
