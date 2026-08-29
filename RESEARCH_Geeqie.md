@@ -1,6 +1,6 @@
 # RESEARCH: Geeqie
 
-FROZEN inventory. Verdicts live in DESIGN.md. Source: reference/geeqie/src (C/GTK). License:
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-27. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change). Source: reference/geeqie/src (C/GTK). License:
 GPL-2.0-or-later (confirmed) - behavior + ideas only, no code copied. Geeqie is the CLOSEST open tool to
 blik's "fast keyboard culler with light organizing"; studied closely.
 

@@ -1,6 +1,6 @@
 # RESEARCH: shufti
 
-FROZEN inventory. Verdicts live in DESIGN.md. Source: reference/shufti/shufti.py (single file, ~421 lines,
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-27. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change). Source: reference/shufti/shufti.py (single file, ~421 lines,
 PyQt5). License: BSD-2-Clause (confirmed) - ideas-only study, zero obligation. Identity: a minimal viewer
 whose one distinctive feature is PERSISTING per-image view state to a central SQLite DB so reopening
 restores exactly where you were. Directly informs blik O-5 (metadata DB) + the "restore per-image state"

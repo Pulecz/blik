@@ -1,6 +1,6 @@
 # RESEARCH: nsxiv
 
-FROZEN inventory. Verdicts live in DESIGN.md. Source: reference/nsxiv/ (behavior + ideas only).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-27. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change). Source: reference/nsxiv/ (behavior + ideas only).
 License: GPL-2.0-or-later (confirmed) - described behavior + ideas ONLY, no code copied. Lang: C, Imlib2,
 raw Xlib. Two modes: MODE_IMAGE, MODE_THUMB, over one global `files[]` array.
 

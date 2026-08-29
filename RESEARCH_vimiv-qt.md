@@ -1,6 +1,6 @@
 # RESEARCH: vimiv-qt
 
-FROZEN inventory. Verdicts live in DESIGN.md. Source: reference/vimiv-qt/ (behavior + ideas only).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-27. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change). Source: reference/vimiv-qt/ (behavior + ideas only).
 License: GPL-3.0 (confirmed) - ideas ONLY, no code copied. Lang: Python/PyQt.
 
 One-line identity: every user action is a NAMED COMMAND; keys and the `:`-commandline are two front-ends

@@ -1,6 +1,6 @@
 # RESEARCH: feh
 
-FROZEN inventory. Verdicts live in DESIGN.md. Source: reference/feh/ (behavior + ideas only).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-27. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change). Source: reference/feh/ (behavior + ideas only).
 License: MIT-style ("MIT-feh": MIT + an acknowledgment-in-docs clause) - confirmed; behavior-only study
 triggers no obligation. Lang: C, Imlib2, X11.
 

@@ -41,8 +41,10 @@ Each spike is its own crate under spikes/<name>/ with its own RUN.md (exact comm
   research-inventory tasks get no entry.
 - DOC-SYNC: a change updates every tracked *.md it touches, in the SAME commit. A decision that
   contradicts an older doc amends that doc (mark old text superseded, point to the new place) - never
-  leave drift. Exception: RESEARCH_*.md are FROZEN raw inventory, never edited after their own commit;
-  verdicts live in DESIGN.md, not back-edited into the research file.
+  leave drift. RESEARCH_*.md are LIVING inventories (rule changed 2026-08-29; they were frozen before):
+  edit them any time facts change, keep the header's `Last verified:` date and `Changelog:` line current,
+  and a code change that flips a `blik: HAVE/PARTIAL/MISSING` line updates that file in the same commit.
+  Verdicts still live ONLY in DESIGN.md; a RESEARCH file proposes, DESIGN decides.
 - ASCII ONLY in code and output: U+002D hyphen-minus only, no en/em dashes, no smart quotes, no unicode
   bullets or arrows (use `->`). Grep-verified via `make ascii-check` before commit. Only exemption:
   strings that ARE test data.

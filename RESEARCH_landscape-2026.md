@@ -1,6 +1,6 @@
 # RESEARCH: landscape-2026 (image viewers / organizers / cullers, open and closed)
 
-FROZEN inventory. Verdicts live in DESIGN.md.
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-29 written; 2026-08-29 unfrozen (rule change).
 Source: local Arch wiki HTML snapshot (file mtime 2026-07-02; page footers below) + vendor pages, GitHub / crates.io APIs,
 web search summaries, all accessed 2026-08-29. Source keys [XX] resolve in the "Sources" section at the end.
 License: n/a (survey; each tool's license is in the matrix, named from its product page or repo metadata). No code read.

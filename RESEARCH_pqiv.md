@@ -1,6 +1,6 @@
 # RESEARCH: pqiv
 
-FROZEN inventory. Verdicts live in DESIGN.md. Source: reference/pqiv/ (behavior + ideas only).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-27. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change). Source: reference/pqiv/ (behavior + ideas only).
 License: GPL-3.0-or-later (confirmed). Lang: C/GTK3 (~8.3k-line pqiv.c + backends/*.c). Identity: a fast
 viewer whose spine is ONE sorted nav list that unifies loose files, archive members, and PDF pages.
 

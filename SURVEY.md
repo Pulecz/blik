@@ -3,7 +3,7 @@
 The competitive landscape and the steal/avoid sweep. Source: Arch Wiki List_of_applications/Multimedia
 (local snapshot dated 2025-07-02). This file starts as the raw enumerated inventory (the research
 backlog); each tool gets Steal/Avoid/relevance notes filled during the Phase 1 sweep, and a per-tool
-frozen RESEARCH_<tool>.md when studied in depth. Verdicts land in DESIGN.md, not here.
+living, dated RESEARCH_<tool>.md when studied in depth. Verdicts land in DESIGN.md, not here.
 
 Tags: [V] viewer, [O] organizer, [P] processor, [C] compressor, picker/palette. rel = expected
 relevance to blik (high/med/low), filled during the sweep.

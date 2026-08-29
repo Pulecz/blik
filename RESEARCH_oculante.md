@@ -1,6 +1,6 @@
 # RESEARCH: oculante
 
-FROZEN inventory. Verdicts live in DESIGN.md.
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-29 written; 2026-08-29 unfrozen (rule change).
 Source: reference/oculante/ (behavior + ideas only), git master HEAD 9bf06c3 dated 2026-04-06 [git log -1 in the clone]; release facts from GitHub, accessed 2026-08-29.
 License: MIT (confirmed at reference/oculante/LICENSE:1 and reference/oculante/Cargo.toml:19) - described behavior only, no code copied.
 Lang: Rust; notan 0.14 framework (glow/OpenGL draw backend + egui 0.31 UI) over glutin + winit [reference/oculante/Cargo.toml:32-44; Cargo.lock:2989-3025,5089-5095,5216-5233,9668]; Wayland-native through winit's smithay-client-toolkit path, X11 also compiled in [reference/oculante/Cargo.lock:9700-9716].

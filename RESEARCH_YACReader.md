@@ -1,6 +1,6 @@
 # RESEARCH: YACReader
 
-FROZEN inventory. Verdicts live in DESIGN.md.
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-29 written; 2026-08-29 unfrozen (rule change).
 Source: reference/yacreader/ (behavior + ideas only) - shallow clone of github.com/YACReader/yacreader, default branch `develop` at aa3ff2d (2026-08-28); the tree is 10.3.0-dev [VERSION:1; CHANGELOG.md:5-8], the last tagged release is 10.2.0 published 2026-08-08 [api.github.com/repos/YACReader/yacreader/releases/latest, accessed 2026-08-29].
 License: GPL-3.0-only (COPYING.txt:1-2 is the GPLv3 text; README.md:14-16 "under GPL v3 license"; GitHub spdx GPL-3.0 [api.github.com/repos/YACReader/yacreader, accessed 2026-08-29]) - described behavior only, no code copied. Bundled third parties: QtWebApp LGPL-3, QsLog BSD-3, QR-Code-generator MIT [third_party/README.md:6-10]; the LANCIR resizer is MIT [image_processing/lancir.h:21-30].
 Lang: C++20 / Qt >= 6.9 for the GUI apps (Widgets + Quick/QML + OpenGLWidgets + Multimedia + TextToSpeech + Sql + Network) [README.md:58; CMakeLists.txt:129-147]; a server-only build needs Qt 6.4 [CMakeLists.txt:118-126]; ~68k lines across the app dirs [wc]. Wayland: a Qt 6 client, so native through Qt's wayland QPA in principle; UNVERIFIED for YACReader itself - no wayland/xcb-specific code in the tree (grep empty).

@@ -1,6 +1,6 @@
 # RESEARCH: terminal-viewers (chafa, timg, viu, kitty icat + graphics protocol, ueberzugpp, libsixel/sixel, yazi + ranger previews, ratatui-image)
 
-FROZEN inventory. Verdicts live in DESIGN.md.
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-29 written; 2026-08-29 unfrozen (rule change).
 Source: upstream READMEs / man pages / GitHub API / crates.io / Arch package metadata / local man pages and config files, all accessed 2026-08-29. No source cloned, nothing run beyond pacman queries, curl of public JSON, and local file reads.
 License: per tool below. Lang: per tool below.
 Wayland: every tool here draws INTO a terminal, so "Wayland-native" is the terminal's property (foot is a native Wayland client [pacman -Si foot: depends wayland]); only ueberzugpp opens windows of its own.

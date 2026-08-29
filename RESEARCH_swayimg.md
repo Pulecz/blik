@@ -1,7 +1,6 @@
 # RESEARCH: swayimg
 
-FROZEN raw inventory. Do not edit after its commit (methodology rule). Verdicts are DRAFT input; the
-owner decides, and the accepted verdicts live in DESIGN.md section 5 (feature catalog), not here.
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-26. Changelog: 2026-08-26 written; 2026-08-29 unfrozen (rule change).
 
 - Source read: `reference/swayimg/` at HEAD (shallow clone, 2026-08-26), docs (README/USAGE/CONFIG/TIPS)
   + full `src/` tree.

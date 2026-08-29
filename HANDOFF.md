@@ -59,8 +59,9 @@ image folders are the owner's - the agent writes code + exact commands, the owne
 ## Self-test (answer before working)
 1. Is blik allowed to do brightness/contrast in v0? (Answer: no - D-3, structural only; maybe later.)
 2. Where does a per-tool competitive finding get recorded, and where does the resulting verdict go?
-   (Answer: finding -> frozen RESEARCH_<tool>.md; verdict -> DESIGN feature catalog. Never edit the
-   RESEARCH file after commit.)
+   (Answer: finding -> RESEARCH_<tool>.md, a LIVING inventory with a `Last verified:` header (unfrozen
+   2026-08-29); verdict -> DESIGN feature catalog. A code change that flips a `blik:` status line in a
+   RESEARCH file updates it in the same commit.)
 3. Which GUI toolkit does blik use? (Answer: egui/eframe on wgpu - the vendored 0.36 fork carrying the PR
    #8398 Wayland occluded-CPU fix - decided by spike S1 (D-5). blik-core stays toolkit-agnostic so a
    TUI/softbuffer front-end can follow; the app paints one full-rect canvas via the fork's `ui()`. S6

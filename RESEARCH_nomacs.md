@@ -1,6 +1,6 @@
 # RESEARCH: nomacs
 
-FROZEN inventory. Verdicts live in DESIGN.md. Source: reference/nomacs/ImageLounge/src (behavior + ideas
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-27. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change). Source: reference/nomacs/ImageLounge/src (behavior + ideas
 only). License: GPL-3.0 (confirmed). Lang: C++/Qt5-6. The owner flagged nomacs as the ORGANIZER study;
 this seeds blik's organizer half. Discipline: blik is NOT a DAM and NOT an editor - reject scope creep.
 

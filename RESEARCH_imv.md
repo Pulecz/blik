@@ -1,6 +1,6 @@
 # RESEARCH: imv
 
-FROZEN inventory. Verdicts live in DESIGN.md, not here. Source: reference/imv/ (read behavior + ideas
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-27. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change). Source: reference/imv/ (read behavior + ideas
 only). License: MIT (confirmed). Lang: C, X11+Wayland, GL-rendered, keyboard-driven.
 
 ## What imv is

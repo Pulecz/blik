@@ -1,6 +1,6 @@
 # RESEARCH: Emulsion
 
-FROZEN inventory. Verdicts live in DESIGN.md.
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-29 written; 2026-08-29 unfrozen (rule change).
 Source: reference/emulsion/ (behavior + ideas only); GitHub API for release/issue state, accessed 2026-08-29.
 License: MIT (confirmed at reference/emulsion/LICENSE.txt:1 and Cargo.toml:7) - described behavior only, no code copied.
 Lang: Rust; own widget toolkit "gelatin" [reference/emulsion/subcrates/gelatin/Cargo.toml:4] over winit 0.30.12 + glium 0.36 + glutin-winit [subcrates/gelatin/Cargo.toml:19-22; Cargo.lock:3644-3645, 1103-1104]; OpenGL 3.3 core context [subcrates/gelatin/src/window.rs:407-408]. Wayland-native through winit's wayland backend (wayland-client 0.31.11, smithay-client-toolkit 0.19.2 [Cargo.lock:3235-3236, 2671-2672]); README warns "Wayland support is limited ... expect high CPU usage and the title text not being shown" [README.md:7].

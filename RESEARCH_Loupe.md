@@ -1,6 +1,6 @@
 # RESEARCH: Loupe
 
-FROZEN inventory. Verdicts live in DESIGN.md.
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-29 written; 2026-08-29 unfrozen (rule change).
 Source: reference/loupe/ (GNOME Image Viewer) + reference/glycin/ (its sandboxed decoder library, sec 10) (behavior + ideas only); GitLab API for issue counts, accessed 2026-08-29.
 License: Loupe GPL-3.0-or-later (confirmed at reference/loupe/Cargo.toml:6, reference/loupe/COPYING.md:1-3); glycin MPL-2.0 OR LGPL-2.1-or-later (reference/glycin/Cargo.toml:5) - described behavior only, no code copied.
 Lang: Rust 2024 / rust 1.93 [reference/loupe/Cargo.toml:4-5], GTK4 >= 4.16 + libadwaita >= 1.8 + libseccomp [reference/loupe/meson.build:14-18]; Wayland-native via GTK4 (ashpd gtk4_wayland default [reference/loupe/Cargo.toml:22-26]); X11 is an opt-in meson/cargo feature [reference/loupe/meson.build:21, src/meson.build:8-10, Cargo.toml:13].

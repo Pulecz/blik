@@ -1,6 +1,6 @@
 # RESEARCH: mcomix
 
-FROZEN inventory. Verdicts live in DESIGN.md.
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-29 written; 2026-08-29 unfrozen (rule change).
 Source: reference/mcomix/ (behavior + ideas only) - shallow clone of https://git.code.sf.net/p/mcomix/git at 7591c88 (2026-08-24).
 License: GPL-2.0-or-later (confirmed at reference/mcomix/COPYING:1-2 "GNU General Public License ... gpl-2.0"; pyproject.toml:21 classifier "GPLv2"; AUR mcomix tags GPL-2.0-or-later [aur.archlinux.org/rpc/v5/info?arg[]=mcomix, accessed 2026-08-29]) - described behavior only, no code copied.
 Lang: Python >= 3.7 + GTK 3 through PyGObject, pycairo, Pillow [pyproject.toml:15,32-36; mcomix/run.py:111]; ~20.8k lines of .py [wc over mcomix/]. Wayland: a GTK 3 client, so native through GDK's wayland backend in principle; UNVERIFIED for mcomix itself - the tree has no wayland-specific code (grep for wayland/GDK_BACKEND is empty).

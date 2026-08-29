@@ -1,6 +1,6 @@
 # RESEARCH: culling-tools (Photo Mechanic, FastRawViewer, Narrative Select, AfterShoot, darktable culling, digiKam Light Table)
 
-FROZEN inventory. Verdicts live in DESIGN.md.
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-29 written; 2026-08-29 unfrozen (rule change).
 Source: vendor docs on the web, ALL accessed 2026-08-29 (no source clones). Citation prefixes: PMD = https://docs.camerabits.com/support/solutions/articles/ ,
 FRV = https://www.fastrawviewer.com/ , NAR = https://help.narrative.so/en/articles/ , AS = https://support.aftershoot.com/en/articles/ ,
 DT = https://docs.darktable.org/usermanual/5.0/en/ , DK = https://docs.digikam.org/en/ . Anything else is a full URL.

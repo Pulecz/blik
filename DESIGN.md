@@ -241,9 +241,13 @@ Surface = Arch Wiki List_of_applications/Multimedia (local snapshot dated 2025-0
 list and the steal/avoid sweep.
 
 Process (from the ds methodology): read a tool (source where feasible, cloned read-only into reference/),
-write a frozen RESEARCH_<tool>.md (described behavior + ideas only, no code copied - license guard),
-then rule each feature into this file's feature catalog as HAVE / ADD / REJECT+why / DEFER. RESEARCH_*
-files are never edited after their commit; the verdict lives here.
+write a RESEARCH_<tool>.md (described behavior + ideas only, no code copied - license guard), then
+rule each feature into this file's feature catalog as HAVE / ADD / REJECT+why / DEFER. RESEARCH_* files
+are LIVING inventories since 2026-08-29 (before: frozen after their commit - superseded, the freeze let
+UNVERIFIED claims and stale `blik:` status lines live forever): each carries `Last verified:` +
+`Changelog:` in its header, every claim cites file:line or URL + access date, nothing stays labelled
+UNVERIFIED (verify or delete), and DOC-SYNC applies to their `blik:` lines. Proprietary tools are sourced
+from manuals, installed files, and forum evidence (precedent: RESEARCH_XnViewMP.md). The verdict lives here.
 
 Priority tools to study first:
 - Viewers DONE: swayimg, imv, nsxiv, feh, vimiv-qt, qView, pqiv, nomacs, shufti [RESEARCH_*.md]. SKIPPED

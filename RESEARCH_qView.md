@@ -1,6 +1,6 @@
 # RESEARCH: qView
 
-FROZEN inventory. Verdicts live in DESIGN.md. Source: reference/qView/ (behavior + ideas only).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-27. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change). Source: reference/qView/ (behavior + ideas only).
 License: GPL-3.0 (confirmed). Lang: C++/Qt5-6. Identity: "an image viewer designed with minimalism and
 usability in mind." Architecture: QVApplication -> MainWindow (chrome/file-ops) -> QVGraphicsView
 (zoom/pan) -> QVImageCore (async load/cache/sort).

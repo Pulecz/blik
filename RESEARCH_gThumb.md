@@ -1,6 +1,6 @@
 # RESEARCH: gThumb
 
-FROZEN inventory. Verdicts live in DESIGN.md. Source: reference/gthumb/src (Vala/GTK4). License:
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-27. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change). Source: reference/gthumb/src (Vala/GTK4). License:
 GPL-2.0-or-later (confirmed) - behavior + ideas only, no code copied. Headline contrast with blik: gThumb
 has NO database anywhere (grep sqlite = empty) - all state is XML files + per-file sidecars.
 
