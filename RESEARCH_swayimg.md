@@ -1,176 +1,253 @@
 # RESEARCH: swayimg
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-26. Changelog: 2026-08-26 written; 2026-08-29 unfrozen (rule change).
-
-- Source read: `reference/swayimg/` at HEAD (shallow clone, 2026-08-26), docs (README/USAGE/CONFIG/TIPS)
-  + full `src/` tree.
-- License: MIT. GUARD: everything below is DESCRIBED BEHAVIOR and feature IDEAS only. No code was copied
-  and none may be. Architecture notes describe mechanism for learning, not for transcription.
-- Upstream: github.com/artemsen/swayimg. Language: modern C++ (C++20/23), Meson build.
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-26 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added, gallery section corrected).
+- Source read: `reference/swayimg/` (full clone, HEAD aafed37 2026-08-23 = tag v5.5 + 18), docs
+  (README/USAGE/CONFIG/TIPS) + full `src/` tree; installed 5.5-1 (Arch): `man swayimg`,
+  /usr/share/doc/swayimg/{CONFIG,USAGE,README}.md, /usr/share/swayimg/swayimg.lua. All file:line
+  below are relative to the clone and were re-read 2026-08-29. The binary was NOT launched for this
+  pass.
+- License: MIT. GUARD: everything below is DESCRIBED BEHAVIOR and feature IDEAS only. No code was
+  copied and none may be. Architecture notes describe mechanism for learning, not for transcription.
+- Upstream: github.com/artemsen/swayimg. Language: C++ (C++20/23) since the single "Total overhaul
+  of project" commit b5ec101 (2026-03-04) that also introduced Lua config, released as v5.0
+  (2026-03-15, "configuration format has changed, it is now a Lua script"); before that C. Meson
+  build. Maintenance state (GitHub API, 2026-08-29): ACTIVE - v5.0 2026-03-15, v5.1 03-25, v5.2
+  04-09, v5.3 06-18 (JP2/XBM, IPTC/XMP, RAW thumbs, drag-and-drop), v5.4 06-21, v5.5 2026-07-26
+  (imagelist order / loop / thumbnail-reload / broken-image crash fixes); last push 2026-08-29; 9
+  open issues, 0 open PRs, 708 stars. Gallery mode: first commit c883372 "Add initial gallery mode
+  support" 2024-07-21, shipped in v2.5 2024-07-24.
 
 ## What swayimg is
-A lightweight Wayland/DRM-native image viewer, no GUI toolkit, with viewer + slideshow + gallery modes
-and a large Lua scripting surface. It is the closest existing tool to blik's viewer half, and the one
-the owner already likes. Key architectural fact: it is a PURE-CPU software renderer (wl_shm ARGB8888
-buffers, no EGL/GPU anywhere) and is still fast - an important data point for blik's S1 GUI spike.
+A lightweight Wayland/DRM-native image viewer, no GUI toolkit, with viewer + slideshow + gallery
+modes and a large Lua scripting surface. It is the closest existing tool to blik's viewer half, the
+one the owner already likes, and now the fastest native-Wayland opener on the bench rig (sec
+Measured). Key architectural fact: it is a PURE-CPU software renderer (wl_shm ARGB8888 buffers, no
+EGL/GPU anywhere) and is still fast.
 
 ## Verdict legend
-`blik: HAVE / PARTIAL / MISSING. PROPOSED: ADD | REJECT+why | DEFER`  (maps to DESIGN section 5)
+`blik: HAVE / PARTIAL / MISSING (evidence). PROPOSED: ADD <slice> | REJECT why | POST-1.0 | KEEP.` Slices = the 2026-08-28/29 rulings (v0.5 ... v1.0, post-1.0).
 
 ---
 
 ## 1. Modes
-- Viewer / Slideshow / Gallery, switchable at runtime (Enter toggles viewer<->gallery, `s` slideshow),
-  forced via `-v/-g/-s`. Single-image is the default when given a file.
-  blik: PARTIAL (viewer + grid planned). PROPOSED: ADD the three-mode model with a one-key
-  viewer<->grid toggle; slideshow stays PLANNED/low-priority.
+- Viewer / Slideshow / Gallery [src/appmode.hpp:20-24], switchable at runtime: Enter toggles
+  viewer<->gallery, `s` slideshow [src/defaults.cpp:44-56,292-303; man swayimg KEYS]; forced via
+  `-v/--viewer`, `-g/--gallery`, `-s/--slideshow` [src/main.cpp:178,183,188]. NOTE: `-v` is VIEWER
+  MODE, not version; version is `-V/--version` [src/main.cpp:178-181,264-271; USAGE.md:28-32].
+  Single-image is the default when given a file.
+  blik: HAVE (viewer + grid with Enter toggle since v0.3, slideshow `s` with `[view]
+  slideshow_secs`/`slideshow_loop`, `--grid` start flag). PROPOSED: KEEP.
 
 ## 2. Image list + navigation
-- Sort orders: none / alpha / numeric (natural, digit-aware) / mtime / size / random, plus reverse.
-  blik: MISSING. PROPOSED: ADD - numeric/natural + mtime + reverse are table stakes for a folder viewer.
-- Recursive directory reading; "adjacent" (auto-add sibling files from the opened file's dir).
-  blik: MISSING. PROPOSED: ADD - "open one file, riffle its whole folder" IS blik's north-star; adjacent
-  is exactly principle 2.
-- Directions: first/last/next/prev/next_dir/prev_dir/random, plus distance jumps.
-  blik: PARTIAL (next/prev). PROPOSED: ADD next_dir/prev_dir (directory jumps) + random.
-- Inputs: files, dirs, stdin (`-`), `exec://<cmd>` (decode a command's stdout), `-f FILE` (list file).
-  blik: MISSING. PROPOSED: DEFER - stdin `-` and `-f` are cheap and worth a later ADD; `exec://` is niche,
-  DEFER/REJECT.
+- Sort orders: None / Alpha / Numeric (natural, the default) / Mtime / Size / Random, plus reverse
+  [src/imagelist.hpp:18-25,98,213; src/defaults.hpp:34-35].
+  blik: PARTIAL (`[view] sort` = name | mtime | size + `sort_reverse`; name = plain byte order).
+  PROPOSED: ADD natural as ruled (v0.8 `[view] sort = "natural"`; swayimg makes natural the DEFAULT
+  - DESIGN should decide whether blik does too); ADD random as ruled (PLANNED navigation).
+- Recursive directory reading and "adjacent" (auto-add siblings of the opened file) are two
+  booleans, BOTH default OFF [src/imagelist.hpp:216-217; src/imagelist.cpp:475,506;
+  src/defaults.hpp:36-37; CONFIG.md:471,481]. Consequence measured on the bench: `swayimg FILE`
+  yields a ONE-image list with no next image unless `-e "swayimg.imagelist.adjacent=true"` is
+  passed.
+  blik: HAVE adjacent behaviour by default (`blik FILE` lists the folder - principle 2); recursive
+  MISSING (post-1.0 ruled: recursive/adjacent loads). PROPOSED: KEEP; blik's default is the right
+  one for a folder viewer.
+- Directions: First / Last / Next / Prev / NextParent / PrevParent (the file's "next_dir/prev_dir")
+  / Random, plus a signed-distance overload [src/imagelist.hpp:28-36; src/imagelist.cpp:380].
+  blik: PARTIAL (next/prev/first/last with auto-repeat; next_dir/prev_dir/random PLANNED). PROPOSED:
+  KEEP the ruling.
+- Inputs: files, dirs, stdin (`-` rewritten to a pseudo-path), `exec://<cmd>` (decode a command's
+  stdout through a pipe reader), `-f FILE` newline list [src/application.cpp:246-247;
+  src/image.hpp:26-28; src/imageformat.cpp:139; src/main.cpp:193].
+  blik: MISSING (all three; not ruled). PROPOSED: POST-1.0 for `-f` and stdin (cheap, but the
+  TUI/`--print` post-1.0 CLI work is where they belong); REJECT `exec://`.
 
 ## 3. Viewer: scale / position / zoom / pan
-- Fixed scale modes: optimal (100% or fit-down) / width / height / fit / fill / real (100%) / keep
-  (same scale as previous image). Plus absolute scale, autocenter, loop, default scale+position, 9 fixed
-  positions.
-  blik: MISSING. PROPOSED: ADD the full fixed-scale set; "keep" (hold scale across images) is a strong
-  idea for comparing shots while riffling.
-- Zoom/pan are just `double scale` + `Point position` state in viewer.cpp, fed to the renderer; not in
-  the render core. Pinch-gesture zoom supported.
-  blik: HAVE (planned, GPU). PROPOSED: keep zoom/pan as view state; DEFER pinch.
-- Antialiasing toggle (`a`): separable Magic Kernel Sharp 2013 resampler, fixed-point int16 kernels.
-  blik: MISSING. PROPOSED: DEFER - a GPU sampler covers this; keep MKS in mind IF a CPU path is chosen (S1).
+- Scale modes: Optimal (100% or fit-down) / FitWindow / FitWidth / FitHeight / FillWindow / RealSize
+  / Keep (hold the scale across images); nine anchor positions; autocenter and list-loop both
+  default true [src/viewer.hpp:20-27,31-41; src/defaults.hpp:73-74].
+  blik: HAVE fit/fill/actual/width/height (`0` / shift+0 cycle), zoom + pan, zoom to cursor; MISSING
+  Optimal and Keep. PROPOSED: ADD `keep` (hold scale + position across next/prev) as a v0.9
+  compare-view sibling - it is the poor man's compare while riffling and is a few lines once view
+  state is a struct; Optimal = a real gap: blik's fit DOES upscale small images (blik-core view.rs:44-57
+  `base_scale` has no 1.0 clamp), so "fit but never enlarge" is MISSING - ADD as the `[view]` fit
+  default question for v0.8 (one `min(1.0)`; swayimg, feh --scale-down and XnViewMP fitLarge all
+  default to no-upscale).
+- Zoom/pan are `double scale` + position state in the viewer, fed to the renderer, not inside it.
+  Pinch gesture supported (`pinch_factor` per mode).
+  blik: HAVE. PROPOSED: KEEP; pinch = POST-1.0 (no touch hardware on the owner's rig).
+- Antialiasing toggle `a`: separable Magic Kernel Sharp 2013 resampler with int16 fixed-point
+  kernels [src/defaults.cpp:73-78; src/render.cpp:126,140-141,192].
+  blik: N/A (GPU sampler). PROPOSED: KEEP; the ruled v0.8 nearest/linear-by-zoom toggle is blik's
+  equivalent; MKS only matters for the post-1.0 `--no-gpu` softbuffer path.
 
 ## 4. Viewer: transforms + export
-- Rotate 90/180/270 and flip h/v are VIEW transforms that physically rotate the frame pixmaps in memory;
-  they are NOT written back to the file.
-  blik: PARTIAL. PROPOSED: ADD but go further - blik's edits (crop/rotate/resize/flip/convert) WRITE BACK
-  to disk (D-3). This is a deliberate divergence: swayimg only transforms the view.
-- `export()` writes the currently displayed frame to a PNG.
-  blik: PARTIAL. PROPOSED: ADD a broader save/convert (blik's structural-edit + format-convert covers this).
-- Backgrounds: solid, extend (zoom-fill + blur), mirror (tiled + blur); chessboard for transparency.
-  blik: MISSING. PROPOSED: ADD chessboard (standard for transparency); REJECT extend/mirror-blur as
-  overkill for a lightweight tool.
+- Rotate 90/180/270 and flip h/v physically transform the decoded frame pixmaps in memory, never the
+  file [src/image.cpp:24-43; src/viewer.cpp:134-139]; export() writes the current frame through the
+  PNG encoder [src/imageformat.cpp:421-432].
+  blik: PARTIAL (view rotate + EXIF orientation HAVE; view flip MISSING; write-back MISSING = v0.6
+  structural edit ruled: crop, rotate/flip write-back lossless JPEG where possible, resize, single
+  convert). PROPOSED: KEEP; add a view-only flip alongside the v0.6 flip write-back (same key,
+  `[cull]`-style arm decides whether it touches disk - DESIGN to decide).
+- Backgrounds: window = solid colour or Mirror / Extend / Auto (Auto = mirror for landscape, extend
+  for portrait; the slideshow default), both blurred; a chessboard behind image transparency
+  [src/viewer.hpp:44-48; src/viewer.cpp:495-514; src/render.hpp:40-51; src/defaults.hpp:78-81,111].
+  blik: MISSING chessboard (v0.8 ruled). PROPOSED: KEEP; REJECT extend/mirror/auto blur (CPU-only
+  eye candy).
 
 ## 5. Marking + culling (THE key gap)
-- Insert = mark/unmark: toggles an in-memory `bool mark` on the image entry, draws a mark icon. In-memory
-  only.
-- Delete = skip: removes the entry from the in-memory image list and advances to the neighbor. The FILE
-  IS NOT TOUCHED on disk.
-- Actual file operations (delete/move/copy on marked files) are NOT built in - they are left to the user's
-  Lua config (the docs' example binds Delete to `os.remove(image.path)`).
-  blik: MISSING. PROPOSED: ADD as a FIRST-CLASS built-in - mark + move/copy/trash to configured target
-  folders by keypress, no scripting required. This is blik's core differentiator over swayimg (DESIGN
-  principle 3 + the culling feature). Steal swayimg's separation of "mark = tag" from "act on marks", but
-  make the act built-in and file-op-oriented.
+- Insert = mark toggle: `bool mark` on the image entry, in-memory only, drawn as an icon
+  [src/image.hpp:22; src/defaults.cpp:57-59; src/appmode.hpp:133]. Delete = SKIP: removes the entry
+  from the list, file untouched [src/defaults.cpp:60-67]. Real file operations are left to the
+  user's Lua: TIPS.md binds Delete to `os.remove(image.path)` [TIPS.md:35-47]. v5.0's release note
+  calls this "marking mode". Nothing moves or copies files; nothing undoes.
+  blik: HAVE - the differentiator, shipped v0.2: marks `m`/shift+m, bare 1-9 MOVE current-or-marked
+  to `[targets]` slot N + advance, shift+1-9 COPY, Delete = XDG trash, Shift+Delete permanent, `u`
+  single-level batch undo with exact positions, ARM-LOCK `c`, collisions + EXDEV handled, async with
+  the list updated directly, HUD. PROPOSED: KEEP; runtime targets = v0.5 (tree "set target N",
+  targets.toml). The one swayimg detail still worth having: list-SKIP (hide an entry without
+  touching disk) as a PLANNED marks-slice verb, since "drop this from my riffle" is not "trash it".
 
-## 6. Gallery / thumbnails
-- Grid IS virtualized: only visible thumbnails (plus a cache margin) are laid out and decoded; scrolling
-  recenters the selected row. Thumb size +/- at runtime; aspect fit/fill/keep; selection border/scale-up;
-  mark icon; placeholder for not-yet-loaded.
-  blik: MISSING (grid = S1). PROPOSED: ADD - virtualization is mandatory for big folders; adopt the
-  visible-scheme + cache-margin approach.
-- Thumbnails generated on a worker pool, visible-first (bidirectional fan-out from selection); memory
-  cache of N invisible thumbs; optional PRELOAD of invisible thumbs.
-  blik: MISSING. PROPOSED: ADD - worker-pool + visible-first ordering + bounded memory cache.
-- Persistent thumbnail cache (`pstore`): thumbs saved as PNGs mirroring source paths, invalidated via
-  stored inode+size metadata.
-  blik: MISSING (O-4). PROPOSED: ADD - the inode+size invalidation key is the good idea; decide freedesktop
-  spec vs own store during the thumbnail-cache design (O-4).
-- `embedded_thumb`: use embedded thumbnails (currently RAW only).
-  blik: MISSING. PROPOSED: DEFER - this is exactly the "RAW embedded preview" idea; deferred with RAW (D-4).
+## 6. Gallery / thumbnails (corrected 2026-08-29)
+- Gallery mode since v2.5 (2024-07-24; commit c883372). Enter toggles viewer<->gallery, Insert marks
+  the selected thumbnail, `+`/`-` (and Ctrl+wheel) resize thumbs at runtime, `f` fullscreen, `t`
+  text layer [man swayimg KEYS "Gallery"; USAGE.md:111; src/defaults.cpp:328-356].
+- Virtualized: the layout `scheme` holds only visible tiles [src/layout.cpp:50-102;
+  src/layout.hpp:35,109-110]. CORRECTED: there is NO extra "cache margin" in the layout (the
+  2026-08-26 text claimed one); the invisible-thumb MEMORY cache is a separate count. Aspect
+  fit/fill/keep, selection border colour/size, selected scale, mark icon colour, a file-icon
+  placeholder [src/gallery.hpp:19-23; src/gallery.cpp:382-410].
+- Thumbnails on a ThreadPool, queued alternately forward from the selection and backward from its
+  predecessor (bidirectional fan-out), bounded by the visible range unless `preload` is on;
+  invisible thumbs kept up to `cache` [src/gallery.hpp:224,249-251; src/gallery.cpp:421-468].
+  Fragile detail: with preload off the counter underflows to SIZE_MAX and only the visible-range
+  check stops the fan-out [src/gallery.cpp:435-456].
+- Persistent thumbnail cache `pstore`: PNGs under `$XDG_CACHE_HOME/swayimg` (else
+  `~/.cache/swayimg`) at `<root>/<absolute source path>`, i.e. the cache tree mirrors the
+  filesystem; each PNG carries inode + size metadata compared on load; OFF by default
+  [src/gallery.cpp:32,534-597; src/defaults.cpp:481-509; src/defaults.hpp:134]. NOT the freedesktop
+  thumbnail spec.
+- Lua config namespace is `swayimg.gallery.*` in 5.5, fields: aspect, thumb_size, padding_size,
+  border_size, selected_scale, window_color, unselected_color, selected_color, border_color, hover,
+  pstore, pstore_path, preload, cache, embedded_thumb, mark_color, pinch_factor
+  [src/luaengine.cpp:1549-1765; /usr/share/doc/swayimg/CONFIG.md:157-187 (installed 5.5);
+  /usr/share/swayimg/swayimg.lua:606-683]. `embedded_thumb` is honoured only by the libraw decoder
+  [src/formats/raw.cpp:94; src/imageformat.hpp:201].
+  blik: HAVE virtualized grid (v0.3), Thumbnailer worker pool (`[perf] thumb_workers` 6), in-memory
+  256 MiB thumb cache, click/double-click/right-click mark, cull from the grid; MISSING on-disk
+  thumbs (O-4 v0.8 ruled = freedesktop cache, NOT swayimg's path-mirror PNG store) and RAW embedded
+  thumbs (v0.9 embedded-preview-first ruled). PROPOSED: KEEP; the inode+size (blik: mtime+size, per
+  the freedesktop spec) invalidation key is the part to carry into O-4; blik's Thumbnailer
+  already takes its window in priority order nearest-the-viewport-first with the center never
+  evicted (blik-core thumbs.rs:10-19, 42-44, 104-107) - HAVE, nothing to add.
 
 ## 7. Metadata + info overlay
-- EXIF/XMP/IPTC read via exiv2; auto EXIF-orientation; templated text overlay with fields ({name},{path},
-  {size},{sizehr},{time},{format},{scale},{list.index/total},{frame.*},{meta.* = any EXIF/XMP/IPTC tag}),
-  4 corner blocks, tab-aligned key/value.
-  blik: PARTIAL (EXIF orientation via kamadak-exif). PROPOSED: ADD EXIF-orientation (already planned);
-  DEFER the full XMP/IPTC + templated overlay (nice info layer, MAYBE later; blik is file-ops not metadata).
+- EXIF/XMP/IPTC read via exiv2 [src/imageformat.cpp:23,312-338]; orientation fixed centrally after
+  decode [src/imageformat.cpp:225-226,470-485]; templated text overlay with tokens {name} {dir}
+  {path} {size} {sizehr} {time} {format} {scale} {list.index} {list.total} {frame.*} {meta.* = any
+  exiv2 tag}, four corner blocks [src/text.hpp:20-26,31-46; CONFIG.md:889-903].
+  blik: PARTIAL (`i` overlay with `[info] fields` =
+  name/index/path/dims/format/size/mtime/zoom/rotation/frame; EXIF orientation via kamadak-exif; no
+  XMP/IPTC, no `{meta.*}`). PROPOSED: KEEP; `{meta.*}` = POST-1.0 with EXIF-date sort (the same exif
+  read serves both); free-position corner blocks REJECT (one overlay, one place).
 
 ## 8. Config + keybinding model
-- Config is a Lua script (`init.lua`, XDG search path). Per-mode binding maps of Input -> callback;
-  `on_key`/`on_mouse`/`on_signal` bind Lua functions; `bind_reset` clears; keys parse as "Ctrl+Shift+x".
-  Callbacks also for on_image_change / on_redrawn / on_window_resize; `defer(secs, fn)` via timerfd; SIGUSR1/2
-  bound to actions.
-  blik: MISSING (O-1). PROPOSED: DEFER Lua as the whole config engine (heavy: embeds LuaBridge, ~2000 lines
-  of binding, deprecated-alias churn). ADD a simple declarative keymap (TOML) mapping keys -> named actions,
-  with the per-mode Input->action map and the "Ctrl+Shift+x" parse borrowed. Revisit scripting later if
-  users need it. swayimg proves a scriptable model works and is powerful; blik trades power for a smaller core.
+- Config is Lua `init.lua` resolved over XDG_CONFIG_HOME / XDG_CONFIG_DIRS / HOME / etc-xdg
+  [src/luaengine.cpp:178-210]; per-mode `on_key` / `on_mouse` / `on_signal` / `on_image_change`,
+  global `on_window_resize` / `on_initialized` / `on_redrawn`, `bind_reset`, `defer(secs, fn)` on a
+  timerfd, SIGUSR1/2 through eventfds [src/luaengine.cpp:577-650,1920-1997; src/fdevent.cpp:45;
+  src/application.cpp:86-87,568-576]; key strings parse as "Ctrl+Shift+x" but the parser splits on
+  `+`, `-` AND space, so the minus key must be spelled `minus` [src/input.cpp:67-125, esp. 94];
+  LuaBridge is vendored under src/external [src/external/luabridge/LuaBridge.h;
+  src/luaengine.cpp:321]. `-e/--execute LUA` runs a chunk AFTER init.lua, so it overrides config
+  (the bench relies on this) [src/main.cpp:247-250; src/application.cpp:64-65; USAGE.md:57-58];
+  `--appid` has an undocumented `-a` short form [src/main.cpp:251].
+  blik: HAVE TOML config with `[keys]` tables per surface (`[keys.tree]` v0.5), `blik init`
+  template, typo warnings; scripting MISSING (post-1.0 IPC/hooks O-3; owner ruling: config = TOML,
+  Lua = scripting only, later). PROPOSED: KEEP; REJECT Lua-as-the-config-engine (v5.0 shows the
+  cost: a 2000-line binding layer, deprecated aliases like `switch_image` -> `select` inside one
+  minor series [swayimg.lua:688-698]); ADD an `--execute`-style CLI override for config keys ONLY if
+  benchmarking needs it (blik's private config dir already serves the harness - so REJECT for now).
 
 ## 9. Extras (mostly out of scope)
-- Overlay mode: floating window matching the focused window (simulate image in a terminal), via Sway/
-  Hyprland IPC (JSON over their UNIX socket). blik: PROPOSED REJECT - niche, compositor-specific.
-- DRM/KMS backend (TTY/console viewing, dumb buffers, page-flip). blik: PROPOSED REJECT - Wayland-first.
-- Drag-and-drop image to external apps (wl_data_device). blik: PROPOSED DEFER.
-- Formats: 21 built-in decoders (jpeg/jxl/jp2/png/gif/svg/webp/heif/avif/tiff/sixel/raw/exr/dicom/ttf/bmp/
-  pnm/tga/xbm/qoi/farbfeld) each via a C lib. blik: D-4 is narrower. PROPOSED: REJECT exotic (dicom/exr/
-  jp2/ttf/sixel), DEFER raw; adopt the REGISTRY PATTERN (below), not the breadth.
+- Overlay mode: floating window matched to the focused window via Sway (SWAYSOCK) or Hyprland IPC
+  [src/compositor.cpp:182-186,211,343]. blik: REJECT (compositor-specific).
+- DRM/KMS backend for the TTY [src/ui_drm.hpp:11-13; meson.build:131]. blik: REJECT (Wayland-first).
+- Drag-and-drop OUT to other apps via wl_data_source (text/plain + uri-list) on right-drag
+  [src/ui_wayland.cpp:162-172]. blik: MISSING; drag-IN v0.8 ruled, drag-OUT not ruled -> POST-1.0.
+- Formats: 21 decoders in src/formats/ - avif(libavif) bmp dicom exr(OpenEXR) farbfeld gif(giflib)
+  heif(libheif) jp2(openjp2) jpeg(libjpeg) jxl(libjxl) png(libpng) pnm qoi raw(libraw)
+  sixel(libsixel) svg(librsvg) tga tiff(libtiff) ttf(freetype) webp(libwebp) xbm; eight are
+  dependency-free and always built [meson.build:85-119,299-306,320-356]. blik: narrower by design
+  (JPEG/PNG/GIF/WebP/AVIF/HEIF/SVG; JXL v0.9; RAW v0.9 embedded-first; TIFF/EXR/PSD/DICOM NOT).
+  PROPOSED: KEEP.
 
 ---
 
 ## Architecture notes (mechanism only - for blik's own implementation, written fresh)
+- Event loop: one `poll()` over a pollfd vector [src/application.cpp:363-382]; events are
+  std::variant structs [src/appevent.hpp:12,16-60]; the queue COALESCES redraws - a pending
+  WindowRedraw at the tail swallows the next and is kept last [src/application.cpp:210-221]. ->
+  blik: egui's reactive repaint (0 % idle, 0 % occluded measured) already gives this; nothing to
+  add.
+- Backend seam: abstract `Ui` with exactly `lock_surface() -> Pixmap*` and `commit_surface()`
+  [src/ui.hpp:89,94]; the Wayland UI is ONE ARGB8888 wl_shm buffer, `wl_surface_frame` throttled, an
+  atomic `drawn` flag with wait/notify; no EGL symbol anywhere in src
+  [src/ui_wayland.cpp:753-787,826; src/ui_wayland.hpp:143,216]. -> blik: this is the post-1.0
+  `--no-gpu` softbuffer path in one paragraph. The bench makes the trade-off concrete: swayimg maps
+  its window at 107 ms, blik at 191 ms (wgpu/winit init) - the v0.8 startup perf debt.
+- Renderer: multithreaded CPU rasterizer, visible height split into row bands at
+  MIN_PIXELS_PER_THREAD = 300*300 [src/render.cpp:15,67-98]; NN or MKS; zoom/pan/rotate are caller
+  state.
+- Decoder registry: formats self-register into a priority-sorted list; decode() walks it in order
+  and takes the first non-null [src/imageformat.cpp:204-211,359-366,470-485]; input is mmap-backed
+  [src/imageformat.cpp:119]. CORRECTED: `check_signature()` is NOT a universal probe - about ten of
+  21 decoders use it, the rest let their library try and fail, so this is a try-everything loop in
+  priority order, not signature dispatch. -> blik: v0.8 magic-byte sniff should be a real sniff
+  (`infer`-style header table), then ONE decoder - not swayimg's loop.
+- Image model: `Image = frames(Pixmap + duration)` + meta; `ImageEntry` = {index, path, mtime, size,
+  bool mark, bool removed} as shared_ptr [src/image.hpp:21-23]; `ImageList` = vector + path map,
+  add() dedupes/sorts/reindexes [src/imagelist.hpp:207-208; src/imagelist.cpp:159-172,506,545-566];
+  a decode failure while switching drops the entry [src/viewer.cpp:102-105].
+- Prefetch: a DEDICATED std::thread separate from the render pool; bounded `preload` (forward,
+  default 1) and `history` (default 1) deques; lookup order preload -> history -> decode
+  [src/viewer.hpp:261-274,299,332-335; src/viewer.cpp:429-455; src/defaults.hpp:84-85]. -> blik:
+  HAVE the same shape with radius 3 both ways (hence 498 MB RSS vs swayimg's 179 MB - the v0.8
+  `[perf] cache_mb` debt; swayimg's 1+1 default is the low end of the same dial).
+- Gallery: see sec 6. FS monitor: inotify on the PARENT directory, masks CLOSE_WRITE / CREATE /
+  DELETE / MOVE + DELETE_SELF / MOVE_SELF, one fd in the poll loop
+  [src/fsmonitor.cpp:50,85-95,120-147]. -> blik: post-1.0 inotify watch, this is the model.
+- Input: per-mode `map<Input, callback>`; Input parses keyboard/mouse/signal names
+  [src/input.cpp:67-125].
 
-- Event loop: a single `poll()` over a vector of pollfds; every source is an fd (Wayland, inotify, timers,
-  signals, a cross-thread eventfd notifier). Events are a variant/enum dispatched by visit/match; the queue
-  COALESCES redraws (never two pending). -> blik: a Rust `calloop`/`mio` loop + `enum Event`; steal redraw
-  coalescing (cheap, high value).
-- Backend seam: an abstract `Ui` with `lock_surface() -> Pixmap*` + `commit_surface()`; modes render into a
-  `Pixmap` and never know the backend. Wayland path is wl_shm (mmap ARGB8888, single buffer, correctness via
-  an atomic `drawn` flag + `wl_surface_frame` throttle) - NO EGL/GPU. -> blik: this proves a CPU present path
-  is enough for the viewer; makes the S1 GPU-vs-CPU question real (see below).
-- `Pixmap`: one surface type (format + owned/attached bytes + stride, zero-copy submap, CPU fill/blend/copy/
-  rotate/flip) shared by decoders, renderer, and both UIs.
-- Renderer: multithreaded CPU rasterizer; splits the visible dst rect into horizontal strips, one pool task
-  per strip (>= ~90k px/thread). NN or Magic Kernel Sharp AA. Zoom/pan/rotate are caller state, not renderer.
-- Decoder registry: each format subclasses `ImageFormat` and self-registers (static global) into a factory
-  sorted by Priority; decode is a PROBE CHAIN - iterate by priority, each self-rejects via magic-byte
-  `check_signature()`, first non-null wins. Input is mmap-backed (also stdin/exec sources). EXIF orientation
-  fixed centrally post-decode. -> blik: matches the planned `Decoder` trait; use `infer` for magic-byte probe
-  + a priority order.
-- Image model: `Image = Vec<Frame{Pixmap, duration_ms}>` (animation = multiframe) + meta; `ImageEntry` =
-  light node {index, path, mtime, size, bool mark, bool removed}, shared_ptr so it survives list mutation.
-  `ImageList` = ordered `Vec<entry>` + `HashMap<path,entry>` for O(1) find; add() recurses dirs, dedupes,
-  sorts, reindexes.
-- Prefetch: a DEDICATED read-ahead std::thread (separate from the render pool). After each image change it
-  decodes up to N forward neighbors into a bounded `preload` deque; a bounded `history` deque holds recently
-  viewed. set_current checks preload then history before decoding. Decode failure -> auto-remove the entry
-  (skip unreadable files). -> blik: THIS is the S2 model, near-verbatim in spirit.
-- Gallery: `Layout` computes only the visible `scheme` of thumbnails; thumbs generated on a 4-thread pool,
-  visible-first; memory map of entry->thumb evicted outside [visible +/- cache]; optional on-disk PNG cache
-  keyed by inode+size. -> blik: the S1 grid + O-4 cache design.
-- FS monitor: inotify on the PARENT directory (not per-file), one fd in the poll loop; masks CLOSE_WRITE/
-  CREATE/DELETE/MOVE; translates to app events that mutate the ImageList. -> blik: the S5 model.
-- Input: per-mode `map<Input, callback>` for keyboard/mouse/signal; Input parses "Ctrl+Shift+x"/"MouseLeft".
+## Measured on this rig (2026-08-29)
+Published row (bench/results/2026-08-29-desktop.md, harness 4315d80; Ryzen 9 9950X3D, sway 1.12,
+3440x1440, 16 MP JPEG; warm N=20, cold N=10; ms): swayimg 5.5 window mapped 107, open-to-pixels warm
+139 / file-cold 147 = the FASTEST NATIVE-WAYLAND opener of 7 viewers (only feh, an X11 client under
+Xwayland, is quicker at 118), next-image 40, idle CPU 0 %, RSS 179 MB (second lowest after feh's
+81). Command line used: `swayimg -e 'swayimg.viewer.default_scale="fit"; swayimg.text.visible=false;
+swayimg.decoration=false; swayimg.overlay=false; swayimg.imagelist.order="alpha";
+swayimg.imagelist.adjacent=true' FILE` (adjacent=true because the 5.5 default gives a one-image
+list); grid runs used `-g -e '... swayimg.gallery.pstore=false ...' DIR`. `swayimg -v` (= `--viewer` with no file; `-V` prints the version, verified) SEGFAULTED
+(rc 139) on this box: in 5.5 `-v` is `--viewer` (force viewer mode), NOT version - so the crash is
+"viewer mode with no file argument", the version flag is `-V`. UNSETTLED: whether `-V` prints
+cleanly here and whether `-v FILE` also crashes were not tested (the binary was not launched for
+this pass). blik 0.4.1 on the same rig: mapped 191 / open 269 / cold 300 / next 40 / idle 0 / RSS
+498. Reading: no-toolkit CPU present wins the first 130 ms of startup outright; once open,
+next-image is a tie.
 
 ## Top 5 mechanisms to steal (mechanism, not code)
-1. fd-centric poll loop + enum event queue with redraw coalescing.
-2. Backend seam `Ui: lock_surface()->Pixmap / commit_surface()`; wl_shm software present (no EGL) as a
-   viable baseline.
-3. Priority self-probing decoder registry (magic bytes, first match wins).
-4. Dedicated read-ahead thread + bounded preload/history caches keyed by entry + decode-fail auto-remove.
-5. Virtualized gallery (visible-scheme layout) + worker-pool thumbs + on-disk cache keyed by inode+size.
+1. `keep` scale mode (hold scale + position across images) - the riffle-compare trick blik lacks
+   (sec 3).
+2. List-SKIP as a verb distinct from trash (sec 5) for the PLANNED marks slice.
+3. Prefetch = dedicated thread + bounded preload/history deques (sec Architecture) - blik has it;
+   swayimg's 1+1 default is the memory-discipline end of the `[perf] cache_mb` dial.
+4. Inode(mtime)+size invalidation key for the on-disk thumb cache (sec 6) -> O-4, on the freedesktop
+   layout not swayimg's path mirror.
+5. inotify on the parent directory, one fd, four masks (sec Architecture) -> post-1.0 watch.
 
 ## Reject / overkill for blik
-DRM backend; compositor-IPC overlay; the full Lua/LuaBridge config engine; 21 exotic format decoders
-(DICOM/EXR/JP2/TTF/SIXEL/RAW breadth); CPU-only mirror/extend blurred backgrounds.
-
-## Headline verdicts to fold into DESIGN section 5
-- ADD: three-mode + one-key viewer<->grid toggle; sort orders (numeric/mtime/size/random+reverse);
-  recursive + adjacent folder loading; next_dir/prev_dir/random nav; full fixed-scale set incl "keep";
-  virtualized thumbnail grid + worker-pool thumbs + on-disk cache keyed by inode+size; dedicated read-ahead
-  thread with preload/history caches; chessboard transparency; FIRST-CLASS mark + move/copy/trash-to-target
-  culling (the swayimg gap).
-- DEFER: stdin/`-f` inputs; embedded/RAW thumbnails; full XMP/IPTC + templated info overlay; scripting;
-  drag-and-drop; pinch.
-- REJECT: DRM backend; compositor overlay; extend/mirror blurred backgrounds; exotic format breadth.
-- OPEN for the owner: S1 should measure a CPU baseline (softbuffer + fast_image_resize), not only egui vs
-  winit+wgpu - swayimg shows CPU present is fast enough for the single-image viewer; GPU's real win is the
-  thumbnail grid and continuous-zoom smoothness. (Raised to DESIGN risk R-1 / open question.)
+DRM backend; compositor-IPC overlay; Lua as the config engine (LuaBridge + alias churn); 21 exotic
+decoders (DICOM/EXR/JP2/TTF/SIXEL breadth); CPU-only mirror/extend/auto blurred backgrounds;
+`exec://` inputs; try-every-decoder probing; the path-mirror pstore instead of the freedesktop
+cache.
