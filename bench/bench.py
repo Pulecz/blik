@@ -39,7 +39,8 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 SENTINEL = ".blik-bench-sandbox"
-REGION = 96  # probe region edge, px
+REGION = 96  # probe region edge, px (drops to 64 when the fitted image is narrower than 200 px)
+IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp", ".avif", ".heic", ".heif", ".gif", ".jxl")
 STDDEV_TH = 8.0  # grayscale stddev above which a region holds "content"
 CHANGE_TH = 6.0  # mean abs diff vs the baseline / previous image above which "something changed"
 FORBIDDEN_KEYS = {"q", "Escape", "x", "Delete", "Insert", "Return", "KP_Enter"}
@@ -274,15 +275,20 @@ class Bench:
         self.region = None
         self.confirm_region = None
         self.rig = Rig.describe()
-        self.csv_path = self.results_dir / f"{self.rig['date']}-{self.rig['host']}.csv"
-        self.proof_dir = self.results_dir / f"{self.rig['date']}-{self.rig['host']}" / "proof"
+        # The default image set keeps the bare <date>-<host> names; another set gets a -<set> suffix so
+        # two sets run on the same day never share a CSV, a proof dir, or a chart.
+        self.set_name = args.set
+        tag = "" if args.set == DEFAULT_SET else f"-{args.set}"
+        self.rig["set"] = args.set
+        self.csv_path = self.results_dir / f"{self.rig['date']}-{self.rig['host']}{tag}.csv"
+        self.proof_dir = self.results_dir / f"{self.rig['date']}-{self.rig['host']}{tag}" / "proof"
 
     # ---------- setup ----------
     def prepare_images(self, src_dir, first, second):
         self.img_dir.mkdir(parents=True, exist_ok=True)
         (self.scratch / SENTINEL).touch()
         for f in sorted(Path(src_dir).glob("*")):
-            if f.suffix.lower() in (".jpg", ".jpeg"):
+            if f.suffix.lower() in IMAGE_SUFFIXES:
                 dst = self.img_dir / f.name
                 if not dst.exists():
                     shutil.copy2(f, dst)
@@ -299,6 +305,7 @@ class Bench:
         if i2 != i1 + 1:
             raise SystemExit(f"{second} must directly follow {first} in name order (got {names})")
         self.image_size = Image.open(self.file1).size
+        log(f"set {self.set_name}: {self.file1.name} {self.image_size[0]}x{self.image_size[1]} -> {self.file2.name}")
 
     def xdg(self, viewer):
         base = self.scratch / "xdg" / viewer.name
@@ -345,20 +352,23 @@ class Bench:
         fx, fy = wx + (ww - fw) / 2, wy + (wh - fh) / 2
         ref = Image.open(self.file1).convert("L").resize((max(1, int(fw)), max(1, int(fh))), Image.BILINEAR)
         ref = np.asarray(ref, dtype=np.float32)
+        # A tall or very wide image fits as a thin sliver (a 1342x11035 PNG is 172 px wide here): shrink
+        # the region so two of them still fit inside the sliver. The probe reads the size from the tuple.
+        region_px = 64 if min(fw, fh) < 200 else REGION
         cands = []
         for ry in (0.2, 0.3, 0.4, 0.6, 0.7, 0.8):
             for rx in (0.15, 0.25, 0.35, 0.65, 0.75, 0.85):
-                x = int(fx + rx * fw - REGION / 2)
-                y = int(fy + ry * fh - REGION / 2)
+                x = int(fx + rx * fw - region_px / 2)
+                y = int(fy + ry * fh - region_px / 2)
                 lx, ly = int(x - fx), int(y - fy)
-                if lx < 0 or ly < 0 or lx + REGION > ref.shape[1] or ly + REGION > ref.shape[0]:
+                if lx < 0 or ly < 0 or lx + region_px > ref.shape[1] or ly + region_px > ref.shape[0]:
                     continue
-                crop = ref[ly : ly + REGION, lx : lx + REGION]
-                cands.append((float(crop.std()), (x, y, REGION, REGION), crop))
+                crop = ref[ly : ly + region_px, lx : lx + region_px]
+                cands.append((float(crop.std()), (x, y, region_px, region_px), crop))
         cands.sort(key=lambda c: -c[0])
         self.region = cands[0][1]
         self.region_ref = cands[0][2]
-        far = [c for c in cands[1:] if abs(c[1][0] - self.region[0]) > 600 or abs(c[1][1] - self.region[1]) > 400]
+        far = [c for c in cands[1:] if abs(c[1][0] - self.region[0]) > min(600, fw / 2) or abs(c[1][1] - self.region[1]) > min(400, fh / 2)]
         self.confirm_region = (far or cands[1:])[0][1]
         self.fit_rect = (fx, fy, fw, fh)
         log(f"probe region {self.region} (ref stddev {cands[0][0]:.1f}), confirm {self.confirm_region}; fit rect {tuple(round(v) for v in self.fit_rect)}")
@@ -743,9 +753,13 @@ class Bench:
         log(f"gallery dir {d}: {self.args.gallery_count} files")
 
 
+DEFAULT_SET = "g80-jpeg"
+
+
 def parse():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--images", default=str(Path.home() / "tmp" / "pics"), help="folder holding the test JPEGs (copied read-only into the scratch)")
+    ap.add_argument("--images", default=str(Path.home() / "tmp" / "pics"), help="folder holding the test images (jpg/png/webp/avif/heic/gif/jxl, copied read-only into the scratch)")
+    ap.add_argument("--set", default=DEFAULT_SET, help="image-set tag: the default keeps bare <date>-<host> result names, any other value adds -<set> to the CSV, proof dir and charts")
     ap.add_argument("--first", default="P1260112.JPG")
     ap.add_argument("--second", default="P1260118.JPG", help="must directly follow --first in name order")
     ap.add_argument("--scratch", default="~/tmp/blik-bench", help="on a REAL filesystem (file-cold needs one)")

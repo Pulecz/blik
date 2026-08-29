@@ -87,7 +87,9 @@ def aggregate(rows):
 
 def chart(metric, groups, invalid, out):
     title, unit, sub = METRICS.get(metric, (metric, "", ""))
-    viewers = sorted({k[0] for k in groups}, key=lambda v: statistics.median(groups.get((v, "warm"), groups.get((v, next(iter(c for c in COND_ORDER if (v, c) in groups), "warm")), [1e9]))))
+    # Tie-break on the name: a set of strings iterates in hash order, which Python randomizes per process,
+    # so equal medians (every viewer idles at 0%) would reorder the chart on every run.
+    viewers = sorted({k[0] for k in groups}, key=lambda v: (statistics.median(groups.get((v, "warm"), groups.get((v, next(iter(c for c in COND_ORDER if (v, c) in groups), "warm")), [1e9]))), v))
     conds = [c for c in COND_ORDER if any((v, c) in groups for v in viewers)]
     fig, ax = plt.subplots(figsize=(max(6, 1.2 * len(viewers) + 2), 4.2))
     width = 0.8 / max(1, len(conds))
@@ -124,7 +126,7 @@ def chart(metric, groups, invalid, out):
 def table(metric, groups, invalid, versions):
     title, unit, _ = METRICS.get(metric, (metric, "", ""))
     conds = [c for c in COND_ORDER if any(k[1] == c for k in groups)]
-    viewers = sorted({k[0] for k in groups}, key=lambda v: statistics.median(groups.get((v, conds[0]), [1e9])))
+    viewers = sorted({k[0] for k in groups}, key=lambda v: (statistics.median(groups.get((v, conds[0]), [1e9])), v))
     out = [f"### {title} ({unit})", "", "| viewer | version | " + " | ".join(f"{c} median / p95 (N)" for c in conds) + " |", "|---|---|" + "---|" * len(conds)]
     for v in viewers:
         cells = []
@@ -145,18 +147,22 @@ def main():
     ap.add_argument("csv")
     ap.add_argument("--out", default=str(Path(__file__).resolve().parent / "charts"))
     ap.add_argument("--table", default="")
+    ap.add_argument("--set", default="", help="image-set tag for the chart names; default = the CSV header's set (bare names for g80-jpeg)")
     a = ap.parse_args()
     header, rows = load(a.csv)
+    set_name = a.set or header.get("set", "g80-jpeg")
+    tag = "" if set_name == "g80-jpeg" else f"-{set_name}"
     data, invalid, versions = aggregate(rows)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    tables = [f"Rig: {header.get('cpu', '?')}; {header.get('output', '?')}; {header.get('sway', '?')}; {header.get('mesa', '?')}; kernel {header.get('kernel', '?')}; governor {header.get('governor', '?')}; {header.get('date', '?')}.", ""]
+    tables = [f"Rig: {header.get('cpu', '?')}; {header.get('output', '?')}; {header.get('sway', '?')}; {header.get('mesa', '?')}; kernel {header.get('kernel', '?')}; governor {header.get('governor', '?')}; {header.get('date', '?')}; image set {set_name}.", ""]
     for metric, groups in data.items():
         if metric not in METRICS:
             continue
-        chart(metric, groups, invalid, out / f"{metric}.svg")
+        svg = out / f"{metric}{tag}.svg"
+        chart(metric, groups, invalid, svg)
         tables.append(table(metric, groups, invalid, versions))
-        print(f"{metric}: {len(groups)} viewer/condition groups -> {out / (metric + '.svg')}")
+        print(f"{metric}: {len(groups)} viewer/condition groups -> {svg}")
     if a.table:
         Path(a.table).write_text("\n".join(tables))
         print(f"tables -> {a.table}")

@@ -22,6 +22,14 @@ python3 bench/plot.py bench/results/<date>-<host>.csv --table bench/results/<dat
 ```
 `bench.py --help` lists every knob. Defaults: images from ~/tmp/pics (P1260112.JPG + P1260118.JPG), scratch
 in ~/tmp/blik-bench (a real filesystem: file-cold needs one), workspace `bench` on the focused output.
+Image sets: the default set is tagged `g80-jpeg` and keeps the bare `<date>-<host>` result names; any other
+`--set NAME` (with `--images DIR --first A --second B`, any of jpg/png/webp/avif/heic/gif/jxl, names with
+spaces are fine) writes `<date>-<host>-NAME.csv`, its own proof dir, and `plot.py` names the charts
+`<metric>-NAME.svg`. A thin fit (a tall screenshot) drops the probe region from 96 to 64 px automatically.
+Second set prepared for this rig: `--images ~/tmp/pics2 --set pics2 --first "Screenshot 2026-08-15 at
+20-03-54 a tall page.png" --second "Screenshot 2026-08-22
+at 13-13-44 a wide page.png" --runs 10 --next` (tall PNG 1342x11035 -> small
+PNG; a WebP follows).
 Batch time: about 15-20 minutes for six viewers. Hands off the keyboard and mouse while it runs: the
 viewers own the display, and a pointer move steals focus (`focus_follows_mouse`), which the focus guard
 turns into an invalid run.
@@ -63,6 +71,13 @@ turns into an invalid run.
   path if a metric's median ever drops under ~5x the period.
 - New windows may open on the other output when one is attached; the driver switches to the workspace
   on the FOCUSED output first.
+- The detector assumes the image fills the lone window. Viewers that open in a browser layout (Geeqie:
+  539x542 initial rect, image in a side pane) or with their own window size (qView: 1720 px wide) never
+  match and time out - their 2026-08-29 rows are calibrate-only, not published. A pane-aware detector
+  (search the whole window for the reference) is the fix, not yet written.
+- next_key is proven only for the seven published viewers. imv took `]` from uinput in one run of three,
+  pqiv and nsxiv reported "changes" 4-17 s after `space` (their own slideshow / auto-advance, not the key):
+  each needs a proof screenshot before it is published.
 
 ## Files
 `bench.py` driver + probe + injector; `viewers.toml` contenders; `plot.py` charts + tables; `seed/`

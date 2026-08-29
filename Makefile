@@ -57,6 +57,8 @@ bench: ## PRINT the cross-viewer benchmark commands (bench/README.md; never runs
 	echo "  python3 bench/bench.py --preflight"; \
 	echo "  python3 bench/bench.py --calibrate"; \
 	echo "  python3 bench/bench.py --runs 20 --cold --cold-runs 10 --next --idle --occluded"; \
-	echo "  python3 bench/plot.py bench/results/<date>-<host>.csv --table bench/results/<date>-<host>-tables.md"
+	echo "  python3 bench/plot.py bench/results/<date>-<host>.csv --table bench/results/<date>-<host>.md"; \
+	echo "second image set (tall PNG + small PNG + WebP; see bench/README.md 'Image sets'):"; \
+	echo "  python3 bench/bench.py --images ~/tmp/pics2 --set pics2 --first \"Screenshot 2026-08-15 at 20-03-54 a tall page.png\" --second \"Screenshot 2026-08-22 at 13-13-44 a wide page.png\" --runs 10 --next"
 
 .PHONY: help check test fmt fmt-check ascii-check dist check-pkgver build install uninstall bench
