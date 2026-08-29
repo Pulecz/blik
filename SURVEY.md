@@ -155,7 +155,8 @@ culler niche - and the feature-set blik wants is SPLIT across tools, none combin
   drifting, no fast keyboard cull loop.
 - Geeqie - the CLOSEST open tool to blik's culler (collections + numbered marks + a sort-bar move/copy/
   trash-to-target engine with auto-advance + undo) - but GTK/X11, heavier, marks/ratings ship with NO
-  default keys, sidecar/XMP metadata.
+  default keys for set/clear/filter only (bare digits DO toggle marks - RESEARCH_Geeqie.md, corrected
+  2026-08-29), central gq.xmp metadata dir by default, sidecars optional.
 SUPERSEDED 2026-08-29 (RESEARCH_landscape-2026.md + BENCHMARKS.md): that intersection is NOT empty -
 swayimg is fast + light + Wayland-native + GPU + open and leaves only the built-in cull to Lua. blik's one
 unique leg is the numbered-target cull loop with undo in the same binary as a virtualized grid and a folder
