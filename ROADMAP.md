@@ -99,7 +99,7 @@ real fix for the transient full-size-decode peak RSS in the grid.
 COMPARE VIEW: 2-up, linked zoom / pan, one active + one reference pane, cull keys live inside it (the
 Photo Mechanic / FastRawViewer / darktable / digiKam consensus; XnViewMP's N<=4 tiles post-1.0). COLOR
 MANAGEMENT: embedded ICC -> sRGB on decode via moxcms (the glycin recipe; untagged = sRGB; monitor
-profiles post-1.0). JPEG XL decode (jxl-oxide, pure Rust, as glycin uses). RAW = EMBEDDED PREVIEW FIRST:
+profiles post-1.0). JPEG XL decode (jxl-oxide, pure Rust; NOTE glycin/Loupe use jpegxl-rs over libjxl 0.11, XnViewMP libjxl - the S3 spike compares jxl-oxide against libjxl before the choice is final). RAW = EMBEDDED PREVIEW FIRST:
 open a RAW by its embedded JPEG (what 3 of 4 pro cullers do by default; size gate + orientation), behind
 the decoder trait; spike S7 picks the crate and gates it; full decode stays post-1.0. JXL + RAW preview
 are also the first S3 format spikes.

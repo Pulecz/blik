@@ -146,7 +146,7 @@ Viewer
 - Magic-byte format sniffing, never trust the extension [Loupe/glycin] - PLANNED (v0.8)
 - Viewer MEMORY BUDGET `[perf] cache_mb` (default 256), prefetch radius derived from it, neighbours cached at fit size (with O-8) [BENCHMARKS.md 2026-08-29: 498 MB = 7 x 63 MB full-res frames under a hard-coded radius 3 + 512 MiB cap, worst of seven] - PLANNED (v0.8, O-14)
 - STARTUP COST: window mapped at 191 ms = wgpu adapter / surface / pipeline init, last of seven viewers; split it with the `--verbose` stamps, PipelineCache, lazy font atlas [BENCHMARKS.md] - PLANNED (v0.8, O-13)
-- JPEG XL decode via jxl-oxide [Loupe/glycin, XnViewMP libjxl] - PLANNED (v0.9; first S3 format spike)
+- JPEG XL decode via jxl-oxide (pure Rust) - or jpegxl-rs over libjxl 0.11, which is what Loupe/glycin AND XnViewMP actually ship (RESEARCH_Loupe.md: jxl-oxide is in neither lock file) - PLANNED (v0.9; the S3 format spike decides, speed + dependency weight)
 - Color management: embedded ICC -> sRGB on decode via moxcms, untagged = sRGB; monitor profiles later [Loupe/glycin; XnViewMP lcms2 (shipped OFF by default)] - PLANNED (v0.9)
 - COMPARE view: 2-up, linked zoom/pan, one ACTIVE + one REFERENCE pane, cull keys live inside; N<=4 tiles + per-tile offsets post-1.0 [Photo Mechanic L/G, FastRawViewer padlock, darktable culling, digiKam light table Sync, XnViewMP compare] - PLANNED (v0.9; the widest gap against every culler, RESEARCH_culling-tools.md)
 - Lossless JPEG rotate/flip write-back through turbojpeg's transform [oculante] - PLANNED (v0.6, O-6)
@@ -483,7 +483,7 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   numbered-target cull loop + grid + tree in one binary; "fast"/"light" are debts, re-measured every
   release. (3) OWNER RULINGS: v1.0 re-sliced - v0.8 = table stakes + PERF DEBTS (memory budget O-14,
   startup cost O-13, O-8, O-4), v0.9 = COMPARE (2-up linked, active + reference; the widest gap against
-  every culler) + COLOR MANAGEMENT (moxcms ICC -> sRGB, the glycin recipe) + JXL (jxl-oxide) + RAW as
+  every culler) + COLOR MANAGEMENT (moxcms ICC -> sRGB, the glycin recipe) + JXL (jxl-oxide or libjxl via jpegxl-rs as glycin does - S3 decides) + RAW as
   EMBEDDED PREVIEW (3 of 4 pro cullers; spike S7 gates it; full decode post-1.0), v1.0 = O-7 + R-7 +
   BENCHMARKS re-run; persistent marks / collections / flag filter stay post-1.0 (target folders ARE the
   persistent state); companion files travel with move/trash; natural sort becomes a named default mode;
