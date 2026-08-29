@@ -1,56 +1,123 @@
 # RESEARCH: nsxiv
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-27. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change). Source: reference/nsxiv/ (behavior + ideas only).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/nsxiv/ (behavior + ideas only).
 License: GPL-2.0-or-later (confirmed) - described behavior + ideas ONLY, no code copied. Lang: C, Imlib2,
 raw Xlib. Two modes: MODE_IMAGE, MODE_THUMB, over one global `files[]` array.
 
-## The key-handler pattern (nsxiv's culling model) - most important
-- A prefix key (`Ctrl-x`, cg_prefix_external) ARMS a one-shot; the NEXT key dispatches `run_key_handler`.
-- Target set = MARKED files if any marks exist (thumb mode only), ELSE the current file. (Marked-if-any-
-  else-current - clean, predictable.)
-- Passes to the script: argv[1] = key combo string; STDIN = target filenames one per line (or NUL-sep with
-  `-0`); env `NSXIV_USING_NULL`. Script path fixed: `$XDG_CONFIG_HOME/nsxiv/exec/key-handler`.
-- Spawns via posix_spawn, BLOCKS (waitpid, UI frozen). Then INFERS what happened by stat-diff: mtime before
-  vs after (changed -> reload) or stat now fails (moved/deleted -> unload thumb / drop from list). It NEVER
-  learns what the script did - no structured protocol. Quirk: in thumb mode a script-deleted file lingers
-  as a ghost cell until manual reload.
-- blik verdict: ADD a NATIVE cull built on this INTERACTION model, REJECT the mechanism. Keep "a keystroke
-  dispatches an action over the target set (marked-if-any-else-current)"; make the action native
-  move/copy/trash to a TOML-mapped folder. Because blik KNOWS it moved A->B, it updates the list model
-  directly (async, undoable) - no stat-diff guessing, no ghosts, no UI block. Recommended: a "cull/sort
-  mode" with single-key bins (`1..9`/letters -> target dirs) - more discoverable than prefix-then-key. Keep
-  an optional external/Lua hook as a power-user extra, not the mechanism.
+- Source read: `reference/nsxiv/` at c279758 (2026-05-01, "README: update loc badge", `git describe` =
+  v34-7), cloned from the github.com/nsxiv/nsxiv mirror; the primary host is codeberg.org/nsxiv/nsxiv.
+  Every `file:line` below was re-checked against that clone on 2026-08-29.
+- Upstream state: MAINTAINED, slow cadence - v32 2023-10-01, v33 2025-01-26, v34 2026-02-04
+  (codeberg tags page + etc/CHANGELOG.md:11-12). 7 commits since v34, all docs/CI. Installed here: 34.
+- Identity: the suckless-style sxiv fork; a keyboard viewer + thumbnail mode whose ONLY file-operation
+  story is the external `key-handler` script.
 
-## Marking model
-- Per-file bit `FF_MARK` in files[]; globals markcnt + markidx (anchor). Commands: `m` toggle, `M` range
-  from anchor, `Ctrl-m` invert, `Ctrl-u` clear, `N`/`P` jump to next/prev mark; right-drag paints marks in
-  thumb mode. Display: `*` in statusbar / corner square on thumb. TRANSIENT (in-memory, lost on quit);
-  `-o` prints marked files on quit (picker mode).
-  - blik: ADD marks as first-class multi-select (per-file flag + count + anchor, range/invert/paint/jump).
-    ADD beyond nsxiv: PERSIST marks + support multiple named mark-sets/bins. `-o` picker mode: DEFER.
+## Verdict legend
+`blik: HAVE / PARTIAL / MISSING (evidence). PROPOSED: ADD <slice> | REJECT why | POST-1.0 | KEEP`
+(slices per blik-truth.md).
 
-## Thumbnail / gallery mode
-- Parallel `thumbs[]`; size levels {32,64,96,128,160}; Imlib scaled + AA; EXIF-embedded-thumbnail
-  fast-path; disk cache under `$XDG_CACHE_HOME/nsxiv/` mirroring source path, validity = mtime equality,
-  atomic mkstemp+rename. Lazy incremental load; only visible+margin kept in memory, off-screen unloaded.
-  Grid layout cols=win.w/dim; pixel->index hit-test; double-click <300ms opens image.
-  - blik: HAVE/ADD (GPU-textured gallery). Steal: parallel array, visible-window load/unload, EXIF-thumb
-    fast-path, mtime-keyed cache (but prefer the freedesktop thumbnail spec - see feh + O-4).
+---
 
-## Config model
-- Compile-time config.h (suckless) + CLI flags only; NO runtime config file; keybinds are a flat
-  `keymap_t {mask, ksym, cmd, arg}` table with a `mode` filter; multiple rows may share a key (all run);
-  vim number-prefix accumulates counts (`5G`).
-  - blik: REJECT compile-time config (TOML at runtime). STEAL the binding-table SHAPE
-    `(modifiers, key, command, arg, mode)` -> TOML array-of-tables; ADD the vim number-prefix (great for
-    `3` + move-to-bin) and the "command returns dirty" idea. DEFER multiple-actions-per-key.
+## 1. The key-handler pattern (nsxiv's culling model) - most important
+- A prefix key `Ctrl-x` (g_prefix_external) [config.def.h:107; commands.c:115] ARMS a one-shot; the NEXT
+  key is passed to `run_key_handler` [main.c:623,753].
+- Target set = MARKED files if in thumb mode AND any marks exist, ELSE the current file [main.c:626,630]
+  ("marked-if-any-else-current").
+- Passed to the script: argv[1] = the key combo as `C-`/`M-`/`S-` + keysym name [main.c:651-655]; STDIN =
+  target file names one per line, NUL-separated under `-0` [main.c:671]; env `NSXIV_USING_NULL`
+  [main.c:649]. Script path fixed: `$XDG_CONFIG_HOME/nsxiv/exec/key-handler` [main.c:983; etc/nsxiv.1:561].
+- Spawned via `posix_spawnp` [util.c:300-320] and BLOCKED on with `waitpid` [main.c:677] - the UI is
+  frozen ("Running key handler..." in the bar, watch cursor [main.c:646-648]); input events that arrived
+  meanwhile are DROPPED [main.c:697-698].
+- Afterwards nsxiv INFERS what happened by stat-diff: it stat()ed each target before, and after the script
+  it re-stats; a changed mtime OR a failed stat marks the thumb for reload and sets `changed`
+  [main.c:661-666,680-692]. In image mode `changed` -> close + `load_image` [main.c:702-705], and
+  `load_image` removes files that fail to load [main.c:381-400]; in thumb mode the thumb is unloaded and
+  the idle loop reloads it, removing the entry when the reload fails [main.c:797-807]. So a moved/deleted
+  file IS dropped in both modes, one event-loop turn later. It never learns what the script did - no
+  structured protocol.
+  blik: HAVE (v0.2 native cull built on exactly this INTERACTION model: a keystroke acts on
+  marked-if-any-else-current, targets are `[targets]` slots 1-9, move/copy/trash/undo native + async,
+  the list model updated directly - no stat-diff, no UI block; ARM-LOCK `c` replaces the prefix key).
+  PROPOSED: KEEP. External hook as a power-user extra = O-3 IPC/hooks, ruled POST-1.0. REJECT
+  spawn + waitpid + stat-diff as a mechanism.
 
-## Other: inotify autoreload (ADD/DEFER); in-memory rotate/flip view-only + on-disk delegated (HAVE view,
-REJECT editor); color correction (REJECT, editor); alternate-image toggle `''` (DEFER, cull compare);
-recursive walk + stdin list + null-sep (HAVE - robust ingestion).
+## 2. Marking model
+- Per-file bit `FF_MARK` [nsxiv.h:103]; globals `markcnt`, `markidx` (anchor), `prefix` [main.c:71-73].
+  Keys: `m` toggle, `M` range from anchor, `Ctrl-m` invert, `Ctrl-u` clear, `N`/`P` jump to next/prev
+  mark [config.def.h:124-129; commands.c:174-225]; right-button drag PAINTS marks in thumb mode
+  [config.def.h:204 `t_drag_mark_image`]. Display: `*` in the bar / a corner square on the thumb.
+  TRANSIENT (in-memory, lost on quit). Picker mode: `-o` prints marked files on quit, `Q` (g_pick_quit)
+  prints the current file if nothing is marked [options.c:112; commands.c:48-68; config.def.h:103];
+  `-0` NUL-separates [options.c:124].
+  blik: PARTIAL (marks `m` toggle / shift+m clear / count; right-click mark in the grid; anchor/range/
+  invert/paint/jump + named bins + `%m` token PLANNED). Persistent marks/flags: ruled POST-1.0.
+  PROPOSED: ADD range/invert/paint/jump in the slice where marks are next touched (not ruled to a
+  version - flag for the owner; v0.8 table stakes is the natural home). Picker `-o`: POST-1.0
+  (the re-scoped S4 `--print` CLI verb is the same idea).
+
+## 3. Thumbnail / gallery mode
+- Parallel `thumbs[]` next to `files[]`; size levels {32,64,96,128,160}, startup index 3 = 128
+  [config.def.h:85-88]; Imlib scaled with AA; EXIF-embedded-thumbnail fast path (libexif, default-on
+  optional dep) [thumbs.c:318-345; config.mk:17]; disk cache under `$XDG_CACHE_HOME/nsxiv/` (fallback
+  `~/.cache/nsxiv`) mirroring the source path [thumbs.c:214-228,48-52], validity = mtime EQUALITY
+  [thumbs.c:68,113], written atomically via `mkstemp` + `rename` [thumbs.c:130-137]. Lazy incremental
+  load from the idle loop [main.c:797-816]; only the visible range [first,end) stays in memory, the
+  previously rendered range is unloaded on every relayout [thumbs.c:480-485]. Double-click window
+  300 ms [nsxiv.h:123].
+  blik: HAVE (v0.3 virtualized grid, Thumbnailer worker pool, 256 MiB in-memory thumb cache, click /
+  double-click / right-click). On-disk cache MISSING (O-4 ruled v0.8 - freedesktop layout, see feh, not
+  nsxiv's private mirror tree). EXIF-thumb fast path: MISSING - related to O-8 scaled decode-to-fit
+  (v0.8) and RAW embedded-preview-first (v0.9). PROPOSED: KEEP; ADD v0.8 embedded-JPEG-thumbnail
+  fast path for the GRID only (cheap win for big JPEGs); ADD the mkstemp+rename atomic write to O-4.
+
+## 4. Config model
+- Compile-time `config.def.h` (suckless) + CLI flags; NO runtime config file. Keybinds are a flat table
+  `keymap_t {mask, ksym_or_button, cmd{func, mode}, arg}` [nsxiv.h:158-168], one table for keys
+  [config.def.h:100] and one per mode for mouse buttons [config.def.h:191,202]; a mode filter on each
+  command; ALL rows matching a key run (process_bindings ORs their dirty flags) [main.c:713-729];
+  typed digits accumulate a vim-style count prefix consumed by the next command (`5G`, `3n`)
+  [main.c:757-760]; each command returns "dirty" and the loop redraws once [main.c:764-765].
+  blik: HAVE (TOML `[keys]` tables at runtime, `[keys.tree]` coming v0.5). Count prefix: MISSING.
+  PROPOSED: KEEP the (modifiers, key, command, arg, mode) shape - it is what the TOML tables encode.
+  REJECT the digit count prefix: blik's bare 1-9 ARE the cull slots, a count prefix would collide with
+  the core key model. REJECT multiple commands per key (config presets POST-1.0 may revisit).
+
+## 5. Other
+- inotify autoreload of the current file [autoreload.c:28-58; config.mk:12] - blik: MISSING, inotify
+  watch ruled POST-1.0. PROPOSED: POST-1.0.
+- Alternate-image toggle `''` (ci_alternate jumps to the previously viewed index) [commands.c:273-275;
+  main.c:70,395] - blik: MISSING; the v0.9 compare view (2-up linked zoom/pan) is the ruled answer.
+  PROPOSED: v0.9 - note that a one-key "flip to previous" is a cheaper sibling worth adding alongside.
+- In-memory rotate/flip are view-only [config.def.h:184]; on-disk edits delegated to the key-handler -
+  blik: view rotate HAVE, write-back v0.6.
+- Ingestion: `-i` stdin list, `-r` recursive, `-0` NUL [options.c:108,115,124; main.c:119] - blik:
+  MISSING; recursive/adjacent loads ruled POST-1.0. PROPOSED: POST-1.0.
+- Color correction (gamma/brightness/contrast keys) - blik: MISSING; light color adjustments ruled
+  POST-1.0. PROPOSED: POST-1.0.
+
+## Measured on this rig (2026-08-29)
+CALIBRATE-ONLY, NOT PUBLISHED. From measured.md: nsxiv 34 (Xwayland, Imlib2) was installed by the owner
+for one afternoon and removed; rows exist in the CSV only. Numbers: open-to-pixels 120-122 ms (would be
+the fastest of all viewers, ahead of feh's 118 published warm median - same Imlib2 decode path), window
+mapped 78-81 ms. The run did NOT validate: the next-image key `space` sent via uinput produced content
+changes only after 3.7-13 s, which is not a keypress response -> next_key NOT VALIDATED by the harness. The key choice
+was RIGHT (`space` = i_navigate +1 [config.def.h:150], as are `n`, `p`, BackSpace), so the suspect is
+key delivery to the Xwayland window or the fit-rect detector catching a delayed repaint, not the
+mapping. Harness limits: the fit-rect detector assumes the image fills the lone
+window; every viewer's next-key needs its own proof before a row can be published. Idle CPU / RSS were
+not recorded for nsxiv.
 
 ## Top 3 to steal
-1. The cull INTERACTION model (keystroke -> action over marked-if-any-else-current) - built NATIVE, single
-   key per target bin, replacing nsxiv's fragile spawn->stdin->waitpid->stat-diff back half.
-2. The binding-table shape + vim number-prefix + "command returns dirty".
-3. The lazy, mtime-cached, EXIF-fast-path thumbnail gallery primitives (reimplement on GPU + freedesktop).
+1. The cull INTERACTION model (keystroke -> action over marked-if-any-else-current) - blik already
+   ships it natively (v0.2); nsxiv's spawn -> stdin -> waitpid -> stat-diff back half is what NOT to do.
+2. The full mark vocabulary: anchor + range (`M`), invert, clear, paint-by-drag, jump next/prev mark -
+   the concrete list for blik's PLANNED marks work.
+3. The gallery primitives: parallel thumb array, visible-window load/unload, EXIF-thumb fast path,
+   atomic mkstemp+rename cache write (reimplement on the freedesktop layout for O-4).
+
+## Reject / overkill for blik
+Compile-time config.h; the external key-handler as THE file-op mechanism (blocking spawn, stat-diff
+inference, dropped input); the vim digit prefix (collides with the 1-9 cull slots); a private thumb
+cache tree instead of the freedesktop layout; raw Xlib/X11 (blik is native Wayland); color-correction
+keys in a viewer.

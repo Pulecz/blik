@@ -1,73 +1,136 @@
 # RESEARCH: pqiv
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-27. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change). Source: reference/pqiv/ (behavior + ideas only).
-License: GPL-3.0-or-later (confirmed). Lang: C/GTK3 (~8.3k-line pqiv.c + backends/*.c). Identity: a fast
-viewer whose spine is ONE sorted nav list that unifies loose files, archive members, and PDF pages.
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/pqiv/ (behavior + ideas only).
+License: GPL-3.0-or-later (confirmed). Lang: C/GTK3 (8325-line pqiv.c + backends/*.c + lib/). Identity: a
+fast viewer whose spine is ONE sorted nav list that unifies loose files, archive members, and PDF pages.
 
-## Core model (the spine)
-- One global sorted list (a weight-balanced BOSTree): every viewable thing - filesystem file, archive
-  member, PDF page, multi-frame - is a `file_t` node in this ONE tree. Nav = tree traversal. So "archive +
-  filesystem unified" is not special-cased; archive members are just more nodes.
-- TWO-PHASE lifecycle per node (the key elegance): `alloc_fn` (cheap: enumerate/expand, set metadata, NO
-  pixels) vs `load_fn` (expensive: decode to a surface); `unload_fn` frees pixels. Lazy, gated by
-  `is_loaded` + a per-node mutex.
-  - blik: ADD - split blik's `Decoder` into ENUMERATE (cheap) vs DECODE (expensive). That split is what lets
-    one file expand into N nav nodes.
+- Source read: `reference/pqiv/`, a 1-commit shallow clone at 275c7c0 (2026-01-24, "Fix for only build
+  error with C23") from github.com/phillipberndt/pqiv; `PQIV_VERSION "2.13.3"` [pqiv.h:32]. Every
+  `file:line` below was re-checked against that clone on 2026-08-29.
+- Upstream state: MAINTAINED at a low rate. Releases (GitHub releases page, 2026-08-29): 2.13.1
+  2024-03-11, 2.13.2 2024-10-31, 2.13.3 2024-11-14 ("backends now have a priority so more specialized or
+  faster ones are preferred", ffmpeg 8 compat); post-release commits are build fixes (C23, 2026-01).
+  Installed here: 2.13.3.
 
-## 1. Archive browsing (the cbz/comic feature)
-- Two libarchive backends: archive_cbx (comics: cbz/cbr/cb7/cbt/cba - each entry -> a new file_t node named
-  `archive#entry`, decode jpg/png) and archive.c (generic + recursive: each entry re-dispatched through the
-  full backend matcher, so zip-in-zip / PDF-in-zip resolve). Archives treated as "logical directories" for
-  next-dir jumps. Whole archive slurped into RAM; extraction is O(N) linear rescan per member -> O(N^2) to
-  view a full comic (libarchive is streaming, no random access).
-  - blik: ADD archive-as-virtual-nodes flattened into the one nav list (the cbz feature) - v1 = cbz/cbt via
-    the Rust `zip`/`tar` crates with RANDOM-ACCESS by_index (fixes pqiv's O(N^2)); DEFER cbr/cb7 (rar/7z,
-    needs a libarchive-class dep); DEFER recursive archive-in-archive. ADD the `archive#entry` virtual path
-    (stable IDs for marks/config). REJECT whole-in-RAM + linear rescan (seekable per-entry + a decoded-
-    surface LRU).
+## Verdict legend
+`blik: HAVE / PARTIAL / MISSING (evidence). PROPOSED: ADD <slice> | REJECT why | POST-1.0 | KEEP`
+(slices per blik-truth.md).
 
-## 2. Loader backend model (vs blik Decoder)
-- Interface = a struct of fn-pointers (alloc/free/load/unload/animation_init/animation_next_frame/draw) +
-  a file-filter; each backend fills it. Dispatch = first handler whose filter matches (extension/glob or
-  content-sniffed mime), explicit-arg fallback to handler[0]. Backends are dlopen .so plugins (or static).
-  Animation hooks: init -> ms, next_frame -> ms.
-  - blik: HAVE/ADD the vtable = blik `Decoder` trait; ADD the enumerate/decode split + optional animation
-    hooks (decoder returns ms-to-next-frame - clean GIF/webp/APNG). ADD extension+content-sniff first-match
-    dispatch. REJECT dlopen plugins (Rust static dispatch via enum / Box<dyn Decoder> + Cargo features).
+---
 
-## 3. Montage/thumbnail + ingestion
-- Montage (grid) is its own input CONTEXT with cursor/page/mark bindings; --auto-montage when >1 image;
-  thumbnails on file_t + adjacent-N preload; persistent cache = FREEDESKTOP thumbnail spec
-  (XDG_CACHE_HOME/thumbnails/<size>/md5(uri).png). FOLLOW MODE = vimium-style: overlay typed mnemonics
-  (asdfghjkl) on visible thumbnails, type the label -> jump there. Ingestion: `-` stdin image;
-  `--additional-from-stdin` reads filenames/dirs live; `output_file_list` dumps the list to stdout;
-  `--browse` (open a file -> also load its whole dir); inotify `--watch-files`.
-  - blik: ADD grid as a distinct input context; ADD the freedesktop cache (confirms O-4); ADD adjacent-N
-    thumb preload; ADD FOLLOW MODE (vimium labels on thumbnails - superb keyboard culling, on-brand); ADD
-    stdin image + stdin filelist + output-selection (Unix glue: pipe fd/find in, pipe the marked set out);
-    ADD `--browse`; DEFER live inotify (S5/notify crate).
+## 1. Core model (the spine)
+- One global sorted list, a BOSTree = "self-balancing order statistic tree" [lib/bostree.h:2] (the old
+  note called it weight-balanced; the header says self-balancing order-statistic - index-by-rank is the
+  point). Every viewable thing - filesystem file, archive member, PDF page, multi-frame - is a `file_t`
+  node in this ONE tree; navigation is tree traversal, so "archive + filesystem unified" is not
+  special-cased.
+- TWO-PHASE lifecycle per node: `alloc_fn` (cheap: enumerate/expand, set metadata, NO pixels) vs
+  `load_fn` (expensive: decode to a surface) vs `unload_fn` [pqiv.h:134-144]; lazy, gated by `is_loaded`
+  [pqiv.h:84] and a per-node `GMutex lock` [pqiv.h:101].
+  blik: MISSING as an explicit split (the decoder produces frames; the list holds paths; RAW
+  embedded-preview-first v0.9 is the first feature that needs "cheap metadata now, pixels later").
+  PROPOSED: ADD v0.9 an enumerate/decode split inside the decoder trait (RAW preview + JXL land there);
+  archive-as-nodes waits for the POST-1.0 archive/cbz feature.
 
-## 4. Config + action model (confirms O-1)
-- Action system: a flat enum (~90 actions) + a typed parameter union; actions are QUEUED on the main loop;
-  the SAME action set drives keys, `--action`, config, and stdin remote-control. Keybindings = per-CONTEXT
-  hash from a packed key value -> a binding that supports MULTIPLE actions per key AND key SEQUENCES/chords
-  (nested, with a keyboard timeout). Custom INI-ish pqivrc with a hand-rolled binding mini-language; XDG
-  search order. Marks/selection set (`marked` flag); `hardlink_current_image` hardlinks-or-copies into
-  `./.pqiv-select/`; `command(STRING)` runs an external command on current/marked ($1=file, `>`popup,
-  `-`pipe-marked-to-stdin, `|`filter-image-and-reload); 9 `--command-N` slots; `output_file_list`.
-  - blik: ADD the action ENUM + typed param + key->[list of actions] + input contexts + optional chords
-    (idiomatic Rust: `enum Action`, `HashMap<KeyChord, Vec<Action>>` per context) - the concrete shape of
-    O-1's command-indirection; reuse one action list for keys + CLI + future IPC. REJECT the custom INI
-    mini-grammar (blik = TOML: `[keys.default] "g g" = ["goto_first"]`). ADD marks/selection set; ADD the
-    hardlink-else-copy-into-a-bucket primitive (generalize to move/copy/link into named cull buckets); ADD
-    a `command()` subset on current/marked ($file / >popup / -marked-stdin) via SAFE argv (no shell string).
-    REJECT the `|` image-filter-pipe (editor/DAM). DEFER runtime bind_key / action-from-stdin IPC.
+## 2. Archive browsing (the cbz/comic feature)
+- Two libarchive backends. `archive_cbx.c`: zip/rar/7zip/tar formats [backends/archive_cbx.c:42-47],
+  the archive is opened FROM MEMORY (whole file slurped) [backends/archive_cbx.c:52], each entry becomes
+  a new node named `<archive>#<entry>` for both display and sort names [backends/archive_cbx.c:80-83],
+  and loading one member re-iterates the headers from the start until the name matches
+  [backends/archive_cbx.c:49-56] -> O(N) per member, O(N^2) to page through a comic (libarchive is
+  streaming, no random access). `archive.c`: generic + recursive - each entry is re-dispatched through
+  the full backend matcher, so zip-in-zip / PDF-in-zip resolve [backends/archive.c:156,176]. Archives
+  count as "logical directories" for next/prev-dir jumps, split on `/` or `#`
+  [pqiv.1:456-461; pqiv.c:3344-3391].
+  blik: MISSING; archive/cbz viewing ruled POST-1.0 (viewing-order extraction; portrait pair / landscape
+  alone). PROPOSED: POST-1.0 - when it lands: virtual `<archive>#<entry>` nodes in the one list, zip/tar
+  via Rust crates with random-access by index (fixes pqiv's O(N^2)), rar/7z behind a feature, no
+  recursive archive-in-archive. REJECT whole-archive-in-RAM + linear rescan.
+
+## 3. Loader backend model (vs blik's decoder)
+- A backend is a struct of fn-pointers (alloc/free/load/unload/animation_initialize/animation_next_frame/
+  draw) plus a `GtkFileFilter` of handled types [pqiv.h:157-172]; dispatch = the first handler whose
+  filter matches [pqiv.c:1525-1537], with a content sniff (`g_content_type_guess` on the first bytes)
+  when the name does not match, and the explicit-argument fallback to `handler[0]`
+  [pqiv.c:1600-1615]. Backends build as static objects or as `.so` plugins found on a search path
+  [GNUmakefile:103-139; backends/shared-initializer.c]. Animation hooks return milliseconds to the next
+  frame [pqiv.h:148-152]. 2.13.3 added backend priorities (release notes).
+  blik: PARTIAL (fixed decoder set, animated GIF/WebP with frame step HAVE; magic-byte sniff v0.8).
+  PROPOSED: ADD v0.8 extension-then-sniff first-match dispatch (ruled); ADD v0.9 the ms-to-next-frame
+  animation hook shape if the decoder trait is (re)designed then. REJECT dlopen plugins (Cargo features
+  + static dispatch); WASM plugins are ruled POST-1.0 anyway.
+
+## 4. Montage (grid), follow mode, ingestion
+- Montage is a compile-time optional mode [pqiv.c:375] and its own INPUT CONTEXT (`DEFAULT` vs
+  `MONTAGE` binding tables) [pqiv.c:497-500]; `--auto-montage-mode` when >1 image [pqiv.c:439];
+  `--thumbnail-size WxH` [pqiv.c:469]; `--thumbnail-preload COUNT` preloads the adjacent N thumbs
+  [pqiv.c:470]; `--thumbnail-persistence DIR` = the FREEDESKTOP cache: `$XDG_CACHE_HOME/thumbnails`,
+  size levels normal/large/x-large/xx-large plus a private `x-pqiv` level, validated by the
+  `Thumb::URI` + `Thumb::MTime` PNG chunks [lib/thumbnailcache.c:58,143-146,219-226]. FOLLOW MODE =
+  vimium-style: `g` in montage overlays typed mnemonics from `asdfghjkl` on the visible thumbnails and
+  typing a label jumps there [pqiv.c:511,625,658,6387-6505].
+- Ingestion: `-` = an image on stdin [pqiv.c:1571-1578]; `--additional-from-stdin` reads names/dirs live
+  [pqiv.c:416]; `output_file_list` action dumps the list to stdout [pqiv.c:700]; `--browse` = open a
+  file and also load its whole directory [pqiv.c:449]; `--watch-files on|off|changes-only` via
+  GFileMonitor on files and directories [pqiv.c:475,1727,2513].
+  blik: grid HAVE (v0.3, own key context - `[keys]` tables per context, `[keys.tree]` coming v0.5);
+  adjacent thumb preload HAVE (visible-first worker pool); on-disk cache MISSING (O-4 v0.8); follow
+  mode MISSING; `--browse` behaviour HAVE (`blik FILE` riffles the folder, `--single` opts out);
+  stdin/list ingestion MISSING (POST-1.0); inotify MISSING (POST-1.0). PROPOSED: ADD v0.8 O-4 with the
+  same freedesktop layout (confirmed twice now, feh + pqiv); follow-mode labels: POST-1.0 (not in any
+  ruled slice; cheap and on-brand for keyboard culling - flag to the owner as a candidate to pull
+  forward); stdin list + output-selection: POST-1.0 (the `--print` CLI verb); `--watch-files`: POST-1.0.
+
+## 5. Config + action model (confirms O-1)
+- Actions: a flat enum of 70 actions `ACTION_NOP .. ACTION_CLEAR_MARKS` [pqiv.h:224-295] (the old note
+  said ~90; count is 70) with a typed parameter descriptor per action (NONE/INT/DOUBLE/CHARPTR/2SHORT)
+  [pqiv.c:667-739]; actions are QUEUED on the main loop [pqiv.c:653,813]; the SAME set drives keys,
+  `--action`, config, `--actions-from-stdin` remote control [pqiv.c:436] and `--bind-key` / the
+  `bind_key(...)` action for runtime rebinding [pqiv.c:444,706].
+- Key bindings: per-CONTEXT hash from a packed (mouse-bit, modifier state, keycode) value
+  [pqiv.c:495-497,647] to a `key_binding` that chains `next_action` (MULTIPLE actions per key) and
+  `next_key_bindings` (key SEQUENCES) [pqiv.c:639-647], with a 0.5 s keyboard timeout [pqiv.c:333,717].
+  Config = `pqivrc` with a hand-rolled binding mini-language, searched in `$XDG_CONFIG_HOME/pqivrc`,
+  `~/.config/pqivrc`, `~/.pqivrc`, `$XDG_CONFIG_DIRS/pqivrc`, `/etc/pqivrc` [pqiv.c:1291-1307].
+- Marks: per-file `marked` flag [pqiv.h:110-112], `o` toggles in both contexts [pqiv.c:564,620];
+  `hardlink_current_image` hardlinks-or-copies into `./.pqiv-select/` [pqiv.c:688,3718-3733;
+  pqiv.1:465-466]; `command(STRING)` runs an external command with `$1` = the shell-quoted current file
+  [pqiv.c:694,3487-3497], and a leading `>` shows stdout in a popup, `-` pipes the MARKED list to its
+  stdin, `|` filters the current image through it and reloads [pqiv.c:3578,3597,3635; pqiv.1:126];
+  9 `--command-N` slots on keys 1-9 [pqiv.c:423-431]. Sort: `-n` natural order via strnatcmp
+  [pqiv.c:25,414], `--sort-key name|mtime` [pqiv.c:467,1069-1074].
+  blik: action set + `[keys]` tables HAVE (named ops, any key); marks PARTIAL (toggle/clear/count; the
+  rest PLANNED); copy-to-slot HAVE (shift+1-9 COPY = pqiv's bucket idea, generalized); chords /
+  multiple actions per key MISSING; remote control MISSING (O-3 POST-1.0); natural sort MISSING (v0.8
+  ruled); `command()` MISSING (O-3). PROPOSED: KEEP the enum-with-typed-params shape (it is what blik's
+  key tables encode; reuse ONE action list for keys + CLI + future IPC); POST-1.0 sequences/chords
+  (config presets); POST-1.0 hooks with the `-` pipe-marked-list variant as the first O-3 primitive
+  (safe argv, no shell); ADD v0.8 natural sort (ruled); REJECT the `|` image-filter-pipe (raster
+  editing) and hardlinking (COPY exists; hardlinks surprise users on EXDEV).
+
+## Measured on this rig (2026-08-29)
+CALIBRATE-ONLY, NOT PUBLISHED. From measured.md: pqiv 2.13.3 (GTK3, ran under Xwayland) was installed
+by the owner for one afternoon and removed; rows exist in the CSV only. Numbers: open-to-pixels
+281-554 ms - by far the slowest of the fast-viewer group and 2x blik's 269 ms warm median, spread too
+wide (N small) to rank. The run did NOT validate: `space` produced "content changes" at 15-17 s, which
+is pqiv's own slideshow / auto-advance firing, not the keypress -> next_key NOT VALIDATED by the harness. The key choice
+was RIGHT (`space` = goto_file_relative(+1) [pqiv.c:576]; note Right is a pan/shift [pqiv.c:532] and
+Page_Down is -10 [pqiv.c:579], so do NOT switch to those), so the suspect is key delivery under
+Xwayland or the detector, not the mapping.
+Harness limits: the fit-rect detector assumes the image fills the lone window; each viewer's next-key
+needs its own proof. Idle CPU / RSS were not recorded for pqiv.
 
 ## Top 3 to steal
-1. Two-phase backend (enumerate cheap / decode lazy) + archive-as-virtual-nodes into ONE sorted list -> the
-   cbz/comic feature (v1 cbz/cbt via zip/tar with random access; DEFER rar/7z), unified nav for free.
-2. Action enum with typed params, key -> [actions], input contexts (+ optional chords) - the cleanest keymap
-   architecture, idiomatic Rust, driven from TOML (concrete shape for O-1); one action list for keys/CLI/IPC.
-3. Keyboard-first cull stack: montage FOLLOW mode (vimium labels on thumbnails) + a mark/selection set +
-   output-selection + external-command glue + freedesktop thumbnail cache - blik's riffle+cull loop, Unix-
-   composable.
+1. Two-phase backend (enumerate cheap / decode lazy) + one sorted list of virtual nodes -> the v0.9
+   RAW-preview split now, the POST-1.0 cbz feature later (random-access zip, not pqiv's O(N^2)).
+2. Action enum with typed params, key -> [actions], input contexts, one action list for keys / CLI /
+   remote control - the concrete shape of O-1, already what blik's `[keys]` tables encode; keep it
+   single-sourced when O-3 IPC arrives.
+3. Keyboard-first cull glue: montage FOLLOW labels + a mark set + `-` pipe-marked-to-stdin +
+   `output_file_list` + the freedesktop thumbnail cache - Unix-composable culling; blik has the marks and
+   the cache design, the rest is POST-1.0 candidates.
+
+## Reject / overkill for blik
+GTK3 + Xwayland; the custom pqivrc binding mini-language; dlopen backend plugins; PDF/PostScript/video
+backends (poppler/spectre/libav) and ImageMagick (wand); whole-archive-in-RAM with linear rescans;
+`|` image-filter pipes and hardlink buckets; `--actions-from-stdin` until O-3.
