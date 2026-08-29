@@ -64,7 +64,8 @@ turns into an invalid run.
 - oculante 0.9.2 aborts on native Wayland here (`unknown opcode 0 for wl_shm`): run under Xwayland
   (`WINIT_UNIX_BACKEND=x11`), stated in its note.
 - swayimg 5.5 with a single file argument has a one-image list; `swayimg.imagelist.adjacent=true` via `-e`.
-- XnViewMP `--help` opens the GUI; versions come from pacman. Its `startBrowser` / `oneInstance` /
+- XnViewMP `--help` opens the GUI; versions come from pacman. `swayimg -v` is `--viewer` (segfaults with no
+  file), `-V` is the version. Its `startBrowser` / `oneInstance` /
   `updater` / `survey` keys live in `[Start]`.
 - grim costs 11-26 ms per 96x96 sample on this rig (one compositor frame + process spawn); the period
   and its max are logged with every detection. A frame-exact `wlr-screencopy` probe is the upgrade

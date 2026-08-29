@@ -136,7 +136,8 @@ Rig: AMD Ryzen 9 9950X3D 16-Core Processor; DP-1 3440x1440@175Hz scale 1.0; sway
 Binary start without a window (hyperfine 1.20, `-N -w 3 -r 20`, mean): `blik --help` 0.49 ms,
 `feh -v` 2.4 ms, `loupe --version` 14.8 ms, `nomacs --help` 21.6 ms. This measures the runtime
 linker and argument parsing only - nothing about pixels - and is here to show that blik's 191 ms
-window-map is NOT process start. `swayimg -v` segfaults on this box (5.5-1, rc 139); oculante and
+window-map is NOT process start. `swayimg -v` is `--viewer` (it segfaults with no file, rc 139; `-V` is the version flag and was
+not timed); oculante and
 XnViewMP open a window on every flag, so neither is in this list.
 
 ## Charts

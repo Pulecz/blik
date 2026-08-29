@@ -143,7 +143,8 @@ Viewer
 - Natural sort as a NAMED mode `[view] sort = "natural"` and the default (numeric-aware; XnViewMP ships "Name" numeric + "Name (not numeric)"; pqiv --sort) - PLANNED (v0.8)
 - Clipboard: copy image + copy path [qView/XnViewMP] - PLANNED (v0.8)
 - Drag a file INTO the window to open it [every desktop viewer] - PLANNED (v0.8)
-- Magic-byte format sniffing, never trust the extension [Loupe/glycin] - PLANNED (v0.8)
+- Magic-byte format sniffing, never trust the extension [Loupe/glycin] - PARTIAL (blik-core decode.rs sniffs SVG + ISO-BMFF/HEIF and lets the image crate guess rasters; JXL/RAW sniff lands with their decoders in v0.9)
+- Fit that never ENLARGES a small image (swayimg `optimal`, feh `--scale-down`, XnViewMP fitLarge - all default to no-upscale; blik-core view.rs `base_scale` has no 1.0 clamp) - PLANNED (v0.8, a `[view]` default decision)
 - Viewer MEMORY BUDGET `[perf] cache_mb` (default 256), prefetch radius derived from it, neighbours cached at fit size (with O-8) [BENCHMARKS.md 2026-08-29: 498 MB = 7 x 63 MB full-res frames under a hard-coded radius 3 + 512 MiB cap, worst of seven] - PLANNED (v0.8, O-14)
 - STARTUP COST: window mapped at 191 ms = wgpu adapter / surface / pipeline init, last of seven viewers; split it with the `--verbose` stamps, PipelineCache, lazy font atlas [BENCHMARKS.md] - PLANNED (v0.8, O-13)
 - JPEG XL decode via jxl-oxide (pure Rust) - or jpegxl-rs over libjxl 0.11, which is what Loupe/glycin AND XnViewMP actually ship (RESEARCH_Loupe.md: jxl-oxide is in neither lock file) - PLANNED (v0.9; the S3 format spike decides, speed + dependency weight)
@@ -168,7 +169,7 @@ Browser / organizer
 - Sidecar captions: dir/img.txt read + in-app edit/save [feh] - MAYBE (cull annotation)
 - COMPANION files travel with the image on move / copy / trash / undo (.xmp, .txt, same-stem RAW+JPEG pairs; every culler and XnViewMP do this; blik never WRITES sidecars) - PLANNED (v0.5 with the tree cull, at the latest v0.8)
 - Profiles/presets: [profile.cull] / [profile.view] in TOML, --profile [feh themes reframed] - MAYBE
-- Marks/flags: a small numbered/lettered bitmask per image + FILTER-BY-FLAG (isolate keep/reject) + set algebra (selection<->flag union/intersect/subtract) - central DB, no sidecar [Geeqie 10 marks; every culler is flag-first with XMP] - PLANNED post-1.0 (2026-08-29: blik's target FOLDERS are the persistent state; flags matter only when files must not move)
+- Marks/flags: a small numbered/lettered bitmask per image + FILTER-BY-FLAG (isolate keep/reject) + set algebra (selection<->flag union/intersect/subtract) - central DB, no sidecar [Geeqie: 10 marks, bare digit N toggles mark N by DEFAULT, Ctrl+N selects by mark, `m` shows them, the central `marks` file is saved by default (RESEARCH_Geeqie.md, corrected 2026-08-29 - the earlier "no default keys / opt-in file" was wrong); every culler is flag-first with XMP] - PLANNED post-1.0 (2026-08-29: blik's target FOLDERS are the persistent state; flags matter only when files must not move; note blik's bare digits already MOVE, so Geeqie's digit-marks would collide)
 - Flag-buckets: Alt+1/2/3 toss the current image into bucket N while riffling, then flush a bucket to a target folder [gThumb selections] - PLANNED (lightest collect-then-act cull)
 - Ratings 0-5 (+ reject), SEPARATE from binary marks, on number keys -> central DB (NOT XMP write-back) [Geeqie/nomacs] - MAYBE
 - Collections: a named, ordered, CROSS-FOLDER path list that BECOMES the nav set; stored in the central DB (optional .gqv import/export); per-item note, tolerate-missing, go-to-original [Geeqie/gThumb catalogs] - PLANNED
@@ -489,9 +490,16 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   persistent state); companion files travel with move/trash; natural sort becomes a named default mode;
   S4 TUI re-scoped to a cull strip + one `--print` verb (kitty protocol; sixel only on foot); archive
   viewing keeps the mcomix/YACReader page rule for later. (4) Answers recorded for the owner: swayimg's
-  gallery (since 2.5, `swayimg.gallery.*`), Geeqie marks (10-bit flags, filter, set algebra, central
-  file or XMP keyword, no default keys) and collections (.gqv lists that become the nav set) - not for
-  1.0. (5) The 498 MB has NO config knob today (`thumb_workers` is grid-only); the fix is v0.8's budget.
+  gallery (since 2.5, `swayimg.gallery.*`), Geeqie marks (10-bit flags, filter, set algebra, a central `marks` file saved by default, digits
+  bound by default - the "no default keys" the first answer gave was wrong, fixed in RESEARCH_Geeqie.md)
+  and collections (.gqv lists that follow moved files and become the nav set) - not for 1.0.
+  (6) UNPLACED proposals the verification pass raised, for the owner to place or reject: a `keep`
+  scale mode (hold zoom/pan across images; swayimg, oculante - a poor man's compare, v0.9 sibling);
+  refresh-on-focus (XnViewMP, oculante, qView - v0.8 candidate ahead of inotify); a `[info] title`
+  template sharing the `fields` vocabulary (XnViewMP, qView); a list-skip verb (swayimg); vimiv-style
+  `unbind` / `nop` (blik: bind to "none" already does it - REJECT); re-rasterise SVG at output size
+  (with O-8); pqiv follow-mode labels + nsxiv's full mark vocabulary (post-1.0 marks slice); a media library organizer's two
+  open questions (fit ladder, thumbhash vs blurhash) still unanswered. (5) The 498 MB has NO config knob today (`thumb_workers` is grid-only); the fix is v0.8's budget.
 
 ## 11. Open questions (ledger)
 - O-1 RESOLVED + v0.1.x PARTLY BUILT (blik-core input+config: Command / KeyChord / Keymap + TOML [keys.viewer];
