@@ -56,6 +56,7 @@ enum RowAction {
     Cursor(String),
     Load(PathBuf),
     ToggleExpand(PathBuf),
+    SetTarget(u8, PathBuf),
 }
 
 /// The panel's state: the model, its flattened rows, the counts pool, and the UI bookkeeping.
@@ -376,6 +377,17 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                             actions.push(RowAction::ToggleExpand(path.clone()));
                             ui.close();
                         }
+                        ui.separator();
+                        for n in 1..=9u8 {
+                            let now = this.targets[n as usize - 1]
+                                .as_ref()
+                                .map(|p| format!("   (now {})", short_path(p, 2)))
+                                .unwrap_or_default();
+                            if ui.button(format!("Set as target {n}{now}")).clicked() {
+                                actions.push(RowAction::SetTarget(n, path.clone()));
+                                ui.close();
+                            }
+                        }
                     });
                 }
             }
@@ -408,6 +420,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                 app.tree.reveal(&dir);
             }
             RowAction::ToggleExpand(dir) => app.tree.toggle_expand(&dir),
+            RowAction::SetTarget(n, dir) => app.set_target(n, dir),
         }
     }
     if app.tree.rows_dirty {

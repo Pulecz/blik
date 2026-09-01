@@ -146,6 +146,13 @@ struct App {
     sort_reverse: bool,
     /// The folder-tree side panel (v0.5): model, rows, counts pool, focus.
     tree: tree::Panel,
+    /// The targets as loaded (config + state file): the exit prompt fires when `targets` differs.
+    targets_loaded: [Option<PathBuf>; 9],
+    /// The Save / Forget / Stay modal is up.
+    exit_dialog: bool,
+    /// Our own `ViewportCommand::Close` is on its way: `close_requested` must not be intercepted again
+    /// (it is a one-frame flag that our own close raises too - spike S6 gotcha 4).
+    quit_confirmed: bool,
 }
 
 impl App {
@@ -214,6 +221,7 @@ impl App {
         // The grid pool shares the same reactive wake (a repaint per landed thumbnail). Its width bounds peak
         // RSS (each worker holds a full-size decode); it comes from `[perf] thumb_workers` (default 6).
         let thumbs = Thumbnailer::new(move || ctx.request_repaint(), thumb_workers);
+        let targets_loaded = targets.clone();
         let mut app = App {
             playlist,
             prefetch,
@@ -258,9 +266,83 @@ impl App {
             sort,
             sort_reverse,
             tree: tree_panel,
+            targets_loaded,
+            exit_dialog: false,
+            quit_confirmed: false,
         };
         app.refocus();
         app
+    }
+
+    /// Quit, unless a target slot changed this session and the user has not yet said what to do with it:
+    /// then the Save / Forget / Stay prompt opens instead (DESIGN sec 5 Cull: runtime targets persist in
+    /// the state file only on request).
+    fn request_quit(&mut self, ctx: &egui::Context) {
+        if self.targets != self.targets_loaded && !self.exit_dialog {
+            self.exit_dialog = true;
+        } else {
+            self.quit_now(ctx);
+        }
+    }
+
+    fn quit_now(&mut self, ctx: &egui::Context) {
+        self.quit_confirmed = true;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+
+    /// The exit prompt's "save": write the state file, then quit; on failure stay open and say why.
+    fn save_targets_and_quit(&mut self, ctx: &egui::Context) {
+        match blik_core::config::save_targets_state(&self.targets) {
+            Ok(path) => {
+                if self.verbose {
+                    println!("blik: saved targets to {}", path.display());
+                }
+                self.quit_now(ctx);
+            }
+            Err(e) => {
+                self.status = Some(format!("cannot save targets: {e}"));
+                self.exit_dialog = false;
+            }
+        }
+    }
+
+    /// Set cull target slot `n` (1..=9) to `dir` at runtime (a tree digit or the row menu).
+    fn set_target(&mut self, n: u8, dir: PathBuf) {
+        let n = n.clamp(1, 9);
+        self.status = Some(format!("target {n} = {}", dir.display()));
+        self.targets[(n - 1) as usize] = Some(dir);
+    }
+
+    /// The Save / Forget / Stay modal (keys s / f / Escape, or the buttons).
+    fn show_exit_dialog(&mut self, ctx: &egui::Context) {
+        if !self.exit_dialog {
+            return;
+        }
+        let mut save = false;
+        let mut forget = false;
+        let mut stay = false;
+        let targets = self.targets.clone();
+        let modal = egui::Modal::new(egui::Id::new("exit_prompt")).show(ctx, |ui| {
+            ui.heading("Cull targets changed this session");
+            for (i, t) in targets.iter().enumerate() {
+                if let Some(p) = t {
+                    ui.monospace(format!("{} = {}", i + 1, p.display()));
+                }
+            }
+            ui.label("s = save to the state file    f = forget    Esc = stay");
+            ui.horizontal(|ui| {
+                save |= ui.button("Save").clicked();
+                forget |= ui.button("Forget").clicked();
+                stay |= ui.button("Stay").clicked();
+            });
+        });
+        if save {
+            self.save_targets_and_quit(ctx);
+        } else if forget {
+            self.quit_now(ctx);
+        } else if stay || modal.should_close() {
+            self.exit_dialog = false;
+        }
     }
 
     /// Load another folder (the tree's Enter / click, v0.5): scan + sort it, swap the list in with fresh
@@ -531,8 +613,7 @@ impl App {
             }
             Command::SetTarget(n) => {
                 if let Some(dir) = self.tree.cursor_dir() {
-                    self.status = Some(format!("target {n} = {}", dir.display()));
-                    self.targets[(n.clamp(1, 9) - 1) as usize] = Some(dir);
+                    self.set_target(n, dir);
                 }
             }
             Command::TreeNewFolder => {
@@ -550,7 +631,7 @@ impl App {
             Command::Recent => {
                 self.status = Some("recent folders: not built yet".to_string());
             }
-            Command::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Command::Quit => self.request_quit(ctx),
         }
     }
 
@@ -622,6 +703,17 @@ impl eframe::App for App {
             }
         }
 
+        // The window-close button: a ONE-FRAME flag. With changed targets, cancel it now and open the
+        // prompt; the prompt's own quit sets `quit_confirmed` so it is never cancelled in turn.
+        if ctx.input(|i| i.viewport().close_requested()) && !self.quit_confirmed {
+            if self.targets != self.targets_loaded {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.exit_dialog = true;
+            } else {
+                self.quit_confirmed = true;
+            }
+        }
+
         // Nothing may hold egui's own widget focus (a menu button from last frame, a scrollbar): its focus
         // traversal would swallow Tab / arrows / Escape before the app saw them (spike S6 gotcha 3).
         if let Some(id) = ctx.memory(|m| m.focused()) {
@@ -650,6 +742,17 @@ impl eframe::App for App {
                 })
                 .collect()
         });
+        // The exit prompt owns the keyboard while it is up: s / f / Escape, nothing else.
+        if self.exit_dialog {
+            for (chord, _) in &chords {
+                match chord.key {
+                    Key::Char('s') if chord.mods == Mods::NONE => self.save_targets_and_quit(&ctx),
+                    Key::Char('f') if chord.mods == Mods::NONE => self.quit_now(&ctx),
+                    Key::Esc => self.exit_dialog = false,
+                    _ => {}
+                }
+            }
+        }
         // The tree's own table while the panel has the focus; the content's table otherwise.
         let key_mode = if self.tree.focused() {
             Mode::Tree
@@ -657,7 +760,7 @@ impl eframe::App for App {
             self.mode
         };
         for (chord, repeat) in chords {
-            if menu_open {
+            if menu_open || self.exit_dialog || self.quit_confirmed {
                 break;
             }
             if let Some(cmd) = self.keymap.lookup(key_mode, &chord) {
@@ -666,7 +769,7 @@ impl eframe::App for App {
                 }
                 let before = self.playlist.cursor();
                 self.execute(cmd, &ctx);
-                if matches!(cmd, Command::Quit) {
+                if self.quit_confirmed {
                     return;
                 }
                 // A keyboard move of the grid cursor should scroll it into view (a wheel scroll must not).
@@ -733,6 +836,7 @@ impl eframe::App for App {
         if self.tree.open && pressed_at.is_some_and(|p| inner.response.rect.contains(p)) {
             self.tree.focus = Focus::Content;
         }
+        self.show_exit_dialog(&ctx);
     }
 }
 
@@ -1875,7 +1979,9 @@ fn main() -> eframe::Result<()> {
     }
 
     // Config first: keymap, targets, tunables, and the folder sort order (needed before building the list).
-    let loaded = blik_core::config::load(config_path.as_deref());
+    let mut loaded = blik_core::config::load(config_path.as_deref());
+    // Runtime targets saved from the tree (v0.5) sit OVER the config [targets], slot by slot.
+    blik_core::config::overlay_targets_state(&mut loaded.targets, &mut loaded.warnings);
     for w in &loaded.warnings {
         eprintln!("blik: {w}");
     }

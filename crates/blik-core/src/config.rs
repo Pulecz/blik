@@ -226,6 +226,86 @@ pub fn load(explicit: Option<&Path>) -> LoadedConfig {
     cfg
 }
 
+/// The runtime targets state file: `<state dir>/targets.toml` (the state dir resolves like
+/// [`state_dir`]). Written only when the user chooses "save" in the exit prompt after setting a target
+/// from the tree (v0.5); loaded OVER the config `[targets]` slot by slot (DESIGN sec 5 Cull).
+pub fn targets_state_file() -> Option<PathBuf> {
+    state_dir().map(|d| d.join("targets.toml"))
+}
+
+/// Overlay the saved runtime targets (if the state file exists) onto `targets`: a slot set in the file
+/// wins, an unset slot keeps the config value. A broken file warns and changes nothing.
+pub fn overlay_targets_state(targets: &mut [Option<PathBuf>; 9], warnings: &mut Vec<String>) {
+    if let Some(file) = targets_state_file() {
+        overlay_targets_from(&file, targets, warnings);
+    }
+}
+
+fn overlay_targets_from(
+    file: &Path,
+    targets: &mut [Option<PathBuf>; 9],
+    warnings: &mut Vec<String>,
+) {
+    let text = match std::fs::read_to_string(file) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+        Err(e) => {
+            warnings.push(format!("state: cannot read {}: {e}", file.display()));
+            return;
+        }
+    };
+    let table: toml::Table = match toml::from_str(&text) {
+        Ok(t) => t,
+        Err(e) => {
+            warnings.push(format!(
+                "state: {} is not valid TOML ({e}) - saved targets ignored",
+                file.display()
+            ));
+            return;
+        }
+    };
+    let label = file.display().to_string();
+    let saved = targets_from_toml(&table, &label, warnings);
+    for (slot, value) in targets.iter_mut().zip(saved) {
+        if value.is_some() {
+            *slot = value;
+        }
+    }
+}
+
+/// Write the runtime targets to the state file (the exit prompt's "save"). Creates the state dir; writes
+/// a temporary file beside it and renames it into place, so a crash mid-write never leaves a torn file.
+/// Returns the path written.
+pub fn save_targets_state(targets: &[Option<PathBuf>; 9]) -> Result<PathBuf, String> {
+    let file = targets_state_file().ok_or("no state directory (HOME unset?)")?;
+    save_targets_to(&file, targets)?;
+    Ok(file)
+}
+
+fn save_targets_to(file: &Path, targets: &[Option<PathBuf>; 9]) -> Result<(), String> {
+    let mut slots = toml::Table::new();
+    for (i, t) in targets.iter().enumerate() {
+        if let Some(p) = t {
+            slots.insert(
+                (i + 1).to_string(),
+                toml::Value::String(p.to_string_lossy().into_owned()),
+            );
+        }
+    }
+    let mut root = toml::Table::new();
+    root.insert("targets".to_string(), toml::Value::Table(slots));
+    let body = format!(
+        "# blik runtime cull targets (saved from the tree panel; loaded over the config [targets]).\n{}",
+        toml::to_string(&root).map_err(|e| e.to_string())?
+    );
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
+    }
+    let tmp = file.with_extension("toml.tmp");
+    std::fs::write(&tmp, body).map_err(|e| format!("write {}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, file).map_err(|e| format!("rename to {}: {e}", file.display()))
+}
+
 /// The settings tables blik knows and their keys, for the unknown-key warnings. `[targets]` (slots 1..9)
 /// and `[keys.<mode>]` validate their own entries.
 const KNOWN_TABLES: &[(&str, &[&str])] = &[
@@ -812,6 +892,43 @@ mod tests {
                 .lookup(Mode::Tree, &crate::KeyChord::plain(crate::Key::Char('x'))),
             Some(crate::Command::SetTarget(4))
         );
+    }
+
+    #[test]
+    fn targets_state_roundtrips_and_overlays_slot_by_slot() {
+        let dir = std::env::temp_dir().join(format!("blik-targets-state-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = dir.join("targets.toml");
+        let mut saved = no_targets();
+        saved[0] = Some(PathBuf::from("/keep"));
+        saved[4] = Some(PathBuf::from("/with space/print"));
+        save_targets_to(&file, &saved).unwrap();
+        assert!(!dir.join("targets.toml.tmp").exists(), "renamed into place");
+        let mut targets = no_targets();
+        targets[0] = Some(PathBuf::from("/from-config"));
+        targets[2] = Some(PathBuf::from("/config-only"));
+        let mut warnings = Vec::new();
+        overlay_targets_from(&file, &mut targets, &mut warnings);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(
+            targets[0],
+            Some(PathBuf::from("/keep")),
+            "the saved slot wins"
+        );
+        assert_eq!(
+            targets[2],
+            Some(PathBuf::from("/config-only")),
+            "an unsaved slot keeps config"
+        );
+        assert_eq!(targets[4], Some(PathBuf::from("/with space/print")));
+        // missing file: silent no-op; broken file: one warning, nothing applied
+        overlay_targets_from(&dir.join("nope.toml"), &mut targets, &mut warnings);
+        assert!(warnings.is_empty());
+        std::fs::write(&file, "[targets\n").unwrap();
+        overlay_targets_from(&file, &mut targets, &mut warnings);
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(targets[0], Some(PathBuf::from("/keep")));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

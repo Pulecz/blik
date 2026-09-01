@@ -215,6 +215,10 @@ q = "quit"
 
 # Cull target folders: bind digit slots 1..9 to destination directories. A leading `~` expands to $HOME.
 # An unset slot is a no-op (a status-line warning), never an error. blik creates a target dir on first use.
+# Slots can also be set at RUNTIME from the folder tree (a digit or the row menu on a folder); when you
+# quit with changed slots blik asks Save / Forget / Stay - "save" writes them to
+# $XDG_STATE_HOME/blik/targets.toml, which is loaded OVER this table slot by slot at the next start. This
+# file is never rewritten by blik.
 # Example - uncomment and edit:
 # [targets]
 # 1 = "~/photos/keep"

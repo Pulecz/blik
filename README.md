@@ -33,7 +33,10 @@ uses the most memory; it ties for fastest next-image) - no sugar, raw CSV + char
   on the built-in defaults with no config file; a misspelled key or table warns on stderr. When a package
   upgrade changes the shipped defaults, blik writes `config.toml.new` beside your file (never touching it;
   it remembers the shipped version in `$XDG_STATE_HOME/blik/config-template-id`). Deleting = XDG trash.
-  blik writes nothing else on its own - no cache or data directory.
+  State files blik writes on its own, all under `$XDG_STATE_HOME/blik/`: `config-template-id` (above),
+  `targets.toml` (cull targets you set from the folder tree, written only when you choose "save" in the
+  exit prompt; loaded over the config `[targets]` slot by slot), `recent.toml` (recently opened folders;
+  `[tree] recent = 0` turns it off). No cache or data directory.
 - Keys: arrows / hjkl / space / backspace navigate (held keys repeat), home / end (g / G) first / last, +/-
   or scroll zoom (scroll-zoom follows the cursor), shift+arrows pan, f fit, 0 / shift+0 cycle scale mode,
   r / shift+r rotate, p play/pause, `,` / `.` step gif frames, s slideshow, i info overlay, Enter grid
