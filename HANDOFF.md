@@ -39,12 +39,15 @@ edit, v0.7 CLI, v0.8 perf debts. BENCHMARKS.md is the honesty gate: re-run `make
 release. 2026-09-01: the second benchmark set (pics2, tall PNG) ran - blik still slowest (397 ms), its window
 maps 184 ms later than on the JPEG (O-13 data point); the whole bench now lives in the repo
 (`bench/images/<set>/` gitignored sets, `bench/scratch/` sandbox, no chmod, drift check - the owner runs
-`python3 bench/bench.py --calibrate` from the repo root); v0.4.1 TAGGED. Bench round still open: a
-decode-isolating metric (blik `--verbose decode_ms=`, or a jump-to-uncached End-key metric), the
-imv/geeqie/pqiv/nsxiv (+ others) round with a pane-aware detector and per-key proof, and a
-many-thousand-file folder set (the owner expects blik to win there; `--gallery` hardlinks exist, the
-real folder is an owner-run); XnViewMP live checks done (lazy tree, compare
-model). Order: ROADMAP.md.
+`python3 bench/bench.py --calibrate` from the repo root); v0.4.1 TAGGED. The owner's first calibrate
+runs stalled (imv/pqiv/nsxiv had one-image lists so the next key was a no-op, geeqie opened in panes,
+qView needed a resize to paint, and a viewer that exited early cost two silent minutes): fixed the same
+day - process-group kill, abort-on-exit with one relaunch, stray-window guard, 15 s / 8 s calibrate
+limits, per-viewer start modes (`imv -n`, `pqiv --browse`, `nsxiv -n INDEX`, `geeqie -f`, qView seed);
+12 viewers calibrate in 49 s hands-off. Bench round still open: a decode-isolating metric (blik
+`--verbose decode_ms=`, or a jump-to-uncached End-key metric) and a many-thousand-file folder set (the
+owner expects blik to win there; `--gallery` hardlinks exist, the real folder is an owner-run); XnViewMP
+live checks done (lazy tree, compare model). Order: ROADMAP.md.
 
 ## Read order
 1. CLAUDE.md - rules + commands.

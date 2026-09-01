@@ -55,8 +55,17 @@ turns into an invalid run.
   full-cold = owner-assisted (`--full-cold` prints the drop_caches sudo line and waits).
 
 ## Safety
-- Never sends q / Esc / Delete / Enter / digits; every run ends with SIGTERM then SIGKILL; stragglers by
-  exact process name from the whitelist in `viewers.toml`.
+- Never sends q / Esc / Delete / Enter / digits; every run ends with SIGTERM then SIGKILL to the viewer's
+  whole process group (each viewer starts in its own session, so wrappers such as `/usr/bin/imv` and forked
+  helpers die with it); stragglers by exact process name from the whitelist in `viewers.toml`; then the
+  driver waits (<= 2 s) until sway shows no window for the pid, because a lingering surface would tile the
+  next viewer beside it.
+- Never stalls (earned 2026-09-01: two `--calibrate` runs needed hand kills and one froze for minutes):
+  the window and image waits abort the moment the viewer process exits (one relaunch, recorded in the
+  note); `--calibrate` limits are 15 s to a picture and 8 s for the next key, the batch keeps 60 s for
+  cold / first runs and 10 s for next; the bench workspace must be EMPTY before every launch - stray
+  contenders are killed by name, anything else stays (it is the owner's) and marks the run `valid=no`
+  with `stray window before launch`.
 - Every key is preceded by a focus assertion (focused sway node pid == viewer pid); no match = no key.
 - Refuses to start while any contender is already running (single-instance handoff would time a no-op).
 - Restores the previous workspace on exit.
@@ -78,13 +87,17 @@ turns into an invalid run.
   path if a metric's median ever drops under ~5x the period.
 - New windows may open on the other output when one is attached; the driver switches to the workspace
   on the FOCUSED output first.
-- The detector assumes the image fills the lone window. Viewers that open in a browser layout (Geeqie:
-  539x542 initial rect, image in a side pane) or with their own window size (qView: 1720 px wide) never
-  match and time out - their 2026-08-29 rows are calibrate-only, not published. A pane-aware detector
-  (search the whole window for the reference) is the fix, not yet written.
-- next_key is proven only for the seven published viewers. imv took `]` from uinput in one run of three,
-  pqiv and nsxiv reported "changes" 4-17 s after `space` (their own slideshow / auto-advance, not the key):
-  each needs a proof screenshot before it is published.
+- The detector assumes the image fills the lone window, so every viewer must be started in an image-only,
+  fit-to-window mode: Geeqie opens with browser panes and the image in a side pane -> `geeqie -f`
+  (fullscreen, image only); qView resizes its window to the image and paints that surface top-left of
+  the tiled window until a resize event -> seed `windowresizemode=0` (and `firstlaunch=true`, which in
+  qView's config means "the welcome dialog was already shown" - `false` opens it as a second toplevel that
+  tiles beside the image). Anything else needs the same treatment, not a smarter detector.
+- A single file argument is a ONE-image list for imv, pqiv and nsxiv (titles said `[1/1]`), so the next key
+  did nothing and the 2026-08-29 "imv took `]` in one run of three / pqiv, nsxiv changed 4-17 s later" was
+  the harness waiting on a no-op plus the owner's hand kills. Fix per viewer: `imv -n FILE DIR`,
+  `pqiv --browse`, `nsxiv -n INDEX DIR` (`{index}` placeholder); feh already used `--start-at FILE DIR`.
+  Calibrate 2026-09-01 after the fix: imv 75 ms, pqiv 39, nsxiv 107, geeqie 129, qView 30 for next.
 
 ## Files
 `bench.py` driver + probe + injector; `viewers.toml` contenders; `plot.py` charts + tables; `seed/`

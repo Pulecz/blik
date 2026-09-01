@@ -1,6 +1,9 @@
 # Contenders for bench/bench.py. One table per viewer; the key is the CSV "viewer" column.
 #
-# cmd        argv template. Placeholders: {file} (image 1), {dir} (its folder), {blik} (target/release/blik).
+# cmd        argv template. Placeholders: {file} (image 1), {dir} (its folder), {blik} (target/release/blik),
+#            {index} (1-based position of {file} in the name-sorted folder, for viewers that start at a number).
+#            A viewer given ONE file must still get its neighbours: imv, pqiv and nsxiv build a one-image list
+#            from a single argument (calibrate 2026-09-01 showed "[1/1]" titles and a dead next key).
 # grid_cmd   argv template for the gallery-open metric ({dir}); omit = viewer has no gallery start mode.
 # next_key   xkb keysym name wtype sends for "next image".
 # bin        process name for the `pgrep -x` / `pkill -x` whitelist (exact comm, max 15 chars).
@@ -64,11 +67,12 @@ note = "proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; 
 # --- installed on demand (the driver skips a viewer whose binary is missing and says so) ---
 
 [imv]
-cmd = ["imv", "-s", "shrink", "{file}"]
+# `imv FILE` is a one-image list; `-n FILE DIR` (what /usr/bin/imv-dir does) opens the folder at that file.
+cmd = ["imv", "-s", "shrink", "-n", "{file}", "{dir}"]
 next_key = "bracketright"
 bin = "imv"
 pkg = "imv"
-note = "imv-wayland; ] = next image (default keys); shrink scaling = fit-down"
+note = "imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down"
 
 [loupe]
 cmd = ["loupe", "{file}"]
@@ -85,22 +89,27 @@ pkg = "qview"
 note = "Qt6; AUR package"
 
 [geeqie]
-cmd = ["geeqie", "{file}"]
+# As shipped it opens with browser panes and the image in a side pane (the probe region would sit on the
+# file list); -f = fullscreen image-only view where Page_Down is next image.
+cmd = ["geeqie", "-f", "{file}"]
 next_key = "Page_Down"
 bin = "geeqie"
 pkg = "geeqie"
-note = "GTK4 organizer; opens with its browser panes (as shipped)"
+note = "GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing"
 
 [pqiv]
-cmd = ["pqiv", "--sort", "{file}"]
+# --browse loads the file's folder and still starts at the file; --hide-info-box drops the yellow filename
+# overlay (every contender runs without text overlays).
+cmd = ["pqiv", "--browse", "--sort", "--hide-info-box", "{file}"]
 next_key = "space"
 bin = "pqiv"
 pkg = "pqiv"
-note = "GTK3; --sort = natural name order"
+note = "GTK3; --browse loads the folder; --sort = natural name order; info box hidden"
 
 [nsxiv]
-cmd = ["nsxiv", "{file}"]
+# nsxiv takes a folder and a 1-based start index (-n); a single file would be a one-image list.
+cmd = ["nsxiv", "-n", "{index}", "{dir}"]
 next_key = "space"
 bin = "nsxiv"
 pkg = "nsxiv"
-note = "X11 client under Xwayland; Imlib2"
+note = "X11 client under Xwayland; Imlib2; folder opened at index {index} (-n)"

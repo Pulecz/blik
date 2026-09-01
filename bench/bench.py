@@ -14,7 +14,9 @@ The probe is `grim` sampling one small off-centre region of the output in a loop
 call duration is logged with every sample, so the resolution is a printed number, not a guess.
 
 Safety: the driver never sends a key that can quit, delete or modify anything; every run ends with
-SIGTERM (then SIGKILL); every synthetic key is preceded by a focus assertion (focused sway node pid ==
+SIGTERM (then SIGKILL) to the viewer's process group and waits for its window to vanish; a viewer that exits
+early or never maps is recorded at once (one relaunch), never waited for; the bench workspace must be empty
+before every launch (stray contenders are killed, anything else marks the run invalid); every synthetic key is preceded by a focus assertion (focused sway node pid ==
 the viewer pid); images are disposable copies rebuilt from bench/images/<set>/ into bench/scratch/ (a
 sentinel file guards the rebuild; a post-run integrity check flags any file a viewer touched, so no chmod is
 ever needed or done); every viewer gets private XDG_* dirs under the scratch so the owner's real configs are
@@ -258,11 +260,12 @@ class Viewer:
         r = sh(["pacman", "-Q", self.spec["pkg"]])
         return r.stdout.strip() if r.returncode == 0 else "?"
 
-    def argv(self, key, file, dir_):
+    def argv(self, key, file, dir_, index=1):
+        """{index} = 1-based position of {file} in the name-sorted folder (viewers that start at a NUMBER)."""
         tmpl = self.spec.get(key)
         if not tmpl:
             return None
-        return [a.replace("{blik}", str(self.blik_bin)).replace("{file}", str(file)).replace("{dir}", str(dir_)) for a in tmpl]
+        return [a.replace("{blik}", str(self.blik_bin)).replace("{file}", str(file)).replace("{dir}", str(dir_)).replace("{index}", str(index)) for a in tmpl]
 
 
 class Bench:
@@ -338,6 +341,7 @@ class Bench:
         i1, i2 = names.index(first), names.index(second)
         if i2 != i1 + 1:
             raise SystemExit(f"{second} must directly follow {first} in name order (got {names})")
+        self.index1 = i1 + 1
         self.image_size = Image.open(self.file1).size
         log(f"set {self.set_name} from {src_dir}: {len(names)} files, {self.file1.name} {self.image_size[0]}x{self.image_size[1]} -> {self.file2.name}")
 
@@ -443,15 +447,52 @@ class Bench:
         return found
 
     def terminate(self, proc, viewer):
+        """SIGTERM then SIGKILL to the viewer's whole process group (it was started in its own session, so
+        wrappers and helpers go with it), the exact-name whitelist as a second net, then wait until sway
+        no longer shows a window for the pid: a surface that lingers would tile the NEXT viewer beside it."""
         if proc.poll() is None:
-            proc.send_signal(signal.SIGTERM)
-            try:
-                proc.wait(2)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait(2)
-        # A viewer that forked helpers: kill by exact process name, whitelist only.
+            for sig, wait in ((signal.SIGTERM, 2), (signal.SIGKILL, 2)):
+                try:
+                    os.killpg(proc.pid, sig)
+                except ProcessLookupError:
+                    break
+                try:
+                    proc.wait(wait)
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
         sh(["pkill", "-x", viewer.bin])
+        gone = wait_for(lambda: True if find_node(sway_json("get_tree"), proc.pid) is None else None, 2.0, 0.02)
+        if gone is None:
+            log(f"{viewer.name}: a window of pid {proc.pid} is still mapped 2 s after the kill")
+
+    def workspace_windows(self):
+        """Window nodes on the bench workspace (any pid): must be empty before every launch."""
+        stack = [(sway_json("get_tree"), None)]
+        found = []
+        while stack:
+            n, ws = stack.pop()
+            if n.get("type") == "workspace":
+                ws = n.get("name")
+            if ws == self.args.workspace and n.get("pid") and (n.get("app_id") is not None or n.get("window_properties") is not None or n.get("shell")):
+                found.append(n)
+            for k in ("nodes", "floating_nodes"):
+                stack.extend((c, ws) for c in n.get(k, []))
+        return found
+
+    def workspace_clear(self):
+        """Returns "" when the bench workspace is empty, else a note for the CSV row. Only contenders are
+        ever killed (exact-name whitelist); anything else is the owner's and stays."""
+        stray = self.workspace_windows()
+        if not stray:
+            return ""
+        desc = "; ".join(f"pid={n.get('pid')} app_id={n.get('app_id')} class={(n.get('window_properties') or {}).get('class')} title={n.get('name')!r}" for n in stray)
+        log(f"stray window(s) on workspace {self.args.workspace} before launch: {desc} - killing contenders")
+        for v in self.viewers.values():
+            sh(["pkill", "-x", v.bin])
+        if wait_for(lambda: None if self.workspace_windows() else True, 2.0, 0.05) is None:
+            return "stray window before launch: " + desc
+        return ""
 
     # ---------- probes ----------
     def baseline(self, n=5):
@@ -461,8 +502,8 @@ class Bench:
             s.append(g)
         return np.median(np.stack(s), axis=0)
 
-    def detect_image(self, probe, since, base, timeout, prev_image=None):
-        """Return (t_change, t_image, gray_at_image, sample_dur_max) or None on timeout.
+    def detect_image(self, probe, since, base, timeout, prev_image=None, proc=None):
+        """Return (t_change, t_image, gray_at_image, sample_dur_max) or None on timeout / viewer exit.
         Change = differs from `base` (the empty workspace, or the previous image); content = stddev over the
         threshold and differing from `prev_image` if given, for two consecutive samples; then the confirm
         region must also hold content (a splash or a placeholder at the centre never covers both)."""
@@ -487,26 +528,39 @@ class Bench:
                     if cg.std() > STDDEV_TH:
                         return t_change, t_mid, gray, max(s[1] for s in samples[-50:])
                     streak = 0
+            if proc is not None and proc.poll() is not None:
+                return None
             time.sleep(0.002)
         return None
 
-    def window_of(self, pid, timeout):
+    def window_of(self, proc, timeout):
+        """(node, t_map) or (None, None) on timeout - or as soon as the viewer process has exited."""
         t_end = time.monotonic() + timeout
         while time.monotonic() < t_end:
-            n = find_node(sway_json("get_tree"), pid)
+            n = find_node(sway_json("get_tree"), proc.pid)
             if n:
                 return n, time.monotonic()
+            if proc.poll() is not None:
+                return None, None
             time.sleep(0.004)
         return None, None
+
+    def launch(self, argv, env, proc_out):
+        """Own session = own process group, so terminate() can kill wrappers (imv's shell script execs the
+        real binary; others fork helpers) in one go."""
+        return subprocess.Popen(argv, env=env, stdout=proc_out, stderr=subprocess.DEVNULL, cwd=str(self.scratch), start_new_session=True)
 
     # ---------- one open run ----------
     def run_open(self, viewer, cond, run, writer, keys=False, dwell_ms=1500, idle=False, occluded=False, grid=False, calibrate=False):
         file, dir_ = self.file1, self.img_dir
-        argv = viewer.argv("grid_cmd" if grid else "cmd", file, dir_ if not grid else self.gallery_dir)
+        argv = viewer.argv("grid_cmd" if grid else "cmd", file, dir_ if not grid else self.gallery_dir, index=self.index1)
         if argv is None:
             return
         env = self.xdg(viewer)
         note = viewer.spec.get("note", "")
+        stray = self.workspace_clear()
+        if stray:
+            note += "; " + stray
         if cond == "file-cold":
             for f in (self.file1, self.file2):
                 sh(["dd", f"if={f}", "iflag=nocache", "count=0", "status=none"])
@@ -519,34 +573,44 @@ class Bench:
         else:
             for f in (self.file1, self.file2):
                 f.read_bytes()
-        base = self.baseline()
-        self.probe.clear()
         proc_out = subprocess.PIPE if viewer.spec["pkg"] == "self" else subprocess.DEVNULL
-        t0_unix = time.time()
-        t0 = time.monotonic()
-        proc = subprocess.Popen(argv, env=env, stdout=proc_out, stderr=subprocess.DEVNULL, cwd=str(self.scratch))
-        timeout = 60 if cond in ("file-cold", "full-cold") or run == 0 else 20
-        valid = True
+        # calibrate is a smoke pass: a viewer that needs more than 15 s to show a picture is broken, and a
+        # dead one must not cost a minute. Cold + first runs of the batch keep the generous limits.
+        timeout = 15 if calibrate else (60 if cond in ("file-cold", "full-cold") or run == 0 else 20)
+        valid = not stray
         rows = []
 
         def add(metric, unit, value, extra=""):
             rows.append([viewer.name, viewer.version(), cond, metric, unit, run, f"{value:.1f}" if isinstance(value, float) else value, "yes" if valid else "no", (note + "; " + extra).strip("; ")])
 
-        node, t_map = self.window_of(proc.pid, timeout)
+        for attempt in (1, 2):
+            base = self.baseline()
+            self.probe.clear()
+            t0_unix = time.time()
+            t0 = time.monotonic()
+            proc = self.launch(argv, env, proc_out)
+            node, t_map = self.window_of(proc, timeout)
+            if node is not None or proc.poll() is None or attempt == 2:
+                break
+            # Exited before a window: one relaunch, recorded (a viewer racing a compositor detail).
+            log(f"{viewer.name} run {run}: exited with code {proc.returncode} before a window - relaunching once")
+            note += f"; relaunched after early exit code {proc.returncode}"
         if node is None:
             valid = False
-            log(f"{viewer.name} run {run}: no window within {timeout}s")
-            add("open_t_map", "ms", "", "no window")
+            why = f"exited with code {proc.returncode} before a window" if proc.poll() is not None else f"no window within {timeout}s"
+            log(f"{viewer.name} run {run}: {why}")
+            add("open_t_map", "ms", "", why)
             self.terminate(proc, viewer)
             self.check_sandbox()
             writer.writerows(rows)
             return
         ident = f"app_id={node.get('app_id')} class={(node.get('window_properties') or {}).get('class')} shell={node.get('shell')} rect={node['rect']['width']}x{node['rect']['height']}"
-        det = self.detect_image(self.probe, t0, base, timeout)
+        det = self.detect_image(self.probe, t0, base, timeout, proc=proc)
         if det is None:
             valid = False
-            log(f"{viewer.name} run {run}: no image content within {timeout}s ({ident})")
-            add("open_t_map", "ms", (t_map - t0) * 1000, ident)
+            why = f"exited with code {proc.returncode} before image content" if proc.poll() is not None else f"no image content within {timeout}s"
+            log(f"{viewer.name} run {run}: {why} ({ident})")
+            add("open_t_map", "ms", (t_map - t0) * 1000, f"{ident}; {why}")
             self.terminate(proc, viewer)
             self.check_sandbox()
             writer.writerows(rows)
@@ -576,7 +640,8 @@ class Bench:
                     count += 1
                 for k in ("nodes", "floating_nodes"):
                     stack.extend(n.get(k, []))
-            log(f"calibrate {viewer.name}: toplevels for pid: {count}; screenshot {shot}")
+            title = find_node(sway_json("get_tree"), proc.pid) or node
+            log(f"calibrate {viewer.name}: title {title.get('name')!r}; toplevels for pid: {count}; screenshot {shot}")
         if viewer.spec["pkg"] == "self":
             # blik prints its own first-paint stamp: external - internal = the probe's latency.
             try:
@@ -593,7 +658,7 @@ class Bench:
             self.proof_dir.mkdir(parents=True, exist_ok=True)
             sh(["grim", "-o", self.output, "-t", "jpeg", "-q", "70", str(self.proof_dir / f"{viewer.name}-{cond}-open.jpg")])
         if keys and not grid:
-            self.run_next(viewer, cond, run, proc, gray1, dwell_ms, add)
+            self.run_next(viewer, cond, run, proc, gray1, dwell_ms, add, timeout=8 if calibrate else 10)
         if idle and not grid:
             self.run_idle(viewer, cond, run, proc, add, occluded)
         self.terminate(proc, viewer)
@@ -622,7 +687,7 @@ class Bench:
             time.sleep(0.01)
         return None
 
-    def run_next(self, viewer, cond, run, proc, gray1, dwell_ms, add):
+    def run_next(self, viewer, cond, run, proc, gray1, dwell_ms, add, timeout=10):
         time.sleep(dwell_ms / 1000)
         if focused_pid() != proc.pid:
             log(f"{viewer.name} run {run}: focus is not on the viewer - no key sent")
@@ -637,10 +702,11 @@ class Bench:
             add("next_t_image", "ms", "", f"dwell={dwell_ms}; key injection failed: {ex}")
             return
         t_key_done = time.monotonic()
-        det = self.detect_image(self.probe, t_key, base, 20, prev_image=gray1)
+        det = self.detect_image(self.probe, t_key, base, timeout, prev_image=gray1, proc=proc)
         if det is None:
-            add("next_t_image", "ms", "", f"dwell={dwell_ms}; no change within 20s")
-            log(f"{viewer.name} run {run}: next-image not detected")
+            why = f"exited with code {proc.returncode} after the key" if proc.poll() is not None else f"no change within {timeout}s"
+            add("next_t_image", "ms", "", f"dwell={dwell_ms}; key={viewer.next_key}; {why}")
+            log(f"{viewer.name} run {run}: next-image not detected ({why})")
             return
         _, t_img, gray2, dur_max = det
         add("next_t_image", "ms", (t_img - t_key) * 1000, f"dwell={dwell_ms}; key={viewer.next_key}; tap={(t_key_done - t_key) * 1000:.0f}ms; probe_period_max={dur_max * 1000:.0f}ms")
