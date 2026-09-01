@@ -1,6 +1,6 @@
 # RESEARCH: landscape-2026 (image viewers / organizers / cullers, open and closed)
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-29 written; 2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified claims resolved, blik status refreshed, measured column added).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 sec 3 open order + measured pointers updated to the twelve-viewer round; 2026-08-29 written; 2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified claims resolved, blik status refreshed, measured column added).
 Source: local Arch wiki HTML snapshot (file mtime 2026-07-02; page footers below) + vendor pages, GitHub / crates.io APIs,
 web search summaries, all accessed 2026-08-29, plus the 2026-08-29 benchmark run on this rig [BM]. Source keys [XX] resolve in the "Sources" section at the end.
 License: n/a (survey; each tool's license is in the matrix, named from its product page or repo metadata). No code read.
@@ -106,10 +106,10 @@ comparable is open-to-pixels, next-image, idle CPU and RSS - see the measured co
 ## 3. Who fills blik's intersection? (fast + light + Wayland-native + keyboard cull + open)
 
 Per criterion, tools that HAVE it (sources as in the matrix; measured facts from [BM], one 16 MP JPEG, warm page cache, external probe):
-- fast open: MEASURED order on this rig: feh 118 ms, swayimg 139, oculante 153 (Xwayland), nomacs 195, XnView MP 200, Loupe 248, blik 269
-  (file-cold: 128 / 147 / 179 / 205 / 202 / 269 / 300). Calibrate-only rows: nsxiv 120-122 and imv 128-138 would sit with feh/swayimg;
-  pqiv 281-554; qView and Geeqie could not be read by the detector. blik is the SLOWEST of the seven to show pixels, and 191 ms of its 269
-  is the window map (wgpu/winit init) - every other viewer maps in 63-189 ms. The vendor claims (qView "opens practically instantly" [QV1],
+- fast open: MEASURED order on this rig (2026-09-01, twelve viewers, warm): qView 122 ms, feh 129, nsxiv 131, imv 131, swayimg 145,
+  oculante 156 (Xwayland), XnView MP 207, nomacs 227, blik 241, Loupe 260, pqiv 266, Geeqie 461 (file-cold: 152 / 142 / 136 / 140 /
+  172 / 177 / 210 / 210 / 263 / 272 / 289 / 463). The 2026-08-29 seven-viewer round had the same shape (blik last of seven at 269). blik
+  is 9th of twelve to show pixels, and 161 ms of its 241 is the window map (wgpu/winit init) - nine viewers map in 57-138 ms. The vendor claims (qView "opens practically instantly" [QV1],
   Photo Mechanic embedded previews [PM5], FRV 6-15 fps [FR1]) remain unmeasured here. blik's internal S2 stamp (73 ms cold, decode only
   [D5]) is not the same quantity as the probe number; the probe adds ~24 ms for everyone and includes window creation.
 - next image (warm, 1500 ms dwell): Loupe 37, swayimg 40, nomacs 40, blik 40, oculante 87, XnView 99, feh 128. blik TIES the best group.
@@ -160,14 +160,16 @@ Per tool, which parts of the 5-way intersection it ACTUALLY covers (blunt, now w
 - sriv: Wayland + Rust + GPU + ICC [SR2]; no cull, no release, no license file [SR3]; "mostly vibe coded" [SR2]. Not a product.
 Conclusion: the intersection is empty as claimed, but thinly - swayimg is one exec-binding away from 4.5/5, and a numbered-target
 cull with undo is the ONLY feature no verified source offers. Measured 2026-08-29, blik holds "Wayland-native + keyboard cull + open"
-and "next-image as fast as the best", but NOT "fast open" (slowest of 7) and NOT "light" (heaviest RSS of 7) - both are now v0.8 PERF DEBTS
-by ruling, with swayimg (139 ms / 179 MB) as the number to beat, not Geeqie or XnView. blik's remaining MISSING items relative to this
+and "next-image as fast as the best", but NOT "fast open" (slowest of 7; 9th of 12 on 2026-09-01) and NOT "light" (heaviest RSS of 7, then of 12) - both are now v0.8 PERF
+DEBTS by ruling, with swayimg (145 ms / 175 MB on 2026-09-01) as the number to beat, not Geeqie or XnView; qView (122 ms) and imv (131)
+are the new front of the pack on open, and pqiv (32 ms) on next. blik's remaining MISSING items relative to this
 field: compare view (v0.9, ruled), on-disk thumbnail cache (v0.8 O-4, ruled), color management (lcms2/ICC: Geeqie, PhotoQt, Loupe, Gwenview
 all have it; blik v0.9 = embedded ICC -> sRGB via moxcms, ruled) [GQ2][PT1][LP3][GW3][D5].
 
-## Measured on this rig (2026-08-29)
-Harness bench/bench.py (commit 4315d80), results bench/results/2026-08-29-desktop.md + .csv; the full write-up is BENCHMARKS.md
-[BM]. Rig: Ryzen 9 9950X3D, DP-1 3440x1440@175Hz, sway 1.12, mesa 26.2.1, governor powersave.
+## Measured on this rig (2026-08-29; twelve-viewer re-run 2026-09-01)
+Harness bench/bench.py (commit 4315d80; 3d73728 for the 2026-09-01 round), results bench/results/2026-08-29-desktop.md + .csv and
+bench/results/2026-09-01-desktop.md + .csv (twelve viewers: imv, qView, Geeqie, pqiv, nsxiv joined); the full write-up is BENCHMARKS.md
+[BM]. The numbers below are the 2026-08-29 seven-viewer round; sec 3 above carries the 2026-09-01 order. Rig: Ryzen 9 9950X3D, DP-1 3440x1440@175Hz, sway 1.12, mesa 26.2.1, governor powersave.
 One 16 MP JPEG (4592x3448, 8.6 MiB) + its neighbour; warm = file read once before spawn; cold = page cache dropped for the two files only.
 External screen probe (grim 96x96 regions every ~14 ms), window-mapped = sway tree node, next-image = uinput key tap after a 1500 ms dwell;
 idle CPU over 5 s; RSS = VmRSS, N=3. Probe overhead vs blik's own first-paint stamp: +24 ms median / +30 ms p95, identical for every viewer.
@@ -231,7 +233,7 @@ per-viewer proof (imv `]`, nsxiv/pqiv `space` unproven); `swayimg -v` segfaults 
 - Wayland "via Qt6/GTK" cells are inferences from the toolkit, not tested claims, EXCEPT the five viewers the bench ran natively on sway
   (swayimg, nomacs, XnView MP, Loupe, blik) and oculante, which failed natively [BM]; only swayimg, imv, swiv, Loupe, PhotoQt, sriv, Geeqie
   state Wayland explicitly in their docs.
-- Virtualized-grid columns are unverifiable from docs for every tool; idle-CPU and RSS are now measured for seven viewers [BM] and remain
+- Virtualized-grid columns are unverifiable from docs for every tool; idle-CPU and RSS are now measured for twelve viewers [BM] and remain
   unverifiable for the rest.
 
 ## Top 5 to steal (mechanism, not code)

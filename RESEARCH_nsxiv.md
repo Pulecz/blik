@@ -1,6 +1,6 @@
 # RESEARCH: nsxiv
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/nsxiv/ (behavior + ideas only).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 measured section replaced by the published 2026-09-01 numbers (-n INDEX); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/nsxiv/ (behavior + ideas only).
 License: GPL-2.0-or-later (confirmed) - described behavior + ideas ONLY, no code copied. Lang: C, Imlib2,
 raw Xlib. Two modes: MODE_IMAGE, MODE_THUMB, over one global `files[]` array.
 
@@ -96,17 +96,15 @@ raw Xlib. Two modes: MODE_IMAGE, MODE_THUMB, over one global `files[]` array.
 - Color correction (gamma/brightness/contrast keys) - blik: MISSING; light color adjustments ruled
   POST-1.0. PROPOSED: POST-1.0.
 
-## Measured on this rig (2026-08-29)
-CALIBRATE-ONLY, NOT PUBLISHED. From measured.md: nsxiv 34 (Xwayland, Imlib2) was installed by the owner
-for one afternoon and removed; rows exist in the CSV only. Numbers: open-to-pixels 120-122 ms (would be
-the fastest of all viewers, ahead of feh's 118 published warm median - same Imlib2 decode path), window
-mapped 78-81 ms. The run did NOT validate: the next-image key `space` sent via uinput produced content
-changes only after 3.7-13 s, which is not a keypress response -> next_key NOT VALIDATED by the harness. The key choice
-was RIGHT (`space` = i_navigate +1 [config.def.h:150], as are `n`, `p`, BackSpace), so the suspect is
-key delivery to the Xwayland window or the fit-rect detector catching a delayed repaint, not the
-mapping. Harness limits: the fit-rect detector assumes the image fills the lone
-window; every viewer's next-key needs its own proof before a row can be published. Idle CPU / RSS were
-not recorded for nsxiv.
+## Measured on this rig (2026-09-01; the 2026-08-29 calibrate rows are superseded)
+PUBLISHED in BENCHMARKS.md (twelve viewers, N=20 warm / N=7 file-cold - three cold runs lost to the
+Xwayland "window never mapped" race): nsxiv 34 (Xwayland, Imlib2) opens the 16 MP JPEG to pixels in
+131 ms warm / 136 file-cold (3rd of twelve, tied with imv, 2 ms behind feh - same Imlib2 decode path;
+window mapped 88 / 92), next-image 107 ms with `space` (no prefetch: it decodes on the key), idle 0%,
+RSS 138 MB (2nd lightest after feh's 81). blik: 241 / 263, map 161, next 42, RSS 469. The 2026-08-29
+"next_key NOT VALIDATED" was the harness's fault: `nsxiv FILE` is a ONE-image list, so `space` had
+nowhere to go; the driver now runs `nsxiv -n INDEX DIR` and the key was proven in every valid run. The
+key choice was RIGHT (`space` = i_navigate +1 [config.def.h:150], as are `n`, `p`, BackSpace).
 
 ## Top 3 to steal
 1. The cull INTERACTION model (keystroke -> action over marked-if-any-else-current) - blik already

@@ -19,7 +19,8 @@ Shipping: v0.4.1 (2026-08-28). App code lives in crates/blik-core (toolkit-agnos
 (the egui/eframe front-end); see HANDOFF.md for what each release built. The SPIKE GATE below still applies
 to every NEW risky feature - it is not a phase that ended (the folder-tree spike S6 passed 2026-08-28 and
 gates the v0.5 tree build; structural-edit write-back is the next spike candidate). BENCHMARKS.md
-measured 0.4.1 on 2026-08-29 (slowest open, heaviest RSS, ties fastest next-image of seven viewers):
+measured 0.4.1 on 2026-08-29 and again on 2026-09-01 against eleven viewers (9th of twelve to open,
+heaviest RSS, fast group on next-image):
 v0.8 carries the perf debts (O-13 startup, O-14 memory budget), v0.9 compare + color + JXL + RAW
 preview; `make bench` re-measures at every release.
 

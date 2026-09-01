@@ -31,7 +31,8 @@ and the owner's v1.0 definition (ROADMAP). Spikes done: S1 grid, S2 decode, cull
 SUPERSEDED. 2026-08-29 (journal 0023): the RESEARCH RE-CHECK is done and the corpus is unfrozen (living, dated
 RESEARCH files, re-verified), and BENCHMARKS.md MEASURED blik 0.4.1 against six viewers - slowest to
 open (269 ms, wgpu/winit maps the window last), heaviest (498 MB, prefetch radius 3 x 63 MB frames),
-ties fastest next-image (40 ms), idle 0% like everyone. The owner re-sliced v1.0: v0.8 = table stakes +
+ties fastest next-image (40 ms), idle 0% like everyone (2026-09-01, eleven viewers: 9th of twelve to
+open at 241 ms, heaviest at 469 MB, fast group on next at 42 ms - same shape). The owner re-sliced v1.0: v0.8 = table stakes +
 those two perf debts (O-13, O-14) + O-8 / O-4; v0.9 = compare view + color management + JXL + RAW as
 embedded preview (spike S7); v1.0 = O-7 + R-7 + a BENCHMARKS re-run.
 NEXT: the v0.5 tree BUILD (who builds it - Opus 4.8 or Fable 5 - is the owner's call: ask); then v0.6
@@ -44,7 +45,10 @@ runs stalled (imv/pqiv/nsxiv had one-image lists so the next key was a no-op, ge
 qView needed a resize to paint, and a viewer that exited early cost two silent minutes): fixed the same
 day - process-group kill, abort-on-exit with one relaunch, stray-window guard, 15 s / 8 s calibrate
 limits, per-viewer start modes (`imv -n`, `pqiv --browse`, `nsxiv -n INDEX`, `geeqie -f`, qView seed);
-12 viewers calibrate in 49 s hands-off. Bench round still open: a decode-isolating metric (blik
+12 viewers calibrate in 49 s hands-off. Then the full twelve-viewer batch ran (2026-09-01, N=20 warm /
+N=10 cold, + pics2 N=10): blik 9th of 12 on open-to-pixels (241 ms; qView 122, feh 129, nsxiv 131,
+imv 131 lead; Geeqie 461 last), window map 161 ms (10th), fast group on next-image (42 ms; pqiv 32),
+heaviest RSS (469 MB); BENCHMARKS.md rewritten from the new tables. Bench round still open: a decode-isolating metric (blik
 `--verbose decode_ms=`, or a jump-to-uncached End-key metric) and a many-thousand-file folder set (the
 owner expects blik to win there; `--gallery` hardlinks exist, the real folder is an owner-run); XnViewMP
 live checks done (lazy tree, compare model). Order: ROADMAP.md.

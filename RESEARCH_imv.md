@@ -1,6 +1,6 @@
 # RESEARCH: imv
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/imv/ (read behavior + ideas
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 measured section replaced by the published 2026-09-01 numbers; 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/imv/ (read behavior + ideas
 only). License: MIT (confirmed). Lang: C, X11+Wayland, GL-rendered, keyboard-driven.
 
 - Source read: `reference/imv/` at 7832b8c (2025-08-06). WARNING found on re-check: the clone's remote is
@@ -108,16 +108,14 @@ only). License: MIT (confirmed). Lang: C, X11+Wayland, GL-rendered, keyboard-dri
   blik: slideshow HAVE (`s`, `slideshow_secs`, `slideshow_loop`); IPC MISSING (O-3 POST-1.0).
   PROPOSED: KEEP slideshow; POST-1.0 IPC.
 
-## Measured on this rig (2026-08-29)
-CALIBRATE-ONLY, NOT PUBLISHED. From measured.md: imv 5.0.1 (imv-wayland package) was installed by the
-owner for one afternoon and removed; rows exist in the CSV only. Numbers: open-to-pixels 128-138 ms,
-window mapped 61-73 ms - it would rank second-fastest to open after feh/nsxiv and well ahead of blik's
-269 ms. The run did NOT validate: the next-image key `]` sent via uinput produced no content change
-within 20 s in two runs and 5.8 s in one -> next_key NOT VALIDATED by the harness. The key choice was RIGHT (`]` =
-`<bracketright>` -> `next` [src/imv.c:658], same as `<Right>` [src/imv.c:657]), so the suspect is key
-delivery (uinput into a native Wayland GL window) or the detector, not the mapping. Harness limits: the fit-rect detector
-assumes the image fills the lone window; each viewer's next-key needs its own proof. Idle CPU / RSS were
-not recorded for imv.
+## Measured on this rig (2026-09-01; the 2026-08-29 calibrate rows are superseded)
+PUBLISHED in BENCHMARKS.md (twelve viewers, N=20 warm / N=10 file-cold): imv 5.0.1 opens the 16 MP JPEG
+to pixels in 131 ms warm / 140 file-cold (window mapped 64 / 76 - second-fastest map after qView),
+next-image 78 ms with `]`, idle 0%, RSS 287 MB. blik: 241 / 263, map 161, next 42, RSS 469. The
+2026-08-29 "next_key NOT VALIDATED" was the harness's fault, not the key's: `imv FILE` is a ONE-image
+list, so `]` had nowhere to go; the driver now runs `imv -s shrink -n FILE DIR` (what `imv-dir` does)
+and the key was proven in every run. Read: imv is the no-toolkit reference blik's startup (O-13) has to
+approach - 67 ms from map to pixels on both, the 100 ms difference is all before the window.
 
 ## Top 3 to steal
 1. The two-level decoder abstraction (tri-state probe + ordered fallback + self-sniffed magic bytes;

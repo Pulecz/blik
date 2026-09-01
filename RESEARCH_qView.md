@@ -1,6 +1,6 @@
 # RESEARCH: qView
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added, deepened).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 measured section replaced by the published 2026-09-01 numbers (windowresizemode=0 confirmed); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added, deepened).
 Source: reference/qView/ (full clone, HEAD c5eca1c 2026-04-04 "Fix build" = tag 7.1 + 109 commits;
 behavior + ideas only). All file:line below are relative to that clone and were re-read 2026-08-29.
 Not installed on this rig (AUR only; installed for one bench afternoon, then removed).
@@ -297,16 +297,18 @@ pre-created hidden actions, rebuilt on aboutToShow, MIME theme icons on Linux
   ruled); drag-in MISSING (v0.8 ruled). PROPOSED: KEEP; for v0.8 fullscreen copy the ONE good
   detail: react to the compositor's state change, not only to the key.
 
-## Measured on this rig (2026-08-29) - calibrate-only, NOT published
-qView 7.1 (AUR, Qt6) was installed for one afternoon. Window mapped 41-54 ms after spawn (would be
-the fastest mapper of the field: oculante 63, nomacs 71, swayimg 107, blik 191), but the window came
-up 1720 px wide = half the 3440 px workspace instead of the lone 3440x1416 tile the harness assumes,
-so the fit-rect detector timed out (30 s) and no open-to-pixels number exists. Once the image was
-up, next-image = 35 ms (blik / swayimg / nomacs 40). Plausible cause, not yet tested (needs a re-run with `windowresizemode=0` seeded): the default
-`windowresizemode = 1` ("When launching") resizes the window to the image on the launch file
-[src/mainwindow.cpp:536-551], which sway honours for a floating or freshly-mapped surface long
-enough to break the detector. Fix for a rerun: seed `windowresizemode=0` in the private config. Rows
-sit in bench/results/2026-08-29-desktop.csv; not in the published table.
+## Measured on this rig (2026-09-01; the 2026-08-29 calibrate rows are superseded)
+PUBLISHED in BENCHMARKS.md (twelve viewers, N=20 warm / N=10 file-cold): qView 7.1 (AUR, Qt6 native
+Wayland) is the FASTEST of the twelve to pixels: 122 ms warm / 152 file-cold, window mapped 57 / 54 (the
+fastest mapper: imv 64, oculante 69, nomacs 75, blik 161), next-image 36 ms with Right (2nd after pqiv's
+32; blik 42), idle 0%, RSS 409 MB (2nd heaviest after blik's 469 - its cache keeps neighbours at full
+size too). The 2026-08-29 half-width window was two things, both confirmed live: the default
+`windowresizemode = 1` ("When launching") resizes the window to the image [src/mainwindow.cpp:536-551]
+and under sway the image is then painted at that surface size top-left of the tiled window until a
+resize event; and the first-launch welcome dialog is a second toplevel that tiles beside the image.
+The harness seeds `windowresizemode=0` and `firstlaunch=true` (qView's flag means "already shown";
+`false` opens the dialog). Read for blik: a Qt6 app maps in 57 ms on this rig; blik's 161 ms map is
+not a toolkit tax, it is wgpu/winit init (O-13).
 
 ## Top 5 to steal (mechanism, not code)
 1. Refuse-to-cache-if-larger-than-half-the-budget + the shared-cache key including the target colour

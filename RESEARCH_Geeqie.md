@@ -1,6 +1,6 @@
 # RESEARCH: Geeqie
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added, deepened).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 measured section superseded by the published 2026-09-01 numbers (geeqie -f); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added, deepened).
 Source: reference/geeqie/src (C++ on GTK4 >= 4.18 [meson.build:66]; read-only clone at f754c55, 2026-08-26,
 only the `continuous` tag is present). License: GPL-2.0-or-later (COPYING) - behavior + ideas only, no code
 copied.
@@ -198,10 +198,12 @@ Calibrate-only row from bench/results/2026-08-29-desktop.md (harness bench/bench
 9950X3D, DP-1 3440x1440@175, sway 1.12; one 16 MP JPEG; external grim screen probe): Geeqie 3.1 (GTK4) was
 installed for one afternoon, then removed - the row is in the CSV and NOT published. It opens in its BROWSER
 layout (539x542 initial rect, image in the right pane), so the fit-rect detector that assumes the image
-fills the lone window never matched: "open" = 9.4 s = the timeout, "next" = 12 s = the same failure. No
-open-to-pixels, idle-CPU or RSS number exists for Geeqie. For scale, the published rows: blik 0.4.1 open
-warm 269 ms / mapped 191 / next 40 / RSS 498 MB; feh 118; swayimg 139; nomacs 195. To measure Geeqie fairly
-the harness needs a per-viewer layout profile (viewer-only startup) - unsettled.
+fills the lone window never matched. SUPERSEDED 2026-09-01: the driver now starts it with `geeqie -f FILE`
+(fullscreen, image only) and it is PUBLISHED in BENCHMARKS.md (twelve viewers, N=20 / N=10): open-to-pixels
+461 ms warm / 463 file-cold (slowest of twelve; window mapped 371 - the GTK4 organizer builds its whole
+layout before the fullscreen window), next-image 126 ms with Page_Down, idle 0%, RSS 365 MB. blik: 241 /
+263, map 161, next 42, RSS 469. Geeqie's browser-layout start (what a user sees) is NOT timed; it is
+slower than the fullscreen number, not faster.
 
 ## Top 5 to steal (mechanism, not code)
 1. Mark <-> selection SET ALGEBRA (OR / AND / MINUS / SET one way, SET / RESET / TOGGLE the other) plus

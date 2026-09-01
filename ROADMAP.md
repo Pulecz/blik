@@ -9,8 +9,8 @@ and 8 (risks) - resist drift toward an editor or a DAM.
   re-check the 2026-08-28 audit filed is DONE 2026-08-29: 11 new RESEARCH files (landscape 2026, culling
   tools, oculante, Loupe, Emulsion, swiv, mcomix, YACReader, XnViewMP, IrfanView, terminal viewers), the
   corpus unfrozen into living inventories and re-verified, and BENCHMARKS.md measured blik against six
-  viewers (blik 0.4.1: slowest open at 269 ms, heaviest RSS at 498 MB, ties fastest next-image at 40 ms,
-  idle 0% like everyone). REMAINING sweeps: processing + compression (inform O-2 before v0.7), color
+  viewers, then eleven on 2026-09-01 (blik 0.4.1: 9th of twelve to open at 241 ms, heaviest RSS at
+  469 MB, fast group on next-image at 42 ms, idle 0% like everyone). REMAINING sweeps: processing + compression (inform O-2 before v0.7), color
   pickers (maybe).
 - Spikes: S1 (GUI -> egui primary + softbuffer fallback) DONE; S2 (decode/lazy-load) DONE; cull spike DONE;
   S5 watch SUPERSEDED; **S6 tree panel PASS (spikes/tree_panel, 2026-08-28)**. PENDING: S3 formats (as

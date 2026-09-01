@@ -1,6 +1,6 @@
 # RESEARCH: pqiv
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/pqiv/ (behavior + ideas only).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 measured section replaced by the published 2026-09-01 numbers (--browse); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/pqiv/ (behavior + ideas only).
 License: GPL-3.0-or-later (confirmed). Lang: C/GTK3 (8325-line pqiv.c + backends/*.c + lib/). Identity: a
 fast viewer whose spine is ONE sorted nav list that unifies loose files, archive members, and PDF pages.
 
@@ -108,15 +108,16 @@ fast viewer whose spine is ONE sorted nav list that unifies loose files, archive
   (safe argv, no shell); ADD v0.8 natural sort (ruled); REJECT the `|` image-filter-pipe (raster
   editing) and hardlinking (COPY exists; hardlinks surprise users on EXDEV).
 
-## Measured on this rig (2026-08-29)
-CALIBRATE-ONLY, NOT PUBLISHED. From measured.md: pqiv 2.13.3 (GTK3, ran under Xwayland) was installed
-by the owner for one afternoon and removed; rows exist in the CSV only. Numbers: open-to-pixels
-281-554 ms - by far the slowest of the fast-viewer group and 2x blik's 269 ms warm median, spread too
-wide (N small) to rank. The run did NOT validate: `space` produced "content changes" at 15-17 s, which
-is pqiv's own slideshow / auto-advance firing, not the keypress -> next_key NOT VALIDATED by the harness. The key choice
-was RIGHT (`space` = goto_file_relative(+1) [pqiv.c:576]; note Right is a pan/shift [pqiv.c:532] and
-Page_Down is -10 [pqiv.c:579], so do NOT switch to those), so the suspect is key delivery under
-Xwayland or the detector, not the mapping.
+## Measured on this rig (2026-09-01; the 2026-08-29 calibrate rows are superseded)
+PUBLISHED in BENCHMARKS.md (twelve viewers, N=17 warm / N=7 file-cold - the rest lost to the Xwayland
+"window never mapped" race): pqiv 2.13.3 (GTK3 under Xwayland) opens the 16 MP JPEG to pixels in 266 ms
+warm / 289 file-cold (window mapped 204 / 224; 11th of twelve, just behind blik's 241), next-image
+32 ms with `space` - the FASTEST next of the twelve (blik 42, qView 36), idle 0%, RSS 271 MB (N=1).
+The 2026-08-29 "next_key NOT VALIDATED" was the harness's fault: `pqiv FILE` is a ONE-image list, so
+`space` had nowhere to go; the driver now runs `pqiv --browse --sort --hide-info-box FILE` and the key
+was proven in every valid run. The key choice was RIGHT (`space` = goto_file_relative(+1) [pqiv.c:576];
+Right is a pan/shift [pqiv.c:532] and Page_Down is -10 [pqiv.c:579], so do NOT switch to those).
+Note the image is drawn at 80% of the window (pqiv's non-fullscreen default).
 Harness limits: the fit-rect detector assumes the image fills the lone window; each viewer's next-key
 needs its own proof. Idle CPU / RSS were not recorded for pqiv.
 

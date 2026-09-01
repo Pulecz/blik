@@ -44,10 +44,11 @@ X11 / script-cull; nomacs, Loupe, qView are native Wayland and GPU-rendered too.
 the numbered-target cull loop (bare digits move, undo restores the batch) in the same binary as a
 virtualized grid and (v0.5) a folder tree - nobody in the 2026 landscape ships that: XnViewMP moves
 through a dialog, Geeqie/gThumb collect then act, the pro cullers (Photo Mechanic, FastRawViewer,
-Narrative, AfterShoot) flag into XMP and hand off. MEASURED 2026-08-29 (blik 0.4.1, seven viewers, one
-16 MP JPEG): blik opens SLOWEST (269 ms; feh 118, swayimg 139) because wgpu/winit maps its window last
-(191 ms), it is the HEAVIEST (498 MB; swayimg 179) because a hard-coded prefetch radius keeps 7 full-res
-frames, it TIES for fastest next-image (40 ms), and idle 0% is a tie for all seven. So "fast" is true
+Narrative, AfterShoot) flag into XMP and hand off. MEASURED 2026-09-01 (blik 0.4.1, twelve viewers, one
+16 MP JPEG; the 2026-08-29 seven-viewer round said the same): blik opens 9th of twelve (241 ms; qView 122,
+feh 129, nsxiv 131, imv 131, swayimg 145) because wgpu/winit maps its window late (161 ms, 10th), it is
+the HEAVIEST (469 MB; feh 81, swayimg 175) because a hard-coded prefetch radius keeps 7 full-res frames,
+it sits in the fast group on next-image (42 ms; pqiv 32, qView 36), and idle 0% is a tie for all twelve. So "fast" is true
 for riffling and false for opening; "light" is false. Both are DEBTS scheduled in ROADMAP v0.8, and the
 claim is re-measured at every release, never asserted. The widest FEATURE gaps against every culler are
 the compare view and color management (v0.9). It stays a PERSONAL tool (xnview-culling + irfanview-
@@ -480,7 +481,9 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   bench/ harness (4315d80, 0b37f3c) + results (0b8bb9f) + BENCHMARKS.md (b2636a8): blik 0.4.1 opens
   slowest of seven (269 ms; window mapped last at 191 ms = wgpu/winit init), is heaviest (498 MB = 7
   full-res frames under a hard-coded prefetch radius 3), ties fastest next-image (40 ms), idle 0% is a
-  tie. Sec 2 positioning REWRITTEN from that: swayimg fills four of five legs; blik's unique leg is the
+  tie; the 2026-09-01 twelve-viewer round (3d73728 harness, BENCHMARKS.md) confirms the shape: 9th of
+  twelve to open (241 ms), map 161 ms, heaviest RSS (469 MB), fast group on next (42 ms). Sec 2
+  positioning REWRITTEN from that: swayimg fills four of five legs; blik's unique leg is the
   numbered-target cull loop + grid + tree in one binary; "fast"/"light" are debts, re-measured every
   release. (3) OWNER RULINGS: v1.0 re-sliced - v0.8 = table stakes + PERF DEBTS (memory budget O-14,
   startup cost O-13, O-8, O-4), v0.9 = COMPARE (2-up linked, active + reference; the widest gap against
@@ -601,8 +604,9 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   live) with the mark HUD rendering. R-8 covers the data-loss risk. (journal 0018)
 
 - O-13 STARTUP COST (opened 2026-08-29 from BENCHMARKS.md): blik's window maps at 191 ms warm median,
-  last of seven viewers (swayimg 107, nomacs 71, oculante 63 under Xwayland); process start is 0.5 ms
-  (hyperfine), decode + upload after the map is 78 ms. Where do the ~190 ms go - wgpu adapter request,
+  last of seven viewers (swayimg 107, nomacs 71, oculante 63 under Xwayland); 2026-09-01 twelve-viewer
+  round: 161 ms, 10th of twelve (qView 57, imv 64, oculante 69, nomacs 75, nsxiv 88; only Loupe, pqiv
+  and Geeqie map later); process start is 0.5 ms (hyperfine), decode + upload after the map is 78-80 ms. Where do the ~190 ms go - wgpu adapter request,
   surface configure, shader/pipeline compile, egui font atlas, winit? Instrument with more `--verbose`
   stamps, then: PipelineCache, lazy font atlas, request the adapter before the event loop, paint a first
   frame before the decode returns. Target: map under 100 ms, pixels under 150 ms on this rig. v0.8.
