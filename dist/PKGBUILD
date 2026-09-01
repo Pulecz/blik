@@ -2,7 +2,7 @@
 # Local build-from-tree: `make dist` stages ../ into blik-$pkgver.tar.gz next to this file, then
 # `make build` runs makepkg here. pkgver is kept in sync with Cargo.toml by the Makefile's check-pkgver.
 pkgname=blik
-pkgver=0.4.2
+pkgver=0.5.0
 pkgrel=1
 pkgdesc="Fast keyboard-driven Wayland-native image viewer and light organizer"
 arch=('x86_64')
