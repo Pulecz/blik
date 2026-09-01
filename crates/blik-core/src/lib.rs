@@ -22,7 +22,7 @@ pub use config::{default_info_fields, InfoField, LoadedConfig};
 pub use decode::{decode, DecodeError, Decoder, ImageDecoder};
 pub use input::{Command, Key, KeyChord, Keymap, Mode, Mods};
 pub use playlist::{Item, ItemId, Playlist};
-pub use prefetch::{Prefetcher, Ready};
+pub use prefetch::{prefetch_radius, Prefetcher, Ready, FRAME_BYTES_ESTIMATE};
 pub use scan::{scan_dir, sort_paths, SortKey};
 pub use source::Source;
 pub use thumbs::Thumbnailer;

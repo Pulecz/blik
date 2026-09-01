@@ -222,5 +222,12 @@ escape = "quit"
 #   non-integer values warn and fall back to 6. Measure the effect with
 #   `blik --selftest-thumbs <dir>` - a read-only, no-window benchmark that prints decode throughput and
 #   peak RSS for the currently configured width.
+# cache_mb: the VIEWER's decoded-pixel budget in MiB (default 256). blik decodes the images around the one
+#   on screen ahead of you so next/previous is instant; this is how much memory those decoded images may
+#   take, and blik derives how many neighbours it reads ahead from it (a 16 MP photo is 63 MiB decoded at
+#   full size, a screenshot a few MiB - so the read-ahead is wider on small images). Raise it on a big-RAM
+#   machine for a deeper read-ahead on large photos; lower it (down to 32) on a small one. Out-of-range or
+#   non-integer values warn and fall back to 256. `blik --selftest <folder>` prints the radius it derives.
 # [perf]
 # thumb_workers = 6
+# cache_mb = 256

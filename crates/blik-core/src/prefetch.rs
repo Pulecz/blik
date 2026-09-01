@@ -29,9 +29,22 @@ use crate::playlist::ItemId;
 use crate::source::Source;
 use crate::Frames;
 
-/// Cap on retained decoded pixels. 16MP RGBA is ~64 MiB, so this keeps roughly 8 large images - plenty for
-/// a browse window, small enough not to eat the machine.
-const CACHE_BYTES_CAP: usize = 512 * 1024 * 1024;
+/// Widest prefetch radius [`prefetch_radius`] derives: beyond eight neighbours a side the worker is decoding
+/// images the user will not reach before the next cursor move re-centres it anyway.
+pub const MAX_PREFETCH_RADIUS: usize = 8;
+
+/// How many neighbours on EACH side of the cursor fit the decoded-pixel budget `cache_bytes` when one
+/// entry costs `frame_bytes`: the centre plus `2 * radius` neighbours must fit, at least 1, at most
+/// [`MAX_PREFETCH_RADIUS`]. `frame_bytes` is the CURRENT entry's size when known (so a folder of
+/// screenshots reads far ahead and a folder of 16 MP photos does not), else a conservative estimate.
+/// DESIGN O-14: the radius follows `[perf] cache_mb`, never a hard-coded constant.
+pub fn prefetch_radius(cache_bytes: usize, frame_bytes: usize) -> usize {
+    let frames = cache_bytes / frame_bytes.max(1);
+    (frames.saturating_sub(1) / 2).clamp(1, MAX_PREFETCH_RADIUS)
+}
+
+/// The frame size [`prefetch_radius`] assumes before the first image is decoded: a 16 MP RGBA frame.
+pub const FRAME_BYTES_ESTIMATE: usize = 4592 * 3448 * 4;
 
 /// The window the UI wants decoded: nearest-first `(id, source)`; `items[0]` is the center (never evicted).
 /// `gen` advances every time the id-sequence changes; the worker blocks until it does. `dirty` is set by
@@ -64,6 +77,8 @@ struct Shared {
     want: Mutex<Want>,
     cache: Mutex<Cache>,
     cv: Condvar,
+    /// Cap on retained decoded pixels (`[perf] cache_mb`); the centre entry is kept even above it.
+    cache_bytes: usize,
 }
 
 /// A handle to the background prefetch worker. Dropping it tells the worker to stop; the thread is DETACHED
@@ -76,9 +91,11 @@ pub struct Prefetcher {
 
 impl Prefetcher {
     /// Spawn the worker. `wake` is called after each decode lands - a front-end passes a repaint request.
-    /// The window is empty until the first [`set_want`](Self::set_want).
-    pub fn new(wake: impl Fn() + Send + 'static) -> Self {
+    /// `cache_bytes` caps the retained decoded pixels (`[perf] cache_mb`). The window is empty until the
+    /// first [`set_want`](Self::set_want).
+    pub fn new(wake: impl Fn() + Send + 'static, cache_bytes: usize) -> Self {
         let shared = Arc::new(Shared {
+            cache_bytes,
             want: Mutex::new(Want {
                 gen: 0,
                 items: Vec::new(),
@@ -224,7 +241,7 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
                         c.failed.insert(*id, e);
                     }
                 }
-                evict_to_budget(&mut c, &want_ids, center, CACHE_BYTES_CAP);
+                evict_to_budget(&mut c, &want_ids, center, shared.cache_bytes);
             }
             wake();
         }
@@ -305,8 +322,21 @@ mod tests {
     }
 
     #[test]
+    fn radius_follows_the_budget() {
+        let mib = 1024 * 1024;
+        // 256 MiB of 63 MiB frames: 4 fit -> centre + 1 each side.
+        assert_eq!(prefetch_radius(256 * mib, FRAME_BYTES_ESTIMATE), 1);
+        // 256 MiB of 19 MiB fit-size frames: 13 fit -> 6 each side.
+        assert_eq!(prefetch_radius(256 * mib, 3440 * 1416 * 4), 6);
+        // Tiny frames hit the cap; a frame bigger than the budget still gets radius 1.
+        assert_eq!(prefetch_radius(256 * mib, 1000), MAX_PREFETCH_RADIUS);
+        assert_eq!(prefetch_radius(32 * mib, FRAME_BYTES_ESTIMATE), 1);
+        assert_eq!(prefetch_radius(0, 0), 1);
+    }
+
+    #[test]
     fn set_want_bumps_generation_only_on_id_change() {
-        let pf = Prefetcher::new(|| {});
+        let pf = Prefetcher::new(|| {}, 1 << 20);
         let src = |n: u64| (n, Source::File(PathBuf::from(format!("no_such_{n}.png"))));
         assert_eq!(pf.generation(), 0);
         pf.set_want(vec![src(1), src(2)]);
@@ -335,7 +365,7 @@ mod tests {
 
     #[test]
     fn forget_drops_failed_entry_and_dirties_window() {
-        let pf = Prefetcher::new(|| {});
+        let pf = Prefetcher::new(|| {}, 1 << 20);
         let missing = (
             1u64,
             Source::File(PathBuf::from("/nonexistent/blik_forget_test.png")),
@@ -362,7 +392,7 @@ mod tests {
 
     #[test]
     fn forget_of_id_outside_window_does_not_bump() {
-        let pf = Prefetcher::new(|| {});
+        let pf = Prefetcher::new(|| {}, 1 << 20);
         let src = |n: u64| (n, Source::File(PathBuf::from(format!("no_such_{n}.png"))));
         pf.set_want(vec![src(1)]);
         let g = pf.generation();

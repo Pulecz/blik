@@ -29,8 +29,8 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use blik_core::{
-    base_scale, cull, scan_dir, Command, ItemId, Key, KeyChord, Keymap, Mode, Mods, Playlist,
-    Prefetcher, ScaleMode, Source, Thumbnailer, ViewState,
+    base_scale, cull, prefetch_radius, scan_dir, Command, ItemId, Key, KeyChord, Keymap, Mode,
+    Mods, Playlist, Prefetcher, ScaleMode, Source, Thumbnailer, ViewState, FRAME_BYTES_ESTIMATE,
 };
 
 mod grid;
@@ -44,8 +44,15 @@ fn window_items(pl: &Playlist, radius: usize) -> Vec<(ItemId, Source)> {
         .collect()
 }
 
-/// How many neighbors on each side the prefetch worker decodes ahead.
-const PREFETCH_RADIUS: usize = 3;
+/// The prefetch radius the budget allows around `id`: sized by the CURRENT entry's decoded bytes when it
+/// is ready (a screenshot folder reads far ahead, a 16 MP folder does not), else by the 16 MP estimate.
+fn radius_for(pf: &Prefetcher, id: Option<ItemId>, cache_bytes: usize) -> usize {
+    let frame = id
+        .and_then(|id| pf.get(id))
+        .map(|r| r.frames.bytes())
+        .unwrap_or(FRAME_BYTES_ESTIMATE);
+    prefetch_radius(cache_bytes, frame)
+}
 /// Pixels moved per keyboard pan step.
 const PAN_STEP: f32 = 60.0;
 
@@ -102,6 +109,10 @@ struct App {
     first_frame_done: bool,
     /// GPU max texture dimension - images larger get downscaled before upload (else wgpu panics).
     max_tex: u32,
+    /// `[perf] cache_mb` in bytes: the prefetch cache cap, and what the radius is derived from (O-14).
+    cache_bytes: usize,
+    /// The radius the last `refocus` used (printed under `--verbose` when it changes).
+    prefetch_radius: usize,
     /// The grid thumbnail worker-pool (v0.3 G2): decodes visible thumbnails off the UI thread.
     thumbs: Thumbnailer,
     /// The grid's vertical scroll offset, persisted across frames to compute the visible window.
@@ -135,6 +146,7 @@ impl App {
         let keymap = loaded.keymap;
         let targets = loaded.targets;
         let thumb_workers = loaded.thumb_workers;
+        let cache_bytes = loaded.cache_mb * 1024 * 1024;
         let cull_arm_on_start = loaded.cull_arm_on_start;
         let slideshow_secs = loaded.slideshow_secs;
         let slideshow_loop = loaded.slideshow_loop;
@@ -148,10 +160,13 @@ impl App {
             .as_ref()
             .map(|rs| rs.device.limits().max_texture_dimension_2d)
             .unwrap_or(8192);
-        let prefetch = Prefetcher::new({
-            let ctx = ctx.clone();
-            move || ctx.request_repaint()
-        });
+        let prefetch = Prefetcher::new(
+            {
+                let ctx = ctx.clone();
+                move || ctx.request_repaint()
+            },
+            cache_bytes,
+        );
         // The grid pool shares the same reactive wake (a repaint per landed thumbnail). Its width bounds peak
         // RSS (each worker holds a full-size decode); it comes from `[perf] thumb_workers` (default 6).
         let thumbs = Thumbnailer::new(move || ctx.request_repaint(), thumb_workers);
@@ -185,6 +200,8 @@ impl App {
             first_paint_done: false,
             first_frame_done: false,
             max_tex,
+            cache_bytes,
+            prefetch_radius: 0,
             thumbs,
             grid_scroll_y: 0.0,
             grid_tex: HashMap::new(),
@@ -223,9 +240,20 @@ impl App {
     }
 
     /// Hand the prefetch worker the window around the current cursor. Called after every cursor move or list
-    /// mutation; a no-op wake when the id-set is unchanged (the gen-gate keeps idle at ~0).
+    /// mutation, and after the current image lands (its size may widen the radius); a no-op wake when the
+    /// id-set is unchanged (the gen-gate keeps idle at ~0).
     fn refocus(&mut self) {
-        let items = window_items(&self.playlist, PREFETCH_RADIUS);
+        let radius = radius_for(&self.prefetch, self.playlist.current_id(), self.cache_bytes);
+        if radius != self.prefetch_radius {
+            self.prefetch_radius = radius;
+            if self.verbose {
+                println!(
+                    "blik: prefetch radius {radius} (cache_mb {})",
+                    self.cache_bytes / (1024 * 1024)
+                );
+            }
+        }
+        let items = window_items(&self.playlist, radius);
         self.prefetch.set_want(items);
     }
 
@@ -609,6 +637,7 @@ impl eframe::App for App {
                 );
                 self.tex = Some(ctx.load_texture("current", color, egui::TextureOptions::LINEAR));
                 let upload_ms = t_upload.elapsed().as_secs_f32() * 1000.0;
+                let new_image = self.tex_key.map(|(k, _)| k) != Some(id);
                 self.tex_key = Some((id, fidx));
                 self.tex_dims = (img.width, img.height);
                 let (decode_ms, scale_ms) = ready
@@ -627,6 +656,10 @@ impl eframe::App for App {
                         img.height
                     );
                     self.verbose_id = Some(id);
+                }
+                if new_image {
+                    // The centre's real size is known now: widen (or narrow) the read-ahead to the budget.
+                    self.refocus();
                 }
             }
             // Reactive animation: wake exactly at the next frame boundary (a still image never does).
@@ -1042,12 +1075,13 @@ fn draw_image_quad(
 /// Headless validation of the scan + prefetch loop (no window). Focuses each of the first `n` indices in
 /// turn and measures how long until it is ready. `dwell_ms` models the user pausing to look at each image
 /// (browse), which lets the worker run ahead; 0 means scrubbing as fast as decode allows (worst case).
-fn run_selftest(mut playlist: Playlist, n: usize, dwell_ms: u64) {
+fn run_selftest(mut playlist: Playlist, n: usize, dwell_ms: u64, cache_bytes: usize) {
     use std::time::{Duration, Instant};
     let mode = if dwell_ms > 0 { "browse" } else { "scrub" };
-    let pf = Prefetcher::new(|| {});
+    let pf = Prefetcher::new(|| {}, cache_bytes);
     let n = n.min(playlist.len());
     let mut worst = 0.0_f64;
+    let mut radius_seen = 0;
     for i in 0..n {
         playlist.go(i);
         let Some(id) = playlist.current_id() else {
@@ -1058,7 +1092,16 @@ fn run_selftest(mut playlist: Playlist, n: usize, dwell_ms: u64) {
             .map(|it| it.source.label())
             .unwrap_or_default();
         let t = Instant::now();
-        pf.set_want(window_items(&playlist, PREFETCH_RADIUS));
+        // The app's rule: the radius follows the budget and the current entry's size (`radius_for`).
+        let radius = radius_for(&pf, Some(id), cache_bytes);
+        if radius != radius_seen {
+            radius_seen = radius;
+            println!(
+                "  prefetch radius {radius} (cache_mb {})",
+                cache_bytes / (1024 * 1024)
+            );
+        }
+        pf.set_want(window_items(&playlist, radius));
         let mut decode_ms = 0.0_f32;
         loop {
             if let Some(r) = pf.get(id) {
@@ -1095,20 +1138,21 @@ fn run_selftest(mut playlist: Playlist, n: usize, dwell_ms: u64) {
 
 /// Validate the in-flight handoff: fire several focus jumps WITHOUT waiting, then time until the newest is
 /// ready. The worker must abandon the stale window and prioritize the latest focus (newest wins).
-fn run_race(mut playlist: Playlist) {
+fn run_race(mut playlist: Playlist, cache_bytes: usize) {
     use std::time::{Duration, Instant};
     let len = playlist.len();
     if len < 3 {
         return;
     }
-    let pf = Prefetcher::new(|| {});
+    let pf = Prefetcher::new(|| {}, cache_bytes);
+    let radius = prefetch_radius(cache_bytes, FRAME_BYTES_ESTIMATE);
     let targets = [0usize, len / 2, len - 2];
     let final_idx = targets[targets.len() - 1];
     let t = Instant::now();
     // Fire the focus jumps back-to-back without waiting; the gen-gate makes the newest window win.
     for &i in &targets {
         playlist.go(i);
-        pf.set_want(window_items(&playlist, PREFETCH_RADIUS));
+        pf.set_want(window_items(&playlist, radius));
     }
     let final_id = playlist.current_id().unwrap();
     loop {
@@ -1608,11 +1652,12 @@ fn main() -> eframe::Result<()> {
 
     if selftest {
         println!("=== browse (dwell 150ms: prefetch runs ahead -> should be near-zero) ===");
-        run_selftest(Playlist::new(sources.clone(), start), 20, 150);
+        let cache_bytes = loaded.cache_mb * 1024 * 1024;
+        run_selftest(Playlist::new(sources.clone(), start), 20, 150, cache_bytes);
         println!("=== scrub (no dwell: worst case ~ one decode each) ===");
-        run_selftest(Playlist::new(sources.clone(), start), 20, 0);
+        run_selftest(Playlist::new(sources.clone(), start), 20, 0, cache_bytes);
         println!("=== race (rapid focus jumps: in-flight handoff, newest wins) ===");
-        run_race(Playlist::new(sources, start));
+        run_race(Playlist::new(sources, start), cache_bytes);
         return Ok(());
     }
 

@@ -1,8 +1,8 @@
 # 0024 - v0.4.2 perf core: stamps, memory budget, decode-to-fit, regression preset
 
 - Date: 2026-09-01 (in progress)
-- Commits / spikes: (A) stamps c50e37d; (C) `--quick` preset 8579eec; (D) spikes/decode_crates (this);
-  (B) cache_mb + fit-size entries - hashes added as they land
+- Commits / spikes: (A) stamps c50e37d; (C) `--quick` preset 8579eec; (D) spikes/decode_crates
+  8c7f720; (B1) `[perf] cache_mb` + derived radius (this); (B2) fit-size entries - hash added when it lands
 - DESIGN refs: sec 5 (STARTUP COST, MEMORY BUDGET, decode-to-fit), O-8, O-13, O-14; ROADMAP v0.4.2
 
 ## What + why
@@ -39,6 +39,16 @@ Part D, the decode-crate spike (spikes/decode_crates, headless, same bytes throu
   the `Decoder` trait; not in this slice. image's `to_rgba8()` alone costs ~8 ms (zune-jpeg can emit
   RGBA directly).
 - PNG: `png` 19 ms, image 24, zune-png 25 on the tall screenshot - nothing to gain; zune-png dropped.
+
+Part B1, the memory budget: `[perf] cache_mb` (default 256, range 32..4096) replaces the hard-coded
+512 MiB cap, and the prefetch radius is no longer the constant 3: `prefetch_radius(cache_bytes,
+frame_bytes)` = how many neighbours a side fit the budget next to the centre, clamped 1..8, where
+`frame_bytes` is the CURRENT entry's decoded size once it is ready (the app re-runs `refocus` when a new
+image lands, so the radius widens for a screenshot folder and narrows for 16 MP photos). Headless
+`--selftest` on the ten 16 MP JPEGs: RSS 506 -> 265 MB (radius 1: centre + one each side = 3 x 63 MB
+plus the decode in flight), the browse riffle still ready in 0.0 ms at a 150 ms dwell, scrub unchanged
+(one decode each). The full-res cache is the honest limit of a 256 MiB budget: 4 frames. Part B2 makes
+the entries fit-size so the same budget holds 13 and the radius returns to 6.
 
 ## Concepts explained
 - Wall-clock stamps vs profilers: a stamp is `Instant::now()` at a seam plus `elapsed()` later - a few

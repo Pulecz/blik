@@ -114,6 +114,12 @@ pub fn config_file() -> Option<PathBuf> {
 pub const DEFAULT_THUMB_WORKERS: usize = 6;
 /// Accepted range for `[perf] thumb_workers` (a sanity bound, not a hardware limit).
 const THUMB_WORKERS_RANGE: std::ops::RangeInclusive<i64> = 1..=64;
+/// Default viewer decoded-pixel budget in MiB (`[perf] cache_mb`): what the prefetch cache may hold, and
+/// what the prefetch radius is derived from (DESIGN O-14). 256 MiB = 4 full 16 MP frames, or a dozen
+/// fit-size ones on a 3440x1440 output once neighbours are cached at fit size (O-8).
+pub const DEFAULT_CACHE_MB: usize = 256;
+/// Accepted range for `[perf] cache_mb`: below 32 MiB one 4K frame no longer fits; 4096 is a sanity cap.
+const CACHE_MB_RANGE: std::ops::RangeInclusive<i64> = 32..=4096;
 /// Default slideshow auto-advance interval, seconds (`[view] slideshow_secs`).
 const DEFAULT_SLIDESHOW_SECS: f32 = 4.0;
 /// Accepted `slideshow_secs` (0.1s .. one day). Anything else - including the `inf` an absurd literal like
@@ -127,6 +133,8 @@ pub struct LoadedConfig {
     pub targets: [Option<PathBuf>; 9],
     /// Thumbnail-decode pool width (`[perf] thumb_workers`), defaulted + clamped. See [`DEFAULT_THUMB_WORKERS`].
     pub thumb_workers: usize,
+    /// Viewer decoded-pixel budget in MiB (`[perf] cache_mb`), defaulted + clamped. See [`DEFAULT_CACHE_MB`].
+    pub cache_mb: usize,
     /// Whether the cull digit keys (1-9 move/copy) start ARMED (`[cull] arm_on_start`, default false =
     /// locked). A safety against accidental moves: locked, the digits are a no-op until `c` arms them.
     pub cull_arm_on_start: bool,
@@ -159,6 +167,7 @@ impl LoadedConfig {
             keymap: Keymap::defaults(),
             targets: no_targets(),
             thumb_workers: DEFAULT_THUMB_WORKERS,
+            cache_mb: DEFAULT_CACHE_MB,
             cull_arm_on_start: false,
             sort: SortKey::Name,
             sort_reverse: false,
@@ -207,7 +216,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
         &["sort", "sort_reverse", "slideshow_secs", "slideshow_loop"],
     ),
     ("cull", &["arm_on_start"]),
-    ("perf", &["thumb_workers"]),
+    ("perf", &["thumb_workers", "cache_mb"]),
     ("info", &["fields"]),
     ("mouse", &["click_navigates"]),
 ];
@@ -232,6 +241,14 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     w.extend(apply_keys(&mut cfg.keymap, &table, label));
     cfg.targets = targets_from_toml(&table, label, w);
     cfg.thumb_workers = perf_thumb_workers(&table, label, w);
+    cfg.cache_mb = perf_integer(
+        &table,
+        "cache_mb",
+        &CACHE_MB_RANGE,
+        DEFAULT_CACHE_MB,
+        label,
+        w,
+    );
     cfg.cull_arm_on_start = section_bool(&table, "cull", "arm_on_start", false, label, w);
     let (sort, sort_reverse) = view_sort_from_toml(&table, label, w);
     cfg.sort = sort;
@@ -405,25 +422,47 @@ fn section_bool(
 /// Parse `[perf] thumb_workers` (an integer in [`THUMB_WORKERS_RANGE`]) into a pool width. An unset key
 /// yields [`DEFAULT_THUMB_WORKERS`]; an out-of-range or non-integer value warns and defaults.
 fn perf_thumb_workers(table: &toml::Table, label: &str, warnings: &mut Vec<String>) -> usize {
+    perf_integer(
+        table,
+        "thumb_workers",
+        &THUMB_WORKERS_RANGE,
+        DEFAULT_THUMB_WORKERS,
+        label,
+        warnings,
+    )
+}
+
+/// Parse one integer key of `[perf]` within `range`. An unset key yields `default`; an out-of-range or
+/// non-integer value warns and yields `default`.
+fn perf_integer(
+    table: &toml::Table,
+    key: &str,
+    range: &std::ops::RangeInclusive<i64>,
+    default: usize,
+    label: &str,
+    warnings: &mut Vec<String>,
+) -> usize {
     let Some(perf) = table.get("perf").and_then(|v| v.as_table()) else {
-        return DEFAULT_THUMB_WORKERS;
+        return default;
     };
-    let Some(val) = perf.get("thumb_workers") else {
-        return DEFAULT_THUMB_WORKERS;
+    let Some(val) = perf.get(key) else {
+        return default;
     };
     match val.as_integer() {
-        Some(n) if THUMB_WORKERS_RANGE.contains(&n) => n as usize,
+        Some(n) if range.contains(&n) => n as usize,
         Some(n) => {
             warnings.push(format!(
-                "config: {label} [perf] thumb_workers {n} is out of 1..64, using {DEFAULT_THUMB_WORKERS}"
+                "config: {label} [perf] {key} {n} is out of {}..{}, using {default}",
+                range.start(),
+                range.end()
             ));
-            DEFAULT_THUMB_WORKERS
+            default
         }
         None => {
             warnings.push(format!(
-                "config: {label} [perf] thumb_workers must be an integer, using {DEFAULT_THUMB_WORKERS}"
+                "config: {label} [perf] {key} must be an integer, using {default}"
             ));
-            DEFAULT_THUMB_WORKERS
+            default
         }
     }
 }
@@ -698,6 +737,32 @@ mod tests {
             warnings.iter().any(|w| w.contains("slot '0'")),
             "slot 0 is out of range and warns"
         );
+    }
+
+    #[test]
+    fn perf_cache_mb_parses_defaults_and_clamps() {
+        let mut w = Vec::new();
+        let get = |text: &str, w: &mut Vec<String>| {
+            perf_integer(
+                &table(text),
+                "cache_mb",
+                &CACHE_MB_RANGE,
+                DEFAULT_CACHE_MB,
+                "t",
+                w,
+            )
+        };
+        assert_eq!(get("[perf]\ncache_mb = 1024\n", &mut w), 1024);
+        assert_eq!(get("[perf]\nthumb_workers = 2\n", &mut w), DEFAULT_CACHE_MB);
+        assert!(w.is_empty());
+        assert_eq!(get("[perf]\ncache_mb = 8\n", &mut w), DEFAULT_CACHE_MB);
+        assert_eq!(get("[perf]\ncache_mb = 1e9\n", &mut w), DEFAULT_CACHE_MB);
+        assert_eq!(w.len(), 2, "out of range + non-integer each warn once");
+        assert!(w[0].contains("cache_mb 8 is out of 32..4096"), "{}", w[0]);
+        // parse() wires it up + the key is known (no typo warning)
+        let cfg = parse("[perf]\ncache_mb = 512\n", "t");
+        assert_eq!(cfg.cache_mb, 512);
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
     }
 
     #[test]
