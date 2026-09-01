@@ -71,9 +71,11 @@ FIXED (`shrink_to_fit` on a fit bound appearing; `mallopt(M_MMAP_THRESHOLD, 1 Mi
 251 MB flat after navigation (256 default), 188 at `cache_mb = 32`; headless 150 -> 107. Gate restated
 as floor + budget, zero slack (BENCHMARKS.md "Regression preset"); second `--quick` on 48dd5ec under
 the harness: RSS 253 flat, next 32 ms, open 245, idle 0.0. Owner ruled: the 256 default stays,
-low-RAM users lower `[perf] cache_mb` (caveats in default-config.toml + README). NEXT: the full
-`make bench` batch (~45 min, owner's go) -> BENCHMARKS.md refresh -> tag v0.4.2 on confirm; then the
-v0.5 tree build.
+low-RAM users lower `[perf] cache_mb` (caveats in default-config.toml + README). v0.4.2 TAGGED
+2026-09-01 on the quick numbers - the owner ruled the full `make bench` batch SKIPPED for 0.4.2 (the
+other viewers' rows are known; BENCHMARKS.md's twelve-viewer tables stay 0.4.1 until a later release
+re-measures). NEXT: the v0.5 tree build (Fable 5, this session; owner's call 2026-09-01) - scope =
+ROADMAP v0.5 plus natural sort as the default, companion files, recent dirs (journals 0025 / 0026).
 
 ## Read order
 1. CLAUDE.md - rules + commands.

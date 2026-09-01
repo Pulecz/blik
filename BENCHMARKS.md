@@ -384,7 +384,9 @@ is the cheap form: blik + swayimg + qView (the fast native-Wayland reference and
 warm N=10, next-image + idle/RSS, its own `<date>-<host>-quick.csv`, and the open / map / next / RSS
 tables plus blik's own `--verbose` stamps (`t_app_new`, `decode_ms`, `scale_ms`, `upload_ms`) printed at
 the end. About three minutes; run it before a feature lands, paste the blik line into the commit body.
-The published tables above come ONLY from the full batch at a release. Display-free check with no bench
+The published tables above come ONLY from the full batch at a release (EXCEPTION, owner ruling 2026-09-01:
+v0.4.2 was tagged on the 48dd5ec quick column below - the twelve-viewer tables stay 0.4.1 until the next
+release-time batch). Display-free check with no bench
 at all: `./target/release/blik --selftest bench/scratch/img-g80-jpeg` (decode_ms per image + RSS).
 v0.4.2 gates (ROADMAP): RSS under swayimg's 179 MB on this folder, next <= 45 ms, open not worse than
 241 ms, pics2 open not worse than 375 ms, idle 0.0%.

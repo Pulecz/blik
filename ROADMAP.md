@@ -63,7 +63,7 @@ Grid click / double-click / right-click, viewer click nav + middle-click fit (`[
 for movement; cull undo never overwrites / never desyncs; config typo warnings + file-order keymap; CLI
 usage errors + `--help`; overlay correctness (journal 0021).
 
-### v0.4.2 - perf core  [CODE DONE 2026-09-01; quick: next 32 + idle PASS, RSS 469 -> 253 = floor + budget, open 245 inconclusive; full bench + tag pending]
+### v0.4.2 - perf core  [DONE, tagged 2026-09-01 on the quick numbers: next 32, RSS 253 = floor + budget, idle 0.0, open 245; full bench skipped by owner ruling]
 Pulled forward from v0.8 on 2026-09-01 (owner's ruling after the twelve-viewer round, journal 0024):
 the ARCHITECTURAL half of the perf debts, because v0.5 (cache resets on `Playlist::replace`), v0.9
 (compare view = two frames live) and RAW preview (decoder trait) all build on the cache shape and the
@@ -85,7 +85,9 @@ threshold pinned at 1 MiB): RSS = floor + budget, 178 MB at open, 251 MB flat af
 the 256 default, 188 flat at `cache_mb = 32`. Gate RESTATED: floor + budget with zero slack; owner
 ruled the 256 default stays (low-RAM users lower `cache_mb`, caveats in the config template). Second
 `--quick` on 48dd5ec: RSS 253 MB flat, next 32 ms (-24%: the first neighbour is a fit copy now), open
-245, idle 0.0. The full batch, the BENCHMARKS.md refresh and the tag wait on the owner's go. Micro-tuning of wgpu init (PipelineCache, lazy font atlas) STAYS in
+245, idle 0.0. OWNER RULING (2026-09-01, later): tagged v0.4.2 on those numbers; NO full `make bench` for
+0.4.2 - the other viewers' rows are known and unchanged, so BENCHMARKS.md's twelve-viewer tables stay at
+0.4.1 until the next release-time batch (`make bench` returns at a later release, not this one). Micro-tuning of wgpu init (PipelineCache, lazy font atlas) STAYS in
 v0.8: O-7 replaces the vendored eframe and would discard it. Gates: RSS under swayimg's 179 MB on the
 16 MP folder, next-image <= 45 ms, open not worse than 241 ms, idle 0%. Every display-taking bench run
 needs the owner's explicit go for that run.

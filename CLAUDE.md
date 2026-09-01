@@ -15,15 +15,16 @@ photo-management DAM. Full scope in DESIGN.md.
 Then the relevant docs/journal/NNNN-*.md for the area you touch.
 
 ## Project status
-Shipping: v0.4.1 (2026-08-28). App code lives in crates/blik-core (toolkit-agnostic library) + crates/blik
+Shipping: v0.4.2 (2026-09-01). App code lives in crates/blik-core (toolkit-agnostic library) + crates/blik
 (the egui/eframe front-end); see HANDOFF.md for what each release built. The SPIKE GATE below still applies
 to every NEW risky feature - it is not a phase that ended (the folder-tree spike S6 passed 2026-08-28 and
 gates the v0.5 tree build; structural-edit write-back is the next spike candidate). BENCHMARKS.md
 measured 0.4.1 on 2026-08-29 and again on 2026-09-01 against eleven viewers (9th of twelve to open,
 heaviest RSS, fast group on next-image):
-v0.4.2 PERF CORE is in progress (owner ruling 2026-09-01: O-14 memory budget + O-8 decode-to-fit +
-O-13 stamps + a `bench.py --quick` preset BEFORE the v0.5 tree; wgpu micro-tuning stays v0.8), v0.9
-compare + color + JXL + RAW preview; `make bench` re-measures at every release. Every display-taking
+v0.4.2 PERF CORE shipped the same day (O-14 memory budget + O-8 decode-to-fit + O-13 stamps + a
+`bench.py --quick` preset; RSS 469 -> 253, next 42 -> 32; tagged on the quick numbers, full bench skipped
+by owner ruling; wgpu micro-tuning stays v0.8). NEXT: v0.5 folder tree (journal 0025), then v0.9
+compare + color + JXL + RAW preview; `make bench` re-measures at a later release, not every one. Every display-taking
 bench run needs the owner's explicit go for THAT run - never start one as a plan's last step.
 
 ## Build / run commands

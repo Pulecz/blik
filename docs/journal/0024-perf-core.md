@@ -108,7 +108,9 @@ change - fixed with `scale_to(exact)` + a unit test).
   the upload). Would break if: the second publish (the fit copy replacing the full entry) triggered a
   re-upload - it does not (`tex_key` carries `is_full`; a full texture is kept). Verified by the
   upload rule; the windowed `--quick` run (2026-09-01) read open 246 vs 241 at N=10 with bimodal runs -
-  not a regression the data can call; the full batch decides.
+  not a regression the data can call; the second quick run (48dd5ec) read 245 - the owner tagged v0.4.2 on
+  it and skipped the full batch (other viewers' rows are known), so "open not worse than 241" stays
+  UNDECIDED until the next release-time `make bench`.
 - Assumed: getting the CPU cache under 179 MB gets the PROCESS under 179 MB. WRONG: the smaps
   diagnostic (BENCHMARKS.md "Regression preset") measured a 155 MB toolkit floor on a 64x64 PNG, 107 MB
   of it Mesa RADV's own libLLVM + libgallium (shared-clean; excluding lavapipe changes nothing). RSS is
