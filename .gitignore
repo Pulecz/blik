@@ -17,6 +17,12 @@ dist/*
 /reference/*
 !/reference/README.md
 
+# Benchmark image sets: the per-set SET.toml + README are tracked, the images are the owner's own files.
+# bench/scratch is the harness's disposable sandbox (copies + private viewer configs).
+/bench/images/*/*
+!/bench/images/*/SET.toml
+/bench/scratch/
+
 # Throwaway spike build output (each spike is its own crate with its own target)
 /spikes/*/target
 

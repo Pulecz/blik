@@ -107,7 +107,8 @@ are also the first S3 format spikes.
 ### v1.0
 = the above shipped + packaged; O-7 (drop the vendored eframe once a release carries PR #8398; rewrite
 `ui()` to upstream `update()`; re-measure occluded CPU); R-7 (open-to-pixels + grid on a slow CPU,
-owner-run); BENCHMARKS.md RE-RUN with the same harness so the v1.0 numbers replace the 0.4.1 ones. Tag on
+owner-run); BENCHMARKS.md RE-RUN with the same harness so the v1.0 numbers replace the 0.4.1 ones, plus a
+many-thousand-file folder set (the metric blik is expected to win) and a decode-isolating metric. Tag on
 the owner's confirm.
 
 ### post-1.0 - polish + extend

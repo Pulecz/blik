@@ -45,7 +45,11 @@ Re-run on every release; the history stays in `bench/results/`.
   with a fresh private config (recorded, excluded from the headline). Round-robin across viewers so any
   drift is shared. Load gate: 1-minute load < 2 (it was 0.6).
 - Image set `g80-jpeg`: P1260112.JPG (Panasonic G80, 4592x3448, 8.6 MiB) then P1260118.JPG, the next in
-  name order, read-only copies with a sandbox sentinel.
+  name order. Sets live in `bench/images/<set>/` (images gitignored, `SET.toml` tracked); the harness
+  copies a set into `bench/scratch/img-<set>/` before every invocation and checks the copy after every
+  viewer run - a run during which a file was deleted, renamed or rewritten is kept as `valid=no`
+  (`sandbox drift`). No file permission is ever changed (the 0444/0555 copies of 2026-08-29 are gone:
+  they broke the owner's own `--calibrate` once the source folder gained files).
 
 ## Rig
 AMD Ryzen 9 9950X3D; DP-1 3440x1440@175 Hz, scale 1.0; sway 1.12; mesa 26.2.1; kernel 7.1.11-arch1;
@@ -205,6 +209,24 @@ Reading, blunt:
   as the headline. Charts: `bench/charts/<metric>-pics2.svg`; proofs `bench/charts/proof-<viewer>-pics2.jpg`
   (no oculante proof: its run 1 was invalid). Data: `bench/results/2026-09-01-desktop-pics2.csv`.
 
+## Reading: where does blik's DECODE stand? (derived from the two tables above, 2026-09-01)
+No viewer's decode is isolated by this harness; what is visible is window-mapped -> open-to-pixels
+(warm medians, ms), which holds decode + upload + first layout ONLY for viewers that map the window
+before decoding:
+- JPEG 4592x3448: feh 106 -> 118 (+12); swayimg 107 -> 139 (+32); xnviewmp 152 -> 200 (+48);
+  loupe 189 -> 248 (+59); blik 191 -> 269 (+78); oculante 63 -> 153 (+90); nomacs 71 -> 195 (+124).
+  blik's JPEG decode+upload is mid-pack; its 269 ms total is 191 ms of wgpu/winit init before any pixel
+  (O-13, startup), not decode.
+- tall PNG 1342x11035: feh 155 -> 166 (+11); blik 375 -> 397 (+22); xnviewmp 191 -> 227 (+36);
+  oculante 70 -> 118 (+48); swayimg 243 -> 309 (+66); loupe 250 -> 355 (+105); nomacs 74 -> 281 (+207).
+  Here blik and swayimg decode BEFORE mapping (blik maps 184 ms later than on the JPEG, swayimg 136 ms
+  later), so the PNG decode cost sits inside the map number: blik's PNG path (image-rs png + zlib) is
+  roughly a third slower than swayimg's libpng on this file. feh maps late for the same reason (155 vs 106).
+- Limit: upload and layout share the gap, and the map-before-decode viewers hide decode entirely. A real
+  decode metric needs blik to print `decode_ms=` under `--verbose` (internal, blik only) or a
+  jump-to-uncached key metric for every viewer (End to the last image of a folder larger than every
+  prefetch window - oculante caches 30). Scheduled with the imv/geeqie/pqiv/nsxiv round (HANDOFF).
+
 ## Charts
 `bench/charts/`: `open_t_image.svg`, `open_t_map.svg`, `next_t_image.svg`, `idle_cpu.svg`,
 `occluded_cpu.svg`, `idle_rss.svg`, `probe_delta_internal.svg` (grouped bars = median, whisker = p95,
@@ -257,10 +279,14 @@ python3 bench/bench.py --preflight
 python3 bench/bench.py --calibrate
 python3 bench/bench.py --runs 20 --cold --cold-runs 10 --next --idle --occluded
 python3 bench/plot.py bench/results/<date>-<host>.csv --table bench/results/<date>-<host>.md
+python3 bench/bench.py --set pics2 --runs 10 --next        # the second set (bench/images/pics2/SET.toml)
 ```
-Hands off the keyboard and mouse for ~20 minutes; `bench/README.md` has the fairness and safety rules.
+Everything runs inside the repo: images from `bench/images/<set>/`, copies and private viewer configs
+under `bench/scratch/` (both gitignored). Hands off the keyboard and mouse for ~20 minutes;
+`bench/README.md` has the fairness and safety rules.
 
 ## Data
 `bench/results/2026-08-29-desktop.csv` (1482 rows incl. the calibrate-only viewers and the invalid runs,
 marked `valid=no`), `bench/results/2026-08-29-desktop.md` (the tables above), `bench/charts/*.svg` and
-`proof-*.jpg`. Harness: commit 4315d80 (+ 0b37f3c for `--set`). Results: commit 0b8bb9f.
+`proof-*.jpg`. Harness: commit 4315d80 (+ 0b37f3c for `--set`; in-repo image sets and the chmod-free
+sandbox came 2026-09-01). Results: commit 0b8bb9f.

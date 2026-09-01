@@ -1,0 +1,10 @@
+# Image set "g80-jpeg" - the default set (bare <date>-<host> result names).
+# Files are gitignored (owner's own camera JPEGs, Panasonic G80, 4592x3448, 4-9 MB each); put the ten
+# P1260*.JPG here to reproduce. The harness copies every jpg/png/webp/avif/heic/gif/jxl in this folder.
+first = "P1260112.JPG"
+second = "P1260118.JPG"
+note = "ten 16 MP camera JPEGs, name order; second directly follows first"
+files = [
+  "P1260112.JPG", "P1260118.JPG", "P1260200.JPG", "P1260238.JPG", "P1260268.JPG",
+  "P1260378.JPG", "P1260391.JPG", "P1260413.JPG", "P1260648.JPG", "P1260713.JPG",
+]

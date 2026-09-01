@@ -36,7 +36,10 @@ Each spike is its own crate under spikes/<name>/ with its own RUN.md (exact comm
 - EXECUTION MODEL: heavy / long-running / interactive runs on the owner's REAL image folders are the
   OWNER's, not the agent's. The agent writes the code + exact copy-paste commands (RUN.md / Makefile);
   the owner runs them and reports numbers; the agent folds results into DESIGN/RESULTS and commits.
-  The agent may self-run only tiny read-only smoke checks.
+  The agent may self-run only tiny read-only smoke checks. The agent NEVER changes file permissions
+  (chmod/chown) on anything - the owner's files or the harness's copies; sandboxes are disposable
+  copies with an integrity check (bench/README.md), not permission games (earned 2026-09-01: 0444/0555
+  bench copies broke the owner's own `--calibrate`).
 - JOURNAL: every feature / work-chunk / decide-session gets docs/journal/NNNN-slug.md (copy TEMPLATE.md),
   committed WITH the code it describes. Plain-English teaching for an owner who does not read Rust
   fluently, plus an assumptions + risks ledger ("Assumed X. Would break if Y. DESIGN bet Z."). Cite

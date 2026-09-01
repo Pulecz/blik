@@ -15,8 +15,10 @@ call duration is logged with every sample, so the resolution is a printed number
 
 Safety: the driver never sends a key that can quit, delete or modify anything; every run ends with
 SIGTERM (then SIGKILL); every synthetic key is preceded by a focus assertion (focused sway node pid ==
-the viewer pid); images are read-only copies in a scratch dir carrying a sentinel file; every viewer
-gets private XDG_* dirs under the scratch so the owner's real configs are never touched.
+the viewer pid); images are disposable copies rebuilt from bench/images/<set>/ into bench/scratch/ (a
+sentinel file guards the rebuild; a post-run integrity check flags any file a viewer touched, so no chmod is
+ever needed or done); every viewer gets private XDG_* dirs under the scratch so the owner's real configs are
+never touched.
 """
 import argparse
 import csv
@@ -39,6 +41,8 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 SENTINEL = ".blik-bench-sandbox"
+IMAGES = HERE / "images"  # bench/images/<set>/ (gitignored files + a tracked SET.toml per set)
+SCRATCH = HERE / "scratch"  # rebuilt copies + private XDG dirs; gitignored, on the repo's real filesystem
 REGION = 96  # probe region edge, px (drops to 64 when the fitted image is narrower than 200 px)
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp", ".avif", ".heic", ".heif", ".gif", ".jxl")
 STDDEV_TH = 8.0  # grayscale stddev above which a region holds "content"
@@ -264,10 +268,11 @@ class Viewer:
 class Bench:
     def __init__(self, args):
         self.args = args
-        self.scratch = Path(args.scratch).expanduser()
-        # One read-only image dir per set: the first set's dir is chmod 555 after its copy, so a second
-        # set must not try to write into it.
-        self.img_dir = self.scratch / ("img" if args.set == DEFAULT_SET else f"img-{args.set}")
+        self.scratch = Path(args.scratch).expanduser().resolve()
+        # One disposable image dir per set, rebuilt from the set's source folder every invocation.
+        self.img_dir = self.scratch / f"img-{args.set}"
+        self.manifest = {}
+        self.drift_events = 0
         self.results_dir = HERE / "results"
         self.blik_bin = REPO / "target" / "release" / "blik"
         spec = tomllib.loads((HERE / "viewers.toml").read_text())
@@ -286,28 +291,75 @@ class Bench:
         self.proof_dir = self.results_dir / f"{self.rig['date']}-{self.rig['host']}{tag}" / "proof"
 
     # ---------- setup ----------
-    def prepare_images(self, src_dir, first, second):
-        self.img_dir.mkdir(parents=True, exist_ok=True)
+    def scratch_rmtree(self, d):
+        """Delete a dir the harness itself created: it must sit under the scratch, and the scratch must carry
+        the sentinel. Anything else aborts - the harness never deletes outside its own sandbox."""
+        d = Path(d).resolve()
+        if self.scratch not in d.parents or not (self.scratch / SENTINEL).exists():
+            raise SystemExit(f"refusing to delete {d}: not inside the sandbox {self.scratch}")
+        shutil.rmtree(d, ignore_errors=True)
+
+    def resolve_set(self):
+        """`--set NAME` alone means bench/images/NAME + its SET.toml; --images/--first/--second override."""
+        args = self.args
+        src = Path(args.images).expanduser() if args.images else IMAGES / args.set
+        meta = {}
+        toml_path = src / "SET.toml"
+        if toml_path.exists():
+            meta = tomllib.loads(toml_path.read_text())
+        first = args.first or meta.get("first")
+        second = args.second or meta.get("second")
+        if not (first and second):
+            raise SystemExit(f"no --first/--second and no SET.toml in {src}")
+        if not src.is_dir():
+            raise SystemExit(f"image folder {src} missing (see bench/images/README.md)")
+        return src, first, second
+
+    def prepare_images(self):
+        """Rebuild bench/scratch/img-<set>/ from the source folder: disposable copies, plain file modes (no
+        chmod, ever). Safety against a stray Delete inside a viewer = the copies are throwaway and
+        `check_sandbox` flags any run during which a file changed."""
+        src_dir, first, second = self.resolve_set()
+        self.scratch.mkdir(parents=True, exist_ok=True)
         (self.scratch / SENTINEL).touch()
-        for f in sorted(Path(src_dir).glob("*")):
-            if f.suffix.lower() in IMAGE_SUFFIXES:
-                dst = self.img_dir / f.name
-                if not dst.exists():
-                    shutil.copy2(f, dst)
-                    dst.chmod(0o444)
-        # Read-only files in a read-only dir: a stray Delete in a viewer can neither unlink nor rename.
-        self.img_dir.chmod(0o555)
+        if self.img_dir.exists():
+            self.scratch_rmtree(self.img_dir)
+        self.img_dir.mkdir(parents=True)
+        for f in sorted(src_dir.glob("*")):
+            if f.suffix.lower() in IMAGE_SUFFIXES and f.is_file():
+                shutil.copy2(f, self.img_dir / f.name)
+        self.manifest = self.snapshot_sandbox()
         self.file1 = self.img_dir / first
         self.file2 = self.img_dir / second
         for f in (self.file1, self.file2):
             if not f.exists():
                 raise SystemExit(f"missing test image {f}")
-        names = sorted(p.name for p in self.img_dir.iterdir() if p.is_file())
+        names = sorted(self.manifest)
         i1, i2 = names.index(first), names.index(second)
         if i2 != i1 + 1:
             raise SystemExit(f"{second} must directly follow {first} in name order (got {names})")
         self.image_size = Image.open(self.file1).size
-        log(f"set {self.set_name}: {self.file1.name} {self.image_size[0]}x{self.image_size[1]} -> {self.file2.name}")
+        log(f"set {self.set_name} from {src_dir}: {len(names)} files, {self.file1.name} {self.image_size[0]}x{self.image_size[1]} -> {self.file2.name}")
+
+    def snapshot_sandbox(self):
+        return {p.name: (p.stat().st_size, p.stat().st_mtime_ns) for p in self.img_dir.iterdir()}
+
+    def check_sandbox(self):
+        """After a viewer run: anything missing, added, renamed, resized or rewritten in the image dir is drift.
+        Returns the list of offending names ([] = clean) and rebuilds the dir when it is not clean."""
+        now = self.snapshot_sandbox()
+        drift = sorted(set(now) ^ set(self.manifest)) + sorted(n for n in now if n in self.manifest and now[n] != self.manifest[n])
+        if drift:
+            self.drift_events += 1
+            log(f"SANDBOX DRIFT: {drift} - rebuilding {self.img_dir}")
+            src_dir, _, _ = self.resolve_set()
+            self.scratch_rmtree(self.img_dir)
+            self.img_dir.mkdir(parents=True)
+            for f in sorted(src_dir.glob("*")):
+                if f.suffix.lower() in IMAGE_SUFFIXES and f.is_file():
+                    shutil.copy2(f, self.img_dir / f.name)
+            self.manifest = self.snapshot_sandbox()
+        return drift
 
     def xdg(self, viewer):
         base = self.scratch / "xdg" / viewer.name
@@ -486,6 +538,7 @@ class Bench:
             log(f"{viewer.name} run {run}: no window within {timeout}s")
             add("open_t_map", "ms", "", "no window")
             self.terminate(proc, viewer)
+            self.check_sandbox()
             writer.writerows(rows)
             return
         ident = f"app_id={node.get('app_id')} class={(node.get('window_properties') or {}).get('class')} shell={node.get('shell')} rect={node['rect']['width']}x{node['rect']['height']}"
@@ -495,6 +548,7 @@ class Bench:
             log(f"{viewer.name} run {run}: no image content within {timeout}s ({ident})")
             add("open_t_map", "ms", (t_map - t0) * 1000, ident)
             self.terminate(proc, viewer)
+            self.check_sandbox()
             writer.writerows(rows)
             return
         t_change, t_image, gray1, dur_max = det
@@ -543,6 +597,11 @@ class Bench:
         if idle and not grid:
             self.run_idle(viewer, cond, run, proc, add, occluded)
         self.terminate(proc, viewer)
+        drift = self.check_sandbox()
+        if drift:
+            for r in rows:
+                r[7] = "no"
+                r[8] = (r[8] + "; sandbox drift: " + " ".join(drift)).strip("; ")
         writer.writerows(rows)
 
     def read_first_paint(self, proc, timeout):
@@ -665,7 +724,7 @@ class Bench:
         return ok
 
     def main(self):
-        self.prepare_images(self.args.images, self.args.first, self.args.second)
+        self.prepare_images()
         self.results_dir.mkdir(exist_ok=True)
         self.workspace_setup()
         try:
@@ -728,6 +787,7 @@ class Bench:
                                 fh.flush()
                 self.probe.stop.set()
             log(f"results appended to {self.csv_path}")
+            log(f"sandbox: {self.drift_events} drift event(s) during the batch" + (" - see valid=no rows" if self.drift_events else ""))
             return 0
         finally:
             for v in self.viewers.values():
@@ -735,15 +795,16 @@ class Bench:
             self.workspace_restore()
 
     def make_gallery_dir(self):
-        """10k hardlinks of the test JPEGs on tmpfs (10 inodes, ~60 MB): decode + layout throughput, not I/O."""
-        d = Path("/tmp") / "blik-bench-gallery"
+        """10k hardlinks of the test JPEGs under the scratch (10 inodes, ~60 MB): decode + layout throughput."""
+        d = self.scratch / "gallery"
         if d.exists() and len(list(d.iterdir())) >= self.args.gallery_count:
             self.gallery_dir = d
             return
-        shutil.rmtree(d, ignore_errors=True)
+        if d.exists():
+            self.scratch_rmtree(d)
         d.mkdir()
         srcs = sorted(self.img_dir.glob("*.JPG")) + sorted(self.img_dir.glob("*.jpg"))
-        # hardlinks need the same filesystem; tmpfs is not the scratch disk, so copy the 10 sources once.
+        # hardlinks need the same filesystem, so copy the 10 sources once next to them.
         base = []
         for s in srcs:
             t = d / f"src-{s.name}"
@@ -760,11 +821,11 @@ DEFAULT_SET = "g80-jpeg"
 
 def parse():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--images", default=str(Path.home() / "tmp" / "pics"), help="folder holding the test images (jpg/png/webp/avif/heic/gif/jxl, copied read-only into the scratch)")
-    ap.add_argument("--set", default=DEFAULT_SET, help="image-set tag: the default keeps bare <date>-<host> result names, any other value adds -<set> to the CSV, proof dir and charts")
-    ap.add_argument("--first", default="P1260112.JPG")
-    ap.add_argument("--second", default="P1260118.JPG", help="must directly follow --first in name order")
-    ap.add_argument("--scratch", default="~/tmp/blik-bench", help="on a REAL filesystem (file-cold needs one)")
+    ap.add_argument("--set", default=DEFAULT_SET, help="image set = bench/images/<set>/ with its SET.toml; the default keeps bare <date>-<host> result names, any other value adds -<set> to the CSV, proof dir and charts")
+    ap.add_argument("--images", default="", help="override the set's folder (jpg/png/webp/avif/heic/gif/jxl are copied into the scratch)")
+    ap.add_argument("--first", default="", help="override SET.toml: the image opened")
+    ap.add_argument("--second", default="", help="override SET.toml: must directly follow --first in name order")
+    ap.add_argument("--scratch", default=str(SCRATCH), help="disposable copies + private XDG dirs; a REAL filesystem (file-cold needs one)")
     ap.add_argument("--workspace", default="bench")
     ap.add_argument("--viewers", default="", help="comma list; default = every installed contender in viewers.toml")
     ap.add_argument("--runs", type=int, default=20, help="warm runs per viewer (plus run 0 = first-run)")

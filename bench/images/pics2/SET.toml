@@ -1,0 +1,10 @@
+# Image set "pics2" - odd shapes: a tall PNG screenshot (1342x11035), a small PNG (1343x1268), a WebP
+# (1080x2340). Files are gitignored; names carry spaces on purpose.
+first = "Screenshot 2026-08-15 at 20-03-54 a tall page.png"
+second = "Screenshot 2026-08-22 at 13-13-44 a wide page.png"
+note = "tall PNG -> small PNG; a WebP follows in name order"
+files = [
+  "Screenshot 2026-08-15 at 20-03-54 a tall page.png",
+  "Screenshot 2026-08-22 at 13-13-44 a wide page.png",
+  "a-picture.webp",
+]

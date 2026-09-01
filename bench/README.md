@@ -20,16 +20,16 @@ python3 bench/bench.py --calibrate                 # one instrumented run per in
 python3 bench/bench.py --runs 20 --cold --cold-runs 10 --next --idle --occluded     # the published batch
 python3 bench/plot.py bench/results/<date>-<host>.csv --table bench/results/<date>-<host>-tables.md
 ```
-`bench.py --help` lists every knob. Defaults: images from ~/tmp/pics (P1260112.JPG + P1260118.JPG), scratch
-in ~/tmp/blik-bench (a real filesystem: file-cold needs one), workspace `bench` on the focused output.
-Image sets: the default set is tagged `g80-jpeg` and keeps the bare `<date>-<host>` result names; any other
-`--set NAME` (with `--images DIR --first A --second B`, any of jpg/png/webp/avif/heic/gif/jxl, names with
-spaces are fine) writes `<date>-<host>-NAME.csv`, its own proof dir, and `plot.py` names the charts
-`<metric>-NAME.svg`. A thin fit (a tall screenshot) drops the probe region from 96 to 64 px automatically.
-Second set prepared for this rig: `--images ~/tmp/pics2 --set pics2 --first "Screenshot 2026-08-15 at
-20-03-54 a tall page.png" --second "Screenshot 2026-08-22
-at 13-13-44 a wide page.png" --runs 10 --next` (tall PNG 1342x11035 -> small
-PNG; a WebP follows).
+`bench.py --help` lists every knob. Everything stays inside the repo: image sets live in
+`bench/images/<set>/` (the images are gitignored, `SET.toml` with first/second/file list is tracked - see
+`bench/images/README.md`), the scratch is `bench/scratch/` (disposable copies + private viewer configs,
+gitignored, on the repo's real filesystem so file-cold works), workspace `bench` on the focused output.
+Image sets: `--set NAME` picks `bench/images/NAME/`; the default `g80-jpeg` keeps the bare `<date>-<host>`
+result names, any other set writes `<date>-<host>-NAME.csv`, its own proof dir, and `plot.py` names the
+charts `<metric>-NAME.svg`. `--images DIR --first A --second B` override a set's folder and SET.toml (any
+of jpg/png/webp/avif/heic/gif/jxl; names with spaces are fine). A thin fit (a tall screenshot) drops the
+probe region from 96 to 64 px automatically. Second set on this rig: `--set pics2 --runs 10 --next`
+(tall PNG 1342x11035 -> small PNG; a WebP follows).
 Batch time: about 15-20 minutes for six viewers. Hands off the keyboard and mouse while it runs: the
 viewers own the display, and a pointer move steals focus (`focus_follows_mouse`), which the focus guard
 turns into an invalid run.
@@ -40,7 +40,13 @@ turns into an invalid run.
   the browser start. Run 0 is recorded as `first-run` and excluded from the headline.
 - Same geometry: an empty workspace, the lone window tiled to the whole workspace from its first configure
   (no fullscreen resize path). Same scaling: fit-to-window per `viewers.toml` args.
-- Same images: read-only copies (dir 555, files 444) carrying a `.blik-bench-sandbox` sentinel.
+- Same images: disposable copies rebuilt from `bench/images/<set>/` into `bench/scratch/img-<set>/` at
+  every invocation. The harness NEVER changes file permissions (the 0444/0555 copies of 2026-08-29 broke
+  the owner's own `--calibrate` as soon as the source folder gained files). Safety against a stray
+  Delete inside a viewer: after every viewer run the copy is compared with its manifest (name, size,
+  mtime); any deletion / rename / rewrite / extra file marks that run `valid=no` with the note
+  `sandbox drift`, rebuilds the copy, and the batch goes on. `rmtree` only ever runs on a path under
+  `bench/scratch/` next to the `.blik-bench-sandbox` sentinel.
 - Round-robin across viewers so drift is shared; load gate (1-min load < 2); versions from `pacman -Q`;
   kernel / sway / mesa / governor recorded in the CSV header.
 - The probe's own latency is measured, not guessed: blik prints `first-paint unix_ms=` under `--verbose`,
