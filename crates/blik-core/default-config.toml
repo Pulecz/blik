@@ -228,6 +228,12 @@ escape = "quit"
 #   full size, a screenshot a few MiB - so the read-ahead is wider on small images). Raise it on a big-RAM
 #   machine for a deeper read-ahead on large photos; lower it (down to 32) on a small one. Out-of-range or
 #   non-integer values warn and fall back to 256. `blik --selftest <folder>` prints the radius it derives.
+#   Measured (2026-09-01, 16 MP JPEG folder on a 3440x1440 output): 256 = about 250 MB resident, flat
+#   while you navigate, with 8 neighbours a side cached at screen size; 32 = about 190 MB with one
+#   neighbour a side. Caveats of a low budget: read-ahead narrows (riffling big photos waits on decode
+#   more often), and zooming past fit re-decodes the full image more often because fewer full-size
+#   frames stay cached. About 155 MB of the resident total is the GPU toolkit itself (Mesa driver
+#   libraries, wgpu) and no setting removes it; 32 is the floor because one 4K frame must still fit.
 # [perf]
 # thumb_workers = 6
 # cache_mb = 256

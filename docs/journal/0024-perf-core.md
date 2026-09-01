@@ -129,6 +129,11 @@ change - fixed with `scale_to(exact)` + a unit test).
   Cost: a page-fault pass per fresh >= 1 MiB buffer, under a millisecond per fit copy. Would break if:
   a non-glibc libc ignored it (musl: no-op by the cfg) or something allocated many 1-31 MiB buffers per
   frame (nothing in blik does; egui's per-frame buffers are far smaller).
+- Decided (owner, 2026-09-01): `cache_mb` default stays 256 (251 MB flat on 16 MP folders); a low-RAM
+  machine lowers it (32 -> 188 MB). Documentation only - the knob existed since B1; default-config.toml
+  and README carry the measured numbers and the caveats (narrower read-ahead, more full re-decodes on
+  zoom past fit, the 155 MB toolkit floor stays). Would break if: a future toolkit change moved the
+  floor - the config comment quotes 155 MB, re-measure it at O-7.
 - Assumed: `set_limits` every frame is free. Would break if: the mutex contended with a decoding worker
   (the worker holds `want` only for a gen check) - no; or if a resize storm dirtied the window each
   frame - only growth dirties, and only once until the next `set_want`.

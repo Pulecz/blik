@@ -430,8 +430,9 @@ with the default `cache_mb = 256` (radius 8 = ~96 MB of fit copies); `cache_mb =
 Headless `--selftest` on the folder: 150 -> 107 MB. So RSS = 155 MB floor + the cache budget, exactly;
 the "under swayimg's 179 MB" gate was written for the cache alone and is RESTATED as: RSS = measured
 toolkit floor + `cache_mb`-bounded cache, zero slack, flat across navigation. Getting the whole process
-under 179 MB means `cache_mb <= 24` (one fit copy each side) - a default change that is the owner's
-call, not this slice's (DESIGN O-14: 256 default, read-ahead sized by the budget).
+under 179 MB means `cache_mb <= 24` (one fit copy each side). OWNER RULING the same day: the 256
+default stays; low-RAM machines lower `[perf] cache_mb` (32 -> 188 MB, caveats documented in the
+config template + README); the 155 MB floor is O-7's problem (DESIGN O-14).
 Everything runs inside the repo: images from `bench/images/<set>/`, copies and private viewer configs
 under `bench/scratch/` (both gitignored). Hands off the keyboard and mouse for ~20 minutes;
 `bench/README.md` has the fairness and safety rules.

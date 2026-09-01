@@ -82,9 +82,9 @@ day) split the 290: 155 MB toolkit floor (107 = Mesa RADV's libLLVM + libgallium
 frames the first window decoded before the first frame's fit bound, 50-60 MB glibc arena slack. The
 last two are fixed (fit bound appearing -> `shrink_to_fit` from the cached frame; `mallopt` mmap
 threshold pinned at 1 MiB): RSS = floor + budget, 178 MB at open, 251 MB flat after navigation with
-the 256 default, 188 flat at `cache_mb = 32`. Gate RESTATED: floor + budget with zero slack (under 179
-would need `cache_mb <= 24` - owner's call). A `--quick` re-run, the full batch, the BENCHMARKS.md
-refresh and the tag wait on the owner's go. Micro-tuning of wgpu init (PipelineCache, lazy font atlas) STAYS in
+the 256 default, 188 flat at `cache_mb = 32`. Gate RESTATED: floor + budget with zero slack; owner
+ruled the 256 default stays (low-RAM users lower `cache_mb`, caveats in the config template). The
+full batch, the BENCHMARKS.md refresh and the tag wait on the owner's go. Micro-tuning of wgpu init (PipelineCache, lazy font atlas) STAYS in
 v0.8: O-7 replaces the vendored eframe and would discard it. Gates: RSS under swayimg's 179 MB on the
 16 MP folder, next-image <= 45 ms, open not worse than 241 ms, idle 0%. Every display-taking bench run
 needs the owner's explicit go for that run.
