@@ -140,6 +140,71 @@ window-map is NOT process start. `swayimg -v` is `--viewer` (it segfaults with n
 not timed); oculante and
 XnViewMP open a window on every flag, so neither is in this list.
 
+## Results - second set `pics2` (2026-09-01): a tall PNG, then a small PNG
+Set: first = a 1342x11035 PNG screenshot (2.9 MB, fits as a 172 px wide sliver), second = a 1343x1268
+PNG; a 1080x2340 WebP sits third in the folder (present, never shown - next-image only goes one step).
+Same rig and method; warm only, N=10 (+ first-run), no cold / idle rows; probe region 64 px because of
+the sliver, which is why the probe latency vs blik's stamp is 46 ms here (24 on the JPEG set) - the
+smaller patch needs more of the image before its stddev crosses the threshold. Names with spaces, so
+also a CLI-argument test: all seven took the path.
+
+Rig: AMD Ryzen 9 9950X3D 16-Core Processor; DP-1 3440x1440@175Hz scale 1.0; sway 1:1.12-4; mesa 1:26.2.1-1; kernel 7.1.11-arch1-1; governor powersave; 2026-09-01; image set pics2.
+
+### window-mapped (ms)
+
+| viewer | version | warm median / p95 (N) | first-run median / p95 (N) |
+|---|---|---|---|
+| oculante | oculante 0.9.2-1 | 70 / 75 (5, x5) | 136 / 136 (1) |
+| nomacs | nomacs 1:3.23.3-1 | 74 / 84 (10) | 134 / 134 (1) |
+| feh | feh 3.12.4-1 | 155 / 158 (6, x4) | 173 / 173 (1) |
+| xnviewmp | xnviewmp 1.11.5-1 | 191 / 200 (10) | 243 / 243 (1) |
+| swayimg | swayimg 5.5-1 | 243 / 245 (10) | 260 / 260 (1) |
+| loupe | loupe 50.0-1 | 250 / 265 (10) | 334 / 334 (1) |
+| blik | blik 0.4.1 | 375 / 410 (10) | 409 / 409 (1) |
+
+### open-to-pixels (ms)
+
+| viewer | version | warm median / p95 (N) | first-run median / p95 (N) |
+|---|---|---|---|
+| oculante | oculante 0.9.2-1 | 118 / 122 (5) | 178 / 178 (1) |
+| feh | feh 3.12.4-1 | 166 / 171 (6) | 173 / 173 (1) |
+| xnviewmp | xnviewmp 1.11.5-1 | 227 / 238 (10) | 283 / 283 (1) |
+| nomacs | nomacs 1:3.23.3-1 | 281 / 327 (10) | 327 / 327 (1) |
+| swayimg | swayimg 5.5-1 | 309 / 311 (10) | 330 / 330 (1) |
+| loupe | loupe 50.0-1 | 355 / 392 (10) | 426 / 426 (1) |
+| blik | blik 0.4.1 | 397 / 442 (10) | 437 / 437 (1) |
+
+### probe latency vs blik's own stamp (ms)
+
+| viewer | version | warm median / p95 (N) | first-run median / p95 (N) |
+|---|---|---|---|
+| blik | blik 0.4.1 | 46 / 57 (10) | 53 / 53 (1) |
+
+### next-image (ms)
+
+| viewer | version | warm median / p95 (N) | first-run median / p95 (N) |
+|---|---|---|---|
+| loupe | loupe 50.0-1 | 23 / 24 (10) | 30 / 30 (1) |
+| blik | blik 0.4.1 | 28 / 34 (10) | 30 / 30 (1) |
+| swayimg | swayimg 5.5-1 | 34 / 40 (10) | 38 / 38 (1) |
+| nomacs | nomacs 1:3.23.3-1 | 40 / 43 (10) | 42 / 42 (1) |
+| xnviewmp | xnviewmp 1.11.5-1 | 53 / 60 (10) | 55 / 55 (1) |
+
+Reading, blunt:
+- The tall PNG reorders the field: oculante 118 < feh 166 < XnViewMP 227 < nomacs 281 < swayimg 309 <
+  Loupe 355 < blik 397 ms. swayimg drops from 2nd to 5th - it decodes the full 14.8 MP PNG before it
+  maps its window (243 ms map vs 107 on the JPEG); blik's window ALSO maps 184 ms later than on the
+  JPEG (375 vs 191), which says its window creation waits on something the first decode holds - O-13
+  now has a second data point to split. XnViewMP is the fastest native-Wayland client on this file.
+- blik is still last. Slowest to pixels on both sets; the PNG makes it worse in absolute terms.
+- next-image (second image = the small PNG): Loupe 23 < blik 28 < swayimg 34 < nomacs 40 < XnViewMP
+  53 ms. oculante and feh: no next-image detected in any run (their warm-open runs were also 5 / 4 x
+  invalid "no window" - the Xwayland map race again, worse on this set); their next-image rows are
+  absent, not zero.
+- N is small (10) and oculante's N=5 / feh's N=6 are weak; treat the order as indicative, the JPEG set
+  as the headline. Charts: `bench/charts/<metric>-pics2.svg`; proofs `bench/charts/proof-<viewer>-pics2.jpg`
+  (no oculante proof: its run 1 was invalid). Data: `bench/results/2026-09-01-desktop-pics2.csv`.
+
 ## Charts
 `bench/charts/`: `open_t_image.svg`, `open_t_map.svg`, `next_t_image.svg`, `idle_cpu.svg`,
 `occluded_cpu.svg`, `idle_rss.svg`, `probe_delta_internal.svg` (grouped bars = median, whisker = p95,
@@ -158,8 +223,8 @@ menu bar, feh with the X title bar, XnViewMP after its splash).
   fade-in; both are how the user sees them.
 - Prefetch policies differ and are NOT equalized: blik radius 3, swayimg preload 1, oculante cache 30,
   XnViewMP read-ahead 1, feh none. `next-image` measures each viewer's own policy.
-- One image set, one machine, one day. The second set (a tall PNG, a WebP) is prepared
-  (`make bench`) and not yet run. N=3 for the CPU/RSS rows.
+- Two image sets (a 16 MP JPEG at N=20; a tall PNG at N=10, warm only), one machine. N=3 for the
+  CPU/RSS rows.
 - Governor powersave; the 9950X3D is a fast desktop CPU - a slow laptop would spread these numbers,
   not compress them (R-7 in DESIGN.md is still open).
 - The probe adds ~24 ms to everyone; a frame-exact wlr-screencopy probe is the upgrade if a metric ever

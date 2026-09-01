@@ -36,8 +36,9 @@ those two perf debts (O-13, O-14) + O-8 / O-4; v0.9 = compare view + color manag
 embedded preview (spike S7); v1.0 = O-7 + R-7 + a BENCHMARKS re-run.
 NEXT: the v0.5 tree BUILD (who builds it - Opus 4.8 or Fable 5 - is the owner's call: ask); then v0.6
 edit, v0.7 CLI, v0.8 perf debts. BENCHMARKS.md is the honesty gate: re-run `make bench` at every
-release. Pending owner-side: the second benchmark image set (pics2) on a hands-off window; the XnViewMP
-live check for RESEARCH_XnViewMP.md (two LIVE-CHECK PENDING items). Order: ROADMAP.md.
+release. 2026-09-01: the second benchmark set (pics2, tall PNG) ran - blik still slowest (397 ms), its window
+maps 184 ms later than on the JPEG (O-13 data point); XnViewMP live checks done (lazy tree, compare
+model). Order: ROADMAP.md.
 
 ## Read order
 1. CLAUDE.md - rules + commands.
