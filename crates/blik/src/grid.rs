@@ -22,7 +22,7 @@ use eframe::egui;
 use blik_core::{Command, ItemId, Source};
 
 use crate::tree::DragPayload;
-use crate::App;
+use crate::{color, App};
 
 /// What a mouse click on a cell asks for; applied after the paint pass (the paint closure only reads `App`).
 #[derive(Clone, Copy)]
@@ -48,11 +48,6 @@ const READAHEAD_ROWS: isize = 3;
 /// set (inflight 0 -> ~196 at "rest", ~10fps). Bounding by a fixed ROW count makes that impossible.
 const MAX_VIS_ROWS: isize = 40;
 
-/// The amber the viewer uses for marks; reused here for consistency.
-const MARK: egui::Color32 = egui::Color32::from_rgb(0xf0, 0xc0, 0x40);
-/// The grid cursor highlight (a distinct blue, so cursor and mark read apart on the same cell).
-const CURSOR: egui::Color32 = egui::Color32::from_rgb(0x54, 0xa0, 0xf0);
-
 /// Draw the grid overview for this frame: request the visible-plus-read-ahead thumbnails, sync GPU textures
 /// to the visible window (load new, unload off-screen), paint the rows inside the live viewport with cursor +
 /// mark highlights, keep the keyboard cursor scrolled into view, and draw the cull HUD.
@@ -60,7 +55,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     let n = app.playlist.len();
     let full = ui.max_rect();
     let bg = ui.painter().clone();
-    bg.rect_filled(full, 0.0, egui::Color32::from_rgb(0x16, 0x16, 0x1a));
+    bg.rect_filled(full, 0.0, color(app.palette.grid_background));
     if n == 0 {
         bg.text(
             full.center(),
@@ -227,7 +222,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             full.right_bottom() + egui::vec2(-10.0, -10.0),
             egui::Align2::RIGHT_BOTTOM,
             &format!("{marked} marked"),
-            MARK,
+            color(app.palette.mark),
         );
     }
     if app.cull_armed {
@@ -319,7 +314,7 @@ fn draw_cell(painter: &egui::Painter, cell: egui::Rect, idx: usize, cursor: usiz
         painter.rect_stroke(
             inner,
             2.0,
-            egui::Stroke::new(3.0, MARK),
+            egui::Stroke::new(3.0, color(app.palette.mark)),
             egui::StrokeKind::Inside,
         );
     }
@@ -327,7 +322,7 @@ fn draw_cell(painter: &egui::Painter, cell: egui::Rect, idx: usize, cursor: usiz
         painter.rect_stroke(
             cell.shrink(2.0),
             2.0,
-            egui::Stroke::new(3.0, CURSOR),
+            egui::Stroke::new(3.0, color(app.palette.accent)),
             egui::StrokeKind::Inside,
         );
     }

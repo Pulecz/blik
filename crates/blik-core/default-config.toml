@@ -289,6 +289,18 @@ q = "quit"
 # open_on_start = false
 # recent = 20
 
+# Colors, as "#rrggbb" (the # is optional). The defaults are blik's usual dark scheme; a value that is not
+# a hex color warns and keeps the default. Full theming (fonts, widget styling) is not planned yet.
+#   background: the viewer canvas behind the image.   grid_background: the thumbnail grid.
+#   panel_background: the folder-tree panel.   accent: cursor + focus (grid cursor ring, tree cursor).
+#   mark: marked images (rings, the marked count) and the tree's targets line.
+# [colors]
+# background = "#202024"
+# grid_background = "#16161a"
+# panel_background = "#1c1c20"
+# accent = "#54a0f0"
+# mark = "#f0c040"
+
 # Mouse. Never required (every action has a key), on by default:
 #   viewer: drag pans, the wheel zooms toward the pointer, MIDDLE click fits (resets the view), and with
 #     `click_navigates` a plain LEFT click goes to the next image, RIGHT click to the previous one (a click

@@ -30,14 +30,19 @@ use eframe::egui;
 
 use blik_core::{
     base_scale, cull, prefetch_radius, scan_dir, scan_dir_with, sort_paths, Command, ItemId, Key,
-    KeyChord, Keymap, Limits, Mode, Mods, Nav, Playlist, Prefetcher, ScaleMode, SortKey, Source,
-    Thumbnailer, ViewState, FRAME_BYTES_ESTIMATE,
+    KeyChord, Keymap, Limits, Mode, Mods, Nav, Palette, Playlist, Prefetcher, ScaleMode, SortKey,
+    Source, Thumbnailer, ViewState, FRAME_BYTES_ESTIMATE,
 };
 
 mod grid;
 mod tree;
 
 use tree::Focus;
+
+/// A palette entry (RGB bytes from blik-core's `[colors]`) as an egui color.
+pub fn color(rgb: [u8; 3]) -> egui::Color32 {
+    egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2])
+}
 
 /// The prefetch window the UI wants, nearest-first: each id paired with a fresh clone of its source (so a
 /// moved item's new path is what a later re-decode uses). Shared by the App and the headless benchmarks.
@@ -146,6 +151,8 @@ struct App {
     sort_reverse: bool,
     /// `[cull] companions`: sidecars travel with an image on move / copy / trash / undo.
     companions: bool,
+    /// `[colors]` (v0.5.1).
+    palette: Palette,
     /// The folder-tree side panel (v0.5): model, rows, counts pool, focus.
     tree: tree::Panel,
     /// The targets as loaded (config + state file): the exit prompt fires when `targets` differs.
@@ -179,6 +186,7 @@ impl App {
         let cache_bytes = loaded.cache_mb * 1024 * 1024;
         let cull_arm_on_start = loaded.cull_arm_on_start;
         let companions = loaded.cull_companions;
+        let palette = loaded.palette;
         let slideshow_secs = loaded.slideshow_secs;
         let slideshow_loop = loaded.slideshow_loop;
         let info_fields = loaded.info_fields;
@@ -274,6 +282,7 @@ impl App {
             sort,
             sort_reverse,
             companions,
+            palette,
             tree: tree_panel,
             targets_loaded,
             exit_dialog: false,
@@ -907,7 +916,11 @@ impl eframe::App for App {
                 .resizable(true)
                 .default_size(self.tree.width)
                 .min_size(160.0)
-                .frame(egui::Frame::NONE.inner_margin(egui::Margin::same(4)))
+                .frame(
+                    egui::Frame::NONE
+                        .fill(color(self.palette.panel_background))
+                        .inner_margin(egui::Margin::same(4)),
+                )
                 .show(ui, |ui| tree::draw(self, ui, &ctx));
             self.tree.last_width = inner.response.rect.width();
             if pressed_at.is_some_and(|p| inner.response.rect.contains(p)) {
@@ -1069,7 +1082,7 @@ impl App {
 
         // --- paint ---
         let painter = ui.painter();
-        painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(0x20, 0x20, 0x24));
+        painter.rect_filled(rect, 0.0, color(self.palette.background));
 
         if have_tex {
             let tex = self.tex.as_ref().unwrap();
@@ -1240,7 +1253,7 @@ impl App {
             painter.circle_filled(
                 rect.right_top() + egui::vec2(-16.0, 16.0),
                 6.0,
-                egui::Color32::from_rgb(0xf0, 0xc0, 0x40),
+                color(self.palette.mark),
             );
         }
         if marked_count > 0 {
@@ -1258,7 +1271,7 @@ impl App {
                 egui::Align2::RIGHT_BOTTOM,
                 &msg,
                 egui::FontId::monospace(13.0),
-                egui::Color32::from_rgb(0xf0, 0xc0, 0x40),
+                color(self.palette.mark),
             );
         }
 

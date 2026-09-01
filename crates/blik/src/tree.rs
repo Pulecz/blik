@@ -23,7 +23,7 @@ use blik_core::counts::Counter;
 use blik_core::tree::key_of;
 use blik_core::{fileops, ItemId, Nav, Row, RowKind, Tree};
 
-use crate::App;
+use crate::{color, App};
 
 /// Hovering a collapsed folder with a drag for this long expands it (spring-load), so a drop can reach a
 /// folder that is not yet visible. One `request_repaint_after`, never a per-frame poll.
@@ -370,7 +370,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     }
     let focused = app.tree.focused();
     let accent = if focused {
-        egui::Color32::from_rgb(0x54, 0xa0, 0xf0)
+        color(app.palette.accent)
     } else {
         egui::Color32::from_gray(140)
     };
@@ -398,7 +398,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         egui::Align2::LEFT_CENTER,
         targets_summary(&app.targets),
         egui::FontId::proportional(12.0),
-        egui::Color32::from_rgb(0xf0, 0xc0, 0x40),
+        color(app.palette.mark),
     );
     ui.separator();
 
@@ -659,7 +659,7 @@ pub fn show_recent(app: &mut App, ctx: &egui::Context) {
         for (i, (text, exists, is_cursor)) in rows.iter().enumerate() {
             let color = match (exists, is_cursor) {
                 (false, _) => egui::Color32::from_gray(110),
-                (true, true) => egui::Color32::from_rgb(0x54, 0xa0, 0xf0),
+                (true, true) => color(app.palette.accent),
                 (true, false) => egui::Color32::from_gray(220),
             };
             let label = egui::RichText::new(if *is_cursor {
@@ -757,20 +757,28 @@ fn draw_row(
     if hover_drop {
         painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(0x28, 0x5a, 0x32));
     } else if is_loaded {
-        painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(0x28, 0x37, 0x50));
+        // the loaded folder's row: the accent at a third of its strength over the panel
+        let a = app.palette.accent;
+        let bg = app.palette.panel_background;
+        let blend = |i: usize| ((a[i] as u16 + 2 * bg[i] as u16) / 3) as u8;
+        painter.rect_filled(
+            rect,
+            0.0,
+            egui::Color32::from_rgb(blend(0), blend(1), blend(2)),
+        );
     } else if hovered {
         painter.rect_filled(rect, 0.0, egui::Color32::from_gray(45));
     }
     if is_cursor {
-        let color = if tree_focused {
-            egui::Color32::from_rgb(0x54, 0xa0, 0xf0)
+        let stroke = if tree_focused {
+            color(app.palette.accent)
         } else {
             egui::Color32::from_gray(120)
         };
         painter.rect_stroke(
             rect.shrink(0.5),
             0.0,
-            egui::Stroke::new(1.0, color),
+            egui::Stroke::new(1.0, stroke),
             egui::StrokeKind::Inside,
         );
     }

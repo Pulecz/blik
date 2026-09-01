@@ -21,7 +21,7 @@ pub mod thumbs;
 pub mod tree;
 pub mod view;
 
-pub use config::{default_info_fields, InfoField, LoadedConfig};
+pub use config::{default_info_fields, InfoField, LoadedConfig, Palette};
 pub use decode::{decode, DecodeError, Decoder, ImageDecoder};
 pub use input::{Command, Key, KeyChord, Keymap, Mode, Mods};
 pub use playlist::{Item, ItemId, Playlist};

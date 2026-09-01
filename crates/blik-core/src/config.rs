@@ -132,6 +132,70 @@ const TREE_RECENT_RANGE: std::ops::RangeInclusive<i64> = 0..=100;
 /// `1e300` becomes as f32 - would panic `Duration::from_secs_f32` in the front-end.
 const SLIDESHOW_SECS_RANGE: std::ops::RangeInclusive<f64> = 0.1..=86_400.0;
 
+/// The configurable colors (`[colors]`, v0.5.1), as RGB bytes so blik-core stays toolkit-free; the
+/// front-end turns them into its own color type. Defaults are the colors blik always had.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Palette {
+    /// The viewer canvas behind the image.
+    pub background: [u8; 3],
+    /// The grid overview's background.
+    pub grid_background: [u8; 3],
+    /// The tree panel's background.
+    pub panel_background: [u8; 3],
+    /// Cursor / focus color (grid cursor ring, tree cursor + focused header).
+    pub accent: [u8; 3],
+    /// Marks (mark rings, the marked count, the targets line).
+    pub mark: [u8; 3],
+}
+
+impl Default for Palette {
+    fn default() -> Self {
+        Palette {
+            background: [0x20, 0x20, 0x24],
+            grid_background: [0x16, 0x16, 0x1a],
+            panel_background: [0x1c, 0x1c, 0x20],
+            accent: [0x54, 0xa0, 0xf0],
+            mark: [0xf0, 0xc0, 0x40],
+        }
+    }
+}
+
+/// Parse `"#rrggbb"` (the `#` optional, case-insensitive).
+pub fn parse_hex_color(s: &str) -> Option<[u8; 3]> {
+    let hex = s.trim().trim_start_matches('#');
+    if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();
+    Some([byte(0)?, byte(2)?, byte(4)?])
+}
+
+/// The `[colors]` table: every key is optional; a value that is not `"#rrggbb"` warns and keeps the
+/// default.
+fn colors_from_toml(table: &toml::Table, label: &str, warnings: &mut Vec<String>) -> Palette {
+    let mut palette = Palette::default();
+    let Some(colors) = table.get("colors").and_then(|v| v.as_table()) else {
+        return palette;
+    };
+    let mut read = |key: &str, slot: &mut [u8; 3]| {
+        let Some(val) = colors.get(key) else {
+            return;
+        };
+        match val.as_str().and_then(parse_hex_color) {
+            Some(rgb) => *slot = rgb,
+            None => warnings.push(format!(
+                "config: {label} [colors] {key} must be a \"#rrggbb\" string, keeping the default"
+            )),
+        }
+    };
+    read("background", &mut palette.background);
+    read("grid_background", &mut palette.grid_background);
+    read("panel_background", &mut palette.panel_background);
+    read("accent", &mut palette.accent);
+    read("mark", &mut palette.mark);
+    palette
+}
+
 /// The outcome of loading config: the (overlaid) keymap, cull target folders (slots 1..=9, index 0 -> slot
 /// 1), performance tunables, non-fatal warnings, and the file actually read.
 pub struct LoadedConfig {
@@ -170,6 +234,8 @@ pub struct LoadedConfig {
     pub tree_width: usize,
     pub tree_open_on_start: bool,
     pub tree_recent: usize,
+    /// `[colors]` (v0.5.1).
+    pub palette: Palette,
     pub warnings: Vec<String>,
     pub path: Option<PathBuf>,
 }
@@ -201,6 +267,7 @@ impl LoadedConfig {
             tree_width: DEFAULT_TREE_WIDTH,
             tree_open_on_start: false,
             tree_recent: DEFAULT_TREE_RECENT,
+            palette: Palette::default(),
             warnings: Vec::new(),
             path: None,
         }
@@ -335,6 +402,16 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
         "tree",
         &["counts", "show_hidden", "width", "open_on_start", "recent"],
     ),
+    (
+        "colors",
+        &[
+            "background",
+            "grid_background",
+            "panel_background",
+            "accent",
+            "mark",
+        ],
+    ),
 ];
 
 /// Parse a config TOML text (overlaid on the built-in defaults) into a `LoadedConfig`. The text is parsed
@@ -396,6 +473,7 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         label,
         w,
     );
+    cfg.palette = colors_from_toml(&table, label, w);
     cfg
 }
 
@@ -880,6 +958,27 @@ mod tests {
         assert!(cfg.tree_counts && !cfg.tree_show_hidden && !cfg.tree_open_on_start);
         assert_eq!(cfg.tree_width, DEFAULT_TREE_WIDTH);
         assert_eq!(cfg.tree_recent, DEFAULT_TREE_RECENT);
+        assert_eq!(cfg.palette, Palette::default());
+    }
+
+    #[test]
+    fn colors_parse_hex_and_keep_defaults_on_bad_values() {
+        assert_eq!(parse_hex_color("#1A2b3C"), Some([0x1a, 0x2b, 0x3c]));
+        assert_eq!(parse_hex_color("1a2b3c"), Some([0x1a, 0x2b, 0x3c]));
+        assert_eq!(parse_hex_color("#fff"), None);
+        assert_eq!(parse_hex_color("#12345g"), None);
+        let cfg = parse(
+            "[colors]\nbackground = \"#301010\"\naccent = \"00ff00\"\nmark = 7\n",
+            "t",
+        );
+        assert_eq!(cfg.warnings.len(), 1, "{:?}", cfg.warnings);
+        assert_eq!(cfg.palette.background, [0x30, 0x10, 0x10]);
+        assert_eq!(cfg.palette.accent, [0x00, 0xff, 0x00]);
+        assert_eq!(cfg.palette.mark, Palette::default().mark);
+        assert_eq!(
+            cfg.palette.grid_background,
+            Palette::default().grid_background
+        );
     }
 
     #[test]

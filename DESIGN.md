@@ -141,6 +141,7 @@ Viewer
 - Animated GIF / WebP playback - multiframe + per-frame duration [swayimg] - BUILT (v0.1.x: Frames model + reactive request_repaint_after + play/pause; journal 0014); mpv-style FRAME STEP `,`/`.` with a "frame X/N" counter added v0.4 (journal 0020)
 - Mode switch viewer<->grid (one key = Enter) + slideshow [swayimg] - viewer<->grid BUILT (v0.3, journal 0019); slideshow BUILT (v0.4: `s` auto-advance, `[view] slideshow_secs`, reactive so idle stays 0%; journal 0020)
 - Chessboard background for transparency [swayimg] - PLANNED (v0.8)
+- Colors `[colors]` (background, grid_background, panel_background, accent, mark as `"#rrggbb"`) - BUILT v0.5.1 (2026-09-01, journal 0027; blik-core `config::Palette` as RGB bytes, the bin converts). Full theming (fonts, widget style, presets) - MAYBE later, not planned
 - Fullscreen toggle with its OWN default fit mode [XnViewMP fullscreenFit; every viewer] - PLANNED (v0.8, table stakes)
 - Natural sort as a NAMED mode `[view] sort = "natural"` and the DEFAULT (numeric-aware, case-insensitive: `img2` before `img10`; XnViewMP ships "Name" numeric + "Name (not numeric)"; pqiv --sort; swayimg defaults to it) - BUILT (v0.5, pulled from v0.8 by the owner 2026-09-01: the folder tree needs the comparator anyway; `scan::natural_cmp`, `"name"` keeps plain byte order; journal 0026)
 - Clipboard: copy image + copy path [qView/XnViewMP] - PLANNED (v0.8)

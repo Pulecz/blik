@@ -58,7 +58,8 @@ uses the most memory; it ties for fastest next-image) - no sugar, raw CSV + char
   `[tree]` tunes counts / hidden / width / open_on_start; keys live under `[keys.tree]`.
   Rebind under `[keys.viewer]` / `[keys.grid]` / `[keys.tree]`; tune sort (natural by default: `img2` before `img10`;
   `name` = byte order, `mtime`, `size`) / slideshow under `[view]`, the overlay under
-  `[info]`, the cull lock under `[cull]`, the mouse under `[mouse]`, the grid decode pool and the viewer's
+  `[info]`, the cull lock under `[cull]`, the mouse under `[mouse]`, the background / grid / panel /
+  accent / mark colors under `[colors]` (`"#rrggbb"`), the grid decode pool and the viewer's
   memory budget (`cache_mb`; lower it on a small-RAM machine, caveats in the config comments) under `[perf]`.
 - Mouse (never required): in the viewer left / right click = next / prev (`[mouse] click_navigates = false`
   turns that off), middle click = fit, drag = pan, wheel = zoom at the pointer; in the grid click selects a
