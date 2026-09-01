@@ -16,7 +16,7 @@
 //!   is refused (copying would silently turn the link into a full file). A COPY always follows the link (a
 //!   copy of the image into a bin is what was asked for).
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 /// Whether anything sits at `path`: a file, a directory, or a symlink - even a dangling one. (`Path::exists`
@@ -169,6 +169,65 @@ pub fn move_back(from: &Path, to: &Path) -> Result<(), String> {
     }
 }
 
+/// Extensions of the files that TRAVEL with an image on move / copy / trash / undo (DESIGN sec 5
+/// "COMPANION files", v0.5): sidecars and the RAW half of a RAW+JPEG pair. None of these is in
+/// `scan::IMG_EXTS`, so a companion can never itself be a playlist item - moving one image never pulls
+/// another list entry off the disk behind the list's back.
+pub const COMPANION_EXTS: &[&str] = &[
+    "xmp", "txt", "cr2", "cr3", "nef", "arw", "dng", "raf", "orf", "rw2", "pef", "srw",
+];
+
+/// One `read_dir` of a folder, kept for the length of one cull op so a batch of N images costs ONE
+/// listing per source folder, never a stat or readdir per file (the R-3 NAS lesson).
+pub struct DirListing {
+    pub dir: PathBuf,
+    names: Vec<OsString>,
+}
+
+impl DirListing {
+    /// List `dir` once (file names only, no stat). An unreadable folder lists as empty: no companions.
+    pub fn read(dir: &Path) -> Self {
+        let names = std::fs::read_dir(dir)
+            .map(|rd| rd.flatten().map(|e| e.file_name()).collect())
+            .unwrap_or_default();
+        DirListing {
+            dir: dir.to_path_buf(),
+            names,
+        }
+    }
+}
+
+/// The companions of `image` inside `listing` (its own folder): every file with the SAME STEM and an
+/// extension in [`COMPANION_EXTS`] (`shot.xmp`, `shot.txt`, `shot.cr2`), plus `<full name>.xmp`
+/// (`shot.jpg.xmp`, the darktable / digiKam style). Extension match is case-insensitive, the stem
+/// exact. Never the image itself, never another image.
+pub fn companions(image: &Path, listing: &DirListing) -> Vec<PathBuf> {
+    let Some(image_name) = image.file_name() else {
+        return Vec::new();
+    };
+    let stem = image.file_stem().unwrap_or(image_name);
+    let mut sidecar_of_full_name = image_name.to_os_string();
+    sidecar_of_full_name.push(".xmp");
+    let mut out = Vec::new();
+    for name in &listing.names {
+        if name == image_name {
+            continue;
+        }
+        let candidate = Path::new(name);
+        let ext_matches = candidate
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| COMPANION_EXTS.contains(&e.to_ascii_lowercase().as_str()))
+            .unwrap_or(false);
+        let same_stem = candidate.file_stem() == Some(stem);
+        if (same_stem && ext_matches) || name.as_os_str() == sidecar_of_full_name.as_os_str() {
+            out.push(listing.dir.join(name));
+        }
+    }
+    out.sort();
+    out
+}
+
 /// Create the folder `name` directly under `parent` (the tree's "New folder", v0.5): one path component
 /// only (no `/`, not `.` / `..`, not empty), never over something that exists. Returns the new path.
 pub fn make_dir(parent: &Path, name: &str) -> Result<PathBuf, String> {
@@ -207,6 +266,48 @@ mod tests {
 
     fn touch(p: &Path) {
         std::fs::write(p, b"x").unwrap();
+    }
+
+    #[test]
+    fn companions_match_same_stem_sidecars_and_full_name_xmp_only() {
+        let d = scratch();
+        for f in [
+            "a.jpg",
+            "a.xmp",
+            "a.JPG.xmp",
+            "a.CR2",
+            "a.txt",
+            "a.png",
+            "ab.xmp",
+            "b.jpg",
+            "b.xmp",
+        ] {
+            touch(&d.join(f));
+        }
+        let listing = DirListing::read(&d);
+        let got = companions(&d.join("a.jpg"), &listing);
+        let names: Vec<String> = got
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            names,
+            ["a.CR2", "a.txt", "a.xmp"],
+            "a.png is an image, ab.* another stem"
+        );
+        let got = companions(&d.join("a.JPG"), &listing);
+        let names: Vec<String> = got
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            names,
+            ["a.CR2", "a.JPG.xmp", "a.txt", "a.xmp"],
+            "full-name xmp is exact"
+        );
+        assert!(companions(&d.join("nope.jpg"), &listing).is_empty());
+        assert!(companions(&d.join("b.jpg"), &DirListing::read(&d.join("missing"))).is_empty());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

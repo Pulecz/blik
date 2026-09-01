@@ -257,8 +257,13 @@ q = "quit"
 #     works and `c` locks again. Trash (Delete) and Undo are never gated by this.
 #   true: the digits move immediately from startup (no arming step) - the fast-cull flow, if you accept the
 #     accident risk; `c` then acts as a temporary lock you toggle on.
+# `companions` (default true): files that belong to an image travel with it on move / copy / trash and
+#   come back on undo - a sidecar with the same name and one of these extensions: xmp, txt, cr2, cr3,
+#   nef, arw, dng, raf, orf, rw2, pef, srw (so a RAW+JPEG pair moves as one), plus `<image>.xmp`
+#   (`shot.jpg.xmp`). Never another viewable image. Set false to move only the image file itself.
 # [cull]
 # arm_on_start = false
+# companions = true
 
 # Folder tree panel (`t`). The defaults apply with this section absent.
 #   counts: show the number of images in each visible folder (counted in the background, one folder at a

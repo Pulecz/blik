@@ -144,6 +144,9 @@ pub struct LoadedConfig {
     /// Whether the cull digit keys (1-9 move/copy) start ARMED (`[cull] arm_on_start`, default false =
     /// locked). A safety against accidental moves: locked, the digits are a no-op until `c` arms them.
     pub cull_arm_on_start: bool,
+    /// Whether companion files (.xmp / .txt sidecars, the RAW of a RAW+JPEG pair) travel with an image
+    /// on move / copy / trash / undo (`[cull] companions`, default true).
+    pub cull_companions: bool,
     /// Folder image sort order (`[view] sort`) + whether reversed (`sort_reverse`); default Name, ascending.
     pub sort: SortKey,
     pub sort_reverse: bool,
@@ -182,6 +185,7 @@ impl LoadedConfig {
             thumb_workers: DEFAULT_THUMB_WORKERS,
             cache_mb: DEFAULT_CACHE_MB,
             cull_arm_on_start: false,
+            cull_companions: true,
             sort: SortKey::Natural,
             sort_reverse: false,
             slideshow_secs: DEFAULT_SLIDESHOW_SECS,
@@ -313,7 +317,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
         "view",
         &["sort", "sort_reverse", "slideshow_secs", "slideshow_loop"],
     ),
-    ("cull", &["arm_on_start"]),
+    ("cull", &["arm_on_start", "companions"]),
     ("perf", &["thumb_workers", "cache_mb"]),
     ("info", &["fields"]),
     ("mouse", &["click_navigates"]),
@@ -352,6 +356,7 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         w,
     );
     cfg.cull_arm_on_start = section_bool(&table, "cull", "arm_on_start", false, label, w);
+    cfg.cull_companions = section_bool(&table, "cull", "companions", true, label, w);
     let (sort, sort_reverse) = view_sort_from_toml(&table, label, w);
     cfg.sort = sort;
     cfg.sort_reverse = sort_reverse;
@@ -853,6 +858,7 @@ mod tests {
         assert!(cfg.targets.iter().all(|s| s.is_none()));
         assert_eq!(cfg.thumb_workers, DEFAULT_THUMB_WORKERS);
         assert!(!cfg.cull_arm_on_start);
+        assert!(cfg.cull_companions);
         assert_eq!((cfg.sort, cfg.sort_reverse), (SortKey::Natural, false));
         assert!((cfg.slideshow_secs - DEFAULT_SLIDESHOW_SECS).abs() < 1e-6);
         assert!(cfg.slideshow_loop);
