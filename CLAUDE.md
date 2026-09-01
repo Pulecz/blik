@@ -74,9 +74,10 @@ Each spike is its own crate under spikes/<name>/ with its own RUN.md (exact comm
   ruled out.
 - One logical change per commit. `git add` explicit paths, never `-A`. Push only when asked.
 - Tag vX.Y.Z at known-good states, only when the owner confirms - AFTER the package procedure: the
-  `chore(release)` bump (Cargo.toml + Cargo.lock + dist/PKGBUILD) -> `make build` -> the owner installs
-  and tests the package -> tag. Never tag on `cargo run` alone (earned 2026-09-01: v0.4.2 was tagged
-  before its package existed).
+  `chore(release)` bump (Cargo.toml + Cargo.lock + dist/PKGBUILD) by the agent -> `make build` / makepkg
+  by the OWNER ONLY (the agent never runs makepkg: two makepkg runs in one dist/ clobbered each other on
+  2026-09-01) -> the owner installs and tests the package -> tag. Never tag on `cargo run` alone (earned
+  2026-09-01: v0.4.2 was tagged before its package existed).
 - End commit messages with the Co-Authored-By trailer for the model that produced them.
 
 ## Naming
