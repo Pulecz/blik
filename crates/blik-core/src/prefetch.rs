@@ -646,7 +646,10 @@ mod tests {
         assert_eq!(fit_copy.cached_dims(), (1886, 1416));
         assert_eq!(fit_copy.full_dims, (4592, 3448));
         assert!(!fit_copy.is_full);
-        assert!(shrink_to_fit(&fit_copy, fit).is_none(), "a fit copy is left alone");
+        assert!(
+            shrink_to_fit(&fit_copy, fit).is_none(),
+            "a fit copy is left alone"
+        );
         assert!(
             shrink_to_fit(&full, Limits::default()).is_none(),
             "no fit bound: full entries stay"

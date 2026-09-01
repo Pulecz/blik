@@ -141,7 +141,7 @@ Viewer
 - Mode switch viewer<->grid (one key = Enter) + slideshow [swayimg] - viewer<->grid BUILT (v0.3, journal 0019); slideshow BUILT (v0.4: `s` auto-advance, `[view] slideshow_secs`, reactive so idle stays 0%; journal 0020)
 - Chessboard background for transparency [swayimg] - PLANNED (v0.8)
 - Fullscreen toggle with its OWN default fit mode [XnViewMP fullscreenFit; every viewer] - PLANNED (v0.8, table stakes)
-- Natural sort as a NAMED mode `[view] sort = "natural"` and the default (numeric-aware; XnViewMP ships "Name" numeric + "Name (not numeric)"; pqiv --sort) - PLANNED (v0.8)
+- Natural sort as a NAMED mode `[view] sort = "natural"` and the DEFAULT (numeric-aware, case-insensitive: `img2` before `img10`; XnViewMP ships "Name" numeric + "Name (not numeric)"; pqiv --sort; swayimg defaults to it) - BUILT (v0.5, pulled from v0.8 by the owner 2026-09-01: the folder tree needs the comparator anyway; `scan::natural_cmp`, `"name"` keeps plain byte order; journal 0026)
 - Clipboard: copy image + copy path [qView/XnViewMP] - PLANNED (v0.8)
 - Drag a file INTO the window to open it [every desktop viewer] - PLANNED (v0.8)
 - Magic-byte format sniffing, never trust the extension [Loupe/glycin] - PARTIAL (blik-core decode.rs sniffs SVG + ISO-BMFF/HEIF and lets the image crate guess rasters; JXL/RAW sniff lands with their decoders in v0.9)

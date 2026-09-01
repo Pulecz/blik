@@ -1,6 +1,6 @@
 # RESEARCH: Emulsion
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-08-29 written; 2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified claims resolved, blik status refreshed). 2026-09-01 blik memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-29 written; 2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified claims resolved, blik status refreshed). 2026-09-01 blik memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024).
 Source: reference/emulsion/ (behavior + ideas only), git HEAD d04cd67 dated 2026-04-02 [git log -1 in the clone]; GitHub API for release/issue state, accessed 2026-08-29.
 License: MIT (confirmed at reference/emulsion/LICENSE.txt:1 and Cargo.toml:7) - described behavior only, no code copied.
 Lang: Rust; own widget toolkit "gelatin" [reference/emulsion/subcrates/gelatin/Cargo.toml:4] over winit 0.30.12 + glium 0.36 + glutin-winit [subcrates/gelatin/Cargo.toml:19-22; Cargo.lock:3644-3645, 1103-1104]; OpenGL 3.3 core context [subcrates/gelatin/src/window.rs:407-408]. Wayland-native through winit's wayland backend (wayland-client 0.31.11, smithay-client-toolkit 0.19.2 [Cargo.lock:3235-3236, 2671-2672]); README warns "Wayland support is limited ... expect high CPU usage and the title text not being shown" [README.md:7].
@@ -36,7 +36,7 @@ blik: HAVE cull (v0.2+ trash + single-level undo + numbered targets + marks); PA
 
 ## 8. Navigation / list / playback
 read_dir of files + symlinks, natural sort via lexical_sort [directory.rs:259-282]; next/prev wrap around [directory.rs:171-189]; jump by N with modular index [mod.rs:519-526]; a bottom-bar slider is the folder position [main.rs:292-298; picture_widget.rs:686-690]. Playback: `play_anim` steps the folder at 25 fps [playback_manager.rs:99-102]; presentation = 6 s per image [playback_manager.rs:387-389]; random presentation shuffles the whole folder once and pops [playback_manager.rs:537-549]. Drag-hover: hovering a file over the window previews it and cancelling restores the previous image [picture_widget.rs:917-951].
-blik: HAVE (v0.4.1 next/prev/first/last with auto-repeat, `[view] sort` name|mtime|size + reverse, slideshow `s`); natural sort ruled v0.8 as `[view] sort = "natural"`; random and next_dir/prev_dir PLANNED without a slice. PROPOSED: REJECT the slider (chrome); REJECT hover-preview - v0.8 drag-in to open (ruled) lands without a preview; the shuffle-once-and-pop random order is the right shape when random nav is scheduled.
+blik: HAVE (v0.4.1 next/prev/first/last with auto-repeat, `[view] sort` name|mtime|size + reverse, slideshow `s`); natural sort HAVE (v0.5 `[view] sort = "natural"`, the default); random and next_dir/prev_dir PLANNED without a slice. PROPOSED: REJECT the slider (chrome); REJECT hover-preview - v0.8 drag-in to open (ruled) lands without a preview; the shuffle-once-and-pop random order is the right shape when random nav is scheduled.
 
 ## 9. Gallery / thumbnails / edit stack
 None of either: the only "grid" is the texture-cell grid (grep thumb|gallery). Rotation/flip are view-only matrices (sec 4).

@@ -1,6 +1,6 @@
 # RESEARCH: pqiv
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 measured section replaced by the published 2026-09-01 numbers (--browse); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/pqiv/ (behavior + ideas only).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-09-01 measured section replaced by the published 2026-09-01 numbers (--browse); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/pqiv/ (behavior + ideas only).
 License: GPL-3.0-or-later (confirmed). Lang: C/GTK3 (8325-line pqiv.c + backends/*.c + lib/). Identity: a
 fast viewer whose spine is ONE sorted nav list that unifies loose files, archive members, and PDF pages.
 
@@ -101,11 +101,11 @@ fast viewer whose spine is ONE sorted nav list that unifies loose files, archive
   [pqiv.c:25,414], `--sort-key name|mtime` [pqiv.c:467,1069-1074].
   blik: action set + `[keys]` tables HAVE (named ops, any key); marks PARTIAL (toggle/clear/count; the
   rest PLANNED); copy-to-slot HAVE (shift+1-9 COPY = pqiv's bucket idea, generalized); chords /
-  multiple actions per key MISSING; remote control MISSING (O-3 POST-1.0); natural sort MISSING (v0.8
-  ruled); `command()` MISSING (O-3). PROPOSED: KEEP the enum-with-typed-params shape (it is what blik's
+  multiple actions per key MISSING; remote control MISSING (O-3 POST-1.0); natural sort HAVE (v0.5,
+  the default); `command()` MISSING (O-3). PROPOSED: KEEP the enum-with-typed-params shape (it is what blik's
   key tables encode; reuse ONE action list for keys + CLI + future IPC); POST-1.0 sequences/chords
   (config presets); POST-1.0 hooks with the `-` pipe-marked-list variant as the first O-3 primitive
-  (safe argv, no shell); ADD v0.8 natural sort (ruled); REJECT the `|` image-filter-pipe (raster
+  (safe argv, no shell); REJECT the `|` image-filter-pipe (raster
   editing) and hardlinking (COPY exists; hardlinks surprise users on EXDEV).
 
 ## Measured on this rig (2026-09-01; the 2026-08-29 calibrate rows are superseded)

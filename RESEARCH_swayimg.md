@@ -1,6 +1,6 @@
 # RESEARCH: swayimg
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-08-26 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added, gallery section corrected). 2026-09-01 blik memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-26 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added, gallery section corrected). 2026-09-01 blik memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024).
 - Source read: `reference/swayimg/` (full clone, HEAD aafed37 2026-08-23 = tag v5.5 + 18), docs
   (README/USAGE/CONFIG/TIPS) + full `src/` tree; installed 5.5-1 (Arch): `man swayimg`,
   /usr/share/doc/swayimg/{CONFIG,USAGE,README}.md, /usr/share/swayimg/swayimg.lua. All file:line
@@ -41,9 +41,8 @@ EGL/GPU anywhere) and is still fast.
 ## 2. Image list + navigation
 - Sort orders: None / Alpha / Numeric (natural, the default) / Mtime / Size / Random, plus reverse
   [src/imagelist.hpp:18-25,98,213; src/defaults.hpp:34-35].
-  blik: PARTIAL (`[view] sort` = name | mtime | size + `sort_reverse`; name = plain byte order).
-  PROPOSED: ADD natural as ruled (v0.8 `[view] sort = "natural"`; swayimg makes natural the DEFAULT
-  - DESIGN should decide whether blik does too); ADD random as ruled (PLANNED navigation).
+  blik: HAVE (`[view] sort` = natural (the default since v0.5, as swayimg's) | name | mtime | size +
+  `sort_reverse`). PROPOSED: KEEP; ADD random as ruled (PLANNED navigation).
 - Recursive directory reading and "adjacent" (auto-add siblings of the opened file) are two
   booleans, BOTH default OFF [src/imagelist.hpp:216-217; src/imagelist.cpp:475,506;
   src/defaults.hpp:36-37; CONFIG.md:471,481]. Consequence measured on the bench: `swayimg FILE`

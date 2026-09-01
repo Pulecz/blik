@@ -1,6 +1,6 @@
 # RESEARCH: gThumb
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, deepened). 2026-09-01 blik memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, deepened). 2026-09-01 blik memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024).
 Source: reference/gthumb (shallow clone, single commit 41c193b 2026-08-25 "Update Georgian translation", no
 tags; `version: '4.0.beta'` [meson.build:3]). The tree is the 4.0 line: "Ported to GTK4, rewritten in Vala"
 [NEWS:27-32] - 252 .vala files under src/ + src/Ext/<extension>/, 41 .c files left in src/lib. Every line
@@ -102,8 +102,8 @@ save, WEBP/PNG animation [NEWS:5-6, 33-34]. Headline contrast with blik still ho
   src/Ext/Tools, Editor, Savers.
 - Sorting: filename key = `collate_key_for_filename` (natural-ish, locale collation) [src/FileData.vala:84];
   comparators for basename / uri / size / dimensions / aspect ratio [src/DefaultSorters.vala:1-80].
-- blik: MISSING pattern rename; structural edits = v0.6, CLI batch convert/resize/compress = v0.7, natural
-  sort = v0.8. PROPOSED: POST-1.0 for pattern rename (ruling); the code vocabulary above is the template to
+- blik: MISSING pattern rename; structural edits = v0.6, CLI batch convert/resize/compress = v0.7; natural
+  sort HAVE (v0.5 default). PROPOSED: POST-1.0 for pattern rename (ruling); the code vocabulary above is the template to
   copy then. KEEP v0.6/v0.7 as ruled.
 
 ## 7. Keys

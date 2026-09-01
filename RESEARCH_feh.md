@@ -1,6 +1,6 @@
 # RESEARCH: feh
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/feh/ (behavior + ideas only).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/feh/ (behavior + ideas only).
 License: MIT-style ("MIT-feh": MIT + an acknowledgment-in-docs clause) - confirmed; behavior-only study
 triggers no obligation. Lang: C, Imlib2, X11.
 
@@ -94,8 +94,8 @@ debts, v0.9 compare/color/JXL/RAW, v1.0, post-1.0).
   to `strverscmp` = natural number order [src/filelist.c:425-430; src/options.c:448]. Cost tiers are
   explicit in the code: width/height/pixels/format force a preload of every image, size/mtime force a
   stat pass, name is free [src/filelist.c:497-503].
-  blik: PARTIAL (`[view] sort` = name | mtime | size + `sort_reverse`; name = plain byte order). Natural
-  sort ruled v0.8 as `[view] sort = "natural"`. PROPOSED: ADD v0.8 natural (already ruled). REJECT
+  blik: HAVE (`[view] sort` = natural (default, v0.5) | name | mtime | size + `sort_reverse`; name = plain
+  byte order). PROPOSED: KEEP. REJECT
   width/height/pixels/format sort (needs a full decode pass; not a viewer job); EXIF-date sort is ruled
   POST-1.0.
 
@@ -157,7 +157,7 @@ after nsxiv's calibrate-only run and is the lowest-RSS viewer measured.
    fields` tokens and a future `%m` marks token - resolved in-process into argv, never a shell string.
 3. The freedesktop shared thumbnail cache exactly as feh does it (md5(URI) + size buckets + Thumb::MTime)
    -> the v0.8 O-4 design.
-4. `--version-sort` as a separate switch rather than a changed default -> `[view] sort = "natural"` v0.8.
+4. `--version-sort` as a separate switch rather than a changed default -> `[view] sort = "natural"` IS blik's default (v0.5).
 
 ## Reject / overkill for blik
 `system()` action strings and the %f/%F escaping footgun (feh needed a security release for it in

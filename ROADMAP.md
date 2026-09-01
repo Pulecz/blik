@@ -114,10 +114,9 @@ front-end over blik-core's native structural ops + encoders (the same code as th
 
 ### v0.8 - table stakes + perf debts  [re-sliced 2026-08-29]
 TABLE STAKES, what every daily-driver viewer has and blik still lacks (2026-08-28 audit): fullscreen
-toggle with its own default fit [XnViewMP]; chessboard background for transparency; NATURAL sort as a
-named `[view] sort = "natural"` mode (numeric-aware; `img2` before `img10` - the owner's folders are
-numbered; XnViewMP ships two named name-sorts, pqiv one) and the default; copy image / path to the
-clipboard; drag-and-drop a file INTO the window to open it; recent dirs; resume last session (folder +
+toggle with its own default fit [XnViewMP]; chessboard background for transparency; (NATURAL sort as the
+default `[view] sort = "natural"` mode and recent dirs moved to v0.5 on 2026-09-01 - built there); copy
+image / path to the clipboard; drag-and-drop a file INTO the window to open it; resume last session (folder +
 cursor, O-5-lite without the DB); nearest/linear filter toggle when pixel-peeping; magic-byte format
 sniffing [Loupe/glycin]. PERF DEBTS from BENCHMARKS.md (2026-08-29): a VIEWER MEMORY BUDGET (`[perf]
 cache_mb`, default 256, prefetch radius derived from it; today a hard-coded radius 3 holds 7 full-res

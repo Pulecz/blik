@@ -40,7 +40,8 @@ uses the most memory; it ties for fastest next-image) - no sugar, raw CSV + char
   overview (there: up/down rows, PageUp/PageDown pages), q / Esc quit. Cull: Delete = trash (u undo);
   **shift+Delete = permanent delete, the one key with no undo**; c arms the 1-9 move keys (locked by default),
   then 1-9 move the current/marked image into target bin N (shift+1-9 copy); m marks, shift+m clears marks.
-  Rebind under `[keys.viewer]` / `[keys.grid]`; tune sort/slideshow under `[view]`, the overlay under
+  Rebind under `[keys.viewer]` / `[keys.grid]`; tune sort (natural by default: `img2` before `img10`;
+  `name` = byte order, `mtime`, `size`) / slideshow under `[view]`, the overlay under
   `[info]`, the cull lock under `[cull]`, the mouse under `[mouse]`, the grid decode pool and the viewer's
   memory budget (`cache_mb`; lower it on a small-RAM machine, caveats in the config comments) under `[perf]`.
 - Mouse (never required): in the viewer left / right click = next / prev (`[mouse] click_navigates = false`

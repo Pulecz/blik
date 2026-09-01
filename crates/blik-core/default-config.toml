@@ -171,15 +171,18 @@ escape = "quit"
 # 9 = "~/photos/maybe"
 
 # View / browsing. `sort` orders a scanned folder's images before you start browsing.
-#   "name" (default): by filename / path - no per-file stat, fast on any directory.
+#   "natural" (default): by file name, numeric-aware and case-insensitive (img2 before img10, a before B);
+#     no per-file stat, fast on any directory. The folder tree orders its folders the same way.
+#   "name": by path in plain byte order (img10 before img2, uppercase before lowercase); no stat.
 #   "mtime": by last-modified time.   "size": by file size in bytes.
-#   NOTE: mtime and size STAT every file, which can be slow on a huge or network folder; name never stats.
+#   NOTE: mtime and size STAT every file, which can be slow on a huge or network folder; natural and name
+#   never stat.
 #   `sort_reverse` flips the order. An explicit multi-file playlist keeps its given command-line order.
 # `slideshow_secs` is the auto-advance interval (seconds) for the slideshow (`s`); default 4, accepted
 #   0.1 .. 86400. `slideshow_loop` = true (default) wraps from the last image back to the first; false stops
 #   the slideshow on the last image ("slideshow finished" in the status line).
 # [view]
-# sort = "name"
+# sort = "natural"
 # sort_reverse = false
 # slideshow_secs = 4
 # slideshow_loop = true

@@ -169,7 +169,7 @@ impl LoadedConfig {
             thumb_workers: DEFAULT_THUMB_WORKERS,
             cache_mb: DEFAULT_CACHE_MB,
             cull_arm_on_start: false,
-            sort: SortKey::Name,
+            sort: SortKey::Natural,
             sort_reverse: false,
             slideshow_secs: DEFAULT_SLIDESHOW_SECS,
             slideshow_loop: true,
@@ -362,20 +362,20 @@ fn view_sort_from_toml(
     warnings: &mut Vec<String>,
 ) -> (SortKey, bool) {
     let Some(view) = table.get("view").and_then(|v| v.as_table()) else {
-        return (SortKey::Name, false);
+        return (SortKey::Natural, false);
     };
     let sort = match view.get("sort") {
-        None => SortKey::Name,
+        None => SortKey::Natural,
         Some(v) => match v.as_str() {
             Some(s) => s.parse().unwrap_or_else(|e: String| {
                 warnings.push(format!("config: {label} [view] {e}"));
-                SortKey::Name
+                SortKey::Natural
             }),
             None => {
                 warnings.push(format!(
-                    "config: {label} [view] sort must be a string (name | mtime | size)"
+                    "config: {label} [view] sort must be a string (natural | name | mtime | size)"
                 ));
-                SortKey::Name
+                SortKey::Natural
             }
         },
     };
@@ -715,7 +715,7 @@ mod tests {
         assert!(cfg.targets.iter().all(|s| s.is_none()));
         assert_eq!(cfg.thumb_workers, DEFAULT_THUMB_WORKERS);
         assert!(!cfg.cull_arm_on_start);
-        assert_eq!((cfg.sort, cfg.sort_reverse), (SortKey::Name, false));
+        assert_eq!((cfg.sort, cfg.sort_reverse), (SortKey::Natural, false));
         assert!((cfg.slideshow_secs - DEFAULT_SLIDESHOW_SECS).abs() < 1e-6);
         assert!(cfg.slideshow_loop);
         assert_eq!(cfg.info_fields, default_info_fields());
@@ -830,10 +830,10 @@ mod tests {
             (SortKey::MTime, true)
         );
         assert!(w.is_empty());
-        // unset -> (Name, false), no warning
+        // unset -> (Natural, false), no warning
         assert_eq!(
             view_sort_from_toml(&table("[perf]\nthumb_workers = 6\n"), "t", &mut w),
-            (SortKey::Name, false)
+            (SortKey::Natural, false)
         );
         assert!(w.is_empty());
         // bad sort + bad reverse -> defaults, two warnings
@@ -843,7 +843,7 @@ mod tests {
                 "t",
                 &mut w
             ),
-            (SortKey::Name, false)
+            (SortKey::Natural, false)
         );
         assert_eq!(w.len(), 2);
     }
@@ -941,7 +941,7 @@ mod tests {
         assert!(cfg.warnings[0].contains("ALL settings fall back"));
         assert_eq!(
             cfg.sort,
-            SortKey::Name,
+            SortKey::Natural,
             "nothing from a broken file applies"
         );
         assert_eq!(cfg.keymap, Keymap::defaults());

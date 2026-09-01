@@ -1,6 +1,6 @@
 # RESEARCH: Geeqie
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 measured section superseded by the published 2026-09-01 numbers (geeqie -f); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added, deepened).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-09-01 measured section superseded by the published 2026-09-01 numbers (geeqie -f); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added, deepened).
 Source: reference/geeqie/src (C++ on GTK4 >= 4.18 [meson.build:66]; read-only clone at f754c55, 2026-08-26,
 only the `continuous` tag is present). License: GPL-2.0-or-later (COPYING) - behavior + ideas only, no code
 copied.
@@ -179,8 +179,8 @@ f754c55 checkout.
   (perceptual similarity on a 32x32 RGB fingerprint), NAME_CI, NAME_CONTENT [src/dupe.h:48-61;
   src/cache.cc:54-60]; CLI `--dupes`, `--dupes-recurse`, `--dupes-export` [NEWS 2.6].
 - Search window + the `/` search-and-run palette over every action [src/layout-util.cc:1428].
-- blik: PARTIAL (`[view] sort` = name | mtime | size + `sort_reverse`; name = plain byte order). PROPOSED:
-  ADD v0.8 `sort = "natural"` as a named mode; EXIF-date sort and the live filter box are POST-1.0; REJECT
+- blik: HAVE (`[view] sort` = natural (default, v0.5) | name | mtime | size + `sort_reverse`). PROPOSED:
+  KEEP; EXIF-date sort and the live filter box are POST-1.0; REJECT
   the duplicate finder (not in any slice; a perceptual-hash burst grouper would be a post-1.0 idea, not a
   request), REJECT the command palette (blik's key set is small and the README lists it).
 
