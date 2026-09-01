@@ -134,6 +134,22 @@ impl Thumbnailer {
         }
     }
 
+    /// Drop EVERY cached thumbnail and the pending window (a folder change replaced the whole list,
+    /// v0.5). Ids never restart, so this frees memory rather than fixing aliasing; the window is marked
+    /// dirty so the grid's next per-frame `set_want` refills the queue for the new ids.
+    pub fn clear(&self) {
+        {
+            let mut c = self.shared.cache.lock().unwrap();
+            c.ready.clear();
+            c.failed.clear();
+        }
+        let mut w = self.shared.want.lock().unwrap();
+        w.queue.clear();
+        w.wanted.clear();
+        w.order.clear();
+        w.dirty = true;
+    }
+
     /// The decoded thumbnail for `id`, if ready. Cheap - clones an `Arc`, holds the lock only briefly.
     pub fn get(&self, id: ItemId) -> Option<Arc<DecodedImage>> {
         self.shared.cache.lock().unwrap().ready.get(&id).cloned()
@@ -301,6 +317,24 @@ mod tests {
         assert!(c.ready.contains_key(&13), "in-window kept");
         assert!(!c.ready.contains_key(&10), "out-of-window evicted");
         assert!(!c.ready.contains_key(&11), "out-of-window evicted");
+    }
+
+    #[test]
+    fn clear_drops_every_thumb_and_dirties_the_window() {
+        let t = Thumbnailer::new(|| {}, 1);
+        t.shared
+            .cache
+            .lock()
+            .unwrap()
+            .ready
+            .insert(3, thumb_of(100));
+        t.set_want(vec![(3, Source::File(PathBuf::from("/nope/a.png")))]);
+        assert!(t.get(3).is_some());
+        t.clear();
+        assert!(t.get(3).is_none());
+        let w = t.shared.want.lock().unwrap();
+        assert!(w.order.is_empty() && w.wanted.is_empty() && w.queue.is_empty());
+        assert!(w.dirty);
     }
 
     #[test]

@@ -257,6 +257,23 @@ impl Prefetcher {
         }
     }
 
+    /// Drop EVERY cached entry and the pending window (a folder change replaced the whole list, v0.5):
+    /// the old folder's bytes go now, not at the next budget eviction. Ids never restart (`Playlist::
+    /// replace` mints fresh ones), so this is about memory, not correctness. The window is marked dirty so
+    /// the app's next `set_want` wakes the worker for the new ids; a decode still in flight for an old id
+    /// lands in the cache as an out-of-window entry and is the first thing the budget evicts.
+    pub fn clear(&self) {
+        {
+            let mut c = self.shared.cache.lock().unwrap();
+            c.ready.clear();
+            c.failed.clear();
+        }
+        let mut w = self.shared.want.lock().unwrap();
+        w.items.clear();
+        w.full_id = None;
+        w.dirty = true;
+    }
+
     /// The decoded entry for `id`, if ready. Cheap - clones an `Arc` + two floats, holds the lock only
     /// briefly.
     pub fn get(&self, id: ItemId) -> Option<Ready> {
@@ -531,6 +548,25 @@ mod tests {
             decode_ms: 0.0,
             scale_ms: 0.0,
         }
+    }
+
+    #[test]
+    fn clear_drops_every_entry_and_dirties_the_window() {
+        let p = Prefetcher::new(|| {}, 1 << 20);
+        p.set_want(vec![(1, Source::File(PathBuf::from("/nope/a.png")))]);
+        p.shared
+            .cache
+            .lock()
+            .unwrap()
+            .ready
+            .insert(1, frames_of(100));
+        assert!(p.get(1).is_some());
+        p.clear();
+        assert!(p.get(1).is_none());
+        let w = p.shared.want.lock().unwrap();
+        assert!(w.items.is_empty());
+        assert!(w.dirty, "the next set_want must wake the worker");
+        assert_eq!(w.full_id, None);
     }
 
     #[test]

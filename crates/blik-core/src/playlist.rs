@@ -29,9 +29,8 @@ pub struct Item {
 pub struct Playlist {
     items: Vec<Item>,
     cursor: usize,
-    /// Monotonic id source, never reused. Reserved for appended items (a future scan-append / paste); v0.2
-    /// only ever RESTORES existing ids (undo re-inserts the same `Item`), so nothing mints from it yet.
-    #[allow(dead_code)]
+    /// Monotonic id source, never reused: [`replace`](Self::replace) mints the next folder's items from
+    /// it, so an id-keyed cache (prefetch, thumbs, textures) can never mistake an old entry for a new one.
     next_id: ItemId,
     /// Multi-select marks, keyed by stable id (a removal auto-unmarks). In-memory only (persisted / named
     /// bins are the deferred O-5 SQLite feature).
@@ -61,6 +60,29 @@ impl Playlist {
             next_id,
             marks: HashSet::new(),
         }
+    }
+
+    /// Swap in a new list (a folder change from the tree, v0.5): fresh ids continue from `next_id` (never
+    /// back to 0), the cursor starts at `start` (clamped), marks are cleared - they named the old items.
+    /// The caller drops its id-keyed caches and undo record (a restore into a different list would desync
+    /// it, R-8) and re-centres prefetch.
+    pub fn replace(&mut self, sources: impl IntoIterator<Item = Source>, start: usize) {
+        let mut next_id = self.next_id;
+        self.items = sources
+            .into_iter()
+            .map(|source| {
+                let id = next_id;
+                next_id += 1;
+                Item { id, source }
+            })
+            .collect();
+        self.next_id = next_id;
+        self.cursor = if self.items.is_empty() {
+            0
+        } else {
+            start.min(self.items.len() - 1)
+        };
+        self.marks.clear();
     }
 
     pub fn is_empty(&self) -> bool {
@@ -220,6 +242,33 @@ mod tests {
         let p = pl(4, 0);
         let ids: Vec<_> = p.items().iter().map(|it| it.id).collect();
         assert_eq!(ids, vec![0, 1, 2, 3]);
+    }
+
+    #[test]
+    fn replace_mints_fresh_ids_and_resets_cursor_and_marks() {
+        let mut p = pl(3, 2);
+        p.mark_toggle(1);
+        p.replace(
+            (0..2).map(|i| Source::File(PathBuf::from(format!("other_{i}.png")))),
+            5,
+        );
+        assert_eq!(p.len(), 2);
+        assert_eq!(
+            p.items().iter().map(|it| it.id).collect::<Vec<_>>(),
+            vec![3, 4],
+            "ids continue past the old list's highest id"
+        );
+        assert_eq!(p.cursor(), 1, "start clamped to the new list");
+        assert_eq!(p.marked_count(), 0, "marks named the old items");
+        p.replace(std::iter::empty(), 0);
+        assert!(p.is_empty());
+        assert_eq!(p.current_id(), None);
+        p.replace(std::iter::once(Source::File(PathBuf::from("z.png"))), 0);
+        assert_eq!(
+            p.current_id(),
+            Some(5),
+            "still monotonic after an empty list"
+        );
     }
 
     #[test]

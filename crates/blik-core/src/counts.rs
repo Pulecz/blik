@@ -185,7 +185,12 @@ mod tests {
         let wakes = Arc::new(AtomicUsize::new(0));
         let counter = {
             let wakes = Arc::clone(&wakes);
-            Counter::new(move || drop(wakes.fetch_add(1, Ordering::SeqCst)), 2)
+            Counter::new(
+                move || {
+                    wakes.fetch_add(1, Ordering::SeqCst);
+                },
+                2,
+            )
         };
         counter.set_want(vec![dir.clone(), dir.join("sub")]);
         let deadline = Instant::now() + Duration::from_secs(5);
