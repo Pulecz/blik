@@ -156,7 +156,10 @@ change - fixed with `scale_to(exact)` + a unit test).
 - `python3 bench/bench.py --quick` (owner's go) adds `blik_t_app_new`, `blik_decode_ms`,
   `blik_upload_ms` rows to the CSV. First run 2026-09-01 (`--viewers blik`, N=10): open 246 / map 180 /
   next 43 / RSS 290 MB / idle 0.0%; stamps t_app_new 130, t_first_frame 168, decode 75, scale 0
-  (centre published full first), upload 9. Table + reading in BENCHMARKS.md "Regression preset".
+  (centre published full first), upload 9. Second run on 48dd5ec (after the shrink + mallopt fixes):
+  open 245 / map 180 / next 32 / RSS 253 MB flat / idle 0.0%; same stamps. Both runs share the CSV
+  (first ten `run` numbers per metric = 753caf4, second ten = 48dd5ec). Table + reading in
+  BENCHMARKS.md "Regression preset".
 - RSS split by hand (owner's go): launch blik on a 64x64 PNG and on the 16 MP folder, read
   `/proc/<pid>/status` VmRSS + `smaps_rollup` after open and after one and two next-image keys; the
   floor is the tiny-image number, the cache is the growth, anything else is a bug. After the fixes:

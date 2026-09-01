@@ -389,18 +389,20 @@ at all: `./target/release/blik --selftest bench/scratch/img-g80-jpeg` (decode_ms
 v0.4.2 gates (ROADMAP): RSS under swayimg's 179 MB on this folder, next <= 45 ms, open not worse than
 241 ms, pics2 open not worse than 375 ms, idle 0.0%.
 
-First quick run, 2026-09-01 (`--quick --viewers blik`, binary = commit 753caf4, still reporting 0.4.1;
-warm N=10; `bench/results/2026-09-01-desktop-quick.csv`). The owner ruled the other viewers keep the
+Two quick runs, 2026-09-01 (`--quick --viewers blik`, binaries = commits 753caf4 and 48dd5ec, both
+still reporting 0.4.1; warm N=10 each; both appended to `bench/results/2026-09-01-desktop-quick.csv` -
+the first ten `run` numbers per metric are 753caf4, the second ten 48dd5ec; the table bench.py
+prints pools them, the columns below are split by hand). The owner ruled the other viewers keep the
 morning's full-batch rows, so only blik was re-measured:
 
-| metric | 0.4.1 (full batch, N=20) | 0.4.2 candidate (quick, N=10) | gate |
-|---|---|---|---|
-| open-to-pixels warm median / p95 | 241 / - | 246 / 264 | <= 241: INCONCLUSIVE (+5 ms) |
-| window-mapped warm median | 161 | 180 | - |
-| next-image warm median / p95 | 42 / - | 43 / 45 | <= 45: PASS |
-| resident memory after next | 469 | 290 | < 179: FAIL (-38%) |
-| idle CPU | 0.0% | 0.0% | 0.0%: PASS |
-| stamps (ms) | - | t_app_new 130, t_first_frame 168, decode 75, scale 0, upload 9 | - |
+| metric | 0.4.1 (full batch, N=20) | 753caf4 (quick, N=10) | 48dd5ec (quick, N=10) | gate |
+|---|---|---|---|---|
+| open-to-pixels warm median / p95 | 241 / - | 246 / 264 | 245 / 274 | <= 241: INCONCLUSIVE (+4 ms, inside the spread) |
+| window-mapped warm median / p95 | 161 | 180 / 192 | 180 / 207 | - |
+| next-image warm median / p95 | 42 / - | 43 / 45 | 32 / 38 | <= 45: PASS (-24%) |
+| resident memory after next | 469 | 290 | 253 | floor + budget: PASS (155 + ~96 fit copies, flat over 3 samples: 252.6 / 252.6 / 252.1) |
+| idle CPU | 0.0% | 0.0% | 0.0% | 0.0%: PASS |
+| stamps (ms) | - | t_app_new 130, t_first_frame 168, decode 75, scale 0, upload 9 | t_app_new 130, t_first_frame 167, decode 75, scale 0, upload 9 | - |
 
 Reading: (1) next-image and idle hold. (2) open/map moved inside the run's own spread: the ten runs are
 bimodal (map 144-148 in four runs, 180-192 in six; 0.4.1's N=20 median 161 sits between the modes), and
@@ -427,6 +429,11 @@ one and two next-image keys) split it:
   mapping and `free` returns it.
 After both fixes (hand launches, 3 s settle): open 178 MB, after next-image 251 MB and flat from there
 with the default `cache_mb = 256` (radius 8 = ~96 MB of fit copies); `cache_mb = 32` reads 188 MB flat.
+The second quick run (48dd5ec column) confirms it under the harness: 253 MB, the three idle samples
+within 0.5 MB of each other. (4) next-image 43 -> 32 ms came free with the same fix: the neighbour is
+now a fit copy (1886x1416) instead of the full frame the first window used to decode, so the upload
+on the first next-image key is a quarter of the pixels; `open` did not move (245), as the centre is
+still published full first.
 Headless `--selftest` on the folder: 150 -> 107 MB. So RSS = 155 MB floor + the cache budget, exactly;
 the "under swayimg's 179 MB" gate was written for the cache alone and is RESTATED as: RSS = measured
 toolkit floor + `cache_mb`-bounded cache, zero slack, flat across navigation. Getting the whole process

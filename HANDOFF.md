@@ -69,7 +69,8 @@ the 290 into a 155 MB toolkit floor (107 = RADV's libLLVM + libgallium), 2 x 60 
 first window going out before the first frame's fit bound, and 50-60 MB glibc slack; the last two are
 FIXED (`shrink_to_fit` on a fit bound appearing; `mallopt(M_MMAP_THRESHOLD, 1 MiB)`): 178 MB at open,
 251 MB flat after navigation (256 default), 188 at `cache_mb = 32`; headless 150 -> 107. Gate restated
-as floor + budget, zero slack (BENCHMARKS.md "Regression preset"). Owner ruled: the 256 default stays,
+as floor + budget, zero slack (BENCHMARKS.md "Regression preset"); second `--quick` on 48dd5ec under
+the harness: RSS 253 flat, next 32 ms, open 245, idle 0.0. Owner ruled: the 256 default stays,
 low-RAM users lower `[perf] cache_mb` (caveats in default-config.toml + README). NEXT: the full
 `make bench` batch (~45 min, owner's go) -> BENCHMARKS.md refresh -> tag v0.4.2 on confirm; then the
 v0.5 tree build.
