@@ -20,7 +20,7 @@ grid_cmd = ["{blik}", "--verbose", "--grid", "{dir}"]
 next_key = "Right"
 bin = "blik"
 pkg = "self"
-note = "default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against"
+note = "default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against"
 
 [swayimg]
 # -e runs Lua before the window: fit scale, no text overlay, no decoration, name order. adjacent=true makes a
