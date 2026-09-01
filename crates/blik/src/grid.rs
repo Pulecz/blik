@@ -21,6 +21,7 @@ use eframe::egui;
 
 use blik_core::{Command, ItemId, Source};
 
+use crate::tree::DragPayload;
 use crate::App;
 
 /// What a mouse click on a cell asks for; applied after the paint pass (the paint closure only reads `App`).
@@ -114,9 +115,11 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     let out = egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show_viewport(ui, |ui, viewport| {
+            // CLICK | DRAG (not `click_and_drag()`, which adds FOCUSABLE): a cell selects on click and is
+            // a drag source for the tree's folders; egui decides click vs drag after 6 pt / 0.8 s.
             let (area, resp) = ui.allocate_exact_size(
                 egui::vec2(avail_w - SCROLLBAR_W, total_h),
-                egui::Sense::click(),
+                egui::Sense::CLICK | egui::Sense::DRAG,
             );
             let origin = area.min;
             let cell_at = |idx: usize| -> egui::Rect {
@@ -150,6 +153,26 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                 };
                 if let (Some(action), Some(idx)) = (action, idx_at(pos)) {
                     click = Some((action, idx));
+                }
+            }
+            // A drag that started on a cell carries that cell's id - or the whole marked set when the
+            // cell is marked (the "marked-if-any" rule, scoped to the cell you grabbed).
+            if resp.drag_started() {
+                let origin = ui.input(|i| i.pointer.press_origin());
+                if let Some(idx) = origin.and_then(idx_at) {
+                    if let Some(it) = app.playlist.items().get(idx) {
+                        let ids: Vec<ItemId> = if app.playlist.is_marked(it.id) {
+                            app.playlist
+                                .items()
+                                .iter()
+                                .filter(|i| app.playlist.is_marked(i.id))
+                                .map(|i| i.id)
+                                .collect()
+                        } else {
+                            vec![it.id]
+                        };
+                        resp.dnd_set_drag_payload(DragPayload { ids });
+                    }
                 }
             }
             // Bring the keyboard cursor into view (only after a keyboard move, never a wheel scroll).

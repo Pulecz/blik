@@ -12,7 +12,7 @@
 //! record so `u` retries it; an op that changed nothing leaves the previous undo record intact; and the
 //! cursor keeps the SAME image current through a batch cull (only culling the current image advances).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::{fileops, Item, ItemId, Playlist};
 
@@ -193,14 +193,34 @@ pub fn send_targets(
         ));
     };
     let ids = pl.action_targets();
+    send_to_dir(
+        pl,
+        undo,
+        &ids,
+        &dir,
+        copy,
+        &format!("slot {slot}, u to undo"),
+    )
+}
+
+/// Move (or copy) an explicit id set into `dir` - the shared body of the digit keys (`send_targets`
+/// resolves the slot) and the tree's drag-and-drop (v0.5: the dropped ids, the row's folder). `hint`
+/// ends the status line. Semantics as [`send_targets`].
+pub fn send_to_dir(
+    pl: &mut Playlist,
+    undo: &mut Option<CullOp>,
+    ids: &[ItemId],
+    dir: &Path,
+    copy: bool,
+    hint: &str,
+) -> Outcome {
     if ids.is_empty() {
         return Outcome::stay("no image");
     }
-    let planned = plan(pl, &ids);
+    let planned = plan(pl, ids);
     if planned.is_empty() {
         return Outcome::stay("cannot move: not a file source");
     }
-    let hint = format!("slot {slot}, u to undo");
     if copy {
         let mut made = Vec::new();
         let mut errors = 0;
@@ -210,7 +230,7 @@ pub fn send_targets(
             if first_label.is_none() {
                 first_label = Some(item.source.label());
             }
-            match fileops::copy_into(path, &dir) {
+            match fileops::copy_into(path, dir) {
                 Ok(m) => made.push(m),
                 Err(e) => {
                     errors += 1;
@@ -225,7 +245,7 @@ pub fn send_targets(
             n,
             errors,
             first_error.as_deref(),
-            &hint,
+            hint,
         );
         if n > 0 {
             *undo = Some(CullOp::Copied(made));
@@ -241,7 +261,7 @@ pub fn send_targets(
             if first_label.is_none() {
                 first_label = Some(item.source.label());
             }
-            match fileops::move_into(&path, &dir) {
+            match fileops::move_into(&path, dir) {
                 Ok(dest) => {
                     if let Some(cur) = pl.index_of(item.id) {
                         pl.remove(cur);
@@ -261,7 +281,7 @@ pub fn send_targets(
             n,
             errors,
             first_error.as_deref(),
-            &hint,
+            hint,
         );
         if n > 0 {
             *undo = Some(CullOp::Moved(entries));
@@ -500,6 +520,32 @@ mod tests {
         assert!(!bin.join("img_1.png").exists());
         assert!(undo.is_none());
         cleanup(&[&inbox, &bin]);
+    }
+
+    #[test]
+    fn send_to_dir_moves_an_explicit_id_set_and_undoes() {
+        let (inbox, bin, mut pl, _) = setup(4, 0);
+        let drop_bin = scratch();
+        let mut undo = None;
+        // a drop of ids 2 + 3 while the cursor sits on 0: the current image is untouched
+        let o = send_to_dir(&mut pl, &mut undo, &[2, 3], &drop_bin, false, "u to undo");
+        assert_eq!(o.status, "moved 2 images  (u to undo)");
+        assert!(!o.changed);
+        assert_eq!(ids(&pl), vec![0, 1]);
+        assert!(drop_bin.join("img_2.png").exists() && drop_bin.join("img_3.png").exists());
+        let o = undo_last(&mut pl, &mut undo);
+        assert_eq!(o.status, "undo: moved 2 back");
+        assert_eq!(ids(&pl), vec![0, 1, 2, 3]);
+        // a copy leaves the list alone
+        let o = send_to_dir(&mut pl, &mut undo, &[1], &drop_bin, true, "u to undo");
+        assert_eq!(o.status, "copied img_1.png  (u to undo)");
+        assert_eq!(ids(&pl), vec![0, 1, 2, 3]);
+        assert!(drop_bin.join("img_1.png").exists() && inbox.join("img_1.png").exists());
+        assert_eq!(
+            send_to_dir(&mut pl, &mut undo, &[], &drop_bin, false, "").status,
+            "no image"
+        );
+        cleanup(&[&inbox, &bin, &drop_bin]);
     }
 
     #[test]

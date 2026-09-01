@@ -5,6 +5,7 @@
   (8f1e2c5); slice 3 = `Playlist::replace` + cache `clear`s (3020484); slice 4 = `App::load_dir` + the
   empty-folder state (b7aa971); slice 5 = the panel: `Mode::Tree` keymap, `[tree]` config, bin `tree.rs`
   (0256a08); slice 6 = runtime targets: `targets.toml` state file + the Save / Forget / Stay exit prompt
+  (1702783); slice 7 = "New folder..." prompt + drag-and-drop from the grid onto a folder (spring-load)
 - DESIGN refs: sec 5 "Folder TREE side panel" / "Drag-and-drop cull" / "New folder from the tree" / Cull
   (runtime set-target), sec 6 S6, O-12; ROADMAP v0.5
 
@@ -32,6 +33,14 @@ session. Quitting with changed slots - `q` or the window's close button - opens 
 returns. At the next start the saved slots are overlaid on the config `[targets]` one slot at a time, so
 a slot the file does not name keeps its config value; the config file itself is never rewritten.
 
+Slice 7: `n` (or the row menu) opens a one-line modal; Enter creates the folder under the cursor
+(`fileops::make_dir`: a single name, never over something that exists), the parent is re-read and the
+cursor lands on the new folder so a digit makes it a target. Dragging a grid cell carries its id - or the
+whole marked set when that cell is marked - as an egui drag payload; a tree row that receives the drop
+calls `cull::send_to_dir` (the shared body of the digit keys, so `u` undoes a drop the same way; shift =
+copy). Hovering a collapsed folder for 0.7 s expands it (spring-load) through ONE timed repaint request,
+never a per-frame poll. A drop is not gated by the cull arm-lock: the drag is the deliberate gesture.
+
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - Lazy tree = a `HashMap<PathBuf, Children>` cache plus a `HashSet<PathBuf>` of expanded paths. Nothing
   walks the disk: `expand(dir)` does exactly one `read_dir` if that directory was never read. That is why
@@ -54,6 +63,9 @@ a slot the file does not name keeps its config value; the config file itself is 
 - `close_requested()` is a one-frame flag: the app must send `ViewportCommand::CancelClose` in that same
   frame to keep the window, and its OWN later `Close` raises the flag again - hence the `quit_confirmed`
   latch, or the prompt would cancel its own quit.
+- egui drag-and-drop: `dnd_set_drag_payload` stores a typed value on the context while the button is
+  held; `dnd_hover_payload` on a row is the drop-highlight test (`hovered()` is false during a drag);
+  `dnd_release_payload` CONSUMES the payload, so the first row that takes it wins.
 - Zero-idle style knobs: `animation_time = 0`, no text-cursor blink, no scroll animation - each of those
   would otherwise schedule repaints (a 2-12 Hz trickle) and break the reactive ~0% idle bet (D-5b).
 
@@ -82,7 +94,11 @@ a slot the file does not name keeps its config value; the config file itself is 
   for a single-user tool; no inotify watch before post-1.0.
 - Assumed: surrendering egui's widget focus every frame breaks nothing else. Would break if: a future
   text field outside the new-folder prompt needs the focus (it would lose it each frame). DESIGN bet:
-  the prompt is the only text input; slice 7 guards the surrender while it is open.
+  the prompt is the only text input; the surrender (and the keymap) pause while it is open.
+- Assumed: a drop without the arm-lock is safe. Would break if: a slipped drag while scrolling the grid
+  lands on a folder row (egui only starts a drag after 6 pt of motion, the row highlights green while
+  hovered, and `u` undoes). DESIGN bet: the lock exists for the digit row's accident profile, not for a
+  two-handed gesture.
 - Assumed: the grid geometry computed before the layout may use LAST frame's panel width. Would break
   if: a resize of the panel changed the column count mid-frame (one frame of stale row/page size -
   harmless). DESIGN bet: keys are handled before layout on purpose (a row move on the first grid frame

@@ -169,6 +169,24 @@ pub fn move_back(from: &Path, to: &Path) -> Result<(), String> {
     }
 }
 
+/// Create the folder `name` directly under `parent` (the tree's "New folder", v0.5): one path component
+/// only (no `/`, not `.` / `..`, not empty), never over something that exists. Returns the new path.
+pub fn make_dir(parent: &Path, name: &str) -> Result<PathBuf, String> {
+    let name = name.trim();
+    if name.is_empty() || name == "." || name == ".." {
+        return Err("folder name must not be empty, '.' or '..'".to_string());
+    }
+    if name.contains('/') || name.contains('\0') {
+        return Err("folder name must be a single name (no '/')".to_string());
+    }
+    let path = parent.join(name);
+    if occupied(&path) {
+        return Err(format!("{} already exists", path.display()));
+    }
+    std::fs::create_dir(&path).map_err(|e| format!("mkdir {}: {e}", path.display()))?;
+    Ok(path)
+}
+
 /// `EXDEV` errno on Linux (cross-device link). blik targets Linux (DESIGN).
 const EXDEV: i32 = 18;
 
@@ -189,6 +207,19 @@ mod tests {
 
     fn touch(p: &Path) {
         std::fs::write(p, b"x").unwrap();
+    }
+
+    #[test]
+    fn make_dir_creates_one_component_and_refuses_bad_names() {
+        let d = scratch();
+        let made = make_dir(&d, " keep ").unwrap();
+        assert_eq!(made, d.join("keep"));
+        assert!(made.is_dir());
+        assert!(make_dir(&d, "keep").unwrap_err().contains("already exists"));
+        for bad in ["", ".", "..", "a/b"] {
+            assert!(make_dir(&d, bad).is_err(), "{bad:?} must be refused");
+        }
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

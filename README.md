@@ -48,7 +48,10 @@ uses the most memory; it ties for fastest next-image) - no sugar, raw CSV + char
   collapse, Enter loads the folder into the viewer or grid, digits set cull target N to the cursor folder
   (they never move images from the tree), `.` shows dot-folders, `c` toggles the per-folder image counts,
   Tab / Esc hop the focus back to the content, `t` hides it; click a row to load it, right-click for its
-  menu. `[tree]` tunes counts / hidden / width / open_on_start; keys live under `[keys.tree]`.
+  menu (open, expand, set as target N, new folder); `n` makes a folder under the cursor. From the grid,
+  drag a cell (or the marked set, if the cell is marked) onto a tree folder to move it there - shift-drop
+  copies; a collapsed folder springs open after 0.7 s of hovering; `u` undoes a drop like any cull.
+  `[tree]` tunes counts / hidden / width / open_on_start; keys live under `[keys.tree]`.
   Rebind under `[keys.viewer]` / `[keys.grid]` / `[keys.tree]`; tune sort (natural by default: `img2` before `img10`;
   `name` = byte order, `mtime`, `size`) / slideshow under `[view]`, the overlay under
   `[info]`, the cull lock under `[cull]`, the mouse under `[mouse]`, the grid decode pool and the viewer's

@@ -15,14 +15,19 @@
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use eframe::egui;
 
 use blik_core::counts::Counter;
-use blik_core::{Nav, Row, RowKind, Tree};
+use blik_core::tree::key_of;
+use blik_core::{fileops, ItemId, Nav, Row, RowKind, Tree};
 
 use crate::App;
+
+/// Hovering a collapsed folder with a drag for this long expands it (spring-load), so a drop can reach a
+/// folder that is not yet visible. One `request_repaint_after`, never a per-frame poll.
+const SPRING_MS: u64 = 700;
 
 /// Row height in points.
 const ROW_H: f32 = 20.0;
@@ -51,12 +56,35 @@ pub enum Focus {
     Content,
 }
 
+/// The drag-and-drop payload: the image ids being dragged from the grid (the marked set if the dragged
+/// cell is marked, else that one cell). Ids, not paths: the drop goes through `cull::send_to_dir`, the
+/// same code as the digit keys, so undo works the same.
+pub struct DragPayload {
+    pub ids: Vec<ItemId>,
+}
+
+/// The one-line "new folder" prompt.
+struct Prompt {
+    parent: PathBuf,
+    text: String,
+    first_frame: bool,
+}
+
 /// What a mouse interaction on a row asks for; applied after the paint pass.
 enum RowAction {
     Cursor(String),
     Load(PathBuf),
     ToggleExpand(PathBuf),
     SetTarget(u8, PathBuf),
+    NewFolder(PathBuf),
+    /// Images dropped on a folder row (shift held = copy).
+    Drop {
+        dir: PathBuf,
+        ids: Vec<ItemId>,
+        copy: bool,
+    },
+    /// A drag is hovering this row: start or check its spring-load timer.
+    SpringHover(String),
 }
 
 /// The panel's state: the model, its flattened rows, the counts pool, and the UI bookkeeping.
@@ -80,6 +108,11 @@ pub struct Panel {
     last_range: Range<usize>,
     /// The folder the panel last revealed, so reopening on the same folder costs nothing.
     revealed: Option<PathBuf>,
+    /// The "new folder" prompt, while it is up. It is the ONLY text input in blik: while it is open the
+    /// app leaves egui's widget focus alone and passes no keys to the keymap.
+    prompt: Option<Prompt>,
+    /// The row key a drag has been hovering, and since when (the spring-load timer).
+    spring: Option<(String, Instant)>,
     verbose: bool,
 }
 
@@ -106,8 +139,23 @@ impl Panel {
             pending_scroll: None,
             last_range: 0..0,
             revealed: None,
+            prompt: None,
+            spring: None,
             verbose,
         }
+    }
+
+    pub fn prompt_open(&self) -> bool {
+        self.prompt.is_some()
+    }
+
+    /// Open the "new folder" prompt for a folder under `parent`.
+    pub fn open_prompt(&mut self, parent: PathBuf) {
+        self.prompt = Some(Prompt {
+            parent,
+            text: String::new(),
+            first_frame: true,
+        });
     }
 
     pub fn focused(&self) -> bool {
@@ -202,7 +250,6 @@ impl Panel {
 
     /// Forget one folder's listing and count (a folder was created or a cull moved files) so the next
     /// paint re-reads it.
-    #[allow(dead_code)] // used by "new folder" + drag-and-drop (the next slices)
     pub fn refresh_dir(&mut self, dir: &Path) {
         self.model.invalidate(dir);
         self.counts.forget(dir);
@@ -329,6 +376,8 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                 }
                 let is_cursor = cursor_key == Some(row.key.as_str());
                 let is_loaded = row.is_dir() && row.path == this.cur_dir;
+                // `hovered()` is false during a drag: the payload hover is the drop-highlight test.
+                let hover_drop = row.is_dir() && resp.dnd_hover_payload::<DragPayload>().is_some();
                 draw_row(
                     ui.painter(),
                     rect,
@@ -337,6 +386,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                     focused,
                     is_cursor,
                     is_loaded,
+                    hover_drop,
                     resp.hovered(),
                 );
                 // --- interactions (recorded, applied after the closure) ---
@@ -388,7 +438,24 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                                 ui.close();
                             }
                         }
+                        ui.separator();
+                        if ui.button("New folder...").clicked() {
+                            actions.push(RowAction::NewFolder(path.clone()));
+                            ui.close();
+                        }
                     });
+                    if hover_drop {
+                        actions.push(RowAction::SpringHover(row.key.clone()));
+                    }
+                    // `dnd_release_payload` CONSUMES the payload: the first row that takes it wins.
+                    if let Some(payload) = resp.dnd_release_payload::<DragPayload>() {
+                        let copy = ui.input(|i| i.modifiers.shift);
+                        actions.push(RowAction::Drop {
+                            dir: row.path.clone(),
+                            ids: payload.ids.clone(),
+                            copy,
+                        });
+                    }
                 }
             }
         });
@@ -421,6 +488,15 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             }
             RowAction::ToggleExpand(dir) => app.tree.toggle_expand(&dir),
             RowAction::SetTarget(n, dir) => app.set_target(n, dir),
+            RowAction::NewFolder(parent) => app.tree.open_prompt(parent),
+            RowAction::Drop { dir, ids, copy } => {
+                app.tree.spring = None;
+                app.drop_onto(&dir, &ids, copy);
+            }
+            RowAction::SpringHover(key) => {
+                repaint = false; // the timer below schedules exactly the wake it needs
+                spring_hover(app, ctx, key);
+            }
         }
     }
     if app.tree.rows_dirty {
@@ -429,6 +505,121 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     if repaint {
         ctx.request_repaint();
     }
+}
+
+/// Spring-load: a drag hovering a collapsed folder for `SPRING_MS` expands it. The timer is one
+/// `request_repaint_after` for the remaining time, never a per-frame poll (idle stays 0 after the drop).
+fn spring_hover(app: &mut App, ctx: &egui::Context, key: String) {
+    let wait = Duration::from_millis(SPRING_MS);
+    match &app.tree.spring {
+        Some((k, since)) if *k == key => {
+            let elapsed = since.elapsed();
+            if elapsed >= wait {
+                let dir = app
+                    .tree
+                    .rows
+                    .iter()
+                    .find(|r| r.key == key && r.is_dir() && !r.expanded())
+                    .map(|r| r.path.clone());
+                if let Some(dir) = dir {
+                    app.tree.toggle_expand(&dir);
+                    if app.tree.verbose {
+                        println!("blik: tree spring-expand {}", dir.display());
+                    }
+                }
+                app.tree.spring = None;
+                ctx.request_repaint();
+            } else {
+                ctx.request_repaint_after(wait - elapsed);
+            }
+        }
+        _ => {
+            app.tree.spring = Some((key, Instant::now()));
+            ctx.request_repaint_after(wait);
+        }
+    }
+}
+
+/// The "N images" label that follows the pointer during a drag (on the tooltip layer, above panels).
+pub fn draw_drag_ghost(ctx: &egui::Context) {
+    if !egui::DragAndDrop::has_payload_of_type::<DragPayload>(ctx) {
+        return;
+    }
+    let Some(pos) = ctx.pointer_hover_pos() else {
+        return;
+    };
+    let n = egui::DragAndDrop::payload::<DragPayload>(ctx)
+        .map(|p| p.ids.len())
+        .unwrap_or(0);
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Tooltip,
+        egui::Id::new("dnd_ghost"),
+    ));
+    let text = format!("{n} image{}", if n == 1 { "" } else { "s" });
+    let anchor = pos + egui::vec2(14.0, 14.0);
+    let galley =
+        painter.layout_no_wrap(text, egui::FontId::proportional(14.0), egui::Color32::WHITE);
+    let rect = egui::Rect::from_min_size(anchor, galley.size() + egui::vec2(12.0, 6.0));
+    painter.rect_filled(
+        rect,
+        4.0,
+        egui::Color32::from_rgba_unmultiplied(30, 90, 160, 220),
+    );
+    painter.galley(anchor + egui::vec2(6.0, 3.0), galley, egui::Color32::WHITE);
+}
+
+/// The "new folder" modal: one text field; Enter creates, Escape (or clicking outside) cancels. On
+/// success the parent is re-read, expanded, and the cursor lands on the new folder - a digit then sets
+/// it as a target (DESIGN sec 5: "mkdir a cull bin on the fly, then set it as a target").
+pub fn show_prompt(app: &mut App, ctx: &egui::Context) {
+    let Some(mut prompt) = app.tree.prompt.take() else {
+        return;
+    };
+    let mut done = false;
+    let mut create = false;
+    let modal = egui::Modal::new(egui::Id::new("new_folder")).show(ctx, |ui| {
+        ui.label(format!("New folder in {}", prompt.parent.display()));
+        let out = egui::TextEdit::singleline(&mut prompt.text)
+            .hint_text("name")
+            .desired_width(360.0)
+            .show(ui);
+        if prompt.first_frame {
+            out.response.request_focus();
+            prompt.first_frame = false;
+        }
+        if out.response.lost_focus() {
+            create = ui.input(|i| i.key_pressed(egui::Key::Enter));
+            done = true;
+        }
+        ui.label("Enter = create   Esc = cancel");
+    });
+    if modal.should_close() {
+        done = true;
+    }
+    if create {
+        match fileops::make_dir(&prompt.parent, &prompt.text) {
+            Ok(path) => {
+                app.tree.refresh_dir(&prompt.parent);
+                app.tree.model.expand(&prompt.parent);
+                app.tree.model.cursor = Some(key_of(&path));
+                app.tree.rows_dirty = true;
+                app.tree.rebuild_rows();
+                app.tree.pending_scroll = app.tree.model.cursor_index(&app.tree.rows);
+                app.status = Some(format!(
+                    "created {} (a digit sets it as a target)",
+                    path.display()
+                ));
+                if app.tree.verbose {
+                    println!("blik: mkdir {}", path.display());
+                }
+            }
+            Err(e) => app.status = Some(format!("new folder: {e}")),
+        }
+    }
+    if !done {
+        app.tree.prompt = Some(prompt);
+    }
+    ctx.request_repaint();
 }
 
 /// Paint one row: cursor frame, loaded / hover background, caret, name (+ ` ~` symlink, ` [fs]` mount),
@@ -442,9 +633,12 @@ fn draw_row(
     tree_focused: bool,
     is_cursor: bool,
     is_loaded: bool,
+    hover_drop: bool,
     hovered: bool,
 ) {
-    if is_loaded {
+    if hover_drop {
+        painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(0x28, 0x5a, 0x32));
+    } else if is_loaded {
         painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(0x28, 0x37, 0x50));
     } else if hovered {
         painter.rect_filled(rect, 0.0, egui::Color32::from_gray(45));

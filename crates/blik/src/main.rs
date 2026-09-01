@@ -306,6 +306,32 @@ impl App {
         }
     }
 
+    /// Images dropped on a tree folder: move (or copy, shift held) them there through the same cull
+    /// code as the digit keys, then re-read the folders whose contents changed. Not gated by the cull
+    /// arm-lock: a drag onto a folder is a deliberate gesture; the lock guards accidental digit presses.
+    fn drop_onto(&mut self, dir: &Path, ids: &[ItemId], copy: bool) {
+        let o = cull::send_to_dir(
+            &mut self.playlist,
+            &mut self.last_undo,
+            ids,
+            dir,
+            copy,
+            "dropped, u to undo",
+        );
+        if self.verbose {
+            println!(
+                "blik: drop {} -> {}: {}",
+                ids.len(),
+                dir.display(),
+                o.status
+            );
+        }
+        self.apply_outcome(o);
+        self.tree.refresh_dir(dir);
+        let cur = self.cur_dir.clone();
+        self.tree.refresh_dir(&cur);
+    }
+
     /// Set cull target slot `n` (1..=9) to `dir` at runtime (a tree digit or the row menu).
     fn set_target(&mut self, n: u8, dir: PathBuf) {
         let n = n.clamp(1, 9);
@@ -617,7 +643,9 @@ impl App {
                 }
             }
             Command::TreeNewFolder => {
-                self.status = Some("new folder: not built yet".to_string());
+                if let Some(dir) = self.tree.cursor_dir() {
+                    self.tree.open_prompt(dir);
+                }
             }
             Command::TreeToggleHidden => self.tree.toggle_hidden(),
             Command::TreeToggleCounts => {
@@ -715,12 +743,17 @@ impl eframe::App for App {
         }
 
         // Nothing may hold egui's own widget focus (a menu button from last frame, a scrollbar): its focus
-        // traversal would swallow Tab / arrows / Escape before the app saw them (spike S6 gotcha 3).
-        if let Some(id) = ctx.memory(|m| m.focused()) {
-            ctx.memory_mut(|m| m.surrender_focus(id));
+        // traversal would swallow Tab / arrows / Escape before the app saw them (spike S6 gotcha 3). The
+        // one exception is the "new folder" text field while its prompt is up.
+        let prompt_open = self.tree.prompt_open();
+        if !prompt_open {
+            if let Some(id) = ctx.memory(|m| m.focused()) {
+                ctx.memory_mut(|m| m.surrender_focus(id));
+            }
         }
-        // A context menu owns the keyboard while it is open (Escape closes it, arrows walk it).
-        let menu_open = egui::Popup::is_any_open(&ctx);
+        // A context menu owns the keyboard while it is open (Escape closes it, arrows walk it); so does
+        // the prompt's text field.
+        let menu_open = egui::Popup::is_any_open(&ctx) || prompt_open;
 
         // --- input: turn this frame's key presses into chords, look each up, run its command. A held key's
         // auto-repeat only drives movement-like commands (`Command::repeats`): riffle / zoom / pan repeat,
@@ -836,6 +869,8 @@ impl eframe::App for App {
         if self.tree.open && pressed_at.is_some_and(|p| inner.response.rect.contains(p)) {
             self.tree.focus = Focus::Content;
         }
+        tree::draw_drag_ghost(&ctx);
+        tree::show_prompt(self, &ctx);
         self.show_exit_dialog(&ctx);
     }
 }
