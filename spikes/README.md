@@ -32,3 +32,6 @@ Non-blocking / later: thumbnail cache design; opt-in SQLite metadata schema.
 - grid - S1 Phase 2, the virtualized thumbnail grid + worker pool - PASS (v0.3).
 - tree_panel - S6, the folder-tree side panel + context menu + drag-and-drop + modal prompts inside the
   fork's `ui()`, lazy whole-filesystem model, background counts - PASS (2026-08-28; gates v0.5).
+- decode_crates - v0.4.2 perf core: the fit SCALER (image::imageops 92 ms vs fast_image_resize 17 ms
+  on 16 MP) and JPEG / PNG decoder candidates (turbojpeg 30% faster + DCT scaling; zune-png no gain) -
+  PASS scaler + turbojpeg-for-v0.8, FAIL zune-png (2026-09-01; journal 0024).

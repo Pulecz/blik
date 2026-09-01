@@ -1,8 +1,8 @@
 # 0024 - v0.4.2 perf core: stamps, memory budget, decode-to-fit, regression preset
 
 - Date: 2026-09-01 (in progress)
-- Commits / spikes: (A) stamps c50e37d; (C) `--quick` preset (this); (D) spikes/decode_crates; (B)
-  cache_mb + fit-size entries - hashes added as they land
+- Commits / spikes: (A) stamps c50e37d; (C) `--quick` preset 8579eec; (D) spikes/decode_crates (this);
+  (B) cache_mb + fit-size entries - hashes added as they land
 - DESIGN refs: sec 5 (STARTUP COST, MEMORY BUDGET, decode-to-fit), O-8, O-13, O-14; ROADMAP v0.4.2
 
 ## What + why
@@ -29,6 +29,16 @@ First measured facts from the stamps (headless `--selftest`, release build, this
   11035-pixel height exceeds the 8192 GPU texture limit, so the UI thread runs `downscale_to_fit`
   (`image::imageops::resize`, Triangle, journal 0017) on 14.8 MP before the upload. The windowed split
   (`upload_ms`) is measured by the next `--quick` run. Part B moves that work onto the worker.
+
+Part D, the decode-crate spike (spikes/decode_crates, headless, same bytes through each crate):
+- The fit SCALER decides the design: `image::imageops::resize` (Triangle) takes 92 ms on a 16 MP frame -
+  longer than the decode - while `fast_image_resize` Box takes 17 ms. Decode-to-fit at 92 ms per
+  neighbour would have eaten the riffle; at 17 ms it is a fifth of a decode. fast_image_resize is in.
+- JPEG: libjpeg-turbo (turbojpeg crate) 43-49 ms vs image's 61-72 on the same bytes, and 36-42 ms at
+  DCT scale 1/2 (a 2296x1724 frame that already fits the draw region). A v0.8 backend candidate behind
+  the `Decoder` trait; not in this slice. image's `to_rgba8()` alone costs ~8 ms (zune-jpeg can emit
+  RGBA directly).
+- PNG: `png` 19 ms, image 24, zune-png 25 on the tall screenshot - nothing to gain; zune-png dropped.
 
 ## Concepts explained
 - Wall-clock stamps vs profilers: a stamp is `Instant::now()` at a seam plus `elapsed()` later - a few

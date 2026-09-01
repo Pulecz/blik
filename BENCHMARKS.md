@@ -273,6 +273,12 @@ Reading, blunt:
 No viewer's decode is isolated by this harness; what is visible is window-mapped -> open-to-pixels
 (warm medians, ms), which holds decode + upload + first layout ONLY for viewers that map the window
 before decoding:
+- Same bytes, in-process (spikes/decode_crates, 2026-09-01, single thread, release): blik's crate
+  (image 0.25 = zune-jpeg + RGBA conversion) decodes the 4592x3448 JPEGs in 61-72 ms; libjpeg-turbo 3.2
+  through turbojpeg does 43-49 ms (1.4x) and 36-42 ms at DCT scale 1/2. That is the honest decoder
+  gap against the C viewers (imv, feh, nsxiv, swayimg all sit on libjpeg-turbo). The fit SCALER blik
+  ships (`image::imageops`) costs 92 ms per 16 MP frame vs 17 ms in `fast_image_resize` - the finding
+  that decides v0.4.2's decode-to-fit design.
 - JPEG 4592x3448 (2026-09-01 run, twelve viewers): feh 121 -> 129 (+8); swayimg 113 -> 145 (+32);
   nsxiv 88 -> 131 (+43); xnviewmp 164 -> 207 (+43); loupe 199 -> 260 (+61); pqiv 204 -> 266 (+62);
   qview 57 -> 122 (+65); imv 64 -> 131 (+67); blik 161 -> 241 (+80); oculante 69 -> 156 (+87);

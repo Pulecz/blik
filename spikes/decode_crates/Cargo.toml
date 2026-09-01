@@ -1,0 +1,26 @@
+[package]
+name = "blik-spike-decode-crates"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "decode-spike"
+path = "src/main.rs"
+
+# Standalone spike: its own workspace so it never joins the blik app workspace.
+[workspace]
+
+[dependencies]
+# What blik ships today (crates/blik-core): image 0.25 = zune-jpeg for JPEG, png for PNG.
+image = "0.25"
+# The candidates.
+png = "0.17"
+zune-png = "0.5"
+zune-jpeg = "0.5"
+turbojpeg = { version = "1", default-features = false, features = ["pkg-config"] }
+# The scaler candidates for decode-to-fit (O-8): image::imageops (what blik uses) vs SIMD fir.
+fast_image_resize = "6"
+
+[profile.release]
+opt-level = 3
