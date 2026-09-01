@@ -20,7 +20,7 @@ uses the most memory; it ties for fastest next-image) - no sugar, raw CSV + char
 ## Build / run
 - `cargo build --release`, then `blik <file...|dir>`: one file riffles its folder positioned at it (the named
   file always opens, whatever its extension - the decoder sniffs the bytes), several files are a playlist
-  (mpv-style), a directory opens its images. `--single` opens just one file (no folder scan); `--grid`
+  (mpv-style), a directory opens its images (`-r` / `--recursive`: its subfolders too, own images first; `[view] recursive` makes that the default; a directory among several arguments expands in place). `--single` opens just one file (no folder scan); `--grid`
   starts in the thumbnail grid; `--verbose` prints what it opened plus a first-paint timestamp (the
   benchmark probe is validated against it); `--help` lists every flag. Unknown flags and bad arguments
   are usage errors.
@@ -51,7 +51,8 @@ uses the most memory; it ties for fastest next-image) - no sugar, raw CSV + char
   collapse, Enter loads the folder into the viewer or grid, digits set cull target N to the cursor folder
   (they never move images from the tree), `.` shows dot-folders, `c` toggles the per-folder image counts,
   Tab / Esc hop the focus back to the content, `t` hides it; click a row to load it, right-click for its
-  menu (open, expand, set as target N, new folder); `n` makes a folder under the cursor. From the grid,
+  menu (open, open recursively, expand, set as target N, new folder); shift+Enter loads the folder with
+  its subfolders; `n` makes a folder under the cursor. From the grid,
   drag a cell (or the marked set, if the cell is marked) onto a tree folder to move it there - shift-drop
   copies; a collapsed folder springs open after 0.7 s of hovering; `u` undoes a drop like any cull.
   `[tree]` tunes counts / hidden / width / open_on_start; keys live under `[keys.tree]`.

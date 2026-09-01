@@ -81,7 +81,8 @@ struct Prompt {
 /// What a mouse interaction on a row asks for; applied after the paint pass.
 enum RowAction {
     Cursor(String),
-    Load(PathBuf),
+    /// Load a folder (the bool = with its subfolders).
+    Load(PathBuf, bool),
     ToggleExpand(PathBuf),
     SetTarget(u8, PathBuf),
     NewFolder(PathBuf),
@@ -467,7 +468,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                         if on_caret {
                             actions.push(RowAction::ToggleExpand(row.path.clone()));
                         } else {
-                            actions.push(RowAction::Load(row.path.clone()));
+                            actions.push(RowAction::Load(row.path.clone(), false));
                         }
                     }
                 }
@@ -480,7 +481,11 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                     let expanded = row.expanded();
                     resp.context_menu(|ui| {
                         if ui.button("Open").clicked() {
-                            actions.push(RowAction::Load(path.clone()));
+                            actions.push(RowAction::Load(path.clone(), false));
+                            ui.close();
+                        }
+                        if ui.button("Open recursively").clicked() {
+                            actions.push(RowAction::Load(path.clone(), true));
                             ui.close();
                         }
                         if ui
@@ -545,7 +550,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                 app.tree.model.cursor = Some(key);
                 app.tree.focus = Focus::Tree;
             }
-            RowAction::Load(dir) => app.open_folder(dir),
+            RowAction::Load(dir, recursive) => app.open_folder(dir, recursive),
             RowAction::ToggleExpand(dir) => app.tree.toggle_expand(&dir),
             RowAction::SetTarget(n, dir) => app.set_target(n, dir),
             RowAction::NewFolder(parent) => app.tree.open_prompt(parent),
@@ -675,7 +680,7 @@ pub fn show_recent(app: &mut App, ctx: &egui::Context) {
     }
     if let Some(dir) = chosen {
         app.tree.recent = None;
-        app.open_folder(dir);
+        app.open_folder(dir, false);
     } else if close {
         app.tree.recent = None;
     }

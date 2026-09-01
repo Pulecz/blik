@@ -29,9 +29,9 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use blik_core::{
-    base_scale, cull, prefetch_radius, scan_dir, sort_paths, Command, ItemId, Key, KeyChord,
-    Keymap, Limits, Mode, Mods, Nav, Playlist, Prefetcher, ScaleMode, SortKey, Source, Thumbnailer,
-    ViewState, FRAME_BYTES_ESTIMATE,
+    base_scale, cull, prefetch_radius, scan_dir, scan_dir_with, sort_paths, Command, ItemId, Key,
+    KeyChord, Keymap, Limits, Mode, Mods, Nav, Playlist, Prefetcher, ScaleMode, SortKey, Source,
+    Thumbnailer, ViewState, FRAME_BYTES_ESTIMATE,
 };
 
 mod grid;
@@ -316,8 +316,8 @@ impl App {
     }
 
     /// Open `dir` from the tree / the recent picker: load it, reveal it in the tree, remember it.
-    fn open_folder(&mut self, dir: PathBuf) {
-        self.load_dir(dir.clone());
+    fn open_folder(&mut self, dir: PathBuf, recursive: bool) {
+        self.load_dir(dir.clone(), recursive);
         self.tree.reveal(&dir);
         if let Some(e) = self.tree.remember(&dir) {
             self.status = Some(format!("recent: {e}"));
@@ -393,11 +393,14 @@ impl App {
     /// Load another folder (the tree's Enter / click, v0.5): scan + sort it, swap the list in with fresh
     /// ids, drop every id-keyed cache (prefetch, thumbs, grid textures, the viewer texture) and the undo
     /// record (a restore into a different list would desync it, R-8), then show the first image. The
-    /// mode stays (grid stays grid). An empty folder is a legal state: the canvas says so.
-    fn load_dir(&mut self, dir: PathBuf) {
-        let mut files = scan_dir(&dir);
+    /// mode stays (grid stays grid). An empty folder is a legal state: the canvas says so. `recursive`
+    /// takes the subfolders too (the tree's shift+Enter).
+    fn load_dir(&mut self, dir: PathBuf, recursive: bool) {
+        let t = Instant::now();
+        let mut files = scan_dir_with(&dir, recursive);
         sort_paths(&mut files, self.sort, self.sort_reverse);
         let n = files.len();
+        let scan_ms = t.elapsed().as_secs_f64() * 1000.0;
         self.playlist
             .replace(files.into_iter().map(Source::File), 0);
         self.prefetch.clear();
@@ -410,12 +413,16 @@ impl App {
         self.grid_scroll_y = 0.0;
         self.grid_scroll_to_cursor = true;
         self.status = Some(format!(
-            "{}: {n} image{}",
+            "{}: {n} image{}{}",
             dir.display(),
-            if n == 1 { "" } else { "s" }
+            if n == 1 { "" } else { "s" },
+            if recursive { " (recursive)" } else { "" }
         ));
         if self.verbose {
-            println!("blik: load_dir {} ({n} images)", dir.display());
+            println!(
+                "blik: load_dir {} ({n} images, recursive={recursive}, scan {scan_ms:.1} ms)",
+                dir.display()
+            );
         }
         self.cur_dir = dir;
         self.on_current_changed();
@@ -661,9 +668,9 @@ impl App {
             Command::TreeExpand => self.tree.nav(Nav::ExpandOrChild),
             Command::TreeCollapse => self.tree.nav(Nav::CollapseOrParent),
             Command::TreeToggleExpand => self.tree.nav(Nav::Toggle),
-            Command::TreeOpen => {
+            Command::TreeOpen | Command::TreeOpenRecursive => {
                 if let Some(dir) = self.tree.cursor_dir() {
-                    self.open_folder(dir);
+                    self.open_folder(dir, matches!(cmd, Command::TreeOpenRecursive));
                     self.tree.focus = Focus::Content;
                 }
             }
@@ -816,7 +823,7 @@ impl eframe::App for App {
                 }
             }
             if let Some(dir) = chosen {
-                self.open_folder(dir);
+                self.open_folder(dir, false);
             }
         }
         // The exit prompt owns the keyboard while it is up: s / f / Escape, nothing else.
@@ -1856,13 +1863,22 @@ fn run_selftest_cull(dir: &Path) -> i32 {
 /// - one dir -> its images (immediate folder, non-recursive);
 /// - one file -> its folder's images, positioned at the file (the riffle design);
 /// - one file + `single` -> just that file, skipping the folder scan (fast on huge/slow dirs).
-fn resolve_sources(paths: &[PathBuf], single: bool) -> Result<(Vec<PathBuf>, usize), String> {
+fn resolve_sources(
+    paths: &[PathBuf],
+    single: bool,
+    recursive: bool,
+) -> Result<(Vec<PathBuf>, usize), String> {
     if paths.len() > 1 {
-        let imgs: Vec<PathBuf> = paths
-            .iter()
-            .filter(|p| blik_core::scan::is_image(p))
-            .cloned()
-            .collect();
+        // An explicit playlist in the given order; a DIRECTORY among the arguments (`blik *`) expands to
+        // its images in place (with `recursive`, its subfolders too) - v0.5.1: they used to be dropped.
+        let mut imgs: Vec<PathBuf> = Vec::new();
+        for p in paths {
+            if p.is_dir() {
+                imgs.extend(scan_dir_with(p, recursive));
+            } else if blik_core::scan::is_image(p) {
+                imgs.push(p.clone());
+            }
+        }
         if imgs.is_empty() {
             return Err("no image files among the given arguments".into());
         }
@@ -1882,13 +1898,13 @@ fn resolve_sources(paths: &[PathBuf], single: bool) -> Result<(Vec<PathBuf>, usi
         };
     }
     if p.is_dir() {
-        Ok((scan_dir(p), 0))
+        Ok((scan_dir_with(p, recursive), 0))
     } else if p.is_file() {
         let parent = p
             .parent()
             .filter(|d| !d.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
-        let mut files = scan_dir(parent);
+        let mut files = scan_dir_with(parent, false);
         let found = files
             .iter()
             .position(|f| f.as_path() == p.as_path())
@@ -1931,6 +1947,7 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir>
        blik --help | --version
 
   one file  opens its folder positioned at it (riffle); several files = a playlist; a dir = its images
+  --recursive, -r  a directory loads its subfolders too (own images first, then each subfolder)
   --single         open just the one file, no folder scan (fast on a huge or slow folder)
   --grid           start in the thumbnail grid instead of the viewer
   --config PATH    use this config file for the run
@@ -1968,6 +1985,7 @@ fn main() -> eframe::Result<()> {
     let mut selftest_cull = false;
     let mut selftest_thumbs = false;
     let mut single = false;
+    let mut recursive_flag = false;
     let mut start_grid = false;
     let mut verbose = false;
     let mut config_path: Option<PathBuf> = None;
@@ -1987,6 +2005,7 @@ fn main() -> eframe::Result<()> {
             "--selftest-cull" => selftest_cull = true,
             "--selftest-thumbs" => selftest_thumbs = true,
             "--single" => single = true,
+            "--recursive" | "-r" => recursive_flag = true,
             "--grid" => start_grid = true,
             "--verbose" | "-v" => verbose = true,
             "--config" => match args.next() {
@@ -2066,7 +2085,9 @@ fn main() -> eframe::Result<()> {
         eprintln!("blik: {w}");
     }
 
-    let (mut files, start) = resolve_sources(&paths, single).unwrap_or_else(|e| usage_error(&e));
+    let recursive = recursive_flag || loaded.view_recursive;
+    let (mut files, start) =
+        resolve_sources(&paths, single, recursive).unwrap_or_else(|e| usage_error(&e));
     // A DIRECTORY with no images is a legal start (v0.5: the tree is how the user leaves it); anything
     // else that resolved to nothing is an error as before.
     let started_on_dir = paths.len() == 1 && !single && paths[0].is_dir();
@@ -2163,7 +2184,7 @@ mod tests {
         let d = scratch();
         touch(&d.join("a.png"));
         touch(&d.join("b.png"));
-        let (files, start) = resolve_sources(&[d.join("b.png")], false).unwrap();
+        let (files, start) = resolve_sources(&[d.join("b.png")], false, false).unwrap();
         assert_eq!(files.len(), 2);
         assert_eq!(files[start], d.join("b.png"));
         std::fs::remove_dir_all(&d).unwrap();
@@ -2174,7 +2195,7 @@ mod tests {
         let d = scratch();
         touch(&d.join("a.png"));
         touch(&d.join("shot.jpeg.bak"));
-        let (files, start) = resolve_sources(&[d.join("shot.jpeg.bak")], false).unwrap();
+        let (files, start) = resolve_sources(&[d.join("shot.jpeg.bak")], false, false).unwrap();
         assert_eq!(
             files[start],
             d.join("shot.jpeg.bak"),
@@ -2191,7 +2212,7 @@ mod tests {
     fn resolve_lone_file_with_no_image_siblings_opens_alone() {
         let d = scratch();
         touch(&d.join("only.bak"));
-        let (files, start) = resolve_sources(&[d.join("only.bak")], false).unwrap();
+        let (files, start) = resolve_sources(&[d.join("only.bak")], false, false).unwrap();
         assert_eq!(files, vec![d.join("only.bak")]);
         assert_eq!(start, 0);
         std::fs::remove_dir_all(&d).unwrap();
@@ -2201,14 +2222,14 @@ mod tests {
     fn resolve_single_rejects_a_directory_and_a_missing_path() {
         let d = scratch();
         touch(&d.join("a.png"));
-        assert!(resolve_sources(std::slice::from_ref(&d), true)
+        assert!(resolve_sources(std::slice::from_ref(&d), true, false)
             .unwrap_err()
             .contains("--single needs a file"));
-        assert!(resolve_sources(&[d.join("nope.png")], true)
+        assert!(resolve_sources(&[d.join("nope.png")], true, false)
             .unwrap_err()
             .contains("not found"));
         assert_eq!(
-            resolve_sources(&[d.join("a.png")], true).unwrap(),
+            resolve_sources(&[d.join("a.png")], true, false).unwrap(),
             (vec![d.join("a.png")], 0)
         );
         std::fs::remove_dir_all(&d).unwrap();
@@ -2220,12 +2241,44 @@ mod tests {
         touch(&d.join("a.png"));
         touch(&d.join("b.png"));
         touch(&d.join("notes.txt"));
-        let (files, start) = resolve_sources(std::slice::from_ref(&d), false).unwrap();
+        let (files, start) = resolve_sources(std::slice::from_ref(&d), false, false).unwrap();
         assert_eq!(files, vec![d.join("a.png"), d.join("b.png")]);
         assert_eq!(start, 0);
         // several paths = an explicit playlist in the given order
-        let (files, _) = resolve_sources(&[d.join("b.png"), d.join("a.png")], false).unwrap();
+        let (files, _) =
+            resolve_sources(&[d.join("b.png"), d.join("a.png")], false, false).unwrap();
         assert_eq!(files, vec![d.join("b.png"), d.join("a.png")]);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn resolve_expands_directory_arguments_in_place_and_recurses_on_request() {
+        let d = scratch();
+        std::fs::create_dir_all(d.join("sub/deep")).unwrap();
+        touch(&d.join("top.png"));
+        touch(&d.join("sub/s1.png"));
+        touch(&d.join("sub/deep/d1.png"));
+        // `blik *` in `d`: a file, then a directory - the directory expands in place (flat)
+        let (files, start) =
+            resolve_sources(&[d.join("top.png"), d.join("sub")], false, false).unwrap();
+        assert_eq!(files, vec![d.join("top.png"), d.join("sub/s1.png")]);
+        assert_eq!(start, 0);
+        // with -r the directory expands recursively; a lone directory too
+        let (files, _) = resolve_sources(&[d.join("top.png"), d.join("sub")], false, true).unwrap();
+        assert_eq!(
+            files,
+            vec![
+                d.join("top.png"),
+                d.join("sub/s1.png"),
+                d.join("sub/deep/d1.png")
+            ]
+        );
+        let (files, _) = resolve_sources(std::slice::from_ref(&d), false, true).unwrap();
+        assert_eq!(files.len(), 3);
+        assert_eq!(files[0], d.join("top.png"), "the folder's own image first");
+        // a FILE argument keeps its folder immediate even with -r
+        let (files, _) = resolve_sources(&[d.join("top.png")], false, true).unwrap();
+        assert_eq!(files, vec![d.join("top.png")]);
         std::fs::remove_dir_all(&d).unwrap();
     }
 

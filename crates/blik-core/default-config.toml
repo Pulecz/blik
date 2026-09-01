@@ -175,7 +175,8 @@ escape = "quit"
 # j/k (arrows) move, l/right expands a folder or steps into it, h/left collapses or steps to the parent,
 # space toggles, Enter LOADS the folder into the viewer/grid and hands the focus back. DIGITS SET CULL
 # TARGET N to the folder under the cursor (they never move images from here); `n` makes a new folder,
-# `.` shows dot-folders, `c` toggles the per-folder image counts, `r` opens the recent folders, tab / escape
+# (shift+Enter loads the folder WITH its subfolders), `.` shows dot-folders, `c` toggles the per-folder
+# image counts, `r` opens the recent folders, tab / escape
 # hop back to the content, t hides the panel.
 [keys.tree]
 down = "tree_down"
@@ -194,6 +195,7 @@ end = "tree_end"
 "shift+g" = "tree_end"
 space = "tree_toggle_expand"
 enter = "tree_open"
+"shift+enter" = "tree_open_recursive"
 "1" = "set_target_1"
 "2" = "set_target_2"
 "3" = "set_target_3"
@@ -234,12 +236,17 @@ q = "quit"
 #   NOTE: mtime and size STAT every file, which can be slow on a huge or network folder; natural and name
 #   never stat.
 #   `sort_reverse` flips the order. An explicit multi-file playlist keeps its given command-line order.
+# `recursive` (default false): a DIRECTORY given on the command line (`blik .`, a dir among `blik *`) loads
+#   its subfolders too, a folder's own images first, then each subfolder in turn; dot-folders are skipped
+#   and another filesystem is never entered. `-r` / `--recursive` does the same for one run. In the tree,
+#   Enter always loads just the folder and shift+Enter (or the menu) loads it recursively.
 # `slideshow_secs` is the auto-advance interval (seconds) for the slideshow (`s`); default 4, accepted
 #   0.1 .. 86400. `slideshow_loop` = true (default) wraps from the last image back to the first; false stops
 #   the slideshow on the last image ("slideshow finished" in the status line).
 # [view]
 # sort = "natural"
 # sort_reverse = false
+# recursive = false
 # slideshow_secs = 4
 # slideshow_loop = true
 

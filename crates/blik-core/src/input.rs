@@ -94,6 +94,8 @@ pub enum Command {
     TreeToggleExpand,
     /// Load the cursor folder into the viewer / grid and give the content the focus (Enter).
     TreeOpen,
+    /// Load the cursor folder WITH its subfolders (shift+Enter).
+    TreeOpenRecursive,
     /// Set cull target slot `n` (1..=9) to the cursor folder (runtime targets, saved on request at exit).
     SetTarget(u8),
     /// Prompt for a new folder under the cursor folder.
@@ -210,6 +212,7 @@ impl Command {
             Command::TreeCollapse => "tree_collapse",
             Command::TreeToggleExpand => "tree_toggle_expand",
             Command::TreeOpen => "tree_open",
+            Command::TreeOpenRecursive => "tree_open_recursive",
             Command::SetTarget(n) => target_name(&SET_NAMES, n),
             Command::TreeNewFolder => "tree_new_folder",
             Command::TreeToggleHidden => "tree_toggle_hidden",
@@ -299,6 +302,7 @@ impl FromStr for Command {
             "tree_collapse" => Command::TreeCollapse,
             "tree_toggle_expand" => Command::TreeToggleExpand,
             "tree_open" => Command::TreeOpen,
+            "tree_open_recursive" => Command::TreeOpenRecursive,
             "tree_new_folder" => Command::TreeNewFolder,
             "tree_toggle_hidden" => Command::TreeToggleHidden,
             "tree_toggle_counts" => Command::TreeToggleCounts,
@@ -661,6 +665,7 @@ impl Keymap {
             (s(Char('g')), TreeEnd),
             (p(Space), TreeToggleExpand),
             (p(Enter), TreeOpen),
+            (s(Enter), TreeOpenRecursive),
             (p(Char('n')), TreeNewFolder),
             (p(Char('.')), TreeToggleHidden),
             (p(Char('c')), TreeToggleCounts),
@@ -855,6 +860,7 @@ mod tests {
             Command::TreeCollapse,
             Command::TreeToggleExpand,
             Command::TreeOpen,
+            Command::TreeOpenRecursive,
             Command::SetTarget(1),
             Command::SetTarget(9),
             Command::TreeNewFolder,

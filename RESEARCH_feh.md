@@ -1,6 +1,6 @@
 # RESEARCH: feh
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/feh/ (behavior + ideas only).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 recursive flipped to HAVE (v0.5.1); 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/feh/ (behavior + ideas only).
 License: MIT-style ("MIT-feh": MIT + an acknowledgment-in-docs clause) - confirmed; behavior-only study
 triggers no obligation. Lang: C, Imlib2, X11.
 
@@ -105,10 +105,10 @@ debts, v0.9 compare/color/JXL/RAW, v1.0, post-1.0).
   Recursive directory walk `-r`, `--loadable` prints only decodable paths (a validate mode)
   [src/options.c:375,588].
   blik: slideshow HAVE (`s`, `[view] slideshow_secs`, `slideshow_loop` covers on-last-slide);
-  `blik FILE|DIR` + `--single`/`--grid` HAVE; filelist read/write, stdin list, recursive: MISSING.
+  `blik FILE|DIR` + `--single`/`--grid` HAVE; recursive HAVE (v0.5.1 `-r`); filelist read/write, stdin list: MISSING.
   PROPOSED: KEEP slideshow. "resume last session" is ruled v0.8 - a written filelist is one cheap way to
-  implement it (path + index), note for that slice. stdin/`-f` filelists + recursive loads: POST-1.0
-  (ruled with recursive/adjacent loads). `--loadable`: POST-1.0 CLI verb.
+  implement it (path + index), note for that slice. stdin/`-f` filelists: POST-1.0
+  (recursive landed in v0.5.1; adjacent-folder loads stay post-1.0). `--loadable`: POST-1.0 CLI verb.
 
 ## 6. Info overlay, EXIF, captions
 - `--info` = a format-specifier template OR a command whose stdout is drawn [src/options.c:436,793;

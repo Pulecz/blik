@@ -27,7 +27,7 @@ pub use input::{Command, Key, KeyChord, Keymap, Mode, Mods};
 pub use playlist::{Item, ItemId, Playlist};
 pub use prefetch::{prefetch_radius, Limits, Prefetcher, Ready, FRAME_BYTES_ESTIMATE};
 
-pub use scan::{natural_cmp, scan_dir, sort_paths, SortKey};
+pub use scan::{natural_cmp, natural_path_cmp, scan_dir, scan_dir_with, sort_paths, SortKey};
 pub use source::Source;
 pub use thumbs::Thumbnailer;
 pub use tree::{Nav, NavEffect, Row, RowKind, Tree};

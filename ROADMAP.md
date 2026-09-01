@@ -111,6 +111,13 @@ travelling with cull ops, recent folders (`recent.toml` + picker). The LocationS
 out (a folder load is `Playlist::replace` over `scan_dir`; the trait waits for a second location kind).
 Not built: off-thread reveal on a slow mount (synchronous on panel open, 2 ms local / 39 ms sshfs).
 
+### v0.5.1 - recursive open + `[colors]`  [IN PROGRESS 2026-09-01, journal 0027]
+Owner's asks after v0.5.0: (1) `-r` / `--recursive` and `[view] recursive` - a directory loads its
+subfolders (own images first, then each subfolder; dot-folders pruned; one filesystem); a directory among
+several arguments expands in place (they used to be dropped); the tree's shift+Enter / "Open
+recursively" per folder (pulled from post-1.0). (2) `[colors]`: background, grid_background,
+panel_background, accent, mark as `"#rrggbb"` - full theming stays later; chessboard stays v0.8.
+
 ### v0.6 - structural edit
 Crop / rotate / flip / resize / format-convert WRITE-BACK (lossless JPEG where possible, O-6; oculante
 does the JPEG rotate through turbojpeg's lossless transform - the same recipe). O-8 and O-4 moved to
@@ -156,7 +163,7 @@ buckets; mark range/invert; ratings (0-5, separate from marks); per-image view s
 `{token}` templates; the ':' + Ctrl+P command palette; Tier-1 external-process hooks + the bidirectional IPC
 remote-control protocol (O-3; also the home of the "second instance inheriting memory" idea); the a media library organizer
 image-backend integration; follow-mode (vimium thumb labels); archive/cbz viewing; config presets (vim/mc);
-sort by EXIF date; recursive + adjacent folder loads; the `--no-gpu` softbuffer fallback D-5 promised;
+sort by EXIF date; adjacent folder loads (recursive landed in v0.5.1); the `--no-gpu` softbuffer fallback D-5 promised;
 inotify watch; persistent marks / flags with filter-by-flag (Geeqie's 10 marks) and collections
 (.gqv-style cross-folder lists) - not before 1.0 because blik's target folders ARE the persistent state;
 compare view with N<=4 tiles and per-tile offsets (2-up is v0.9); monitor ICC profiles; a pane-aware

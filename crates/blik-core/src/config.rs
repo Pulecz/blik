@@ -150,6 +150,9 @@ pub struct LoadedConfig {
     /// Folder image sort order (`[view] sort`) + whether reversed (`sort_reverse`); default Name, ascending.
     pub sort: SortKey,
     pub sort_reverse: bool,
+    /// `[view] recursive`: a DIRECTORY argument on the command line loads its subfolders too (the `-r`
+    /// flag sets it for one run). The tree's Enter stays immediate; shift+Enter loads a subtree.
+    pub view_recursive: bool,
     /// Slideshow auto-advance interval in seconds (`[view] slideshow_secs`, default 4).
     pub slideshow_secs: f32,
     /// Whether the slideshow wraps from the last image to the first (`[view] slideshow_loop`, default true)
@@ -188,6 +191,7 @@ impl LoadedConfig {
             cull_companions: true,
             sort: SortKey::Natural,
             sort_reverse: false,
+            view_recursive: false,
             slideshow_secs: DEFAULT_SLIDESHOW_SECS,
             slideshow_loop: true,
             info_fields: default_info_fields(),
@@ -315,7 +319,13 @@ fn save_targets_to(file: &Path, targets: &[Option<PathBuf>; 9]) -> Result<(), St
 const KNOWN_TABLES: &[(&str, &[&str])] = &[
     (
         "view",
-        &["sort", "sort_reverse", "slideshow_secs", "slideshow_loop"],
+        &[
+            "sort",
+            "sort_reverse",
+            "recursive",
+            "slideshow_secs",
+            "slideshow_loop",
+        ],
     ),
     ("cull", &["arm_on_start", "companions"]),
     ("perf", &["thumb_workers", "cache_mb"]),
@@ -360,6 +370,7 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     let (sort, sort_reverse) = view_sort_from_toml(&table, label, w);
     cfg.sort = sort;
     cfg.sort_reverse = sort_reverse;
+    cfg.view_recursive = section_bool(&table, "view", "recursive", false, label, w);
     cfg.slideshow_secs = view_slideshow_secs(&table, label, w);
     cfg.slideshow_loop = section_bool(&table, "view", "slideshow_loop", true, label, w);
     cfg.info_fields = info_fields_from_toml(&table, label, w);
@@ -860,6 +871,8 @@ mod tests {
         assert!(!cfg.cull_arm_on_start);
         assert!(cfg.cull_companions);
         assert_eq!((cfg.sort, cfg.sort_reverse), (SortKey::Natural, false));
+        assert!(!cfg.view_recursive);
+        assert!(parse("[view]\nrecursive = true\n", "t").view_recursive);
         assert!((cfg.slideshow_secs - DEFAULT_SLIDESHOW_SECS).abs() < 1e-6);
         assert!(cfg.slideshow_loop);
         assert_eq!(cfg.info_fields, default_info_fields());

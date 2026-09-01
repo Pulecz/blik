@@ -42,13 +42,7 @@ impl FromStr for SortKey {
 /// stable, so ties keep the incoming order (path order, as `scan_dir` returns).
 pub fn sort_paths(paths: &mut [PathBuf], key: SortKey, reverse: bool) {
     match key {
-        SortKey::Natural => paths.sort_by(|a, b| {
-            let name = |p: &PathBuf| p.file_name().map(|s| s.to_string_lossy().into_owned());
-            match (name(a), name(b)) {
-                (Some(x), Some(y)) => natural_cmp(&x, &y).then_with(|| a.cmp(b)),
-                _ => a.cmp(b),
-            }
-        }),
+        SortKey::Natural => paths.sort_by(|a, b| natural_path_cmp(a, b)),
         SortKey::Name => paths.sort(),
         SortKey::MTime => {
             paths.sort_by_cached_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
@@ -75,20 +69,67 @@ pub fn is_image(p: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// List image files in `root` - the immediate directory only (non-recursive: `max_depth(1)`), staying on
-/// ONE filesystem (per CLAUDE.md - never cross into network mounts), sorted by path for a stable nav order.
-/// Unreadable entries are skipped.
+/// List image files in `root` - the immediate directory only (non-recursive), staying on ONE filesystem
+/// (per CLAUDE.md - never cross into network mounts), in natural order. Unreadable entries are skipped.
 pub fn scan_dir(root: &Path) -> Vec<PathBuf> {
-    let mut files: Vec<PathBuf> = walkdir::WalkDir::new(root)
-        .same_file_system(true)
-        .max_depth(1)
+    scan_dir_with(root, false)
+}
+
+/// List image files in `root`; with `recursive` (v0.5.1: `-r` / `[view] recursive` / the tree's
+/// shift+Enter) every subfolder too, dot-directories PRUNED (`.git`, `.cache`, `.thumbnails` are never
+/// walked), always on ONE filesystem. Natural order by path: a folder's own images first, then each
+/// subfolder in turn ([`natural_path_cmp`]). Unreadable entries are skipped. Synchronous: readdir-fast
+/// (153k entries in 1-2 s measured), but a huge subtree does block the caller.
+pub fn scan_dir_with(root: &Path, recursive: bool) -> Vec<PathBuf> {
+    let mut walk = walkdir::WalkDir::new(root).same_file_system(true);
+    if !recursive {
+        walk = walk.max_depth(1);
+    }
+    let mut files: Vec<PathBuf> = walk
         .into_iter()
+        .filter_entry(|e| {
+            // prune dot-directories below the root (the root itself may be `.` or a dot-dir by name)
+            e.depth() == 0
+                || !e.file_type().is_dir()
+                || !e.file_name().to_string_lossy().starts_with('.')
+        })
         .filter_map(Result::ok)
         .filter(|e| e.file_type().is_file() && is_image(e.path()))
         .map(walkdir::DirEntry::into_path)
         .collect();
-    files.sort();
+    files.sort_by(|a, b| natural_path_cmp(a, b));
     files
+}
+
+/// Natural order over PATHS: parents compared component by component with [`natural_cmp`]; a parent that
+/// is a prefix of the other sorts first (a folder's own images come before its subfolders' images);
+/// equal parents fall back to the natural order of the file names. Flat folders sort exactly as by name.
+pub fn natural_path_cmp(a: &Path, b: &Path) -> Ordering {
+    let name = |p: &Path| {
+        p.file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
+    let parent = |p: &Path| -> Vec<String> {
+        p.parent()
+            .map(|d| {
+                d.components()
+                    .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let (pa, pb) = (parent(a), parent(b));
+    for (x, y) in pa.iter().zip(pb.iter()) {
+        let o = natural_cmp(x, y);
+        if o != Ordering::Equal {
+            return o;
+        }
+    }
+    pa.len()
+        .cmp(&pb.len())
+        .then_with(|| natural_cmp(&name(a), &name(b)))
+        .then_with(|| a.cmp(b))
 }
 
 /// Natural, case-insensitive ordering: a run of ASCII digits compares by numeric value (`img2` < `img10`,
@@ -191,6 +232,46 @@ mod tests {
             PathBuf::from("/d/img10.png"),
             "byte order: img10 before img2"
         );
+    }
+
+    #[test]
+    fn scan_recursive_prunes_dot_dirs_and_orders_folder_files_first() {
+        let dir = std::env::temp_dir().join(format!("blik_scan_rec_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for d in ["b", "a/sub10", "a/sub2", ".git"] {
+            std::fs::create_dir_all(dir.join(d)).unwrap();
+        }
+        for f in [
+            "img10.jpg",
+            "img2.jpg",
+            "notes.txt",
+            "a/z.png",
+            "a/sub10/x.png",
+            "a/sub2/y.png",
+            "b/w.gif",
+            ".git/logo.png",
+        ] {
+            std::fs::write(dir.join(f), b"").unwrap();
+        }
+        let flat = scan_dir(&dir);
+        assert_eq!(flat, vec![dir.join("img2.jpg"), dir.join("img10.jpg")]);
+        let deep: Vec<String> = scan_dir_with(&dir, true)
+            .iter()
+            .map(|p| p.strip_prefix(&dir).unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            deep,
+            [
+                "img2.jpg",
+                "img10.jpg",
+                "a/z.png",
+                "a/sub2/y.png",
+                "a/sub10/x.png",
+                "b/w.gif"
+            ],
+            "own files first, subfolders natural, .git pruned"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
