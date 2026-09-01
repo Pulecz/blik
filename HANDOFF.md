@@ -79,7 +79,10 @@ re-measures). Then the v0.5 TREE BUILD landed the same day (Fable 5; journals 00
 `clear`s, `App::load_dir`, the panel (`crates/blik/src/tree.rs`: `egui::Panel::left` + `CentralPanel`
 inside the fork's `ui()`, `Mode::Tree` keymap table, `[tree]` config), runtime targets + `targets.toml`
 + the Save / Forget / Stay exit prompt, "New folder...", drag-and-drop from the grid with spring-load,
-recent folders picker, natural sort as the default, companion files on every cull op. Headless proof:
+recent folders picker, natural sort as the default, companion files on every cull op. v0.5.0 was
+packaged, tested and TAGGED by the owner's procedure. v0.5.1 (journal 0027, 5877229 + the colors
+commit): `-r` / `[view] recursive` + directory arguments expand in place + tree shift+Enter;
+`[colors]` palette. Headless proof:
 111 core + 7 bin tests, `--selftest` unchanged (RSS 106 MB); one bounded smoke launch showed the panel
 revealed (8 readdirs, 2 ms) at 0 idle CPU ticks. NEXT (owner): a hands-off window for the focus-guarded
 GUI proof (keys, drop, prompts, exit prompt -> targets.toml) on a scratch copy; one `--quick` with the
