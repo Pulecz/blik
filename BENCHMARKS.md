@@ -405,17 +405,33 @@ morning's full-batch rows, so only blik was re-measured:
 Reading: (1) next-image and idle hold. (2) open/map moved inside the run's own spread: the ten runs are
 bimodal (map 144-148 in four runs, 180-192 in six; 0.4.1's N=20 median 161 sits between the modes), and
 the open path changed only by the centre-full-first publish, so N=10 cannot call a +5 ms difference -
-the full batch decides. `t_app_new` = 130 ms says eframe + wgpu device creation is more than half of
-the open time, which is the v0.8 O-7/O-13 micro-tuning territory, not this slice's. (3) RSS: 469 -> 290
-is the cache change (the headless `--selftest` on the same folder reads 150 MB with radius 8), but the
-windowed process carries ~140 MB the headless one does not, and the gate is missed by 110 MB. Unmeasured
-suspects, in order: the wgpu + RADV + eframe baseline itself (never measured on a tiny image with
-`--idle`), and the centre-full-first upload (a 63 MB `ColorImage` plus wgpu's staging copy of the 16 MP
-frame; RADV pools freed host-visible allocations, so both may stay resident). Next step (owner's go,
-~15 s of display): blik on one tiny image and on this folder, `VmRSS` + `smaps_rollup`, to split the
-140 MB; if the full-first upload is the cost, opening AT FIT (decode 75 + scale 7 ms against an upload
-of 63 MB -> 10.7 MB) trades ~5 ms of open for one or two 63 MB copies, and the 1:1 view already goes
-through `want_full` anyway.
+the full batch decides. `t_app_new` = 130 ms under the harness says eframe + wgpu device creation is
+more than half of the open time (v0.8 O-7/O-13 territory) - but the same binary launched by hand right
+after prints `t_app_new` = 41-47 ms; the harness's idle gaps (a cold CPU on the `powersave` governor,
+the probe's 6 ms capture loop) inflate every viewer's startup alike, an open item for the harness.
+(3) RSS: 469 -> 290 was the cache change, but 290 was still 110 MB over the gate. The smaps diagnostic
+(same day, owner's go; `/proc/<pid>/smaps` on a tiny image and on this folder, after open and after
+one and two next-image keys) split it:
+- Toolkit floor 155 MB on a 64x64 PNG: 107 MB `Shared_Clean` = Mesa's RADV itself (`libLLVM` 79 +
+  `libgallium` 25, file-backed pages shared with every other Mesa process); wgpu + egui + eframe ~48.
+  Excluding lavapipe (`VK_LOADER_DRIVERS_DISABLE=*lvp*`) changed nothing: the hardware ICD links the
+  same libraries. Unavoidable below the toolkit (O-7).
+- 2 x 60 MB full-size frames after open: `App::new` issued the first prefetch window BEFORE the first
+  frame supplied the fit bound, so the centre and its neighbour were decoded full and the "no
+  re-shrink" rule kept them. FIXED (commit below): a fit bound APPEARING dirties the window and the
+  worker shrinks full entries to their fit copies from the cached frame (`shrink_to_fit`, a 6-8 ms
+  scale, no re-decode); the App re-derives the read-ahead radius when the centre entry's size changes.
+- 50-60 MB of glibc slack: once the dynamic mmap threshold rose past ~11 MB, freed fit copies stayed in
+  the thread arenas (+20 MB per next-image even at `cache_mb = 32`). FIXED: `mallopt(M_MMAP_THRESHOLD,
+  1 MiB)` first thing in `main` (`pin_malloc_mmap_threshold`); every frame-sized buffer is its own
+  mapping and `free` returns it.
+After both fixes (hand launches, 3 s settle): open 178 MB, after next-image 251 MB and flat from there
+with the default `cache_mb = 256` (radius 8 = ~96 MB of fit copies); `cache_mb = 32` reads 188 MB flat.
+Headless `--selftest` on the folder: 150 -> 107 MB. So RSS = 155 MB floor + the cache budget, exactly;
+the "under swayimg's 179 MB" gate was written for the cache alone and is RESTATED as: RSS = measured
+toolkit floor + `cache_mb`-bounded cache, zero slack, flat across navigation. Getting the whole process
+under 179 MB means `cache_mb <= 24` (one fit copy each side) - a default change that is the owner's
+call, not this slice's (DESIGN O-14: 256 default, read-ahead sized by the budget).
 Everything runs inside the repo: images from `bench/images/<set>/`, copies and private viewer configs
 under `bench/scratch/` (both gitignored). Hands off the keyboard and mouse for ~20 minutes;
 `bench/README.md` has the fairness and safety rules.

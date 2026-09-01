@@ -198,9 +198,11 @@ impl Prefetcher {
     }
 
     /// Tell the worker how large cache entries must be (the draw region in physical pixels + the GPU
-    /// texture limit). Cheap to call every frame: nothing happens unless a bound GREW, in which case the
-    /// window is marked dirty so the next [`set_want`](Self::set_want) re-decodes the entries that are now
-    /// too small. Shrinking never wakes anything (a larger copy still serves).
+    /// texture limit). Cheap to call every frame: nothing happens unless a bound GREW (the next
+    /// [`set_want`](Self::set_want) re-decodes the entries that are now too small) or a fit bound APPEARED
+    /// where there was none (the entries decoded before it - the app's first window goes out before its
+    /// first frame sizes the draw region - are full-size, and the worker's next pass shrinks them to their
+    /// fit copies from the cached frame, no re-decode). A bound shrinking never wakes anything.
     pub fn set_limits(&self, limits: Limits) {
         let mut w = self.shared.want.lock().unwrap();
         if w.limits == limits {
@@ -209,11 +211,11 @@ impl Prefetcher {
         let old = w.limits;
         let grew = |new: u32, old: u32| old != 0 && new > old;
         let fit_grew = grew(limits.fit.0, old.fit.0) || grew(limits.fit.1, old.fit.1);
-        // A fit bound appearing where there was none SHRINKS the wanted size (never dirty); a max_dim
-        // appearing or growing can only matter when no fit is set (then full = clamped).
+        let fit_appeared = old.fit == (0, 0) && limits.fit != (0, 0);
+        // A max_dim appearing or growing can only matter when no fit is set (then full = clamped).
         let clamp_grew = old.fit == (0, 0) && limits.fit == (0, 0) && limits.max_dim > old.max_dim;
         w.limits = limits;
-        if fit_grew || clamp_grew {
+        if fit_grew || fit_appeared || clamp_grew {
             w.dirty = true;
         }
     }
@@ -333,6 +335,20 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
                     break;
                 }
             }
+            // A full-size entry under a fit bound (decoded before the bound existed) shrinks to its fit copy
+            // from the cached frame: a 6-8 ms scale, no re-decode. The frame just served for `full_id` is
+            // left alone this pass so the app gets a frame to upload it; the fit copy stays a later pass's
+            // job (the app keeps the full texture it uploaded, so nothing is lost on screen).
+            if Some(*id) != full_id {
+                let full = {
+                    let c = shared.cache.lock().unwrap();
+                    c.ready.get(id).cloned()
+                };
+                if let Some(fit) = full.as_ref().and_then(|r| shrink_to_fit(r, limits)) {
+                    publish(&shared, *id, Ok(fit), &want_ids, center);
+                    continue;
+                }
+            }
             // Skip anything already decoded large enough for these limits, or already known-bad.
             {
                 let c = shared.cache.lock().unwrap();
@@ -413,6 +429,28 @@ fn decode_entry(
         return (Ok(full_entry), Some(fit_entry));
     }
     (Ok(fit_entry), None)
+}
+
+/// The fit copy of a full-size still entry that `limits` wants smaller, scaled from the cached frame -
+/// `None` when the entry already fits (or is animated, never scaled, or has no fit bound to meet).
+fn shrink_to_fit(entry: &Ready, limits: Limits) -> Option<Ready> {
+    if limits.fit == (0, 0) || !entry.is_full || entry.frames.frames.len() != 1 {
+        return None;
+    }
+    let (w, h) = entry.cached_dims();
+    let wanted = limits.wanted(w, h);
+    if wanted == (w, h) {
+        return None;
+    }
+    let t_scale = std::time::Instant::now();
+    let scaled = scale_to(&entry.frames.frames[0].image, wanted.0, wanted.1);
+    Some(Ready {
+        frames: Arc::new(Frames::still(scaled)),
+        full_dims: entry.full_dims,
+        is_full: false,
+        decode_ms: entry.decode_ms,
+        scale_ms: t_scale.elapsed().as_secs_f32() * 1000.0,
+    })
 }
 
 /// Insert a decode result for `id` and re-apply the budget.
@@ -556,7 +594,7 @@ mod tests {
     }
 
     #[test]
-    fn set_limits_dirties_only_when_a_bound_grows() {
+    fn set_limits_dirties_when_a_fit_bound_appears_or_grows() {
         let pf = Prefetcher::new(|| {}, 1 << 20);
         let src = |n: u64| (n, Source::File(PathBuf::from(format!("no_such_{n}.png"))));
         pf.set_want(vec![src(1)]);
@@ -568,15 +606,15 @@ mod tests {
         pf.set_want(vec![src(1)]);
         assert_eq!(
             pf.generation(),
-            g,
-            "a fit bound appearing shrinks entries: no re-decode"
+            g + 1,
+            "a fit bound appearing dirties the window: full entries decoded before it get shrunk"
         );
         pf.set_limits(Limits {
             fit: (1280, 720),
             max_dim: 8192,
         });
         pf.set_want(vec![src(1)]);
-        assert_eq!(pf.generation(), g, "shrinking never wakes");
+        assert_eq!(pf.generation(), g + 1, "shrinking never wakes");
         pf.set_limits(Limits {
             fit: (3440, 1416),
             max_dim: 8192,
@@ -584,11 +622,40 @@ mod tests {
         pf.set_want(vec![src(1)]);
         assert_eq!(
             pf.generation(),
-            g + 1,
+            g + 2,
             "a grown fit bound dirties the window once"
         );
         pf.set_want(vec![src(1)]);
-        assert_eq!(pf.generation(), g + 1);
+        assert_eq!(pf.generation(), g + 2, "an unchanged window never wakes");
+    }
+
+    #[test]
+    fn shrink_to_fit_scales_full_entries_from_the_cached_frame() {
+        let fit = Limits {
+            fit: (3440, 1416),
+            max_dim: 8192,
+        };
+        let mut full = frames_of(4);
+        full.frames = Arc::new(Frames::still(DecodedImage {
+            width: 4592,
+            height: 3448,
+            rgba: vec![0u8; 4592 * 3448 * 4],
+        }));
+        full.full_dims = (4592, 3448);
+        let fit_copy = shrink_to_fit(&full, fit).expect("a full 16 MP entry shrinks");
+        assert_eq!(fit_copy.cached_dims(), (1886, 1416));
+        assert_eq!(fit_copy.full_dims, (4592, 3448));
+        assert!(!fit_copy.is_full);
+        assert!(shrink_to_fit(&fit_copy, fit).is_none(), "a fit copy is left alone");
+        assert!(
+            shrink_to_fit(&full, Limits::default()).is_none(),
+            "no fit bound: full entries stay"
+        );
+        let small = frames_of(100 * 4);
+        assert!(
+            shrink_to_fit(&small, fit).is_none(),
+            "an entry already inside the bound is not touched"
+        );
     }
 
     #[test]

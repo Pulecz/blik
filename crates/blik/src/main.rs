@@ -119,6 +119,9 @@ struct App {
     cache_bytes: usize,
     /// The radius the last `refocus` used (printed under `--verbose` when it changes).
     prefetch_radius: usize,
+    /// Decoded bytes of the centre entry the radius was last derived from (0 = none yet): a change (the
+    /// full frame shrank to its fit copy, a full decode landed) re-derives the read-ahead radius.
+    cur_bytes: usize,
     /// The grid thumbnail worker-pool (v0.3 G2): decodes visible thumbnails off the UI thread.
     thumbs: Thumbnailer,
     /// The grid's vertical scroll offset, persisted across frames to compute the visible window.
@@ -209,6 +212,7 @@ impl App {
             max_tex,
             cache_bytes,
             prefetch_radius: 0,
+            cur_bytes: 0,
             thumbs,
             grid_scroll_y: 0.0,
             grid_tex: HashMap::new(),
@@ -636,6 +640,7 @@ impl eframe::App for App {
             let elapsed = self.elapsed_ms();
             let fidx = frames.frame_at(elapsed);
             let is_full = ready.as_ref().map(|r| r.is_full).unwrap_or(true);
+            let new_image = self.tex_key.map(|(k, _, _)| k) != Some(id);
             // Upload when the image / frame changed, or when a full entry replaced the fit copy on screen.
             // A full texture is KEPT when the entry shrinks back to its fit copy (nothing new to show).
             let upload = match self.tex_key {
@@ -661,7 +666,6 @@ impl eframe::App for App {
                 );
                 self.tex = Some(ctx.load_texture("current", color, egui::TextureOptions::LINEAR));
                 let upload_ms = t_upload.elapsed().as_secs_f32() * 1000.0;
-                let new_image = self.tex_key.map(|(k, _, _)| k) != Some(id);
                 self.tex_key = Some((id, fidx, is_full));
                 self.tex_dims = ready
                     .as_ref()
@@ -688,10 +692,14 @@ impl eframe::App for App {
                     );
                     self.verbose_id = Some(id);
                 }
-                if new_image {
-                    // The centre's real size is known now: widen (or narrow) the read-ahead to the budget.
-                    self.refocus();
-                }
+            }
+            // The centre's real size is known now (first upload) or changed (its full entry shrank to the
+            // fit copy once the draw region was known, or a full decode landed): re-derive the read-ahead
+            // radius from it - the budget reads 1 image ahead at 60 MB a frame, 8 at 10 MB.
+            let bytes = frames.bytes();
+            if new_image || bytes != self.cur_bytes {
+                self.cur_bytes = bytes;
+                self.refocus();
             }
             // Reactive animation: wake exactly at the next frame boundary (a still image never does).
             if self.playing && frames.is_animated() {
@@ -1578,7 +1586,23 @@ fn usage_error(msg: &str) -> ! {
     std::process::exit(2);
 }
 
+/// Pin glibc's mmap threshold at 1 MiB so every decoded frame, fit copy and texture staging copy is its
+/// own mapping that `free` returns to the kernel at once. Left dynamic, glibc raises the threshold to the
+/// size of the last freed mapping (up to 32 MiB), after which the ~11 MB fit copies come from the thread
+/// arenas and stay resident after free: measured 2026-09-01 (journal 0024) as 50-60 MB of slack on a
+/// 16 MP folder (RSS 302 MB against a 256 MB budget, and +20 MB per next-image even at `cache_mb = 32`);
+/// pinned, RSS = toolkit floor + cache budget (251 MB / 188 MB) and stops moving. Costs a page-fault pass
+/// on each fresh >= 1 MiB buffer (well under a millisecond per fit copy). glibc only; other libcs ignore.
+fn pin_malloc_mmap_threshold() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: mallopt only sets an allocator parameter; called first thing in main, before any thread.
+    unsafe {
+        libc::mallopt(libc::M_MMAP_THRESHOLD, 1 << 20);
+    }
+}
+
 fn main() -> eframe::Result<()> {
+    pin_malloc_mmap_threshold();
     let started = Instant::now();
     let mut init = false;
     let mut selftest = false;

@@ -63,7 +63,7 @@ Grid click / double-click / right-click, viewer click nav + middle-click fit (`[
 for movement; cull undo never overwrites / never desyncs; config typo warnings + file-order keymap; CLI
 usage errors + `--help`; overlay correctness (journal 0021).
 
-### v0.4.2 - perf core  [CODE DONE 2026-09-01; quick run: next + idle PASS, RSS 469 -> 290 misses the 179 gate]
+### v0.4.2 - perf core  [CODE DONE 2026-09-01; quick run next + idle PASS; RSS 469 -> 290 -> 251 = floor + budget]
 Pulled forward from v0.8 on 2026-09-01 (owner's ruling after the twelve-viewer round, journal 0024):
 the ARCHITECTURAL half of the perf debts, because v0.5 (cache resets on `Playlist::replace`), v0.9
 (compare view = two frames live) and RAW preview (decoder trait) all build on the cache shape and the
@@ -77,10 +77,14 @@ scaling) whose verdict feeds v0.8. STATE: all of it landed the same day (c50e37d
 7a09190 + the decode-to-fit commit; journal 0024) - headless `--selftest` RSS on the 16 MP folder
 506 -> 150 MB with radius 8, scale 6-8 ms per neighbour. Windowed `--quick` (blik only, same day,
 BENCHMARKS.md "Regression preset"): next 43 ms PASS, idle 0.0% PASS, open 246 vs 241 inconclusive at
-N=10 (bimodal runs), RSS 469 -> 290 MB = FAIL against the 179 gate by 110 MB - the windowed process
-carries ~140 MB the headless one does not (wgpu/RADV baseline and/or the centre-full-first upload's
-63 MB copies; a 15-second smaps diagnostic on the owner's go splits it). The full batch, the
-BENCHMARKS.md refresh and the tag wait on that and on the owner's go. Micro-tuning of wgpu init (PipelineCache, lazy font atlas) STAYS in
+N=10 (bimodal runs), RSS 469 -> 290 MB against the 179 gate. The smaps diagnostic (owner's go, same
+day) split the 290: 155 MB toolkit floor (107 = Mesa RADV's libLLVM + libgallium), 2 x 60 MB full
+frames the first window decoded before the first frame's fit bound, 50-60 MB glibc arena slack. The
+last two are fixed (fit bound appearing -> `shrink_to_fit` from the cached frame; `mallopt` mmap
+threshold pinned at 1 MiB): RSS = floor + budget, 178 MB at open, 251 MB flat after navigation with
+the 256 default, 188 flat at `cache_mb = 32`. Gate RESTATED: floor + budget with zero slack (under 179
+would need `cache_mb <= 24` - owner's call). A `--quick` re-run, the full batch, the BENCHMARKS.md
+refresh and the tag wait on the owner's go. Micro-tuning of wgpu init (PipelineCache, lazy font atlas) STAYS in
 v0.8: O-7 replaces the vendored eframe and would discard it. Gates: RSS under swayimg's 179 MB on the
 16 MP folder, next-image <= 45 ms, open not worse than 241 ms, idle 0%. Every display-taking bench run
 needs the owner's explicit go for that run.

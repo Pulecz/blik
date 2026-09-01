@@ -79,7 +79,11 @@ change - fixed with `scale_to(exact)` + a unit test).
 ## Key files walked
 - crates/blik-core/src/prefetch.rs - `Ready` (frames + `full_dims` + `is_full` + timing), `Limits`
   (fit region + max_dim; `wanted` / `satisfied_by`), `decode_entry` (decode, clamp, fit copy, centre
-  full-first), `want_full`, `prefetch_radius`, `evict_to_budget` (full non-centre entries go first).
+  full-first), `want_full`, `prefetch_radius`, `evict_to_budget` (full non-centre entries go first),
+  `shrink_to_fit` (a full still entry under a fit bound becomes its fit copy from the cached frame;
+  `set_limits` dirties the window when a fit bound appears).
+- crates/blik/src/main.rs - `pin_malloc_mmap_threshold` (glibc `mallopt`), `cur_bytes` (the centre
+  entry's size the radius was derived from; a change re-runs `refocus`).
 - crates/blik-core/src/lib.rs - `fit_dims` / `scale_to` / `scale_to_fit` on fast_image_resize (Box,
   straight alpha); `downscale_to_fit` (thumbnails + the max-dim clamp) delegates to them.
 - crates/blik-core/src/config.rs - `perf_integer` (shared parser for `thumb_workers` + `cache_mb`).
@@ -105,10 +109,26 @@ change - fixed with `scale_to(exact)` + a unit test).
   re-upload - it does not (`tex_key` carries `is_full`; a full texture is kept). Verified by the
   upload rule; the windowed `--quick` run (2026-09-01) read open 246 vs 241 at N=10 with bimodal runs -
   not a regression the data can call; the full batch decides.
-- Assumed: getting the CPU cache under 179 MB gets the PROCESS under 179 MB. WRONG windowed: RSS 290
-  with the cache at ~107 MB of fit entries; the toolkit baseline was never measured alone and the
-  centre-full-first publish uploads a 63 MB `ColorImage` through a wgpu staging copy that RADV may keep
-  pooled. DESIGN bet O-14 stands (469 -> 290, -38%) but the gate needs the split measured first.
+- Assumed: getting the CPU cache under 179 MB gets the PROCESS under 179 MB. WRONG: the smaps
+  diagnostic (BENCHMARKS.md "Regression preset") measured a 155 MB toolkit floor on a 64x64 PNG, 107 MB
+  of it Mesa RADV's own libLLVM + libgallium (shared-clean; excluding lavapipe changes nothing). RSS is
+  now floor + budget exactly; the gate is restated that way. DESIGN bet O-14 stands (469 -> 251).
+- Assumed: the first prefetch window and the first frame's `set_limits` happen in an order that does not
+  matter, and a full entry may stay full until eviction ("no re-shrinking"). WRONG: `App::new` issues
+  the window before any frame, so the centre + neighbour decoded FULL (2 x 60 MB) and stayed. Fixed the
+  same day: a fit bound APPEARING dirties the window and the worker's pass runs `shrink_to_fit` on full
+  still entries from the cached frame (6-8 ms, no re-decode; the frame just served for `want_full` is
+  left alone that pass so the app can upload it; the app keeps a full texture when its entry shrinks).
+  The app re-derives the radius when the centre entry's byte size changes. Would break if: the app
+  needed the CPU copy of the full frame after upload (it does not: the texture holds it; a cull
+  re-upload of the same id keeps the texture).
+- Assumed: freed decode buffers go back to the kernel. WRONG with glibc's dynamic mmap threshold: after
+  the first ~11 MB fit copy was freed the threshold rose past it, later copies came from thread arenas
+  and stayed resident (+20 MB per next-image even at `cache_mb = 32`, 50-60 MB slack at 256). Fixed:
+  `pin_malloc_mmap_threshold` (`mallopt(M_MMAP_THRESHOLD, 1 MiB)` first thing in `main`, glibc only).
+  Cost: a page-fault pass per fresh >= 1 MiB buffer, under a millisecond per fit copy. Would break if:
+  a non-glibc libc ignored it (musl: no-op by the cfg) or something allocated many 1-31 MiB buffers per
+  frame (nothing in blik does; egui's per-frame buffers are far smaller).
 - Assumed: `set_limits` every frame is free. Would break if: the mutex contended with a decoding worker
   (the worker holds `want` only for a gen check) - no; or if a resize storm dirtied the window each
   frame - only growth dirties, and only once until the next `set_want`.
@@ -132,6 +152,10 @@ change - fixed with `scale_to(exact)` + a unit test).
   `blik_upload_ms` rows to the CSV. First run 2026-09-01 (`--viewers blik`, N=10): open 246 / map 180 /
   next 43 / RSS 290 MB / idle 0.0%; stamps t_app_new 130, t_first_frame 168, decode 75, scale 0
   (centre published full first), upload 9. Table + reading in BENCHMARKS.md "Regression preset".
+- RSS split by hand (owner's go): launch blik on a 64x64 PNG and on the 16 MP folder, read
+  `/proc/<pid>/status` VmRSS + `smaps_rollup` after open and after one and two next-image keys; the
+  floor is the tiny-image number, the cache is the growth, anything else is a bug. After the fixes:
+  178 MB open / 251 MB flat (256 default), 188 flat at `cache_mb = 32`; headless `--selftest` 107 MB.
 
 ## Open questions
 - O-13: the split between eframe's window creation and the wgpu adapter request stays inside the vendored
