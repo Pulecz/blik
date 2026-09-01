@@ -14,6 +14,7 @@ pub mod fileops;
 pub mod input;
 pub mod playlist;
 pub mod prefetch;
+pub mod recent;
 pub mod scan;
 pub mod source;
 pub mod thumbs;

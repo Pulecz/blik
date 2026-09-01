@@ -199,9 +199,14 @@ impl App {
             loaded.tree_width,
             verbose,
         );
+        tree_panel.recent_max = loaded.tree_recent;
         // A folder with no images shows the panel regardless: the tree is how the user leaves it.
         if loaded.tree_open_on_start || playlist.is_empty() {
             tree_panel.show(&cur_dir);
+        }
+        // The start folder is the most recent one (unless `[tree] recent = 0`).
+        if let Some(e) = tree_panel.remember(&cur_dir) {
+            eprintln!("blik: recent: {e}");
         }
         // Wake the UI (a repaint) whenever a background decode lands - keeps idle CPU at ~0.
         let ctx = cc.egui_ctx.clone();
@@ -303,6 +308,15 @@ impl App {
                 self.status = Some(format!("cannot save targets: {e}"));
                 self.exit_dialog = false;
             }
+        }
+    }
+
+    /// Open `dir` from the tree / the recent picker: load it, reveal it in the tree, remember it.
+    fn open_folder(&mut self, dir: PathBuf) {
+        self.load_dir(dir.clone());
+        self.tree.reveal(&dir);
+        if let Some(e) = self.tree.remember(&dir) {
+            self.status = Some(format!("recent: {e}"));
         }
     }
 
@@ -632,8 +646,7 @@ impl App {
             Command::TreeToggleExpand => self.tree.nav(Nav::Toggle),
             Command::TreeOpen => {
                 if let Some(dir) = self.tree.cursor_dir() {
-                    self.load_dir(dir.clone());
-                    self.tree.reveal(&dir);
+                    self.open_folder(dir);
                     self.tree.focus = Focus::Content;
                 }
             }
@@ -657,7 +670,9 @@ impl App {
                 });
             }
             Command::Recent => {
-                self.status = Some("recent folders: not built yet".to_string());
+                if let Err(e) = self.tree.open_recent() {
+                    self.status = Some(e);
+                }
             }
             Command::Quit => self.request_quit(ctx),
         }
@@ -775,6 +790,18 @@ impl eframe::App for App {
                 })
                 .collect()
         });
+        // The recent-folders picker owns the keyboard while it is up.
+        if !self.exit_dialog && self.tree.recent_open() {
+            let mut chosen = None;
+            for (chord, _) in &chords {
+                if let Some(dir) = self.tree.recent_key(chord.key) {
+                    chosen = Some(dir);
+                }
+            }
+            if let Some(dir) = chosen {
+                self.open_folder(dir);
+            }
+        }
         // The exit prompt owns the keyboard while it is up: s / f / Escape, nothing else.
         if self.exit_dialog {
             for (chord, _) in &chords {
@@ -871,6 +898,7 @@ impl eframe::App for App {
         }
         tree::draw_drag_ghost(&ctx);
         tree::show_prompt(self, &ctx);
+        tree::show_recent(self, &ctx);
         self.show_exit_dialog(&ctx);
     }
 }

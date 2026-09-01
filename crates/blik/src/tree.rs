@@ -63,6 +63,14 @@ pub struct DragPayload {
     pub ids: Vec<ItemId>,
 }
 
+/// The recent-folders picker (`r` in the tree, ctrl+r elsewhere): j/k or arrows move, Enter opens,
+/// Escape closes; a click opens too. A folder that no longer exists is shown dim and skipped.
+struct RecentPicker {
+    dirs: Vec<PathBuf>,
+    exists: Vec<bool>,
+    cursor: usize,
+}
+
 /// The one-line "new folder" prompt.
 struct Prompt {
     parent: PathBuf,
@@ -113,6 +121,10 @@ pub struct Panel {
     prompt: Option<Prompt>,
     /// The row key a drag has been hovering, and since when (the spring-load timer).
     spring: Option<(String, Instant)>,
+    /// The recent-folders picker, while it is up.
+    recent: Option<RecentPicker>,
+    /// `[tree] recent`: how many folders to remember (0 = off, never written).
+    pub recent_max: usize,
     verbose: bool,
 }
 
@@ -141,12 +153,63 @@ impl Panel {
             revealed: None,
             prompt: None,
             spring: None,
+            recent: None,
+            recent_max: 0,
             verbose,
         }
     }
 
+    /// A text prompt or picker is up: the app leaves egui's focus alone and the keymap is paused.
     pub fn prompt_open(&self) -> bool {
-        self.prompt.is_some()
+        self.prompt.is_some() || self.recent.is_some()
+    }
+
+    pub fn recent_open(&self) -> bool {
+        self.recent.is_some()
+    }
+
+    /// Open the recent-folders picker (a no-op with an empty memory: the status line says so).
+    pub fn open_recent(&mut self) -> Result<(), String> {
+        if self.recent_max == 0 {
+            return Err("recent folders are off ([tree] recent = 0)".to_string());
+        }
+        let dirs = blik_core::recent::load();
+        if dirs.is_empty() {
+            return Err("no recent folders yet".to_string());
+        }
+        let exists = dirs.iter().map(|d| d.is_dir()).collect();
+        self.recent = Some(RecentPicker {
+            dirs,
+            exists,
+            cursor: 0,
+        });
+        Ok(())
+    }
+
+    /// Remember `dir` as the most recently opened folder (writes the state file unless off).
+    pub fn remember(&self, dir: &Path) -> Option<String> {
+        blik_core::recent::push(dir, self.recent_max).err()
+    }
+
+    /// The picker's keys, from the raw chords: returns the folder chosen by Enter, if any.
+    pub fn recent_key(&mut self, key: blik_core::Key) -> Option<PathBuf> {
+        use blik_core::Key as K;
+        let picker = self.recent.as_mut()?;
+        let last = picker.dirs.len().saturating_sub(1);
+        match key {
+            K::Down | K::Char('j') => picker.cursor = (picker.cursor + 1).min(last),
+            K::Up | K::Char('k') => picker.cursor = picker.cursor.saturating_sub(1),
+            K::Home | K::Char('g') => picker.cursor = 0,
+            K::End => picker.cursor = last,
+            K::Esc | K::Char('q') => self.recent = None,
+            K::Enter if picker.exists[picker.cursor] => {
+                let dir = picker.dirs[picker.cursor].clone();
+                self.recent = None;
+                return Some(dir);
+            }
+            _ => {}
+        }
+        None
     }
 
     /// Open the "new folder" prompt for a folder under `parent`.
@@ -482,10 +545,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                 app.tree.model.cursor = Some(key);
                 app.tree.focus = Focus::Tree;
             }
-            RowAction::Load(dir) => {
-                app.load_dir(dir.clone());
-                app.tree.reveal(&dir);
-            }
+            RowAction::Load(dir) => app.open_folder(dir),
             RowAction::ToggleExpand(dir) => app.tree.toggle_expand(&dir),
             RowAction::SetTarget(n, dir) => app.set_target(n, dir),
             RowAction::NewFolder(parent) => app.tree.open_prompt(parent),
@@ -566,6 +626,59 @@ pub fn draw_drag_ghost(ctx: &egui::Context) {
         egui::Color32::from_rgba_unmultiplied(30, 90, 160, 220),
     );
     painter.galley(anchor + egui::vec2(6.0, 3.0), galley, egui::Color32::WHITE);
+}
+
+/// The recent-folders modal. Keys are handled in `main.rs` (raw chords -> `Panel::recent_key`); here
+/// the rows paint, a click opens one, and a click outside closes it.
+pub fn show_recent(app: &mut App, ctx: &egui::Context) {
+    let Some(picker) = app.tree.recent.as_ref() else {
+        return;
+    };
+    let mut chosen: Option<PathBuf> = None;
+    let mut close = false;
+    let rows: Vec<(String, bool, bool)> = picker
+        .dirs
+        .iter()
+        .enumerate()
+        .map(|(i, d)| {
+            (
+                d.to_string_lossy().into_owned(),
+                picker.exists[i],
+                i == picker.cursor,
+            )
+        })
+        .collect();
+    let modal = egui::Modal::new(egui::Id::new("recent_dirs")).show(ctx, |ui| {
+        ui.heading("Recent folders");
+        ui.label("j/k move   Enter = open   Esc = close");
+        for (i, (text, exists, is_cursor)) in rows.iter().enumerate() {
+            let color = match (exists, is_cursor) {
+                (false, _) => egui::Color32::from_gray(110),
+                (true, true) => egui::Color32::from_rgb(0x54, 0xa0, 0xf0),
+                (true, false) => egui::Color32::from_gray(220),
+            };
+            let label = egui::RichText::new(if *is_cursor {
+                format!("> {text}")
+            } else {
+                format!("  {text}")
+            })
+            .monospace()
+            .color(color);
+            let resp = ui.add(egui::Label::new(label).sense(egui::Sense::click()));
+            if resp.clicked() && *exists {
+                chosen = Some(PathBuf::from(&picker.dirs[i]));
+            }
+        }
+    });
+    if modal.should_close() {
+        close = true;
+    }
+    if let Some(dir) = chosen {
+        app.tree.recent = None;
+        app.open_folder(dir);
+    } else if close {
+        app.tree.recent = None;
+    }
 }
 
 /// The "new folder" modal: one text field; Enter creates, Escape (or clicking outside) cancels. On
