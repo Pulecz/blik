@@ -7,6 +7,9 @@ description = "Core library for blik: decode input sources, decode + EXIF orient
 
 [dependencies]
 image = "0.25"
+# SIMD resampler for the fit-scale step (decode-to-fit, the GPU max-dimension clamp, thumbnails):
+# spikes/decode_crates measured 17 ms vs image::imageops 92 ms on a 16 MP frame (journal 0024).
+fast_image_resize = "6.1"
 kamadak-exif = "0.5"
 resvg = "0.44"
 # preserve_order: `[keys.*]` entries apply in FILE order (last line wins), not BTreeMap order.

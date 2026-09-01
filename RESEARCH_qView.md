@@ -1,6 +1,6 @@
 # RESEARCH: qView
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 measured section replaced by the published 2026-09-01 numbers (windowresizemode=0 confirmed); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added, deepened).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 measured section replaced by the published 2026-09-01 numbers (windowresizemode=0 confirmed); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added, deepened). 2026-09-01 blik memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024).
 Source: reference/qView/ (full clone, HEAD c5eca1c 2026-04-04 "Fix build" = tag 7.1 + 109 commits;
 behavior + ideas only). All file:line below are relative to that clone and were re-read 2026-08-29.
 Not installed on this rig (AUR only; installed for one bench afternoon, then removed).
@@ -106,7 +106,7 @@ spawns one WINDOW per file [src/qvapplication.cpp:114-135].
   / 3 Display P3 [src/qvimagecore.cpp:536-546]; display detection dispatches to Win32 / Cocoa / X11
   helpers [src/qvimagecore.cpp:548-575]; a workaround strips ICC tags < 12 bytes for QTBUG-125241 on
   Qt < 6.7.2 [src/qvimagecore.cpp:140-147,577-618].
-  blik: prefetch window radius 3 + byte-bounded 512 MiB cache + in-flight handoff HAVE (v0.4.1 - the
+  blik: prefetch window radius 3 + byte-bounded 512 MiB cache + in-flight handoff HAVE (v0.4.1 - the [2026-09-01 v0.4.2 SUPERSEDES the radius-3 / 512 MiB mechanism: `[perf] cache_mb` (default 256) caps the cache, the radius is derived 1..8 from it and the current entry's size, neighbours are cached at FIT size (fast_image_resize), full-res re-decoded on demand when zoomed past fit; headless --selftest RSS on the 16 MP folder 506 -> 150 MB, windowed numbers pending the next bench - journal 0024]
   2026-08-27 "TOP PRIORITY ADD" is done); v0.8 perf debt ruled: `[perf] cache_mb` default 256 with
   the radius DERIVED from it (qView derives distance from a mode, blik will derive it from bytes -
   better); lazy rescan MISSING (not ruled); color management MISSING (v0.9 ruled: embedded ICC ->

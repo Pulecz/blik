@@ -1,6 +1,6 @@
 # RESEARCH: swayimg
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-26 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added, gallery section corrected).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-08-26 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added, gallery section corrected). 2026-09-01 blik memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024).
 - Source read: `reference/swayimg/` (full clone, HEAD aafed37 2026-08-23 = tag v5.5 + 18), docs
   (README/USAGE/CONFIG/TIPS) + full `src/` tree; installed 5.5-1 (Arch): `man swayimg`,
   /usr/share/doc/swayimg/{CONFIG,USAGE,README}.md, /usr/share/swayimg/swayimg.lua. All file:line
@@ -212,7 +212,7 @@ EGL/GPU anywhere) and is still fast.
 - Prefetch: a DEDICATED std::thread separate from the render pool; bounded `preload` (forward,
   default 1) and `history` (default 1) deques; lookup order preload -> history -> decode
   [src/viewer.hpp:261-274,299,332-335; src/viewer.cpp:429-455; src/defaults.hpp:84-85]. -> blik:
-  HAVE the same shape with radius 3 both ways (hence 498 MB RSS vs swayimg's 179 MB - the v0.8
+  HAVE the same shape with radius 3 both ways (hence 498 MB RSS vs swayimg's 179 MB - the v0.8 [2026-09-01 v0.4.2 SUPERSEDES the radius-3 / 512 MiB mechanism: `[perf] cache_mb` (default 256) caps the cache, the radius is derived 1..8 from it and the current entry's size, neighbours are cached at FIT size (fast_image_resize), full-res re-decoded on demand when zoomed past fit; headless --selftest RSS on the 16 MP folder 506 -> 150 MB, windowed numbers pending the next bench - journal 0024]
   `[perf] cache_mb` debt; swayimg's 1+1 default is the low end of the same dial).
 - Gallery: see sec 6. FS monitor: inotify on the PARENT directory, masks CLOSE_WRITE / CREATE /
   DELETE / MOVE + DELETE_SELF / MOVE_SELF, one fd in the poll loop

@@ -1,6 +1,6 @@
 # RESEARCH: nomacs
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). 2026-09-01 blik memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024).
 Source: reference/nomacs/ImageLounge/src (behavior + ideas only; full clone, HEAD 7633e737
 2026-08-26 = tag 3.23.3 + 32). All file:line below are relative to ImageLounge/src unless prefixed
 and were re-read 2026-08-29. Installed here: nomacs 1:3.23.3-1 (Arch), NOT launched for this pass
@@ -131,7 +131,7 @@ source tree (grep) - it runs as a native Wayland client only because Qt6 does.
   recipe; full decode post-1.0 behind the decoder trait); PSD / multi-page TIFF NOT (rejected format
   list); plugins MISSING (WASM post-1.0); viewer cache HAVE (byte-bounded 512 MiB, radius 3 BOTH
   directions - better than nomacs's forward-only) but the v0.8 perf debt is a `[perf] cache_mb`
-  default 256 with the radius derived (498 MB RSS today); on-disk thumbs MISSING (O-4 v0.8 =
+  default 256 with the radius derived (498 MB RSS today); on-disk thumbs MISSING (O-4 v0.8 = [2026-09-01 v0.4.2 SUPERSEDES the radius-3 / 512 MiB mechanism: `[perf] cache_mb` (default 256) caps the cache, the radius is derived 1..8 from it and the current entry's size, neighbours are cached at FIT size (fast_image_resize), full-res re-decoded on demand when zoomed past fit; headless --selftest RSS on the 16 MP folder 506 -> 150 MB, windowed numbers pending the next bench - journal 0024]
   freedesktop cache, which nomacs confirms as the interoperable choice - its thumbs would be
   readable by blik and vice versa). PROPOSED: KEEP all rulings; for O-4 read nomacs's DkCachedThumb
   size-bin mapping before designing blik's (normal 128 / large 256 / x-large 512 / xx-large 1024 is

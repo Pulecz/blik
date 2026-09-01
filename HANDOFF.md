@@ -59,8 +59,12 @@ derived radius, decode-to-fit with full-res on demand, a `bench.py --quick` thre
 decode-crate spike. The stamps' first fact: the tall PNG decodes in 23 ms - the 375 ms open was the UI-thread
 max_tex downscale, so BENCHMARKS.md's "PNG decode 1.5x libpng" reading was wrong and is corrected. RULE
 (owner, same day): NO display-taking benchmark starts without the owner's explicit go for that run,
-`--quick` included; a plan approval approves code + docs + headless work only. NEXT: finish v0.4.2 (STOP
-points ask for a bench window), then the v0.5 tree build.
+`--quick` included; a plan approval approves code + docs + headless work only. All v0.4.2 code landed
+the same day (journal 0024 has the commit list): `[perf] cache_mb`, derived radius, decode-to-fit with
+`want_full`, fast_image_resize scaler (also for thumbnails + the max-dim clamp), `--quick`, the
+decode_crates spike (turbojpeg = the v0.8 JPEG backend candidate). Headless: RSS 506 -> 150 MB on the
+16 MP folder. NEXT: the owner grants a `--quick` window (3 min), then the full `make bench` batch
+(~45 min) -> BENCHMARKS.md refresh -> tag v0.4.2 on confirm; then the v0.5 tree build.
 
 ## Read order
 1. CLAUDE.md - rules + commands.

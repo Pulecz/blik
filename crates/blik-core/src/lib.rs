@@ -22,7 +22,8 @@ pub use config::{default_info_fields, InfoField, LoadedConfig};
 pub use decode::{decode, DecodeError, Decoder, ImageDecoder};
 pub use input::{Command, Key, KeyChord, Keymap, Mode, Mods};
 pub use playlist::{Item, ItemId, Playlist};
-pub use prefetch::{prefetch_radius, Prefetcher, Ready, FRAME_BYTES_ESTIMATE};
+pub use prefetch::{prefetch_radius, Limits, Prefetcher, Ready, FRAME_BYTES_ESTIMATE};
+
 pub use scan::{scan_dir, sort_paths, SortKey};
 pub use source::Source;
 pub use thumbs::Thumbnailer;
@@ -50,23 +51,79 @@ impl DecodedImage {
     }
 }
 
-/// Downscale `img` to fit within `max` pixels on each side, preserving aspect (bilinear). Returns a clone
-/// unchanged if already within bounds. Used to keep a texture under the GPU's max dimension (a huge image
-/// otherwise crashes the wgpu texture upload).
+/// Downscale `img` to fit within `max` pixels on each side, preserving aspect. Returns a clone unchanged
+/// if already within bounds. Used to keep a texture under the GPU's max dimension (a huge image otherwise
+/// crashes the wgpu texture upload) and for thumbnails. See [`scale_to_fit`].
 pub fn downscale_to_fit(img: &DecodedImage, max: u32) -> DecodedImage {
-    if max == 0 || (img.width <= max && img.height <= max) {
+    if max == 0 {
         return img.clone();
     }
-    let scale = max as f32 / img.width.max(img.height) as f32;
-    let nw = ((img.width as f32 * scale).round() as u32).clamp(1, max);
-    let nh = ((img.height as f32 * scale).round() as u32).clamp(1, max);
-    let buf = image::RgbaImage::from_raw(img.width, img.height, img.rgba.clone())
+    scale_to_fit(img, max, max)
+}
+
+/// The size `img` gets when downscaled to fit inside `max_w` x `max_h` (aspect kept, never enlarged);
+/// its own size when it already fits. A zero bound means "no bound on that axis".
+pub fn fit_dims(w: u32, h: u32, max_w: u32, max_h: u32) -> (u32, u32) {
+    if w == 0 || h == 0 {
+        return (w, h);
+    }
+    let sw = if max_w == 0 {
+        1.0
+    } else {
+        max_w as f64 / w as f64
+    };
+    let sh = if max_h == 0 {
+        1.0
+    } else {
+        max_h as f64 / h as f64
+    };
+    let s = sw.min(sh).min(1.0);
+    if s >= 1.0 {
+        return (w, h);
+    }
+    (
+        ((w as f64 * s).round() as u32).max(1),
+        ((h as f64 * s).round() as u32).max(1),
+    )
+}
+
+/// Downscale `img` to fit inside `max_w` x `max_h` (aspect kept, never enlarged; a zero bound = no bound
+/// on that axis). Returns a clone unchanged when it already fits. Box filter through `fast_image_resize`:
+/// 17 ms for a 16 MP frame to a 3440x1416 region on the bench rig, where `image::imageops::resize` took
+/// 92 ms (spikes/decode_crates) - the step every decode-to-fit cache entry pays on the worker thread.
+pub fn scale_to_fit(img: &DecodedImage, max_w: u32, max_h: u32) -> DecodedImage {
+    let (nw, nh) = fit_dims(img.width, img.height, max_w, max_h);
+    scale_to(img, nw, nh)
+}
+
+/// Resample `img` to exactly `nw` x `nh` (Box filter, see [`scale_to_fit`]). A clone when the size is
+/// already right or either side is zero. Takes the exact target so a caller that computed the fit size
+/// once ([`fit_dims`]) gets that size back, not a second rounding of it.
+pub fn scale_to(img: &DecodedImage, nw: u32, nh: u32) -> DecodedImage {
+    use fast_image_resize as fir;
+    if (nw, nh) == (img.width, img.height)
+        || img.width == 0
+        || img.height == 0
+        || nw == 0
+        || nh == 0
+    {
+        return img.clone();
+    }
+    let src = fir::images::ImageRef::new(img.width, img.height, &img.rgba, fir::PixelType::U8x4)
         .expect("DecodedImage rgba length matches width*height*4");
-    let resized = image::imageops::resize(&buf, nw, nh, image::imageops::FilterType::Triangle);
+    let mut dst = fir::images::Image::new(nw, nh, fir::PixelType::U8x4);
+    let opts = fir::ResizeOptions::new()
+        .resize_alg(fir::ResizeAlg::Convolution(fir::FilterType::Box))
+        // The pixels are straight (unpremultiplied) RGBA and the GPU samples them as such; resampling
+        // them premultiplied and back would only cost time here.
+        .use_alpha(false);
+    fir::Resizer::new()
+        .resize(&src, &mut dst, &opts)
+        .expect("same pixel type on both sides");
     DecodedImage {
-        width: resized.width(),
-        height: resized.height(),
-        rgba: resized.into_raw(),
+        width: nw,
+        height: nh,
+        rgba: dst.into_vec(),
     }
 }
 
@@ -163,6 +220,40 @@ impl Frames {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fit_dims_keeps_aspect_never_enlarges_and_treats_zero_as_unbounded() {
+        assert_eq!(fit_dims(4592, 3448, 3440, 1416), (1886, 1416));
+        assert_eq!(fit_dims(1342, 11035, 3440, 1416), (172, 1416));
+        assert_eq!(fit_dims(1342, 11035, 8192, 8192), (996, 8192));
+        assert_eq!(fit_dims(1000, 800, 3440, 1416), (1000, 800));
+        assert_eq!(fit_dims(1000, 800, 0, 0), (1000, 800));
+        assert_eq!(fit_dims(1000, 800, 0, 400), (500, 400));
+        assert_eq!(fit_dims(0, 800, 100, 100), (0, 800));
+    }
+
+    #[test]
+    fn scale_to_returns_the_exact_target_and_a_clone_when_unchanged() {
+        let img = DecodedImage {
+            width: 40,
+            height: 20,
+            rgba: (0..40 * 20 * 4).map(|i| (i % 251) as u8).collect(),
+        };
+        let out = scale_to(&img, 7, 3);
+        assert_eq!((out.width, out.height), (7, 3));
+        assert_eq!(out.rgba.len(), out.expected_len());
+        let same = scale_to(&img, 40, 20);
+        assert_eq!(same.rgba, img.rgba);
+        // The fit path lands on the fit size without a second rounding (the 172x1414 bug).
+        let tall = DecodedImage {
+            width: 1342,
+            height: 11035,
+            rgba: vec![0u8; 1342 * 11035 * 4],
+        };
+        let f = scale_to_fit(&tall, 3440, 1416);
+        assert_eq!((f.width, f.height), (172, 1416));
+        assert_eq!(downscale_to_fit(&tall, 8192).height, 8192);
+    }
 
     #[test]
     fn start_ms_of_frame_accumulates_delays() {

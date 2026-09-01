@@ -1,6 +1,6 @@
 # RESEARCH: shufti
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, deepened).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, deepened). 2026-09-01 blik memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024).
 Source: reference/shufti/shufti.py (ONE file, 420 lines, Python 3 + PyQt5 QtWidgets/QtSql; clone at 48c98e9
 2024-08-08, no tags). License: BSD-2-Clause (LICENSE; README) - ideas-only study, zero obligation.
 Identity + maintenance: "The persistent image viewer" by Dan MacDonald, 2017-2020 [shufti.py:5-9]; version
@@ -87,7 +87,7 @@ reopening an image restores exactly where you were.
 - Fit / 1:1 / rotate / wheel zoom / fullscreen / slideshow: blik: HAVE all but fullscreen (v0.8). PROPOSED:
   KEEP; ADD v0.8 fullscreen.
 - Fixed 1.05 zoom step: blik: HAVE zoom + zoom-to-cursor. PROPOSED: KEEP.
-- Synchronous next-image load: blik: HAVE prefetch radius 3 + in-flight handoff. PROPOSED: KEEP.
+- Synchronous next-image load: blik: HAVE prefetch radius 3 + in-flight handoff. PROPOSED: KEEP. [2026-09-01 v0.4.2 SUPERSEDES the radius-3 / 512 MiB mechanism: `[perf] cache_mb` (default 256) caps the cache, the radius is derived 1..8 from it and the current entry's size, neighbours are cached at FIT size (fast_image_resize), full-res re-decoded on demand when zoomed past fit; headless --selftest RSS on the 16 MP folder 506 -> 150 MB, windowed numbers pending the next bench - journal 0024]
 - Extension-only format detection: blik: HAVE extension today, magic-byte sniff v0.8. PROPOSED: KEEP v0.8 as
   ruled.
 

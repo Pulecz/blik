@@ -63,7 +63,7 @@ Grid click / double-click / right-click, viewer click nav + middle-click fit (`[
 for movement; cull undo never overwrites / never desyncs; config typo warnings + file-order keymap; CLI
 usage errors + `--help`; overlay correctness (journal 0021).
 
-### v0.4.2 - perf core  [IN PROGRESS 2026-09-01; owner ruling]
+### v0.4.2 - perf core  [CODE DONE 2026-09-01; windowed gates await the owner's bench window]
 Pulled forward from v0.8 on 2026-09-01 (owner's ruling after the twelve-viewer round, journal 0024):
 the ARCHITECTURAL half of the perf debts, because v0.5 (cache resets on `Playlist::replace`), v0.9
 (compare view = two frames live) and RAW preview (decoder trait) all build on the cache shape and the
@@ -73,7 +73,11 @@ O-14 `[perf] cache_mb` (default 256) with the prefetch radius derived from it; O
 (neighbours cached at fit size, full-res on demand when zoomed past fit; the max_tex downscale leaves
 the UI thread); a three-minute `bench.py --quick` regression preset (blik + swayimg + qView) to run
 before a feature lands; a headless decode-crate spike (png vs zune-png, image-jpeg vs turbojpeg DCT
-scaling) whose verdict feeds v0.8. Micro-tuning of wgpu init (PipelineCache, lazy font atlas) STAYS in
+scaling) whose verdict feeds v0.8. STATE: all of it landed the same day (c50e37d, 8579eec, 8c7f720,
+7a09190 + the decode-to-fit commit; journal 0024) - headless `--selftest` RSS on the 16 MP folder
+506 -> 150 MB with radius 8, scale 6-8 ms per neighbour; the windowed gates (open / next / RSS under
+the harness) and the BENCHMARKS.md refresh wait for a `--quick` run and then the full batch, each
+started only on the owner's go; tag on the owner's confirm. Micro-tuning of wgpu init (PipelineCache, lazy font atlas) STAYS in
 v0.8: O-7 replaces the vendored eframe and would discard it. Gates: RSS under swayimg's 179 MB on the
 16 MP folder, next-image <= 45 ms, open not worse than 241 ms, idle 0%. Every display-taking bench run
 needs the owner's explicit go for that run.

@@ -1,6 +1,6 @@
 # RESEARCH: gThumb
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-08-29. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, deepened).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, deepened). 2026-09-01 blik memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024).
 Source: reference/gthumb (shallow clone, single commit 41c193b 2026-08-25 "Update Georgian translation", no
 tags; `version: '4.0.beta'` [meson.build:3]). The tree is the 4.0 line: "Ported to GTK4, rewritten in Vala"
 [NEWS:27-32] - 252 .vala files under src/ + src/Ext/<extension>/, 41 .c files left in src/lib. Every line
@@ -88,7 +88,7 @@ save, WEBP/PNG animation [NEWS:5-6, 33-34]. Headline contrast with blik still ho
   [src/Ext/Image/ImageViewer.vala:110-135; src/Ext/Preloader/Preloader.vala:1-35]. The viewer widget keeps a
   left/right preloaded neighbour for swipe transitions [src/SwipeableView.vala:20-77].
 - Import subsystem (device ingest, date subfolders, auto per-day catalogs) [src/Ext/Import/].
-- blik: HAVE the browse+view split (Enter toggles viewer <-> grid; prefetch radius 3 each side, 512 MiB byte
+- blik: HAVE the browse+view split (Enter toggles viewer <-> grid; prefetch radius 3 each side, 512 MiB byte [2026-09-01 v0.4.2 SUPERSEDES the radius-3 / 512 MiB mechanism: `[perf] cache_mb` (default 256) caps the cache, the radius is derived 1..8 from it and the current entry's size, neighbours are cached at FIT size (fast_image_resize), full-res re-decoded on demand when zoomed past fit; headless --selftest RSS on the 16 MP folder 506 -> 150 MB, windowed numbers pending the next bench - journal 0024]
   budget, in-flight handoff - deeper than gThumb's 1+1). PROPOSED: KEEP; a `LocationSource`-style trait is
   only worth it when a second location type exists (collections / buckets = post-1.0), so DEFER it; the v0.5
   tree browses folders only. REJECT the import subsystem.

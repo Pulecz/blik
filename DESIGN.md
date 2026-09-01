@@ -146,7 +146,7 @@ Viewer
 - Drag a file INTO the window to open it [every desktop viewer] - PLANNED (v0.8)
 - Magic-byte format sniffing, never trust the extension [Loupe/glycin] - PARTIAL (blik-core decode.rs sniffs SVG + ISO-BMFF/HEIF and lets the image crate guess rasters; JXL/RAW sniff lands with their decoders in v0.9)
 - Fit that never ENLARGES a small image (swayimg `optimal`, feh `--scale-down`, XnViewMP fitLarge - all default to no-upscale; blik-core view.rs `base_scale` has no 1.0 clamp) - PLANNED (v0.8, a `[view]` default decision)
-- Viewer MEMORY BUDGET `[perf] cache_mb` (default 256), prefetch radius derived from it, neighbours cached at fit size (with O-8) [BENCHMARKS.md 2026-08-29: 498 MB = 7 x 63 MB full-res frames under a hard-coded radius 3 + 512 MiB cap, worst of seven] - BUILT v0.4.2 part 1 (journal 0024): `[perf] cache_mb` 32..4096 caps the prefetch cache and `prefetch_radius(cache, frame_bytes)` sizes the read-ahead from the CURRENT entry's decoded bytes (1..8 a side; a screenshot folder reads 8 ahead, a 16 MP folder 1 under 256 MiB) - headless `--selftest` RSS on the 16 MP folder 506 -> 265 MB, riffle unchanged; fit-size neighbours = part 2 (O-8)
+- Viewer MEMORY BUDGET `[perf] cache_mb` (default 256), prefetch radius derived from it, neighbours cached at fit size (with O-8) [BENCHMARKS.md 2026-08-29: 498 MB = 7 x 63 MB full-res frames under a hard-coded radius 3 + 512 MiB cap, worst of seven] - BUILT v0.4.2 part 1 (journal 0024): `[perf] cache_mb` 32..4096 caps the prefetch cache and `prefetch_radius(cache, frame_bytes)` sizes the read-ahead from the CURRENT entry's decoded bytes (1..8 a side; a screenshot folder reads 8 ahead, a 16 MP folder 1 under 256 MiB) - headless `--selftest` RSS on the 16 MP folder 506 -> 265 MB, riffle unchanged; part 2 = DECODE-TO-FIT (O-8, same slice): neighbours cached at the draw region's size (`Prefetcher::set_limits`, fast_image_resize Box, 6-8 ms per 16 MP frame on the worker), the centre published full first then replaced by its fit copy, `want_full` re-decodes one id at full size when the view draws more pixels than the copy holds, the GPU max-dimension clamp moved to the worker; headless RSS 150 MB with radius 8 on the same folder (gate: under swayimg's 179 - windowed confirmation pending the next bench)
 - STARTUP COST: window mapped at 191 ms = wgpu adapter / surface / pipeline init, last of seven viewers; split it with the `--verbose` stamps, PipelineCache, lazy font atlas [BENCHMARKS.md] - PLANNED (v0.8, O-13)
 - JPEG XL decode via jxl-oxide (pure Rust) - or jpegxl-rs over libjxl 0.11, which is what Loupe/glycin AND XnViewMP actually ship (RESEARCH_Loupe.md: jxl-oxide is in neither lock file) - PLANNED (v0.9; the S3 format spike decides, speed + dependency weight)
 - Color management: embedded ICC -> sRGB on decode via moxcms, untagged = sRGB; monitor profiles later [Loupe/glycin; XnViewMP lcms2 (shipped OFF by default)] - PLANNED (v0.9)
@@ -502,7 +502,7 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   template sharing the `fields` vocabulary (XnViewMP, qView); a list-skip verb (swayimg); vimiv-style
   `unbind` / `nop` (blik: bind to "none" already does it - REJECT); re-rasterise SVG at output size
   (with O-8); pqiv follow-mode labels + nsxiv's full mark vocabulary (post-1.0 marks slice); a media library organizer's two
-  open questions (fit ladder, thumbhash vs blurhash) still unanswered. (5) The 498 MB has NO config knob today (`thumb_workers` is grid-only); the fix is v0.8's budget.
+  open questions (fit ladder, thumbhash vs blurhash) still unanswered. (5) The 498 MB has NO config knob today (`thumb_workers` is grid-only); the fix is v0.8's budget [built early: v0.4.2 `[perf] cache_mb` + decode-to-fit, journal 0024].
 
 ## 11. Open questions (ledger)
 - O-1 RESOLVED + v0.1.x PARTLY BUILT (blik-core input+config: Command / KeyChord / Keymap + TOML [keys.viewer];
@@ -626,7 +626,8 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   2026-09-01 RULING (journal 0024): pulled forward into v0.4.2 together with O-8 decode-to-fit - the
   cache shape must settle before v0.5 (cache resets), v0.9 compare (two frames) and RAW preview build
   on it. Model: neighbours cached at fit size, full-res decoded on demand when the drawn size exceeds
-  the cached frame (`want_full`), the max_tex clamp moves to the worker.
+  the cached frame (`want_full`), the max_tex clamp moves to the worker. BUILT the same day (sec 5
+  MEMORY BUDGET line has the numbers; windowed gate check = the next `--quick` run).
 
 ## 12. Extensibility architecture
 

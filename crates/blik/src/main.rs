@@ -29,8 +29,9 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use blik_core::{
-    base_scale, cull, prefetch_radius, scan_dir, Command, ItemId, Key, KeyChord, Keymap, Mode,
-    Mods, Playlist, Prefetcher, ScaleMode, Source, Thumbnailer, ViewState, FRAME_BYTES_ESTIMATE,
+    base_scale, cull, prefetch_radius, scan_dir, Command, ItemId, Key, KeyChord, Keymap, Limits,
+    Mode, Mods, Playlist, Prefetcher, ScaleMode, Source, Thumbnailer, ViewState,
+    FRAME_BYTES_ESTIMATE,
 };
 
 mod grid;
@@ -76,9 +77,14 @@ struct App {
     mode: Mode,
     /// The uploaded texture.
     tex: Option<egui::TextureHandle>,
-    /// (image id, frame index) the current texture holds - keyed by stable id so a cull mutation re-uploads.
-    tex_key: Option<(ItemId, usize)>,
+    /// (image id, frame index, is_full) the current texture holds - keyed by stable id so a cull mutation
+    /// re-uploads; `is_full` = the texture has every pixel (a fit-size upload is replaced when the full
+    /// entry lands, a full texture is kept when the cache entry shrinks to its fit copy).
+    tex_key: Option<(ItemId, usize, bool)>,
+    /// Size of the ORIGINAL image: what fit / 1:1 / the overlay use. The texture may be smaller.
     tex_dims: (u32, u32),
+    /// Pixel size of the uploaded texture (a fit-size copy, or full).
+    tex_px: (u32, u32),
     /// Animation clock: elapsed = anim_offset_ms + (playing ? since anim_base : 0).
     anim_base: Instant,
     anim_offset_ms: u32,
@@ -184,6 +190,7 @@ impl App {
             tex: None,
             tex_key: None,
             tex_dims: (0, 0),
+            tex_px: (0, 0),
             anim_base: Instant::now(),
             anim_offset_ms: 0,
             playing: true,
@@ -570,6 +577,16 @@ impl eframe::App for App {
 
         // --- draw region: reserve it so drag = pan and scroll = zoom ---
         let rect = ui.max_rect();
+        // Decode-to-fit: neighbours are cached at this region's size in physical pixels (O-8). Cheap every
+        // frame; the worker only reacts when the region grows.
+        let ppp = ctx.pixels_per_point();
+        self.prefetch.set_limits(Limits {
+            fit: (
+                (rect.width() * ppp).round().max(1.0) as u32,
+                (rect.height() * ppp).round().max(1.0) as u32,
+            ),
+            max_dim: self.max_tex,
+        });
         let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
         if resp.dragged() {
             let d = resp.drag_delta();
@@ -618,7 +635,14 @@ impl eframe::App for App {
         if let (Some(frames), Some(id), Some(src)) = (&frames, cur_id, &cur_source) {
             let elapsed = self.elapsed_ms();
             let fidx = frames.frame_at(elapsed);
-            if self.tex_key != Some((id, fidx)) {
+            let is_full = ready.as_ref().map(|r| r.is_full).unwrap_or(true);
+            // Upload when the image / frame changed, or when a full entry replaced the fit copy on screen.
+            // A full texture is KEPT when the entry shrinks back to its fit copy (nothing new to show).
+            let upload = match self.tex_key {
+                Some((k, f, tex_full)) => k != id || f != fidx || (is_full && !tex_full),
+                None => true,
+            };
+            if upload {
                 let img = &frames.frames[fidx].image;
                 // `upload_ms` covers everything between the decoded frame and the texture handle: the
                 // max_tex downscale below (a 1342x11035 PNG pays it), the ColorImage copy, and the upload.
@@ -637,9 +661,13 @@ impl eframe::App for App {
                 );
                 self.tex = Some(ctx.load_texture("current", color, egui::TextureOptions::LINEAR));
                 let upload_ms = t_upload.elapsed().as_secs_f32() * 1000.0;
-                let new_image = self.tex_key.map(|(k, _)| k) != Some(id);
-                self.tex_key = Some((id, fidx));
-                self.tex_dims = (img.width, img.height);
+                let new_image = self.tex_key.map(|(k, _, _)| k) != Some(id);
+                self.tex_key = Some((id, fidx, is_full));
+                self.tex_dims = ready
+                    .as_ref()
+                    .map(|r| r.full_dims)
+                    .unwrap_or((img.width, img.height));
+                self.tex_px = (tex_src.width, tex_src.height);
                 let (decode_ms, scale_ms) = ready
                     .as_ref()
                     .map(|r| (r.decode_ms, r.scale_ms))
@@ -647,13 +675,16 @@ impl eframe::App for App {
                 self.note_first_paint(Some((decode_ms, scale_ms, upload_ms)));
                 if self.verbose && self.verbose_id != Some(id) {
                     println!(
-                        "blik: showing {} ({}/{}) {}x{} decode_ms={decode_ms:.1} scale_ms={scale_ms:.1} \
-                         upload_ms={upload_ms:.1}",
+                        "blik: showing {} ({}/{}) {}x{} texture {}x{}{} decode_ms={decode_ms:.1} \
+                         scale_ms={scale_ms:.1} upload_ms={upload_ms:.1}",
                         src.location(),
                         cursor + 1,
                         len,
-                        img.width,
-                        img.height
+                        self.tex_dims.0,
+                        self.tex_dims.1,
+                        tex_src.width,
+                        tex_src.height,
+                        if is_full { " full" } else { " fit" },
                     );
                     self.verbose_id = Some(id);
                 }
@@ -684,6 +715,17 @@ impl eframe::App for App {
             };
             let scale =
                 base_scale(self.view.mode, fw, fh, rect.width(), rect.height()) * self.view.zoom;
+            // Zoomed past the fit copy: the view draws more device pixels than the texture holds. Ask for
+            // the full decode (a no-op once requested); it lands ~one decode later and re-uploads.
+            let tex_full = self.tex_key.map(|(_, _, f)| f).unwrap_or(true);
+            if !tex_full {
+                let need = ((w as f32 * scale * ppp), (h as f32 * scale * ppp));
+                if need.0 > self.tex_px.0 as f32 + 0.5 || need.1 > self.tex_px.1 as f32 + 0.5 {
+                    if let Some(id) = cur_id {
+                        self.prefetch.want_full(id);
+                    }
+                }
+            }
             let half = egui::vec2(w as f32, h as f32) * (scale * 0.5);
             let center = rect.center() + egui::vec2(self.view.pan.0, self.view.pan.1);
             let angle = self.view.rotation_quarters as f32 * std::f32::consts::FRAC_PI_2;
@@ -723,12 +765,9 @@ impl eframe::App for App {
         if self.show_info {
             if let Some(src) = &cur_source {
                 use blik_core::InfoField as F;
-                // Dims / zoom come from the CURRENT decoded image (None while it is still decoding), never
-                // from `tex_dims`, which still describes the previous image's texture at that point.
-                let cur_dims = frames
-                    .as_ref()
-                    .and_then(|f| f.frames.first())
-                    .map(|fr| (fr.image.width, fr.image.height));
+                // Dims / zoom come from the CURRENT decoded image's ORIGINAL size (None while it is still
+                // decoding), never from `tex_dims`, which still describes the previous image at that point.
+                let cur_dims = ready.as_ref().map(|r| r.full_dims);
                 let elapsed = self.elapsed_ms();
                 // One stat for the whole overlay, only if a field needs it (Size / MTime).
                 let needs_meta = self
@@ -1079,6 +1118,17 @@ fn run_selftest(mut playlist: Playlist, n: usize, dwell_ms: u64, cache_bytes: us
     use std::time::{Duration, Instant};
     let mode = if dwell_ms > 0 { "browse" } else { "scrub" };
     let pf = Prefetcher::new(|| {}, cache_bytes);
+    // No window here: size the cache entries as the bench rig's fullscreen draw region would, so the RSS
+    // this prints is comparable to `bench.py` (a 3440x1440 output; 1416 = minus the sway bar).
+    let limits = Limits {
+        fit: (3440, 1416),
+        max_dim: 8192,
+    };
+    pf.set_limits(limits);
+    println!(
+        "  limits: fit {}x{} max_dim {}",
+        limits.fit.0, limits.fit.1, limits.max_dim
+    );
     let n = n.min(playlist.len());
     let mut worst = 0.0_f64;
     let mut radius_seen = 0;
@@ -1103,9 +1153,13 @@ fn run_selftest(mut playlist: Playlist, n: usize, dwell_ms: u64, cache_bytes: us
         }
         pf.set_want(window_items(&playlist, radius));
         let mut decode_ms = 0.0_f32;
+        let mut scale_ms = 0.0_f32;
+        let mut cached = (0, 0);
         loop {
             if let Some(r) = pf.get(id) {
                 decode_ms = r.decode_ms;
+                scale_ms = r.scale_ms;
+                cached = r.cached_dims();
                 break;
             }
             if let Some(e) = pf.error(id) {
@@ -1121,10 +1175,12 @@ fn run_selftest(mut playlist: Playlist, n: usize, dwell_ms: u64, cache_bytes: us
         let ms = t.elapsed().as_secs_f64() * 1000.0;
         worst = worst.max(ms);
         println!(
-            "  [{}/{}] {label} ready in {:.1} ms (decode_ms={decode_ms:.1})",
+            "  [{}/{}] {label} ready in {:.1} ms (decode_ms={decode_ms:.1} scale_ms={scale_ms:.1} cached {}x{})",
             i + 1,
             n,
-            ms
+            ms,
+            cached.0,
+            cached.1
         );
         if dwell_ms > 0 {
             std::thread::sleep(Duration::from_millis(dwell_ms));

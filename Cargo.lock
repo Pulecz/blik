@@ -282,6 +282,7 @@ dependencies = [
 name = "blik-core"
 version = "0.4.1"
 dependencies = [
+ "fast_image_resize",
  "image",
  "kamadak-exif",
  "libheif-rs",
@@ -889,6 +890,18 @@ dependencies = [
  "rayon-core",
  "smallvec",
  "zune-inflate",
+]
+
+[[package]]
+name = "fast_image_resize"
+version = "6.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e9c50201dc184ba6553da1695aac20a042efffbe2d84542cee31917c86c3ab1e"
+dependencies = [
+ "cfg-if",
+ "document-features",
+ "num-traits",
+ "thiserror 2.0.20",
 ]
 
 [[package]]

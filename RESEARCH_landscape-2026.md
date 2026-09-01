@@ -1,6 +1,6 @@
 # RESEARCH: landscape-2026 (image viewers / organizers / cullers, open and closed)
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 sec 3 open order + measured pointers updated to the twelve-viewer round; 2026-08-29 written; 2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified claims resolved, blik status refreshed, measured column added).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 sec 3 open order + measured pointers updated to the twelve-viewer round; 2026-08-29 written; 2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified claims resolved, blik status refreshed, measured column added). 2026-09-01 blik memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024).
 Source: local Arch wiki HTML snapshot (file mtime 2026-07-02; page footers below) + vendor pages, GitHub / crates.io APIs,
 web search summaries, all accessed 2026-08-29, plus the 2026-08-29 benchmark run on this rig [BM]. Source keys [XX] resolve in the "Sources" section at the end.
 License: n/a (survey; each tool's license is in the matrix, named from its product page or repo metadata). No code read.
@@ -131,7 +131,7 @@ Per criterion, tools that HAVE it (sources as in the matrix; measured facts from
 - open source: every Linux entry + ImageGlass, JPEGView. Closed: XnView, IrfanView, FastStone, ACDSee, Honeyview/BandiView,
   Photo Mechanic, FastRawViewer, Narrative, AfterShoot, FilterPixel, Bridge. blik: HAVE (MIT).
 - light footprint: MEASURED RSS after opening one 16 MP JPEG: feh 81 MB, swayimg 179, nomacs 268, Loupe 271, oculante 337, XnView 404,
-  blik 498 [BM]. blik is the HEAVIEST - 7 x 63 MB full-res RGBA prefetch frames (radius 3 hard-coded, 512 MiB cap). Idle CPU is 0 for all seven.
+  blik 498 [BM]. blik is the HEAVIEST - 7 x 63 MB full-res RGBA prefetch frames (radius 3 hard-coded, 512 MiB cap). Idle CPU is 0 for all seven. [2026-09-01 v0.4.2 SUPERSEDES the radius-3 / 512 MiB mechanism: `[perf] cache_mb` (default 256) caps the cache, the radius is derived 1..8 from it and the current entry's size, neighbours are cached at FIT size (fast_image_resize), full-res re-decoded on demand when zoomed past fit; headless --selftest RSS on the 16 MP folder 506 -> 150 MB, windowed numbers pending the next bench - journal 0024]
   nsxiv/imv/swiv are C with few deps [NX1][IM1][SW1]; riv (SDL2) [RV1]. blik: MISSING on "light" today. PROPOSED: ADD v0.8 perf debts (ruled):
   `[perf] cache_mb` default 256 with the prefetch radius derived from it, O-8 scaled decode-to-fit for neighbours, startup cost.
 

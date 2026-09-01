@@ -2,7 +2,7 @@
 
 - Date: 2026-09-01 (in progress)
 - Commits / spikes: (A) stamps c50e37d; (C) `--quick` preset 8579eec; (D) spikes/decode_crates
-  8c7f720; (B1) `[perf] cache_mb` + derived radius (this); (B2) fit-size entries - hash added when it lands
+  8c7f720; (B1) `[perf] cache_mb` + derived radius 7a09190; (B2) decode-to-fit + want_full (this)
 - DESIGN refs: sec 5 (STARTUP COST, MEMORY BUDGET, decode-to-fit), O-8, O-13, O-14; ROADMAP v0.4.2
 
 ## What + why
@@ -50,6 +50,20 @@ plus the decode in flight), the browse riffle still ready in 0.0 ms at a 150 ms 
 (one decode each). The full-res cache is the honest limit of a 256 MiB budget: 4 frames. Part B2 makes
 the entries fit-size so the same budget holds 13 and the radius returns to 6.
 
+Part B2, decode-to-fit (O-8): the worker now knows the draw region in device pixels and the GPU texture
+limit (`Prefetcher::set_limits`, sent every frame, reacts only when a bound grows). A still image larger
+than the region is cached as a FIT copy (a 16 MP frame becomes 1886x1416 = 10.7 MB instead of 63) via
+`fast_image_resize` Box in 6-8 ms on the worker; the centre goes out at full size first so the open never
+waits for the scale, then its fit copy replaces it while the UI keeps the full texture it already
+uploaded. When the view draws more device pixels than the copy holds (1:1, or zoom past fit) the app
+calls `want_full(id)` once; the worker decodes that id at full size ahead of the window and the app
+re-uploads when it lands (about one decode of latency, shown from the fit copy meanwhile). Animated
+images are never scaled. The GPU max-dimension clamp (the tall PNG's 11035 > 8192) runs on the worker
+now, not the UI thread. Headless `--selftest` on the ten 16 MP JPEGs: RSS 506 -> 150 MB, radius 1 -> 8,
+riffle ready 0.0 ms at 150 ms dwell; the tall PNG caches at 172x1416 (a first cut produced 172x1414 from
+a second rounding, which would have failed the "large enough" check and re-decoded it on every window
+change - fixed with `scale_to(exact)` + a unit test).
+
 ## Concepts explained
 - Wall-clock stamps vs profilers: a stamp is `Instant::now()` at a seam plus `elapsed()` later - a few
   nanoseconds, always on, printed only with `--verbose`. It answers "which of the three phases is slow"
@@ -63,7 +77,12 @@ the entries fit-size so the same budget holds 13 and the radius returns to 6.
   frame stall - that is why the tall PNG matters even though its decode is 23 ms.
 
 ## Key files walked
-- crates/blik-core/src/prefetch.rs - `Ready` - the cache entry: frames + timing; the worker fills it.
+- crates/blik-core/src/prefetch.rs - `Ready` (frames + `full_dims` + `is_full` + timing), `Limits`
+  (fit region + max_dim; `wanted` / `satisfied_by`), `decode_entry` (decode, clamp, fit copy, centre
+  full-first), `want_full`, `prefetch_radius`, `evict_to_budget` (full non-centre entries go first).
+- crates/blik-core/src/lib.rs - `fit_dims` / `scale_to` / `scale_to_fit` on fast_image_resize (Box,
+  straight alpha); `downscale_to_fit` (thumbnails + the max-dim clamp) delegates to them.
+- crates/blik-core/src/config.rs - `perf_integer` (shared parser for `thumb_workers` + `cache_mb`).
 - crates/blik/src/main.rs - `App::new` (`t_app_new`), `ui()` (`t_first_frame`), `note_first_paint`
   (the split line), the upload block (`upload_ms`), `run_selftest` (headless numbers).
 - bench/bench.py - `read_first_paint` - parses the stamps into `blik_*` metric rows; `--quick` (parse()
@@ -71,6 +90,23 @@ the entries fit-size so the same budget holds 13 and the radius returns to 6.
   run's own `-quick.csv`).
 
 ## Assumptions + risks (the postmortem ledger)
+- Assumed: the fit copy at the draw region's device-pixel size is visually identical to the full frame
+  drawn at fit (the GPU would have minified the same pixels). Would break if: the GPU's LINEAR
+  minification of a full-res texture looked better than a Box downscale (aliasing on fine detail) -
+  then the fit copy needs a better filter (Bilinear / Lanczos in fast_image_resize, ~2 ms more).
+  DESIGN bet: O-8 "scaled decode-to-fit keeps 4K/8K snappy".
+- Assumed: one extra decode on zoom-past-fit (~60-80 ms for 16 MP, shown from the fit copy meanwhile) is
+  acceptable. Would break if: pixel-peeping every image is the workflow (a culler zooming 100% on each
+  shot) - then the radius-1 neighbours should be kept full (a `[perf]` knob, or want_full for the
+  next id when the view is at 1:1). DESIGN bet: O-14 "keep the next-image tie while getting under
+  swayimg's RSS".
+- Assumed: the centre-full-first publish keeps the open-to-pixels number (the scale step is paid after
+  the upload). Would break if: the second publish (the fit copy replacing the full entry) triggered a
+  re-upload - it does not (`tex_key` carries `is_full`; a full texture is kept). Verified by the
+  upload rule; the windowed `--quick` run confirms the number.
+- Assumed: `set_limits` every frame is free. Would break if: the mutex contended with a decoding worker
+  (the worker holds `want` only for a gen check) - no; or if a resize storm dirtied the window each
+  frame - only growth dirties, and only once until the next `set_want`.
 - Assumed: `t_app_new` is the toolkit-init boundary (eframe creates window + wgpu device before calling
   the app constructor). Would break if: eframe moved surface creation after `App::new` (then the stamp
   undercounts toolkit time). DESIGN bet: O-13 targets "map under 100 ms" - the stamp must measure the

@@ -17,8 +17,17 @@
 //!   the UI thread. A landed decode calls `wake` (a repaint), so idle is ~0% with a repaint exactly when a
 //!   new image is ready.
 //!
-//! Memory is bounded by a decoded-byte budget (a viewer, not a DAM): images outside the window are evicted
-//! first, then the farthest inside it; the visible image (the window center) never.
+//! Memory is bounded by a decoded-byte budget (a viewer, not a DAM; `[perf] cache_mb`): images outside the
+//! window are evicted first, then full-resolution entries that are not the center, then the farthest inside
+//! it; the visible image (the window center) never.
+//!
+//! DECODE-TO-FIT (v0.4.2, DESIGN O-8 / O-14): with [`Limits`] set, a still image larger than the draw
+//! region is cached at FIT size (a 16 MP frame becomes ~19 MB instead of 63 on a 3440x1416 region), so the
+//! same budget holds many more neighbours and the radius grows. The center is published at full size FIRST
+//! (the UI uploads that; open never pays the scale) and then replaced by its fit copy. Zooming past fit on
+//! an entry that only has a fit copy asks for [`Prefetcher::want_full`]: the worker decodes that one id
+//! at full size ahead of everything else. Animated images are never scaled. "Full" always means clamped
+//! to the GPU's maximum texture dimension (`Limits::max_dim`), so the UI thread never has to scale.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Condvar, Mutex};
@@ -27,7 +36,7 @@ use std::thread::JoinHandle;
 use crate::decode::{decode, DecodeError};
 use crate::playlist::ItemId;
 use crate::source::Source;
-use crate::Frames;
+use crate::{fit_dims, scale_to, Frames};
 
 /// Widest prefetch radius [`prefetch_radius`] derives: beyond eight neighbours a side the worker is decoding
 /// images the user will not reach before the next cursor move re-centres it anyway.
@@ -55,16 +64,64 @@ struct Want {
     items: Vec<(ItemId, Source)>,
     dirty: bool,
     stop: bool,
+    limits: Limits,
+    /// One id the UI needs at full size (zoomed past its fit copy); served before the window.
+    full_id: Option<ItemId>,
 }
 
 /// A decoded entry plus how it was made: the observability the `--verbose` stamps and the headless
 /// `--selftest` print (DESIGN O-13: measure before tuning). `decode_ms` is the wall time of `decode()` on
-/// the worker thread; `scale_ms` is the fit-scale step (0 until decode-to-fit lands, O-8).
+/// the worker thread; `scale_ms` the fit-scale (or max-dimension clamp) step.
 #[derive(Clone, Debug)]
 pub struct Ready {
     pub frames: Arc<Frames>,
+    /// Size of the ORIGINAL image (frame 0): what the view's fit / 1:1 math uses. `frames` may be smaller.
+    pub full_dims: (u32, u32),
+    /// True when `frames` holds every pixel the GPU can take (full resolution, or clamped to
+    /// `Limits::max_dim`); false for a fit-size copy.
+    pub is_full: bool,
     pub decode_ms: f32,
     pub scale_ms: f32,
+}
+
+impl Ready {
+    /// Pixel size of the cached frame 0 (what is uploaded).
+    pub fn cached_dims(&self) -> (u32, u32) {
+        self.frames
+            .frames
+            .first()
+            .map(|f| (f.image.width, f.image.height))
+            .unwrap_or((0, 0))
+    }
+}
+
+/// What the worker sizes cache entries against. `fit` = the draw region in physical pixels (0 x 0 = do not
+/// scale to fit, cache full frames); `max_dim` = the GPU's maximum texture dimension (0 = no clamp).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Limits {
+    pub fit: (u32, u32),
+    pub max_dim: u32,
+}
+
+impl Limits {
+    /// The size the cached copy of a `w` x `h` still must have: fit-size under `fit`, else the max-dim clamp.
+    fn wanted(&self, w: u32, h: u32) -> (u32, u32) {
+        if self.fit.0 > 0 && self.fit.1 > 0 {
+            fit_dims(w, h, self.fit.0, self.fit.1)
+        } else {
+            fit_dims(w, h, self.max_dim, self.max_dim)
+        }
+    }
+    /// Whether `entry` already serves these limits: full, or at least as large as the fit copy would be.
+    fn satisfied_by(&self, entry: &Ready) -> bool {
+        if entry.is_full {
+            return true;
+        }
+        let (w, h) = entry.full_dims;
+        let (nw, nh) = self.wanted(w, h);
+        let (cw, ch) = entry.cached_dims();
+        cw >= nw && ch >= nh
+    }
 }
 
 #[derive(Default)]
@@ -101,6 +158,8 @@ impl Prefetcher {
                 items: Vec::new(),
                 dirty: false,
                 stop: false,
+                limits: Limits::default(),
+                full_id: None,
             }),
             cache: Mutex::new(Cache::default()),
             cv: Condvar::new(),
@@ -136,6 +195,47 @@ impl Prefetcher {
             drop(w);
             self.shared.cv.notify_one();
         }
+    }
+
+    /// Tell the worker how large cache entries must be (the draw region in physical pixels + the GPU
+    /// texture limit). Cheap to call every frame: nothing happens unless a bound GREW, in which case the
+    /// window is marked dirty so the next [`set_want`](Self::set_want) re-decodes the entries that are now
+    /// too small. Shrinking never wakes anything (a larger copy still serves).
+    pub fn set_limits(&self, limits: Limits) {
+        let mut w = self.shared.want.lock().unwrap();
+        if w.limits == limits {
+            return;
+        }
+        let old = w.limits;
+        let grew = |new: u32, old: u32| old != 0 && new > old;
+        let fit_grew = grew(limits.fit.0, old.fit.0) || grew(limits.fit.1, old.fit.1);
+        // A fit bound appearing where there was none SHRINKS the wanted size (never dirty); a max_dim
+        // appearing or growing can only matter when no fit is set (then full = clamped).
+        let clamp_grew = old.fit == (0, 0) && limits.fit == (0, 0) && limits.max_dim > old.max_dim;
+        w.limits = limits;
+        if fit_grew || clamp_grew {
+            w.dirty = true;
+        }
+    }
+
+    /// Ask for `id` at full size (the view draws more pixels than its fit copy holds). A no-op when the
+    /// entry is already full or the request is already pending; otherwise wakes the worker, which serves
+    /// it before the window. The full entry replaces the fit copy in place.
+    pub fn want_full(&self, id: ItemId) {
+        {
+            let c = self.shared.cache.lock().unwrap();
+            if c.ready.get(&id).map(|r| r.is_full).unwrap_or(false) {
+                return;
+            }
+        }
+        let mut w = self.shared.want.lock().unwrap();
+        if w.full_id == Some(id) {
+            return;
+        }
+        w.full_id = Some(id);
+        w.gen = w.gen.wrapping_add(1);
+        drop(w);
+        self.shared.cv.notify_one();
     }
 
     /// Drop any decoded OR failed entry for `id`: its bytes on disk changed identity (an undo restored the
@@ -192,7 +292,7 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
     let mut seen: u64 = 0;
     loop {
         // Block until the wanted window changes (gen advances) or we are told to stop. ~0% idle here.
-        let (gen, items) = {
+        let (gen, items, limits, full_id) = {
             let mut w = shared.want.lock().unwrap();
             while w.gen == seen && !w.stop {
                 w = shared.cv.wait(w).unwrap();
@@ -201,63 +301,158 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
                 return;
             }
             seen = w.gen;
-            (w.gen, w.items.clone())
+            (w.gen, w.items.clone(), w.limits, w.full_id.take())
         };
         let want_ids: Vec<ItemId> = items.iter().map(|(id, _)| *id).collect();
         let center = want_ids.first().copied();
 
+        // A full-size request is served first: one id, no fit scaling, replaces its fit copy in place.
+        if let Some(fid) = full_id {
+            if let Some((_, source)) = items.iter().find(|(id, _)| *id == fid) {
+                let already_full = {
+                    let c = shared.cache.lock().unwrap();
+                    c.ready.get(&fid).map(|r| r.is_full).unwrap_or(false)
+                };
+                if !already_full {
+                    let full_only = Limits {
+                        fit: (0, 0),
+                        max_dim: limits.max_dim,
+                    };
+                    let (entry, _) = decode_entry(source, full_only, false);
+                    publish(&shared, fid, entry, &want_ids, center);
+                    wake();
+                }
+            }
+        }
+
         // Decode the window nearest-first, bailing to re-read the instant a newer window arrives.
-        for (id, source) in &items {
+        for (i, (id, source)) in items.iter().enumerate() {
             {
                 let w = shared.want.lock().unwrap();
                 if w.stop || w.gen != gen {
                     break;
                 }
             }
-            // Skip anything already decoded or already known-bad.
+            // Skip anything already decoded large enough for these limits, or already known-bad.
             {
                 let c = shared.cache.lock().unwrap();
-                if c.ready.contains_key(id) || c.failed.contains_key(id) {
+                if c.failed.contains_key(id)
+                    || c.ready
+                        .get(id)
+                        .map(|r| limits.satisfied_by(r))
+                        .unwrap_or(false)
+                {
                     continue;
                 }
             }
-            let t_decode = std::time::Instant::now();
-            let result = decode(source);
-            let decode_ms = t_decode.elapsed().as_secs_f32() * 1000.0;
-            {
-                let mut c = shared.cache.lock().unwrap();
-                match result {
-                    Ok(img) => {
-                        c.ready.insert(
-                            *id,
-                            Ready {
-                                frames: Arc::new(img),
-                                decode_ms,
-                                scale_ms: 0.0,
-                            },
-                        );
-                    }
-                    Err(e) => {
-                        c.failed.insert(*id, e);
-                    }
-                }
-                evict_to_budget(&mut c, &want_ids, center, shared.cache_bytes);
-            }
+            // The center is published at full size first so the UI can upload it without waiting for
+            // the scale step; its fit copy then replaces it (the UI keeps the full texture it already has).
+            let (entry, fit_copy) = decode_entry(source, limits, i == 0);
+            publish(&shared, *id, entry, &want_ids, center);
             wake();
+            if let Some(fit) = fit_copy {
+                publish(&shared, *id, Ok(fit), &want_ids, center);
+            }
         }
     }
 }
 
-/// Drop decoded images until the retained bytes fit `cap`: images OUTSIDE the window go first, then the
-/// farthest inside it (by nearest-first position), never the `center`. Failed entries are pruned to the
-/// window (cheap strings, bounded to what is on screen).
+/// Decode `source` and size it for `limits`. Returns the entry to publish and, when `full_first` asked for
+/// the full frame to go out first, the fit copy to publish right after it. Animated images are never
+/// scaled (their frames stay as decoded, `is_full`).
+fn decode_entry(
+    source: &Source,
+    limits: Limits,
+    full_first: bool,
+) -> (Result<Ready, DecodeError>, Option<Ready>) {
+    let t_decode = std::time::Instant::now();
+    let frames = match decode(source) {
+        Ok(f) => f,
+        Err(e) => return (Err(e), None),
+    };
+    let decode_ms = t_decode.elapsed().as_secs_f32() * 1000.0;
+    let full_dims = frames
+        .frames
+        .first()
+        .map(|f| (f.image.width, f.image.height))
+        .unwrap_or((0, 0));
+    let (w, h) = full_dims;
+    let wanted = limits.wanted(w, h);
+    let is_still = frames.frames.len() == 1;
+    if !is_still || wanted == (w, h) {
+        // Nothing to scale: the frame already fits (or is animated). "Full" as decoded.
+        let entry = Ready {
+            frames: Arc::new(frames),
+            full_dims,
+            is_full: true,
+            decode_ms,
+            scale_ms: 0.0,
+        };
+        return (Ok(entry), None);
+    }
+    let t_scale = std::time::Instant::now();
+    let scaled = scale_to(&frames.frames[0].image, wanted.0, wanted.1);
+    let scale_ms = t_scale.elapsed().as_secs_f32() * 1000.0;
+    let clamped_only = limits.fit == (0, 0);
+    let fit_entry = Ready {
+        frames: Arc::new(Frames::still(scaled)),
+        full_dims,
+        // With no fit bound the scaled copy IS the largest the GPU takes: that counts as full.
+        is_full: clamped_only,
+        decode_ms,
+        scale_ms,
+    };
+    if full_first && !clamped_only && (w <= limits.max_dim || limits.max_dim == 0) {
+        let full_entry = Ready {
+            frames: Arc::new(frames),
+            full_dims,
+            is_full: true,
+            decode_ms,
+            scale_ms,
+        };
+        return (Ok(full_entry), Some(fit_entry));
+    }
+    (Ok(fit_entry), None)
+}
+
+/// Insert a decode result for `id` and re-apply the budget.
+fn publish(
+    shared: &Shared,
+    id: ItemId,
+    result: Result<Ready, DecodeError>,
+    want_ids: &[ItemId],
+    center: Option<ItemId>,
+) {
+    let mut c = shared.cache.lock().unwrap();
+    match result {
+        Ok(entry) => {
+            c.failed.remove(&id);
+            c.ready.insert(id, entry);
+        }
+        Err(e) => {
+            c.failed.insert(id, e);
+        }
+    }
+    evict_to_budget(&mut c, want_ids, center, shared.cache_bytes);
+}
+
+/// Drop decoded images until the retained bytes fit `cap`: images OUTSIDE the window go first, then
+/// full-size entries that are not the `center` (a zoomed-in copy the user has left behind), then the
+/// farthest inside the window (by nearest-first position), never the `center`. Failed entries are pruned
+/// to the window (cheap strings, bounded to what is on screen).
 fn evict_to_budget(cache: &mut Cache, want_ids: &[ItemId], center: Option<ItemId>, cap: usize) {
     let mut total: usize = cache.ready.values().map(|r| r.frames.bytes()).sum();
     if total > cap {
         // Rank by nearest-first position in the window; out-of-window ids get usize::MAX (evicted first).
         let rank = |id: &ItemId| want_ids.iter().position(|w| w == id).unwrap_or(usize::MAX);
         let mut ids: Vec<ItemId> = cache.ready.keys().copied().collect();
-        ids.sort_by_key(|id| rank(id));
+        ids.sort_by_key(|id| {
+            let r = rank(id);
+            let full_not_center = cache.ready.get(id).map(|e| e.is_full).unwrap_or(false)
+                && Some(*id) != center
+                && r != usize::MAX;
+            (r == usize::MAX, full_not_center, r)
+        });
         // Evict from the back (highest rank = out-of-window / farthest).
         while total > cap {
             match ids.pop() {
@@ -293,9 +488,119 @@ mod tests {
         };
         Ready {
             frames: Arc::new(Frames::still(img)),
+            full_dims: (px as u32, 1),
+            is_full: true,
             decode_ms: 0.0,
             scale_ms: 0.0,
         }
+    }
+
+    #[test]
+    fn evict_drops_full_non_center_before_farther_fit_entries() {
+        let mut c = Cache::default();
+        // Window [1 (center), 2, 3]; 2 is a FULL copy, 3 a fit copy of the same size.
+        c.ready.insert(1, frames_of(100));
+        c.ready.insert(2, frames_of(100));
+        let mut fit = frames_of(100);
+        fit.is_full = false;
+        c.ready.insert(3, fit);
+        evict_to_budget(&mut c, &[1, 2, 3], Some(1), 250);
+        assert!(c.ready.contains_key(&1), "center kept");
+        assert!(
+            !c.ready.contains_key(&2),
+            "the full non-center copy goes first"
+        );
+        assert!(c.ready.contains_key(&3), "the farther fit copy stays");
+    }
+
+    #[test]
+    fn limits_wanted_and_satisfied() {
+        let fit = Limits {
+            fit: (3440, 1416),
+            max_dim: 8192,
+        };
+        assert_eq!(fit.wanted(4592, 3448), (1886, 1416));
+        assert_eq!(fit.wanted(1000, 800), (1000, 800), "never enlarged");
+        let clamp = Limits {
+            fit: (0, 0),
+            max_dim: 8192,
+        };
+        assert_eq!(clamp.wanted(1342, 11035), (996, 8192));
+        assert_eq!(Limits::default().wanted(1342, 11035), (1342, 11035));
+        // A fit copy satisfies equal-or-smaller limits, not a larger region; a full entry always does.
+        let mut entry = frames_of(1886 * 1416 * 4);
+        entry.frames = Arc::new(Frames::still(DecodedImage {
+            width: 1886,
+            height: 1416,
+            rgba: vec![0u8; 1886 * 1416 * 4],
+        }));
+        entry.full_dims = (4592, 3448);
+        entry.is_full = false;
+        assert!(fit.satisfied_by(&entry));
+        assert!(Limits {
+            fit: (1920, 1080),
+            max_dim: 8192
+        }
+        .satisfied_by(&entry));
+        assert!(!Limits {
+            fit: (3840, 2160),
+            max_dim: 8192
+        }
+        .satisfied_by(&entry));
+        entry.is_full = true;
+        assert!(Limits {
+            fit: (3840, 2160),
+            max_dim: 8192
+        }
+        .satisfied_by(&entry));
+    }
+
+    #[test]
+    fn set_limits_dirties_only_when_a_bound_grows() {
+        let pf = Prefetcher::new(|| {}, 1 << 20);
+        let src = |n: u64| (n, Source::File(PathBuf::from(format!("no_such_{n}.png"))));
+        pf.set_want(vec![src(1)]);
+        let g = pf.generation();
+        pf.set_limits(Limits {
+            fit: (1920, 1080),
+            max_dim: 8192,
+        });
+        pf.set_want(vec![src(1)]);
+        assert_eq!(
+            pf.generation(),
+            g,
+            "a fit bound appearing shrinks entries: no re-decode"
+        );
+        pf.set_limits(Limits {
+            fit: (1280, 720),
+            max_dim: 8192,
+        });
+        pf.set_want(vec![src(1)]);
+        assert_eq!(pf.generation(), g, "shrinking never wakes");
+        pf.set_limits(Limits {
+            fit: (3440, 1416),
+            max_dim: 8192,
+        });
+        pf.set_want(vec![src(1)]);
+        assert_eq!(
+            pf.generation(),
+            g + 1,
+            "a grown fit bound dirties the window once"
+        );
+        pf.set_want(vec![src(1)]);
+        assert_eq!(pf.generation(), g + 1);
+    }
+
+    #[test]
+    fn want_full_bumps_once_per_id() {
+        let pf = Prefetcher::new(|| {}, 1 << 20);
+        let src = |n: u64| (n, Source::File(PathBuf::from(format!("no_such_{n}.png"))));
+        pf.set_want(vec![src(1)]);
+        let g = pf.generation();
+        pf.want_full(1);
+        assert_eq!(pf.generation(), g + 1);
+        pf.want_full(1);
+        assert_eq!(pf.generation(), g + 1, "a pending request is not re-issued");
     }
 
     #[test]
