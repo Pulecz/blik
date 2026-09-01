@@ -63,8 +63,12 @@ max_tex downscale, so BENCHMARKS.md's "PNG decode 1.5x libpng" reading was wrong
 the same day (journal 0024 has the commit list): `[perf] cache_mb`, derived radius, decode-to-fit with
 `want_full`, fast_image_resize scaler (also for thumbnails + the max-dim clamp), `--quick`, the
 decode_crates spike (turbojpeg = the v0.8 JPEG backend candidate). Headless: RSS 506 -> 150 MB on the
-16 MP folder. NEXT: the owner grants a `--quick` window (3 min), then the full `make bench` batch
-(~45 min) -> BENCHMARKS.md refresh -> tag v0.4.2 on confirm; then the v0.5 tree build.
+16 MP folder. Quick run (blik only, owner's go, same day): next 43 PASS, idle PASS, open 246 vs 241
+inconclusive at N=10, RSS 469 -> 290 MB = the 179 gate MISSED by 110 MB (BENCHMARKS.md "Regression
+preset" has the table + the suspects). NEXT: on the owner's go a 15-second smaps diagnostic (blik on a
+tiny image vs the 16 MP folder) to split the ~140 MB the windowed process carries over headless; then
+either open-at-fit (this slice) or "toolkit baseline, v0.8 O-7" as the ruling; then the full
+`make bench` batch (~45 min) -> BENCHMARKS.md refresh -> tag v0.4.2 on confirm; then the v0.5 tree build.
 
 ## Read order
 1. CLAUDE.md - rules + commands.

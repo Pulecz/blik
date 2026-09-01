@@ -63,7 +63,7 @@ Grid click / double-click / right-click, viewer click nav + middle-click fit (`[
 for movement; cull undo never overwrites / never desyncs; config typo warnings + file-order keymap; CLI
 usage errors + `--help`; overlay correctness (journal 0021).
 
-### v0.4.2 - perf core  [CODE DONE 2026-09-01; windowed gates await the owner's bench window]
+### v0.4.2 - perf core  [CODE DONE 2026-09-01; quick run: next + idle PASS, RSS 469 -> 290 misses the 179 gate]
 Pulled forward from v0.8 on 2026-09-01 (owner's ruling after the twelve-viewer round, journal 0024):
 the ARCHITECTURAL half of the perf debts, because v0.5 (cache resets on `Playlist::replace`), v0.9
 (compare view = two frames live) and RAW preview (decoder trait) all build on the cache shape and the
@@ -75,9 +75,12 @@ the UI thread); a three-minute `bench.py --quick` regression preset (blik + sway
 before a feature lands; a headless decode-crate spike (png vs zune-png, image-jpeg vs turbojpeg DCT
 scaling) whose verdict feeds v0.8. STATE: all of it landed the same day (c50e37d, 8579eec, 8c7f720,
 7a09190 + the decode-to-fit commit; journal 0024) - headless `--selftest` RSS on the 16 MP folder
-506 -> 150 MB with radius 8, scale 6-8 ms per neighbour; the windowed gates (open / next / RSS under
-the harness) and the BENCHMARKS.md refresh wait for a `--quick` run and then the full batch, each
-started only on the owner's go; tag on the owner's confirm. Micro-tuning of wgpu init (PipelineCache, lazy font atlas) STAYS in
+506 -> 150 MB with radius 8, scale 6-8 ms per neighbour. Windowed `--quick` (blik only, same day,
+BENCHMARKS.md "Regression preset"): next 43 ms PASS, idle 0.0% PASS, open 246 vs 241 inconclusive at
+N=10 (bimodal runs), RSS 469 -> 290 MB = FAIL against the 179 gate by 110 MB - the windowed process
+carries ~140 MB the headless one does not (wgpu/RADV baseline and/or the centre-full-first upload's
+63 MB copies; a 15-second smaps diagnostic on the owner's go splits it). The full batch, the
+BENCHMARKS.md refresh and the tag wait on that and on the owner's go. Micro-tuning of wgpu init (PipelineCache, lazy font atlas) STAYS in
 v0.8: O-7 replaces the vendored eframe and would discard it. Gates: RSS under swayimg's 179 MB on the
 16 MP folder, next-image <= 45 ms, open not worse than 241 ms, idle 0%. Every display-taking bench run
 needs the owner's explicit go for that run.

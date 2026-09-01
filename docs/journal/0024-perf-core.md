@@ -103,7 +103,12 @@ change - fixed with `scale_to(exact)` + a unit test).
 - Assumed: the centre-full-first publish keeps the open-to-pixels number (the scale step is paid after
   the upload). Would break if: the second publish (the fit copy replacing the full entry) triggered a
   re-upload - it does not (`tex_key` carries `is_full`; a full texture is kept). Verified by the
-  upload rule; the windowed `--quick` run confirms the number.
+  upload rule; the windowed `--quick` run (2026-09-01) read open 246 vs 241 at N=10 with bimodal runs -
+  not a regression the data can call; the full batch decides.
+- Assumed: getting the CPU cache under 179 MB gets the PROCESS under 179 MB. WRONG windowed: RSS 290
+  with the cache at ~107 MB of fit entries; the toolkit baseline was never measured alone and the
+  centre-full-first publish uploads a 63 MB `ColorImage` through a wgpu staging copy that RADV may keep
+  pooled. DESIGN bet O-14 stands (469 -> 290, -38%) but the gate needs the split measured first.
 - Assumed: `set_limits` every frame is free. Would break if: the mutex contended with a decoding worker
   (the worker holds `want` only for a gen check) - no; or if a resize storm dirtied the window each
   frame - only growth dirties, and only once until the next `set_want`.
@@ -124,7 +129,9 @@ change - fixed with `scale_to(exact)` + a unit test).
 - Windowed: `./target/release/blik -v <file>` prints `t_app_new=`, `t_first_frame=`, a `first-paint`
   line with `decode_ms= scale_ms= upload_ms=`, then `showing ... decode_ms=` per image.
 - `python3 bench/bench.py --quick` (owner's go) adds `blik_t_app_new`, `blik_decode_ms`,
-  `blik_upload_ms` rows to the CSV.
+  `blik_upload_ms` rows to the CSV. First run 2026-09-01 (`--viewers blik`, N=10): open 246 / map 180 /
+  next 43 / RSS 290 MB / idle 0.0%; stamps t_app_new 130, t_first_frame 168, decode 75, scale 0
+  (centre published full first), upload 9. Table + reading in BENCHMARKS.md "Regression preset".
 
 ## Open questions
 - O-13: the split between eframe's window creation and the wgpu adapter request stays inside the vendored

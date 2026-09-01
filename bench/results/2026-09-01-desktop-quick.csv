@@ -1,0 +1,140 @@
+# date: 2026-09-01
+# host: desktop
+# kernel: 7.1.11-arch1-1
+# cpu: AMD Ryzen 9 9950X3D 16-Core Processor
+# governor: powersave
+# sway: sway 1:1.12-4
+# mesa: mesa 1:26.2.1-1
+# grim: grim 1.5.0-2
+# wtype: wtype 0.4-2
+# output: DP-1 3440x1440@175Hz scale 1.0
+# set: g80-jpeg
+# metric units: ms | pct | kB | ratio; valid=no rows are kept for the record and excluded from the charts
+viewer,version,condition,metric,unit,run,value,valid,note
+blik,blik 0.4.1,first-run,open_t_map,ms,0,233.9,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,first-run,open_t_change,ms,0,245.9,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,first-run,open_t_image,ms,0,307.1,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=17ms"
+blik,blik 0.4.1,first-run,open_ncc_fit,ratio,0,0.9,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,first-run,probe_delta_internal,ms,0,29.8,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.4.1,first-run,blik_t_app_new,ms,0,181.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.4.1,first-run,blik_t_first_frame,ms,0,220.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.4.1,first-run,blik_decode_ms,ms,0,76.0,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.4.1,first-run,blik_scale_ms,ms,0,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.4.1,first-run,blik_upload_ms,ms,0,9.1,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.4.1,first-run,next_t_image,ms,0,45.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=15ms
+blik,blik 0.4.1,warm,open_t_map,ms,1,182.7,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,open_t_change,ms,1,204.7,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,open_t_image,ms,1,249.3,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=16ms"
+blik,blik 0.4.1,warm,open_ncc_fit,ratio,1,0.9,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,probe_delta_internal,ms,1,25.7,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.4.1,warm,blik_t_app_new,ms,1,130.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.4.1,warm,blik_t_first_frame,ms,1,170.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.4.1,warm,blik_decode_ms,ms,1,75.5,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.4.1,warm,blik_scale_ms,ms,1,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.4.1,warm,blik_upload_ms,ms,1,11.3,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.4.1,warm,next_t_image,ms,1,42.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=13ms
+blik,blik 0.4.1,warm,idle_cpu,pct,1,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); 5.0s after a 3s settle
+blik,blik 0.4.1,warm,idle_rss,kB,1,297288,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); VmRSS after the idle window
+blik,blik 0.4.1,warm,open_t_map,ms,2,180.4,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,open_t_change,ms,2,191.3,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,open_t_image,ms,2,249.3,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=14ms"
+blik,blik 0.4.1,warm,open_ncc_fit,ratio,2,0.9,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,probe_delta_internal,ms,2,28.1,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.4.1,warm,blik_t_app_new,ms,2,134.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.4.1,warm,blik_t_first_frame,ms,2,167.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.4.1,warm,blik_decode_ms,ms,2,76.3,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.4.1,warm,blik_scale_ms,ms,2,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.4.1,warm,blik_upload_ms,ms,2,9.5,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.4.1,warm,next_t_image,ms,2,45.2,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=15ms
+blik,blik 0.4.1,warm,idle_cpu,pct,2,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); 5.0s after a 3s settle
+blik,blik 0.4.1,warm,idle_rss,kB,2,297116,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); VmRSS after the idle window
+blik,blik 0.4.1,warm,open_t_map,ms,3,143.8,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,open_t_change,ms,3,163.4,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,open_t_image,ms,3,214.8,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=13ms"
+blik,blik 0.4.1,warm,open_ncc_fit,ratio,3,0.9,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,probe_delta_internal,ms,3,24.6,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.4.1,warm,blik_t_app_new,ms,3,101.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.4.1,warm,blik_t_first_frame,ms,3,130.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.4.1,warm,blik_decode_ms,ms,3,75.2,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.4.1,warm,blik_scale_ms,ms,3,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.4.1,warm,blik_upload_ms,ms,3,8.7,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.4.1,warm,next_t_image,ms,3,45.7,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=15ms
+blik,blik 0.4.1,warm,idle_cpu,pct,3,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); 5.0s after a 3s settle
+blik,blik 0.4.1,warm,idle_rss,kB,3,297228,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); VmRSS after the idle window
+blik,blik 0.4.1,warm,open_t_map,ms,4,148.2,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,open_t_change,ms,4,164.4,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,open_t_image,ms,4,224.6,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms"
+blik,blik 0.4.1,warm,open_ncc_fit,ratio,4,0.9,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,probe_delta_internal,ms,4,22.7,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.4.1,warm,blik_t_app_new,ms,4,111.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.4.1,warm,blik_t_first_frame,ms,4,137.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.4.1,warm,blik_decode_ms,ms,4,75.4,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.4.1,warm,blik_scale_ms,ms,4,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.4.1,warm,blik_upload_ms,ms,4,9.4,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.4.1,warm,next_t_image,ms,4,34.1,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=12ms
+blik,blik 0.4.1,warm,open_t_map,ms,5,146.1,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,open_t_change,ms,5,156.2,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,open_t_image,ms,5,222.1,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=13ms"
+blik,blik 0.4.1,warm,open_ncc_fit,ratio,5,0.9,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,probe_delta_internal,ms,5,20.3,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.4.1,warm,blik_t_app_new,ms,5,116.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.4.1,warm,blik_t_first_frame,ms,5,134.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.4.1,warm,blik_decode_ms,ms,5,74.0,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.4.1,warm,blik_scale_ms,ms,5,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.4.1,warm,blik_upload_ms,ms,5,11.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.4.1,warm,next_t_image,ms,5,35.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=14ms
+blik,blik 0.4.1,warm,open_t_map,ms,6,180.3,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,open_t_change,ms,6,192.7,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,open_t_image,ms,6,242.0,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=17ms"
+blik,blik 0.4.1,warm,open_ncc_fit,ratio,6,0.9,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,probe_delta_internal,ms,6,29.2,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.4.1,warm,blik_t_app_new,ms,6,127.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.4.1,warm,blik_t_first_frame,ms,6,168.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.4.1,warm,blik_decode_ms,ms,6,74.1,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.4.1,warm,blik_scale_ms,ms,6,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.4.1,warm,blik_upload_ms,ms,6,8.8,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.4.1,warm,next_t_image,ms,6,43.2,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=13ms
+blik,blik 0.4.1,warm,open_t_map,ms,7,191.5,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,open_t_change,ms,7,204.4,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,open_t_image,ms,7,253.7,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=18ms"
+blik,blik 0.4.1,warm,open_ncc_fit,ratio,7,0.9,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,probe_delta_internal,ms,7,28.9,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.4.1,warm,blik_t_app_new,ms,7,139.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.4.1,warm,blik_t_first_frame,ms,7,179.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.4.1,warm,blik_decode_ms,ms,7,75.3,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.4.1,warm,blik_scale_ms,ms,7,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.4.1,warm,blik_upload_ms,ms,7,9.4,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.4.1,warm,next_t_image,ms,7,28.7,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=15ms
+blik,blik 0.4.1,warm,open_t_map,ms,8,147.1,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,open_t_change,ms,8,164.3,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,open_t_image,ms,8,219.0,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms"
+blik,blik 0.4.1,warm,open_ncc_fit,ratio,8,0.9,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,probe_delta_internal,ms,8,19.0,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.4.1,warm,blik_t_app_new,ms,8,116.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.4.1,warm,blik_t_first_frame,ms,8,135.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.4.1,warm,blik_decode_ms,ms,8,73.8,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.4.1,warm,blik_scale_ms,ms,8,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.4.1,warm,blik_upload_ms,ms,8,8.4,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.4.1,warm,next_t_image,ms,8,41.1,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=13ms
+blik,blik 0.4.1,warm,open_t_map,ms,9,191.8,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,open_t_change,ms,9,202.3,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,open_t_image,ms,9,268.1,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=15ms"
+blik,blik 0.4.1,warm,open_ncc_fit,ratio,9,0.9,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,probe_delta_internal,ms,9,30.2,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.4.1,warm,blik_t_app_new,ms,9,146.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.4.1,warm,blik_t_first_frame,ms,9,179.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.4.1,warm,blik_decode_ms,ms,9,75.2,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.4.1,warm,blik_scale_ms,ms,9,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.4.1,warm,blik_upload_ms,ms,9,8.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.4.1,warm,next_t_image,ms,9,45.1,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=14ms
+blik,blik 0.4.1,warm,open_t_map,ms,10,188.7,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,open_t_change,ms,10,199.4,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,open_t_image,ms,10,259.3,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=19ms"
+blik,blik 0.4.1,warm,open_ncc_fit,ratio,10,0.9,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.4.1,warm,probe_delta_internal,ms,10,23.4,yes,"default config (fit, name sort); prefetch radius 3; prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.4.1,warm,blik_t_app_new,ms,10,144.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.4.1,warm,blik_t_first_frame,ms,10,177.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.4.1,warm,blik_decode_ms,ms,10,74.7,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.4.1,warm,blik_scale_ms,ms,10,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.4.1,warm,blik_upload_ms,ms,10,9.2,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.4.1,warm,next_t_image,ms,10,43.6,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=14ms

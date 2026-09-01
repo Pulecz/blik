@@ -388,6 +388,34 @@ The published tables above come ONLY from the full batch at a release. Display-f
 at all: `./target/release/blik --selftest bench/scratch/img-g80-jpeg` (decode_ms per image + RSS).
 v0.4.2 gates (ROADMAP): RSS under swayimg's 179 MB on this folder, next <= 45 ms, open not worse than
 241 ms, pics2 open not worse than 375 ms, idle 0.0%.
+
+First quick run, 2026-09-01 (`--quick --viewers blik`, binary = commit 753caf4, still reporting 0.4.1;
+warm N=10; `bench/results/2026-09-01-desktop-quick.csv`). The owner ruled the other viewers keep the
+morning's full-batch rows, so only blik was re-measured:
+
+| metric | 0.4.1 (full batch, N=20) | 0.4.2 candidate (quick, N=10) | gate |
+|---|---|---|---|
+| open-to-pixels warm median / p95 | 241 / - | 246 / 264 | <= 241: INCONCLUSIVE (+5 ms) |
+| window-mapped warm median | 161 | 180 | - |
+| next-image warm median / p95 | 42 / - | 43 / 45 | <= 45: PASS |
+| resident memory after next | 469 | 290 | < 179: FAIL (-38%) |
+| idle CPU | 0.0% | 0.0% | 0.0%: PASS |
+| stamps (ms) | - | t_app_new 130, t_first_frame 168, decode 75, scale 0, upload 9 | - |
+
+Reading: (1) next-image and idle hold. (2) open/map moved inside the run's own spread: the ten runs are
+bimodal (map 144-148 in four runs, 180-192 in six; 0.4.1's N=20 median 161 sits between the modes), and
+the open path changed only by the centre-full-first publish, so N=10 cannot call a +5 ms difference -
+the full batch decides. `t_app_new` = 130 ms says eframe + wgpu device creation is more than half of
+the open time, which is the v0.8 O-7/O-13 micro-tuning territory, not this slice's. (3) RSS: 469 -> 290
+is the cache change (the headless `--selftest` on the same folder reads 150 MB with radius 8), but the
+windowed process carries ~140 MB the headless one does not, and the gate is missed by 110 MB. Unmeasured
+suspects, in order: the wgpu + RADV + eframe baseline itself (never measured on a tiny image with
+`--idle`), and the centre-full-first upload (a 63 MB `ColorImage` plus wgpu's staging copy of the 16 MP
+frame; RADV pools freed host-visible allocations, so both may stay resident). Next step (owner's go,
+~15 s of display): blik on one tiny image and on this folder, `VmRSS` + `smaps_rollup`, to split the
+140 MB; if the full-first upload is the cost, opening AT FIT (decode 75 + scale 7 ms against an upload
+of 63 MB -> 10.7 MB) trades ~5 ms of open for one or two 63 MB copies, and the 1:1 view already goes
+through `want_full` anyway.
 Everything runs inside the repo: images from `bench/images/<set>/`, copies and private viewer configs
 under `bench/scratch/` (both gitignored). Hands off the keyboard and mouse for ~20 minutes;
 `bench/README.md` has the fairness and safety rules.
@@ -396,7 +424,8 @@ under `bench/scratch/` (both gitignored). Hands off the keyboard and mouse for ~
 `bench/results/2026-09-01-desktop.csv` (2204 rows incl. the calibrate rows of the day's harness work and
 the invalid runs, marked `valid=no`), `bench/results/2026-09-01-desktop.md` (the tables above),
 `bench/results/2026-09-01-desktop-pics2.csv` + `.md` (the second set, twelve viewers; the morning's
-seven-viewer pics2 run is kept as `-pics2-7viewers`), `bench/charts/*.svg` and `proof-*.jpg`.
+seven-viewer pics2 run is kept as `-pics2-7viewers`), `bench/results/2026-09-01-desktop-quick.csv` (the
+blik-only v0.4.2 candidate quick run, commit 753caf4), `bench/charts/*.svg` and `proof-*.jpg`.
 Previous round: `bench/results/2026-08-29-desktop.csv` / `.md` (seven viewers, commit 0b8bb9f).
 Harness: commit 4315d80 (+ 0b37f3c `--set`, d91a27b in-repo sets and the chmod-free sandbox, 3d73728
 the stall fixes and the five start modes). Results: the commit that added the 2026-09-01 files
