@@ -1,6 +1,6 @@
 # RESEARCH: nsxiv
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 measured section replaced by the published 2026-09-01 numbers (-n INDEX); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/nsxiv/ (behavior + ideas only).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 [keys.tree] landed (v0.5); 2026-09-01 measured section replaced by the published 2026-09-01 numbers (-n INDEX); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/nsxiv/ (behavior + ideas only).
 License: GPL-2.0-or-later (confirmed) - described behavior + ideas ONLY, no code copied. Lang: C, Imlib2,
 raw Xlib. Two modes: MODE_IMAGE, MODE_THUMB, over one global `files[]` array.
 
@@ -78,7 +78,7 @@ raw Xlib. Two modes: MODE_IMAGE, MODE_THUMB, over one global `files[]` array.
   command; ALL rows matching a key run (process_bindings ORs their dirty flags) [main.c:713-729];
   typed digits accumulate a vim-style count prefix consumed by the next command (`5G`, `3n`)
   [main.c:757-760]; each command returns "dirty" and the loop redraws once [main.c:764-765].
-  blik: HAVE (TOML `[keys]` tables at runtime, `[keys.tree]` coming v0.5). Count prefix: MISSING.
+  blik: HAVE (TOML `[keys]` tables at runtime, `[keys.tree]` since v0.5). Count prefix: MISSING.
   PROPOSED: KEEP the (modifiers, key, command, arg, mode) shape - it is what the TOML tables encode.
   REJECT the digit count prefix: blik's bare 1-9 ARE the cull slots, a count prefix would collide with
   the core key model. REJECT multiple commands per key (config presets POST-1.0 may revisit).

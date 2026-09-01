@@ -74,8 +74,17 @@ the harness: RSS 253 flat, next 32 ms, open 245, idle 0.0. Owner ruled: the 256 
 low-RAM users lower `[perf] cache_mb` (caveats in default-config.toml + README). v0.4.2 TAGGED
 2026-09-01 on the quick numbers - the owner ruled the full `make bench` batch SKIPPED for 0.4.2 (the
 other viewers' rows are known; BENCHMARKS.md's twelve-viewer tables stay 0.4.1 until a later release
-re-measures). NEXT: the v0.5 tree build (Fable 5, this session; owner's call 2026-09-01) - scope =
-ROADMAP v0.5 plus natural sort as the default, companion files, recent dirs (journals 0025 / 0026).
+re-measures). Then the v0.5 TREE BUILD landed the same day (Fable 5; journals 0025 / 0026; eight commits
+4003f3e..4239960): blik-core `tree` + `counts` + `recent`, `Playlist::replace` with fresh ids + cache
+`clear`s, `App::load_dir`, the panel (`crates/blik/src/tree.rs`: `egui::Panel::left` + `CentralPanel`
+inside the fork's `ui()`, `Mode::Tree` keymap table, `[tree]` config), runtime targets + `targets.toml`
++ the Save / Forget / Stay exit prompt, "New folder...", drag-and-drop from the grid with spring-load,
+recent folders picker, natural sort as the default, companion files on every cull op. Headless proof:
+111 core + 7 bin tests, `--selftest` unchanged (RSS 106 MB); one bounded smoke launch showed the panel
+revealed (8 readdirs, 2 ms) at 0 idle CPU ticks. NEXT (owner): a hands-off window for the focus-guarded
+GUI proof (keys, drop, prompts, exit prompt -> targets.toml) on a scratch copy; one `--quick` with the
+panel closed and one sample with it open (own go); tag v0.5.0 on confirm (version bump in the
+chore(release) commit); then v0.6 structural edit (its write-back spike is the next SPIKE GATE).
 
 ## Read order
 1. CLAUDE.md - rules + commands.
@@ -112,7 +121,8 @@ image folders are the owner's - the agent writes code + exact commands, the owne
    #8398 Wayland occluded-CPU fix - decided by spike S1 (D-5). blik-core stays toolkit-agnostic so a
    TUI/softbuffer front-end can follow; the app paints one full-rect canvas via the fork's `ui()`. S6
    proved `egui::Panel::left(..).show(ui, ..)` + `CentralPanel` work inside that root `Ui` - there is no
-   `SidePanel` in egui 0.36 - which is how v0.5 adds the tree panel.)
+   `SidePanel` in egui 0.36 - which is how v0.5 added the tree panel: `crates/blik/src/tree.rs` paints
+   the panel, `App::content` in main.rs paints the viewer / grid into the `CentralPanel`.)
 4. Can you run a 50k-image scan benchmark yourself and paste the numbers? (Answer: not on the owner's REAL
    folders - write the code + exact command, the owner runs it and reports. Bounded, self-exiting checks on
    a sandbox - unit tests, `--selftest*` on generated images, a fullscreen GUI capture driven by swaymsg +

@@ -1,6 +1,6 @@
 # RESEARCH: pqiv
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-09-01 measured section replaced by the published 2026-09-01 numbers (--browse); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/pqiv/ (behavior + ideas only).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 [keys.tree] landed (v0.5); 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-09-01 measured section replaced by the published 2026-09-01 numbers (--browse); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/pqiv/ (behavior + ideas only).
 License: GPL-3.0-or-later (confirmed). Lang: C/GTK3 (8325-line pqiv.c + backends/*.c + lib/). Identity: a
 fast viewer whose spine is ONE sorted nav list that unifies loose files, archive members, and PDF pages.
 
@@ -73,7 +73,7 @@ fast viewer whose spine is ONE sorted nav list that unifies loose files, archive
   [pqiv.c:416]; `output_file_list` action dumps the list to stdout [pqiv.c:700]; `--browse` = open a
   file and also load its whole directory [pqiv.c:449]; `--watch-files on|off|changes-only` via
   GFileMonitor on files and directories [pqiv.c:475,1727,2513].
-  blik: grid HAVE (v0.3, own key context - `[keys]` tables per context, `[keys.tree]` coming v0.5);
+  blik: grid HAVE (v0.3, own key context - `[keys]` tables per context, `[keys.tree]` since v0.5);
   adjacent thumb preload HAVE (visible-first worker pool); on-disk cache MISSING (O-4 v0.8); follow
   mode MISSING; `--browse` behaviour HAVE (`blik FILE` riffles the folder, `--single` opts out);
   stdin/list ingestion MISSING (POST-1.0); inotify MISSING (POST-1.0). PROPOSED: ADD v0.8 O-4 with the

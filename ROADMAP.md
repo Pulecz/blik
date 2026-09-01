@@ -5,7 +5,11 @@ this file is only about ORDER + milestone grouping. Scope discipline lives in DE
 and 8 (risks) - resist drift toward an editor or a DAM.
 
 ## Status (2026-09-01)
-- 2026-09-01: v0.4.2 PERF CORE in progress (below) - inserted before v0.5 by the owner's ruling; the
+- 2026-09-01 (later): v0.5 FOLDER TREE code landed in one session (journals 0025 / 0026, eight
+  commits): the panel, runtime targets + state file + exit prompt, new folder, drag-and-drop cull,
+  recent folders, natural sort as the default, companion files. PENDING the owner: the focus-guarded
+  GUI proof pass on a scratch copy, one `--quick` (own go), the v0.5.0 tag.
+- 2026-09-01: v0.4.2 PERF CORE shipped (below) - inserted before v0.5 by the owner's ruling; the
   stamps landed first and already corrected one benchmark reading (the tall PNG decodes in 23 ms; the
   cost was the UI-thread max_tex downscale, journal 0024).
 - Scaffold + research sweep: DONE (viewers, organizers, market-gap synthesis in SURVEY). The RESEARCH-GAP
@@ -92,7 +96,7 @@ v0.8: O-7 replaces the vendored eframe and would discard it. Gates: RSS under sw
 16 MP folder, next-image <= 45 ms, open not worse than 241 ms, idle 0%. Every display-taking bench run
 needs the owner's explicit go for that run.
 
-### v0.5 - folder tree + runtime targets  [SPIKED: S6 PASS 2026-08-28]
+### v0.5 - folder tree + runtime targets  [CODE DONE 2026-09-01 (journals 0025 / 0026); GUI proof + `--quick` + tag pending the owner]
 The XnViewMP-style folder-tree side panel, exactly as the owner chose it (DESIGN sec 5 "Folder TREE"):
 lazy whole-filesystem tree revealed to the opened folder, a toggle in both viewer and grid, own
 `[keys.tree]` table, click / Enter loads a folder into grid + viewer, digits / context menu SET TARGET N at
@@ -101,7 +105,11 @@ runtime (state file `$XDG_STATE_HOME/blik/targets.toml` over config, save-or-for
 spring-load, lazy per-folder image counts (`[tree] counts`), natural sort of folder names. Build shape:
 spikes/tree_panel/RESULTS.md "Decision" (blik-core `tree` module + counts pool; bin `tree.rs`; `Playlist::
 replace` + cache resets; `[tree]` config; targets state-file writer). Also here: recent-dirs, the
-LocationSource seam if it falls out naturally. Assignment: owner's call.
+LocationSource seam if it falls out naturally. BUILT 2026-09-01 by Fable 5 (owner's call): everything
+above plus the owner's three extras - natural sort as the default `[view] sort`, companion files
+travelling with cull ops, recent folders (`recent.toml` + picker). The LocationSource seam did NOT fall
+out (a folder load is `Playlist::replace` over `scan_dir`; the trait waits for a second location kind).
+Not built: off-thread reveal on a slow mount (synchronous on panel open, 2 ms local / 39 ms sshfs).
 
 ### v0.6 - structural edit
 Crop / rotate / flip / resize / format-convert WRITE-BACK (lossless JPEG where possible, O-6; oculante

@@ -1,6 +1,6 @@
 # RESEARCH: culling-tools (Photo Mechanic, FastRawViewer, Narrative Select, AfterShoot, darktable culling, digiKam Light Table)
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-08-29 written; 2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified claims resolved, blik status refreshed). 2026-09-01 blik memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 companion files + tree flipped to HAVE (v0.5); 2026-08-29 written; 2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified claims resolved, blik status refreshed). 2026-09-01 blik memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024).
 Source: vendor docs on the web, ALL accessed 2026-08-29 (no source clones). Citation prefixes: PMD = https://docs.camerabits.com/support/solutions/articles/ ,
 FRV = https://www.fastrawviewer.com/ , NAR = https://help.narrative.so/en/articles/ , AS = https://support.aftershoot.com/en/articles/ ,
 DT = https://docs.darktable.org/usermanual/5.0/en/ , DK = https://docs.digikam.org/en/ . Anything else is a full URL.
@@ -131,7 +131,7 @@ accessed 2026-08-29]; Down drops a frame [https://helpx.adobe.com/sg/bridge/usin
 | focus check | loupe at cursor 25-800% (PM); peaking (FRV) | blik: PARTIAL (zoom to cursor, `actual` mode, `0` cycles fit/fill/actual/width/height; nearest/linear filter toggle by zoom = v0.8) | ADD "keep zoom level across next/prev" - not in the 2026-08-29 rulings, smallest fit is v0.9 beside compare (DESIGN to place); peaking REJECT (value only on a real RAW pipeline) |
 | exposure truth | RAW histogram + over/under + per-channel stats (FRV) | blik: MISSING | REJECT for v1.0 - needs full RAW decode, which is post-1.0 |
 | second pass | filter by tag/rating in the same view | blik: PARTIAL (a target folder IS the bin - re-open it; no filter) | POST-1.0 (filter-by-flag + live filter box - ruling 2026-08-29) |
-| output | copy/move dialog, rename, sidecar travels, hand-off to editor | blik: HAVE move/copy/trash + undo (v0.2); MISSING companion-file travel, pattern rename, exec hand-off | ADD companion-file travel (existing .xmp / RAW+JPEG pair moves with the image) v0.5-v0.8 per ruling - a silent data-loss bug otherwise; pattern rename + IPC/hooks (O-3) POST-1.0 |
+| output | copy/move dialog, rename, sidecar travels, hand-off to editor | blik: HAVE move/copy/trash + undo (v0.2) + companion-file travel (v0.5: .xmp / .txt / RAW+JPEG pair move, copy, trash and undo with the image); MISSING pattern rename, exec hand-off | pattern rename + IPC/hooks (O-3) POST-1.0 |
 | undo | FRV undo of rating/copy/move/reject; PM Ctrl-Z | blik: HAVE (v0.2 single-level whole-batch undo `u`, exact positions, refuses to overwrite) | KEEP |
 | AI assists | eyes/focus/blur/duplicates, local GPU | blik: MISSING | REJECT - scope + model weights + GPU inference |
 
@@ -162,11 +162,11 @@ Shift+Delete = the only non-undoable step, `c` arm-lock with `[cull] arm_on_star
 2. Linked 2-up compare: active pane + fixed reference pane, G copies active -> reference, a toggle links the panes (PM L = scrolling; FRV padlock and darktable
    default = zoom AND pan). blik: MISSING. PROPOSED: ADD v0.9 (ruled; N<=4 tiles post-1.0).
 3. Companion files travel with the image on move/copy/trash: .xmp sidecars, RAW+JPEG pairs, PM's "Copy WAV files" - blik's fileops today would orphan them.
-   blik: MISSING. PROPOSED: ADD v0.5-v0.8 (ruled: existing companions travel; blik never writes sidecars of its own).
+   blik: HAVE (v0.5: `fileops::companions` - same-stem .xmp/.txt/RAW + `<name>.xmp` travel on move/copy/trash/undo; blik never writes sidecars of its own).
 4. FRV's file-op undo stack (rating, copy, move, reject in reverse order) and its rule that the irreversible action (Clear _Rejected) has NO hotkey at all.
    blik: HAVE (single-level batch undo; Shift+Delete is the one non-undoable key and IS bound). PROPOSED: KEEP; a multi-level stack is not in any slice.
-5. PM's "Open destination as Contact Sheet" after a copy/move + View > Tagged/Ratings filters = the second pass without leaving the app. blik: PARTIAL (v0.5 tree
-   panel lets you jump to the target folder; no filters). PROPOSED: POST-1.0 for the filters (ruled).
+5. PM's "Open destination as Contact Sheet" after a copy/move + View > Tagged/Ratings filters = the second pass without leaving the app. blik: PARTIAL (the v0.5 tree
+   panel jumps to the target folder - click / Enter loads it; no filters). PROPOSED: POST-1.0 for the filters (ruled).
 ## Reject / overkill for blik
 AI assessments (local GPU inference, model weights, faces); catalogs (PM Plus, darktable library.db, digiKam DB); ingest with IPTC templates and code replacements;
 RAW histogram / per-channel exposure statistics / focus peaking (worth it only on a real RAW pipeline, which is post-1.0); 4-up, 12-up and 16-up survey grids (2-up

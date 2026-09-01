@@ -23,8 +23,10 @@ measured 0.4.1 on 2026-08-29 and again on 2026-09-01 against eleven viewers (9th
 heaviest RSS, fast group on next-image):
 v0.4.2 PERF CORE shipped the same day (O-14 memory budget + O-8 decode-to-fit + O-13 stamps + a
 `bench.py --quick` preset; RSS 469 -> 253, next 42 -> 32; tagged on the quick numbers, full bench skipped
-by owner ruling; wgpu micro-tuning stays v0.8). NEXT: v0.5 folder tree (journal 0025), then v0.9
-compare + color + JXL + RAW preview; `make bench` re-measures at a later release, not every one. Every display-taking
+by owner ruling; wgpu micro-tuning stays v0.8). v0.5 FOLDER TREE code landed the same day (journals
+0025 / 0026: panel, runtime targets, new folder, drag-and-drop, recent dirs, natural sort default,
+companion files) - GUI proof + `--quick` + the v0.5.0 tag wait on the owner. Then v0.6 structural edit
+(spike first), v0.9 compare + color + JXL + RAW preview; `make bench` re-measures at a later release. Every display-taking
 bench run needs the owner's explicit go for THAT run - never start one as a plan's last step.
 
 ## Build / run commands

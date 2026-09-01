@@ -3,7 +3,7 @@
 Single source of truth. When someone asks "why does blik do X" or "why does it NOT have Y", the answer
 is here or gets added here. Research findings live in RESEARCH_*.md and SURVEY.md; DECISIONS live here.
 
-Status: v0.4.1 shipped (2026-08-28); the tree-panel spike S6 PASSED the same evening (section 6) and the
+Status: v0.4.2 shipped (2026-09-01) and the v0.5 tree build landed the same day (journals 0025 / 0026; GUI proof + tag pending); the tree-panel spike S6 PASSED 2026-08-28 (section 6) and the
 v0.5 tree build is next; the design program began 2026-08-26. App code lives in crates/ (blik-core + the
 egui bin); spikes still gate every NEW risky feature.
 
@@ -42,7 +42,7 @@ open, built-in keyboard cull - are NOT an empty intersection. swayimg fills four
 pixels, 179 MB, native, GPL) and leaves cull to Lua scripts; imv and nsxiv are as fast and lighter but
 X11 / script-cull; nomacs, Loupe, qView are native Wayland and GPU-rendered too. blik's ONE unique leg is
 the numbered-target cull loop (bare digits move, undo restores the batch) in the same binary as a
-virtualized grid and (v0.5) a folder tree - nobody in the 2026 landscape ships that: XnViewMP moves
+virtualized grid and a folder tree (v0.5) - nobody in the 2026 landscape ships that: XnViewMP moves
 through a dialog, Geeqie/gThumb collect then act, the pro cullers (Photo Mechanic, FastRawViewer,
 Narrative, AfterShoot) flag into XMP and hand off. MEASURED 2026-09-01 (blik 0.4.1, twelve viewers, one
 16 MP JPEG; the 2026-08-29 seven-viewer round said the same): blik opens 9th of twelve (241 ms; qView 122,
@@ -244,7 +244,7 @@ and RESULTS.md (bold Verdict, real numbers, decision, follow-ups folded here). S
   enumerate is readdir-fast (153k in ~1-2s; the "~85s" was `ls -l`, not blik), so v0.3 just scans off-thread,
   no spike. The watch half (notify/inotify -> live grid updates) is deferred POLISH, not a gate. (See sec 5
   Grid + R-3.)
-- S6 tree panel (2026-08-28, spikes/tree_panel/) - PASS. A lazy folder tree as `egui::Panel::left` +
+- S6 tree panel (2026-08-28, spikes/tree_panel/) - PASS; BUILT as v0.5 on 2026-09-01 (journal 0025, fresh code from these patterns). A lazy folder tree as `egui::Panel::left` +
   `CentralPanel` inside the fork's root `ui()`, a row context menu, drag-and-drop from the grid onto rows
   (spring-load), modal prompts, a window-close intercept. RELEASE, fullscreen 3440x1440: idle 0.0%,
   occluded 0.0%, 0.0% with the menu / a modal / the prompt open or the pointer parked on the resize edge;
