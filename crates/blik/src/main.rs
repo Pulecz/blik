@@ -30,11 +30,14 @@ use eframe::egui;
 
 use blik_core::{
     base_scale, cull, prefetch_radius, scan_dir, sort_paths, Command, ItemId, Key, KeyChord,
-    Keymap, Limits, Mode, Mods, Playlist, Prefetcher, ScaleMode, SortKey, Source, Thumbnailer,
+    Keymap, Limits, Mode, Mods, Nav, Playlist, Prefetcher, ScaleMode, SortKey, Source, Thumbnailer,
     ViewState, FRAME_BYTES_ESTIMATE,
 };
 
 mod grid;
+mod tree;
+
+use tree::Focus;
 
 /// The prefetch window the UI wants, nearest-first: each id paired with a fresh clone of its source (so a
 /// moved item's new path is what a later re-decode uses). Shared by the App and the headless benchmarks.
@@ -141,6 +144,8 @@ struct App {
     /// first one).
     sort: SortKey,
     sort_reverse: bool,
+    /// The folder-tree side panel (v0.5): model, rows, counts pool, focus.
+    tree: tree::Panel,
 }
 
 impl App {
@@ -169,6 +174,28 @@ impl App {
         let info_fields = loaded.info_fields;
         let mouse_click_navigates = loaded.mouse_click_navigates;
         let (sort, sort_reverse) = (loaded.sort, loaded.sort_reverse);
+        // The four style knobs between "reactive" and a 2-12 Hz idle trickle (spike S6 gotcha 2): no
+        // panel / popup / modal animation, no text-cursor blink, no scroll animation. Tooltips are simply
+        // never used.
+        cc.egui_ctx.all_styles_mut(|s| {
+            s.animation_time = 0.0;
+            s.visuals.text_cursor.blink = false;
+            s.scroll_animation = egui::style::ScrollAnimation::none();
+        });
+        let mut tree_panel = tree::Panel::new(
+            {
+                let ctx = cc.egui_ctx.clone();
+                move || ctx.request_repaint()
+            },
+            loaded.tree_counts,
+            loaded.tree_show_hidden,
+            loaded.tree_width,
+            verbose,
+        );
+        // A folder with no images shows the panel regardless: the tree is how the user leaves it.
+        if loaded.tree_open_on_start || playlist.is_empty() {
+            tree_panel.show(&cur_dir);
+        }
         // Wake the UI (a repaint) whenever a background decode lands - keeps idle CPU at ~0.
         let ctx = cc.egui_ctx.clone();
         // GPU max texture dimension (wgpu defaults to 8192); larger images are downscaled before upload.
@@ -230,6 +257,7 @@ impl App {
             cur_dir,
             sort,
             sort_reverse,
+            tree: tree_panel,
         };
         app.refocus();
         app
@@ -239,7 +267,6 @@ impl App {
     /// ids, drop every id-keyed cache (prefetch, thumbs, grid textures, the viewer texture) and the undo
     /// record (a restore into a different list would desync it, R-8), then show the first image. The
     /// mode stays (grid stays grid). An empty folder is a legal state: the canvas says so.
-    #[allow(dead_code)] // wired by the tree panel (the next slice)
     fn load_dir(&mut self, dir: PathBuf) {
         let mut files = scan_dir(&dir);
         sort_paths(&mut files, self.sort, self.sort_reverse);
@@ -480,6 +507,49 @@ impl App {
                 self.status = Some("marks cleared".to_string());
             }
             Command::ToggleGrid => self.toggle_grid(),
+            // --- folder tree (v0.5) ---
+            Command::ToggleTree => {
+                let dir = self.cur_dir.clone();
+                self.tree.toggle(&dir);
+            }
+            Command::TreeHop => self.tree.hop(),
+            Command::TreeUp => self.tree.nav(Nav::Up),
+            Command::TreeDown => self.tree.nav(Nav::Down),
+            Command::TreePageUp => self.tree.nav(Nav::PageUp(self.tree.page_rows())),
+            Command::TreePageDown => self.tree.nav(Nav::PageDown(self.tree.page_rows())),
+            Command::TreeHome => self.tree.nav(Nav::Home),
+            Command::TreeEnd => self.tree.nav(Nav::End),
+            Command::TreeExpand => self.tree.nav(Nav::ExpandOrChild),
+            Command::TreeCollapse => self.tree.nav(Nav::CollapseOrParent),
+            Command::TreeToggleExpand => self.tree.nav(Nav::Toggle),
+            Command::TreeOpen => {
+                if let Some(dir) = self.tree.cursor_dir() {
+                    self.load_dir(dir.clone());
+                    self.tree.reveal(&dir);
+                    self.tree.focus = Focus::Content;
+                }
+            }
+            Command::SetTarget(n) => {
+                if let Some(dir) = self.tree.cursor_dir() {
+                    self.status = Some(format!("target {n} = {}", dir.display()));
+                    self.targets[(n.clamp(1, 9) - 1) as usize] = Some(dir);
+                }
+            }
+            Command::TreeNewFolder => {
+                self.status = Some("new folder: not built yet".to_string());
+            }
+            Command::TreeToggleHidden => self.tree.toggle_hidden(),
+            Command::TreeToggleCounts => {
+                self.tree.counts_on = !self.tree.counts_on;
+                self.status = Some(if self.tree.counts_on {
+                    "folder counts on".to_string()
+                } else {
+                    "folder counts off".to_string()
+                });
+            }
+            Command::Recent => {
+                self.status = Some("recent folders: not built yet".to_string());
+            }
             Command::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
         }
     }
@@ -543,19 +613,29 @@ impl eframe::App for App {
         // --- grid geometry BEFORE the key loop, so a row/page move on the first grid frame (or right after a
         // resize) already knows the column count; the grid paints later this frame at the same size.
         if self.mode == Mode::Grid {
-            if let Some((cols, vis_rows)) =
-                grid::geometry(ui.available_width(), ui.available_height())
-            {
+            if let Some((cols, vis_rows)) = grid::geometry(
+                ui.available_width() - self.tree.last_width,
+                ui.available_height(),
+            ) {
                 self.grid_cols = cols;
                 self.grid_vis_rows = vis_rows;
             }
         }
 
+        // Nothing may hold egui's own widget focus (a menu button from last frame, a scrollbar): its focus
+        // traversal would swallow Tab / arrows / Escape before the app saw them (spike S6 gotcha 3).
+        if let Some(id) = ctx.memory(|m| m.focused()) {
+            ctx.memory_mut(|m| m.surrender_focus(id));
+        }
+        // A context menu owns the keyboard while it is open (Escape closes it, arrows walk it).
+        let menu_open = egui::Popup::is_any_open(&ctx);
+
         // --- input: turn this frame's key presses into chords, look each up, run its command. A held key's
         // auto-repeat only drives movement-like commands (`Command::repeats`): riffle / zoom / pan repeat,
-        // cull never does.
+        // cull never does. RAW events, not the filtered `i.events`: egui's focus traversal claims Tab.
         let chords: Vec<(KeyChord, bool)> = ctx.input(|i| {
-            i.events
+            i.raw
+                .events
                 .iter()
                 .filter_map(|ev| match ev {
                     egui::Event::Key {
@@ -570,8 +650,17 @@ impl eframe::App for App {
                 })
                 .collect()
         });
+        // The tree's own table while the panel has the focus; the content's table otherwise.
+        let key_mode = if self.tree.focused() {
+            Mode::Tree
+        } else {
+            self.mode
+        };
         for (chord, repeat) in chords {
-            if let Some(cmd) = self.keymap.lookup(self.mode, &chord) {
+            if menu_open {
+                break;
+            }
+            if let Some(cmd) = self.keymap.lookup(key_mode, &chord) {
                 if repeat && !cmd.repeats() {
                     continue;
                 }
@@ -616,6 +705,42 @@ impl eframe::App for App {
             }
         }
 
+        // ----- layout: the tree panel (when shown) inside the fork's root Ui, then the content -----
+        // Focus follows a primary press by LOCATION (never "last egui focus"): a press in the panel
+        // focuses the tree, a press in the content focuses the content.
+        let pressed_at = ctx.input(|i| {
+            if i.pointer.primary_pressed() {
+                i.pointer.interact_pos()
+            } else {
+                None
+            }
+        });
+        if self.tree.open {
+            let inner = egui::Panel::left(egui::Id::new("tree_panel"))
+                .resizable(true)
+                .default_size(self.tree.width)
+                .min_size(160.0)
+                .frame(egui::Frame::NONE.inner_margin(egui::Margin::same(4)))
+                .show(ui, |ui| tree::draw(self, ui, &ctx));
+            self.tree.last_width = inner.response.rect.width();
+            if pressed_at.is_some_and(|p| inner.response.rect.contains(p)) {
+                self.tree.focus = Focus::Tree;
+            }
+        }
+        let inner = egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(ui, |ui| self.content(ui, &ctx));
+        if self.tree.open && pressed_at.is_some_and(|p| inner.response.rect.contains(p)) {
+            self.tree.focus = Focus::Content;
+        }
+    }
+}
+
+impl App {
+    /// The content side of the window: the grid overview or the single-image viewer, painted into the
+    /// area the tree panel leaves (the whole window when the panel is hidden).
+    fn content(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let ctx = ctx.clone();
         // Grid overview: draw the virtualized thumbnail grid and skip the viewer's draw + pointer handling.
         if self.mode == Mode::Grid {
             grid::draw(self, ui, &ctx);

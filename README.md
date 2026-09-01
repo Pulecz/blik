@@ -40,7 +40,13 @@ uses the most memory; it ties for fastest next-image) - no sugar, raw CSV + char
   overview (there: up/down rows, PageUp/PageDown pages), q / Esc quit. Cull: Delete = trash (u undo);
   **shift+Delete = permanent delete, the one key with no undo**; c arms the 1-9 move keys (locked by default),
   then 1-9 move the current/marked image into target bin N (shift+1-9 copy); m marks, shift+m clears marks.
-  Rebind under `[keys.viewer]` / `[keys.grid]`; tune sort (natural by default: `img2` before `img10`;
+  Folder tree (v0.5): `t` shows a side panel with the whole filesystem, read one folder at a time as you
+  expand it (never a recursive walk), revealed to the folder you opened; there j/k move, l/h expand /
+  collapse, Enter loads the folder into the viewer or grid, digits set cull target N to the cursor folder
+  (they never move images from the tree), `.` shows dot-folders, `c` toggles the per-folder image counts,
+  Tab / Esc hop the focus back to the content, `t` hides it; click a row to load it, right-click for its
+  menu. `[tree]` tunes counts / hidden / width / open_on_start; keys live under `[keys.tree]`.
+  Rebind under `[keys.viewer]` / `[keys.grid]` / `[keys.tree]`; tune sort (natural by default: `img2` before `img10`;
   `name` = byte order, `mtime`, `size`) / slideshow under `[view]`, the overlay under
   `[info]`, the cull lock under `[cull]`, the mouse under `[mouse]`, the grid decode pool and the viewer's
   memory budget (`cache_mb`; lower it on a small-RAM machine, caveats in the config comments) under `[perf]`.

@@ -109,6 +109,12 @@ enter = "toggle_grid"
 "shift+8" = "copy_to_8"
 "shift+9" = "copy_to_9"
 
+# folder tree (v0.5): t shows the side panel and gives it the focus (its own keys are under [keys.tree]),
+# tab hops the focus between tree and content while the panel is shown, ctrl+r opens the recent folders.
+t = "toggle_tree"
+tab = "tree_hop"
+"ctrl+r" = "recent"
+
 # quit
 q = "quit"
 escape = "quit"
@@ -158,8 +164,54 @@ c = "toggle_cull_arm"
 "shift+7" = "copy_to_7"
 "shift+8" = "copy_to_8"
 "shift+9" = "copy_to_9"
+t = "toggle_tree"
+tab = "tree_hop"
+"ctrl+r" = "recent"
 q = "quit"
 escape = "quit"
+
+# Folder-tree keymap (active while the tree panel has the focus; the viewer or grid keeps showing the
+# content underneath). The tree is the whole filesystem, read one folder at a time as you expand it.
+# j/k (arrows) move, l/right expands a folder or steps into it, h/left collapses or steps to the parent,
+# space toggles, Enter LOADS the folder into the viewer/grid and hands the focus back. DIGITS SET CULL
+# TARGET N to the folder under the cursor (they never move images from here); `n` makes a new folder,
+# `.` shows dot-folders, `c` toggles the per-folder image counts, `r` opens the recent folders, tab / escape
+# hop back to the content, t hides the panel.
+[keys.tree]
+down = "tree_down"
+j = "tree_down"
+up = "tree_up"
+k = "tree_up"
+right = "tree_expand"
+l = "tree_expand"
+left = "tree_collapse"
+h = "tree_collapse"
+pageup = "tree_page_up"
+pagedown = "tree_page_down"
+home = "tree_home"
+g = "tree_home"
+end = "tree_end"
+"shift+g" = "tree_end"
+space = "tree_toggle_expand"
+enter = "tree_open"
+"1" = "set_target_1"
+"2" = "set_target_2"
+"3" = "set_target_3"
+"4" = "set_target_4"
+"5" = "set_target_5"
+"6" = "set_target_6"
+"7" = "set_target_7"
+"8" = "set_target_8"
+"9" = "set_target_9"
+n = "tree_new_folder"
+"." = "tree_toggle_hidden"
+c = "tree_toggle_counts"
+r = "recent"
+"ctrl+r" = "recent"
+tab = "tree_hop"
+escape = "tree_hop"
+t = "toggle_tree"
+q = "quit"
 
 # Cull target folders: bind digit slots 1..9 to destination directories. A leading `~` expands to $HOME.
 # An unset slot is a no-op (a status-line warning), never an error. blik creates a target dir on first use.
@@ -203,6 +255,23 @@ escape = "quit"
 #     accident risk; `c` then acts as a temporary lock you toggle on.
 # [cull]
 # arm_on_start = false
+
+# Folder tree panel (`t`). The defaults apply with this section absent.
+#   counts: show the number of images in each visible folder (counted in the background, one folder at a
+#     time, only for the rows on screen; never for a folder on another filesystem). Set false on a slow
+#     network share if the counting keeps it busy.
+#   show_hidden: list dot-folders (`.` toggles this at runtime).
+#   width: the panel's starting width in points (160 .. 2000; drag its edge to resize during a session).
+#   open_on_start: show the panel when blik starts (`t` toggles it either way). A folder opened with no
+#     images in it shows the panel regardless, so you can pick another.
+#   recent: how many recently opened folders to remember in $XDG_STATE_HOME/blik/recent.toml (0 .. 100;
+#     0 = remember nothing and never write that file). `r` in the tree, ctrl+r elsewhere, opens the list.
+# [tree]
+# counts = true
+# show_hidden = false
+# width = 300
+# open_on_start = false
+# recent = 20
 
 # Mouse. Never required (every action has a key), on by default:
 #   viewer: drag pans, the wheel zooms toward the pointer, MIDDLE click fits (resets the view), and with

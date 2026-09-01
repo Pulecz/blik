@@ -73,6 +73,37 @@ pub enum Command {
     MoveToTarget(u8),
     /// Copy the target(s) into configured target slot `n` (1..=9), leaving the originals.
     CopyToTarget(u8),
+    // --- folder tree (v0.5); the `Tree*` commands live in the `[keys.tree]` table and act only while the
+    // panel has the focus, so a digit in the tree can never cull ---
+    /// Show / hide the folder-tree side panel (bound in every table; showing it takes the focus).
+    ToggleTree,
+    /// Hop the keyboard focus between the tree and the content (Tab). A no-op while the panel is hidden.
+    TreeHop,
+    /// Tree cursor moves (repeating).
+    TreeUp,
+    TreeDown,
+    TreePageUp,
+    TreePageDown,
+    TreeHome,
+    TreeEnd,
+    /// Expand the cursor folder, or step into its first child when it is already expanded (l / Right).
+    TreeExpand,
+    /// Collapse the cursor folder, or step to its parent when it is already collapsed (h / Left).
+    TreeCollapse,
+    /// Toggle the cursor folder's expansion (space).
+    TreeToggleExpand,
+    /// Load the cursor folder into the viewer / grid and give the content the focus (Enter).
+    TreeOpen,
+    /// Set cull target slot `n` (1..=9) to the cursor folder (runtime targets, saved on request at exit).
+    SetTarget(u8),
+    /// Prompt for a new folder under the cursor folder.
+    TreeNewFolder,
+    /// Show / hide dot-directories in the tree.
+    TreeToggleHidden,
+    /// Turn the per-folder image counts on / off.
+    TreeToggleCounts,
+    /// Open the recent-folders picker (bound in every table).
+    Recent,
     Quit,
 }
 
@@ -99,6 +130,19 @@ const COPY_NAMES: [&str; 9] = [
     "copy_to_7",
     "copy_to_8",
     "copy_to_9",
+];
+
+/// Config names for `set_target_1..9` (index 0 -> slot 1).
+const SET_NAMES: [&str; 9] = [
+    "set_target_1",
+    "set_target_2",
+    "set_target_3",
+    "set_target_4",
+    "set_target_5",
+    "set_target_6",
+    "set_target_7",
+    "set_target_8",
+    "set_target_9",
 ];
 
 /// The static config name for a target command in slot `n` (clamped to 1..=9).
@@ -154,6 +198,23 @@ impl Command {
             Command::ToggleCullArm => "toggle_cull_arm",
             Command::MoveToTarget(n) => target_name(&MOVE_NAMES, n),
             Command::CopyToTarget(n) => target_name(&COPY_NAMES, n),
+            Command::ToggleTree => "toggle_tree",
+            Command::TreeHop => "tree_hop",
+            Command::TreeUp => "tree_up",
+            Command::TreeDown => "tree_down",
+            Command::TreePageUp => "tree_page_up",
+            Command::TreePageDown => "tree_page_down",
+            Command::TreeHome => "tree_home",
+            Command::TreeEnd => "tree_end",
+            Command::TreeExpand => "tree_expand",
+            Command::TreeCollapse => "tree_collapse",
+            Command::TreeToggleExpand => "tree_toggle_expand",
+            Command::TreeOpen => "tree_open",
+            Command::SetTarget(n) => target_name(&SET_NAMES, n),
+            Command::TreeNewFolder => "tree_new_folder",
+            Command::TreeToggleHidden => "tree_toggle_hidden",
+            Command::TreeToggleCounts => "tree_toggle_counts",
+            Command::Recent => "recent",
             Command::Quit => "quit",
         }
     }
@@ -178,6 +239,10 @@ impl Command {
                 | Command::PanDown
                 | Command::FramePrev
                 | Command::FrameNext
+                | Command::TreeUp
+                | Command::TreeDown
+                | Command::TreePageUp
+                | Command::TreePageDown
         )
     }
 }
@@ -222,6 +287,22 @@ impl FromStr for Command {
             "mark_toggle" => Command::MarkToggle,
             "mark_clear" => Command::MarkClear,
             "toggle_cull_arm" => Command::ToggleCullArm,
+            "toggle_tree" => Command::ToggleTree,
+            "tree_hop" => Command::TreeHop,
+            "tree_up" => Command::TreeUp,
+            "tree_down" => Command::TreeDown,
+            "tree_page_up" => Command::TreePageUp,
+            "tree_page_down" => Command::TreePageDown,
+            "tree_home" => Command::TreeHome,
+            "tree_end" => Command::TreeEnd,
+            "tree_expand" => Command::TreeExpand,
+            "tree_collapse" => Command::TreeCollapse,
+            "tree_toggle_expand" => Command::TreeToggleExpand,
+            "tree_open" => Command::TreeOpen,
+            "tree_new_folder" => Command::TreeNewFolder,
+            "tree_toggle_hidden" => Command::TreeToggleHidden,
+            "tree_toggle_counts" => Command::TreeToggleCounts,
+            "recent" => Command::Recent,
             "quit" => Command::Quit,
             other => {
                 if let Some(n) = parse_target(other, "move_to_") {
@@ -229,6 +310,9 @@ impl FromStr for Command {
                 }
                 if let Some(n) = parse_target(other, "copy_to_") {
                     return Ok(Command::CopyToTarget(n));
+                }
+                if let Some(n) = parse_target(other, "set_target_") {
+                    return Ok(Command::SetTarget(n));
                 }
                 return Err(format!("unknown command '{other}'"));
             }
@@ -375,7 +459,21 @@ pub enum Mode {
     Viewer,
     /// Thumbnail grid overview (v0.3).
     Grid,
+    /// The folder-tree panel has the keyboard focus (v0.5). Not a view mode: the content stays in Viewer
+    /// or Grid underneath; the front-end consults this table while the panel is focused.
+    Tree,
     // Command (palette) - reserved for later.
+}
+
+impl Mode {
+    /// The `[keys.<name>]` table name.
+    pub fn name(self) -> &'static str {
+        match self {
+            Mode::Viewer => "viewer",
+            Mode::Grid => "grid",
+            Mode::Tree => "tree",
+        }
+    }
 }
 
 /// Key-chord -> command tables, one per mode. Built from `defaults()` then overridden/extended by config.
@@ -383,6 +481,7 @@ pub enum Mode {
 pub struct Keymap {
     viewer: HashMap<KeyChord, Command>,
     grid: HashMap<KeyChord, Command>,
+    tree: HashMap<KeyChord, Command>,
 }
 
 impl Keymap {
@@ -397,6 +496,15 @@ impl Keymap {
                 k,
                 Mods {
                     shift: true,
+                    ..Mods::NONE
+                },
+            )
+        };
+        let c = |k: Key| {
+            KeyChord::new(
+                k,
+                Mods {
+                    ctrl: true,
                     ..Mods::NONE
                 },
             )
@@ -449,6 +557,11 @@ impl Keymap {
             (p(Char('c')), ToggleCullArm),
             // grid overview toggle (Enter)
             (p(Enter), ToggleGrid),
+            // folder tree (v0.5): t shows the panel and focuses it, Tab hops focus, ctrl+r = recent dirs
+            // (`r` is rotate here)
+            (p(Char('t')), ToggleTree),
+            (p(Tab), TreeHop),
+            (c(Char('r')), Recent),
             // quit
             (p(Char('q')), Quit),
             (p(Esc), Quit),
@@ -500,6 +613,10 @@ impl Keymap {
             (p(Char('m')), MarkToggle),
             (s(Char('m')), MarkClear),
             (p(Char('c')), ToggleCullArm),
+            // folder tree (v0.5)
+            (p(Char('t')), ToggleTree),
+            (p(Tab), TreeHop),
+            (c(Char('r')), Recent),
             // quit
             (p(Char('q')), Quit),
             (p(Esc), Quit),
@@ -523,13 +640,53 @@ impl Keymap {
                 Command::CopyToTarget(n),
             );
         }
-        Keymap { viewer, grid }
+        // Folder-tree keymap (v0.5, DESIGN sec 5 "Folder TREE"): live only while the panel has the focus.
+        // vim-style + arrows for the cursor, l/h expand-or-child / collapse-or-parent, Enter loads the
+        // folder, DIGITS SET TARGET N (never cull - the split the spike proved), n new folder, `.` hidden
+        // dirs, c counts, Tab / Escape hop back to the content, t hides the panel, q quits.
+        let tree_binds: &[(KeyChord, Command)] = &[
+            (p(Down), TreeDown),
+            (p(Char('j')), TreeDown),
+            (p(Up), TreeUp),
+            (p(Char('k')), TreeUp),
+            (p(Right), TreeExpand),
+            (p(Char('l')), TreeExpand),
+            (p(Left), TreeCollapse),
+            (p(Char('h')), TreeCollapse),
+            (p(PageUp), TreePageUp),
+            (p(PageDown), TreePageDown),
+            (p(Home), TreeHome),
+            (p(Char('g')), TreeHome),
+            (p(End), TreeEnd),
+            (s(Char('g')), TreeEnd),
+            (p(Space), TreeToggleExpand),
+            (p(Enter), TreeOpen),
+            (p(Char('n')), TreeNewFolder),
+            (p(Char('.')), TreeToggleHidden),
+            (p(Char('c')), TreeToggleCounts),
+            (p(Char('r')), Recent),
+            (c(Char('r')), Recent),
+            (p(Tab), TreeHop),
+            (p(Esc), TreeHop),
+            (p(Char('t')), ToggleTree),
+            (p(Char('q')), Quit),
+        ];
+        let mut tree = HashMap::new();
+        for (chord, cmd) in tree_binds {
+            tree.insert(*chord, *cmd);
+        }
+        for n in 1..=9u8 {
+            let c = char::from_digit(n as u32, 10).expect("1..=9 is a decimal digit");
+            tree.insert(KeyChord::plain(Key::Char(c)), Command::SetTarget(n));
+        }
+        Keymap { viewer, grid, tree }
     }
 
     fn table_mut(&mut self, mode: Mode) -> &mut HashMap<KeyChord, Command> {
         match mode {
             Mode::Viewer => &mut self.viewer,
             Mode::Grid => &mut self.grid,
+            Mode::Tree => &mut self.tree,
         }
     }
 
@@ -538,6 +695,7 @@ impl Keymap {
         match mode {
             Mode::Viewer => self.viewer.get(chord).copied(),
             Mode::Grid => self.grid.get(chord).copied(),
+            Mode::Tree => self.tree.get(chord).copied(),
         }
     }
 
@@ -557,10 +715,7 @@ impl Keymap {
     /// `L` and `l` - the later one silently won before), and per `super+` chord (no front-end delivers the
     /// Super modifier today, so such a bind never fires).
     pub fn apply_table(&mut self, mode: Mode, entries: &[(String, String)]) -> Vec<String> {
-        let mode_name = match mode {
-            Mode::Viewer => "viewer",
-            Mode::Grid => "grid",
-        };
+        let mode_name = mode.name();
         let mut warnings = Vec::new();
         let mut seen: HashMap<KeyChord, &str> = HashMap::new();
         for (k, c) in entries {
@@ -688,6 +843,24 @@ mod tests {
             Command::MoveToTarget(1),
             Command::MoveToTarget(9),
             Command::CopyToTarget(3),
+            Command::ToggleTree,
+            Command::TreeHop,
+            Command::TreeUp,
+            Command::TreeDown,
+            Command::TreePageUp,
+            Command::TreePageDown,
+            Command::TreeHome,
+            Command::TreeEnd,
+            Command::TreeExpand,
+            Command::TreeCollapse,
+            Command::TreeToggleExpand,
+            Command::TreeOpen,
+            Command::SetTarget(1),
+            Command::SetTarget(9),
+            Command::TreeNewFolder,
+            Command::TreeToggleHidden,
+            Command::TreeToggleCounts,
+            Command::Recent,
         ] {
             assert_eq!(c.name().parse::<Command>().unwrap(), c);
         }
@@ -695,6 +868,42 @@ mod tests {
         // target slots are 1..=9 only
         assert!("move_to_0".parse::<Command>().is_err());
         assert!("copy_to_10".parse::<Command>().is_err());
+        assert!("set_target_0".parse::<Command>().is_err());
+    }
+
+    #[test]
+    fn tree_table_digits_set_targets_and_never_cull() {
+        let km = Keymap::defaults();
+        for n in 1..=9u8 {
+            let chord = KeyChord::plain(Key::Char(char::from_digit(n as u32, 10).unwrap()));
+            assert_eq!(km.lookup(Mode::Tree, &chord), Some(Command::SetTarget(n)));
+            assert_eq!(
+                km.lookup(Mode::Viewer, &chord),
+                Some(Command::MoveToTarget(n))
+            );
+        }
+        for mode in [Mode::Viewer, Mode::Grid, Mode::Tree] {
+            assert_eq!(
+                km.lookup(mode, &KeyChord::plain(Key::Char('t'))),
+                Some(Command::ToggleTree),
+                "{} table toggles the panel",
+                mode.name()
+            );
+            assert_eq!(
+                km.lookup(mode, &KeyChord::plain(Key::Tab)),
+                Some(Command::TreeHop)
+            );
+        }
+        assert_eq!(
+            km.lookup(Mode::Tree, &KeyChord::plain(Key::Enter)),
+            Some(Command::TreeOpen)
+        );
+        assert_eq!(
+            km.lookup(Mode::Tree, &KeyChord::plain(Key::Delete)),
+            None,
+            "no cull keys in the tree table"
+        );
+        assert!(Command::TreeDown.repeats() && !Command::SetTarget(1).repeats());
     }
 
     #[test]

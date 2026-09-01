@@ -122,6 +122,12 @@ pub const DEFAULT_CACHE_MB: usize = 256;
 const CACHE_MB_RANGE: std::ops::RangeInclusive<i64> = 32..=4096;
 /// Default slideshow auto-advance interval, seconds (`[view] slideshow_secs`).
 const DEFAULT_SLIDESHOW_SECS: f32 = 4.0;
+/// Default tree panel width in points (`[tree] width`) and its accepted range.
+pub const DEFAULT_TREE_WIDTH: usize = 300;
+const TREE_WIDTH_RANGE: std::ops::RangeInclusive<i64> = 160..=2000;
+/// Default number of remembered recent folders (`[tree] recent`; 0 = off) and its accepted range.
+pub const DEFAULT_TREE_RECENT: usize = 20;
+const TREE_RECENT_RANGE: std::ops::RangeInclusive<i64> = 0..=100;
 /// Accepted `slideshow_secs` (0.1s .. one day). Anything else - including the `inf` an absurd literal like
 /// `1e300` becomes as f32 - would panic `Duration::from_secs_f32` in the front-end.
 const SLIDESHOW_SECS_RANGE: std::ops::RangeInclusive<f64> = 0.1..=86_400.0;
@@ -151,6 +157,13 @@ pub struct LoadedConfig {
     /// Whether a plain left / right click in the viewer goes next / prev (`[mouse] click_navigates`, default
     /// true). Drag-to-pan, wheel-zoom and middle-click fit are always on.
     pub mouse_click_navigates: bool,
+    /// `[tree]` (v0.5): per-folder image counts on, dot-folders shown, panel width in points, panel shown
+    /// at start, recent-folder memory size (0 = off).
+    pub tree_counts: bool,
+    pub tree_show_hidden: bool,
+    pub tree_width: usize,
+    pub tree_open_on_start: bool,
+    pub tree_recent: usize,
     pub warnings: Vec<String>,
     pub path: Option<PathBuf>,
 }
@@ -175,6 +188,11 @@ impl LoadedConfig {
             slideshow_loop: true,
             info_fields: default_info_fields(),
             mouse_click_navigates: true,
+            tree_counts: true,
+            tree_show_hidden: false,
+            tree_width: DEFAULT_TREE_WIDTH,
+            tree_open_on_start: false,
+            tree_recent: DEFAULT_TREE_RECENT,
             warnings: Vec::new(),
             path: None,
         }
@@ -219,6 +237,10 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
     ("perf", &["thumb_workers", "cache_mb"]),
     ("info", &["fields"]),
     ("mouse", &["click_navigates"]),
+    (
+        "tree",
+        &["counts", "show_hidden", "width", "open_on_start", "recent"],
+    ),
 ];
 
 /// Parse a config TOML text (overlaid on the built-in defaults) into a `LoadedConfig`. The text is parsed
@@ -257,6 +279,27 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     cfg.slideshow_loop = section_bool(&table, "view", "slideshow_loop", true, label, w);
     cfg.info_fields = info_fields_from_toml(&table, label, w);
     cfg.mouse_click_navigates = section_bool(&table, "mouse", "click_navigates", true, label, w);
+    cfg.tree_counts = section_bool(&table, "tree", "counts", true, label, w);
+    cfg.tree_show_hidden = section_bool(&table, "tree", "show_hidden", false, label, w);
+    cfg.tree_width = section_integer(
+        &table,
+        "tree",
+        "width",
+        &TREE_WIDTH_RANGE,
+        DEFAULT_TREE_WIDTH,
+        label,
+        w,
+    );
+    cfg.tree_open_on_start = section_bool(&table, "tree", "open_on_start", false, label, w);
+    cfg.tree_recent = section_integer(
+        &table,
+        "tree",
+        "recent",
+        &TREE_RECENT_RANGE,
+        DEFAULT_TREE_RECENT,
+        label,
+        w,
+    );
     cfg
 }
 
@@ -442,17 +485,31 @@ fn perf_integer(
     label: &str,
     warnings: &mut Vec<String>,
 ) -> usize {
-    let Some(perf) = table.get("perf").and_then(|v| v.as_table()) else {
+    section_integer(table, "perf", key, range, default, label, warnings)
+}
+
+/// Parse one integer key of `[section]` within `range`. An unset section / key yields `default`; an
+/// out-of-range or non-integer value warns and yields `default`.
+fn section_integer(
+    table: &toml::Table,
+    section: &str,
+    key: &str,
+    range: &std::ops::RangeInclusive<i64>,
+    default: usize,
+    label: &str,
+    warnings: &mut Vec<String>,
+) -> usize {
+    let Some(sect) = table.get(section).and_then(|v| v.as_table()) else {
         return default;
     };
-    let Some(val) = perf.get(key) else {
+    let Some(val) = sect.get(key) else {
         return default;
     };
     match val.as_integer() {
         Some(n) if range.contains(&n) => n as usize,
         Some(n) => {
             warnings.push(format!(
-                "config: {label} [perf] {key} {n} is out of {}..{}, using {default}",
+                "config: {label} [{section}] {key} {n} is out of {}..{}, using {default}",
                 range.start(),
                 range.end()
             ));
@@ -460,7 +517,7 @@ fn perf_integer(
         }
         None => {
             warnings.push(format!(
-                "config: {label} [perf] {key} must be an integer, using {default}"
+                "config: {label} [{section}] {key} must be an integer, using {default}"
             ));
             default
         }
@@ -522,6 +579,7 @@ fn apply_keys(keymap: &mut Keymap, table: &toml::Table, label: &str) -> Vec<Stri
             let mode = match mode_name.as_str() {
                 "viewer" => Mode::Viewer,
                 "grid" => Mode::Grid,
+                "tree" => Mode::Tree,
                 other => {
                     warnings.push(format!(
                         "config: {label} unknown mode '[keys.{other}]' ignored"
@@ -720,6 +778,40 @@ mod tests {
         assert!(cfg.slideshow_loop);
         assert_eq!(cfg.info_fields, default_info_fields());
         assert!(cfg.mouse_click_navigates);
+        assert!(cfg.tree_counts && !cfg.tree_show_hidden && !cfg.tree_open_on_start);
+        assert_eq!(cfg.tree_width, DEFAULT_TREE_WIDTH);
+        assert_eq!(cfg.tree_recent, DEFAULT_TREE_RECENT);
+    }
+
+    #[test]
+    fn tree_section_parses_and_clamps() {
+        let cfg = parse(
+            "[tree]\ncounts = false\nwidth = 420\nrecent = 0\nopen_on_start = true\n",
+            "t",
+        );
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        assert!(!cfg.tree_counts && cfg.tree_open_on_start);
+        assert_eq!((cfg.tree_width, cfg.tree_recent), (420, 0));
+        let cfg = parse(
+            "[tree]\nwidth = 10\nrecent = \"many\"\nshow_hidden = 1\n",
+            "t",
+        );
+        assert_eq!(cfg.warnings.len(), 3, "{:?}", cfg.warnings);
+        assert_eq!(
+            (cfg.tree_width, cfg.tree_recent),
+            (DEFAULT_TREE_WIDTH, DEFAULT_TREE_RECENT)
+        );
+        assert!(!cfg.tree_show_hidden);
+        let cfg = parse(
+            "[keys.tree]\nj = \"tree_down\"\nx = \"set_target_4\"\n",
+            "t",
+        );
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        assert_eq!(
+            cfg.keymap
+                .lookup(Mode::Tree, &crate::KeyChord::plain(crate::Key::Char('x'))),
+            Some(crate::Command::SetTarget(4))
+        );
     }
 
     #[test]
