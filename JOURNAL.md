@@ -19,6 +19,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | DESIGN refs |
 |------|------------|--------------------------|---------|-------------|
+| 0025 | 2026-09-01 | v0.5 folder tree: lazy tree model + counts pool (slice 2; living entry) | (this) | 5, 6, O-12 |
 | 0024 | 2026-09-01 | v0.4.2 perf core: --verbose stamps (t_app_new / decode / scale / upload) + bench rows; then cache_mb, decode-to-fit, --quick preset, decode-crate spike | (this) | 5, O-8, O-13, O-14 |
 | 0023 | 2026-08-29 | research re-check done properly (11 new files, corpus unfrozen + re-verified) + the first measured BENCHMARKS (bench/ harness, 7 viewers) + the v1.0 re-slice (v0.8 perf debts, v0.9 compare/color/JXL/RAW preview) | 24da4a5,a1cc89c,ff13089,6426ab6,648bcd4,4315d80,0b8bb9f,f3fa203,0b37f3c,b2636a8,(this) | 2, 5, 6, 7, 10, O-13, O-14 |
 | 0022 | 2026-08-28 | 0021 ledger guards + S6 tree-panel spike (PASS) + research-gap audit + the owner's v1.0 definition | 68f3585,bd02dda,(this) | 2, 5, 6, 7, O-12 |

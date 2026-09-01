@@ -100,7 +100,8 @@ Front-ends over one shared core. The core holds everything that is not pixels-on
     Bearer) | raw bytes | fd | stdin. blik must NOT assume a filesystem path (a media library organizer's packed images are
     /blob/<blake3> URLs needing a bearer header; swayimg/pqiv already had stdin + exec sources) [a media library organizer]
   - EXIF orientation handling (kamadak-exif) so images display right-side-up
-  - directory scan + watch (notify), the lazy-load + neighbor-prefetch model
+  - directory scan (+ watch post-1.0), the lazy-load + neighbor-prefetch model, the lazy folder `tree` model +
+    per-folder `counts` pool (v0.5, toolkit-free, unit-tested)
   - thumbnail generation (fast_image_resize, SIMD) and an on-disk thumbnail cache
   - structural ops (crop/rotate/resize/flip) and format-convert/encode
   - a LocationSource trait [gThumb FileSource]: folders / collections / flag-buckets / saved-searches all

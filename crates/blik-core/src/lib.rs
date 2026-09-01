@@ -6,6 +6,7 @@
 //! egui front-end (crates/blik) and any future softbuffer / CLI / TUI front-end all reuse this.
 
 pub mod config;
+pub mod counts;
 pub mod cull;
 pub mod decode;
 pub mod exif;
@@ -16,6 +17,7 @@ pub mod prefetch;
 pub mod scan;
 pub mod source;
 pub mod thumbs;
+pub mod tree;
 pub mod view;
 
 pub use config::{default_info_fields, InfoField, LoadedConfig};
@@ -27,6 +29,7 @@ pub use prefetch::{prefetch_radius, Limits, Prefetcher, Ready, FRAME_BYTES_ESTIM
 pub use scan::{natural_cmp, scan_dir, sort_paths, SortKey};
 pub use source::Source;
 pub use thumbs::Thumbnailer;
+pub use tree::{Nav, NavEffect, Row, RowKind, Tree};
 pub use view::{base_scale, fit_scale, ScaleMode, ViewState};
 
 /// The complete shipped default configuration - also the `blik init` payload and the upgrade-notice
