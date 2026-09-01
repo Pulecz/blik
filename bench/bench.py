@@ -265,7 +265,9 @@ class Bench:
     def __init__(self, args):
         self.args = args
         self.scratch = Path(args.scratch).expanduser()
-        self.img_dir = self.scratch / "img"
+        # One read-only image dir per set: the first set's dir is chmod 555 after its copy, so a second
+        # set must not try to write into it.
+        self.img_dir = self.scratch / ("img" if args.set == DEFAULT_SET else f"img-{args.set}")
         self.results_dir = HERE / "results"
         self.blik_bin = REPO / "target" / "release" / "blik"
         spec = tomllib.loads((HERE / "viewers.toml").read_text())
