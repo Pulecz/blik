@@ -1,7 +1,8 @@
 # Contenders for bench/bench.py. One table per viewer; the key is the CSV "viewer" column.
 #
 # cmd        argv template. Placeholders: {file} (image 1), {dir} (its folder), {blik} (target/release/blik),
-#            {index} (1-based position of {file} in the name-sorted folder, for viewers that start at a number).
+#            {index} (1-based position of {file} in the folder under the user's LOCALE collation = strcoll, what
+#            nsxiv sorts with; NOT bytewise order), for viewers that start at a number.
 #            A viewer given ONE file must still get its neighbours: imv, pqiv and nsxiv build a one-image list
 #            from a single argument (calibrate 2026-09-01 showed "[1/1]" titles and a dead next key).
 # grid_cmd   argv template for the gallery-open metric ({dir}); omit = viewer has no gallery start mode.

@@ -25,6 +25,7 @@ never touched.
 import argparse
 import csv
 import json
+import locale
 import os
 import shutil
 import signal
@@ -341,9 +342,16 @@ class Bench:
         i1, i2 = names.index(first), names.index(second)
         if i2 != i1 + 1:
             raise SystemExit(f"{second} must directly follow {first} in name order (got {names})")
-        self.index1 = i1 + 1
+        # {index} for viewers that start at a NUMBER (nsxiv -n): they sort with strcoll under the user's
+        # locale, which is NOT bytewise order (en_CA: "bafk..." < "Screenshot..."; bytes: the reverse).
+        # Earned 2026-09-01: the bytewise index opened the WebP instead of the PNG in nsxiv on pics2.
+        locale.setlocale(locale.LC_COLLATE, "")
+        collated = sorted(names, key=locale.strxfrm)
+        self.index1 = collated.index(first) + 1
+        if collated.index(second) != collated.index(first) + 1:
+            raise SystemExit(f"{second} must directly follow {first} under locale collation too (got {collated})")
         self.image_size = Image.open(self.file1).size
-        log(f"set {self.set_name} from {src_dir}: {len(names)} files, {self.file1.name} {self.image_size[0]}x{self.image_size[1]} -> {self.file2.name}")
+        log(f"set {self.set_name} from {src_dir}: {len(names)} files, {self.file1.name} {self.image_size[0]}x{self.image_size[1]} -> {self.file2.name}; locale index {self.index1}")
 
     def snapshot_sandbox(self):
         return {p.name: (p.stat().st_size, p.stat().st_mtime_ns) for p in self.img_dir.iterdir()}

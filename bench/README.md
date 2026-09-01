@@ -98,6 +98,13 @@ turns into an invalid run.
   the harness waiting on a no-op plus the owner's hand kills. Fix per viewer: `imv -n FILE DIR`,
   `pqiv --browse`, `nsxiv -n INDEX DIR` (`{index}` placeholder); feh already used `--start-at FILE DIR`.
   Calibrate 2026-09-01 after the fix: imv 75 ms, pqiv 39, nsxiv 107, geeqie 129, qView 30 for next.
+- `{index}` (nsxiv `-n`) is the file's position under the user's LOCALE collation (`strcoll`, what nsxiv
+  sorts with), not bytewise order: under en_CA "bafk...webp" sorts before "Screenshot...png", bytewise it
+  is the reverse, and the first pics2 batch opened the WebP in nsxiv (rows marked invalid, re-run).
+- Viewers that do NOT upscale a small image (imv, qView, oculante, feh) can advance without the probe
+  seeing it when the next image is smaller than the window: the region chosen for the first image can
+  land on a flat patch of the second at 1:1 (pics2: stddev 6-8 under a threshold of 8). Such rows are
+  `no change within Ns`, not a slow viewer - check the title / a screenshot before reading them as one.
 
 ## Files
 `bench.py` driver + probe + injector; `viewers.toml` contenders; `plot.py` charts + tables; `seed/`
