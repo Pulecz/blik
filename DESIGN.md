@@ -3,8 +3,7 @@
 Single source of truth. When someone asks "why does blik do X" or "why does it NOT have Y", the answer
 is here or gets added here. Research findings live in RESEARCH_*.md and SURVEY.md; DECISIONS live here.
 
-Status: v0.4.2 shipped (2026-09-01) and the v0.5 tree build landed the same day (journals 0025 / 0026; GUI proof + tag pending); the tree-panel spike S6 PASSED 2026-08-28 (section 6) and the
-v0.5 tree build is next; the design program began 2026-08-26. App code lives in crates/ (blik-core + the
+Status: v0.5.1 shipped (2026-09-01: v0.4.2, v0.5.0 and v0.5.1 tagged the same day; journals 0025 / 0026 / 0027); the tree-panel spike S6 PASSED 2026-08-28 (section 6); the design program began 2026-08-26. App code lives in crates/ (blik-core + the
 egui bin); spikes still gate every NEW risky feature.
 
 ---

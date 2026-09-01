@@ -15,7 +15,7 @@ photo-management DAM. Full scope in DESIGN.md.
 Then the relevant docs/journal/NNNN-*.md for the area you touch.
 
 ## Project status
-Shipping: v0.5.0 (2026-09-01); v0.5.1 (recursive open + [colors]) bumped, package test + tag pending. App code lives in crates/blik-core (toolkit-agnostic library) + crates/blik
+Shipping: v0.5.1 (2026-09-01; recursive open + [colors]), packaged, tested and tagged by the owner's procedure. App code lives in crates/blik-core (toolkit-agnostic library) + crates/blik
 (the egui/eframe front-end); see HANDOFF.md for what each release built. The SPIKE GATE below still applies
 to every NEW risky feature - it is not a phase that ended (the folder-tree spike S6 passed 2026-08-28 and
 gates the v0.5 tree build; structural-edit write-back is the next spike candidate). BENCHMARKS.md

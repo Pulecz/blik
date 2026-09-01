@@ -96,7 +96,7 @@ v0.8: O-7 replaces the vendored eframe and would discard it. Gates: RSS under sw
 16 MP folder, next-image <= 45 ms, open not worse than 241 ms, idle 0%. Every display-taking bench run
 needs the owner's explicit go for that run.
 
-### v0.5 - folder tree + runtime targets  [CODE DONE 2026-09-01 (journals 0025 / 0026); GUI proof + `--quick` + tag pending the owner]
+### v0.5 - folder tree + runtime targets  [DONE 2026-09-01, tagged v0.5.0 after the owner's package test (journals 0025 / 0026); `--quick` with the panel open still unmeasured]
 The XnViewMP-style folder-tree side panel, exactly as the owner chose it (DESIGN sec 5 "Folder TREE"):
 lazy whole-filesystem tree revealed to the opened folder, a toggle in both viewer and grid, own
 `[keys.tree]` table, click / Enter loads a folder into grid + viewer, digits / context menu SET TARGET N at
@@ -111,7 +111,7 @@ travelling with cull ops, recent folders (`recent.toml` + picker). The LocationS
 out (a folder load is `Playlist::replace` over `scan_dir`; the trait waits for a second location kind).
 Not built: off-thread reveal on a slow mount (synchronous on panel open, 2 ms local / 39 ms sshfs).
 
-### v0.5.1 - recursive open + `[colors]`  [CODE DONE 2026-09-01, journal 0027; package test + tag pending the owner]
+### v0.5.1 - recursive open + `[colors]`  [DONE 2026-09-01, tagged v0.5.1 after the owner's package test + a fullscreen GUI proof of the colors / -r order / grid marks; journal 0027]
 Owner's asks after v0.5.0: (1) `-r` / `--recursive` and `[view] recursive` - a directory loads its
 subfolders (own images first, then each subfolder; dot-folders pruned; one filesystem); a directory among
 several arguments expands in place (they used to be dropped); the tree's shift+Enter / "Open

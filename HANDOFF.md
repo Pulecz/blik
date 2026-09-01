@@ -7,7 +7,7 @@ your understanding before touching anything.
 A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux/Wayland. Views,
 riffles, culls. NOT a raster editor, NOT a DAM. Full scope: DESIGN.md sections 1-2.
 
-## Current status (2026-08-29)
+## Current status (2026-09-01)
 v0.4.1 SHIPPED (packaged; v0.4.0 tagged, v0.4.1 tagged on the owner's confirm). Built: v0.1 viewer (riffle
 + background prefetch, reactive GPU render at 0% idle), v0.2 CULL (keystroke trash/move/copy into config
 `[targets]` bins, first-class marks + batch, single-level undo), v0.3 GRID overview (virtualized thumbnail
@@ -82,12 +82,12 @@ inside the fork's `ui()`, `Mode::Tree` keymap table, `[tree]` config), runtime t
 recent folders picker, natural sort as the default, companion files on every cull op. v0.5.0 was
 packaged, tested and TAGGED by the owner's procedure. v0.5.1 (journal 0027, 5877229 + the colors
 commit): `-r` / `[view] recursive` + directory arguments expand in place + tree shift+Enter;
-`[colors]` palette. Headless proof:
-111 core + 7 bin tests, `--selftest` unchanged (RSS 106 MB); one bounded smoke launch showed the panel
-revealed (8 readdirs, 2 ms) at 0 idle CPU ticks. NEXT (owner): a hands-off window for the focus-guarded
-GUI proof (keys, drop, prompts, exit prompt -> targets.toml) on a scratch copy; one `--quick` with the
-panel closed and one sample with it open (own go); tag v0.5.0 on confirm (version bump in the
-chore(release) commit); then v0.6 structural edit (its write-back spike is the next SPIKE GATE).
+`[colors]` palette; packaged, tested and TAGGED v0.5.1 the same day. Proof: 113 core + 8 bin tests,
+`--selftest` unchanged (RSS 106 MB); a fullscreen GUI run of the installed 0.5.1 on a scratch nested
+folder showed the tinted canvas / panel / accent, the tree open on start, `-r` order (own images, then
+`photos/`, `photos/sub2`, `photos/sub10`, `.hidden` pruned) and cyan marks in the grid.
+NEXT: v0.6 structural edit (its write-back spike is the next SPIKE GATE); still unmeasured: one `--quick`
+with the panel closed + one idle sample with it open (each needs the owner's own go).
 
 ## Read order
 1. CLAUDE.md - rules + commands.
