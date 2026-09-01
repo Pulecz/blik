@@ -29,9 +29,9 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use blik_core::{
-    base_scale, cull, prefetch_radius, scan_dir, Command, ItemId, Key, KeyChord, Keymap, Limits,
-    Mode, Mods, Playlist, Prefetcher, ScaleMode, Source, Thumbnailer, ViewState,
-    FRAME_BYTES_ESTIMATE,
+    base_scale, cull, prefetch_radius, scan_dir, sort_paths, Command, ItemId, Key, KeyChord,
+    Keymap, Limits, Mode, Mods, Playlist, Prefetcher, ScaleMode, SortKey, Source, Thumbnailer,
+    ViewState, FRAME_BYTES_ESTIMATE,
 };
 
 mod grid;
@@ -135,6 +135,12 @@ struct App {
     /// Set when a keyboard move changed the grid cursor, so the next grid frame scrolls it into view. Not
     /// set by a mouse-wheel scroll, so the wheel never fights the cursor.
     grid_scroll_to_cursor: bool,
+    /// The folder the list was scanned from (absolute): what the tree reveals and `load_dir` replaces.
+    cur_dir: PathBuf,
+    /// `[view] sort` / `sort_reverse`, applied to every folder `load_dir` scans (main applied them to the
+    /// first one).
+    sort: SortKey,
+    sort_reverse: bool,
 }
 
 impl App {
@@ -142,6 +148,7 @@ impl App {
         cc: &eframe::CreationContext<'_>,
         playlist: Playlist,
         loaded: blik_core::LoadedConfig,
+        cur_dir: PathBuf,
         verbose: bool,
         start_grid: bool,
         started: Instant,
@@ -161,6 +168,7 @@ impl App {
         let slideshow_loop = loaded.slideshow_loop;
         let info_fields = loaded.info_fields;
         let mouse_click_navigates = loaded.mouse_click_navigates;
+        let (sort, sort_reverse) = (loaded.sort, loaded.sort_reverse);
         // Wake the UI (a repaint) whenever a background decode lands - keeps idle CPU at ~0.
         let ctx = cc.egui_ctx.clone();
         // GPU max texture dimension (wgpu defaults to 8192); larger images are downscaled before upload.
@@ -219,9 +227,44 @@ impl App {
             grid_cols: 0,
             grid_vis_rows: 1,
             grid_scroll_to_cursor: false,
+            cur_dir,
+            sort,
+            sort_reverse,
         };
         app.refocus();
         app
+    }
+
+    /// Load another folder (the tree's Enter / click, v0.5): scan + sort it, swap the list in with fresh
+    /// ids, drop every id-keyed cache (prefetch, thumbs, grid textures, the viewer texture) and the undo
+    /// record (a restore into a different list would desync it, R-8), then show the first image. The
+    /// mode stays (grid stays grid). An empty folder is a legal state: the canvas says so.
+    #[allow(dead_code)] // wired by the tree panel (the next slice)
+    fn load_dir(&mut self, dir: PathBuf) {
+        let mut files = scan_dir(&dir);
+        sort_paths(&mut files, self.sort, self.sort_reverse);
+        let n = files.len();
+        self.playlist
+            .replace(files.into_iter().map(Source::File), 0);
+        self.prefetch.clear();
+        self.thumbs.clear();
+        self.grid_tex.clear();
+        self.tex = None;
+        self.tex_key = None;
+        self.title_id = None;
+        self.last_undo = None;
+        self.grid_scroll_y = 0.0;
+        self.grid_scroll_to_cursor = true;
+        self.status = Some(format!(
+            "{}: {n} image{}",
+            dir.display(),
+            if n == 1 { "" } else { "s" }
+        ));
+        if self.verbose {
+            println!("blik: load_dir {} ({n} images)", dir.display());
+        }
+        self.cur_dir = dir;
+        self.on_current_changed();
     }
 
     /// The frame that first puts image pixels on screen: print the `--verbose` first-paint line once. The
@@ -759,11 +802,11 @@ impl eframe::App for App {
                 egui::Color32::from_gray(180),
             );
         } else {
-            // The list is empty (everything culled). Nothing to show.
+            // The list is empty (everything culled, or an image-less folder). Nothing to show.
             painter.text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
-                "no images",
+                format!("no images in {}", self.cur_dir.display()),
                 egui::FontId::proportional(18.0),
                 egui::Color32::from_gray(180),
             );
@@ -1566,6 +1609,13 @@ fn resolve_sources(paths: &[PathBuf], single: bool) -> Result<(Vec<PathBuf>, usi
     }
 }
 
+/// `dir` made absolute (a relative CLI path resolved against the current directory), for the tree to
+/// reveal and the title to name. `std::path::absolute` does not touch the disk; a path that cannot be
+/// made absolute is used as given.
+fn absolute_dir(dir: &Path) -> PathBuf {
+    std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf())
+}
+
 /// The command-line usage (`--help`, and the tail of every usage error).
 const USAGE: &str = "usage: blik [OPTIONS] <file...|dir>
        blik init            write the complete default config (never overwrites an existing one)
@@ -1706,10 +1756,22 @@ fn main() -> eframe::Result<()> {
     }
 
     let (mut files, start) = resolve_sources(&paths, single).unwrap_or_else(|e| usage_error(&e));
-    if files.is_empty() {
+    // A DIRECTORY with no images is a legal start (v0.5: the tree is how the user leaves it); anything
+    // else that resolved to nothing is an error as before.
+    let started_on_dir = paths.len() == 1 && !single && paths[0].is_dir();
+    if files.is_empty() && !started_on_dir {
         eprintln!("blik: no images in {}", paths[0].display());
         std::process::exit(1);
     }
+    let cur_dir = if started_on_dir {
+        absolute_dir(&paths[0])
+    } else {
+        files
+            .first()
+            .and_then(|f| f.parent())
+            .map(absolute_dir)
+            .unwrap_or_else(|| absolute_dir(Path::new(".")))
+    };
     // Sort a SCANNED folder (a single dir, or a single file's folder) by the configured order. An explicit
     // multi-file playlist keeps its given order; --single is a one-item list. Keep `start` on the opened file.
     let start = if paths.len() == 1 && !single {
@@ -1731,6 +1793,10 @@ fn main() -> eframe::Result<()> {
     let sources: Vec<Source> = files.into_iter().map(Source::File).collect();
 
     if selftest {
+        if sources.is_empty() {
+            eprintln!("blik: --selftest needs a folder with images");
+            std::process::exit(1);
+        }
         println!("=== browse (dwell 150ms: prefetch runs ahead -> should be near-zero) ===");
         let cache_bytes = loaded.cache_mb * 1024 * 1024;
         run_selftest(Playlist::new(sources.clone(), start), 20, 150, cache_bytes);
@@ -1756,7 +1822,7 @@ fn main() -> eframe::Result<()> {
         options,
         Box::new(move |cc| {
             Ok(Box::new(App::new(
-                cc, playlist, loaded, verbose, start_grid, started,
+                cc, playlist, loaded, cur_dir, verbose, start_grid, started,
             )))
         }),
     )

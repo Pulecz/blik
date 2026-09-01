@@ -64,7 +64,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         bg.text(
             full.center(),
             egui::Align2::CENTER_CENTER,
-            "no images",
+            format!("no images in {}", app.cur_dir.display()),
             egui::FontId::proportional(18.0),
             egui::Color32::from_gray(180),
         );
