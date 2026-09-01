@@ -98,6 +98,8 @@ struct App {
     /// Whether the `--verbose` first-paint line was printed (once per process: the first frame that puts
     /// image pixels on screen, viewer or grid). The external benchmark probe compares against it.
     first_paint_done: bool,
+    /// Whether the `--verbose` `t_first_frame` stamp was printed (the first `ui()` call).
+    first_frame_done: bool,
     /// GPU max texture dimension - images larger get downscaled before upload (else wgpu panics).
     max_tex: u32,
     /// The grid thumbnail worker-pool (v0.3 G2): decodes visible thumbnails off the UI thread.
@@ -124,6 +126,11 @@ impl App {
         start_grid: bool,
         started: Instant,
     ) -> Self {
+        // O-13 stamp: eframe has the window, the wgpu adapter / device / surface up by now; everything
+        // before this line is toolkit init, everything after is blik's own.
+        if verbose {
+            println!("blik: t_app_new={}", started.elapsed().as_millis());
+        }
         // The config-derived settings (the keymap, cull bins, and the [perf]/[cull]/[view] tunables).
         let keymap = loaded.keymap;
         let targets = loaded.targets;
@@ -176,6 +183,7 @@ impl App {
             verbose_id: None,
             started,
             first_paint_done: false,
+            first_frame_done: false,
             max_tex,
             thumbs,
             grid_scroll_y: 0.0,
@@ -192,7 +200,10 @@ impl App {
     /// wall-clock stamp (unix ms) lets an EXTERNAL screen probe subtract its own latency; `mono_ms` is
     /// the time since the top of `main` (window + GPU init + decode + upload). Printed at texture upload,
     /// i.e. one present (a frame) before the pixels are actually on the output.
-    fn note_first_paint(&mut self) {
+    ///
+    /// `stamps` = (decode_ms, scale_ms, upload_ms) of that first image (None from the grid's first thumb),
+    /// so one line splits the open into toolkit init (`t_app_new`), decode, and upload (O-13).
+    fn note_first_paint(&mut self, stamps: Option<(f32, f32, f32)>) {
         if self.first_paint_done {
             return;
         }
@@ -202,8 +213,10 @@ impl App {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_millis())
                 .unwrap_or(0);
+            let (decode_ms, scale_ms, upload_ms) = stamps.unwrap_or((0.0, 0.0, 0.0));
             println!(
-                "blik: first-paint unix_ms={unix_ms} mono_ms={}",
+                "blik: first-paint unix_ms={unix_ms} mono_ms={} decode_ms={decode_ms:.1} \
+                 scale_ms={scale_ms:.1} upload_ms={upload_ms:.1}",
                 self.started.elapsed().as_millis()
             );
         }
@@ -418,9 +431,10 @@ impl App {
         let Some(id) = self.playlist.current_id() else {
             return;
         };
-        let Some(frames) = self.prefetch.get(id) else {
+        let Some(ready) = self.prefetch.get(id) else {
             return;
         };
+        let frames = &ready.frames;
         let n = frames.frames.len();
         if n <= 1 {
             return;
@@ -437,6 +451,12 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        if !self.first_frame_done {
+            self.first_frame_done = true;
+            if self.verbose {
+                println!("blik: t_first_frame={}", self.started.elapsed().as_millis());
+            }
+        }
 
         // --- grid geometry BEFORE the key loop, so a row/page move on the first grid frame (or right after a
         // resize) already knows the column count; the grid paints later this frame at the same size.
@@ -564,13 +584,17 @@ impl eframe::App for App {
             .unwrap_or(false);
 
         // --- resolve the current image's active frame + upload it if changed ---
-        let frames = cur_id.and_then(|id| self.prefetch.get(id));
+        let ready = cur_id.and_then(|id| self.prefetch.get(id));
+        let frames = ready.as_ref().map(|r| std::sync::Arc::clone(&r.frames));
         let have_tex = frames.is_some();
         if let (Some(frames), Some(id), Some(src)) = (&frames, cur_id, &cur_source) {
             let elapsed = self.elapsed_ms();
             let fidx = frames.frame_at(elapsed);
             if self.tex_key != Some((id, fidx)) {
                 let img = &frames.frames[fidx].image;
+                // `upload_ms` covers everything between the decoded frame and the texture handle: the
+                // max_tex downscale below (a 1342x11035 PNG pays it), the ColorImage copy, and the upload.
+                let t_upload = Instant::now();
                 // Stay under the GPU texture limit: downscale a too-large image (keep real dims for fit).
                 let downscaled;
                 let tex_src = if img.width > self.max_tex || img.height > self.max_tex {
@@ -584,12 +608,18 @@ impl eframe::App for App {
                     &tex_src.rgba,
                 );
                 self.tex = Some(ctx.load_texture("current", color, egui::TextureOptions::LINEAR));
+                let upload_ms = t_upload.elapsed().as_secs_f32() * 1000.0;
                 self.tex_key = Some((id, fidx));
                 self.tex_dims = (img.width, img.height);
-                self.note_first_paint();
+                let (decode_ms, scale_ms) = ready
+                    .as_ref()
+                    .map(|r| (r.decode_ms, r.scale_ms))
+                    .unwrap_or((0.0, 0.0));
+                self.note_first_paint(Some((decode_ms, scale_ms, upload_ms)));
                 if self.verbose && self.verbose_id != Some(id) {
                     println!(
-                        "blik: showing {} ({}/{}) {}x{}",
+                        "blik: showing {} ({}/{}) {}x{} decode_ms={decode_ms:.1} scale_ms={scale_ms:.1} \
+                         upload_ms={upload_ms:.1}",
                         src.location(),
                         cursor + 1,
                         len,
@@ -1029,8 +1059,10 @@ fn run_selftest(mut playlist: Playlist, n: usize, dwell_ms: u64) {
             .unwrap_or_default();
         let t = Instant::now();
         pf.set_want(window_items(&playlist, PREFETCH_RADIUS));
+        let mut decode_ms = 0.0_f32;
         loop {
-            if pf.get(id).is_some() {
+            if let Some(r) = pf.get(id) {
+                decode_ms = r.decode_ms;
                 break;
             }
             if let Some(e) = pf.error(id) {
@@ -1045,12 +1077,20 @@ fn run_selftest(mut playlist: Playlist, n: usize, dwell_ms: u64) {
         }
         let ms = t.elapsed().as_secs_f64() * 1000.0;
         worst = worst.max(ms);
-        println!("  [{}/{}] {label} ready in {:.1} ms", i + 1, n, ms);
+        println!(
+            "  [{}/{}] {label} ready in {:.1} ms (decode_ms={decode_ms:.1})",
+            i + 1,
+            n,
+            ms
+        );
         if dwell_ms > 0 {
             std::thread::sleep(Duration::from_millis(dwell_ms));
         }
     }
-    println!("selftest ({mode}): {n} images, worst {worst:.1} ms");
+    println!(
+        "selftest ({mode}): {n} images, worst {worst:.1} ms, rss {} MB",
+        rss_kb() / 1024
+    );
 }
 
 /// Validate the in-flight handoff: fire several focus jumps WITHOUT waiting, then time until the newest is

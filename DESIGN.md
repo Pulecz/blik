@@ -610,6 +610,12 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   surface configure, shader/pipeline compile, egui font atlas, winit? Instrument with more `--verbose`
   stamps, then: PipelineCache, lazy font atlas, request the adapter before the event loop, paint a first
   frame before the decode returns. Target: map under 100 ms, pixels under 150 ms on this rig. v0.8.
+  2026-09-01 RULING (journal 0024): split in two - the INSTRUMENTATION is v0.4.2 (BUILT: `--verbose`
+  prints `t_app_new` = eframe + wgpu init done, `t_first_frame`, and `decode_ms` / `scale_ms` /
+  `upload_ms` per image; `--selftest` prints decode + RSS; bench.py records `blik_*` rows), the TUNING
+  stays v0.8 (O-7 replaces the vendored eframe first). First stamp facts: JPEG 4592x3448 decodes in
+  49-82 ms on the worker; the tall 1342x11035 PNG decodes in 23 ms - its slow open was the UI-thread
+  max_tex downscale before upload, not the decoder (BENCHMARKS.md "Reading" corrected).
 - O-14 VIEWER MEMORY BUDGET (opened 2026-08-29 from BENCHMARKS.md): 498 MB RSS on a 16 MP folder vs
   swayimg 179 / feh 81 = a hard-coded `PREFETCH_RADIUS = 3` keeping 7 full-resolution RGBA frames (63 MB
   each) under `CACHE_BYTES_CAP = 512 MiB`, plus the current frame's CPU copy after the GPU upload.
@@ -617,6 +623,10 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   cached at fit size (19 MB at 3440x1416 instead of 63); drop the CPU copy of the current frame once
   uploaded unless it is needed for a re-fit. Keep the next-image tie (40 ms) while getting under
   swayimg's 179 MB on the same folder - both measured by the harness. v0.8.
+  2026-09-01 RULING (journal 0024): pulled forward into v0.4.2 together with O-8 decode-to-fit - the
+  cache shape must settle before v0.5 (cache resets), v0.9 compare (two frames) and RAW preview build
+  on it. Model: neighbours cached at fit size, full-res decoded on demand when the drawn size exceeds
+  the cached frame (`want_full`), the max_tex clamp moves to the worker.
 
 ## 12. Extensibility architecture
 

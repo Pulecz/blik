@@ -656,11 +656,25 @@ class Bench:
                 proc.stdout.flush()
             except Exception:  # noqa: BLE001
                 pass
-            internal = self.read_first_paint(proc, 2.0)
+            stamps = self.read_first_paint(proc, 2.0)
+            internal = stamps.get("unix_ms")
             if internal is not None:
                 delta = (t_image - t0) * 1000 - (internal - t0_unix * 1000)
                 add("probe_delta_internal", "ms", delta, "external t_image minus blik's own first-paint stamp")
                 log(f"blik internal first-paint +{internal - t0_unix * 1000:.0f} ms; probe saw it {delta:+.0f} ms later")
+                # The O-13 split of that open (all from blik's --verbose stamps, ms since its main()):
+                # toolkit init up to App::new, first ui() frame, then decode / scale / upload of image 1.
+                for key, metric, note in (
+                    ("t_app_new", "blik_t_app_new", "ms from main() to App::new (eframe + wgpu init done)"),
+                    ("t_first_frame", "blik_t_first_frame", "ms from main() to the first ui() frame"),
+                    ("decode_ms", "blik_decode_ms", "decode() wall time of the first image (worker thread)"),
+                    ("scale_ms", "blik_scale_ms", "fit-scale wall time of the first image (worker thread)"),
+                    ("upload_ms", "blik_upload_ms", "max_tex downscale + ColorImage + load_texture of the first image (UI thread)"),
+                ):
+                    if key in stamps:
+                        add(metric, "ms", stamps[key], note)
+                if "decode_ms" in stamps:
+                    log("blik stamps: " + " ".join(f"{k}={stamps[k]:.0f}" for k in ("t_app_new", "t_first_frame", "mono_ms", "decode_ms", "scale_ms", "upload_ms") if k in stamps))
         if run == 1 and not grid:
             time.sleep(0.3)
             self.proof_dir.mkdir(parents=True, exist_ok=True)
@@ -678,6 +692,9 @@ class Bench:
         writer.writerows(rows)
 
     def read_first_paint(self, proc, timeout):
+        """Read blik's --verbose stamps up to the first-paint line. Returns a dict: `unix_ms` + `mono_ms` +
+        `decode_ms` / `scale_ms` / `upload_ms` from the first-paint line, `t_app_new` / `t_first_frame` from
+        the lines before it (each ms since blik's main()); empty when the line never came."""
         end = time.monotonic() + timeout
         fd = proc.stdout
         os.set_blocking(fd.fileno(), False)
@@ -689,11 +706,21 @@ class Bench:
                 chunk = b""
             if chunk:
                 buf += chunk
+                stamps = {}
                 for line in buf.decode(errors="replace").splitlines():
+                    for key in ("t_app_new", "t_first_frame"):
+                        if f"blik: {key}=" in line:
+                            stamps[key] = float(line.split(f"{key}=")[1].split()[0])
                     if "first-paint unix_ms=" in line:
-                        return float(line.split("unix_ms=")[1].split()[0])
+                        for field in line.split("first-paint", 1)[1].split():
+                            key, _, val = field.partition("=")
+                            try:
+                                stamps[key] = float(val)
+                            except ValueError:
+                                pass
+                        return stamps
             time.sleep(0.01)
-        return None
+        return {}
 
     def run_next(self, viewer, cond, run, proc, gray1, dwell_ms, add, timeout=10):
         time.sleep(dwell_ms / 1000)

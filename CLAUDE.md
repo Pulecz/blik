@@ -21,8 +21,10 @@ to every NEW risky feature - it is not a phase that ended (the folder-tree spike
 gates the v0.5 tree build; structural-edit write-back is the next spike candidate). BENCHMARKS.md
 measured 0.4.1 on 2026-08-29 and again on 2026-09-01 against eleven viewers (9th of twelve to open,
 heaviest RSS, fast group on next-image):
-v0.8 carries the perf debts (O-13 startup, O-14 memory budget), v0.9 compare + color + JXL + RAW
-preview; `make bench` re-measures at every release.
+v0.4.2 PERF CORE is in progress (owner ruling 2026-09-01: O-14 memory budget + O-8 decode-to-fit +
+O-13 stamps + a `bench.py --quick` preset BEFORE the v0.5 tree; wgpu micro-tuning stays v0.8), v0.9
+compare + color + JXL + RAW preview; `make bench` re-measures at every release. Every display-taking
+bench run needs the owner's explicit go for THAT run - never start one as a plan's last step.
 
 ## Build / run commands
 - `make` or `make help` - list targets (NEVER builds or runs on its own).

@@ -52,6 +52,15 @@ heaviest RSS (469 MB); BENCHMARKS.md rewritten from the new tables. Bench round 
 `--verbose decode_ms=`, or a jump-to-uncached End-key metric) and a many-thousand-file folder set (the
 owner expects blik to win there; `--gallery` hardlinks exist, the real folder is an owner-run); XnViewMP
 live checks done (lazy tree, compare model). Order: ROADMAP.md.
+2026-09-01, later: the owner asked when to optimize and ruled "v0.4.2 perf core NOW, before v0.5" (journal
+0024): O-13 stamps (DONE - `--verbose` prints `t_app_new` / `t_first_frame` / `decode_ms` / `scale_ms` /
+`upload_ms`, `--selftest` prints decode + RSS, bench.py records `blik_*` rows), then `[perf] cache_mb` +
+derived radius, decode-to-fit with full-res on demand, a `bench.py --quick` three-minute preset, a headless
+decode-crate spike. The stamps' first fact: the tall PNG decodes in 23 ms - the 375 ms open was the UI-thread
+max_tex downscale, so BENCHMARKS.md's "PNG decode 1.5x libpng" reading was wrong and is corrected. RULE
+(owner, same day): NO display-taking benchmark starts without the owner's explicit go for that run,
+`--quick` included; a plan approval approves code + docs + headless work only. NEXT: finish v0.4.2 (STOP
+points ask for a bench window), then the v0.5 tree build.
 
 ## Read order
 1. CLAUDE.md - rules + commands.

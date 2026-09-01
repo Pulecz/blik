@@ -285,12 +285,18 @@ before decoding:
   (+127); nomacs 75 -> 275 (+200). Two families: the viewers that decode BEFORE mapping carry the PNG
   cost in the map number - blik maps 192 ms later than on the JPEG, swayimg 130, nsxiv 52, feh 38 - and
   the ones that map first show it in the gap: imv +127, qView +114, Loupe +105 (also its fade), nomacs
-  +200. So a libpng-class decode of this file is ~115-130 ms (imv, qView, swayimg) and blik's
-  (image-rs png + zlib) is ~190 ms: about 1.5x, not the "a third slower" the seven-viewer round said.
-- Limit: upload and layout share the gap, and the map-before-decode viewers hide decode entirely. A real
-  decode metric needs blik to print `decode_ms=` under `--verbose` (internal, blik only) or a
-  jump-to-uncached key metric for every viewer (End to the last image of a folder larger than every
-  prefetch window - oculante caches 30). Scheduled with the imv/geeqie/pqiv/nsxiv round (HANDOFF).
+  +200. So a libpng-class decode of this file is ~115-130 ms (imv, qView, swayimg). The earlier reading
+  of this paragraph ("blik's image-rs png decode is ~190 ms, 1.5x") was WRONG and is superseded: blik's
+  own `decode_ms` stamp (added 2026-09-01, journal 0024; headless `--selftest`, release build) decodes
+  this PNG in 23 ms. blik's slow open on it is the 11035-pixel height exceeding the 8192 GPU texture
+  limit: the UI thread downscales 14.8 MP (`image::imageops::resize`, Triangle) before the upload. The
+  windowed `upload_ms` stamp will put a number on that in the next `--quick` run; v0.4.2 moves the
+  downscale onto the worker (decode-to-fit).
+- Limit: upload and layout share the gap, and the map-before-decode viewers hide decode entirely. blik
+  now prints `decode_ms=` / `scale_ms=` / `upload_ms=` under `--verbose` (internal, blik only; bench.py
+  records them as `blik_decode_ms` / `blik_upload_ms` rows - since 2026-09-01). A cross-viewer decode
+  metric still needs a jump-to-uncached key (End to the last image of a folder larger than every
+  prefetch window - oculante caches 30); still open.
 
 ## Charts
 `bench/charts/`: `open_t_image.svg`, `open_t_map.svg`, `next_t_image.svg`, `idle_cpu.svg`,

@@ -44,9 +44,19 @@ struct Want {
     stop: bool,
 }
 
+/// A decoded entry plus how it was made: the observability the `--verbose` stamps and the headless
+/// `--selftest` print (DESIGN O-13: measure before tuning). `decode_ms` is the wall time of `decode()` on
+/// the worker thread; `scale_ms` is the fit-scale step (0 until decode-to-fit lands, O-8).
+#[derive(Clone, Debug)]
+pub struct Ready {
+    pub frames: Arc<Frames>,
+    pub decode_ms: f32,
+    pub scale_ms: f32,
+}
+
 #[derive(Default)]
 struct Cache {
-    ready: HashMap<ItemId, Arc<Frames>>,
+    ready: HashMap<ItemId, Ready>,
     failed: HashMap<ItemId, DecodeError>,
 }
 
@@ -128,8 +138,9 @@ impl Prefetcher {
         }
     }
 
-    /// The decoded frames for `id`, if ready. Cheap - clones an `Arc`, holds the lock only briefly.
-    pub fn get(&self, id: ItemId) -> Option<Arc<Frames>> {
+    /// The decoded entry for `id`, if ready. Cheap - clones an `Arc` + two floats, holds the lock only
+    /// briefly.
+    pub fn get(&self, id: ItemId) -> Option<Ready> {
         self.shared.cache.lock().unwrap().ready.get(&id).cloned()
     }
 
@@ -193,12 +204,21 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
                     continue;
                 }
             }
+            let t_decode = std::time::Instant::now();
             let result = decode(source);
+            let decode_ms = t_decode.elapsed().as_secs_f32() * 1000.0;
             {
                 let mut c = shared.cache.lock().unwrap();
                 match result {
                     Ok(img) => {
-                        c.ready.insert(*id, Arc::new(img));
+                        c.ready.insert(
+                            *id,
+                            Ready {
+                                frames: Arc::new(img),
+                                decode_ms,
+                                scale_ms: 0.0,
+                            },
+                        );
                     }
                     Err(e) => {
                         c.failed.insert(*id, e);
@@ -215,7 +235,7 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
 /// farthest inside it (by nearest-first position), never the `center`. Failed entries are pruned to the
 /// window (cheap strings, bounded to what is on screen).
 fn evict_to_budget(cache: &mut Cache, want_ids: &[ItemId], center: Option<ItemId>, cap: usize) {
-    let mut total: usize = cache.ready.values().map(|f| f.bytes()).sum();
+    let mut total: usize = cache.ready.values().map(|r| r.frames.bytes()).sum();
     if total > cap {
         // Rank by nearest-first position in the window; out-of-window ids get usize::MAX (evicted first).
         let rank = |id: &ItemId| want_ids.iter().position(|w| w == id).unwrap_or(usize::MAX);
@@ -228,8 +248,8 @@ fn evict_to_budget(cache: &mut Cache, want_ids: &[ItemId], center: Option<ItemId
                     if Some(id) == center {
                         continue;
                     }
-                    if let Some(f) = cache.ready.remove(&id) {
-                        total -= f.bytes();
+                    if let Some(r) = cache.ready.remove(&id) {
+                        total -= r.frames.bytes();
                     }
                 }
                 None => break,
@@ -246,15 +266,19 @@ mod tests {
     use crate::{DecodedImage, Frames};
     use std::path::PathBuf;
 
-    /// A `Frames` of a chosen decoded-byte size (a 1-row RGBA image of `bytes/4` pixels).
-    fn frames_of(bytes: usize) -> Arc<Frames> {
+    /// A ready entry of a chosen decoded-byte size (a 1-row RGBA image of `bytes/4` pixels).
+    fn frames_of(bytes: usize) -> Ready {
         let px = (bytes / 4).max(1);
         let img = DecodedImage {
             width: px as u32,
             height: 1,
             rgba: vec![0u8; px * 4],
         };
-        Arc::new(Frames::still(img))
+        Ready {
+            frames: Arc::new(Frames::still(img)),
+            decode_ms: 0.0,
+            scale_ms: 0.0,
+        }
     }
 
     #[test]

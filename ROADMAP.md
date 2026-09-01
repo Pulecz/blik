@@ -4,7 +4,10 @@ Ordered plan, NOT commitments - a wish-list with an order. The source of truth f
 this file is only about ORDER + milestone grouping. Scope discipline lives in DESIGN sections 2 (IS/IS NOT)
 and 8 (risks) - resist drift toward an editor or a DAM.
 
-## Status (2026-08-29)
+## Status (2026-09-01)
+- 2026-09-01: v0.4.2 PERF CORE in progress (below) - inserted before v0.5 by the owner's ruling; the
+  stamps landed first and already corrected one benchmark reading (the tall PNG decodes in 23 ms; the
+  cost was the UI-thread max_tex downscale, journal 0024).
 - Scaffold + research sweep: DONE (viewers, organizers, market-gap synthesis in SURVEY). The RESEARCH-GAP
   re-check the 2026-08-28 audit filed is DONE 2026-08-29: 11 new RESEARCH files (landscape 2026, culling
   tools, oculante, Loupe, Emulsion, swiv, mcomix, YACReader, XnViewMP, IrfanView, terminal viewers), the
@@ -59,6 +62,21 @@ frame-step; field-configurable info overlay.
 Grid click / double-click / right-click, viewer click nav + middle-click fit (`[mouse]`), key auto-repeat
 for movement; cull undo never overwrites / never desyncs; config typo warnings + file-order keymap; CLI
 usage errors + `--help`; overlay correctness (journal 0021).
+
+### v0.4.2 - perf core  [IN PROGRESS 2026-09-01; owner ruling]
+Pulled forward from v0.8 on 2026-09-01 (owner's ruling after the twelve-viewer round, journal 0024):
+the ARCHITECTURAL half of the perf debts, because v0.5 (cache resets on `Playlist::replace`), v0.9
+(compare view = two frames live) and RAW preview (decoder trait) all build on the cache shape and the
+decode path. Contents: O-13 INSTRUMENTATION ONLY (`--verbose` stamps `t_app_new` / `t_first_frame` /
+`decode_ms` / `scale_ms` / `upload_ms`, `--selftest` prints decode + RSS, bench.py records them - DONE);
+O-14 `[perf] cache_mb` (default 256) with the prefetch radius derived from it; O-8 decode-to-fit
+(neighbours cached at fit size, full-res on demand when zoomed past fit; the max_tex downscale leaves
+the UI thread); a three-minute `bench.py --quick` regression preset (blik + swayimg + qView) to run
+before a feature lands; a headless decode-crate spike (png vs zune-png, image-jpeg vs turbojpeg DCT
+scaling) whose verdict feeds v0.8. Micro-tuning of wgpu init (PipelineCache, lazy font atlas) STAYS in
+v0.8: O-7 replaces the vendored eframe and would discard it. Gates: RSS under swayimg's 179 MB on the
+16 MP folder, next-image <= 45 ms, open not worse than 241 ms, idle 0%. Every display-taking bench run
+needs the owner's explicit go for that run.
 
 ### v0.5 - folder tree + runtime targets  [SPIKED: S6 PASS 2026-08-28]
 The XnViewMP-style folder-tree side panel, exactly as the owner chose it (DESIGN sec 5 "Folder TREE"):
