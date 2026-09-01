@@ -289,7 +289,7 @@ class Bench:
         # The default image set keeps the bare <date>-<host> names; another set gets a -<set> suffix so
         # two sets run on the same day never share a CSV, a proof dir, or a chart.
         self.set_name = args.set
-        tag = "" if args.set == DEFAULT_SET else f"-{args.set}"
+        tag = ("" if args.set == DEFAULT_SET else f"-{args.set}") + ("-quick" if args.quick else "")
         self.rig["set"] = args.set
         self.csv_path = self.results_dir / f"{self.rig['date']}-{self.rig['host']}{tag}.csv"
         self.proof_dir = self.results_dir / f"{self.rig['date']}-{self.rig['host']}{tag}" / "proof"
@@ -691,6 +691,23 @@ class Bench:
                 r[8] = (r[8] + "; sandbox drift: " + " ".join(drift)).strip("; ")
         writer.writerows(rows)
 
+    def print_quick_tables(self):
+        """The regression preset's answer: open / next / RSS medians per viewer from this run's CSV, plus
+        blik's own stamps, printed to the terminal (plot.py's table code, no chart files)."""
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import plot  # noqa: PLC0415 - sibling module, imported late so bench.py never needs it otherwise
+        _header, rows = plot.load(str(self.csv_path))
+        data, invalid, versions = plot.aggregate(rows)
+        for metric in ("open_t_image", "open_t_map", "next_t_image", "idle_rss"):
+            if metric in data:
+                print(plot.table(metric, data[metric], invalid, versions))
+        stamps = [r for r in rows if r["viewer"] == "blik" and r["metric"].startswith("blik_") and r["valid"] == "yes"]
+        if stamps:
+            by = {}
+            for r in stamps:
+                by.setdefault(r["metric"], []).append(float(r["value"]))
+            print("blik stamps (warm medians, ms): " + " ".join(f"{m[5:]}={statistics.median(v):.0f}" for m, v in sorted(by.items())))
+
     def read_first_paint(self, proc, timeout):
         """Read blik's --verbose stamps up to the first-paint line. Returns a dict: `unix_ms` + `mono_ms` +
         `decode_ms` / `scale_ms` / `upload_ms` from the first-paint line, `t_app_new` / `t_first_frame` from
@@ -889,6 +906,8 @@ class Bench:
                 self.probe.stop.set()
             log(f"results appended to {self.csv_path}")
             log(f"sandbox: {self.drift_events} drift event(s) during the batch" + (" - see valid=no rows" if self.drift_events else ""))
+            if self.args.quick:
+                self.print_quick_tables()
             return 0
         finally:
             for v in self.viewers.values():
@@ -944,9 +963,20 @@ def parse():
     ap.add_argument("--gallery-runs", type=int, default=5)
     ap.add_argument("--gallery-count", type=int, default=10000)
     ap.add_argument("--calibrate", action="store_true", help="one instrumented run per viewer + screenshot, no CSV rows beyond condition=calibrate")
+    ap.add_argument("--quick", action="store_true", help="the ~3 minute REGRESSION preset: blik + swayimg + qview, warm N=10, next + idle/RSS; writes <date>-<host>[-set]-quick.csv and prints the three tables at the end; --viewers / --runs override its parts")
     ap.add_argument("--preflight", action="store_true", help="checks only")
     ap.add_argument("--force", action="store_true", help="run even if preflight failed")
-    return ap.parse_args()
+    a = ap.parse_args()
+    if a.quick:
+        # A preset, not a mode: the same runs as the published batch, fewer of them, three viewers, its own
+        # CSV so it never mixes with a published batch. Run it before a feature lands (BENCHMARKS.md
+        # "Regression preset"); the full batch stays per release.
+        a.viewers = a.viewers or "blik,swayimg,qview"
+        if a.runs == ap.get_default("runs"):
+            a.runs = 10
+        a.next = True
+        a.idle = True
+    return a
 
 
 if __name__ == "__main__":

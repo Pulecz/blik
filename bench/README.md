@@ -17,6 +17,7 @@ same way. Results feed the top-level BENCHMARKS.md. sway / wlroots only (uses sw
 cargo build --release -p blik                      # blik contender = target/release/blik
 python3 bench/bench.py --preflight                 # disk, load, no contenders running, probe false-positive check
 python3 bench/bench.py --calibrate                 # one instrumented run per installed viewer + a screenshot each
+python3 bench/bench.py --quick                     # regression preset: blik + swayimg + qview, ~3 min, tables printed
 python3 bench/bench.py --runs 20 --cold --cold-runs 10 --next --idle --occluded     # the published batch
 python3 bench/plot.py bench/results/<date>-<host>.csv --table bench/results/<date>-<host>-tables.md
 ```
@@ -30,7 +31,10 @@ charts `<metric>-NAME.svg`. `--images DIR --first A --second B` override a set's
 of jpg/png/webp/avif/heic/gif/jxl; names with spaces are fine). A thin fit (a tall screenshot) drops the
 probe region from 96 to 64 px automatically. Second set on this rig: `--set pics2 --runs 10 --next`
 (tall PNG 1342x11035 -> small PNG; a WebP follows).
-Batch time: about 15-20 minutes for six viewers. Hands off the keyboard and mouse while it runs: the
+`--quick` is the per-feature REGRESSION preset (BENCHMARKS.md "Regression preset"): three viewers, warm
+N=10, next + idle/RSS, its own `<date>-<host>-quick.csv` (never mixed into a published batch), and the
+open / map / next / RSS tables plus blik's own `--verbose` stamps printed at the end. Run it before a
+feature lands; the full batch stays per release. Batch time: about 45 minutes for twelve viewers. Hands off the keyboard and mouse while it runs: the
 viewers own the display, and a pointer move steals focus (`focus_follows_mouse`), which the focus guard
 turns into an invalid run.
 

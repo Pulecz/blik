@@ -52,7 +52,9 @@ uninstall: ## PRINT the pacman remove command
 	@echo "remove it with:  sudo pacman -R $(PKGNAME)"
 
 bench: ## PRINT the cross-viewer benchmark commands (bench/README.md; never runs on its own)
-	@echo "cross-viewer benchmark (sway only; takes the display for ~20 min, hands off):"; \
+	@echo "regression preset (blik + swayimg + qview, ~3 min, before a feature lands; the display is taken):"; \
+	echo "  python3 bench/bench.py --quick"; \
+	echo "cross-viewer benchmark (sway only; takes the display for ~45 min with twelve viewers, hands off):"; \
 	echo "  cargo build --release -p blik"; \
 	echo "  python3 bench/bench.py --preflight"; \
 	echo "  python3 bench/bench.py --calibrate"; \

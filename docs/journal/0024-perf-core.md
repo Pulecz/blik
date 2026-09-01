@@ -1,8 +1,8 @@
 # 0024 - v0.4.2 perf core: stamps, memory budget, decode-to-fit, regression preset
 
 - Date: 2026-09-01 (in progress)
-- Commits / spikes: (A) stamps - this commit; (C) `--quick`; (D) spikes/decode_crates; (B) cache_mb +
-  fit-size entries - hashes added as they land
+- Commits / spikes: (A) stamps c50e37d; (C) `--quick` preset (this); (D) spikes/decode_crates; (B)
+  cache_mb + fit-size entries - hashes added as they land
 - DESIGN refs: sec 5 (STARTUP COST, MEMORY BUDGET, decode-to-fit), O-8, O-13, O-14; ROADMAP v0.4.2
 
 ## What + why
@@ -46,7 +46,9 @@ First measured facts from the stamps (headless `--selftest`, release build, this
 - crates/blik-core/src/prefetch.rs - `Ready` - the cache entry: frames + timing; the worker fills it.
 - crates/blik/src/main.rs - `App::new` (`t_app_new`), `ui()` (`t_first_frame`), `note_first_paint`
   (the split line), the upload block (`upload_ms`), `run_selftest` (headless numbers).
-- bench/bench.py - `read_first_paint` - parses the stamps into `blik_*` metric rows.
+- bench/bench.py - `read_first_paint` - parses the stamps into `blik_*` metric rows; `--quick` (parse()
+  applies the preset, `print_quick_tables` prints open / map / next / RSS + the stamp medians from the
+  run's own `-quick.csv`).
 
 ## Assumptions + risks (the postmortem ledger)
 - Assumed: `t_app_new` is the toolkit-init boundary (eframe creates window + wgpu device before calling

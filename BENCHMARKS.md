@@ -368,7 +368,20 @@ python3 bench/bench.py --calibrate
 python3 bench/bench.py --runs 20 --cold --cold-runs 10 --next --idle --occluded
 python3 bench/plot.py bench/results/<date>-<host>.csv --table bench/results/<date>-<host>.md
 python3 bench/bench.py --set pics2 --runs 10 --next        # the second set (bench/images/pics2/SET.toml)
+python3 bench/bench.py --quick                             # regression preset, ~3 min (see below)
 ```
+
+### Regression preset (`--quick`, since 2026-09-01, journal 0024)
+The owner's rule for the perf work: optimize the core now, then let every later benchmark slowdown name
+the feature that caused it. That only works if the check runs per FEATURE, not per release, so `--quick`
+is the cheap form: blik + swayimg + qView (the fast native-Wayland reference and the fastest opener),
+warm N=10, next-image + idle/RSS, its own `<date>-<host>-quick.csv`, and the open / map / next / RSS
+tables plus blik's own `--verbose` stamps (`t_app_new`, `decode_ms`, `scale_ms`, `upload_ms`) printed at
+the end. About three minutes; run it before a feature lands, paste the blik line into the commit body.
+The published tables above come ONLY from the full batch at a release. Display-free check with no bench
+at all: `./target/release/blik --selftest bench/scratch/img-g80-jpeg` (decode_ms per image + RSS).
+v0.4.2 gates (ROADMAP): RSS under swayimg's 179 MB on this folder, next <= 45 ms, open not worse than
+241 ms, pics2 open not worse than 375 ms, idle 0.0%.
 Everything runs inside the repo: images from `bench/images/<set>/`, copies and private viewer configs
 under `bench/scratch/` (both gitignored). Hands off the keyboard and mouse for ~20 minutes;
 `bench/README.md` has the fairness and safety rules.
