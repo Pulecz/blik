@@ -1,0 +1,638 @@
+//! Structural edit write-back (v0.6, DESIGN sec 5 "Structural edit", O-6; gated by spike S8): rotate or
+//! flip the FILE, not just the view. JPEG goes through libjpeg-turbo's lossless transform (DCT blocks are
+//! reordered, never re-encoded - a rotate-there-and-back is byte-identical); PNG is decoded, rotated and
+//! re-encoded (lossless by nature). Lossy formats (WebP/AVIF/HEIF/GIF) are REFUSED: re-encoding them
+//! loses quality on every save, and blik's promise here is "no pixel harm" (owner ruling 2026-09-16).
+//!
+//! The written file is what the user SEES: the file's EXIF orientation and the viewer's own rotation are
+//! composed with the requested op into one physical transform, and the EXIF Orientation tag is reset to 1
+//! in place so EXIF-aware viewers do not rotate the already-rotated pixels again. The overwrite is atomic
+//! (tmp beside the file + rename); `keep_mtime` restores the original mtime afterwards - a lossless
+//! rotate does not change WHAT the photo is, so its timestamp survives by default (`[edit]
+//! rotate_keeps_mtime`).
+
+use std::path::Path;
+
+/// A user-requested write-back operation. CW/CCW are 90-degree steps as seen on screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EditOp {
+    RotateCW,
+    RotateCCW,
+    Rotate180,
+    FlipHorizontal,
+    FlipVertical,
+}
+
+/// An element of the dihedral group on the image: flip horizontally FIRST (maybe), then rotate clockwise
+/// `quarters` 90-degree steps. Every EXIF orientation, view rotation and [`EditOp`] is one of these, and
+/// composing them stays in the group - which is what lets one lossless transform express "EXIF x view x
+/// requested op".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Orient {
+    pub flip: bool,
+    pub quarters: u8,
+}
+
+impl Orient {
+    pub const IDENTITY: Orient = Orient {
+        flip: false,
+        quarters: 0,
+    };
+
+    /// The transform that makes pixels stored under EXIF orientation `o` display upright (the same table
+    /// as [`crate::exif::apply_orientation`]). Unknown values behave as 1 (no-op).
+    pub fn from_exif(o: u32) -> Orient {
+        let (flip, quarters) = match o {
+            2 => (true, 0),
+            3 => (false, 2),
+            4 => (true, 2),
+            5 => (true, 1),
+            6 => (false, 1),
+            7 => (true, 3),
+            8 => (false, 3),
+            _ => (false, 0),
+        };
+        Orient { flip, quarters }
+    }
+
+    /// A pure view rotation (0..3 clockwise quarter turns).
+    pub fn from_quarters(quarters: u8) -> Orient {
+        Orient {
+            flip: false,
+            quarters: quarters % 4,
+        }
+    }
+
+    /// `self` applied first, `other` applied to the result. A horizontal flip conjugates a rotation into
+    /// its inverse (flipping then turning clockwise looks like turning counter-clockwise then flipping),
+    /// hence the sign switch; the exhaustive unit test pins all 64 cases against reference pixel ops.
+    pub fn then(self, other: Orient) -> Orient {
+        let rotated = if other.flip {
+            (4 - self.quarters) % 4
+        } else {
+            self.quarters
+        };
+        Orient {
+            flip: self.flip ^ other.flip,
+            quarters: (rotated + other.quarters) % 4,
+        }
+    }
+}
+
+impl EditOp {
+    /// The op as a group element (relative to what is on screen).
+    pub fn orient(self) -> Orient {
+        let (flip, quarters) = match self {
+            EditOp::RotateCW => (false, 1),
+            EditOp::RotateCCW => (false, 3),
+            EditOp::Rotate180 => (false, 2),
+            EditOp::FlipHorizontal => (true, 0),
+            EditOp::FlipVertical => (true, 2),
+        };
+        Orient { flip, quarters }
+    }
+}
+
+/// Rotate/flip `path` on disk so the result shows what the user sees plus `op`: the net transform is
+/// (EXIF orientation to upright) then (`view_quarters` clockwise view rotation) then `op`. Returns a short
+/// status message for the status line; every failure is a `String` the status line can show verbatim
+/// (never a panic - the file is the user's).
+///
+/// The caller resets its view rotation to 0 on success (it is baked into the file now) and drops any
+/// cached decode/thumbnail for `path`.
+pub fn write_transform(
+    path: &Path,
+    op: EditOp,
+    view_quarters: u8,
+    keep_mtime: bool,
+) -> Result<String, String> {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    match ext.as_str() {
+        "jpg" | "jpeg" => jpeg::write(path, op, view_quarters, keep_mtime),
+        "png" => write_png(path, op, view_quarters, keep_mtime),
+        _ => Err(format!(
+            "write-back is lossless-only (JPEG, PNG) - .{ext} kept as is"
+        )),
+    }
+}
+
+/// Overwrite `path` atomically with `bytes`: write `<name>.blik-tmp` beside it, rename over, and restore
+/// the pre-write mtime when `keep_mtime`. The tmp file is removed on any failure.
+fn overwrite_atomic(path: &Path, bytes: &[u8], keep_mtime: bool) -> Result<(), String> {
+    let mtime = std::fs::metadata(path)
+        .map(|m| filetime::FileTime::from_last_modification_time(&m))
+        .map_err(|e| format!("stat {}: {e}", path.display()))?;
+    let mut tmp_name = path.file_name().unwrap_or_default().to_os_string();
+    tmp_name.push(".blik-tmp");
+    let tmp = path.with_file_name(tmp_name);
+    std::fs::write(&tmp, bytes).map_err(|e| format!("write {}: {e}", tmp.display()))?;
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("rename to {}: {e}", path.display()));
+    }
+    if keep_mtime {
+        // Best-effort: a filesystem that cannot set times still has the correct pixels in place.
+        let _ = filetime::set_file_mtime(path, mtime);
+    }
+    Ok(())
+}
+
+fn op_word(op: EditOp) -> &'static str {
+    match op {
+        EditOp::RotateCW => "rotated CW",
+        EditOp::RotateCCW => "rotated CCW",
+        EditOp::Rotate180 => "rotated 180",
+        EditOp::FlipHorizontal => "flipped horizontally",
+        EditOp::FlipVertical => "flipped vertically",
+    }
+}
+
+/// PNG: decode, apply the net transform, re-encode. `DynamicImage` keeps the pixel type (16-bit and
+/// grayscale PNGs round-trip as themselves), and PNG encoding is lossless, so this is pixel-exact.
+/// PNG has no EXIF orientation in blik's decode path, so only the view rotation composes with `op`.
+fn write_png(
+    path: &Path,
+    op: EditOp,
+    view_quarters: u8,
+    keep_mtime: bool,
+) -> Result<String, String> {
+    let img = image::open(path).map_err(|e| format!("decode {}: {e}", path.display()))?;
+    let net = Orient::from_quarters(view_quarters).then(op.orient());
+    let out = apply_orient_dynamic(&img, net);
+    let mut bytes = Vec::new();
+    out.write_to(
+        &mut std::io::Cursor::new(&mut bytes),
+        image::ImageFormat::Png,
+    )
+    .map_err(|e| format!("encode PNG: {e}"))?;
+    overwrite_atomic(path, &bytes, keep_mtime)?;
+    Ok(format!("{} on disk (PNG re-encoded)", op_word(op)))
+}
+
+/// Apply an [`Orient`] (flip first, then clockwise quarter turns) to a decoded image.
+fn apply_orient_dynamic(img: &image::DynamicImage, net: Orient) -> image::DynamicImage {
+    let mut out = if net.flip { img.fliph() } else { img.clone() };
+    for _ in 0..net.quarters {
+        out = out.rotate90();
+    }
+    out
+}
+
+/// JPEG write-back: the lossless transform + the EXIF Orientation byte patch. Behind the default `turbo`
+/// feature (system libjpeg-turbo via pkg-config); a build without it refuses with a message instead.
+#[cfg(feature = "turbo")]
+mod jpeg {
+    use super::{op_word, overwrite_atomic, EditOp, Orient};
+    use std::path::Path;
+
+    /// Map a net [`Orient`] onto libjpeg-turbo's eight transform ops. Flip-then-rotate composes into the
+    /// transpose family: flip + 1 quarter = transverse (TR-BL mirror), flip + 3 = transpose (TL-BR).
+    fn transform_op(net: Orient) -> turbojpeg::TransformOp {
+        use turbojpeg::TransformOp::*;
+        match (net.flip, net.quarters) {
+            (false, 0) => None,
+            (false, 1) => Rot90,
+            (false, 2) => Rot180,
+            (false, 3) => Rot270,
+            (true, 0) => Hflip,
+            (true, 1) => Transverse,
+            (true, 2) => Vflip,
+            _ => Transpose, // (true, 3)
+        }
+    }
+
+    pub fn write(
+        path: &Path,
+        op: EditOp,
+        view_quarters: u8,
+        keep_mtime: bool,
+    ) -> Result<String, String> {
+        let bytes = std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+        let exif_orientation = crate::exif::read_orientation_bytes(&bytes).unwrap_or(1);
+        let net = Orient::from_exif(exif_orientation)
+            .then(Orient::from_quarters(view_quarters))
+            .then(op.orient());
+        let mut transform = turbojpeg::Transform::op(transform_op(net));
+        // `perfect`: refuse rather than let libjpeg-turbo leave (or trim) partial MCU blocks - a JPEG
+        // whose width/height is not a multiple of the MCU size cannot be transformed losslessly, and
+        // blik never silently harms pixels (spike S8 finding 2; trim would CUT up to 15 px).
+        transform.perfect = true;
+        let mut out = turbojpeg::Transformer::new()
+            .map_err(|e| format!("libjpeg-turbo: {e}"))?
+            .transform_to_vec(&transform, &bytes)
+            .map_err(|e| {
+                format!(
+                    "lossless transform impossible (edges not MCU-aligned? {e}) - file kept as is"
+                )
+            })?;
+        if exif_orientation != 1 {
+            // The transform copied the EXIF segment verbatim; without the reset every EXIF-aware viewer
+            // would rotate the already-rotated pixels again. A patch failure on bytes whose orientation
+            // we just read would mean a malformed-but-readable EXIF; refuse rather than write a lie.
+            patch_exif_orientation(&mut out, 1)
+                .map_err(|e| format!("EXIF orientation reset failed ({e}) - file kept as is"))?;
+        }
+        overwrite_atomic(path, &out, keep_mtime)?;
+        Ok(format!("{} on disk (lossless)", op_word(op)))
+    }
+
+    /// Reset the EXIF Orientation (tag 0x0112, SHORT, IFD0) inside the first `Exif\0\0` APP1 segment,
+    /// in place. Two-byte write; everything else in the file is untouched.
+    fn patch_exif_orientation(jpeg: &mut [u8], value: u16) -> Result<(), String> {
+        if jpeg.len() < 4 || jpeg[0] != 0xFF || jpeg[1] != 0xD8 {
+            return Err("not a JPEG".into());
+        }
+        let mut pos = 2usize;
+        while pos + 4 <= jpeg.len() {
+            if jpeg[pos] != 0xFF {
+                return Err(format!("marker sync lost at byte {pos}"));
+            }
+            let marker = jpeg[pos + 1];
+            if marker == 0xDA {
+                return Err("no Exif APP1 before image data".into());
+            }
+            let seg_len = u16::from_be_bytes([jpeg[pos + 2], jpeg[pos + 3]]) as usize;
+            let data_start = pos + 4;
+            let data_end = pos + 2 + seg_len;
+            if seg_len < 2 || data_end > jpeg.len() {
+                return Err("segment overruns the file".into());
+            }
+            if marker == 0xE1 && jpeg[data_start..data_end].starts_with(b"Exif\0\0") {
+                return patch_tiff_orientation(&mut jpeg[data_start + 6..data_end], value);
+            }
+            pos = data_end;
+        }
+        Err("no Exif APP1 found".into())
+    }
+
+    /// Walk the TIFF header + IFD0 inside the APP1 payload and overwrite the Orientation value.
+    fn patch_tiff_orientation(tiff: &mut [u8], value: u16) -> Result<(), String> {
+        if tiff.len() < 8 {
+            return Err("TIFF header truncated".into());
+        }
+        let little = match &tiff[..2] {
+            b"II" => true,
+            b"MM" => false,
+            _ => return Err("bad TIFF byte order".into()),
+        };
+        let read_u16 = |b: &[u8], o: usize| {
+            let raw = [b[o], b[o + 1]];
+            if little {
+                u16::from_le_bytes(raw)
+            } else {
+                u16::from_be_bytes(raw)
+            }
+        };
+        let read_u32 = |b: &[u8], o: usize| {
+            let raw = [b[o], b[o + 1], b[o + 2], b[o + 3]];
+            if little {
+                u32::from_le_bytes(raw)
+            } else {
+                u32::from_be_bytes(raw)
+            }
+        };
+        let ifd0 = read_u32(tiff, 4) as usize;
+        if ifd0 + 2 > tiff.len() {
+            return Err("IFD0 offset out of range".into());
+        }
+        let entries = read_u16(tiff, ifd0) as usize;
+        for i in 0..entries {
+            let entry = ifd0 + 2 + i * 12;
+            if entry + 12 > tiff.len() {
+                return Err("IFD0 entry out of range".into());
+            }
+            // Tag 0x0112, type 3 (SHORT): the 2-byte value sits in the entry's inline value field.
+            if read_u16(tiff, entry) == 0x0112 && read_u16(tiff, entry + 2) == 3 {
+                let bytes = if little {
+                    value.to_le_bytes()
+                } else {
+                    value.to_be_bytes()
+                };
+                tiff[entry + 8] = bytes[0];
+                tiff[entry + 9] = bytes[1];
+                return Ok(());
+            }
+        }
+        Err("no Orientation entry in IFD0".into())
+    }
+}
+
+#[cfg(not(feature = "turbo"))]
+mod jpeg {
+    use super::EditOp;
+    use std::path::Path;
+
+    pub fn write(_: &Path, _: EditOp, _: u8, _: bool) -> Result<String, String> {
+        Err(
+            "this build lacks lossless JPEG support (blik-core built without the `turbo` feature)"
+                .into(),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Reference: apply an Orient with image-crate pixel ops (flip first, then CW quarter turns).
+    fn reference(img: &image::RgbImage, o: Orient) -> image::RgbImage {
+        use image::imageops::{flip_horizontal, rotate90};
+        let mut out = if o.flip {
+            flip_horizontal(img)
+        } else {
+            img.clone()
+        };
+        for _ in 0..o.quarters {
+            out = rotate90(&out);
+        }
+        out
+    }
+
+    /// A small asymmetric image: every orientation of it is distinct.
+    fn probe() -> image::RgbImage {
+        image::RgbImage::from_fn(3, 2, |x, y| {
+            image::Rgb([x as u8 * 40, y as u8 * 90, (x + y) as u8])
+        })
+    }
+
+    #[test]
+    fn orient_compose_matches_pixel_ops_for_all_64_pairs() {
+        let img = probe();
+        for f1 in [false, true] {
+            for r1 in 0..4u8 {
+                for f2 in [false, true] {
+                    for r2 in 0..4u8 {
+                        let a = Orient {
+                            flip: f1,
+                            quarters: r1,
+                        };
+                        let b = Orient {
+                            flip: f2,
+                            quarters: r2,
+                        };
+                        let two_steps = reference(&reference(&img, a), b);
+                        let one_step = reference(&img, a.then(b));
+                        assert_eq!(two_steps, one_step, "compose broke for {a:?} then {b:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn exif_orients_match_apply_orientation() {
+        // Orient::from_exif must agree with exif::apply_orientation, the decode path's table.
+        let img = probe();
+        for o in 1..=8u32 {
+            let via_orient = reference(&img, Orient::from_exif(o));
+            let decoded = crate::exif::apply_orientation(
+                crate::DecodedImage {
+                    width: img.width(),
+                    height: img.height(),
+                    rgba: image::DynamicImage::ImageRgb8(img.clone())
+                        .to_rgba8()
+                        .into_raw(),
+                },
+                o,
+            );
+            let via_exif = image::DynamicImage::ImageRgba8(
+                image::RgbaImage::from_raw(decoded.width, decoded.height, decoded.rgba).unwrap(),
+            )
+            .to_rgb8();
+            assert_eq!(via_orient, via_exif, "tables disagree for orientation {o}");
+        }
+    }
+
+    #[test]
+    fn editop_orients_are_what_they_say() {
+        use image::imageops::{flip_horizontal, flip_vertical, rotate180, rotate270, rotate90};
+        let img = probe();
+        assert_eq!(reference(&img, EditOp::RotateCW.orient()), rotate90(&img));
+        assert_eq!(reference(&img, EditOp::RotateCCW.orient()), rotate270(&img));
+        assert_eq!(reference(&img, EditOp::Rotate180.orient()), rotate180(&img));
+        assert_eq!(
+            reference(&img, EditOp::FlipHorizontal.orient()),
+            flip_horizontal(&img)
+        );
+        assert_eq!(
+            reference(&img, EditOp::FlipVertical.orient()),
+            flip_vertical(&img)
+        );
+    }
+
+    fn scratch_dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("blik-edit-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn png_rotate_roundtrips_lossless_and_flips_dimensions() {
+        let dir = scratch_dir("png");
+        let path = dir.join("probe.png");
+        let img = image::RgbImage::from_fn(30, 20, |x, y| {
+            image::Rgb([
+                (x * 7 % 256) as u8,
+                (y * 11 % 256) as u8,
+                ((x + y) % 256) as u8,
+            ])
+        });
+        img.save(&path).unwrap();
+        let msg = write_transform(&path, EditOp::RotateCW, 0, false).unwrap();
+        assert!(msg.contains("rotated CW"), "{msg}");
+        let rotated = image::open(&path).unwrap().to_rgb8();
+        assert_eq!(rotated.dimensions(), (20, 30), "90 degrees swaps axes");
+        write_transform(&path, EditOp::RotateCCW, 0, false).unwrap();
+        let back = image::open(&path).unwrap().to_rgb8();
+        assert_eq!(back, img, "there-and-back is pixel-identical");
+        assert!(
+            !dir.join("probe.png.blik-tmp").exists(),
+            "no tmp left behind"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn png_view_rotation_composes() {
+        // View already rotated CW once + a CW write = 180 on disk.
+        let dir = scratch_dir("png-view");
+        let path = dir.join("probe.png");
+        let img = probe();
+        img.save(&path).unwrap();
+        write_transform(&path, EditOp::RotateCW, 1, false).unwrap();
+        let on_disk = image::open(&path).unwrap().to_rgb8();
+        assert_eq!(on_disk, image::imageops::rotate180(&img));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lossy_formats_are_refused() {
+        let dir = scratch_dir("lossy");
+        let path = dir.join("photo.webp");
+        std::fs::write(&path, b"not really webp").unwrap();
+        let err = write_transform(&path, EditOp::RotateCW, 0, false).unwrap_err();
+        assert!(err.contains("lossless-only"), "{err}");
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            b"not really webp",
+            "file untouched"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mtime_is_kept_or_updated_per_flag() {
+        let dir = scratch_dir("mtime");
+        let path = dir.join("probe.png");
+        probe().save(&path).unwrap();
+        let old = filetime::FileTime::from_unix_time(1_600_000_000, 0);
+        filetime::set_file_mtime(&path, old).unwrap();
+        write_transform(&path, EditOp::RotateCW, 0, true).unwrap();
+        let kept =
+            filetime::FileTime::from_last_modification_time(&std::fs::metadata(&path).unwrap());
+        assert_eq!(kept, old, "keep_mtime restores the original mtime");
+        write_transform(&path, EditOp::RotateCW, 0, false).unwrap();
+        let updated =
+            filetime::FileTime::from_last_modification_time(&std::fs::metadata(&path).unwrap());
+        assert_ne!(updated, old, "without the flag the mtime moves");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ---- JPEG paths (need the default `turbo` feature) ----
+
+    #[cfg(feature = "turbo")]
+    mod jpeg_tests {
+        use super::*;
+
+        /// Encode a gradient JPEG with turbojpeg at the given size/subsampling.
+        fn synth_jpeg(w: u32, h: u32, subsamp: turbojpeg::Subsamp) -> Vec<u8> {
+            let mut px = Vec::with_capacity((w * h * 3) as usize);
+            for y in 0..h {
+                for x in 0..w {
+                    px.push((x * 255 / w) as u8);
+                    px.push((y * 255 / h) as u8);
+                    px.push(((x + y) % 256) as u8);
+                }
+            }
+            let image = turbojpeg::Image {
+                pixels: px.as_slice(),
+                width: w as usize,
+                pitch: (w * 3) as usize,
+                height: h as usize,
+                format: turbojpeg::PixelFormat::RGB,
+            };
+            let mut compressor = turbojpeg::Compressor::new().unwrap();
+            compressor.set_subsamp(subsamp).unwrap();
+            compressor.set_quality(90).unwrap();
+            compressor.compress_to_vec(image).unwrap()
+        }
+
+        /// Wrap `jpeg` with a minimal little-endian Exif APP1 whose IFD0 carries Orientation=`orient`.
+        fn with_exif(jpeg: &[u8], orient: u16) -> Vec<u8> {
+            let mut tiff: Vec<u8> = Vec::new();
+            tiff.extend(b"II");
+            tiff.extend(42u16.to_le_bytes());
+            tiff.extend(8u32.to_le_bytes());
+            tiff.extend(1u16.to_le_bytes());
+            tiff.extend(0x0112u16.to_le_bytes());
+            tiff.extend(3u16.to_le_bytes());
+            tiff.extend(1u32.to_le_bytes());
+            tiff.extend(orient.to_le_bytes());
+            tiff.extend(0u16.to_le_bytes());
+            tiff.extend(0u32.to_le_bytes());
+            let mut app1 = vec![0xFF, 0xE1];
+            app1.extend(((2 + 6 + tiff.len()) as u16).to_be_bytes());
+            app1.extend(b"Exif\0\0");
+            app1.extend(tiff);
+            let mut out = vec![0xFF, 0xD8];
+            out.extend(app1);
+            out.extend(&jpeg[2..]);
+            out
+        }
+
+        fn decode(jpeg: &[u8]) -> image::RgbImage {
+            image::load_from_memory_with_format(jpeg, image::ImageFormat::Jpeg)
+                .unwrap()
+                .to_rgb8()
+        }
+
+        /// Max per-channel difference; 90-degree lossless transforms decode within a few counts of
+        /// decode-then-rotate (integer IDCT rounding, spike S8 finding 4), so those compare <= 4.
+        fn max_diff(a: &image::RgbImage, b: &image::RgbImage) -> u8 {
+            assert_eq!(a.dimensions(), b.dimensions());
+            a.as_raw()
+                .iter()
+                .zip(b.as_raw())
+                .map(|(x, y)| x.abs_diff(*y))
+                .max()
+                .unwrap_or(0)
+        }
+
+        #[test]
+        fn jpeg_rotate_is_lossless_there_and_back() {
+            let dir = scratch_dir("jpeg");
+            let path = dir.join("probe.jpg");
+            // 160x96: multiples of 16, so 4:2:0 transforms are perfect.
+            let original = synth_jpeg(160, 96, turbojpeg::Subsamp::Sub2x2);
+            std::fs::write(&path, &original).unwrap();
+            let msg = write_transform(&path, EditOp::RotateCW, 0, false).unwrap();
+            assert!(msg.contains("lossless"), "{msg}");
+            let rotated = decode(&std::fs::read(&path).unwrap());
+            assert_eq!(rotated.dimensions(), (96, 160));
+            write_transform(&path, EditOp::RotateCCW, 0, false).unwrap();
+            let back = decode(&std::fs::read(&path).unwrap());
+            assert_eq!(
+                back,
+                decode(&original),
+                "there-and-back decodes byte-identical"
+            );
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn jpeg_exif_orientation_is_baked_and_reset() {
+            let dir = scratch_dir("jpeg-exif");
+            let path = dir.join("probe.jpg");
+            let plain = synth_jpeg(160, 96, turbojpeg::Subsamp::Sub2x2);
+            std::fs::write(&path, with_exif(&plain, 6)).unwrap();
+            // Orientation 6 + a CW write: on screen the image is upright (rot90) then rotated CW once
+            // more = rot180 of the stored pixels.
+            write_transform(&path, EditOp::RotateCW, 0, false).unwrap();
+            let out = std::fs::read(&path).unwrap();
+            assert_eq!(
+                crate::exif::read_orientation_bytes(&out),
+                Some(1),
+                "Orientation tag reset to 1"
+            );
+            let expect = image::imageops::rotate180(&decode(&plain));
+            assert!(
+                max_diff(&decode(&out), &expect) <= 4,
+                "pixels = screen content + CW"
+            );
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn jpeg_unaligned_is_refused_and_untouched() {
+            let dir = scratch_dir("jpeg-odd");
+            let path = dir.join("probe.jpg");
+            // 100x70 is not a multiple of the 16x16 MCU: perfect transform impossible.
+            let original = synth_jpeg(100, 70, turbojpeg::Subsamp::Sub2x2);
+            std::fs::write(&path, &original).unwrap();
+            let err = write_transform(&path, EditOp::RotateCW, 0, false).unwrap_err();
+            assert!(err.contains("kept as is"), "{err}");
+            assert_eq!(
+                std::fs::read(&path).unwrap(),
+                original,
+                "file untouched on refusal"
+            );
+            assert!(!dir.join("probe.jpg.blik-tmp").exists());
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+}

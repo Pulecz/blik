@@ -19,7 +19,8 @@
 #   "super+..." bind never fires - blik warns about it.)
 # Commands: next prev first last | zoom_in zoom_out | fit | scale_cycle scale_cycle_rev |
 #   scale_fit scale_actual scale_fill scale_width scale_height (the exact modes, bindable but off the digit
-#   row by default) | rotate_cw rotate_ccw | toggle_play | frame_prev frame_next | toggle_info |
+#   row by default) | rotate_cw rotate_ccw | write_rotate_cw write_rotate_ccw write_flip_horizontal
+#   write_flip_vertical (change the FILE on disk - see [edit] below) | toggle_play | frame_prev frame_next | toggle_info |
 #   toggle_slideshow | toggle_grid |
 #   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
 #   pan_left pan_right pan_up pan_down | trash delete_permanent undo | mark_toggle mark_clear |
@@ -55,6 +56,14 @@ f = "fit"
 # rotate view
 r = "rotate_cw"
 "shift+r" = "rotate_ccw"
+
+# rotate/flip the FILE on disk (v0.6): alt = "act on the file". Writes exactly what you see plus the
+# op - the view rotation and the EXIF orientation are baked in, the EXIF tag is reset. JPEG is
+# transformed losslessly, PNG re-encoded (also lossless); other formats are refused (see [edit]).
+"alt+r" = "write_rotate_cw"
+"alt+shift+r" = "write_rotate_ccw"
+"alt+h" = "write_flip_horizontal"
+"alt+v" = "write_flip_vertical"
 
 # animation (p play/pause; , and . step one frame back/forward on a gif/webp, pausing - mpv-style)
 p = "toggle_play"
@@ -140,6 +149,10 @@ g = "first"
 end = "last"
 "shift+g" = "last"
 s = "toggle_slideshow"
+"alt+r" = "write_rotate_cw"
+"alt+shift+r" = "write_rotate_ccw"
+"alt+h" = "write_flip_horizontal"
+"alt+v" = "write_flip_vertical"
 delete = "trash"
 "shift+delete" = "delete_permanent"
 u = "undo"
@@ -300,6 +313,19 @@ q = "quit"
 # panel_background = "#1c1c20"
 # accent = "#54a0f0"
 # mark = "#f0c040"
+
+# Structural edit write-back (v0.6): alt+r / alt+shift+r rotate the FILE, alt+h / alt+v flip it.
+#   JPEG is rotated losslessly (the compressed blocks are reordered, pixels never re-encoded; a JPEG
+#   whose width/height is not a multiple of the 16-pixel encoding block CANNOT be rotated losslessly
+#   and is refused with a message rather than damaged). PNG is re-encoded, which is lossless too.
+#   Lossy formats (webp/avif/heif/gif) are refused - re-encoding them loses quality on every save.
+#   The overwrite is atomic (a temporary file replaces the original in one step), and undo is simply
+#   rotating back.
+# rotate_keeps_mtime = true (default): the file keeps its original modified-time - a lossless rotate
+#   does not change what the photo is, so date-sorted order stays put. Set false if you want backup
+#   tools to see rotated files as changed.
+# [edit]
+# rotate_keeps_mtime = true
 
 # Mouse. Never required (every action has a key), on by default:
 #   viewer: drag pans, the wheel zooms toward the pointer, MIDDLE click fits (resets the view), and with

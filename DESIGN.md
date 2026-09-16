@@ -152,7 +152,8 @@ Viewer
 - JPEG XL decode via jxl-oxide (pure Rust) - or jpegxl-rs over libjxl 0.11, which is what Loupe/glycin AND XnViewMP actually ship (RESEARCH_Loupe.md: jxl-oxide is in neither lock file) - PLANNED (v0.9; the S3 format spike decides, speed + dependency weight)
 - Color management: embedded ICC -> sRGB on decode via moxcms, untagged = sRGB; monitor profiles later [Loupe/glycin; XnViewMP lcms2 (shipped OFF by default)] - PLANNED (v0.9)
 - COMPARE view: 2-up, linked zoom/pan, one ACTIVE + one REFERENCE pane, cull keys live inside; N<=4 tiles + per-tile offsets post-1.0 [Photo Mechanic L/G, FastRawViewer padlock, darktable culling, digiKam light table Sync, XnViewMP compare] - PLANNED (v0.9; the widest gap against every culler, RESEARCH_culling-tools.md)
-- Lossless JPEG rotate/flip write-back through turbojpeg's transform [oculante] - PLANNED (v0.6, O-6)
+- Lossless JPEG rotate/flip write-back through turbojpeg's transform [oculante] - BUILT v0.6
+  (2026-09-16, spike S8 + journal 0029; see sec 5 Structural edit)
 - Refresh-on-focus (re-stat the folder when the window regains focus) [XnViewMP] - MAYBE
 - Per-image restore of zoom/rotation/position - idea from shufti - MAYBE
 - Text info overlay (name/index/dims/format/scale/zoom) - toggle key `i` - BUILT (v0.1.x; templated {token} + EXIF fields later; journal 0016)
@@ -189,7 +190,12 @@ Browser / organizer
 - New folder from the tree - context menu / `n`, a modal one-line prompt (mkdir a cull bin on the fly; the cursor lands on it, so a digit then sets it as a target) - S6 PASS -> BUILT v0.5 (`fileops::make_dir`: one path component, never over an existing path)
 Structural edit
 - Crop - PLANNED
-- Rotate / flip (write-back) - lossless for JPEG where possible - PLANNED
+- Rotate / flip (write-back) - BUILT v0.6 (2026-09-16, journal 0029; spike S8): alt+r / alt+shift+r /
+  alt+h / alt+v in viewer AND grid write what is on screen - EXIF orientation and the view rotation
+  compose with the op into ONE transform (`edit::Orient`, the dihedral group, 64-case tested). JPEG =
+  turbojpeg lossless with `perfect` (non-MCU-aligned edges REFUSED with a message, never trimmed);
+  the EXIF Orientation tag is byte-patched to 1 in place; PNG re-encoded (pixel-lossless); lossy
+  formats refused. Atomic tmp+rename; `[edit] rotate_keeps_mtime` (default true) restores the mtime
 - Resize / scale - fast_image_resize - PLANNED
 - Format convert (single + batch) - core encode - PLANNED
 CLI / batch

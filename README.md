@@ -7,7 +7,7 @@ grid overview of a directory, does structural quick-edits (crop, rotate, resize,
 culls by moving files into target folders with a keypress. It is deliberately NOT a raster editor
 (that is GIMP/Krita) and NOT a photo-management DAM.
 
-Status: v0.4.1 released. A fast viewer exists - background-prefetch riffle, zoom (cursor-anchored) / pan /
+Status: v0.5.1 released; v0.6 in progress (rotate/flip write-back landed). A fast viewer exists - background-prefetch riffle, zoom (cursor-anchored) / pan /
 rotate, fixed-scale modes, EXIF orientation, animated gif/webp with frame-step, SVG (plus optional
 HEIF/AVIF) - alongside keystroke CULL (trash / move / copy into target bins, marks + batch + single-level
 undo that never overwrites a file, with a lock against accidental moves) and a virtualized thumbnail GRID
@@ -39,7 +39,11 @@ uses the most memory; it ties for fastest next-image) - no sugar, raw CSV + char
   `[tree] recent = 0` turns it off). No cache or data directory.
 - Keys: arrows / hjkl / space / backspace navigate (held keys repeat), home / end (g / G) first / last, +/-
   or scroll zoom (scroll-zoom follows the cursor), shift+arrows pan, f fit, 0 / shift+0 cycle scale mode,
-  r / shift+r rotate, p play/pause, `,` / `.` step gif frames, s slideshow, i info overlay, Enter grid
+  r / shift+r rotate the view, alt+r / alt+shift+r rotate the FILE on disk and alt+h / alt+v flip it
+  (also from the grid; writes exactly what you see - the view rotation and the EXIF orientation are baked
+  in and the EXIF tag reset; JPEG losslessly, PNG re-encoded, lossy formats refused; a JPEG whose edges
+  are not multiples of the 16-pixel encoding block cannot be rotated losslessly and is refused, never
+  cropped; `[edit] rotate_keeps_mtime = false` if the file should get a fresh mtime), p play/pause, `,` / `.` step gif frames, s slideshow, i info overlay, Enter grid
   overview (there: up/down rows, PageUp/PageDown pages), q / Esc quit. Cull: Delete = trash (u undo);
   **shift+Delete = permanent delete, the one key with no undo**; c arms the 1-9 move keys (locked by default),
   then 1-9 move the current/marked image into target bin N (shift+1-9 copy); m marks, shift+m clears marks.
@@ -58,7 +62,7 @@ uses the most memory; it ties for fastest next-image) - no sugar, raw CSV + char
   `[tree]` tunes counts / hidden / width / open_on_start; keys live under `[keys.tree]`.
   Rebind under `[keys.viewer]` / `[keys.grid]` / `[keys.tree]`; tune sort (natural by default: `img2` before `img10`;
   `name` = byte order, `mtime`, `size`) / slideshow under `[view]`, the overlay under
-  `[info]`, the cull lock under `[cull]`, the mouse under `[mouse]`, the background / grid / panel /
+  `[info]`, the cull lock under `[cull]`, the write-back mtime under `[edit]`, the mouse under `[mouse]`, the background / grid / panel /
   accent / mark colors under `[colors]` (`"#rrggbb"`), the grid decode pool and the viewer's
   memory budget (`cache_mb`; lower it on a small-RAM machine, caveats in the config comments) under `[perf]`.
 - Mouse (never required): in the viewer left / right click = next / prev (`[mouse] click_navigates = false`

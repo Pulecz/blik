@@ -18,8 +18,8 @@ Then the relevant docs/journal/NNNN-*.md for the area you touch.
 Shipping: v0.5.1 (2026-09-01; recursive open + [colors]), packaged, tested and tagged by the owner's procedure. App code lives in crates/blik-core (toolkit-agnostic library) + crates/blik
 (the egui/eframe front-end); see HANDOFF.md for what each release built. The SPIKE GATE below still applies
 to every NEW risky feature - it is not a phase that ended (the folder-tree spike S6 passed 2026-08-28 and
-gates the v0.5 tree build; the edit write-back spike S8 PASSED 2026-09-16 and gates the v0.6
-rotate/flip build). BENCHMARKS.md
+gates the v0.5 tree build; the edit write-back spike S8 PASSED 2026-09-16 and the v0.6 rotate/flip
+slice was BUILT on it the same day - GUI proof + package test pending). BENCHMARKS.md
 measured 0.4.1 on 2026-08-29 and again on 2026-09-01 against eleven viewers (9th of twelve to open,
 heaviest RSS, fast group on next-image):
 v0.4.2 PERF CORE shipped the same day (O-14 memory budget + O-8 decode-to-fit + O-13 stamps + a

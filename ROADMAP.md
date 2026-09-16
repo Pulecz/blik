@@ -119,9 +119,11 @@ recursively" per folder (pulled from post-1.0). (2) `[colors]`: background, grid
 panel_background, accent, mark as `"#rrggbb"` - full theming stays later; chessboard stays v0.8.
 
 ### v0.6 - structural edit
-[Spike S8 edit_writeback PASSED 2026-09-16 (journal 0028) - gates the first slice: rotate + flip
-only, in-place atomic, JPEG lossless + PNG re-encode, `[edit] rotate_keeps_mtime`; crop / resize /
-format-convert are later v0.6.x slices per owner ruling 2026-09-16.]
+[Spike S8 edit_writeback PASSED 2026-09-16 (journal 0028); slice A rotate/flip write-back BUILT the
+same day (journal 0029: alt+r / alt+shift+r / alt+h / alt+v in viewer + grid, JPEG lossless via
+turbojpeg + EXIF reset, PNG re-encode, lossy + non-MCU-aligned refused, atomic overwrite, `[edit]
+rotate_keeps_mtime`) - GUI proof + the owner's package test pending; crop / resize / format-convert
+are later v0.6.x slices per owner ruling 2026-09-16.]
 Crop / rotate / flip / resize / format-convert WRITE-BACK (lossless JPEG where possible, O-6; oculante
 does the JPEG rotate through turbojpeg's lossless transform - the same recipe). O-8 and O-4 moved to
 v0.8 on 2026-08-29: they are perf debts the benchmark measured, not edit features.

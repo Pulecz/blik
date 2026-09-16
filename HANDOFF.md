@@ -86,11 +86,16 @@ commit): `-r` / `[view] recursive` + directory arguments expand in place + tree 
 `--selftest` unchanged (RSS 106 MB); a fullscreen GUI run of the installed 0.5.1 on a scratch nested
 folder showed the tinted canvas / panel / accent, the tree open on start, `-r` order (own images, then
 `photos/`, `photos/sub2`, `photos/sub10`, `.hidden` pruned) and cyan marks in the grid.
-NEXT: the v0.6 rotate/flip BUILD - spike S8 edit_writeback PASSED 2026-09-16 (turbojpeg lossless
-transform + EXIF byte patch + atomic write, spikes/edit_writeback/RESULTS.md, journal 0028; owner
-rulings: rotate+flip slice, in-place atomic no backup, JPEG+PNG only, `[edit] rotate_keeps_mtime`;
-open: imperfect-transform REFUSE-vs-TRIM, proposed REFUSE). Still unmeasured: one `--quick`
-with the panel closed + one idle sample with it open (each needs the owner's own go).
+v0.6 slice A rotate/flip write-back BUILT 2026-09-16 (spike S8 PASSED the same day - journals 0028 /
+0029): alt+r / alt+shift+r / alt+h / alt+v write what is on screen (EXIF orientation + view rotation
+composed, tag reset to 1), JPEG lossless via the system libjpeg-turbo (default-on `turbo` feature),
+PNG re-encoded, lossy + non-MCU-aligned JPEGs refused with a message, atomic tmp+rename, `[edit]
+rotate_keeps_mtime = true`. Proof: 124 core + 8 bin tests (64-case orientation composition, JPEG/PNG
+roundtrips, refusals, mtime), clippy 0, `--selftest` unchanged (RSS 108 MB).
+NEXT: a fullscreen GUI proof of the write-back on scratch copies, then crop (v0.6.x) or the v0.6.0
+release bump - the owner picks; OPEN: imperfect-transform REFUSE confirmed? (S8 proposed REFUSE,
+built as REFUSE). Still unmeasured: one `--quick` with the panel closed + one idle sample with it
+open (each needs the owner's own go).
 
 ## Read order
 1. CLAUDE.md - rules + commands.

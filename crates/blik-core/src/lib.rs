@@ -9,6 +9,7 @@ pub mod config;
 pub mod counts;
 pub mod cull;
 pub mod decode;
+pub mod edit;
 pub mod exif;
 pub mod fileops;
 pub mod input;
@@ -23,6 +24,7 @@ pub mod view;
 
 pub use config::{default_info_fields, InfoField, LoadedConfig, Palette};
 pub use decode::{decode, DecodeError, Decoder, ImageDecoder};
+pub use edit::{write_transform, EditOp};
 pub use input::{Command, Key, KeyChord, Keymap, Mode, Mods};
 pub use playlist::{Item, ItemId, Playlist};
 pub use prefetch::{prefetch_radius, Limits, Prefetcher, Ready, FRAME_BYTES_ESTIMATE};

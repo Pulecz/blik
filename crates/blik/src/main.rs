@@ -29,9 +29,9 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use blik_core::{
-    base_scale, cull, prefetch_radius, scan_dir, scan_dir_with, sort_paths, Command, ItemId, Key,
-    KeyChord, Keymap, Limits, Mode, Mods, Nav, Palette, Playlist, Prefetcher, ScaleMode, SortKey,
-    Source, Thumbnailer, ViewState, FRAME_BYTES_ESTIMATE,
+    base_scale, cull, prefetch_radius, scan_dir, scan_dir_with, sort_paths, write_transform,
+    Command, EditOp, ItemId, Key, KeyChord, Keymap, Limits, Mode, Mods, Nav, Palette, Playlist,
+    Prefetcher, ScaleMode, SortKey, Source, Thumbnailer, ViewState, FRAME_BYTES_ESTIMATE,
 };
 
 mod grid;
@@ -151,6 +151,8 @@ struct App {
     sort_reverse: bool,
     /// `[cull] companions`: sidecars travel with an image on move / copy / trash / undo.
     companions: bool,
+    /// `[edit] rotate_keeps_mtime` (v0.6): a write-back rotate/flip restores the file's original mtime.
+    rotate_keeps_mtime: bool,
     /// `[colors]` (v0.5.1).
     palette: Palette,
     /// The folder-tree side panel (v0.5): model, rows, counts pool, focus.
@@ -186,6 +188,7 @@ impl App {
         let cache_bytes = loaded.cache_mb * 1024 * 1024;
         let cull_arm_on_start = loaded.cull_arm_on_start;
         let companions = loaded.cull_companions;
+        let rotate_keeps_mtime = loaded.edit_rotate_keeps_mtime;
         let palette = loaded.palette;
         let slideshow_secs = loaded.slideshow_secs;
         let slideshow_loop = loaded.slideshow_loop;
@@ -282,6 +285,7 @@ impl App {
             sort,
             sort_reverse,
             companions,
+            rotate_keeps_mtime,
             palette,
             tree: tree_panel,
             targets_loaded,
@@ -536,6 +540,42 @@ impl App {
         self.cull_armed
     }
 
+    /// Rotate/flip the current image ON DISK (v0.6, `edit::write_transform`): what is on screen - the
+    /// baked EXIF orientation plus the viewer's own rotation - composes with `op` into one lossless
+    /// transform. On success the view rotation is reset (it is in the file now) and every cache holding
+    /// the old pixels for this image is dropped so the re-decode shows the written file.
+    fn write_edit(&mut self, op: EditOp) {
+        let Some(item) = self.playlist.current() else {
+            return;
+        };
+        let id = item.id;
+        let Some(path) = item.source.path().map(Path::to_path_buf) else {
+            self.status = Some("write-back needs a file on disk".to_string());
+            return;
+        };
+        // The grid shows thumbnails without the viewer's rotation, so only Viewer mode bakes it.
+        let view_quarters = if self.mode == Mode::Viewer {
+            self.view.rotation_quarters
+        } else {
+            0
+        };
+        match write_transform(&path, op, view_quarters, self.rotate_keeps_mtime) {
+            Ok(msg) => {
+                self.view.rotation_quarters = 0;
+                self.prefetch.forget(id);
+                self.thumbs.forget(id);
+                self.grid_tex.remove(&id);
+                if self.tex_key.map(|(k, _, _)| k) == Some(id) {
+                    self.tex = None;
+                    self.tex_key = None;
+                }
+                self.refocus();
+                self.status = Some(msg);
+            }
+            Err(e) => self.status = Some(e),
+        }
+    }
+
     /// Toggle between the single-image viewer and the grid overview. Returning to the viewer re-centers the
     /// prefetch window on the (possibly moved) grid cursor.
     fn toggle_grid(&mut self) {
@@ -566,6 +606,10 @@ impl App {
             Command::ScaleHeight => self.view.set_mode(ScaleMode::Height),
             Command::RotateCW => self.view.rotate_cw(),
             Command::RotateCCW => self.view.rotate_ccw(),
+            Command::WriteRotateCW => self.write_edit(EditOp::RotateCW),
+            Command::WriteRotateCCW => self.write_edit(EditOp::RotateCCW),
+            Command::WriteFlipHorizontal => self.write_edit(EditOp::FlipHorizontal),
+            Command::WriteFlipVertical => self.write_edit(EditOp::FlipVertical),
             Command::TogglePlay => self.toggle_play(),
             Command::FramePrev => self.frame_step(-1),
             Command::FrameNext => self.frame_step(1),

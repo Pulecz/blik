@@ -1,6 +1,6 @@
 # RESEARCH: nsxiv
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 -r recursive flipped to HAVE (v0.5.1); 2026-09-01 [keys.tree] landed (v0.5); 2026-09-01 measured section replaced by the published 2026-09-01 numbers (-n INDEX); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/nsxiv/ (behavior + ideas only).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-16 rotate/flip write-back flipped (v0.6, journal 0029); 2026-09-01 -r recursive flipped to HAVE (v0.5.1); 2026-09-01 [keys.tree] landed (v0.5); 2026-09-01 measured section replaced by the published 2026-09-01 numbers (-n INDEX); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/nsxiv/ (behavior + ideas only).
 License: GPL-2.0-or-later (confirmed) - described behavior + ideas ONLY, no code copied. Lang: C, Imlib2,
 raw Xlib. Two modes: MODE_IMAGE, MODE_THUMB, over one global `files[]` array.
 
@@ -90,7 +90,7 @@ raw Xlib. Two modes: MODE_IMAGE, MODE_THUMB, over one global `files[]` array.
   main.c:70,395] - blik: MISSING; the v0.9 compare view (2-up linked zoom/pan) is the ruled answer.
   PROPOSED: v0.9 - note that a one-key "flip to previous" is a cheaper sibling worth adding alongside.
 - In-memory rotate/flip are view-only [config.def.h:184]; on-disk edits delegated to the key-handler -
-  blik: view rotate HAVE, write-back v0.6.
+  blik: view rotate HAVE, rotate/flip write-back HAVE (v0.6, 2026-09-16, in-process lossless).
 - Ingestion: `-i` stdin list, `-r` recursive, `-0` NUL [options.c:108,115,124; main.c:119] - blik:
   `-r` HAVE (v0.5.1, plus `[view] recursive` and the tree's shift+Enter); stdin list / NUL MISSING
   (adjacent loads POST-1.0). PROPOSED: POST-1.0 for the lists.

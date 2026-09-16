@@ -1,6 +1,6 @@
 # RESEARCH: nomacs
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). 2026-09-01 blik memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-16 rotate/flip write-back flipped (v0.6, journal 0029); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). 2026-09-01 blik memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024).
 Source: reference/nomacs/ImageLounge/src (behavior + ideas only; full clone, HEAD 7633e737
 2026-08-26 = tag 3.23.3 + 32). All file:line below are relative to ImageLounge/src unless prefixed
 and were re-read 2026-08-29. Installed here: nomacs 1:3.23.3-1 (Arch), NOT launched for this pass
@@ -144,8 +144,9 @@ source tree (grep) - it runs as a native Wayland client only because Qt6 does.
   profiles (save / update / delete / export / load default) [DkGui/DkBatch.h:370,398]. CORRECTED:
   set-as-wallpaper only works on Windows - the Unix branch is a literal "TODO: add functionality for
   unix based systems" after writing a temp JPG [DkGui/DkViewPort.cpp:702,722-729].
-  blik: crop / rotate / flip / resize write-back MISSING (v0.6 structural edit ruled, lossless JPEG
-  where possible); batch MISSING (v0.7 CLI batch ruled); color/tone REJECTED (raster editing).
+  blik: rotate / flip write-back BUILT v0.6 (2026-09-16, lossless JPEG + PNG re-encode, journal
+  0029); crop / resize write-back still MISSING (later v0.6.x slices); batch MISSING (v0.7 CLI batch
+  ruled); color/tone REJECTED (raster editing).
   PROPOSED: KEEP; nomacs's DkCropWidget stays the UI reference for the v0.6 crop (rubber-band with
   handles over the viewport); REJECT saved batch profiles + wallpaper (dead on Linux anyway).
 

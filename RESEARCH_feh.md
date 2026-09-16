@@ -1,6 +1,6 @@
 # RESEARCH: feh
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-01 recursive flipped to HAVE (v0.5.1); 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/feh/ (behavior + ideas only).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-01. Changelog: 2026-09-16 rotate/flip write-back flipped (v0.6, journal 0029); 2026-09-01 recursive flipped to HAVE (v0.5.1); 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added). Source: reference/feh/ (behavior + ideas only).
 License: MIT-style ("MIT-feh": MIT + an acknowledgment-in-docs clause) - confirmed; behavior-only study
 triggers no obligation. Lang: C, Imlib2, X11.
 
@@ -127,9 +127,10 @@ debts, v0.9 compare/color/JXL/RAW, v1.0, post-1.0).
   src/imlib.c:1559 `feh_edit_inplace`]; JPEG goes through `jpegtran -copy all` (lossless, exec'd, not
   linked) [src/imlib.c:1739-1780]; other formats are re-encoded by Imlib. `--output-dir` for saved
   copies [src/options.c:390,642].
-  blik: MISSING (view rotate + EXIF orientation only). Ruled v0.6 structural edit: crop, rotate/flip
-  write-back lossless JPEG where possible, resize, single convert. PROPOSED: ADD v0.6 (already ruled);
-  do lossless JPEG in-process (a Rust crate, not an exec of jpegtran); combine with the sec 1 hold
+  blik: PARTIAL (2026-09-16: rotate/flip write-back BUILT v0.6 in-process via the turbojpeg crate -
+  no jpegtran exec - + PNG re-encode; crop / resize / convert still MISSING, later v0.6.x slices).
+  PROPOSED: ADD v0.6 (already ruled);
+  do lossless JPEG in-process (a Rust crate, not an exec of jpegtran) [DONE v0.6]; combine with the sec 1 hold
   semantic. Ruling note: feh resets EXIF orientation after a lossless rotate - v0.6 must do the same.
 
 ## 8. Out of scope (X11 plumbing)

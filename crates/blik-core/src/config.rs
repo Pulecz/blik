@@ -234,6 +234,10 @@ pub struct LoadedConfig {
     pub tree_width: usize,
     pub tree_open_on_start: bool,
     pub tree_recent: usize,
+    /// `[edit] rotate_keeps_mtime` (v0.6, default true): a lossless rotate/flip write-back restores the
+    /// file's original mtime (the photo did not really change; date-sorted folders keep their order).
+    /// Later structural edits that alter content (crop/resize) always update the mtime - no key.
+    pub edit_rotate_keeps_mtime: bool,
     /// `[colors]` (v0.5.1).
     pub palette: Palette,
     pub warnings: Vec<String>,
@@ -267,6 +271,7 @@ impl LoadedConfig {
             tree_width: DEFAULT_TREE_WIDTH,
             tree_open_on_start: false,
             tree_recent: DEFAULT_TREE_RECENT,
+            edit_rotate_keeps_mtime: true,
             palette: Palette::default(),
             warnings: Vec::new(),
             path: None,
@@ -402,6 +407,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
         "tree",
         &["counts", "show_hidden", "width", "open_on_start", "recent"],
     ),
+    ("edit", &["rotate_keeps_mtime"]),
     (
         "colors",
         &[
@@ -473,6 +479,8 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         label,
         w,
     );
+    cfg.edit_rotate_keeps_mtime =
+        section_bool(&table, "edit", "rotate_keeps_mtime", true, label, w);
     cfg.palette = colors_from_toml(&table, label, w);
     cfg
 }

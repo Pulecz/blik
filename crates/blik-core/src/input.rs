@@ -28,6 +28,12 @@ pub enum Command {
     ScaleHeight,
     RotateCW,
     RotateCCW,
+    // --- write-back (v0.6): rotate/flip the FILE on disk (JPEG lossless / PNG re-encode; EXIF and the
+    // view rotation are baked in, see `edit::write_transform`) ---
+    WriteRotateCW,
+    WriteRotateCCW,
+    WriteFlipHorizontal,
+    WriteFlipVertical,
     TogglePlay,
     /// Step one animation frame back / forward (mpv-style `,` / `.`), pausing playback. No-op on a still.
     FramePrev,
@@ -176,6 +182,10 @@ impl Command {
             Command::ScaleHeight => "scale_height",
             Command::RotateCW => "rotate_cw",
             Command::RotateCCW => "rotate_ccw",
+            Command::WriteRotateCW => "write_rotate_cw",
+            Command::WriteRotateCCW => "write_rotate_ccw",
+            Command::WriteFlipHorizontal => "write_flip_horizontal",
+            Command::WriteFlipVertical => "write_flip_vertical",
             Command::TogglePlay => "toggle_play",
             Command::FramePrev => "frame_prev",
             Command::FrameNext => "frame_next",
@@ -268,6 +278,10 @@ impl FromStr for Command {
             "scale_height" => Command::ScaleHeight,
             "rotate_cw" => Command::RotateCW,
             "rotate_ccw" => Command::RotateCCW,
+            "write_rotate_cw" => Command::WriteRotateCW,
+            "write_rotate_ccw" => Command::WriteRotateCCW,
+            "write_flip_horizontal" => Command::WriteFlipHorizontal,
+            "write_flip_vertical" => Command::WriteFlipVertical,
             "toggle_play" => Command::TogglePlay,
             "frame_prev" => Command::FramePrev,
             "frame_next" => Command::FrameNext,
@@ -513,6 +527,25 @@ impl Keymap {
                 },
             )
         };
+        let a = |k: Key| {
+            KeyChord::new(
+                k,
+                Mods {
+                    alt: true,
+                    ..Mods::NONE
+                },
+            )
+        };
+        let as_ = |k: Key| {
+            KeyChord::new(
+                k,
+                Mods {
+                    alt: true,
+                    shift: true,
+                    ..Mods::NONE
+                },
+            )
+        };
         let binds: &[(KeyChord, Command)] = &[
             // navigation
             (p(Right), Next),
@@ -536,9 +569,15 @@ impl Keymap {
             (p(Char('f')), Fit),
             (p(Char('0')), ScaleCycleNext),
             (s(Char('0')), ScaleCyclePrev),
-            // rotate
+            // rotate (view only)
             (p(Char('r')), RotateCW),
             (s(Char('r')), RotateCCW),
+            // write-back (v0.6): alt = "act on the file". alt+r / alt+shift+r rotate ON DISK,
+            // alt+h / alt+v flip ON DISK (h/l alone stay navigation).
+            (a(Char('r')), WriteRotateCW),
+            (as_(Char('r')), WriteRotateCCW),
+            (a(Char('h')), WriteFlipHorizontal),
+            (a(Char('v')), WriteFlipVertical),
             // animation + info + slideshow
             (p(Char('p')), TogglePlay),
             (p(Char(',')), FramePrev),
@@ -610,6 +649,11 @@ impl Keymap {
             (p(End), Last),
             (s(Char('g')), Last),
             (p(Char('s')), ToggleSlideshow),
+            // write-back on the cursor image (v0.6)
+            (a(Char('r')), WriteRotateCW),
+            (as_(Char('r')), WriteRotateCCW),
+            (a(Char('h')), WriteFlipHorizontal),
+            (a(Char('v')), WriteFlipVertical),
             // cull from the grid (marked-or-current set)
             (p(Delete), Trash),
             (s(Delete), DeletePermanent),
@@ -800,6 +844,8 @@ mod tests {
             Command::ToggleGrid,
             Command::ToggleSlideshow,
             Command::RotateCW,
+            Command::WriteRotateCW,
+            Command::WriteFlipHorizontal,
             Command::Quit,
         ] {
             assert!(!c.repeats(), "{} must not auto-repeat", c.name());
@@ -826,6 +872,10 @@ mod tests {
             Command::ZoomIn,
             Command::RotateCW,
             Command::RotateCCW,
+            Command::WriteRotateCW,
+            Command::WriteRotateCCW,
+            Command::WriteFlipHorizontal,
+            Command::WriteFlipVertical,
             Command::ScaleFill,
             Command::ScaleActual,
             Command::ScaleWidth,
@@ -875,6 +925,57 @@ mod tests {
         assert!("move_to_0".parse::<Command>().is_err());
         assert!("copy_to_10".parse::<Command>().is_err());
         assert!("set_target_0".parse::<Command>().is_err());
+    }
+
+    #[test]
+    fn write_back_default_binds_in_viewer_and_grid() {
+        let km = Keymap::defaults();
+        let alt = |k: Key| {
+            KeyChord::new(
+                k,
+                Mods {
+                    alt: true,
+                    ..Mods::NONE
+                },
+            )
+        };
+        let alt_shift = |k: Key| {
+            KeyChord::new(
+                k,
+                Mods {
+                    alt: true,
+                    shift: true,
+                    ..Mods::NONE
+                },
+            )
+        };
+        for mode in [Mode::Viewer, Mode::Grid] {
+            assert_eq!(
+                km.lookup(mode, &alt(Key::Char('r'))),
+                Some(Command::WriteRotateCW)
+            );
+            assert_eq!(
+                km.lookup(mode, &alt_shift(Key::Char('r'))),
+                Some(Command::WriteRotateCCW)
+            );
+            assert_eq!(
+                km.lookup(mode, &alt(Key::Char('h'))),
+                Some(Command::WriteFlipHorizontal)
+            );
+            assert_eq!(
+                km.lookup(mode, &alt(Key::Char('v'))),
+                Some(Command::WriteFlipVertical)
+            );
+        }
+        // The unmodified letters keep their navigation/view meanings.
+        assert_eq!(
+            km.lookup(Mode::Viewer, &KeyChord::plain(Key::Char('h'))),
+            Some(Command::Prev)
+        );
+        assert_eq!(
+            km.lookup(Mode::Viewer, &KeyChord::plain(Key::Char('r'))),
+            Some(Command::RotateCW)
+        );
     }
 
     #[test]
