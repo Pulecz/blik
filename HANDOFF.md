@@ -86,7 +86,10 @@ commit): `-r` / `[view] recursive` + directory arguments expand in place + tree 
 `--selftest` unchanged (RSS 106 MB); a fullscreen GUI run of the installed 0.5.1 on a scratch nested
 folder showed the tinted canvas / panel / accent, the tree open on start, `-r` order (own images, then
 `photos/`, `photos/sub2`, `photos/sub10`, `.hidden` pruned) and cyan marks in the grid.
-NEXT: v0.6 structural edit (its write-back spike is the next SPIKE GATE); still unmeasured: one `--quick`
+NEXT: the v0.6 rotate/flip BUILD - spike S8 edit_writeback PASSED 2026-09-16 (turbojpeg lossless
+transform + EXIF byte patch + atomic write, spikes/edit_writeback/RESULTS.md, journal 0028; owner
+rulings: rotate+flip slice, in-place atomic no backup, JPEG+PNG only, `[edit] rotate_keeps_mtime`;
+open: imperfect-transform REFUSE-vs-TRIM, proposed REFUSE). Still unmeasured: one `--quick`
 with the panel closed + one idle sample with it open (each needs the owner's own go).
 
 ## Read order

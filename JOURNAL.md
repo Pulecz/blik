@@ -19,6 +19,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | DESIGN refs |
 |------|------------|--------------------------|---------|-------------|
+| 0028 | 2026-09-16 | S8 edit_writeback spike PASS (lossless rotate/flip on disk) | (this) | 5, 6, O-6 |
 | 0027 | 2026-09-01 | v0.5.1: recursive open (-r, [view] recursive, tree shift+Enter) + [colors] | (this) | 4, 5 |
 | 0026 | 2026-09-01 | v0.5 extras: natural sort default, recent folders, companion files | 4003f3e,d564aa5,4239960 | 5 |
 | 0025 | 2026-09-01 | v0.5 folder tree: model, folder switching, panel, runtime targets, new folder, drag-and-drop | 8f1e2c5,3020484,b7aa971,0256a08,1702783,2a616a0 | 5, 6, O-12 |

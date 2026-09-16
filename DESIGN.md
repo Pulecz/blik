@@ -260,6 +260,16 @@ and RESULTS.md (bold Verdict, real numbers, decision, follow-ups folded here). S
 - S7 RAW embedded preview (planned, gates v0.9): pick the extraction crate, survey preview sizes over
   the owner's cameras (the G80's is the size gate's first data point), orientation, time-to-pixels vs
   the JPEG path. PASS = a RAW opens as fast as its JPEG sibling with no full decode.
+- S8 edit write-back (2026-09-16, spikes/edit_writeback/) - PASS; gates the v0.6 rotate/flip slice.
+  turbojpeg lossless transform (system libjpeg-turbo via pkg-config, crate default cmake build OFF):
+  24MP ops 81-259 ms, rot90+rot270 roundtrip byte-identical; EXIF APP1 survives the transform and a
+  ~60-line in-place TIFF byte patch resets Orientation to 1 (no img-parts dependency); orientation x
+  view-rotate composes into one physical op (90-degree outputs decode within +-3 counts of
+  decode-then-rotate - integer IDCT rounding, DCT data identical; 180/flips exact); 4K PNG re-encode
+  163 ms, pixel-lossless; tmp+rename+filetime mtime restore works. FINDING: non-MCU-aligned JPEGs
+  (16x16 at 4:2:0) cannot transform losslessly - `perfect` rejects, `trim` cuts up to 15 px;
+  proposed policy REFUSE with a message (owner to confirm). See spikes/edit_writeback/RESULTS.md and
+  journal 0028.
 
 Non-blocking / later: on-disk thumbnail cache design; opt-in SQLite metadata schema.
 
@@ -566,7 +576,11 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   path-lists) + flag-buckets; ratings kept SEPARATE from binary marks; DEFERRED batched writes with a
   timeout [Geeqie]. The DB is the ONLY metadata default (no sidecars, no XMP write-back - export only).
   [shufti + Geeqie + gThumb, re-engineered]
-- O-6 Lossless vs re-encode policy for JPEG structural edits.
+- O-6 Lossless vs re-encode policy for JPEG structural edits. ANSWERED 2026-09-16 by spike S8 + owner
+  rulings: rotate/flip = turbojpeg lossless transform with `perfect=true` (imperfect = refuse,
+  proposed), EXIF Orientation byte-patched to 1, in-place atomic tmp+rename, no backup; PNG
+  re-encodes losslessly; lossy formats refused in v0.6. Remaining lossy-edit policy (crop/resize on
+  WebP etc.) decided with those later slices.
 - O-7 Delete the vendored eframe (+ PR #8398 patch) once an eframe release carries the fix; then switch the
   app + spike to the crates.io eframe (rewriting the app's `ui()` to upstream `update()`) and re-run the S1
   occluded-CPU measurement. As of 2026-08-27 the fix is UNRELEASED (latest eframe 0.36.1 lacks it), so the
