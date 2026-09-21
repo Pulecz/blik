@@ -181,6 +181,10 @@ WASM plugins (Tier-2 runtime, DESIGN section 12) + the web build; perceptual nea
 (kitty graphics protocol, sixel only where foot is the terminal - S4 gates it); full RAW decode backend
 (LibRaw or rawler behind the trait; the embedded preview ships in v0.9); light color adjustments (D-3
 "maybe", only if it stays disciplined). Color management moved to v0.9 on 2026-08-29.
+Annotation (owner-added 2026-09-22, PROPOSED not ruled): never in-app tools - delegate to satty via an
+O-3 hook / opener on a COPY, reload on save [RESEARCH_satty.md; DESIGN sec 5 "Annotation"]; the pulled-
+forward pieces live earlier (clipboard copy-command = v1.0 table stake, crop modifier grammar = v0.6.x
+crop, unbound-key feedback = unruled nicety).
 
 ## Environment notes
 - Target: Linux/Wayland (developed on Arch, foot terminal, sway/wlroots; owner's box is a Ryzen 9950X3D -

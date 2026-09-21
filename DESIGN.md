@@ -205,6 +205,13 @@ RAW
 - RAW = EMBEDDED PREVIEW FIRST: open a RAW by its embedded JPEG (size gate: skip a preview smaller than the fit rect; honor orientation) behind the pluggable decoder trait - what Photo Mechanic, Narrative and XnViewMP's default do, FastRawViewer decodes on purpose (exposure argument) [RESEARCH_culling-tools.md] - PLANNED (v0.9, gated by spike S7: crate choice, preview-size survey over the owner's cameras); FULL decode (LibRaw / rawler) post-1.0
 TUI / terminal
 - S4 re-scoped 2026-08-29: not a full TUI viewer - a cull STRIP over the kitty graphics protocol (sixel only where the terminal is foot; viuer / ratatui-image abstract both) + ONE CLI verb `--print` / thumb-to-file for previewers (yazi, ranger) [RESEARCH_terminal-viewers.md] - post-1.0 (S4 gates it)
+Annotation (arrows / text / blur over an image)
+- Studied 2026-09-22 [RESEARCH_satty.md]: satty measures the floor at ~12k LoC of vector tools (its
+  text tool alone is 1.9k) - raster-adjacent scope D-3 excludes. PROPOSED, not ruled: DELEGATE - an
+  O-3 hook / opener that pipes the current image to satty and reloads on save (post-1.0, with hooks);
+  never in-app tools. Single ideas pulled forward instead: clipboard copy = pipe to a configurable
+  `copy-command` (wl-copy) [v1.0 table stake]; crop modifier grammar (Alt centered, Shift
+  aspect-snap, Ctrl square) for the v0.6.x crop; unbound-key name in the status line.
 
 ## 6. Spikes (gate before app code - revisited 2026-08-27)
 
@@ -303,6 +310,8 @@ Priority tools to study first:
   AfterShoot, darktable culling, digiKam light table). SKIPPED (minor / duplicative / archived): PhotoQt,
   Ristretto, Viewnior, qimgv (its mpv-video-in-viewer idea noted, deferred). Viewer sweep COMPLETE;
   the corpus is re-verified every release (living inventories, see above).
+- Annotation (owner-added 2026-09-22): Satty [RESEARCH_satty.md] - the screenshot-annotation
+  complement; verdict lives in sec 5 "Annotation" (delegate via hook, steal clipboard/crop/keys ideas).
 - Organizers DONE: nomacs, gThumb, Geeqie [RESEARCH_*.md] - the light-organizer research is complete
   (collections, flag-buckets/marks/ratings, cull engine, LocationSource, central-DB metadata). The heavy
   DAMs (digiKam, Shotwell, KPhotoAlbum, Phototonic) are the "what blik is NOT" reference - not swept

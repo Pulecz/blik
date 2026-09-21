@@ -92,9 +92,16 @@ composed, tag reset to 1), JPEG lossless via the system libjpeg-turbo (default-o
 PNG re-encoded, lossy + non-MCU-aligned JPEGs refused with a message, atomic tmp+rename, `[edit]
 rotate_keeps_mtime = true`. Proof: 124 core + 8 bin tests (64-case orientation composition, JPEG/PNG
 roundtrips, refusals, mtime), clippy 0, `--selftest` unchanged (RSS 108 MB).
-NEXT: a fullscreen GUI proof of the write-back on scratch copies, then crop (v0.6.x) or the v0.6.0
-release bump - the owner picks; OPEN: imperfect-transform REFUSE confirmed? (S8 proposed REFUSE,
-built as REFUSE). Still unmeasured: one `--quick` with the panel closed + one idle sample with it
+Fullscreen GUI proof PASSED 2026-09-22 (owner's go; scratch bench/scratch/edit-proof): a 4592x3448
+camera JPEG rotated on disk to 3448x4592 with Orientation 1 and its mtime preserved; an
+orientation-6 file baked to tag 1 and shown landscape live; the 4001x3001 JPEG and a .webp refused
+with their exact messages and byte-identical afterwards; a PNG flipped; the grid re-decoded every
+written file; no .blik-tmp leftovers. REFUSE policy CONFIRMED by the owner 2026-09-22 (no trim key
+until a real folder hits it). Satty studied the same day (RESEARCH_satty.md; DESIGN sec 5
+"Annotation": delegate via hook, steal clipboard copy-command / crop modifier grammar / unbound-key
+feedback).
+NEXT (paused by the owner 2026-09-22): crop slice (v0.6.x) or the v0.6.0 release bump - the owner
+picks when ready. Still unmeasured: one `--quick` with the panel closed + one idle sample with it
 open (each needs the owner's own go).
 
 ## Read order
