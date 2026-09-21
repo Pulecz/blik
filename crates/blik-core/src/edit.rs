@@ -4,6 +4,12 @@
 //! re-encoded (lossless by nature). Lossy formats (WebP/AVIF/HEIF/GIF) are REFUSED: re-encoding them
 //! loses quality on every save, and blik's promise here is "no pixel harm" (owner ruling 2026-09-16).
 //!
+//! A JPEG whose edges are not MCU-aligned cannot be transformed losslessly. The original REFUSE-only
+//! policy (spike S8) was superseded by the owner 2026-09-22: by default blik WARNS and, on a second
+//! press of the same key, decodes + rotates + re-encodes at `[edit] jpeg_fallback_quality` (a real but
+//! one-time generation loss; metadata segments are carried over). `[edit] jpeg_lossy_fallback = false`
+//! restores the pure refusal.
+//!
 //! The written file is what the user SEES: the file's EXIF orientation and the viewer's own rotation are
 //! composed with the requested op into one physical transform, and the EXIF Orientation tag is reset to 1
 //! in place so EXIF-aware viewers do not rotate the already-rotated pixels again. The overwrite is atomic
@@ -93,27 +99,70 @@ impl EditOp {
     }
 }
 
+/// The built-in `[edit] jpeg_fallback_quality`: visually lossless for a single generation.
+pub const DEFAULT_JPEG_FALLBACK_QUALITY: u8 = 95;
+
+/// How a write-back should behave; mirrors the `[edit]` config section plus the caller's confirm state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EditOptions {
+    /// Restore the file's mtime after the write (`[edit] rotate_keeps_mtime`). Applies to the lossy
+    /// re-encode path too (owner ruling 2026-09-22: one mental model per operation).
+    pub keep_mtime: bool,
+    /// `[edit] jpeg_lossy_fallback`: offer the lossy re-encode when a lossless JPEG transform is
+    /// impossible. `false` = refuse outright (the pre-2026-09-22 policy).
+    pub jpeg_lossy_fallback: bool,
+    /// `[edit] jpeg_fallback_quality` (1-100): the re-encode quality of the lossy fallback.
+    pub jpeg_fallback_quality: u8,
+    /// The caller saw [`WriteOutcome::NeedsLossyConfirm`] for this same file + op and the user pressed
+    /// again: actually do the lossy re-encode this time.
+    pub allow_lossy: bool,
+}
+
+impl EditOptions {
+    /// Options matching the built-in config defaults (lossy fallback on, quality 95, no confirm yet).
+    pub fn new(keep_mtime: bool) -> EditOptions {
+        EditOptions {
+            keep_mtime,
+            jpeg_lossy_fallback: true,
+            jpeg_fallback_quality: DEFAULT_JPEG_FALLBACK_QUALITY,
+            allow_lossy: false,
+        }
+    }
+}
+
+/// A successful [`write_transform`] call: either the file was written, or the write needs the user to
+/// confirm a lossy re-encode first (nothing touched yet).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WriteOutcome {
+    /// The file was written; the string is the status-line message.
+    Done(String),
+    /// A lossless transform is impossible and the lossy fallback wants a second key press; the string is
+    /// the warning for the status line. The file is untouched.
+    NeedsLossyConfirm(String),
+}
+
 /// Rotate/flip `path` on disk so the result shows what the user sees plus `op`: the net transform is
 /// (EXIF orientation to upright) then (`view_quarters` clockwise view rotation) then `op`. Returns a short
 /// status message for the status line; every failure is a `String` the status line can show verbatim
 /// (never a panic - the file is the user's).
 ///
 /// The caller resets its view rotation to 0 on success (it is baked into the file now) and drops any
-/// cached decode/thumbnail for `path`.
+/// cached decode/thumbnail for `path`. On [`WriteOutcome::NeedsLossyConfirm`] the caller shows the
+/// warning and retries with `allow_lossy = true` when the user presses the same key again.
 pub fn write_transform(
     path: &Path,
     op: EditOp,
     view_quarters: u8,
-    keep_mtime: bool,
-) -> Result<String, String> {
+    options: &EditOptions,
+) -> Result<WriteOutcome, String> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
         .map(str::to_ascii_lowercase)
         .unwrap_or_default();
     match ext.as_str() {
-        "jpg" | "jpeg" => jpeg::write(path, op, view_quarters, keep_mtime),
-        "png" => write_png(path, op, view_quarters, keep_mtime),
+        "jpg" | "jpeg" => jpeg::write(path, op, view_quarters, options),
+        "png" => write_png(path, op, view_quarters, options.keep_mtime),
         _ => Err(format!(
             "write-back is lossless-only (JPEG, PNG) - .{ext} kept as is"
         )),
@@ -151,6 +200,17 @@ fn op_word(op: EditOp) -> &'static str {
     }
 }
 
+#[cfg(feature = "turbo")]
+fn op_verb(op: EditOp) -> &'static str {
+    match op {
+        EditOp::RotateCW => "rotate CW",
+        EditOp::RotateCCW => "rotate CCW",
+        EditOp::Rotate180 => "rotate 180",
+        EditOp::FlipHorizontal => "flip horizontally",
+        EditOp::FlipVertical => "flip vertically",
+    }
+}
+
 /// PNG: decode, apply the net transform, re-encode. `DynamicImage` keeps the pixel type (16-bit and
 /// grayscale PNGs round-trip as themselves), and PNG encoding is lossless, so this is pixel-exact.
 /// PNG has no EXIF orientation in blik's decode path, so only the view rotation composes with `op`.
@@ -159,7 +219,7 @@ fn write_png(
     op: EditOp,
     view_quarters: u8,
     keep_mtime: bool,
-) -> Result<String, String> {
+) -> Result<WriteOutcome, String> {
     let img = image::open(path).map_err(|e| format!("decode {}: {e}", path.display()))?;
     let net = Orient::from_quarters(view_quarters).then(op.orient());
     let out = apply_orient_dynamic(&img, net);
@@ -170,7 +230,10 @@ fn write_png(
     )
     .map_err(|e| format!("encode PNG: {e}"))?;
     overwrite_atomic(path, &bytes, keep_mtime)?;
-    Ok(format!("{} on disk (PNG re-encoded)", op_word(op)))
+    Ok(WriteOutcome::Done(format!(
+        "{} on disk (PNG re-encoded)",
+        op_word(op)
+    )))
 }
 
 /// Apply an [`Orient`] (flip first, then clockwise quarter turns) to a decoded image.
@@ -186,7 +249,7 @@ fn apply_orient_dynamic(img: &image::DynamicImage, net: Orient) -> image::Dynami
 /// feature (system libjpeg-turbo via pkg-config); a build without it refuses with a message instead.
 #[cfg(feature = "turbo")]
 mod jpeg {
-    use super::{op_word, overwrite_atomic, EditOp, Orient};
+    use super::{op_verb, op_word, overwrite_atomic, EditOp, EditOptions, Orient, WriteOutcome};
     use std::path::Path;
 
     /// Map a net [`Orient`] onto libjpeg-turbo's eight transform ops. Flip-then-rotate composes into the
@@ -209,26 +272,39 @@ mod jpeg {
         path: &Path,
         op: EditOp,
         view_quarters: u8,
-        keep_mtime: bool,
-    ) -> Result<String, String> {
+        options: &EditOptions,
+    ) -> Result<WriteOutcome, String> {
         let bytes = std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
         let exif_orientation = crate::exif::read_orientation_bytes(&bytes).unwrap_or(1);
         let net = Orient::from_exif(exif_orientation)
             .then(Orient::from_quarters(view_quarters))
             .then(op.orient());
         let mut transform = turbojpeg::Transform::op(transform_op(net));
-        // `perfect`: refuse rather than let libjpeg-turbo leave (or trim) partial MCU blocks - a JPEG
-        // whose width/height is not a multiple of the MCU size cannot be transformed losslessly, and
-        // blik never silently harms pixels (spike S8 finding 2; trim would CUT up to 15 px).
+        // `perfect`: never let libjpeg-turbo leave (or trim) partial MCU blocks - a JPEG whose
+        // width/height is not a multiple of the MCU size cannot be transformed losslessly (spike S8
+        // finding 2; trim would CUT up to 15 px). What happens instead is the fallback ladder below.
         transform.perfect = true;
-        let mut out = turbojpeg::Transformer::new()
+        let transformed = turbojpeg::Transformer::new()
             .map_err(|e| format!("libjpeg-turbo: {e}"))?
-            .transform_to_vec(&transform, &bytes)
-            .map_err(|e| {
-                format!(
+            .transform_to_vec(&transform, &bytes);
+        let mut out = match transformed {
+            Ok(out) => out,
+            Err(e) if !options.jpeg_lossy_fallback => {
+                // `[edit] jpeg_lossy_fallback = false`: the pre-2026-09-22 pure refusal.
+                return Err(format!(
                     "lossless transform impossible (edges not MCU-aligned? {e}) - file kept as is"
-                )
-            })?;
+                ));
+            }
+            Err(_) if !options.allow_lossy => {
+                // Warn first; the file is untouched until the user presses the same key again.
+                return Ok(WriteOutcome::NeedsLossyConfirm(format!(
+                    "not MCU-aligned: {} will re-encode (lossy, quality {}) - press again to confirm",
+                    op_verb(op),
+                    options.jpeg_fallback_quality
+                )));
+            }
+            Err(_) => return reencode(path, &bytes, net, exif_orientation, op, options),
+        };
         if exif_orientation != 1 {
             // The transform copied the EXIF segment verbatim; without the reset every EXIF-aware viewer
             // would rotate the already-rotated pixels again. A patch failure on bytes whose orientation
@@ -236,8 +312,116 @@ mod jpeg {
             patch_exif_orientation(&mut out, 1)
                 .map_err(|e| format!("EXIF orientation reset failed ({e}) - file kept as is"))?;
         }
-        overwrite_atomic(path, &out, keep_mtime)?;
-        Ok(format!("{} on disk (lossless)", op_word(op)))
+        overwrite_atomic(path, &out, options.keep_mtime)?;
+        Ok(WriteOutcome::Done(format!(
+            "{} on disk (lossless)",
+            op_word(op)
+        )))
+    }
+
+    /// The confirmed lossy fallback: decode, apply `net` in pixel space, re-encode at the configured
+    /// quality with the original's chroma subsampling. turbojpeg emits a bare JFIF-only JPEG, so the
+    /// original's metadata segments (EXIF/XMP/ICC/comments) are spliced back in and the Orientation tag
+    /// reset - same honesty rule as the lossless path.
+    fn reencode(
+        path: &Path,
+        bytes: &[u8],
+        net: Orient,
+        exif_orientation: u32,
+        op: EditOp,
+        options: &EditOptions,
+    ) -> Result<WriteOutcome, String> {
+        let mut decompressor =
+            turbojpeg::Decompressor::new().map_err(|e| format!("libjpeg-turbo: {e}"))?;
+        let header = decompressor
+            .read_header(bytes)
+            .map_err(|e| format!("read JPEG header: {e}"))?;
+        let (w, h) = (header.width, header.height);
+        let mut pixels = vec![0u8; w * h * 3];
+        decompressor
+            .decompress(
+                bytes,
+                turbojpeg::Image {
+                    pixels: pixels.as_mut_slice(),
+                    width: w,
+                    pitch: w * 3,
+                    height: h,
+                    format: turbojpeg::PixelFormat::RGB,
+                },
+            )
+            .map_err(|e| format!("decode {}: {e}", path.display()))?;
+        let img = image::RgbImage::from_raw(w as u32, h as u32, pixels)
+            .ok_or_else(|| "decoded pixel buffer has the wrong size".to_string())?;
+        let rotated =
+            super::apply_orient_dynamic(&image::DynamicImage::ImageRgb8(img), net).to_rgb8();
+        let quality = options.jpeg_fallback_quality.clamp(1, 100);
+        let mut compressor =
+            turbojpeg::Compressor::new().map_err(|e| format!("libjpeg-turbo: {e}"))?;
+        compressor
+            .set_subsamp(header.subsamp)
+            .map_err(|e| format!("libjpeg-turbo: {e}"))?;
+        compressor
+            .set_quality(quality as i32)
+            .map_err(|e| format!("libjpeg-turbo: {e}"))?;
+        let mut out = compressor
+            .compress_to_vec(turbojpeg::Image {
+                pixels: rotated.as_raw().as_slice(),
+                width: rotated.width() as usize,
+                pitch: rotated.width() as usize * 3,
+                height: rotated.height() as usize,
+                format: turbojpeg::PixelFormat::RGB,
+            })
+            .map_err(|e| format!("re-encode JPEG: {e}"))?;
+        let metadata = metadata_segments(bytes);
+        if !metadata.is_empty() {
+            splice_after_app0(&mut out, &metadata);
+        }
+        if exif_orientation != 1 {
+            patch_exif_orientation(&mut out, 1)
+                .map_err(|e| format!("EXIF orientation reset failed ({e}) - file kept as is"))?;
+        }
+        overwrite_atomic(path, &out, options.keep_mtime)?;
+        Ok(WriteOutcome::Done(format!(
+            "{} on disk (re-encoded, quality {quality} - NOT lossless)",
+            op_word(op)
+        )))
+    }
+
+    /// Collect the metadata segments (APP1..APP15 + COM) of `jpeg` in file order, verbatim including
+    /// their markers. APP0 is skipped: the re-encoded file brings its own JFIF header.
+    fn metadata_segments(jpeg: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut pos = 2usize;
+        while pos + 4 <= jpeg.len() {
+            if jpeg[pos] != 0xFF {
+                break;
+            }
+            let marker = jpeg[pos + 1];
+            if marker == 0xDA {
+                break;
+            }
+            let seg_len = u16::from_be_bytes([jpeg[pos + 2], jpeg[pos + 3]]) as usize;
+            let end = pos + 2 + seg_len;
+            if seg_len < 2 || end > jpeg.len() {
+                break;
+            }
+            if (0xE1..=0xEF).contains(&marker) || marker == 0xFE {
+                out.extend_from_slice(&jpeg[pos..end]);
+            }
+            pos = end;
+        }
+        out
+    }
+
+    /// Insert `segments` into `jpeg` right after SOI and any APP0 (JFIF) segments, where APPn metadata
+    /// conventionally lives.
+    fn splice_after_app0(jpeg: &mut Vec<u8>, segments: &[u8]) {
+        let mut pos = 2usize;
+        while pos + 4 <= jpeg.len() && jpeg[pos] == 0xFF && jpeg[pos + 1] == 0xE0 {
+            let seg_len = u16::from_be_bytes([jpeg[pos + 2], jpeg[pos + 3]]) as usize;
+            pos += 2 + seg_len;
+        }
+        jpeg.splice(pos..pos, segments.iter().copied());
     }
 
     /// Reset the EXIF Orientation (tag 0x0112, SHORT, IFD0) inside the first `Exif\0\0` APP1 segment,
@@ -323,10 +507,10 @@ mod jpeg {
 
 #[cfg(not(feature = "turbo"))]
 mod jpeg {
-    use super::EditOp;
+    use super::{EditOp, EditOptions, WriteOutcome};
     use std::path::Path;
 
-    pub fn write(_: &Path, _: EditOp, _: u8, _: bool) -> Result<String, String> {
+    pub fn write(_: &Path, _: EditOp, _: u8, _: &EditOptions) -> Result<WriteOutcome, String> {
         Err(
             "this build lacks lossless JPEG support (blik-core built without the `turbo` feature)"
                 .into(),
@@ -431,6 +615,14 @@ mod tests {
         dir
     }
 
+    /// Unwrap a write that must have actually written (Done), returning its status message.
+    fn done(result: Result<WriteOutcome, String>) -> String {
+        match result.unwrap() {
+            WriteOutcome::Done(msg) => msg,
+            WriteOutcome::NeedsLossyConfirm(msg) => panic!("unexpected confirm request: {msg}"),
+        }
+    }
+
     #[test]
     fn png_rotate_roundtrips_lossless_and_flips_dimensions() {
         let dir = scratch_dir("png");
@@ -443,11 +635,21 @@ mod tests {
             ])
         });
         img.save(&path).unwrap();
-        let msg = write_transform(&path, EditOp::RotateCW, 0, false).unwrap();
+        let msg = done(write_transform(
+            &path,
+            EditOp::RotateCW,
+            0,
+            &EditOptions::new(false),
+        ));
         assert!(msg.contains("rotated CW"), "{msg}");
         let rotated = image::open(&path).unwrap().to_rgb8();
         assert_eq!(rotated.dimensions(), (20, 30), "90 degrees swaps axes");
-        write_transform(&path, EditOp::RotateCCW, 0, false).unwrap();
+        done(write_transform(
+            &path,
+            EditOp::RotateCCW,
+            0,
+            &EditOptions::new(false),
+        ));
         let back = image::open(&path).unwrap().to_rgb8();
         assert_eq!(back, img, "there-and-back is pixel-identical");
         assert!(
@@ -464,7 +666,12 @@ mod tests {
         let path = dir.join("probe.png");
         let img = probe();
         img.save(&path).unwrap();
-        write_transform(&path, EditOp::RotateCW, 1, false).unwrap();
+        done(write_transform(
+            &path,
+            EditOp::RotateCW,
+            1,
+            &EditOptions::new(false),
+        ));
         let on_disk = image::open(&path).unwrap().to_rgb8();
         assert_eq!(on_disk, image::imageops::rotate180(&img));
         let _ = std::fs::remove_dir_all(&dir);
@@ -475,7 +682,8 @@ mod tests {
         let dir = scratch_dir("lossy");
         let path = dir.join("photo.webp");
         std::fs::write(&path, b"not really webp").unwrap();
-        let err = write_transform(&path, EditOp::RotateCW, 0, false).unwrap_err();
+        let err =
+            write_transform(&path, EditOp::RotateCW, 0, &EditOptions::new(false)).unwrap_err();
         assert!(err.contains("lossless-only"), "{err}");
         assert_eq!(
             std::fs::read(&path).unwrap(),
@@ -492,11 +700,21 @@ mod tests {
         probe().save(&path).unwrap();
         let old = filetime::FileTime::from_unix_time(1_600_000_000, 0);
         filetime::set_file_mtime(&path, old).unwrap();
-        write_transform(&path, EditOp::RotateCW, 0, true).unwrap();
+        done(write_transform(
+            &path,
+            EditOp::RotateCW,
+            0,
+            &EditOptions::new(true),
+        ));
         let kept =
             filetime::FileTime::from_last_modification_time(&std::fs::metadata(&path).unwrap());
         assert_eq!(kept, old, "keep_mtime restores the original mtime");
-        write_transform(&path, EditOp::RotateCW, 0, false).unwrap();
+        done(write_transform(
+            &path,
+            EditOp::RotateCW,
+            0,
+            &EditOptions::new(false),
+        ));
         let updated =
             filetime::FileTime::from_last_modification_time(&std::fs::metadata(&path).unwrap());
         assert_ne!(updated, old, "without the flag the mtime moves");
@@ -580,11 +798,21 @@ mod tests {
             // 160x96: multiples of 16, so 4:2:0 transforms are perfect.
             let original = synth_jpeg(160, 96, turbojpeg::Subsamp::Sub2x2);
             std::fs::write(&path, &original).unwrap();
-            let msg = write_transform(&path, EditOp::RotateCW, 0, false).unwrap();
+            let msg = done(write_transform(
+                &path,
+                EditOp::RotateCW,
+                0,
+                &EditOptions::new(false),
+            ));
             assert!(msg.contains("lossless"), "{msg}");
             let rotated = decode(&std::fs::read(&path).unwrap());
             assert_eq!(rotated.dimensions(), (96, 160));
-            write_transform(&path, EditOp::RotateCCW, 0, false).unwrap();
+            done(write_transform(
+                &path,
+                EditOp::RotateCCW,
+                0,
+                &EditOptions::new(false),
+            ));
             let back = decode(&std::fs::read(&path).unwrap());
             assert_eq!(
                 back,
@@ -602,7 +830,12 @@ mod tests {
             std::fs::write(&path, with_exif(&plain, 6)).unwrap();
             // Orientation 6 + a CW write: on screen the image is upright (rot90) then rotated CW once
             // more = rot180 of the stored pixels.
-            write_transform(&path, EditOp::RotateCW, 0, false).unwrap();
+            done(write_transform(
+                &path,
+                EditOp::RotateCW,
+                0,
+                &EditOptions::new(false),
+            ));
             let out = std::fs::read(&path).unwrap();
             assert_eq!(
                 crate::exif::read_orientation_bytes(&out),
@@ -618,13 +851,58 @@ mod tests {
         }
 
         #[test]
-        fn jpeg_unaligned_is_refused_and_untouched() {
+        fn jpeg_unaligned_warns_then_reencodes_on_confirm() {
             let dir = scratch_dir("jpeg-odd");
             let path = dir.join("probe.jpg");
             // 100x70 is not a multiple of the 16x16 MCU: perfect transform impossible.
             let original = synth_jpeg(100, 70, turbojpeg::Subsamp::Sub2x2);
             std::fs::write(&path, &original).unwrap();
-            let err = write_transform(&path, EditOp::RotateCW, 0, false).unwrap_err();
+            // First press: a warning, nothing written.
+            let outcome =
+                write_transform(&path, EditOp::RotateCW, 0, &EditOptions::new(false)).unwrap();
+            match &outcome {
+                WriteOutcome::NeedsLossyConfirm(msg) => {
+                    assert!(msg.contains("press again"), "{msg}");
+                    assert!(msg.contains("quality 95"), "{msg}");
+                }
+                WriteOutcome::Done(msg) => panic!("wrote without confirm: {msg}"),
+            }
+            assert_eq!(
+                std::fs::read(&path).unwrap(),
+                original,
+                "file untouched before the confirm"
+            );
+            // Second press (allow_lossy): re-encoded, dimensions swapped, pixels close to the
+            // decode-then-rotate reference (one lossy generation at quality 95).
+            let confirmed = EditOptions {
+                allow_lossy: true,
+                ..EditOptions::new(false)
+            };
+            let msg = done(write_transform(&path, EditOp::RotateCW, 0, &confirmed));
+            assert!(msg.contains("NOT lossless"), "{msg}");
+            let out = std::fs::read(&path).unwrap();
+            let rotated = decode(&out);
+            assert_eq!(rotated.dimensions(), (70, 100));
+            let expect = image::imageops::rotate90(&decode(&original));
+            assert!(
+                max_diff(&rotated, &expect) <= 24,
+                "one quality-95 generation stays close to the reference"
+            );
+            assert!(!dir.join("probe.jpg.blik-tmp").exists());
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn jpeg_unaligned_pure_refusal_when_fallback_disabled() {
+            let dir = scratch_dir("jpeg-odd-refuse");
+            let path = dir.join("probe.jpg");
+            let original = synth_jpeg(100, 70, turbojpeg::Subsamp::Sub2x2);
+            std::fs::write(&path, &original).unwrap();
+            let refuse = EditOptions {
+                jpeg_lossy_fallback: false,
+                ..EditOptions::new(false)
+            };
+            let err = write_transform(&path, EditOp::RotateCW, 0, &refuse).unwrap_err();
             assert!(err.contains("kept as is"), "{err}");
             assert_eq!(
                 std::fs::read(&path).unwrap(),
@@ -632,6 +910,36 @@ mod tests {
                 "file untouched on refusal"
             );
             assert!(!dir.join("probe.jpg.blik-tmp").exists());
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn jpeg_lossy_fallback_carries_exif_and_keeps_mtime() {
+            let dir = scratch_dir("jpeg-odd-exif");
+            let path = dir.join("probe.jpg");
+            // Unaligned + Orientation 6: the re-encode must bake the EXIF rotation in, carry the
+            // APP1 over, reset the tag to 1 and honor keep_mtime.
+            let plain = synth_jpeg(100, 70, turbojpeg::Subsamp::Sub2x2);
+            std::fs::write(&path, with_exif(&plain, 6)).unwrap();
+            let old = filetime::FileTime::from_unix_time(1_600_000_000, 0);
+            filetime::set_file_mtime(&path, old).unwrap();
+            let confirmed = EditOptions {
+                allow_lossy: true,
+                ..EditOptions::new(true)
+            };
+            done(write_transform(&path, EditOp::RotateCW, 0, &confirmed));
+            let out = std::fs::read(&path).unwrap();
+            assert_eq!(
+                crate::exif::read_orientation_bytes(&out),
+                Some(1),
+                "EXIF APP1 carried over with Orientation reset to 1"
+            );
+            // Orientation 6 (rot90 to upright) + CW = rot180 of the stored pixels.
+            let expect = image::imageops::rotate180(&decode(&plain));
+            assert!(max_diff(&decode(&out), &expect) <= 24);
+            let kept =
+                filetime::FileTime::from_last_modification_time(&std::fs::metadata(&path).unwrap());
+            assert_eq!(kept, old, "keep_mtime applies to the lossy path too");
             let _ = std::fs::remove_dir_all(&dir);
         }
     }

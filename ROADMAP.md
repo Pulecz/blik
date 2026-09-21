@@ -121,8 +121,11 @@ panel_background, accent, mark as `"#rrggbb"` - full theming stays later; chessb
 ### v0.6 - structural edit
 [Spike S8 edit_writeback PASSED 2026-09-16 (journal 0028); slice A rotate/flip write-back BUILT the
 same day (journal 0029: alt+r / alt+shift+r / alt+h / alt+v in viewer + grid, JPEG lossless via
-turbojpeg + EXIF reset, PNG re-encode, lossy + non-MCU-aligned refused, atomic overwrite, `[edit]
-rotate_keeps_mtime`) - GUI proof + the owner's package test pending; crop / resize / format-convert
+turbojpeg + EXIF reset, PNG re-encode, lossy formats refused, atomic overwrite, `[edit]
+rotate_keeps_mtime`), GUI proof PASSED 2026-09-22; non-MCU-aligned JPEGs warn-then-re-encode on a
+confirming second press since 2026-09-22 (journal 0030, `[edit] jpeg_lossy_fallback` +
+`jpeg_fallback_quality`; the owner superseded the REFUSE-only ruling); the owner's package test
+pending; crop / resize / format-convert
 are later v0.6.x slices per owner ruling 2026-09-16.]
 Crop / rotate / flip / resize / format-convert WRITE-BACK (lossless JPEG where possible, O-6; oculante
 does the JPEG rotate through turbojpeg's lossless transform - the same recipe). O-8 and O-4 moved to

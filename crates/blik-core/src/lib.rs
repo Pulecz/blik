@@ -24,7 +24,7 @@ pub mod view;
 
 pub use config::{default_info_fields, InfoField, LoadedConfig, Palette};
 pub use decode::{decode, DecodeError, Decoder, ImageDecoder};
-pub use edit::{write_transform, EditOp};
+pub use edit::{write_transform, EditOp, EditOptions, WriteOutcome};
 pub use input::{Command, Key, KeyChord, Keymap, Mode, Mods};
 pub use playlist::{Item, ItemId, Playlist};
 pub use prefetch::{prefetch_radius, Limits, Prefetcher, Ready, FRAME_BYTES_ESTIMATE};

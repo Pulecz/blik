@@ -96,10 +96,14 @@ Fullscreen GUI proof PASSED 2026-09-22 (owner's go; scratch bench/scratch/edit-p
 camera JPEG rotated on disk to 3448x4592 with Orientation 1 and its mtime preserved; an
 orientation-6 file baked to tag 1 and shown landscape live; the 4001x3001 JPEG and a .webp refused
 with their exact messages and byte-identical afterwards; a PNG flipped; the grid re-decoded every
-written file; no .blik-tmp leftovers. REFUSE policy CONFIRMED by the owner 2026-09-22 (no trim key
-until a real folder hits it). Satty studied the same day (RESEARCH_satty.md; DESIGN sec 5
+written file; no .blik-tmp leftovers. Satty studied the same day (RESEARCH_satty.md; DESIGN sec 5
 "Annotation": delegate via hook, steal clipboard copy-command / crop modifier grammar / unbound-key
 feedback).
+Later the same day the owner SUPERSEDED the REFUSE-only policy (journal 0030): a non-MCU-aligned
+JPEG now WARNS in the status line and RE-ENCODES on a confirming second press of the same key
+(`[edit] jpeg_lossy_fallback = true`, `jpeg_fallback_quality = 95`; `false` = the old refusal; trim
+stays rejected; `rotate_keeps_mtime` applies to the lossy path too). 128 core + 8 bin tests,
+clippy 0, second GUI proof of the confirm flow passed the same day.
 NEXT (paused by the owner 2026-09-22): crop slice (v0.6.x) or the v0.6.0 release bump - the owner
 picks when ready. Still unmeasured: one `--quick` with the panel closed + one idle sample with it
 open (each needs the owner's own go).

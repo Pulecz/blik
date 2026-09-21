@@ -234,10 +234,17 @@ pub struct LoadedConfig {
     pub tree_width: usize,
     pub tree_open_on_start: bool,
     pub tree_recent: usize,
-    /// `[edit] rotate_keeps_mtime` (v0.6, default true): a lossless rotate/flip write-back restores the
-    /// file's original mtime (the photo did not really change; date-sorted folders keep their order).
-    /// Later structural edits that alter content (crop/resize) always update the mtime - no key.
+    /// `[edit] rotate_keeps_mtime` (v0.6, default true): a rotate/flip write-back restores the file's
+    /// original mtime (the photo did not really change; date-sorted folders keep their order). Applies
+    /// to the lossy JPEG fallback too (owner ruling 2026-09-22: one mental model per operation). Later
+    /// structural edits that alter content (crop/resize) always update the mtime - no key.
     pub edit_rotate_keeps_mtime: bool,
+    /// `[edit] jpeg_lossy_fallback` (default true): when a JPEG cannot be rotated losslessly (edges not
+    /// MCU-aligned), warn and - on a second press - decode + rotate + re-encode. `false` = refuse
+    /// outright (the pre-2026-09-22 policy).
+    pub edit_jpeg_lossy_fallback: bool,
+    /// `[edit] jpeg_fallback_quality` (1-100, default 95): re-encode quality of that lossy fallback.
+    pub edit_jpeg_fallback_quality: u8,
     /// `[colors]` (v0.5.1).
     pub palette: Palette,
     pub warnings: Vec<String>,
@@ -272,6 +279,8 @@ impl LoadedConfig {
             tree_open_on_start: false,
             tree_recent: DEFAULT_TREE_RECENT,
             edit_rotate_keeps_mtime: true,
+            edit_jpeg_lossy_fallback: true,
+            edit_jpeg_fallback_quality: crate::edit::DEFAULT_JPEG_FALLBACK_QUALITY,
             palette: Palette::default(),
             warnings: Vec::new(),
             path: None,
@@ -407,7 +416,14 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
         "tree",
         &["counts", "show_hidden", "width", "open_on_start", "recent"],
     ),
-    ("edit", &["rotate_keeps_mtime"]),
+    (
+        "edit",
+        &[
+            "rotate_keeps_mtime",
+            "jpeg_lossy_fallback",
+            "jpeg_fallback_quality",
+        ],
+    ),
     (
         "colors",
         &[
@@ -481,6 +497,17 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     );
     cfg.edit_rotate_keeps_mtime =
         section_bool(&table, "edit", "rotate_keeps_mtime", true, label, w);
+    cfg.edit_jpeg_lossy_fallback =
+        section_bool(&table, "edit", "jpeg_lossy_fallback", true, label, w);
+    cfg.edit_jpeg_fallback_quality = section_integer(
+        &table,
+        "edit",
+        "jpeg_fallback_quality",
+        &(1..=100),
+        crate::edit::DEFAULT_JPEG_FALLBACK_QUALITY as usize,
+        label,
+        w,
+    ) as u8;
     cfg.palette = colors_from_toml(&table, label, w);
     cfg
 }
@@ -966,7 +993,30 @@ mod tests {
         assert!(cfg.tree_counts && !cfg.tree_show_hidden && !cfg.tree_open_on_start);
         assert_eq!(cfg.tree_width, DEFAULT_TREE_WIDTH);
         assert_eq!(cfg.tree_recent, DEFAULT_TREE_RECENT);
+        assert!(cfg.edit_rotate_keeps_mtime && cfg.edit_jpeg_lossy_fallback);
+        assert_eq!(
+            cfg.edit_jpeg_fallback_quality,
+            crate::edit::DEFAULT_JPEG_FALLBACK_QUALITY
+        );
         assert_eq!(cfg.palette, Palette::default());
+    }
+
+    #[test]
+    fn edit_section_parses_and_clamps() {
+        let cfg = parse(
+            "[edit]\njpeg_lossy_fallback = false\njpeg_fallback_quality = 80\n",
+            "t",
+        );
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        assert!(!cfg.edit_jpeg_lossy_fallback);
+        assert_eq!(cfg.edit_jpeg_fallback_quality, 80);
+        // Out-of-range quality warns and falls back to the default.
+        let cfg = parse("[edit]\njpeg_fallback_quality = 0\n", "t");
+        assert_eq!(
+            cfg.edit_jpeg_fallback_quality,
+            crate::edit::DEFAULT_JPEG_FALLBACK_QUALITY
+        );
+        assert_eq!(cfg.warnings.len(), 1, "{:?}", cfg.warnings);
     }
 
     #[test]

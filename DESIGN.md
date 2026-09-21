@@ -193,9 +193,12 @@ Structural edit
 - Rotate / flip (write-back) - BUILT v0.6 (2026-09-16, journal 0029; spike S8): alt+r / alt+shift+r /
   alt+h / alt+v in viewer AND grid write what is on screen - EXIF orientation and the view rotation
   compose with the op into ONE transform (`edit::Orient`, the dihedral group, 64-case tested). JPEG =
-  turbojpeg lossless with `perfect` (non-MCU-aligned edges REFUSED with a message, never trimmed);
-  the EXIF Orientation tag is byte-patched to 1 in place; PNG re-encoded (pixel-lossless); lossy
-  formats refused. Atomic tmp+rename; `[edit] rotate_keeps_mtime` (default true) restores the mtime
+  turbojpeg lossless with `perfect`; non-MCU-aligned edges WARN then RE-ENCODE on a second press of
+  the same key at `[edit] jpeg_fallback_quality` (default 95, metadata carried over; owner superseded
+  the original REFUSE-only policy 2026-09-22, journal 0030; `[edit] jpeg_lossy_fallback = false`
+  restores it - trim stays rejected, it cuts pixels silently); the EXIF Orientation tag is
+  byte-patched to 1 in place; PNG re-encoded (pixel-lossless); lossy formats refused. Atomic
+  tmp+rename; `[edit] rotate_keeps_mtime` (default true) restores the mtime, on the lossy path too
 - Resize / scale - fast_image_resize - PLANNED
 - Format convert (single + batch) - core encode - PLANNED
 CLI / batch
@@ -281,8 +284,9 @@ and RESULTS.md (bold Verdict, real numbers, decision, follow-ups folded here). S
   decode-then-rotate - integer IDCT rounding, DCT data identical; 180/flips exact); 4K PNG re-encode
   163 ms, pixel-lossless; tmp+rename+filetime mtime restore works. FINDING: non-MCU-aligned JPEGs
   (16x16 at 4:2:0) cannot transform losslessly - `perfect` rejects, `trim` cuts up to 15 px;
-  proposed policy REFUSE with a message (owner to confirm). See spikes/edit_writeback/RESULTS.md and
-  journal 0028.
+  proposed policy REFUSE with a message (owner to confirm; SUPERSEDED 2026-09-22 - the owner ruled
+  warn-then-re-encode-on-confirm instead, `[edit] jpeg_lossy_fallback`, journal 0030). See
+  spikes/edit_writeback/RESULTS.md and journal 0028.
 
 Non-blocking / later: on-disk thumbnail cache design; opt-in SQLite metadata schema.
 
@@ -592,10 +596,12 @@ and transparent axes; it over-weighted the culling half, and blik better serves 
   timeout [Geeqie]. The DB is the ONLY metadata default (no sidecars, no XMP write-back - export only).
   [shufti + Geeqie + gThumb, re-engineered]
 - O-6 Lossless vs re-encode policy for JPEG structural edits. ANSWERED 2026-09-16 by spike S8 + owner
-  rulings: rotate/flip = turbojpeg lossless transform with `perfect=true` (imperfect = refuse,
-  proposed), EXIF Orientation byte-patched to 1, in-place atomic tmp+rename, no backup; PNG
-  re-encodes losslessly; lossy formats refused in v0.6. Remaining lossy-edit policy (crop/resize on
-  WebP etc.) decided with those later slices.
+  rulings: rotate/flip = turbojpeg lossless transform with `perfect=true`, EXIF Orientation
+  byte-patched to 1, in-place atomic tmp+rename, no backup; PNG re-encodes losslessly; lossy formats
+  refused in v0.6. Imperfect-transform policy AMENDED 2026-09-22 (journal 0030): default =
+  warn-then-re-encode on a confirming second press (`[edit] jpeg_lossy_fallback = true`,
+  `jpeg_fallback_quality = 95`); `false` = the original pure refusal. Remaining lossy-edit policy
+  (crop/resize on WebP etc.) decided with those later slices.
 - O-7 Delete the vendored eframe (+ PR #8398 patch) once an eframe release carries the fix; then switch the
   app + spike to the crates.io eframe (rewriting the app's `ui()` to upstream `update()`) and re-run the S1
   occluded-CPU measurement. As of 2026-08-27 the fix is UNRELEASED (latest eframe 0.36.1 lacks it), so the

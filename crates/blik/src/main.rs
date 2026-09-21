@@ -30,8 +30,9 @@ use eframe::egui;
 
 use blik_core::{
     base_scale, cull, prefetch_radius, scan_dir, scan_dir_with, sort_paths, write_transform,
-    Command, EditOp, ItemId, Key, KeyChord, Keymap, Limits, Mode, Mods, Nav, Palette, Playlist,
-    Prefetcher, ScaleMode, SortKey, Source, Thumbnailer, ViewState, FRAME_BYTES_ESTIMATE,
+    Command, EditOp, EditOptions, ItemId, Key, KeyChord, Keymap, Limits, Mode, Mods, Nav, Palette,
+    Playlist, Prefetcher, ScaleMode, SortKey, Source, Thumbnailer, ViewState, WriteOutcome,
+    FRAME_BYTES_ESTIMATE,
 };
 
 mod grid;
@@ -153,6 +154,13 @@ struct App {
     companions: bool,
     /// `[edit] rotate_keeps_mtime` (v0.6): a write-back rotate/flip restores the file's original mtime.
     rotate_keeps_mtime: bool,
+    /// `[edit] jpeg_lossy_fallback` + `jpeg_fallback_quality`: warn-then-re-encode for JPEGs that
+    /// cannot be rotated losslessly (edges not MCU-aligned).
+    jpeg_lossy_fallback: bool,
+    jpeg_fallback_quality: u8,
+    /// A lossy re-encode waiting for its confirming second key press: (image, op). Cleared by any other
+    /// command and by navigation, so a stale confirm can never fire.
+    pending_lossy: Option<(ItemId, EditOp)>,
     /// `[colors]` (v0.5.1).
     palette: Palette,
     /// The folder-tree side panel (v0.5): model, rows, counts pool, focus.
@@ -189,6 +197,8 @@ impl App {
         let cull_arm_on_start = loaded.cull_arm_on_start;
         let companions = loaded.cull_companions;
         let rotate_keeps_mtime = loaded.edit_rotate_keeps_mtime;
+        let jpeg_lossy_fallback = loaded.edit_jpeg_lossy_fallback;
+        let jpeg_fallback_quality = loaded.edit_jpeg_fallback_quality;
         let palette = loaded.palette;
         let slideshow_secs = loaded.slideshow_secs;
         let slideshow_loop = loaded.slideshow_loop;
@@ -286,6 +296,9 @@ impl App {
             sort_reverse,
             companions,
             rotate_keeps_mtime,
+            jpeg_lossy_fallback,
+            jpeg_fallback_quality,
+            pending_lossy: None,
             palette,
             tree: tree_panel,
             targets_loaded,
@@ -489,6 +502,8 @@ impl App {
     fn go(&mut self, next: usize) {
         if next != self.playlist.cursor() {
             self.playlist.go(next);
+            // Mouse navigation bypasses execute(): a lossy-confirm never survives leaving the image.
+            self.pending_lossy = None;
             self.on_current_changed();
         }
     }
@@ -559,8 +574,17 @@ impl App {
         } else {
             0
         };
-        match write_transform(&path, op, view_quarters, self.rotate_keeps_mtime) {
-            Ok(msg) => {
+        // A second press of the SAME op on the SAME image confirms a pending lossy re-encode.
+        let allow_lossy = self.pending_lossy == Some((id, op));
+        self.pending_lossy = None;
+        let options = EditOptions {
+            keep_mtime: self.rotate_keeps_mtime,
+            jpeg_lossy_fallback: self.jpeg_lossy_fallback,
+            jpeg_fallback_quality: self.jpeg_fallback_quality,
+            allow_lossy,
+        };
+        match write_transform(&path, op, view_quarters, &options) {
+            Ok(WriteOutcome::Done(msg)) => {
                 self.view.rotation_quarters = 0;
                 self.prefetch.forget(id);
                 self.thumbs.forget(id);
@@ -570,6 +594,10 @@ impl App {
                     self.tex_key = None;
                 }
                 self.refocus();
+                self.status = Some(msg);
+            }
+            Ok(WriteOutcome::NeedsLossyConfirm(msg)) => {
+                self.pending_lossy = Some((id, op));
                 self.status = Some(msg);
             }
             Err(e) => self.status = Some(e),
@@ -590,6 +618,17 @@ impl App {
 
     /// Run one named command - the key -> command -> fn seam (DESIGN O-1).
     fn execute(&mut self, cmd: Command, ctx: &egui::Context) {
+        // Anything but an immediate write-back press drops a pending lossy confirm (write_edit itself
+        // re-checks the image + op, so a different write key simply raises a fresh warning).
+        if !matches!(
+            cmd,
+            Command::WriteRotateCW
+                | Command::WriteRotateCCW
+                | Command::WriteFlipHorizontal
+                | Command::WriteFlipVertical
+        ) {
+            self.pending_lossy = None;
+        }
         let last = self.playlist.len().saturating_sub(1);
         match cmd {
             Command::Next => self.go((self.playlist.cursor() + 1).min(last)),

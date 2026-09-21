@@ -59,7 +59,8 @@ r = "rotate_cw"
 
 # rotate/flip the FILE on disk (v0.6): alt = "act on the file". Writes exactly what you see plus the
 # op - the view rotation and the EXIF orientation are baked in, the EXIF tag is reset. JPEG is
-# transformed losslessly, PNG re-encoded (also lossless); other formats are refused (see [edit]).
+# transformed losslessly (a non-aligned JPEG warns, then re-encodes on a second press - see [edit]),
+# PNG re-encoded (also lossless); other formats are refused.
 "alt+r" = "write_rotate_cw"
 "alt+shift+r" = "write_rotate_ccw"
 "alt+h" = "write_flip_horizontal"
@@ -316,16 +317,23 @@ q = "quit"
 
 # Structural edit write-back (v0.6): alt+r / alt+shift+r rotate the FILE, alt+h / alt+v flip it.
 #   JPEG is rotated losslessly (the compressed blocks are reordered, pixels never re-encoded; a JPEG
-#   whose width/height is not a multiple of the 16-pixel encoding block CANNOT be rotated losslessly
-#   and is refused with a message rather than damaged). PNG is re-encoded, which is lossless too.
-#   Lossy formats (webp/avif/heif/gif) are refused - re-encoding them loses quality on every save.
-#   The overwrite is atomic (a temporary file replaces the original in one step), and undo is simply
-#   rotating back.
+#   whose width/height is not a multiple of the 16-pixel encoding block cannot be rotated losslessly -
+#   see jpeg_lossy_fallback below). PNG is re-encoded, which is lossless too. Lossy formats
+#   (webp/avif/heif/gif) are refused - re-encoding them loses quality on every save. The overwrite is
+#   atomic (a temporary file replaces the original in one step), and undo is simply rotating back.
 # rotate_keeps_mtime = true (default): the file keeps its original modified-time - a lossless rotate
 #   does not change what the photo is, so date-sorted order stays put. Set false if you want backup
-#   tools to see rotated files as changed.
+#   tools to see rotated files as changed. Applies to the lossy fallback below too.
+# jpeg_lossy_fallback = true (default): a JPEG that cannot be rotated losslessly first WARNS in the
+#   status line; pressing the same key again decodes, rotates and re-encodes it (a real but one-time
+#   quality loss; EXIF and other metadata are kept). Set false to refuse such files outright and
+#   never re-encode a JPEG.
+# jpeg_fallback_quality = 95 (1-100): the re-encode quality of that fallback. 95 is visually lossless
+#   for a single generation; repeated re-encodes of the same file still add up.
 # [edit]
 # rotate_keeps_mtime = true
+# jpeg_lossy_fallback = true
+# jpeg_fallback_quality = 95
 
 # Mouse. Never required (every action has a key), on by default:
 #   viewer: drag pans, the wheel zooms toward the pointer, MIDDLE click fits (resets the view), and with

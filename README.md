@@ -42,8 +42,10 @@ uses the most memory; it ties for fastest next-image) - no sugar, raw CSV + char
   r / shift+r rotate the view, alt+r / alt+shift+r rotate the FILE on disk and alt+h / alt+v flip it
   (also from the grid; writes exactly what you see - the view rotation and the EXIF orientation are baked
   in and the EXIF tag reset; JPEG losslessly, PNG re-encoded, lossy formats refused; a JPEG whose edges
-  are not multiples of the 16-pixel encoding block cannot be rotated losslessly and is refused, never
-  cropped; `[edit] rotate_keeps_mtime = false` if the file should get a fresh mtime), p play/pause, `,` / `.` step gif frames, s slideshow, i info overlay, Enter grid
+  are not multiples of the 16-pixel encoding block cannot be rotated losslessly - blik warns, and a
+  second press of the same key re-encodes it at `[edit] jpeg_fallback_quality` (default 95; set
+  `jpeg_lossy_fallback = false` to refuse instead, never re-encoding a JPEG); `[edit]
+  rotate_keeps_mtime = false` if the file should get a fresh mtime), p play/pause, `,` / `.` step gif frames, s slideshow, i info overlay, Enter grid
   overview (there: up/down rows, PageUp/PageDown pages), q / Esc quit. Cull: Delete = trash (u undo);
   **shift+Delete = permanent delete, the one key with no undo**; c arms the 1-9 move keys (locked by default),
   then 1-9 move the current/marked image into target bin N (shift+1-9 copy); m marks, shift+m clears marks.

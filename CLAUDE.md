@@ -19,7 +19,9 @@ Shipping: v0.5.1 (2026-09-01; recursive open + [colors]), packaged, tested and t
 (the egui/eframe front-end); see HANDOFF.md for what each release built. The SPIKE GATE below still applies
 to every NEW risky feature - it is not a phase that ended (the folder-tree spike S6 passed 2026-08-28 and
 gates the v0.5 tree build; the edit write-back spike S8 PASSED 2026-09-16, the v0.6 rotate/flip
-slice was BUILT on it the same day and its fullscreen GUI proof passed 2026-09-22 - the package
+slice was BUILT on it the same day and its fullscreen GUI proof passed 2026-09-22; the owner then
+superseded the unaligned-JPEG REFUSE policy with warn-then-re-encode-on-confirm (journal 0030) - the
+package
 test + tag wait on the owner). BENCHMARKS.md
 measured 0.4.1 on 2026-08-29 and again on 2026-09-01 against eleven viewers (9th of twelve to open,
 heaviest RSS, fast group on next-image):
