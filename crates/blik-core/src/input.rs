@@ -365,6 +365,34 @@ pub enum Key {
 }
 
 impl Key {
+    /// The config spelling of this key - a token [`Key::from_token`] parses back to the same key.
+    pub fn config_name(self) -> String {
+        match self {
+            // '+' is the chord separator and ' ' is invisible; their named spellings parse back.
+            Key::Char('+') => "plus".to_string(),
+            Key::Char(' ') => "space".to_string(),
+            Key::Char(c) => c.to_string(),
+            Key::Left => "left".to_string(),
+            Key::Right => "right".to_string(),
+            Key::Up => "up".to_string(),
+            Key::Down => "down".to_string(),
+            Key::Space => "space".to_string(),
+            Key::Enter => "enter".to_string(),
+            Key::Esc => "esc".to_string(),
+            Key::Backspace => "backspace".to_string(),
+            Key::Delete => "delete".to_string(),
+            Key::Tab => "tab".to_string(),
+            Key::Home => "home".to_string(),
+            Key::End => "end".to_string(),
+            Key::PageUp => "pageup".to_string(),
+            Key::PageDown => "pagedown".to_string(),
+            Key::Plus => "plus".to_string(),
+            Key::Minus => "minus".to_string(),
+            Key::Equals => "equals".to_string(),
+            Key::F(n) => format!("f{n}"),
+        }
+    }
+
     /// Parse a single key token (no modifiers): "left", "space", "plus", "f5", or a single char "l".
     fn from_token(tok: &str) -> Result<Key, String> {
         let t = tok.trim().to_ascii_lowercase();
@@ -438,6 +466,27 @@ impl KeyChord {
             key,
             mods: Mods::NONE,
         }
+    }
+
+    /// The config spelling of the whole chord ("alt+shift+r") - exactly what a `[keys.*]` line binds it
+    /// with, and it parses back to `self`. The status line shows it when an UNBOUND chord is pressed, so
+    /// the user learns the spelling without docs (a satty idea, RESEARCH_satty sec 4).
+    pub fn config_name(&self) -> String {
+        let mut out = String::new();
+        if self.mods.ctrl {
+            out.push_str("ctrl+");
+        }
+        if self.mods.alt {
+            out.push_str("alt+");
+        }
+        if self.mods.shift {
+            out.push_str("shift+");
+        }
+        if self.mods.super_ {
+            out.push_str("super+");
+        }
+        out.push_str(&self.key.config_name());
+        out
     }
 }
 
@@ -1049,6 +1098,55 @@ mod tests {
         );
         assert!("ctrl+".parse::<KeyChord>().is_err());
         assert!("weird+l".parse::<KeyChord>().is_err());
+    }
+
+    #[test]
+    fn chord_config_name_roundtrips() {
+        let m = |ctrl: bool, alt: bool, shift: bool| Mods {
+            ctrl,
+            alt,
+            shift,
+            super_: false,
+        };
+        for chord in [
+            KeyChord::plain(Key::Char('l')),
+            KeyChord::plain(Key::Char('/')),
+            KeyChord::new(Key::Char('r'), m(false, true, true)),
+            KeyChord::new(Key::Char('k'), m(false, true, false)),
+            KeyChord::new(Key::Char('p'), m(true, false, false)),
+            KeyChord::new(Key::Right, m(false, false, true)),
+            KeyChord::plain(Key::Plus),
+            KeyChord::plain(Key::Space),
+            KeyChord::plain(Key::PageDown),
+            KeyChord::plain(Key::F(5)),
+            KeyChord::new(Key::Enter, m(false, false, true)),
+        ] {
+            let spelled = chord.config_name();
+            assert_eq!(
+                spelled.parse::<KeyChord>().unwrap(),
+                chord,
+                "'{spelled}' must parse back to the chord it names"
+            );
+        }
+        // The two chars that cannot be spelled literally fold onto their named keys.
+        assert_eq!(
+            KeyChord::plain(Key::Char('+'))
+                .config_name()
+                .parse::<KeyChord>()
+                .unwrap(),
+            KeyChord::plain(Key::Plus)
+        );
+        assert_eq!(
+            KeyChord::plain(Key::Char(' '))
+                .config_name()
+                .parse::<KeyChord>()
+                .unwrap(),
+            KeyChord::plain(Key::Space)
+        );
+        assert_eq!(
+            KeyChord::new(Key::Char('k'), m(false, true, false)).config_name(),
+            "alt+k"
+        );
     }
 
     #[test]

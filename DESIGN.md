@@ -214,7 +214,8 @@ Annotation (arrows / text / blur over an image)
   O-3 hook / opener that pipes the current image to satty and reloads on save (post-1.0, with hooks);
   never in-app tools. Single ideas pulled forward instead: clipboard copy = pipe to a configurable
   `copy-command` (wl-copy) [v1.0 table stake]; crop modifier grammar (Alt centered, Shift
-  aspect-snap, Ctrl square) for the v0.6.x crop; unbound-key name in the status line.
+  aspect-snap, Ctrl square) for the v0.6.x crop; unbound-key name in the status line - BUILT v0.6
+  (2026-09-22, journal 0030: an unbound chord shows its own `[keys.*]` spelling, "unbound: alt+k").
 
 ## 6. Spikes (gate before app code - revisited 2026-08-27)
 

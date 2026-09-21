@@ -124,8 +124,8 @@ same day (journal 0029: alt+r / alt+shift+r / alt+h / alt+v in viewer + grid, JP
 turbojpeg + EXIF reset, PNG re-encode, lossy formats refused, atomic overwrite, `[edit]
 rotate_keeps_mtime`), GUI proof PASSED 2026-09-22; non-MCU-aligned JPEGs warn-then-re-encode on a
 confirming second press since 2026-09-22 (journal 0030, `[edit] jpeg_lossy_fallback` +
-`jpeg_fallback_quality`; the owner superseded the REFUSE-only ruling); the owner's package test
-pending; crop / resize / format-convert
+`jpeg_fallback_quality`; the owner superseded the REFUSE-only ruling), plus satty-style unbound-key
+feedback in the status line; the owner's package test pending; crop / resize / format-convert
 are later v0.6.x slices per owner ruling 2026-09-16.]
 Crop / rotate / flip / resize / format-convert WRITE-BACK (lossless JPEG where possible, O-6; oculante
 does the JPEG rotate through turbojpeg's lossless transform - the same recipe). O-8 and O-4 moved to
@@ -187,7 +187,7 @@ WASM plugins (Tier-2 runtime, DESIGN section 12) + the web build; perceptual nea
 Annotation (owner-added 2026-09-22, PROPOSED not ruled): never in-app tools - delegate to satty via an
 O-3 hook / opener on a COPY, reload on save [RESEARCH_satty.md; DESIGN sec 5 "Annotation"]; the pulled-
 forward pieces live earlier (clipboard copy-command = v1.0 table stake, crop modifier grammar = v0.6.x
-crop, unbound-key feedback = unruled nicety).
+crop, unbound-key feedback = BUILT v0.6 2026-09-22, journal 0030).
 
 ## Environment notes
 - Target: Linux/Wayland (developed on Arch, foot terminal, sway/wlroots; owner's box is a Ryzen 9950X3D -

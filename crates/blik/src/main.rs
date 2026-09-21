@@ -952,6 +952,10 @@ impl eframe::App for App {
                 if self.mode == Mode::Grid && self.playlist.cursor() != before {
                     self.grid_scroll_to_cursor = true;
                 }
+            } else if !repeat && !self.tree.recent_open() {
+                // Satty-style discoverability (RESEARCH_satty sec 4): an unbound chord shows its own
+                // config spelling, so the user learns the `[keys.*]` string without docs.
+                self.status = Some(format!("unbound: {}", chord.config_name()));
             }
         }
 

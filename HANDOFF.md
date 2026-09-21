@@ -102,8 +102,9 @@ feedback).
 Later the same day the owner SUPERSEDED the REFUSE-only policy (journal 0030): a non-MCU-aligned
 JPEG now WARNS in the status line and RE-ENCODES on a confirming second press of the same key
 (`[edit] jpeg_lossy_fallback = true`, `jpeg_fallback_quality = 95`; `false` = the old refusal; trim
-stays rejected; `rotate_keeps_mtime` applies to the lossy path too). 128 core + 8 bin tests,
-clippy 0, second GUI proof of the confirm flow passed the same day.
+stays rejected; `rotate_keeps_mtime` applies to the lossy path too). The satty unbound-key trick was
+built with it: an unbound chord shows its config spelling ("unbound: alt+k") in the status line.
+128 core + 8 bin tests, clippy 0, second GUI proof of the confirm flow passed the same day.
 NEXT (paused by the owner 2026-09-22): crop slice (v0.6.x) or the v0.6.0 release bump - the owner
 picks when ready. Still unmeasured: one `--quick` with the panel closed + one idle sample with it
 open (each needs the owner's own go).

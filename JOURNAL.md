@@ -19,6 +19,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | DESIGN refs |
 |------|------------|--------------------------|---------|-------------|
+| 0030 | 2026-09-22 | lossy JPEG fallback (warn+confirm) + unbound-key feedback | (this) | 5, O-6 |
 | 0029 | 2026-09-16 | v0.6 slice A: rotate/flip write-back (alt+r/h/v, [edit]) | (this) | 4, 5, O-6 |
 | 0028 | 2026-09-16 | S8 edit_writeback spike PASS (lossless rotate/flip on disk) | (this) | 5, 6, O-6 |
 | 0027 | 2026-09-01 | v0.5.1: recursive open (-r, [view] recursive, tree shift+Enter) + [colors] | (this) | 4, 5 |
