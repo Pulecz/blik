@@ -46,7 +46,9 @@ uses the most memory; it ties for fastest next-image) - no sugar, raw CSV + char
   second press of the same key re-encodes it at `[edit] jpeg_fallback_quality` (default 95; set
   `jpeg_lossy_fallback = false` to refuse instead, never re-encoding a JPEG); `[edit]
   rotate_keeps_mtime = false` if the file should get a fresh mtime; pressing an unbound key shows its
-  config spelling in the status line), p play/pause, `,` / `.` step gif frames, s slideshow, i info overlay, Enter grid
+  config spelling in the status line), alt+c crop (drag a rubber-band - handles resize, Alt centered,
+  Shift aspect-snap, Ctrl square; Enter writes it to disk losslessly - the origin snaps to the JPEG
+  compression grid - Esc cancels; the mtime always updates), p play/pause, `,` / `.` step gif frames, s slideshow, i info overlay, Enter grid
   overview (there: up/down rows, PageUp/PageDown pages), q / Esc quit. Cull: Delete = trash (u undo);
   **shift+Delete = permanent delete, the one key with no undo**; c arms the 1-9 move keys (locked by default),
   then 1-9 move the current/marked image into target bin N (shift+1-9 copy); m marks, shift+m clears marks.

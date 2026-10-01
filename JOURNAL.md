@@ -19,6 +19,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | DESIGN refs |
 |------|------------|--------------------------|---------|-------------|
+| 0032 | 2026-10-01 | v0.6 crop write-back (alt+c rubber-band, lossless MCU-snap) | (this) | 5, O-6 |
 | 0031 | 2026-10-01 | S9 crop_transform spike PASS (crop is dest-space; doc wrong) | (this) | 5, 6, O-6 |
 | 0030 | 2026-09-22 | lossy JPEG fallback (warn+confirm) + unbound-key feedback | (this) | 5, O-6 |
 | 0029 | 2026-09-16 | v0.6 slice A: rotate/flip write-back (alt+r/h/v, [edit]) | (this) | 4, 5, O-6 |

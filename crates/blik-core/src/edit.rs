@@ -169,6 +169,77 @@ pub fn write_transform(
     }
 }
 
+/// A crop region in DISPLAY space: the pixels the user sees (EXIF orientation and the view rotation
+/// already applied). Spike S9 pinned that turbojpeg applies the crop AFTER the transform op, in
+/// destination space - so what the user frames on screen is exactly the region the transform takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CropRect {
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+}
+
+/// The grid the crop ORIGIN must sit on in display space, for the UI to snap to. JPEG: the MCU size of
+/// the file's subsampling, axes swapped when the net transform (EXIF x view rotation) swaps them (spike
+/// S9 R2c). Everything else (PNG, or a build without `turbo`): (1, 1) - pixel-exact.
+pub fn crop_grid(path: &Path, view_quarters: u8) -> (u32, u32) {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    if ext == "jpg" || ext == "jpeg" {
+        jpeg::crop_grid(path, view_quarters).unwrap_or((1, 1))
+    } else {
+        (1, 1)
+    }
+}
+
+/// Crop `path` on disk to `rect`, framed on what the user SEES (EXIF orientation + `view_quarters`
+/// baked in, like [`write_transform`]). JPEG = one lossless turbojpeg transform (op + dest-space crop,
+/// `perfect`); the UI snaps the origin to [`crop_grid`], and an off-grid rect is refused here as
+/// defense. PNG = decode, orient, pixel crop, re-encode. A crop changes WHAT the photo is, so the
+/// mtime always updates - no config key (owner ruling 2026-09-16).
+pub fn write_crop(path: &Path, rect: CropRect, view_quarters: u8) -> Result<String, String> {
+    if rect.w == 0 || rect.h == 0 {
+        return Err("crop region is empty - file kept as is".to_string());
+    }
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    match ext.as_str() {
+        "jpg" | "jpeg" => jpeg::crop(path, rect, view_quarters),
+        "png" => crop_png(path, rect, view_quarters),
+        _ => Err(format!(
+            "write-back is lossless-only (JPEG, PNG) - .{ext} kept as is"
+        )),
+    }
+}
+
+/// PNG crop: decode, apply the view rotation, cut the rect (clamped to the image), re-encode.
+/// Pixel-exact; the mtime moves (content changed).
+fn crop_png(path: &Path, rect: CropRect, view_quarters: u8) -> Result<String, String> {
+    let img = image::open(path).map_err(|e| format!("decode {}: {e}", path.display()))?;
+    let oriented = apply_orient_dynamic(&img, Orient::from_quarters(view_quarters));
+    if rect.x >= oriented.width() || rect.y >= oriented.height() {
+        return Err("crop region is outside the image - file kept as is".to_string());
+    }
+    let w = rect.w.min(oriented.width() - rect.x);
+    let h = rect.h.min(oriented.height() - rect.y);
+    let out = oriented.crop_imm(rect.x, rect.y, w, h);
+    let mut bytes = Vec::new();
+    out.write_to(
+        &mut std::io::Cursor::new(&mut bytes),
+        image::ImageFormat::Png,
+    )
+    .map_err(|e| format!("encode PNG: {e}"))?;
+    overwrite_atomic(path, &bytes, false)?;
+    Ok(format!("cropped to {w}x{h} on disk (PNG re-encoded)"))
+}
+
 /// Overwrite `path` atomically with `bytes`: write `<name>.blik-tmp` beside it, rename over, and restore
 /// the pre-write mtime when `keep_mtime`. The tmp file is removed on any failure.
 fn overwrite_atomic(path: &Path, bytes: &[u8], keep_mtime: bool) -> Result<(), String> {
@@ -249,7 +320,9 @@ fn apply_orient_dynamic(img: &image::DynamicImage, net: Orient) -> image::Dynami
 /// feature (system libjpeg-turbo via pkg-config); a build without it refuses with a message instead.
 #[cfg(feature = "turbo")]
 mod jpeg {
-    use super::{op_verb, op_word, overwrite_atomic, EditOp, EditOptions, Orient, WriteOutcome};
+    use super::{
+        op_verb, op_word, overwrite_atomic, CropRect, EditOp, EditOptions, Orient, WriteOutcome,
+    };
     use std::path::Path;
 
     /// Map a net [`Orient`] onto libjpeg-turbo's eight transform ops. Flip-then-rotate composes into the
@@ -387,6 +460,81 @@ mod jpeg {
         )))
     }
 
+    /// The net transform a view of this file shows: EXIF orientation to upright, then the view rotation.
+    fn net_orient(bytes: &[u8], view_quarters: u8) -> (Orient, u32) {
+        let exif_orientation = crate::exif::read_orientation_bytes(bytes).unwrap_or(1);
+        let net = Orient::from_exif(exif_orientation).then(Orient::from_quarters(view_quarters));
+        (net, exif_orientation)
+    }
+
+    /// The display-space grid the crop origin must sit on: the MCU size of the file's subsampling,
+    /// axes swapped when the net transform turns the image 90 degrees (spike S9 R2c: turbojpeg checks
+    /// the crop region against the DESTINATION image's grid).
+    pub fn crop_grid(path: &Path, view_quarters: u8) -> Option<(u32, u32)> {
+        let bytes = std::fs::read(path).ok()?;
+        let header = turbojpeg::read_header(&bytes).ok()?;
+        let (net, _) = net_orient(&bytes, view_quarters);
+        let (mw, mh) = (
+            header.subsamp.mcu_width() as u32,
+            header.subsamp.mcu_height() as u32,
+        );
+        Some(if net.quarters % 2 == 1 {
+            (mh, mw)
+        } else {
+            (mw, mh)
+        })
+    }
+
+    /// Lossless crop: ONE turbojpeg transform carrying the net op (EXIF x view) plus the dest-space
+    /// region, `perfect=true`. The caller framed `rect` on screen, which IS destination space (spike
+    /// S9 R1); turbojpeg refuses an imperfect op (unaligned source + rotation), and the origin grid is
+    /// re-checked here for a friendly message. The mtime always moves - content changed.
+    pub fn crop(path: &Path, rect: CropRect, view_quarters: u8) -> Result<String, String> {
+        let bytes = std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+        let header =
+            turbojpeg::read_header(&bytes).map_err(|e| format!("read JPEG header: {e}"))?;
+        let (net, exif_orientation) = net_orient(&bytes, view_quarters);
+        let (mw, mh) = (
+            header.subsamp.mcu_width() as u32,
+            header.subsamp.mcu_height() as u32,
+        );
+        let swapped = net.quarters % 2 == 1;
+        let (gw, gh) = if swapped { (mh, mw) } else { (mw, mh) };
+        if !rect.x.is_multiple_of(gw) || !rect.y.is_multiple_of(gh) {
+            return Err(format!(
+                "crop origin must sit on the {gw}x{gh} compression grid - file kept as is"
+            ));
+        }
+        let (dest_w, dest_h) = if swapped {
+            (header.height as u32, header.width as u32)
+        } else {
+            (header.width as u32, header.height as u32)
+        };
+        if rect.x >= dest_w || rect.y >= dest_h {
+            return Err("crop region is outside the image - file kept as is".to_string());
+        }
+        let w = rect.w.min(dest_w - rect.x);
+        let h = rect.h.min(dest_h - rect.y);
+        let mut transform = turbojpeg::Transform::op(transform_op(net));
+        transform.perfect = true;
+        transform.crop = Some(turbojpeg::TransformCrop {
+            x: rect.x as usize,
+            y: rect.y as usize,
+            width: Some(w as usize),
+            height: Some(h as usize),
+        });
+        let mut out = turbojpeg::Transformer::new()
+            .map_err(|e| format!("libjpeg-turbo: {e}"))?
+            .transform_to_vec(&transform, &bytes)
+            .map_err(|e| format!("lossless crop impossible ({e}) - file kept as is"))?;
+        if exif_orientation != 1 {
+            patch_exif_orientation(&mut out, 1)
+                .map_err(|e| format!("EXIF orientation reset failed ({e}) - file kept as is"))?;
+        }
+        overwrite_atomic(path, &out, false)?;
+        Ok(format!("cropped to {w}x{h} on disk (lossless)"))
+    }
+
     /// Collect the metadata segments (APP1..APP15 + COM) of `jpeg` in file order, verbatim including
     /// their markers. APP0 is skipped: the re-encoded file brings its own JFIF header.
     fn metadata_segments(jpeg: &[u8]) -> Vec<u8> {
@@ -507,7 +655,7 @@ mod jpeg {
 
 #[cfg(not(feature = "turbo"))]
 mod jpeg {
-    use super::{EditOp, EditOptions, WriteOutcome};
+    use super::{CropRect, EditOp, EditOptions, WriteOutcome};
     use std::path::Path;
 
     pub fn write(_: &Path, _: EditOp, _: u8, _: &EditOptions) -> Result<WriteOutcome, String> {
@@ -515,6 +663,17 @@ mod jpeg {
             "this build lacks lossless JPEG support (blik-core built without the `turbo` feature)"
                 .into(),
         )
+    }
+
+    pub fn crop(_: &Path, _: CropRect, _: u8) -> Result<String, String> {
+        Err(
+            "this build lacks lossless JPEG support (blik-core built without the `turbo` feature)"
+                .into(),
+        )
+    }
+
+    pub fn crop_grid(_: &Path, _: u8) -> Option<(u32, u32)> {
+        None
     }
 }
 
@@ -694,6 +853,92 @@ mod tests {
     }
 
     #[test]
+    fn png_crop_is_exact_and_composes_with_view_rotation() {
+        let dir = scratch_dir("png-crop");
+        let path = dir.join("probe.png");
+        let img = image::RgbImage::from_fn(40, 30, |x, y| {
+            image::Rgb([
+                (x * 6 % 256) as u8,
+                (y * 8 % 256) as u8,
+                ((x + y) % 256) as u8,
+            ])
+        });
+        img.save(&path).unwrap();
+        // View rotated CW once: the display is 30x40; crop a display rect.
+        let rect = CropRect {
+            x: 5,
+            y: 7,
+            w: 12,
+            h: 20,
+        };
+        let msg = write_crop(&path, rect, 1).unwrap();
+        assert!(msg.contains("cropped to 12x20"), "{msg}");
+        let on_disk = image::open(&path).unwrap().to_rgb8();
+        let display = image::imageops::rotate90(&img);
+        let expect = image::imageops::crop_imm(&display, 5, 7, 12, 20).to_image();
+        assert_eq!(on_disk, expect, "pixel-exact crop of what was on screen");
+        assert!(!dir.join("probe.png.blik-tmp").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn crop_updates_mtime_always() {
+        let dir = scratch_dir("crop-mtime");
+        let path = dir.join("probe.png");
+        probe().save(&path).unwrap();
+        let old = filetime::FileTime::from_unix_time(1_600_000_000, 0);
+        filetime::set_file_mtime(&path, old).unwrap();
+        write_crop(
+            &path,
+            CropRect {
+                x: 0,
+                y: 0,
+                w: 2,
+                h: 2,
+            },
+            0,
+        )
+        .unwrap();
+        let now =
+            filetime::FileTime::from_last_modification_time(&std::fs::metadata(&path).unwrap());
+        assert_ne!(now, old, "a crop changes the photo, so the mtime moves");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn crop_refuses_lossy_formats_and_empty_rects() {
+        let dir = scratch_dir("crop-lossy");
+        let path = dir.join("photo.webp");
+        std::fs::write(&path, b"not really webp").unwrap();
+        let err = write_crop(
+            &path,
+            CropRect {
+                x: 0,
+                y: 0,
+                w: 10,
+                h: 10,
+            },
+            0,
+        )
+        .unwrap_err();
+        assert!(err.contains("lossless-only"), "{err}");
+        let empty = write_crop(
+            &path,
+            CropRect {
+                x: 0,
+                y: 0,
+                w: 0,
+                h: 5,
+            },
+            0,
+        )
+        .unwrap_err();
+        assert!(empty.contains("empty"), "{empty}");
+        assert_eq!(std::fs::read(&path).unwrap(), b"not really webp");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn mtime_is_kept_or_updated_per_flag() {
         let dir = scratch_dir("mtime");
         let path = dir.join("probe.png");
@@ -847,6 +1092,107 @@ mod tests {
                 max_diff(&decode(&out), &expect) <= 4,
                 "pixels = screen content + CW"
             );
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn jpeg_crop_is_lossless_and_frames_the_display() {
+            let dir = scratch_dir("jpeg-crop");
+            let path = dir.join("probe.jpg");
+            // 4:4:4 (8x8 grid) + EXIF orientation 6: the display is the stored image rotated
+            // 90 CW; the crop rect is framed on THAT (spike S9 R1: dest-space region).
+            let plain = synth_jpeg(320, 240, turbojpeg::Subsamp::None);
+            std::fs::write(&path, with_exif(&plain, 6)).unwrap();
+            assert_eq!(
+                crate::edit::crop_grid(&path, 0),
+                (8, 8),
+                "4:4:4 grid, swapped is still 8x8"
+            );
+            let rect = CropRect {
+                x: 24,
+                y: 40,
+                w: 64,
+                h: 96,
+            };
+            let msg = write_crop(&path, rect, 0).unwrap();
+            assert!(msg.contains("cropped to 64x96"), "{msg}");
+            assert!(msg.contains("lossless"), "{msg}");
+            let out = std::fs::read(&path).unwrap();
+            assert_eq!(
+                crate::exif::read_orientation_bytes(&out),
+                Some(1),
+                "Orientation reset - the crop baked it in"
+            );
+            let display = image::imageops::rotate90(&decode(&plain));
+            let expect = image::imageops::crop_imm(&display, 24, 40, 64, 96).to_image();
+            assert!(
+                max_diff(&decode(&out), &expect) <= 4,
+                "pixels = the framed screen region (IDCT rounding tolerance)"
+            );
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn jpeg_crop_off_grid_and_rotated_unaligned_are_refused() {
+            let dir = scratch_dir("jpeg-crop-refuse");
+            let path = dir.join("probe.jpg");
+            let original = synth_jpeg(100, 70, turbojpeg::Subsamp::Sub2x2);
+            std::fs::write(&path, &original).unwrap();
+            // Off the 16x16 grid: friendly refusal, file untouched.
+            let err = write_crop(
+                &path,
+                CropRect {
+                    x: 5,
+                    y: 0,
+                    w: 32,
+                    h: 32,
+                },
+                0,
+            )
+            .unwrap_err();
+            assert!(err.contains("16x16 compression grid"), "{err}");
+            // Unaligned source + a rotated view: the net op is imperfect, crop cannot rescue
+            // it (spike S9 R2b) - refused, file untouched.
+            let err = write_crop(
+                &path,
+                CropRect {
+                    x: 0,
+                    y: 0,
+                    w: 32,
+                    h: 32,
+                },
+                1,
+            )
+            .unwrap_err();
+            assert!(err.contains("kept as is"), "{err}");
+            // Unrotated crop on the same unaligned file works (op None is always perfect),
+            // and a rect reaching past the edge is clamped.
+            let msg = write_crop(
+                &path,
+                CropRect {
+                    x: 16,
+                    y: 16,
+                    w: 999,
+                    h: 999,
+                },
+                0,
+            )
+            .unwrap();
+            assert!(msg.contains("cropped to 84x54"), "{msg}");
+            let out = decode(&std::fs::read(&path).unwrap());
+            assert_eq!(out.dimensions(), (84, 54));
+            assert!(!dir.join("probe.jpg.blik-tmp").exists());
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn crop_grid_swaps_with_the_net_rotation() {
+            let dir = scratch_dir("jpeg-grid");
+            let path = dir.join("probe.jpg");
+            // 4:2:2 = 16x8 MCU; a 90-degree net rotation swaps the display grid to 8x16.
+            std::fs::write(&path, synth_jpeg(160, 96, turbojpeg::Subsamp::Sub2x1)).unwrap();
+            assert_eq!(crate::edit::crop_grid(&path, 0), (16, 8));
+            assert_eq!(crate::edit::crop_grid(&path, 1), (8, 16));
             let _ = std::fs::remove_dir_all(&dir);
         }
 

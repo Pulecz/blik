@@ -125,8 +125,9 @@ turbojpeg + EXIF reset, PNG re-encode, lossy formats refused, atomic overwrite, 
 rotate_keeps_mtime`), GUI proof PASSED 2026-09-22; non-MCU-aligned JPEGs warn-then-re-encode on a
 confirming second press since 2026-09-22 (journal 0030, `[edit] jpeg_lossy_fallback` +
 `jpeg_fallback_quality`; the owner superseded the REFUSE-only ruling), plus satty-style unbound-key
-feedback in the status line; the owner's package test pending; crop / resize / format-convert
-are later v0.6.x slices per owner ruling 2026-09-16.]
+feedback in the status line. CROP BUILT 2026-10-01 (spike S9 + journal 0032: alt+c rubber-band with
+handles + satty modifiers, lossless MCU-snap JPEG + exact PNG, mtime always updates); the owner's
+package test pending; resize / format-convert are later v0.6.x slices per owner ruling 2026-09-16.]
 Crop / rotate / flip / resize / format-convert WRITE-BACK (lossless JPEG where possible, O-6; oculante
 does the JPEG rotate through turbojpeg's lossless transform - the same recipe). O-8 and O-4 moved to
 v0.8 on 2026-08-29: they are perf debts the benchmark measured, not edit features.

@@ -21,7 +21,8 @@ to every NEW risky feature - it is not a phase that ended (the folder-tree spike
 gates the v0.5 tree build; the edit write-back spike S8 PASSED 2026-09-16, the v0.6 rotate/flip
 slice was BUILT on it the same day and its fullscreen GUI proof passed 2026-09-22; the owner then
 superseded the unaligned-JPEG REFUSE policy with warn-then-re-encode-on-confirm and the satty
-unbound-key status feedback was built (journal 0030) - the package
+unbound-key status feedback was built (journal 0030); the crop slice was BUILT 2026-10-01 on
+spike S9 (alt+c, lossless MCU-snap, journals 0031/0032) - the v0.6.0 package
 test + tag wait on the owner). BENCHMARKS.md
 measured 0.4.1 on 2026-08-29 and again on 2026-09-01 against eleven viewers (9th of twelve to open,
 heaviest RSS, fast group on next-image):

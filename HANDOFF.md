@@ -105,9 +105,18 @@ JPEG now WARNS in the status line and RE-ENCODES on a confirming second press of
 stays rejected; `rotate_keeps_mtime` applies to the lossy path too). The satty unbound-key trick was
 built with it: an unbound chord shows its config spelling ("unbound: alt+k") in the status line.
 128 core + 8 bin tests, clippy 0, second GUI proof of the confirm flow passed the same day.
-NEXT (paused by the owner 2026-09-22): crop slice (v0.6.x) or the v0.6.0 release bump - the owner
-picks when ready. Still unmeasured: one `--quick` with the panel closed + one idle sample with it
-open (each needs the owner's own go).
+CROP BUILT 2026-10-01 (owner picked it; spike S9 PASS first - spikes/crop_transform, journal 0031:
+turbojpeg's crop region is DESTINATION space, the crate doc says the opposite; only the origin
+needs MCU alignment, grid swaps under 90-degree nets). alt+c opens a rubber-band with 8 handles
+(satty modifiers: Alt centered, Shift aspect-snap builtin list, Ctrl square), Enter writes ONE
+lossless transform (origin visibly snapped), Esc cancels; PNG exact; mtime always updates
+(journal 0032). Bulk rotate over the marked set: owner ruled 2026-10-01 "not needed right now" -
+recorded in DESIGN sec 5 as a possible future feature, research first.
+NEXT: the v0.6.0 release bump is prepared - the owner runs the package test (make build ->
+install -> test) and confirms, then the agent tags v0.6.0. The llm_vibecoding_standard v1.3.0
+ADOPTION PASS (TASKS.md, TODO_human.md, standard.mk + make check, D-nnn ledger, width rewrap) is
+the next dedicated session, owner-ruled 2026-10-01. Still unmeasured: one `--quick` with the
+panel closed + one idle sample with it open (each needs the owner's own go).
 
 ## Read order
 1. CLAUDE.md - rules + commands.

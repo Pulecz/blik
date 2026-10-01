@@ -34,6 +34,9 @@ pub enum Command {
     WriteRotateCCW,
     WriteFlipHorizontal,
     WriteFlipVertical,
+    /// Enter crop mode (viewer only): rubber-band + handles over the image, Enter writes the crop to
+    /// disk (`edit::write_crop`), Escape cancels. While the mode is up it owns the keyboard.
+    Crop,
     TogglePlay,
     /// Step one animation frame back / forward (mpv-style `,` / `.`), pausing playback. No-op on a still.
     FramePrev,
@@ -186,6 +189,7 @@ impl Command {
             Command::WriteRotateCCW => "write_rotate_ccw",
             Command::WriteFlipHorizontal => "write_flip_horizontal",
             Command::WriteFlipVertical => "write_flip_vertical",
+            Command::Crop => "crop",
             Command::TogglePlay => "toggle_play",
             Command::FramePrev => "frame_prev",
             Command::FrameNext => "frame_next",
@@ -282,6 +286,7 @@ impl FromStr for Command {
             "write_rotate_ccw" => Command::WriteRotateCCW,
             "write_flip_horizontal" => Command::WriteFlipHorizontal,
             "write_flip_vertical" => Command::WriteFlipVertical,
+            "crop" => Command::Crop,
             "toggle_play" => Command::TogglePlay,
             "frame_prev" => Command::FramePrev,
             "frame_next" => Command::FrameNext,
@@ -622,11 +627,13 @@ impl Keymap {
             (p(Char('r')), RotateCW),
             (s(Char('r')), RotateCCW),
             // write-back (v0.6): alt = "act on the file". alt+r / alt+shift+r rotate ON DISK,
-            // alt+h / alt+v flip ON DISK (h/l alone stay navigation).
+            // alt+h / alt+v flip ON DISK (h/l alone stay navigation), alt+c crops (viewer only -
+            // the crop needs the full-size view; `c` alone stays the cull arm toggle).
             (a(Char('r')), WriteRotateCW),
             (as_(Char('r')), WriteRotateCCW),
             (a(Char('h')), WriteFlipHorizontal),
             (a(Char('v')), WriteFlipVertical),
+            (a(Char('c')), Crop),
             // animation + info + slideshow
             (p(Char('p')), TogglePlay),
             (p(Char(',')), FramePrev),
@@ -895,6 +902,7 @@ mod tests {
             Command::RotateCW,
             Command::WriteRotateCW,
             Command::WriteFlipHorizontal,
+            Command::Crop,
             Command::Quit,
         ] {
             assert!(!c.repeats(), "{} must not auto-repeat", c.name());
@@ -925,6 +933,7 @@ mod tests {
             Command::WriteRotateCCW,
             Command::WriteFlipHorizontal,
             Command::WriteFlipVertical,
+            Command::Crop,
             Command::ScaleFill,
             Command::ScaleActual,
             Command::ScaleWidth,
@@ -1016,6 +1025,12 @@ mod tests {
                 Some(Command::WriteFlipVertical)
             );
         }
+        // Crop is viewer-only (the grid has no full-size view to frame on).
+        assert_eq!(
+            km.lookup(Mode::Viewer, &alt(Key::Char('c'))),
+            Some(Command::Crop)
+        );
+        assert_eq!(km.lookup(Mode::Grid, &alt(Key::Char('c'))), None);
         // The unmodified letters keep their navigation/view meanings.
         assert_eq!(
             km.lookup(Mode::Viewer, &KeyChord::plain(Key::Char('h'))),
@@ -1024,6 +1039,10 @@ mod tests {
         assert_eq!(
             km.lookup(Mode::Viewer, &KeyChord::plain(Key::Char('r'))),
             Some(Command::RotateCW)
+        );
+        assert_eq!(
+            km.lookup(Mode::Viewer, &KeyChord::plain(Key::Char('c'))),
+            Some(Command::ToggleCullArm)
         );
     }
 

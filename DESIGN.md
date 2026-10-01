@@ -189,7 +189,17 @@ Browser / organizer
 - Drag-and-drop cull [XnViewMP] - drag the current / marked images from the grid onto a tree folder = move (shift = copy), a collapsed row spring-expands after ~0.7 s of hovering; reuses the digit keys' code (`cull::send_to_dir`, the shared body of `send_targets`) so `u` undoes a drop the same way - S6 PASS -> BUILT v0.5 (2026-09-01, journal 0025). A drop is NOT gated by the cull arm-lock: a drag onto a folder is a deliberate gesture; the lock guards accidental digit presses (decision 2026-09-01).
 - New folder from the tree - context menu / `n`, a modal one-line prompt (mkdir a cull bin on the fly; the cursor lands on it, so a digit then sets it as a target) - S6 PASS -> BUILT v0.5 (`fileops::make_dir`: one path component, never over an existing path)
 Structural edit
-- Crop - PLANNED
+- Crop - BUILT v0.6 (2026-10-01, journal 0032; spike S9): alt+c in the viewer opens a rubber-band
+  with 8 handles over the image (drag draws, handles resize, drag inside moves; Alt = centered,
+  Shift = aspect-snap to 1:1/4:3/3:2/16:9 + inverses, Ctrl = square - the satty grammar); Enter
+  writes, Esc cancels, the mode owns the keyboard. JPEG = ONE lossless turbojpeg transform (net
+  EXIF x view op + dest-space crop; the origin visibly snaps to the MCU grid, w/h free - S9);
+  PNG pixel-exact re-encode; lossy formats refused. The mtime ALWAYS updates (a crop changes what
+  the photo is - owner ruling 2026-09-16, no key). An unaligned JPEG crops fine unrotated; under
+  a rotated view it is refused (S9 finding 4: crop cannot rescue an imperfect op).
+- Bulk rotate/flip over the MARKED set - possible future feature, research first (owner
+  2026-10-01, unruled): cull ops already act marked-or-current, the write keys do not; needs a
+  bulk-confirm story for mixed aligned/unaligned sets before it is designed.
 - Rotate / flip (write-back) - BUILT v0.6 (2026-09-16, journal 0029; spike S8): alt+r / alt+shift+r /
   alt+h / alt+v in viewer AND grid write what is on screen - EXIF orientation and the view rotation
   compose with the op into ONE transform (`edit::Orient`, the dihedral group, 64-case tested). JPEG =
@@ -214,8 +224,9 @@ Annotation (arrows / text / blur over an image)
   O-3 hook / opener that pipes the current image to satty and reloads on save (post-1.0, with hooks);
   never in-app tools. Single ideas pulled forward instead: clipboard copy = pipe to a configurable
   `copy-command` (wl-copy) [v1.0 table stake]; crop modifier grammar (Alt centered, Shift
-  aspect-snap, Ctrl square) for the v0.6.x crop; unbound-key name in the status line - BUILT v0.6
-  (2026-09-22, journal 0030: an unbound chord shows its own `[keys.*]` spelling, "unbound: alt+k").
+  aspect-snap, Ctrl square) - TAKEN by the v0.6 crop (2026-10-01, journal 0032); unbound-key name
+  in the status line - BUILT v0.6 (2026-09-22, journal 0030: an unbound chord shows its own
+  `[keys.*]` spelling, "unbound: alt+k").
 
 ## 6. Spikes (gate before app code - revisited 2026-08-27)
 

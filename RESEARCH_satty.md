@@ -1,6 +1,6 @@
 # RESEARCH: Satty
 
-Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-22. Changelog: 2026-09-22 written (owner asked for the annotation study; clone at v0.22.0-42); 2026-09-22 unbound-key feedback flipped to HAVE (built in blik v0.6, journal 0030).
+Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last verified: 2026-09-22. Changelog: 2026-10-01 crop grammar flipped to HAVE (blik v0.6 crop, journal 0032); 2026-09-22 written (owner asked for the annotation study; clone at v0.22.0-42); 2026-09-22 unbound-key feedback flipped to HAVE (built in blik v0.6, journal 0030).
 Source: reference/Satty/ = full clone, HEAD 2bcd911 (2026-09-19), `git describe` v0.22.0-42-g2bcd911; workspace version 0.22.0 [reference/Satty/Cargo.toml:70]. Behavior + ideas only, no code copied.
 License: MPL-2.0 [reference/Satty/Cargo.toml:76]. Lang: Rust edition 2024, GTK4 + libadwaita via relm4 0.11, femtovg 0.27 over OpenGL (glow; GTK GLArea, epoxy loader) [reference/Satty/Cargo.toml:25,45-48; src/epoxy.rs].
 Wayland: native via GTK4; explicitly aimed at wlroots compositors (sway, hyprland, river) with a `floating-hack` config and `fullscreen = "current-screen" | "all"` [reference/Satty/README.md:12; README config section].
@@ -31,11 +31,11 @@ Identity: a screenshot ANNOTATION tool (successor of Swappy, inspired by Flamesh
 
 ## 5. Crop tool (UI reference for blik's v0.6.x crop slice)
 - Crop is an output-crop: a rubber-band with resize handles, applied to the final PNG at save [src/tools/crop.rs:30,254-299]. Modifier grammar shared with all box tools: Alt = centered on origin, Shift = snap to a configurable `aspect-ratios` list ([[1,1],[4,3],[16,9],...], inverses match too), Ctrl = preserve aspect / draw square [README "Tool Modifiers"; config `aspect-ratios`].
-- blik: crop is the next v0.6.x slice (PLANNED). PROPOSED: adopt the modifier grammar (Alt centered, Shift ratio-snap with a config list, Ctrl square) alongside nomacs's DkCropWidget as the two UI references. Constraint satty does not have: blik's LOSSLESS JPEG crop needs the crop origin MCU-aligned (turbojpeg TransformCrop x/y) - the UI must snap x/y to the MCU grid for JPEG or fall to the refusal message, same policy family as rotate (S8).
+- blik: HAVE since v0.6 (2026-10-01, journal 0032): the modifier grammar was adopted (Alt centered, Shift ratio-snap to a builtin list - config list later - Ctrl square) with 8 resize handles; the crop ORIGIN snaps to the MCU grid live (spike S9 proved only the origin is constrained, w/h free, and the region is destination-space - satty-style WYSIWYG came for free). DESIGN sec 5 "Structural edit" carries the verdict.
 
 ## Top steals (mechanism, not code)
 1. Clipboard = pipe to `copy-command` (default wl-copy) - blik's v1.0 clipboard table stake with zero new dependencies [sec 1].
-2. Crop modifier grammar: Alt centered, Shift aspect-snap from a config ratio list, Ctrl preserve-aspect [sec 5].
+2. Crop modifier grammar: Alt centered, Shift aspect-snap from a config ratio list, Ctrl preserve-aspect [sec 5] - TAKEN (blik v0.6 crop, journal 0032; ratio list still builtin).
 3. Unbound-key feedback: press an unbound chord, see its config spelling [sec 4] - TAKEN (blik v0.6, journal 0030).
 4. Annotation itself: DELEGATE - an opener/hook that hands the current image to satty is the whole feature [sec 2].
 
