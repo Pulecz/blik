@@ -110,8 +110,13 @@ turbojpeg's crop region is DESTINATION space, the crate doc says the opposite; o
 needs MCU alignment, grid swaps under 90-degree nets). alt+c opens a rubber-band with 8 handles
 (satty modifiers: Alt centered, Shift aspect-snap builtin list, Ctrl square), Enter writes ONE
 lossless transform (origin visibly snapped), Esc cancels; PNG exact; mtime always updates
-(journal 0032). Bulk rotate over the marked set: owner ruled 2026-10-01 "not needed right now" -
-recorded in DESIGN sec 5 as a possible future feature, research first.
+(journal 0032). Fullscreen GUI proof PASSED 2026-10-01: the rotated camera JPEG cropped to
+2728x3616 exactly as the overlay's label said (status "cropped to 2728x3616 on disk (lossless)",
+grid 8x16 shown - the swapped-MCU case live), the PNG cropped pixel-exact to its label, mtimes
+moved, .webp refused byte-identical, Esc cancel survived, no tmp files. The proof CAUGHT one bug,
+fixed on the spot: the applying Enter fell through to the normal key loop in the same frame and
+toggled the grid (journal 0032 ledger). Bulk rotate over the marked set: owner ruled 2026-10-01
+"not needed right now" - recorded in DESIGN sec 5 as a possible future feature, research first.
 NEXT: the v0.6.0 release bump is prepared - the owner runs the package test (make build ->
 install -> test) and confirms, then the agent tags v0.6.0. The llm_vibecoding_standard v1.3.0
 ADOPTION PASS (TASKS.md, TODO_human.md, standard.mk + make check, D-nnn ledger, width rewrap) is

@@ -63,6 +63,11 @@ needed right now" - DESIGN sec 5 carries it as a possible future feature, resear
   a tool trusts EXIF dims over the bitstream. DESIGN bet: S9 finding 5, recorded limitation.
 - Assumed: handle hit-radius 12 screen px and 8 px handles are usable at any zoom. Would
   break if: deep zoom-out makes the rect smaller than its handles. Cosmetic; revisit on use.
+- FOUND BY THE GUI PROOF (fixed in the follow-up commit): the Enter that applied a crop
+  cleared the mode and then fell through to the normal key loop IN THE SAME FRAME, toggling
+  the grid (Esc would have quit the app). The "crop owns the keyboard" flag is now sampled
+  BEFORE the crop handling runs. Lesson for the ledger: a mode that clears itself while
+  handling a key must not let the key's guard be re-evaluated later that frame.
 
 ## How to verify
 - `make test`: `jpeg_crop_is_lossless_and_frames_the_display`,

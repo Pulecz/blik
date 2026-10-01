@@ -1261,8 +1261,12 @@ impl eframe::App for App {
             }
         }
         // Crop mode owns the keyboard too: Enter writes, Escape cancels, everything else is ignored
-        // (no quit-on-Esc surprise, no navigation under the overlay).
-        if self.crop.is_some() && !self.exit_dialog && !menu_open {
+        // (no quit-on-Esc surprise, no navigation under the overlay). Sampled BEFORE the handling
+        // runs: the Enter that applies (or the Esc that cancels) clears `self.crop`, and without the
+        // pre-sampled flag that same chord would fall through to the command loop below in the same
+        // frame - the GUI proof caught Enter toggling the grid right after a crop wrote.
+        let crop_owned_keys = self.crop.is_some();
+        if crop_owned_keys && !self.exit_dialog && !menu_open {
             for (chord, repeat) in &chords {
                 if *repeat {
                     continue;
@@ -1284,7 +1288,12 @@ impl eframe::App for App {
             self.mode
         };
         for (chord, repeat) in chords {
-            if menu_open || self.exit_dialog || self.quit_confirmed || self.crop.is_some() {
+            if menu_open
+                || self.exit_dialog
+                || self.quit_confirmed
+                || crop_owned_keys
+                || self.crop.is_some()
+            {
                 break;
             }
             if let Some(cmd) = self.keymap.lookup(key_mode, &chord) {
