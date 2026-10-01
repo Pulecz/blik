@@ -288,6 +288,15 @@ and RESULTS.md (bold Verdict, real numbers, decision, follow-ups folded here). S
   proposed policy REFUSE with a message (owner to confirm; SUPERSEDED 2026-09-22 - the owner ruled
   warn-then-re-encode-on-confirm instead, `[edit] jpeg_lossy_fallback`, journal 0030). See
   spikes/edit_writeback/RESULTS.md and journal 0028.
+- S9 crop transform (2026-10-01, spikes/crop_transform/) - PASS; gates the v0.6.x crop slice.
+  KEY FINDING: turbojpeg's crop region is in DESTINATION space (op first, then crop) - the crate
+  doc claims the opposite; the rect the user frames on screen goes into TransformCrop as-is, no
+  mapping. Only the ORIGIN must sit on the dest image's MCU grid (16x16 / 16x8 / 8x8 by
+  subsampling, axes swapped by a 90-degree net transform); w/h are free. Crop cannot rescue a
+  rotate on an unaligned source (op runs on the whole image first), but op-None crop works on
+  EVERY JPEG. APP1 verbatim (orientation patched by the app; EXIF pixel-dimension tags stay stale
+  - recorded limitation, not patched). 24MP crop 21-49 ms. See spikes/crop_transform/RESULTS.md
+  and journal 0031.
 
 Non-blocking / later: on-disk thumbnail cache design; opt-in SQLite metadata schema.
 

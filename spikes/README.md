@@ -35,3 +35,8 @@ Non-blocking / later: thumbnail cache design; opt-in SQLite metadata schema.
 - decode_crates - v0.4.2 perf core: the fit SCALER (image::imageops 92 ms vs fast_image_resize 17 ms
   on 16 MP) and JPEG / PNG decoder candidates (turbojpeg 30% faster + DCT scaling; zune-png no gain) -
   PASS scaler + turbojpeg-for-v0.8, FAIL zune-png (2026-09-01; journal 0024).
+- edit_writeback - S8, lossless JPEG rotate/flip write-back (turbojpeg transform, EXIF byte patch,
+  atomic overwrite) - PASS (2026-09-16; gates the v0.6 slice; journal 0028).
+- crop_transform - S9, TransformCrop semantics for the v0.6.x crop slice: region is DESTINATION
+  space (crate doc wrong), origin-only MCU snap, grid swaps under 90-degree nets - PASS
+  (2026-10-01; journal 0031).
