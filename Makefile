@@ -22,6 +22,12 @@ fmt: ## format all Rust code
 fmt-check: ## verify formatting without changing files
 	cargo fmt --all -- --check
 
+clean: ## cargo clean the workspace AND every spike's own target/ (they are separate workspaces)
+	cargo clean
+	@for d in spikes/*/Cargo.toml; do \
+		(cd $$(dirname $$d) && cargo clean); \
+	done
+
 ascii-check: ## fail if any non-ASCII byte is in tracked *.rs / *.md / *.toml
 	@if grep -RInP '[^\x00-\x7F]' \
 		--include='*.rs' --include='*.md' --include='*.toml' \
