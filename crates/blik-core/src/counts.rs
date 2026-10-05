@@ -1,6 +1,6 @@
 //! Background per-folder image counts for the tree panel (`[tree] counts`; DESIGN sec 5 "lazy image
 //! COUNTS on visible rows"). Same shape as the thumbnail pool: workers block on a condvar until the WANTED
-//! set changes (the anti-spin gate that holds D-5b's ~0% idle), one `read_dir` per folder, results in a
+//! set changes (the anti-spin gate that holds D-010's ~0% idle), one `read_dir` per folder, results in a
 //! session cache, `wake()` (= repaint) after each. The panel passes the VISIBLE folder rows each frame; an
 //! unchanged list is a no-op, so a still tree costs zero wakeups. Never counts an other-filesystem row
 //! (the caller filters them) and never walks: one flat readdir per folder, d_type only, no stat.

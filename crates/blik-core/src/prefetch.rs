@@ -10,7 +10,7 @@
 //! - The worker decodes the window nearest-first, bailing to re-center the instant a newer window arrives
 //!   (in-flight handoff: the image crate cannot be cancelled mid-decode, so the newest want wins after at
 //!   most the one decode already running). It then BLOCKS on a condvar until the window changes again.
-//! - GENERATION GATE (the load-bearing bet, D-5b): `set_want` bumps a generation counter and wakes the
+//! - GENERATION GATE (the load-bearing bet, D-010): `set_want` bumps a generation counter and wakes the
 //!   worker ONLY when the wanted id-sequence actually changed. Identical ids -> no wake -> the worker stays
 //!   blocked -> ~0% idle CPU. The cull spike proved a naive re-notify/re-scan span the worker at 99.9%.
 //! - The UI reads the cache with [`Prefetcher::get`] each frame - a brief lock, NEVER a blocking decode on

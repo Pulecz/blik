@@ -56,7 +56,7 @@ README version tags).
 - Censoring honesty note in the README: blur/pixelate can be reversible on text; "for the
   paranoid" use a solid rectangle; pixel block should match line height [README "Additional
   note on blur"].
-- blik: MISSING entirely, and D-3 scopes blik to STRUCTURAL edit only - annotation is
+- blik: MISSING entirely, and D-003 scopes blik to STRUCTURAL edit only - annotation is
   raster-adjacent scope creep with a 12k-LoC floor (satty measures it) and a text-editor
   sink. PROPOSED: POST-1.0 at most, as "annotate a COPY, never the original" (blik's
   no-pixel-harm promise), and honestly: REJECT building it in-app while satty exists - the
@@ -107,6 +107,6 @@ README version tags).
    whole feature [sec 2].
 
 ## Reject / overkill for blik
-- Building an annotation tool-set in-app (12k LoC, a text editor inside; D-3 says structural
-  only); femtovg/GTK stack (blik is wgpu/egui); stdin image input; PNG-only output funnel;
-  auto-copy-on-change; notification thumbnails.
+- Building an annotation tool-set in-app (12k LoC, a text editor inside; D-003 says
+  structural only); femtovg/GTK stack (blik is wgpu/egui); stdin image input; PNG-only
+  output funnel; auto-copy-on-change; notification thumbnails.

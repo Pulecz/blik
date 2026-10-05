@@ -112,7 +112,7 @@ one destructive key).
   OTHER images must not disturb it.
 - Assumed: a dirty-window flag consumed by the next `set_want` always reaches the worker.
   Would break if: a path forgets an id without any later `set_want` (today every mutation
-  ends in `refocus`, and the grid calls `set_want` each frame). DESIGN bet: D-5b - no extra
+  ends in `refocus`, and the grid calls `set_want` each frame). DESIGN bet: D-010 - no extra
   wake-ups; the gate holds (tests `forget_drops_failed_entry_and_dirties_window`,
   `forget_refills_queue_on_unchanged_window`).
 - Assumed: warning on unknown config keys is always right. Would break if: a future release

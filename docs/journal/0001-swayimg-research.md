@@ -57,7 +57,7 @@ differentiator, not a me-too feature.
   differentiator vs swayimg's script-it-yourself marks. Would break if: the owner actually
   prefers a scriptable hook model. DESIGN bet: principle 3 + the culling feature; O-1
   (config model) stays open.
-- Assumed: blik can keep a narrow format set (D-4) while swayimg supports 21. Would break
+- Assumed: blik can keep a narrow format set (D-004) while swayimg supports 21. Would break
   if: the owner's real folders lean on RAW/exotic formats often. DESIGN bet: pluggable
   Decoder trait + embedded-thumb idea deferred with RAW.
 - Assumed: RESEARCH_swayimg.md is complete enough to freeze. Would break if: a later tool

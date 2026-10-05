@@ -5,13 +5,13 @@ DESIGN feature catalog marks the grid `SPIKE (S1)`, and DESIGN sec 6 lists "grid
 cost" as an intended-but-unmeasured number. The question:
 
 > Does a virtualized egui grid + a background thumbnail worker-pool + visible-window
-> GPU-texture load/unload hold the reactive / ~0%-idle bet (D-5b) AND scroll smoothly AND
+> GPU-texture load/unload hold the reactive / ~0%-idle bet (D-010) AND scroll smoothly AND
 > keep RSS bounded (NOT proportional to folder size) over 5k-50k images?
 
 PASS unlocks writing the real app-code grid (v0.3 slice 1). See RESULTS.md for the verdict.
 
 ## MEASURE RELEASE ONLY
-egui/wgpu debug builds are ~5x slower per frame (CLAUDE.md / DESIGN D-5a). Always build
+egui/wgpu debug builds are ~5x slower per frame (CLAUDE.md / DESIGN D-009). Always build
 `--release` and run the release binary DIRECTLY (not `cargo run`, so the sampled PID is the
 app).
 

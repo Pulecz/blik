@@ -2,7 +2,7 @@
 
 - Date: 2026-08-27
 - Commits: 7c65eb0 (core), 804a04a (bin); this (docs)
-- DESIGN refs: section 5; D-5b; O-1
+- DESIGN refs: section 5; D-010; O-1
 
 ## What + why
 First v0.1.x phase: interactive view rotate + fixed-scale modes, both as view state + new
@@ -22,7 +22,7 @@ Commands routed through the O-1 keymap. View-only (write-back rotate is v0.4).
 ## Concepts explained
 - EXIF orientation vs view rotation: EXIF is baked into the decoded pixels (so images open
   upright); view rotation is a live transform the user applies on top, and it costs nothing
-  (the texture is uploaded once, the quad is just rotated - D-5b). They compose.
+  (the texture is uploaded once, the quad is just rotated - D-010). They compose.
 - Scale mode vs zoom: the mode sets a BASE scale (fit / fill / 1:1 / width / height); zoom
   multiplies it. Switching mode resets zoom to 1.0 so the mode is exact; f resets
   everything.

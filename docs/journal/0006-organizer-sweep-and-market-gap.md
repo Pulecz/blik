@@ -27,7 +27,7 @@ Organizer outcomes folded into DESIGN:
   implement ONE trait, so one grid + viewer + keymap serve every location type.
 - gThumb and Geeqie both store metadata as sidecars + optional embedded write-back; the
   per-op sync tax (every copy/move/delete must also copy/move/delete the .comments/.xmp) is
-  concrete proof of why blik's central-DB-only choice (D-2) is right. Steal only the
+  concrete proof of why blik's central-DB-only choice (D-002) is right. Steal only the
   READ-side merge (read embedded EXIF/XMP for display, never write back) + the
   deferred-write-queue-with-timeout.
 
@@ -59,7 +59,7 @@ Positioning is honest and modest: a personal tool for ~5 kindred users, vibe-cod
 - Assumed: collections + flag-buckets + marks + ratings all belong in the one opt-in central
   DB (off by default). Would break if: users want their collections/ratings portable to
   other apps. DESIGN bet: keep optional .gqv / XMP EXPORT, but the DB is the working store;
-  D-2 (no sidecars).
+  D-002 (no sidecars).
 - Assumed: the "fast + light + Wayland-GPU + built-in-cull + open" intersection is genuinely
   empty. Would break if: a tool already fills it (re-check XnViewMP-open-clones, newer
   Wayland viewers). DESIGN bet: the 9 viewers + 3 organizers studied support the claim;

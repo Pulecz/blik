@@ -54,7 +54,7 @@ Key outcomes folded into DESIGN:
 ## Assumptions + risks (the postmortem ledger)
 - Assumed: ratings/marks/per-image state belong in blik's opt-in central DB, not written
   back to XMP/EXIF. Would break if: users expect their ratings to travel in the files for
-  other apps. DESIGN bet: D-2 (no sidecars, optional central DB) + D-3 (not a metadata
+  other apps. DESIGN bet: D-002 (no sidecars, optional central DB) + D-003 (not a metadata
   editor); revisit an XMP EXPORT if asked.
 - Assumed: archive viewing = cbz/cbt via Rust zip/tar with random access is enough; rar/7z
   deferred. Would break if: users mainly have cbr/cb7. DESIGN bet: cbz first, add a

@@ -3,7 +3,7 @@
 - Date: 2026-09-16
 - Commits / spikes: the feat commit carrying this entry; gated by spike S8
   (spikes/edit_writeback, journal 0028)
-- DESIGN refs: sec 5 "Structural edit" (rotate/flip line -> BUILT), sec 4 keys, D-3, O-6
+- DESIGN refs: sec 5 "Structural edit" (rotate/flip line -> BUILT), sec 4 keys, D-003, O-6
   (answered)
 
 ## What + why

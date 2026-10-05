@@ -84,8 +84,8 @@ HAVE (blik-core library vs egui front-end). PROPOSED: KEEP.
   view rotate HAVE, animated GIF/WebP with frame step HAVE, SVG HAVE; nearest/linear toggle
   MISSING (v0.8 ruled - blik will ship what qView only stubbed); view flip MISSING (v0.6
   flip write-back ruled; a view-only flip is not ruled). PROPOSED: KEEP; REJECT the CPU
-  resample tier and per-frame resample (the GPU sampler is the whole point of D-5a); ADD the
-  rounding-error carry to blik's cursor zoom IF drift is observed (cheap, but only on
+  resample tier and per-frame resample (the GPU sampler is the whole point of D-009); ADD
+  the rounding-error carry to blik's cursor zoom IF drift is observed (cheap, but only on
   evidence); rasterise SVG at the OUTPUT size on zoom change, not qView's one-shot screen
   size (blik rasterises at the SVG's intrinsic size capped at 4096 px on the long side,
   blik-core decode.rs:157-180 `MAX_SIDE` - a one-shot too, so a zoomed-in SVG goes soft

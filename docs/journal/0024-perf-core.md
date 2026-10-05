@@ -170,8 +170,8 @@ unit test).
   100 ms" - the stamp must measure the same thing the harness's window-map probe sees.
 - Assumed: printing three lines to stdout costs nothing measurable. Would break if: stdout
   is a slow pipe read by nobody (bench.py reads it non-blocking; a full pipe would block
-  blik). DESIGN bet: D-5b 0% idle - a blocked println on the UI thread would show as a stall
-  in the harness, not as CPU.
+  blik). DESIGN bet: D-010 0% idle - a blocked println on the UI thread would show as a
+  stall in the harness, not as CPU.
 - Assumed: `decode_ms` from the worker is the number a "decode-isolating metric" needs
   (BENCHMARKS "Reading" section). Would break if: the comparison viewers' decode cannot be
   isolated the same way - then the cross-viewer decode claim stays a derived one and only

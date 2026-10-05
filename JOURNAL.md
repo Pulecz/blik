@@ -33,14 +33,14 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 | 0022 | 2026-08-28 | 0021 ledger guards + S6 tree-panel spike (PASS) + research-gap audit + the owner's v1.0 definition | 68f3585,bd02dda,(this) | 2, 5, 6, 7, O-12 |
 | 0021 | 2026-08-28 | v0.4.1 mouse support + review hardening: cull undo safety, config typo warnings, CLI usage errors, overlay correctness, doc-rot sweep | eb6ab19,72bfff2,36d1a3c,21c2695,(this) | 1, 5, 8(R-8), O-3 |
 | 0020 | 2026-08-28 | v0.4 viewer polish: zoom-to-cursor + cull arm-lock + sort + slideshow + gif frame-step + configurable info | 18f39ef,d4a5c51,5547a9a,e49bc6a,2151bbc,5beade0,(this) | 5, O-1, O-12 |
-| 0019 | 2026-08-28 | v0.3 grid overview: virtualized thumbnails + keyboard nav + cull-from-grid + configurable pool | 9413549,746f5fd,7def0df,788fa8d,98516b1,5ef998d,(this) | 5, 6(S1), R-3/S5, O-4, D-5b |
-| 0018 | 2026-08-28 | v0.2 cull: keystroke sort/trash/move + marks + single-level undo | 6b0bf1f,2eb02f7,305d881,(this) | 5, 8(R-8), O-12, D-5b |
+| 0019 | 2026-08-28 | v0.3 grid overview: virtualized thumbnails + keyboard nav + cull-from-grid + configurable pool | 9413549,746f5fd,7def0df,788fa8d,98516b1,5ef998d,(this) | 5, 6(S1), R-3/S5, O-4, D-010 |
+| 0018 | 2026-08-28 | v0.2 cull: keystroke sort/trash/move + marks + single-level undo | 6b0bf1f,2eb02f7,305d881,(this) | 5, 8(R-8), O-12, D-010 |
 | 0017 | 2026-08-27 | fixes: static webp decode + huge-image GPU-texture crash (downscale) | (this) | 4, 5, O-8 |
 | 0016 | 2026-08-27 | CLI file handling (mpv-style multi-arg, --single, --verbose) + info overlay | (this) | 4, 5 |
 | 0015 | 2026-08-27 | Arch packaging (dist/ + PKGBUILD) + XDG config (init, config.toml.new) | (this) | (packaging) |
-| 0014 | 2026-08-27 | v0.1.x Phase C: animated GIF/WebP playback | (this) | 5, D-5b |
-| 0013 | 2026-08-27 | v0.1.x Phase B: static S3-lite formats (SVG/HEIF/AVIF) | (this) | D-4, 6 |
-| 0012 | 2026-08-27 | v0.1.x Phase A: view rotate + fixed-scale modes | (this) | 5, D-5b |
+| 0014 | 2026-08-27 | v0.1.x Phase C: animated GIF/WebP playback | (this) | 5, D-010 |
+| 0013 | 2026-08-27 | v0.1.x Phase B: static S3-lite formats (SVG/HEIF/AVIF) | (this) | D-004, 6 |
+| 0012 | 2026-08-27 | v0.1.x Phase A: view rotate + fixed-scale modes | (this) | 5, D-010 |
 | 0011 | 2026-08-27 | input architecture: command indirection + TOML keymap (O-1) | (this) | 5, O-1 |
 | 0010 | 2026-08-27 | v0.1 GUI validation (idle/occluded 0%, screenshot render/nav/orientation) | (this) | 5,6 |
 | 0009 | 2026-08-27 | v0.1 walking skeleton (integrated riffle loop) | (this) | 4,5,6 |
@@ -49,7 +49,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 | 0006 | 2026-08-27 | organizer sweep + market-gap synthesis | (this) | 2,4,5,7,10,11 |
 | 0005 | 2026-08-27 | viewer sweep finish (qView/pqiv/nomacs/shufti) | (this) | 4,5,7,10,11 |
 | 0004 | 2026-08-27 | viewer research batch (imv/nsxiv/feh/vimiv) | (this) | 5,7,10,11 |
-| 0003 | 2026-08-26 | S1 egui path + D-5 verdict | (this) | D-5, 6, 10 |
-| 0002 | 2026-08-26 | S1 GUI hot-path (softbuffer + rig) | (this) | D-5, 6 |
+| 0003 | 2026-08-26 | S1 egui path + D-005 verdict | (this) | D-005, 6, 10 |
+| 0002 | 2026-08-26 | S1 GUI hot-path (softbuffer + rig) | (this) | D-005, 6 |
 | 0001 | 2026-08-26 | swayimg research         | (this)  | 5,6,7,8,10  |
 | 0000 | 2026-08-27 | spike-phase recap        | (this)  | 4,5,6       |

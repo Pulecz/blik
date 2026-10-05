@@ -2,7 +2,7 @@
 
 - Date: 2026-08-27
 - Commits: 17ffb97 (core); this (docs)
-- DESIGN refs: D-4; section 6 (S3); section 5
+- DESIGN refs: D-004; section 6 (S3); section 5
 
 ## What + why
 Second v0.1.x phase + the S3 format-coverage confirm, done in-tree (blik has real code now,
@@ -20,7 +20,7 @@ to RGBA. Feature off + a .heic/.avif file -> a clear, non-fatal DecodeError on c
 libheif is a C library; making it a build requirement would break the "clone builds
 anywhere" story we just fixed by committing vendor/eframe. So the default build is pure-Rust
 (image + resvg) and clone-buildable; HEIC/AVIF are one flag away for owners who want them
-(they have the system libheif). This is the D-4 pluggable-decoder seam earning its keep.
+(they have the system libheif). This is the D-004 pluggable-decoder seam earning its keep.
 
 ## Verified (the S3 confirm)
 - Default build: SVG + PNG decode; HEIC/AVIF fail gracefully with the rebuild hint.

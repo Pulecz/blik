@@ -1976,7 +1976,7 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
 }
 
 /// Draw a textured quad centered at `center` with half-extents `half`, rotated by `angle` radians. A mesh
-/// (not `Painter::image`) so 90-degree view rotation is a transform on the once-uploaded texture (D-5b),
+/// (not `Painter::image`) so 90-degree view rotation is a transform on the once-uploaded texture (D-010),
 /// never a re-decode.
 fn draw_image_quad(
     painter: &egui::Painter,

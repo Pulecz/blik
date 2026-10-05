@@ -2,7 +2,7 @@
 //!
 //! Answers DESIGN's unmeasured grid risk (feature catalog "SPIKE (S1)", DESIGN sec 6 grid-scroll cost):
 //! does a virtualized egui grid + a background thumbnail worker-pool + visible-window GPU-texture
-//! load/unload hold the reactive / ~0%-idle bet (D-5b) AND scroll smoothly AND keep RSS bounded (NOT
+//! load/unload hold the reactive / ~0%-idle bet (D-010) AND scroll smoothly AND keep RSS bounded (NOT
 //! proportional to folder size) over 5k-50k images?
 //!
 //! Design (lifted patterns, NOT app code - a spike is never promoted):

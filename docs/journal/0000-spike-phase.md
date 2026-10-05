@@ -3,7 +3,7 @@
 - Date: 2026-08-27 (written as the first app code landed)
 - Commits / spikes: S1 GUI hot-path, S2 decode/lazy-load (both PASS); S3/S4/S5 deferred
   (below)
-- DESIGN refs: sections 4, 5, 6; decisions D-5, D-6
+- DESIGN refs: sections 4, 5, 6; decisions D-005, D-006
 
 ## What + why
 The bridge from the design-program phase to application code. Per the charter, entry 0000 is
@@ -15,8 +15,8 @@ S1/S2 foundation.
 ## Per-spike verdict + the idioms app code reuses
 (Rewritten fresh - spike code is throwaway.)
 
-- S1 GUI hot-path - PASS, D-5 resolved: egui primary, softbuffer `--no-gpu` fallback. Three
-  paths measured RELEASE on the owner's desktop: egui zoom ~0.1ms/frame (a texture
+- S1 GUI hot-path - PASS, D-005 resolved: egui primary, softbuffer `--no-gpu` fallback.
+  Three paths measured RELEASE on the owner's desktop: egui zoom ~0.1ms/frame (a texture
   transform), softbuffer 9-19ms re-scale, both 0% idle/occluded (the vendored PR #8398
   eframe fixes the Wayland occluded busy-spin). Idioms into app code: eframe `ui()` reactive
   draw; upload the decoded image to a GPU texture ONCE and draw a transformed quad for
@@ -41,8 +41,8 @@ S1/S2 foundation.
   for 4K/8K + fast scrubbing. See spikes/decode_lazyload/.
 - S3 format coverage - DEFERRED, not v0.1-blocking. v0.1 ships what the `image` crate
   decodes (JPEG/PNG/GIF/ WebP/BMP/TIFF), already exercised by S2. HEIF/AVIF/SVG/animated-GIF
-  are "as they land" (D-4); S3-lite runs with those decoder backends in v0.1.x.
-- S4 TUI feasibility - DEFERRED, post-v1 (D-6 stays open). GUI-first (the unda model); no
+  are "as they land" (D-004); S3-lite runs with those decoder backends in v0.1.x.
+- S4 TUI feasibility - DEFERRED, post-v1 (D-006 stays open). GUI-first (the unda model); no
   bearing on v0.1.
 - S5 scan + watch - scan is PROVEN (S2); the inotify WATCH + large-dir grid population is a
   v0.3 (grid) concern, deferred. (S1 Phase 2's 153k-NAS run showed cold enumerate ~85s, so

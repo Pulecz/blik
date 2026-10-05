@@ -5,7 +5,7 @@
 //!    list; the prefetch cache is keyed by stable id (NOT position), so a removal in the middle never
 //!    mis-keys decoded pixels. (The v0.1 Prefetcher is frozen Arc<[Source]> + index-keyed - cull can't use
 //!    it; this is the rework.)
-//! 2. The mutable-list + id-keyed prefetch keeps the reactive ~0%-idle bet (D-5b). Measure with measure.sh.
+//! 2. The mutable-list + id-keyed prefetch keeps the reactive ~0%-idle bet (D-010). Measure with measure.sh.
 //! 3. Trash + single-level UNDO round-trips (XDG trash via the `trash` crate; undo restores from trash).
 //!    Shift+Delete = permanent (no undo).
 //! 4. Move-to-target with the safety DESIGN omits: rename-on-collision + cross-filesystem EXDEV copy+delete.

@@ -13,7 +13,7 @@ queries, curl of public JSON, local file reads, and `chafa --version` / `chafa -
 Lang: per tool below. Wayland: every tool here draws INTO a terminal, so "Wayland-native" is
 the terminal's property (foot is a native Wayland client [pacman -Si foot 1.27.0-2: depends
 wayland]); only ueberzugpp opens windows of its own. Identity: the terminal-graphics
-landscape that blik's D-6 / S4 question sits in - three pixel protocols (sixel, kitty,
+landscape that blik's D-006 / S4 question sits in - three pixel protocols (sixel, kitty,
 iTerm2 inline images) plus character-cell fallbacks, the CLIs that emit them, the file
 managers that preview with them, and the ratatui crate DESIGN sec 4 names. Man-page
 citations: line numbers in rendered man pages depend on the terminal width, so this pass
@@ -301,7 +301,7 @@ opener hook for yazi / ranger ("blik is the viewer that opens from the file mana
 - Verdict: PROPOSED: ADD the opener docs now (zero code); the previewer needs the same
   file-output primitive as (b) - one verb serves both, POST-1.0.
 
-Verdict vs D-6 / S4 [DESIGN.md:74-75,108,215-216, re-read 2026-08-29]: the DISPLAY half of
+Verdict vs D-006 / S4 [DESIGN.md:74-75,108,215-216, re-read 2026-08-29]: the DISPLAY half of
 S4 is already answered by the field - sixel works in foot, kitty works in kitty / ghostty /
 wezterm, ratatui-image and viuer wrap both from the image crate blik uses. The INTERACTION
 half (zoom region, crop selection, riffle rate at cell resolution) is what nobody ships and

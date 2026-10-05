@@ -62,7 +62,7 @@ poll. A drop is not gated by the cull arm-lock: the drag is the deliberate gestu
   visible slice of it.
 - Condvar-gated pool: the count workers sleep on a condition variable until the wanted set
   changes; an unchanged set is a no-op (no wake, no work). Same shape as the thumbnail
-  pool - the anti-spin gate that keeps idle CPU at 0.0% (D-5b).
+  pool - the anti-spin gate that keeps idle CPU at 0.0% (D-010).
 
 - `egui::Panel` / `CentralPanel` inside a raw `Ui`: the panel reserves its strip and moves
   the parent's cursor; the central panel takes the remainder. Every HUD anchor that used
@@ -80,7 +80,7 @@ poll. A drop is not gated by the cull arm-lock: the drag is the deliberate gestu
   takes it wins.
 - Zero-idle style knobs: `animation_time = 0`, no text-cursor blink, no scroll animation -
   each of those would otherwise schedule repaints (a 2-12 Hz trickle) and break the reactive
-  ~0% idle bet (D-5b).
+  ~0% idle bet (D-010).
 
 ## Key files walked
 - crates/blik-core/src/tree.rs - `Tree` (expand / collapse / reveal / flatten / apply),

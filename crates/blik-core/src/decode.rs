@@ -1,6 +1,6 @@
 //! Decode a `Source` to pixels, upright (EXIF orientation applied for raster formats).
 //!
-//! The `Decoder` trait is the pluggable format-backend seam (DESIGN.md D-4). Backends: the `image` crate
+//! The `Decoder` trait is the pluggable format-backend seam (DESIGN.md D-004). Backends: the `image` crate
 //! (JPEG/PNG/GIF-frame0/WebP/BMP/TIFF), `resvg` for SVG (default), and libheif for HEIF/AVIF behind the
 //! optional `heif` feature. `decode()` dispatches by extension then magic bytes.
 
@@ -27,7 +27,7 @@ impl std::fmt::Display for DecodeError {
 
 impl std::error::Error for DecodeError {}
 
-/// The pluggable format-backend seam (DESIGN.md D-4).
+/// The pluggable format-backend seam (DESIGN.md D-004).
 pub trait Decoder {
     /// Lowercase extensions this backend claims, e.g. `["jpg", "jpeg"]`.
     fn extensions(&self) -> &'static [&'static str];

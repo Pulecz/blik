@@ -76,4 +76,4 @@ fragile? collision/EXDEV wrong?) + the fix.>
   mechanism) + an R-* (destructive-op data loss).
 - The prefetch rework: id-keyed cache + a live `id -> path` map, `forget(id)` on
   trash/delete, `repath(id)` on move; window computed by id over the mutable list. Re-verify
-  D-5b in app code.
+  D-010 in app code.

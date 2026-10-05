@@ -2,7 +2,7 @@
 //!
 //! Answers ROADMAP v0.5's gate (DESIGN sec 6 S6): can an XnViewMP-style LAZY folder tree live inside the
 //! vendored eframe fork's single-`ui()` model - a resizable side panel + a context menu + drag-and-drop
-//! from the content grid onto a folder + a modal exit prompt - while keeping D-5b (idle / occluded 0%),
+//! from the content grid onto a folder + a modal exit prompt - while keeping D-010 (idle / occluded 0%),
 //! staying well under a frame on a 10k-subdir tree, and never stalling on a lazy readdir? Plus: the
 //! keyboard focus split (tree keys vs content keys; digits in the tree NEVER cull) as pure functions.
 //!

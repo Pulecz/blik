@@ -141,7 +141,7 @@ idle sample with it open (each needs the owner's own go).
 ## Read order
 1. CLAUDE.md - rules + commands.
 2. This file - status + self-test.
-3. DESIGN.md - source of truth (principles, decisions D-1..D-8, feature catalog, spikes,
+3. DESIGN.md - source of truth (principles, decisions D-001..D-008, feature catalog, spikes,
    research, risks, open questions). Then SURVEY.md for the competitive landscape, and
    docs/journal/ for the area you touch.
 
@@ -170,14 +170,14 @@ runs on real image folders are the owner's - the agent writes code + exact comma
 owner runs and reports.
 
 ## Self-test (answer before working)
-1. Is blik allowed to do brightness/contrast in v0? (Answer: no - D-3, structural only;
+1. Is blik allowed to do brightness/contrast in v0? (Answer: no - D-003, structural only;
    maybe later.)
 2. Where does a per-tool competitive finding get recorded, and where does the resulting
    verdict go? (Answer: finding -> RESEARCH_<tool>.md, a LIVING inventory with a `Last
    verified:` header (unfrozen 2026-08-29); verdict -> DESIGN feature catalog. A code change
    that flips a `blik:` status line in a RESEARCH file updates it in the same commit.)
 3. Which GUI toolkit does blik use? (Answer: egui/eframe on wgpu - the vendored 0.36 fork
-   carrying the PR #8398 Wayland occluded-CPU fix - decided by spike S1 (D-5). blik-core
+   carrying the PR #8398 Wayland occluded-CPU fix - decided by spike S1 (D-005). blik-core
    stays toolkit-agnostic so a TUI/softbuffer front-end can follow; the app paints one
    full-rect canvas via the fork's `ui()`. S6 proved `egui::Panel::left(..).show(ui, ..)` +
    `CentralPanel` work inside that root `Ui` - there is no `SidePanel` in egui 0.36 - which
@@ -188,4 +188,4 @@ owner runs and reports.
    Bounded, self-exiting checks on a sandbox - unit tests, `--selftest*` on generated
    images, a fullscreen GUI capture driven by swaymsg + wtype + grim - you run yourself.)
 5. What does blik store per image on disk for tags/ratings? (Answer: nothing by default;
-   opt-in CENTRAL SQLite only. No per-file sidecars - D-2.)
+   opt-in CENTRAL SQLite only. No per-file sidecars - D-002.)

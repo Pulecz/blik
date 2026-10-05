@@ -4,7 +4,7 @@
 recursive) lives inside the vendored fork's single-`ui()` model as an `egui::Panel::left` +
 `CentralPanel`, with a row context menu, drag-and-drop from the content grid onto folder
 rows (spring-load expand, shift = copy), a modal new-folder prompt and a modal exit prompt
-intercepting the window close - and D-5b holds: idle 0.0%, occluded 0.0%, and 0.0% with the
+intercepting the window close - and D-010 holds: idle 0.0%, occluded 0.0%, and 0.0% with the
 menu / a modal / the prompt open or the pointer parked on the resize edge. 10k expanded
 subdirs: flatten 2.1 ms (on change only), paint 0.11 ms/frame, expand 5-6 ms, reveal to
 depth 20 under 1 ms, 115k folder-counts/s in the background. The keyboard split is pure +

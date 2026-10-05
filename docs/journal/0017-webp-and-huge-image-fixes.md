@@ -2,7 +2,7 @@
 
 - Date: 2026-08-27
 - Commits: c8c8b3c (core), 0b489c1 (bin); this (docs)
-- DESIGN refs: sections 4/5 (decode/formats), D-5b, O-8
+- DESIGN refs: sections 4/5 (decode/formats), D-010, O-8
 
 ## What + why
 Owner daily-drove the installed blik and hit two real failures, both fixed here.

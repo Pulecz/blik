@@ -4,8 +4,8 @@ members = ["crates/blik-core", "crates/blik"]
 # The vendored patched eframe is a patch target below, not a workspace member.
 exclude = ["vendor/eframe"]
 
-# blik (GUI front-end) landed with the v0.1 walking skeleton (DESIGN.md D-5 -> egui). The CLI and TUI
-# front-ends come later (O-2 / D-6). Spikes under spikes/ are intentionally NOT workspace members - each
+# blik (GUI front-end) landed with the v0.1 walking skeleton (DESIGN.md D-005 -> egui). The CLI and TUI
+# front-ends come later (O-2 / D-006). Spikes under spikes/ are intentionally NOT workspace members - each
 # is a throwaway standalone crate with its own workspace.
 
 # Redirect eframe to the vendored 0.36.1 + egui PR #8398 fork (native Wayland, reactive, 0% idle/occluded).
@@ -24,6 +24,6 @@ opt-level = 3
 lto = "thin"
 
 # Optimize dependencies even in dev builds so `cargo run` is usable (an unoptimized egui/wgpu/image stack
-# is ~5x slower per frame). Judge performance only on --release (CLAUDE.md "MEASURE RELEASE", DESIGN D-5a).
+# is ~5x slower per frame). Judge performance only on --release (CLAUDE.md "MEASURE RELEASE", DESIGN D-009).
 [profile.dev.package."*"]
 opt-level = 2

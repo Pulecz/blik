@@ -1,14 +1,14 @@
 # S1 - GUI hot-path: RUN
 
 ## Risk this answers
-DESIGN D-5: which display stack for blik? Three paths, measured on the SAME single-image
+DESIGN D-005: which display stack for blik? Three paths, measured on the SAME single-image
 hot-path:
 - `softbuffer/` - CPU/software (no GPU). blik's `--no-gpu` fallback + the baseline. BUILT.
 - `winit_wgpu/` - winit + wgpu, textured quad. (TODO this build.)
 - `egui/`       - eframe + egui, vendored eframe 0.36.1 + PR #8398 patch. (TODO this build.)
 
 ## MEASURE RELEASE ONLY
-egui/wgpu debug builds are ~5x slower per frame (CLAUDE.md / DESIGN D-5a). Always build
+egui/wgpu debug builds are ~5x slower per frame (CLAUDE.md / DESIGN D-009). Always build
 `--release` and run the release binary DIRECTLY (not `cargo run`, so the sampled PID is the
 app).
 

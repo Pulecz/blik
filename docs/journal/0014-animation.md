@@ -2,7 +2,7 @@
 
 - Date: 2026-08-27
 - Commits: 75d8efb (core), f795db9 (bin); this (docs)
-- DESIGN refs: section 5; D-5b
+- DESIGN refs: section 5; D-010
 
 ## What + why
 Last v0.1.x phase: animated GIF + WebP playback - the one model change of v0.1.x. The
@@ -19,7 +19,7 @@ decode/cache value went from a single frame to `Frames` (a still is just one fra
 ## Concepts explained
 - Reactive animation: instead of free-running at a fixed fps, the UI computes the current
   frame from the wall clock and asks egui to repaint AT the next frame boundary. So a 10fps
-  GIF wakes ~10x/s, a paused or still image wakes never - the 0%-idle property (D-5b)
+  GIF wakes ~10x/s, a paused or still image wakes never - the 0%-idle property (D-010)
   survives even with animation.
 - Pause banks elapsed time (`anim_offset_ms`) so resume continues where it left off.
 

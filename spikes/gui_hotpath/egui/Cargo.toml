@@ -11,7 +11,7 @@ eframe = { version = "0.36", default-features = false, features = ["default_font
 image = "0.25"
 kamadak-exif = "0.5"
 
-# Optimize deps in debug so `cargo run` is usable; but measure --release (CLAUDE.md / DESIGN D-5a).
+# Optimize deps in debug so `cargo run` is usable; but measure --release (CLAUDE.md / DESIGN D-009).
 [profile.dev.package."*"]
 opt-level = 2
 

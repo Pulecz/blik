@@ -207,10 +207,10 @@ external-process hooks + the bidirectional IPC remote-control protocol (O-3; als
 of the "second instance inheriting memory" idea); the a media library organizer image-backend integration;
 follow-mode (vimium thumb labels); archive/cbz viewing; config presets (vim/mc); sort by
 EXIF date; adjacent folder loads (recursive landed in v0.5.1); the `--no-gpu` softbuffer
-fallback D-5 promised; inotify watch; persistent marks / flags with filter-by-flag (Geeqie's
-10 marks) and collections (.gqv-style cross-folder lists) - not before 1.0 because blik's
-target folders ARE the persistent state; compare view with N<=4 tiles and per-tile offsets
-(2-up is v0.9); monitor ICC profiles; a pane-aware benchmark detector + the five
+fallback D-005 promised; inotify watch; persistent marks / flags with filter-by-flag
+(Geeqie's 10 marks) and collections (.gqv-style cross-folder lists) - not before 1.0 because
+blik's target folders ARE the persistent state; compare view with N<=4 tiles and per-tile
+offsets (2-up is v0.9); monitor ICC profiles; a pane-aware benchmark detector + the five
 calibrate-only viewers published; the gallery-open metric on the 150k folder (owner-run).
 
 ### post-v1 - the big/aspirational
@@ -218,7 +218,7 @@ WASM plugins (Tier-2 runtime, DESIGN section 12) + the web build; perceptual nea
 grouping (burst culling); TUI re-scoped 2026-08-29 to a cull STRIP + one `--print` /
 thumb-to-file CLI verb (kitty graphics protocol, sixel only where foot is the terminal - S4
 gates it); full RAW decode backend (LibRaw or rawler behind the trait; the embedded preview
-ships in v0.9); light color adjustments (D-3 "maybe", only if it stays disciplined). Color
+ships in v0.9); light color adjustments (D-003 "maybe", only if it stays disciplined). Color
 management moved to v0.9 on 2026-08-29. Annotation (owner-added 2026-09-22, PROPOSED not
 ruled): never in-app tools - delegate to satty via an O-3 hook / opener on a COPY, reload on
 save [RESEARCH_satty.md; DESIGN sec 5 "Annotation"]; the pulled- forward pieces live earlier

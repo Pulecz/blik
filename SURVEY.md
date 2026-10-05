@@ -13,7 +13,8 @@ expected relevance to blik (high/med/low), filled during the sweep.
 Framebuffer/console: fbi, fbv, fim, jfbview; terminal: timg, chafa, viu, kitty icat,
 ueberzugpp (+ the yazi / ranger previewers) - STUDIED -> RESEARCH_terminal-viewers.md (kitty
 graphics protocol is the target, sixel only on foot; blik's S4 re-scoped to a cull strip +
-one `--print` verb). Graphical (priority to study in bold intent):
+one `--print` verb).
+Graphical (priority to study in bold intent):
 - imv - lightweight, Wayland + X11, animated GIF, CLI. rel: HIGH. STUDIED ->
   RESEARCH_imv.md. Steal: two-level decoder abstraction (tri-state probe + async), trie bind
   engine + <Mod+Key> grammar, one state surface for title/overlay. Avoid: link-time

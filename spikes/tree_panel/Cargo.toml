@@ -16,7 +16,7 @@ path = "src/main.rs"
 # NOTE: the vendored eframe fork's App trait uses `ui(&mut Ui, ..)` not `update(..)`.
 eframe = { version = "0.36", default-features = false, features = ["default_fonts", "wgpu", "wayland", "x11"] }
 
-# Optimize deps in debug so `cargo run` is usable; but measure --release (CLAUDE.md / DESIGN D-5a).
+# Optimize deps in debug so `cargo run` is usable; but measure --release (CLAUDE.md / DESIGN D-009).
 [profile.dev.package."*"]
 opt-level = 2
 

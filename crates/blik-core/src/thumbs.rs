@@ -11,7 +11,7 @@
 //! - The cache is keyed by STABLE `ItemId`, never a grid position: a cull removal shifts every later cell but
 //!   never mis-keys a decoded thumb.
 //! - `set_want` refills the work queue and wakes the pool ONLY when the id-window actually changed. An
-//!   unchanged window touches nothing and wakes no one, so a still grid holds ~0% idle CPU (the D-5b bet; the
+//!   unchanged window touches nothing and wakes no one, so a still grid holds ~0% idle CPU (the D-010 bet; the
 //!   S1 grid spike measured idle/occluded 0.0%). Workers BLOCK on a condvar when the queue drains.
 //! - CANCELLATION: a worker skips any popped id no longer in the wanted window (the viewport scrolled past it
 //!   before its decode began), bounding wasted decodes on a fast scroll (the S1 pattern).

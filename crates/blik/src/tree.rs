@@ -11,7 +11,7 @@
 //! - Interactions are RECORDED inside the paint closure (which only borrows `App` immutably through the
 //!   rows) and applied after it, like the grid's click handling.
 //! - The per-folder counts come from `blik_core::counts::Counter`: the visible folder rows are handed to
-//!   it every frame; an unchanged list is a no-op, so a still tree costs no wakeups (D-5b).
+//!   it every frame; an unchanged list is a no-op, so a still tree costs no wakeups (D-010).
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};

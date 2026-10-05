@@ -1,7 +1,7 @@
 # S1 - GUI hot-path: RESULTS
 
 **Verdict: PASS (decisive) - DECIDED (Claude-measured on the owner's desktop + sway; owner
-delegated the call).** D-5 -> **egui (eframe/wgpu) as the primary GPU path + softbuffer as
+delegated the call).** D-005 -> **egui (eframe/wgpu) as the primary GPU path + softbuffer as
 the `--no-gpu` fallback.** The raw winit+wgpu path was not built - egui IS wgpu-backed (its
 numbers are the GPU numbers) and it also gives the UI chrome blik needs (thumbnail grid,
 dialogs, config, text overlay) that raw wgpu would not. Build the raw path later only if
@@ -34,7 +34,7 @@ Notes:
 - open-to-pixels is decode-bound (S2); O-8 scaled-decode-to-fit + embedded-thumb would cut
   it and also make softbuffer's re-scale cheaper.
 
-## Decision - D-5 (DECIDED)
+## Decision - D-005 (DECIDED)
 egui/eframe (wgpu, native Wayland via the vendored PR #8398 eframe) is the PRIMARY;
 softbuffer is the `--no-gpu` fallback. Measured on the owner's desktop; owner delegated the
 call. Next: S1 Phase 2 (virtualized thumbnail grid) on egui, during the app build. Raw

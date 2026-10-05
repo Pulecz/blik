@@ -10,7 +10,7 @@ cull keys route through one registry from day one instead of being rewired later
 to named `Command`s through a per-`Mode` `Keymap`; the front-end translates its own key
 events into a toolkit-agnostic `KeyChord`, looks up the command, and runs it.
 
-- blik-core (toolkit-agnostic, R-1/D-6 - a future TUI reuses it):
+- blik-core (toolkit-agnostic, R-1/D-006 - a future TUI reuses it):
   - input.rs: `Command` (Next/Prev/First/Last/Zoom/Fit/Pan/Quit) + FromStr; `Key` + `Mods` +
     `KeyChord` with a string grammar ("l", "ctrl+p", "shift+right", "plus"); `Mode` (Viewer
     wired); `Keymap` with discoverable defaults (arrows/hjkl/Home-End/+-/f/q) +
@@ -28,8 +28,8 @@ events into a toolkit-agnostic `KeyChord`, looks up the command, and runs it.
   scripting hook all target the same vocabulary. This is the seam vimiv/imv use; blik builds
   it before the command set grows.
 - Why the keymap lives in core, not the egui bin: the same commands + config must serve a
-  future TUI (D-6). Only the egui-key -> KeyChord translation is toolkit-specific and stays
-  in the bin.
+  future TUI (D-006). Only the egui-key -> KeyChord translation is toolkit-specific and
+  stays in the bin.
 
 ## Verified
 - Unit tests (blik-core): Command round-trip, chord parse (mods + "plus"), default lookup,

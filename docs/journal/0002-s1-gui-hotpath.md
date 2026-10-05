@@ -2,10 +2,10 @@
 
 - Date: 2026-08-26
 - Commits / spikes: this commit; spikes/gui_hotpath/
-- DESIGN refs: D-5 (GUI stack), D-5a/b, section 6 (S1)
+- DESIGN refs: D-005 (GUI stack), D-009/b, section 6 (S1)
 
 ## What + why
-Start of spike S1, which decides D-5 (the display toolkit). S1 measures three paths on the
+Start of spike S1, which decides D-005 (the display toolkit). S1 measures three paths on the
 same single-image hot-path: a CPU softbuffer baseline, winit+wgpu, and egui. This commit
 lands the FIRST path (softbuffer - also blik's `--no-gpu` fallback) plus the shared
 measurement rig; winit_wgpu and egui are next. The decisive numbers come from the owner's
@@ -56,7 +56,7 @@ job is to get each path compiling and provide the exact commands.
 
 ## Open questions
 - winit_wgpu + egui paths still to build (egui needs the vendored eframe 0.36.1 + PR #8398 -
-  copy music_player/vendor/eframe). Then fill RESULTS.md and resolve D-5.
+  copy music_player/vendor/eframe). Then fill RESULTS.md and resolve D-005.
 - Is raw winit+wgpu worth its boilerplate over egui (which is already wgpu-backed and
   measured cheap)?
 

@@ -22,8 +22,8 @@ Snapshot: Multimedia footer "2 July 2026" [W-MM]; Documents "18 June 2026" [W-DO
 Image viewers / Framebuffer [W-MM#Framebuffer]
 - fbi - viewer for the Linux framebuffer console; fbv - very simple framebuffer viewer;
   fim - customizable, scriptable framebuffer viewer based on fbi; jfbview - framebuffer
-  PDF + image viewer on Imlib2, vim keys, zoom-to-fit, threaded render. Image viewers /
-  Console [W-MM#Console]
+  PDF + image viewer on Imlib2, vim keys, zoom-to-fit, threaded render.
+Image viewers / Console [W-MM#Console]
 - timg - terminal image and video viewer. (The only console entry; chafa and viu are NOT in
 this snapshot [W-MM][W-ASCII].) Image viewers / Graphical (38 entries - recounted 2026-08-29
 via pandoc over the snapshot; the earlier "43" was a miscount) [W-MM#Graphical]
@@ -46,8 +46,8 @@ via pandoc over the snapshot; the earlier "43" was a miscount) [W-MM#Graphical]
   image; sxiv - imlib2, tiling WMs; Viewnior - minimalistic GTK, flip/rotate/animation;
   Vimiv - vim keys, python3 + Gtk3; Vimiv (Qt port) - python3 + PyQt5; vpv - scientific
   image visualization; Xloadimage - classic X viewer; XnView MP - proprietary viewer,
-  browser, converter; Xviewer - Eye of GNOME fork. Image organizers (16 entries)
-  [W-MM#Image_organizers]
+  browser, converter; Xviewer - Eye of GNOME fork.
+Image organizers (16 entries) [W-MM#Image_organizers]
 - digiKam - KDE organizer, editing via plugins, RAW import; Fotema - local-first photo
   gallery; Frogr - GNOME Flickr client; Geeqie - browser + viewer (GQview fork), RAW
   support; GNOME Photos - access/organize/share (gnome-extra); gThumb - GNOME viewer +
@@ -64,8 +64,8 @@ via pandoc over the snapshot; the earlier "43" was a miscount) [W-MM#Graphical]
   [W-MM#Text_art] - only a cross-reference "See ASCII art#Software". ASCII art page (footer
   "28 June 2026") [W-ASCII] lists 26 tools; the image-to-terminal ones are: catimg - print
   images in a terminal, 256 colors; jp2a - JPG/PNG/WebP to ASCII; Letterpress - GUI over
-  jp2a. No chafa, no viu, no sixel/kitty tool is in the snapshot [W-ASCII]. Comic book
-  (Documents page) [W-DOC#Comic_book]
+  jp2a. No chafa, no viu, no sixel/kitty tool is in the snapshot [W-ASCII].
+Comic book (Documents page) [W-DOC#Comic_book]
 - Automedia - small C manga/anime downloader; HakuNeko - Electron downloader; Kindle Comic
   Converter - CBZ/CBR/CB7 to EPUB/MOBI; Komikku - GNOME manga reader; Manga Reader - local
   reader for zip/rar/tar/7z/cbz/cbr/cbt/cb7 + folders; MComix - GTK3 comic-archive viewer

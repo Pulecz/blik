@@ -20,14 +20,14 @@ own target/ (gitignored).
 
 ## Blocking spikes (must PASS before Phase 3 app code)
 - S1 gui_hotpath - egui vs winit+wgpu (optional gpui): decode -> GPU texture ->
-  zoom/pan/rotate + a virtualized thumbnail grid over 5k-50k images. Decides D-5 (GUI
+  zoom/pan/rotate + a virtualized thumbnail grid over 5k-50k images. Decides D-005 (GUI
   stack).
 - S2 decode_lazyload - image + fast_image_resize: open-to-pixels latency, neighbor prefetch,
   EXIF-orientation, big-folder scan. Validates principle 1.
 - S3 formats - webp / avif / heif (libheif-rs) / svg (resvg) / animated GIF: what decodes,
   cost, gotchas.
 - S4 tui_feasibility - ratatui-image in foot (sixel): display quality + whether any
-  interaction is usable. Decides D-6 (TUI in scope or not).
+  interaction is usable. Decides D-006 (TUI in scope or not).
 - S5 scan_watch - notify on large dirs, incremental grid population.
 
 Non-blocking / later: thumbnail cache design; opt-in SQLite metadata schema.

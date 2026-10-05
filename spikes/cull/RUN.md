@@ -7,7 +7,7 @@ frozen `Arc<[Source]>` + an **index-keyed** cache, so removing/moving an item sh
 and stales the cache. This spike proves the SHAPE before app code:
 1. a **mutable playlist with stable IDs** (remove/move mutate a live list; nav still works),
 2. an **id-keyed prefetch** over that mutable list that keeps the reactive ~0%-idle bet
-   (D-5b),
+   (D-010),
 3. **trash + single-level undo** (XDG trash via the `trash` crate; undo restores from
    trash),
 4. **move-to-target** with the safety DESIGN omits: rename-on-collision + cross-filesystem
@@ -23,7 +23,7 @@ built by `gen_cull_sandbox.sh`. NEVER point it at real photos.** Trash and move 
 recoverable/reversible; `Shift+Delete` (permanent) is not.
 
 ## MEASURE RELEASE ONLY
-egui/wgpu debug builds are ~5x slower per frame (CLAUDE.md / DESIGN D-5a). Build
+egui/wgpu debug builds are ~5x slower per frame (CLAUDE.md / DESIGN D-009). Build
 `--release`, run the release binary directly.
 
 ## Build + sandbox
@@ -68,7 +68,7 @@ Do a few culls first, then leave it at rest:
 | check | expected |
 |-------|----------|
 | nav after culls | list stays consistent; cursor sane; correct image shown (ids not positions) |
-| idle CPU at rest | ~0% (mutable-list + id-keyed prefetch keeps D-5b) |
+| idle CPU at rest | ~0% (mutable-list + id-keyed prefetch keeps D-010) |
 | trash + undo | file -> XDG trash; `u` restores it and re-inserts at its old index |
 | move + collision | `img_001.png` -> `target_1/img_001 (1).png`; `u` moves back |
 | cross-fs (EXDEV) | if a target is on another mount, move falls back to copy+delete (point target at another fs to exercise) |

@@ -79,7 +79,7 @@ RESULTS.md.
 - MEASURE RELEASE: judge performance only on `--release` builds - an egui/wgpu debug build
   is ~5x slower per frame. Set dev deps to opt-level 2 (`[profile.dev.package."*"]
   opt-level = 2`) for a usable `cargo run`, but never conclude a toolkit is slow from a
-  debug build. (Earned from music_player docs/EGUI_CPU.md; see DESIGN D-5a.)
+  debug build. (Earned from music_player docs/EGUI_CPU.md; see DESIGN D-009.)
 
 ## Git / commits (a media library organizer/unda variant)
 - Commit each self-contained change unasked. Conventional Commits: feat / fix / docs /

@@ -4,13 +4,13 @@
 gone): idle 0.0%, occluded 0.0% (both reactive - no repaints), grid-scroll 0.66 ms/frame
 build, open-to-first-thumbs 36 ms, RSS 267 MB (bounded by visible textures, not folder
 size). The virtualized egui grid + background thumbnail worker-pool + visible-window
-GPU-texture load/unload holds the reactive / ~0%-idle bet (D-5b) and scrolls well under a
+GPU-texture load/unload holds the reactive / ~0%-idle bet (D-010) and scrolls well under a
 frame. Proceed to the app-code grid (after the S5 async-scan spike), applying the findings
 below.
 
 ## Risk
 Does a virtualized egui grid + a background thumbnail worker-pool + visible-window
-GPU-texture load/unload hold the reactive / ~0%-idle bet (D-5b), scroll smoothly, and keep
+GPU-texture load/unload hold the reactive / ~0%-idle bet (D-010), scroll smoothly, and keep
 the GPU-texture set bounded (NOT proportional to folder size) over 5k-50k images? (DESIGN
 feature catalog "SPIKE (S1)"; DESIGN sec 6.)
 
