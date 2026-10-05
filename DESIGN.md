@@ -1,733 +1,1052 @@
 # blik - DESIGN
 
-Single source of truth. When someone asks "why does blik do X" or "why does it NOT have Y", the answer
-is here or gets added here. Research findings live in RESEARCH_*.md and SURVEY.md; DECISIONS live here.
+Single source of truth. When someone asks "why does blik do X" or "why does it NOT have Y",
+the answer is here or gets added here. Research findings live in RESEARCH_*.md and
+SURVEY.md; DECISIONS live here.
 
-Status: v0.5.1 shipped (2026-09-01: v0.4.2, v0.5.0 and v0.5.1 tagged the same day; journals 0025 / 0026 / 0027); the tree-panel spike S6 PASSED 2026-08-28 (section 6); the design program began 2026-08-26. App code lives in crates/ (blik-core + the
-egui bin); spikes still gate every NEW risky feature.
+Status: v0.5.1 shipped (2026-09-01: v0.4.2, v0.5.0 and v0.5.1 tagged the same day; journals
+0025 / 0026 / 0027); the tree-panel spike S6 PASSED 2026-08-28 (section 6); the design
+program began 2026-08-26. App code lives in crates/ (blik-core + the egui bin); spikes still
+gate every NEW risky feature.
 
 ---
 
 ## 1. Principles (north star)
 
-1. Open-to-pixels fast. The single most important number is time from `blik photo.png` to the image
-   on screen. Everything else yields to this.
-2. Riffle, do not click. The dominant action is "next / previous" through a folder. Optimize for it:
-   lazy-load the current image now, prefetch neighbors in the background.
-3. View and cull, do not edit. blik moves, converts, and structurally trims files. Pixel/color editing
-   is out of scope forever (that is GIMP/Krita).
-4. Filesystem is the truth. A folder of images is the model. No import step, no mandatory database, no
-   per-file sidecar pollution. Optional state is opt-in and central.
-5. Keyboard first. Every core action has a key. The mouse is allowed, never required. (v0.4.1 wires the
-   mouse to the SAME commands the keys run: viewer left/right click = next/prev (`[mouse] click_navigates`,
-   opt-out), middle click = fit, drag = pan, wheel = zoom-at-cursor; grid click = select, double-click =
-   open, right-click = mark. Held nav/zoom/pan keys auto-repeat (`Command::repeats`); cull keys never do.)
-6. Wayland-first Linux. Windows/macOS are a nice-to-have that the tech choices should not preclude, but
-   never a design constraint.
+1. Open-to-pixels fast. The single most important number is time from `blik photo.png` to
+   the image on screen. Everything else yields to this.
+2. Riffle, do not click. The dominant action is "next / previous" through a folder. Optimize
+   for it: lazy-load the current image now, prefetch neighbors in the background.
+3. View and cull, do not edit. blik moves, converts, and structurally trims files.
+   Pixel/color editing is out of scope forever (that is GIMP/Krita).
+4. Filesystem is the truth. A folder of images is the model. No import step, no mandatory
+   database, no per-file sidecar pollution. Optional state is opt-in and central.
+5. Keyboard first. Every core action has a key. The mouse is allowed, never required.
+   (v0.4.1 wires the mouse to the SAME commands the keys run: viewer left/right click =
+   next/prev (`[mouse] click_navigates`, opt-out), middle click = fit, drag = pan, wheel =
+   zoom-at-cursor; grid click = select, double-click = open, right-click = mark. Held
+   nav/zoom/pan keys auto-repeat (`Command::repeats`); cull keys never do.)
+6. Wayland-first Linux. Windows/macOS are a nice-to-have that the tech choices should not
+   preclude, but never a design constraint.
 
 ## 2. Scope - IS / IS NOT
 
 IS: fast single-image viewer (zoom/pan/rotate), folder riffle with lazy neighbor prefetch,
-grid/contact-sheet overview, structural quick-edits (crop, rotate, resize/scale, flip, format-convert),
-and culling by moving files to target folders with a keypress. Organizing is mostly FILE OPERATIONS,
-very little metadata. A scriptable CLI covers batch convert/resize/compress.
+grid/contact-sheet overview, structural quick-edits (crop, rotate, resize/scale, flip,
+format-convert), and culling by moving files to target folders with a keypress. Organizing
+is mostly FILE OPERATIONS, very little metadata. A scriptable CLI covers batch
+convert/resize/compress.
 
-IS NOT: a raster editor (no pixel/color painting, no layers, no filters beyond structural); a RAW
-developer (deferred, see decisions); a heavy DAM / catalog-import / cloud-sync photo manager.
+IS NOT: a raster editor (no pixel/color painting, no layers, no filters beyond structural);
+a RAW developer (deferred, see decisions); a heavy DAM / catalog-import / cloud-sync photo
+manager.
 
-POSITIONING (rewritten 2026-08-29 from RESEARCH_landscape-2026.md + BENCHMARKS.md; the 2026-08-28 text
-and its audit note are SUPERSEDED): the five legs blik was pitched on - fast, light, Wayland-native,
-open, built-in keyboard cull - are NOT an empty intersection. swayimg fills four of them (139 ms to
-pixels, 179 MB, native, GPL) and leaves cull to Lua scripts; imv and nsxiv are as fast and lighter but
-X11 / script-cull; nomacs, Loupe, qView are native Wayland and GPU-rendered too. blik's ONE unique leg is
-the numbered-target cull loop (bare digits move, undo restores the batch) in the same binary as a
-virtualized grid and a folder tree (v0.5) - nobody in the 2026 landscape ships that: XnViewMP moves
-through a dialog, Geeqie/gThumb collect then act, the pro cullers (Photo Mechanic, FastRawViewer,
-Narrative, AfterShoot) flag into XMP and hand off. MEASURED 2026-09-01 (blik 0.4.1, twelve viewers, one
-16 MP JPEG; the 2026-08-29 seven-viewer round said the same): blik opens 9th of twelve (241 ms; qView 122,
-feh 129, nsxiv 131, imv 131, swayimg 145) because wgpu/winit maps its window late (161 ms, 10th), it is
-the HEAVIEST (469 MB; feh 81, swayimg 175) because a hard-coded prefetch radius keeps 7 full-res frames,
-it sits in the fast group on next-image (42 ms; pqiv 32, qView 36), and idle 0% is a tie for all twelve. So "fast" is true
-for riffling and false for opening; "light" is false. Both are DEBTS scheduled in ROADMAP v0.8, and the
-claim is re-measured at every release, never asserted. The widest FEATURE gaps against every culler are
-the compare view and color management (v0.9). It stays a PERSONAL tool (xnview-culling + irfanview-
-lightness as the goal, swayimg-Wayland as the bar to meet); success = ~5 kindred users; the vibe-coded
-prototype is a spike, with a planned clean human rewrite from source as the credibility path. Why the
-space is so fragmented + the full most-similar analysis: SURVEY.md "Positioning / market gap".
+POSITIONING (rewritten 2026-08-29 from RESEARCH_landscape-2026.md + BENCHMARKS.md; the
+2026-08-28 text and its audit note are SUPERSEDED): the five legs blik was pitched on -
+fast, light, Wayland-native, open, built-in keyboard cull - are NOT an empty intersection.
+swayimg fills four of them (139 ms to pixels, 179 MB, native, GPL) and leaves cull to Lua
+scripts; imv and nsxiv are as fast and lighter but X11 / script-cull; nomacs, Loupe, qView
+are native Wayland and GPU-rendered too. blik's ONE unique leg is the numbered-target cull
+loop (bare digits move, undo restores the batch) in the same binary as a virtualized grid
+and a folder tree (v0.5) - nobody in the 2026 landscape ships that: XnViewMP moves through a
+dialog, Geeqie/gThumb collect then act, the pro cullers (Photo Mechanic, FastRawViewer,
+Narrative, AfterShoot) flag into XMP and hand off. MEASURED 2026-09-01 (blik 0.4.1, twelve
+viewers, one 16 MP JPEG; the 2026-08-29 seven-viewer round said the same): blik opens 9th of
+twelve (241 ms; qView 122, feh 129, nsxiv 131, imv 131, swayimg 145) because wgpu/winit maps
+its window late (161 ms, 10th), it is the HEAVIEST (469 MB; feh 81, swayimg 175) because a
+hard-coded prefetch radius keeps 7 full-res frames, it sits in the fast group on next-image
+(42 ms; pqiv 32, qView 36), and idle 0% is a tie for all twelve. So "fast" is true for
+riffling and false for opening; "light" is false. Both are DEBTS scheduled in ROADMAP v0.8,
+and the claim is re-measured at every release, never asserted. The widest FEATURE gaps
+against every culler are the compare view and color management (v0.9). It stays a PERSONAL
+tool (xnview-culling + irfanview- lightness as the goal, swayimg-Wayland as the bar to
+meet); success = ~5 kindred users; the vibe-coded prototype is a spike, with a planned clean
+human rewrite from source as the credibility path. Why the space is so fragmented + the full
+most-similar analysis: SURVEY.md "Positioning / market gap".
 
 ## 3. Locked decisions (this session, 2026-08-26)
 
 - D-1 Language: Rust.
-- D-2 Organizer model: filesystem-first. Optional CENTRAL small DB (SQLite via sqlx) for opt-in
-  tags/ratings/cull-marks. NO per-file sidecars (rejected as filesystem pollution).
-- D-3 Edit scope: structural only - crop, rotate, resize/scale, flip, format-convert. Light color
-  adjustments (brightness/contrast/levels) MAYBE later, not critical. Anything beyond -> GIMP.
-- D-4 Formats: common + modern - JPEG, PNG, GIF (animated), WebP, AVIF, HEIF, SVG. RAW deferred but
-  planned-for: a pluggable decoder trait so a RAW backend (libraw) can slot in later without redesign.
-- D-5 GUI stack: GPU-PRIMARY, native Wayland (wgpu-backed). Wayland users have a GPU; use it. Toolkit
-  chosen by spike S1 (egui vs winit+wgpu vs a CPU softbuffer baseline). The CPU/software path is ALSO the
-  opt-in low-VRAM fallback (`--no-gpu`). swayimg's speed came from a good event loop, not from avoiding the
-  GPU (RESEARCH_swayimg.md).
-  - D-5a: performance is judged on RELEASE builds ONLY (egui debug is ~5x slower per frame; dev deps at
-    opt-level 2). Source: music_player docs/EGUI_CPU.md. Also a CLAUDE.md rule.
-  - D-5b: repaint REACTIVELY (on input/data), never free-run; a viewer is idle most of the time. Upload the
-    decoded image to a GPU texture ONCE and draw a transformed quad for zoom/pan/rotate (texture-cache; do
-    not re-tessellate per frame). v0.1 CONFIRMED on the blik binary: 0.0% idle + 0.0% occluded, RSS ~160MB
-    (journal 0010) - not just inherited from the S1 spike.
-  - D-5 VERDICT (DECIDED, S1-measured on the owner's desktop; owner delegated the call): egui/eframe (wgpu, native Wayland via the
-    vendored PR #8398 eframe) is the PRIMARY; softbuffer is the `--no-gpu` fallback. egui zoom cost is
-    ~0.1ms/frame flat (a texture transform) vs softbuffer 9-19ms scaling with source MP; both 0% idle/
-    occluded; egui costs ~89MB more RSS. Raw winit+wgpu not built (egui is wgpu-backed and also supplies
+- D-2 Organizer model: filesystem-first. Optional CENTRAL small DB (SQLite via sqlx) for
+  opt-in tags/ratings/cull-marks. NO per-file sidecars (rejected as filesystem pollution).
+- D-3 Edit scope: structural only - crop, rotate, resize/scale, flip, format-convert. Light
+  color adjustments (brightness/contrast/levels) MAYBE later, not critical. Anything beyond
+  -> GIMP.
+- D-4 Formats: common + modern - JPEG, PNG, GIF (animated), WebP, AVIF, HEIF, SVG. RAW
+  deferred but planned-for: a pluggable decoder trait so a RAW backend (libraw) can slot in
+  later without redesign.
+- D-5 GUI stack: GPU-PRIMARY, native Wayland (wgpu-backed). Wayland users have a GPU; use
+  it. Toolkit chosen by spike S1 (egui vs winit+wgpu vs a CPU softbuffer baseline). The
+  CPU/software path is ALSO the opt-in low-VRAM fallback (`--no-gpu`). swayimg's speed came
+  from a good event loop, not from avoiding the GPU (RESEARCH_swayimg.md).
+  - D-5a: performance is judged on RELEASE builds ONLY (egui debug is ~5x slower per frame;
+    dev deps at opt-level 2). Source: music_player docs/EGUI_CPU.md. Also a CLAUDE.md rule.
+  - D-5b: repaint REACTIVELY (on input/data), never free-run; a viewer is idle most of the
+    time. Upload the decoded image to a GPU texture ONCE and draw a transformed quad for
+    zoom/pan/rotate (texture-cache; do not re-tessellate per frame). v0.1 CONFIRMED on the
+    blik binary: 0.0% idle + 0.0% occluded, RSS ~160MB (journal 0010) - not just inherited
+    from the S1 spike.
+  - D-5 VERDICT (DECIDED, S1-measured on the owner's desktop; owner delegated the call):
+    egui/eframe (wgpu, native Wayland via the vendored PR #8398 eframe) is the PRIMARY;
+    softbuffer is the `--no-gpu` fallback. egui zoom cost is ~0.1ms/frame flat (a texture
+    transform) vs softbuffer 9-19ms scaling with source MP; both 0% idle/ occluded; egui
+    costs ~89MB more RSS. Raw winit+wgpu not built (egui is wgpu-backed and also supplies
     blik's UI chrome). See spikes/gui_hotpath/RESULTS.md.
-- D-6 TUI: gated on spike S4 (ratatui-image in foot/sixel). PASS -> a shared core enables a later TUI
-  (the unda model: CLI + strong GUI now, TUI last). FAIL -> GUI-only.
+- D-6 TUI: gated on spike S4 (ratatui-image in foot/sixel). PASS -> a shared core enables a
+  later TUI (the unda model: CLI + strong GUI now, TUI last). FAIL -> GUI-only.
 - D-7 Methodology: the ds/a media library organizer/unda scaffold (see CLAUDE.md + HANDOFF.md).
 - D-8 Name: blik. See section 9.
 
 ## 4. Architecture
 
-Front-ends over one shared core. The core holds everything that is not pixels-on-a-specific-toolkit.
+Front-ends over one shared core. The core holds everything that is not
+pixels-on-a-specific-toolkit.
 
 - blik-core (library):
-  - format detection (infer, magic bytes), decode dispatch through a pluggable `Decoder` trait: split
-    ENUMERATE (cheap) / DECODE (lazy) [pqiv] so one file (archive / multi-frame) expands to N nav nodes;
-    tri-state probe + ordered fallback [imv]; animation via a per-frame ms hook; fast-preview-first for RAW
-    (embedded JPEG now, full decode on demand) [nomacs]
-  - decoders: image (JPEG/PNG/GIF/BMP/TIFF), resvg (SVG), libheif-rs (HEIF/AVIF), webp/ravif as needed;
-    RAW backend is a future trait impl, not built yet
-  - a SOURCE abstraction for the decoder INPUT: file path | HTTP(S) URL (+ headers, e.g. Authorization:
-    Bearer) | raw bytes | fd | stdin. blik must NOT assume a filesystem path (a media library organizer's packed images are
-    /blob/<blake3> URLs needing a bearer header; swayimg/pqiv already had stdin + exec sources) [a media library organizer]
+  - format detection (infer, magic bytes), decode dispatch through a pluggable `Decoder`
+    trait: split ENUMERATE (cheap) / DECODE (lazy) [pqiv] so one file (archive /
+    multi-frame) expands to N nav nodes; tri-state probe + ordered fallback [imv]; animation
+    via a per-frame ms hook; fast-preview-first for RAW (embedded JPEG now, full decode on
+    demand) [nomacs]
+  - decoders: image (JPEG/PNG/GIF/BMP/TIFF), resvg (SVG), libheif-rs (HEIF/AVIF), webp/ravif
+    as needed; RAW backend is a future trait impl, not built yet
+  - a SOURCE abstraction for the decoder INPUT: file path | HTTP(S) URL (+ headers, e.g.
+    Authorization: Bearer) | raw bytes | fd | stdin. blik must NOT assume a filesystem path
+    (a media library organizer's packed images are /blob/<blake3> URLs needing a bearer header; swayimg/pqiv
+    already had stdin + exec sources) [a media library organizer]
   - EXIF orientation handling (kamadak-exif) so images display right-side-up
-  - directory scan (+ watch post-1.0), the lazy-load + neighbor-prefetch model, the lazy folder `tree` model +
-    per-folder `counts` pool (v0.5, toolkit-free, unit-tested)
+  - directory scan (+ watch post-1.0), the lazy-load + neighbor-prefetch model, the lazy
+    folder `tree` model + per-folder `counts` pool (v0.5, toolkit-free, unit-tested)
   - thumbnail generation (fast_image_resize, SIMD) and an on-disk thumbnail cache
   - structural ops (crop/rotate/resize/flip) and format-convert/encode
-  - a LocationSource trait [gThumb FileSource]: folders / collections / flag-buckets / saved-searches all
-    implement one interface (list/read/add/remove/order), so ONE grid + viewer + keymap serve every location
-  - OPTIONAL central metadata/state store (sqlx/SQLite in XDG_STATE_HOME), opt-in, OFF by default: per-image
-    view state (zoom/rotation/pan), marks/flags, ratings, collections, tags - keyed by realpath + optional
-    content-hash; parameterized queries; schema-versioned; orphan GC; deferred batched writes with a timeout
-    [Geeqie]. READS embedded EXIF/XMP into memory for display (merge under one namespace, newer-wins) but
-    NEVER writes metadata back to files (no sidecars) - export-only [gThumb/Geeqie sidecar-tax avoided]
-- blik (GUI, primary): single-image view + virtualized thumbnail grid, GPU display/zoom/pan/rotate,
-  keybindings, target-folder cull-moves, config. Toolkit chosen by S1.
-- blik (CLI): thin over core - batch convert/resize/compress, scriptable. Subsumes the roles of the
-  Arch "Image processing" and "Image compression" tool categories for the common cases.
+  - a LocationSource trait [gThumb FileSource]: folders / collections / flag-buckets /
+    saved-searches all implement one interface (list/read/add/remove/order), so ONE grid +
+    viewer + keymap serve every location
+  - OPTIONAL central metadata/state store (sqlx/SQLite in XDG_STATE_HOME), opt-in, OFF by
+    default: per-image view state (zoom/rotation/pan), marks/flags, ratings, collections,
+    tags - keyed by realpath + optional content-hash; parameterized queries;
+    schema-versioned; orphan GC; deferred batched writes with a timeout [Geeqie]. READS
+    embedded EXIF/XMP into memory for display (merge under one namespace, newer-wins) but
+    NEVER writes metadata back to files (no sidecars) - export-only [gThumb/Geeqie
+    sidecar-tax avoided]
+- blik (GUI, primary): single-image view + virtualized thumbnail grid, GPU
+  display/zoom/pan/rotate, keybindings, target-folder cull-moves, config. Toolkit chosen by
+  S1.
+- blik (CLI): thin over core - batch convert/resize/compress, scriptable. Subsumes the roles
+  of the Arch "Image processing" and "Image compression" tool categories for the common
+  cases.
 - blik (TUI, later, gated on S4): ratatui + ratatui-image.
 
 Invocation (north-star UX):
-- `blik pic.png` -> riffle pic.png's folder (immediate dir, NON-recursive) positioned at it; `blik a.png
-  b.png ...` -> exactly those, in order (mpv-style playlist); `--single pic.png` -> just that one file (skip
-  the folder scan; fast on huge/slow dirs). Single-image view, lazy-load neighbors. BUILT (journal 0016).
-- `blik .` or a directory -> grid/contact-sheet overview, toggle to a details view, browse. `-r` / `--recursive` (or `[view] recursive`) takes the subfolders too - own images first, then each subfolder, dot-folders pruned, one filesystem (v0.5.1); a directory among several arguments expands in place.
-- Culling: set one or more target folders, browse, a keypress moves the current image into a target.
-  More file-operation workflows to follow; they are mostly file ops, not metadata.
+- `blik pic.png` -> riffle pic.png's folder (immediate dir, NON-recursive) positioned at it;
+  `blik a.png b.png ...` -> exactly those, in order (mpv-style playlist); `--single pic.png`
+  -> just that one file (skip the folder scan; fast on huge/slow dirs). Single-image view,
+  lazy-load neighbors. BUILT (journal 0016).
+- `blik .` or a directory -> grid/contact-sheet overview, toggle to a details view, browse.
+  `-r` / `--recursive` (or `[view] recursive`) takes the subfolders too - own images first,
+  then each subfolder, dot-folders pruned, one filesystem (v0.5.1); a directory among
+  several arguments expands in place.
+- Culling: set one or more target folders, browse, a keypress moves the current image into a
+  target. More file-operation workflows to follow; they are mostly file ops, not metadata.
 
 ## 5. Feature catalog (seed - one line each: feature - binding/notes - status)
 
-Status legend: PLANNED (in scope, not built), SPIKE (being de-risked), DE-RISKED (spike PASS, app code
-pending), BUILT (shipped, with the version), PARTIAL (built in part, the remainder named), DEFERRED (in
-scope, pushed past the next milestones), SUPERSEDED (an earlier plan replaced - the text points to the
-replacement), MAYBE (candidate), OUT (rejected).
+Status legend: PLANNED (in scope, not built), SPIKE (being de-risked), DE-RISKED (spike
+PASS, app code pending), BUILT (shipped, with the version), PARTIAL (built in part, the
+remainder named), DEFERRED (in scope, pushed past the next milestones), SUPERSEDED (an
+earlier plan replaced - the text points to the replacement), MAYBE (candidate), OUT
+(rejected).
 
 Viewer
-- Open-to-pixels fast path - lazy decode current, dedicated read-ahead thread + preload/history caches, cost-bounded (byte) eviction + IN-FLIGHT HANDOFF (consume a pending decode if the user races ahead) + lazy folder rescan (only if stale) [swayimg/qView] - S2 PASS (16MP JPEG 73ms cold); v0.1 BUILT (blik-core/prefetch.rs window + handoff)
-- Scaled decode-to-fit + embedded-thumbnail-first paint [S2 finding; O-8] - PLANNED (keeps 4K/8K + fast scrubbing snappy); 2026-09-01: the decode-to-fit half is v0.4.2 (journal 0024) - spikes/decode_crates measured the fit SCALER: `image::imageops::resize` Triangle 92 ms vs `fast_image_resize` Box 17 ms on a 16 MP frame, so fast_image_resize (pinned) is the scaler; turbojpeg (libjpeg-turbo, 49 ms full / 42 ms DCT-1/2 vs image's 72) is the v0.8 JPEG backend candidate behind the `Decoder` trait; zune-png brought nothing over `png`
-- Zoom / pan - view state fed to renderer (GPU or CPU, see S1) - BUILT (v0.1, egui: fit + zoom + pan on a once-uploaded texture); ZOOM-TO-CURSOR added v0.4 (scroll-zoom holds the pixel under the mouse via `ViewState::zoom_at`; journal 0020)
-- Fixed-scale modes: optimal/fit/fill/width/height/real/keep [swayimg] - keys - BUILT (v0.1.x: fit/fill/actual/width/height; journal 0012). v0.2 SUPERSEDES the digit bindings: the number row became cull target slots, so `0` / `shift+0` now CYCLE the modes (ScaleMode::CYCLE) and the four exact modes stay config-bindable only (see Cull).
-- Rotate (view) + honor EXIF orientation - kamadak-exif - both BUILT (EXIF v0.1; interactive view rotate v0.1.x via a mesh; journal 0012)
-- Animated GIF / WebP playback - multiframe + per-frame duration [swayimg] - BUILT (v0.1.x: Frames model + reactive request_repaint_after + play/pause; journal 0014); mpv-style FRAME STEP `,`/`.` with a "frame X/N" counter added v0.4 (journal 0020)
-- Mode switch viewer<->grid (one key = Enter) + slideshow [swayimg] - viewer<->grid BUILT (v0.3, journal 0019); slideshow BUILT (v0.4: `s` auto-advance, `[view] slideshow_secs`, reactive so idle stays 0%; journal 0020)
+- Open-to-pixels fast path - lazy decode current, dedicated read-ahead thread +
+  preload/history caches, cost-bounded (byte) eviction + IN-FLIGHT HANDOFF (consume a
+  pending decode if the user races ahead) + lazy folder rescan (only if stale)
+  [swayimg/qView] - S2 PASS (16MP JPEG 73ms cold); v0.1 BUILT (blik-core/prefetch.rs
+  window + handoff)
+- Scaled decode-to-fit + embedded-thumbnail-first paint [S2 finding; O-8] - PLANNED (keeps
+  4K/8K + fast scrubbing snappy); 2026-09-01: the decode-to-fit half is v0.4.2
+  (journal 0024) - spikes/decode_crates measured the fit SCALER: `image::imageops::resize`
+  Triangle 92 ms vs `fast_image_resize` Box 17 ms on a 16 MP frame, so fast_image_resize
+  (pinned) is the scaler; turbojpeg (libjpeg-turbo, 49 ms full / 42 ms DCT-1/2 vs
+  image's 72) is the v0.8 JPEG backend candidate behind the `Decoder` trait; zune-png
+  brought nothing over `png`
+- Zoom / pan - view state fed to renderer (GPU or CPU, see S1) - BUILT (v0.1, egui: fit +
+  zoom + pan on a once-uploaded texture); ZOOM-TO-CURSOR added v0.4 (scroll-zoom holds the
+  pixel under the mouse via `ViewState::zoom_at`; journal 0020)
+- Fixed-scale modes: optimal/fit/fill/width/height/real/keep [swayimg] - keys - BUILT
+  (v0.1.x: fit/fill/actual/width/height; journal 0012). v0.2 SUPERSEDES the digit bindings:
+  the number row became cull target slots, so `0` / `shift+0` now CYCLE the modes
+  (ScaleMode::CYCLE) and the four exact modes stay config-bindable only (see Cull).
+- Rotate (view) + honor EXIF orientation - kamadak-exif - both BUILT (EXIF v0.1; interactive
+  view rotate v0.1.x via a mesh; journal 0012)
+- Animated GIF / WebP playback - multiframe + per-frame duration [swayimg] - BUILT (v0.1.x:
+  Frames model + reactive request_repaint_after + play/pause; journal 0014); mpv-style FRAME
+  STEP `,`/`.` with a "frame X/N" counter added v0.4 (journal 0020)
+- Mode switch viewer<->grid (one key = Enter) + slideshow [swayimg] - viewer<->grid BUILT
+  (v0.3, journal 0019); slideshow BUILT (v0.4: `s` auto-advance, `[view] slideshow_secs`,
+  reactive so idle stays 0%; journal 0020)
 - Chessboard background for transparency [swayimg] - PLANNED (v0.8)
-- Colors `[colors]` (background, grid_background, panel_background, accent, mark as `"#rrggbb"`) - BUILT v0.5.1 (2026-09-01, journal 0027; blik-core `config::Palette` as RGB bytes, the bin converts). Full theming (fonts, widget style, presets) - MAYBE later, not planned
-- Fullscreen toggle with its OWN default fit mode [XnViewMP fullscreenFit; every viewer] - PLANNED (v0.8, table stakes)
-- Natural sort as a NAMED mode `[view] sort = "natural"` and the DEFAULT (numeric-aware, case-insensitive: `img2` before `img10`; XnViewMP ships "Name" numeric + "Name (not numeric)"; pqiv --sort; swayimg defaults to it) - BUILT (v0.5, pulled from v0.8 by the owner 2026-09-01: the folder tree needs the comparator anyway; `scan::natural_cmp`, `"name"` keeps plain byte order; journal 0026)
+- Colors `[colors]` (background, grid_background, panel_background, accent, mark as
+  `"#rrggbb"`) - BUILT v0.5.1 (2026-09-01, journal 0027; blik-core `config::Palette` as RGB
+  bytes, the bin converts). Full theming (fonts, widget style, presets) - MAYBE later, not
+  planned
+- Fullscreen toggle with its OWN default fit mode [XnViewMP fullscreenFit; every viewer] -
+  PLANNED (v0.8, table stakes)
+- Natural sort as a NAMED mode `[view] sort = "natural"` and the DEFAULT (numeric-aware,
+  case-insensitive: `img2` before `img10`; XnViewMP ships "Name" numeric + "Name (not
+  numeric)"; pqiv --sort; swayimg defaults to it) - BUILT (v0.5, pulled from v0.8 by the
+  owner 2026-09-01: the folder tree needs the comparator anyway; `scan::natural_cmp`,
+  `"name"` keeps plain byte order; journal 0026)
 - Clipboard: copy image + copy path [qView/XnViewMP] - PLANNED (v0.8)
 - Drag a file INTO the window to open it [every desktop viewer] - PLANNED (v0.8)
-- Magic-byte format sniffing, never trust the extension [Loupe/glycin] - PARTIAL (blik-core decode.rs sniffs SVG + ISO-BMFF/HEIF and lets the image crate guess rasters; JXL/RAW sniff lands with their decoders in v0.9)
-- Fit that never ENLARGES a small image (swayimg `optimal`, feh `--scale-down`, XnViewMP fitLarge - all default to no-upscale; blik-core view.rs `base_scale` has no 1.0 clamp) - PLANNED (v0.8, a `[view]` default decision)
-- Viewer MEMORY BUDGET `[perf] cache_mb` (default 256), prefetch radius derived from it, neighbours cached at fit size (with O-8) [BENCHMARKS.md 2026-08-29: 498 MB = 7 x 63 MB full-res frames under a hard-coded radius 3 + 512 MiB cap, worst of seven] - BUILT v0.4.2 part 1 (journal 0024): `[perf] cache_mb` 32..4096 caps the prefetch cache and `prefetch_radius(cache, frame_bytes)` sizes the read-ahead from the CURRENT entry's decoded bytes (1..8 a side; a screenshot folder reads 8 ahead, a 16 MP folder 1 under 256 MiB) - headless `--selftest` RSS on the 16 MP folder 506 -> 265 MB, riffle unchanged; part 2 = DECODE-TO-FIT (O-8, same slice): neighbours cached at the draw region's size (`Prefetcher::set_limits`, fast_image_resize Box, 6-8 ms per 16 MP frame on the worker), the centre published full first then replaced by its fit copy, `want_full` re-decodes one id at full size when the view draws more pixels than the copy holds, the GPU max-dimension clamp moved to the worker; windowed `--quick` 2026-09-01: 469 -> 290 MB, next 43 ms, idle 0.0%; the smaps diagnostic the same day split the 290 (BENCHMARKS.md "Regression preset"): 155 MB toolkit floor (107 of it Mesa RADV's libLLVM + libgallium, shared-clean), 2 x 60 MB full frames from the first window going out before the first frame's fit bound (fixed: a fit bound appearing dirties the window and `shrink_to_fit` scales full entries down from the cached frame), 50-60 MB glibc arena slack (fixed: `mallopt(M_MMAP_THRESHOLD, 1 MiB)` in main). After the fixes RSS = floor + budget exactly: 178 MB at open, 251 MB flat after navigation with the 256 default (radius 8), 188 MB flat at `cache_mb = 32`; headless 107 MB; second `--quick` (48dd5ec) under the harness: RSS 253 flat, next 32 ms (was 43: the first neighbour is now a fit copy, so the first next-image uploads a quarter of the pixels), open 245, idle 0.0. The "under swayimg's 179" gate is restated as floor + budget with zero slack; a default under 179 would need `cache_mb <= 24` - OWNER RULING 2026-09-01: 256 stays, low-RAM users lower `cache_mb` (documented caveats in default-config.toml), the floor is O-7's
-- STARTUP COST: window mapped at 191 ms = wgpu adapter / surface / pipeline init, last of seven viewers; split it with the `--verbose` stamps, PipelineCache, lazy font atlas [BENCHMARKS.md] - PLANNED (v0.8, O-13)
-- JPEG XL decode via jxl-oxide (pure Rust) - or jpegxl-rs over libjxl 0.11, which is what Loupe/glycin AND XnViewMP actually ship (RESEARCH_Loupe.md: jxl-oxide is in neither lock file) - PLANNED (v0.9; the S3 format spike decides, speed + dependency weight)
-- Color management: embedded ICC -> sRGB on decode via moxcms, untagged = sRGB; monitor profiles later [Loupe/glycin; XnViewMP lcms2 (shipped OFF by default)] - PLANNED (v0.9)
-- COMPARE view: 2-up, linked zoom/pan, one ACTIVE + one REFERENCE pane, cull keys live inside; N<=4 tiles + per-tile offsets post-1.0 [Photo Mechanic L/G, FastRawViewer padlock, darktable culling, digiKam light table Sync, XnViewMP compare] - PLANNED (v0.9; the widest gap against every culler, RESEARCH_culling-tools.md)
+- Magic-byte format sniffing, never trust the extension [Loupe/glycin] - PARTIAL (blik-core
+  decode.rs sniffs SVG + ISO-BMFF/HEIF and lets the image crate guess rasters; JXL/RAW sniff
+  lands with their decoders in v0.9)
+- Fit that never ENLARGES a small image (swayimg `optimal`, feh `--scale-down`, XnViewMP
+  fitLarge - all default to no-upscale; blik-core view.rs `base_scale` has no 1.0 clamp) -
+  PLANNED (v0.8, a `[view]` default decision)
+- Viewer MEMORY BUDGET `[perf] cache_mb` (default 256), prefetch radius derived from it,
+  neighbours cached at fit size (with O-8) [BENCHMARKS.md 2026-08-29: 498 MB = 7 x 63 MB
+  full-res frames under a hard-coded radius 3 + 512 MiB cap, worst of seven] - BUILT v0.4.2
+  part 1 (journal 0024): `[perf] cache_mb` 32..4096 caps the prefetch cache and
+  `prefetch_radius(cache, frame_bytes)` sizes the read-ahead from the CURRENT entry's
+  decoded bytes (1..8 a side; a screenshot folder reads 8 ahead, a 16 MP folder 1 under 256
+  MiB) - headless `--selftest` RSS on the 16 MP folder 506 -> 265 MB, riffle unchanged; part
+  2 = DECODE-TO-FIT (O-8, same slice): neighbours cached at the draw region's size
+  (`Prefetcher::set_limits`, fast_image_resize Box, 6-8 ms per 16 MP frame on the worker),
+  the centre published full first then replaced by its fit copy, `want_full` re-decodes one
+  id at full size when the view draws more pixels than the copy holds, the GPU max-dimension
+  clamp moved to the worker; windowed `--quick` 2026-09-01: 469 -> 290 MB, next 43 ms, idle
+  0.0%; the smaps diagnostic the same day split the 290 (BENCHMARKS.md "Regression preset"):
+  155 MB toolkit floor (107 of it Mesa RADV's libLLVM + libgallium, shared-clean), 2 x 60 MB
+  full frames from the first window going out before the first frame's fit bound (fixed: a
+  fit bound appearing dirties the window and `shrink_to_fit` scales full entries down from
+  the cached frame), 50-60 MB glibc arena slack (fixed: `mallopt(M_MMAP_THRESHOLD, 1 MiB)`
+  in main). After the fixes RSS = floor + budget exactly: 178 MB at open, 251 MB flat after
+  navigation with the 256 default (radius 8), 188 MB flat at `cache_mb = 32`; headless 107
+  MB; second `--quick` (48dd5ec) under the harness: RSS 253 flat, next 32 ms (was 43: the
+  first neighbour is now a fit copy, so the first next-image uploads a quarter of the
+  pixels), open 245, idle 0.0. The "under swayimg's 179" gate is restated as floor + budget
+  with zero slack; a default under 179 would need `cache_mb <= 24` - OWNER RULING
+  2026-09-01: 256 stays, low-RAM users lower `cache_mb` (documented caveats in
+  default-config.toml), the floor is O-7's
+- STARTUP COST: window mapped at 191 ms = wgpu adapter / surface / pipeline init, last of
+  seven viewers; split it with the `--verbose` stamps, PipelineCache, lazy font atlas
+  [BENCHMARKS.md] - PLANNED (v0.8, O-13)
+- JPEG XL decode via jxl-oxide (pure Rust) - or jpegxl-rs over libjxl 0.11, which is what
+  Loupe/glycin AND XnViewMP actually ship (RESEARCH_Loupe.md: jxl-oxide is in neither lock
+  file) - PLANNED (v0.9; the S3 format spike decides, speed + dependency weight)
+- Color management: embedded ICC -> sRGB on decode via moxcms, untagged = sRGB; monitor
+  profiles later [Loupe/glycin; XnViewMP lcms2 (shipped OFF by default)] - PLANNED (v0.9)
+- COMPARE view: 2-up, linked zoom/pan, one ACTIVE + one REFERENCE pane, cull keys live
+  inside; N<=4 tiles + per-tile offsets post-1.0 [Photo Mechanic L/G, FastRawViewer padlock,
+  darktable culling, digiKam light table Sync, XnViewMP compare] - PLANNED (v0.9; the widest
+  gap against every culler, RESEARCH_culling-tools.md)
 - Lossless JPEG rotate/flip write-back through turbojpeg's transform [oculante] - BUILT v0.6
   (2026-09-16, spike S8 + journal 0029; see sec 5 Structural edit)
 - Refresh-on-focus (re-stat the folder when the window regains focus) [XnViewMP] - MAYBE
 - Per-image restore of zoom/rotation/position - idea from shufti - MAYBE
-- Text info overlay (name/index/dims/format/scale/zoom) - toggle key `i` - BUILT (v0.1.x; templated {token} + EXIF fields later; journal 0016)
-- Minimal-but-discoverable UX: no persistent chrome, full keyboard always live, info in title/overlay, errors on canvas, one context menu [qView] - the `i` info OVERLAY is BUILT + field-configurable (`[info] fields`: name/index/path/dims/format/size/mtime/zoom/rotation/frame; v0.4, journal 0020; v0.4.1: dims/zoom read the CURRENT decoded image - never the previous image's texture - zoom shows the effective on-screen scale "N% of actual size", sizes are 1024-based KiB/MiB, mtime UTC; a thumbnail that failed to decode is a red-cross grid cell, not a forever-gray placeholder); the one context menu is DE-RISKED (S6 PASS, 2026-08-28: a row context menu + modal prompts inside the fork's `ui()` at 0% idle) and lands with the v0.5 tree panel
-- Cursor-anchored zoom + rounding-error accumulation; nearest/linear filter toggle by zoom (pixel-peep) [qView] - cursor-anchored zoom BUILT (v0.4, see "Zoom / pan" above); the nearest/linear filter toggle PLANNED
-Browser / organizer
-- Grid / contact-sheet overview (`blik .`) - virtualized visible-scheme + worker-pool thumbs [swayimg/nsxiv] - S1 Phase 2 PASS (spikes/grid; 40k @ fullscreen: idle/occluded 0.0%, scroll 0.66ms/frame, RSS 267MB visible-window-bounded). App code = thumbs pool WITH byte-budget eviction + row-bounded read-ahead; scan runs OFF-THREAD (fast: 153k in ~1-2s; the ~85s was `ls -l`, not blik - S5 spike SUPERSEDED, see sec 6). v0.3 BUILT (journal 0019): virtualized `ScrollArea::show_viewport` grid + a blik-core `Thumbnailer` worker-pool (id-keyed cache, 256MB byte-budget eviction, condvar anti-spin gate, row-capped read-ahead) + visible-window GPU texture load/unload; Enter toggles viewer<->grid, the grid cursor IS the playlist cursor, cull-from-grid reuses the viewer's cull code (mark/move/copy/trash/undo); v0.4.1 adds MOUSE cells (click selects, double-click opens, right-click marks - `grid.rs` records the click during the paint pass and applies it after, one repaint per click) and fixes the first-frame row move (`grid::geometry` runs before the key loop). Pool width is a config tunable `[perf] thumb_workers` (default 6) - see O-4. Measured on the owner's real 153,227-image folder (`--selftest-thumbs`, read-only): scan 4.5s off-thread; thumb cache stays 255MB (bounded); peak RSS 1.9GB @ 6 workers / 3.9GB @ 14 (the pool's transient full-size decode buffers, NOT the cache)
-- Thumbnail cache: freedesktop spec ($XDG_CACHE_HOME/thumbnails/<size>/md5(file-URI).png, buckets 128/256/512/1024, Thumb::URI+MTime, mtime-validated) + EXIF-embedded-thumb fast-path [feh/nsxiv] - IN-MEMORY byte-budget thumb cache BUILT (v0.3, bounded 256MB); the ON-DISK freedesktop cache + a reduced-scale/streaming decode path stay PLANNED (O-4) and are the real fix for the transient FULL-size-decode peak RSS the v0.3 bench surfaced (currently mitigated by the `[perf] thumb_workers` knob, journal 0019)
-- Image list: recursive + adjacent load; sort alpha/numeric/mtime/size/random + reverse; filelists (save/restore a cull session, stdin) [swayimg/feh] - SORT name/mtime/size + reverse BUILT (v0.4, `[view] sort`/`sort_reverse`; name is stat-free + the default, mtime/size stat per file; journal 0020). RECURSIVE BUILT v0.5.1 (2026-09-01, journal 0027: `-r` / `[view] recursive` for CLI directories, the tree's shift+Enter / "Open recursively" per folder; `scan_dir_with` prunes dot-dirs, stays on one filesystem, orders a folder's own images before its subfolders - `natural_path_cmp`; synchronous, off-thread is the follow-up if a real tree stalls); adjacent + random + filelists still PLANNED
-- Navigation: next/prev/first/last/next_dir/prev_dir/random; ranger-style riffle (cursor-move auto-loads focused image); per-directory cursor memory [imv/vimiv] - next/prev/first/last BUILT (v0.1; held keys auto-repeat since v0.4.1, cull keys never); next_dir/prev_dir/random + per-directory cursor memory PLANNED
-- Marks: first-class multi-select (toggle, count, anchor, range/invert/paint/jump; auto-unmark-on-delete; clear/restore undo); persisted + named bins; a %m-style selection token [nsxiv/vimiv] - v0.2 BUILT (in-memory: m toggle / shift+m clear / count + auto-unmark-on-remove; marked-if-any-else-current drives every cull op; journal 0018). PLANNED still: anchor + range/invert/paint/jump, persisted + NAMED bins (O-5 SQLite), the %m token.
-- Cull: a keystroke moves/copies/trashes the target (marked-if-any-ELSE-current) then advances - NATIVE (async, undoable, direct list-model update; NO stat-diff, no ghosts, no UI block). Targets = config `[targets]` slots 1..9 -> dirs (v0.2); the RUNTIME "set target" action is BUILT (v0.5, 2026-09-01, journal 0025; DE-RISKED by S6): digits or the context menu in the tree panel set slot N to the cursor folder, runtime targets persist in `$XDG_STATE_HOME/blik/targets.toml` (loaded over config `[targets]` slot by slot; `config::save_targets_state` writes it atomically) with a Save / Forget / Stay prompt on exit (`q` or the window close, which is cancelled for that frame) when they changed - the owner's choice, superseding both the v0.2 "deferred" note and the earlier "favorites in TOML" plan. Keymap LOCKED 2026-08-28 (superseding the digit scale-modes): bare 1-9 MOVE current -> slot N + advance, shift+1-9 COPY (leaves original; config-swappable), 0 / shift+0 cycle scale mode, Delete = TRASH (XDG + undo), Shift+Delete = permanent (the ONLY non-undoable op; NO modal - the tool's speed ethos, HUD says so), u = undo. Move + trash REMOVE the item from the list; copy LEAVES it (multi-bin). [model from nsxiv/feh/vimiv] - DE-RISKED (spikes/cull PASS) + v0.2 SINGLE-ITEM BUILT (trash/permanent/move/copy + collision/EXDEV + single-level undo + HUD; blik-core Playlist/fileops/cull - cull.rs moved from the bin into blik-core in v0.4.1; `--selftest-cull` PASS): stable-id mutable list + GENERATION-GATED id-keyed prefetch (idle 0.0%; a naive re-scan spun 99.9% - the worker must block until the focus window changes). Marks (m toggle / shift+m clear) + BATCH (marked-if-any-else-current, auto-unmark, one undo restores the whole batch to exact positions) now BUILT too (v0.2 COMPLETE; journal 0018, O-12). v0.4 adds a cull ARM-LOCK: `c` toggles whether the 1-9 move/copy keys are live (LOCKED by default via `[cull] arm_on_start`; a "CULL ARMED" HUD shows the state), a safety against accidental moves while just viewing - Trash/Delete/Undo are never gated (journal 0020). R-8. (blik's differentiator)
-- File ops: copy/move/rename/delete(trash) native; exec argv vectors (no shell) - copy/move/trash BUILT (v0.2 `fileops`, hardened v0.4.1 - see R-8); rename + the exec-argv hooks PLANNED (section 12 Tier 1)
-- Filesystem watch - inotify on parent dir [swayimg/nsxiv] - deferred POLISH, post-1.0 (the S5 spike is SUPERSEDED, sec 6: the scan is readdir-fast, the watch was never a gate)
-- Info overlay: user {token} templates over a state vocabulary (name/index/count/dims/EXIF), SAFE interpolation (no shell) [imv/feh] - MAYBE
+- Text info overlay (name/index/dims/format/scale/zoom) - toggle key `i` - BUILT (v0.1.x;
+  templated {token} + EXIF fields later; journal 0016)
+- Minimal-but-discoverable UX: no persistent chrome, full keyboard always live, info in
+  title/overlay, errors on canvas, one context menu [qView] - the `i` info OVERLAY is
+  BUILT + field-configurable (`[info] fields`:
+  name/index/path/dims/format/size/mtime/zoom/rotation/frame; v0.4, journal 0020; v0.4.1:
+  dims/zoom read the CURRENT decoded image - never the previous image's texture - zoom shows
+  the effective on-screen scale "N% of actual size", sizes are 1024-based KiB/MiB, mtime
+  UTC; a thumbnail that failed to decode is a red-cross grid cell, not a forever-gray
+  placeholder); the one context menu is DE-RISKED (S6 PASS, 2026-08-28: a row context menu +
+  modal prompts inside the fork's `ui()` at 0% idle) and lands with the v0.5 tree panel
+- Cursor-anchored zoom + rounding-error accumulation; nearest/linear filter toggle by zoom
+(pixel-peep) [qView] - cursor-anchored zoom BUILT (v0.4, see "Zoom / pan" above); the
+nearest/linear filter toggle PLANNED Browser / organizer
+- Grid / contact-sheet overview (`blik .`) - virtualized visible-scheme + worker-pool thumbs
+  [swayimg/nsxiv] - S1 Phase 2 PASS (spikes/grid; 40k @ fullscreen: idle/occluded 0.0%,
+  scroll 0.66ms/frame, RSS 267MB visible-window-bounded). App code = thumbs pool WITH
+  byte-budget eviction + row-bounded read-ahead; scan runs OFF-THREAD (fast: 153k in ~1-2s;
+  the ~85s was `ls -l`, not blik - S5 spike SUPERSEDED, see sec 6). v0.3 BUILT (journal
+  0019): virtualized `ScrollArea::show_viewport` grid + a blik-core `Thumbnailer`
+  worker-pool (id-keyed cache, 256MB byte-budget eviction, condvar anti-spin gate,
+  row-capped read-ahead) + visible-window GPU texture load/unload; Enter toggles
+  viewer<->grid, the grid cursor IS the playlist cursor, cull-from-grid reuses the viewer's
+  cull code (mark/move/copy/trash/undo); v0.4.1 adds MOUSE cells (click selects,
+  double-click opens, right-click marks - `grid.rs` records the click during the paint pass
+  and applies it after, one repaint per click) and fixes the first-frame row move
+  (`grid::geometry` runs before the key loop). Pool width is a config tunable `[perf]
+  thumb_workers` (default 6) - see O-4. Measured on the owner's real 153,227-image folder
+  (`--selftest-thumbs`, read-only): scan 4.5s off-thread; thumb cache stays 255MB (bounded);
+  peak RSS 1.9GB @ 6 workers / 3.9GB @ 14 (the pool's transient full-size decode buffers,
+  NOT the cache)
+- Thumbnail cache: freedesktop spec ($XDG_CACHE_HOME/thumbnails/<size>/md5(file-URI).png,
+  buckets 128/256/512/1024, Thumb::URI+MTime, mtime-validated) + EXIF-embedded-thumb
+  fast-path [feh/nsxiv] - IN-MEMORY byte-budget thumb cache BUILT (v0.3, bounded 256MB); the
+  ON-DISK freedesktop cache + a reduced-scale/streaming decode path stay PLANNED (O-4) and
+  are the real fix for the transient FULL-size-decode peak RSS the v0.3 bench surfaced
+  (currently mitigated by the `[perf] thumb_workers` knob, journal 0019)
+- Image list: recursive + adjacent load; sort alpha/numeric/mtime/size/random + reverse;
+  filelists (save/restore a cull session, stdin) [swayimg/feh] - SORT name/mtime/size +
+  reverse BUILT (v0.4, `[view] sort`/`sort_reverse`; name is stat-free + the default,
+  mtime/size stat per file; journal 0020). RECURSIVE BUILT v0.5.1 (2026-09-01, journal 0027:
+  `-r` / `[view] recursive` for CLI directories, the tree's shift+Enter / "Open recursively"
+  per folder; `scan_dir_with` prunes dot-dirs, stays on one filesystem, orders a folder's
+  own images before its subfolders - `natural_path_cmp`; synchronous, off-thread is the
+  follow-up if a real tree stalls); adjacent + random + filelists still PLANNED
+- Navigation: next/prev/first/last/next_dir/prev_dir/random; ranger-style riffle
+  (cursor-move auto-loads focused image); per-directory cursor memory [imv/vimiv] -
+  next/prev/first/last BUILT (v0.1; held keys auto-repeat since v0.4.1, cull keys never);
+  next_dir/prev_dir/random + per-directory cursor memory PLANNED
+- Marks: first-class multi-select (toggle, count, anchor, range/invert/paint/jump;
+  auto-unmark-on-delete; clear/restore undo); persisted + named bins; a %m-style selection
+  token [nsxiv/vimiv] - v0.2 BUILT (in-memory: m toggle / shift+m clear / count +
+  auto-unmark-on-remove; marked-if-any-else-current drives every cull op; journal 0018).
+  PLANNED still: anchor + range/invert/paint/jump, persisted + NAMED bins (O-5 SQLite), the
+  %m token.
+- Cull: a keystroke moves/copies/trashes the target (marked-if-any-ELSE-current) then
+  advances - NATIVE (async, undoable, direct list-model update; NO stat-diff, no ghosts, no
+  UI block). Targets = config `[targets]` slots 1..9 -> dirs (v0.2); the RUNTIME "set
+  target" action is BUILT (v0.5, 2026-09-01, journal 0025; DE-RISKED by S6): digits or the
+  context menu in the tree panel set slot N to the cursor folder, runtime targets persist in
+  `$XDG_STATE_HOME/blik/targets.toml` (loaded over config `[targets]` slot by slot;
+  `config::save_targets_state` writes it atomically) with a Save / Forget / Stay prompt on
+  exit (`q` or the window close, which is cancelled for that frame) when they changed - the
+  owner's choice, superseding both the v0.2 "deferred" note and the earlier "favorites in
+  TOML" plan. Keymap LOCKED 2026-08-28 (superseding the digit scale-modes): bare 1-9 MOVE
+  current -> slot N + advance, shift+1-9 COPY (leaves original; config-swappable), 0 /
+  shift+0 cycle scale mode, Delete = TRASH (XDG + undo), Shift+Delete = permanent (the ONLY
+  non-undoable op; NO modal - the tool's speed ethos, HUD says so), u = undo. Move + trash
+  REMOVE the item from the list; copy LEAVES it (multi-bin). [model from nsxiv/feh/vimiv] -
+  DE-RISKED (spikes/cull PASS) + v0.2 SINGLE-ITEM BUILT (trash/permanent/move/copy +
+  collision/EXDEV + single-level undo + HUD; blik-core Playlist/fileops/cull - cull.rs moved
+  from the bin into blik-core in v0.4.1; `--selftest-cull` PASS): stable-id mutable list +
+  GENERATION-GATED id-keyed prefetch (idle 0.0%; a naive re-scan spun 99.9% - the worker
+  must block until the focus window changes). Marks (m toggle / shift+m clear) + BATCH
+  (marked-if-any-else-current, auto-unmark, one undo restores the whole batch to exact
+  positions) now BUILT too (v0.2 COMPLETE; journal 0018, O-12). v0.4 adds a cull ARM-LOCK:
+  `c` toggles whether the 1-9 move/copy keys are live (LOCKED by default via `[cull]
+  arm_on_start`; a "CULL ARMED" HUD shows the state), a safety against accidental moves
+  while just viewing - Trash/Delete/Undo are never gated (journal 0020). R-8. (blik's
+  differentiator)
+- File ops: copy/move/rename/delete(trash) native; exec argv vectors (no shell) -
+  copy/move/trash BUILT (v0.2 `fileops`, hardened v0.4.1 - see R-8); rename + the exec-argv
+  hooks PLANNED (section 12 Tier 1)
+- Filesystem watch - inotify on parent dir [swayimg/nsxiv] - deferred POLISH, post-1.0 (the
+  S5 spike is SUPERSEDED, sec 6: the scan is readdir-fast, the watch was never a gate)
+- Info overlay: user {token} templates over a state vocabulary (name/index/count/dims/EXIF),
+  SAFE interpolation (no shell) [imv/feh] - MAYBE
 - Sidecar captions: dir/img.txt read + in-app edit/save [feh] - MAYBE (cull annotation)
-- COMPANION files travel with the image on move / copy / trash / undo (.xmp, .txt, same-stem RAW+JPEG pairs; every culler and XnViewMP do this; blik never WRITES sidecars) - BUILT v0.5 (2026-09-01, journal 0026): `fileops::companions` = same stem + an extension in `COMPANION_EXTS` (xmp, txt, cr2, cr3, nef, arw, dng, raf, orf, rw2, pef, srw - none in `IMG_EXTS`, so a companion is never itself a list item) plus `<name>.xmp`; one readdir per source folder per cull op (never per file); a companion failure is reported, never fails the image; `[cull] companions = false` moves the image alone. Permanent delete takes them along too.
-- Profiles/presets: [profile.cull] / [profile.view] in TOML, --profile [feh themes reframed] - MAYBE
-- Marks/flags: a small numbered/lettered bitmask per image + FILTER-BY-FLAG (isolate keep/reject) + set algebra (selection<->flag union/intersect/subtract) - central DB, no sidecar [Geeqie: 10 marks, bare digit N toggles mark N by DEFAULT, Ctrl+N selects by mark, `m` shows them, the central `marks` file is saved by default (RESEARCH_Geeqie.md, corrected 2026-08-29 - the earlier "no default keys / opt-in file" was wrong); every culler is flag-first with XMP] - PLANNED post-1.0 (2026-08-29: blik's target FOLDERS are the persistent state; flags matter only when files must not move; note blik's bare digits already MOVE, so Geeqie's digit-marks would collide)
-- Flag-buckets: Alt+1/2/3 toss the current image into bucket N while riffling, then flush a bucket to a target folder [gThumb selections] - PLANNED (lightest collect-then-act cull)
-- Ratings 0-5 (+ reject), SEPARATE from binary marks, on number keys -> central DB (NOT XMP write-back) [Geeqie/nomacs] - MAYBE
-- Collections: a named, ordered, CROSS-FOLDER path list that BECOMES the nav set; stored in the central DB (optional .gqv import/export); per-item note, tolerate-missing, go-to-original [Geeqie/gThumb catalogs] - PLANNED
-- Cull engine detail: keypress -> move/copy/trash/append-to-collection to a target, AUTO-ADVANCE, reversible single-level UNDO; targets bound to DIRECT keys [Geeqie sort-bar] - BUILT (v0.2, the "Cull" entry above is the record); append-to-collection PLANNED with collections
+- COMPANION files travel with the image on move / copy / trash / undo (.xmp, .txt, same-stem
+  RAW+JPEG pairs; every culler and XnViewMP do this; blik never WRITES sidecars) - BUILT
+  v0.5 (2026-09-01, journal 0026): `fileops::companions` = same stem + an extension in
+  `COMPANION_EXTS` (xmp, txt, cr2, cr3, nef, arw, dng, raf, orf, rw2, pef, srw - none in
+  `IMG_EXTS`, so a companion is never itself a list item) plus `<name>.xmp`; one readdir per
+  source folder per cull op (never per file); a companion failure is reported, never fails
+  the image; `[cull] companions = false` moves the image alone. Permanent delete takes them
+  along too.
+- Profiles/presets: [profile.cull] / [profile.view] in TOML, --profile [feh themes
+  reframed] - MAYBE
+- Marks/flags: a small numbered/lettered bitmask per image + FILTER-BY-FLAG (isolate
+  keep/reject) + set algebra (selection<->flag union/intersect/subtract) - central DB, no
+  sidecar [Geeqie: 10 marks, bare digit N toggles mark N by DEFAULT, Ctrl+N selects by mark,
+  `m` shows them, the central `marks` file is saved by default (RESEARCH_Geeqie.md,
+  corrected 2026-08-29 - the earlier "no default keys / opt-in file" was wrong); every
+  culler is flag-first with XMP] - PLANNED post-1.0 (2026-08-29: blik's target FOLDERS are
+  the persistent state; flags matter only when files must not move; note blik's bare digits
+  already MOVE, so Geeqie's digit-marks would collide)
+- Flag-buckets: Alt+1/2/3 toss the current image into bucket N while riffling, then flush a
+  bucket to a target folder [gThumb selections] - PLANNED (lightest collect-then-act cull)
+- Ratings 0-5 (+ reject), SEPARATE from binary marks, on number keys -> central DB (NOT XMP
+  write-back) [Geeqie/nomacs] - MAYBE
+- Collections: a named, ordered, CROSS-FOLDER path list that BECOMES the nav set; stored in
+  the central DB (optional .gqv import/export); per-item note, tolerate-missing,
+  go-to-original [Geeqie/gThumb catalogs] - PLANNED
+- Cull engine detail: keypress -> move/copy/trash/append-to-collection to a target,
+  AUTO-ADVANCE, reversible single-level UNDO; targets bound to DIRECT keys [Geeqie
+  sort-bar] - BUILT (v0.2, the "Cull" entry above is the record); append-to-collection
+  PLANNED with collections
 - Tags - central DB or flat-text [vimiv] - MAYBE (off by default)
-- Follow mode: vimium-style typed labels on thumbnails to jump/select [pqiv] - PLANNED (keyboard cull)
+- Follow mode: vimium-style typed labels on thumbnails to jump/select [pqiv] - PLANNED
+  (keyboard cull)
 - Live filter box: narrow the folder by name as you type [nomacs] - PLANNED
-- Pattern-rename primitive: <old> / <d:3> tokens, inline single + multi-file [nomacs] - PLANNED
-- Archive viewing: cbz/cbt as virtual nodes in the one nav list (zip/tar random-access; cbr/cb7 deferred); extraction in VIEWING order, "portrait pair / landscape or cover alone" page rule [pqiv; mcomix + YACReader converge on it] - MAYBE (post-1.0)
-- Resume last session: reopen last folder + cursor + per-image zoom/rotation/pan [qView gap + shufti; O-5] - PLANNED
-- Unix glue: stdin image, filelist-from-stdin, output-selection to stdout [pqiv/feh] - PLANNED
-- Recent dirs [nomacs/qView] - BUILT v0.5 (2026-09-01, pulled from v0.8 by the owner; journal 0026: `$XDG_STATE_HOME/blik/recent.toml`, most recent first, `[tree] recent` = how many (0 = off, the file is never written); `r` in the tree / ctrl+r elsewhere opens a picker modal, a missing folder shows dim and is skipped). Pinning: not built (a POST-1.0 nicety)
-- Folder TREE side panel [XnViewMP/nomacs/Geeqie] - a LAZY whole-filesystem tree from `/` (one readdir per expand, never recursive; mount points flagged from /proc/self/mountinfo and never auto-descended; symlinked dirs marked, followed only on explicit expand; dotdirs behind a toggle), revealed to the opened folder at start, a toggle in BOTH viewer and grid (default hidden), its own `[keys.tree]` table (`t` toggle+focus, Tab hop, j/k, l/h expand-or-child / collapse-or-parent, Enter loads the folder, 1-9 set target N, n new folder, `.` hidden; digits in the tree never cull), click = load, right-click = the one context menu, lazy image COUNTS on visible rows (`[tree] counts`, default on) - SPIKE S6 PASS (2026-08-28, spikes/tree_panel: idle/occluded 0.0% with panel + menu + modal open, flatten 2 ms at 10k rows, paint 0.1 ms/frame) -> BUILT v0.5 (2026-09-01, journal 0025: blik-core `tree` + `counts`, bin `tree.rs` as `egui::Panel::left` + `CentralPanel` inside the fork's `ui()`, `Mode::Tree` keymap table, `[tree]` config; `Playlist::replace` mints fresh ids on a folder load; an image-less folder is a legal state and shows the panel; smoke: reveal 8 readdirs in 2 ms, idle 0 CPU ticks with the panel open). Reveal is SYNCHRONOUS on panel open (39 ms cold over sshfs in the spike; off-thread is a follow-up only if a real folder stalls). Reverses RESEARCH_nomacs's "DEFER the tree dock" verdict (decision log 2026-08-28)
-- Drag-and-drop cull [XnViewMP] - drag the current / marked images from the grid onto a tree folder = move (shift = copy), a collapsed row spring-expands after ~0.7 s of hovering; reuses the digit keys' code (`cull::send_to_dir`, the shared body of `send_targets`) so `u` undoes a drop the same way - S6 PASS -> BUILT v0.5 (2026-09-01, journal 0025). A drop is NOT gated by the cull arm-lock: a drag onto a folder is a deliberate gesture; the lock guards accidental digit presses (decision 2026-09-01).
-- New folder from the tree - context menu / `n`, a modal one-line prompt (mkdir a cull bin on the fly; the cursor lands on it, so a digit then sets it as a target) - S6 PASS -> BUILT v0.5 (`fileops::make_dir`: one path component, never over an existing path)
-Structural edit
-- Crop - BUILT v0.6 (2026-10-01, journal 0032; spike S9): alt+c in the viewer opens a rubber-band
-  with 8 handles over the image (drag draws, handles resize, drag inside moves; Alt = centered,
-  Shift = aspect-snap to 1:1/4:3/3:2/16:9 + inverses, Ctrl = square - the satty grammar); Enter
-  writes, Esc cancels, the mode owns the keyboard. JPEG = ONE lossless turbojpeg transform (net
-  EXIF x view op + dest-space crop; the origin visibly snaps to the MCU grid, w/h free - S9);
-  PNG pixel-exact re-encode; lossy formats refused. The mtime ALWAYS updates (a crop changes what
-  the photo is - owner ruling 2026-09-16, no key). An unaligned JPEG crops fine unrotated; under
-  a rotated view it is refused (S9 finding 4: crop cannot rescue an imperfect op).
+- Pattern-rename primitive: <old> / <d:3> tokens, inline single + multi-file [nomacs] -
+  PLANNED
+- Archive viewing: cbz/cbt as virtual nodes in the one nav list (zip/tar random-access;
+  cbr/cb7 deferred); extraction in VIEWING order, "portrait pair / landscape or cover alone"
+  page rule [pqiv; mcomix + YACReader converge on it] - MAYBE (post-1.0)
+- Resume last session: reopen last folder + cursor + per-image zoom/rotation/pan [qView
+  gap + shufti; O-5] - PLANNED
+- Unix glue: stdin image, filelist-from-stdin, output-selection to stdout [pqiv/feh] -
+  PLANNED
+- Recent dirs [nomacs/qView] - BUILT v0.5 (2026-09-01, pulled from v0.8 by the owner;
+  journal 0026: `$XDG_STATE_HOME/blik/recent.toml`, most recent first, `[tree] recent` = how
+  many (0 = off, the file is never written); `r` in the tree / ctrl+r elsewhere opens a
+  picker modal, a missing folder shows dim and is skipped). Pinning: not built (a POST-1.0
+  nicety)
+- Folder TREE side panel [XnViewMP/nomacs/Geeqie] - a LAZY whole-filesystem tree from `/`
+  (one readdir per expand, never recursive; mount points flagged from /proc/self/mountinfo
+  and never auto-descended; symlinked dirs marked, followed only on explicit expand; dotdirs
+  behind a toggle), revealed to the opened folder at start, a toggle in BOTH viewer and grid
+  (default hidden), its own `[keys.tree]` table (`t` toggle+focus, Tab hop, j/k, l/h
+  expand-or-child / collapse-or-parent, Enter loads the folder, 1-9 set target N, n new
+  folder, `.` hidden; digits in the tree never cull), click = load, right-click = the one
+  context menu, lazy image COUNTS on visible rows (`[tree] counts`, default on) - SPIKE S6
+  PASS (2026-08-28, spikes/tree_panel: idle/occluded 0.0% with panel + menu + modal open,
+  flatten 2 ms at 10k rows, paint 0.1 ms/frame) -> BUILT v0.5 (2026-09-01, journal 0025:
+  blik-core `tree` + `counts`, bin `tree.rs` as `egui::Panel::left` + `CentralPanel` inside
+  the fork's `ui()`, `Mode::Tree` keymap table, `[tree]` config; `Playlist::replace` mints
+  fresh ids on a folder load; an image-less folder is a legal state and shows the panel;
+  smoke: reveal 8 readdirs in 2 ms, idle 0 CPU ticks with the panel open). Reveal is
+  SYNCHRONOUS on panel open (39 ms cold over sshfs in the spike; off-thread is a follow-up
+  only if a real folder stalls). Reverses RESEARCH_nomacs's "DEFER the tree dock" verdict
+  (decision log 2026-08-28)
+- Drag-and-drop cull [XnViewMP] - drag the current / marked images from the grid onto a tree
+  folder = move (shift = copy), a collapsed row spring-expands after ~0.7 s of hovering;
+  reuses the digit keys' code (`cull::send_to_dir`, the shared body of `send_targets`) so
+  `u` undoes a drop the same way - S6 PASS -> BUILT v0.5 (2026-09-01, journal 0025). A drop
+  is NOT gated by the cull arm-lock: a drag onto a folder is a deliberate gesture; the lock
+  guards accidental digit presses (decision 2026-09-01).
+- New folder from the tree - context menu / `n`, a modal one-line prompt (mkdir a cull bin
+on the fly; the cursor lands on it, so a digit then sets it as a target) - S6 PASS -> BUILT
+v0.5 (`fileops::make_dir`: one path component, never over an existing path) Structural edit
+- Crop - BUILT v0.6 (2026-10-01, journal 0032; spike S9): alt+c in the viewer opens a
+  rubber-band with 8 handles over the image (drag draws, handles resize, drag inside moves;
+  Alt = centered, Shift = aspect-snap to 1:1/4:3/3:2/16:9 + inverses, Ctrl = square - the
+  satty grammar); Enter writes, Esc cancels, the mode owns the keyboard. JPEG = ONE lossless
+  turbojpeg transform (net EXIF x view op + dest-space crop; the origin visibly snaps to the
+  MCU grid, w/h free - S9); PNG pixel-exact re-encode; lossy formats refused. The mtime
+  ALWAYS updates (a crop changes what the photo is - owner ruling 2026-09-16, no key). An
+  unaligned JPEG crops fine unrotated; under a rotated view it is refused (S9 finding 4:
+  crop cannot rescue an imperfect op).
 - Bulk rotate/flip over the MARKED set - possible future feature, research first (owner
-  2026-10-01, unruled): cull ops already act marked-or-current, the write keys do not; needs a
-  bulk-confirm story for mixed aligned/unaligned sets before it is designed.
-- Rotate / flip (write-back) - BUILT v0.6 (2026-09-16, journal 0029; spike S8): alt+r / alt+shift+r /
-  alt+h / alt+v in viewer AND grid write what is on screen - EXIF orientation and the view rotation
-  compose with the op into ONE transform (`edit::Orient`, the dihedral group, 64-case tested). JPEG =
-  turbojpeg lossless with `perfect`; non-MCU-aligned edges WARN then RE-ENCODE on a second press of
-  the same key at `[edit] jpeg_fallback_quality` (default 95, metadata carried over; owner superseded
-  the original REFUSE-only policy 2026-09-22, journal 0030; `[edit] jpeg_lossy_fallback = false`
-  restores it - trim stays rejected, it cuts pixels silently); the EXIF Orientation tag is
-  byte-patched to 1 in place; PNG re-encoded (pixel-lossless); lossy formats refused. Atomic
-  tmp+rename; `[edit] rotate_keeps_mtime` (default true) restores the mtime, on the lossy path too
+  2026-10-01, unruled): cull ops already act marked-or-current, the write keys do not; needs
+  a bulk-confirm story for mixed aligned/unaligned sets before it is designed.
+- Rotate / flip (write-back) - BUILT v0.6 (2026-09-16, journal 0029; spike S8): alt+r /
+  alt+shift+r / alt+h / alt+v in viewer AND grid write what is on screen - EXIF orientation
+  and the view rotation compose with the op into ONE transform (`edit::Orient`, the dihedral
+  group, 64-case tested). JPEG = turbojpeg lossless with `perfect`; non-MCU-aligned edges
+  WARN then RE-ENCODE on a second press of the same key at `[edit] jpeg_fallback_quality`
+  (default 95, metadata carried over; owner superseded the original REFUSE-only policy
+  2026-09-22, journal 0030; `[edit] jpeg_lossy_fallback = false` restores it - trim stays
+  rejected, it cuts pixels silently); the EXIF Orientation tag is byte-patched to 1 in
+  place; PNG re-encoded (pixel-lossless); lossy formats refused. Atomic tmp+rename; `[edit]
+  rotate_keeps_mtime` (default true) restores the mtime, on the lossy path too
 - Resize / scale - fast_image_resize - PLANNED
 - Format convert (single + batch) - core encode - PLANNED
 CLI / batch
 - Batch convert / resize - PLANNED
 - Batch compress / optimize (oxipng/mozjpeg or shell-out) - open question O-2 - PLANNED
 RAW
-- RAW = EMBEDDED PREVIEW FIRST: open a RAW by its embedded JPEG (size gate: skip a preview smaller than the fit rect; honor orientation) behind the pluggable decoder trait - what Photo Mechanic, Narrative and XnViewMP's default do, FastRawViewer decodes on purpose (exposure argument) [RESEARCH_culling-tools.md] - PLANNED (v0.9, gated by spike S7: crate choice, preview-size survey over the owner's cameras); FULL decode (LibRaw / rawler) post-1.0
-TUI / terminal
-- S4 re-scoped 2026-08-29: not a full TUI viewer - a cull STRIP over the kitty graphics protocol (sixel only where the terminal is foot; viuer / ratatui-image abstract both) + ONE CLI verb `--print` / thumb-to-file for previewers (yazi, ranger) [RESEARCH_terminal-viewers.md] - post-1.0 (S4 gates it)
-Annotation (arrows / text / blur over an image)
-- Studied 2026-09-22 [RESEARCH_satty.md]: satty measures the floor at ~12k LoC of vector tools (its
-  text tool alone is 1.9k) - raster-adjacent scope D-3 excludes. PROPOSED, not ruled: DELEGATE - an
-  O-3 hook / opener that pipes the current image to satty and reloads on save (post-1.0, with hooks);
-  never in-app tools. Single ideas pulled forward instead: clipboard copy = pipe to a configurable
-  `copy-command` (wl-copy) [v1.0 table stake]; crop modifier grammar (Alt centered, Shift
-  aspect-snap, Ctrl square) - TAKEN by the v0.6 crop (2026-10-01, journal 0032); unbound-key name
-  in the status line - BUILT v0.6 (2026-09-22, journal 0030: an unbound chord shows its own
-  `[keys.*]` spelling, "unbound: alt+k").
+- RAW = EMBEDDED PREVIEW FIRST: open a RAW by its embedded JPEG (size gate: skip a preview
+smaller than the fit rect; honor orientation) behind the pluggable decoder trait - what
+Photo Mechanic, Narrative and XnViewMP's default do, FastRawViewer decodes on purpose
+(exposure argument) [RESEARCH_culling-tools.md] - PLANNED (v0.9, gated by spike S7: crate
+choice, preview-size survey over the owner's cameras); FULL decode (LibRaw / rawler)
+post-1.0 TUI / terminal
+- S4 re-scoped 2026-08-29: not a full TUI viewer - a cull STRIP over the kitty graphics
+protocol (sixel only where the terminal is foot; viuer / ratatui-image abstract both) + ONE
+CLI verb `--print` / thumb-to-file for previewers (yazi, ranger)
+[RESEARCH_terminal-viewers.md] - post-1.0 (S4 gates it) Annotation (arrows / text / blur
+over an image)
+- Studied 2026-09-22 [RESEARCH_satty.md]: satty measures the floor at ~12k LoC of vector
+  tools (its text tool alone is 1.9k) - raster-adjacent scope D-3 excludes. PROPOSED, not
+  ruled: DELEGATE - an O-3 hook / opener that pipes the current image to satty and reloads
+  on save (post-1.0, with hooks); never in-app tools. Single ideas pulled forward instead:
+  clipboard copy = pipe to a configurable `copy-command` (wl-copy) [v1.0 table stake]; crop
+  modifier grammar (Alt centered, Shift aspect-snap, Ctrl square) - TAKEN by the v0.6 crop
+  (2026-10-01, journal 0032); unbound-key name in the status line - BUILT v0.6 (2026-09-22,
+  journal 0030: an unbound chord shows its own `[keys.*]` spelling, "unbound: alt+k").
 
 ## 6. Spikes (gate before app code - revisited 2026-08-27)
 
-STATUS: S1 + S2 (toolkit + fast decode/prefetch) were the real blockers and PASSED; v0.1 app code started
-on them (journals 0000, 0009). S3 (formats) is a quick v0.1.x confirm; S4 (TUI) is post-v1; S5's watch is
-v0.3. The original "blocking S1-S5" gate was over-broad.
+STATUS: S1 + S2 (toolkit + fast decode/prefetch) were the real blockers and PASSED; v0.1 app
+code started on them (journals 0000, 0009). S3 (formats) is a quick v0.1.x confirm; S4 (TUI)
+is post-v1; S5's watch is v0.3. The original "blocking S1-S5" gate was over-broad.
 
-Each spike is spikes/<name>/ with RUN.md (exact commands, the risk it answers, the pass/fail budget)
-and RESULTS.md (bold Verdict, real numbers, decision, follow-ups folded here). Spike code is throwaway.
+Each spike is spikes/<name>/ with RUN.md (exact commands, the risk it answers, the pass/fail
+budget) and RESULTS.md (bold Verdict, real numbers, decision, follow-ups folded here). Spike
+code is throwaway.
 
-- S1 GUI hot-path: THREE display paths on the same image hot-path - egui (eframe, native Wayland via the
-  vendored egui PR #8398 patch), winit+wgpu (no framework), and a CPU softbuffer baseline (fast_image_resize,
-  swayimg's model) that doubles as the `--no-gpu` fallback. Decode -> display -> zoom/pan/rotate + a
-  virtualized thumbnail grid over a big folder (5k-50k). Measure (RELEASE ONLY, per D-5a): frame time, idle
-  CPU (reactive -> ~0%), occluded CPU (~0%, proves the eframe patch), memory, grid-scroll cost, LoC /
-  ergonomics. Rig adapted from music_player/spikes/gui_cost/measure.sh. DECIDES D-5 - GPU is primary; the
-  CPU path is the low-VRAM fallback + baseline, not the default.
-  - MEASUREMENT MODEL: a viewer is REACTIVE (draws only on input), so measure idle CPU (~0), occluded CPU
-    (~0), open-to-pixels, and per-zoom-step cost (`--bench`: re-scale + present) - NOT sustained fps.
-  - softbuffer measured (dev sway, 800x600 window): present ~0.7ms, zoom re-scale 8.9ms (8MP) / 18.6ms
-    (16MP) with caching + fast_image_resize -> a USABLE `--no-gpu` fallback (smooth ~8MP, borderline 16MP;
-    re-scales from full-res each step, so O-8 decode-to-fit helps). GPU should make zoom ~free (transform on
-    a once-uploaded texture); the winit_wgpu/egui rows will confirm.
-  - S1 PHASE 2 (thumbnail grid) - PASS (2026-08-28, spikes/grid/): virtualized `ScrollArea::show_viewport`
-    + a std::thread thumb worker-pool + visible-window texture load/unload. RELEASE, 40k @ fullscreen
-    3440x1440: idle 0.0%, occluded 0.0% (reactive), grid-scroll 0.66ms/frame build, open-to-first-thumbs
-    36ms, RSS 267MB (bounded by visible textures, NOT folder size). App-code takeaways: row-bounded
-    read-ahead (never raw geometry); byte-budget eviction of the CPU thumb cache (spike left it unbounded).
-    CORRECTION (2026-08-28, measured on the owner's real 153k folder): blik's scan is FAST - 153,227 images
-    enumerated in ~1-2s (walkdir uses readdir d_type, NO per-file stat; raw readdir of 306k entries = 1.4s).
-    The earlier "~85s NAS" was `ls -l` stat-storming every file cold over the network, NOT blik. So the S5
-    async-scan SPIKE is SUPERSEDED (unnecessary); v0.3 just runs `scan_dir` off-thread so the first frame is
-    instant during that ~1-2s.
-- S2 Decode + lazy-load throughput: image + fast_image_resize. Open-first-image latency, neighbor
-  prefetch, EXIF-orientation correctness, big-folder scan time. Decides the perf model behind principle 1.
-- S3 Format coverage: webp / avif / heif (libheif-rs) / svg (resvg) / animated GIF. Which decode
-  cleanly, at what cost, what gotchas. Confirms D-4. v0.1.x DONE (static): SVG (resvg, default) + HEIF/AVIF
-  (libheif, `heif` feature, default off) all decode; HEIC/AVIF ~22ms (2MP-source); SVG colors correct.
-  Animated GIF/WebP = Phase C. (journal 0013)
-- S4 TUI feasibility: ratatui-image in foot (sixel). Display quality, and whether ANY interaction
-  (zoom region, crop selection) is usable in a terminal. DECIDES D-6.
-- S5 Directory scan + watch: SUPERSEDED as a spike (2026-08-28). The scan half is a non-issue - blik's
-  enumerate is readdir-fast (153k in ~1-2s; the "~85s" was `ls -l`, not blik), so v0.3 just scans off-thread,
-  no spike. The watch half (notify/inotify -> live grid updates) is deferred POLISH, not a gate. (See sec 5
-  Grid + R-3.)
-- S6 tree panel (2026-08-28, spikes/tree_panel/) - PASS; BUILT as v0.5 on 2026-09-01 (journal 0025, fresh code from these patterns). A lazy folder tree as `egui::Panel::left` +
-  `CentralPanel` inside the fork's root `ui()`, a row context menu, drag-and-drop from the grid onto rows
-  (spring-load), modal prompts, a window-close intercept. RELEASE, fullscreen 3440x1440: idle 0.0%,
-  occluded 0.0%, 0.0% with the menu / a modal / the prompt open or the pointer parked on the resize edge;
-  10.5k expanded rows: flatten 2.1 ms (on change only), paint 0.11 ms/frame; expand of 10k subdirs 5-6 ms;
-  reveal to depth 20 under 1 ms (39 ms cold over sshfs); 115k folder-counts/s in the background; RSS 120
-  MB. App-code takeaways: `egui::Panel` (there is no `SidePanel` in 0.36); the four zero-idle style knobs
-  (animation_time 0, text-cursor blink off, scroll animation none, no tooltips); read app keys from RAW
-  events and keep rows / cells non-focusable (egui's own Tab traversal contests Tab); `close_requested()`
-  is a one-frame flag (CancelClose in that frame, latch the quit); no stat per entry (d_type + one
-  mountinfo read); the pure `Nav` contract + lazy model unit-tested. See spikes/tree_panel/RESULTS.md and
-  journal 0022.
+- S1 GUI hot-path: THREE display paths on the same image hot-path - egui (eframe, native
+  Wayland via the vendored egui PR #8398 patch), winit+wgpu (no framework), and a CPU
+  softbuffer baseline (fast_image_resize, swayimg's model) that doubles as the `--no-gpu`
+  fallback. Decode -> display -> zoom/pan/rotate + a virtualized thumbnail grid over a big
+  folder (5k-50k). Measure (RELEASE ONLY, per D-5a): frame time, idle CPU (reactive -> ~0%),
+  occluded CPU (~0%, proves the eframe patch), memory, grid-scroll cost, LoC / ergonomics.
+  Rig adapted from music_player/spikes/gui_cost/measure.sh. DECIDES D-5 - GPU is primary;
+  the CPU path is the low-VRAM fallback + baseline, not the default.
+  - MEASUREMENT MODEL: a viewer is REACTIVE (draws only on input), so measure idle CPU (~0),
+    occluded CPU (~0), open-to-pixels, and per-zoom-step cost (`--bench`: re-scale +
+    present) - NOT sustained fps.
+  - softbuffer measured (dev sway, 800x600 window): present ~0.7ms, zoom re-scale 8.9ms
+    (8MP) / 18.6ms (16MP) with caching + fast_image_resize -> a USABLE `--no-gpu` fallback
+    (smooth ~8MP, borderline 16MP; re-scales from full-res each step, so O-8 decode-to-fit
+    helps). GPU should make zoom ~free (transform on a once-uploaded texture); the
+    winit_wgpu/egui rows will confirm.
+  - S1 PHASE 2 (thumbnail grid) - PASS (2026-08-28, spikes/grid/): virtualized
+    `ScrollArea::show_viewport`
+    + a std::thread thumb worker-pool + visible-window texture load/unload. RELEASE, 40k @
+    fullscreen 3440x1440: idle 0.0%, occluded 0.0% (reactive), grid-scroll 0.66ms/frame
+    build, open-to-first-thumbs 36ms, RSS 267MB (bounded by visible textures, NOT folder
+    size). App-code takeaways: row-bounded read-ahead (never raw geometry); byte-budget
+    eviction of the CPU thumb cache (spike left it unbounded). CORRECTION (2026-08-28,
+    measured on the owner's real 153k folder): blik's scan is FAST - 153,227 images
+    enumerated in ~1-2s (walkdir uses readdir d_type, NO per-file stat; raw readdir of 306k
+    entries = 1.4s). The earlier "~85s NAS" was `ls -l` stat-storming every file cold over
+    the network, NOT blik. So the S5 async-scan SPIKE is SUPERSEDED (unnecessary); v0.3 just
+    runs `scan_dir` off-thread so the first frame is instant during that ~1-2s.
+- S2 Decode + lazy-load throughput: image + fast_image_resize. Open-first-image latency,
+  neighbor prefetch, EXIF-orientation correctness, big-folder scan time. Decides the perf
+  model behind principle 1.
+- S3 Format coverage: webp / avif / heif (libheif-rs) / svg (resvg) / animated GIF. Which
+  decode cleanly, at what cost, what gotchas. Confirms D-4. v0.1.x DONE (static): SVG
+  (resvg, default) + HEIF/AVIF (libheif, `heif` feature, default off) all decode; HEIC/AVIF
+  ~22ms (2MP-source); SVG colors correct. Animated GIF/WebP = Phase C. (journal 0013)
+- S4 TUI feasibility: ratatui-image in foot (sixel). Display quality, and whether ANY
+  interaction (zoom region, crop selection) is usable in a terminal. DECIDES D-6.
+- S5 Directory scan + watch: SUPERSEDED as a spike (2026-08-28). The scan half is a
+  non-issue - blik's enumerate is readdir-fast (153k in ~1-2s; the "~85s" was `ls -l`, not
+  blik), so v0.3 just scans off-thread, no spike. The watch half (notify/inotify -> live
+  grid updates) is deferred POLISH, not a gate. (See sec 5 Grid + R-3.)
+- S6 tree panel (2026-08-28, spikes/tree_panel/) - PASS; BUILT as v0.5 on 2026-09-01
+  (journal 0025, fresh code from these patterns). A lazy folder tree as
+  `egui::Panel::left` + `CentralPanel` inside the fork's root `ui()`, a row context menu,
+  drag-and-drop from the grid onto rows (spring-load), modal prompts, a window-close
+  intercept. RELEASE, fullscreen 3440x1440: idle 0.0%, occluded 0.0%, 0.0% with the menu / a
+  modal / the prompt open or the pointer parked on the resize edge; 10.5k expanded rows:
+  flatten 2.1 ms (on change only), paint 0.11 ms/frame; expand of 10k subdirs 5-6 ms; reveal
+  to depth 20 under 1 ms (39 ms cold over sshfs); 115k folder-counts/s in the background;
+  RSS 120 MB. App-code takeaways: `egui::Panel` (there is no `SidePanel` in 0.36); the four
+  zero-idle style knobs (animation_time 0, text-cursor blink off, scroll animation none, no
+  tooltips); read app keys from RAW events and keep rows / cells non-focusable (egui's own
+  Tab traversal contests Tab); `close_requested()` is a one-frame flag (CancelClose in that
+  frame, latch the quit); no stat per entry (d_type + one mountinfo read); the pure `Nav`
+  contract + lazy model unit-tested. See spikes/tree_panel/RESULTS.md and journal 0022.
 
-- S7 RAW embedded preview (planned, gates v0.9): pick the extraction crate, survey preview sizes over
-  the owner's cameras (the G80's is the size gate's first data point), orientation, time-to-pixels vs
-  the JPEG path. PASS = a RAW opens as fast as its JPEG sibling with no full decode.
-- S8 edit write-back (2026-09-16, spikes/edit_writeback/) - PASS; gates the v0.6 rotate/flip slice.
-  turbojpeg lossless transform (system libjpeg-turbo via pkg-config, crate default cmake build OFF):
-  24MP ops 81-259 ms, rot90+rot270 roundtrip byte-identical; EXIF APP1 survives the transform and a
-  ~60-line in-place TIFF byte patch resets Orientation to 1 (no img-parts dependency); orientation x
-  view-rotate composes into one physical op (90-degree outputs decode within +-3 counts of
-  decode-then-rotate - integer IDCT rounding, DCT data identical; 180/flips exact); 4K PNG re-encode
-  163 ms, pixel-lossless; tmp+rename+filetime mtime restore works. FINDING: non-MCU-aligned JPEGs
-  (16x16 at 4:2:0) cannot transform losslessly - `perfect` rejects, `trim` cuts up to 15 px;
-  proposed policy REFUSE with a message (owner to confirm; SUPERSEDED 2026-09-22 - the owner ruled
+- S7 RAW embedded preview (planned, gates v0.9): pick the extraction crate, survey preview
+  sizes over the owner's cameras (the G80's is the size gate's first data point),
+  orientation, time-to-pixels vs the JPEG path. PASS = a RAW opens as fast as its JPEG
+  sibling with no full decode.
+- S8 edit write-back (2026-09-16, spikes/edit_writeback/) - PASS; gates the v0.6 rotate/flip
+  slice. turbojpeg lossless transform (system libjpeg-turbo via pkg-config, crate default
+  cmake build OFF): 24MP ops 81-259 ms, rot90+rot270 roundtrip byte-identical; EXIF APP1
+  survives the transform and a ~60-line in-place TIFF byte patch resets Orientation to 1 (no
+  img-parts dependency); orientation x view-rotate composes into one physical op (90-degree
+  outputs decode within +-3 counts of decode-then-rotate - integer IDCT rounding, DCT data
+  identical; 180/flips exact); 4K PNG re-encode 163 ms, pixel-lossless; tmp+rename+filetime
+  mtime restore works. FINDING: non-MCU-aligned JPEGs (16x16 at 4:2:0) cannot transform
+  losslessly - `perfect` rejects, `trim` cuts up to 15 px; proposed policy REFUSE with a
+  message (owner to confirm; SUPERSEDED 2026-09-22 - the owner ruled
   warn-then-re-encode-on-confirm instead, `[edit] jpeg_lossy_fallback`, journal 0030). See
   spikes/edit_writeback/RESULTS.md and journal 0028.
-- S9 crop transform (2026-10-01, spikes/crop_transform/) - PASS; gates the v0.6.x crop slice.
-  KEY FINDING: turbojpeg's crop region is in DESTINATION space (op first, then crop) - the crate
-  doc claims the opposite; the rect the user frames on screen goes into TransformCrop as-is, no
-  mapping. Only the ORIGIN must sit on the dest image's MCU grid (16x16 / 16x8 / 8x8 by
-  subsampling, axes swapped by a 90-degree net transform); w/h are free. Crop cannot rescue a
-  rotate on an unaligned source (op runs on the whole image first), but op-None crop works on
-  EVERY JPEG. APP1 verbatim (orientation patched by the app; EXIF pixel-dimension tags stay stale
-  - recorded limitation, not patched). 24MP crop 21-49 ms. See spikes/crop_transform/RESULTS.md
-  and journal 0031.
+- S9 crop transform (2026-10-01, spikes/crop_transform/) - PASS; gates the v0.6.x crop
+  slice. KEY FINDING: turbojpeg's crop region is in DESTINATION space (op first, then
+  crop) - the crate doc claims the opposite; the rect the user frames on screen goes into
+  TransformCrop as-is, no mapping. Only the ORIGIN must sit on the dest image's MCU grid
+  (16x16 / 16x8 / 8x8 by subsampling, axes swapped by a 90-degree net transform); w/h are
+  free. Crop cannot rescue a rotate on an unaligned source (op runs on the whole image
+  first), but op-None crop works on EVERY JPEG. APP1 verbatim (orientation patched by the
+  app; EXIF pixel-dimension tags stay stale
+  - recorded limitation, not patched). 24MP crop 21-49 ms. See
+  spikes/crop_transform/RESULTS.md and journal 0031.
 
 Non-blocking / later: on-disk thumbnail cache design; opt-in SQLite metadata schema.
 
 ## 7. Research pipeline
 
-Order (owner-specified): Viewers -> Organizers -> Processing -> Compression -> (maybe) Color pickers.
-Surface = Arch Wiki List_of_applications/Multimedia (local snapshot dated 2025-07-02): 43 viewers,
-16 organizers, 12 processing, 12 compression, 20 color pickers. See SURVEY.md for the full enumerated
-list and the steal/avoid sweep.
+Order (owner-specified): Viewers -> Organizers -> Processing -> Compression -> (maybe) Color
+pickers. Surface = Arch Wiki List_of_applications/Multimedia (local snapshot dated
+2025-07-02): 43 viewers, 16 organizers, 12 processing, 12 compression, 20 color pickers. See
+SURVEY.md for the full enumerated list and the steal/avoid sweep.
 
-Process (from the ds methodology): read a tool (source where feasible, cloned read-only into reference/),
-write a RESEARCH_<tool>.md (described behavior + ideas only, no code copied - license guard), then
-rule each feature into this file's feature catalog as HAVE / ADD / REJECT+why / DEFER. RESEARCH_* files
-are LIVING inventories since 2026-08-29 (before: frozen after their commit - superseded, the freeze let
-UNVERIFIED claims and stale `blik:` status lines live forever): each carries `Last verified:` +
-`Changelog:` in its header, every claim cites file:line or URL + access date, nothing stays labelled
-UNVERIFIED (verify or delete), and DOC-SYNC applies to their `blik:` lines. Proprietary tools are sourced
-from manuals, installed files, and forum evidence (precedent: RESEARCH_XnViewMP.md). The verdict lives here.
+Process (from the ds methodology): read a tool (source where feasible, cloned read-only into
+reference/), write a RESEARCH_<tool>.md (described behavior + ideas only, no code copied -
+license guard), then rule each feature into this file's feature catalog as HAVE / ADD /
+REJECT+why / DEFER. RESEARCH_* files are LIVING inventories since 2026-08-29 (before: frozen
+after their commit - superseded, the freeze let UNVERIFIED claims and stale `blik:` status
+lines live forever): each carries `Last verified:` + `Changelog:` in its header, every claim
+cites file:line or URL + access date, nothing stays labelled UNVERIFIED (verify or delete),
+and DOC-SYNC applies to their `blik:` lines. Proprietary tools are sourced from manuals,
+installed files, and forum evidence (precedent: RESEARCH_XnViewMP.md). The verdict lives
+here.
 
 Priority tools to study first:
-- Viewers DONE: swayimg, imv, nsxiv, feh, vimiv-qt, qView, pqiv, nomacs, shufti, and (2026-08-29)
-  oculante, Loupe (+glycin), Emulsion, swiv, XnViewMP, IrfanView, mcomix, YACReader, the terminal
-  viewers (chafa / timg / viu / kitty icat / ueberzugpp), plus the whole-market RESEARCH_landscape-2026.md
-  and the culling-native tools RESEARCH_culling-tools.md (Photo Mechanic, FastRawViewer, Narrative,
-  AfterShoot, darktable culling, digiKam light table). SKIPPED (minor / duplicative / archived): PhotoQt,
-  Ristretto, Viewnior, qimgv (its mpv-video-in-viewer idea noted, deferred). Viewer sweep COMPLETE;
-  the corpus is re-verified every release (living inventories, see above).
+- Viewers DONE: swayimg, imv, nsxiv, feh, vimiv-qt, qView, pqiv, nomacs, shufti, and
+  (2026-08-29) oculante, Loupe (+glycin), Emulsion, swiv, XnViewMP, IrfanView, mcomix,
+  YACReader, the terminal viewers (chafa / timg / viu / kitty icat / ueberzugpp), plus the
+  whole-market RESEARCH_landscape-2026.md and the culling-native tools
+  RESEARCH_culling-tools.md (Photo Mechanic, FastRawViewer, Narrative, AfterShoot, darktable
+  culling, digiKam light table). SKIPPED (minor / duplicative / archived): PhotoQt,
+  Ristretto, Viewnior, qimgv (its mpv-video-in-viewer idea noted, deferred). Viewer sweep
+  COMPLETE; the corpus is re-verified every release (living inventories, see above).
 - Annotation (owner-added 2026-09-22): Satty [RESEARCH_satty.md] - the screenshot-annotation
-  complement; verdict lives in sec 5 "Annotation" (delegate via hook, steal clipboard/crop/keys ideas).
-- Organizers DONE: nomacs, gThumb, Geeqie [RESEARCH_*.md] - the light-organizer research is complete
-  (collections, flag-buckets/marks/ratings, cull engine, LocationSource, central-DB metadata). The heavy
-  DAMs (digiKam, Shotwell, KPhotoAlbum, Phototonic) are the "what blik is NOT" reference - not swept
-  (import pipelines / tag databases / face recognition / editing = out of scope).
-- Processing: ImageMagick, GraphicsMagick, G'MIC, Converseen, Switcheroo, CropGUI, XL Converter. DEFERRED
-  (lean sweep): O-2 resolved native-first WITHOUT it; sweep these later only to refine long-tail ops +
-  which processing features to expose, once feature-selection is done.
+  complement; verdict lives in sec 5 "Annotation" (delegate via hook, steal
+  clipboard/crop/keys ideas).
+- Organizers DONE: nomacs, gThumb, Geeqie [RESEARCH_*.md] - the light-organizer research is
+  complete (collections, flag-buckets/marks/ratings, cull engine, LocationSource, central-DB
+  metadata). The heavy DAMs (digiKam, Shotwell, KPhotoAlbum, Phototonic) are the "what blik
+  is NOT" reference - not swept (import pipelines / tag databases / face recognition /
+  editing = out of scope).
+- Processing: ImageMagick, GraphicsMagick, G'MIC, Converseen, Switcheroo, CropGUI, XL
+  Converter. DEFERRED (lean sweep): O-2 resolved native-first WITHOUT it; sweep these later
+  only to refine long-tail ops + which processing features to expose, once feature-selection
+  is done.
 - Compression: oxipng, pngquant, jpegoptim, mozjpeg, zopflipng, guetzli, Curtail, Trimage.
 
-Bonus deliverable: after the sweep, name the MOST-SIMILAR existing program(s) to blik's exact scope
-(fast viewer + light file-op organizer + structural edit + batch, no DAM, no editor) and assess whether
-there is a real market gap. Lands as a positioning section in SURVEY.md and summarized here.
+Bonus deliverable: after the sweep, name the MOST-SIMILAR existing program(s) to blik's
+exact scope (fast viewer + light file-op organizer + structural edit + batch, no DAM, no
+editor) and assess whether there is a real market gap. Lands as a positioning section in
+SURVEY.md and summarized here.
 
-Research gaps (audit 2026-08-28) - SUPERSEDED 2026-08-29: every gap below is closed by the 11 new
-RESEARCH files named in the priority list above and by BENCHMARKS.md (the "zero competitor timings"
-item); the list is kept as the record of what was missing and why it mattered:
-- No tool whose PURPOSE is culling was studied: Photo Mechanic (the professional standard - instant
-  embedded-preview open + tag / reject at speed, i.e. principles 1 + 2 practised for 20 years),
-  FastRawViewer, Narrative Select / AfterShoot, darktable's lighttable, digiKam's light table. blik's cull
-  model was derived from viewers that cull as a side feature.
-- The two anchor tools of the positioning have no RESEARCH file: XnViewMP ("closest feature shape",
-  "heavy, slow" - asserted, never measured, no version noted) and IrfanView ("the reference feel").
-- The Rust / GPU peer group is absent: oculante (Rust + wgpu, already ships crop / rotate / resize /
-  convert), Emulsion, Loupe (GNOME's default: GTK4 + Rust + sandboxed glycin decoders, JXL / HEIF,
-  color-managed), swiv (cloned into reference/, never written up).
-- Categories with catalog entries but no prior art: archive viewing (mcomix, YACReader); the S4 TUI
-  (chafa, viu, kitty icat, timg).
-- ZERO competitor timings: principle 1's number was never measured on any other viewer on the same file.
-- Conflations in SURVEY: "almost none are Wayland-native" holds only for no-toolkit clients - GTK4 / Qt6
-  apps are native Wayland clients and GPU-rendered, so those two legs of the "empty intersection" carry
-  less than the text implies. What survives: the native keyboard cull loop + undo safety, open-to-pixels
-  speed (measured on blik only), open source, egui-light.
-- Catalog gaps the audit surfaced: a COMPARE / side-by-side view (the one culling staple every pro tool
-  has; post-1.0 in ROADMAP), natural sort, JXL, color management, fullscreen toggle, clipboard, drag-in
-  to open, chessboard (the ROADMAP v0.8 table-stakes list).
-Verdict (2026-08-28): a lean re-check is a v1.0 GATE. DONE 2026-08-29, beyond the lean version: the
-culling workflows (RESEARCH_culling-tools.md), a screen-probe open-to-pixels benchmark of seven viewers
-(BENCHMARKS.md - hyperfine cannot see pixels, it only confirmed process start is not the cost),
-RESEARCH_XnViewMP.md + RESEARCH_IrfanView.md from manuals / installed files / forums, source walks of
-oculante, Loupe + glycin, Emulsion, swiv, mcomix, YACReader, and the terminal viewers. The positioning in
-sec 2 is now written FROM the numbers.
+Research gaps (audit 2026-08-28) - SUPERSEDED 2026-08-29: every gap below is closed by the
+11 new RESEARCH files named in the priority list above and by BENCHMARKS.md (the "zero
+competitor timings" item); the list is kept as the record of what was missing and why it
+mattered:
+- No tool whose PURPOSE is culling was studied: Photo Mechanic (the professional standard -
+  instant embedded-preview open + tag / reject at speed, i.e. principles 1 + 2 practised for
+  20 years), FastRawViewer, Narrative Select / AfterShoot, darktable's lighttable, digiKam's
+  light table. blik's cull model was derived from viewers that cull as a side feature.
+- The two anchor tools of the positioning have no RESEARCH file: XnViewMP ("closest feature
+  shape", "heavy, slow" - asserted, never measured, no version noted) and IrfanView ("the
+  reference feel").
+- The Rust / GPU peer group is absent: oculante (Rust + wgpu, already ships crop / rotate /
+  resize / convert), Emulsion, Loupe (GNOME's default: GTK4 + Rust + sandboxed glycin
+  decoders, JXL / HEIF, color-managed), swiv (cloned into reference/, never written up).
+- Categories with catalog entries but no prior art: archive viewing (mcomix, YACReader); the
+  S4 TUI (chafa, viu, kitty icat, timg).
+- ZERO competitor timings: principle 1's number was never measured on any other viewer on
+  the same file.
+- Conflations in SURVEY: "almost none are Wayland-native" holds only for no-toolkit
+  clients - GTK4 / Qt6 apps are native Wayland clients and GPU-rendered, so those two legs
+  of the "empty intersection" carry less than the text implies. What survives: the native
+  keyboard cull loop + undo safety, open-to-pixels speed (measured on blik only), open
+  source, egui-light.
+- Catalog gaps the audit surfaced: a COMPARE / side-by-side view (the one culling staple
+  every pro tool has; post-1.0 in ROADMAP), natural sort, JXL, color management, fullscreen
+  toggle, clipboard, drag-in to open, chessboard (the ROADMAP v0.8 table-stakes list).
+  Verdict (2026-08-28): a lean re-check is a v1.0 GATE. DONE 2026-08-29, beyond the lean
+  version: the culling workflows (RESEARCH_culling-tools.md), a screen-probe open-to-pixels
+  benchmark of seven viewers (BENCHMARKS.md - hyperfine cannot see pixels, it only confirmed
+  process start is not the cost), RESEARCH_XnViewMP.md + RESEARCH_IrfanView.md from manuals
+  / installed files / forums, source walks of oculante, Loupe + glycin, Emulsion, swiv,
+  mcomix, YACReader, and the terminal viewers. The positioning in sec 2 is now written FROM
+  the numbers.
 
 ## 8. Risk register
 
-- R-1 GUI toolkit churn / wrong choice. Mitigation: S1 measures three paths (RELEASE) before committing;
-  core stays toolkit-agnostic behind a Ui-style seam (lock_surface -> pixmap) so a re-host is bounded. GPU
-  is primary; the CPU softbuffer path is kept as a fallback so a toolkit problem cannot strand the viewer.
+- R-1 GUI toolkit churn / wrong choice. Mitigation: S1 measures three paths (RELEASE) before
+  committing; core stays toolkit-agnostic behind a Ui-style seam (lock_surface -> pixmap) so
+  a re-host is bounded. GPU is primary; the CPU softbuffer path is kept as a fallback so a
+  toolkit problem cannot strand the viewer.
 - R-2 Format coverage gaps (HEIF/AVIF/animated) surprise us late. Mitigation: S3 up front.
-- R-3 "Fast open" not actually fast on real folders (network mounts, huge dirs). DOWNGRADED (2026-08-28,
-  measured): blik's enumerate IS cheap - readdir/walkdir with d_type, 153k in ~1-2s; the "~85s" scare was
-  `ls -l` stat-storming cold over NFS, not blik. Residual: a ~1-2s scan on the main thread would hitch the
-  first frame, so v0.3 scans OFF-THREAD (window paints immediately). Decode throughput stays S2's domain.
-  The S5 async-scan spike is superseded (see sec 6).
-- R-4 Scope creep toward an editor or a DAM. Mitigation: principle 3 + scope section; every feature
-  request checked against IS-NOT before it enters the catalog.
-- R-5 Lossless JPEG rotate/crop expectations vs re-encode. Mitigation: decide per-op during S3/edit design.
-- R-6 eframe-on-Wayland occluded spin: eframe 0.36.1 pins a core (~100%) when the window is occluded on
-  native Wayland (a ControlFlow::Poll bug), fixed upstream in egui PR #8398 (unreleased as of 2026-08-26).
-  Mitigation: the egui path vendors eframe 0.36.1 + the two-hunk patch (see music_player/vendor/eframe/
-  UNDA-PATCH.md); delete the vendored copy once a release carries #8398 (tracked in section 11).
-- R-7 Benchmarks are from a Ryzen 9950X3D (very fast CPU); numbers may not hold on slow CPUs. Mitigation:
-  GPU-primary (D-5) offloads DISPLAY to the GPU, so egui zoom stays smooth regardless of CPU; the remaining
-  slow-CPU bottleneck is DECODE + thumbnail generation, addressed by O-8 (scaled decode-to-fit) +
-  embedded-thumbnail + the thumbnail cache. VALIDATE S1/S2 open-to-pixels + the softbuffer fallback on a
-  slow CPU (owner runs on a slow box) before trusting the "fast open" budget. The softbuffer `--no-gpu`
-  fallback will be noticeably slower on weak CPUs - it is a compatibility path, not a performance one.
-- R-8 Destructive file-ops data loss (cull is blik's differentiator and inherently destructive). Mitigation:
-  Delete = XDG TRASH default (recoverable) + single-level undo; Shift+Delete = permanent is the ONLY
-  non-recoverable path; a move INTO a bin handles name COLLISION (rename ` (n)`) + CROSS-FILESYSTEM (EXDEV
-  copy+delete); native ops only (no shell interpolation). Undo restores from the trash by original path (it
-  re-lists the trash; keeping the trash handle is a possible optimization, not what ships). Proven in
-  spikes/cull (12/12 selftest); app code carries unit tests + a sandbox sentinel guard for any destructive
-  test. (Was absent from the register until the cull spike; earned 2026-08-28.) v0.4.1 HARDENING (a
-  review found undo could overwrite files and desync the list): NOTHING in `fileops` ever overwrites an
-  existing file - undo of a move REFUSES an occupied original (as the trash crate's restore does) and the
-  entry stays in the undo record so `u` retries it; an entry whose restore failed is never re-inserted into
-  the list (no phantom entries); an op that changed nothing leaves the previous undo record intact; a
-  dangling symlink counts as occupied; a failed EXDEV copy leaves no partial file in the bin; a move never
-  dereferences a symlink (same-device rename moves the link, cross-filesystem is refused); a batch cull of
-  marked images keeps the SAME image current (cursor bookkeeping in `Playlist::remove`/`insert`); and a
-  restored file's cached decode - or cached FAILURE - is forgotten (`Prefetcher::forget` / `Thumbnailer::
-  forget`) so it re-decodes. The orchestration (`cull.rs`) moved from the bin into blik-core so all of this
+- R-3 "Fast open" not actually fast on real folders (network mounts, huge dirs). DOWNGRADED
+  (2026-08-28, measured): blik's enumerate IS cheap - readdir/walkdir with d_type, 153k in
+  ~1-2s; the "~85s" scare was `ls -l` stat-storming cold over NFS, not blik. Residual: a
+  ~1-2s scan on the main thread would hitch the first frame, so v0.3 scans OFF-THREAD
+  (window paints immediately). Decode throughput stays S2's domain. The S5 async-scan spike
+  is superseded (see sec 6).
+- R-4 Scope creep toward an editor or a DAM. Mitigation: principle 3 + scope section; every
+  feature request checked against IS-NOT before it enters the catalog.
+- R-5 Lossless JPEG rotate/crop expectations vs re-encode. Mitigation: decide per-op during
+  S3/edit design.
+- R-6 eframe-on-Wayland occluded spin: eframe 0.36.1 pins a core (~100%) when the window is
+  occluded on native Wayland (a ControlFlow::Poll bug), fixed upstream in egui PR #8398
+  (unreleased as of 2026-08-26). Mitigation: the egui path vendors eframe 0.36.1 + the
+  two-hunk patch (see music_player/vendor/eframe/ UNDA-PATCH.md); delete the vendored copy
+  once a release carries #8398 (tracked in section 11).
+- R-7 Benchmarks are from a Ryzen 9950X3D (very fast CPU); numbers may not hold on slow
+  CPUs. Mitigation: GPU-primary (D-5) offloads DISPLAY to the GPU, so egui zoom stays smooth
+  regardless of CPU; the remaining slow-CPU bottleneck is DECODE + thumbnail generation,
+  addressed by O-8 (scaled decode-to-fit) + embedded-thumbnail + the thumbnail cache.
+  VALIDATE S1/S2 open-to-pixels + the softbuffer fallback on a slow CPU (owner runs on a
+  slow box) before trusting the "fast open" budget. The softbuffer `--no-gpu` fallback will
+  be noticeably slower on weak CPUs - it is a compatibility path, not a performance one.
+- R-8 Destructive file-ops data loss (cull is blik's differentiator and inherently
+  destructive). Mitigation: Delete = XDG TRASH default (recoverable) + single-level undo;
+  Shift+Delete = permanent is the ONLY non-recoverable path; a move INTO a bin handles name
+  COLLISION (rename ` (n)`) + CROSS-FILESYSTEM (EXDEV copy+delete); native ops only (no
+  shell interpolation). Undo restores from the trash by original path (it re-lists the
+  trash; keeping the trash handle is a possible optimization, not what ships). Proven in
+  spikes/cull (12/12 selftest); app code carries unit tests + a sandbox sentinel guard for
+  any destructive test. (Was absent from the register until the cull spike; earned
+  2026-08-28.) v0.4.1 HARDENING (a review found undo could overwrite files and desync the
+  list): NOTHING in `fileops` ever overwrites an existing file - undo of a move REFUSES an
+  occupied original (as the trash crate's restore does) and the entry stays in the undo
+  record so `u` retries it; an entry whose restore failed is never re-inserted into the list
+  (no phantom entries); an op that changed nothing leaves the previous undo record intact; a
+  dangling symlink counts as occupied; a failed EXDEV copy leaves no partial file in the
+  bin; a move never dereferences a symlink (same-device rename moves the link,
+  cross-filesystem is refused); a batch cull of marked images keeps the SAME image current
+  (cursor bookkeeping in `Playlist::remove`/`insert`); and a restored file's cached decode -
+  or cached FAILURE - is forgotten (`Prefetcher::forget` / `Thumbnailer:: forget`) so it
+  re-decodes. The orchestration (`cull.rs`) moved from the bin into blik-core so all of this
   is unit-tested (journal 0021).
 
 ## 9. Naming
 
-blik chosen. Czech "blik" = a flash of light; short, one syllable, easy to type as a shell command,
-free on crates.io and in the Arch repos (checked 2026-08-26), names the SEEING half of the tool.
+blik chosen. Czech "blik" = a flash of light; short, one syllable, easy to type as a shell
+command, free on crates.io and in the Arch repos (checked 2026-08-26), names the SEEING half
+of the tool.
 
-Rejected: glim (crates.io ray-tracer, SourceForge "GLIM" is itself an OpenGL image viewer with RAW,
-Arch extra/glim GitLab TUI, and one letter from grim the Wayland screenshot tool). Generator picks all
-collided: winnow (the 828M-download parser-combinator crate), cull and flit (taken crates; flit is also
-the python-flit command), riffle (P2P app), blad (taken AND is itself a colour-correct image pipeline).
-glisk (free coinage) was the runner-up. Name search used the kenning generator on both the pronounceable
-and transparent axes; it over-weighted the culling half, and blik better serves the viewer half.
+Rejected: glim (crates.io ray-tracer, SourceForge "GLIM" is itself an OpenGL image viewer
+with RAW, Arch extra/glim GitLab TUI, and one letter from grim the Wayland screenshot tool).
+Generator picks all collided: winnow (the 828M-download parser-combinator crate), cull and
+flit (taken crates; flit is also the python-flit command), riffle (P2P app), blad (taken AND
+is itself a colour-correct image pipeline). glisk (free coinage) was the runner-up. Name
+search used the kenning generator on both the pronounceable and transparent axes; it
+over-weighted the culling half, and blik better serves the viewer half.
 
 ## 10. Decision log
-- 2026-08-26: D-1..D-8 set in the kickoff design session (see docs/journal/0000 once written).
-- 2026-08-26: Session 1 research - swayimg (RESEARCH_swayimg.md, docs/journal/0001). Folded verdicts into
-  section 5: ADD sort/nav/recursive+adjacent, fixed-scale set incl "keep", virtualized grid + worker-pool
-  thumbs + inode+size disk cache, dedicated read-ahead thread, mark/skip, chessboard. Key differentiator
-  confirmed: blik makes cull move/copy/trash-to-target a BUILT-IN (swayimg leaves file ops to Lua). Finding:
-  swayimg is pure-CPU and fast -> S1 must measure a CPU baseline. REJECT: DRM backend, compositor overlay,
-  full Lua config engine, exotic-format breadth, blurred backgrounds. nomacs flagged as an organizer study.
-- 2026-08-26: Session 2 decisions - GPU-PRIMARY native Wayland (D-5 rewrite); CPU softbuffer = opt-in
-  low-VRAM fallback + S1 baseline; RELEASE-only performance-measurement rule (D-5a, from music_player
-  EGUI_CPU.md); reactive repaint + texture-cache the image (D-5b); config = TOML, Lua reserved for optional
-  scripting only (O-1); added R-6 (eframe occluded-spin) mitigated by the vendored PR #8398 patch. S2 ran on
-  small PNGs (partial pass; needs large-image data). Building S1 (three paths) next.
-- 2026-08-26: S2 large-image result - 16MP G80 JPEG open-to-pixels 73ms cold (PASS, < 100ms budget); 4K PNG
-  98ms, 8K PNG 388ms (worst-case plasma). S2 = PASS with follow-ups: O-8 scaled decode-to-fit,
-  embedded-thumbnail-first paint, decode-pool-for-scrubbing. See spikes/decode_lazyload/RESULTS.md.
-- 2026-08-26: S1 softbuffer (CPU) path reworked to the reactive model after a first pass mis-measured
-  (busy-loop + re-scale-every-frame read 99% CPU). Corrected: reactive (idle/occluded ~0%), cache the
-  scaled bitmap, fast_image_resize. Measured present ~0.7ms + zoom re-scale 9-19ms (by source MP) = usable
-  --no-gpu fallback. Established the reactive measurement model (per-zoom-step cost, not sustained fps).
-  winit_wgpu + egui paths next. See spikes/gui_hotpath/RESULTS.md + journal 0002.
-- 2026-08-26: S1 egui path built + measured (vendored eframe 0.36.1 + PR #8398, copied from music_player).
-  egui zoom 0.088ms(8MP)/0.145ms(16MP) flat, idle 0% + occluded 0% (patch confirmed), RSS ~189MB. vs
-  softbuffer zoom 9-19ms scaling with source. PROVISIONAL D-5 VERDICT: egui primary + softbuffer --no-gpu
-  fallback; raw winit+wgpu skipped (egui is wgpu-backed + supplies UI chrome). Owner to re-confirm. Then
-  S1 Phase 2 (thumbnail grid) on egui. See journal 0003.
-- 2026-08-27: D-5 LOCKED = egui primary + softbuffer --no-gpu fallback (softbuffer bench fixed to
-  about_to_wait + a watchdog; @1080p ~25ms/zoom vs egui ~0.1ms). Owner delegated the call.
-- 2026-08-27: Viewer research batch - imv, nsxiv, feh, vimiv-qt (RESEARCH_*.md, journal 0004). RESOLVED O-1
-  (config = TOML + key->named-command indirection + per-mode registry + trie/count/which-key + modes-lite +
-  Lua-at-the-command-layer) and O-4 (freedesktop thumbnail cache). Specced the NATIVE cull (keystroke ->
-  move/copy/trash the target = marked-if-any-else-current, single key per bin, XDG trash + undo, no
-  stat-diff). Added marks/multiselect, ranger-riffle, per-dir cursor memory, info-overlay templates,
-  sidecar captions, profiles. REJECT: system()/shell actions, hard-unlink-no-trash, X11 keysyms,
+- 2026-08-26: D-1..D-8 set in the kickoff design session (see docs/journal/0000 once
+  written).
+- 2026-08-26: Session 1 research - swayimg (RESEARCH_swayimg.md, docs/journal/0001). Folded
+  verdicts into section 5: ADD sort/nav/recursive+adjacent, fixed-scale set incl "keep",
+  virtualized grid + worker-pool thumbs + inode+size disk cache, dedicated read-ahead
+  thread, mark/skip, chessboard. Key differentiator confirmed: blik makes cull
+  move/copy/trash-to-target a BUILT-IN (swayimg leaves file ops to Lua). Finding: swayimg is
+  pure-CPU and fast -> S1 must measure a CPU baseline. REJECT: DRM backend, compositor
+  overlay, full Lua config engine, exotic-format breadth, blurred backgrounds. nomacs
+  flagged as an organizer study.
+- 2026-08-26: Session 2 decisions - GPU-PRIMARY native Wayland (D-5 rewrite); CPU
+  softbuffer = opt-in low-VRAM fallback + S1 baseline; RELEASE-only performance-measurement
+  rule (D-5a, from music_player EGUI_CPU.md); reactive repaint + texture-cache the image
+  (D-5b); config = TOML, Lua reserved for optional scripting only (O-1); added R-6 (eframe
+  occluded-spin) mitigated by the vendored PR #8398 patch. S2 ran on small PNGs (partial
+  pass; needs large-image data). Building S1 (three paths) next.
+- 2026-08-26: S2 large-image result - 16MP G80 JPEG open-to-pixels 73ms cold (PASS, < 100ms
+  budget); 4K PNG 98ms, 8K PNG 388ms (worst-case plasma). S2 = PASS with follow-ups: O-8
+  scaled decode-to-fit, embedded-thumbnail-first paint, decode-pool-for-scrubbing. See
+  spikes/decode_lazyload/RESULTS.md.
+- 2026-08-26: S1 softbuffer (CPU) path reworked to the reactive model after a first pass
+  mis-measured (busy-loop + re-scale-every-frame read 99% CPU). Corrected: reactive
+  (idle/occluded ~0%), cache the scaled bitmap, fast_image_resize. Measured present ~0.7ms +
+  zoom re-scale 9-19ms (by source MP) = usable --no-gpu fallback. Established the reactive
+  measurement model (per-zoom-step cost, not sustained fps). winit_wgpu + egui paths next.
+  See spikes/gui_hotpath/RESULTS.md + journal 0002.
+- 2026-08-26: S1 egui path built + measured (vendored eframe 0.36.1 + PR #8398, copied from
+  music_player). egui zoom 0.088ms(8MP)/0.145ms(16MP) flat, idle 0% + occluded 0% (patch
+  confirmed), RSS ~189MB. vs softbuffer zoom 9-19ms scaling with source. PROVISIONAL D-5
+  VERDICT: egui primary + softbuffer --no-gpu fallback; raw winit+wgpu skipped (egui is
+  wgpu-backed + supplies UI chrome). Owner to re-confirm. Then S1 Phase 2 (thumbnail grid)
+  on egui. See journal 0003.
+- 2026-08-27: D-5 LOCKED = egui primary + softbuffer --no-gpu fallback (softbuffer bench
+  fixed to about_to_wait + a watchdog; @1080p ~25ms/zoom vs egui ~0.1ms). Owner delegated
+  the call.
+- 2026-08-27: Viewer research batch - imv, nsxiv, feh, vimiv-qt (RESEARCH_*.md, journal
+  0004). RESOLVED O-1 (config = TOML + key->named-command indirection + per-mode registry +
+  trie/count/which-key + modes-lite + Lua-at-the-command-layer) and O-4 (freedesktop
+  thumbnail cache). Specced the NATIVE cull (keystroke -> move/copy/trash the target =
+  marked-if-any-else-current, single key per bin, XDG trash + undo, no stat-diff). Added
+  marks/multiselect, ranger-riffle, per-dir cursor memory, info-overlay templates, sidecar
+  captions, profiles. REJECT: system()/shell actions, hard-unlink-no-trash, X11 keysyms,
   compile-time/INI config, editor/manipulate modes, IPTC keysets.
-- 2026-08-27: Owner clarifications - scripting is LANGUAGE-AGNOSTIC (structured external-process protocol,
-  any language + optional embedded Lua), and "no shell" means no shell-STRING interpolation (argv/native is
-  fine). Cull TARGET folder set at RUNTIME + favorites in TOML; delete=TRASH default, Shift+Delete=permanent.
-  DEFAULT keymap discoverable (Delete/copy/move mnemonics), mc keys (F5/F6/F8) as an OPT-IN --profile mc,
-  NOT default. Thumbnail on-disk cache toggleable (on by default). Added R-7 (benchmarks are 9950X3D;
-  validate on a slow CPU; softbuffer is a compatibility fallback, not a perf path).
-- 2026-08-27: Viewer sweep FINISHED - qView, pqiv, nomacs, shufti (RESEARCH_*.md, journal 0005). Folded:
-  prefetch in-flight-handoff + cost-bounded cache + lazy rescan [qView]; Decoder enumerate/decode split +
-  archive (cbz) virtual nodes + fast-preview-first RAW [pqiv/nomacs]; follow-mode (vimium thumb labels),
-  live filter box, pattern-rename primitive, ratings 0-5 -> opt-in DB, recent-dirs pinning [pqiv/nomacs];
-  minimal-UX recipe + resume-last-session + cursor-anchored zoom [qView]. RESOLVED O-5 (central opt-in
-  SQLite for per-image state + ratings; realpath + optional content-hash key; XDG_STATE_HOME; versioned;
-  orphan GC) and DIRECTED O-3 (unix-socket forwarder, not shared-mem/TCP-mesh). REJECT: XMP/EXIF write-back,
-  DAM batch engine, color/tone manipulators, TCP sync mesh, dlopen/C++ plugin marketplace.
-- 2026-08-27: Organizer sweep FINISHED (nomacs earlier + gThumb, Geeqie) + MARKET-GAP synthesis (journal
-  0006). Folded: collections (cross-folder path-lists that become the nav set -> central DB), flag-buckets
-  [gThumb selections], numbered marks + filter-by-flag + set algebra, ratings-separate-from-marks, the
-  sort-bar CULL ENGINE (target move/copy/trash + auto-advance + reversible undo) [Geeqie], the LocationSource
-  one-trait-per-location abstraction [gThumb], deferred batched DB writes. gThumb/Geeqie use sidecars +
-  embedded write-back whose per-op sync tax VALIDATES blik's central-DB-only choice (D-2). O-5 refined.
-  POSITIONING (SURVEY): the fast + light + Wayland-GPU + built-in-cull + open intersection is EMPTY - closest
-  XnViewMP (shape) / Geeqie (cull) / swayimg (speed); blik composes that gap; personal tool, ~5 users,
-  vibe-coded -> clean rewrite. REJECT: sidecars/XMP write-back, import pipelines, DAM/editor batch,
-  boolean query-builder UI.
-- 2026-08-27: Extensibility + keymap + roadmap decisions (journal 0007). PALETTE = BOTH ':' (typed command)
-  + Ctrl+P (fuzzy), one registry. KEYMAP: arrows+hjkl default nav; fully custom presets (vim/mc/emacs chords
-  via the trie), vim+mc shipped as examples. EXTENSIBILITY (new section 12): Tier-1 command-registry +
-  state-surface seam (day-0) + external hooks (FILE+CONTROL only, no pixel, any language, IPC socket);
-  Tier-2 in-process ops = cargo features / built-in Rust modules (graduate into core); post-v1 WASM as the
-  ONLY runtime plugin path (wasmtime, sandboxed) + a blik-core->wasm WEB viewer; REJECT Rust-dylib +
-  marketplace. Added O-9 (plugin ABI) + O-10 (web build). POSITIONING broadened: a fork / reuse / clean
-  reimplementation = win; blik as a 2026 reference-design spike. ROADMAP curated into product milestones
-  (v0.1 mpv-viewer -> v0.2 cull -> v0.3 grid+collections -> v0.4 edit+batch -> v0.5+ -> post-v1). No app code
-  yet (owner: no rush). [SUPERSEDED: the v0.1 walking skeleton landed the same day; the milestones were
-  re-cut 2026-08-28 after v0.4.1 - see ROADMAP.md.]
-- 2026-08-27: a media library organizer use-case study (a private note, journal 0008) + O-2/O-3 resolved. a media library organizer drives mpv via
-  spawn + a per-instance Unix JSON socket; packed images = /blob/<hash> HTTP URLs (bearer), eager load, no
-  prefetch (the 10MB-"next" stall = blik's motivation). Folded: a SOURCE abstraction (file | HTTP+headers |
-  bytes | fd | stdin) into blik-core section 4; O-2 RESOLVED (native-first hybrid - image/fast_image_resize/
-  oxipng/mozjpeg/webp/ravif native + optional shell-out long tail); O-3 RESOLVED (optional single-instance +
-  required MULTI-instance + a BIDIRECTIONAL IPC remote-control protocol, commands-in / events-out, section
-  12); prefetch validated as cross-use-case; G'MIC = section 12's headline WASM example; O-11 (overlay).
-  Filed a media library organizer/docs/blik-request.md (server-side fit renditions + manifest+thumbhash + Range/progressive +
-  prewarm + local fast-path + the shared protocol; the "blik as a media library organizer's Wayland cull client" idea). DEFERRED:
+- 2026-08-27: Owner clarifications - scripting is LANGUAGE-AGNOSTIC (structured
+  external-process protocol, any language + optional embedded Lua), and "no shell" means no
+  shell-STRING interpolation (argv/native is fine). Cull TARGET folder set at RUNTIME +
+  favorites in TOML; delete=TRASH default, Shift+Delete=permanent. DEFAULT keymap
+  discoverable (Delete/copy/move mnemonics), mc keys (F5/F6/F8) as an OPT-IN --profile mc,
+  NOT default. Thumbnail on-disk cache toggleable (on by default). Added R-7 (benchmarks are
+  9950X3D; validate on a slow CPU; softbuffer is a compatibility fallback, not a perf path).
+- 2026-08-27: Viewer sweep FINISHED - qView, pqiv, nomacs, shufti (RESEARCH_*.md, journal
+  0005). Folded: prefetch in-flight-handoff + cost-bounded cache + lazy rescan [qView];
+  Decoder enumerate/decode split + archive (cbz) virtual nodes + fast-preview-first RAW
+  [pqiv/nomacs]; follow-mode (vimium thumb labels), live filter box, pattern-rename
+  primitive, ratings 0-5 -> opt-in DB, recent-dirs pinning [pqiv/nomacs]; minimal-UX
+  recipe + resume-last-session + cursor-anchored zoom [qView]. RESOLVED O-5 (central opt-in
+  SQLite for per-image state + ratings; realpath + optional content-hash key;
+  XDG_STATE_HOME; versioned; orphan GC) and DIRECTED O-3 (unix-socket forwarder, not
+  shared-mem/TCP-mesh). REJECT: XMP/EXIF write-back, DAM batch engine, color/tone
+  manipulators, TCP sync mesh, dlopen/C++ plugin marketplace.
+- 2026-08-27: Organizer sweep FINISHED (nomacs earlier + gThumb, Geeqie) + MARKET-GAP
+  synthesis (journal 0006). Folded: collections (cross-folder path-lists that become the nav
+  set -> central DB), flag-buckets [gThumb selections], numbered marks + filter-by-flag +
+  set algebra, ratings-separate-from-marks, the sort-bar CULL ENGINE (target
+  move/copy/trash + auto-advance + reversible undo) [Geeqie], the LocationSource
+  one-trait-per-location abstraction [gThumb], deferred batched DB writes. gThumb/Geeqie use
+  sidecars + embedded write-back whose per-op sync tax VALIDATES blik's central-DB-only
+  choice (D-2). O-5 refined. POSITIONING (SURVEY): the fast + light + Wayland-GPU +
+  built-in-cull + open intersection is EMPTY - closest XnViewMP (shape) / Geeqie (cull) /
+  swayimg (speed); blik composes that gap; personal tool, ~5 users, vibe-coded -> clean
+  rewrite. REJECT: sidecars/XMP write-back, import pipelines, DAM/editor batch, boolean
+  query-builder UI.
+- 2026-08-27: Extensibility + keymap + roadmap decisions (journal 0007). PALETTE = BOTH ':'
+  (typed command)
+  + Ctrl+P (fuzzy), one registry. KEYMAP: arrows+hjkl default nav; fully custom presets
+  (vim/mc/emacs chords via the trie), vim+mc shipped as examples. EXTENSIBILITY (new section
+  12): Tier-1 command-registry + state-surface seam (day-0) + external hooks (FILE+CONTROL
+  only, no pixel, any language, IPC socket); Tier-2 in-process ops = cargo features /
+  built-in Rust modules (graduate into core); post-v1 WASM as the ONLY runtime plugin path
+  (wasmtime, sandboxed) + a blik-core->wasm WEB viewer; REJECT Rust-dylib + marketplace.
+  Added O-9 (plugin ABI) + O-10 (web build). POSITIONING broadened: a fork / reuse / clean
+  reimplementation = win; blik as a 2026 reference-design spike. ROADMAP curated into
+  product milestones (v0.1 mpv-viewer -> v0.2 cull -> v0.3 grid+collections -> v0.4
+  edit+batch -> v0.5+ -> post-v1). No app code yet (owner: no rush). [SUPERSEDED: the v0.1
+  walking skeleton landed the same day; the milestones were re-cut 2026-08-28 after v0.4.1 -
+  see ROADMAP.md.]
+- 2026-08-27: a media library organizer use-case study (a private note, journal 0008) + O-2/O-3 resolved. a media library organizer
+  drives mpv via spawn + a per-instance Unix JSON socket; packed images = /blob/<hash> HTTP
+  URLs (bearer), eager load, no prefetch (the 10MB-"next" stall = blik's motivation).
+  Folded: a SOURCE abstraction (file | HTTP+headers | bytes | fd | stdin) into blik-core
+  section 4; O-2 RESOLVED (native-first hybrid - image/fast_image_resize/
+  oxipng/mozjpeg/webp/ravif native + optional shell-out long tail); O-3 RESOLVED (optional
+  single-instance + required MULTI-instance + a BIDIRECTIONAL IPC remote-control protocol,
+  commands-in / events-out, section 12); prefetch validated as cross-use-case; G'MIC =
+  section 12's headline WASM example; O-11 (overlay). Filed a media library organizer/docs/blik-request.md
+  (server-side fit renditions + manifest+thumbhash + Range/progressive + prewarm + local
+  fast-path + the shared protocol; the "blik as a media library organizer's Wayland cull client" idea). DEFERRED:
   the ImageMagick/G'MIC lean sweep until feature-selection.
-- 2026-08-28 (evening, a Fable 5 review session after v0.4.1; journal 0022): (1) the two 0021 ledger
-  guards fixed (68f3585). (2) TREE PANEL decided by the owner + spike S6 PASS (bd02dda): features =
-  navigate / set target / new folder / drag-and-drop; whole-filesystem lazy roots revealed to the opened
-  folder; a toggle in both modes; load on Enter / click only; runtime targets in a state file with a
-  save-or-forget exit prompt; digits set targets while the tree is focused; lazy counts default on. This
-  REVERSES RESEARCH_nomacs.md's "DEFER the FS tree dock (leans DAM; a jump-to-folder input suffices)"
-  verdict: the owner's XnViewMP workflow browses by folder and a cull wants its bins one click away; the
-  reversal had lived only in ROADMAP - now recorded here. (3) v1.0 DEFINED by the owner (ROADMAP):
-  v0.5-v0.7 + the table stakes + O-4 / O-8 / O-7 / R-7; everything else post-1.0. (4) RESEARCH-GAP audit
-  (sec 7): the positioning's "faster" / "Wayland-GPU" legs are unmeasured or conflated; a lean re-check is
-  a v1.0 gate. (5) Consistency: status legend extended to the statuses in use; the watch line corrected
-  (S5 superseded); the duplicate O-8 renamed O-8b.
-- 2026-08-29 (Fable 5; journal 0023): the RESEARCH RE-CHECK + BENCHMARKS. (1) 11 new RESEARCH files
-  (a1cc89c rust peers, ff13089 landscape + culling, 6426ab6 XnViewMP + IrfanView, 648bcd4 archives +
-  terminal); the corpus UNFROZEN into living, dated inventories (f3fa203) and re-verified file by file
-  (UNVERIFIED resolved or deleted, `blik:` lines refreshed to v0.4.1, measured sections added). (2)
-  bench/ harness (4315d80, 0b37f3c) + results (0b8bb9f) + BENCHMARKS.md (b2636a8): blik 0.4.1 opens
-  slowest of seven (269 ms; window mapped last at 191 ms = wgpu/winit init), is heaviest (498 MB = 7
-  full-res frames under a hard-coded prefetch radius 3), ties fastest next-image (40 ms), idle 0% is a
-  tie; the 2026-09-01 twelve-viewer round (3d73728 harness, BENCHMARKS.md) confirms the shape: 9th of
-  twelve to open (241 ms), map 161 ms, heaviest RSS (469 MB), fast group on next (42 ms). Sec 2
-  positioning REWRITTEN from that: swayimg fills four of five legs; blik's unique leg is the
-  numbered-target cull loop + grid + tree in one binary; "fast"/"light" are debts, re-measured every
-  release. (3) OWNER RULINGS: v1.0 re-sliced - v0.8 = table stakes + PERF DEBTS (memory budget O-14,
-  startup cost O-13, O-8, O-4), v0.9 = COMPARE (2-up linked, active + reference; the widest gap against
-  every culler) + COLOR MANAGEMENT (moxcms ICC -> sRGB, the glycin recipe) + JXL (jxl-oxide or libjxl via jpegxl-rs as glycin does - S3 decides) + RAW as
-  EMBEDDED PREVIEW (3 of 4 pro cullers; spike S7 gates it; full decode post-1.0), v1.0 = O-7 + R-7 +
-  BENCHMARKS re-run; persistent marks / collections / flag filter stay post-1.0 (target folders ARE the
-  persistent state); companion files travel with move/trash; natural sort becomes a named default mode;
-  S4 TUI re-scoped to a cull strip + one `--print` verb (kitty protocol; sixel only on foot); archive
-  viewing keeps the mcomix/YACReader page rule for later. (4) Answers recorded for the owner: swayimg's
-  gallery (since 2.5, `swayimg.gallery.*`), Geeqie marks (10-bit flags, filter, set algebra, a central `marks` file saved by default, digits
-  bound by default - the "no default keys" the first answer gave was wrong, fixed in RESEARCH_Geeqie.md)
-  and collections (.gqv lists that follow moved files and become the nav set) - not for 1.0.
-  (6) UNPLACED proposals the verification pass raised, for the owner to place or reject: a `keep`
-  scale mode (hold zoom/pan across images; swayimg, oculante - a poor man's compare, v0.9 sibling);
-  refresh-on-focus (XnViewMP, oculante, qView - v0.8 candidate ahead of inotify); a `[info] title`
-  template sharing the `fields` vocabulary (XnViewMP, qView); a list-skip verb (swayimg); vimiv-style
-  `unbind` / `nop` (blik: bind to "none" already does it - REJECT); re-rasterise SVG at output size
-  (with O-8); pqiv follow-mode labels + nsxiv's full mark vocabulary (post-1.0 marks slice); a media library organizer's two
-  open questions (fit ladder, thumbhash vs blurhash) still unanswered. (5) The 498 MB has NO config knob today (`thumb_workers` is grid-only); the fix is v0.8's budget [built early: v0.4.2 `[perf] cache_mb` + decode-to-fit, journal 0024].
+- 2026-08-28 (evening, a Fable 5 review session after v0.4.1; journal 0022): (1) the two
+  0021 ledger guards fixed (68f3585). (2) TREE PANEL decided by the owner + spike S6 PASS
+  (bd02dda): features = navigate / set target / new folder / drag-and-drop; whole-filesystem
+  lazy roots revealed to the opened folder; a toggle in both modes; load on Enter / click
+  only; runtime targets in a state file with a save-or-forget exit prompt; digits set
+  targets while the tree is focused; lazy counts default on. This REVERSES
+  RESEARCH_nomacs.md's "DEFER the FS tree dock (leans DAM; a jump-to-folder input suffices)"
+  verdict: the owner's XnViewMP workflow browses by folder and a cull wants its bins one
+  click away; the reversal had lived only in ROADMAP - now recorded here. (3) v1.0 DEFINED
+  by the owner (ROADMAP): v0.5-v0.7 + the table stakes + O-4 / O-8 / O-7 / R-7; everything
+  else post-1.0. (4) RESEARCH-GAP audit (sec 7): the positioning's "faster" / "Wayland-GPU"
+  legs are unmeasured or conflated; a lean re-check is a v1.0 gate. (5) Consistency: status
+  legend extended to the statuses in use; the watch line corrected (S5 superseded); the
+  duplicate O-8 renamed O-8b.
+- 2026-08-29 (Fable 5; journal 0023): the RESEARCH RE-CHECK + BENCHMARKS. (1) 11 new
+  RESEARCH files (a1cc89c rust peers, ff13089 landscape + culling, 6426ab6 XnViewMP +
+  IrfanView, 648bcd4 archives + terminal); the corpus UNFROZEN into living, dated
+  inventories (f3fa203) and re-verified file by file (UNVERIFIED resolved or deleted,
+  `blik:` lines refreshed to v0.4.1, measured sections added). (2) bench/ harness (4315d80,
+  0b37f3c) + results (0b8bb9f) + BENCHMARKS.md (b2636a8): blik 0.4.1 opens slowest of seven
+  (269 ms; window mapped last at 191 ms = wgpu/winit init), is heaviest (498 MB = 7 full-res
+  frames under a hard-coded prefetch radius 3), ties fastest next-image (40 ms), idle 0% is
+  a tie; the 2026-09-01 twelve-viewer round (3d73728 harness, BENCHMARKS.md) confirms the
+  shape: 9th of twelve to open (241 ms), map 161 ms, heaviest RSS (469 MB), fast group on
+  next (42 ms). Sec 2 positioning REWRITTEN from that: swayimg fills four of five legs;
+  blik's unique leg is the numbered-target cull loop + grid + tree in one binary;
+  "fast"/"light" are debts, re-measured every release. (3) OWNER RULINGS: v1.0 re-sliced -
+  v0.8 = table stakes + PERF DEBTS (memory budget O-14, startup cost O-13, O-8, O-4), v0.9 =
+  COMPARE (2-up linked, active + reference; the widest gap against every culler) + COLOR
+  MANAGEMENT (moxcms ICC -> sRGB, the glycin recipe) + JXL (jxl-oxide or libjxl via
+  jpegxl-rs as glycin does - S3 decides) + RAW as EMBEDDED PREVIEW (3 of 4 pro cullers;
+  spike S7 gates it; full decode post-1.0), v1.0 = O-7 + R-7 + BENCHMARKS re-run; persistent
+  marks / collections / flag filter stay post-1.0 (target folders ARE the persistent state);
+  companion files travel with move/trash; natural sort becomes a named default mode; S4 TUI
+  re-scoped to a cull strip + one `--print` verb (kitty protocol; sixel only on foot);
+  archive viewing keeps the mcomix/YACReader page rule for later. (4) Answers recorded for
+  the owner: swayimg's gallery (since 2.5, `swayimg.gallery.*`), Geeqie marks (10-bit flags,
+  filter, set algebra, a central `marks` file saved by default, digits bound by default -
+  the "no default keys" the first answer gave was wrong, fixed in RESEARCH_Geeqie.md) and
+  collections (.gqv lists that follow moved files and become the nav set) - not for 1.0. (6)
+  UNPLACED proposals the verification pass raised, for the owner to place or reject: a
+  `keep` scale mode (hold zoom/pan across images; swayimg, oculante - a poor man's compare,
+  v0.9 sibling); refresh-on-focus (XnViewMP, oculante, qView - v0.8 candidate ahead of
+  inotify); a `[info] title` template sharing the `fields` vocabulary (XnViewMP, qView); a
+  list-skip verb (swayimg); vimiv-style `unbind` / `nop` (blik: bind to "none" already does
+  it - REJECT); re-rasterise SVG at output size (with O-8); pqiv follow-mode labels +
+  nsxiv's full mark vocabulary (post-1.0 marks slice); a media library organizer's two open questions (fit
+  ladder, thumbhash vs blurhash) still unanswered. (5) The 498 MB has NO config knob today
+  (`thumb_workers` is grid-only); the fix is v0.8's budget [built early: v0.4.2 `[perf]
+  cache_mb` + decode-to-fit, journal 0024].
 
 ## 11. Open questions (ledger)
-- O-1 RESOLVED + v0.1.x PARTLY BUILT (blik-core input+config: Command / KeyChord / Keymap + TOML [keys.viewer];
-  the egui bin routes key events through it; journal 0011. Deferred: trie/count/which-key, palette, presets,
-  grid mode). (config + input architecture, from the viewer research batch): config FORMAT is TOML. Input
-  uses key -> NAMED-COMMAND indirection with a PER-MODE command registry and a single dispatch sink, so TOML
-  rebinding, a later command palette, and optional Lua all point at ONE command vocabulary - never hardcode
-  key->behavior [vimiv/imv]. Multi-key sequences via a per-mode TRIE + count prefix (`5j`) + timeout +
-  double-esc abort + which-key hint + startup shadow/conflict validation [imv/vimiv/nsxiv]. Modes are LITE:
-  viewer, grid, command (palette, later) + a global layer; NO manipulate/editor mode. TOML keymap uses a
-  `<Mod+Key>` descriptor grammar in string values with platform-neutral (winit/xkb) key names; `unbind`/
-  `nop` kills a default. Typed settings with defaults + validation + live-reload. SCRIPTING is
-  LANGUAGE-AGNOSTIC: a structured external-process protocol (blik execs hooks with an argv vector + a
-  defined stdin/stdout/env contract, so Python / Lua / bash / any language works) PLUS an optional embedded
-  Lua for in-process hooks; both point at the SAME command registry + a safe state surface. NO shell-STRING
-  interpolation for file ops - exec argv vectors or native ops (running external programs is fine and
-  welcome; pasting filenames into a shell string is not). DEFAULT keymap is DISCOVERABLE for newcomers
-  (Delete = trash, Shift+Delete = permanent, digit-slot move/copy: bare 1-9 move / shift+1-9 copy - see Cull);
-  an mc-like layer (F5 copy / F6 move /
-  F8 delete) ships as an OPT-IN preset, not the default. Profiles/presets via `[profile.*]` + `--profile`
-  (e.g. `--profile mc`). Default nav binds BOTH arrows AND hjkl. The PALETTE is TWOFOLD: ':' types a known
-  command (vim/vimiv), Ctrl+P is a fuzzy finder over commands + files (VS Code) - both over the ONE command
-  registry. Fully CUSTOM presets (vim / mc / emacs-chords / own combos) fall out of the trie (`C-x C-s`
-  etc.); ship vim + mc example presets; discoverable defaults still rule (presets opt-in).
-- O-2 RESOLVED - NATIVE-FIRST HYBRID: common batch ops native via Rust crates (convert = `image` + format
-  crates; resize = `fast_image_resize`; crop/rotate/flip = `imageops`; PNG lossless = `oxipng` (pure-Rust,
-  best-in-class, cloned); PNG lossy = `imagequant`; JPEG = `mozjpeg`; WebP/AVIF = `webp`/`ravif`). blik is
-  SELF-CONTAINED (one binary, no ImageMagick needed). The long tail (gifsicle, guetzli, zopfli, exotic
-  ops/formats) = OPTIONAL user-configured SHELL-OUT via the Tier-1 external-hook mechanism (argv, no
-  shell-string). The CLI batch = a thin front-end over blik-core's native structural-ops + encoders (same
-  code as the GUI edits). The deferred ImageMagick/G'MIC lean sweep would only refine the long-tail op list,
-  not this decision.
-- O-3 RESOLVED (single-instance + IPC control): single-instance (open-in-existing-window via a minimal
-  unix-socket / lockfile forwarder [nomacs, whose shared-mem guard they abandoned - REJECT that + TCP peer
-  meshes]) is an OPTIONAL DEFAULT for interactive use. blik MUST ALSO support N INDEPENDENT instances, each
-  with its OWN IPC control socket (a media library organizer spawns + reaps many concurrently). The IPC is a BIDIRECTIONAL
-  remote-control protocol (section 12): commands IN (open / load-playlist, next, prev, goto-index, quit,
-  slideshow hold|every-N-s, optional overlay-text) + events OUT (current-item-changed(index/id), action-key,
-  exit) [a media library organizer]. Exact mechanism at app-build time. (config format = TOML, see O-1.) Candidate from the
-  owner (v0.4.1): a grid MIDDLE-CLICK opening the cell in a SECOND blik instance that inherits the first
-  one's decoded memory - that needs the shared-memory / IPC design here, so middle-click stays unbound until
-  then (a plain `blik <file>` spawn would be ~10 lines but decodes from scratch).
+- O-1 RESOLVED + v0.1.x PARTLY BUILT (blik-core input+config: Command / KeyChord / Keymap +
+  TOML [keys.viewer]; the egui bin routes key events through it; journal 0011. Deferred:
+  trie/count/which-key, palette, presets, grid mode). (config + input architecture, from the
+  viewer research batch): config FORMAT is TOML. Input uses key -> NAMED-COMMAND indirection
+  with a PER-MODE command registry and a single dispatch sink, so TOML rebinding, a later
+  command palette, and optional Lua all point at ONE command vocabulary - never hardcode
+  key->behavior [vimiv/imv]. Multi-key sequences via a per-mode TRIE + count prefix (`5j`) +
+  timeout + double-esc abort + which-key hint + startup shadow/conflict validation
+  [imv/vimiv/nsxiv]. Modes are LITE: viewer, grid, command (palette, later) + a global
+  layer; NO manipulate/editor mode. TOML keymap uses a `<Mod+Key>` descriptor grammar in
+  string values with platform-neutral (winit/xkb) key names; `unbind`/ `nop` kills a
+  default. Typed settings with defaults + validation + live-reload. SCRIPTING is
+  LANGUAGE-AGNOSTIC: a structured external-process protocol (blik execs hooks with an argv
+  vector + a defined stdin/stdout/env contract, so Python / Lua / bash / any language works)
+  PLUS an optional embedded Lua for in-process hooks; both point at the SAME command
+  registry + a safe state surface. NO shell-STRING interpolation for file ops - exec argv
+  vectors or native ops (running external programs is fine and welcome; pasting filenames
+  into a shell string is not). DEFAULT keymap is DISCOVERABLE for newcomers (Delete = trash,
+  Shift+Delete = permanent, digit-slot move/copy: bare 1-9 move / shift+1-9 copy - see
+  Cull); an mc-like layer (F5 copy / F6 move / F8 delete) ships as an OPT-IN preset, not the
+  default. Profiles/presets via `[profile.*]` + `--profile` (e.g. `--profile mc`). Default
+  nav binds BOTH arrows AND hjkl. The PALETTE is TWOFOLD: ':' types a known command
+  (vim/vimiv), Ctrl+P is a fuzzy finder over commands + files (VS Code) - both over the ONE
+  command registry. Fully CUSTOM presets (vim / mc / emacs-chords / own combos) fall out of
+  the trie (`C-x C-s` etc.); ship vim + mc example presets; discoverable defaults still rule
+  (presets opt-in).
+- O-2 RESOLVED - NATIVE-FIRST HYBRID: common batch ops native via Rust crates (convert =
+  `image` + format crates; resize = `fast_image_resize`; crop/rotate/flip = `imageops`; PNG
+  lossless = `oxipng` (pure-Rust, best-in-class, cloned); PNG lossy = `imagequant`; JPEG =
+  `mozjpeg`; WebP/AVIF = `webp`/`ravif`). blik is SELF-CONTAINED (one binary, no ImageMagick
+  needed). The long tail (gifsicle, guetzli, zopfli, exotic ops/formats) = OPTIONAL
+  user-configured SHELL-OUT via the Tier-1 external-hook mechanism (argv, no shell-string).
+  The CLI batch = a thin front-end over blik-core's native structural-ops + encoders (same
+  code as the GUI edits). The deferred ImageMagick/G'MIC lean sweep would only refine the
+  long-tail op list, not this decision.
+- O-3 RESOLVED (single-instance + IPC control): single-instance (open-in-existing-window via
+  a minimal unix-socket / lockfile forwarder [nomacs, whose shared-mem guard they
+  abandoned - REJECT that + TCP peer meshes]) is an OPTIONAL DEFAULT for interactive use.
+  blik MUST ALSO support N INDEPENDENT instances, each with its OWN IPC control socket (a media library organizer
+  spawns + reaps many concurrently). The IPC is a BIDIRECTIONAL remote-control protocol
+  (section 12): commands IN (open / load-playlist, next, prev, goto-index, quit, slideshow
+  hold|every-N-s, optional overlay-text) + events OUT (current-item-changed(index/id),
+  action-key, exit) [a media library organizer]. Exact mechanism at app-build time. (config format = TOML, see
+  O-1.) Candidate from the owner (v0.4.1): a grid MIDDLE-CLICK opening the cell in a SECOND
+  blik instance that inherits the first one's decoded memory - that needs the shared-memory
+  / IPC design here, so middle-click stays unbound until then (a plain `blik <file>` spawn
+  would be ~10 lines but decodes from scratch).
 - O-4 RESOLVED: use the freedesktop Thumbnail Managing Standard shared cache
-  ($XDG_CACHE_HOME/thumbnails/<size>/md5(file://URI).png, size buckets 128/256/512/1024, Thumb::URI+MTime,
-  mtime-validated) [feh] - interop with every Linux image app + near-free correctness; plus an
-  EXIF-embedded-thumbnail fast-path [nsxiv] and visible-window load/unload of GPU textures. LAZY: thumbnails
-  are generated as tiles scroll into view (+ background pre-gen just ahead), not a bulk pre-scan of the
-  folder. A SETTING disables the on-disk cache (generate in-memory only, no ~/.cache writes) - ON by default
-  but toggleable, since some users dislike ~/.cache pollution. EXIF is read on demand (orientation at
-  decode, full tags for the overlay on view) - NOT stored in the thumbnail cache. S1 Phase 2 (spikes/grid)
-  CONFIRMED the visible-window GPU-texture load/unload keeps RSS bounded by visible cells (not folder size);
-  the in-memory thumb cache still needs byte-budget eviction (the spike left it unbounded), which the
-  on-disk cache backs.
-- O-5 RESOLVED (opt-in metadata/state DB): a central SQLite DB (OFF by default) in XDG_STATE_HOME
-  (~/.local/state/blik), holding per-image view state (zoom/rotation/pan - NOT window geometry, which
-  Wayland cannot restore) + ratings/marks/tags. KEY by canonical realpath + an OPTIONAL content-hash
-  (size + xxhash/blake3) secondary key so state follows moved/renamed files (path default, hash-follow
-  opt-in). Parameterized queries; schema versioning (user_version / migrations); orphan GC for vanished
-  files; save on nav + clean exit + debounce (tolerate crashes). Also holds COLLECTIONS (cross-folder
-  path-lists) + flag-buckets; ratings kept SEPARATE from binary marks; DEFERRED batched writes with a
-  timeout [Geeqie]. The DB is the ONLY metadata default (no sidecars, no XMP write-back - export only).
-  [shufti + Geeqie + gThumb, re-engineered]
-- O-6 Lossless vs re-encode policy for JPEG structural edits. ANSWERED 2026-09-16 by spike S8 + owner
-  rulings: rotate/flip = turbojpeg lossless transform with `perfect=true`, EXIF Orientation
-  byte-patched to 1, in-place atomic tmp+rename, no backup; PNG re-encodes losslessly; lossy formats
-  refused in v0.6. Imperfect-transform policy AMENDED 2026-09-22 (journal 0030): default =
-  warn-then-re-encode on a confirming second press (`[edit] jpeg_lossy_fallback = true`,
-  `jpeg_fallback_quality = 95`); `false` = the original pure refusal. Remaining lossy-edit policy
-  (crop/resize on WebP etc.) decided with those later slices.
-- O-7 Delete the vendored eframe (+ PR #8398 patch) once an eframe release carries the fix; then switch the
-  app + spike to the crates.io eframe (rewriting the app's `ui()` to upstream `update()`) and re-run the S1
-  occluded-CPU measurement. As of 2026-08-27 the fix is UNRELEASED (latest eframe 0.36.1 lacks it), so the
-  fork is COMMITTED in-tree (vendor/eframe) and the blik GUI depends on it. (Mirrors music_player O-19.)
-- O-8 Scaled decode-to-fit. v0.1.x STOPGAP added: `downscale_to_fit` shrinks a decoded image under the GPU
-  max texture dimension before upload (journal 0017) - avoids the crash but still DECODES full res. Open:
-  the real scaled-DECODE (turbojpeg / mozjpeg / jpeg-decoder at 1/2..1/8) + full-res-on-zoom.
-- O-8b (was a second "O-8"; renamed 2026-08-28) Scaled decode-to-fit backend: which one gives 1/2..1/8 JPEG decode (turbojpeg / mozjpeg / jpeg-decoder)?
-  Decide when building the real decode path; the `image` crate default (zune-jpeg) has no scaled decode.
-  Pairs with embedded-thumbnail-first paint. (From S2: 16MP JPEG 73ms, 8K PNG 388ms.)
-- O-9 Plugin ABI / host-function contract (POST-v1): exactly what a WASM plugin may call (read pixels of the
-  current frame, return a new buffer, read metadata, request a file op via the command registry...) and how
-  memory is marshalled. Design the SEAM (command registry + state surface) day-0; the ABI itself is post-v1.
-- O-10 Web build (POST-v1): compile blik-core + the egui/wgpu viewer to wasm32 for a client-side browser
-  viewer - target, canvas/WebGPU vs WebGL, File System Access vs drag-drop. Viewer-only (no fs/Wayland/cull).
-- O-11 In-player OSD overlay (app-time, minor): does blik render an a media library organizer-pushed text/ASS panel (an
-  overlay-text IPC command), or does a media library organizer drop the in-player info panel for images (the browser lightbox
-  already overlays)? [a media library organizer]
-- O-12 RESOLVED + v0.2 BUILT (cull mechanism, blik's differentiator): the keystroke cull, now shipped.
-  Target set = MARKED-IF-ANY-ELSE-CURRENT (`Playlist::action_targets`, marked ids in list order). Keymap
-  LOCKED with the owner 2026-08-28: bare 1-9 MOVE the set into config `[targets]` slot N + auto-advance,
-  shift+1-9 COPY (leaves originals; config-swappable since keys bind to `move_to_N`/`copy_to_N`), 0/shift+0
-  cycle scale mode (superseding the old digit scale bindings), Delete = TRASH (XDG, recoverable), Shift+Delete
-  = permanent (the ONLY non-undoable op; NO confirm modal - speed ethos, the HUD says so), u = single-level
-  UNDO, m = mark toggle, shift+m = clear marks. SEMANTICS: move + trash REMOVE items, advance + auto-unmark;
-  copy LEAVES items + marks (multi-bin). Collision INTO a bin -> ` (n)` rename; cross-filesystem -> copy+delete
-  (EXDEV); undo onto an occupied original is REFUSED and retryable (v0.4.1, R-8).
-  The `CullOp` undo record holds the whole batch and restores exact positions (ascending re-insert; after a
-  partial failure it holds just the entries still to restore). Targets
-  from config `[targets]` (slots 1..9 -> dirs, `~` expands); the RUNTIME "set target" action is BUILT in v0.5 (tree digits / context menu, the
-  `targets.toml` state file + the exit prompt - see the Cull line in section 5). Marks
-  are IN-MEMORY (persisted / named bins = O-5 SQLite, deferred). Rests on the generation-gated id-keyed
-  prefetch (slice 2) so the mutable list holds the D-5b ~0%-idle bet. Impl: blik-core `Playlist` (stable
-  `ItemId` + marks) + `fileops` + the toolkit-free `cull.rs` (in blik-core since v0.4.1; it began life in the bin); headless `--selftest-cull` (sentinel-guarded)
-  round-trips single + batch move/copy/trash + undo. A v0.2 GUI session re-confirmed idle 0.00% in-app (RSS
-  live) with the mark HUD rendering. R-8 covers the data-loss risk. (journal 0018)
+  ($XDG_CACHE_HOME/thumbnails/<size>/md5(file://URI).png, size buckets 128/256/512/1024,
+  Thumb::URI+MTime, mtime-validated) [feh] - interop with every Linux image app + near-free
+  correctness; plus an EXIF-embedded-thumbnail fast-path [nsxiv] and visible-window
+  load/unload of GPU textures. LAZY: thumbnails are generated as tiles scroll into view (+
+  background pre-gen just ahead), not a bulk pre-scan of the folder. A SETTING disables the
+  on-disk cache (generate in-memory only, no ~/.cache writes) - ON by default but
+  toggleable, since some users dislike ~/.cache pollution. EXIF is read on demand
+  (orientation at decode, full tags for the overlay on view) - NOT stored in the thumbnail
+  cache. S1 Phase 2 (spikes/grid) CONFIRMED the visible-window GPU-texture load/unload keeps
+  RSS bounded by visible cells (not folder size); the in-memory thumb cache still needs
+  byte-budget eviction (the spike left it unbounded), which the on-disk cache backs.
+- O-5 RESOLVED (opt-in metadata/state DB): a central SQLite DB (OFF by default) in
+  XDG_STATE_HOME (~/.local/state/blik), holding per-image view state (zoom/rotation/pan -
+  NOT window geometry, which Wayland cannot restore) + ratings/marks/tags. KEY by canonical
+  realpath + an OPTIONAL content-hash (size + xxhash/blake3) secondary key so state follows
+  moved/renamed files (path default, hash-follow opt-in). Parameterized queries; schema
+  versioning (user_version / migrations); orphan GC for vanished files; save on nav + clean
+  exit + debounce (tolerate crashes). Also holds COLLECTIONS (cross-folder path-lists) +
+  flag-buckets; ratings kept SEPARATE from binary marks; DEFERRED batched writes with a
+  timeout [Geeqie]. The DB is the ONLY metadata default (no sidecars, no XMP write-back -
+  export only). [shufti + Geeqie + gThumb, re-engineered]
+- O-6 Lossless vs re-encode policy for JPEG structural edits. ANSWERED 2026-09-16 by spike
+  S8 + owner rulings: rotate/flip = turbojpeg lossless transform with `perfect=true`, EXIF
+  Orientation byte-patched to 1, in-place atomic tmp+rename, no backup; PNG re-encodes
+  losslessly; lossy formats refused in v0.6. Imperfect-transform policy AMENDED 2026-09-22
+  (journal 0030): default = warn-then-re-encode on a confirming second press (`[edit]
+  jpeg_lossy_fallback = true`, `jpeg_fallback_quality = 95`); `false` = the original pure
+  refusal. Remaining lossy-edit policy (crop/resize on WebP etc.) decided with those later
+  slices.
+- O-7 Delete the vendored eframe (+ PR #8398 patch) once an eframe release carries the fix;
+  then switch the app + spike to the crates.io eframe (rewriting the app's `ui()` to
+  upstream `update()`) and re-run the S1 occluded-CPU measurement. As of 2026-08-27 the fix
+  is UNRELEASED (latest eframe 0.36.1 lacks it), so the fork is COMMITTED in-tree
+  (vendor/eframe) and the blik GUI depends on it. (Mirrors music_player O-19.)
+- O-8 Scaled decode-to-fit. v0.1.x STOPGAP added: `downscale_to_fit` shrinks a decoded image
+  under the GPU max texture dimension before upload (journal 0017) - avoids the crash but
+  still DECODES full res. Open: the real scaled-DECODE (turbojpeg / mozjpeg / jpeg-decoder
+  at 1/2..1/8) + full-res-on-zoom.
+- O-8b (was a second "O-8"; renamed 2026-08-28) Scaled decode-to-fit backend: which one
+  gives 1/2..1/8 JPEG decode (turbojpeg / mozjpeg / jpeg-decoder)? Decide when building the
+  real decode path; the `image` crate default (zune-jpeg) has no scaled decode. Pairs with
+  embedded-thumbnail-first paint. (From S2: 16MP JPEG 73ms, 8K PNG 388ms.)
+- O-9 Plugin ABI / host-function contract (POST-v1): exactly what a WASM plugin may call
+  (read pixels of the current frame, return a new buffer, read metadata, request a file op
+  via the command registry...) and how memory is marshalled. Design the SEAM (command
+  registry + state surface) day-0; the ABI itself is post-v1.
+- O-10 Web build (POST-v1): compile blik-core + the egui/wgpu viewer to wasm32 for a
+  client-side browser viewer - target, canvas/WebGPU vs WebGL, File System Access vs
+  drag-drop. Viewer-only (no fs/Wayland/cull).
+- O-11 In-player OSD overlay (app-time, minor): does blik render an a media library organizer-pushed text/ASS
+  panel (an overlay-text IPC command), or does a media library organizer drop the in-player info panel for images
+  (the browser lightbox already overlays)? [a media library organizer]
+- O-12 RESOLVED + v0.2 BUILT (cull mechanism, blik's differentiator): the keystroke cull,
+  now shipped. Target set = MARKED-IF-ANY-ELSE-CURRENT (`Playlist::action_targets`, marked
+  ids in list order). Keymap LOCKED with the owner 2026-08-28: bare 1-9 MOVE the set into
+  config `[targets]` slot N + auto-advance, shift+1-9 COPY (leaves originals;
+  config-swappable since keys bind to `move_to_N`/`copy_to_N`), 0/shift+0 cycle scale mode
+  (superseding the old digit scale bindings), Delete = TRASH (XDG, recoverable),
+  Shift+Delete = permanent (the ONLY non-undoable op; NO confirm modal - speed ethos, the
+  HUD says so), u = single-level UNDO, m = mark toggle, shift+m = clear marks. SEMANTICS:
+  move + trash REMOVE items, advance + auto-unmark; copy LEAVES items + marks (multi-bin).
+  Collision INTO a bin -> ` (n)` rename; cross-filesystem -> copy+delete (EXDEV); undo onto
+  an occupied original is REFUSED and retryable (v0.4.1, R-8). The `CullOp` undo record
+  holds the whole batch and restores exact positions (ascending re-insert; after a partial
+  failure it holds just the entries still to restore). Targets from config `[targets]`
+  (slots 1..9 -> dirs, `~` expands); the RUNTIME "set target" action is BUILT in v0.5 (tree
+  digits / context menu, the `targets.toml` state file + the exit prompt - see the Cull line
+  in section 5). Marks are IN-MEMORY (persisted / named bins = O-5 SQLite, deferred). Rests
+  on the generation-gated id-keyed prefetch (slice 2) so the mutable list holds the D-5b
+  ~0%-idle bet. Impl: blik-core `Playlist` (stable `ItemId` + marks) + `fileops` + the
+  toolkit-free `cull.rs` (in blik-core since v0.4.1; it began life in the bin); headless
+  `--selftest-cull` (sentinel-guarded) round-trips single + batch move/copy/trash + undo. A
+  v0.2 GUI session re-confirmed idle 0.00% in-app (RSS live) with the mark HUD rendering.
+  R-8 covers the data-loss risk. (journal 0018)
 
-- O-13 STARTUP COST (opened 2026-08-29 from BENCHMARKS.md): blik's window maps at 191 ms warm median,
-  last of seven viewers (swayimg 107, nomacs 71, oculante 63 under Xwayland); 2026-09-01 twelve-viewer
-  round: 161 ms, 10th of twelve (qView 57, imv 64, oculante 69, nomacs 75, nsxiv 88; only Loupe, pqiv
-  and Geeqie map later); process start is 0.5 ms (hyperfine), decode + upload after the map is 78-80 ms. Where do the ~190 ms go - wgpu adapter request,
-  surface configure, shader/pipeline compile, egui font atlas, winit? Instrument with more `--verbose`
-  stamps, then: PipelineCache, lazy font atlas, request the adapter before the event loop, paint a first
-  frame before the decode returns. Target: map under 100 ms, pixels under 150 ms on this rig. v0.8.
-  2026-09-01 RULING (journal 0024): split in two - the INSTRUMENTATION is v0.4.2 (BUILT: `--verbose`
-  prints `t_app_new` = eframe + wgpu init done, `t_first_frame`, and `decode_ms` / `scale_ms` /
-  `upload_ms` per image; `--selftest` prints decode + RSS; bench.py records `blik_*` rows), the TUNING
-  stays v0.8 (O-7 replaces the vendored eframe first). First stamp facts: JPEG 4592x3448 decodes in
-  49-82 ms on the worker; the tall 1342x11035 PNG decodes in 23 ms - its slow open was the UI-thread
-  max_tex downscale before upload, not the decoder (BENCHMARKS.md "Reading" corrected).
-- O-14 VIEWER MEMORY BUDGET (opened 2026-08-29 from BENCHMARKS.md): 498 MB RSS on a 16 MP folder vs
-  swayimg 179 / feh 81 = a hard-coded `PREFETCH_RADIUS = 3` keeping 7 full-resolution RGBA frames (63 MB
-  each) under `CACHE_BYTES_CAP = 512 MiB`, plus the current frame's CPU copy after the GPU upload.
-  Ruling: `[perf] cache_mb` (default 256) with the radius derived from it; with O-8 the neighbours are
-  cached at fit size (19 MB at 3440x1416 instead of 63); drop the CPU copy of the current frame once
-  uploaded unless it is needed for a re-fit. Keep the next-image tie (40 ms) while getting under
-  swayimg's 179 MB on the same folder - both measured by the harness. v0.8.
-  2026-09-01 RULING (journal 0024): pulled forward into v0.4.2 together with O-8 decode-to-fit - the
-  cache shape must settle before v0.5 (cache resets), v0.9 compare (two frames) and RAW preview build
-  on it. Model: neighbours cached at fit size, full-res decoded on demand when the drawn size exceeds
-  the cached frame (`want_full`), the max_tex clamp moves to the worker. BUILT the same day (sec 5
-  MEMORY BUDGET line has the numbers). Quick run 2026-09-01: RSS 469 -> 290 MB windowed; the smaps
-  diagnostic found the 290 = 155 MB toolkit floor (RADV's libLLVM + libgallium are 107 of it - O-7's
-  side, not the cache's) + two full frames the first window decoded before any fit bound existed +
-  glibc arena slack; the last two are fixed (entries shrink once a bound appears; mmap threshold
-  pinned), RSS is now floor + budget exactly (251 MB flat with the 256 default, 188 at 32). The 179
-  gate becomes "floor + budget, zero slack". OWNER RULING 2026-09-01: the 256 default STANDS; low-RAM
-  machines lower `[perf] cache_mb` themselves (32 -> 188 MB measured; the knob is documented with its
-  caveats in default-config.toml + README: narrower read-ahead, zoom-past-fit re-decodes more often).
-  A whole process under swayimg's 179 MB is NOT reachable by config (range floor 32 so one 4K frame
-  fits, toolkit floor 155) and is accepted: the floor is O-7's (unvendor eframe / wgpu init), not
-  the cache's.
+- O-13 STARTUP COST (opened 2026-08-29 from BENCHMARKS.md): blik's window maps at 191 ms
+  warm median, last of seven viewers (swayimg 107, nomacs 71, oculante 63 under Xwayland);
+  2026-09-01 twelve-viewer round: 161 ms, 10th of twelve (qView 57, imv 64, oculante 69,
+  nomacs 75, nsxiv 88; only Loupe, pqiv and Geeqie map later); process start is 0.5 ms
+  (hyperfine), decode + upload after the map is 78-80 ms. Where do the ~190 ms go - wgpu
+  adapter request, surface configure, shader/pipeline compile, egui font atlas, winit?
+  Instrument with more `--verbose` stamps, then: PipelineCache, lazy font atlas, request the
+  adapter before the event loop, paint a first frame before the decode returns. Target: map
+  under 100 ms, pixels under 150 ms on this rig. v0.8. 2026-09-01 RULING (journal 0024):
+  split in two - the INSTRUMENTATION is v0.4.2 (BUILT: `--verbose` prints `t_app_new` =
+  eframe + wgpu init done, `t_first_frame`, and `decode_ms` / `scale_ms` / `upload_ms` per
+  image; `--selftest` prints decode + RSS; bench.py records `blik_*` rows), the TUNING stays
+  v0.8 (O-7 replaces the vendored eframe first). First stamp facts: JPEG 4592x3448 decodes
+  in 49-82 ms on the worker; the tall 1342x11035 PNG decodes in 23 ms - its slow open was
+  the UI-thread max_tex downscale before upload, not the decoder (BENCHMARKS.md "Reading"
+  corrected).
+- O-14 VIEWER MEMORY BUDGET (opened 2026-08-29 from BENCHMARKS.md): 498 MB RSS on a 16 MP
+  folder vs swayimg 179 / feh 81 = a hard-coded `PREFETCH_RADIUS = 3` keeping 7
+  full-resolution RGBA frames (63 MB each) under `CACHE_BYTES_CAP = 512 MiB`, plus the
+  current frame's CPU copy after the GPU upload. Ruling: `[perf] cache_mb` (default 256)
+  with the radius derived from it; with O-8 the neighbours are cached at fit size (19 MB at
+  3440x1416 instead of 63); drop the CPU copy of the current frame once uploaded unless it
+  is needed for a re-fit. Keep the next-image tie (40 ms) while getting under swayimg's 179
+  MB on the same folder - both measured by the harness. v0.8. 2026-09-01 RULING (journal
+  0024): pulled forward into v0.4.2 together with O-8 decode-to-fit - the cache shape must
+  settle before v0.5 (cache resets), v0.9 compare (two frames) and RAW preview build on it.
+  Model: neighbours cached at fit size, full-res decoded on demand when the drawn size
+  exceeds the cached frame (`want_full`), the max_tex clamp moves to the worker. BUILT the
+  same day (sec 5 MEMORY BUDGET line has the numbers). Quick run 2026-09-01: RSS 469 -> 290
+  MB windowed; the smaps diagnostic found the 290 = 155 MB toolkit floor (RADV's libLLVM +
+  libgallium are 107 of it - O-7's side, not the cache's) + two full frames the first window
+  decoded before any fit bound existed + glibc arena slack; the last two are fixed (entries
+  shrink once a bound appears; mmap threshold pinned), RSS is now floor + budget exactly
+  (251 MB flat with the 256 default, 188 at 32). The 179 gate becomes "floor + budget, zero
+  slack". OWNER RULING 2026-09-01: the 256 default STANDS; low-RAM machines lower `[perf]
+  cache_mb` themselves (32 -> 188 MB measured; the knob is documented with its caveats in
+  default-config.toml + README: narrower read-ahead, zoom-past-fit re-decodes more often). A
+  whole process under swayimg's 179 MB is NOT reachable by config (range floor 32 so one 4K
+  frame fits, toolkit floor 155) and is accepted: the floor is O-7's (unvendor eframe / wgpu
+  init), not the cache's.
 
 ## 12. Extensibility architecture
 
-Two clean tiers; plan the SEAM day-0, build the rest later. The discipline: extensions must respect the
-"natural home" boundary (view/riffle/cull/light-edit/batch; delegate content-work) - the plugin API is where
-that discipline is most at risk.
+Two clean tiers; plan the SEAM day-0, build the rest later. The discipline: extensions must
+respect the "natural home" boundary (view/riffle/cull/light-edit/batch; delegate
+content-work) - the plugin API is where that discipline is most at risk.
 
-- Tier 1 - the SEAM (day-0, cheap): the command/action registry (O-1) + a stable named-action vocabulary +
-  a STATE SURFACE (what a hook/plugin sees: current path, selection, index, dims, EXIF, ...). BOTH the
-  ':'/Ctrl+P palette AND external hooks target it. External hooks = blik invokes a program with the
-  current/selected file(s) as an argv vector + a defined stdin/stdout contract, PLUS a BIDIRECTIONAL IPC
-  socket to drive blik - commands IN (open / load-playlist, next, prev, goto-index, quit, slideshow,
-  overlay-text) + events OUT (current-item-changed(index/id), action-key, exit); imv-msg style, fully specced
-  by the a media library organizer use-case (a private note / O-3). Any language (Python/Lua/bash/a Rust binary). LIMIT: FILE +
-  CONTROL ops ONLY - explicitly NO pixel work (shoving a decoded framebuffer over a process boundary is slow).
-- Tier 2 - in-process image ops (v1): compiled Rust behind CARGO FEATURES / built-in modules (not a runtime
-  ABI). Full pixel/GPU access, safe, fast; cost = recompile to add one. A module that proves good enough
-  GRADUATES into blik-core. This is where "Rust submodules that do complex image operations" live.
-- Post-v1 - WASM as the ONLY runtime in-process plugin path: blik embeds a WASM runtime (wasmtime); a plugin
-  is a single `.wasm` (compiled from any language) dropped in a plugins dir, run SANDBOXED via host functions
-  (it can only do what blik grants). Pixel-capable at near-native speed with no process-boundary copy - the
-  one thing Tier 1 cannot do and Tier 2 needs a recompile for. THE example [owner]: a G'MIC filter plugin -
-  gmic-qt's 500+ filters (G'MIC already has WASM/emscripten builds) packaged as one sandboxed `gmic.wasm`,
-  so the palette gains the whole filter library while blik-core NEVER grows a filter engine (keeps "not an
-  editor"). Others: an exotic-format decoder, a U2Net background remover, a local "describe this image"
-  model, a perceptual-hash near-dup grouper - each one sandboxed file, no C-ABI, no marketplace.
-- SEPARATELY (the mirror): blik-core + egui/wgpu/image all target wasm32, so blik itself can compile to a
-  CLIENT-SIDE WEB VIEWER (drag photos into a browser tab, decoded + displayed locally, nothing uploaded).
-  Viewer-only on the web: no filesystem, no Wayland, no cull. The symmetry - ONE platform-agnostic blik-core
-  powers native GPU / CPU / TUI / WEB builds AND hosts WASM plugins; a Rust->wasm filter can run in native
-  blik (via wasmtime) and web blik (the browser's engine): write-once, run-both.
-- REJECT: Rust-dylib plugins (Rust has no stable ABI - fragile, unsafe, version-locked; the nomacs/pqiv
-  dlopen trap) and a plugin marketplace/downloader (nomacs had one).
-- Trust: external scripts + Tier-2 modules run with full user privilege (fine for a personal tool - your own
-  code); WASM is the sandboxed path for running OTHERS' plugins safely. Do not pretend un-sandboxed hooks are
-  safe to share.
+- Tier 1 - the SEAM (day-0, cheap): the command/action registry (O-1) + a stable
+  named-action vocabulary + a STATE SURFACE (what a hook/plugin sees: current path,
+  selection, index, dims, EXIF, ...). BOTH the ':'/Ctrl+P palette AND external hooks target
+  it. External hooks = blik invokes a program with the current/selected file(s) as an argv
+  vector + a defined stdin/stdout contract, PLUS a BIDIRECTIONAL IPC socket to drive blik -
+  commands IN (open / load-playlist, next, prev, goto-index, quit, slideshow,
+  overlay-text) + events OUT (current-item-changed(index/id), action-key, exit); imv-msg
+  style, fully specced by the a media library organizer use-case (a private note / O-3). Any language
+  (Python/Lua/bash/a Rust binary). LIMIT: FILE + CONTROL ops ONLY - explicitly NO pixel work
+  (shoving a decoded framebuffer over a process boundary is slow).
+- Tier 2 - in-process image ops (v1): compiled Rust behind CARGO FEATURES / built-in modules
+  (not a runtime ABI). Full pixel/GPU access, safe, fast; cost = recompile to add one. A
+  module that proves good enough GRADUATES into blik-core. This is where "Rust submodules
+  that do complex image operations" live.
+- Post-v1 - WASM as the ONLY runtime in-process plugin path: blik embeds a WASM runtime
+  (wasmtime); a plugin is a single `.wasm` (compiled from any language) dropped in a plugins
+  dir, run SANDBOXED via host functions (it can only do what blik grants). Pixel-capable at
+  near-native speed with no process-boundary copy - the one thing Tier 1 cannot do and Tier
+  2 needs a recompile for. THE example [owner]: a G'MIC filter plugin - gmic-qt's 500+
+  filters (G'MIC already has WASM/emscripten builds) packaged as one sandboxed `gmic.wasm`,
+  so the palette gains the whole filter library while blik-core NEVER grows a filter engine
+  (keeps "not an editor"). Others: an exotic-format decoder, a U2Net background remover, a
+  local "describe this image" model, a perceptual-hash near-dup grouper - each one sandboxed
+  file, no C-ABI, no marketplace.
+- SEPARATELY (the mirror): blik-core + egui/wgpu/image all target wasm32, so blik itself can
+  compile to a CLIENT-SIDE WEB VIEWER (drag photos into a browser tab, decoded + displayed
+  locally, nothing uploaded). Viewer-only on the web: no filesystem, no Wayland, no cull.
+  The symmetry - ONE platform-agnostic blik-core powers native GPU / CPU / TUI / WEB builds
+  AND hosts WASM plugins; a Rust->wasm filter can run in native blik (via wasmtime) and web
+  blik (the browser's engine): write-once, run-both.
+- REJECT: Rust-dylib plugins (Rust has no stable ABI - fragile, unsafe, version-locked; the
+  nomacs/pqiv dlopen trap) and a plugin marketplace/downloader (nomacs had one).
+- Trust: external scripts + Tier-2 modules run with full user privilege (fine for a personal
+  tool - your own code); WASM is the sandboxed path for running OTHERS' plugins safely. Do
+  not pretend un-sandboxed hooks are safe to share.

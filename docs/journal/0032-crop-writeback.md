@@ -71,7 +71,8 @@ needed right now" - DESIGN sec 5 carries it as a possible future feature, resear
 
 ## How to verify
 - `make test`: `jpeg_crop_is_lossless_and_frames_the_display`,
-  `jpeg_crop_off_grid_and_rotated_unaligned_are_refused`, `crop_grid_swaps_with_the_net_rotation`,
+  `jpeg_crop_off_grid_and_rotated_unaligned_are_refused`,
+  `crop_grid_swaps_with_the_net_rotation`,
   `png_crop_is_exact_and_composes_with_view_rotation`, `crop_updates_mtime_always`,
   `crop_refuses_lossy_formats_and_empty_rects`.
 - GUI: alt+c on a JPEG, drag - the rect's origin sticks to the grid and the size label

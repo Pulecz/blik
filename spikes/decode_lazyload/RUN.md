@@ -1,12 +1,13 @@
 # S2 - decode + lazy-load: RUN
 
 ## Risk this answers
-DESIGN principle 1 ("open-to-pixels fast") and principle 2 ("riffle, do not click"). Concretely:
+DESIGN principle 1 ("open-to-pixels fast") and principle 2 ("riffle, do not click").
+Concretely:
 - How long from `blik photo.jpg` to decoded pixels for the owner's real images?
 - Is EXIF orientation available so images show right-side-up?
 - How fast can a real folder be scanned (path list only, no decode)?
-- Can a dedicated background thread decode neighbors fast enough that "next" is instant (swayimg's
-  read-ahead model)?
+- Can a dedicated background thread decode neighbors fast enough that "next" is instant
+  (swayimg's read-ahead model)?
 
 ## Prerequisites
 - Rust (1.98 ok). First build fetches crates: image, kamadak-exif, walkdir.
@@ -34,8 +35,9 @@ cargo build --release
 ## Pass/fail budget (decide PASS/FAIL against these in RESULTS.md)
 - open-to-pixels, warm cache, typical JPEG (a few MB): < 100 ms. (Stretch: < 50 ms.)
 - scan of ~10k files: < 1 s.
-- threaded prefetch keeps up: average decode/image is smaller than a comfortable browse interval
-  (say < 150 ms/image on the machine), so the read-ahead thread stays ahead of next/next/next.
+- threaded prefetch keeps up: average decode/image is smaller than a comfortable browse
+  interval (say < 150 ms/image on the machine), so the read-ahead thread stays ahead of
+  next/next/next.
 - EXIF orientation is readable on images that have it.
 
 Results go in RESULTS.md.

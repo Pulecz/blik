@@ -1,71 +1,81 @@
 # blik - BENCHMARKS
 
-Measured, not claimed. Every number here comes from `bench/` (an external screen probe that times all
-viewers the same way), the raw CSV is committed, and `plot.py` regenerates the tables and charts from it.
-Re-run on every release; the history stays in `bench/results/`.
+Measured, not claimed. Every number here comes from `bench/` (an external screen probe that
+times all viewers the same way), the raw CSV is committed, and `plot.py` regenerates the
+tables and charts from it. Re-run on every release; the history stays in `bench/results/`.
 
 ## Verdict (2026-09-01, blik 0.4.1, twelve viewers)
-- blik is 9th of twelve to put the image on screen: 241 ms warm median vs qView 122, feh 129, nsxiv 131,
-  imv 131, swayimg 145, oculante 156, XnViewMP 207, nomacs 227; behind it Loupe 260, pqiv 266, Geeqie
-  461. File-cold 263 ms. Last of the seven measured on 2026-08-29 (269 ms then), 9th once the five
-  lightweight and GTK viewers joined.
-- The gap is startup, not decode: blik's window is mapped at 161 ms (10th; qView 57, imv 64, oculante 69,
-  nomacs 75, nsxiv 88), and decode + upload after that takes 80 ms - the same +65..+90 ms imv, qView,
-  oculante and Geeqie spend after their map. wgpu adapter / surface / pipeline init on egui/eframe is the
-  debt (ROADMAP v0.8 "startup cost", O-13).
-- blik is the HEAVIEST in memory: 469 MB resident vs feh 81, nsxiv 138, swayimg 175, Loupe 262, nomacs
-  266, pqiv 271, imv 287, oculante 306, Geeqie 365, XnViewMP 381, qView 409. Cause, from the code: a
-  hard-coded prefetch radius of 3 keeps up to 7 full-resolution RGBA frames of a 16 MP image (63 MB
-  each) under a 512 MiB cap, and the current frame's CPU copy stays after the GPU upload (ROADMAP v0.8
-  "viewer memory budget", O-14).
-- next-image: blik is in the fast group at 42 ms (pqiv 32, qView 36, Loupe 39, nomacs 42, swayimg 45),
-  then imv 78, oculante 93, XnViewMP 103, nsxiv 107, Geeqie 126, feh 149. The 10 ms between pqiv and
-  blik is about one probe period (6-7 ms) - "fast group", not "fastest". Bought with the memory above:
-  the neighbour is already decoded.
+- blik is 9th of twelve to put the image on screen: 241 ms warm median vs qView 122, feh
+  129, nsxiv 131, imv 131, swayimg 145, oculante 156, XnViewMP 207, nomacs 227; behind it
+  Loupe 260, pqiv 266, Geeqie
+  461. File-cold 263 ms. Last of the seven measured on 2026-08-29 (269 ms then), 9th once
+  the five lightweight and GTK viewers joined.
+- The gap is startup, not decode: blik's window is mapped at 161 ms (10th; qView 57, imv 64,
+  oculante 69, nomacs 75, nsxiv 88), and decode + upload after that takes 80 ms - the same
+  +65..+90 ms imv, qView, oculante and Geeqie spend after their map. wgpu adapter / surface
+  / pipeline init on egui/eframe is the debt (ROADMAP v0.8 "startup cost", O-13).
+- blik is the HEAVIEST in memory: 469 MB resident vs feh 81, nsxiv 138, swayimg 175, Loupe
+  262, nomacs 266, pqiv 271, imv 287, oculante 306, Geeqie 365, XnViewMP 381, qView 409.
+  Cause, from the code: a hard-coded prefetch radius of 3 keeps up to 7 full-resolution RGBA
+  frames of a 16 MP image (63 MB each) under a 512 MiB cap, and the current frame's CPU copy
+  stays after the GPU upload (ROADMAP v0.8 "viewer memory budget", O-14).
+- next-image: blik is in the fast group at 42 ms (pqiv 32, qView 36, Loupe 39, nomacs 42,
+  swayimg 45), then imv 78, oculante 93, XnViewMP 103, nsxiv 107, Geeqie 126, feh 149. The
+  10 ms between pqiv and blik is about one probe period (6-7 ms) - "fast group", not
+  "fastest". Bought with the memory above: the neighbour is already decoded.
 - Idle and occluded CPU are 0% of a core for ALL twelve. "0% idle" is table stakes in 2026.
-- Day-to-day drift: the same blik binary opened in 269 ms on 08-29 and 241 today; nomacs went 195 -> 227,
-  feh 118 -> 129 (3.12.3 -> 3.12.4). Differences under ~15% between days are noise; the ORDER within
-  one round-robin run is the claim. The 08-29 seven-viewer tables stay in `bench/results/`.
-- So: "blik is fast" is true for riffling, false for opening (the four viewers that beat it by 100 ms
-  are the no-toolkit / Xlib ones plus qView), and its footprint is the worst of twelve. Positioning in
-  DESIGN.md sec 2 is written from these numbers, not the other way round.
+- Day-to-day drift: the same blik binary opened in 269 ms on 08-29 and 241 today; nomacs
+  went 195 -> 227, feh 118 -> 129 (3.12.3 -> 3.12.4). Differences under ~15% between days
+  are noise; the ORDER within one round-robin run is the claim. The 08-29 seven-viewer
+  tables stay in `bench/results/`.
+- So: "blik is fast" is true for riffling, false for opening (the four viewers that beat it
+  by 100 ms are the no-toolkit / Xlib ones plus qView), and its footprint is the worst of
+  twelve. Positioning in DESIGN.md sec 2 is written from these numbers, not the other way
+  round.
 
 ## Method
-- Driver: `bench/bench.py` (Python, sway only). Each run spawns the viewer on a single file with a
-  private XDG config / cache / data / state (XnViewMP: a private HOME, it ignores XDG) on an empty
-  workspace, the lone window tiled to the whole workspace (3440x1416 under the bar).
-- Three stamps per run, all from OUTSIDE the process: `window-mapped` = the viewer's node appears in
-  `swaymsg -t get_tree`; `open-to-pixels` = a 96x96 probe region inside the fitted image rect becomes
-  non-uniform (stddev > 8 and differs from the empty-workspace baseline) for two consecutive samples AND a
-  second, far-away region confirms. The probe is one long-lived thread calling `grim -g` on the region;
-  its period on this rig is 11-26 ms (median ~14). The reference match (NCC against the test image
-  scaled to the fit rect) is logged, not gated - viewers with a title bar or menu bar shift the layout.
-- Probe latency was MEASURED against blik's own stamp: blik prints `first-paint unix_ms=` when the
-  texture is uploaded; external minus internal = 24 ms median, 30 ms p95 (N=20). It is the same for
-  every viewer, so it is left inside the numbers rather than subtracted.
-- `next-image` = a real key event through /dev/uinput (wtype's virtual keyboard is ignored by swayimg
-  and by winit-0.28 apps) after a 1500 ms dwell, until the probe sees the second image. Invalid if the
-  focus guard fails, or the content changes again within 1 s (auto-repeat / slideshow).
-- `idle CPU` / `occluded CPU` = utime+stime from /proc over 5 s sitting still (focused; then on a hidden
-  workspace); `resident memory` = VmRSS after the idle window. Warm runs 1..3 only (N=3).
-- Conditions: `warm` = the file was read once before spawn (N=20); `file-cold` = page cache dropped
-  for the two test files with `dd iflag=nocache` and checked with `fincore` (N=10); `first-run` = run 0
-  with a fresh private config (recorded, excluded from the headline). Round-robin across viewers so any
-  drift is shared. Load gate: 1-minute load < 2 (it was 0.6).
-- Image set `g80-jpeg`: P1260112.JPG (Panasonic G80, 4592x3448, 8.6 MiB) then P1260118.JPG, the next in
-  name order. Sets live in `bench/images/<set>/` (images gitignored, `SET.toml` tracked); the harness
-  copies a set into `bench/scratch/img-<set>/` before every invocation and checks the copy after every
-  viewer run - a run during which a file was deleted, renamed or rewritten is kept as `valid=no`
-  (`sandbox drift`). No file permission is ever changed (the 0444/0555 copies of 2026-08-29 are gone:
-  they broke the owner's own `--calibrate` once the source folder gained files).
+- Driver: `bench/bench.py` (Python, sway only). Each run spawns the viewer on a single file
+  with a private XDG config / cache / data / state (XnViewMP: a private HOME, it ignores
+  XDG) on an empty workspace, the lone window tiled to the whole workspace (3440x1416 under
+  the bar).
+- Three stamps per run, all from OUTSIDE the process: `window-mapped` = the viewer's node
+  appears in `swaymsg -t get_tree`; `open-to-pixels` = a 96x96 probe region inside the
+  fitted image rect becomes non-uniform (stddev > 8 and differs from the empty-workspace
+  baseline) for two consecutive samples AND a second, far-away region confirms. The probe is
+  one long-lived thread calling `grim -g` on the region; its period on this rig is 11-26 ms
+  (median ~14). The reference match (NCC against the test image scaled to the fit rect) is
+  logged, not gated - viewers with a title bar or menu bar shift the layout.
+- Probe latency was MEASURED against blik's own stamp: blik prints `first-paint unix_ms=`
+  when the texture is uploaded; external minus internal = 24 ms median, 30 ms p95 (N=20). It
+  is the same for every viewer, so it is left inside the numbers rather than subtracted.
+- `next-image` = a real key event through /dev/uinput (wtype's virtual keyboard is ignored
+  by swayimg and by winit-0.28 apps) after a 1500 ms dwell, until the probe sees the second
+  image. Invalid if the focus guard fails, or the content changes again within 1 s
+  (auto-repeat / slideshow).
+- `idle CPU` / `occluded CPU` = utime+stime from /proc over 5 s sitting still (focused; then
+  on a hidden workspace); `resident memory` = VmRSS after the idle window. Warm runs 1..3
+  only (N=3).
+- Conditions: `warm` = the file was read once before spawn (N=20); `file-cold` = page cache
+  dropped for the two test files with `dd iflag=nocache` and checked with `fincore` (N=10);
+  `first-run` = run 0 with a fresh private config (recorded, excluded from the headline).
+  Round-robin across viewers so any drift is shared. Load gate: 1-minute load < 2 (it was
+  0.6).
+- Image set `g80-jpeg`: P1260112.JPG (Panasonic G80, 4592x3448, 8.6 MiB) then P1260118.JPG,
+  the next in name order. Sets live in `bench/images/<set>/` (images gitignored, `SET.toml`
+  tracked); the harness copies a set into `bench/scratch/img-<set>/` before every invocation
+  and checks the copy after every viewer run - a run during which a file was deleted,
+  renamed or rewritten is kept as `valid=no` (`sandbox drift`). No file permission is ever
+  changed (the 0444/0555 copies of 2026-08-29 are gone: they broke the owner's own
+  `--calibrate` once the source folder gained files).
 
 ## Rig
-AMD Ryzen 9 9950X3D; DP-1 3440x1440@175 Hz, scale 1.0; sway 1.12; mesa 26.2.1; kernel 7.1.11-arch1;
-CPU governor `powersave` (deliberately left as the owner runs it - a `performance` run would flatter
-everyone equally).
+AMD Ryzen 9 9950X3D; DP-1 3440x1440@175 Hz, scale 1.0; sway 1.12; mesa 26.2.1; kernel
+7.1.11-arch1; CPU governor `powersave` (deliberately left as the owner runs it - a
+`performance` run would flatter everyone equally).
 
 ## Results (generated by `bench/plot.py`, pasted verbatim - never typed)
-Rig: AMD Ryzen 9 9950X3D 16-Core Processor; DP-1 3440x1440@175Hz scale 1.0; sway 1:1.12-4; mesa 1:26.2.1-1; kernel 7.1.11-arch1-1; governor powersave; 2026-09-01; image set g80-jpeg.
+Rig: AMD Ryzen 9 9950X3D 16-Core Processor; DP-1 3440x1440@175Hz scale 1.0; sway 1:1.12-4;
+mesa 1:26.2.1-1; kernel 7.1.11-arch1-1; governor powersave; 2026-09-01; image set g80-jpeg.
 
 ### window-mapped (ms)
 
@@ -175,23 +185,26 @@ Rig: AMD Ryzen 9 9950X3D 16-Core Processor; DP-1 3440x1440@175Hz scale 1.0; sway
 | swayimg | swayimg 5.5-1 | 0 / 0 (3) |
 | xnviewmp | xnviewmp 1.11.5-1 | 0 / 0 (3) |
 
-Binary start without a window (hyperfine 1.20, `-N -w 3 -r 20`, mean): `blik --help` 0.49 ms,
-`feh -v` 2.4 ms, `loupe --version` 14.8 ms, `nomacs --help` 21.6 ms. This measures the runtime
-linker and argument parsing only - nothing about pixels - and is here to show that blik's 161 ms
-window-map (191 on 08-29) is NOT process start. `swayimg -v` is `--viewer` (it segfaults with no file, rc 139; `-V` is the version flag and was
-not timed); oculante and
+Binary start without a window (hyperfine 1.20, `-N -w 3 -r 20`, mean): `blik --help` 0.49
+ms, `feh -v` 2.4 ms, `loupe --version` 14.8 ms, `nomacs --help` 21.6 ms. This measures the
+runtime linker and argument parsing only - nothing about pixels - and is here to show that
+blik's 161 ms window-map (191 on 08-29) is NOT process start. `swayimg -v` is `--viewer` (it
+segfaults with no file, rc 139; `-V` is the version flag and was not timed); oculante and
 XnViewMP open a window on every flag, so neither is in this list.
 
 ## Results - second set `pics2` (2026-09-01, twelve viewers): a tall PNG, then a small PNG
-Set: first = a 1342x11035 PNG screenshot (2.9 MB, fits as a 172 px wide sliver), second = a 1343x1268
-PNG; a 1080x2340 WebP sits in the folder (present, never shown - next-image only goes one step).
-Same rig and method; warm only, N=10 (+ first-run), no cold / idle rows; probe region 64 px because of
-the sliver, which is why the probe latency vs blik's stamp is 46 ms here (24 on the JPEG set) - the
-smaller patch needs more of the image before its stddev crosses the threshold. Names with spaces, so
-also a CLI-argument test: all twelve took the path. The morning's seven-viewer run of this set is kept
-as `bench/results/2026-09-01-desktop-pics2-7viewers.*`; this is the afternoon re-run with all twelve.
+Set: first = a 1342x11035 PNG screenshot (2.9 MB, fits as a 172 px wide sliver), second = a
+1343x1268 PNG; a 1080x2340 WebP sits in the folder (present, never shown - next-image only
+goes one step). Same rig and method; warm only, N=10 (+ first-run), no cold / idle rows;
+probe region 64 px because of the sliver, which is why the probe latency vs blik's stamp is
+46 ms here (24 on the JPEG set) - the smaller patch needs more of the image before its
+stddev crosses the threshold. Names with spaces, so also a CLI-argument test: all twelve
+took the path. The morning's seven-viewer run of this set is kept as
+`bench/results/2026-09-01-desktop-pics2-7viewers.*`; this is the afternoon re-run with all
+twelve.
 
-Rig: AMD Ryzen 9 9950X3D 16-Core Processor; DP-1 3440x1440@175Hz scale 1.0; sway 1:1.12-4; mesa 1:26.2.1-1; kernel 7.1.11-arch1-1; governor powersave; 2026-09-01; image set pics2.
+Rig: AMD Ryzen 9 9950X3D 16-Core Processor; DP-1 3440x1440@175Hz scale 1.0; sway 1:1.12-4;
+mesa 1:26.2.1-1; kernel 7.1.11-arch1-1; governor powersave; 2026-09-01; image set pics2.
 
 ### window-mapped (ms)
 
@@ -247,123 +260,141 @@ Rig: AMD Ryzen 9 9950X3D 16-Core Processor; DP-1 3440x1440@175Hz scale 1.0; sway
 | geeqie | geeqie 3.1-1 | 64 / 78 (10) | 54 / 54 (1) |
 
 Reading, blunt:
-- The tall PNG reorders the field: oculante 118 < feh 166 < nsxiv 167 < qView 171 < imv 192 < pqiv 201
-  < XnViewMP 228 < nomacs 275 < swayimg 310 < Loupe 352 < blik 375 < Geeqie 447 ms. swayimg drops from
-  5th to 9th - it decodes the full 14.8 MP PNG before it maps its window (243 ms map vs 113 on the
-  JPEG); blik's window ALSO maps 192 ms later than on the JPEG (353 vs 161), which says its window
-  creation waits on something the first decode holds - O-13 has that as its second data point.
-  Geeqie is last on both sets; blik is 11th of twelve here, 9th on the JPEG.
-- next-image (second image = the small PNG): Loupe 22 < pqiv 28 < blik 31 < nomacs 36 = nsxiv 36 <
-  swayimg 37 < XnViewMP 50 < Geeqie 64 ms. imv, qView and oculante advanced in EVERY run (their titles
-  switch to the second file - checked with a screenshot after the key) but the probe never fired: they
-  show the 1343x1268 PNG at 1:1 (no upscaling) and the 64 px probe region, placed for the tall sliver,
-  lands on a near-flat dark patch of it (stddev 6-8 measured on the screenshot, threshold 8). feh has
-  the same no-upscale policy and fired in 4 of 11 runs. A detector limit of THIS set, recorded as
-  invalid rows, not tuned away (a lower threshold would also fire on noise).
-- nsxiv: the afternoon batch opened the WRONG file for nsxiv (`-n INDEX` was computed with a bytewise
-  sort; nsxiv sorts with `strcoll`, and under en_CA "bafk...webp" comes before "Screenshot...png"); those
-  rows are marked `valid=no` with the reason, the harness now collates by locale, and nsxiv was re-run
-  alone (N=7: three runs lost to the Xwayland window race). Its 167 ms is the corrected number.
-- N is small (10; feh 7, pqiv 8, nsxiv 7); treat the order as indicative, the JPEG set as the headline.
-  Charts: `bench/charts/<metric>-pics2.svg`; proofs `bench/charts/proof-<viewer>-pics2.jpg` (nsxiv's is
-  a hand-taken shot after the re-run: its run 1 lost the window race). Data:
-  `bench/results/2026-09-01-desktop-pics2.csv`.
+- The tall PNG reorders the field: oculante 118 < feh 166 < nsxiv 167 < qView 171 < imv
+  192 < pqiv 201 < XnViewMP 228 < nomacs 275 < swayimg 310 < Loupe 352 < blik 375 < Geeqie
+  447 ms. swayimg drops from 5th to 9th - it decodes the full 14.8 MP PNG before it maps its
+  window (243 ms map vs 113 on the JPEG); blik's window ALSO maps 192 ms later than on the
+  JPEG (353 vs 161), which says its window creation waits on something the first decode
+  holds - O-13 has that as its second data point. Geeqie is last on both sets; blik is 11th
+  of twelve here, 9th on the JPEG.
+- next-image (second image = the small PNG): Loupe 22 < pqiv 28 < blik 31 < nomacs 36 =
+  nsxiv 36 < swayimg 37 < XnViewMP 50 < Geeqie 64 ms. imv, qView and oculante advanced in
+  EVERY run (their titles switch to the second file - checked with a screenshot after the
+  key) but the probe never fired: they show the 1343x1268 PNG at 1:1 (no upscaling) and the
+  64 px probe region, placed for the tall sliver, lands on a near-flat dark patch of it
+  (stddev 6-8 measured on the screenshot, threshold 8). feh has the same no-upscale policy
+  and fired in 4 of 11 runs. A detector limit of THIS set, recorded as invalid rows, not
+  tuned away (a lower threshold would also fire on noise).
+- nsxiv: the afternoon batch opened the WRONG file for nsxiv (`-n INDEX` was computed with a
+  bytewise sort; nsxiv sorts with `strcoll`, and under en_CA "bafk...webp" comes before
+  "Screenshot...png"); those rows are marked `valid=no` with the reason, the harness now
+  collates by locale, and nsxiv was re-run alone (N=7: three runs lost to the Xwayland
+  window race). Its 167 ms is the corrected number.
+- N is small (10; feh 7, pqiv 8, nsxiv 7); treat the order as indicative, the JPEG set as
+  the headline. Charts: `bench/charts/<metric>-pics2.svg`; proofs
+  `bench/charts/proof-<viewer>-pics2.jpg` (nsxiv's is a hand-taken shot after the re-run:
+  its run 1 lost the window race). Data: `bench/results/2026-09-01-desktop-pics2.csv`.
 
 ## Reading: where does blik's DECODE stand? (derived from the two tables above, 2026-09-01)
-No viewer's decode is isolated by this harness; what is visible is window-mapped -> open-to-pixels
-(warm medians, ms), which holds decode + upload + first layout ONLY for viewers that map the window
-before decoding:
-- Same bytes, in-process (spikes/decode_crates, 2026-09-01, single thread, release): blik's crate
-  (image 0.25 = zune-jpeg + RGBA conversion) decodes the 4592x3448 JPEGs in 61-72 ms; libjpeg-turbo 3.2
-  through turbojpeg does 43-49 ms (1.4x) and 36-42 ms at DCT scale 1/2. That is the honest decoder
-  gap against the C viewers (imv, feh, nsxiv, swayimg all sit on libjpeg-turbo). The fit SCALER blik
-  ships (`image::imageops`) costs 92 ms per 16 MP frame vs 17 ms in `fast_image_resize` - the finding
-  that decides v0.4.2's decode-to-fit design.
-- JPEG 4592x3448 (2026-09-01 run, twelve viewers): feh 121 -> 129 (+8); swayimg 113 -> 145 (+32);
-  nsxiv 88 -> 131 (+43); xnviewmp 164 -> 207 (+43); loupe 199 -> 260 (+61); pqiv 204 -> 266 (+62);
-  qview 57 -> 122 (+65); imv 64 -> 131 (+67); blik 161 -> 241 (+80); oculante 69 -> 156 (+87);
-  geeqie 371 -> 461 (+90); nomacs 75 -> 227 (+152). blik's JPEG decode+upload is mid-pack, within
-  15 ms of imv / qView / oculante; its 241 ms total is 161 ms of wgpu/winit init before any pixel
-  (O-13, startup), not decode.
-- tall PNG 1342x11035 (twelve viewers): feh 159 -> 166 (+7); blik 353 -> 375 (+22); nsxiv 140 -> 167
-  (+27); pqiv 166 -> 201 (+35); xnviewmp 191 -> 228 (+37); oculante 66 -> 118 (+52); geeqie 386 -> 447
-  (+61); swayimg 243 -> 310 (+67); loupe 247 -> 352 (+105); qview 57 -> 171 (+114); imv 65 -> 192
-  (+127); nomacs 75 -> 275 (+200). Two families: the viewers that decode BEFORE mapping carry the PNG
-  cost in the map number - blik maps 192 ms later than on the JPEG, swayimg 130, nsxiv 52, feh 38 - and
-  the ones that map first show it in the gap: imv +127, qView +114, Loupe +105 (also its fade), nomacs
-  +200. So a libpng-class decode of this file is ~115-130 ms (imv, qView, swayimg). The earlier reading
-  of this paragraph ("blik's image-rs png decode is ~190 ms, 1.5x") was WRONG and is superseded: blik's
-  own `decode_ms` stamp (added 2026-09-01, journal 0024; headless `--selftest`, release build) decodes
-  this PNG in 23 ms. blik's slow open on it is the 11035-pixel height exceeding the 8192 GPU texture
-  limit: the UI thread downscales 14.8 MP (`image::imageops::resize`, Triangle) before the upload. The
-  windowed `upload_ms` stamp will put a number on that in the next `--quick` run; v0.4.2 moves the
-  downscale onto the worker (decode-to-fit).
-- Limit: upload and layout share the gap, and the map-before-decode viewers hide decode entirely. blik
-  now prints `decode_ms=` / `scale_ms=` / `upload_ms=` under `--verbose` (internal, blik only; bench.py
-  records them as `blik_decode_ms` / `blik_upload_ms` rows - since 2026-09-01). A cross-viewer decode
-  metric still needs a jump-to-uncached key (End to the last image of a folder larger than every
-  prefetch window - oculante caches 30); still open.
+No viewer's decode is isolated by this harness; what is visible is window-mapped ->
+open-to-pixels (warm medians, ms), which holds decode + upload + first layout ONLY for
+viewers that map the window before decoding:
+- Same bytes, in-process (spikes/decode_crates, 2026-09-01, single thread, release): blik's
+  crate (image 0.25 = zune-jpeg + RGBA conversion) decodes the 4592x3448 JPEGs in 61-72 ms;
+  libjpeg-turbo 3.2 through turbojpeg does 43-49 ms (1.4x) and 36-42 ms at DCT scale 1/2.
+  That is the honest decoder gap against the C viewers (imv, feh, nsxiv, swayimg all sit on
+  libjpeg-turbo). The fit SCALER blik ships (`image::imageops`) costs 92 ms per 16 MP frame
+  vs 17 ms in `fast_image_resize` - the finding that decides v0.4.2's decode-to-fit design.
+- JPEG 4592x3448 (2026-09-01 run, twelve viewers): feh 121 -> 129 (+8); swayimg 113 -> 145
+  (+32); nsxiv 88 -> 131 (+43); xnviewmp 164 -> 207 (+43); loupe 199 -> 260 (+61); pqiv 204
+  -> 266 (+62); qview 57 -> 122 (+65); imv 64 -> 131 (+67); blik 161 -> 241 (+80); oculante
+  69 -> 156 (+87); geeqie 371 -> 461 (+90); nomacs 75 -> 227 (+152). blik's JPEG
+  decode+upload is mid-pack, within 15 ms of imv / qView / oculante; its 241 ms total is 161
+  ms of wgpu/winit init before any pixel (O-13, startup), not decode.
+- tall PNG 1342x11035 (twelve viewers): feh 159 -> 166 (+7); blik 353 -> 375 (+22); nsxiv
+  140 -> 167 (+27); pqiv 166 -> 201 (+35); xnviewmp 191 -> 228 (+37); oculante 66 -> 118
+  (+52); geeqie 386 -> 447 (+61); swayimg 243 -> 310 (+67); loupe 247 -> 352 (+105); qview
+  57 -> 171 (+114); imv 65 -> 192 (+127); nomacs 75 -> 275 (+200). Two families: the viewers
+  that decode BEFORE mapping carry the PNG cost in the map number - blik maps 192 ms later
+  than on the JPEG, swayimg 130, nsxiv 52, feh 38 - and the ones that map first show it in
+  the gap: imv +127, qView +114, Loupe +105 (also its fade), nomacs +200. So a libpng-class
+  decode of this file is ~115-130 ms (imv, qView, swayimg). The earlier reading of this
+  paragraph ("blik's image-rs png decode is ~190 ms, 1.5x") was WRONG and is superseded:
+  blik's own `decode_ms` stamp (added 2026-09-01, journal 0024; headless `--selftest`,
+  release build) decodes this PNG in 23 ms. blik's slow open on it is the 11035-pixel height
+  exceeding the 8192 GPU texture limit: the UI thread downscales 14.8 MP
+  (`image::imageops::resize`, Triangle) before the upload. The windowed `upload_ms` stamp
+  will put a number on that in the next `--quick` run; v0.4.2 moves the downscale onto the
+  worker (decode-to-fit).
+- Limit: upload and layout share the gap, and the map-before-decode viewers hide decode
+  entirely. blik now prints `decode_ms=` / `scale_ms=` / `upload_ms=` under `--verbose`
+  (internal, blik only; bench.py records them as `blik_decode_ms` / `blik_upload_ms` rows -
+  since 2026-09-01). A cross-viewer decode metric still needs a jump-to-uncached key (End to
+  the last image of a folder larger than every prefetch window - oculante caches 30); still
+  open.
 
 ## Charts
 `bench/charts/`: `open_t_image.svg`, `open_t_map.svg`, `next_t_image.svg`, `idle_cpu.svg`,
-`occluded_cpu.svg`, `idle_rss.svg`, `probe_delta_internal.svg` (grouped bars = median, whisker = p95,
-N and invalid counts annotated). Proof screenshots of run 1 warm, downscaled: `bench/charts/
-proof-<viewer>.jpg` - look at them, they show what each viewer actually painted (nomacs with its
-menu bar, feh with the X title bar, XnViewMP after its splash, pqiv at its 80% window scaling, Geeqie
-fullscreen; pqiv's proof is its file-cold run 1, the warm run 1 lost the Xwayland window race).
+`occluded_cpu.svg`, `idle_rss.svg`, `probe_delta_internal.svg` (grouped bars = median,
+whisker = p95, N and invalid counts annotated). Proof screenshots of run 1 warm, downscaled:
+`bench/charts/ proof-<viewer>.jpg` - look at them, they show what each viewer actually
+painted (nomacs with its menu bar, feh with the X title bar, XnViewMP after its splash, pqiv
+at its 80% window scaling, Geeqie fullscreen; pqiv's proof is its file-cold run 1, the warm
+run 1 lost the Xwayland window race).
 
 ## Caveats (what is NOT equal - read before quoting a number)
-- Xwayland: feh, nsxiv, pqiv and oculante 0.9.2 ran as X11 clients (oculante aborts on native Wayland
-  here: `unknown opcode 0 for wl_shm`, winit 0.28; pqiv's GTK3 picked X11 under this environment).
-  Their map time includes Xwayland; a "window never mapped" race cost feh 4 warm + 2 cold runs, pqiv
-  3 + 3, nsxiv 0 + 3 (each is a `valid=no` row, the N in the tables says what is left). Since
-  2026-09-01 the driver aborts such a run as soon as the process is gone; these ones sat alive without
-  a sway node, so they cost their full timeout.
-- Layout: nomacs keeps its menu + status bar, XnViewMP its toolbar, feh its X title, pqiv scales the image
-  to 80% of the window (its non-fullscreen default) - the probe region is inside the image either way,
-  but the reference match (NCC) is low for them; the detector does not depend on it. Geeqie runs
-  fullscreen (`-f`, image only) because its shipped layout puts the image in a side pane; qView runs
-  with `windowresizemode=0` because it otherwise paints a window-sized surface top-left of the tiled
-  window until a resize event. Both are documented start modes, not tuning.
-- XnViewMP's number includes its splash screen (no off switch found); Loupe's includes its animated
-  fade-in; both are how the user sees them.
-- Prefetch policies differ and are NOT equalized: blik radius 3, swayimg preload 1, oculante cache 30,
-  XnViewMP read-ahead 1, feh none, imv / nsxiv / pqiv / qView / Geeqie whatever they ship. `next-image`
-  measures each viewer's own policy.
-- Two image sets (a 16 MP JPEG at N=20; a tall PNG at N=10, warm only), one machine. N=3 for the
-  CPU/RSS rows (pqiv N=1: its warm runs 1 and 3 lost the window race).
-- Governor powersave; the 9950X3D is a fast desktop CPU - a slow laptop would spread these numbers,
-  not compress them (R-7 in DESIGN.md is still open).
-- The probe adds ~24 ms to everyone; a frame-exact wlr-screencopy probe is the upgrade if a metric ever
-  drops under ~70 ms median.
+- Xwayland: feh, nsxiv, pqiv and oculante 0.9.2 ran as X11 clients (oculante aborts on
+  native Wayland here: `unknown opcode 0 for wl_shm`, winit 0.28; pqiv's GTK3 picked X11
+  under this environment). Their map time includes Xwayland; a "window never mapped" race
+  cost feh 4 warm + 2 cold runs, pqiv 3 + 3, nsxiv 0 + 3 (each is a `valid=no` row, the N in
+  the tables says what is left). Since 2026-09-01 the driver aborts such a run as soon as
+  the process is gone; these ones sat alive without a sway node, so they cost their full
+  timeout.
+- Layout: nomacs keeps its menu + status bar, XnViewMP its toolbar, feh its X title, pqiv
+  scales the image to 80% of the window (its non-fullscreen default) - the probe region is
+  inside the image either way, but the reference match (NCC) is low for them; the detector
+  does not depend on it. Geeqie runs fullscreen (`-f`, image only) because its shipped
+  layout puts the image in a side pane; qView runs with `windowresizemode=0` because it
+  otherwise paints a window-sized surface top-left of the tiled window until a resize event.
+  Both are documented start modes, not tuning.
+- XnViewMP's number includes its splash screen (no off switch found); Loupe's includes its
+  animated fade-in; both are how the user sees them.
+- Prefetch policies differ and are NOT equalized: blik radius 3, swayimg preload 1, oculante
+  cache 30, XnViewMP read-ahead 1, feh none, imv / nsxiv / pqiv / qView / Geeqie whatever
+  they ship. `next-image` measures each viewer's own policy.
+- Two image sets (a 16 MP JPEG at N=20; a tall PNG at N=10, warm only), one machine. N=3 for
+  the CPU/RSS rows (pqiv N=1: its warm runs 1 and 3 lost the window race).
+- Governor powersave; the 9950X3D is a fast desktop CPU - a slow laptop would spread these
+  numbers, not compress them (R-7 in DESIGN.md is still open).
+- The probe adds ~24 ms to everyone; a frame-exact wlr-screencopy probe is the upgrade if a
+  metric ever drops under ~70 ms median.
 
 ## Per-viewer notes (flags and seeds used; full text in `bench/viewers.toml`)
-- blik 0.4.1: `blik --verbose FILE`, default config (fit, name sort). Native Wayland, app_id `blik`.
-- swayimg 5.5: `-e` Lua sets fit, text overlay off, decoration off, `imagelist.adjacent=true` (a single
-  file argument is otherwise a one-image list). Native, no toolkit.
-- oculante 0.9.2: `WINIT_UNIX_BACKEND=x11`; default config.json. Maintenance-mode winit 0.28.
-- nomacs 3.23.3: Qt6 native Wayland; seed conf skips the first-run dialogs, docks and update check.
+- blik 0.4.1: `blik --verbose FILE`, default config (fit, name sort). Native Wayland, app_id
+  `blik`.
+- swayimg 5.5: `-e` Lua sets fit, text overlay off, decoration off,
+  `imagelist.adjacent=true` (a single file argument is otherwise a one-image list). Native,
+  no toolkit.
+- oculante 0.9.2: `WINIT_UNIX_BACKEND=x11`; default config.json. Maintenance-mode winit
+  0.28.
+- nomacs 3.23.3: Qt6 native Wayland; seed conf skips the first-run dialogs, docks and update
+  check.
 - feh 3.12.3: `--scale-down -x -N -B black --sort filename --start-at FILE DIR`. X11 only.
-- XnViewMP 1.11.5: private HOME with a seed `xnview.ini` (`startBrowser=false oneInstance=false
-  updater=0 survey=0`, `[Viewer] fit=1`). Native Wayland (app_id `XnView`, bundled Qt 5.15).
-- Loupe 50.0: GTK4 + glycin sandboxed decoders; launched from the CLI so the pid owns the window.
-- imv 5.0.1: `imv -s shrink -n FILE DIR` (a single file argument is a one-image list; `-n` is what
-  `imv-dir` does). Native Wayland, no toolkit; `]` = next.
-- qView 7.1 (AUR): `qview FILE`; seed `qView.conf` with `windowresizemode=0` (see Caveats) and
-  `firstlaunch=true` (qView's meaning: the welcome dialog was already shown). Qt6 native Wayland.
-- Geeqie 3.1: `geeqie -f FILE` (fullscreen, image only; the shipped pane layout is not timed). GTK4.
-- pqiv 2.13.3: `pqiv --browse --sort --hide-info-box FILE` (`--browse` loads the folder and starts at
-  the file; the info box is its filename overlay). GTK3, ran under Xwayland here.
-- nsxiv 34: `nsxiv -n INDEX DIR` (1-based index of the file in name order; a single file would be a
-  one-image list). Xlib + Imlib2 under Xwayland.
+- XnViewMP 1.11.5: private HOME with a seed `xnview.ini` (`startBrowser=false
+  oneInstance=false updater=0 survey=0`, `[Viewer] fit=1`). Native Wayland (app_id `XnView`,
+  bundled Qt 5.15).
+- Loupe 50.0: GTK4 + glycin sandboxed decoders; launched from the CLI so the pid owns the
+  window.
+- imv 5.0.1: `imv -s shrink -n FILE DIR` (a single file argument is a one-image list; `-n`
+  is what `imv-dir` does). Native Wayland, no toolkit; `]` = next.
+- qView 7.1 (AUR): `qview FILE`; seed `qView.conf` with `windowresizemode=0` (see Caveats)
+  and `firstlaunch=true` (qView's meaning: the welcome dialog was already shown). Qt6 native
+  Wayland.
+- Geeqie 3.1: `geeqie -f FILE` (fullscreen, image only; the shipped pane layout is not
+  timed). GTK4.
+- pqiv 2.13.3: `pqiv --browse --sort --hide-info-box FILE` (`--browse` loads the folder and
+  starts at the file; the info box is its filename overlay). GTK3, ran under Xwayland here.
+- nsxiv 34: `nsxiv -n INDEX DIR` (1-based index of the file in name order; a single file
+  would be a one-image list). Xlib + Imlib2 under Xwayland.
 
 ## History of the field
-2026-08-29: seven viewers (blik, swayimg, oculante, nomacs, feh, XnViewMP, Loupe) - tables in
-`bench/results/2026-08-29-desktop.md`. imv, qView, Geeqie, pqiv and nsxiv were calibrated the same day
-and NOT published: their next keys looked dead and their layouts defeated the detector. 2026-09-01: the
-cause was the harness, not the viewers (single-file arguments gave imv / pqiv / nsxiv a one-image list;
-Geeqie and qView needed an image-only start mode; `bench/README.md` "Rig gotchas"), fixed in commit
-3d73728, and all twelve ran in one round-robin batch - the tables above.
+2026-08-29: seven viewers (blik, swayimg, oculante, nomacs, feh, XnViewMP, Loupe) - tables
+in `bench/results/2026-08-29-desktop.md`. imv, qView, Geeqie, pqiv and nsxiv were calibrated
+the same day and NOT published: their next keys looked dead and their layouts defeated the
+detector. 2026-09-01: the cause was the harness, not the viewers (single-file arguments gave
+imv / pqiv / nsxiv a one-image list; Geeqie and qView needed an image-only start mode;
+`bench/README.md` "Rig gotchas"), fixed in commit 3d73728, and all twelve ran in one
+round-robin batch - the tables above.
 
 ## Reproduce
 ```
@@ -378,24 +409,26 @@ python3 bench/bench.py --quick                             # regression preset, 
 ```
 
 ### Regression preset (`--quick`, since 2026-09-01, journal 0024)
-The owner's rule for the perf work: optimize the core now, then let every later benchmark slowdown name
-the feature that caused it. That only works if the check runs per FEATURE, not per release, so `--quick`
-is the cheap form: blik + swayimg + qView (the fast native-Wayland reference and the fastest opener),
-warm N=10, next-image + idle/RSS, its own `<date>-<host>-quick.csv`, and the open / map / next / RSS
-tables plus blik's own `--verbose` stamps (`t_app_new`, `decode_ms`, `scale_ms`, `upload_ms`) printed at
-the end. About three minutes; run it before a feature lands, paste the blik line into the commit body.
-The published tables above come ONLY from the full batch at a release (EXCEPTION, owner ruling 2026-09-01:
-v0.4.2 was tagged on the 48dd5ec quick column below - the twelve-viewer tables stay 0.4.1 until the next
-release-time batch). Display-free check with no bench
-at all: `./target/release/blik --selftest bench/scratch/img-g80-jpeg` (decode_ms per image + RSS).
-v0.4.2 gates (ROADMAP): RSS under swayimg's 179 MB on this folder, next <= 45 ms, open not worse than
-241 ms, pics2 open not worse than 375 ms, idle 0.0%.
+The owner's rule for the perf work: optimize the core now, then let every later benchmark
+slowdown name the feature that caused it. That only works if the check runs per FEATURE, not
+per release, so `--quick` is the cheap form: blik + swayimg + qView (the fast native-Wayland
+reference and the fastest opener), warm N=10, next-image + idle/RSS, its own
+`<date>-<host>-quick.csv`, and the open / map / next / RSS tables plus blik's own
+`--verbose` stamps (`t_app_new`, `decode_ms`, `scale_ms`, `upload_ms`) printed at the end.
+About three minutes; run it before a feature lands, paste the blik line into the commit
+body. The published tables above come ONLY from the full batch at a release (EXCEPTION,
+owner ruling 2026-09-01: v0.4.2 was tagged on the 48dd5ec quick column below - the
+twelve-viewer tables stay 0.4.1 until the next release-time batch). Display-free check with
+no bench at all: `./target/release/blik --selftest bench/scratch/img-g80-jpeg` (decode_ms
+per image + RSS). v0.4.2 gates (ROADMAP): RSS under swayimg's 179 MB on this folder, next <=
+45 ms, open not worse than 241 ms, pics2 open not worse than 375 ms, idle 0.0%.
 
-Two quick runs, 2026-09-01 (`--quick --viewers blik`, binaries = commits 753caf4 and 48dd5ec, both
-still reporting 0.4.1; warm N=10 each; both appended to `bench/results/2026-09-01-desktop-quick.csv` -
-the first ten `run` numbers per metric are 753caf4, the second ten 48dd5ec; the table bench.py
-prints pools them, the columns below are split by hand). The owner ruled the other viewers keep the
-morning's full-batch rows, so only blik was re-measured:
+Two quick runs, 2026-09-01 (`--quick --viewers blik`, binaries = commits 753caf4 and
+48dd5ec, both still reporting 0.4.1; warm N=10 each; both appended to
+`bench/results/2026-09-01-desktop-quick.csv` - the first ten `run` numbers per metric are
+753caf4, the second ten 48dd5ec; the table bench.py prints pools them, the columns below are
+split by hand). The owner ruled the other viewers keep the morning's full-batch rows, so
+only blik was re-measured:
 
 | metric | 0.4.1 (full batch, N=20) | 753caf4 (quick, N=10) | 48dd5ec (quick, N=10) | gate |
 |---|---|---|---|---|
@@ -406,53 +439,57 @@ morning's full-batch rows, so only blik was re-measured:
 | idle CPU | 0.0% | 0.0% | 0.0% | 0.0%: PASS |
 | stamps (ms) | - | t_app_new 130, t_first_frame 168, decode 75, scale 0, upload 9 | t_app_new 130, t_first_frame 167, decode 75, scale 0, upload 9 | - |
 
-Reading: (1) next-image and idle hold. (2) open/map moved inside the run's own spread: the ten runs are
-bimodal (map 144-148 in four runs, 180-192 in six; 0.4.1's N=20 median 161 sits between the modes), and
-the open path changed only by the centre-full-first publish, so N=10 cannot call a +5 ms difference -
-the full batch decides. `t_app_new` = 130 ms under the harness says eframe + wgpu device creation is
-more than half of the open time (v0.8 O-7/O-13 territory) - but the same binary launched by hand right
-after prints `t_app_new` = 41-47 ms; the harness's idle gaps (a cold CPU on the `powersave` governor,
-the probe's 6 ms capture loop) inflate every viewer's startup alike, an open item for the harness.
-(3) RSS: 469 -> 290 was the cache change, but 290 was still 110 MB over the gate. The smaps diagnostic
-(same day, owner's go; `/proc/<pid>/smaps` on a tiny image and on this folder, after open and after
-one and two next-image keys) split it:
-- Toolkit floor 155 MB on a 64x64 PNG: 107 MB `Shared_Clean` = Mesa's RADV itself (`libLLVM` 79 +
-  `libgallium` 25, file-backed pages shared with every other Mesa process); wgpu + egui + eframe ~48.
-  Excluding lavapipe (`VK_LOADER_DRIVERS_DISABLE=*lvp*`) changed nothing: the hardware ICD links the
-  same libraries. Unavoidable below the toolkit (O-7).
-- 2 x 60 MB full-size frames after open: `App::new` issued the first prefetch window BEFORE the first
-  frame supplied the fit bound, so the centre and its neighbour were decoded full and the "no
-  re-shrink" rule kept them. FIXED (commit below): a fit bound APPEARING dirties the window and the
-  worker shrinks full entries to their fit copies from the cached frame (`shrink_to_fit`, a 6-8 ms
-  scale, no re-decode); the App re-derives the read-ahead radius when the centre entry's size changes.
-- 50-60 MB of glibc slack: once the dynamic mmap threshold rose past ~11 MB, freed fit copies stayed in
-  the thread arenas (+20 MB per next-image even at `cache_mb = 32`). FIXED: `mallopt(M_MMAP_THRESHOLD,
-  1 MiB)` first thing in `main` (`pin_malloc_mmap_threshold`); every frame-sized buffer is its own
-  mapping and `free` returns it.
-After both fixes (hand launches, 3 s settle): open 178 MB, after next-image 251 MB and flat from there
-with the default `cache_mb = 256` (radius 8 = ~96 MB of fit copies); `cache_mb = 32` reads 188 MB flat.
-The second quick run (48dd5ec column) confirms it under the harness: 253 MB, the three idle samples
-within 0.5 MB of each other. (4) next-image 43 -> 32 ms came free with the same fix: the neighbour is
-now a fit copy (1886x1416) instead of the full frame the first window used to decode, so the upload
-on the first next-image key is a quarter of the pixels; `open` did not move (245), as the centre is
-still published full first.
-Headless `--selftest` on the folder: 150 -> 107 MB. So RSS = 155 MB floor + the cache budget, exactly;
-the "under swayimg's 179 MB" gate was written for the cache alone and is RESTATED as: RSS = measured
-toolkit floor + `cache_mb`-bounded cache, zero slack, flat across navigation. Getting the whole process
-under 179 MB means `cache_mb <= 24` (one fit copy each side). OWNER RULING the same day: the 256
-default stays; low-RAM machines lower `[perf] cache_mb` (32 -> 188 MB, caveats documented in the
-config template + README); the 155 MB floor is O-7's problem (DESIGN O-14).
-Everything runs inside the repo: images from `bench/images/<set>/`, copies and private viewer configs
-under `bench/scratch/` (both gitignored). Hands off the keyboard and mouse for ~20 minutes;
-`bench/README.md` has the fairness and safety rules.
+Reading: (1) next-image and idle hold. (2) open/map moved inside the run's own spread: the
+ten runs are bimodal (map 144-148 in four runs, 180-192 in six; 0.4.1's N=20 median 161 sits
+between the modes), and the open path changed only by the centre-full-first publish, so N=10
+cannot call a +5 ms difference - the full batch decides. `t_app_new` = 130 ms under the
+harness says eframe + wgpu device creation is more than half of the open time (v0.8 O-7/O-13
+territory) - but the same binary launched by hand right after prints `t_app_new` = 41-47 ms;
+the harness's idle gaps (a cold CPU on the `powersave` governor, the probe's 6 ms capture
+loop) inflate every viewer's startup alike, an open item for the harness. (3) RSS: 469 ->
+290 was the cache change, but 290 was still 110 MB over the gate. The smaps diagnostic (same
+day, owner's go; `/proc/<pid>/smaps` on a tiny image and on this folder, after open and
+after one and two next-image keys) split it:
+- Toolkit floor 155 MB on a 64x64 PNG: 107 MB `Shared_Clean` = Mesa's RADV itself (`libLLVM`
+  79 + `libgallium` 25, file-backed pages shared with every other Mesa process); wgpu +
+  egui + eframe ~48. Excluding lavapipe (`VK_LOADER_DRIVERS_DISABLE=*lvp*`) changed nothing:
+  the hardware ICD links the same libraries. Unavoidable below the toolkit (O-7).
+- 2 x 60 MB full-size frames after open: `App::new` issued the first prefetch window BEFORE
+  the first frame supplied the fit bound, so the centre and its neighbour were decoded full
+  and the "no re-shrink" rule kept them. FIXED (commit below): a fit bound APPEARING dirties
+  the window and the worker shrinks full entries to their fit copies from the cached frame
+  (`shrink_to_fit`, a 6-8 ms scale, no re-decode); the App re-derives the read-ahead radius
+  when the centre entry's size changes.
+- 50-60 MB of glibc slack: once the dynamic mmap threshold rose past ~11 MB, freed fit
+  copies stayed in the thread arenas (+20 MB per next-image even at `cache_mb = 32`). FIXED:
+  `mallopt(M_MMAP_THRESHOLD, 1 MiB)` first thing in `main` (`pin_malloc_mmap_threshold`);
+  every frame-sized buffer is its own mapping and `free` returns it. After both fixes (hand
+  launches, 3 s settle): open 178 MB, after next-image 251 MB and flat from there with the
+  default `cache_mb = 256` (radius 8 = ~96 MB of fit copies); `cache_mb = 32` reads 188 MB
+  flat. The second quick run (48dd5ec column) confirms it under the harness: 253 MB, the
+  three idle samples within 0.5 MB of each other. (4) next-image 43 -> 32 ms came free with
+  the same fix: the neighbour is now a fit copy (1886x1416) instead of the full frame the
+  first window used to decode, so the upload on the first next-image key is a quarter of the
+  pixels; `open` did not move (245), as the centre is still published full first. Headless
+  `--selftest` on the folder: 150 -> 107 MB. So RSS = 155 MB floor + the cache budget,
+  exactly; the "under swayimg's 179 MB" gate was written for the cache alone and is RESTATED
+  as: RSS = measured toolkit floor + `cache_mb`-bounded cache, zero slack, flat across
+  navigation. Getting the whole process under 179 MB means `cache_mb <= 24` (one fit copy
+  each side). OWNER RULING the same day: the 256 default stays; low-RAM machines lower
+  `[perf] cache_mb` (32 -> 188 MB, caveats documented in the config template + README); the
+  155 MB floor is O-7's problem (DESIGN O-14). Everything runs inside the repo: images from
+  `bench/images/<set>/`, copies and private viewer configs under `bench/scratch/` (both
+  gitignored). Hands off the keyboard and mouse for ~20 minutes; `bench/README.md` has the
+  fairness and safety rules.
 
 ## Data
-`bench/results/2026-09-01-desktop.csv` (2204 rows incl. the calibrate rows of the day's harness work and
-the invalid runs, marked `valid=no`), `bench/results/2026-09-01-desktop.md` (the tables above),
-`bench/results/2026-09-01-desktop-pics2.csv` + `.md` (the second set, twelve viewers; the morning's
-seven-viewer pics2 run is kept as `-pics2-7viewers`), `bench/results/2026-09-01-desktop-quick.csv` (the
-blik-only v0.4.2 candidate quick run, commit 753caf4), `bench/charts/*.svg` and `proof-*.jpg`.
-Previous round: `bench/results/2026-08-29-desktop.csv` / `.md` (seven viewers, commit 0b8bb9f).
-Harness: commit 4315d80 (+ 0b37f3c `--set`, d91a27b in-repo sets and the chmod-free sandbox, 3d73728
-the stall fixes and the five start modes). Results: the commit that added the 2026-09-01 files
-(`git log -- bench/results/2026-09-01-desktop.csv`).
+`bench/results/2026-09-01-desktop.csv` (2204 rows incl. the calibrate rows of the day's
+harness work and the invalid runs, marked `valid=no`), `bench/results/2026-09-01-desktop.md`
+(the tables above), `bench/results/2026-09-01-desktop-pics2.csv` + `.md` (the second set,
+twelve viewers; the morning's seven-viewer pics2 run is kept as `-pics2-7viewers`),
+`bench/results/2026-09-01-desktop-quick.csv` (the blik-only v0.4.2 candidate quick run,
+commit 753caf4), `bench/charts/*.svg` and `proof-*.jpg`. Previous round:
+`bench/results/2026-08-29-desktop.csv` / `.md` (seven viewers, commit 0b8bb9f). Harness:
+commit 4315d80 (+ 0b37f3c `--set`, d91a27b in-repo sets and the chmod-free sandbox, 3d73728
+the stall fixes and the five start modes). Results: the commit that added the 2026-09-01
+files (`git log -- bench/results/2026-09-01-desktop.csv`).

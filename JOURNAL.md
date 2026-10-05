@@ -3,18 +3,19 @@
 Index and charter for the per-entry design journal in docs/journal/. Newest first.
 
 ## Why this exists (two jobs)
-1. Understand the code. Plain-English teaching for an owner who does not read Rust fluently: WHAT a
-   change does, WHY, and the language/toolkit idioms it uses.
-2. Recover / postmortem. Every entry carries an assumptions + risks ledger. When a direction goes bad,
-   POSTMORTEM.md reads these ledgers to find which assumption broke.
+1. Understand the code. Plain-English teaching for an owner who does not read Rust fluently:
+   WHAT a change does, WHY, and the language/toolkit idioms it uses.
+2. Recover / postmortem. Every entry carries an assumptions + risks ledger. When a direction
+   goes bad, POSTMORTEM.md reads these ledgers to find which assumption broke.
 
 ## Rules
 - One entry per feature / work-chunk / decide-session (may span several commits). Copy
-  docs/journal/TEMPLATE.md. Commit it WITH the code it describes. Cite commit hashes + DESIGN section.
-  Never restate the diff.
-- Small fixes and pure research-inventory tasks get no entry (the commit / RESEARCH file covers them).
-- Entry 0000 is always the spike-phase recap: what each throwaway spike proved and the idioms it
-  introduced. It is written once the blocking spikes pass, before app code.
+  docs/journal/TEMPLATE.md. Commit it WITH the code it describes. Cite commit hashes +
+  DESIGN section. Never restate the diff.
+- Small fixes and pure research-inventory tasks get no entry (the commit / RESEARCH file
+  covers them).
+- Entry 0000 is always the spike-phase recap: what each throwaway spike proved and the
+  idioms it introduced. It is written once the blocking spikes pass, before app code.
 
 ## Index
 | #    | date       | title                    | commits | DESIGN refs |

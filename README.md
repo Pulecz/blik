@@ -2,76 +2,88 @@
 
 A fast, keyboard-driven image viewer and light organizer for Linux/Wayland.
 
-blik opens a picture instantly, lets you riffle through a folder (next/previous, lazy-loaded), gives a
-grid overview of a directory, does structural quick-edits (crop, rotate, resize, flip, convert), and
-culls by moving files into target folders with a keypress. It is deliberately NOT a raster editor
-(that is GIMP/Krita) and NOT a photo-management DAM.
+blik opens a picture instantly, lets you riffle through a folder (next/previous,
+lazy-loaded), gives a grid overview of a directory, does structural quick-edits (crop,
+rotate, resize, flip, convert), and culls by moving files into target folders with a
+keypress. It is deliberately NOT a raster editor (that is GIMP/Krita) and NOT a
+photo-management DAM.
 
-Status: v0.5.1 released; v0.6 in progress (rotate/flip write-back landed). A fast viewer exists - background-prefetch riffle, zoom (cursor-anchored) / pan /
-rotate, fixed-scale modes, EXIF orientation, animated gif/webp with frame-step, SVG (plus optional
-HEIF/AVIF) - alongside keystroke CULL (trash / move / copy into target bins, marks + batch + single-level
-undo that never overwrites a file, with a lock against accidental moves) and a virtualized thumbnail GRID
-overview (Enter toggles it; keyboard + mouse cursor nav, cull from the grid), plus a slideshow, folder sort
-options, and a configurable info overlay. All keys are a TOML-configurable command map; the mouse is
-optional. See DESIGN.md for scope and decisions, ROADMAP.md for order, HANDOFF.md to get oriented.
-BENCHMARKS.md has the measured numbers against six other viewers (blik 0.4.1 opens slowest and
-uses the most memory; it ties for fastest next-image) - no sugar, raw CSV + charts in bench/.
+Status: v0.5.1 released; v0.6 in progress (rotate/flip write-back landed). A fast viewer
+exists - background-prefetch riffle, zoom (cursor-anchored) / pan / rotate, fixed-scale
+modes, EXIF orientation, animated gif/webp with frame-step, SVG (plus optional HEIF/AVIF) -
+alongside keystroke CULL (trash / move / copy into target bins, marks + batch + single-level
+undo that never overwrites a file, with a lock against accidental moves) and a virtualized
+thumbnail GRID overview (Enter toggles it; keyboard + mouse cursor nav, cull from the grid),
+plus a slideshow, folder sort options, and a configurable info overlay. All keys are a
+TOML-configurable command map; the mouse is optional. See DESIGN.md for scope and decisions,
+ROADMAP.md for order, HANDOFF.md to get oriented. BENCHMARKS.md has the measured numbers
+against six other viewers (blik 0.4.1 opens slowest and uses the most memory; it ties for
+fastest next-image) - no sugar, raw CSV + charts in bench/.
 
 ## Build / run
-- `cargo build --release`, then `blik <file...|dir>`: one file riffles its folder positioned at it (the named
-  file always opens, whatever its extension - the decoder sniffs the bytes), several files are a playlist
-  (mpv-style), a directory opens its images (`-r` / `--recursive`: its subfolders too, own images first; `[view] recursive` makes that the default; a directory among several arguments expands in place). `--single` opens just one file (no folder scan); `--grid`
-  starts in the thumbnail grid; `--verbose` prints what it opened plus a first-paint timestamp (the
-  benchmark probe is validated against it); `--help` lists every flag. Unknown flags and bad arguments
-  are usage errors.
-- `cargo build --release --features heif` adds HEIC/AVIF decoding (needs the system `libheif`); the default
-  build is pure-Rust and needs no C libraries.
+- `cargo build --release`, then `blik <file...|dir>`: one file riffles its folder positioned
+  at it (the named file always opens, whatever its extension - the decoder sniffs the
+  bytes), several files are a playlist (mpv-style), a directory opens its images (`-r` /
+  `--recursive`: its subfolders too, own images first; `[view] recursive` makes that the
+  default; a directory among several arguments expands in place). `--single` opens just one
+  file (no folder scan); `--grid` starts in the thumbnail grid; `--verbose` prints what it
+  opened plus a first-paint timestamp (the benchmark probe is validated against it);
+  `--help` lists every flag. Unknown flags and bad arguments are usage errors.
+- `cargo build --release --features heif` adds HEIC/AVIF decoding (needs the system
+  `libheif`); the default build is pure-Rust and needs no C libraries.
 - Package it (Arch): `make build` stages `dist/` and runs makepkg, then
   `sudo pacman -U dist/blik-*.pkg.tar.zst`. Bare `make` lists targets.
-- `blik init` writes a complete, commented default config to `$BLIK_CONFIG_HOME/config.toml`, else
-  `$XDG_CONFIG_HOME/blik/config.toml`, else `~/.config/blik/config.toml`. Editing it is optional - blik runs
-  on the built-in defaults with no config file; a misspelled key or table warns on stderr. When a package
-  upgrade changes the shipped defaults, blik writes `config.toml.new` beside your file (never touching it;
-  it remembers the shipped version in `$XDG_STATE_HOME/blik/config-template-id`). Deleting = XDG trash.
-  State files blik writes on its own, all under `$XDG_STATE_HOME/blik/`: `config-template-id` (above),
-  `targets.toml` (cull targets you set from the folder tree, written only when you choose "save" in the
-  exit prompt; loaded over the config `[targets]` slot by slot), `recent.toml` (recently opened folders;
-  `[tree] recent = 0` turns it off). No cache or data directory.
-- Keys: arrows / hjkl / space / backspace navigate (held keys repeat), home / end (g / G) first / last, +/-
-  or scroll zoom (scroll-zoom follows the cursor), shift+arrows pan, f fit, 0 / shift+0 cycle scale mode,
-  r / shift+r rotate the view, alt+r / alt+shift+r rotate the FILE on disk and alt+h / alt+v flip it
-  (also from the grid; writes exactly what you see - the view rotation and the EXIF orientation are baked
-  in and the EXIF tag reset; JPEG losslessly, PNG re-encoded, lossy formats refused; a JPEG whose edges
-  are not multiples of the 16-pixel encoding block cannot be rotated losslessly - blik warns, and a
-  second press of the same key re-encodes it at `[edit] jpeg_fallback_quality` (default 95; set
+- `blik init` writes a complete, commented default config to
+  `$BLIK_CONFIG_HOME/config.toml`, else `$XDG_CONFIG_HOME/blik/config.toml`, else
+  `~/.config/blik/config.toml`. Editing it is optional - blik runs on the built-in defaults
+  with no config file; a misspelled key or table warns on stderr. When a package upgrade
+  changes the shipped defaults, blik writes `config.toml.new` beside your file (never
+  touching it; it remembers the shipped version in
+  `$XDG_STATE_HOME/blik/config-template-id`). Deleting = XDG trash. State files blik writes
+  on its own, all under `$XDG_STATE_HOME/blik/`: `config-template-id` (above),
+  `targets.toml` (cull targets you set from the folder tree, written only when you choose
+  "save" in the exit prompt; loaded over the config `[targets]` slot by slot), `recent.toml`
+  (recently opened folders; `[tree] recent = 0` turns it off). No cache or data directory.
+- Keys: arrows / hjkl / space / backspace navigate (held keys repeat), home / end (g / G)
+  first / last, +/- or scroll zoom (scroll-zoom follows the cursor), shift+arrows pan, f
+  fit, 0 / shift+0 cycle scale mode, r / shift+r rotate the view, alt+r / alt+shift+r rotate
+  the FILE on disk and alt+h / alt+v flip it (also from the grid; writes exactly what you
+  see - the view rotation and the EXIF orientation are baked in and the EXIF tag reset; JPEG
+  losslessly, PNG re-encoded, lossy formats refused; a JPEG whose edges are not multiples of
+  the 16-pixel encoding block cannot be rotated losslessly - blik warns, and a second press
+  of the same key re-encodes it at `[edit] jpeg_fallback_quality` (default 95; set
   `jpeg_lossy_fallback = false` to refuse instead, never re-encoding a JPEG); `[edit]
-  rotate_keeps_mtime = false` if the file should get a fresh mtime; pressing an unbound key shows its
-  config spelling in the status line), alt+c crop (drag a rubber-band - handles resize, Alt centered,
-  Shift aspect-snap, Ctrl square; Enter writes it to disk losslessly - the origin snaps to the JPEG
-  compression grid - Esc cancels; the mtime always updates), p play/pause, `,` / `.` step gif frames, s slideshow, i info overlay, Enter grid
-  overview (there: up/down rows, PageUp/PageDown pages), q / Esc quit. Cull: Delete = trash (u undo);
-  **shift+Delete = permanent delete, the one key with no undo**; c arms the 1-9 move keys (locked by default),
-  then 1-9 move the current/marked image into target bin N (shift+1-9 copy); m marks, shift+m clears marks.
-  Companion files travel with an image (`shot.xmp`, `shot.txt`, `shot.cr2` - the RAW of a RAW+JPEG pair -
-  and `shot.jpg.xmp`) on move / copy / trash and come back on undo; `[cull] companions = false` turns
-  that off.
-  Folder tree (v0.5): `t` shows a side panel with the whole filesystem, read one folder at a time as you
-  expand it (never a recursive walk), revealed to the folder you opened; there j/k move, l/h expand /
-  collapse, Enter loads the folder into the viewer or grid, digits set cull target N to the cursor folder
-  (they never move images from the tree), `.` shows dot-folders, `c` toggles the per-folder image counts,
-  Tab / Esc hop the focus back to the content, `t` hides it; click a row to load it, right-click for its
-  menu (open, open recursively, expand, set as target N, new folder); shift+Enter loads the folder with
-  its subfolders; `n` makes a folder under the cursor. From the grid,
-  drag a cell (or the marked set, if the cell is marked) onto a tree folder to move it there - shift-drop
-  copies; a collapsed folder springs open after 0.7 s of hovering; `u` undoes a drop like any cull.
-  `[tree]` tunes counts / hidden / width / open_on_start; keys live under `[keys.tree]`.
-  Rebind under `[keys.viewer]` / `[keys.grid]` / `[keys.tree]`; tune sort (natural by default: `img2` before `img10`;
-  `name` = byte order, `mtime`, `size`) / slideshow under `[view]`, the overlay under
-  `[info]`, the cull lock under `[cull]`, the write-back mtime under `[edit]`, the mouse under `[mouse]`, the background / grid / panel /
-  accent / mark colors under `[colors]` (`"#rrggbb"`), the grid decode pool and the viewer's
-  memory budget (`cache_mb`; lower it on a small-RAM machine, caveats in the config comments) under `[perf]`.
-- Mouse (never required): in the viewer left / right click = next / prev (`[mouse] click_navigates = false`
-  turns that off), middle click = fit, drag = pan, wheel = zoom at the pointer; in the grid click selects a
-  cell, double-click opens it, right-click toggles its mark.
+  rotate_keeps_mtime = false` if the file should get a fresh mtime; pressing an unbound key
+  shows its config spelling in the status line), alt+c crop (drag a rubber-band - handles
+  resize, Alt centered, Shift aspect-snap, Ctrl square; Enter writes it to disk losslessly -
+  the origin snaps to the JPEG compression grid - Esc cancels; the mtime always updates), p
+  play/pause, `,` / `.` step gif frames, s slideshow, i info overlay, Enter grid overview
+  (there: up/down rows, PageUp/PageDown pages), q / Esc quit. Cull: Delete = trash (u undo);
+  **shift+Delete = permanent delete, the one key with no undo**; c arms the 1-9 move keys
+  (locked by default), then 1-9 move the current/marked image into target bin N (shift+1-9
+  copy); m marks, shift+m clears marks. Companion files travel with an image (`shot.xmp`,
+  `shot.txt`, `shot.cr2` - the RAW of a RAW+JPEG pair - and `shot.jpg.xmp`) on move / copy /
+  trash and come back on undo; `[cull] companions = false` turns that off. Folder tree
+  (v0.5): `t` shows a side panel with the whole filesystem, read one folder at a time as you
+  expand it (never a recursive walk), revealed to the folder you opened; there j/k move, l/h
+  expand / collapse, Enter loads the folder into the viewer or grid, digits set cull target
+  N to the cursor folder (they never move images from the tree), `.` shows dot-folders, `c`
+  toggles the per-folder image counts, Tab / Esc hop the focus back to the content, `t`
+  hides it; click a row to load it, right-click for its menu (open, open recursively,
+  expand, set as target N, new folder); shift+Enter loads the folder with its subfolders;
+  `n` makes a folder under the cursor. From the grid, drag a cell (or the marked set, if the
+  cell is marked) onto a tree folder to move it there - shift-drop copies; a collapsed
+  folder springs open after 0.7 s of hovering; `u` undoes a drop like any cull. `[tree]`
+  tunes counts / hidden / width / open_on_start; keys live under `[keys.tree]`. Rebind under
+  `[keys.viewer]` / `[keys.grid]` / `[keys.tree]`; tune sort (natural by default: `img2`
+  before `img10`; `name` = byte order, `mtime`, `size`) / slideshow under `[view]`, the
+  overlay under `[info]`, the cull lock under `[cull]`, the write-back mtime under `[edit]`,
+  the mouse under `[mouse]`, the background / grid / panel / accent / mark colors under
+  `[colors]` (`"#rrggbb"`), the grid decode pool and the viewer's memory budget (`cache_mb`;
+  lower it on a small-RAM machine, caveats in the config comments) under `[perf]`.
+- Mouse (never required): in the viewer left / right click = next / prev (`[mouse]
+  click_navigates = false` turns that off), middle click = fit, drag = pan, wheel = zoom at
+  the pointer; in the grid click selects a cell, double-click opens it, right-click toggles
+  its mark.
 
 Name: Czech "blik", a flash of light.

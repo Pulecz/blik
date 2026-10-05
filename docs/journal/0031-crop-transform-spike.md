@@ -16,9 +16,9 @@ on screen is exactly the rectangle the library wants. No mapping, no mistake sur
 
 ## Concepts explained (Rust / Wayland / GPU / terminal)
 - MCU grid: JPEG stores pixels in compression blocks (16x16, 16x8 or 8x8 depending on color
-  subsampling). A lossless crop can only START on a block corner - the blocks to the left and
-  above are simply dropped, nothing is re-encoded. The WIDTH and HEIGHT are free: a JPEG is
-  allowed to end mid-block. So only the top-left corner snaps, up to 15 px.
+  subsampling). A lossless crop can only START on a block corner - the blocks to the left
+  and above are simply dropped, nothing is re-encoded. The WIDTH and HEIGHT are free: a JPEG
+  is allowed to end mid-block. So only the top-left corner snaps, up to 15 px.
 - Grid swap: when the crop happens on a rotated view (EXIF or the r key), the blocks are
   checked in the ROTATED image, whose blocks are the originals turned 90 degrees - a 16x8
   block becomes 8x16. The snap grid the UI shows must swap with the rotation.

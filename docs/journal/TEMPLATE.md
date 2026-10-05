@@ -8,8 +8,9 @@
 What this change does and why it was needed. One or two paragraphs. Do not restate the diff.
 
 ## Concepts explained (Rust / Wayland / GPU / terminal)
-Only the idioms this change actually uses, 2-3 sentences each, aimed at an owner who does not read Rust
-fluently. Example: what a trait object is and why the decoder dispatch uses one.
+Only the idioms this change actually uses, 2-3 sentences each, aimed at an owner who does
+not read Rust fluently. Example: what a trait object is and why the decoder dispatch uses
+one.
 
 ## Key files walked
 The few central files, and the one function or type that matters in each.
@@ -23,4 +24,5 @@ The load-bearing part. One bullet per assumption, in this exact form:
 Exact commands / steps to confirm the change works. What "correct" looks like.
 
 ## Open questions (optional)
-Anything left unresolved, with a pointer to the DESIGN open-questions ledger (O-N) if it belongs there.
+Anything left unresolved, with a pointer to the DESIGN open-questions ledger (O-N) if it
+belongs there.

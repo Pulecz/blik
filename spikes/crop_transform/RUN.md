@@ -9,7 +9,8 @@ per subsampling (R2, R2c), interaction with imperfect transforms on unaligned so
 EXIF composition (R3), metadata survival (R4), and speed (R5).
 
 ## Prerequisites
-- System libjpeg-turbo with headers (pkg-config `libturbojpeg`); Arch: `libjpeg-turbo` 3.2.0.
+- System libjpeg-turbo with headers (pkg-config `libturbojpeg`); Arch: `libjpeg-turbo`
+  3.2.0.
 - Rust stable.
 
 ## Commands

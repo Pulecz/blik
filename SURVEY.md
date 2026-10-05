@@ -1,217 +1,256 @@
 # blik - SURVEY
 
-The competitive landscape and the steal/avoid sweep. Source: Arch Wiki List_of_applications/Multimedia
-(local snapshot dated 2025-07-02). This file starts as the raw enumerated inventory (the research
-backlog); each tool gets Steal/Avoid/relevance notes filled during the Phase 1 sweep, and a per-tool
-living, dated RESEARCH_<tool>.md when studied in depth. Verdicts land in DESIGN.md, not here.
+The competitive landscape and the steal/avoid sweep. Source: Arch Wiki
+List_of_applications/Multimedia (local snapshot dated 2025-07-02). This file starts as the
+raw enumerated inventory (the research backlog); each tool gets Steal/Avoid/relevance notes
+filled during the Phase 1 sweep, and a per-tool living, dated RESEARCH_<tool>.md when
+studied in depth. Verdicts land in DESIGN.md, not here.
 
-Tags: [V] viewer, [O] organizer, [P] processor, [C] compressor, picker/palette. rel = expected
-relevance to blik (high/med/low), filled during the sweep.
+Tags: [V] viewer, [O] organizer, [P] processor, [C] compressor, picker/palette. rel =
+expected relevance to blik (high/med/low), filled during the sweep.
 
 ## Image viewers (43)
-Framebuffer/console: fbi, fbv, fim, jfbview; terminal: timg, chafa, viu, kitty icat, ueberzugpp (+ the
-yazi / ranger previewers) - STUDIED -> RESEARCH_terminal-viewers.md (kitty graphics protocol is the
-target, sixel only on foot; blik's S4 re-scoped to a cull strip + one `--print` verb).
-Graphical (priority to study in bold intent):
-- imv - lightweight, Wayland + X11, animated GIF, CLI. rel: HIGH. STUDIED -> RESEARCH_imv.md. Steal:
-  two-level decoder abstraction (tri-state probe + async), trie bind engine + <Mod+Key> grammar, one state
-  surface for title/overlay. Avoid: link-time two-binary backend swap, exec=system()+env-vars, wordexp.
-- swayimg - Wayland/DRM, no toolkit, C++/MIT. rel: HIGH. STUDIED -> RESEARCH_swayimg.md. Steal: read-ahead
-  thread + preload/history caches, self-probing decoder registry, virtualized gallery + inode+size thumb
-  cache, fd poll loop. Avoid: DRM backend, compositor overlay, heavy Lua engine. Gap it leaves: no built-in
-  file-op culling (blik's differentiator).
-- nsxiv / sxiv - imlib2, X11, tiling-WM friendly, thumbnail mode. rel: HIGH. STUDIED -> RESEARCH_nsxiv.md.
-  Steal: the cull INTERACTION model (keystroke -> action over marked-if-any-else-current) built NATIVE,
-  marks + vim number-prefix, lazy EXIF-fast-path gallery. Avoid: compile-time config, spawn+stat-diff cull.
-- feh - imlib2, X11, CLI, scriptable. rel: HIGH. STUDIED -> RESEARCH_feh.md. Steal: cull-loop semantics
-  (file leaves folder -> drop+advance), format-specifier vocabulary (resolve to argv, no shell), FREEDESKTOP
-  thumbnail cache (resolves O-4), `;`-hold in-place-mutate flag. Avoid: system() actions, hard unlink
-  no-trash, X11 keysyms, wallpaper.
-- qView - Qt, minimalist. rel: HIGH. STUDIED -> RESEARCH_qView.md. Steal: async neighbor-preload +
-  cost-bounded cache + IN-FLIGHT HANDOFF (instant next/prev), cursor-anchored zoom + nearest/linear toggle,
-  minimal-but-discoverable UX (no chrome, keyboard-live, info in title, errors on canvas); BEAT its gap with
-  resume-last-session. Avoid: GUI options dialog, CPU-resample tier, auto-resize-to-image.
-- nomacs - Qt, fast start, configurable panels, some editing. rel: HIGH. Also a strong ORGANIZER candidate
-  (owner). STUDIED -> RESEARCH_nomacs.md. Steal: rate-to-cull (0-5 on number keys -> opt-in DB), grid as a
-  file manager (range multi-select + drag-drop move/copy + trash-confirm + live filter), pattern-rename,
-  fast-preview-first RAW. Avoid: XMP/EXIF write-back, DAM batch engine, TCP sync mesh, C++ plugin marketplace.
+Framebuffer/console: fbi, fbv, fim, jfbview; terminal: timg, chafa, viu, kitty icat,
+ueberzugpp (+ the yazi / ranger previewers) - STUDIED -> RESEARCH_terminal-viewers.md (kitty
+graphics protocol is the target, sixel only on foot; blik's S4 re-scoped to a cull strip +
+one `--print` verb). Graphical (priority to study in bold intent):
+- imv - lightweight, Wayland + X11, animated GIF, CLI. rel: HIGH. STUDIED ->
+  RESEARCH_imv.md. Steal: two-level decoder abstraction (tri-state probe + async), trie bind
+  engine + <Mod+Key> grammar, one state surface for title/overlay. Avoid: link-time
+  two-binary backend swap, exec=system()+env-vars, wordexp.
+- swayimg - Wayland/DRM, no toolkit, C++/MIT. rel: HIGH. STUDIED -> RESEARCH_swayimg.md.
+  Steal: read-ahead thread + preload/history caches, self-probing decoder registry,
+  virtualized gallery + inode+size thumb cache, fd poll loop. Avoid: DRM backend, compositor
+  overlay, heavy Lua engine. Gap it leaves: no built-in file-op culling (blik's
+  differentiator).
+- nsxiv / sxiv - imlib2, X11, tiling-WM friendly, thumbnail mode. rel: HIGH. STUDIED ->
+  RESEARCH_nsxiv.md. Steal: the cull INTERACTION model (keystroke -> action over
+  marked-if-any-else-current) built NATIVE, marks + vim number-prefix, lazy EXIF-fast-path
+  gallery. Avoid: compile-time config, spawn+stat-diff cull.
+- feh - imlib2, X11, CLI, scriptable. rel: HIGH. STUDIED -> RESEARCH_feh.md. Steal:
+  cull-loop semantics (file leaves folder -> drop+advance), format-specifier vocabulary
+  (resolve to argv, no shell), FREEDESKTOP thumbnail cache (resolves O-4), `;`-hold
+  in-place-mutate flag. Avoid: system() actions, hard unlink no-trash, X11 keysyms,
+  wallpaper.
+- qView - Qt, minimalist. rel: HIGH. STUDIED -> RESEARCH_qView.md. Steal: async
+  neighbor-preload + cost-bounded cache + IN-FLIGHT HANDOFF (instant next/prev),
+  cursor-anchored zoom + nearest/linear toggle, minimal-but-discoverable UX (no chrome,
+  keyboard-live, info in title, errors on canvas); BEAT its gap with resume-last-session.
+  Avoid: GUI options dialog, CPU-resample tier, auto-resize-to-image.
+- nomacs - Qt, fast start, configurable panels, some editing. rel: HIGH. Also a strong
+  ORGANIZER candidate (owner). STUDIED -> RESEARCH_nomacs.md. Steal: rate-to-cull (0-5 on
+  number keys -> opt-in DB), grid as a file manager (range multi-select + drag-drop
+  move/copy + trash-confirm + live filter), pattern-rename, fast-preview-first RAW. Avoid:
+  XMP/EXIF write-back, DAM batch engine, TCP sync mesh, C++ plugin marketplace.
 - PhotoQt - Qt, highly configurable. rel: MED.
-- pqiv - GTK3, CLI, images inside archives. rel: HIGH. STUDIED -> RESEARCH_pqiv.md. Steal: two-phase backend
-  (enumerate/decode) + archive-as-virtual-nodes (cbz), action-enum keymap (key->[actions] + contexts +
-  chords), follow-mode (vimium thumb labels) + Unix glue (stdin/filelist/output-selection). Avoid:
-  whole-archive-in-RAM + O(N^2) rescan, dlopen plugins, custom INI grammar, image-filter-pipe.
+- pqiv - GTK3, CLI, images inside archives. rel: HIGH. STUDIED -> RESEARCH_pqiv.md. Steal:
+  two-phase backend (enumerate/decode) + archive-as-virtual-nodes (cbz), action-enum keymap
+  (key->[actions] + contexts + chords), follow-mode (vimium thumb labels) + Unix glue
+  (stdin/filelist/output-selection). Avoid: whole-archive-in-RAM + O(N^2) rescan, dlopen
+  plugins, custom INI grammar, image-filter-pipe.
 - qimgv - Qt, webm/mp4 via mpv. rel: MED (video-in-viewer idea).
 - Ristretto - GTK/Xfce, lightweight. rel: MED.
 - Viewnior - GTK, flip/rotate/animations, configurable mouse. rel: MED.
-- Vimiv (GTK3/Python) and Vimiv Qt port - vim-like keybindings. rel: HIGH. STUDIED (Qt port) ->
-  RESEARCH_vimiv-qt.md. Steal: key->named-command indirection + per-mode registry (the O-1 anchor), trie +
-  count + which-key, marks-as-multiselect + %m + flat-text tags. Avoid: INI %% escaping, manipulate/editor
-  mode, full miller-column library.
-- shufti - saves/restores per-image zoom/rotation/window/pan in SQLite. rel: HIGH. STUDIED ->
-  RESEARCH_shufti.md. Steal: central SQLite for opt-in per-image view state (zoom/rotation/pan) - but key by
-  realpath + optional content-hash, versioned, orphan-GC, in XDG_STATE_HOME (O-5). Avoid: window-geometry
-  persistence (Wayland), path-only keying, SQL string interpolation.
-- Others: ImageViewer, CoreImage (Qt), Deepin Image Viewer, Ephoto (EFL), Eye of GNOME, Eye of MATE,
-  GNOME Image Viewer, GPicView, Gwenview (Qt/KDE), ida (Motif), ImageFan Reloaded, image-roll (GTK/Rust),
-  Koko (Kirigami), KuickShow, LaternaMagica (GNUstep), LxImage-Qt, meh (XLib), Mirage (PyGTK),
-  mpv-gallery-view, Quick Image Viewer, Xloadimage, XnView MP (proprietary; viewer+browser+converter -
-  the tool blik most wants to replace), Xviewer.
+- Vimiv (GTK3/Python) and Vimiv Qt port - vim-like keybindings. rel: HIGH. STUDIED (Qt port)
+  -> RESEARCH_vimiv-qt.md. Steal: key->named-command indirection + per-mode registry (the
+  O-1 anchor), trie + count + which-key, marks-as-multiselect + %m + flat-text tags. Avoid:
+  INI %% escaping, manipulate/editor mode, full miller-column library.
+- shufti - saves/restores per-image zoom/rotation/window/pan in SQLite. rel: HIGH. STUDIED
+  -> RESEARCH_shufti.md. Steal: central SQLite for opt-in per-image view state
+  (zoom/rotation/pan) - but key by realpath + optional content-hash, versioned, orphan-GC,
+  in XDG_STATE_HOME (O-5). Avoid: window-geometry persistence (Wayland), path-only keying,
+  SQL string interpolation.
+- Others: ImageViewer, CoreImage (Qt), Deepin Image Viewer, Ephoto (EFL), Eye of GNOME, Eye
+  of MATE, GNOME Image Viewer, GPicView, Gwenview (Qt/KDE), ida (Motif), ImageFan Reloaded,
+  image-roll (GTK/Rust), Koko (Kirigami), KuickShow, LaternaMagica (GNUstep), LxImage-Qt,
+  meh (XLib), Mirage (PyGTK), mpv-gallery-view, Quick Image Viewer, Xloadimage, XnView MP
+  (proprietary; viewer+browser+converter - the tool blik most wants to replace), Xviewer.
 
-- oculante - Rust, notan/wgpu, edit stack + RAW/JXL/HEIF via crates; maintenance mode on winit 0.28 (aborts on
-  native Wayland here, runs under Xwayland). rel: HIGH. STUDIED -> RESEARCH_oculante.md. Steal: turbojpeg
-  lossless rotate, format breadth per crate. Avoid: the edit stack, the winit pin. Measured: 153 ms open,
-  87 ms next, 337 MB (BENCHMARKS.md).
-- Loupe (GNOME) - Rust/GTK4 + glycin sandboxed decoders, moxcms color management, JXL/HEIF, no cull. rel:
-  HIGH (the v0.9 recipe). STUDIED -> RESEARCH_Loupe.md. Steal: ICC -> sRGB on decode, magic-byte sniff,
-  sealed-memfd zero-copy idea. Avoid: sandbox processes, no scaled decode. Measured: 248 ms open, 37 ms
-  next, 271 MB.
-- Emulsion - Rust, custom GL UI (gelatin), minimal viewer, DISCONTINUED. rel: LOW. STUDIED -> RESEARCH_Emulsion.md.
-- swiv - sxiv fork on Wayland, dormant; marks + thumbnail mode. rel: MED. STUDIED -> RESEARCH_swiv.md.
-- XnViewMP - proprietary (freeware) browser + viewer + batch + SQLite catalog, bundled Qt 5.15, native
-  Wayland since 1.5.2; the owner's prior tool. rel: HIGH (anchor). STUDIED -> RESEARCH_XnViewMP.md
-  (manuals, installed files, forums). Steal: recent-target list in the move dialog, two named name-sorts,
-  fullscreen's own fit, compare = one shared transform over <= 4 tiles. Avoid: the catalog DB, Thumb.db
-  without limits, XMP write-back, dialog-only move. Gap it leaves: NO key-to-folder cull. Measured: 200 ms
-  open (with splash), 99 ms next, 404 MB.
-- IrfanView - proprietary Windows viewer, the "lightness" reference; F7/F8 preset-folder copy/move with
-  no dialog + auto-advance; no ratings / compare / file-op undo. rel: HIGH (anchor). STUDIED ->
-  RESEARCH_IrfanView.md (help + hotkeys). Steal: the no-dialog move. Avoid: nothing to port (Wine only).
-- mcomix / YACReader - comic/archive viewers (cbz/cbr/cb7/pdf), double-page with the "portrait pair /
-  landscape or cover alone" rule, extraction in viewing order. rel: LOW-MED (archive nodes post-1.0).
-  STUDIED -> RESEARCH_mcomix.md, RESEARCH_YACReader.md.
-- Whole-market overview 2026 (open + closed: FastStone, ACDSee, Honeyview, ImageGlass, JPEGView, Bridge,
-  the cullers) with one matrix on blik's criteria: RESEARCH_landscape-2026.md.
+- oculante - Rust, notan/wgpu, edit stack + RAW/JXL/HEIF via crates; maintenance mode on
+  winit 0.28 (aborts on native Wayland here, runs under Xwayland). rel: HIGH. STUDIED ->
+  RESEARCH_oculante.md. Steal: turbojpeg lossless rotate, format breadth per crate. Avoid:
+  the edit stack, the winit pin. Measured: 153 ms open, 87 ms next, 337 MB (BENCHMARKS.md).
+- Loupe (GNOME) - Rust/GTK4 + glycin sandboxed decoders, moxcms color management, JXL/HEIF,
+  no cull. rel: HIGH (the v0.9 recipe). STUDIED -> RESEARCH_Loupe.md. Steal: ICC -> sRGB on
+  decode, magic-byte sniff, sealed-memfd zero-copy idea. Avoid: sandbox processes, no scaled
+  decode. Measured: 248 ms open, 37 ms next, 271 MB.
+- Emulsion - Rust, custom GL UI (gelatin), minimal viewer, DISCONTINUED. rel: LOW. STUDIED
+  -> RESEARCH_Emulsion.md.
+- swiv - sxiv fork on Wayland, dormant; marks + thumbnail mode. rel: MED. STUDIED ->
+  RESEARCH_swiv.md.
+- XnViewMP - proprietary (freeware) browser + viewer + batch + SQLite catalog, bundled Qt
+  5.15, native Wayland since 1.5.2; the owner's prior tool. rel: HIGH (anchor). STUDIED ->
+  RESEARCH_XnViewMP.md (manuals, installed files, forums). Steal: recent-target list in the
+  move dialog, two named name-sorts, fullscreen's own fit, compare = one shared transform
+  over <= 4 tiles. Avoid: the catalog DB, Thumb.db without limits, XMP write-back,
+  dialog-only move. Gap it leaves: NO key-to-folder cull. Measured: 200 ms open (with
+  splash), 99 ms next, 404 MB.
+- IrfanView - proprietary Windows viewer, the "lightness" reference; F7/F8 preset-folder
+  copy/move with no dialog + auto-advance; no ratings / compare / file-op undo. rel: HIGH
+  (anchor). STUDIED -> RESEARCH_IrfanView.md (help + hotkeys). Steal: the no-dialog move.
+  Avoid: nothing to port (Wine only).
+- mcomix / YACReader - comic/archive viewers (cbz/cbr/cb7/pdf), double-page with the
+  "portrait pair / landscape or cover alone" rule, extraction in viewing order. rel: LOW-MED
+  (archive nodes post-1.0). STUDIED -> RESEARCH_mcomix.md, RESEARCH_YACReader.md.
+- Whole-market overview 2026 (open + closed: FastStone, ACDSee, Honeyview, ImageGlass,
+  JPEGView, Bridge, the cullers) with one matrix on blik's criteria:
+  RESEARCH_landscape-2026.md.
 
 ## Image organizers / photo managers (16)
-- nomacs - Qt, fast start; ORGANIZER surface: instance sync, EXIF/metadata panels, thumbnail preview,
-  plugins, RAW/PSD loaders. rel: HIGH (owner-flagged for the browse/manage half; also under viewers).
-- gThumb - GTK/GNOME, viewer+browser, some editing. rel: HIGH. STUDIED -> RESEARCH_gThumb.md. Steal:
-  SELECTIONS (keyboard flag-buckets, Alt+n toss -> flush to target), CATALOGS (collections-without-a-DAM =
-  ordered path-refs as a virtual folder), the FileSource one-trait-per-location abstraction. Avoid: sidecars
-  + embedded write-back (the sidecar-sync tax in every copy/move/delete), import subsystem, editing batch tools.
-- Geeqie - GTK, browser+viewer, RAW, fork of GQview. rel: HIGH (closest open tool to blik's culler). STUDIED
-  -> RESEARCH_Geeqie.md. Steal: COLLECTIONS-as-nav-set (cross-folder path list), numbered MARKS + filter +
-  set algebra, the SORT-BAR cull engine (target move/copy/trash + AUTO-ADVANCE + reversible UNDO), deferred
-  write queue. Avoid: sidecar/XMP metadata, empty default keys, DAM sidebar panes.
+- nomacs - Qt, fast start; ORGANIZER surface: instance sync, EXIF/metadata panels, thumbnail
+  preview, plugins, RAW/PSD loaders. rel: HIGH (owner-flagged for the browse/manage half;
+  also under viewers).
+- gThumb - GTK/GNOME, viewer+browser, some editing. rel: HIGH. STUDIED ->
+  RESEARCH_gThumb.md. Steal: SELECTIONS (keyboard flag-buckets, Alt+n toss -> flush to
+  target), CATALOGS (collections-without-a-DAM = ordered path-refs as a virtual folder), the
+  FileSource one-trait-per-location abstraction. Avoid: sidecars
+  + embedded write-back (the sidecar-sync tax in every copy/move/delete), import subsystem,
+    editing batch tools.
+- Geeqie - GTK, browser+viewer, RAW, fork of GQview. rel: HIGH (closest open tool to blik's
+  culler). STUDIED -> RESEARCH_Geeqie.md. Steal: COLLECTIONS-as-nav-set (cross-folder path
+  list), numbered MARKS + filter + set algebra, the SORT-BAR cull engine (target
+  move/copy/trash + AUTO-ADVANCE + reversible UNDO), deferred write queue. Avoid:
+  sidecar/XMP metadata, empty default keys, DAM sidebar panes.
 - Phototonic - Qt, fast viewer+browser. rel: MED.
 - KPhotoAlbum - Qt/KDE, cataloging/annotation/search. rel: MED (culling/marks ideas).
 - Shotwell - GTK/GNOME (Vala), photo organizer. rel: MED.
-- digiKam - Qt/KDE, heavy DAM + editing plugins, RAW. rel: LOW-MED (skim only; blik is not a DAM).
-- Others: Fotema, Frogr (Flickr), GNOME Photos, Hydrus (tag/search), Memories (elementary), Pantheon
-  Photos, PhotoPrism (Go/TensorFlow server), Pix (two entries), Rapid Photo Downloader (importer).
+- digiKam - Qt/KDE, heavy DAM + editing plugins, RAW. rel: LOW-MED (skim only; blik is not a
+  DAM).
+- Others: Fotema, Frogr (Flickr), GNOME Photos, Hydrus (tag/search), Memories (elementary),
+  Pantheon Photos, PhotoPrism (Go/TensorFlow server), Pix (two entries), Rapid Photo
+  Downloader (importer).
 
 ## Image processing (12)
-Console: CairoSVG, dcraw (RAW ref), G'MIC, GraphicsMagick, ImageMagick, waifu2x.
-Graphical: Converseen (Qt batch convert/resize), CropGUI (GTK lossless JPEG crop/rotate), ImPPG,
-PosteRazor, Switcheroo (GTK convert+resize), XL Converter (modern formats).
-rel: HIGH for the batch convert/resize/crop tools (Converseen, CropGUI, Switcheroo, XL Converter,
+Console: CairoSVG, dcraw (RAW ref), G'MIC, GraphicsMagick, ImageMagick, waifu2x. Graphical:
+Converseen (Qt batch convert/resize), CropGUI (GTK lossless JPEG crop/rotate), ImPPG,
+PosteRazor, Switcheroo (GTK convert+resize), XL Converter (modern formats). rel: HIGH for
+the batch convert/resize/crop tools (Converseen, CropGUI, Switcheroo, XL Converter,
 ImageMagick as a reference for operations); informs O-2.
 
 ## Image compression / optimizers (12)
-Console: Guetzli, jpegoptim, optipng, oxipng (Rust, multithreaded), pngcrush, pngquant (lossy),
-zopflipng. Graphical: Curtail (GTK), Halftone (dithered lossy), Image Optimizer (Vala/GTK), OptiImage,
-Trimage (Qt). rel: HIGH for the batch compress path; oxipng is a candidate crate/backend (O-2).
+Console: Guetzli, jpegoptim, optipng, oxipng (Rust, multithreaded), pngcrush, pngquant
+(lossy), zopflipng. Graphical: Curtail (GTK), Halftone (dithered lossy), Image Optimizer
+(Vala/GTK), OptiImage, Trimage (Qt). rel: HIGH for the batch compress path; oxipng is a
+candidate crate/backend (O-2).
 
 ## Color pickers and palettes (20) - last / maybe
-ColorGrab, Color Palette, colorpicker, Color Picker (Pantheon), Contrast, Coulr, Deepin Picker,
-delicolour, Eyedropper, Gcolor3, GPick, hyprpicker (Wayland/wlroots), KColorChooser, Kontrast, MATE
-Color Selection, Pick, Pigment (palette extractor), PrestoPalette, sxcs, xcolor (Rust). rel: LOW for
-blik core; Pigment (extract palette from an image) is the only one adjacent to a viewer.
+ColorGrab, Color Palette, colorpicker, Color Picker (Pantheon), Contrast, Coulr, Deepin
+Picker, delicolour, Eyedropper, Gcolor3, GPick, hyprpicker (Wayland/wlroots), KColorChooser,
+Kontrast, MATE Color Selection, Pick, Pigment (palette extractor), PrestoPalette, sxcs,
+xcolor (Rust). rel: LOW for blik core; Pigment (extract palette from an image) is the only
+one adjacent to a viewer.
 
 ## Out of scope - raster editors (for reference only)
-GIMP, Krita, Pinta, MyPaint, Drawing, KolourPaint, AzPainter, mtPaint, Pixelitor, PhotoFlare, and the
-annotation tools (Satty, Swappy, Gradia). blik defers all pixel/color editing to these.
+GIMP, Krita, Pinta, MyPaint, Drawing, KolourPaint, AzPainter, mtPaint, Pixelitor,
+PhotoFlare, and the annotation tools (Satty, Swappy, Gradia). blik defers all pixel/color
+editing to these.
 
 ## Positioning / market gap
 
 ### Why are there SO MANY image viewers?
-The Linux image-viewer space fragments the way the terminal-file-manager space does (ranger/nnn/lf/yazi/
-vifm) - and for parallel reasons (analogy drawn from the ds project's analysis of that space). Forces:
-1. LOW BARRIER. "Put an image on screen" is a weekend project (decode + a textured quad), so anyone mildly
-   dissatisfied writes their own. (A file manager's hard parts - live shells, safe recursive ops - deter
-   casual rewrites, part of why mc endured.)
-2. INDEPENDENT AXES (a matrix, not chaos): LAYOUT/job - single-image viewer (mpv/feh/swayimg) vs grid
-   browser (gThumb/Geeqie) vs tag-organizer/DAM (digiKam/Shotwell/nomacs); INTERACTION CULTURE - keyboard/
-   vim/CLI (feh/nsxiv/vimiv/imv) vs GUI/mouse/DE (Gwenview/gThumb/nomacs/XnViewMP). Orthogonal -> every
-   cell is occupied.
-3. TOOLKIT / DE LOCK-IN (image-specific, no FM equivalent): GTK vs Qt vs EFL vs no-toolkit, each bound to a
-   desktop; and the X11 -> WAYLAND transition orphaned most of them (the vast majority are X11-era; almost
-   none are Wayland-native - swayimg, imv). Toolkit + display-server churn alone spawns a fresh generation.
+The Linux image-viewer space fragments the way the terminal-file-manager space does
+(ranger/nnn/lf/yazi/ vifm) - and for parallel reasons (analogy drawn from the ds project's
+analysis of that space). Forces:
+1. LOW BARRIER. "Put an image on screen" is a weekend project (decode + a textured quad), so
+   anyone mildly dissatisfied writes their own. (A file manager's hard parts - live shells,
+   safe recursive ops - deter casual rewrites, part of why mc endured.)
+2. INDEPENDENT AXES (a matrix, not chaos): LAYOUT/job - single-image viewer
+   (mpv/feh/swayimg) vs grid browser (gThumb/Geeqie) vs tag-organizer/DAM
+   (digiKam/Shotwell/nomacs); INTERACTION CULTURE - keyboard/ vim/CLI (feh/nsxiv/vimiv/imv)
+   vs GUI/mouse/DE (Gwenview/gThumb/nomacs/XnViewMP). Orthogonal -> every cell is occupied.
+3. TOOLKIT / DE LOCK-IN (image-specific, no FM equivalent): GTK vs Qt vs EFL vs no-toolkit,
+   each bound to a desktop; and the X11 -> WAYLAND transition orphaned most of them (the
+   vast majority are X11-era; almost none are Wayland-native - swayimg, imv). Toolkit +
+   display-server churn alone spawns a fresh generation.
 4. FORMAT PULL (RAW/HEIF/comic/SVG/video) drags tools in different directions.
-5. SCOPE OVERREACH ("natural home" test, from ds): a viewer's home = view/riffle/cull/light-edit/batch,
-   DELEGATING content-work. Tools fragment by bolting on editing (nomacs) or DAM (digiKam/Shotwell) - or by
-   staying too thin (feh: no cull, no GPU). Everyone draws the boundary differently -> more tools.
+5. SCOPE OVERREACH ("natural home" test, from ds): a viewer's home =
+   view/riffle/cull/light-edit/batch, DELEGATING content-work. Tools fragment by bolting on
+   editing (nomacs) or DAM (digiKam/Shotwell) - or by staying too thin (feh: no cull, no
+   GPU). Everyone draws the boundary differently -> more tools.
 
 ### Is there an "mc of image viewers"? No - that is blik's opening.
-mc dominates the orthodox-dual-pane FM niche so thoroughly it needs no alternative; the FM fragmentation is
-everyone else serving other niches. The image space has NO such single "good one" for the fast-viewer-
-culler niche - and the feature-set blik wants is SPLIT across tools, none combining them:
+mc dominates the orthodox-dual-pane FM niche so thoroughly it needs no alternative; the FM
+fragmentation is everyone else serving other niches. The image space has NO such single
+"good one" for the fast-viewer- culler niche - and the feature-set blik wants is SPLIT
+across tools, none combining them:
 - mpv *.png - fastest riffle, but no zoom/rotate/cull/edit; not an image tool.
 - swayimg - fast, Wayland-native, no-toolkit - but VIEWER-ONLY; cull is left to Lua scripts.
-- feh / nsxiv - fast, keyboard, scriptable cull - but X11, imlib2/CPU, no GPU, dated formats, cull = shell-out.
-- XnViewMP - the closest FEATURE shape (view+browse+convert+light-organize) - but PROPRIETARY, heavy, slow,
-  X11/cross-platform-generic, no Wayland-native path.
-- nomacs / gThumb / Gwenview - open, capable browsers - but Qt/GTK-DE-bound, mouse-leaning, editor/DAM-
-  drifting, no fast keyboard cull loop.
-- Geeqie - the CLOSEST open tool to blik's culler (collections + numbered marks + a sort-bar move/copy/
-  trash-to-target engine with auto-advance + undo) - but GTK/X11, heavier, marks/ratings ship with NO
-  default keys for set/clear/filter only (bare digits DO toggle marks - RESEARCH_Geeqie.md, corrected
-  2026-08-29), central gq.xmp metadata dir by default, sidecars optional.
-SUPERSEDED 2026-08-29 (RESEARCH_landscape-2026.md + BENCHMARKS.md): that intersection is NOT empty -
-swayimg is fast + light + Wayland-native + GPU + open and leaves only the built-in cull to Lua. blik's one
-unique leg is the numbered-target cull loop with undo in the same binary as a virtualized grid and a folder
-tree. And measured, blik 0.4.1 is neither the fastest to open (slowest of seven) nor light (heaviest); it
-ties for fastest next-image. The "mc of image viewers" opening is real; the speed claim is a debt.
+- feh / nsxiv - fast, keyboard, scriptable cull - but X11, imlib2/CPU, no GPU, dated
+  formats, cull = shell-out.
+- XnViewMP - the closest FEATURE shape (view+browse+convert+light-organize) - but
+  PROPRIETARY, heavy, slow, X11/cross-platform-generic, no Wayland-native path.
+- nomacs / gThumb / Gwenview - open, capable browsers - but Qt/GTK-DE-bound, mouse-leaning,
+  editor/DAM- drifting, no fast keyboard cull loop.
+- Geeqie - the CLOSEST open tool to blik's culler (collections + numbered marks + a sort-bar
+  move/copy/ trash-to-target engine with auto-advance + undo) - but GTK/X11, heavier,
+  marks/ratings ship with NO default keys for set/clear/filter only (bare digits DO toggle
+  marks - RESEARCH_Geeqie.md, corrected 2026-08-29), central gq.xmp metadata dir by default,
+  sidecars optional. SUPERSEDED 2026-08-29 (RESEARCH_landscape-2026.md + BENCHMARKS.md):
+  that intersection is NOT empty - swayimg is fast + light + Wayland-native + GPU + open and
+  leaves only the built-in cull to Lua. blik's one unique leg is the numbered-target cull
+  loop with undo in the same binary as a virtualized grid and a folder tree. And measured,
+  blik 0.4.1 is neither the fastest to open (slowest of seven) nor light (heaviest); it ties
+  for fastest next-image. The "mc of image viewers" opening is real; the speed claim is a
+  debt.
 
 ### Most-similar programs (and how blik differs)
-- XnViewMP - closest by FEATURE shape (the owner's prior tool). blik differs: open, native keyboard cull
-  loop (XnViewMP has none - Alt+M opens a dialog), no closed unknown stack. NOT "faster" as of 0.4.1:
-  XnViewMP opens in 200 ms with its splash, blik in 269 (BENCHMARKS.md); RSS 404 vs 498. ("Open
-  XnViewMP-lite for Wayland, minus the DAM/editor bloat.")
-- Geeqie - closest by CULL WORKFLOW. blik differs: Wayland/GPU + egui (not GTK), central-DB (not sidecars),
-  sensible default cull keys, lighter.
-- swayimg - closest by SPEED + Wayland-nativeness, and the bar blik has to meet: 139 ms open / 40 ms
-  next / 179 MB vs blik's 269 / 40 / 498 (BENCHMARKS.md). blik differs: built-in cull/grid/tree/light-edit
-  vs viewer-only + Lua (its gallery since 2.5 is a real thumbnail mode, though).
-- Photo Mechanic / FastRawViewer / Narrative / AfterShoot - closest by PURPOSE (culling-native). blik
-  differs: moves files instead of flagging into XMP, no RAW decode (embedded preview in v0.9), no compare
-  yet (v0.9), open source, Linux. RESEARCH_culling-tools.md.
-- nomacs - closest by ORGANIZER surface. blik differs: keyboard-first cull loop, no editor/DAM drift,
-  GPU/Wayland.
+- XnViewMP - closest by FEATURE shape (the owner's prior tool). blik differs: open, native
+  keyboard cull loop (XnViewMP has none - Alt+M opens a dialog), no closed unknown stack.
+  NOT "faster" as of 0.4.1: XnViewMP opens in 200 ms with its splash, blik in 269
+  (BENCHMARKS.md); RSS 404 vs 498. ("Open XnViewMP-lite for Wayland, minus the DAM/editor
+  bloat.")
+- Geeqie - closest by CULL WORKFLOW. blik differs: Wayland/GPU + egui (not GTK), central-DB
+  (not sidecars), sensible default cull keys, lighter.
+- swayimg - closest by SPEED + Wayland-nativeness, and the bar blik has to meet: 139 ms open
+  / 40 ms next / 179 MB vs blik's 269 / 40 / 498 (BENCHMARKS.md). blik differs: built-in
+  cull/grid/tree/light-edit vs viewer-only + Lua (its gallery since 2.5 is a real thumbnail
+  mode, though).
+- Photo Mechanic / FastRawViewer / Narrative / AfterShoot - closest by PURPOSE
+  (culling-native). blik differs: moves files instead of flagging into XMP, no RAW decode
+  (embedded preview in v0.9), no compare yet (v0.9), open source, Linux.
+  RESEARCH_culling-tools.md.
+- nomacs - closest by ORGANIZER surface. blik differs: keyboard-first cull loop, no
+  editor/DAM drift, GPU/Wayland.
 
 ### blik's honest position
-blik is a PERSONAL tool that composes one workflow the owner already wants but no single tool provides:
-mpv's riffle SPEED (measured: yes, 40 ms next-image ties the best) + XnViewMP's CULLING + IrfanView's
-LIGHTNESS (measured 2026-08-29: NOT yet - 498 MB and the slowest open; ROADMAP v0.8) + swayimg's
-WAYLAND-nativeness, GPU-accelerated, with a BUILT-IN keyboard cull loop (marks / flag-buckets / collections -> move/copy/trash to
-targets, auto-advance, undo), TOML config + language-agnostic scripting, opt-in central-DB state (no
-sidecars). NOT a DAM, NOT an editor - that discipline is the point. The differentiator is narrow and
-concrete (native cull loop + Wayland-GPU + open), like ds's (live per-pane shells + NAS-awareness) - not
-"prettier." What every existing viewer SIDESTEPS rather than solves: swayimg sidesteps cull (punts to Lua),
-XnViewMP sidesteps open + key-to-folder cull (it is native Wayland and, measured, not slow), feh/nsxiv
-sidestep GPU/modern-formats/Wayland, nomacs sidesteps the fast keyboard cull loop, the pro cullers
-sidestep moving files at all. blik solves that one intersection - and owes the speed it promised.
+blik is a PERSONAL tool that composes one workflow the owner already wants but no single
+tool provides: mpv's riffle SPEED (measured: yes, 40 ms next-image ties the best) +
+XnViewMP's CULLING + IrfanView's LIGHTNESS (measured 2026-08-29: NOT yet - 498 MB and the
+slowest open; ROADMAP v0.8) + swayimg's WAYLAND-nativeness, GPU-accelerated, with a BUILT-IN
+keyboard cull loop (marks / flag-buckets / collections -> move/copy/trash to targets,
+auto-advance, undo), TOML config + language-agnostic scripting, opt-in central-DB state (no
+sidecars). NOT a DAM, NOT an editor - that discipline is the point. The differentiator is
+narrow and concrete (native cull loop + Wayland-GPU + open), like ds's (live per-pane
+shells + NAS-awareness) - not "prettier." What every existing viewer SIDESTEPS rather than
+solves: swayimg sidesteps cull (punts to Lua), XnViewMP sidesteps open + key-to-folder cull
+(it is native Wayland and, measured, not slow), feh/nsxiv sidestep
+GPU/modern-formats/Wayland, nomacs sidesteps the fast keyboard cull loop, the pro cullers
+sidestep moving files at all. blik solves that one intersection - and owes the speed it
+promised.
 
-Success bar is modest and honest: ~5 users who share the owner's preferences and accept the vibe-designed /
-LLM-coded origin. Credibility path: the vibe-coded prototype is a spike; a clean human rewrite from the
-source (the planned final step) is what makes it trustworthy. blik need not be a market disruptor - filling
-one empty intersection for a handful of kindred keyboard-driven Wayland users is the whole goal, and that
-is enough.
+Success bar is modest and honest: ~5 users who share the owner's preferences and accept the
+vibe-designed / LLM-coded origin. Credibility path: the vibe-coded prototype is a spike; a
+clean human rewrite from the source (the planned final step) is what makes it trustworthy.
+blik need not be a market disruptor - filling one empty intersection for a handful of
+kindred keyboard-driven Wayland users is the whole goal, and that is enough.
 
-And success is broader still: even if blik ITSELF gains no users, if the code is FORKED, REUSED, or
-clean-room REIMPLEMENTED into a better fast+lite viewer (by a human, from scratch, learning from the scanned
-landscape), that is a win too. blik can be a throwaway 2026-vibe-coded spike whose lasting value is a
-distilled REFERENCE DESIGN - "every open-source viewer scanned; this is the best-of-2026 we can do" - value
-independent of blik's own adoption. The planned clean human rewrite from the source is itself the first such
-reimplementation.
+And success is broader still: even if blik ITSELF gains no users, if the code is FORKED,
+REUSED, or clean-room REIMPLEMENTED into a better fast+lite viewer (by a human, from
+scratch, learning from the scanned landscape), that is a win too. blik can be a throwaway
+2026-vibe-coded spike whose lasting value is a distilled REFERENCE DESIGN - "every
+open-source viewer scanned; this is the best-of-2026 we can do" - value independent of
+blik's own adoption. The planned clean human rewrite from the source is itself the first
+such reimplementation.
 
 ### Audit note (2026-08-28) - SUPERSEDED 2026-08-29 by DESIGN sec 2 + BENCHMARKS.md (kept as the record)
-A second-model review of this section against the corpus (DESIGN sec 7 "Research gaps"): (1) "almost none
-are Wayland-native - swayimg, imv" holds only for no-toolkit clients; every GTK4 (Loupe, gThumb) and Qt6
-(Gwenview, qView, nomacs, vimiv-qt) app is a native Wayland client and GPU-rendered, so the "Wayland-GPU"
-leg of the intersection is weaker than written. (2) "faster" (vs XnViewMP, mpv) is asserted, never timed;
-XnViewMP and IrfanView, the anchors of this section, have no RESEARCH file. (3) The culling-native tools
-(Photo Mechanic, FastRawViewer, Narrative Select, the darktable / digiKam light tables) and the Rust / GPU
-peers (oculante, Emulsion, Loupe, swiv) were not studied; "the intersection is EMPTY" has not been checked
-against them. The honest position above (a personal tool, ~5 users, a reference design) stands; the
-stronger claim is downgraded to a hypothesis until the v1.0 research re-check (ROADMAP).
+A second-model review of this section against the corpus (DESIGN sec 7 "Research gaps"): (1)
+"almost none are Wayland-native - swayimg, imv" holds only for no-toolkit clients; every
+GTK4 (Loupe, gThumb) and Qt6 (Gwenview, qView, nomacs, vimiv-qt) app is a native Wayland
+client and GPU-rendered, so the "Wayland-GPU" leg of the intersection is weaker than
+written. (2) "faster" (vs XnViewMP, mpv) is asserted, never timed; XnViewMP and IrfanView,
+the anchors of this section, have no RESEARCH file. (3) The culling-native tools (Photo
+Mechanic, FastRawViewer, Narrative Select, the darktable / digiKam light tables) and the
+Rust / GPU peers (oculante, Emulsion, Loupe, swiv) were not studied; "the intersection is
+EMPTY" has not been checked against them. The honest position above (a personal tool, ~5
+users, a reference design) stands; the stronger claim is downgraded to a hypothesis until
+the v1.0 research re-check (ROADMAP).
