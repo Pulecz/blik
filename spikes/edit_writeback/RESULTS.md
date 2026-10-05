@@ -1,4 +1,4 @@
-# S8 edit_writeback spike - RESULTS
+# S8 - edit_writeback: RESULTS
 
 **Verdict: PASS** (2026-09-16, release build, all R1-R5 green; harness exits 0)
 

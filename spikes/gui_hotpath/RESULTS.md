@@ -1,11 +1,11 @@
 # S1 - GUI hot-path: RESULTS
 
-**Verdict: DECIDED (Claude-measured on the owner's desktop + sway; owner delegated the
-call).** D-5 -> **egui (eframe/wgpu) as the primary GPU path + softbuffer as the `--no-gpu`
-fallback.** The raw winit+wgpu path was not built - egui IS wgpu-backed (its numbers are the
-GPU numbers) and it also gives the UI chrome blik needs (thumbnail grid, dialogs, config,
-text overlay) that raw wgpu would not. Build the raw path later only if egui's overhead ever
-becomes a problem.
+**Verdict: PASS (decisive) - DECIDED (Claude-measured on the owner's desktop + sway; owner
+delegated the call).** D-5 -> **egui (eframe/wgpu) as the primary GPU path + softbuffer as
+the `--no-gpu` fallback.** The raw winit+wgpu path was not built - egui IS wgpu-backed (its
+numbers are the GPU numbers) and it also gives the UI chrome blik needs (thumbnail grid,
+dialogs, config, text overlay) that raw wgpu would not. Build the raw path later only if
+egui's overhead ever becomes a problem.
 
 A viewer is REACTIVE, so the metrics are idle/occluded CPU (~0), open-to-pixels, and
 per-zoom-step cost.

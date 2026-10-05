@@ -48,3 +48,19 @@ Non-blocking / later: thumbnail cache design; opt-in SQLite metadata schema.
 - crop_transform - S9, TransformCrop semantics for the v0.6.x crop slice: region is
   DESTINATION space (crate doc wrong), origin-only MCU snap, grid swaps under 90-degree
   nets - PASS (2026-10-01; journal 0031).
+
+## Status
+`make check` reads this table: a started spike (any status but `not started`) needs a
+`spikes/*/RUN.md` titled `# Sn - `. Spikes without an S id (cull, decode_crates) are listed
+above only.
+| Spike | Status | RESULTS |
+|---|---|---|
+| S1 | PASS 2026-08-27 (egui primary; phase 2 grid PASS) | gui_hotpath/, grid/ |
+| S2 | PASS 2026-08-26 | decode_lazyload/ |
+| S3 | not started (formats; confirm when a format lands) | |
+| S4 | not started (TUI cull strip, post-1.0) | |
+| S5 | not started - superseded 2026-08-28 (scan is readdir-fast, R-3) | |
+| S6 | PASS 2026-08-28 | tree_panel/ |
+| S7 | not started (RAW embedded preview, gates v0.9) | |
+| S8 | PASS 2026-09-16 | edit_writeback/ |
+| S9 | PASS 2026-10-01 | crop_transform/ |

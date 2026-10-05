@@ -1,4 +1,4 @@
-# Spike S9 - crop_transform - RUN
+# S9 - crop_transform: RUN
 
 Risk: the v0.6.x crop slice (DESIGN sec 5 "Structural edit", O-6) rides on turbojpeg's
 TransformCrop, whose semantics the S8 spike only noted, never exercised. The crate doc's

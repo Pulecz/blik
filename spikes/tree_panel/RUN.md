@@ -84,9 +84,11 @@ $BIN --bench-flatten 200 --start /tmp/blik_tree/wide
 ## Idle + occluded CPU (the reactive bet with a panel, a menu, a modal)
 ```
 # idle: expect ~0%
-./measure.sh -s 8 -w 4 -f '[app_id="BlikTreeSpike"]' -- $BIN --start /tmp/blik_tree/wide/dir5
+./measure.sh -s 8 -w 4 -f '[app_id="BlikTreeSpike"]' -- \
+  $BIN --start /tmp/blik_tree/wide/dir5
 # occluded: expect ~0%
-./measure.sh -s 8 -w 4 -o -f '[app_id="BlikTreeSpike"]' -- $BIN --start /tmp/blik_tree/wide/dir5
+./measure.sh -s 8 -w 4 -o -f '[app_id="BlikTreeSpike"]' -- \
+  $BIN --start /tmp/blik_tree/wide/dir5
 ```
 With the app running and a UI state held open (right-click menu, `q` exit prompt after
 setting a target, `n` prompt, pointer parked on the panel's resize edge or over a row),

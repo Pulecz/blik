@@ -164,7 +164,8 @@ idle sample with it open (each needs the owner's own go).
   never copy a spike file into app code as v0.1.
 
 ## Build / commands
-`make` lists targets. `make check` / `make test` / `make fmt` / `make ascii-check`. Heavy
+`make` lists targets. `make check` (docs, the standard) / `make cargo-check` /
+`make test` / `make fmt` / `make ascii-check`. Heavy
 runs on real image folders are the owner's - the agent writes code + exact commands, the
 owner runs and reports.
 

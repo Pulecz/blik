@@ -1,4 +1,4 @@
-# Spike S9 - crop_transform - RESULTS
+# S9 - crop_transform: RESULTS
 
 Verdict: PASS (2026-10-01) - lossless JPEG crop via one turbojpeg Transform is safe to
 build, with the semantics below (one of which contradicts the crate's own documentation).

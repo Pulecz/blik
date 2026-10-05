@@ -1,5 +1,7 @@
 # CLAUDE.md - blik
 
+Standard: llm_vibecoding_standard v1.3.0
+
 Machine-readable rules digest for any agent working on blik. Read this first, then
 HANDOFF.md (onboarding + self-test), then DESIGN.md (the source of truth).
 
@@ -38,7 +40,9 @@ the owner's explicit go for THAT run - never start one as a plan's last step.
 
 ## Build / run commands
 - `make` or `make help` - list targets (NEVER builds or runs on its own).
-- `make check` / `make test` / `make fmt` - cargo over the workspace.
+- `make cargo-check` / `make test` / `make fmt` - cargo over the workspace.
+- `make check` - docs consistency per llm_vibecoding_standard (standard.mk +
+  scripts/check-standard.sh); passes before every commit.
 - `make ascii-check` - fail if any non-ASCII byte is in tracked *.rs / *.md / *.toml. Each
 spike is its own crate under spikes/<name>/ with its own RUN.md (exact commands) and
 RESULTS.md.

@@ -6,11 +6,14 @@ PKGVER  := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 DIST    := dist
 TARBALL := $(DIST)/$(PKGNAME)-$(PKGVER).tar.gz
 
+# llm_vibecoding_standard v1.3.0: `make check` = the docs consistency check (rule 17).
+include standard.mk
+
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
 		| awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
 
-check: ## cargo check the whole workspace
+cargo-check: ## cargo check the whole workspace
 	cargo check --workspace
 
 test: ## run the workspace tests
@@ -70,4 +73,4 @@ bench: ## PRINT the cross-viewer benchmark commands (bench/README.md; never runs
 	echo "  python3 bench/bench.py --set pics2 --runs 10 --next"; \
 	echo "images live in bench/images/<set>/ (gitignored), copies + viewer configs in bench/scratch/ (gitignored)"
 
-.PHONY: help check test fmt fmt-check ascii-check dist check-pkgver build install uninstall bench
+.PHONY: help cargo-check test fmt fmt-check ascii-check dist check-pkgver build install uninstall bench

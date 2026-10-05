@@ -1,4 +1,4 @@
-# S8 edit_writeback spike - RUN
+# S8 - edit_writeback: RUN
 
 ## The risk this answers
 v0.6 slice A writes rotate/flip BACK TO THE USER'S FILES. Before any app code: can

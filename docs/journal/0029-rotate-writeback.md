@@ -88,7 +88,7 @@ the photo is, so date-sorted folders stay put. Undo is rotating back.
 ```
 # 124 core + 8 bin; edit.rs: 64-case composition, JPEG/PNG roundtrips, refusals
 make test
-make check && cargo clippy --workspace --all-targets   # clippy clean
+make cargo-check && cargo clippy --workspace --all-targets   # clippy clean
 ./target/release/blik --selftest bench/scratch/img-g80-jpeg   # unchanged (RSS ~108 MB)
 ```
 GUI: open a scratch COPY of a JPEG folder, `alt+r` - the image turns and the status line
