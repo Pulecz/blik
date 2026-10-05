@@ -35,14 +35,16 @@ app).
 ## Build
 ```
 cd spikes/tree_panel
-cargo test              # the pure model: flatten / nav / natural sort / mountinfo / read_dir (9 tests)
+# the pure model: flatten / nav / natural sort / mountinfo / read_dir (9 tests)
+cargo test
 cargo build --release
 BIN=target/release/blik-tree-spike
 ```
 
 ## Interactive sanity
 ```
-$BIN --start /tmp/blik_tree/wide/dir5        # panel open, revealed to dir5; --closed starts hidden
+# panel open, revealed to dir5; --closed starts hidden
+$BIN --start /tmp/blik_tree/wide/dir5
 ```
 Expect: the whole filesystem from `/`, ancestors of `dir5` expanded, siblings collapsed,
 cursor on `dir5`, lazy image counts on visible rows, `~` on symlinked dirs, `[fs]` on mount
@@ -63,9 +65,12 @@ the assertions: `LOAD`, `READDIR`, `TARGET`, `WOULD MOVE/COPY/MKDIR/SAVE`, `SPRI
 
 ## Headless benches (self-exiting, 60 s watchdog)
 ```
-$BIN --bench-reveal --start /tmp/blik_tree/deep/level1/.../level12   # open-to-reveal ms, readdirs, rows
-$BIN --bench-expand /tmp/blik_tree/wide                               # one readdir + natural sort of 10k
-$BIN --bench-counts /tmp/blik_tree/wide                               # 10k folder counts, dirs/s
+# open-to-reveal ms, readdirs, rows
+$BIN --bench-reveal --start /tmp/blik_tree/deep/level1/.../level12
+# one readdir + natural sort of 10k
+$BIN --bench-expand /tmp/blik_tree/wide
+# 10k folder counts, dirs/s
+$BIN --bench-counts /tmp/blik_tree/wide
 ```
 
 ## Flatten + paint at 10k rows (GUI, self-exiting)
@@ -78,8 +83,10 @@ $BIN --bench-flatten 200 --start /tmp/blik_tree/wide
 
 ## Idle + occluded CPU (the reactive bet with a panel, a menu, a modal)
 ```
-./measure.sh -s 8 -w 4    -f '[app_id="BlikTreeSpike"]' -- $BIN --start /tmp/blik_tree/wide/dir5   # ~0%
-./measure.sh -s 8 -w 4 -o -f '[app_id="BlikTreeSpike"]' -- $BIN --start /tmp/blik_tree/wide/dir5   # ~0%
+# idle: expect ~0%
+./measure.sh -s 8 -w 4 -f '[app_id="BlikTreeSpike"]' -- $BIN --start /tmp/blik_tree/wide/dir5
+# occluded: expect ~0%
+./measure.sh -s 8 -w 4 -o -f '[app_id="BlikTreeSpike"]' -- $BIN --start /tmp/blik_tree/wide/dir5
 ```
 With the app running and a UI state held open (right-click menu, `q` exit prompt after
 setting a target, `n` prompt, pointer parked on the panel's resize edge or over a row),

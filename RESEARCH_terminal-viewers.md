@@ -1,4 +1,7 @@
-# RESEARCH: terminal-viewers (chafa, timg, viu, kitty icat + graphics protocol, ueberzugpp, libsixel/sixel, yazi + ranger previews, ratatui-image)
+# RESEARCH: terminal-viewers
+
+Tools: chafa, timg, viu, kitty icat + graphics protocol, ueberzugpp, libsixel/sixel, yazi +
+ranger previews, ratatui-image.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
 verified: 2026-08-29. Changelog: 2026-08-29 written; 2026-08-29 unfrozen (rule change);
@@ -254,7 +257,11 @@ and "foot.1 lines 759-807" did not reproduce at 80 columns).
 - blik: MISSING; the crate DESIGN sec 4 names for S4 [DESIGN.md:108]; alive. PROPOSED:
   POST-1.0 - S4 stays the gate, re-scoped (ruling 2026-08-29) to a cull strip.
 
-## What a blik TUI could be (three options, evidence) - RULED 2026-08-29: TUI is POST-1.0, S4 re-scoped to "cull strip + one `--print`/thumb-to-file CLI verb"
+## What a blik TUI could be (three options, evidence)
+
+RULED 2026-08-29: TUI is POST-1.0, S4 re-scoped to "cull strip + one `--print`/thumb-to-file
+CLI verb".
+
 (a) A full TUI viewer (ratatui + ratatui-image emitting kitty / sixel).
 - Who does it already: yazi's previewer (full protocol matrix, cache, debounce, in Rust)
   [sec 7]; chafa / timg for one-shot display with grids and animation [sec 1-2]. Nobody

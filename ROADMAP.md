@@ -34,7 +34,8 @@ DESIGN sections 2 (IS/IS NOT) and 8 (risks) - resist drift toward an editor or a
   the build assignment is open); the second benchmark image set (`make bench` prints the
   pics2 line) on the next hands-off window.
 
-## v1.0 definition (owner, 2026-08-28; amended 2026-08-29 after the research re-check + BENCHMARKS.md)
+## v1.0 definition
+Owner, 2026-08-28; amended 2026-08-29 after the research re-check + BENCHMARKS.md.
 v1.0 = v0.5 + v0.6 + v0.7 + v0.8 + v0.9 below: the three feature milestones, then TABLE
 STAKES + the two PERF DEBTS the benchmark measured (viewer memory budget, startup cost) +
 O-4 / O-8 in v0.8, then the research-driven v0.9 (COMPARE view, COLOR MANAGEMENT, JXL, RAW
@@ -79,7 +80,9 @@ key auto-repeat for movement; cull undo never overwrites / never desyncs; config
 warnings + file-order keymap; CLI usage errors + `--help`; overlay correctness (journal
 0021).
 
-### v0.4.2 - perf core  [DONE, tagged 2026-09-01 on the quick numbers: next 32, RSS 253 = floor + budget, idle 0.0, open 245; full bench skipped by owner ruling]
+### v0.4.2 - perf core  [DONE]
+Tagged 2026-09-01 on the quick numbers: next 32, RSS 253 = floor + budget, idle 0.0, open
+245; full bench skipped by owner ruling.
 Pulled forward from v0.8 on 2026-09-01 (owner's ruling after the twelve-viewer round,
 journal 0024): the ARCHITECTURAL half of the perf debts, because v0.5 (cache resets on
 `Playlist::replace`), v0.9 (compare view = two frames live) and RAW preview (decoder trait)
@@ -112,7 +115,9 @@ and would discard it. Gates: RSS under swayimg's 179 MB on the 16 MP folder, nex
 45 ms, open not worse than 241 ms, idle 0%. Every display-taking bench run needs the owner's
 explicit go for that run.
 
-### v0.5 - folder tree + runtime targets  [DONE 2026-09-01, tagged v0.5.0 after the owner's package test (journals 0025 / 0026); `--quick` with the panel open still unmeasured]
+### v0.5 - folder tree + runtime targets  [DONE]
+DONE 2026-09-01, tagged v0.5.0 after the owner's package test (journals 0025 / 0026);
+`--quick` with the panel open still unmeasured.
 The XnViewMP-style folder-tree side panel, exactly as the owner chose it (DESIGN sec 5
 "Folder TREE"): lazy whole-filesystem tree revealed to the opened folder, a toggle in both
 viewer and grid, own `[keys.tree]` table, click / Enter loads a folder into grid + viewer,
@@ -130,7 +135,9 @@ cull ops, recent folders (`recent.toml` + picker). The LocationSource seam did N
 kind). Not built: off-thread reveal on a slow mount (synchronous on panel open, 2 ms local /
 39 ms sshfs).
 
-### v0.5.1 - recursive open + `[colors]`  [DONE 2026-09-01, tagged v0.5.1 after the owner's package test + a fullscreen GUI proof of the colors / -r order / grid marks; journal 0027]
+### v0.5.1 - recursive open + `[colors]`  [DONE]
+DONE 2026-09-01, tagged v0.5.1 after the owner's package test + a fullscreen GUI proof of
+the colors / -r order / grid marks; journal 0027.
 Owner's asks after v0.5.0: (1) `-r` / `--recursive` and `[view] recursive` - a directory
 loads its subfolders (own images first, then each subfolder; dot-folders pruned; one
 filesystem); a directory among several arguments expands in place (they used to be dropped);

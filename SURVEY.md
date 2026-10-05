@@ -242,7 +242,8 @@ open-source viewer scanned; this is the best-of-2026 we can do" - value independ
 blik's own adoption. The planned clean human rewrite from the source is itself the first
 such reimplementation.
 
-### Audit note (2026-08-28) - SUPERSEDED 2026-08-29 by DESIGN sec 2 + BENCHMARKS.md (kept as the record)
+### Audit note (2026-08-28) - SUPERSEDED 2026-08-29
+Superseded by DESIGN sec 2 + BENCHMARKS.md (kept as the record).
 A second-model review of this section against the corpus (DESIGN sec 7 "Research gaps"): (1)
 "almost none are Wayland-native - swayimg, imv" holds only for no-toolkit clients; every
 GTK4 (Loupe, gThumb) and Qt6 (Gwenview, qView, nomacs, vimiv-qt) app is a native Wayland

@@ -55,8 +55,10 @@ measure.sh CPU% + gpu_busy). Run it on a real 5k-50k folder for the number that 
 
 ## Idle + occluded CPU (the reactive bet, in grid mode)
 ```
-./measure.sh -s 8    -f '[app_id="BlikGridSpike"]' -- $BIN /tmp/blik_grid_smoke   # idle: expect ~0%
-./measure.sh -s 8 -o -f '[app_id="BlikGridSpike"]' -- $BIN /tmp/blik_grid_smoke   # occluded: expect ~0%
+# idle: expect ~0%
+./measure.sh -s 8    -f '[app_id="BlikGridSpike"]' -- $BIN /tmp/blik_grid_smoke
+# occluded: expect ~0%
+./measure.sh -s 8 -o -f '[app_id="BlikGridSpike"]' -- $BIN /tmp/blik_grid_smoke
 ```
 (Let it settle a second so the visible thumbs finish decoding; then at rest there must be no
 repaints.) `measure.sh` prints `RESULT cpu=.. fps=.. rss=.. gpu_busy=..`.

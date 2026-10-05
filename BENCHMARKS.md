@@ -404,8 +404,10 @@ python3 bench/bench.py --preflight
 python3 bench/bench.py --calibrate
 python3 bench/bench.py --runs 20 --cold --cold-runs 10 --next --idle --occluded
 python3 bench/plot.py bench/results/<date>-<host>.csv --table bench/results/<date>-<host>.md
-python3 bench/bench.py --set pics2 --runs 10 --next        # the second set (bench/images/pics2/SET.toml)
-python3 bench/bench.py --quick                             # regression preset, ~3 min (see below)
+# the second set (bench/images/pics2/SET.toml)
+python3 bench/bench.py --set pics2 --runs 10 --next
+# regression preset, ~3 min (see below)
+python3 bench/bench.py --quick
 ```
 
 ### Regression preset (`--quick`, since 2026-09-01, journal 0024)

@@ -26,7 +26,8 @@ IMG=~/tmp/pics/blik_test_4k.png
 # interactive sanity: open it, try +/- zoom, arrows pan, [ ] rotate, r reset, q quit
 $BIN "$IMG"
 
-# ZOOM cost (bounded benchmark: N zoom steps, prints scale_ms/present_ms mean-min-max, exits).
+# ZOOM cost (bounded benchmark: N zoom steps, prints scale_ms/present_ms mean-min-max,
+# exits).
 # MAXIMIZE the window first for a representative present cost at your resolution.
 $BIN "$IMG" --bench 30
 
@@ -57,12 +58,15 @@ must be ~0% CPU.
 The egui spike patches to `vendor/eframe` (eframe 0.36.1 + egui PR #8398). It is gitignored,
 so copy it back first:
 ```
-cp -r ../../../../music_player/vendor/eframe ../../vendor/eframe   # from spikes/gui_hotpath/egui/, adjust as needed
+# from spikes/gui_hotpath/egui/, adjust as needed
+cp -r ../../../../music_player/vendor/eframe ../../vendor/eframe
 cargo build --release --manifest-path egui/Cargo.toml
 EBIN=egui/target/release/blik-s1-egui
-$EBIN "$IMG" --bench 30                                  # zoom cost: ~0.1ms/frame flat (GPU transform)
+# zoom cost: ~0.1ms/frame flat (GPU transform)
+$EBIN "$IMG" --bench 30
 ./measure.sh -s 5    -f '[app_id="BlikEgui"]' -- $EBIN "$IMG"   # idle ~0%
-./measure.sh -s 5 -o -f '[app_id="BlikEgui"]' -- $EBIN "$IMG"   # occluded ~0% (proves the #8398 patch)
+# occluded ~0% (proves the #8398 patch)
+./measure.sh -s 5 -o -f '[app_id="BlikEgui"]' -- $EBIN "$IMG"
 ```
 Measured verdict (provisional): egui primary, softbuffer `--no-gpu` fallback. See
 RESULTS.md.

@@ -309,7 +309,10 @@ $HOME/.config/xnviewmp directly - see "Measured" below. blik: HAVE native Waylan
 egui/wgpu, 0% idle, TOML config at $XDG_CONFIG_HOME/blik/config.toml. PROPOSED: REJECT the
 model (bundled toolkit, X11 fallback, no XDG cache dir); KEEP.
 
-## 8. Known weaknesses (ALL anecdotal forum reports, unmeasured - see "Measured" for this rig's numbers)
+## 8. Known weaknesses
+
+ALL anecdotal forum reports, unmeasured - see "Measured" for this rig's numbers.
+
 "takes forever for XnView to start up or load a photo" (1.4.3, ZorinOS) - vanished after an
 OS reinstall, no numbers [https://newsgroup.xnview.com/viewtopic.php?f=82&t=44914, accessed
 2026-08-29]; MP loads images "noticeably slower" than Classic even on SSD, community blames

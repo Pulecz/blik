@@ -15,7 +15,9 @@ blik's claimed empty intersection (fast + light + Wayland-native + keyboard cull
 Verdict vocabulary is used only in section 3 commentary (blik: HAVE / PARTIAL / MISSING per
 DESIGN.md sec 5 [D5]; slices per the 2026-08-28/29 rulings).
 
-## 1. Arch wiki inventory (snapshot: Multimedia footer "2 July 2026" [W-MM]; Documents "18 June 2026" [W-DOC])
+## 1. Arch wiki inventory
+
+Snapshot: Multimedia footer "2 July 2026" [W-MM]; Documents "18 June 2026" [W-DOC].
 
 Image viewers / Framebuffer [W-MM#Framebuffer]
 - fbi - viewer for the Linux framebuffer console; fbv - very simple framebuffer viewer;
@@ -73,7 +75,10 @@ via pandoc over the snapshot; the earlier "43" was a miscount) [W-MM#Graphical]
   "Loupe" occurs only inside the apps.gnome.org/Loupe/ link of the GNOME Image Viewer entry,
   never as a name [W-MM].
 
-## 2. Matrix (short cells: y / n / partial / ? = gap in the sources; "gallery" cell = has-gallery/virtualized-proven)
+## 2. Matrix
+
+Short cells: y / n / partial / ? = gap in the sources; "gallery" cell =
+has-gallery/virtualized-proven.
 
 Measured column: open-to-pixels on this rig, warm / file-cold, ms, external screen probe,
 2026-08-29 [BM]; "calibrate only" = installed for one afternoon, rows in the CSV only, not

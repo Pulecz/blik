@@ -1,4 +1,7 @@
-# RESEARCH: culling-tools (Photo Mechanic, FastRawViewer, Narrative Select, AfterShoot, darktable culling, digiKam Light Table)
+# RESEARCH: culling-tools
+
+Tools: Photo Mechanic, FastRawViewer, Narrative Select, AfterShoot, darktable culling,
+digiKam Light Table.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
 verified: 2026-09-01. Changelog: 2026-09-01 companion files + tree flipped to HAVE (v0.5);
@@ -97,7 +100,9 @@ marked as such.
    2026-08-29].
 
 ## 2. Per tool
-### 2.1 Photo Mechanic (Camera Bits) - "front-end photo ingesting, tagging, and browsing tool" [https://en.wikipedia.org/wiki/Photo_Mechanic, re-read 2026-08-29]; markets itself as the
+### 2.1 Photo Mechanic (Camera Bits)
+"front-end photo ingesting, tagging, and browsing tool"
+[https://en.wikipedia.org/wiki/Photo_Mechanic, re-read 2026-08-29]; markets itself as the
 "world's fastest photo browser", "Flip from one image to the next without any render delay"
 [https://home.camerabits.com/tour-photo-mechanic/]. Current build 2026.6 build 9175 (AVIF +
 JPEG-XL "Read Only Support in 2026.6 build 9175") [PMD 48000361354..., re-read 2026-08-29].
@@ -128,36 +133,39 @@ IPTC+XMP [PMD 48001146198...]. Tag/ColorClass live in an XMP "photomechanic" nam
 FrameNum:3") plus an IPTC-format trailer [https://exiftool.org/TagNames/PhotoMechanic.html -
 search snippet only, page fetch 404/401]. PM Plus adds a catalog "database ... that can span
 multiple drives and folders", "will not physically move your photos" [PMD 48001078324...].
-### 2.2 FastRawViewer (LibRaw LLC) - "The only WYSIWYG RAW viewer" [FRV features]; current download = "FastRawViewer-2.0.11.2088" [FRV download, accessed 2026-08-29];
-$23.99 for two computers [FRV]. No release date for 2.0.11 appears on any vendor page (the
-release post, the download page and the version-history list carry none) [FRV
-blog/FastRawViewer-2-0-11-Release; FRV blog/releases/frv, both accessed 2026-08-29]; a
-2.0.12 beta is listed above it [FRV blog/releases/frv]. Keys: Left/Right/Space/Backspace
-nav; M move, C copy, later folders on Shift-C etc.; Ctrl+Shift+Del = "Move to _Rejected
-subfolder"; "Move to _Selected subfolder" = "Not assigned"; Alt+1..5 stars, Alt+6..9
-red/yellow/green/blue (purple has no shortcut); G "Toggle view: Image/Grid"; P focus
-peaking; O/U over/under; Ctrl+1 1:1; Ctrl+0 fit; Ctrl+Z "Undo last file operation"; R run
-external program 1 [FRV usermanual17/keyboard-shortcuts, re-read 2026-08-29;
-usermanual17/single-file-operations]. First pass = REAL RAW decode; "6-15 fps" (home) vs
-"6-8 fps for 16-36 Mpix" (features page) - two different claims on the same site, neither
-measured [FRV; FRV features]. Analysis: focus peaking cycles Off - Edges (green) - Fine
-details (red) - Both [FRV usermanual17/focus-peaking-and-overlay-grid]; overexposed =
-channel clipped, underexposed = 8 EV below saturation by default, statistics = % under/over
-per raw channel, histogram "based on the unmodified RAW data" in 0.1 EV steps [FRV
-usermanual17/exposure]. Compare: 2 or 4 windows, drag from filmstrip, padlock = "zoom and
-pan are synchronized across the main window and all of the secondary windows" (same zoom /
-same width / same size), peaking + over/under applied to all windows at once [FRV
-blog/...Multi-window-Display-Mode]. Output: M/C, _Rejected = its own recycle bin (menu
-"Move, Move Previous, or Restore File"; Clear _Rejected is irreversible and has NO hotkey)
-[FRV node/122; search snippet]; Undo reverses "in reverse order of their completion":
-"Setting a rating and/or label", "Copy operation", "Move operation", "Moving to a _Rejected
-subfolder", and rotation of groups of marked files (single-file rotation is not undoable)
-[FRV usermanual17/undo, re-read 2026-08-29]. Stores: sidecar XMP (JPEG may embed); label
-styles Bridge / Lightroom colors / Lightroom review status / custom; reject = rating -1
-behind "Use XMP Reject rating"; Lightroom needs "Read metadata from files" [FRV
-usermanual17/xmp-metadata].
-### 2.3 Narrative Select - "AI-Assisted Photo Culling", macOS + Windows, "No loading time" [http://narrative.so/select]. Price: Lite $7 / Standard $14 / Premium $28 /
-Ultra $42 per month billed yearly ($15/$29/$59/$79 monthly), free Ultra trial
+### 2.2 FastRawViewer (LibRaw LLC)
+"The only WYSIWYG RAW viewer" [FRV features]; current download = "FastRawViewer-2.0.11.2088"
+[FRV download, accessed 2026-08-29]; $23.99 for two computers [FRV]. No release date for
+2.0.11 appears on any vendor page (the release post, the download page and the
+version-history list carry none) [FRV blog/FastRawViewer-2-0-11-Release; FRV
+blog/releases/frv, both accessed 2026-08-29]; a 2.0.12 beta is listed above it [FRV
+blog/releases/frv]. Keys: Left/Right/Space/Backspace nav; M move, C copy, later folders on
+Shift-C etc.; Ctrl+Shift+Del = "Move to _Rejected subfolder"; "Move to _Selected
+subfolder" = "Not assigned"; Alt+1..5 stars, Alt+6..9 red/yellow/green/blue (purple has no
+shortcut); G "Toggle view: Image/Grid"; P focus peaking; O/U over/under; Ctrl+1 1:1; Ctrl+0
+fit; Ctrl+Z "Undo last file operation"; R run external program 1 [FRV
+usermanual17/keyboard-shortcuts, re-read 2026-08-29; usermanual17/single-file-operations].
+First pass = REAL RAW decode; "6-15 fps" (home) vs "6-8 fps for 16-36 Mpix" (features
+page) - two different claims on the same site, neither measured [FRV; FRV features].
+Analysis: focus peaking cycles Off - Edges (green) - Fine details (red) - Both [FRV
+usermanual17/focus-peaking-and-overlay-grid]; overexposed = channel clipped, underexposed =
+8 EV below saturation by default, statistics = % under/over per raw channel, histogram
+"based on the unmodified RAW data" in 0.1 EV steps [FRV usermanual17/exposure]. Compare: 2
+or 4 windows, drag from filmstrip, padlock = "zoom and pan are synchronized across the main
+window and all of the secondary windows" (same zoom / same width / same size), peaking +
+over/under applied to all windows at once [FRV blog/...Multi-window-Display-Mode]. Output:
+M/C, _Rejected = its own recycle bin (menu "Move, Move Previous, or Restore File"; Clear
+_Rejected is irreversible and has NO hotkey) [FRV node/122; search snippet]; Undo reverses
+"in reverse order of their completion": "Setting a rating and/or label", "Copy operation",
+"Move operation", "Moving to a _Rejected subfolder", and rotation of groups of marked files
+(single-file rotation is not undoable) [FRV usermanual17/undo, re-read 2026-08-29]. Stores:
+sidecar XMP (JPEG may embed); label styles Bridge / Lightroom colors / Lightroom review
+status / custom; reject = rating -1 behind "Use XMP Reject rating"; Lightroom needs "Read
+metadata from files" [FRV usermanual17/xmp-metadata].
+### 2.3 Narrative Select
+"AI-Assisted Photo Culling", macOS + Windows, "No loading time"
+[http://narrative.so/select]. Price: Lite $7 / Standard $14 / Premium $28 / Ultra $42 per
+month billed yearly ($15/$29/$59/$79 monthly), free Ultra trial
 [https://narrative.so/pricing]. Keys: 1-5 stars, 0 clear; 6-9 and P colors, Ctrl/Cmd-0 clear
 color; T tag, X reject, U clear "(Mac only)"; Up/Down next/prev image, Left/Right next/prev
 SCENE, Ctrl/Cmd-Up/Down cycle inside a scene; E loupe, G grid, S scenes, N survey, F
@@ -172,22 +180,25 @@ linked 2-up. Output = Ship to editor. Stores: ".XMP sidecar file in the source f
 stars/colors are universal; tag/reject readable by Lightroom Classic/CC since Aug 2024 [NAR
 7337367...;
 7337393-my-editing-program-can-t-see-the-tags-or-reject-labels-i-apply-in-narrative].
-### 2.4 AfterShoot - AI culling + editing; local; "at least 8GB of RAM and 4 CPUs" recommended [AS 10601968..., re-read 2026-08-29]. Price: not on any fetchable vendor
-page (aftershoot.com 403s, the support article carries no prices) - deleted 2026-08-29; only
-third-party summaries exist and are not cited here. Keys: 1-5 stars, 0 or = clear; 6-9
-colors, - purple; P flag; A selected; Z "reject all images in a set"; , . prev/next
-DUPLICATE; S swap; Enter/E loupe, G grid, N survey [AS
-5227867-aftershoot-keyboard-shortcuts]. First pass = embedded thumbnails (sec 1). Compare:
-Survey shows "up to 16 duplicates", zoom "synchronized across the group" [AS 9189985...];
-Key Faces panel with scores over faces. AI: duplicates, closed eyes, blur, key faces,
-scores; strictness sliders; groups Selected/Highlights/Maybe/Blurred/Closed Eyes [AS
-5223473...]. Speed: the vendor publishes no throughput number on a fetchable page (the
+### 2.4 AfterShoot
+AI culling + editing; local; "at least 8GB of RAM and 4 CPUs" recommended [AS 10601968...,
+re-read 2026-08-29]. Price: not on any fetchable vendor page (aftershoot.com 403s, the
+support article carries no prices) - deleted 2026-08-29; only third-party summaries exist
+and are not cited here. Keys: 1-5 stars, 0 or = clear; 6-9 colors, - purple; P flag; A
+selected; Z "reject all images in a set"; , . prev/next DUPLICATE; S swap; Enter/E loupe, G
+grid, N survey [AS 5227867-aftershoot-keyboard-shortcuts]. First pass = embedded thumbnails
+(sec 1). Compare: Survey shows "up to 16 duplicates", zoom "synchronized across the group"
+[AS 9189985...]; Key Faces panel with scores over faces. AI: duplicates, closed eyes, blur,
+key faces, scores; strictness sliders; groups Selected/Highlights/Maybe/Blurred/Closed Eyes
+[AS 5223473...]. Speed: the vendor publishes no throughput number on a fetchable page (the
 earlier "a few minutes per 1000 images" blog claim could not be re-read - 403 - and is
 deleted). Output: copy or move to a folder / program, ratings + labels carried [AS
 7048858...]. Stores: XMP sidecar; JPEG gets it embedded [AS 10601968...].
-### 2.5 darktable culling mode - RAW developer, GPL-3.0-or-later, 5.6.1 on 2026-08-27 [https://en.wikipedia.org/wiki/Darktable; https://www.darktable.org/about/].
-X = culling fixed (constant count), Ctrl+X = dynamic ("All of the selected images are shown.
-If no selection is set (or if only one image is selected) the last value from fixed mode is
+### 2.5 darktable culling mode
+RAW developer, GPL-3.0-or-later, 5.6.1 on 2026-08-27
+[https://en.wikipedia.org/wiki/Darktable; https://www.darktable.org/about/]. X = culling
+fixed (constant count), Ctrl+X = dynamic ("All of the selected images are shown. If no
+selection is set (or if only one image is selected) the last value from fixed mode is
 used"); Ctrl+wheel zoom to 100%; "By default, zooming and panning are synchronized between
 all visible images", Shift = one image only; I = overlay on demand when "no overlays" is set
 [DT ...culling/, re-read 2026-08-29]. 0-5 stars, R reject ("removes the currently-applied
@@ -195,21 +206,23 @@ star rating", R again undoes), F1-F5 colors [DT
 lighttable/digital-asset-management/star-color/]. Stores: library.db first ("database
 entries take precedence over the XMP file") + auto-written XMP sidecars with "metadata,
 tags, and image processing steps" [DT ...sidecar/].
-### 2.6 digiKam Light Table - DAM, GPL-2.0-or-later, 9.1.0 on 2026-06-07, Qt [https://en.wikipedia.org/wiki/DigiKam; https://www.digikam.org/about/]. Separate
-window; Ctrl+L place / Ctrl+Shift+L add / Shift+L open; works with RAW [DK
-light_table/lighttable_overview.html]. Two panes, each with its own metadata sidebar;
-Synchronize = "If the two images have the same aspect ratio ... any zoom and panning in one
-window will be synchronously executed in the other pane"; By Pair = "the two sequential
-images from the thumbbar will be automatically inserted into the comparison panes" [DK
-light_table/lighttable_operation.html, re-read 2026-08-29]; ratings/labels/tags via the
-preview context menu [DK ...lighttable_advanced.html]. Pick labels
+### 2.6 digiKam Light Table
+DAM, GPL-2.0-or-later, 9.1.0 on 2026-06-07, Qt [https://en.wikipedia.org/wiki/DigiKam;
+https://www.digikam.org/about/]. Separate window; Ctrl+L place / Ctrl+Shift+L add / Shift+L
+open; works with RAW [DK light_table/lighttable_overview.html]. Two panes, each with its own
+metadata sidebar; Synchronize = "If the two images have the same aspect ratio ... any zoom
+and panning in one window will be synchronously executed in the other pane"; By Pair = "the
+two sequential images from the thumbbar will be automatically inserted into the comparison
+panes" [DK light_table/lighttable_operation.html, re-read 2026-08-29]; ratings/labels/tags
+via the preview context menu [DK ...lighttable_advanced.html]. Pick labels
 Rejected/Pending/Accepted; Alt+0..3 pick, Ctrl+0..5 stars, Ctrl+Alt+0..9 colors [DK
 left_sidebar/labels_view.html; DK setup_application/shortcuts_settings.html - keys from a
 search snippet]. Stores: database by default; optional write to file (pick/color -> XMP),
 sidecar-only / item+sidecar / sidecar-for-read-only; "Write metadata to RAW files" off by
 default [DK setup_application/metadata_settings.html].
-### 2.7 Reference only (out of scope): Lightroom Classic C = Compare (Select vs Candidate, Down swaps, Up promotes, Shift unlinks Link Focus), N = Survey, / drops the active
-image
+### 2.7 Reference only (out of scope)
+Lightroom Classic C = Compare (Select vs Candidate, Down swaps, Up promotes, Shift unlinks
+Link Focus), N = Survey, / drops the active image
 [https://jkost.com/blog/2024/06/using-compare-and-survey-view-in-lightroom-classic.html -
 Adobe evangelist; helpx timed out 3x]. Flags were catalog-only until Lightroom Classic 13.2
 (2024-02-21): "When reading metadata from and writing metadata to the files, Lightroom now
@@ -224,7 +237,10 @@ user thread on Adobe's forum, accessed 2026-08-29]; Down drops a frame
 [https://helpx.adobe.com/sg/bridge/using/preview-compare-images-bridge.html - search snippet
 only].
 
-## 3. blik mapping (blik state = v0.4.1 per blik-truth / DESIGN.md sec 5; slices = the 2026-08-28/29 rulings)
+## 3. blik mapping
+
+blik state = v0.4.1 per blik-truth / DESIGN.md sec 5; slices = the 2026-08-28/29 rulings.
+
 | stage | pro tools | blik today | PROPOSED |
 | ingest | card copy + rename + IPTC template + open-while-copying (PM) | blik: MISSING (no ingest in any slice) | REJECT - card copy is udisks/cp/rsync; blik opens the folder (not a DAM) |
 | first pass, non-RAW | embedded-JPEG proxy, "no render delay" | blik: HAVE (v0.1 fast path, prefetch radius 3, in-flight handoff; S2 internal stamp 73 ms cold 16 MP, but the external probe on 2026-08-29 says 269 ms warm / 300 ms cold = slowest of 7 viewers, 191 ms of it wgpu/winit window init) | KEEP; the startup + memory debts are v0.8 (scaled decode-to-fit O-8, `[perf] cache_mb`) [2026-09-01 v0.4.2 SUPERSEDES the radius-3 / 512 MiB mechanism: `[perf] cache_mb` (default 256) caps the cache, the radius is derived 1..8 from it and the current entry's size, neighbours are cached at FIT size (fast_image_resize), full-res re-decoded on demand when zoomed past fit; headless --selftest RSS on the 16 MP folder 506 -> 150 MB, windowed numbers pending the next bench - journal 0024] |

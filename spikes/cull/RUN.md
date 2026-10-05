@@ -32,7 +32,8 @@ cd spikes/cull
 cargo build --release
 BIN=target/release/blik-cull-spike
 SBOX=/tmp/blik_cull_sandbox
-./gen_cull_sandbox.sh "$SBOX" 40      # dummy images + sentinel + target_1..3 + a collision seed
+# dummy images + sentinel + target_1..3 + a collision seed
+./gen_cull_sandbox.sh "$SBOX" 40
 ```
 
 ## Interactive checks

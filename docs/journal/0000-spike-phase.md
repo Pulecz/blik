@@ -12,7 +12,9 @@ written once the BLOCKING spikes pass. Revisiting the gate honestly: S1 (toolkit
 listed blocking but are NOT v0.1-blocking (below), so app code (journal 0009) starts on the
 S1/S2 foundation.
 
-## Per-spike verdict + the idioms app code reuses (rewritten fresh - spike code is throwaway)
+## Per-spike verdict + the idioms app code reuses
+(Rewritten fresh - spike code is throwaway.)
+
 - S1 GUI hot-path - PASS, D-5 resolved: egui primary, softbuffer `--no-gpu` fallback. Three
   paths measured RELEASE on the owner's desktop: egui zoom ~0.1ms/frame (a texture
   transform), softbuffer 9-19ms re-scale, both 0% idle/occluded (the vendored PR #8398

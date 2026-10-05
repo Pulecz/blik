@@ -175,7 +175,10 @@ line numbers below are against the f754c55 checkout.
   token = blik's PLANNED `%m`. REJECT the metadata sidebar panes (DAM), split/quad view is
   the v0.9 compare view (2-up; N<=4 post-1.0).
 
-## 5. Metadata storage + the deferred write queue (validates "central state, originals untouched")
+## 5. Metadata storage + the deferred write queue
+
+Validates "central state, originals untouched".
+
 - Three targets, and the DEFAULT is the CENTRAL DIR, not a sidecar (the 2026-08-27 file had
   this wrong): with `save_in_image_file` FALSE (default) the write destination is a
   `.gq.xmp` mirror under `$XDG_DATA_HOME/geeqie/metadata/` (or a local `.metadata/` dir next

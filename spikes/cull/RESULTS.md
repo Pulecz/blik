@@ -21,7 +21,9 @@ reactive ~0%-idle bet, plus trash
   + a seeded `img_001.png` collision in target_1).
 - `trash` crate 5.2.6.
 
-## Results (headless `--selftest` = deterministic; idle = measure.sh; GUI input = one wtype key)
+## Results
+Headless `--selftest` = deterministic; idle = measure.sh; GUI input = one wtype key.
+
 | check | expected | got |
 |-------|----------|-----|
 | nav after culls (id vs index) | consistent list, correct image | PASS (remove/restore keeps stable id) |

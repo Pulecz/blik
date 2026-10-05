@@ -20,8 +20,8 @@ cargo build --release
 R=../../bench/scratch
 ./target/release/decode-spike --runs 20 --fit 3440x1416 \
   "$R/img-g80-jpeg/P1260112.JPG" "$R/img-g80-jpeg/P1260713.JPG" \
-  "$R/img-pics2/Screenshot 2026-08-15 at 20-03-54 a tall page.png" \
-  "$R/img-pics2/Screenshot 2026-08-22 at 13-13-44 a wide page.png"
+  "$R/img-pics2/Screenshot 2026-08-15 at 20-03-54"*.png \
+  "$R/img-pics2/Screenshot 2026-08-22 at 13-13-44"*.png
 ```
 Each row = median / p95 of 20 timed runs after two warm-ups, single thread, same bytes in
 memory (no file I/O in the timing). `--fit WxH` is the draw region the scale step targets.

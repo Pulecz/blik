@@ -23,7 +23,8 @@ cargo build --release
 # single file - open-to-pixels + EXIF orientation
 ./target/release/blik-spike-s2-decode-lazyload /path/to/one/photo.jpg
 
-# a folder - scan time + first-image latency + sequential vs threaded-prefetch of the first N
+# a folder - scan time + first-image latency + sequential vs threaded-prefetch of the first
+# N
 ./target/release/blik-spike-s2-decode-lazyload /path/to/photos 8
 
 # COLD vs WARM cache matters. Run the folder command twice: the first hits disk (cold),
