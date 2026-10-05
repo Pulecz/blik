@@ -9,7 +9,8 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
    goes bad, POSTMORTEM.md reads these ledgers to find which assumption broke.
 
 ## Rules
-- One entry per feature / work-chunk / decide-session (may span several commits). Copy
+- One entry per tier 2 / 3 change, spike result or decide-session (tiers: CLAUDE.md;
+  may span several commits). Copy
   docs/journal/TEMPLATE.md. Commit it WITH the code it describes. Cite commit hashes +
   DESIGN section. Never restate the diff.
 - Small fixes and pure research-inventory tasks get no entry (the commit / RESEARCH file
@@ -18,8 +19,9 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
   idioms it introduced. It is written once the blocking spikes pass, before app code.
 
 ## Index
-| #    | date       | title                    | commits | DESIGN refs |
-|------|------------|--------------------------|---------|-------------|
+| #    | date       | title                    | commits | decisions / DESIGN refs |
+|------|------------|--------------------------|---------|-------------------------|
+| 0033 | 2026-10-06 | llm_vibecoding_standard v1.3.0 adoption | 6582152..(this) | D-044, D-007 |
 | 0032 | 2026-10-01 | v0.6 crop write-back (alt+c rubber-band, lossless MCU-snap) | (this) | 5, O-6 |
 | 0031 | 2026-10-01 | S9 crop_transform spike PASS (crop is dest-space; doc wrong) | (this) | 5, 6, O-6 |
 | 0030 | 2026-09-22 | lossy JPEG fallback (warn+confirm) + unbound-key feedback | (this) | 5, O-6 |

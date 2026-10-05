@@ -4,10 +4,9 @@ Single source of truth. When someone asks "why does blik do X" or "why does it N
 the answer is here or gets added here. Research findings live in RESEARCH_*.md and
 SURVEY.md; DECISIONS live here.
 
-Status: v0.5.1 shipped (2026-09-01: v0.4.2, v0.5.0 and v0.5.1 tagged the same day; journals
-0025 / 0026 / 0027); the tree-panel spike S6 PASSED 2026-08-28 (section 6); the design
-program began 2026-08-26. App code lives in crates/ (blik-core + the egui bin); spikes still
-gate every NEW risky feature.
+Status: live status is in CLAUDE.md "Status" (since 2026-10-06, journal 0033); work queues
+are TASKS.md and TODO_human.md; rulings are rows of the "Decisions ledger" below. App code
+lives in crates/ (blik-core + the egui bin); spikes still gate every NEW risky feature.
 
 ---
 
@@ -1103,7 +1102,7 @@ missing here.
 | D-037 | 2026-09-16 | Imperfect JPEG transform (unaligned edges) is refused; superseded by D-038 | O-6 | owner, S8 |
 | D-038 | 2026-09-22 | Imperfect JPEG transform: warn, then re-encode on a confirming second press; `jpeg_lossy_fallback = true`, `jpeg_fallback_quality = 95`; `false` = pure refusal; trim rejected | O-6 | owner, journal 0030 |
 | D-039 | 2026-09-22 | An unbound chord shows its own config spelling in the status line | 5 | RESEARCH_satty, journal 0030 |
-| D-040 | 2026-09-22 | Annotation is never in-app: delegate the image to satty-like tools via an O-3 hook; plugins stay WASM-only post-1.0 | 5 | RESEARCH_satty, owner |
+| D-040 | 2026-09-22 | Annotation tools are never built into blik (~12k LoC of vector tools, D-003 scope); HOW to delegate (satty via an O-3 hook) is still PROPOSED, TODO_human H-3 | 5 | owner, RESEARCH_satty |
 | D-041 | 2026-09-22 | Clipboard copy = pipe to a configurable `copy-command` (default wl-copy), a v1.0 table stake | 5 | RESEARCH_satty |
 | D-042 | 2026-10-01 | Crop: alt+c rubber-band with handles, satty modifiers; JPEG origin snaps to the MCU grid so every crop is lossless; no lossy crop path | 5 | owner, S9, journal 0032 |
 | D-043 | 2026-10-01 | Bulk rotate / flip over the marked set: not now; future feature, research first | 5 | owner |

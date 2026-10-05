@@ -4,35 +4,10 @@ Ordered plan, NOT commitments - a wish-list with an order. The source of truth f
 DESIGN.md; this file is only about ORDER + milestone grouping. Scope discipline lives in
 DESIGN sections 2 (IS/IS NOT) and 8 (risks) - resist drift toward an editor or a DAM.
 
-## Status (2026-09-01)
-- 2026-09-01 (later): v0.5 FOLDER TREE code landed in one session (journals 0025 / 0026,
-  eight commits): the panel, runtime targets + state file + exit prompt, new folder,
-  drag-and-drop cull, recent folders, natural sort as the default, companion files. PENDING
-  the owner: the focus-guarded GUI proof pass on a scratch copy, one `--quick` (own go), the
-  v0.5.0 tag.
-- 2026-09-01: v0.4.2 PERF CORE shipped (below) - inserted before v0.5 by the owner's ruling;
-  the stamps landed first and already corrected one benchmark reading (the tall PNG decodes
-  in 23 ms; the cost was the UI-thread max_tex downscale, journal 0024).
-- Scaffold + research sweep: DONE (viewers, organizers, market-gap synthesis in SURVEY). The
-  RESEARCH-GAP re-check the 2026-08-28 audit filed is DONE 2026-08-29: 11 new RESEARCH files
-  (landscape 2026, culling tools, oculante, Loupe, Emulsion, swiv, mcomix, YACReader,
-  XnViewMP, IrfanView, terminal viewers), the corpus unfrozen into living inventories and
-  re-verified, and BENCHMARKS.md measured blik against six viewers, then eleven on
-  2026-09-01 (blik 0.4.1: 9th of twelve to open at 241 ms, heaviest RSS at 469 MB, fast
-  group on next-image at 42 ms, idle 0% like everyone). REMAINING sweeps: processing +
-  compression (inform O-2 before v0.7), color pickers (maybe).
-- Spikes: S1 (GUI -> egui primary + softbuffer fallback) DONE; S2 (decode/lazy-load) DONE;
-  cull spike DONE; S5 watch SUPERSEDED; **S6 tree panel PASS (spikes/tree_panel,
-  2026-08-28)**. PENDING: S3 formats (as needed), S4 TUI (post-v1), slow-CPU validation
-  (R-7, owner-run).
-- v0.1 viewer, v0.2 cull, v0.3 grid, v0.4 viewer polish, v0.4.1 mouse + hardening: DONE
-  (journals 0009-0021; HANDOFF.md has the one-paragraph summary). Every release is packaged
-  via `make build` (dist/PKGBUILD). After v0.4.1: the two 0021 ledger guards (68f3585) +
-  S6 + the audit (journal 0022).
-- Owner-side pending: `v0.4.1` tag + `pacman -U`; subjective feel on real folders; a
-  slow-CPU box (R-7); WHO builds v0.5 (Opus 4.8 was the plan for the spike; Fable 5 ran it -
-  the build assignment is open); the second benchmark image set (`make bench` prints the
-  pics2 line) on the next hands-off window.
+## Status
+Live status: CLAUDE.md "Status". Actionable rows: TASKS.md (LLM) and TODO_human.md (owner).
+The dated status log this section held until 2026-10-06 is in the journal (0009-0032). The
+milestones below keep their DONE markers; v1.0 is D-024 in the DESIGN decisions ledger.
 
 ## v1.0 definition
 Owner, 2026-08-28; amended 2026-08-29 after the research re-check + BENCHMARKS.md.
@@ -145,7 +120,7 @@ the tree's shift+Enter / "Open recursively" per folder (pulled from post-1.0). (
 `[colors]`: background, grid_background, panel_background, accent, mark as `"#rrggbb"` -
 full theming stays later; chessboard stays v0.8.
 
-### v0.6 - structural edit
+### v0.6 - structural edit  [DONE in code; 0.6.0 bumped, tag after the owner's package test]
 [Spike S8 edit_writeback PASSED 2026-09-16 (journal 0028); slice A rotate/flip write-back
 BUILT the same day (journal 0029: alt+r / alt+shift+r / alt+h / alt+v in viewer + grid, JPEG
 lossless via turbojpeg + EXIF reset, PNG re-encode, lossy formats refused, atomic overwrite,

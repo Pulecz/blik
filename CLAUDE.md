@@ -2,100 +2,128 @@
 
 Standard: llm_vibecoding_standard v1.3.0
 
-Machine-readable rules digest for any agent working on blik. Read this first, then
-HANDOFF.md (onboarding + self-test), then DESIGN.md (the source of truth).
+Guidance for LLM sessions in this repo. **New session: read `DESIGN.md` sections 1-3, the
+open questions ledger (sec 11) and the "Decisions ledger" first**, then `JOURNAL.md` (newest
+entries), `TASKS.md` and `TODO_human.md`, then `HANDOFF.md` (in-head knowledge + the
+self-test - answer it before working). Then the docs/journal/NNNN-*.md for the area you
+touch.
 
-## What blik is (one line)
-A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux/Wayland.
-It views, riffles, and culls. It is NOT a raster editor (that stays GIMP/Krita) and NOT a
-photo-management DAM. Full scope in DESIGN.md.
+## Project
+A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux/Wayland,
+for one owner and a handful of kindred users. It views, riffles, and culls (numbered-target
+moves, trash, undo) next to a virtualized grid and a folder tree. It will never be a raster
+editor (GIMP/Krita) or a photo-management DAM (D-003, DESIGN sec 2). App code:
+crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end on a
+vendored eframe fork, O-7).
 
-## Read order for a new session
-1. CLAUDE.md (this file) - rules + commands.
-2. HANDOFF.md - current status, what is carried in-head and not in the repo, a self-test.
-3. DESIGN.md - single source of truth: principles, decisions, feature catalog, risks,
-research pipeline. Then the relevant docs/journal/NNNN-*.md for the area you touch.
+**Status (2026-10-06):** v0.6 structural edit is complete and committed as 0.6.0 (11c7299):
+rotate / flip, the lossy fallback, unbound-key feedback, crop (journals 0028-0032). The
+v0.6.0 tag waits on the owner's package test (TODO_human H-1). The standard v1.3.0 was
+adopted the same day (journal 0033). Next: TASKS T-001 (the owner's broken-AVIF report),
+then v0.7 CLI batch per ROADMAP.md. Milestone order lives in ROADMAP.md; v1.0 is D-024.
 
-## Project status
-Shipping: v0.5.1 (2026-09-01; recursive open + [colors]), packaged, tested and tagged by the
-owner's procedure. App code lives in crates/blik-core (toolkit-agnostic library) +
-crates/blik (the egui/eframe front-end); see HANDOFF.md for what each release built. The
-SPIKE GATE below still applies to every NEW risky feature - it is not a phase that ended
-(the folder-tree spike S6 passed 2026-08-28 and gates the v0.5 tree build; the edit
-write-back spike S8 PASSED 2026-09-16, the v0.6 rotate/flip slice was BUILT on it the same
-day and its fullscreen GUI proof passed 2026-09-22; the owner then superseded the
-unaligned-JPEG REFUSE policy with warn-then-re-encode-on-confirm and the satty unbound-key
-status feedback was built (journal 0030); the crop slice was BUILT 2026-10-01 on spike S9
-(alt+c, lossless MCU-snap, journals 0031/0032) - the v0.6.0 package test + tag wait on the
-owner). BENCHMARKS.md measured 0.4.1 on 2026-08-29 and again on 2026-09-01 against eleven
-viewers (9th of twelve to open, heaviest RSS, fast group on next-image): v0.4.2 PERF CORE
-shipped the same day (O-14 memory budget + O-8 decode-to-fit + O-13 stamps + a `bench.py
---quick` preset; RSS 469 -> 253, next 42 -> 32; tagged on the quick numbers, full bench
-skipped by owner ruling; wgpu micro-tuning stays v0.8). v0.5 FOLDER TREE code landed the
-same day (journals 0025 / 0026: panel, runtime targets, new folder, drag-and-drop, recent
-dirs, natural sort default, companion files) - GUI proof + `--quick` + the v0.5.0 tag wait
-on the owner. Then v0.6 structural edit (spike first), v0.9 compare + color + JXL + RAW
-preview; `make bench` re-measures at a later release. Every display-taking bench run needs
-the owner's explicit go for THAT run - never start one as a plan's last step.
-
-## Build / run commands
-- `make` or `make help` - list targets (NEVER builds or runs on its own).
-- `make cargo-check` / `make test` / `make fmt` - cargo over the workspace.
-- `make check` - docs consistency per llm_vibecoding_standard (standard.mk +
-  scripts/check-standard.sh); passes before every commit.
-- `make ascii-check` - fail if any non-ASCII byte is in tracked *.rs / *.md / *.toml. Each
-spike is its own crate under spikes/<name>/ with its own RUN.md (exact commands) and
-RESULTS.md.
-
-## Hard rules (each will be earned by a shipped bug; seeded from ds/a media library organizer/unda methodology)
-- SPIKE GATE: prototype risky features in spikes/ (throwaway), measure, record a PASS/FAIL
-  verdict in the spike's RESULTS.md, fold numbers into DESIGN.md + docs/journal/0000. Spike
-  code is NEVER promoted into app code - lift the patterns, rewrite fresh.
+## Hard rules (each with its reason)
+- Change-size ladder: tier 1 trivial = commit with Reasoning only; tier 2 feature = `done
+  when` agreed first, then code + journal entry; tier 3 risky = PASS spike first. The LLM
+  proposes the tier, the owner rules, the commit body names it.
+- SPIKE GATE: no tier 2 code without a DESIGN section; no tier 3 code without a PASS spike
+  in spikes/<name>/ (own crate, RUN.md + RESULTS.md with `Verdict: PASS|FAIL`). Spike code
+  is NEVER promoted - lift numbers and patterns, write app code fresh. Reason: S9 found the
+  turbojpeg crop doc states the opposite of the real behaviour (journal 0031); code built
+  on the doc would have cut the wrong region of every rotated photo.
+- Every decision is a `D-nnn` row in the DESIGN "Decisions ledger"; cite ids, not section
+  numbers; another repo's decision is cited `<repo>:D-nnn`. A new dependency, network call,
+  credential or file outside the repo needs its `D-nnn` before code. Prefer proven crates;
+  minimize and pin dependencies.
+- Plans and audits are grounded: every file, function, API or command a plan names is
+  verified to exist or marked NEW; every recorded defect cites evidence or is marked
+  UNVERIFIED.
 - EXECUTION MODEL: heavy / long-running / interactive runs on the owner's REAL image folders
-  are the OWNER's, not the agent's. The agent writes the code + exact copy-paste commands
-  (RUN.md / Makefile); the owner runs them and reports numbers; the agent folds results into
-  DESIGN/RESULTS and commits. The agent may self-run only tiny read-only smoke checks. The
-  agent NEVER changes file permissions (chmod/chown) on anything - the owner's files or the
-  harness's copies; sandboxes are disposable copies with an integrity check
-  (bench/README.md), not permission games (earned 2026-09-01: 0444/0555 bench copies broke
-  the owner's own `--calibrate`).
-- JOURNAL: every feature / work-chunk / decide-session gets docs/journal/NNNN-slug.md (copy
-  TEMPLATE.md), committed WITH the code it describes. Plain-English teaching for an owner
-  who does not read Rust fluently, plus an assumptions + risks ledger ("Assumed X. Would
-  break if Y. DESIGN bet Z."). Cite commit + DESIGN section; never restate the diff. Add a
-  row to JOURNAL.md. Small fixes and pure research-inventory tasks get no entry.
-- DOC-SYNC: a change updates every tracked *.md it touches, in the SAME commit. A decision
-  that contradicts an older doc amends that doc (mark old text superseded, point to the new
-  place) - never leave drift. RESEARCH_*.md are LIVING inventories (rule changed 2026-08-29;
-  they were frozen before): edit them any time facts change, keep the header's `Last
-  verified:` date and `Changelog:` line current, and a code change that flips a `blik:
-  HAVE/PARTIAL/MISSING` line updates that file in the same commit. Verdicts still live ONLY
-  in DESIGN.md; a RESEARCH file proposes, DESIGN decides.
-- ASCII ONLY in code and output: U+002D hyphen-minus only, no en/em dashes, no smart quotes,
-  no unicode bullets or arrows (use `->`). Grep-verified via `make ascii-check` before
-  commit. Only exemption: strings that ARE test data.
-- NO invented abbreviations in identifiers or docs; spell names out.
-- Prefer reusing proven crates over new code; minimize and pin dependencies.
-- MEASURE RELEASE: judge performance only on `--release` builds - an egui/wgpu debug build
-  is ~5x slower per frame. Set dev deps to opt-level 2 (`[profile.dev.package."*"]
-  opt-level = 2`) for a usable `cargo run`, but never conclude a toolkit is slow from a
-  debug build. (Earned from music_player docs/EGUI_CPU.md; see DESIGN D-009.)
+  are the owner's. The agent writes code + exact commands (RUN.md, Makefile) and hands them
+  over as an `H-n` item in `TODO_human.md`; the owner runs them and reports numbers. The
+  agent self-runs only tiny read-only smoke checks, unit tests and sandbox selftests. Every
+  display-taking bench run needs the owner's explicit go for THAT run - never a plan's last
+  step.
+- `TASKS.md` is the LLM's work, `TODO_human.md` the owner's queue. A done `H-n` is deleted
+  in the commit that folds its result into the journal or DESIGN. Reason: ds's 512-line
+  TODO_human turned into a log nobody could scan (standard rule 21).
+- NEVER chmod / chown anything - the owner's files or the harness's copies. Sandboxes are
+  disposable copies with an integrity check (bench/README.md). Reason: 0444/0555 bench
+  copies broke the owner's own `--calibrate` (2026-09-01, D-033).
+- GUI proofs: fullscreen on DP-1, a focus guard (focused app_id + fullscreen) before EVERY
+  synthetic key or pointer action, scratch config/state dirs (never the owner's real
+  configs), screenshots deleted after reading. Reason: a stray synthetic key lands in
+  whatever window has focus.
+- RESEARCH docs carry findings, DESIGN carries verdicts. RESEARCH_*.md are LIVING
+  inventories (D-028): keep `Last verified:` + `Changelog:` current; a code change that
+  flips a `blik: HAVE/PARTIAL/MISSING` line updates that file in the same commit.
+- External reviews (LLM chats, human critiques) are folded into a journal entry (taken /
+  not taken, each with a reason, attribution, date) plus DESIGN edits; the raw transcript
+  is then deleted. Reason: transcripts rot and get re-read instead of DESIGN.
+- Fail loudly: strict config (unknown keys warn), no silent fallbacks, no swallowed errors.
+  File ops never overwrite an existing file (D-019) - encoded in `fileops`, unit-tested.
+- MEASURE RELEASE: judge performance only on `--release` builds (an egui/wgpu debug build
+  is ~5x slower per frame; D-009, from music_player docs/EGUI_CPU.md).
+- `make check` (from `standard.mk`) passes before every commit.
+- Makefile default target is `help`; bare `make` never builds or runs.
+- ASCII only in code, docs and output (hyphen-minus, `->`, no smart quotes; `make
+  ascii-check`); only test-data strings are exempt. No invented abbreviations; wrap prose at
+  92 columns.
+- Ask before launching subagents.
 
-## Git / commits (a media library organizer/unda variant)
-- Commit each self-contained change unasked. Conventional Commits: feat / fix / docs /
-  refactor / perf / test / chore, plus `spike:` for prototype work.
-- Commit body carries a `Reasoning:` section: what was wrong / why this change, evidence,
-  alternatives ruled out.
-- One logical change per commit. `git add` explicit paths, never `-A`. Push only when asked.
-- Tag vX.Y.Z at known-good states, only when the owner confirms - AFTER the package
-  procedure: the `chore(release)` bump (Cargo.toml + Cargo.lock + dist/PKGBUILD) by the
-  agent -> `make build` / makepkg by the OWNER ONLY (the agent never runs makepkg: two
-  makepkg runs in one dist/ clobbered each other on 2026-09-01) -> the owner installs and
-  tests the package -> tag. Never tag on `cargo run` alone (earned 2026-09-01: v0.4.2 was
-  tagged before its package existed).
-- End commit messages with the Co-Authored-By trailer for the model that produced them.
+## Git
+- Commit each self-contained change unasked; Conventional Commits (feat / fix / docs /
+  refactor / perf / test / chore, `spike:` for prototypes); one logical change per commit.
+- Body has a `Reasoning:` section with the labels `What was wrong:`, `Evidence:`, `Ruled
+  out:` and a `Tier: 1|2|3` line; ends with the Co-Authored-By trailer of the model.
+- `git add` explicit paths, never `-A`. Push only when asked.
+- Release (D-032): the agent commits the `chore(release)` bump (Cargo.toml + Cargo.lock +
+  dist/PKGBUILD) -> the OWNER runs `make build` / makepkg (the agent never does: two makepkg
+  runs in one dist/ clobbered each other, 2026-09-01) -> the owner installs and tests the
+  package -> tag vX.Y.Z on the owner's confirm. Never tag on `cargo run` alone (v0.4.2 was
+  tagged before its package existed). Risky directions branch from a tag.
 
-## Naming
-The tool, workspace, and primary binary are all `blik` (Czech "flash of light"; free on
-crates.io and the Arch repos as of 2026-08-26). The core library crate is `blik-core`. See
-DESIGN.md "Naming" for the rejected alternatives and why.
+## Journal
+- Every tier 2 / 3 change and every spike result gets `docs/journal/NNNN-slug.md` from
+  `docs/journal/TEMPLATE.md`, committed WITH the code; add the `JOURNAL.md` index row.
+- Plain-English teaching for an owner who does not read Rust fluently; cite commits and
+  D-nnn, never restate the diff; each entry carries the assumptions + risks ledger.
+
+## Tests
+- New logic ships with tests (blik-core unit tests; `--selftest*` on generated sandboxes).
+- Code commits: `make test`, `cargo clippy --workspace --all-targets` (zero warnings), `make
+  fmt-check`. Docs-only and Makefile-only commits skip them; `make check` + `make
+  ascii-check` cover those.
+
+## Docs-sync
+A change that affects DESIGN, README, ROADMAP, TASKS, TODO_human, spikes/README or the
+journal updates them in the same commit; contradicted older text is marked superseded in
+that commit, pointing to the new place.
+
+## Session close
+Every session ends with this block, verbatim headings:
+```
+OPEN questions: Q-n ..., O-n ...   (or: none)
+TASKS delta: opened T-nnn ..., done T-nnn -> NNNN ...
+TODO_human delta: added H-n ..., removed H-n ... (or: none)
+Docs touched: DESIGN X.Y (D-nnn), ...
+Next blocking spike: Sn <name> / none
+Commits: <hash> tier N <subject> ...
+```
+
+## Commands
+- `make` / `make help` - list targets. `make check` - docs consistency (the standard).
+- `make cargo-check` / `make test` / `make fmt` / `make fmt-check` - cargo over the
+  workspace.
+- `make ascii-check` - non-ASCII in tracked *.rs / *.md / *.toml fails.
+- `make clean` - the workspace and every spike's own target/.
+- `make dist` / `make build` / `make install` - packaging; `make build` is the owner's.
+- `make bench` - PRINTS the benchmark commands (owner's go per run).
+
+## Layout
+- `DESIGN.md`, `POSTMORTEM.md`, `JOURNAL.md` + `docs/journal/`, `TASKS.md`, `TODO_human.md`,
+  `spikes/`, `RESEARCH_*.md` + `SURVEY.md`, `BENCHMARKS.md` + `bench/`, `ROADMAP.md`
+  (milestone order), `HANDOFF.md` (in-head knowledge + self-test), `standard.mk` +
+  `scripts/check-standard.sh`, then `crates/`, `vendor/eframe`, `dist/` (PKGBUILD).
+- Naming: tool, workspace and binary are `blik` (Czech "flash of light"), core crate
+  `blik-core` (D-008, DESIGN sec 9).

@@ -16,9 +16,9 @@ undo that never overwrites a file, with a lock against accidental moves) and a v
 thumbnail GRID overview (Enter toggles it; keyboard + mouse cursor nav, cull from the grid),
 plus a slideshow, folder sort options, and a configurable info overlay. All keys are a
 TOML-configurable command map; the mouse is optional. See DESIGN.md for scope and decisions,
-ROADMAP.md for order, HANDOFF.md to get oriented. BENCHMARKS.md has the measured numbers
-against six other viewers (blik 0.4.1 opens slowest and uses the most memory; it ties for
-fastest next-image) - no sugar, raw CSV + charts in bench/.
+ROADMAP.md for order, TASKS.md for open work, HANDOFF.md to get oriented. BENCHMARKS.md has
+the measured numbers against six other viewers (blik 0.4.1 opens slowest and uses the most
+memory; it ties for fastest next-image) - no sugar, raw CSV + charts in bench/.
 
 ## Build / run
 - `cargo build --release`, then `blik <file...|dir>`: one file riffles its folder positioned

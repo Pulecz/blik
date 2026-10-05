@@ -1,9 +1,10 @@
 # blik - POSTMORTEM
 
-Fill-on-failure template. Do NOT keep a running log here. Copy the block below and fill it
-only when a direction goes bad enough to revert, rewrite, or re-open a DESIGN decision. Pull
-the broken assumptions from the relevant docs/journal/NNNN entry's assumptions ledger. The
-output is a DESIGN update so the same failure cannot recur.
+One entry per direction that went bad enough to revert, rewrite, or reopen a DESIGN
+decision. Input = the assumptions + risks ledgers of the journal entries that bet on the
+direction. Output = a DESIGN change (D-nnn superseded / added) so it cannot recur the same
+way. Write it while the failure is fresh. No entry yet: nothing has been reverted (process
+lessons so far became CLAUDE.md hard rules, each with its reason).
 
 ---
 
@@ -20,13 +21,13 @@ The actual cause, not the symptom.
 
 ### Which assumptions broke
 Cite the journal ledger bullets that turned out false ("Assumed X. Would break if Y." - and
-Y happened).
+Y happened), each with the D-nnn it bet on.
 
 ### Blast radius / recovery
-What was affected, how it was reverted or fixed.
+What was affected, how it was reverted or fixed; the last known-good tag `vX.Y.Z`.
 
 ### DESIGN updates
-Which DESIGN.md sections / decisions were amended so this cannot recur. Link them.
+D-nnn rows superseded, D-mmm rows added, sections changed.
 
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
