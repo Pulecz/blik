@@ -121,25 +121,33 @@ the tree's shift+Enter / "Open recursively" per folder (pulled from post-1.0). (
 full theming stays later; chessboard stays v0.8.
 
 ### v0.6 - structural edit  [TAGGED v0.6.0 2026-10-06]
-Next v0.6.x slice: undo for crop + the lossy re-encode (D-048, T-020), then resize /
-convert. [Spike S8 edit_writeback PASSED 2026-09-16 (journal 0028); slice A rotate/flip
-write-back BUILT the same day (journal 0029: alt+r / alt+shift+r / alt+h / alt+v in viewer +
-grid, JPEG lossless via turbojpeg + EXIF reset, PNG re-encode, lossy formats refused, atomic
-overwrite, `[edit] rotate_keeps_mtime`), GUI proof PASSED 2026-09-22; non-MCU-aligned JPEGs
-warn-then-re-encode on a confirming second press since 2026-09-22 (journal 0030, `[edit]
-jpeg_lossy_fallback` + `jpeg_fallback_quality`; the owner superseded the REFUSE-only
-ruling), plus satty-style unbound-key feedback in the status line. CROP BUILT 2026-10-01
-(spike S9 + journal 0032: alt+c rubber-band with handles + satty modifiers, lossless
-MCU-snap JPEG + exact PNG, mtime always updates); the owner's package test pending; resize /
-format-convert are later v0.6.x slices per owner ruling 2026-09-16.] Crop / rotate / flip /
-resize / format-convert WRITE-BACK (lossless JPEG where possible, O-6; oculante does the
-JPEG rotate through turbojpeg's lossless transform - the same recipe). O-8 and O-4 moved to
-v0.8 on 2026-08-29: they are perf debts the benchmark measured, not edit features.
+v0.6.1 tagged 2026-10-06 (HEIF/AVIF fix, journal 0040). v0.6 CLOSES with 0.6.2: edit undo
+(D-048, D-053, T-020) + configurable companions (D-056, T-024). Resize / convert moved to
+v0.7 (D-054) - the text below saying "later v0.6.x slices" is superseded. [Spike S8
+edit_writeback PASSED 2026-09-16 (journal 0028); slice A rotate/flip write-back BUILT the
+same day (journal 0029: alt+r / alt+shift+r / alt+h / alt+v in viewer + grid, JPEG lossless
+via turbojpeg + EXIF reset, PNG re-encode, lossy formats refused, atomic overwrite, `[edit]
+rotate_keeps_mtime`), GUI proof PASSED 2026-09-22; non-MCU-aligned JPEGs warn-then-re-encode
+on a confirming second press since 2026-09-22 (journal 0030, `[edit] jpeg_lossy_fallback` +
+`jpeg_fallback_quality`; the owner superseded the REFUSE-only ruling), plus satty-style
+unbound-key feedback in the status line. CROP BUILT 2026-10-01 (spike S9 + journal 0032:
+alt+c rubber-band with handles + satty modifiers, lossless MCU-snap JPEG + exact PNG, mtime
+always updates); the owner's package test pending; resize / format-convert are later v0.6.x
+slices per owner ruling 2026-09-16.] Crop / rotate / flip / resize / format-convert
+WRITE-BACK (lossless JPEG where possible, O-6; oculante does the JPEG rotate through
+turbojpeg's lossless transform - the same recipe). O-8 and O-4 moved to v0.8 on 2026-08-29:
+they are perf debts the benchmark measured, not edit features.
 
-### v0.7 - CLI batch
+### v0.7 - CLI batch + core ops
 CLI batch convert/resize/compress (engine per O-2, after the processing/compression sweep)
 as a thin front-end over blik-core's native structural ops + encoders (the same code as the
-GUI edits).
+GUI edits). Ruled 2026-10-06 (D-054..D-058, journal 0042): resize (T-002) and convert
+(T-003) are built here once in blik-core, with a GUI key and a CLI subcommand on top;
+`blik <subcommand>` in the same binary, `-o DIR` required; the crop aspect list (T-004) and
+bulk rotate over marks (T-005) move here. First the batch-use research sweep (T-006) ends
+in a ranked cut list the owner rules - only the truly useful ships in v0.7.0, the rest is
+later, an on/off extra (O-15, T-025) or out. Spike S11 (burst grouping, T-026) runs in
+v0.7; the feature is built only on PASS.
 
 ### v0.8 - table stakes + perf debts  [re-sliced 2026-08-29]
 Added 2026-10-06: OPEN WITH / external editors (D-046, T-021) and the `--no-gpu` low-VRAM

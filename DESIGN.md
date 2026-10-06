@@ -456,16 +456,24 @@ Structural edit
   ALWAYS updates (a crop changes what the photo is - owner ruling 2026-09-16, no key). An
   unaligned JPEG crops fine unrotated; under a rotated view it is refused (S9 finding 4:
   crop cannot rescue an imperfect op).
-- Undo for destructive edits - PLANNED v0.6.x (D-048, T-020): crop and the lossy re-encode
-  record a single-level undo on `u`; `[edit] undo = "trash"` (default: the original moves
-  to the XDG trash, a rename on the same filesystem) | "memory" (the original encoded bytes
-  stay in RAM until the next edit) | "off". A trash refusal refuses the write. Lossless
-  rotate/flip undo = the inverse transform.
+- Undo for destructive edits - PLANNED v0.6.2 (D-048, D-053, T-020): crop and the lossy
+  re-encode record a single-level undo on `u` (one slot shared with cull, most recent op
+  wins); `[edit] undo = "trash"` (default: the original moves to the XDG trash, a rename on
+  the same filesystem) | "memory" (the original encoded bytes stay in RAM until the next
+  edit, capped by `[edit] undo_memory_mb`, default 512 - a bigger file REFUSES the edit,
+  message names the key) | "off". A trash refusal refuses the write, file untouched.
+  Lossless rotate/flip undo = the inverse transform. Write order (trash mode): encode to a
+  temp file in the same folder -> trash the original -> rename the temp onto the path.
+  Undo (trash mode): the edited file goes to the trash too (undo never deletes), then the
+  RECORDED trash item comes back - not "the newest item for that path", which after the
+  first step is the edited file. The record persists in `<state dir>/edit-undo.toml`, so `u`
+  works after a restart; it is refused when the file no longer matches it (size + mtime),
+  and cleared once used. Memory-mode records are not persisted. Occupied path: D-019.
 - Open with / external editors - PLANNED v0.8 (D-046, T-021): `[open_with]` argv entries,
   an "Open with..." menu incl. the xdg image/* apps, reload on change.
-- Bulk rotate/flip over the MARKED set - possible future feature, research first (owner
-  2026-10-01, unruled): cull ops already act marked-or-current, the write keys do not; needs
-  a bulk-confirm story for mixed aligned/unaligned sets before it is designed.
+- Bulk rotate/flip over the MARKED set - v0.7 research (T-005, D-054; owner 2026-10-01):
+  cull ops already act marked-or-current, the write keys do not; needs a bulk-confirm story
+  for mixed aligned/unaligned sets before it is designed.
 - Rotate / flip (write-back) - BUILT v0.6 (2026-09-16, journal 0029; spike S8): alt+r /
   alt+shift+r / alt+h / alt+v in viewer AND grid write what is on screen - EXIF orientation
   and the view rotation compose with the op into ONE transform (`edit::Orient`, the dihedral
@@ -476,8 +484,9 @@ Structural edit
   rejected, it cuts pixels silently); the EXIF Orientation tag is byte-patched to 1 in
   place; PNG re-encoded (pixel-lossless); lossy formats refused. Atomic tmp+rename; `[edit]
   rotate_keeps_mtime` (default true) restores the mtime, on the lossy path too
-- Resize / scale - fast_image_resize - PLANNED
-- Format convert (single + batch) - core encode - PLANNED
+- Resize / scale - fast_image_resize - PLANNED v0.7 (D-054, T-002: one core op, GUI key
+  + CLI)
+- Format convert (single + batch) - core encode - PLANNED v0.7 (D-054, T-003)
 CLI / batch
 - Batch convert / resize - PLANNED
 - Batch compress / optimize (oxipng/mozjpeg or shell-out) - open question O-2 - PLANNED
@@ -698,6 +707,7 @@ before that tag is cut (standard 2.3.0).
 | R-7 slow-CPU numbers | owner's slow-box check (H-4) | owner | v1.0 |
 | R-8 cull data loss | cull spike (PASS, no S id) | LLM | v0.2 |
 | R-9 VRAM contention | S10 | LLM + owner | v0.8 |
+| R-10 burst grouping misgroups (false merges hide shots) | S11 | LLM + owner | - |
 
 - R-1 GUI toolkit churn / wrong choice. Mitigation: S1 measures three paths (RELEASE) before
   committing; core stays toolkit-agnostic behind a Ui-style seam (lock_surface -> pixmap) so
@@ -1083,6 +1093,10 @@ below (D-nnn); entries here are not extended.
   whole process under swayimg's 179 MB is NOT reachable by config (range floor 32 so one 4K
   frame fits, toolkit floor 155) and is accepted: the floor is O-7's (unvendor eframe / wgpu
   init), not the cache's.
+- O-15 EXTRAS ON / OFF (opened 2026-10-06, owner): keep the core = v0.6.x + the v0.7
+  must-haves, every other batch extra switchable. Owner leans cargo features (like `heif`)
+  + a per-extra config key; research first how swayimg / imv / nomacs / digiKam / geeqie do
+  plugins (T-025). Not the runtime ABI of O-9 (post-v1). D-057.
 
 ## Decisions ledger (LIVING, append only)
 
@@ -1145,6 +1159,12 @@ missing here.
 | D-050 | 2026-10-06 | Upgrade to llm_vibecoding_standard v2.2.0: `STANDARD_SKIP := vendor/eframe/` (upstream code, O-7) - `make docs-check` green; blik's own `make ascii-check` still reads vendored *.rs | Makefile | standard_handoff.md, journal 0036 |
 | D-051 | 2026-10-06 | A decoder behind a cargo feature ships with fixture tests, and `make test` + PKGBUILD check() run the package's feature set (`--features blik/heif`); compile-checked is not tested | CLAUDE.md Tests | POSTMORTEM 2026-10-06, journal 0038 |
 | D-052 | 2026-10-06 | Packaging follows the owner's /pkgbuild skill + make-dist.md: `make dist` refuses a dirty tree and drifted pkgver, rebuilds the tarball every run; namcap on dist/PKGBUILD (and on the owner's built package); the agent runs `make dist` only, the owner runs `cd dist && makepkg -sircf`; the version bump is the agent's, in the fix's release, never a question. Amends D-032 (build step); justfile migration deferred (T-023) | CLAUDE.md Git | owner, journal 0040 |
+| D-053 | 2026-10-06 | Edit undo details (refines D-048): undo trashes the edited version too, then restores the RECORDED trash item; the last record persists in the state dir (survives a restart, refused when the file changed); `[edit] undo_memory_mb` (default 512) caps memory mode, a bigger file refuses the edit; tier 2, no spike; ships as 0.6.2 | 5 | owner, journal 0042 |
+| D-054 | 2026-10-06 | v0.7 scope: T-002 resize + T-003 convert fold into v0.7 as one core op each (GUI key + CLI); T-004 + T-005 move to v0.7; CLI = subcommands of `blik` (like `blik init`); batch output needs `-o DIR`, sources never touched, collisions ` (n)` (D-019); T-006 researches the owner's batch-use list and ends in a ranked cut list the owner rules | 5, 11 O-2 | owner, journal 0042 |
+| D-055 | 2026-10-06 | D-003 clarified: it bars heavy editing (GIMP / Krita class), not organizing - rename by capture date and sorting into date folders (helpers that prepare cull targets) are in scope | 2 | owner, journal 0042 |
+| D-056 | 2026-10-06 | Companions configurable: `[cull] companion_exts` (default = the built-in list + `json`), same-stem AND full-name (`<image>.<ext>`) forms for xmp + json; ships in 0.6.2 (T-024) | 5 | owner, journal 0042 |
+| D-057 | 2026-10-06 | Extras on / off: research first (O-15, T-025); owner leans cargo features + per-extra config; runtime plugin ABI stays O-9, post-v1 | 11 O-15 | owner, journal 0042 |
+| D-058 | 2026-10-06 | Burst / similar grouping: spike S11 in v0.7 (capture-time gap + perceptual hash, no ML), built only on PASS; the owner runs it on real bursts | 8 R-10 | owner, journal 0042 |
 
 ## 12. Extensibility architecture
 
