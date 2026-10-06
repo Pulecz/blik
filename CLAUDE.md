@@ -1,9 +1,10 @@
 # CLAUDE.md - blik
 
-Standard: llm_vibecoding_standard v1.3.0
+Standard: llm_vibecoding_standard v2.1.0
 
-Guidance for LLM sessions in this repo. **New session: read `DESIGN.md` sections 1-3, the
-open questions ledger (sec 11) and the "Decisions ledger" first**, then `JOURNAL.md` (newest
+Guidance for LLM sessions in this repo. **New session: if any `*_handoff.md` exists in the
+root, apply it first, delete it, commit.** Then read `DESIGN.md` sections 1-3, the open
+questions ledger (sec 11) and the "Decisions ledger", then `JOURNAL.md` (newest
 entries), `TASKS.md` and `TODO_human.md`, then `HANDOFF.md` (in-head knowledge + the
 self-test - answer it before working). Then the docs/journal/NNNN-*.md for the area you
 touch.
@@ -21,6 +22,13 @@ rotate / flip, the lossy fallback, unbound-key feedback, crop (journals 0028-003
 v0.6.0 tag waits on the owner's package test (TODO_human H-1). The standard v1.3.0 was
 adopted the same day (journal 0033). Next: TASKS T-001 (the owner's broken-AVIF report),
 then v0.7 CLI batch per ROADMAP.md. Milestone order lives in ROADMAP.md; v1.0 is D-024.
+
+## Self-test (before the first edit of a session)
+Answer from the docs, not from memory; a miss means re-read, not edit.
+- What is blik never going to be, and which ledger row says so? (DESIGN sec 2, D-003)
+- What did the newest journal entry assume, and what would break it? (its ledger)
+- Which TASKS row is `next`, and what is its `done when`? (TASKS.md)
+- Which items wait on the owner right now? (TODO_human.md, DESIGN sec 11 open O-n)
 
 ## Hard rules (each with its reason)
 - Change-size ladder: tier 1 trivial = commit with Reasoning only; tier 2 feature = `done
@@ -64,11 +72,18 @@ then v0.7 CLI batch per ROADMAP.md. Milestone order lives in ROADMAP.md; v1.0 is
   File ops never overwrite an existing file (D-019) - encoded in `fileops`, unit-tested.
 - MEASURE RELEASE: judge performance only on `--release` builds (an egui/wgpu debug build
   is ~5x slower per frame; D-009, from music_player docs/EGUI_CPU.md).
-- `make check` (from `standard.mk`) passes before every commit.
+- `make docs-check` (from `standard.mk`) passes before a commit that touches docs. It
+  reads docs only; never chain tests or lint into it - code checks are `make check` /
+  `make test` / clippy / `make fmt-check`.
 - Makefile default target is `help`; bare `make` never builds or runs.
 - ASCII only in code, docs and output (hyphen-minus, `->`, no smart quotes; `make
-  ascii-check`); only test-data strings are exempt. No invented abbreviations; wrap prose at
-  92 columns.
+  ascii-check`); only test-data strings are exempt. Stricter than the standard (which
+  allows unicode in docs): blik's own rule, kept (D-045). No invented abbreviations. Prose
+  width: docs-check enforces the standard's 128; blik docs are wrapped at 92.
+- Shell scripts are `#!/bin/sh` or `#!/bin/bash`; no zsh-only syntax; quote globs that
+  must not expand (`--include='*.rs'`); loops go in a script file, not a one-liner.
+- Work for a sibling repo goes into `<sibling>/image_viewer_organizator_handoff.md` (shape:
+  `../llm_vibecoding_standard/templates/handoff.md`); never edit a sibling's other files.
 - Ask before launching subagents.
 
 ## Git
@@ -92,7 +107,7 @@ then v0.7 CLI batch per ROADMAP.md. Milestone order lives in ROADMAP.md; v1.0 is
 ## Tests
 - New logic ships with tests (blik-core unit tests; `--selftest*` on generated sandboxes).
 - Code commits: `make test`, `cargo clippy --workspace --all-targets` (zero warnings), `make
-  fmt-check`. Docs-only and Makefile-only commits skip them; `make check` + `make
+  fmt-check`. Docs-only and Makefile-only commits skip them; `make docs-check` + `make
   ascii-check` cover those.
 
 ## Docs-sync
@@ -112,9 +127,10 @@ Commits: <hash> tier N <subject> ...
 ```
 
 ## Commands
-- `make` / `make help` - list targets. `make check` - docs consistency (the standard).
-- `make cargo-check` / `make test` / `make fmt` / `make fmt-check` - cargo over the
-  workspace.
+- `make` / `make help` - list targets. `make docs-check` - docs consistency (the standard).
+- `make check` / `make test` / `make fmt` / `make fmt-check` - cargo over the workspace.
+- `make hook` - pre-commit (docs-check) + commit-msg (tier 1 bound) hooks; the OWNER's to
+  run (it chmods, TODO_human).
 - `make ascii-check` - non-ASCII in tracked *.rs / *.md / *.toml fails.
 - `make clean` - the workspace and every spike's own target/.
 - `make dist` / `make build` / `make install` - packaging; `make build` is the owner's.
@@ -124,6 +140,6 @@ Commits: <hash> tier N <subject> ...
 - `DESIGN.md`, `POSTMORTEM.md`, `JOURNAL.md` + `docs/journal/`, `TASKS.md`, `TODO_human.md`,
   `spikes/`, `RESEARCH_*.md` + `SURVEY.md`, `BENCHMARKS.md` + `bench/`, `ROADMAP.md`
   (milestone order), `HANDOFF.md` (in-head knowledge + self-test), `standard.mk` +
-  `scripts/check-standard.sh`, then `crates/`, `vendor/eframe`, `dist/` (PKGBUILD).
+  `scripts/check-standard.sh` + `scripts/commit-msg.sh`, then `crates/`, `vendor/eframe`, `dist/` (PKGBUILD).
 - Naming: tool, workspace and binary are `blik` (Czech "flash of light"), core crate
   `blik-core` (D-008, DESIGN sec 9).

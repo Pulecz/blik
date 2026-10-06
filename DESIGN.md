@@ -1058,7 +1058,7 @@ below (D-nnn); entries here are not extended.
 
 One row per ruling; ids never reused; a superseded row stays and names its successor.
 Backfilled 2026-10-06 with the rulings still load-bearing; the full history is in section
-10 and the journal. `make check` fails when a journal, TASKS or POSTMORTEM cites a D-nnn
+10 and the journal. `make docs-check` fails when a journal, TASKS or POSTMORTEM cites a D-nnn
 missing here.
 
 | id | date | decision (one line) | section | from |
@@ -1106,7 +1106,8 @@ missing here.
 | D-041 | 2026-09-22 | Clipboard copy = pipe to a configurable `copy-command` (default wl-copy), a v1.0 table stake | 5 | RESEARCH_satty |
 | D-042 | 2026-10-01 | Crop: alt+c rubber-band with handles, satty modifiers; JPEG origin snaps to the MCU grid so every crop is lossless; no lossy crop path | 5 | owner, S9, journal 0032 |
 | D-043 | 2026-10-01 | Bulk rotate / flip over the marked set: not now; future feature, research first | 5 | owner |
-| D-044 | 2026-10-06 | Adopt llm_vibecoding_standard v1.3.0 (TASKS, TODO_human, D-nnn ledger, `make check`); ROADMAP + HANDOFF kept, trimmed; supersedes D-007 | CLAUDE.md | owner, journal 0033 |
+| D-044 | 2026-10-06 | Adopt llm_vibecoding_standard v1.3.0 (TASKS, TODO_human, D-nnn ledger, `make check`); ROADMAP + HANDOFF kept, trimmed; supersedes D-007; tooling upgraded by D-045 | CLAUDE.md | owner, journal 0033 |
+| D-045 | 2026-10-06 | Upgrade to llm_vibecoding_standard v2.1.0: docs check is `make docs-check` (docs only), `make check` is cargo check again; width = the standard's 128 (docs stay at 92, no rewrap); blik keeps ASCII in docs too (own rule, `make ascii-check`); `make hook` is the owner's (it chmods) | CLAUDE.md | standard_handoff.md, journal 0034 |
 
 ## 12. Extensibility architecture
 

@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0034 | 2026-10-06 | llm_vibecoding_standard 1.3.0 -> 2.1.0 (docs-check, self-test) | (this) | D-045 |
 | 0033 | 2026-10-06 | llm_vibecoding_standard v1.3.0 adoption | 6582152..(this) | D-044, D-007 |
 | 0032 | 2026-10-01 | v0.6 crop write-back (alt+c rubber-band, lossless MCU-snap) | (this) | 5, O-6 |
 | 0031 | 2026-10-01 | S9 crop_transform spike PASS (crop is dest-space; doc wrong) | (this) | 5, 6, O-6 |

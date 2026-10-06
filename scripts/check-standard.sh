@@ -1,13 +1,14 @@
 #!/bin/sh
 # check-standard.sh - docs consistency for a repo that adopted llm_vibecoding_standard.
-# Run from the repo root (`make check` via standard.mk). Every check skips with a notice
+# Run from the repo root (`make docs-check` via standard.mk, `just docs-check` via
+# standard.just). Every check skips with a notice
 # when its input file is absent (mid-adoption) and fails loudly otherwise. Exit 1 on any
-# failure. STANDARD_WIDTH overrides the 92-column limit. STANDARD_SKIP lists docs the
-# check never reads (fork only, see below).
+# failure. STANDARD_WIDTH overrides the 128-column prose limit; 0 turns the width pass
+# off (research repos). STANDARD_SKIP lists docs the check never reads (fork only).
 #
 # Not checked, manual: every PROPOSED line in RESEARCH_*.md has a ruling in DESIGN.
 set -u
-WIDTH=${STANDARD_WIDTH:-92}
+WIDTH=${STANDARD_WIDTH:-128}
 rc=0
 fail() { printf 'check: %s\n' "$*" >&2; rc=1; }
 skip() { printf 'check: skip: %s\n' "$*"; }
@@ -20,7 +21,7 @@ protected() {
     case "$1" in
         DESIGN.md|TASKS.md|TODO_human.md|JOURNAL.md|POSTMORTEM.md|CLAUDE.md) return 0 ;;
         RESEARCH_*.md) return 0 ;;
-        docs/journal/*|spikes/*|standard.mk|scripts/check-standard.sh) return 0 ;;
+        docs/journal/*|spikes/*|standard.mk|standard.just|scripts/check-standard.sh|scripts/commit-msg.sh) return 0 ;;
     esac
     return 1
 }
@@ -55,8 +56,9 @@ git rev-parse --is-inside-work-tree >/dev/null 2>&1 && in_git=1
 docs=""
 skipped_docs=""
 for f in ./*.md docs/journal/*.md spikes/README.md spikes/*/*.md standard.mk \
-         scripts/check-standard.sh; do
+         standard.just scripts/check-standard.sh; do
     [ -f "$f" ] || continue
+    case "$f" in ./*_handoff.md) continue ;; esac
     [ "$in_git" -eq 1 ] && ignored "$f" && continue
     if skipped "$f"; then
         skip "${f#./} (STANDARD_SKIP)"
@@ -72,13 +74,20 @@ for s in $SKIP; do
     esac
 done
 
-# 1. ASCII only, lines <= WIDTH. Two kinds of line cannot be wrapped and are exempt:
-# markdown table rows, and lines holding one unbreakable token of 60+ characters (URLs,
-# long `[path/to/file:line]` citations in RESEARCH docs). Prose is still enforced.
+# 1. Docs: typography notes and prose width. Non-ASCII in docs is allowed (place names,
+# degree signs, the content's own symbols). Em/en dashes, smart quotes, ellipsis and emoji
+# are discouraged: counted per file and printed as a note, never a failure. Width: two
+# kinds of line cannot be wrapped and are exempt: markdown table rows, and lines holding
+# one unbreakable token of 60+ characters (URLs, `[path:line]` citations).
 for f in $docs; do
-    if LC_ALL=C grep -n '[^[:print:][:space:]]' "$f"; then
-        fail "non-ASCII in $f (above)"
-    fi
+    t=$(LC_ALL=C awk '
+        /\342\200[\223\224]/ { d++ }
+        /\342\200[\230-\235]/ { q++ }
+        /\342\200\246/ { e++ }
+        /\360\237[\214-\253]/ || /\342[\230-\236]/ { m++ }
+        END { if (d + q + e + m) printf "%d dash, %d quote, %d ellipsis, %d emoji lines", d, q, e, m }' "$f")
+    [ -n "$t" ] && printf 'check: note: typography in %s: %s\n' "${f#./}" "$t"
+    [ "$WIDTH" -eq 0 ] && continue
     awk -v w="$WIDTH" -v f="$f" '
         length <= w { next }
         /^[ \t]*\|/ { next }
@@ -86,6 +95,11 @@ for f in $docs; do
         { printf "%s:%d: %d cols\n", f, FNR, length; bad = 1 }
         END { exit bad }' \
         "$f" || fail "lines over $WIDTH cols in $f (above)"
+done
+
+# 0. A pending handoff blocks everything else: apply every *_handoff.md first, delete it.
+for h in ./*_handoff.md; do
+    [ -f "$h" ] && fail "${h#./} present: apply it, delete it, then commit (rule 24)"
 done
 
 # 2. CLAUDE.md carries the standard version stamp.
@@ -158,6 +172,39 @@ for f in spikes/*/RESULTS.md; do
         *) fail "$f Verdict line is neither PASS nor FAIL: $v" ;;
     esac
 done
+
+# 8. CLAUDE.md carries no template placeholders. Exact phrases from templates/CLAUDE.md
+# only; DESIGN's `TO FILL` is legal (owner input pending by design).
+if [ -f CLAUDE.md ]; then
+    if grep -nF -e '<Project>' -e '<test command>' -e 'Reason: <' -e '<the dead direction' \
+            -e '<Project-specific invariant>' -e 'v<STANDARD_VERSION>' -e '<...>' CLAUDE.md; then
+        fail "CLAUDE.md still carries template placeholders (above); fill or delete them"
+    fi
+fi
+
+# 9. Code is ASCII. Tracked source files (git ls-files; outside git: find -xdev), picked by
+# extension or by a shebang on an extensionless file; docs/, *.md and STANDARD_SKIP paths
+# excluded. A byte class in awk, not `grep '[^[:print:]]'`: ugrep installed as grep
+# matches no UTF-8 byte with that class, so the 1.x check could never fail (found in stak).
+code_ext='\.(c|h|cc|cpp|hpp|rs|go|py|sh|bash|mk|toml|json|ya?ml|js|ts|gd|cs|java|kt|zig|lua|sql|html|css|just)$'
+list=$(mktemp) && out=$(mktemp)
+if [ "$in_git" -eq 1 ]; then git ls-files; else find . -xdev -type f ! -path './.git/*' | sed 's|^\./||'; fi \
+| while IFS= read -r f; do
+    [ -f "$f" ] || continue
+    case "$f" in docs/*|*.md) continue ;; esac
+    skipped "$f" && continue
+    b=${f##*/}
+    if printf '%s' "$f" | grep -qE "$code_ext"; then printf '%s\n' "$f"
+    elif [ "$b" = Makefile ] || [ "$b" = justfile ] || [ "$b" = Justfile ]; then printf '%s\n' "$f"
+    elif [ "${b#*.}" = "$b" ] && [ "$(head -c2 "$f" 2>/dev/null)" = '#!' ]; then printf '%s\n' "$f"
+    fi
+done > "$list"
+if [ -s "$list" ]; then
+    tr '\n' '\0' < "$list" | xargs -0 -r env LC_ALL=C awk \
+        '/[\200-\377]/ { printf "%s:%d: non-ASCII\n", FILENAME, FNR }' > "$out"
+    if [ -s "$out" ]; then cat "$out" >&2; fail "non-ASCII in code (above); code is ASCII, docs may not be"; fi
+fi
+rm -f "$list" "$out"
 
 [ "$rc" -eq 0 ] && echo "check: ok"
 exit "$rc"

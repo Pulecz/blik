@@ -72,6 +72,8 @@ lineage) but never adopted the versioned standard that method became. The owner 
   again - mitigated by moving all live status into CLAUDE.md only. **DESIGN bet:** D-044.
 
 ## How to verify
+Superseded the same day by journal 0034 (standard 2.1.0): the docs check is now
+`make docs-check`, and `make check` is cargo check again.
 - `make check` -> `check: ok`; `make ascii-check` -> `ASCII clean`; `make help` lists
   `check` and `cargo-check`.
 - `git grep -nE '\bD-[0-9][ab]?\b' -- ':!vendor' ':!reference'` prints nothing.

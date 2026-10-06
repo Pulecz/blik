@@ -50,7 +50,7 @@ Non-blocking / later: thumbnail cache design; opt-in SQLite metadata schema.
   nets - PASS (2026-10-01; journal 0031).
 
 ## Status
-`make check` reads this table: a started spike (any status but `not started`) needs a
+`make docs-check` reads this table: a started spike (any status but `not started`) needs a
 `spikes/*/RUN.md` titled `# Sn - `. Spikes without an S id (cull, decode_crates) are listed
 above only.
 | Spike | Status | RESULTS |
