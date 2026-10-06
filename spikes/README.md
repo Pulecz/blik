@@ -64,3 +64,4 @@ above only.
 | S7 | not started (RAW embedded preview, gates v0.9) | |
 | S8 | PASS 2026-09-16 | edit_writeback/ |
 | S9 | PASS 2026-10-01 | crop_transform/ |
+| S10 | not started (no-gpu: VRAM per process, softbuffer vs lavapipe; gates T-019) | |

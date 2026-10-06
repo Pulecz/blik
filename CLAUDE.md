@@ -17,11 +17,12 @@ editor (GIMP/Krita) or a photo-management DAM (D-003, DESIGN sec 2). App code:
 crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end on a
 vendored eframe fork, O-7).
 
-**Status (2026-10-06):** v0.6 structural edit is complete and committed as 0.6.0 (11c7299):
-rotate / flip, the lossy fallback, unbound-key feedback, crop (journals 0028-0032). The
-v0.6.0 tag waits on the owner's package test (TODO_human H-1). The standard v1.3.0 was
-adopted the same day (journal 0033). Next: TASKS T-001 (the owner's broken-AVIF report),
-then v0.7 CLI batch per ROADMAP.md. Milestone order lives in ROADMAP.md; v1.0 is D-024.
+**Status (2026-10-06):** v0.6.0 TAGGED (11c7299, after the owner's package test): rotate /
+flip, the lossy fallback, unbound-key feedback, crop (journals 0028-0032). Standard adopted
+(1.3.0, journal 0033) and upgraded to 2.1.0 (journal 0034). Owner rulings the same day
+(journal 0035): edit undo (D-048), open-with in v0.8 (D-046), `--no-gpu` kept and moved into
+v0.8 behind spike S10 (D-047). Next: TASKS T-001 (the owner's broken-AVIF report), then
+T-020 undo. Milestone order lives in ROADMAP.md; v1.0 is D-024.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
@@ -140,6 +141,7 @@ Commits: <hash> tier N <subject> ...
 - `DESIGN.md`, `POSTMORTEM.md`, `JOURNAL.md` + `docs/journal/`, `TASKS.md`, `TODO_human.md`,
   `spikes/`, `RESEARCH_*.md` + `SURVEY.md`, `BENCHMARKS.md` + `bench/`, `ROADMAP.md`
   (milestone order), `HANDOFF.md` (in-head knowledge + self-test), `standard.mk` +
-  `scripts/check-standard.sh` + `scripts/commit-msg.sh`, then `crates/`, `vendor/eframe`, `dist/` (PKGBUILD).
+  `scripts/check-standard.sh` + `scripts/commit-msg.sh`, then `crates/`, `vendor/eframe`,
+  `dist/` (PKGBUILD).
 - Naming: tool, workspace and binary are `blik` (Czech "flash of light"), core crate
   `blik-core` (D-008, DESIGN sec 9).

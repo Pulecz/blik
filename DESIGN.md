@@ -452,6 +452,13 @@ Structural edit
   ALWAYS updates (a crop changes what the photo is - owner ruling 2026-09-16, no key). An
   unaligned JPEG crops fine unrotated; under a rotated view it is refused (S9 finding 4:
   crop cannot rescue an imperfect op).
+- Undo for destructive edits - PLANNED v0.6.x (D-048, T-020): crop and the lossy re-encode
+  record a single-level undo on `u`; `[edit] undo = "trash"` (default: the original moves
+  to the XDG trash, a rename on the same filesystem) | "memory" (the original encoded bytes
+  stay in RAM until the next edit) | "off". A trash refusal refuses the write. Lossless
+  rotate/flip undo = the inverse transform.
+- Open with / external editors - PLANNED v0.8 (D-046, T-021): `[open_with]` argv entries,
+  an "Open with..." menu incl. the xdg image/* apps, reload on change.
 - Bulk rotate/flip over the MARKED set - possible future feature, research first (owner
   2026-10-01, unruled): cull ops already act marked-or-current, the write keys do not; needs
   a bulk-confirm story for mixed aligned/unaligned sets before it is designed.
@@ -721,6 +728,10 @@ R-6 none (vendored patch, O-7); R-7 owner-run slow-CPU check (TODO_human); R-8 c
   or cached FAILURE - is forgotten (`Prefetcher::forget` / `Thumbnailer:: forget`) so it
   re-decodes. The orchestration (`cull.rs`) moved from the bin into blik-core so all of this
   is unit-tested (journal 0021).
+- R-9 VRAM contention (added 2026-10-06): the owner keeps VRAM for local LLMs (foot over
+  GPU terminals, Firefox GPU acceleration off); blik's own VRAM use is unmeasured.
+  Mitigation: spike S10 measures it per process and picks the zero-VRAM `--no-gpu` path
+  (D-047).
 
 ## 9. Naming
 
@@ -1057,8 +1068,8 @@ below (D-nnn); entries here are not extended.
 ## Decisions ledger (LIVING, append only)
 
 One row per ruling; ids never reused; a superseded row stays and names its successor.
-Backfilled 2026-10-06 with the rulings still load-bearing; the full history is in section
-10 and the journal. `make docs-check` fails when a journal, TASKS or POSTMORTEM cites a D-nnn
+Backfilled 2026-10-06 with the rulings still load-bearing; the full history is in section 10
+and the journal. `make docs-check` fails when a journal, TASKS or POSTMORTEM cites a D-nnn
 missing here.
 
 | id | date | decision (one line) | section | from |
@@ -1102,12 +1113,16 @@ missing here.
 | D-037 | 2026-09-16 | Imperfect JPEG transform (unaligned edges) is refused; superseded by D-038 | O-6 | owner, S8 |
 | D-038 | 2026-09-22 | Imperfect JPEG transform: warn, then re-encode on a confirming second press; `jpeg_lossy_fallback = true`, `jpeg_fallback_quality = 95`; `false` = pure refusal; trim rejected | O-6 | owner, journal 0030 |
 | D-039 | 2026-09-22 | An unbound chord shows its own config spelling in the status line | 5 | RESEARCH_satty, journal 0030 |
-| D-040 | 2026-09-22 | Annotation tools are never built into blik (~12k LoC of vector tools, D-003 scope); HOW to delegate (satty via an O-3 hook) is still PROPOSED, TODO_human H-3 | 5 | owner, RESEARCH_satty |
+| D-040 | 2026-09-22 | Annotation tools are never built into blik (~12k LoC of vector tools, D-003 scope); the delegation mechanism is D-046 | 5 | owner, RESEARCH_satty |
 | D-041 | 2026-09-22 | Clipboard copy = pipe to a configurable `copy-command` (default wl-copy), a v1.0 table stake | 5 | RESEARCH_satty |
 | D-042 | 2026-10-01 | Crop: alt+c rubber-band with handles, satty modifiers; JPEG origin snaps to the MCU grid so every crop is lossless; no lossy crop path | 5 | owner, S9, journal 0032 |
 | D-043 | 2026-10-01 | Bulk rotate / flip over the marked set: not now; future feature, research first | 5 | owner |
 | D-044 | 2026-10-06 | Adopt llm_vibecoding_standard v1.3.0 (TASKS, TODO_human, D-nnn ledger, `make check`); ROADMAP + HANDOFF kept, trimmed; supersedes D-007; tooling upgraded by D-045 | CLAUDE.md | owner, journal 0033 |
 | D-045 | 2026-10-06 | Upgrade to llm_vibecoding_standard v2.1.0: docs check is `make docs-check` (docs only), `make check` is cargo check again; width = the standard's 128 (docs stay at 92, no rewrap); blik keeps ASCII in docs too (own rule, `make ascii-check`); `make hook` is the owner's (it chmods) | CLAUDE.md | standard_handoff.md, journal 0034 |
+| D-046 | 2026-10-06 | Open with (v0.8): `[open_with]` named argv entries with `{path}` (no shell strings, D-014), keys open_with_1..9 + an "Open with..." menu that also lists desktop apps for image/* + xdg-open default; reload when the file changes; per-entry in-place or on a copy; commented presets satty, swappy, GIMP, Krita, Inkscape (SVG), Patchy (flatpak). No Patchy research clone: a Photoshop-class editor, out of D-003 scope | 5 | owner, journal 0035 |
+| D-047 | 2026-10-06 | `--no-gpu` stays, a v1.0 requirement, as the low-VRAM fallback: spike S10 (VRAM per process; softbuffer CPU renderer vs the wgpu UI on Mesa lavapipe) then build in v0.8. Amends D-005 / D-024 | 3, 8 R-9 | owner, journal 0035 |
+| D-048 | 2026-10-06 | Destructive-edit undo: crop + lossy re-encode record a single-level undo on `u` (shared with cull undo); `[edit] undo = "trash"` default, "memory", "off"; a trash refusal refuses the write; lossless rotate/flip undo = inverse transform; supersedes D-035's "no backup" for destructive edits | 5 | owner, journal 0035 |
+| D-049 | 2026-10-06 | Bench: 0.6.0 gets `--quick` + one idle sample with the tree panel open; the full twelve-viewer run stays the v1.0 gate (D-024) | BENCHMARKS | owner, journal 0035 |
 
 ## 12. Extensibility architecture
 

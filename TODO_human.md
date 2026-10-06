@@ -10,29 +10,25 @@ Item shape: id `H-n` | date added | what it unblocks (`T-nnn`, `Q-n`, `O-n`, `Sn
 line of what and why | the exact command or the question | what to report back.
 
 ## Run now
-- **H-1** (2026-10-06, unblocks the v0.6.0 tag) Package test of 0.6.0 (D-032): build,
-  install, try the v0.6 edit keys on a COPY of a few photos.
-  ```
-  make build
-  sudo pacman -U dist/blik-0.6.0-1-x86_64.pkg.tar.zst
-  blik --version
-  ```
-  Then in blik: alt+r on a JPEG (rotates on disk, lossless); alt+r twice on an odd-sized
-  JPEG (warning first, re-encode on the second press); alt+c, drag, Enter (crop); alt+k
-  (status shows "unbound: alt+k").
-  Report back: "ok", or what broke. On ok the LLM tags v0.6.0 on the commit you built.
+- **H-2** (2026-10-06, unblocks D-049, the v0.5 measurement debt) A ~5 min hands-off
+  window, display taken: the LLM runs `cargo build --release -p blik` (bench.py measures
+  target/release/blik; HEAD's code is identical to the v0.6.0 tag) and
+  `python3 bench/bench.py --quick` with the tree panel closed, plus one idle sample with
+  the panel open.
+  Report back: "go" when the window is free.
 
 ## Decide
-- **H-2** (2026-10-06, unblocks the v0.5 measurement debt) Go for one bench window
-  (~5 min, display taken, hands off): `python3 bench/bench.py --quick` with the tree panel
-  closed, plus one idle sample with the panel open. The LLM runs both on your go.
-  Report back: "go" and when.
-- **H-3** (2026-10-06, answers D-040) Annotation delegation: pipe the current image to
-  satty (or swappy) via a configurable opener and reload on save - post-1.0 with the O-3
-  hooks. Recommendation: yes, as an opener on a COPY. Report back: yes / no / later.
-- **H-4** (2026-10-06, unblocks R-7, v1.0 gate) Slow-CPU validation: which machine, and
-  when? The LLM then writes the exact `--quick` + open-to-pixels commands for that box.
-  Report back: the box (CPU, GPU, distro) and a date.
-- **H-5** (2026-10-06, unblocks T-019) Keep D-005's `--no-gpu` softbuffer fallback promise
-  (post-1.0 build), or drop it? Recommendation: drop - S1 measured it at 9-19 ms per zoom
-  and nothing has needed it. Report back: keep / drop.
+- **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
+  Z20 (Core m5-6Y57, in the home network - exarch's S1 box, powered on only on demand). Tell the
+  LLM when it is up; the LLM then writes the exact install + `blik --selftest` + timed-open
+  commands. Question: may blik sessions use ssh to it (exarch's key is authorized for
+  exarch only), or do you run the commands at the box?
+  Report back: "up now" + ssh yes / no.
+- **H-6** (2026-10-06, optional) `make hook` installs the pre-commit (docs-check) and
+  commit-msg (tier-1 bound) hooks. It runs chmod, so it is yours, and only after
+  `make docs-check` is green (red today on 7 vendored eframe files until the standard fixes
+  STANDARD_SKIP - journal 0034).
+  ```
+  make hook
+  ```
+  Report back: nothing needed.

@@ -10,18 +10,18 @@ The dated status log this section held until 2026-10-06 is in the journal (0009-
 milestones below keep their DONE markers; v1.0 is D-024 in the DESIGN decisions ledger.
 
 ## v1.0 definition
-Owner, 2026-08-28; amended 2026-08-29 after the research re-check + BENCHMARKS.md.
-v1.0 = v0.5 + v0.6 + v0.7 + v0.8 + v0.9 below: the three feature milestones, then TABLE
-STAKES + the two PERF DEBTS the benchmark measured (viewer memory budget, startup cost) +
-O-4 / O-8 in v0.8, then the research-driven v0.9 (COMPARE view, COLOR MANAGEMENT, JXL, RAW
-as embedded preview after spike S7), and finally O-7 + R-7 + a BENCHMARKS re-run as the v1.0
-gate. EVERYTHING ELSE (collections, persistent marks / flags / buckets, ratings, the
-palette, IPC / hooks, `--no-gpu`, follow-mode, live filter, archives, presets, full RAW
-decode, ...) is post-1.0. The 2026-08-28 version of this paragraph (v0.8 as the last pre-1.0
-slice, compare + color management post-1.0, RAW post-v1) is SUPERSEDED by the owner's
-2026-08-29 rulings: the research showed compare + color management are the widest gaps
-against every culler, and 3 of 4 pro cullers open a RAW by its embedded JPEG, which is
-cheap.
+Owner, 2026-08-28; amended 2026-08-29 after the research re-check + BENCHMARKS.md. v1.0 =
+v0.5 + v0.6 + v0.7 + v0.8 + v0.9 below: the three feature milestones, then TABLE STAKES +
+the two PERF DEBTS the benchmark measured (viewer memory budget, startup cost) + O-4 / O-8
+in v0.8, then the research-driven v0.9 (COMPARE view, COLOR MANAGEMENT, JXL, RAW as embedded
+preview after spike S7), and finally O-7 + R-7 + a BENCHMARKS re-run as the v1.0 gate.
+EVERYTHING ELSE (collections, persistent marks / flags / buckets, ratings, the palette, IPC
+/ hooks, follow-mode, live filter, archives, presets, full RAW decode, ...) is post-1.0. The
+2026-08-28 version of this paragraph (v0.8 as the last pre-1.0 slice, compare + color
+management post-1.0, RAW post-v1) is SUPERSEDED by the owner's 2026-08-29 rulings (and
+`--no-gpu` moved INTO v0.8 on 2026-10-06, D-047): the research showed compare + color
+management are the widest gaps against every culler, and 3 of 4 pro cullers open a RAW by
+its embedded JPEG, which is cheap.
 
 ## Product milestones (curated from DESIGN section 5)
 Each milestone is a shippable slice; earlier ones validate the core bets before the rest is
@@ -120,11 +120,12 @@ the tree's shift+Enter / "Open recursively" per folder (pulled from post-1.0). (
 `[colors]`: background, grid_background, panel_background, accent, mark as `"#rrggbb"` -
 full theming stays later; chessboard stays v0.8.
 
-### v0.6 - structural edit  [DONE in code; 0.6.0 bumped, tag after the owner's package test]
-[Spike S8 edit_writeback PASSED 2026-09-16 (journal 0028); slice A rotate/flip write-back
-BUILT the same day (journal 0029: alt+r / alt+shift+r / alt+h / alt+v in viewer + grid, JPEG
-lossless via turbojpeg + EXIF reset, PNG re-encode, lossy formats refused, atomic overwrite,
-`[edit] rotate_keeps_mtime`), GUI proof PASSED 2026-09-22; non-MCU-aligned JPEGs
+### v0.6 - structural edit  [TAGGED v0.6.0 2026-10-06]
+Next v0.6.x slice: undo for crop + the lossy re-encode (D-048, T-020), then resize /
+convert. [Spike S8 edit_writeback PASSED 2026-09-16 (journal 0028); slice A rotate/flip
+write-back BUILT the same day (journal 0029: alt+r / alt+shift+r / alt+h / alt+v in viewer +
+grid, JPEG lossless via turbojpeg + EXIF reset, PNG re-encode, lossy formats refused, atomic
+overwrite, `[edit] rotate_keeps_mtime`), GUI proof PASSED 2026-09-22; non-MCU-aligned JPEGs
 warn-then-re-encode on a confirming second press since 2026-09-22 (journal 0030, `[edit]
 jpeg_lossy_fallback` + `jpeg_fallback_quality`; the owner superseded the REFUSE-only
 ruling), plus satty-style unbound-key feedback in the status line. CROP BUILT 2026-10-01
@@ -141,6 +142,8 @@ as a thin front-end over blik-core's native structural ops + encoders (the same 
 GUI edits).
 
 ### v0.8 - table stakes + perf debts  [re-sliced 2026-08-29]
+Added 2026-10-06: OPEN WITH / external editors (D-046, T-021) and the `--no-gpu` low-VRAM
+fallback (D-047, spike S10 first, T-019).
 TABLE STAKES, what every daily-driver viewer has and blik still lacks (2026-08-28 audit):
 fullscreen toggle with its own default fit [XnViewMP]; chessboard background for
 transparency; (NATURAL sort as the default `[view] sort = "natural"` mode and recent dirs
@@ -181,12 +184,12 @@ view state (O-5); info-overlay `{token}` templates; the ':' + Ctrl+P command pal
 external-process hooks + the bidirectional IPC remote-control protocol (O-3; also the home
 of the "second instance inheriting memory" idea); the a media library organizer image-backend integration;
 follow-mode (vimium thumb labels); archive/cbz viewing; config presets (vim/mc); sort by
-EXIF date; adjacent folder loads (recursive landed in v0.5.1); the `--no-gpu` softbuffer
-fallback D-005 promised; inotify watch; persistent marks / flags with filter-by-flag
-(Geeqie's 10 marks) and collections (.gqv-style cross-folder lists) - not before 1.0 because
-blik's target folders ARE the persistent state; compare view with N<=4 tiles and per-tile
-offsets (2-up is v0.9); monitor ICC profiles; a pane-aware benchmark detector + the five
-calibrate-only viewers published; the gallery-open metric on the 150k folder (owner-run).
+EXIF date; adjacent folder loads (recursive landed in v0.5.1); inotify watch; persistent
+marks / flags with filter-by-flag (Geeqie's 10 marks) and collections (.gqv-style
+cross-folder lists) - not before 1.0 because blik's target folders ARE the persistent state;
+compare view with N<=4 tiles and per-tile offsets (2-up is v0.9); monitor ICC profiles; a
+pane-aware benchmark detector + the five calibrate-only viewers published; the gallery-open
+metric on the 150k folder (owner-run).
 
 ### post-v1 - the big/aspirational
 WASM plugins (Tier-2 runtime, DESIGN section 12) + the web build; perceptual near-duplicate

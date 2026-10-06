@@ -12,6 +12,7 @@ defect Dn, RESEARCH section, spike, owner ask) | what (ending with `done when: .
 | id | status | size | title | source | what |
 |----|--------|------|-------|--------|------|
 | T-001 | next | M | Broken AVIF report | owner ask 2026-10-06 (`tmp_broken_avifs/`, untracked) | Find why blik fails on the owner's AVIF set; a read-only decode probe first, then a fix or a clear refusal message as its own slice. done when: every file classified (blik bug / damaged file / unsupported feature) with evidence, and the fix or message ships with a test on a synthetic reproducer |
+| T-020 | open | M | Undo for destructive edits (crop, lossy re-encode) | D-048 | Single-level undo on `u` shared with cull; `[edit] undo = "trash"` default / "memory" / "off"; lossless rotate/flip undo = inverse transform. Status: next after T-001. done when: unit tests for both backends, trash refusal (write refused, file untouched), occupied path refused (D-019), trash undo after a restart; GUI proof crop -> u restores the original bytes + mtime |
 
 ## v0.6.x structural edit (remaining slices)
 | id | status | size | title | source | what |
@@ -30,6 +31,7 @@ defect Dn, RESEARCH section, spike, owner ask) | what (ending with `done when: .
 ## v0.8 table stakes + perf debts
 | id | status | size | title | source | what |
 |----|--------|------|-------|--------|------|
+| T-021 | open | M | Open with / external editors | D-046, D-040 | `[open_with]` argv entries with `{path}`, keys open_with_1..9, "Open with..." menu incl. xdg image/* apps, xdg-open default, reload on change, in-place or on a copy; commented presets satty / swappy / GIMP / Krita / Inkscape / Patchy. done when: argv build + desktop-file parse unit-tested, GUI proof with satty edit -> reload |
 | T-008 | open | S | Clipboard copy | D-041 | Pipe the current image (or path) to a configurable `copy-command`, default wl-copy. done when: config key + test of the argv build + GUI proof |
 | T-009 | open | S | Fullscreen toggle with its own fit | D-024, ROADMAP v0.8 | done when: command + default bind + GUI proof |
 | T-010 | open | S | Chessboard background for transparency | D-024 | done when: config switch + GUI proof on an alpha PNG |
@@ -45,4 +47,4 @@ defect Dn, RESEARCH section, spike, owner ask) | what (ending with `done when: .
 |----|--------|------|-------|--------|------|
 | T-017 | open | M | Drop the vendored eframe | O-7, D3 | When an eframe release carries PR #8398: crates.io eframe, `ui()` -> `update()`, re-measure occluded CPU. done when: vendor/eframe deleted, idle + occluded 0% re-measured |
 | T-018 | open | S | EXIF pixel-dimension tags after edits | D1, S9 finding 5 | Ruled "not patched in v1"; revisit only if a tool is seen trusting them. done when: owner ruling to patch or close |
-| T-019 | open | M | `--no-gpu` softbuffer fallback | D4, D-005 | ROADMAP places it post-1.0; keep or drop the D-005 promise. done when: owner ruling, then build or supersede D-005 |
+| T-019 | open | L | `--no-gpu` low-VRAM fallback (S10 first) | D-047, D4, R-9 | Tier 3: spike S10 measures blik's VRAM per process (/proc/<pid>/fdinfo drm-memory-vram) and compares a softbuffer CPU renderer vs the wgpu UI on Mesa lavapipe (idle, zoom, RSS, VRAM 0); then build the winner in v0.8. done when: S10 RESULTS Verdict + the flag ships with a GUI proof showing 0 VRAM |
