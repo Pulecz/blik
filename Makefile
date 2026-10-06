@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 
 PKGNAME := blik
-PKGVER  := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+PKGVER  := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1 | tr -d -)
 DIST    := dist
 TARBALL := $(DIST)/$(PKGNAME)-$(PKGVER).tar.gz
 
@@ -42,18 +42,25 @@ ascii-check: ## fail if any non-ASCII byte is in tracked *.rs / *.md / *.toml
 	else echo "ASCII clean"; fi
 
 # --- packaging (a packaging standard: stage into dist/, print pacman commands) ---
-dist: check-pkgver $(TARBALL) ## stage a source tarball into dist/<pkg>-<ver>.tar.gz
-
-$(TARBALL):
+dist: check-pkgver ## stage the committed tree into dist/<pkg>-<ver>.tar.gz (ALLOW_DIRTY=1: uncommitted)
+	@# The tarball is the WORKING tree's tracked files, so an uncommitted edit would ship in a
+	@# package no commit describes. Refuse unless tracked files equal HEAD; untracked files
+	@# never block (they are not in `git ls-files`). Rebuilt every run: a stale tarball of the
+	@# same version must not survive a later commit (make-dist.md 8, journal 0040).
+	@if [ -z "$(ALLOW_DIRTY)" ] && ! git diff --quiet HEAD --; then \
+		echo "ERROR: tracked files differ from HEAD - commit first, or make dist ALLOW_DIRTY=1:"; \
+		git diff --name-only HEAD -- | sed 's/^/  /'; \
+		exit 1; \
+	fi
 	@mkdir -p $(DIST)
-	git ls-files | tar --transform 's,^,$(PKGNAME)-$(PKGVER)/,' -T - -czf $@
-	@echo "wrote $@"
+	git ls-files -z | tar --null --files-from=- --transform 's,^,$(PKGNAME)-$(PKGVER)/,' -czf $(TARBALL)
+	@echo "wrote $(TARBALL); build + install: cd $(DIST) && makepkg -sircf"
 
 check-pkgver:
 	@grep -qx 'pkgver=$(PKGVER)' $(DIST)/PKGBUILD || { \
-		echo "dist/PKGBUILD pkgver != $(PKGVER) (from Cargo.toml) - update dist/PKGBUILD"; exit 1; }
+		echo "ERROR: Cargo.toml version ($(PKGVER)) != dist/PKGBUILD pkgver - bump both."; exit 1; }
 
-build: dist ## build the package with makepkg inside dist/
+build: dist ## OWNER's: build the package with makepkg inside dist/ (the agent only runs dist, D-052)
 	cd $(DIST) && makepkg -f -C
 
 install: build ## build, then PRINT the pacman install command (never runs sudo)

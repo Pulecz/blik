@@ -1129,6 +1129,7 @@ missing here.
 | D-049 | 2026-10-06 | Bench: 0.6.0 gets `--quick` + one idle sample with the tree panel open; the full twelve-viewer run stays the v1.0 gate (D-024) | BENCHMARKS | owner, journal 0035 |
 | D-050 | 2026-10-06 | Upgrade to llm_vibecoding_standard v2.2.0: `STANDARD_SKIP := vendor/eframe/` (upstream code, O-7) - `make docs-check` green; blik's own `make ascii-check` still reads vendored *.rs | Makefile | standard_handoff.md, journal 0036 |
 | D-051 | 2026-10-06 | A decoder behind a cargo feature ships with fixture tests, and `make test` + PKGBUILD check() run the package's feature set (`--features blik/heif`); compile-checked is not tested | CLAUDE.md Tests | POSTMORTEM 2026-10-06, journal 0038 |
+| D-052 | 2026-10-06 | Packaging follows the owner's /pkgbuild skill + make-dist.md: `make dist` refuses a dirty tree and drifted pkgver, rebuilds the tarball every run; namcap on dist/PKGBUILD (and on the owner's built package); the agent runs `make dist` only, the owner runs `cd dist && makepkg -sircf`; the version bump is the agent's, in the fix's release, never a question. Amends D-032 (build step); justfile migration deferred (T-023) | CLAUDE.md Git | owner, journal 0040 |
 
 ## 12. Extensibility architecture
 

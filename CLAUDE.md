@@ -103,11 +103,14 @@ debugging time, propose a KB lesson in one line; on the user's yes, add it per t
 - Body has a `Reasoning:` section with the labels `What was wrong:`, `Evidence:`, `Ruled
   out:` and a `Tier: 1|2|3` line; ends with the Co-Authored-By trailer of the model.
 - `git add` explicit paths, never `-A`. Push only when asked.
-- Release (D-032): the agent commits the `chore(release)` bump (Cargo.toml + Cargo.lock +
-  dist/PKGBUILD) -> the OWNER runs `make build` / makepkg (the agent never does: two makepkg
-  runs in one dist/ clobbered each other, 2026-09-01) -> the owner installs and tests the
-  package -> tag vX.Y.Z on the owner's confirm. Never tag on `cargo run` alone (v0.4.2 was
-  tagged before its package existed). Risky directions branch from a tag.
+- Release (D-032, D-052, /pkgbuild skill + make-dist.md): a shipped-bug fix or finished
+  milestone gets its `chore(release)` bump unasked (Cargo.toml + Cargo.lock + dist/PKGBUILD
+  pkgver, pkgrel=1; packaging-only change = pkgrel + 1) -> the agent runs `namcap
+  dist/PKGBUILD` and `make dist` (never makepkg: two runs in one dist/ clobbered each other,
+  2026-09-01) -> the OWNER runs `cd dist && makepkg -sircf` and tests the package -> namcap
+  on the built package -> tag vX.Y.Z on the owner's confirm. Never tag on `cargo run` alone
+  (v0.4.2 was tagged before its package existed). Reason for 'unasked': the T-001 fix sat
+  behind a 0.6.0 `make dist` (journal 0040). Risky directions branch from a tag.
 
 ## Journal
 - Every tier 2 / 3 change and every spike result gets `docs/journal/NNNN-slug.md` from
@@ -148,7 +151,9 @@ Commits: <hash> tier N <subject> ...
   run (it chmods, TODO_human).
 - `make ascii-check` - non-ASCII in tracked *.rs / *.md / *.toml fails.
 - `make clean` - the workspace and every spike's own target/.
-- `make dist` / `make build` / `make install` - packaging; `make build` is the owner's.
+- `make dist` - the committed tree into dist/blik-<ver>.tar.gz (refuses dirty / drifted);
+  the owner then runs `cd dist && makepkg -sircf`; `make build` / `make install` are the
+  owner's too.
 - `make bench` - PRINTS the benchmark commands (owner's go per run).
 
 ## Layout

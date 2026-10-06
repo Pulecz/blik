@@ -10,14 +10,18 @@ Item shape: id `H-n` | date added | what it unblocks (`T-nnn`, `Q-n`, `O-n`, `Sn
 line of what and why | the exact command or the question | what to report back.
 
 ## Run now
-(none)
+- **H-8** (2026-10-06, unblocks tag v0.6.1) Install and test 0.6.1 (the HEIF/AVIF fix,
+  journal 0038; packaging fixes, journal 0040). `make dist` already staged the tarball.
+  ```
+  (cd dist && makepkg -sircf)
+  namcap dist/blik-0.6.1-1-x86_64.pkg.tar.zst
+  blik tmp_broken_avifs/cr
+  blik --grid tmp_broken_avifs/cr
+  ```
+  Report back: "works" (+ namcap output if it prints an E: line). Then the LLM tags v0.6.1;
+  tmp_broken_avifs/ can be deleted after.
 
 ## Decide
-- **H-7** (2026-10-06, unblocks a 0.6.1 release of T-001) Every HEIF/AVIF has failed to
-  decode since v0.4.2; fixed in b606cae (journal 0038). Release it as 0.6.1 now (the LLM
-  commits the bump, you run `make build`, install, open one of tmp_broken_avifs/ in the
-  viewer and in `--grid`, then tag), or ship it with T-020 undo?
-  Report back: "0.6.1 now" or "with undo". tmp_broken_avifs/ can go after your package test.
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
   Z20 (Core m5-6Y57, in the home network - exarch's S1 box, powered on only on demand). Tell the
   LLM when it is up; the LLM then writes the exact install + `blik --selftest` + timed-open

@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0040 | 2026-10-06 | 0.6.1: HEIF/AVIF fix released, packaging per /pkgbuild | (this) | D-052 |
 | 0039 | 2026-10-06 | The interpreter is `python` everywhere | (this) | - |
 | 0038 | 2026-10-06 | T-001: every HEIF/AVIF refused since v0.4.2, plane guard fixed | (this) | D-051, D-004 |
 | 0037 | 2026-10-06 | v0.6.0 quick bench (H-2) + image-matrix task | (this) | D-049 |
