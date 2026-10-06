@@ -4,6 +4,7 @@
 - **Commits:** this commit
 - **Tier:** 2
 - **Decisions:** D-052 (amends D-032)
+- **Tag:** v0.6.1 (on aa369d2, after the owner's package test)
 - **Done when:** `make dist` writes dist/blik-0.6.1.tar.gz from a clean tree; `namcap
   dist/PKGBUILD` clean or answered by a comment; the namcap error on 0.6.0 is fixed.
 
@@ -61,3 +62,10 @@ audit against the skill found:
   dist/blik-0.6.1.tar.gz`; `tar tzf dist/blik-0.6.1.tar.gz | head -1` -> `blik-0.6.1/...`.
 - After the owner's build: `namcap dist/blik-0.6.1-1-x86_64.pkg.tar.zst` shows no `E:`
   line (TODO_human H-8).
+
+## Owner's package test (2026-10-06, TODO_human H-8)
+Built with `makepkg -sircf`, AVIF files open in the viewer and the grid. namcap on
+blik-0.6.1-1: no `E:` line; four `W:` lines, all expected - `ld-linux-x86-64.so.2` "unused"
+(the dynamic loader, namcap noise) and wayland / libxkbcommon / vulkan-icd-loader "may not
+be needed" (dlopen'd, answered in the PKGBUILD comment). Tagged v0.6.1. The owner is moving
+tmp_broken_avifs/ to a media library organizer for the essence task.

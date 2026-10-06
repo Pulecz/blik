@@ -10,16 +10,7 @@ Item shape: id `H-n` | date added | what it unblocks (`T-nnn`, `Q-n`, `O-n`, `Sn
 line of what and why | the exact command or the question | what to report back.
 
 ## Run now
-- **H-8** (2026-10-06, unblocks tag v0.6.1) Install and test 0.6.1 (the HEIF/AVIF fix,
-  journal 0038; packaging fixes, journal 0040). `make dist` already staged the tarball.
-  ```
-  (cd dist && makepkg -sircf)
-  namcap dist/blik-0.6.1-1-x86_64.pkg.tar.zst
-  blik tmp_broken_avifs/cr
-  blik --grid tmp_broken_avifs/cr
-  ```
-  Report back: "works" (+ namcap output if it prints an E: line). Then the LLM tags v0.6.1;
-  tmp_broken_avifs/ can be deleted after.
+(none)
 
 ## Decide
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
