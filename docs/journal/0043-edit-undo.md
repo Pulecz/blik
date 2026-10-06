@@ -6,7 +6,7 @@
 - **Decisions:** D-048, D-053
 - **Done when:** unit tests for both stores (bytes + mtime round trip), trash refusal (file
   untouched), memory-cap refusal, record survives a reload, changed-file refusal, occupied
-  path refused (D-019), inverse rotate undo; GUI proof crop -> `u` (pending, owner's go).
+  path refused (D-019), inverse rotate undo; GUI proof crop -> `u` (PASS, below).
 
 > Plain English for an owner who does not read Rust fluently.
 
@@ -87,3 +87,13 @@ modified-time); if anything changed it, or it is gone, undo refuses and touches 
   `edit_undo_system_trash`.
 - GUI (owner's go): crop a copied photo, Enter, `u` -> the original bytes and modified-time
   are back (`cmp` + `stat`); quit and restart between crop and `u` once.
+
+## GUI proof (2026-10-06, owner's go)
+Release build, fullscreen on DP-1, focus guard before every synthetic key / pointer action,
+scratch config, state and `XDG_DATA_HOME` (so the trash used was a scratch one), a generated
+1600x1200 JPEG with an old mtime. alt+c, drag, Enter -> status "cropped to 319x239 on disk
+(lossless)  (u to undo)"; `u` -> the file's sha256, size and mtime equal the original's.
+Crop again, quit, start blik again, `u` -> status "undo: original photo.jpg back from the
+trash (the edited one is in the trash)", sha256 + size + mtime equal the original's; the
+scratch trash holds the two edited versions; the record file is gone after use. Screenshots
+read, then deleted with the scratch folder.
