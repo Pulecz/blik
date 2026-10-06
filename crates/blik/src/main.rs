@@ -2311,6 +2311,9 @@ fn rss_kb() -> usize {
 /// `.blik-cull-sandbox` sentinel (so it can never touch real photos). Returns a process exit code.
 fn run_selftest_cull(dir: &Path) -> i32 {
     use std::path::PathBuf;
+    // The trash records absolute originals; a relative sandbox path (the one gen_cull_sandbox.sh
+    // prints) made every undo-from-trash miss ("not found in trash"). The GUI already does this.
+    let dir = &absolute_dir(dir);
     if !dir.join(".blik-cull-sandbox").exists() {
         eprintln!(
             "blik: refusing --selftest-cull: {} has no .blik-cull-sandbox sentinel.\n      \
