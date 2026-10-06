@@ -13,6 +13,11 @@ line of what and why | the exact command or the question | what to report back.
 (none)
 
 ## Decide
+- **H-7** (2026-10-06, unblocks a 0.6.1 release of T-001) Every HEIF/AVIF has failed to
+  decode since v0.4.2; fixed in b606cae (journal 0038). Release it as 0.6.1 now (the LLM
+  commits the bump, you run `make build`, install, open one of tmp_broken_avifs/ in the
+  viewer and in `--grid`, then tag), or ship it with T-020 undo?
+  Report back: "0.6.1 now" or "with undo". tmp_broken_avifs/ can go after your package test.
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
   Z20 (Core m5-6Y57, in the home network - exarch's S1 box, powered on only on demand). Tell the
   LLM when it is up; the LLM then writes the exact install + `blik --selftest` + timed-open
