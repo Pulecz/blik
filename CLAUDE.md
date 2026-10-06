@@ -1,6 +1,6 @@
 # CLAUDE.md - blik
 
-Standard: llm_vibecoding_standard v2.2.0
+Standard: llm_vibecoding_standard v2.5.3
 
 Guidance for LLM sessions in this repo. **New session: if any `*_handoff.md` exists in the
 root, apply it first, delete it, commit.** Then read `DESIGN.md` sections 1-3, the open
@@ -134,6 +134,8 @@ journal updates them in the same commit; contradicted older text is marked super
 that commit, pointing to the new place.
 
 ## Session close
+A plan with more than a few commits keeps `- [ ] step` lines in the plan file, ticked
+`- [x]` as steps land, with a `done N of M, now: <step>` line in chat every few commits.
 Every session ends with this block, verbatim headings:
 ```
 OPEN questions: Q-n ..., O-n ...   (or: none)
@@ -143,6 +145,13 @@ Docs touched: DESIGN X.Y (D-nnn), ...
 Next blocking spike: Sn <name> / none
 Commits: <hash> tier N <subject> ...
 ```
+
+# Compact instructions
+When the conversation is compacted, keep: the plan file path (~/.claude/plans/), its
+checklist state and its Checkpoint block verbatim; the current step; the D-nnn ids and files
+touched this session; the open Q-n, O-n and H-n; the last session-close block. Drop: tool
+outputs, file contents, exploration and dead ends. After a compaction, re-read the plan file
+first, then only the DESIGN sections the current step names.
 
 ## Commands
 - `make` / `make help` - list targets. `make docs-check` - docs consistency (the standard).

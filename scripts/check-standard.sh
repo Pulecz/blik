@@ -172,9 +172,13 @@ if [ -f DESIGN.md ] && [ -f spikes/README.md ]; then
     done
 elif [ -f DESIGN.md ]; then skip "spikes/README.md absent"; fi
 
-# 7. RESULTS.md opens with a filled Verdict line.
-for f in spikes/*/RESULTS.md; do
-    [ -f "$f" ] || continue
+# 7. A spike that ran has a filled verdict: RUN.md present means RESULTS.md exists and opens
+# with `Verdict: PASS` or `Verdict: FAIL` (2.3.0: 25 spike dirs without a verdict, survey).
+for sd in spikes/*/; do
+    [ -d "$sd" ] || continue
+    [ -f "$sd/RUN.md" ] || [ -f "$sd/RESULTS.md" ] || continue
+    f="$sd/RESULTS.md"
+    if [ ! -f "$f" ]; then fail "${sd%/}: RUN.md present, no RESULTS.md (spike ran, verdict not written)"; continue; fi
     v=$(grep -m1 'Verdict:' "$f")
     case "$v" in
         *"PASS / FAIL"*|"") fail "$f has no filled 'Verdict: PASS|FAIL' line" ;;

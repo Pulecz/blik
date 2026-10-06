@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0041 | 2026-10-06 | llm_vibecoding_standard 2.2.0 -> 2.5.3 (risk Blocks, compact instructions) | (this) | - |
 | 0040 | 2026-10-06 | 0.6.1: HEIF/AVIF fix released, packaging per /pkgbuild | (this) | D-052 |
 | 0039 | 2026-10-06 | The interpreter is `python` everywhere | (this) | - |
 | 0038 | 2026-10-06 | T-001: every HEIF/AVIF refused since v0.4.2, plane guard fixed | (this) | D-051, D-004 |

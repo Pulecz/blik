@@ -19,10 +19,12 @@ line of what and why | the exact command or the question | what to report back.
   commands. Question: may blik sessions use ssh to it (exarch's key is authorized for
   exarch only), or do you run the commands at the box?
   Report back: "up now" + ssh yes / no.
-- **H-6** (2026-10-06, optional) `make hook` installs the pre-commit (docs-check) and
-  commit-msg (tier-1 bound) hooks. It runs chmod, so it is yours. `make docs-check` is
-  green since standard 2.2.0 (journal 0036), so the hook will not block commits.
+- **H-6** (2026-10-06, ready now - you said yes) `make hook` installs two git hooks:
+  pre-commit runs `make docs-check`; commit-msg (standard 2.5.3) refuses a `Tier: 1` commit
+  over 3 files / 50 lines outside *.md, a `Tier: 2` code commit without a docs/journal
+  entry staged, and a `Reasoning:` without all three labels. No hooks exist yet, so it will
+  not refuse. It runs chmod, so it is yours.
   ```
   make hook
   ```
-  Report back: nothing needed.
+  Report back: nothing needed (the next agent commit goes through the hooks).

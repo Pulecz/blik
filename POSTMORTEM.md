@@ -56,10 +56,11 @@ first and expected the second. The stride and the buffer length it also checked 
 correct for every file.
 
 ### Which assumptions broke
-- 68f3585: "this guard is compile-checked, not unit-tested" was stated, and accepted as
-  enough. A guard's job is to say no; untested, nothing showed it says no to everything.
-- Package tests (D-032) were treated as covering every decoder; nothing in them names the
-  formats to open. **DESIGN bet:** D-004, D-032.
+- D-004, journal 0022: "the HEIF geometry guard before the plane copy (compile-checked
+  with `--features heif`; no fixture in the tree)" - stated, and accepted as enough. A
+  guard's job is to say no; untested, nothing showed it says no to everything.
+- D-032, no journal ledger line (the gap itself): package tests were treated as covering
+  every decoder; nothing in them names the formats to open.
 
 ### Blast radius / recovery
 HEIF/AVIF only (JPEG / PNG / GIF / WebP / SVG use other backends): no data touched, the

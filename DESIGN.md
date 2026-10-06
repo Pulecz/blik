@@ -684,6 +684,21 @@ Spike per risk: R-1 S1 (PASS); R-2 S3 (not started); R-3 S5 (superseded); R-5 S8
 R-6 none (vendored patch, O-7); R-7 owner-run slow-CPU check (TODO_human); R-8 cull spike
 (PASS, no S id).
 
+Blocks is a milestone id or `-`, never prose; a spike that blocks a milestone has a PASS
+before that tag is cut (standard 2.3.0).
+
+| Risk | Spike | Who runs | Blocks |
+|---|---|---|---|
+| R-1 GUI toolkit choice | S1 (PASS) | LLM | v0.1 |
+| R-2 format coverage | S3 | LLM | v0.9 |
+| R-3 slow open on big / network folders | S5 (superseded) | - | - |
+| R-4 scope creep | none | - | - |
+| R-5 lossless rotate / crop | S8, S9 (PASS) | LLM | v0.6 |
+| R-6 eframe occluded spin | none (vendored patch, O-7) | - | v1.0 |
+| R-7 slow-CPU numbers | owner's slow-box check (H-4) | owner | v1.0 |
+| R-8 cull data loss | cull spike (PASS, no S id) | LLM | v0.2 |
+| R-9 VRAM contention | S10 | LLM + owner | v0.8 |
+
 - R-1 GUI toolkit churn / wrong choice. Mitigation: S1 measures three paths (RELEASE) before
   committing; core stays toolkit-agnostic behind a Ui-style seam (lock_surface -> pixmap) so
   a re-host is bounded. GPU is primary; the CPU softbuffer path is kept as a fallback so a

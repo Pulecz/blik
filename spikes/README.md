@@ -53,15 +53,15 @@ Non-blocking / later: thumbnail cache design; opt-in SQLite metadata schema.
 `make docs-check` reads this table: a started spike (any status but `not started`) needs a
 `spikes/*/RUN.md` titled `# Sn - `. Spikes without an S id (cull, decode_crates) are listed
 above only.
-| Spike | Status | RESULTS |
-|---|---|---|
-| S1 | PASS 2026-08-27 (egui primary; phase 2 grid PASS) | gui_hotpath/, grid/ |
-| S2 | PASS 2026-08-26 | decode_lazyload/ |
-| S3 | not started (formats; confirm when a format lands) | |
-| S4 | not started (TUI cull strip, post-1.0) | |
-| S5 | not started - superseded 2026-08-28 (scan is readdir-fast, R-3) | |
-| S6 | PASS 2026-08-28 | tree_panel/ |
-| S7 | not started (RAW embedded preview, gates v0.9) | |
-| S8 | PASS 2026-09-16 | edit_writeback/ |
-| S9 | PASS 2026-10-01 | crop_transform/ |
-| S10 | not started (no-gpu: VRAM per process, softbuffer vs lavapipe; gates T-019) | |
+| Spike | Status | Blocks | RESULTS |
+|---|---|---|---|
+| S1 | PASS 2026-08-27 (egui primary; phase 2 grid PASS) | v0.1 | gui_hotpath/, grid/ |
+| S2 | PASS 2026-08-26 | v0.1 | decode_lazyload/ |
+| S3 | not started (formats; confirm when a format lands) | v0.9 | |
+| S4 | not started (TUI cull strip, post-1.0) | - | |
+| S5 | not started - superseded 2026-08-28 (scan is readdir-fast, R-3) | - | |
+| S6 | PASS 2026-08-28 | v0.5 | tree_panel/ |
+| S7 | not started (RAW embedded preview, gates v0.9) | v0.9 | |
+| S8 | PASS 2026-09-16 | v0.6 | edit_writeback/ |
+| S9 | PASS 2026-10-01 | v0.6 | crop_transform/ |
+| S10 | not started (no-gpu: VRAM per process, softbuffer vs lavapipe; gates T-019) | v0.8 | |
