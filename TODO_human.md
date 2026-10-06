@@ -10,7 +10,16 @@ Item shape: id `H-n` | date added | what it unblocks (`T-nnn`, `Q-n`, `O-n`, `Sn
 line of what and why | the exact command or the question | what to report back.
 
 ## Run now
-(none)
+- **H-9** (2026-10-06, unblocks tag v0.6.2) Install and test 0.6.2: edit undo (journal 0043)
+  and JSON companions (journal 0044). `make dist` already staged the tarball.
+  ```
+  (cd dist && makepkg -sircf)
+  namcap dist/blik-0.6.2-1-x86_64.pkg.tar.zst
+  ```
+  Try: crop a COPY of a photo (alt+c, drag, Enter), `u` -> the original is back; crop, quit,
+  start blik again, `u` -> back again. Move or trash an image that has a `.json` sidecar ->
+  the sidecar goes along, `u` brings both back.
+  Report back: "works" (+ any namcap E: line). Then the LLM tags v0.6.2.
 
 ## Decide
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
