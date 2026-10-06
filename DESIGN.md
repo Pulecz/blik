@@ -1123,6 +1123,7 @@ missing here.
 | D-047 | 2026-10-06 | `--no-gpu` stays, a v1.0 requirement, as the low-VRAM fallback: spike S10 (VRAM per process; softbuffer CPU renderer vs the wgpu UI on Mesa lavapipe) then build in v0.8. Amends D-005 / D-024 | 3, 8 R-9 | owner, journal 0035 |
 | D-048 | 2026-10-06 | Destructive-edit undo: crop + lossy re-encode record a single-level undo on `u` (shared with cull undo); `[edit] undo = "trash"` default, "memory", "off"; a trash refusal refuses the write; lossless rotate/flip undo = inverse transform; supersedes D-035's "no backup" for destructive edits | 5 | owner, journal 0035 |
 | D-049 | 2026-10-06 | Bench: 0.6.0 gets `--quick` + one idle sample with the tree panel open; the full twelve-viewer run stays the v1.0 gate (D-024) | BENCHMARKS | owner, journal 0035 |
+| D-050 | 2026-10-06 | Upgrade to llm_vibecoding_standard v2.2.0: `STANDARD_SKIP := vendor/eframe/` (upstream code, O-7) - `make docs-check` green; blik's own `make ascii-check` still reads vendored *.rs | Makefile | standard_handoff.md, journal 0036 |
 
 ## 12. Extensibility architecture
 

@@ -5,6 +5,8 @@
 # when its input file is absent (mid-adoption) and fails loudly otherwise. Exit 1 on any
 # failure. STANDARD_WIDTH overrides the 128-column prose limit; 0 turns the width pass
 # off (research repos). STANDARD_SKIP lists docs the check never reads (fork only).
+# STANDARD_FORK_BASE=<git ref> (forks): the code-ASCII pass reads only lines ADDED since
+# that ref, so upstream's unicode is not this fork's problem (from tayang's request).
 #
 # Not checked, manual: every PROPOSED line in RESEARCH_*.md has a ruling in DESIGN.
 set -u
@@ -13,10 +15,12 @@ rc=0
 fail() { printf 'check: %s\n' "$*" >&2; rc=1; }
 skip() { printf 'check: skip: %s\n' "$*"; }
 
-# STANDARD_SKIP (space-separated, repo-relative paths): docs this check never reads. Only
-# for files the owner does not own, such as an upstream project's readme in a fork (README
-# section "Adopting in a FORK"). Strict: an entry that is a pattern, names an artifact of
-# this standard, or names no file the check reads fails. Every skipped file is printed.
+# STANDARD_SKIP (space-separated, repo-relative paths): docs and code files this check never
+# reads. Only for files the owner does not own: an upstream readme in a fork, a vendored tree
+# (README section "Adopting in a FORK"). A trailing slash is a directory prefix
+# (`vendor/eframe/`); globs are still rejected. Strict: an entry that is a pattern, names an
+# artifact of this standard, or matches no file the check reads fails. Skipped docs are
+# printed; skipped code files are counted (2.2.0, from image_viewer_organizator's handoff).
 protected() {
     case "$1" in
         DESIGN.md|TASKS.md|TODO_human.md|JOURNAL.md|POSTMORTEM.md|CLAUDE.md) return 0 ;;
@@ -41,9 +45,21 @@ done
 set +f
 skipped() {
     for s in $SKIP; do
-        [ "${1#./}" = "$s" ] && return 0
+        case "$s" in
+            */) case "${1#./}" in "$s"*) return 0 ;; esac ;;
+            *) [ "${1#./}" = "$s" ] && return 0 ;;
+        esac
     done
     return 1
+}
+# which SKIP entry matched a path (for the "matched nothing" validation after check 9)
+skip_entry() {
+    for s in $SKIP; do
+        case "$s" in
+            */) case "${1#./}" in "$s"*) printf '%s' "$s"; return ;; esac ;;
+            *) [ "${1#./}" = "$s" ] && { printf '%s' "$s"; return; } ;;
+        esac
+    done
 }
 
 # Files under the standard: root docs, journal, spikes, the two shipped helpers. Inside a
@@ -54,7 +70,7 @@ ignored() { git check-ignore -q -- "$1" 2>/dev/null; }
 in_git=0
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 && in_git=1
 docs=""
-skipped_docs=""
+matched=$(mktemp)
 for f in ./*.md docs/journal/*.md spikes/README.md spikes/*/*.md standard.mk \
          standard.just scripts/check-standard.sh; do
     [ -f "$f" ] || continue
@@ -62,16 +78,10 @@ for f in ./*.md docs/journal/*.md spikes/README.md spikes/*/*.md standard.mk \
     [ "$in_git" -eq 1 ] && ignored "$f" && continue
     if skipped "$f"; then
         skip "${f#./} (STANDARD_SKIP)"
-        skipped_docs="$skipped_docs ${f#./}"
+        skip_entry "$f" >> "$matched"; echo >> "$matched"
         continue
     fi
     docs="$docs $f"
-done
-for s in $SKIP; do
-    case " $skipped_docs " in
-        *" $s "*) ;;
-        *) fail "STANDARD_SKIP names $s, which is not a doc this check reads" ;;
-    esac
 done
 
 # 1. Docs: typography notes and prose width. Non-ASCII in docs is allowed (place names,
@@ -192,19 +202,40 @@ if [ "$in_git" -eq 1 ]; then git ls-files; else find . -xdev -type f ! -path './
 | while IFS= read -r f; do
     [ -f "$f" ] || continue
     case "$f" in docs/*|*.md) continue ;; esac
-    skipped "$f" && continue
+    if skipped "$f"; then skip_entry "$f" >> "$matched"; echo >> "$matched"; continue; fi
     b=${f##*/}
     if printf '%s' "$f" | grep -qE "$code_ext"; then printf '%s\n' "$f"
     elif [ "$b" = Makefile ] || [ "$b" = justfile ] || [ "$b" = Justfile ]; then printf '%s\n' "$f"
     elif [ "${b#*.}" = "$b" ] && [ "$(head -c2 "$f" 2>/dev/null)" = '#!' ]; then printf '%s\n' "$f"
     fi
 done > "$list"
-if [ -s "$list" ]; then
+BASE=${STANDARD_FORK_BASE:-}
+if [ -n "$BASE" ] && [ "$in_git" -ne 1 ]; then
+    fail "STANDARD_FORK_BASE set but this is not a git work tree"
+elif [ -n "$BASE" ] && ! git rev-parse --verify -q "$BASE^{commit}" >/dev/null; then
+    fail "STANDARD_FORK_BASE=$BASE does not resolve to a commit"
+elif [ -s "$list" ] && [ -n "$BASE" ]; then
+    # Fork mode: only lines added since BASE, line numbers from the hunk headers.
+    tr '\n' '\0' < "$list" | xargs -0 -r git diff -U0 --no-color --no-ext-diff "$BASE" -- \
+        | LC_ALL=C awk '
+            /^\+\+\+ b\// { f = substr($0, 7); next }
+            /^@@/ { split($3, a, /[,+]/); ln = a[2]; next }
+            /^\+/ { if ($0 ~ /[\200-\377]/) printf "%s:%d: non-ASCII (added since base)\n", f, ln; ln++ }' > "$out"
+    if [ -s "$out" ]; then cat "$out" >&2; fail "non-ASCII in code added since $BASE (above)"; fi
+elif [ -s "$list" ]; then
     tr '\n' '\0' < "$list" | xargs -0 -r env LC_ALL=C awk \
         '/[\200-\377]/ { printf "%s:%d: non-ASCII\n", FILENAME, FNR }' > "$out"
     if [ -s "$out" ]; then cat "$out" >&2; fail "non-ASCII in code (above); code is ASCII, docs may not be"; fi
 fi
 rm -f "$list" "$out"
+
+# STANDARD_SKIP validation: every entry matched at least one doc or code file above.
+for s in $SKIP; do
+    n=$(grep -cxF -- "$s" "$matched")
+    if [ "$n" -eq 0 ]; then fail "STANDARD_SKIP names $s, which matches no file this check reads"
+    else case "$s" in */) skip "$n code or doc files under $s (STANDARD_SKIP)" ;; esac; fi
+done
+rm -f "$matched"
 
 [ "$rc" -eq 0 ] && echo "check: ok"
 exit "$rc"

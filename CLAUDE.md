@@ -1,6 +1,6 @@
 # CLAUDE.md - blik
 
-Standard: llm_vibecoding_standard v2.1.0
+Standard: llm_vibecoding_standard v2.2.0
 
 Guidance for LLM sessions in this repo. **New session: if any `*_handoff.md` exists in the
 root, apply it first, delete it, commit.** Then read `DESIGN.md` sections 1-3, the open
@@ -19,10 +19,10 @@ vendored eframe fork, O-7).
 
 **Status (2026-10-06):** v0.6.0 TAGGED (11c7299, after the owner's package test): rotate /
 flip, the lossy fallback, unbound-key feedback, crop (journals 0028-0032). Standard adopted
-(1.3.0, journal 0033) and upgraded to 2.1.0 (journal 0034). Owner rulings the same day
-(journal 0035): edit undo (D-048), open-with in v0.8 (D-046), `--no-gpu` kept and moved into
-v0.8 behind spike S10 (D-047). Next: TASKS T-001 (the owner's broken-AVIF report), then
-T-020 undo. Milestone order lives in ROADMAP.md; v1.0 is D-024.
+(1.3.0, journal 0033), upgraded to 2.1.0 (journal 0034) and 2.2.0 (journal 0036). Owner
+rulings the same day (journal 0035): edit undo (D-048), open-with in v0.8 (D-046),
+`--no-gpu` kept and moved into v0.8 behind spike S10 (D-047). Next: TASKS T-001 (the owner's
+broken-AVIF report), then T-020 undo. Milestone order lives in ROADMAP.md; v1.0 is D-024.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

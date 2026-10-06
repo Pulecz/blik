@@ -6,8 +6,10 @@ PKGVER  := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 DIST    := dist
 TARBALL := $(DIST)/$(PKGNAME)-$(PKGVER).tar.gz
 
-# llm_vibecoding_standard v2.1.0: `make docs-check` = the docs consistency check (docs only;
+# llm_vibecoding_standard v2.2.0: `make docs-check` = the docs consistency check (docs only;
 # never chain code checks into it). `make check` is blik's own cargo check.
+# vendor/eframe is upstream code (O-7): its unicode is not ours to fix.
+STANDARD_SKIP := vendor/eframe/
 include standard.mk
 
 help: ## Show this help

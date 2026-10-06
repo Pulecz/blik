@@ -25,9 +25,8 @@ line of what and why | the exact command or the question | what to report back.
   exarch only), or do you run the commands at the box?
   Report back: "up now" + ssh yes / no.
 - **H-6** (2026-10-06, optional) `make hook` installs the pre-commit (docs-check) and
-  commit-msg (tier-1 bound) hooks. It runs chmod, so it is yours, and only after
-  `make docs-check` is green (red today on 7 vendored eframe files until the standard fixes
-  STANDARD_SKIP - journal 0034).
+  commit-msg (tier-1 bound) hooks. It runs chmod, so it is yours. `make docs-check` is
+  green since standard 2.2.0 (journal 0036), so the hook will not block commits.
   ```
   make hook
   ```
