@@ -208,9 +208,10 @@ pub struct LoadedConfig {
     /// Whether the cull digit keys (1-9 move/copy) start ARMED (`[cull] arm_on_start`, default false =
     /// locked). A safety against accidental moves: locked, the digits are a no-op until `c` arms them.
     pub cull_arm_on_start: bool,
-    /// Whether companion files (.xmp / .txt sidecars, the RAW of a RAW+JPEG pair) travel with an image
-    /// on move / copy / trash / undo (`[cull] companions`, default true).
-    pub cull_companions: bool,
+    /// Which companion files (.xmp / .json / .txt sidecars, the RAW of a RAW+JPEG pair) travel with an
+    /// image on move / copy / trash / undo: `[cull] companions` (default true; false = none) and
+    /// `[cull] companion_exts` (default the built-in list, D-056).
+    pub cull_companions: crate::fileops::CompanionRule,
     /// Folder image sort order (`[view] sort`) + whether reversed (`sort_reverse`); default Name, ascending.
     pub sort: SortKey,
     pub sort_reverse: bool,
@@ -271,7 +272,7 @@ impl LoadedConfig {
             thumb_workers: DEFAULT_THUMB_WORKERS,
             cache_mb: DEFAULT_CACHE_MB,
             cull_arm_on_start: false,
-            cull_companions: true,
+            cull_companions: crate::fileops::CompanionRule::builtin(),
             sort: SortKey::Natural,
             sort_reverse: false,
             view_recursive: false,
@@ -416,7 +417,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "slideshow_loop",
         ],
     ),
-    ("cull", &["arm_on_start", "companions"]),
+    ("cull", &["arm_on_start", "companions", "companion_exts"]),
     ("perf", &["thumb_workers", "cache_mb"]),
     ("info", &["fields"]),
     ("mouse", &["click_navigates"]),
@@ -475,7 +476,11 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         w,
     );
     cfg.cull_arm_on_start = section_bool(&table, "cull", "arm_on_start", false, label, w);
-    cfg.cull_companions = section_bool(&table, "cull", "companions", true, label, w);
+    cfg.cull_companions = if section_bool(&table, "cull", "companions", true, label, w) {
+        companion_rule_from_toml(&table, label, w)
+    } else {
+        crate::fileops::CompanionRule::none()
+    };
     let (sort, sort_reverse) = view_sort_from_toml(&table, label, w);
     cfg.sort = sort;
     cfg.sort_reverse = sort_reverse;
@@ -559,6 +564,49 @@ fn warn_unknown_entries(table: &toml::Table, label: &str, warnings: &mut Vec<Str
             }
         }
     }
+}
+
+/// Parse `[cull] companion_exts` (an array of extensions; default the built-in list). Non-strings and
+/// image extensions warn and are dropped: a companion must never be a playlist item, or moving one
+/// image would pull another off the disk behind the list.
+fn companion_rule_from_toml(
+    table: &toml::Table,
+    label: &str,
+    warnings: &mut Vec<String>,
+) -> crate::fileops::CompanionRule {
+    let Some(val) = table
+        .get("cull")
+        .and_then(|c| c.as_table())
+        .and_then(|c| c.get("companion_exts"))
+    else {
+        return crate::fileops::CompanionRule::builtin();
+    };
+    let Some(arr) = val.as_array() else {
+        warnings.push(format!(
+            "config: {label} [cull] companion_exts must be an array of strings, using the built-in list"
+        ));
+        return crate::fileops::CompanionRule::builtin();
+    };
+    let mut exts = Vec::new();
+    for v in arr {
+        match v.as_str() {
+            Some(e)
+                if crate::scan::is_image(Path::new(&format!(
+                    "x.{}",
+                    e.trim_start_matches('.')
+                ))) =>
+            {
+                warnings.push(format!(
+                    "config: {label} [cull] companion_exts '{e}' is an image type, ignored"
+                ))
+            }
+            Some(e) => exts.push(e.to_string()),
+            None => warnings.push(format!(
+                "config: {label} [cull] companion_exts entries must be strings, one ignored"
+            )),
+        }
+    }
+    crate::fileops::CompanionRule::new(exts)
 }
 
 /// Parse `[info] fields` (an array of field-name strings) into the overlay's field list. An unset key / bad
@@ -1030,7 +1078,10 @@ mod tests {
         assert!(cfg.targets.iter().all(|s| s.is_none()));
         assert_eq!(cfg.thumb_workers, DEFAULT_THUMB_WORKERS);
         assert!(!cfg.cull_arm_on_start);
-        assert!(cfg.cull_companions);
+        assert_eq!(
+            cfg.cull_companions,
+            crate::fileops::CompanionRule::builtin()
+        );
         assert_eq!((cfg.sort, cfg.sort_reverse), (SortKey::Natural, false));
         assert!(!cfg.view_recursive);
         assert!(parse("[view]\nrecursive = true\n", "t").view_recursive);
@@ -1047,6 +1098,30 @@ mod tests {
             crate::edit::DEFAULT_JPEG_FALLBACK_QUALITY
         );
         assert_eq!(cfg.palette, Palette::default());
+    }
+
+    #[test]
+    fn companion_exts_parse_drop_images_and_off_wins() {
+        use crate::fileops::CompanionRule;
+        let cfg = parse(
+            "[cull]\ncompanion_exts = [\"json\", \".XMP\", \"png\", 3]\n",
+            "t",
+        );
+        assert_eq!(
+            cfg.cull_companions,
+            CompanionRule::new(["json".to_string(), "xmp".to_string()])
+        );
+        assert_eq!(cfg.warnings.len(), 2, "{:?}", cfg.warnings);
+        assert!(
+            cfg.warnings[0].contains("'png' is an image type"),
+            "{:?}",
+            cfg.warnings
+        );
+        let cfg = parse(
+            "[cull]\ncompanions = false\ncompanion_exts = [\"json\"]\n",
+            "t",
+        );
+        assert!(cfg.cull_companions.is_off());
     }
 
     #[test]

@@ -251,8 +251,9 @@ struct App {
     /// first one).
     sort: SortKey,
     sort_reverse: bool,
-    /// `[cull] companions`: sidecars travel with an image on move / copy / trash / undo.
-    companions: bool,
+    /// `[cull] companions` + `companion_exts`: the sidecars that travel with an image on move / copy /
+    /// trash / undo (D-056).
+    companions: blik_core::fileops::CompanionRule,
     /// `[edit] rotate_keeps_mtime` (v0.6): a write-back rotate/flip restores the file's original mtime.
     rotate_keeps_mtime: bool,
     /// `[edit] jpeg_lossy_fallback` + `jpeg_fallback_quality`: warn-then-re-encode for JPEGs that
@@ -474,7 +475,7 @@ impl App {
             dir,
             copy,
             "dropped, u to undo",
-            self.companions,
+            &self.companions,
         );
         if self.verbose {
             println!(
@@ -1089,7 +1090,7 @@ impl App {
                     &mut self.playlist,
                     &mut self.last_undo,
                     false,
-                    self.companions,
+                    &self.companions,
                 );
                 self.apply_outcome(o);
             }
@@ -1098,7 +1099,7 @@ impl App {
                     &mut self.playlist,
                     &mut self.last_undo,
                     true,
-                    self.companions,
+                    &self.companions,
                 );
                 self.apply_outcome(o);
             }
@@ -1118,7 +1119,7 @@ impl App {
                         &mut self.last_undo,
                         n,
                         false,
-                        self.companions,
+                        &self.companions,
                     );
                     self.apply_outcome(o);
                 }
@@ -1131,7 +1132,7 @@ impl App {
                         &mut self.last_undo,
                         n,
                         true,
-                        self.companions,
+                        &self.companions,
                     );
                     self.apply_outcome(o);
                 }
@@ -2349,7 +2350,14 @@ fn run_selftest_cull(dir: &Path) -> i32 {
 
     // move current -> slot 1, then undo
     let name = pl.current().unwrap().source.label();
-    let o = cull::send_targets(&mut pl, &targets, &mut undo, 1, false, true);
+    let o = cull::send_targets(
+        &mut pl,
+        &targets,
+        &mut undo,
+        1,
+        false,
+        &blik_core::fileops::CompanionRule::builtin(),
+    );
     println!("CULL {}", o.status);
     check(
         pl.len() == start_len - 1,
@@ -2373,7 +2381,14 @@ fn run_selftest_cull(dir: &Path) -> i32 {
     // for a retry, and add no phantom list entry; clearing the occupant lets the retry succeed
     let name = pl.current().unwrap().source.label();
     let len_before = pl.len();
-    let o = cull::send_targets(&mut pl, &targets, &mut undo, 1, false, true);
+    let o = cull::send_targets(
+        &mut pl,
+        &targets,
+        &mut undo,
+        1,
+        false,
+        &blik_core::fileops::CompanionRule::builtin(),
+    );
     println!("CULL {}", o.status);
     std::fs::write(dir.join(&name), b"occupant").unwrap_or_else(|e| eprintln!("seed: {e}"));
     let o = cull::undo_last(&mut pl, &mut undo);
@@ -2401,7 +2416,14 @@ fn run_selftest_cull(dir: &Path) -> i32 {
 
     // copy current -> slot 2, then undo
     let name = pl.current().unwrap().source.label();
-    let o = cull::send_targets(&mut pl, &targets, &mut undo, 2, true, true);
+    let o = cull::send_targets(
+        &mut pl,
+        &targets,
+        &mut undo,
+        2,
+        true,
+        &blik_core::fileops::CompanionRule::builtin(),
+    );
     println!("CULL {}", o.status);
     check(pl.len() == start_len, "copy did not change the list");
     check(
@@ -2422,7 +2444,12 @@ fn run_selftest_cull(dir: &Path) -> i32 {
 
     // trash current, then undo (round-trips the XDG trash)
     let name = pl.current().unwrap().source.label();
-    let o = cull::trash_targets(&mut pl, &mut undo, false, true);
+    let o = cull::trash_targets(
+        &mut pl,
+        &mut undo,
+        false,
+        &blik_core::fileops::CompanionRule::builtin(),
+    );
     println!("CULL {}", o.status);
     check(
         pl.len() == start_len - 1,
@@ -2449,7 +2476,12 @@ fn run_selftest_cull(dir: &Path) -> i32 {
             pl.mark_toggle(*id);
         }
         check(pl.marked_count() == 3, "marked 3 images");
-        let o = cull::trash_targets(&mut pl, &mut undo, false, true);
+        let o = cull::trash_targets(
+            &mut pl,
+            &mut undo,
+            false,
+            &blik_core::fileops::CompanionRule::builtin(),
+        );
         println!("CULL {}", o.status);
         check(
             pl.len() == before - 3,

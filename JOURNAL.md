@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0044 | 2026-10-06 | Companions are a config list; JSON sidecars travel with their image | (this) | D-056 |
 | 0043 | 2026-10-06 | Edit undo: `u` brings back what a crop or re-encode replaced | (this) | D-048, D-053 |
 | 0042 | 2026-10-06 | Owner rulings: edit-undo details, v0.7 scope, companions, extras, burst | (this) | D-053..D-058 |
 | 0041 | 2026-10-06 | llm_vibecoding_standard 2.2.0 -> 2.5.3 (risk Blocks, compact instructions) | (this) | - |

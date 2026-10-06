@@ -174,8 +174,53 @@ pub fn move_back(from: &Path, to: &Path) -> Result<(), String> {
 /// `scan::IMG_EXTS`, so a companion can never itself be a playlist item - moving one image never pulls
 /// another list entry off the disk behind the list's back.
 pub const COMPANION_EXTS: &[&str] = &[
-    "xmp", "txt", "cr2", "cr3", "nef", "arw", "dng", "raf", "orf", "rw2", "pef", "srw",
+    "xmp", "txt", "json", "cr2", "cr3", "nef", "arw", "dng", "raf", "orf", "rw2", "pef", "srw",
 ];
+
+/// Sidecar kinds that are also matched by the FULL image name (`shot.jpg.xmp`, `shot.jpg.json` - the
+/// darktable / digiKam and gallery-dl styles), when they are in the list (D-056).
+const FULL_NAME_EXTS: &[&str] = &["xmp", "json"];
+
+/// Which files travel with an image (`[cull] companions` + `[cull] companion_exts`, D-056): the
+/// lowercase extensions of same-stem companions; `xmp` / `json` from that list also match by the full
+/// image name. Empty = companions off.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompanionRule {
+    exts: Vec<String>,
+}
+
+impl CompanionRule {
+    /// The built-in list ([`COMPANION_EXTS`]).
+    pub fn builtin() -> CompanionRule {
+        CompanionRule::new(COMPANION_EXTS.iter().map(|e| e.to_string()))
+    }
+
+    /// No companions: only the image file moves.
+    pub fn none() -> CompanionRule {
+        CompanionRule { exts: Vec::new() }
+    }
+
+    /// A rule from extensions (case-insensitive, a leading dot ignored). Callers drop image
+    /// extensions first (config does, with a warning): a companion must never be a playlist item.
+    pub fn new(exts: impl IntoIterator<Item = String>) -> CompanionRule {
+        let mut exts: Vec<String> = exts
+            .into_iter()
+            .map(|e| e.trim().trim_start_matches('.').to_ascii_lowercase())
+            .filter(|e| !e.is_empty())
+            .collect();
+        exts.sort();
+        exts.dedup();
+        CompanionRule { exts }
+    }
+
+    pub fn is_off(&self) -> bool {
+        self.exts.is_empty()
+    }
+
+    fn has(&self, ext: &str) -> bool {
+        self.exts.iter().any(|e| e == ext)
+    }
+}
 
 /// One `read_dir` of a folder, kept for the length of one cull op so a batch of N images costs ONE
 /// listing per source folder, never a stat or readdir per file (the R-3 NAS lesson).
@@ -198,16 +243,24 @@ impl DirListing {
 }
 
 /// The companions of `image` inside `listing` (its own folder): every file with the SAME STEM and an
-/// extension in [`COMPANION_EXTS`] (`shot.xmp`, `shot.txt`, `shot.cr2`), plus `<full name>.xmp`
-/// (`shot.jpg.xmp`, the darktable / digiKam style). Extension match is case-insensitive, the stem
-/// exact. Never the image itself, never another image.
-pub fn companions(image: &Path, listing: &DirListing) -> Vec<PathBuf> {
+/// extension in `rule` (`shot.xmp`, `shot.json`, `shot.cr2`), plus `<full name>.xmp` /
+/// `<full name>.json` (`shot.jpg.xmp`, `shot.jpg.json`) when those are in the rule. Extension match
+/// is case-insensitive, the stem exact. Never the image itself, never another image.
+pub fn companions(image: &Path, listing: &DirListing, rule: &CompanionRule) -> Vec<PathBuf> {
     let Some(image_name) = image.file_name() else {
         return Vec::new();
     };
     let stem = image.file_stem().unwrap_or(image_name);
-    let mut sidecar_of_full_name = image_name.to_os_string();
-    sidecar_of_full_name.push(".xmp");
+    let full_name_sidecars: Vec<std::ffi::OsString> = FULL_NAME_EXTS
+        .iter()
+        .filter(|e| rule.has(e))
+        .map(|e| {
+            let mut n = image_name.to_os_string();
+            n.push(".");
+            n.push(e);
+            n
+        })
+        .collect();
     let mut out = Vec::new();
     for name in &listing.names {
         if name == image_name {
@@ -217,10 +270,10 @@ pub fn companions(image: &Path, listing: &DirListing) -> Vec<PathBuf> {
         let ext_matches = candidate
             .extension()
             .and_then(|e| e.to_str())
-            .map(|e| COMPANION_EXTS.contains(&e.to_ascii_lowercase().as_str()))
+            .map(|e| rule.has(&e.to_ascii_lowercase()))
             .unwrap_or(false);
         let same_stem = candidate.file_stem() == Some(stem);
-        if (same_stem && ext_matches) || name.as_os_str() == sidecar_of_full_name.as_os_str() {
+        if (same_stem && ext_matches) || full_name_sidecars.iter().any(|f| f == name) {
             out.push(listing.dir.join(name));
         }
     }
@@ -285,7 +338,8 @@ mod tests {
             touch(&d.join(f));
         }
         let listing = DirListing::read(&d);
-        let got = companions(&d.join("a.jpg"), &listing);
+        let rule = CompanionRule::builtin();
+        let got = companions(&d.join("a.jpg"), &listing, &rule);
         let names: Vec<String> = got
             .iter()
             .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
@@ -295,7 +349,7 @@ mod tests {
             ["a.CR2", "a.txt", "a.xmp"],
             "a.png is an image, ab.* another stem"
         );
-        let got = companions(&d.join("a.JPG"), &listing);
+        let got = companions(&d.join("a.JPG"), &listing, &rule);
         let names: Vec<String> = got
             .iter()
             .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
@@ -305,8 +359,47 @@ mod tests {
             ["a.CR2", "a.JPG.xmp", "a.txt", "a.xmp"],
             "full-name xmp is exact"
         );
-        assert!(companions(&d.join("nope.jpg"), &listing).is_empty());
-        assert!(companions(&d.join("b.jpg"), &DirListing::read(&d.join("missing"))).is_empty());
+        assert!(companions(&d.join("nope.jpg"), &listing, &rule).is_empty());
+        assert!(companions(
+            &d.join("b.jpg"),
+            &DirListing::read(&d.join("missing")),
+            &rule
+        )
+        .is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn json_sidecars_in_both_name_styles_and_a_custom_list() {
+        let d = scratch();
+        for f in [
+            "image-1245.jpeg",
+            "image-1245.json",
+            "image-1245.jpeg.json",
+            "image-1245.xmp",
+            "image-1245.yaml",
+            "image-1246.jpeg.json",
+        ] {
+            touch(&d.join(f));
+        }
+        let listing = DirListing::read(&d);
+        let names = |rule: &CompanionRule| -> Vec<String> {
+            companions(&d.join("image-1245.jpeg"), &listing, rule)
+                .iter()
+                .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+                .collect()
+        };
+        assert_eq!(
+            names(&CompanionRule::builtin()),
+            ["image-1245.jpeg.json", "image-1245.json", "image-1245.xmp"],
+            "both JSON styles by default; another image's sidecar never"
+        );
+        let custom = CompanionRule::new(["YAML".to_string(), ".json".to_string()]);
+        assert_eq!(
+            names(&custom),
+            ["image-1245.jpeg.json", "image-1245.json", "image-1245.yaml"]
+        );
+        assert!(names(&CompanionRule::none()).is_empty());
         let _ = std::fs::remove_dir_all(&d);
     }
 

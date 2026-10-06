@@ -381,6 +381,9 @@ Browser / organizer
   source folder per cull op (never per file); a companion failure is reported, never fails
   the image; `[cull] companions = false` moves the image alone. Permanent delete takes them
   along too.
+  CONFIGURABLE for v0.6.2 (D-056, journal 0044): `[cull] companion_exts` (default the list
+  above + `json`); the full-name form covers `<name>.xmp` and `<name>.json` when listed; an
+  image extension in the list is dropped with a warning.
 - Profiles/presets: [profile.cull] / [profile.view] in TOML, --profile [feh themes
   reframed] - MAYBE
 - Marks/flags: a small numbered/lettered bitmask per image + FILTER-BY-FLAG (isolate

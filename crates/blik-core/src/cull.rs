@@ -15,7 +15,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use crate::fileops::DirListing;
+use crate::fileops::{CompanionRule, DirListing};
 use crate::{fileops, Item, ItemId, Playlist};
 
 /// One trashed item, enough to restore it: its ORIGINAL list index and the `Item` (whose source is the
@@ -92,19 +92,19 @@ struct Planned {
 /// positions. Skips non-file sources (future URL/bytes variants). With `companions`, lists each source
 /// folder ONCE (a batch of N images from one folder = one readdir) and attaches every companion
 /// (`fileops::companions`).
-fn plan(pl: &Playlist, ids: &[ItemId], companions: bool) -> Vec<Planned> {
+fn plan(pl: &Playlist, ids: &[ItemId], companions: &CompanionRule) -> Vec<Planned> {
     let mut listings: HashMap<PathBuf, DirListing> = HashMap::new();
     ids.iter()
         .filter_map(|&id| {
             let idx = pl.index_of(id)?;
             let item = pl.get(id)?.clone();
             let path = item.source.path()?.to_path_buf();
-            let companions = if companions {
+            let companions = if !companions.is_off() {
                 let dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
                 let listing = listings
                     .entry(dir.clone())
                     .or_insert_with(|| DirListing::read(&dir));
-                fileops::companions(&path, listing)
+                fileops::companions(&path, listing, companions)
             } else {
                 Vec::new()
             };
@@ -180,7 +180,7 @@ pub fn trash_targets(
     pl: &mut Playlist,
     undo: &mut Option<CullOp>,
     permanent: bool,
-    companions: bool,
+    companions: &CompanionRule,
 ) -> Outcome {
     let ids = pl.action_targets();
     if ids.is_empty() {
@@ -265,7 +265,7 @@ pub fn send_targets(
     undo: &mut Option<CullOp>,
     slot: u8,
     copy: bool,
-    companions: bool,
+    companions: &CompanionRule,
 ) -> Outcome {
     let Some(dir) = target_dir(targets, slot) else {
         return Outcome::stay(format!(
@@ -294,7 +294,7 @@ pub fn send_to_dir(
     dir: &Path,
     copy: bool,
     hint: &str,
-    companions: bool,
+    companions: &CompanionRule,
 ) -> Outcome {
     if ids.is_empty() {
         return Outcome::stay("no image");
@@ -669,7 +669,14 @@ mod tests {
     fn move_undo_round_trip_restores_position_and_cursor() {
         let (inbox, bin, mut pl, targets) = setup(4, 1);
         let mut undo = None;
-        let o = send_targets(&mut pl, &targets, &mut undo, 1, false, true);
+        let o = send_targets(
+            &mut pl,
+            &targets,
+            &mut undo,
+            1,
+            false,
+            &CompanionRule::builtin(),
+        );
         assert!(o.changed, "culling the current image advances");
         assert_eq!(ids(&pl), vec![0, 2, 3]);
         assert_eq!(pl.current_id(), Some(2), "the next image slid in");
@@ -711,7 +718,15 @@ mod tests {
             0,
         );
         let mut undo = None;
-        let o = send_to_dir(&mut pl, &mut undo, &[0], &bin, false, "u to undo", true);
+        let o = send_to_dir(
+            &mut pl,
+            &mut undo,
+            &[0],
+            &bin,
+            false,
+            "u to undo",
+            &CompanionRule::builtin(),
+        );
         assert_eq!(o.status, "moved a.jpg +4 companions  (u to undo)");
         for f in ["a.jpg", "a.xmp", "a.jpg.xmp", "a.cr2", "a.txt"] {
             assert!(bin.join(f).exists(), "{f} travelled");
@@ -727,20 +742,36 @@ mod tests {
             assert!(!bin.join(f).exists());
         }
         // copy: the companions are copied and the undo deletes every copy
-        let o = send_to_dir(&mut pl, &mut undo, &[0], &bin, true, "u to undo", true);
+        let o = send_to_dir(
+            &mut pl,
+            &mut undo,
+            &[0],
+            &bin,
+            true,
+            "u to undo",
+            &CompanionRule::builtin(),
+        );
         assert_eq!(o.status, "copied a.jpg +4 companions  (u to undo)");
         assert!(bin.join("a.cr2").exists());
         undo_last(&mut pl, &mut undo);
         assert!(!bin.join("a.cr2").exists() && !bin.join("a.jpg").exists());
         assert!(inbox.join("a.cr2").exists());
         // companions off: only the image moves
-        let o = send_to_dir(&mut pl, &mut undo, &[0], &bin, false, "u to undo", false);
+        let o = send_to_dir(
+            &mut pl,
+            &mut undo,
+            &[0],
+            &bin,
+            false,
+            "u to undo",
+            &CompanionRule::none(),
+        );
         assert_eq!(o.status, "moved a.jpg  (u to undo)");
         assert!(inbox.join("a.xmp").exists());
         undo_last(&mut pl, &mut undo);
         // permanent delete takes the companions along (no undo)
         let mut pl2 = Playlist::new(std::iter::once(Source::File(inbox.join("b.jpg"))), 0);
-        let o = trash_targets(&mut pl2, &mut undo, true, true);
+        let o = trash_targets(&mut pl2, &mut undo, true, &CompanionRule::builtin());
         assert_eq!(o.status, "deleted b.jpg +1 companion  (permanent, no undo)");
         assert!(!inbox.join("b.jpg").exists() && !inbox.join("b.xmp").exists());
         cleanup(&[&inbox, &bin]);
@@ -759,7 +790,7 @@ mod tests {
             &drop_bin,
             false,
             "u to undo",
-            true,
+            &CompanionRule::builtin(),
         );
         assert_eq!(o.status, "moved 2 images  (u to undo)");
         assert!(!o.changed);
@@ -769,12 +800,29 @@ mod tests {
         assert_eq!(o.status, "undo: moved 2 back");
         assert_eq!(ids(&pl), vec![0, 1, 2, 3]);
         // a copy leaves the list alone
-        let o = send_to_dir(&mut pl, &mut undo, &[1], &drop_bin, true, "u to undo", true);
+        let o = send_to_dir(
+            &mut pl,
+            &mut undo,
+            &[1],
+            &drop_bin,
+            true,
+            "u to undo",
+            &CompanionRule::builtin(),
+        );
         assert_eq!(o.status, "copied img_1.png  (u to undo)");
         assert_eq!(ids(&pl), vec![0, 1, 2, 3]);
         assert!(drop_bin.join("img_1.png").exists() && inbox.join("img_1.png").exists());
         assert_eq!(
-            send_to_dir(&mut pl, &mut undo, &[], &drop_bin, false, "", true).status,
+            send_to_dir(
+                &mut pl,
+                &mut undo,
+                &[],
+                &drop_bin,
+                false,
+                "",
+                &CompanionRule::builtin()
+            )
+            .status,
             "no image"
         );
         cleanup(&[&inbox, &bin, &drop_bin]);
@@ -786,7 +834,14 @@ mod tests {
         pl.mark_toggle(0);
         pl.mark_toggle(1);
         let mut undo = None;
-        let o = send_targets(&mut pl, &targets, &mut undo, 1, false, true);
+        let o = send_targets(
+            &mut pl,
+            &targets,
+            &mut undo,
+            1,
+            false,
+            &CompanionRule::builtin(),
+        );
         assert!(!o.changed, "the current image was not touched");
         assert_eq!(ids(&pl), vec![2, 3, 4]);
         assert_eq!(pl.current_id(), Some(3));
@@ -806,7 +861,14 @@ mod tests {
     fn undo_keeps_failed_entries_for_retry() {
         let (inbox, bin, mut pl, targets) = setup(3, 0);
         let mut undo = None;
-        send_targets(&mut pl, &targets, &mut undo, 1, false, true);
+        send_targets(
+            &mut pl,
+            &targets,
+            &mut undo,
+            1,
+            false,
+            &CompanionRule::builtin(),
+        );
         assert_eq!(ids(&pl), vec![1, 2]);
         // Something else appears at the original path.
         std::fs::write(inbox.join("img_0.png"), b"occupant").unwrap();
@@ -855,7 +917,14 @@ mod tests {
             pl.mark_toggle(id);
         }
         let mut undo = None;
-        send_targets(&mut pl, &targets, &mut undo, 1, false, true);
+        send_targets(
+            &mut pl,
+            &targets,
+            &mut undo,
+            1,
+            false,
+            &CompanionRule::builtin(),
+        );
         assert_eq!(ids(&pl), vec![0, 1, 5]);
         std::fs::write(inbox.join("img_2.png"), b"occupant").unwrap();
 
@@ -881,11 +950,25 @@ mod tests {
     fn failed_op_keeps_previous_undo_record() {
         let (inbox, bin, mut pl, targets) = setup(3, 0);
         let mut undo = None;
-        send_targets(&mut pl, &targets, &mut undo, 1, false, true); // id 0 -> bin, undoable
+        send_targets(
+            &mut pl,
+            &targets,
+            &mut undo,
+            1,
+            false,
+            &CompanionRule::builtin(),
+        ); // id 0 -> bin, undoable
         assert_eq!(pl.current_id(), Some(1));
         // The current file vanishes behind blik's back; the next move can do nothing.
         std::fs::remove_file(inbox.join("img_1.png")).unwrap();
-        let o = send_targets(&mut pl, &targets, &mut undo, 1, false, true);
+        let o = send_targets(
+            &mut pl,
+            &targets,
+            &mut undo,
+            1,
+            false,
+            &CompanionRule::builtin(),
+        );
         assert!(
             o.status.starts_with("nothing moved (1 failed: "),
             "{}",
@@ -901,10 +984,17 @@ mod tests {
         assert_eq!(o.status, "undo: moved 1 back");
         assert_eq!(ids(&pl), vec![0, 1, 2]);
         // Same rule for permanent delete: deleting nothing does not clear the (now empty) undo slot.
-        send_targets(&mut pl, &targets, &mut undo, 1, false, true); // id 0 -> bin again
+        send_targets(
+            &mut pl,
+            &targets,
+            &mut undo,
+            1,
+            false,
+            &CompanionRule::builtin(),
+        ); // id 0 -> bin again
         assert!(undo.is_some());
         pl.go(0); // current = id 1, whose file is gone
-        let o = trash_targets(&mut pl, &mut undo, true, true);
+        let o = trash_targets(&mut pl, &mut undo, true, &CompanionRule::builtin());
         assert!(
             o.status.starts_with("nothing deleted (1 failed: "),
             "{}",
@@ -921,7 +1011,14 @@ mod tests {
     fn copy_undo_treats_missing_copy_as_done() {
         let (inbox, bin, mut pl, targets) = setup(2, 0);
         let mut undo = None;
-        let o = send_targets(&mut pl, &targets, &mut undo, 1, true, true);
+        let o = send_targets(
+            &mut pl,
+            &targets,
+            &mut undo,
+            1,
+            true,
+            &CompanionRule::builtin(),
+        );
         assert!(!o.changed);
         assert_eq!(ids(&pl), vec![0, 1], "copy leaves the list alone");
         assert!(bin.join("img_0.png").exists());
