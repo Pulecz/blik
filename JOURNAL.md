@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0037 | 2026-10-06 | v0.6.0 quick bench (H-2) + image-matrix task | (this) | D-049 |
 | 0036 | 2026-10-06 | llm_vibecoding_standard 2.1.0 -> 2.2.0 (vendored eframe skipped) | (this) | D-050 |
 | 0035 | 2026-10-06 | v0.6.0 tagged + owner rulings (undo, no-gpu, open-with, bench) | (this), tag v0.6.0 | D-046..D-049 |
 | 0034 | 2026-10-06 | llm_vibecoding_standard 1.3.0 -> 2.1.0 (docs-check, self-test) | (this) | D-045 |

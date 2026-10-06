@@ -10,12 +10,7 @@ Item shape: id `H-n` | date added | what it unblocks (`T-nnn`, `Q-n`, `O-n`, `Sn
 line of what and why | the exact command or the question | what to report back.
 
 ## Run now
-- **H-2** (2026-10-06, unblocks D-049, the v0.5 measurement debt) A ~5 min hands-off
-  window, display taken: the LLM runs `cargo build --release -p blik` (bench.py measures
-  target/release/blik; HEAD's code is identical to the v0.6.0 tag) and
-  `python3 bench/bench.py --quick` with the tree panel closed, plus one idle sample with
-  the panel open.
-  Report back: "go" when the window is free.
+(none)
 
 ## Decide
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege

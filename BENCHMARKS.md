@@ -484,6 +484,25 @@ after one and two next-image keys) split it:
   gitignored). Hands off the keyboard and mouse for ~20 minutes; `bench/README.md` has the
   fairness and safety rules.
 
+v0.6.0 quick run, 2026-10-06 (owner's run, `--quick`, release build of the tagged tree; load1
+1.69 - the first try was refused by the load preflight at 2.19; warm N=10, all three
+viewers; `bench/results/2026-10-06-desktop-quick.csv`):
+
+| metric | blik 48dd5ec | blik 0.6.0 | swayimg 5.6 | qView 7.1 | gate |
+|---|---|---|---|---|---|
+| open-to-pixels warm median / p95 | 245 / 274 | 252 / 268 | 171 / 176 | 135 / 140 | <= 241: INCONCLUSIVE (+7 ms, inside the spread) |
+| window-mapped warm median / p95 | 180 / 207 | 169 / 189 | 131 / 139 | 56 / 65 | - |
+| next-image warm median / p95 | 32 / 38 | 34 / 37 | 48 / 58 | 46 / 53 | <= 45: PASS |
+| resident memory after next (MB) | 253 | 213 | 188 | 414 | floor + budget: PASS; under swayimg: FAIL (O-14) |
+| idle CPU | 0.0% | 0.0% | 0.0% | 0.0% | 0.0%: PASS |
+
+Reading: the v0.5 / v0.6 features (tree panel, cull, rotate, crop) did not cost the hot
+path: next-image holds, open and map stay inside the 0.4.2 spread, RSS fell 40 MB.
+blik stamps (warm medians): t_app_new 134, t_first_frame 158, decode 78, upload 13 ms -
+startup is still eframe + wgpu (T-016, O-7). Not measured: idle CPU with the tree panel
+open (D-049's second sample; quick has no panel mode - T-022). Only one image set (16 MP
+camera JPEG): the format and size matrix for the v1.0 run is T-022.
+
 ## Data
 `bench/results/2026-09-01-desktop.csv` (2204 rows incl. the calibrate rows of the day's
 harness work and the invalid runs, marked `valid=no`), `bench/results/2026-09-01-desktop.md`
