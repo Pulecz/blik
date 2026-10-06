@@ -28,11 +28,12 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 
+use blik_core::edit_undo::{self, EditUndo, SystemTrash, UndoPolicy};
 use blik_core::{
-    base_scale, crop_grid, cull, prefetch_radius, scan_dir, scan_dir_with, sort_paths, write_crop,
-    write_transform, Command, CropRect, EditOp, EditOptions, ItemId, Key, KeyChord, Keymap, Limits,
-    Mode, Mods, Nav, Palette, Playlist, Prefetcher, ScaleMode, SortKey, Source, Thumbnailer,
-    ViewState, WriteOutcome, FRAME_BYTES_ESTIMATE,
+    base_scale, crop_grid, cull, prefetch_radius, scan_dir, scan_dir_with, sort_paths,
+    write_crop_undoable, write_transform_undoable, Command, CropRect, EditOp, EditOptions, ItemId,
+    Key, KeyChord, Keymap, Limits, Mode, Mods, Nav, Palette, Playlist, Prefetcher, ScaleMode,
+    SortKey, Source, Thumbnailer, ViewState, WriteOutcome, FRAME_BYTES_ESTIMATE,
 };
 
 mod grid;
@@ -258,6 +259,11 @@ struct App {
     /// cannot be rotated losslessly (edges not MCU-aligned).
     jpeg_lossy_fallback: bool,
     jpeg_fallback_quality: u8,
+    /// `[edit] undo` + `undo_memory_mb` (D-048, D-053): where a crop / lossy re-encode keeps the original.
+    undo_policy: UndoPolicy,
+    /// The last on-disk edit, for `u` (the same single slot as `last_undo`: whichever happened last is
+    /// the one that is set). Loaded from the state dir at start, so it survives a restart.
+    edit_undo: Option<EditUndo>,
     /// A lossy re-encode waiting for its confirming second key press: (image, op). Cleared by any other
     /// command and by navigation, so a stale confirm can never fire.
     pending_lossy: Option<(ItemId, EditOp)>,
@@ -302,6 +308,7 @@ impl App {
         let rotate_keeps_mtime = loaded.edit_rotate_keeps_mtime;
         let jpeg_lossy_fallback = loaded.edit_jpeg_lossy_fallback;
         let jpeg_fallback_quality = loaded.edit_jpeg_fallback_quality;
+        let undo_policy = UndoPolicy::new(loaded.edit_undo, loaded.edit_undo_memory_mb);
         let palette = loaded.palette;
         let slideshow_secs = loaded.slideshow_secs;
         let slideshow_loop = loaded.slideshow_loop;
@@ -401,6 +408,8 @@ impl App {
             rotate_keeps_mtime,
             jpeg_lossy_fallback,
             jpeg_fallback_quality,
+            undo_policy,
+            edit_undo: edit_undo::load(),
             pending_lossy: None,
             crop: None,
             palette,
@@ -640,6 +649,11 @@ impl App {
     /// re-center the prefetch window (the neighbours moved). `forget` runs before `refocus` so the one
     /// `set_want` the refocus issues is what wakes the worker for the re-decode.
     fn apply_outcome(&mut self, o: cull::Outcome) {
+        // A cull op that recorded an undo is now the most recent action: it takes the single slot.
+        if self.last_undo.is_some() && self.edit_undo.is_some() {
+            self.edit_undo = None;
+            edit_undo::clear();
+        }
         for id in &o.invalidated_ids {
             self.prefetch.forget(*id);
             self.thumbs.forget(*id);
@@ -689,17 +703,72 @@ impl App {
             jpeg_fallback_quality: self.jpeg_fallback_quality,
             allow_lossy,
         };
-        match write_transform(&path, op, view_quarters, &options) {
-            Ok(WriteOutcome::Done(msg)) => {
+        match write_transform_undoable(
+            &path,
+            op,
+            view_quarters,
+            &options,
+            self.undo_policy,
+            &SystemTrash,
+        ) {
+            Ok((WriteOutcome::Done(msg), rec)) => {
                 self.view.rotation_quarters = 0;
                 self.after_disk_edit(id);
-                self.status = Some(msg);
+                self.status = Some(self.record_edit_undo(rec, msg));
             }
-            Ok(WriteOutcome::NeedsLossyConfirm(msg)) => {
+            Ok((WriteOutcome::NeedsLossyConfirm(msg), _)) => {
                 self.pending_lossy = Some((id, op));
                 self.status = Some(msg);
             }
             Err(e) => self.status = Some(e),
+        }
+    }
+
+    /// An on-disk edit is the most recent action: its record (if any) takes the single undo slot and is
+    /// persisted; an edit without one (`[edit] undo = "off"`) still clears the slot, so `u` can never
+    /// undo something older than the last thing done. Returns the status line.
+    fn record_edit_undo(&mut self, rec: Option<EditUndo>, msg: String) -> String {
+        self.last_undo = None;
+        self.edit_undo = rec;
+        match &self.edit_undo {
+            Some(rec) => match edit_undo::save(rec) {
+                Ok(()) => format!("{msg}  (u to undo)"),
+                Err(e) => format!("{msg}  (u to undo until quit: {e})"),
+            },
+            None => {
+                edit_undo::clear();
+                msg
+            }
+        }
+    }
+
+    /// `u` for an on-disk edit: bring the original back (or turn the file back), then re-read it.
+    /// A refusal keeps the record only while the file is still the one the edit wrote (a retry can
+    /// work, e.g. after freeing the path); otherwise the record is dropped.
+    fn undo_edit(&mut self, rec: EditUndo) {
+        match edit_undo::undo(&rec, &SystemTrash) {
+            Ok(msg) => {
+                edit_undo::clear();
+                let path = rec.path();
+                let id = self
+                    .playlist
+                    .items()
+                    .iter()
+                    .find(|it| it.source.path() == Some(path))
+                    .map(|it| it.id);
+                if let Some(id) = id {
+                    self.after_disk_edit(id);
+                }
+                self.status = Some(msg);
+            }
+            Err(e) => {
+                if rec.still_matches() {
+                    self.edit_undo = Some(rec);
+                } else {
+                    edit_undo::clear();
+                }
+                self.status = Some(e);
+            }
         }
     }
 
@@ -781,12 +850,18 @@ impl App {
         let Some(path) = item.source.path().map(Path::to_path_buf) else {
             return;
         };
-        match write_crop(&path, rect, self.view.rotation_quarters) {
-            Ok(msg) => {
+        match write_crop_undoable(
+            &path,
+            rect,
+            self.view.rotation_quarters,
+            self.undo_policy,
+            &SystemTrash,
+        ) {
+            Ok((msg, rec)) => {
                 self.crop = None;
                 self.view.rotation_quarters = 0;
                 self.after_disk_edit(id);
-                self.status = Some(msg);
+                self.status = Some(self.record_edit_undo(rec, msg));
             }
             Err(e) => self.status = Some(e),
         }
@@ -1028,8 +1103,12 @@ impl App {
                 self.apply_outcome(o);
             }
             Command::Undo => {
-                let o = cull::undo_last(&mut self.playlist, &mut self.last_undo);
-                self.apply_outcome(o);
+                if let Some(rec) = self.edit_undo.take() {
+                    self.undo_edit(rec);
+                } else {
+                    let o = cull::undo_last(&mut self.playlist, &mut self.last_undo);
+                    self.apply_outcome(o);
+                }
             }
             Command::MoveToTarget(n) => {
                 if self.cull_gate() {

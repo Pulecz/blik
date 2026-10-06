@@ -456,7 +456,7 @@ Structural edit
   ALWAYS updates (a crop changes what the photo is - owner ruling 2026-09-16, no key). An
   unaligned JPEG crops fine unrotated; under a rotated view it is refused (S9 finding 4:
   crop cannot rescue an imperfect op).
-- Undo for destructive edits - PLANNED v0.6.2 (D-048, D-053, T-020): crop and the lossy
+- Undo for destructive edits - BUILT for v0.6.2 (journal 0043; D-048, D-053, T-020): crop and the lossy
   re-encode record a single-level undo on `u` (one slot shared with cull, most recent op
   wins); `[edit] undo = "trash"` (default: the original moves to the XDG trash, a rename on
   the same filesystem) | "memory" (the original encoded bytes stay in RAM until the next

@@ -19,6 +19,8 @@
 
 use std::path::Path;
 
+use crate::edit_undo::{EditUndo, Kind, NoTrash, Sink, TrashBin, UndoPolicy};
+
 /// A user-requested write-back operation. CW/CCW are 90-degree steps as seen on screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EditOp {
@@ -72,6 +74,16 @@ impl Orient {
     /// `self` applied first, `other` applied to the result. A horizontal flip conjugates a rotation into
     /// its inverse (flipping then turning clockwise looks like turning counter-clockwise then flipping),
     /// hence the sign switch; the exhaustive unit test pins all 64 cases against reference pixel ops.
+    /// The element that undoes `self`: a flip-containing element is its own inverse (a mirror twice
+    /// is nothing), a pure rotation turns back.
+    pub fn inverse(self) -> Orient {
+        if self.flip {
+            self
+        } else {
+            Orient::from_quarters((4 - self.quarters) % 4)
+        }
+    }
+
     pub fn then(self, other: Orient) -> Orient {
         let rotated = if other.flip {
             (4 - self.quarters) % 4
@@ -155,17 +167,64 @@ pub fn write_transform(
     view_quarters: u8,
     options: &EditOptions,
 ) -> Result<WriteOutcome, String> {
+    write_transform_undoable(path, op, view_quarters, options, UndoPolicy::OFF, &NoTrash)
+        .map(|(outcome, _)| outcome)
+}
+
+/// [`write_transform`] that also leaves an undo record (D-048, D-053): a lossless write records its
+/// inverse; the lossy fallback keeps the original in the `policy` store first (trash / memory) and
+/// is refused, file untouched, when that store refuses.
+pub fn write_transform_undoable(
+    path: &Path,
+    op: EditOp,
+    view_quarters: u8,
+    options: &EditOptions,
+    policy: UndoPolicy,
+    bin: &dyn TrashBin,
+) -> Result<(WriteOutcome, Option<EditUndo>), String> {
+    let extra = Orient::from_quarters(view_quarters).then(op.orient());
+    let mut sink = Sink::new(policy, bin);
+    let outcome = write_extra(path, op, extra, options, &mut sink)?;
+    Ok((outcome, sink.record))
+}
+
+/// The write behind both: bake `extra` (on top of upright) into the file. `op` only words messages.
+fn write_extra(
+    path: &Path,
+    op: EditOp,
+    extra: Orient,
+    options: &EditOptions,
+    sink: &mut Sink,
+) -> Result<WriteOutcome, String> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
         .map(str::to_ascii_lowercase)
         .unwrap_or_default();
     match ext.as_str() {
-        "jpg" | "jpeg" => jpeg::write(path, op, view_quarters, options),
-        "png" => write_png(path, op, view_quarters, options.keep_mtime),
+        "jpg" | "jpeg" => jpeg::write(path, op, extra, options, sink),
+        "png" => write_png(path, op, extra, options.keep_mtime, sink),
         _ => Err(format!(
             "write-back is lossless-only (JPEG, PNG) - .{ext} kept as is"
         )),
+    }
+}
+
+/// Undo of a lossless rotate / flip: turn the file back by the inverse of `extra`. Lossless only -
+/// if the inverse would need a re-encode, refuse (the file stays as the edit left it).
+pub(crate) fn write_inverse(path: &Path, extra: Orient, keep_mtime: bool) -> Result<(), String> {
+    let options = EditOptions {
+        keep_mtime,
+        jpeg_lossy_fallback: false,
+        jpeg_fallback_quality: DEFAULT_JPEG_FALLBACK_QUALITY,
+        allow_lossy: false,
+    };
+    let mut sink = Sink::new(UndoPolicy::OFF, &NoTrash);
+    match write_extra(path, EditOp::RotateCW, extra.inverse(), &options, &mut sink)? {
+        WriteOutcome::Done(_) => Ok(()),
+        WriteOutcome::NeedsLossyConfirm(_) => {
+            Err("undo: turning back is not lossless here - file kept as is".into())
+        }
     }
 }
 
@@ -202,6 +261,18 @@ pub fn crop_grid(path: &Path, view_quarters: u8) -> (u32, u32) {
 /// defense. PNG = decode, orient, pixel crop, re-encode. A crop changes WHAT the photo is, so the
 /// mtime always updates - no config key (owner ruling 2026-09-16).
 pub fn write_crop(path: &Path, rect: CropRect, view_quarters: u8) -> Result<String, String> {
+    write_crop_undoable(path, rect, view_quarters, UndoPolicy::OFF, &NoTrash).map(|(msg, _)| msg)
+}
+
+/// [`write_crop`] that keeps the original in the `policy` store first (D-048, D-053) and returns
+/// the undo record; a refused store refuses the crop, file untouched.
+pub fn write_crop_undoable(
+    path: &Path,
+    rect: CropRect,
+    view_quarters: u8,
+    policy: UndoPolicy,
+    bin: &dyn TrashBin,
+) -> Result<(String, Option<EditUndo>), String> {
     if rect.w == 0 || rect.h == 0 {
         return Err("crop region is empty - file kept as is".to_string());
     }
@@ -210,18 +281,25 @@ pub fn write_crop(path: &Path, rect: CropRect, view_quarters: u8) -> Result<Stri
         .and_then(|e| e.to_str())
         .map(str::to_ascii_lowercase)
         .unwrap_or_default();
-    match ext.as_str() {
-        "jpg" | "jpeg" => jpeg::crop(path, rect, view_quarters),
-        "png" => crop_png(path, rect, view_quarters),
+    let mut sink = Sink::new(policy, bin);
+    let msg = match ext.as_str() {
+        "jpg" | "jpeg" => jpeg::crop(path, rect, view_quarters, &mut sink),
+        "png" => crop_png(path, rect, view_quarters, &mut sink),
         _ => Err(format!(
             "write-back is lossless-only (JPEG, PNG) - .{ext} kept as is"
         )),
-    }
+    }?;
+    Ok((msg, sink.record))
 }
 
 /// PNG crop: decode, apply the view rotation, cut the rect (clamped to the image), re-encode.
 /// Pixel-exact; the mtime moves (content changed).
-fn crop_png(path: &Path, rect: CropRect, view_quarters: u8) -> Result<String, String> {
+fn crop_png(
+    path: &Path,
+    rect: CropRect,
+    view_quarters: u8,
+    sink: &mut Sink,
+) -> Result<String, String> {
     let img = image::open(path).map_err(|e| format!("decode {}: {e}", path.display()))?;
     let oriented = apply_orient_dynamic(&img, Orient::from_quarters(view_quarters));
     if rect.x >= oriented.width() || rect.y >= oriented.height() {
@@ -236,29 +314,8 @@ fn crop_png(path: &Path, rect: CropRect, view_quarters: u8) -> Result<String, St
         image::ImageFormat::Png,
     )
     .map_err(|e| format!("encode PNG: {e}"))?;
-    overwrite_atomic(path, &bytes, false)?;
+    sink.commit(path, &bytes, false, Kind::Destructive)?;
     Ok(format!("cropped to {w}x{h} on disk (PNG re-encoded)"))
-}
-
-/// Overwrite `path` atomically with `bytes`: write `<name>.blik-tmp` beside it, rename over, and restore
-/// the pre-write mtime when `keep_mtime`. The tmp file is removed on any failure.
-fn overwrite_atomic(path: &Path, bytes: &[u8], keep_mtime: bool) -> Result<(), String> {
-    let mtime = std::fs::metadata(path)
-        .map(|m| filetime::FileTime::from_last_modification_time(&m))
-        .map_err(|e| format!("stat {}: {e}", path.display()))?;
-    let mut tmp_name = path.file_name().unwrap_or_default().to_os_string();
-    tmp_name.push(".blik-tmp");
-    let tmp = path.with_file_name(tmp_name);
-    std::fs::write(&tmp, bytes).map_err(|e| format!("write {}: {e}", tmp.display()))?;
-    if let Err(e) = std::fs::rename(&tmp, path) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(format!("rename to {}: {e}", path.display()));
-    }
-    if keep_mtime {
-        // Best-effort: a filesystem that cannot set times still has the correct pixels in place.
-        let _ = filetime::set_file_mtime(path, mtime);
-    }
-    Ok(())
 }
 
 fn op_word(op: EditOp) -> &'static str {
@@ -288,11 +345,12 @@ fn op_verb(op: EditOp) -> &'static str {
 fn write_png(
     path: &Path,
     op: EditOp,
-    view_quarters: u8,
+    extra: Orient,
     keep_mtime: bool,
+    sink: &mut Sink,
 ) -> Result<WriteOutcome, String> {
     let img = image::open(path).map_err(|e| format!("decode {}: {e}", path.display()))?;
-    let net = Orient::from_quarters(view_quarters).then(op.orient());
+    let net = extra;
     let out = apply_orient_dynamic(&img, net);
     let mut bytes = Vec::new();
     out.write_to(
@@ -300,7 +358,7 @@ fn write_png(
         image::ImageFormat::Png,
     )
     .map_err(|e| format!("encode PNG: {e}"))?;
-    overwrite_atomic(path, &bytes, keep_mtime)?;
+    sink.commit(path, &bytes, keep_mtime, Kind::Lossless(extra))?;
     Ok(WriteOutcome::Done(format!(
         "{} on disk (PNG re-encoded)",
         op_word(op)
@@ -321,7 +379,7 @@ fn apply_orient_dynamic(img: &image::DynamicImage, net: Orient) -> image::Dynami
 #[cfg(feature = "turbo")]
 mod jpeg {
     use super::{
-        op_verb, op_word, overwrite_atomic, CropRect, EditOp, EditOptions, Orient, WriteOutcome,
+        op_verb, op_word, CropRect, EditOp, EditOptions, Kind, Orient, Sink, WriteOutcome,
     };
     use std::path::Path;
 
@@ -344,14 +402,13 @@ mod jpeg {
     pub fn write(
         path: &Path,
         op: EditOp,
-        view_quarters: u8,
+        extra: Orient,
         options: &EditOptions,
+        sink: &mut Sink,
     ) -> Result<WriteOutcome, String> {
         let bytes = std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
         let exif_orientation = crate::exif::read_orientation_bytes(&bytes).unwrap_or(1);
-        let net = Orient::from_exif(exif_orientation)
-            .then(Orient::from_quarters(view_quarters))
-            .then(op.orient());
+        let net = Orient::from_exif(exif_orientation).then(extra);
         let mut transform = turbojpeg::Transform::op(transform_op(net));
         // `perfect`: never let libjpeg-turbo leave (or trim) partial MCU blocks - a JPEG whose
         // width/height is not a multiple of the MCU size cannot be transformed losslessly (spike S8
@@ -376,7 +433,7 @@ mod jpeg {
                     options.jpeg_fallback_quality
                 )));
             }
-            Err(_) => return reencode(path, &bytes, net, exif_orientation, op, options),
+            Err(_) => return reencode(path, &bytes, net, exif_orientation, op, options, sink),
         };
         if exif_orientation != 1 {
             // The transform copied the EXIF segment verbatim; without the reset every EXIF-aware viewer
@@ -385,7 +442,7 @@ mod jpeg {
             patch_exif_orientation(&mut out, 1)
                 .map_err(|e| format!("EXIF orientation reset failed ({e}) - file kept as is"))?;
         }
-        overwrite_atomic(path, &out, options.keep_mtime)?;
+        sink.commit(path, &out, options.keep_mtime, Kind::Lossless(extra))?;
         Ok(WriteOutcome::Done(format!(
             "{} on disk (lossless)",
             op_word(op)
@@ -403,6 +460,7 @@ mod jpeg {
         exif_orientation: u32,
         op: EditOp,
         options: &EditOptions,
+        sink: &mut Sink,
     ) -> Result<WriteOutcome, String> {
         let mut decompressor =
             turbojpeg::Decompressor::new().map_err(|e| format!("libjpeg-turbo: {e}"))?;
@@ -453,7 +511,7 @@ mod jpeg {
             patch_exif_orientation(&mut out, 1)
                 .map_err(|e| format!("EXIF orientation reset failed ({e}) - file kept as is"))?;
         }
-        overwrite_atomic(path, &out, options.keep_mtime)?;
+        sink.commit(path, &out, options.keep_mtime, Kind::Destructive)?;
         Ok(WriteOutcome::Done(format!(
             "{} on disk (re-encoded, quality {quality} - NOT lossless)",
             op_word(op)
@@ -489,7 +547,12 @@ mod jpeg {
     /// region, `perfect=true`. The caller framed `rect` on screen, which IS destination space (spike
     /// S9 R1); turbojpeg refuses an imperfect op (unaligned source + rotation), and the origin grid is
     /// re-checked here for a friendly message. The mtime always moves - content changed.
-    pub fn crop(path: &Path, rect: CropRect, view_quarters: u8) -> Result<String, String> {
+    pub fn crop(
+        path: &Path,
+        rect: CropRect,
+        view_quarters: u8,
+        sink: &mut Sink,
+    ) -> Result<String, String> {
         let bytes = std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
         let header =
             turbojpeg::read_header(&bytes).map_err(|e| format!("read JPEG header: {e}"))?;
@@ -531,7 +594,7 @@ mod jpeg {
             patch_exif_orientation(&mut out, 1)
                 .map_err(|e| format!("EXIF orientation reset failed ({e}) - file kept as is"))?;
         }
-        overwrite_atomic(path, &out, false)?;
+        sink.commit(path, &out, false, Kind::Destructive)?;
         Ok(format!("cropped to {w}x{h} on disk (lossless)"))
     }
 
@@ -655,17 +718,23 @@ mod jpeg {
 
 #[cfg(not(feature = "turbo"))]
 mod jpeg {
-    use super::{CropRect, EditOp, EditOptions, WriteOutcome};
+    use super::{CropRect, EditOp, EditOptions, Orient, Sink, WriteOutcome};
     use std::path::Path;
 
-    pub fn write(_: &Path, _: EditOp, _: u8, _: &EditOptions) -> Result<WriteOutcome, String> {
+    pub fn write(
+        _: &Path,
+        _: EditOp,
+        _: Orient,
+        _: &EditOptions,
+        _: &mut Sink,
+    ) -> Result<WriteOutcome, String> {
         Err(
             "this build lacks lossless JPEG support (blik-core built without the `turbo` feature)"
                 .into(),
         )
     }
 
-    pub fn crop(_: &Path, _: CropRect, _: u8) -> Result<String, String> {
+    pub fn crop(_: &Path, _: CropRect, _: u8, _: &mut Sink) -> Result<String, String> {
         Err(
             "this build lacks lossless JPEG support (blik-core built without the `turbo` feature)"
                 .into(),
@@ -969,6 +1038,61 @@ mod tests {
     // ---- JPEG paths (need the default `turbo` feature) ----
 
     #[cfg(feature = "turbo")]
+    fn trash_policy() -> UndoPolicy {
+        UndoPolicy::new(crate::edit_undo::UndoMode::Trash, 1)
+    }
+
+    #[test]
+    fn png_rotate_undo_turns_back_exactly() {
+        use crate::edit_undo::{undo, UndoMode};
+        let dir = scratch_dir("png-undo-rot");
+        let path = dir.join("probe.png");
+        let img = image::RgbImage::from_fn(30, 20, |x, y| {
+            image::Rgb([(x * 7 % 256) as u8, (y * 11 % 256) as u8, 9])
+        });
+        img.save(&path).unwrap();
+        let bin = crate::edit_undo::tests::FolderTrash::new(&dir.join("bin"));
+        // View turned CW + a horizontal flip: the inverse must undo both.
+        let (outcome, rec) = write_transform_undoable(
+            &path,
+            EditOp::FlipHorizontal,
+            1,
+            &EditOptions::new(true),
+            UndoPolicy::new(UndoMode::Trash, 1),
+            &bin,
+        )
+        .unwrap();
+        assert!(matches!(outcome, WriteOutcome::Done(_)));
+        let rec = rec.expect("a lossless write records its inverse");
+        assert!(matches!(rec, EditUndo::Inverse { .. }));
+        undo(&rec, &bin).unwrap();
+        assert_eq!(image::open(&path).unwrap().to_rgb8(), img);
+        assert_eq!(bin.len(), 0, "a lossless undo needs no store");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn png_crop_undo_brings_the_original_bytes_back() {
+        let dir = scratch_dir("png-undo-crop");
+        let path = dir.join("probe.png");
+        image::RgbImage::from_fn(40, 30, |x, y| image::Rgb([x as u8, y as u8, 3]))
+            .save(&path)
+            .unwrap();
+        let original = std::fs::read(&path).unwrap();
+        let bin = crate::edit_undo::tests::FolderTrash::new(&dir.join("bin"));
+        let rect = CropRect {
+            x: 2,
+            y: 3,
+            w: 10,
+            h: 10,
+        };
+        let (_, rec) = write_crop_undoable(&path, rect, 0, trash_policy(), &bin).unwrap();
+        assert_eq!(image::open(&path).unwrap().width(), 10);
+        crate::edit_undo::undo(&rec.unwrap(), &bin).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     mod jpeg_tests {
         use super::*;
 
@@ -1034,6 +1158,77 @@ mod tests {
                 .map(|(x, y)| x.abs_diff(*y))
                 .max()
                 .unwrap_or(0)
+        }
+
+        #[test]
+        fn jpeg_crop_and_lossy_rotate_undo_restore_the_bytes() {
+            use crate::edit_undo::{undo, UndoMode};
+            let dir = scratch_dir("jpeg-undo");
+            let bin = crate::edit_undo::tests::FolderTrash::new(&dir.join("bin"));
+            // Lossless crop, trash store: byte-identical original back.
+            let path = dir.join("aligned.jpg");
+            let original = with_exif(&synth_jpeg(160, 96, turbojpeg::Subsamp::Sub2x2), 6);
+            std::fs::write(&path, &original).unwrap();
+            let rect = CropRect {
+                x: 16,
+                y: 16,
+                w: 32,
+                h: 32,
+            };
+            let (_, rec) = write_crop_undoable(&path, rect, 0, trash_policy(), &bin).unwrap();
+            undo(&rec.unwrap(), &bin).unwrap();
+            assert_eq!(std::fs::read(&path).unwrap(), original);
+            // Confirmed lossy re-encode, memory store: byte-identical original back.
+            let odd = dir.join("odd.jpg");
+            let odd_original = synth_jpeg(100, 70, turbojpeg::Subsamp::Sub2x2);
+            std::fs::write(&odd, &odd_original).unwrap();
+            let confirmed = EditOptions {
+                allow_lossy: true,
+                ..EditOptions::new(false)
+            };
+            let (outcome, rec) = write_transform_undoable(
+                &odd,
+                EditOp::RotateCW,
+                0,
+                &confirmed,
+                UndoPolicy::new(UndoMode::Memory, 1),
+                &bin,
+            )
+            .unwrap();
+            assert!(matches!(outcome, WriteOutcome::Done(ref m) if m.contains("NOT lossless")));
+            let rec = rec.unwrap();
+            assert!(matches!(rec, EditUndo::Memory { .. }));
+            undo(&rec, &bin).unwrap();
+            assert_eq!(std::fs::read(&odd).unwrap(), odd_original);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn jpeg_rotate_undo_shows_the_original_upright() {
+            use crate::edit_undo::{undo, UndoMode};
+            let dir = scratch_dir("jpeg-undo-rot");
+            let path = dir.join("probe.jpg");
+            let plain = synth_jpeg(160, 96, turbojpeg::Subsamp::Sub2x2);
+            std::fs::write(&path, with_exif(&plain, 6)).unwrap();
+            let bin = crate::edit_undo::tests::FolderTrash::new(&dir.join("bin"));
+            let (_, rec) = write_transform_undoable(
+                &path,
+                EditOp::RotateCW,
+                1,
+                &EditOptions::new(false),
+                UndoPolicy::new(UndoMode::Trash, 1),
+                &bin,
+            )
+            .unwrap();
+            undo(&rec.unwrap(), &bin).unwrap();
+            // Undo turns back the view rotation + the op; the EXIF orientation stays baked in
+            // (tag 1), so the file shows what the original showed: the stored pixels turned CW.
+            let out = std::fs::read(&path).unwrap();
+            assert_eq!(crate::exif::read_orientation_bytes(&out), Some(1));
+            let expect = image::imageops::rotate90(&decode(&plain));
+            assert!(max_diff(&decode(&out), &expect) <= 4);
+            assert_eq!(bin.len(), 0);
+            let _ = std::fs::remove_dir_all(&dir);
         }
 
         #[test]

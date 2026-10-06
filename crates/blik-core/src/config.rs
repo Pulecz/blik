@@ -245,6 +245,12 @@ pub struct LoadedConfig {
     pub edit_jpeg_lossy_fallback: bool,
     /// `[edit] jpeg_fallback_quality` (1-100, default 95): re-encode quality of that lossy fallback.
     pub edit_jpeg_fallback_quality: u8,
+    /// `[edit] undo` (trash | memory | off, default trash): where a crop or lossy re-encode keeps the
+    /// original so `u` can bring it back (D-048, D-053).
+    pub edit_undo: crate::edit_undo::UndoMode,
+    /// `[edit] undo_memory_mb` (1-65536, default 512): the largest file memory mode will hold; a
+    /// bigger one refuses the edit.
+    pub edit_undo_memory_mb: usize,
     /// `[colors]` (v0.5.1).
     pub palette: Palette,
     pub warnings: Vec<String>,
@@ -281,6 +287,8 @@ impl LoadedConfig {
             edit_rotate_keeps_mtime: true,
             edit_jpeg_lossy_fallback: true,
             edit_jpeg_fallback_quality: crate::edit::DEFAULT_JPEG_FALLBACK_QUALITY,
+            edit_undo: crate::edit_undo::UndoMode::Trash,
+            edit_undo_memory_mb: crate::edit_undo::DEFAULT_UNDO_MEMORY_MB,
             palette: Palette::default(),
             warnings: Vec::new(),
             path: None,
@@ -422,6 +430,8 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "rotate_keeps_mtime",
             "jpeg_lossy_fallback",
             "jpeg_fallback_quality",
+            "undo",
+            "undo_memory_mb",
         ],
     ),
     (
@@ -508,6 +518,16 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         label,
         w,
     ) as u8;
+    cfg.edit_undo = edit_undo_from_toml(&table, label, w);
+    cfg.edit_undo_memory_mb = section_integer(
+        &table,
+        "edit",
+        "undo_memory_mb",
+        &(1..=65536),
+        crate::edit_undo::DEFAULT_UNDO_MEMORY_MB,
+        label,
+        w,
+    );
     cfg.palette = colors_from_toml(&table, label, w);
     cfg
 }
@@ -602,6 +622,34 @@ fn view_slideshow_secs(table: &toml::Table, label: &str, warnings: &mut Vec<Stri
                 "config: {label} [view] slideshow_secs must be a number, using {DEFAULT_SLIDESHOW_SECS}"
             ));
             DEFAULT_SLIDESHOW_SECS
+        }
+    }
+}
+
+/// Parse `[edit] undo` (trash | memory | off, default trash). A wrong value warns and keeps trash.
+fn edit_undo_from_toml(
+    table: &toml::Table,
+    label: &str,
+    warnings: &mut Vec<String>,
+) -> crate::edit_undo::UndoMode {
+    let default = crate::edit_undo::UndoMode::Trash;
+    let Some(v) = table
+        .get("edit")
+        .and_then(|e| e.as_table())
+        .and_then(|e| e.get("undo"))
+    else {
+        return default;
+    };
+    match v.as_str() {
+        Some(s) => s.parse().unwrap_or_else(|e: String| {
+            warnings.push(format!("config: {label} [edit] {e}, using trash"));
+            default
+        }),
+        None => {
+            warnings.push(format!(
+                "config: {label} [edit] undo must be a string (trash | memory | off), using trash"
+            ));
+            default
         }
     }
 }
@@ -999,6 +1047,27 @@ mod tests {
             crate::edit::DEFAULT_JPEG_FALLBACK_QUALITY
         );
         assert_eq!(cfg.palette, Palette::default());
+    }
+
+    #[test]
+    fn edit_undo_keys_parse_and_warn() {
+        use crate::edit_undo::UndoMode;
+        let cfg = parse("", "t");
+        assert_eq!(cfg.edit_undo, UndoMode::Trash);
+        assert_eq!(cfg.edit_undo_memory_mb, 512);
+        let cfg = parse("[edit]\nundo = \"memory\"\nundo_memory_mb = 64\n", "t");
+        assert_eq!(cfg.edit_undo, UndoMode::Memory);
+        assert_eq!(cfg.edit_undo_memory_mb, 64);
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        let cfg = parse("[edit]\nundo = \"bin\"\nundo_memory_mb = 0\n", "t");
+        assert_eq!(cfg.edit_undo, UndoMode::Trash);
+        assert_eq!(cfg.edit_undo_memory_mb, 512);
+        assert_eq!(cfg.warnings.len(), 2, "{:?}", cfg.warnings);
+        assert!(
+            cfg.warnings[0].contains("trash | memory | off"),
+            "{:?}",
+            cfg.warnings
+        );
     }
 
     #[test]

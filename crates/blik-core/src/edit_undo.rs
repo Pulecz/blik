@@ -1,0 +1,743 @@
+//! Undo for on-disk edits (DESIGN sec 5 "Undo for destructive edits", D-048, D-053).
+//!
+//! A crop or a lossy re-encode throws pixels away, so before the new bytes replace the file the
+//! original goes somewhere it can come back from - the store `[edit] undo` names:
+//! - `trash` (default): the original moves to the XDG trash (a rename on the same filesystem, no
+//!   copy) and the new bytes take its place. Undo sends the EDITED file to the trash too (undo never
+//!   deletes) and restores the trash item recorded at edit time - by its id, not "the newest item
+//!   for this path", which after the first step would be the edited file. A refused trash refuses
+//!   the edit: the file stays as it was.
+//! - `memory`: the original bytes stay in RAM until the next edit or quit, capped by `[edit]
+//!   undo_memory_mb`; a bigger file refuses the edit (no silent edit-without-undo).
+//! - `off`: no store, no undo.
+//!
+//! A lossless rotate / flip needs no store: its undo is the inverse transform (D-048).
+//!
+//! One record at a time (single-level, shared with cull undo in the app). Trash and inverse records
+//! persist in `<state dir>/edit-undo.toml`, so `u` still works after a restart; every undo first
+//! checks the file is still the one the edit wrote (size + mtime) and refuses otherwise.
+
+use std::path::{Path, PathBuf};
+use std::str::FromStr;
+
+use crate::edit::Orient;
+
+/// Built-in `[edit] undo_memory_mb`.
+pub const DEFAULT_UNDO_MEMORY_MB: usize = 512;
+
+/// Where a destructive edit keeps the original (`[edit] undo`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UndoMode {
+    Trash,
+    Memory,
+    Off,
+}
+
+impl FromStr for UndoMode {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "trash" => Ok(UndoMode::Trash),
+            "memory" => Ok(UndoMode::Memory),
+            "off" => Ok(UndoMode::Off),
+            other => Err(format!("undo '{other}' is not one of trash | memory | off")),
+        }
+    }
+}
+
+/// The `[edit] undo` + `[edit] undo_memory_mb` pair an edit runs under.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UndoPolicy {
+    pub mode: UndoMode,
+    pub memory_cap_bytes: u64,
+}
+
+impl UndoPolicy {
+    /// No store, no record (the plain write-back of v0.6.0; what the non-undo entry points use).
+    pub const OFF: UndoPolicy = UndoPolicy {
+        mode: UndoMode::Off,
+        memory_cap_bytes: 0,
+    };
+
+    pub fn new(mode: UndoMode, memory_mb: usize) -> UndoPolicy {
+        UndoPolicy {
+            mode,
+            memory_cap_bytes: memory_mb as u64 * 1024 * 1024,
+        }
+    }
+}
+
+/// Size + mtime of a file: how undo tells "still the file the edit wrote" from "changed since".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stamp {
+    pub len: u64,
+    pub mtime_s: i64,
+    pub mtime_ns: u32,
+}
+
+impl Stamp {
+    pub fn of(path: &Path) -> Result<Stamp, String> {
+        let meta = std::fs::metadata(path).map_err(|e| format!("stat {}: {e}", path.display()))?;
+        let mtime = filetime::FileTime::from_last_modification_time(&meta);
+        Ok(Stamp {
+            len: meta.len(),
+            mtime_s: mtime.unix_seconds(),
+            mtime_ns: mtime.nanoseconds(),
+        })
+    }
+
+    fn set_mtime(&self, path: &Path) {
+        // Best-effort, like the edit path: a filesystem that cannot set times still has the bytes.
+        let _ = filetime::set_file_mtime(
+            path,
+            filetime::FileTime::from_unix_time(self.mtime_s, self.mtime_ns),
+        );
+    }
+}
+
+/// One undoable edit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EditUndo {
+    /// The original is the trash item `trash_id` (on Linux: the path of its `.trashinfo` file).
+    Trash {
+        path: PathBuf,
+        trash_id: String,
+        edited: Stamp,
+    },
+    /// The original bytes and mtime, in RAM (never persisted).
+    Memory {
+        path: PathBuf,
+        original: Vec<u8>,
+        original_stamp: Stamp,
+        edited: Stamp,
+    },
+    /// A lossless rotate / flip: undo applies the inverse of `extra` (the view rotation + op the
+    /// edit baked in on top of upright).
+    Inverse {
+        path: PathBuf,
+        extra: Orient,
+        keep_mtime: bool,
+        edited: Stamp,
+    },
+}
+
+impl EditUndo {
+    pub fn path(&self) -> &Path {
+        match self {
+            EditUndo::Trash { path, .. }
+            | EditUndo::Memory { path, .. }
+            | EditUndo::Inverse { path, .. } => path,
+        }
+    }
+
+    /// Whether the file is still exactly what the edit wrote (an undo can still work).
+    pub fn still_matches(&self) -> bool {
+        Stamp::of(self.path()).ok() == Some(self.edited())
+    }
+
+    fn edited(&self) -> Stamp {
+        match self {
+            EditUndo::Trash { edited, .. }
+            | EditUndo::Memory { edited, .. }
+            | EditUndo::Inverse { edited, .. } => *edited,
+        }
+    }
+}
+
+/// The trash operations edit undo needs. The real one is [`SystemTrash`]; unit tests use a folder.
+pub trait TrashBin {
+    /// Move `path` to the trash; return the id of the item it became.
+    fn trash(&self, path: &Path) -> Result<String, String>;
+    /// Put the item `id` back at `original`, where it came from (refuses an occupied original).
+    fn restore(&self, id: &str, original: &Path) -> Result<(), String>;
+}
+
+/// The XDG trash, through the `trash` crate (the same trash cull uses, `fileops::trash`).
+pub struct SystemTrash;
+
+/// The `.trashinfo` files in every trash folder whose name could belong to `name` (`name.trashinfo`,
+/// `name.2.trashinfo`, ...). One readdir per trash folder, no file read - listing the whole trash
+/// through the crate costs 0.7-2 s on a desktop (1,700 items across the mounts' trashes, measured
+/// 2026-10-06); this costs milliseconds.
+fn info_files_named(name: &std::ffi::OsStr) -> Result<std::collections::HashSet<PathBuf>, String> {
+    let folders = trash::os_limited::trash_folders().map_err(|e| format!("trash folders: {e}"))?;
+    let prefix = name.to_string_lossy().into_owned();
+    let mut out = std::collections::HashSet::new();
+    for folder in folders {
+        let Ok(entries) = std::fs::read_dir(folder.join("info")) else {
+            continue;
+        };
+        for e in entries.flatten() {
+            let n = e.file_name();
+            let n = n.to_string_lossy();
+            if n.starts_with(&prefix) && n.ends_with(".trashinfo") {
+                out.insert(e.path());
+            }
+        }
+    }
+    Ok(out)
+}
+
+impl TrashBin for SystemTrash {
+    fn trash(&self, path: &Path) -> Result<String, String> {
+        // The crate's delete does not say which item it made, and older items may share the name (an
+        // earlier edit of the same file). The new id - its .trashinfo path - is the one that was not
+        // there before.
+        let name = path
+            .file_name()
+            .ok_or_else(|| format!("trash {}: no file name", path.display()))?;
+        let before = info_files_named(name)?;
+        trash::delete(path).map_err(|e| format!("trash {}: {e}", path.display()))?;
+        let after = info_files_named(name)?;
+        let mut new = after.difference(&before);
+        match (new.next(), new.next()) {
+            (Some(id), None) => id
+                .to_str()
+                .map(str::to_string)
+                .ok_or_else(|| format!("trash {}: non-UTF-8 trash path", path.display())),
+            _ => Err(format!(
+                "trash {}: cannot tell which trash item it became",
+                path.display()
+            )),
+        }
+    }
+
+    /// Restore the trash item `id` (a .trashinfo path) to `original`, without listing the trash.
+    fn restore(&self, id: &str, original: &Path) -> Result<(), String> {
+        if !Path::new(id).exists() {
+            return Err("the original is no longer in the trash".into());
+        }
+        let item = trash::TrashItem {
+            id: id.into(),
+            name: original.file_name().unwrap_or_default().to_os_string(),
+            original_parent: original.parent().unwrap_or(Path::new("/")).to_path_buf(),
+            time_deleted: 0,
+        };
+        trash::os_limited::restore_all([item]).map_err(|e| format!("restore: {e}"))
+    }
+}
+
+/// A trash that refuses everything: for the plain (no-undo) entry points, which never reach it.
+pub struct NoTrash;
+
+impl TrashBin for NoTrash {
+    fn trash(&self, path: &Path) -> Result<String, String> {
+        Err(format!("trash {}: not used without undo", path.display()))
+    }
+    fn restore(&self, _: &str, _: &Path) -> Result<(), String> {
+        Err("nothing to restore".into())
+    }
+}
+
+/// What kind of write an edit is, for the undo store.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Kind {
+    /// Pixels are lost (crop, lossy re-encode): the original goes to the store.
+    Destructive,
+    /// Lossless rotate / flip: `extra` is undone by its inverse; no store.
+    Lossless(Orient),
+}
+
+/// Where an edit's bytes go: the undo policy, the trash, and the record the write leaves behind.
+pub(crate) struct Sink<'a> {
+    policy: UndoPolicy,
+    bin: &'a dyn TrashBin,
+    pub(crate) record: Option<EditUndo>,
+}
+
+impl<'a> Sink<'a> {
+    pub(crate) fn new(policy: UndoPolicy, bin: &'a dyn TrashBin) -> Sink<'a> {
+        Sink {
+            policy,
+            bin,
+            record: None,
+        }
+    }
+
+    /// Replace `path` with `bytes` (atomically: tmp beside it + rename), keeping the original where
+    /// the policy says. Every failure leaves the file as it was and removes the tmp.
+    pub(crate) fn commit(
+        &mut self,
+        path: &Path,
+        bytes: &[u8],
+        keep_mtime: bool,
+        kind: Kind,
+    ) -> Result<(), String> {
+        self.record = None;
+        match (kind, self.policy.mode) {
+            (_, UndoMode::Off) => overwrite_atomic(path, bytes, keep_mtime),
+            (Kind::Lossless(extra), _) => {
+                overwrite_atomic(path, bytes, keep_mtime)?;
+                self.record = Some(EditUndo::Inverse {
+                    path: absolute(path),
+                    extra,
+                    keep_mtime,
+                    edited: Stamp::of(path)?,
+                });
+                Ok(())
+            }
+            (Kind::Destructive, UndoMode::Memory) => {
+                let original_stamp = Stamp::of(path)?;
+                if original_stamp.len > self.policy.memory_cap_bytes {
+                    return Err(format!(
+                        "{} MiB is over [edit] undo_memory_mb = {} - file kept as is (raise the cap, \
+                         or [edit] undo = \"trash\")",
+                        original_stamp.len.div_ceil(1024 * 1024),
+                        self.policy.memory_cap_bytes / (1024 * 1024)
+                    ));
+                }
+                let original =
+                    std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+                overwrite_atomic(path, bytes, keep_mtime)?;
+                self.record = Some(EditUndo::Memory {
+                    path: absolute(path),
+                    original,
+                    original_stamp,
+                    edited: Stamp::of(path)?,
+                });
+                Ok(())
+            }
+            (Kind::Destructive, UndoMode::Trash) => {
+                let original_stamp = Stamp::of(path)?;
+                let tmp = write_tmp(path, bytes)?;
+                let id = match self.bin.trash(path) {
+                    Ok(id) => id,
+                    Err(e) => {
+                        let _ = std::fs::remove_file(&tmp);
+                        return Err(format!(
+                            "{e} - file kept as is (no trash here: set [edit] undo = \"memory\" \
+                             or \"off\")"
+                        ));
+                    }
+                };
+                if let Err(e) = std::fs::rename(&tmp, path) {
+                    let _ = std::fs::remove_file(&tmp);
+                    let back = self.bin.restore(&id, path);
+                    return Err(match back {
+                        Ok(()) => format!("rename to {}: {e} - original restored", path.display()),
+                        Err(b) => format!(
+                            "rename to {}: {e}; restoring the original failed ({b}) - it is in \
+                             the trash",
+                            path.display()
+                        ),
+                    });
+                }
+                if keep_mtime {
+                    original_stamp.set_mtime(path);
+                }
+                self.record = Some(EditUndo::Trash {
+                    path: absolute(path),
+                    trash_id: id,
+                    edited: Stamp::of(path)?,
+                });
+                Ok(())
+            }
+        }
+    }
+}
+
+/// The record keeps an absolute path: it is persisted and read back by a later process, maybe started
+/// in another directory (and the trash stores absolute originals).
+fn absolute(path: &Path) -> PathBuf {
+    std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+fn write_tmp(path: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
+    let mut tmp_name = path.file_name().unwrap_or_default().to_os_string();
+    tmp_name.push(".blik-tmp");
+    let tmp = path.with_file_name(tmp_name);
+    std::fs::write(&tmp, bytes).map_err(|e| format!("write {}: {e}", tmp.display()))?;
+    Ok(tmp)
+}
+
+/// Overwrite `path` atomically with `bytes`: write `<name>.blik-tmp` beside it, rename over, and
+/// restore the pre-write mtime when `keep_mtime`. The tmp file is removed on any failure.
+pub(crate) fn overwrite_atomic(path: &Path, bytes: &[u8], keep_mtime: bool) -> Result<(), String> {
+    let before = Stamp::of(path)?;
+    let tmp = write_tmp(path, bytes)?;
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("rename to {}: {e}", path.display()));
+    }
+    if keep_mtime {
+        before.set_mtime(path);
+    }
+    Ok(())
+}
+
+/// Undo `rec`: refuse unless the file is still exactly what the edit wrote; then bring the
+/// original back (trash / memory) or apply the inverse transform. Returns the status message.
+pub fn undo(rec: &EditUndo, bin: &dyn TrashBin) -> Result<String, String> {
+    let path = rec.path();
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let now = Stamp::of(path).map_err(|_| format!("undo: {name} is gone - nothing restored"))?;
+    if now != rec.edited() {
+        return Err(format!(
+            "undo: {name} changed since the edit - refused, file kept as is"
+        ));
+    }
+    match rec {
+        EditUndo::Trash { trash_id, .. } => {
+            bin.trash(path)
+                .map_err(|e| format!("undo: {e} - file kept as is"))?;
+            bin.restore(trash_id, path).map_err(|e| {
+                format!("undo: {e}; the edited {name} is in the trash too - restore it from there")
+            })?;
+            Ok(format!(
+                "undo: original {name} back from the trash (the edited one is in the trash)"
+            ))
+        }
+        EditUndo::Memory {
+            original,
+            original_stamp,
+            ..
+        } => {
+            overwrite_atomic(path, original, false)?;
+            original_stamp.set_mtime(path);
+            Ok(format!("undo: original {name} restored"))
+        }
+        EditUndo::Inverse {
+            extra, keep_mtime, ..
+        } => {
+            crate::edit::write_inverse(path, *extra, *keep_mtime)?;
+            Ok(format!("undo: {name} turned back on disk (lossless)"))
+        }
+    }
+}
+
+// --- the persisted record -------------------------------------------------------------------------
+
+/// `<state dir>/edit-undo.toml`.
+pub fn record_file() -> Option<PathBuf> {
+    crate::config::state_dir().map(|d| d.join("edit-undo.toml"))
+}
+
+/// Remember `rec` across restarts (trash + inverse records; a memory record cannot outlive the
+/// process, so it clears the file instead - an older record must not come back after it).
+pub fn save(rec: &EditUndo) -> Result<(), String> {
+    let file = record_file().ok_or("no state directory (HOME unset?)")?;
+    save_to(&file, rec)
+}
+
+/// Forget the persisted record (used, superseded by a cull op, or memory-mode).
+pub fn clear() {
+    if let Some(file) = record_file() {
+        let _ = std::fs::remove_file(file);
+    }
+}
+
+/// The persisted record, if any and readable. A damaged file is ignored (never an error: a viewer
+/// must open).
+pub fn load() -> Option<EditUndo> {
+    load_from(&record_file()?)
+}
+
+fn save_to(file: &Path, rec: &EditUndo) -> Result<(), String> {
+    let mut t = toml::Table::new();
+    let path_str = rec
+        .path()
+        .to_str()
+        .ok_or("a non-UTF-8 path is not persisted (undo works until quit)")?;
+    t.insert("path".into(), path_str.into());
+    let edited = rec.edited();
+    t.insert("len".into(), toml::Value::Integer(edited.len as i64));
+    t.insert("mtime_s".into(), toml::Value::Integer(edited.mtime_s));
+    t.insert(
+        "mtime_ns".into(),
+        toml::Value::Integer(edited.mtime_ns as i64),
+    );
+    match rec {
+        EditUndo::Trash { trash_id, .. } => {
+            t.insert("kind".into(), "trash".into());
+            t.insert("trash_id".into(), trash_id.as_str().into());
+        }
+        EditUndo::Inverse {
+            extra, keep_mtime, ..
+        } => {
+            t.insert("kind".into(), "inverse".into());
+            t.insert("flip".into(), extra.flip.into());
+            t.insert(
+                "quarters".into(),
+                toml::Value::Integer(extra.quarters as i64),
+            );
+            t.insert("keep_mtime".into(), (*keep_mtime).into());
+        }
+        EditUndo::Memory { .. } => {
+            let _ = std::fs::remove_file(file);
+            return Ok(());
+        }
+    }
+    let body = format!(
+        "# blik: the last on-disk edit, so `u` can undo it after a restart (cleared when used).\n{}",
+        toml::to_string(&t).map_err(|e| e.to_string())?
+    );
+    if let Some(parent) = file.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+    }
+    let tmp = file.with_extension("toml.tmp");
+    std::fs::write(&tmp, body).map_err(|e| format!("write {}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, file).map_err(|e| format!("rename to {}: {e}", file.display()))
+}
+
+fn load_from(file: &Path) -> Option<EditUndo> {
+    let text = std::fs::read_to_string(file).ok()?;
+    let t = toml::from_str::<toml::Table>(&text).ok()?;
+    let int = |k: &str| t.get(k).and_then(|v| v.as_integer());
+    let path = PathBuf::from(t.get("path")?.as_str()?);
+    let edited = Stamp {
+        len: u64::try_from(int("len")?).ok()?,
+        mtime_s: int("mtime_s")?,
+        mtime_ns: u32::try_from(int("mtime_ns")?).ok()?,
+    };
+    match t.get("kind")?.as_str()? {
+        "trash" => Some(EditUndo::Trash {
+            path,
+            trash_id: t.get("trash_id")?.as_str()?.to_string(),
+            edited,
+        }),
+        "inverse" => Some(EditUndo::Inverse {
+            path,
+            extra: Orient {
+                flip: t.get("flip")?.as_bool()?,
+                quarters: u8::try_from(int("quarters")?).ok()? % 4,
+            },
+            keep_mtime: t.get("keep_mtime")?.as_bool()?,
+            edited,
+        }),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    /// A trash in a plain folder: `trash` moves the file in under a fresh id, `restore` moves it back
+    /// and refuses an occupied original (the real crate's RestoreCollision).
+    pub(crate) struct FolderTrash {
+        dir: PathBuf,
+        items: RefCell<Vec<(String, PathBuf)>>,
+        pub(crate) refuse: bool,
+    }
+
+    impl FolderTrash {
+        pub(crate) fn new(dir: &Path) -> FolderTrash {
+            std::fs::create_dir_all(dir).unwrap();
+            FolderTrash {
+                dir: dir.to_path_buf(),
+                items: RefCell::new(Vec::new()),
+                refuse: false,
+            }
+        }
+
+        pub(crate) fn len(&self) -> usize {
+            self.items.borrow().len()
+        }
+    }
+
+    impl TrashBin for FolderTrash {
+        fn trash(&self, path: &Path) -> Result<String, String> {
+            if self.refuse {
+                return Err(format!(
+                    "trash {}: no trash on this filesystem",
+                    path.display()
+                ));
+            }
+            let id = format!("item{}", self.items.borrow().len());
+            std::fs::rename(path, self.dir.join(&id)).map_err(|e| e.to_string())?;
+            self.items
+                .borrow_mut()
+                .push((id.clone(), path.to_path_buf()));
+            Ok(id)
+        }
+
+        fn restore(&self, id: &str, _: &Path) -> Result<(), String> {
+            let items = self.items.borrow();
+            let (_, orig) = items
+                .iter()
+                .find(|(i, _)| i == id)
+                .ok_or("not in the trash")?;
+            if orig.exists() {
+                return Err("restore collision".into());
+            }
+            std::fs::rename(self.dir.join(id), orig).map_err(|e| e.to_string())
+        }
+    }
+
+    pub(crate) fn scratch(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("blik-edit-undo-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn old_mtime(path: &Path) {
+        filetime::set_file_mtime(path, filetime::FileTime::from_unix_time(1_600_000_000, 0))
+            .unwrap();
+    }
+
+    #[test]
+    fn undo_mode_parses() {
+        assert_eq!("Trash".parse::<UndoMode>(), Ok(UndoMode::Trash));
+        assert_eq!(" memory ".parse::<UndoMode>(), Ok(UndoMode::Memory));
+        assert_eq!("off".parse::<UndoMode>(), Ok(UndoMode::Off));
+        assert!("bin".parse::<UndoMode>().is_err());
+    }
+
+    #[test]
+    fn trash_round_trip_restores_bytes_and_mtime_and_trashes_the_edit() {
+        let d = scratch("trash");
+        let f = d.join("a.jpg");
+        std::fs::write(&f, b"original").unwrap();
+        old_mtime(&f);
+        let before = Stamp::of(&f).unwrap();
+        let bin = FolderTrash::new(&d.join("bin"));
+        let mut sink = Sink::new(UndoPolicy::new(UndoMode::Trash, 1), &bin);
+        sink.commit(&f, b"cropped", false, Kind::Destructive)
+            .unwrap();
+        assert_eq!(std::fs::read(&f).unwrap(), b"cropped");
+        let rec = sink.record.take().unwrap();
+        assert!(matches!(rec, EditUndo::Trash { .. }));
+        undo(&rec, &bin).unwrap();
+        assert_eq!(std::fs::read(&f).unwrap(), b"original");
+        assert_eq!(Stamp::of(&f).unwrap(), before);
+        assert_eq!(
+            bin.len(),
+            2,
+            "the edited version went to the trash, nothing deleted"
+        );
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn refused_trash_refuses_the_edit_and_leaves_the_file() {
+        let d = scratch("refuse");
+        let f = d.join("a.png");
+        std::fs::write(&f, b"original").unwrap();
+        let mut bin = FolderTrash::new(&d.join("bin"));
+        bin.refuse = true;
+        let mut sink = Sink::new(UndoPolicy::new(UndoMode::Trash, 1), &bin);
+        let err = sink
+            .commit(&f, b"cropped", false, Kind::Destructive)
+            .unwrap_err();
+        assert!(
+            err.contains("file kept as is") && err.contains("[edit] undo"),
+            "{err}"
+        );
+        assert_eq!(std::fs::read(&f).unwrap(), b"original");
+        assert!(!d.join("a.png.blik-tmp").exists());
+        assert!(sink.record.is_none());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn memory_round_trip_and_cap() {
+        let d = scratch("memory");
+        let f = d.join("a.jpg");
+        std::fs::write(&f, b"original").unwrap();
+        old_mtime(&f);
+        let before = Stamp::of(&f).unwrap();
+        let bin = FolderTrash::new(&d.join("bin"));
+        let mut sink = Sink::new(UndoPolicy::new(UndoMode::Memory, 1), &bin);
+        sink.commit(&f, b"cropped", false, Kind::Destructive)
+            .unwrap();
+        let rec = sink.record.take().unwrap();
+        undo(&rec, &bin).unwrap();
+        assert_eq!(std::fs::read(&f).unwrap(), b"original");
+        assert_eq!(Stamp::of(&f).unwrap(), before);
+        assert_eq!(bin.len(), 0, "memory mode never touches the trash");
+
+        // Over the cap: refused, file untouched.
+        let big = d.join("big.jpg");
+        std::fs::write(&big, vec![0u8; 2 * 1024 * 1024]).unwrap();
+        let err = sink
+            .commit(&big, b"cropped", false, Kind::Destructive)
+            .unwrap_err();
+        assert!(
+            err.contains("undo_memory_mb = 1") && err.contains("kept as is"),
+            "{err}"
+        );
+        assert_eq!(std::fs::metadata(&big).unwrap().len(), 2 * 1024 * 1024);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn off_writes_without_a_record() {
+        let d = scratch("off");
+        let f = d.join("a.jpg");
+        std::fs::write(&f, b"original").unwrap();
+        let bin = FolderTrash::new(&d.join("bin"));
+        let mut sink = Sink::new(UndoPolicy::OFF, &bin);
+        sink.commit(&f, b"cropped", false, Kind::Destructive)
+            .unwrap();
+        assert!(sink.record.is_none());
+        assert_eq!(std::fs::read(&f).unwrap(), b"cropped");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn changed_or_occupied_file_refuses_undo() {
+        let d = scratch("changed");
+        let f = d.join("a.jpg");
+        std::fs::write(&f, b"original").unwrap();
+        let bin = FolderTrash::new(&d.join("bin"));
+        let mut sink = Sink::new(UndoPolicy::new(UndoMode::Trash, 1), &bin);
+        sink.commit(&f, b"cropped", false, Kind::Destructive)
+            .unwrap();
+        let rec = sink.record.take().unwrap();
+        // Something else now sits at the path (another tool wrote it): D-019, never overwrite it.
+        std::fs::write(&f, b"someone else's file").unwrap();
+        let err = undo(&rec, &bin).unwrap_err();
+        assert!(err.contains("changed since the edit"), "{err}");
+        assert_eq!(std::fs::read(&f).unwrap(), b"someone else's file");
+        // Gone entirely: refused too, nothing restored.
+        std::fs::remove_file(&f).unwrap();
+        assert!(undo(&rec, &bin).unwrap_err().contains("is gone"));
+        assert!(!f.exists());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn record_survives_a_reload_and_memory_clears_it() {
+        let d = scratch("persist");
+        let file = d.join("state/edit-undo.toml");
+        let edited = Stamp {
+            len: 7,
+            mtime_s: 1_700_000_000,
+            mtime_ns: 123,
+        };
+        let trash = EditUndo::Trash {
+            path: d.join("a b.jpg"),
+            trash_id: "/home/user/.local/share/Trash/info/a b.jpg.trashinfo".into(),
+            edited,
+        };
+        save_to(&file, &trash).unwrap();
+        assert_eq!(load_from(&file), Some(trash));
+        let inverse = EditUndo::Inverse {
+            path: d.join("c.png"),
+            extra: Orient {
+                flip: true,
+                quarters: 3,
+            },
+            keep_mtime: true,
+            edited,
+        };
+        save_to(&file, &inverse).unwrap();
+        assert_eq!(load_from(&file), Some(inverse));
+        let memory = EditUndo::Memory {
+            path: d.join("c.png"),
+            original: vec![1, 2],
+            original_stamp: edited,
+            edited,
+        };
+        save_to(&file, &memory).unwrap();
+        assert_eq!(load_from(&file), None, "a memory record is never persisted");
+        std::fs::write(&file, "kind = 'trash'\n").unwrap();
+        assert_eq!(load_from(&file), None, "a damaged record is ignored");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+}

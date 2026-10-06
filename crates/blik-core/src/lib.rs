@@ -10,6 +10,7 @@ pub mod counts;
 pub mod cull;
 pub mod decode;
 pub mod edit;
+pub mod edit_undo;
 pub mod exif;
 pub mod fileops;
 pub mod input;
@@ -25,7 +26,8 @@ pub mod view;
 pub use config::{default_info_fields, InfoField, LoadedConfig, Palette};
 pub use decode::{decode, DecodeError, Decoder, ImageDecoder};
 pub use edit::{
-    crop_grid, write_crop, write_transform, CropRect, EditOp, EditOptions, WriteOutcome,
+    crop_grid, write_crop, write_crop_undoable, write_transform, write_transform_undoable,
+    CropRect, EditOp, EditOptions, Orient, WriteOutcome,
 };
 pub use input::{Command, Key, KeyChord, Keymap, Mode, Mods};
 pub use playlist::{Item, ItemId, Playlist};
