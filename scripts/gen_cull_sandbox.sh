@@ -10,7 +10,7 @@ dir="${1:?usage: gen_cull_sandbox.sh <dir> [count]}"
 count="${2:-12}"
 mkdir -p "$dir"
 touch "$dir/.blik-cull-sandbox"
-python3 - "$dir" "$count" <<'PY'
+python - "$dir" "$count" <<'PY'
 import sys, zlib, struct, os
 d, n = sys.argv[1], int(sys.argv[2])
 def png(path, w, h, rgb):

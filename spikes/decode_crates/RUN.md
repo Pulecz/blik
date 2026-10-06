@@ -11,7 +11,7 @@ libjpeg-turbo's DCT scaling / zune-png buy enough to justify a second backend be
 - Rust 1.98; system libjpeg-turbo 3.2 (`pkg-config --modversion libturbojpeg`); first build
   fetches png, zune-png, zune-jpeg, turbojpeg, fast_image_resize.
 - The bench fixtures in `bench/scratch/img-g80-jpeg/` and `bench/scratch/img-pics2/` (made
-  by `python3 bench/bench.py --preflight`; any JPEG / PNG works).
+  by `python bench/bench.py --preflight`; any JPEG / PNG works).
 
 ## Commands (headless, read-only, ~15 s)
 ```

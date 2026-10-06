@@ -65,15 +65,15 @@ uninstall: ## PRINT the pacman remove command
 
 bench: ## PRINT the cross-viewer benchmark commands (bench/README.md; never runs on its own)
 	@echo "regression preset (blik + swayimg + qview, ~3 min, before a feature lands; the display is taken):"; \
-	echo "  python3 bench/bench.py --quick"; \
+	echo "  python bench/bench.py --quick"; \
 	echo "cross-viewer benchmark (sway only; takes the display for ~45 min with twelve viewers, hands off):"; \
 	echo "  cargo build --release -p blik"; \
-	echo "  python3 bench/bench.py --preflight"; \
-	echo "  python3 bench/bench.py --calibrate"; \
-	echo "  python3 bench/bench.py --runs 20 --cold --cold-runs 10 --next --idle --occluded"; \
-	echo "  python3 bench/plot.py bench/results/<date>-<host>.csv --table bench/results/<date>-<host>.md"; \
+	echo "  python bench/bench.py --preflight"; \
+	echo "  python bench/bench.py --calibrate"; \
+	echo "  python bench/bench.py --runs 20 --cold --cold-runs 10 --next --idle --occluded"; \
+	echo "  python bench/plot.py bench/results/<date>-<host>.csv --table bench/results/<date>-<host>.md"; \
 	echo "second image set (tall PNG + small PNG + WebP; bench/images/pics2/SET.toml):"; \
-	echo "  python3 bench/bench.py --set pics2 --runs 10 --next"; \
+	echo "  python bench/bench.py --set pics2 --runs 10 --next"; \
 	echo "images live in bench/images/<set>/ (gitignored), copies + viewer configs in bench/scratch/ (gitignored)"
 
 .PHONY: help check test fmt fmt-check ascii-check dist check-pkgver build install uninstall bench

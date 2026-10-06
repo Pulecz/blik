@@ -400,14 +400,14 @@ round-robin batch - the tables above.
 ```
 make bench            # prints the exact lines below
 cargo build --release -p blik
-python3 bench/bench.py --preflight
-python3 bench/bench.py --calibrate
-python3 bench/bench.py --runs 20 --cold --cold-runs 10 --next --idle --occluded
-python3 bench/plot.py bench/results/<date>-<host>.csv --table bench/results/<date>-<host>.md
+python bench/bench.py --preflight
+python bench/bench.py --calibrate
+python bench/bench.py --runs 20 --cold --cold-runs 10 --next --idle --occluded
+python bench/plot.py bench/results/<date>-<host>.csv --table bench/results/<date>-<host>.md
 # the second set (bench/images/pics2/SET.toml)
-python3 bench/bench.py --set pics2 --runs 10 --next
+python bench/bench.py --set pics2 --runs 10 --next
 # regression preset, ~3 min (see below)
-python3 bench/bench.py --quick
+python bench/bench.py --quick
 ```
 
 ### Regression preset (`--quick`, since 2026-09-01, journal 0024)

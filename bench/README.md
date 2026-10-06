@@ -15,11 +15,11 @@ same way. Results feed the top-level BENCHMARKS.md. sway / wlroots only (uses sw
 ## Commands
 ```
 cargo build --release -p blik                      # blik contender = target/release/blik
-python3 bench/bench.py --preflight                 # disk, load, no contenders running, probe false-positive check
-python3 bench/bench.py --calibrate                 # one instrumented run per installed viewer + a screenshot each
-python3 bench/bench.py --quick                     # regression preset: blik + swayimg + qview, ~3 min, tables printed
-python3 bench/bench.py --runs 20 --cold --cold-runs 10 --next --idle --occluded     # the published batch
-python3 bench/plot.py bench/results/<date>-<host>.csv --table bench/results/<date>-<host>-tables.md
+python bench/bench.py --preflight                 # disk, load, no contenders running, probe false-positive check
+python bench/bench.py --calibrate                 # one instrumented run per installed viewer + a screenshot each
+python bench/bench.py --quick                     # regression preset: blik + swayimg + qview, ~3 min, tables printed
+python bench/bench.py --runs 20 --cold --cold-runs 10 --next --idle --occluded     # the published batch
+python bench/plot.py bench/results/<date>-<host>.csv --table bench/results/<date>-<host>-tables.md
 ```
 `bench.py --help` lists every knob. Everything stays inside the repo: image sets live in
 `bench/images/<set>/` (the images are gitignored, `SET.toml` with first/second/file list is tracked - see

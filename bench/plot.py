@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """Render bench/results/*.csv into bench/charts/*.svg + a markdown table block for BENCHMARKS.md.
 
 usage: plot.py RESULTS.csv [--out bench/charts] [--table BENCHMARKS-tables.md]

@@ -150,7 +150,7 @@ and "foot.1 lines 759-807" did not reproduce at 80 columns).
 ## 4. kitty icat + the graphics protocol
 - kitty GPL-3.0-only, 0.48.2 released 2026-07-30 [pacman -Si kitty 0.48.2-1;
   api.github.com/repos/kovidgoyal/kitty/releases/latest, accessed 2026-08-29]; Arch extra,
-  depends on python3 + lcms2 among others [pacman -Si]. icat IS a Go kitten: the repo
+  depends on Python + lcms2 among others [pacman -Si]. icat IS a Go kitten: the repo
   directory kittens/icat holds main.go, detect.go, transmit.go, process_images.go,
   scaling_test.go beside a thin main.py / __init__.py
   [api.github.com/repos/kovidgoyal/kitty/contents/kittens/icat, accessed 2026-08-29]; the
@@ -228,7 +228,7 @@ and "foot.1 lines 759-807" did not reproduce at 80 columns).
   `[open]` rules by `mime` / `url` glob -> `use` [yazi configuration docs].
 - ranger 1.9.4 (GPL-3.0-only, Python) [pacman -Si ranger 1.9.4-5]: `set preview_images
   false` and `set preview_images_method w3m` by default
-  [/usr/lib/python3.14/site-packages/ranger/config/rc.conf:74,117, re-read 2026-08-29];
+  [ranger/config/rc.conf:74,117 in site-packages, re-read 2026-08-29];
   methods on the wiki: w3mimgdisplay, ueberzug (ueberzugpp), urxvt, iTerm2, kitty, mpv, imv,
   wezterm-image-display-method [ranger wiki Image-Previews, re-read 2026-08-29 -
   "urxvt_full" from the earlier pass is not on that page]. scope.sh's image/* branch: if

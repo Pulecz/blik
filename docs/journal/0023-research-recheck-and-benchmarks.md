@@ -91,7 +91,7 @@ re-slice the owner ruled.
   lines to commits.
 
 ## How to verify
-- `make bench` prints the batch; `python3 bench/plot.py bench/results/2026-08-29-desktop.csv
+- `make bench` prints the batch; `python bench/plot.py bench/results/2026-08-29-desktop.csv
   --table /tmp/t.md` reproduces bench/results/2026-08-29-desktop.md byte for byte; the charts
   regenerate identically (stable ordering was a bug found and fixed in 0b37f3c).
 - `grep -c UNVERIFIED RESEARCH_*.md` is 0 everywhere except the two `LIVE-CHECK PENDING`

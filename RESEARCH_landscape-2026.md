@@ -44,7 +44,7 @@ via pandoc over the snapshot; the earlier "43" was a miscount) [W-MM#Graphical]
   webm/mp4 via mpv; Quick Image Viewer (qiv) - very small, GTK + imlib2; qView - Qt,
   minimalism; Ristretto - Xfce; shufti - saves/restores zoom, rotation, window, position per
   image; sxiv - imlib2, tiling WMs; Viewnior - minimalistic GTK, flip/rotate/animation;
-  Vimiv - vim keys, python3 + Gtk3; Vimiv (Qt port) - python3 + PyQt5; vpv - scientific
+  Vimiv - vim keys, Python + Gtk3; Vimiv (Qt port) - Python + PyQt5; vpv - scientific
   image visualization; Xloadimage - classic X viewer; XnView MP - proprietary viewer,
   browser, converter; Xviewer - Eye of GNOME fork.
 Image organizers (16 entries) [W-MM#Image_organizers]

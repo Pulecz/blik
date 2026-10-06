@@ -89,6 +89,14 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   `../llm_vibecoding_standard/templates/handoff.md`); never edit a sibling's other files.
 - Ask before launching subagents.
 
+## Python experience KB
+Before writing Python, shebangs, Makefile recipes or command lines that run Python, grep the
+index in ~/playground/claude/python_lesson_learned/README.md and follow the matching lesson.
+The interpreter is `python`, never the 3-suffixed name (bench/, scripts/, docs, chat; `git
+grep -n 'python[3]'` prints nothing). After fixing a bug here that shipped or cost real
+debugging time, propose a KB lesson in one line; on the user's yes, add it per that README's
+"Adding lessons" and commit it in the KB repo, separately from this repo's commits.
+
 ## Git
 - Commit each self-contained change unasked; Conventional Commits (feat / fix / docs /
   refactor / perf / test / chore, `spike:` for prototypes); one logical change per commit.

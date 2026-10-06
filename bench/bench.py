@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 """blik cross-viewer benchmark driver (sway / wlroots only). See bench/README.md for the method.
 
 What it measures, from OUTSIDE the viewer (so every contender is measured the same way):

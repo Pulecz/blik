@@ -20,7 +20,7 @@ for i in $(seq 1 "$depth"); do chain="$chain/level$i"; done
 mkdir -p "$chain"
 : > "$chain/leaf.jpg"
 
-python3 - "$dir/wide" "$wide" "$files" <<'EOF'
+python - "$dir/wide" "$wide" "$files" <<'EOF'
 import os, sys
 root, n, files = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 os.makedirs(root, exist_ok=True)

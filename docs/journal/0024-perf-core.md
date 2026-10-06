@@ -183,7 +183,7 @@ unit test).
 - Windowed: `./target/release/blik -v <file>` prints `t_app_new=`, `t_first_frame=`, a
   `first-paint` line with `decode_ms= scale_ms= upload_ms=`, then `showing ... decode_ms=`
   per image.
-- `python3 bench/bench.py --quick` (owner's go) adds `blik_t_app_new`, `blik_decode_ms`,
+- `python bench/bench.py --quick` (owner's go) adds `blik_t_app_new`, `blik_decode_ms`,
   `blik_upload_ms` rows to the CSV. First run 2026-09-01 (`--viewers blik`, N=10): open 246
   / map 180 / next 43 / RSS 290 MB / idle 0.0%; stamps t_app_new 130, t_first_frame 168,
   decode 75, scale 0 (centre published full first), upload 9. Second run on 48dd5ec (after
