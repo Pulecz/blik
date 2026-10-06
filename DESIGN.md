@@ -182,6 +182,10 @@ Known defects (ids `Dn`, no hyphen; each becomes a TASKS row, none fixed silentl
   journal 0024 (accepted by owner ruling D-030; O-7 is the lever).
 - D4 `--no-gpu` is promised by D-005 but absent. Evidence: `grep -rn no-gpu crates/` is
   empty.
+- D5 FIXED (journal 0038): every HEIF/AVIF failed to decode in v0.4.2-v0.6.0 ("heif: bad
+  plane geometry ... 8 bpp"): the plane guard from 68f3585 compared libheif-rs's per-channel
+  bit count with 32. Evidence: the owner's 36-file report, `blik --selftest` 36 of 36
+  FAILED on 0.6.0, 0 after the fix; POSTMORTEM 2026-10-06.
 
 ## 5. Feature catalog (seed - one line each: feature - binding/notes - status)
 
@@ -1124,6 +1128,7 @@ missing here.
 | D-048 | 2026-10-06 | Destructive-edit undo: crop + lossy re-encode record a single-level undo on `u` (shared with cull undo); `[edit] undo = "trash"` default, "memory", "off"; a trash refusal refuses the write; lossless rotate/flip undo = inverse transform; supersedes D-035's "no backup" for destructive edits | 5 | owner, journal 0035 |
 | D-049 | 2026-10-06 | Bench: 0.6.0 gets `--quick` + one idle sample with the tree panel open; the full twelve-viewer run stays the v1.0 gate (D-024) | BENCHMARKS | owner, journal 0035 |
 | D-050 | 2026-10-06 | Upgrade to llm_vibecoding_standard v2.2.0: `STANDARD_SKIP := vendor/eframe/` (upstream code, O-7) - `make docs-check` green; blik's own `make ascii-check` still reads vendored *.rs | Makefile | standard_handoff.md, journal 0036 |
+| D-051 | 2026-10-06 | A decoder behind a cargo feature ships with fixture tests, and `make test` + PKGBUILD check() run the package's feature set (`--features blik/heif`); compile-checked is not tested | CLAUDE.md Tests | POSTMORTEM 2026-10-06, journal 0038 |
 
 ## 12. Extensibility architecture
 

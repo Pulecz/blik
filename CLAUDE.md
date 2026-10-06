@@ -21,8 +21,10 @@ vendored eframe fork, O-7).
 flip, the lossy fallback, unbound-key feedback, crop (journals 0028-0032). Standard adopted
 (1.3.0, journal 0033), upgraded to 2.1.0 (journal 0034) and 2.2.0 (journal 0036). Owner
 rulings the same day (journal 0035): edit undo (D-048), open-with in v0.8 (D-046),
-`--no-gpu` kept and moved into v0.8 behind spike S10 (D-047). Next: TASKS T-001 (the owner's
-broken-AVIF report), then T-020 undo. Milestone order lives in ROADMAP.md; v1.0 is D-024.
+`--no-gpu` kept and moved into v0.8 behind spike S10 (D-047). v0.6.0 quick bench filed
+(journal 0037). T-001 done (journal 0038): every HEIF/AVIF had failed since v0.4.2, fixed, a
+0.6.1 release is the owner's call. Next: TASKS T-020 undo. Milestone order lives in
+ROADMAP.md; v1.0 is D-024.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
@@ -107,9 +109,13 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
 
 ## Tests
 - New logic ships with tests (blik-core unit tests; `--selftest*` on generated sandboxes).
-- Code commits: `make test`, `cargo clippy --workspace --all-targets` (zero warnings), `make
+- Code commits: `make test` (runs the package's feature set, heif included), `cargo clippy
+  --workspace --all-targets` with and without `--features blik/heif` (zero warnings), `make
   fmt-check`. Docs-only and Makefile-only commits skip them; `make docs-check` + `make
   ascii-check` cover those.
+- A decoder behind a cargo feature ships with fixture tests that `make test` runs (D-051).
+  Reason: v0.4.2-v0.6.0 refused every HEIF/AVIF; the guard was only compile-checked
+  (POSTMORTEM 2026-10-06).
 
 ## Docs-sync
 A change that affects DESIGN, README, ROADMAP, TASKS, TODO_human, spikes/README or the

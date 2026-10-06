@@ -11,8 +11,8 @@ defect Dn, RESEARCH section, spike, owner ask) | what (ending with `done when: .
 ## Now
 | id | status | size | title | source | what |
 |----|--------|------|-------|--------|------|
-| T-001 | next | M | Broken AVIF report | owner ask 2026-10-06 (`tmp_broken_avifs/`, untracked) | Find why blik fails on the owner's AVIF set; a read-only decode probe first, then a fix or a clear refusal message as its own slice. done when: every file classified (blik bug / damaged file / unsupported feature) with evidence, and the fix or message ships with a test on a synthetic reproducer |
-| T-020 | open | M | Undo for destructive edits (crop, lossy re-encode) | D-048 | Single-level undo on `u` shared with cull; `[edit] undo = "trash"` default / "memory" / "off"; lossless rotate/flip undo = inverse transform. Status: next after T-001. done when: unit tests for both backends, trash refusal (write refused, file untouched), occupied path refused (D-019), trash undo after a restart; GUI proof crop -> u restores the original bytes + mtime |
+| T-001 | done 0038 | M | Broken AVIF report | owner ask 2026-10-06 (`tmp_broken_avifs/`, untracked) | Find why blik fails on the owner's AVIF set; a read-only decode probe first, then a fix or a clear refusal message as its own slice. done when: every file classified (blik bug / damaged file / unsupported feature) with evidence, and the fix or message ships with a test on a synthetic reproducer |
+| T-020 | next | M | Undo for destructive edits (crop, lossy re-encode) | D-048 | Single-level undo on `u` shared with cull; `[edit] undo = "trash"` default / "memory" / "off"; lossless rotate/flip undo = inverse transform. Status: next. done when: unit tests for both backends, trash refusal (write refused, file untouched), occupied path refused (D-019), trash undo after a restart; GUI proof crop -> u restores the original bytes + mtime |
 
 ## v0.6.x structural edit (remaining slices)
 | id | status | size | title | source | what |

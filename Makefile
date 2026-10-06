@@ -19,8 +19,8 @@ help: ## Show this help
 check: ## cargo check the whole workspace
 	cargo check --workspace
 
-test: ## run the workspace tests
-	cargo test --workspace
+test: ## run the workspace tests (with the heif feature the package ships)
+	cargo test --workspace --features blik/heif
 
 fmt: ## format all Rust code
 	cargo fmt --all

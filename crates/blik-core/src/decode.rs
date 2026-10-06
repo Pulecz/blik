@@ -199,6 +199,61 @@ mod svg {
     }
 }
 
+/// What a decoder library says about one interleaved 8-bit RGBA plane.
+#[cfg_attr(not(feature = "heif"), allow(dead_code))]
+struct PlaneGeometry {
+    width: u32,
+    height: u32,
+    /// Bytes from one row start to the next.
+    stride: usize,
+    /// Bits one pixel occupies in memory (32 for RGBA8).
+    storage_bits: u8,
+    /// Bits per channel value (8 for RGBA8). libheif-rs calls this `bits_per_pixel`, which is
+    /// how v0.4.2-v0.6.0 came to demand 32 here and refuse every HEIF/AVIF (journal 0038).
+    range_bits: u8,
+}
+
+/// Copy an interleaved RGBA8 plane into a tight `width * 4` buffer. Trust nothing about the
+/// reported geometry: the row copy indexes `data` by stride, so a stride shorter than a row, a
+/// buffer shorter than the last row's end, or a non-RGBA8 plane would panic the decode worker
+/// instead of returning a decode error.
+#[cfg_attr(not(feature = "heif"), allow(dead_code))]
+fn copy_rgba8_plane(
+    what: &str,
+    g: PlaneGeometry,
+    data: &[u8],
+) -> Result<DecodedImage, DecodeError> {
+    let (w, h, stride) = (g.width, g.height, g.stride);
+    let row_bytes = w as usize * 4;
+    let last_row_end = (h as usize)
+        .checked_sub(1)
+        .and_then(|last| last.checked_mul(stride))
+        .and_then(|off| off.checked_add(row_bytes));
+    let geometry_ok = w > 0
+        && g.storage_bits == 32
+        && g.range_bits == 8
+        && stride >= row_bytes
+        && last_row_end.is_some_and(|end| end <= data.len());
+    if !geometry_ok {
+        return Err(DecodeError::Format(format!(
+            "{what}: bad plane geometry ({w}x{h}, stride {stride}, {} bytes, {} bits stored / {} per channel)",
+            data.len(),
+            g.storage_bits,
+            g.range_bits
+        )));
+    }
+    let mut rgba = Vec::with_capacity(h as usize * row_bytes);
+    for y in 0..h as usize {
+        let start = y * stride;
+        rgba.extend_from_slice(&data[start..start + row_bytes]);
+    }
+    Ok(DecodedImage {
+        width: w,
+        height: h,
+        rgba,
+    })
+}
+
 /// HEIF/AVIF backend (libheif), behind the `heif` feature.
 #[cfg(feature = "heif")]
 mod heif {
@@ -219,38 +274,17 @@ mod heif {
         let plane = planes
             .interleaved
             .ok_or_else(|| DecodeError::Format("heif: no interleaved plane".into()))?;
-        let w = plane.width;
-        let h = plane.height;
-        let stride = plane.stride;
-        let row_bytes = w as usize * 4;
-        // Trust nothing about the plane's reported geometry: the row copy below indexes `plane.data`
-        // by stride, so a stride shorter than a row, a buffer shorter than the last row's end, or a
-        // non-32-bit plane would panic the decode worker instead of returning a decode error.
-        let last_row_end = (h as usize)
-            .checked_sub(1)
-            .and_then(|last| last.checked_mul(stride))
-            .and_then(|off| off.checked_add(row_bytes));
-        let geometry_ok = w > 0
-            && plane.bits_per_pixel == 32
-            && stride >= row_bytes
-            && last_row_end.is_some_and(|end| end <= plane.data.len());
-        if !geometry_ok {
-            return Err(DecodeError::Format(format!(
-                "heif: bad plane geometry ({w}x{h}, stride {stride}, {} bytes, {} bpp)",
-                plane.data.len(),
-                plane.bits_per_pixel
-            )));
-        }
-        let mut rgba = Vec::with_capacity(h as usize * row_bytes);
-        for y in 0..h as usize {
-            let start = y * stride;
-            rgba.extend_from_slice(&plane.data[start..start + row_bytes]);
-        }
-        Ok(DecodedImage {
-            width: w,
-            height: h,
-            rgba,
-        })
+        super::copy_rgba8_plane(
+            "heif",
+            super::PlaneGeometry {
+                width: plane.width,
+                height: plane.height,
+                stride: plane.stride,
+                storage_bits: plane.storage_bits_per_pixel,
+                range_bits: plane.bits_per_pixel,
+            },
+            plane.data,
+        )
     }
 }
 
@@ -359,5 +393,103 @@ mod tests {
         assert!(!webp_is_animated(&still));
         assert!(webp_is_animated(&animated));
         assert!(is_webp(&still));
+    }
+
+    fn rgba8(width: u32, height: u32, stride: usize) -> PlaneGeometry {
+        PlaneGeometry {
+            width,
+            height,
+            stride,
+            storage_bits: 32,
+            range_bits: 8,
+        }
+    }
+
+    #[test]
+    fn rgba8_plane_copy_drops_row_padding() {
+        // 2x2 pixels, stride 12 (4 padding bytes per row).
+        let mut data = vec![0u8; 24];
+        data[..8].copy_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8]);
+        data[12..20].copy_from_slice(&[9, 10, 11, 12, 13, 14, 15, 16]);
+        let img = copy_rgba8_plane("t", rgba8(2, 2, 12), &data).unwrap();
+        assert_eq!((img.width, img.height), (2, 2));
+        assert_eq!(img.rgba, (1..=16).collect::<Vec<u8>>());
+    }
+
+    #[test]
+    fn rgba8_plane_accepts_what_libheif_reports() {
+        // libheif-rs 1.1 on libheif 1.23 reports storage 32 + 8 bits per channel for an RGBA8
+        // plane; v0.4.2-v0.6.0 compared the per-channel 8 against 32 and refused every file.
+        let data = vec![0u8; 16 * 12 * 4];
+        assert!(copy_rgba8_plane("t", rgba8(16, 12, 64), &data).is_ok());
+    }
+
+    #[test]
+    fn rgba8_plane_refuses_bad_geometry() {
+        let data = vec![0u8; 16 * 12 * 4];
+        let bad = [
+            rgba8(16, 12, 60), // stride shorter than a row
+            rgba8(16, 13, 64), // buffer shorter than the last row's end
+            rgba8(0, 12, 64),  // empty width
+            PlaneGeometry {
+                storage_bits: 64,
+                range_bits: 16,
+                ..rgba8(16, 12, 64)
+            }, // HDR plane
+            PlaneGeometry {
+                storage_bits: 24,
+                ..rgba8(16, 12, 64)
+            }, // RGB, no alpha
+        ];
+        for g in bad {
+            let what = format!("{}x{} stride {}", g.width, g.height, g.stride);
+            assert!(copy_rgba8_plane("t", g, &data).is_err(), "{what}");
+        }
+    }
+
+    /// Synthetic fixtures (testdata/), 16x12: left half red, right half opaque blue. Made with
+    /// `magick -size 16x12 xc:'rgba(200,40,40,0.5)' -fill 'rgba(40,40,200,1)' -draw
+    /// 'rectangle 8,0 15,11' a.png` + `avifenc -s 10 -y 444 -r full -q 100 a.png
+    /// yuv444-alpha.avif`; the opaque PNG + `-y 420 -r full -q 90` for yuv420.avif. They
+    /// mirror the two groups of the owner's T-001 report (YUV444 + alpha, YUV420).
+    #[cfg(feature = "heif")]
+    fn decode_fixture(name: &str) -> DecodedImage {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("testdata")
+            .join(name);
+        let src = Source::File(path);
+        let frames = decode(&src).unwrap_or_else(|e| panic!("{name}: {e}"));
+        frames.frames.into_iter().next().unwrap().image
+    }
+
+    #[cfg(feature = "heif")]
+    fn pixel(img: &DecodedImage, x: u32, y: u32) -> [u8; 4] {
+        let i = ((y * img.width + x) * 4) as usize;
+        img.rgba[i..i + 4].try_into().unwrap()
+    }
+
+    #[cfg(feature = "heif")]
+    fn near(got: [u8; 4], want: [u8; 4]) -> bool {
+        got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 12)
+    }
+
+    #[cfg(feature = "heif")]
+    #[test]
+    fn avif_yuv444_alpha_decodes() {
+        let img = decode_fixture("yuv444-alpha.avif");
+        assert_eq!((img.width, img.height), (16, 12));
+        let (left, right) = (pixel(&img, 2, 6), pixel(&img, 13, 6));
+        assert!(near(left, [200, 40, 40, 128]), "left {left:?}");
+        assert!(near(right, [40, 40, 200, 255]), "right {right:?}");
+    }
+
+    #[cfg(feature = "heif")]
+    #[test]
+    fn avif_yuv420_decodes() {
+        let img = decode_fixture("yuv420.avif");
+        assert_eq!((img.width, img.height), (16, 12));
+        let (left, right) = (pixel(&img, 2, 6), pixel(&img, 13, 6));
+        assert!(near(left, [200, 40, 40, 255]), "left {left:?}");
+        assert!(near(right, [40, 40, 200, 255]), "right {right:?}");
     }
 }

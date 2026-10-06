@@ -34,8 +34,9 @@ check() {
 	cd "$pkgname-$pkgver"
 	export CARGO_HOME="$srcdir/cargo-home"
 	export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/"
-	# Default-feature tests (heif has no unit tests; build() already compile-checks the heif path).
-	cargo test --frozen --release --workspace
+	# Same feature set as build(): the heif fixture tests run (D-051; v0.4.2-v0.6.0 shipped a
+	# heif decode that refused every file because only default features were tested).
+	cargo test --frozen --release --workspace --features blik/heif
 }
 
 package() {
