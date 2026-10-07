@@ -47,6 +47,63 @@ pub fn untrash(original: &Path) -> Result<(), String> {
     }
 }
 
+/// The `.trashinfo` files in every trash folder whose name could belong to `name` (`name.trashinfo`,
+/// `name.2.trashinfo`, ...). One readdir per trash folder, no file read - listing the whole trash
+/// through the crate (what [`untrash`] does) costs 0.7-2 s on a desktop (1,700 items across the
+/// mounts' trashes, measured 2026-10-06); this costs milliseconds.
+fn info_files_named(name: &std::ffi::OsStr) -> Result<std::collections::HashSet<PathBuf>, String> {
+    let folders = trash::os_limited::trash_folders().map_err(|e| format!("trash folders: {e}"))?;
+    let prefix = name.to_string_lossy().into_owned();
+    let mut out = std::collections::HashSet::new();
+    for folder in folders {
+        let Ok(entries) = std::fs::read_dir(folder.join("info")) else {
+            continue;
+        };
+        for e in entries.flatten() {
+            let n = e.file_name();
+            let n = n.to_string_lossy();
+            if n.starts_with(&prefix) && n.ends_with(".trashinfo") {
+                out.insert(e.path());
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// [`trash`] that also says WHICH trash item `path` became - its `.trashinfo` path, the id
+/// [`restore_trashed`] takes - so undo never has to list the trash. The crate's delete does not
+/// return it, and older items may share the name, so the id is the info file that was not there
+/// before. `Ok(None)`: trashed, but the item could not be told apart (undo then falls back to
+/// [`untrash`]). `Err`: nothing was trashed.
+pub fn trash_with_id(path: &Path) -> Result<Option<String>, String> {
+    let name = path
+        .file_name()
+        .ok_or_else(|| format!("trash {}: no file name", path.display()))?;
+    let before = info_files_named(name).unwrap_or_default();
+    trash(path)?;
+    let after = info_files_named(name).unwrap_or_default();
+    let mut new = after.difference(&before);
+    Ok(match (new.next(), new.next()) {
+        (Some(id), None) => id.to_str().map(str::to_string),
+        _ => None,
+    })
+}
+
+/// Restore the trash item `id` (a `.trashinfo` path from [`trash_with_id`]) to `original`, without
+/// listing the trash. Refuses an occupied original (the crate's RestoreCollision).
+pub fn restore_trashed(id: &str, original: &Path) -> Result<(), String> {
+    if !Path::new(id).exists() {
+        return Err(format!("not in the trash any more: {}", original.display()));
+    }
+    let item = trash::TrashItem {
+        id: id.into(),
+        name: original.file_name().unwrap_or_default().to_os_string(),
+        original_parent: original.parent().unwrap_or(Path::new("/")).to_path_buf(),
+        time_deleted: 0,
+    };
+    trash::os_limited::restore_all([item]).map_err(|e| format!("restore: {e}"))
+}
+
 /// Permanently delete `path` (NOT recoverable - the only such op; gated behind Shift+Delete in the keymap).
 pub fn permanent_delete(path: &Path) -> Result<(), String> {
     std::fs::remove_file(path).map_err(|e| format!("delete {}: {e}", path.display()))

@@ -155,65 +155,29 @@ pub trait TrashBin {
 /// The XDG trash, through the `trash` crate (the same trash cull uses, `fileops::trash`).
 pub struct SystemTrash;
 
-/// The `.trashinfo` files in every trash folder whose name could belong to `name` (`name.trashinfo`,
-/// `name.2.trashinfo`, ...). One readdir per trash folder, no file read - listing the whole trash
-/// through the crate costs 0.7-2 s on a desktop (1,700 items across the mounts' trashes, measured
-/// 2026-10-06); this costs milliseconds.
-fn info_files_named(name: &std::ffi::OsStr) -> Result<std::collections::HashSet<PathBuf>, String> {
-    let folders = trash::os_limited::trash_folders().map_err(|e| format!("trash folders: {e}"))?;
-    let prefix = name.to_string_lossy().into_owned();
-    let mut out = std::collections::HashSet::new();
-    for folder in folders {
-        let Ok(entries) = std::fs::read_dir(folder.join("info")) else {
-            continue;
-        };
-        for e in entries.flatten() {
-            let n = e.file_name();
-            let n = n.to_string_lossy();
-            if n.starts_with(&prefix) && n.ends_with(".trashinfo") {
-                out.insert(e.path());
+impl TrashBin for SystemTrash {
+    fn trash(&self, path: &Path) -> Result<String, String> {
+        match crate::fileops::trash_with_id(path)? {
+            Some(id) => Ok(id),
+            None => {
+                // Trashed, but the item cannot be told apart: put the original back (slow, rare) so
+                // the edit can be refused with the file where it was.
+                let back = crate::fileops::untrash(path);
+                Err(format!(
+                    "trash {}: cannot tell which trash item it became{}",
+                    path.display(),
+                    if back.is_ok() {
+                        ""
+                    } else {
+                        " - the original is in the trash"
+                    }
+                ))
             }
         }
     }
-    Ok(out)
-}
 
-impl TrashBin for SystemTrash {
-    fn trash(&self, path: &Path) -> Result<String, String> {
-        // The crate's delete does not say which item it made, and older items may share the name (an
-        // earlier edit of the same file). The new id - its .trashinfo path - is the one that was not
-        // there before.
-        let name = path
-            .file_name()
-            .ok_or_else(|| format!("trash {}: no file name", path.display()))?;
-        let before = info_files_named(name)?;
-        trash::delete(path).map_err(|e| format!("trash {}: {e}", path.display()))?;
-        let after = info_files_named(name)?;
-        let mut new = after.difference(&before);
-        match (new.next(), new.next()) {
-            (Some(id), None) => id
-                .to_str()
-                .map(str::to_string)
-                .ok_or_else(|| format!("trash {}: non-UTF-8 trash path", path.display())),
-            _ => Err(format!(
-                "trash {}: cannot tell which trash item it became",
-                path.display()
-            )),
-        }
-    }
-
-    /// Restore the trash item `id` (a .trashinfo path) to `original`, without listing the trash.
     fn restore(&self, id: &str, original: &Path) -> Result<(), String> {
-        if !Path::new(id).exists() {
-            return Err("the original is no longer in the trash".into());
-        }
-        let item = trash::TrashItem {
-            id: id.into(),
-            name: original.file_name().unwrap_or_default().to_os_string(),
-            original_parent: original.parent().unwrap_or(Path::new("/")).to_path_buf(),
-            time_deleted: 0,
-        };
-        trash::os_limited::restore_all([item]).map_err(|e| format!("restore: {e}"))
+        crate::fileops::restore_trashed(id, original)
     }
 }
 

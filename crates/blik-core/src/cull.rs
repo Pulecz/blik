@@ -20,10 +20,21 @@ use crate::{fileops, Item, ItemId, Playlist};
 
 /// One trashed item, enough to restore it: its ORIGINAL list index and the `Item` (whose source is the
 /// original path the file is restored to), plus the companion files trashed with it (original paths).
+/// Each carries the id of the trash item it became (`fileops::trash_with_id`), so undo restores it
+/// directly - `None` (not identifiable) falls back to the slow whole-trash listing of `untrash`.
 pub struct TrashEntry {
     pub idx: usize,
     pub item: Item,
-    pub companions: Vec<PathBuf>,
+    pub trash_id: Option<String>,
+    pub companions: Vec<(PathBuf, Option<String>)>,
+}
+
+/// Put a trashed file back: by its recorded trash id when there is one (no listing), else by path.
+fn restore_from_trash(original: &Path, id: Option<&str>) -> Result<(), String> {
+    match id {
+        Some(id) => fileops::restore_trashed(id, original),
+        None => fileops::untrash(original),
+    }
 }
 
 /// One moved item: its original list index, the `Item` (original source), where the file now lives,
@@ -196,11 +207,12 @@ pub fn trash_targets(
     let mut first_error: Option<String> = None;
     let mut first_label = None;
     let mut companions_done = 0;
-    let delete = |p: &Path| {
+    // Ok(Some(id)): trashed and identified; Ok(None): permanently deleted, or trashed unidentified.
+    let delete = |p: &Path| -> Result<Option<String>, String> {
         if permanent {
-            fileops::permanent_delete(p)
+            fileops::permanent_delete(p).map(|()| None)
         } else {
-            fileops::trash(p)
+            fileops::trash_with_id(p)
         }
     };
     for plan in planned {
@@ -208,13 +220,13 @@ pub fn trash_targets(
             first_label = Some(plan.item.source.label());
         }
         match delete(&plan.path) {
-            Ok(()) => {
+            Ok(trash_id) => {
                 if let Some(cur) = pl.index_of(plan.item.id) {
                     pl.remove(cur); // also auto-unmarks
                 }
                 let gone = with_companions(
                     &plan.companions,
-                    |c| delete(c).map(|()| c.to_path_buf()),
+                    |c| delete(c).map(|id| (c.to_path_buf(), id)),
                     &mut errors,
                     &mut first_error,
                 );
@@ -222,6 +234,7 @@ pub fn trash_targets(
                 entries.push(TrashEntry {
                     idx: plan.idx,
                     item: plan.item,
+                    trash_id,
                     companions: gone,
                 });
             }
@@ -531,13 +544,13 @@ pub fn undo_last(pl: &mut Playlist, undo: &mut Option<CullOp>) -> Outcome {
             let mut first_companion_error = None;
             let restored = restore_batch(pl, entries, |e| match e.item.source.path() {
                 Some(p) => {
-                    fileops::untrash(p)?;
-                    restore_companions(
-                        e.companions.iter().map(|c| (c.as_path(), c.as_path())),
-                        |_, orig| fileops::untrash(orig),
-                        &mut companion_errors,
-                        &mut first_companion_error,
-                    );
+                    restore_from_trash(p, e.trash_id.as_deref())?;
+                    for (orig, id) in &e.companions {
+                        if let Err(err) = restore_from_trash(orig, id.as_deref()) {
+                            companion_errors += 1;
+                            first_companion_error.get_or_insert(err);
+                        }
+                    }
                     Ok(())
                 }
                 None => Err("not a file source".to_string()),
