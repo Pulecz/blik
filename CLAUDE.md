@@ -44,8 +44,9 @@ T-035 `blik dupes` (D-092, D-093 the
 blik-dhash-v1 contract for a media library organizer, journal 0077), T-046 bulk rotate (journal 0078) = 0.6.16
 TAGGED. T-038 `blik optimize` (D-094, journal 0079), T-036 `blik pack` (D-095, journal 0080) =
 0.6.17 TAGGED. Owner tests are `hNN.sh` scripts (D-096). T-037 `blik sheet` (D-097, journal
-0081), T-043 animated WebP (D-098, journal 0082) = 0.6.18 TAGGED. Next: T-047 sheet themes + T-040
-JPEG XL (a media library organizer stores its big PNGs as lossless JXL). Milestone
+0081), T-043 animated WebP (D-098, journal 0082) = 0.6.18 TAGGED. T-047 sheet themes (D-099, journal
+0083), T-040 JPEG XL view + `blik recompress` (D-100, journal 0084), a media library organizer answered (D-101) =
+0.6.19 (owner test h27.sh). Milestone
 order lives in ROADMAP.md; v1.0 is D-024.
 
 ## Self-test (before the first edit of a session)

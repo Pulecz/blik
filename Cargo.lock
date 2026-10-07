@@ -287,7 +287,7 @@ dependencies = [
 
 [[package]]
 name = "blik"
-version = "0.6.18"
+version = "0.6.19"
 dependencies = [
  "blik-core",
  "eframe",
@@ -296,7 +296,7 @@ dependencies = [
 
 [[package]]
 name = "blik-core"
-version = "0.6.18"
+version = "0.6.19"
 dependencies = [
  "epaint_default_fonts",
  "fast_image_resize",
