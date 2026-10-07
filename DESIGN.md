@@ -514,6 +514,12 @@ earlier "Batch compress / optimize ... open question O-2" line is superseded)
   / TIFF skipped + counted. Orient turns JPEGs losslessly (Orientation reset, metadata
   kept), an unaligned JPEG is skipped + counted unless `--allow-lossy` ([edit]
   jpeg_fallback_quality); PNG re-encoded; other formats skipped; upright files copied
+- `blik check` + `blik stats` (read-only, D-076, D-077, T-033) - BUILT for 0.6.10 (journal
+  0058). check: ok / warning / damaged / unsupported per file, damaged + warnings with paths
+  on stderr, one summary line, exit 1 when damaged; JPEG = marker walk + libjpeg-turbo
+  decode, PNG = chunk CRCs, WebP / GIF / HEIF = size walks + decode; WebP / AVIF / HEIC /
+  TIFF / BMP are named as "cut-off and header damage only". stats: headers + EXIF only,
+  aggregates only (no names)
 - `blik shrink` + `blik convert` (produce, first v0.7 slice, D-069, T-007; GUI keys are the
   next slice) - BUILT for 0.6.5 (journal 0050). `blik shrink -o DIR [-r] [--size N|WxH]
   [--fill WxH] [--max-size SIZE] [--quality Q] [--to FMT] [--metadata all|none]
@@ -1258,6 +1264,7 @@ missing here.
 | D-074 | 2026-10-07 | T-031 organize commands: `blik rename` (capture-date names `{date}_{name}`, default pattern `%Y%m%d_%H%M%S_{name}` - same-second bursts never clash, the camera name stays) and `blik datefolders` (`%Y/%Y-%m-%d` inside the given folder, `--to ROOT` elsewhere); dry run by default, `--apply` acts; every apply writes an undo log under `<state>/organize/` and `blik undo [LOG]` reverses the newest (or the given) one; no GUI yet | 5 | owner, journal 0055 |
 | D-075 | 2026-10-07 | T-032 strip + auto-orient: PRODUCE commands `blik strip` and `blik orient` (`-o DIR`, sources untouched, D-066), CLI only - no GUI keys yet; strip default removes everything but the ICC profile (EXIF, XMP, IPTC, comments, MPF previews) without decoding - a photo whose Orientation is not 1 keeps a minimal Orientation-only EXIF so it still shows upright; `--gps-only` removes only GPS (EXIF GPS IFD zeroed, XMP and MPF previews dropped since they can hold it); orient turns JPEGs losslessly (turbojpeg, Orientation reset), a non-MCU-aligned JPEG is skipped + counted, `--allow-lossy` re-encodes it at `[edit] jpeg_fallback_quality` | 5 | owner, journal 0056 |
 | D-076 | 2026-10-07 | T-033: two read-only commands - `blik check` (full integrity pass, the decoder-strictness spike S12 picks the method) and `blik stats` (header + EXIF pass); check REPORTS only: ok / damaged / unsupported counts, damaged paths on stderr, exit 1 when any is damaged, never moves or deletes; stats prints aggregates only: formats, sizes, pixel and date ranges, photos per day, cameras, lenses, ISO / focal length / aperture ranges, undated count | 5 | owner, journal 0057 |
+| D-077 | 2026-10-07 | After spike S12 FAILED (a lost sector inside WebP / AVIF / HEIC picture data is invisible to every decoder - no checksum): ship `blik check` with that limit stated in its usage text and summary. JPEG is checked by a marker walk + a full libjpeg-turbo decode (blik's view decoder zune-jpeg pads damage silently and is never the check), PNG by its chunk CRCs, WebP / GIF / HEIF by size walks + decode; a second JPEG after a JPEG's end (camera previews) and zero padding are normal, other trailing bytes a warning. The viewer's silent display of a cut-off JPEG becomes T-045 (status-line warning) | 5 | owner, journal 0058 |
 
 ## 12. Extensibility architecture
 

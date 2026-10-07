@@ -2916,6 +2916,7 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir>
        blik strip | orient -o DIR INPUT...      metadata-free / upright copies (`blik strip --help`)
        blik rename | datefolders INPUT...       organize by capture date (dry run unless --apply)
        blik undo [LOG]                          reverse the newest rename / datefolders run
+       blik check | stats INPUT...              find damaged files / what is in a folder
        blik --help | --version
 
   one file  opens its folder positioned at it (riffle); several files = a playlist; a dir = its images
@@ -2997,6 +2998,11 @@ fn main() -> eframe::Result<()> {
             sub @ ("rename" | "datefolders") if paths.is_empty() && !init => {
                 let rest: Vec<String> = args.collect();
                 std::process::exit(cli::run_organize(sub, &rest, config_path.as_deref()));
+            }
+            // `blik check` / `blik stats` (v0.7, D-076): read-only folder inspection.
+            sub @ ("check" | "stats") if paths.is_empty() && !init => {
+                let rest: Vec<String> = args.collect();
+                std::process::exit(cli::run_inspect(sub, &rest));
             }
             "undo" if paths.is_empty() && !init => {
                 let rest: Vec<String> = args.collect();

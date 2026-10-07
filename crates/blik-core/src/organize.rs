@@ -21,7 +21,7 @@ pub const DEFAULT_RENAME_PATTERN: &str = "%Y%m%d_%H%M%S_{name}";
 pub const DEFAULT_FOLDER_PATTERN: &str = "%Y/%Y-%m-%d";
 
 /// When a photo was taken (local time, as cameras record it).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct CaptureDate {
     pub year: u16,
     pub month: u8,
@@ -37,6 +37,11 @@ pub fn capture_date(path: &Path) -> Option<CaptureDate> {
     let file = std::fs::File::open(path).ok()?;
     let mut reader = std::io::BufReader::new(file);
     let exif = exif::Reader::new().read_from_container(&mut reader).ok()?;
+    capture_date_of(&exif)
+}
+
+/// [`capture_date`] from EXIF already read (`blik stats` reads it once for several fields).
+pub fn capture_date_of(exif: &exif::Exif) -> Option<CaptureDate> {
     for tag in [exif::Tag::DateTimeOriginal, exif::Tag::DateTimeDigitized] {
         let Some(field) = exif.get_field(tag, exif::In::PRIMARY) else {
             continue;

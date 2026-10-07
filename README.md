@@ -55,6 +55,10 @@ next-image) - no sugar, raw CSV + charts in bench/.
   profile (JPEG, PNG, WebP; the picture is not re-encoded), `--gps-only` just the position.
   `blik orient -o DIR INPUT...` turns photos upright by their EXIF tag (JPEG losslessly; a
   JPEG that cannot turn losslessly is skipped unless `--allow-lossy`).
+- Inspect (v0.7, read-only): `blik check INPUT...` finds damaged files (cut-off copies, lost
+  sectors in JPEG / PNG / GIF; for WebP / AVIF / HEIC only cut-off files and broken headers)
+  and exits 1 when any is damaged. `blik stats INPUT...` sums up formats, sizes, dates per
+  day, cameras, lenses and exposure ranges from headers and EXIF, without file names.
 - Package it (Arch): `make build` stages `dist/` and runs makepkg, then
   `sudo pacman -U dist/blik-*.pkg.tar.zst`. Bare `make` lists targets.
 - `blik init` writes a complete, commented default config to

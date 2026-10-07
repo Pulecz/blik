@@ -257,7 +257,7 @@ pub(crate) fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
 }
 
 /// CRC-32 (IEEE, reflected 0xEDB88320) as PNG chunks use it. Bitwise: chunks rewritten here are tiny.
-fn crc32(bytes: &[u8]) -> u32 {
+pub(crate) fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = !0u32;
     for &b in bytes {
         crc ^= b as u32;

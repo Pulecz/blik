@@ -6,7 +6,8 @@ added (D-064..D-068) - the PROPOSED lines below are superseded where the ruling 
 2026-10-07 uses 1, 2, 9, 10 built (blik: HAVE lines, journal 0050). 2026-10-07 why blik's
 WebP was big (use 19); lossy WebP built (journal 0054); uses 4 + 5 built (journal 0055);
 uses 6 + 7 built (journal 0056);
-use 3 measured by spike S12 (journal 0057).
+use 3 measured by spike S12 (journal 0057);
+uses 3 + 8 built (journal 0058).
 
 The owner picked nearly every batch use offered (journal 0042) and asked to "implement only
 the truly useful". This file looks at each use: how the established tools do it, what blik
@@ -151,6 +152,9 @@ Measured (S12, journal 0057): zune-jpeg (blik's view decoder) pads every truncat
 silently; libjpeg-turbo reports truncations and a zeroed sector; PNG CRCs catch everything;
 a zeroed sector inside WebP / AVIF / HEIC data is invisible to every decoder (no checksum).
 
+blik: HAVE as `blik check` (0.6.10, journal 0058) - with the WebP / AVIF / HEIC limit
+stated.
+
 ### 4. Rename by capture date
 Practice: `exiftool '-FileName<CreateDate' -d %Y%m%d_%H%M%S%%-c.%%e dir` ("adding a copy
 number ... if the file already exists"). blik: kamadak-exif is linked (today only
@@ -197,6 +201,8 @@ Practice: none standard; `exiftool -csv` piped to a spreadsheet. blik: count by 
 total size, pixel-size range, capture-date range, camera models, files without dates.
 Read-only, aggregate output. Value: a quick look before culling a card dump. PROPOSED:
 v0.7.0, spike n.
+
+blik: HAVE as `blik stats` (0.6.10, journal 0058) - plus photos per day, lenses, exposure.
 
 ### 9. Size-budget encode
 Practice: ImageMagick `-define jpeg:extent=400KB` ("search for the highest compression

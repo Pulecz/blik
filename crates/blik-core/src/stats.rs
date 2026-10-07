@@ -1,0 +1,440 @@
+//! `blik stats` (D-076): what is in a folder, from headers and EXIF only - no picture is decoded.
+//! The output is aggregates only: no file names, so it can be pasted anywhere.
+
+use std::collections::BTreeMap;
+use std::io::{BufReader, Read};
+use std::path::Path;
+
+use crate::check::Kind;
+use crate::organize::CaptureDate;
+
+/// What one file's header and EXIF say.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Facts {
+    pub kind: Option<Kind>,
+    pub bytes: u64,
+    pub dims: Option<(u32, u32)>,
+    pub date: Option<CaptureDate>,
+    pub camera: Option<String>,
+    pub lens: Option<String>,
+    pub iso: Option<u32>,
+    /// Millimetres.
+    pub focal: Option<f64>,
+    /// The f-number.
+    pub aperture: Option<f64>,
+}
+
+/// Read a file's facts: its first bytes for the format, the header for the size, EXIF for the rest.
+pub fn facts(path: &Path) -> Result<Facts, String> {
+    let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
+    let mut head = Vec::with_capacity(512);
+    std::fs::File::open(path)
+        .and_then(|f| f.take(512).read_to_end(&mut head))
+        .map_err(|e| e.to_string())?;
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+    let kind = crate::check::sniff(ext.as_deref(), &head);
+    let dims = match kind {
+        None | Some(Kind::Svg) => None,
+        Some(Kind::Heif) => heif_dims(path),
+        Some(_) => image::ImageReader::open(path)
+            .ok()
+            .and_then(|r| r.with_guessed_format().ok())
+            .and_then(|r| r.into_dimensions().ok()),
+    };
+    let mut f = Facts {
+        kind,
+        bytes: meta.len(),
+        dims,
+        ..Facts::default()
+    };
+    let exif = std::fs::File::open(path).ok().and_then(|file| {
+        exif::Reader::new()
+            .read_from_container(&mut BufReader::new(file))
+            .ok()
+    });
+    if let Some(e) = exif {
+        f.date = crate::organize::capture_date_of(&e);
+        let make = text(&e, exif::Tag::Make);
+        let model = text(&e, exif::Tag::Model);
+        f.camera = match (make, model) {
+            (Some(make), Some(model)) if model.starts_with(&make) => Some(model),
+            (Some(make), Some(model)) => Some(format!("{make} {model}")),
+            (make, model) => make.or(model),
+        };
+        f.lens = text(&e, exif::Tag::LensModel);
+        f.iso = e
+            .get_field(exif::Tag::PhotographicSensitivity, exif::In::PRIMARY)
+            .and_then(|v| v.value.get_uint(0));
+        f.focal = rational(&e, exif::Tag::FocalLength);
+        f.aperture = rational(&e, exif::Tag::FNumber);
+    }
+    Ok(f)
+}
+
+fn text(e: &exif::Exif, tag: exif::Tag) -> Option<String> {
+    match &e.get_field(tag, exif::In::PRIMARY)?.value {
+        exif::Value::Ascii(v) => {
+            let s = String::from_utf8_lossy(v.first()?).trim().to_string();
+            (!s.is_empty()).then_some(s)
+        }
+        _ => None,
+    }
+}
+
+fn rational(e: &exif::Exif, tag: exif::Tag) -> Option<f64> {
+    match &e.get_field(tag, exif::In::PRIMARY)?.value {
+        exif::Value::Rational(v) => v
+            .first()
+            .filter(|r| r.denom != 0)
+            .map(|r| r.to_f64())
+            .filter(|x| *x > 0.0),
+        _ => None,
+    }
+}
+
+#[cfg(feature = "heif")]
+fn heif_dims(path: &Path) -> Option<(u32, u32)> {
+    let ctx = libheif_rs::HeifContext::read_from_file(path.to_str()?).ok()?;
+    let h = ctx.primary_image_handle().ok()?;
+    Some((h.width(), h.height()))
+}
+
+#[cfg(not(feature = "heif"))]
+fn heif_dims(_: &Path) -> Option<(u32, u32)> {
+    None
+}
+
+/// The aggregates over many files.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Stats {
+    pub files: usize,
+    pub unreadable: usize,
+    pub bytes: u64,
+    pub formats: BTreeMap<&'static str, usize>,
+    /// Smallest and largest picture by pixel count.
+    pub smallest: Option<(u32, u32)>,
+    pub largest: Option<(u32, u32)>,
+    pub per_day: BTreeMap<(u16, u8, u8), usize>,
+    pub first: Option<CaptureDate>,
+    pub last: Option<CaptureDate>,
+    pub undated: usize,
+    pub cameras: BTreeMap<String, usize>,
+    pub lenses: BTreeMap<String, usize>,
+    pub iso: Vec<u32>,
+    pub focal: Vec<f64>,
+    pub aperture: Vec<f64>,
+}
+
+impl Stats {
+    pub fn add(&mut self, f: &Facts) {
+        self.files += 1;
+        self.bytes += f.bytes;
+        *self
+            .formats
+            .entry(f.kind.map_or("other", Kind::name))
+            .or_default() += 1;
+        if let Some((w, h)) = f.dims {
+            let px = |d: Option<(u32, u32)>| d.map(|(w, h)| w as u64 * h as u64);
+            let n = Some(w as u64 * h as u64);
+            if self.smallest.is_none() || n < px(self.smallest) {
+                self.smallest = Some((w, h));
+            }
+            if n > px(self.largest) {
+                self.largest = Some((w, h));
+            }
+        }
+        match f.date {
+            Some(d) => {
+                *self.per_day.entry((d.year, d.month, d.day)).or_default() += 1;
+                self.first = Some(self.first.map_or(d, |x| x.min(d)));
+                self.last = Some(self.last.map_or(d, |x| x.max(d)));
+            }
+            None => self.undated += 1,
+        }
+        if let Some(c) = &f.camera {
+            *self.cameras.entry(c.clone()).or_default() += 1;
+        }
+        if let Some(l) = &f.lens {
+            *self.lenses.entry(l.clone()).or_default() += 1;
+        }
+        self.iso.extend(f.iso);
+        self.focal.extend(f.focal);
+        self.aperture.extend(f.aperture);
+    }
+
+    /// The report, one fact per line; no file names.
+    pub fn render(&self) -> String {
+        let mut out = Vec::new();
+        let counts = |m: &BTreeMap<_, usize>, key: &dyn Fn(usize) -> String| -> String {
+            m.iter()
+                .enumerate()
+                .map(|(i, (_, n))| format!("{} {n}", key(i)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let formats: Vec<String> = self
+            .formats
+            .iter()
+            .map(|(k, n)| format!("{k} {n}"))
+            .collect();
+        out.push(format!(
+            "stats: {} images, {:.1} MB ({}), {} unreadable",
+            self.files,
+            self.bytes as f64 / 1_000_000.0,
+            formats.join(", "),
+            self.unreadable
+        ));
+        if let (Some((sw, sh)), Some((lw, lh))) = (self.smallest, self.largest) {
+            let mp = |w: u32, h: u32| w as f64 * h as f64 / 1_000_000.0;
+            out.push(format!(
+                "pixels: {sw}x{sh} ({:.1} MP) .. {lw}x{lh} ({:.1} MP)",
+                mp(sw, sh),
+                mp(lw, lh)
+            ));
+        }
+        let day = |d: CaptureDate| format!("{:04}-{:02}-{:02}", d.year, d.month, d.day);
+        match (self.first, self.last) {
+            (Some(a), Some(b)) => out.push(format!(
+                "taken: {} .. {} ({} dated, {} days, {} undated)",
+                day(a),
+                day(b),
+                self.files - self.undated - self.unreadable,
+                self.per_day.len(),
+                self.undated
+            )),
+            _ => out.push(format!(
+                "taken: no capture dates ({} undated)",
+                self.undated
+            )),
+        }
+        for ((y, m, d), n) in &self.per_day {
+            out.push(format!("  {y:04}-{m:02}-{d:02}  {n}"));
+        }
+        let names: Vec<&String> = self.cameras.keys().collect();
+        out.push(format!(
+            "cameras: {}",
+            if names.is_empty() {
+                "none recorded".into()
+            } else {
+                counts(&self.cameras, &|i| names[i].clone())
+            }
+        ));
+        let lenses: Vec<&String> = self.lenses.keys().collect();
+        out.push(format!(
+            "lenses: {}",
+            if lenses.is_empty() {
+                "none recorded".into()
+            } else {
+                counts(&self.lenses, &|i| lenses[i].clone())
+            }
+        ));
+        let iso: Vec<f64> = self.iso.iter().map(|v| *v as f64).collect();
+        for (label, values, fmt) in [
+            (
+                "ISO",
+                &iso,
+                (|v: f64| format!("{v:.0}")) as fn(f64) -> String,
+            ),
+            ("focal length", &self.focal, |v| format!("{v:.1} mm")),
+            ("aperture", &self.aperture, |v| format!("f/{v:.1}")),
+        ] {
+            out.push(match spread(values) {
+                Some((lo, mid, hi)) => format!(
+                    "{label}: {} / {} / {} (min / median / max, {} images)",
+                    fmt(lo),
+                    fmt(mid),
+                    fmt(hi),
+                    values.len()
+                ),
+                None => format!("{label}: none recorded"),
+            });
+        }
+        out.join("\n")
+    }
+}
+
+/// Min, (lower) median, max.
+fn spread(values: &[f64]) -> Option<(f64, f64, f64)> {
+    if values.is_empty() {
+        return None;
+    }
+    let mut v = values.to_vec();
+    v.sort_by(f64::total_cmp);
+    Some((v[0], v[(v.len() - 1) / 2], v[v.len() - 1]))
+}
+
+/// Gather the stats of `files` (header + EXIF reads, sequential).
+pub fn gather(files: &[std::path::PathBuf]) -> Stats {
+    let mut s = Stats::default();
+    for p in files {
+        match facts(p) {
+            Ok(f) => s.add(&f),
+            Err(_) => {
+                s.files += 1;
+                s.unreadable += 1;
+            }
+        }
+    }
+    s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::encode::{encode, Format, Meta, Settings};
+
+    /// A little-endian TIFF: IFD0 Make + Model + ExifIFD pointer; EXIF IFD with DateTimeOriginal,
+    /// ISO, FNumber, FocalLength, LensModel. Values out of line follow the directories.
+    fn exif(
+        model: &str,
+        date: &str,
+        iso: u16,
+        f: (u32, u32),
+        focal: (u32, u32),
+        lens: &str,
+    ) -> Vec<u8> {
+        struct E(u16, u16, u32, Vec<u8>);
+        let ascii = |s: &str| {
+            let mut v = s.as_bytes().to_vec();
+            v.push(0);
+            v
+        };
+        let rat = |(n, d): (u32, u32)| [n.to_le_bytes(), d.to_le_bytes()].concat();
+        let ifd0 = vec![
+            E(0x010F, 2, 10, ascii("Panasonic")),
+            E(0x0110, 2, model.len() as u32 + 1, ascii(model)),
+            E(0x8769, 4, 1, vec![0; 4]), // patched below
+        ];
+        let exif_ifd = vec![
+            E(0x829D, 5, 1, rat(f)),
+            E(0x8827, 3, 1, iso.to_le_bytes().to_vec()),
+            E(0x9003, 2, 20, ascii(date)),
+            E(0x920A, 5, 1, rat(focal)),
+            E(0xA434, 2, lens.len() as u32 + 1, ascii(lens)),
+        ];
+        let dir_len = |n: usize| 2 + n * 12 + 4;
+        let mut t = b"II\x2a\x00\x08\x00\x00\x00".to_vec();
+        let exif_at = 8 + dir_len(ifd0.len());
+        let data0 = exif_at + dir_len(exif_ifd.len());
+        let mut data = Vec::new();
+        let write_dir = |t: &mut Vec<u8>, entries: &[E], data: &mut Vec<u8>| {
+            t.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+            for E(tag, kind, count, value) in entries {
+                t.extend_from_slice(&tag.to_le_bytes());
+                t.extend_from_slice(&kind.to_le_bytes());
+                t.extend_from_slice(&count.to_le_bytes());
+                if *tag == 0x8769 {
+                    t.extend_from_slice(&(exif_at as u32).to_le_bytes());
+                } else if value.len() <= 4 {
+                    let mut v = value.clone();
+                    v.resize(4, 0);
+                    t.extend_from_slice(&v);
+                } else {
+                    t.extend_from_slice(&((data0 + data.len()) as u32).to_le_bytes());
+                    data.extend_from_slice(value);
+                    if data.len() % 2 == 1 {
+                        data.push(0);
+                    }
+                }
+            }
+            t.extend_from_slice(&0u32.to_le_bytes());
+        };
+        write_dir(&mut t, &ifd0, &mut data);
+        assert_eq!(t.len(), exif_at);
+        write_dir(&mut t, &exif_ifd, &mut data);
+        assert_eq!(t.len(), data0);
+        t.extend_from_slice(&data);
+        t
+    }
+
+    fn write(dir: &Path, name: &str, format: Format, w: u32, h: u32, tiff: Option<Vec<u8>>) {
+        let img = crate::DecodedImage {
+            width: w,
+            height: h,
+            rgba: vec![128; (w * h * 4) as usize],
+        };
+        let s = Settings {
+            quality: 80,
+            avif_speed: 10,
+            webp_lossless: false,
+        };
+        let meta = Meta {
+            exif: tiff,
+            ..Meta::default()
+        };
+        let bytes = encode(&img, format, s, Some(&meta)).unwrap().bytes;
+        std::fs::write(dir.join(name), bytes).unwrap();
+    }
+
+    #[test]
+    fn aggregates_without_names() {
+        let dir = std::env::temp_dir().join(format!("blik-stats-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = exif(
+            "DC-TZ200",
+            "2026:10:07 14:32:05",
+            200,
+            (56, 10),
+            (88, 10),
+            "LUMIX 15X",
+        );
+        let b = exif(
+            "DC-TZ200",
+            "2026:10:09 08:00:00",
+            800,
+            (40, 10),
+            (1320, 10),
+            "LUMIX 15X",
+        );
+        let c = exif(
+            "DC-TZ200",
+            "2026:10:09 09:00:00",
+            125,
+            (80, 10),
+            (240, 10),
+            "LUMIX 15X",
+        );
+        write(&dir, "a.jpg", Format::Jpeg, 64, 48, Some(a));
+        write(&dir, "b.jpg", Format::Jpeg, 32, 24, Some(b));
+        write(&dir, "c.jpg", Format::Jpeg, 80, 60, Some(c));
+        write(&dir, "d.png", Format::Png, 16, 16, None);
+        std::fs::write(dir.join("e.jpg"), b"not really").unwrap();
+        let files = crate::check::expand(std::slice::from_ref(&dir), false).unwrap();
+        let s = gather(&files);
+        let r = s.render();
+        assert!(r.starts_with("stats: 5 images"), "{r}");
+        assert!(r.contains("JPEG 3, PNG 1, other 1"), "{r}");
+        assert!(
+            r.contains("pixels: 16x16 (0.0 MP) .. 80x60 (0.0 MP)"),
+            "{r}"
+        );
+        assert!(
+            r.contains("taken: 2026-10-07 .. 2026-10-09 (3 dated, 2 days, 2 undated)"),
+            "{r}"
+        );
+        assert!(r.contains("\n  2026-10-07  1\n  2026-10-09  2\n"), "{r}");
+        assert!(r.contains("cameras: Panasonic DC-TZ200 3"), "{r}");
+        assert!(r.contains("lenses: LUMIX 15X 3"), "{r}");
+        assert!(r.contains("ISO: 125 / 200 / 800"), "{r}");
+        assert!(
+            r.contains("focal length: 8.8 mm / 24.0 mm / 132.0 mm"),
+            "{r}"
+        );
+        assert!(r.contains("aperture: f/4.0 / f/5.6 / f/8.0"), "{r}");
+        assert!(
+            !r.contains("a.jpg") && !r.contains(dir.to_str().unwrap()),
+            "no names"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn spread_is_min_lower_median_max() {
+        assert_eq!(spread(&[3.0, 1.0, 2.0, 4.0]), Some((1.0, 2.0, 4.0)));
+        assert_eq!(spread(&[]), None);
+    }
+}

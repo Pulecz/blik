@@ -513,6 +513,83 @@ fn byte_size(s: &str) -> Result<u64, String> {
     }
 }
 
+pub const INSPECT_USAGE: &str = "usage: blik check [-r] [-j N] INPUT...
+       blik stats [-r] INPUT...
+
+  Read-only: nothing is written, moved or deleted. INPUT = image files and folders.
+
+  check    decode every file and walk its structure; damaged files and warnings are printed
+           with their paths, then one summary line. Exit 1 when anything is damaged or
+           unreadable. JPEG (via libjpeg-turbo), PNG and GIF damage is found anywhere in the
+           file; for WebP, AVIF / HEIC, TIFF and BMP only a cut-off file or a broken header -
+           damage inside their picture data cannot be detected (no checksum)
+  stats    what the files are, from headers and EXIF only (fast): formats, sizes, pixel and
+           date ranges, photos per day, cameras, lenses, ISO / focal length / aperture.
+           Counts only - no file names
+
+  -r, --recursive      folders include their subfolders
+  -j, --jobs N         check: files at once (0 = up to 4)";
+
+/// `blik check` / `blik stats`; returns the process exit code.
+pub fn run_inspect(sub: &str, args: &[String]) -> i32 {
+    let mut recursive = false;
+    let mut jobs = 0usize;
+    let mut inputs = Vec::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "-h" | "--help" => {
+                println!("{INSPECT_USAGE}");
+                return 0;
+            }
+            "-r" | "--recursive" => recursive = true,
+            "-j" | "--jobs" if sub == "check" => match it.next().map(|v| number(v, 0, 64, a)) {
+                Some(Ok(n)) => jobs = n as usize,
+                Some(Err(e)) => return inspect_usage(sub, &e),
+                None => return inspect_usage(sub, &format!("{a} needs a value")),
+            },
+            s if s.starts_with('-') && s != "-" => {
+                return inspect_usage(sub, &format!("unknown flag '{s}'"))
+            }
+            s => inputs.push(PathBuf::from(s)),
+        }
+    }
+    if inputs.is_empty() {
+        return inspect_usage(sub, "no INPUT given");
+    }
+    let files = match blik_core::check::expand(&inputs, recursive) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("blik {sub}: {e}");
+            return 2;
+        }
+    };
+    if sub == "stats" {
+        println!("{}", blik_core::stats::gather(&files).render());
+        return 0;
+    }
+    let summary = blik_core::check::run(&files, jobs, &|path, verdict| {
+        use blik_core::check::Verdict;
+        match verdict {
+            Verdict::Damaged(why) => eprintln!("damaged: {}: {why}", path.display()),
+            Verdict::Warn(why) => eprintln!("warning: {}: {why}", path.display()),
+            Verdict::Unsupported => eprintln!("unsupported: {}", path.display()),
+            Verdict::Ok => {}
+        }
+    });
+    println!("{}", summary.line());
+    if summary.damaged + summary.unreadable > 0 {
+        1
+    } else {
+        0
+    }
+}
+
+fn inspect_usage(sub: &str, e: &str) -> i32 {
+    eprintln!("blik {sub}: {e}\n{INSPECT_USAGE}");
+    2
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

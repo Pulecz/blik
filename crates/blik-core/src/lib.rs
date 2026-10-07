@@ -6,6 +6,7 @@
 //! egui front-end (crates/blik) and any future softbuffer / CLI / TUI front-end all reuse this.
 
 pub mod batch;
+pub mod check;
 pub mod config;
 pub mod counts;
 pub mod cull;
@@ -24,6 +25,7 @@ pub mod prefetch;
 pub mod recent;
 pub mod scan;
 pub mod source;
+pub mod stats;
 pub mod strip;
 pub mod thumbs;
 pub mod tree;

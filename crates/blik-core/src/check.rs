@@ -1,0 +1,608 @@
+//! `blik check` (D-076, D-077): find damaged image files - read-only, nothing is moved.
+//!
+//! Spike S12 (journal 0057) measured which method sees which damage, and this module uses what won:
+//! - JPEG: a marker walk to EOI (every truncation, 0.5 ms) + a full libjpeg-turbo decode (it reports
+//!   truncation and lost sectors; blik's view decoder, zune-jpeg, pads them silently and is NOT used).
+//! - PNG: every chunk CRC + IEND, then a decode.
+//! - WebP (RIFF sizes), GIF (block walk to the trailer), HEIF / AVIF (ISOBMFF box sizes), then a
+//!   decode. A damaged region INSIDE WebP / AVIF / HEIC picture data is invisible to every decoder -
+//!   those formats carry no checksum - so only truncation and header damage are found there.
+//! - TIFF, BMP, SVG: the decoder alone.
+//!
+//! Bytes after the image are a warning, except camera previews (a second JPEG after a JPEG's EOI)
+//! and zero padding, which are normal.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+
+/// What a check found in one file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verdict {
+    Ok,
+    /// Readable, but something is off (bytes after the image).
+    Warn(String),
+    Damaged(String),
+    /// Not an image format blik reads.
+    Unsupported,
+}
+
+/// The formats a check tells apart (by magic bytes, not extension).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind {
+    Jpeg,
+    Png,
+    Webp,
+    Gif,
+    Heif,
+    Tiff,
+    Bmp,
+    Svg,
+}
+
+impl Kind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Jpeg => "JPEG",
+            Kind::Png => "PNG",
+            Kind::Webp => "WebP",
+            Kind::Gif => "GIF",
+            Kind::Heif => "HEIF/AVIF",
+            Kind::Tiff => "TIFF",
+            Kind::Bmp => "BMP",
+            Kind::Svg => "SVG",
+        }
+    }
+
+    /// Whether damage inside the picture data can go unnoticed (no checksum over it).
+    pub fn partial(self) -> bool {
+        matches!(self, Kind::Webp | Kind::Heif | Kind::Tiff | Kind::Bmp)
+            || (self == Kind::Jpeg && !cfg!(feature = "turbo"))
+    }
+}
+
+/// The format of `bytes` by their magic, `ext` only for SVG (text has no magic).
+pub fn sniff(ext: Option<&str>, bytes: &[u8]) -> Option<Kind> {
+    if bytes.starts_with(&[0xFF, 0xD8]) {
+        Some(Kind::Jpeg)
+    } else if bytes.starts_with(PNG_SIGNATURE) {
+        Some(Kind::Png)
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some(Kind::Webp)
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some(Kind::Gif)
+    } else if bytes.len() >= 12 && &bytes[4..8] == b"ftyp" {
+        Some(Kind::Heif)
+    } else if bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*") {
+        Some(Kind::Tiff)
+    } else if bytes.starts_with(b"BM") {
+        Some(Kind::Bmp)
+    } else if crate::decode::is_vector(ext, bytes) {
+        Some(Kind::Svg)
+    } else {
+        None
+    }
+}
+
+const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+
+/// Check one file's bytes. A panic inside a decoder counts as damage, never escapes.
+pub fn check_bytes(ext: Option<&str>, bytes: &[u8]) -> (Option<Kind>, Verdict) {
+    let Some(kind) = sniff(ext, bytes) else {
+        return (None, Verdict::Unsupported);
+    };
+    let verdict = std::panic::catch_unwind(|| check_kind(kind, ext, bytes))
+        .unwrap_or_else(|_| Verdict::Damaged("the decoder crashed on it (caught)".into()));
+    (Some(kind), verdict)
+}
+
+fn check_kind(kind: Kind, ext: Option<&str>, bytes: &[u8]) -> Verdict {
+    let walked = match kind {
+        Kind::Jpeg => jpeg_walk(bytes),
+        Kind::Png => png_walk(bytes),
+        Kind::Webp => riff_walk(bytes),
+        Kind::Gif => gif_walk(bytes),
+        Kind::Heif => bmff_walk(bytes),
+        Kind::Tiff | Kind::Bmp | Kind::Svg => Ok(None),
+    };
+    let warning = match walked {
+        Err(e) => return Verdict::Damaged(e),
+        Ok(w) => w,
+    };
+    let decoded = match kind {
+        Kind::Jpeg => jpeg_decode(bytes),
+        // without libheif the size walk is all there is
+        Kind::Heif if !cfg!(feature = "heif") => Ok(()),
+        _ => crate::decode::decode_bytes(ext, bytes)
+            .map(|_| ())
+            .map_err(|e| e.to_string()),
+    };
+    match (decoded, warning) {
+        (Err(e), _) => Verdict::Damaged(e),
+        (Ok(()), Some(w)) => Verdict::Warn(w),
+        (Ok(()), None) => Verdict::Ok,
+    }
+}
+
+#[cfg(feature = "turbo")]
+fn jpeg_decode(bytes: &[u8]) -> Result<(), String> {
+    // A libjpeg warning (premature end, corrupt data) is an error at this API (S12 finding 1).
+    let mut d = turbojpeg::Decompressor::new().map_err(|e| format!("libjpeg-turbo: {e}"))?;
+    let h = d.read_header(bytes).map_err(|e| e.to_string())?;
+    let mut px = vec![0u8; h.width * h.height * 3];
+    d.decompress(
+        bytes,
+        turbojpeg::Image {
+            pixels: px.as_mut_slice(),
+            width: h.width,
+            pitch: h.width * 3,
+            height: h.height,
+            format: turbojpeg::PixelFormat::RGB,
+        },
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// Without libjpeg-turbo the pure-Rust decoder runs; it pads damage silently, so only the marker walk
+/// really checks (the summary says so).
+#[cfg(not(feature = "turbo"))]
+fn jpeg_decode(bytes: &[u8]) -> Result<(), String> {
+    crate::decode::decode_bytes(Some("jpg"), bytes)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// `Ok(Some(warning))` = intact with something odd; `Err` = damaged.
+type Walk = Result<Option<String>, String>;
+
+fn trailing(rest: &[u8]) -> Option<String> {
+    (!rest.is_empty() && rest.iter().any(|b| *b != 0))
+        .then(|| format!("{} bytes after the end of the image", rest.len()))
+}
+
+fn jpeg_walk(b: &[u8]) -> Walk {
+    let (mut pos, mut frame, mut scan) = (2usize, false, false);
+    loop {
+        if pos + 2 > b.len() {
+            return Err("cut off (no end-of-image marker)".into());
+        }
+        if b[pos] != 0xFF {
+            return Err(format!("broken structure at byte {pos}"));
+        }
+        let m = b[pos + 1];
+        match m {
+            0xFF => {
+                pos += 1;
+                continue;
+            }
+            0xD9 => {
+                if !(frame && scan) {
+                    return Err("end-of-image marker before the image data".into());
+                }
+                let rest = &b[pos + 2..];
+                // camera previews (MPF) are whole JPEGs stored after the main one
+                return Ok(if rest.starts_with(&[0xFF, 0xD8]) {
+                    None
+                } else {
+                    trailing(rest)
+                });
+            }
+            0x01 | 0xD0..=0xD7 => {
+                pos += 2;
+                continue;
+            }
+            0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF => frame = true,
+            _ => {}
+        }
+        if pos + 4 > b.len() {
+            return Err("cut off inside a header".into());
+        }
+        let len = u16::from_be_bytes([b[pos + 2], b[pos + 3]]) as usize;
+        if len < 2 || pos + 2 + len > b.len() {
+            return Err(format!("cut off (block at byte {pos} runs past the end)"));
+        }
+        pos += 2 + len;
+        if m == 0xDA {
+            scan = true;
+            while pos + 1 < b.len() {
+                if b[pos] == 0xFF {
+                    match b[pos + 1] {
+                        0x00 | 0xD0..=0xD7 => pos += 2,
+                        0xFF => pos += 1,
+                        _ => break,
+                    }
+                } else {
+                    pos += 1;
+                }
+            }
+        }
+    }
+}
+
+fn png_walk(b: &[u8]) -> Walk {
+    let mut pos = PNG_SIGNATURE.len();
+    loop {
+        if pos + 12 > b.len() {
+            return Err("cut off (no IEND)".into());
+        }
+        let len = u32::from_be_bytes(b[pos..pos + 4].try_into().unwrap()) as usize;
+        let end = pos
+            .checked_add(12 + len)
+            .filter(|e| *e <= b.len())
+            .ok_or_else(|| format!("cut off (chunk at byte {pos} runs past the end)"))?;
+        let crc = u32::from_be_bytes(b[end - 4..end].try_into().unwrap());
+        if crc != crate::strip::crc32(&b[pos + 4..end - 4]) {
+            return Err(format!("checksum mismatch in the chunk at byte {pos}"));
+        }
+        let kind = &b[pos + 4..pos + 8];
+        pos = end;
+        if kind == b"IEND" {
+            return Ok(trailing(&b[pos..]));
+        }
+    }
+}
+
+fn riff_walk(b: &[u8]) -> Walk {
+    let size = u32::from_le_bytes(b[4..8].try_into().unwrap()) as usize + 8;
+    if size > b.len() {
+        return Err(format!("cut off ({} of {size} bytes)", b.len()));
+    }
+    let mut pos = 12;
+    while pos + 8 <= size {
+        let len = u32::from_le_bytes(b[pos + 4..pos + 8].try_into().unwrap()) as usize;
+        pos = pos
+            .checked_add(8 + len + (len & 1))
+            .filter(|e| *e <= size)
+            .ok_or_else(|| format!("broken chunk at byte {pos}"))?;
+    }
+    if pos != size {
+        return Err("chunks do not fill the file's stated size".into());
+    }
+    Ok(trailing(&b[size..]))
+}
+
+fn bmff_walk(b: &[u8]) -> Walk {
+    let mut pos = 0usize;
+    let mut mdat = false;
+    while pos < b.len() {
+        if pos + 8 > b.len() {
+            return Err("cut off inside a box header".into());
+        }
+        let mut size = u32::from_be_bytes(b[pos..pos + 4].try_into().unwrap()) as usize;
+        mdat |= &b[pos + 4..pos + 8] == b"mdat";
+        if size == 1 {
+            if pos + 16 > b.len() {
+                return Err("cut off inside a box header".into());
+            }
+            size = u64::from_be_bytes(b[pos + 8..pos + 16].try_into().unwrap()) as usize;
+        } else if size == 0 {
+            size = b.len() - pos;
+        }
+        if size < 8 || pos.checked_add(size).is_none_or(|e| e > b.len()) {
+            return Err(format!("cut off (box at byte {pos} runs past the end)"));
+        }
+        pos += size;
+    }
+    if !mdat {
+        return Err("no image data box (mdat)".into());
+    }
+    Ok(None)
+}
+
+fn gif_walk(b: &[u8]) -> Walk {
+    if b.len() < 13 {
+        return Err("cut off inside the header".into());
+    }
+    let mut pos = 13;
+    if b[10] & 0x80 != 0 {
+        pos += 3 << ((b[10] & 7) + 1);
+    }
+    let sub_blocks = |mut p: usize| -> Result<usize, String> {
+        loop {
+            let n = *b.get(p).ok_or("cut off inside image data")? as usize;
+            p += 1 + n;
+            if n == 0 {
+                return Ok(p);
+            }
+        }
+    };
+    loop {
+        match b.get(pos) {
+            None => return Err("cut off (no trailer)".into()),
+            Some(0x3B) => return Ok(trailing(&b[pos + 1..])),
+            Some(0x21) => pos = sub_blocks(pos + 2)?,
+            Some(0x2C) => {
+                let flags = *b.get(pos + 9).ok_or("cut off inside a frame header")?;
+                pos += 10;
+                if flags & 0x80 != 0 {
+                    pos += 3 << ((flags & 7) + 1);
+                }
+                pos = sub_blocks(pos + 1)?;
+            }
+            Some(x) => return Err(format!("unknown block 0x{x:02x} at byte {pos}")),
+        }
+    }
+}
+
+// ---- the folder run ----
+
+/// The files to check: a file is itself, a folder its images (`recursive`: and its subfolders').
+pub fn expand(inputs: &[PathBuf], recursive: bool) -> Result<Vec<PathBuf>, String> {
+    let mut files = Vec::new();
+    for input in inputs {
+        if input.is_dir() {
+            let found = crate::scan::scan_dir_with(input, recursive);
+            if found.is_empty() {
+                return Err(format!("no images in {}", input.display()));
+            }
+            files.extend(found);
+        } else if input.is_file() {
+            files.push(input.clone());
+        } else {
+            return Err(format!("not found: {}", input.display()));
+        }
+    }
+    Ok(files)
+}
+
+/// The counts a run prints.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Summary {
+    pub ok: usize,
+    pub warned: usize,
+    pub damaged: usize,
+    pub unsupported: usize,
+    pub unreadable: usize,
+    pub bytes: u64,
+    /// Files checked per format whose damage inside the picture data can go unnoticed.
+    pub partial: std::collections::BTreeMap<Kind, usize>,
+}
+
+impl Summary {
+    /// e.g. `check: 120 ok, 1 warning, 2 damaged, 0 unsupported, 0 unreadable; 812.4 MB read`
+    pub fn line(&self) -> String {
+        let mut s = format!(
+            "check: {} ok, {} warning, {} damaged, {} unsupported, {} unreadable; {:.1} MB read",
+            self.ok,
+            self.warned,
+            self.damaged,
+            self.unsupported,
+            self.unreadable,
+            self.bytes as f64 / 1_000_000.0
+        );
+        if !self.partial.is_empty() {
+            let kinds: Vec<String> = self
+                .partial
+                .iter()
+                .map(|(k, n)| format!("{} {n}", k.name()))
+                .collect();
+            s += &format!(
+                "; checked for cut-off and header damage only: {} (no checksum over the picture data)",
+                kinds.join(", ")
+            );
+        }
+        s
+    }
+}
+
+/// Check `files` on `jobs` workers (0 = up to 4). `report` gets every file that is not plain ok, from
+/// a worker thread, as it finishes.
+pub fn run(files: &[PathBuf], jobs: usize, report: &(dyn Fn(&Path, &Verdict) + Sync)) -> Summary {
+    let workers = match jobs {
+        0 => std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1)
+            .min(4),
+        n => n,
+    }
+    .clamp(1, files.len().max(1));
+    let next = AtomicUsize::new(0);
+    let summary = Mutex::new(Summary::default());
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                while let Some(path) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let one = std::fs::read(path).map(|bytes| {
+                        let ext = path
+                            .extension()
+                            .and_then(|e| e.to_str())
+                            .map(str::to_ascii_lowercase);
+                        let (kind, verdict) = check_bytes(ext.as_deref(), &bytes);
+                        (kind, verdict, bytes.len() as u64)
+                    });
+                    let mut s = summary.lock().unwrap_or_else(|p| p.into_inner());
+                    match one {
+                        Err(e) => {
+                            s.unreadable += 1;
+                            drop(s);
+                            report(path, &Verdict::Damaged(format!("cannot read: {e}")));
+                        }
+                        Ok((kind, verdict, len)) => {
+                            s.bytes += len;
+                            match &verdict {
+                                Verdict::Ok => s.ok += 1,
+                                Verdict::Warn(_) => s.warned += 1,
+                                Verdict::Damaged(_) => s.damaged += 1,
+                                Verdict::Unsupported => s.unsupported += 1,
+                            }
+                            if let Some(k) = kind.filter(|k| k.partial()) {
+                                *s.partial.entry(k).or_default() += 1;
+                            }
+                            drop(s);
+                            if verdict != Verdict::Ok {
+                                report(path, &verdict);
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    });
+    summary.into_inner().unwrap_or_else(|p| p.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::encode::{encode, Format, Settings};
+
+    fn photo(w: u32, h: u32) -> crate::DecodedImage {
+        let rgba = (0..w * h)
+            .flat_map(|i| {
+                let (x, y) = (i % w, i / w);
+                [
+                    ((x * 7) ^ (y * 3)) as u8,
+                    (x * 255 / w) as u8,
+                    (y * 255 / h) as u8,
+                    255,
+                ]
+            })
+            .collect();
+        crate::DecodedImage {
+            width: w,
+            height: h,
+            rgba,
+        }
+    }
+
+    fn file(format: Format, lossless: bool) -> Vec<u8> {
+        let s = Settings {
+            quality: 85,
+            avif_speed: 10,
+            webp_lossless: lossless,
+        };
+        encode(&photo(256, 160), format, s, None).unwrap().bytes
+    }
+
+    fn damaged(v: &Verdict) -> bool {
+        matches!(v, Verdict::Damaged(_))
+    }
+
+    fn cut(b: &[u8], pct: usize) -> Vec<u8> {
+        b[..b.len() * pct / 100].to_vec()
+    }
+
+    #[test]
+    fn good_files_are_ok() {
+        for (f, lossless) in [
+            (Format::Jpeg, false),
+            (Format::Png, false),
+            (Format::Webp, true),
+            (Format::Webp, false),
+        ] {
+            let b = file(f, lossless);
+            assert_eq!(check_bytes(None, &b).1, Verdict::Ok, "{f:?} {lossless}");
+        }
+    }
+
+    #[test]
+    fn truncation_is_found_in_every_format() {
+        for (f, lossless) in [
+            (Format::Jpeg, false),
+            (Format::Png, false),
+            (Format::Webp, true),
+            (Format::Webp, false),
+        ] {
+            let b = file(f, lossless);
+            for pct in [10, 50, 90, 99] {
+                let (_, v) = check_bytes(None, &cut(&b, pct));
+                assert!(damaged(&v), "{f:?} cut at {pct}%: {v:?}");
+            }
+        }
+    }
+
+    #[cfg(feature = "turbo")]
+    #[test]
+    fn a_zeroed_sector_in_a_jpeg_is_found() {
+        // big enough that the zeroed block lands inside the scan
+        let s = Settings {
+            quality: 90,
+            avif_speed: 10,
+            webp_lossless: false,
+        };
+        let mut b = encode(&photo(1024, 768), Format::Jpeg, s, None)
+            .unwrap()
+            .bytes;
+        let start = b.len() / 2;
+        b[start..start + 4096].fill(0);
+        assert!(jpeg_walk(&b).is_ok(), "the structure still looks whole");
+        assert!(damaged(&check_bytes(None, &b).1));
+    }
+
+    #[test]
+    fn png_checksums_catch_one_flipped_bit() {
+        let mut b = file(Format::Png, false);
+        let at = b.len() / 2;
+        b[at] ^= 0x10;
+        assert!(damaged(&check_bytes(None, &b).1));
+    }
+
+    #[test]
+    fn trailing_bytes_warn_but_camera_previews_and_padding_do_not() {
+        let jpeg = file(Format::Jpeg, false);
+        let mut with_preview = jpeg.clone();
+        with_preview.extend_from_slice(&jpeg);
+        assert_eq!(check_bytes(None, &with_preview).1, Verdict::Ok);
+        let mut padded = jpeg.clone();
+        padded.extend_from_slice(&[0u8; 512]);
+        assert_eq!(check_bytes(None, &padded).1, Verdict::Ok);
+        let mut junk = jpeg.clone();
+        junk.extend_from_slice(b"junk");
+        assert!(matches!(check_bytes(None, &junk).1, Verdict::Warn(_)));
+        let mut png = file(Format::Png, false);
+        png.extend_from_slice(b"junk");
+        assert!(matches!(check_bytes(None, &png).1, Verdict::Warn(_)));
+    }
+
+    #[test]
+    fn unknown_bytes_are_unsupported_and_heif_sizes_are_walked() {
+        assert_eq!(check_bytes(None, b"plain text").1, Verdict::Unsupported);
+        // ftyp + a cut-off mdat box
+        let mut heif = Vec::new();
+        heif.extend_from_slice(&16u32.to_be_bytes());
+        heif.extend_from_slice(b"ftypheic\0\0\0\0");
+        heif.extend_from_slice(&1000u32.to_be_bytes());
+        heif.extend_from_slice(b"mdat");
+        heif.extend_from_slice(&[1u8; 100]);
+        let (kind, v) = check_bytes(None, &heif);
+        assert_eq!(kind, Some(Kind::Heif));
+        assert!(damaged(&v), "{v:?}");
+    }
+
+    #[test]
+    fn gif_walk_finds_the_trailer() {
+        let mut g = Vec::new();
+        image::RgbaImage::from_pixel(8, 8, image::Rgba([1, 2, 3, 255]))
+            .write_to(&mut std::io::Cursor::new(&mut g), image::ImageFormat::Gif)
+            .unwrap();
+        assert_eq!(check_bytes(None, &g).1, Verdict::Ok);
+        assert!(damaged(&check_bytes(None, &g[..g.len() - 1]).1));
+    }
+
+    #[test]
+    fn run_counts_and_reports() {
+        let dir = std::env::temp_dir().join(format!("blik-check-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let good = file(Format::Jpeg, false);
+        std::fs::write(dir.join("a.jpg"), &good).unwrap();
+        std::fs::write(dir.join("b.jpg"), cut(&good, 50)).unwrap();
+        std::fs::write(dir.join("c.webp"), file(Format::Webp, true)).unwrap();
+        let files = expand(std::slice::from_ref(&dir), false).unwrap();
+        let reported = Mutex::new(Vec::new());
+        let s = run(&files, 2, &|p, v| {
+            reported
+                .lock()
+                .unwrap()
+                .push((p.file_name().unwrap().to_owned(), damaged(v)))
+        });
+        assert_eq!((s.ok, s.damaged, s.warned), (2, 1, 0));
+        assert_eq!(s.partial.get(&Kind::Webp), Some(&1));
+        assert_eq!(*reported.lock().unwrap(), [("b.jpg".into(), true)]);
+        assert!(s
+            .line()
+            .contains("WebP 1 (no checksum over the picture data)"));
+        assert!(expand(&[dir.join("nope")], false).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
