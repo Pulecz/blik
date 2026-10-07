@@ -89,6 +89,9 @@ s = "toggle_slideshow"
 # texture filter: auto (smooth up to 200%, sharp pixels above) -> nearest -> linear
 n = "toggle_filter"
 
+# fullscreen (with its own scale mode: [view] fullscreen_fit)
+f11 = "toggle_fullscreen"
+
 # pan (when zoomed in)
 "shift+left" = "pan_left"
 "shift+right" = "pan_right"
@@ -204,6 +207,7 @@ c = "toggle_cull_arm"
 t = "toggle_tree"
 tab = "tree_hop"
 "ctrl+r" = "recent"
+f11 = "toggle_fullscreen"
 "?" = "help"
 "shift+/" = "help"
 f1 = "help"
@@ -293,6 +297,7 @@ q = "quit"
 # slideshow_secs = 4
 # slideshow_loop = true
 # transparency = "checker"   # a checkerboard behind transparent images; "background" = plain
+# fullscreen_fit = "fit"      # the scale mode F11 switches to: fit | actual | width | height | fill
 
 # Info overlay (`i`). `fields` chooses which lines show, in order. Available field names:
 #   name index path dims format size mtime zoom rotation frame

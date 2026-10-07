@@ -272,6 +272,11 @@ struct App {
     filter: Filter,
     want_nearest: bool,
     tex_nearest: bool,
+    /// F11 (T-009): `[view] fullscreen_fit`, and the mode to restore while fullscreen is on.
+    fullscreen_fit: ScaleMode,
+    pre_fullscreen_mode: Option<ScaleMode>,
+    /// `[view] recursive`: a dropped folder loads its subfolders too, like the command line (T-011).
+    view_recursive: bool,
     /// Animation clock: elapsed = anim_offset_ms + (playing ? since anim_base : 0).
     anim_base: Instant,
     anim_offset_ms: u32,
@@ -409,6 +414,8 @@ impl App {
         let palette = loaded.palette;
         let slideshow_secs = loaded.slideshow_secs;
         let checker = loaded.view_checker;
+        let fullscreen_fit = loaded.view_fullscreen_fit;
+        let view_recursive = loaded.view_recursive;
         let slideshow_loop = loaded.slideshow_loop;
         let info_fields = loaded.info_fields;
         let mouse_click_navigates = loaded.mouse_click_navigates;
@@ -479,6 +486,9 @@ impl App {
             filter: Filter::Auto,
             want_nearest: false,
             tex_nearest: false,
+            fullscreen_fit,
+            pre_fullscreen_mode: None,
+            view_recursive,
             anim_base: Instant::now(),
             anim_offset_ms: 0,
             playing: true,
@@ -575,6 +585,55 @@ impl App {
         self.tree.reveal(&dir);
         if let Some(e) = self.tree.remember(&dir) {
             self.status = Some(format!("recent: {e}"));
+        }
+    }
+
+    /// Files or folders dropped onto the window from outside (T-011, D-084): opened as the command
+    /// line opens them - one file = its folder positioned at it, one folder = the folder (with
+    /// `[view] recursive`), several = exactly that set.
+    fn open_dropped(&mut self, paths: Vec<PathBuf>) {
+        match paths.as_slice() {
+            [] => {}
+            [p] if p.is_dir() => self.open_folder(p.clone(), self.view_recursive),
+            [p] if p.is_file() => {
+                let dir = p
+                    .parent()
+                    .filter(|d| !d.as_os_str().is_empty())
+                    .unwrap_or_else(|| Path::new("."))
+                    .to_path_buf();
+                self.open_folder(dir, false);
+                let at = self
+                    .playlist
+                    .items()
+                    .iter()
+                    .position(|it| it.source.path() == Some(p.as_path()));
+                match at {
+                    Some(i) => {
+                        self.playlist.go(i);
+                        self.on_current_changed();
+                    }
+                    None => self.status = Some(format!("not an image blik opens: {}", p.display())),
+                }
+            }
+            many => match resolve_sources(many, false, self.view_recursive) {
+                Ok((files, start)) => {
+                    let n = files.len();
+                    self.playlist
+                        .replace(files.into_iter().map(Source::File), start);
+                    self.prefetch.clear();
+                    self.thumbs.clear();
+                    self.grid_tex.clear();
+                    self.tex = None;
+                    self.tex_key = None;
+                    self.title_id = None;
+                    self.history.detach_all();
+                    self.grid_scroll_y = 0.0;
+                    self.grid_scroll_to_cursor = true;
+                    self.status = Some(format!("{n} dropped images"));
+                    self.on_current_changed();
+                }
+                Err(e) => self.status = Some(e),
+            },
         }
     }
 
@@ -1268,6 +1327,18 @@ impl App {
                 };
                 self.start_export(op, None, false, ctx);
             }
+            Command::ToggleFullscreen => {
+                let on = ctx.input(|i| i.viewport().fullscreen).unwrap_or(false);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!on));
+                if on {
+                    if let Some(m) = self.pre_fullscreen_mode.take() {
+                        self.view.set_mode(m);
+                    }
+                } else {
+                    self.pre_fullscreen_mode = Some(self.view.mode);
+                    self.view.set_mode(self.fullscreen_fit);
+                }
+            }
             Command::ToggleFilter => {
                 self.filter = match self.filter {
                     Filter::Auto => Filter::Nearest,
@@ -1767,6 +1838,22 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        // Files dropped onto the window from outside (T-011); a drag from the grid onto the tree is a
+        // different path (egui's own drag and drop, `drop_onto`).
+        let dropped: Vec<PathBuf> = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .filter(|p| !p.as_os_str().is_empty())
+                .collect()
+        });
+        if !dropped.is_empty() && !self.exit_dialog {
+            if self.verbose {
+                println!("blik: dropped {} path(s)", dropped.len());
+            }
+            self.open_dropped(dropped);
+        }
         if self.checker && self.checker_tex.is_none() {
             self.checker_tex = Some(ctx.load_texture(
                 "checker",

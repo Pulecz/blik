@@ -129,6 +129,8 @@ pub enum Command {
     /// Cycle the texture filter: auto (smooth up to 200 %, sharp pixels above) -> nearest ->
     /// linear (T-013).
     ToggleFilter,
+    /// Fullscreen on / off; entering applies `[view] fullscreen_fit` (T-009).
+    ToggleFullscreen,
     /// The key help overlay: every live binding of the current mode, grouped (T-028).
     Help,
     Quit,
@@ -253,6 +255,7 @@ impl Command {
             Command::TreeToggleCounts => "tree_toggle_counts",
             Command::Recent => "recent",
             Command::ToggleFilter => "toggle_filter",
+            Command::ToggleFullscreen => "toggle_fullscreen",
             Command::Help => "help",
             Command::Quit => "quit",
         }
@@ -267,9 +270,8 @@ impl Command {
             | PanLeft | PanRight | PanUp | PanDown => "navigate",
             ZoomIn | ZoomOut | Fit | ScaleFit | ScaleFill | ScaleActual | ScaleWidth
             | ScaleHeight | ScaleCycleNext | ScaleCyclePrev | RotateCW | RotateCCW | TogglePlay
-            | FramePrev | FrameNext | ToggleInfo | ToggleSlideshow | ToggleGrid | ToggleFilter => {
-                "view"
-            }
+            | FramePrev | FrameNext | ToggleInfo | ToggleSlideshow | ToggleGrid | ToggleFilter
+            | ToggleFullscreen => "view",
             Trash | DeletePermanent | MarkToggle | MarkClear | ToggleCullArm | MoveToTarget(_)
             | CopyToTarget(_) | Undo | Redo => "cull",
             WriteRotateCW | WriteRotateCCW | WriteFlipHorizontal | WriteFlipVertical | Crop => {
@@ -390,6 +392,7 @@ impl FromStr for Command {
             "tree_toggle_counts" => Command::TreeToggleCounts,
             "recent" => Command::Recent,
             "toggle_filter" => Command::ToggleFilter,
+            "toggle_fullscreen" => Command::ToggleFullscreen,
             "help" => Command::Help,
             "quit" => Command::Quit,
             other => {
@@ -710,6 +713,7 @@ impl Keymap {
             (p(Char('i')), ToggleInfo),
             (p(Char('s')), ToggleSlideshow),
             (p(Char('n')), ToggleFilter),
+            (p(F(11)), ToggleFullscreen),
             // pan
             (s(Left), PanLeft),
             (s(Right), PanRight),
@@ -780,6 +784,7 @@ impl Keymap {
             (p(End), Last),
             (s(Char('g')), Last),
             (p(Char('s')), ToggleSlideshow),
+            (p(F(11)), ToggleFullscreen),
             // write-back on the cursor image (v0.6)
             (a(Char('r')), WriteRotateCW),
             (as_(Char('r')), WriteRotateCCW),
@@ -1101,6 +1106,7 @@ mod tests {
             Command::Convert,
             Command::Help,
             Command::ToggleFilter,
+            Command::ToggleFullscreen,
             Command::ScaleFill,
             Command::ScaleActual,
             Command::ScaleWidth,

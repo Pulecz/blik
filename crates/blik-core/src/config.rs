@@ -221,6 +221,9 @@ pub struct LoadedConfig {
     /// `[view] transparency` (D-083): "checker" (default) paints a checkerboard behind images, so
     /// transparent parts show as transparent; "background" keeps the plain `[colors]` background.
     pub view_checker: bool,
+    /// `[view] fullscreen_fit` (D-082): the scale mode F11 switches to (fit | actual | width |
+    /// height | fill, default fit); leaving fullscreen restores the previous one.
+    pub view_fullscreen_fit: crate::view::ScaleMode,
     /// Slideshow auto-advance interval in seconds (`[view] slideshow_secs`, default 4).
     pub slideshow_secs: f32,
     /// Whether the slideshow wraps from the last image to the first (`[view] slideshow_loop`, default true)
@@ -291,6 +294,7 @@ impl LoadedConfig {
             sort_reverse: false,
             view_recursive: false,
             view_checker: true,
+            view_fullscreen_fit: crate::view::ScaleMode::Fit,
             slideshow_secs: DEFAULT_SLIDESHOW_SECS,
             slideshow_loop: true,
             info_fields: default_info_fields(),
@@ -436,6 +440,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "slideshow_secs",
             "slideshow_loop",
             "transparency",
+            "fullscreen_fit",
         ],
     ),
     ("cull", &["arm_on_start", "companions", "companion_exts"]),
@@ -532,6 +537,24 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         label,
         w,
     ) == "checker";
+    cfg.view_fullscreen_fit = {
+        use crate::view::ScaleMode as S;
+        match section_choice(
+            &table,
+            "view",
+            "fullscreen_fit",
+            &["fit", "actual", "width", "height", "fill"],
+            "fit",
+            label,
+            w,
+        ) {
+            "actual" => S::Actual,
+            "width" => S::Width,
+            "height" => S::Height,
+            "fill" => S::Fill,
+            _ => S::Fit,
+        }
+    };
     cfg.slideshow_loop = section_bool(&table, "view", "slideshow_loop", true, label, w);
     cfg.info_fields = info_fields_from_toml(&table, label, w);
     cfg.mouse_click_navigates = section_bool(&table, "mouse", "click_navigates", true, label, w);
@@ -1385,6 +1408,19 @@ mod tests {
             "t",
         );
         assert!(cfg.cull_companions.is_off());
+    }
+
+    #[test]
+    fn fullscreen_fit_parses_the_five_modes() {
+        use crate::view::ScaleMode;
+        assert_eq!(parse("", "t").view_fullscreen_fit, ScaleMode::Fit);
+        let cfg = parse("[view]\nfullscreen_fit = \"actual\"\n", "t");
+        assert_eq!(cfg.view_fullscreen_fit, ScaleMode::Actual);
+        let cfg = parse("[view]\nfullscreen_fit = \"huge\"\n", "t");
+        assert_eq!(
+            (cfg.view_fullscreen_fit, cfg.warnings.len()),
+            (ScaleMode::Fit, 1)
+        );
     }
 
     #[test]

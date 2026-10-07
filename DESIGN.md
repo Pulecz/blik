@@ -230,14 +230,15 @@ Viewer
   bytes, the bin converts). Full theming (fonts, widget style, presets) - MAYBE later, not
   planned
 - Fullscreen toggle with its OWN default fit mode [XnViewMP fullscreenFit; every viewer] -
-  PLANNED (v0.8, table stakes)
+  BUILT for 0.6.13 (D-082, T-009, journal 0069): F11, `[view] fullscreen_fit`
 - Natural sort as a NAMED mode `[view] sort = "natural"` and the DEFAULT (numeric-aware,
   case-insensitive: `img2` before `img10`; XnViewMP ships "Name" numeric + "Name (not
   numeric)"; pqiv --sort; swayimg defaults to it) - BUILT (v0.5, pulled from v0.8 by the
   owner 2026-09-01: the folder tree needs the comparator anyway; `scan::natural_cmp`,
   `"name"` keeps plain byte order; journal 0026)
 - Clipboard: copy image + copy path [qView/XnViewMP] - PLANNED (v0.8)
-- Drag a file INTO the window to open it [every desktop viewer] - PLANNED (v0.8)
+- Drag a file INTO the window to open it [every desktop viewer] - BUILT for X11 only (D-084,
+  T-011, journal 0069): winit 0.30.13 has no Wayland file drop; blocked upstream
 - Magic-byte format sniffing, never trust the extension [Loupe/glycin] - BUILT for 0.6.13
   (T-014, journal 0065: decode.rs `backend_for` - HEIF, the raster signatures, then SVG text;
   the extension only breaks ties; JXL/RAW sniff lands with their decoders in v0.9)

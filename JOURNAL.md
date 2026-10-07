@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0069 | 2026-10-07 | F11 fullscreen; drop to open (X11 only) | (this) | D-082, D-084 |
 | 0068 | 2026-10-07 | A checkerboard behind transparency; `n` for sharp pixels | (this) | D-082, D-083 |
 | 0067 | 2026-10-07 | `blik fixext` and `blik rawsplit` | (this) | D-085, T-034 |
 | 0066 | 2026-10-07 | XMP into PNG and WebP; previews are not lost metadata | (this) | T-044 |
