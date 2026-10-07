@@ -33,4 +33,4 @@ cull keys.
 
 ## How to verify
 - `make test` (input.rs: the binding in both modes, name round trip, no auto-repeat).
-- Owner: H-19.
+- Owner (H-19, 2026-10-07): `big` refused, `800` wrote one file of 800x601 - "correct".

@@ -29,4 +29,4 @@ Shift do nothing special.
 
 ## How to verify
 - `make test` (config.rs `crop_aspect_ratios_parse_skip_bad_and_allow_empty`).
-- Owner: H-19 with a scratch config holding a custom ratio.
+- Owner: H-19 did not try the 2:1 snap ("ask me next time") - it moves into H-20.

@@ -37,4 +37,4 @@ the decoder's error as before.
 
 ## How to verify
 - `make test` (decode.rs `a_cut_off_jpeg_decodes_with_a_damage_note`).
-- Owner: H-19 opens a cut copy in the viewer.
+- Owner (H-19, 2026-10-07): the amber line shows on the cut copy - "yes correct".

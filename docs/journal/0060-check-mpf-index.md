@@ -46,4 +46,5 @@ Files without an index keep the 0.6.11 rule.
 ## How to verify
 - `make test` (check.rs `camera_previews_with_alignment_junk_are_normal`, both byte orders,
   cut preview, unlisted run).
-- Owner: H-19 on ~/tmp/blik_test/PHOTOS.
+- Owner (H-19, 2026-10-07): the copy with one cut photo = `10 ok, 0 warning, 1 damaged`,
+  exit 1 - the 10 good Panasonic photos pass. Tag v0.6.12 -> fd5c90c.

@@ -4,6 +4,7 @@
 - **Commits:** this commit
 - **Tier:** 2
 - **Decisions:** D-080 (T-028)
+- **Tag:** v0.6.12 -> fd5c90c (owner package test H-19, 2026-10-07)
 - **Done when:** `?` (or F1) in viewer, grid and tree lists every live binding of that
   mode - defaults with the owner's config applied - grouped in sections; Esc or `?` closes;
   keymap-listing unit test; the owner checks it in H-19.
@@ -41,4 +42,4 @@ binds `shift+/`, so either spelling opens it. F1 is there for people who expect 
 ## How to verify
 - `make test` (input.rs `help_lists_the_live_keymap_grouped`: bound in all modes, sections
   in order, a config binding listed, an unbound key gone, chord order).
-- Owner: H-19.
+- Owner (H-19, 2026-10-07): in viewer, grid and tree - "yes great job, works".

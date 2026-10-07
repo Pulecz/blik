@@ -38,7 +38,7 @@ defect Dn, RESEARCH section, spike, owner ask) | what (ending with `done when: .
 ## v0.7.x later batch (D-065, after v0.7.0)
 | id | status | size | title | source | what |
 |----|--------|------|-------|--------|------|
-| T-034 | open | S | Fix wrong extensions + RAW+JPEG split (organize) | D-065, D-066 | Magic-byte sniff -> rename to the real extension; RAW halves of RAW+JPEG pairs into `RAW/`. done when: tests on generated mislabelled files and pairs, dry run / undo log |
+| T-034 | open | S | Fix wrong extensions + RAW+JPEG split (organize) | D-065, D-066, D-085 | Magic-byte sniff -> rename to the real extension; RAW halves of RAW+JPEG pairs into `RAW/`. done when: tests on generated mislabelled files and pairs, dry run / undo log |
 | T-035 | open | M | Duplicate finder | D-065, D-058 | Exact (size then hash) + near-duplicates (image_hasher); threshold shared with S11 (T-026). done when: S11 verdict, then tests on generated near-copies; report only, aggregate output |
 | T-036 | open | M | Pack to CBZ + PDF (produce) | D-065, D-068 | CBZ: zip with stored entries, zero-padded natural order; PDF: lopdf, JPEG pages without re-encode. done when: archives open in a reader / pdfinfo, tests on generated pages |
 | T-037 | open | M | Contact sheet (produce) | D-065, D-068 | Thumbnail grid + filename labels (ab_glyph + a bundled font). done when: golden-image test on generated thumbnails |
@@ -53,12 +53,12 @@ defect Dn, RESEARCH section, spike, owner ask) | what (ending with `done when: .
 | id | status | size | title | source | what |
 |----|--------|------|-------|--------|------|
 | T-021 | open | M | Open with / external editors | D-046, D-040 | `[open_with]` argv entries with `{path}`, keys open_with_1..9, "Open with..." menu incl. xdg image/* apps, xdg-open default, reload on change, in-place or on a copy; commented presets satty / swappy / GIMP / Krita / Inkscape / Patchy. done when: argv build + desktop-file parse unit-tested, GUI proof with satty edit -> reload |
-| T-008 | open | S | Clipboard copy | D-041 | Pipe the current image (or path) to a configurable `copy-command`, default wl-copy. done when: config key + test of the argv build + GUI proof |
-| T-009 | open | S | Fullscreen toggle with its own fit | D-024, ROADMAP v0.8 | done when: command + default bind + GUI proof |
-| T-010 | open | S | Chessboard background for transparency | D-024 | done when: config switch + GUI proof on an alpha PNG |
-| T-011 | open | S | Drag-and-drop a file into the window to open it | D-024 | done when: dropping a file loads it, GUI proof |
+| T-008 | open | S | Clipboard copy | D-041, D-081 | Pipe the current image (or path) to a configurable `copy-command`, default wl-copy. done when: config key + test of the argv build + GUI proof |
+| T-009 | open | S | Fullscreen toggle with its own fit | D-024, ROADMAP v0.8, D-082 | done when: command + default bind + GUI proof |
+| T-010 | open | S | Chessboard background for transparency | D-024, D-083 | done when: config switch + GUI proof on an alpha PNG |
+| T-011 | open | S | Drag-and-drop a file into the window to open it | D-024, D-084 | done when: dropping a file loads it, GUI proof |
 | T-012 | open | M | Resume last session (folder + cursor) | D-024 | O-5-lite in the state dir, no DB. done when: restart restores folder + cursor, opt-out key |
-| T-013 | open | S | Nearest / linear filter toggle | D-024 | done when: command + GUI proof at 400% |
+| T-013 | open | S | Nearest / linear filter toggle | D-024, D-082 | done when: command + GUI proof at 400% |
 | T-014 | open | S | Magic-byte format sniffing | D-024, RESEARCH_Loupe | done when: a misnamed file decodes, unit test |
 | T-015 | open | L | On-disk freedesktop thumbnail cache | D-013, O-4 | done when: grid reads + writes the shared cache, peak RSS re-measured on the owner's go |
 | T-016 | open | M | Startup cost tuning | D2, D-029, O-13 | After T-017. done when: window maps under 100 ms on this rig (`--verbose` stamps + `--quick`) |

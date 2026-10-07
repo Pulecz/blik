@@ -34,8 +34,8 @@ TAGGED (journal 0050); their GUI keys alt+s / alt+x = v0.6.6 TAGGED (journal 005
 commands `blik rename` / `datefolders` / `undo` = v0.6.8 TAGGED (journal 0055). T-032
 strip and orient (D-075) = v0.6.9 TAGGED (journal 0056). S12 FAIL (journal 0057); `blik
 check` and `blik stats` with stated limits (D-076, D-077), the MPF fix, the viewer's
-damaged-JPEG line, `[edit] crop_aspect_ratios`, shift+alt+s, `?` help = 0.6.12 (journals
-0058-0064; one combined owner test H-19).
+damaged-JPEG line, `[edit] crop_aspect_ratios`, shift+alt+s, `?` help = v0.6.12 TAGGED
+(journals 0058-0064). Eight S tasks ruled (D-081..D-085) for 0.6.13.
 Next: T-027 tiers + T-025, T-005, T-026 S11 (M tasks, next sessions), then v0.8. Milestone
 order lives in ROADMAP.md; v1.0 is D-024.
 
