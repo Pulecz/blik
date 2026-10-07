@@ -404,6 +404,37 @@ pub fn undo(rec: &EditUndo, bin: &dyn TrashBin, redo: bool) -> Result<(String, E
     }
 }
 
+/// Undo (or redo) a bulk write (T-046): every record, newest first. Returns the status line, the
+/// reverse records (for the other direction) and the records that failed while their file is
+/// still exactly as the edit left it (worth keeping for a retry).
+pub fn undo_all(
+    recs: &[EditUndo],
+    bin: &dyn TrashBin,
+    redo: bool,
+) -> (String, Vec<EditUndo>, Vec<EditUndo>) {
+    let (mut reverses, mut retry, mut errors) = (Vec::new(), Vec::new(), Vec::new());
+    for rec in recs.iter().rev() {
+        match undo(rec, bin, redo) {
+            Ok((_, reverse)) => reverses.push(reverse),
+            Err(e) => {
+                if rec.still_matches() {
+                    retry.push(rec.clone());
+                }
+                errors.push(e);
+            }
+        }
+    }
+    // Keep the original order, so a redo walks the files as the first run did.
+    reverses.reverse();
+    retry.reverse();
+    let verb = if redo { "redo" } else { "undo" };
+    let mut msg = format!("{verb}: {} of {} files back", reverses.len(), recs.len());
+    if let Some(first) = errors.first() {
+        msg.push_str(&format!(" ({} failed: {first})", errors.len()));
+    }
+    (msg, reverses, retry)
+}
+
 /// Bytes a record holds in RAM (memory mode); 0 for the others. The history caps their sum (D-061).
 pub fn memory_bytes(rec: &EditUndo) -> u64 {
     match rec {

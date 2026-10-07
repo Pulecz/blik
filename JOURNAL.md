@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0078 | 2026-10-07 | Bulk rotate / flip over the marked images, one prompt, one undo (T-046) | (this) | D-091 |
 | 0077 | 2026-10-07 | `blik dupes`: exact and near-duplicate images (T-035) | (this) | D-092 |
 | 0076 | 2026-10-07 | Spike S11 PASS: burst grouping on drone frames (T-026) | (this) | D-090, D-091 |
 | 0075 | 2026-10-07 | Open with: hand the image to an editor, reload on save (T-021) | (this) | D-089 |

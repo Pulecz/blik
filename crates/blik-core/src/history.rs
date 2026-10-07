@@ -18,6 +18,8 @@ pub const DEFAULT_UNDO_DEPTH: usize = 100;
 pub enum Action {
     Cull(CullOp),
     Edit(EditUndo),
+    /// A bulk write over the marked images (T-046): one step for all of them.
+    Edits(Vec<EditUndo>),
     /// A GUI export (alt+s / alt+x, D-070): undo deletes the copies it made, while unchanged.
     Export(crate::batch::Export),
 }
@@ -26,6 +28,7 @@ pub enum Action {
 pub enum Redo {
     Cull(CullRedo),
     Edit(EditUndo),
+    Edits(Vec<EditUndo>),
     /// Run an undone export again (new files; the old names may be free or get ` (n)`).
     Export(crate::batch::Export),
 }
@@ -112,17 +115,9 @@ impl History {
     fn enforce_memory(&mut self) -> Option<String> {
         let mut dropped = 0;
         while self.memory_total() > self.memory_budget {
-            if let Some(i) = self
-                .redo
-                .iter()
-                .position(|r| matches!(r, Redo::Edit(e) if memory_bytes(e) > 0))
-            {
+            if let Some(i) = self.redo.iter().position(|r| redo_memory(r) > 0) {
                 self.redo.remove(i);
-            } else if let Some(i) = self
-                .undo
-                .iter()
-                .position(|e| matches!(&e.action, Action::Edit(r) if memory_bytes(r) > 0))
-            {
+            } else if let Some(i) = self.undo.iter().position(|e| action_memory(&e.action) > 0) {
                 self.undo.remove(i);
             } else {
                 break;
@@ -135,23 +130,25 @@ impl History {
     }
 
     fn memory_total(&self) -> u64 {
-        let undo: u64 = self
-            .undo
-            .iter()
-            .map(|e| match &e.action {
-                Action::Edit(r) => memory_bytes(r),
-                Action::Cull(_) | Action::Export(_) => 0,
-            })
-            .sum();
-        let redo: u64 = self
-            .redo
-            .iter()
-            .map(|r| match r {
-                Redo::Edit(e) => memory_bytes(e),
-                Redo::Cull(_) | Redo::Export(_) => 0,
-            })
-            .sum();
+        let undo: u64 = self.undo.iter().map(|e| action_memory(&e.action)).sum();
+        let redo: u64 = self.redo.iter().map(redo_memory).sum();
         undo + redo
+    }
+}
+
+fn action_memory(a: &Action) -> u64 {
+    match a {
+        Action::Edit(r) => memory_bytes(r),
+        Action::Edits(rs) => rs.iter().map(memory_bytes).sum(),
+        Action::Cull(_) | Action::Export(_) => 0,
+    }
+}
+
+fn redo_memory(r: &Redo) -> u64 {
+    match r {
+        Redo::Edit(e) => memory_bytes(e),
+        Redo::Edits(es) => es.iter().map(memory_bytes).sum(),
+        Redo::Cull(_) | Redo::Export(_) => 0,
     }
 }
 
@@ -238,5 +235,25 @@ mod tests {
         );
         let (newest, _) = h.pop_undo().unwrap();
         assert!(matches!(newest, Action::Edit(_)));
+    }
+
+    #[test]
+    fn a_bulk_step_counts_all_its_memory_records() {
+        let Action::Edit(rec) = mem(40) else {
+            unreachable!()
+        };
+        let mut h = History::new(10, 100);
+        assert!(h
+            .push(Action::Edits(vec![rec.clone(), rec.clone()]))
+            .is_none());
+        let note = h.push(mem(40)).expect("80 + 40 is over 100");
+        assert!(note.contains("dropped (1;"), "{note}");
+        assert_eq!(h.undo_len(), 1, "the whole bulk step went, as one");
+        h.push_redo(Redo::Edits(vec![rec.clone(), rec]));
+        assert_eq!(
+            h.redo_len(),
+            0,
+            "40 + a redo bulk of 80 is over 100: the redo goes first"
+        );
     }
 }

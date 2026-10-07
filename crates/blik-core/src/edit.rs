@@ -17,7 +17,7 @@
 //! rotate does not change WHAT the photo is, so its timestamp survives by default (`[edit]
 //! rotate_keeps_mtime`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::edit_undo::{EditUndo, Kind, NoTrash, Sink, TrashBin, UndoPolicy};
 
@@ -226,6 +226,116 @@ pub(crate) fn write_inverse(path: &Path, extra: Orient, keep_mtime: bool) -> Res
             Err("undo: turning back is not lossless here - file kept as is".into())
         }
     }
+}
+
+/// How one file of a bulk write would go (T-046, D-091), judged from its header alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BulkClass {
+    /// A JPEG whose edges allow the lossless transform.
+    Lossless,
+    /// A JPEG whose edges do not (not MCU-aligned): only the lossy re-encode can turn it.
+    Reencode,
+    /// A PNG: re-encoded, which is lossless.
+    Png,
+    /// Anything else (the reason, for the summary).
+    Unsupported(String),
+}
+
+/// Classify `path` for `op` (with no view rotation) without decoding it: the JPEG header's size and
+/// MCU against libjpeg-turbo's perfect-transform rule, after the file's own EXIF orientation.
+pub fn bulk_class(path: &Path, op: EditOp) -> BulkClass {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    match ext.as_str() {
+        "jpg" | "jpeg" => jpeg::bulk_class(path, op),
+        "png" => BulkClass::Png,
+        _ => BulkClass::Unsupported(format!(".{ext} is not written back")),
+    }
+}
+
+/// What a bulk write did.
+#[derive(Debug, Default)]
+pub struct BulkResult {
+    /// One undo record per written file (empty with `[edit] undo = "off"`).
+    pub records: Vec<EditUndo>,
+    /// The files written, in order.
+    pub written: Vec<PathBuf>,
+    pub lossless: usize,
+    pub reencoded: usize,
+    /// Left as they were: unsupported formats, and unaligned JPEGs without `lossy`.
+    pub skipped: usize,
+    /// Errors, with the file name.
+    pub failed: Vec<String>,
+}
+
+impl BulkResult {
+    pub fn line(&self, op: EditOp) -> String {
+        let mut s = format!(
+            "{} {}: {} lossless, {} re-encoded, {} skipped",
+            op_word(op),
+            self.written.len(),
+            self.lossless,
+            self.reencoded,
+            self.skipped
+        );
+        if let Some(first) = self.failed.first() {
+            s.push_str(&format!(", {} failed ({first})", self.failed.len()));
+        }
+        s
+    }
+}
+
+/// Write `op` into every file of `paths` (no view rotation): lossless where the header allows,
+/// re-encoded where it does not and `lossy` is set (else skipped), PNG losslessly, others skipped.
+/// `progress` is called once per file. A failure leaves that file as it was and the run goes on.
+pub fn write_bulk(
+    paths: &[PathBuf],
+    op: EditOp,
+    options: &EditOptions,
+    lossy: bool,
+    policy: UndoPolicy,
+    bin: &dyn TrashBin,
+    progress: &dyn Fn(),
+) -> BulkResult {
+    let mut r = BulkResult::default();
+    let options = EditOptions {
+        allow_lossy: lossy,
+        ..*options
+    };
+    for path in paths {
+        let class = bulk_class(path, op);
+        let skip = match &class {
+            BulkClass::Unsupported(_) => true,
+            BulkClass::Reencode => !(lossy && options.jpeg_lossy_fallback),
+            BulkClass::Lossless | BulkClass::Png => false,
+        };
+        if skip {
+            r.skipped += 1;
+        } else {
+            match write_transform_undoable(path, op, 0, &options, policy, bin) {
+                Ok((WriteOutcome::Done(_), rec)) => {
+                    if class == BulkClass::Reencode {
+                        r.reencoded += 1;
+                    } else {
+                        r.lossless += 1;
+                    }
+                    r.records.extend(rec);
+                    r.written.push(path.clone());
+                }
+                // The header said lossless but libjpeg-turbo refused: left as is, like a skip.
+                Ok((WriteOutcome::NeedsLossyConfirm(_), _)) => r.skipped += 1,
+                Err(e) => {
+                    let name = path.file_name().unwrap_or_default().to_string_lossy();
+                    r.failed.push(format!("{name}: {e}"));
+                }
+            }
+        }
+        progress();
+    }
+    r
 }
 
 /// A crop region in DISPLAY space: the pixels the user sees (EXIF orientation and the view rotation
@@ -489,6 +599,41 @@ mod jpeg {
         )))
     }
 
+    /// libjpeg-turbo's perfect-transform rule (transupp.c `jtransform_perfect_transform`): which
+    /// edges a transform moves to the top / left must be whole MCUs.
+    pub(super) fn perfect_possible(net: Orient, w: usize, h: usize, mw: usize, mh: usize) -> bool {
+        let (wa, ha) = (w.is_multiple_of(mw.max(1)), h.is_multiple_of(mh.max(1)));
+        // The same (flip, quarters) -> op map as `transform_op`.
+        match (net.flip, net.quarters % 4) {
+            (false, 0) | (true, 3) => true, // none, transpose
+            (false, 3) | (true, 0) => wa,   // rot270, hflip
+            (false, 1) | (true, 2) => ha,   // rot90, vflip
+            _ => wa && ha,                  // rot180, transverse
+        }
+    }
+
+    /// [`super::bulk_class`] for a JPEG: the first 512 KiB hold the EXIF and the frame header.
+    pub fn bulk_class(path: &Path, op: EditOp) -> super::BulkClass {
+        use std::io::Read;
+        let mut head = Vec::new();
+        let read =
+            std::fs::File::open(path).and_then(|f| f.take(512 * 1024).read_to_end(&mut head));
+        if let Err(e) = read {
+            return super::BulkClass::Unsupported(format!("cannot read: {e}"));
+        }
+        let Ok(header) = turbojpeg::read_header(&head) else {
+            return super::BulkClass::Unsupported("not a readable JPEG".into());
+        };
+        let o = crate::exif::read_orientation_bytes(&head).unwrap_or(1);
+        let net = Orient::from_exif(o).then(op.orient());
+        let (mw, mh) = (header.subsamp.mcu_width(), header.subsamp.mcu_height());
+        if perfect_possible(net, header.width, header.height, mw, mh) {
+            super::BulkClass::Lossless
+        } else {
+            super::BulkClass::Reencode
+        }
+    }
+
     /// What [`transform_bytes`] made of a JPEG.
     pub(super) enum Turned {
         Lossless(Vec<u8>),
@@ -694,6 +839,10 @@ mod jpeg {
             "this build lacks lossless JPEG support (blik-core built without the `turbo` feature)"
                 .into(),
         )
+    }
+
+    pub fn bulk_class(_: &Path, _: EditOp) -> super::BulkClass {
+        super::BulkClass::Unsupported("this build lacks lossless JPEG support".into())
     }
 
     pub fn crop_grid(_: &Path, _: u8) -> Option<(u32, u32)> {
@@ -1237,6 +1386,130 @@ mod tests {
             let expect = image::imageops::rotate90(&decode(&plain));
             assert!(max_diff(&decode(&out), &expect) <= 4);
             assert_eq!(bin.len(), 0);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        /// T-046: the header rule must agree with libjpeg-turbo for every op, edge and subsampling,
+        /// or the bulk prompt would promise lossless writes that then re-encode (or the reverse).
+        #[test]
+        fn bulk_rule_matches_libjpeg_turbo_for_every_op_and_edge() {
+            use turbojpeg::Subsamp::*;
+            for subsamp in [Sub2x2, Sub2x1, None] {
+                for (w, h) in [(160, 96), (100, 70), (160, 70), (100, 96)] {
+                    let jpeg = synth_jpeg(w, h, subsamp);
+                    let header = turbojpeg::read_header(&jpeg).unwrap();
+                    for flip in [false, true] {
+                        for quarters in 0..4 {
+                            let net = Orient { flip, quarters };
+                            let rule = super::super::jpeg::perfect_possible(
+                                net,
+                                header.width,
+                                header.height,
+                                subsamp.mcu_width(),
+                                subsamp.mcu_height(),
+                            );
+                            let real = matches!(
+                                super::super::jpeg::transform_bytes(&jpeg, net).unwrap(),
+                                super::super::jpeg::Turned::Lossless(_)
+                            );
+                            assert_eq!(rule, real, "{subsamp:?} {w}x{h} {net:?}");
+                        }
+                    }
+                }
+            }
+        }
+
+        #[test]
+        fn bulk_write_counts_skips_and_undo_all_restores() {
+            let dir = scratch_dir("bulk");
+            let aligned = synth_jpeg(160, 96, turbojpeg::Subsamp::Sub2x2);
+            let unaligned = synth_jpeg(100, 70, turbojpeg::Subsamp::Sub2x2);
+            std::fs::write(dir.join("a.jpg"), &aligned).unwrap();
+            std::fs::write(dir.join("b.jpg"), &unaligned).unwrap();
+            probe().save(dir.join("c.png")).unwrap();
+            std::fs::write(dir.join("d.gif"), b"GIF89a").unwrap();
+            let paths: Vec<PathBuf> = ["a.jpg", "b.jpg", "c.png", "d.gif"]
+                .iter()
+                .map(|n| dir.join(n))
+                .collect();
+            assert_eq!(bulk_class(&paths[0], EditOp::RotateCW), BulkClass::Lossless);
+            assert_eq!(bulk_class(&paths[1], EditOp::RotateCW), BulkClass::Reencode);
+            assert_eq!(bulk_class(&paths[2], EditOp::RotateCW), BulkClass::Png);
+            assert!(matches!(
+                bulk_class(&paths[3], EditOp::RotateCW),
+                BulkClass::Unsupported(_)
+            ));
+            // Flipping top-bottom needs the height aligned: 70 is not a multiple of 16.
+            assert_eq!(
+                bulk_class(&paths[1], EditOp::FlipVertical),
+                BulkClass::Reencode
+            );
+
+            let policy = UndoPolicy::new(crate::edit_undo::UndoMode::Memory, 64);
+            let ticks = std::sync::atomic::AtomicUsize::new(0);
+            let tick = || {
+                ticks.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            };
+            let opts = EditOptions::new(true);
+            let r = write_bulk(
+                &paths,
+                EditOp::RotateCW,
+                &opts,
+                false,
+                policy,
+                &NoTrash,
+                &tick,
+            );
+            assert_eq!(
+                (r.lossless, r.reencoded, r.skipped, r.failed.len()),
+                (2, 0, 2, 0)
+            );
+            assert_eq!(ticks.load(std::sync::atomic::Ordering::Relaxed), 4);
+            assert_eq!(
+                std::fs::read(&paths[1]).unwrap(),
+                unaligned,
+                "skipped = untouched"
+            );
+            assert_eq!(
+                decode(&std::fs::read(&paths[0]).unwrap()).dimensions(),
+                (96, 160)
+            );
+            assert!(r
+                .line(EditOp::RotateCW)
+                .starts_with("rotated CW 2: 2 lossless, 0 re-encoded, 2 skipped"));
+
+            let lossy = write_bulk(
+                &paths[1..2],
+                EditOp::RotateCW,
+                &opts,
+                true,
+                policy,
+                &NoTrash,
+                &tick,
+            );
+            assert_eq!((lossy.lossless, lossy.reencoded), (0, 1));
+            assert_eq!(
+                decode(&std::fs::read(&paths[1]).unwrap()).dimensions(),
+                (70, 100)
+            );
+
+            let mut recs = r.records;
+            recs.extend(lossy.records);
+            let (msg, reverses, retry) = crate::edit_undo::undo_all(&recs, &NoTrash, false);
+            assert_eq!((reverses.len(), retry.len()), (3, 0), "{msg}");
+            assert_eq!(decode(&std::fs::read(&paths[0]).unwrap()), decode(&aligned));
+            assert_eq!(
+                std::fs::read(&paths[1]).unwrap(),
+                unaligned,
+                "memory undo is byte-exact"
+            );
+            assert_eq!(image::open(&paths[2]).unwrap().width(), 3);
+            let (_, again, _) = crate::edit_undo::undo_all(&reverses, &NoTrash, true);
+            assert_eq!(again.len(), 3, "redo turns all three again");
+            assert_eq!(
+                decode(&std::fs::read(&paths[0]).unwrap()).dimensions(),
+                (96, 160)
+            );
             let _ = std::fs::remove_dir_all(&dir);
         }
 

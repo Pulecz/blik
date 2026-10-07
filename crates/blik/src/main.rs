@@ -128,6 +128,28 @@ enum CropDrag {
     Resize { handle: (i8, i8), orig: CropRect },
 }
 
+/// A bulk rotate / flip over the marked images on its worker thread (T-046, D-091).
+struct BulkRun {
+    rx: std::sync::mpsc::Receiver<BulkMsg>,
+    op: EditOp,
+    total: usize,
+    done: usize,
+}
+
+enum BulkMsg {
+    Progress,
+    Finished(Box<blik_core::BulkResult>),
+}
+
+/// The count prompt before a bulk write, shown only when some JPEG cannot turn losslessly.
+struct BulkPrompt {
+    op: EditOp,
+    paths: Vec<PathBuf>,
+    lossless: usize,
+    reencode: usize,
+    unsupported: usize,
+}
+
 /// A GUI export on its worker thread (alt+s / alt+x, D-070): the UI polls `rx` every frame.
 struct ExportRun {
     rx: std::sync::mpsc::Receiver<ExportMsg>,
@@ -371,6 +393,9 @@ struct App {
     batch_cfg: blik_core::config::BatchConfig,
     /// A GUI export running on its worker thread (one at a time, D-070).
     export: Option<ExportRun>,
+    /// A bulk rotate / flip running (T-046), and its count prompt while it is up.
+    bulk: Option<BulkRun>,
+    bulk_prompt: Option<BulkPrompt>,
     /// The alt+x format chooser is up: it owns the keyboard (j / p / w / a / Esc).
     convert_chooser: bool,
     /// `?` / F1: the key help overlay for this mode while it is up (T-028).
@@ -401,6 +426,16 @@ struct Watch {
     path: PathBuf,
     mtime: Option<std::time::SystemTime>,
     next_check: Instant,
+}
+
+fn bulk_verb(op: EditOp) -> &'static str {
+    match op {
+        EditOp::RotateCW => "Rotate CW",
+        EditOp::RotateCCW => "Rotate CCW",
+        EditOp::Rotate180 => "Rotate 180",
+        EditOp::FlipHorizontal => "Flip horizontally",
+        EditOp::FlipVertical => "Flip vertically",
+    }
 }
 
 fn mtime_of(path: &Path) -> Option<std::time::SystemTime> {
@@ -587,6 +622,8 @@ impl App {
             exit_dialog: false,
             batch_cfg,
             export: None,
+            bulk: None,
+            bulk_prompt: None,
             convert_chooser: false,
             shrink_prompt: None,
             help: None,
@@ -979,7 +1016,17 @@ impl App {
     /// baked EXIF orientation plus the viewer's own rotation - composes with `op` into one lossless
     /// transform. On success the view rotation is reset (it is in the file now) and every cache holding
     /// the old pixels for this image is dropped so the re-decode shows the written file.
-    fn write_edit(&mut self, op: EditOp) {
+    fn write_edit(&mut self, op: EditOp, ctx: &egui::Context) {
+        if self.bulk.is_some() {
+            self.status = Some("a bulk rotate / flip is still running".to_string());
+            return;
+        }
+        // Marked images (T-046, D-091): one bulk write instead of the one-image path below.
+        let targets = self.playlist.action_targets();
+        if targets.len() > 1 {
+            self.start_bulk(op, &targets, ctx);
+            return;
+        }
         let Some(item) = self.playlist.current() else {
             return;
         };
@@ -1021,6 +1068,155 @@ impl App {
                 self.status = Some(msg);
             }
             Err(e) => self.status = Some(e),
+        }
+    }
+
+    /// Classify the marked files by header (T-046): all lossless = write at once; otherwise the
+    /// count prompt decides (Enter all / s lossless only / Esc).
+    fn start_bulk(&mut self, op: EditOp, ids: &[ItemId], ctx: &egui::Context) {
+        let paths: Vec<PathBuf> = ids
+            .iter()
+            .filter_map(|id| self.playlist.get(*id))
+            .filter_map(|it| it.source.path().map(Path::to_path_buf))
+            .collect();
+        let (mut lossless, mut reencode, mut unsupported) = (0, 0, 0);
+        for p in &paths {
+            match blik_core::bulk_class(p, op) {
+                blik_core::BulkClass::Lossless | blik_core::BulkClass::Png => lossless += 1,
+                blik_core::BulkClass::Reencode => reencode += 1,
+                blik_core::BulkClass::Unsupported(_) => unsupported += 1,
+            }
+        }
+        if reencode == 0 {
+            self.run_bulk(op, paths, false, ctx);
+        } else {
+            self.bulk_prompt = Some(BulkPrompt {
+                op,
+                paths,
+                lossless,
+                reencode,
+                unsupported,
+            });
+        }
+    }
+
+    /// Write `op` into `paths` on a worker; `lossy` = re-encode the unaligned JPEGs too.
+    fn run_bulk(&mut self, op: EditOp, paths: Vec<PathBuf>, lossy: bool, ctx: &egui::Context) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let total = paths.len();
+        let options = EditOptions {
+            keep_mtime: self.rotate_keeps_mtime,
+            jpeg_lossy_fallback: self.jpeg_lossy_fallback,
+            jpeg_fallback_quality: self.jpeg_fallback_quality,
+            allow_lossy: false,
+        };
+        let policy = self.undo_policy;
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let tick = || {
+                let _ = tx.send(BulkMsg::Progress);
+                ctx.request_repaint();
+            };
+            let r = blik_core::write_bulk(&paths, op, &options, lossy, policy, &SystemTrash, &tick);
+            let _ = tx.send(BulkMsg::Finished(Box::new(r)));
+            ctx.request_repaint();
+        });
+        let rotated = self.mode == Mode::Viewer && self.view.rotation_quarters != 0;
+        self.status = Some(format!(
+            "writing 0/{total} ...{}",
+            if rotated {
+                "  (the view rotation is not applied to a marked set)"
+            } else {
+                ""
+            }
+        ));
+        self.bulk = Some(BulkRun {
+            rx,
+            op,
+            total,
+            done: 0,
+        });
+    }
+
+    /// Drain the bulk worker: progress into the status line; at the end, the caches of the written
+    /// files dropped and ONE history step for all of them.
+    fn poll_bulk(&mut self) {
+        let Some(mut run) = self.bulk.take() else {
+            return;
+        };
+        loop {
+            match run.rx.try_recv() {
+                Ok(BulkMsg::Progress) => {
+                    run.done += 1;
+                    self.status = Some(format!("writing {}/{} ...", run.done, run.total));
+                }
+                Ok(BulkMsg::Finished(r)) => {
+                    for p in &r.written {
+                        self.refresh_path(p);
+                    }
+                    let mut status = r.line(run.op);
+                    if !r.records.is_empty() {
+                        // The persisted single-edit record is no longer the newest action.
+                        edit_undo::clear();
+                        status.push_str("  (u to undo all)");
+                        if let Some(n) = self.history.push(Action::Edits(r.records)) {
+                            status = format!("{status}  ({n})");
+                        }
+                    }
+                    self.status = Some(status);
+                    return;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.status = Some("the bulk rotate worker stopped".to_string());
+                    return;
+                }
+            }
+        }
+        self.bulk = Some(run);
+    }
+
+    /// The bulk count prompt (keys handled with the other modals in `ui`).
+    fn show_bulk_prompt(&mut self, ctx: &egui::Context) {
+        let Some(p) = &self.bulk_prompt else {
+            return;
+        };
+        let fallback = self.jpeg_lossy_fallback;
+        let quality = self.jpeg_fallback_quality;
+        let (mut all, mut only, mut cancel) = (false, false, false);
+        let modal = egui::Modal::new(egui::Id::new("bulk_prompt")).show(ctx, |ui| {
+            ui.heading(format!(
+                "{} {} images",
+                bulk_verb(p.op),
+                p.lossless + p.reencode + p.unsupported
+            ));
+            ui.label(format!(
+                "{} lossless, {} need a re-encode at quality {quality} (not MCU-aligned), {} not \
+                 written back (format)",
+                p.lossless, p.reencode, p.unsupported
+            ));
+            ui.horizontal(|ui| {
+                if fallback {
+                    all |= ui.button("Enter  all").clicked();
+                }
+                only |= ui.button("s  lossless only").clicked();
+                cancel |= ui.button("Esc  cancel").clicked();
+            });
+            if !fallback {
+                ui.label("[edit] jpeg_lossy_fallback = false: the unaligned ones are skipped");
+            }
+        });
+        if all || only {
+            self.confirm_bulk(all, ctx);
+        } else if cancel || modal.should_close() {
+            self.bulk_prompt = None;
+            self.status = Some("bulk rotate / flip cancelled".to_string());
+        }
+    }
+
+    fn confirm_bulk(&mut self, lossy: bool, ctx: &egui::Context) {
+        if let Some(p) = self.bulk_prompt.take() {
+            self.run_bulk(p.op, p.paths, lossy && self.jpeg_lossy_fallback, ctx);
         }
     }
 
@@ -1076,6 +1272,20 @@ impl App {
                 }));
                 self.status = Some(msg);
             }
+            Action::Edits(recs) => {
+                let (msg, reverses, retry) = edit_undo::undo_all(&recs, &SystemTrash, false);
+                for r in &reverses {
+                    self.refresh_path(r.path());
+                }
+                if !retry.is_empty() {
+                    self.history
+                        .push_back_failed(Action::Edits(retry), attached);
+                }
+                if !reverses.is_empty() {
+                    self.history.push_redo(Redo::Edits(reverses));
+                }
+                self.status = Some(msg);
+            }
             Action::Edit(rec) => match edit_undo::undo(&rec, &SystemTrash, false) {
                 Ok((msg, reverse)) => {
                     edit_undo::clear();
@@ -1124,6 +1334,21 @@ impl App {
                 } else {
                     self.run_export(ex.job, ex.items, true, ctx);
                 }
+            }
+            Redo::Edits(recs) => {
+                let (mut msg, reverses, retry) = edit_undo::undo_all(&recs, &SystemTrash, true);
+                for r in &reverses {
+                    self.refresh_path(r.path());
+                }
+                if !retry.is_empty() {
+                    self.history.push_redo(Redo::Edits(retry));
+                }
+                if !reverses.is_empty() {
+                    if let Some(n) = self.history.push_keep_redo(Action::Edits(reverses)) {
+                        msg = format!("{msg}  ({n})");
+                    }
+                }
+                self.status = Some(msg);
             }
             Redo::Edit(rec) => match edit_undo::undo(&rec, &SystemTrash, true) {
                 Ok((msg, reverse)) => {
@@ -1436,10 +1661,10 @@ impl App {
             Command::ScaleHeight => self.view.set_mode(ScaleMode::Height),
             Command::RotateCW => self.view.rotate_cw(),
             Command::RotateCCW => self.view.rotate_ccw(),
-            Command::WriteRotateCW => self.write_edit(EditOp::RotateCW),
-            Command::WriteRotateCCW => self.write_edit(EditOp::RotateCCW),
-            Command::WriteFlipHorizontal => self.write_edit(EditOp::FlipHorizontal),
-            Command::WriteFlipVertical => self.write_edit(EditOp::FlipVertical),
+            Command::WriteRotateCW => self.write_edit(EditOp::RotateCW, ctx),
+            Command::WriteRotateCCW => self.write_edit(EditOp::RotateCCW, ctx),
+            Command::WriteFlipHorizontal => self.write_edit(EditOp::FlipHorizontal, ctx),
+            Command::WriteFlipVertical => self.write_edit(EditOp::FlipVertical, ctx),
             Command::Crop => self.enter_crop(),
             Command::Shrink => {
                 let n = self.batch_cfg.shrink_size;
@@ -1566,6 +1791,9 @@ impl App {
                     &self.companions,
                 );
                 self.apply_outcome(o);
+            }
+            Command::Undo | Command::Redo if self.bulk.is_some() => {
+                self.status = Some("a bulk rotate / flip is still running".to_string())
             }
             Command::Undo => self.undo(),
             Command::Redo => self.redo(ctx),
@@ -2243,6 +2471,26 @@ impl eframe::App for App {
         }
         // The convert chooser owns the keyboard while it is up (sampled first, like crop below, so
         // the picking key cannot fall through to the command loop in the same frame).
+        // The bulk rotate prompt too (T-046): Enter all, s lossless only, Esc cancel.
+        let bulk_owned_keys = self.bulk_prompt.is_some();
+        if bulk_owned_keys && !self.exit_dialog {
+            for (chord, repeat) in &chords {
+                if *repeat || self.bulk_prompt.is_none() {
+                    continue;
+                }
+                match chord.key {
+                    Key::Esc => {
+                        self.bulk_prompt = None;
+                        self.status = Some("bulk rotate / flip cancelled".to_string());
+                    }
+                    Key::Enter if self.jpeg_lossy_fallback => self.confirm_bulk(true, &ctx),
+                    Key::Char('s') if !chord.mods.ctrl && !chord.mods.alt => {
+                        self.confirm_bulk(false, &ctx)
+                    }
+                    _ => {}
+                }
+            }
+        }
         // The open-with chooser too (T-021): 1-9 / a-z pick an entry, Esc closes.
         let menu_owned_keys = self.open_menu.is_some();
         if menu_owned_keys && !self.exit_dialog {
@@ -2327,6 +2575,8 @@ impl eframe::App for App {
                 || self.convert_chooser
                 || menu_owned_keys
                 || self.open_menu.is_some()
+                || bulk_owned_keys
+                || self.bulk_prompt.is_some()
                 || help_owned_keys
                 || self.help.is_some()
             {
@@ -2418,11 +2668,13 @@ impl eframe::App for App {
         tree::show_recent(self, &ctx);
         self.show_exit_dialog(&ctx);
         self.show_convert_chooser(&ctx);
+        self.show_bulk_prompt(&ctx);
         self.show_open_menu(&ctx);
         self.poll_watch(&ctx);
         self.show_shrink_prompt(&ctx);
         self.show_help(&ctx);
         self.poll_export();
+        self.poll_bulk();
     }
 }
 

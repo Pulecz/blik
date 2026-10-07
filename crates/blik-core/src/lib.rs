@@ -39,8 +39,9 @@ pub mod webp;
 pub use config::{default_info_fields, InfoField, LoadedConfig, Palette};
 pub use decode::{decode, DecodeError, Decoder, ImageDecoder};
 pub use edit::{
-    crop_grid, write_crop, write_crop_undoable, write_transform, write_transform_undoable,
-    CropRect, EditOp, EditOptions, Orient, WriteOutcome,
+    bulk_class, crop_grid, write_bulk, write_crop, write_crop_undoable, write_transform,
+    write_transform_undoable, BulkClass, BulkResult, CropRect, EditOp, EditOptions, Orient,
+    WriteOutcome,
 };
 pub use input::{Command, Key, KeyChord, Keymap, Mode, Mods};
 pub use playlist::{Item, ItemId, Playlist};

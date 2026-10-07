@@ -390,7 +390,8 @@ q = "quit"
 # jpeg_lossy_fallback = true (default): a JPEG that cannot be rotated losslessly first WARNS in the
 #   status line; pressing the same key again decodes, rotates and re-encodes it (a real but one-time
 #   quality loss; EXIF and other metadata are kept). Set false to refuse such files outright and
-#   never re-encode a JPEG.
+#   never re-encode a JPEG. With images marked, the keys turn all of them: one prompt with counts
+#   (Enter all / s lossless only / Esc) when some would re-encode; `u` turns the whole set back.
 # jpeg_fallback_quality = 95 (1-100): the re-encode quality of that fallback. 95 is visually lossless
 #   for a single generation; repeated re-encodes of the same file still add up.
 # Crop (alt+c) is always lossless (JPEG origin snapped to the compression grid, PNG exact) and has

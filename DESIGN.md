@@ -491,9 +491,10 @@ Structural edit
 - Open with / external editors - HAVE v0.8 (D-046, D-089, T-021): `[open_with]` argv entries,
   `o` = the "Open with..." chooser incl. the xdg image/* apps + xdg-open, `e` = entry 1,
   reload on change; per entry in place (default) or on a `(edit)` copy.
-- Bulk rotate/flip over the MARKED set - v0.7 research (T-005, D-054; owner 2026-10-01):
-  cull ops already act marked-or-current, the write keys do not; needs a bulk-confirm story
-  for mixed aligned/unaligned sets before it is designed.
+- Bulk rotate/flip over the MARKED set - HAVE v0.8 (T-005 research journal 0073, T-046
+  journal 0078, D-091): the write keys act marked-or-current; a marked set is classified by
+  header, asks once with counts when some JPEG would re-encode, runs on a worker and is one
+  undo step.
 - Rotate / flip (write-back) - BUILT v0.6 (2026-09-16, journal 0029; spike S8): alt+r /
   alt+shift+r / alt+h / alt+v in viewer AND grid write what is on screen - EXIF orientation
   and the view rotation compose with the op into ONE transform (`edit::Orient`, the dihedral
