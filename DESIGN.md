@@ -503,6 +503,8 @@ Structural edit
 CLI / batch
 - Batch convert / resize - PLANNED
 - Batch compress / optimize (oxipng/mozjpeg or shell-out) - open question O-2 - PLANNED
+- The owner's batch-use list (T-006): findings + ranked PROPOSED cut list in
+  RESEARCH_batch-uses.md (2026-10-07) - waits on the owner's ruling
 RAW
 - RAW = EMBEDDED PREVIEW FIRST: open a RAW by its embedded JPEG (size gate: skip a preview
   smaller than the fit rect; honor orientation) behind the pluggable decoder trait - what
