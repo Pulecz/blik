@@ -171,6 +171,16 @@ fn hex(b: &[u8]) -> String {
     shown.join(" ")
 }
 
+/// Why a JPEG's structure is broken (cut off, a broken block), from the 0.5 ms marker walk; `None`
+/// for an intact JPEG or any other format. The viewer uses it (T-045): the view decoder pads a cut-off
+/// JPEG without an error.
+pub fn jpeg_damage(bytes: &[u8]) -> Option<String> {
+    if !bytes.starts_with(&[0xFF, 0xD8]) {
+        return None;
+    }
+    jpeg_end(bytes, 0).err()
+}
+
 /// Bytes between camera images that are not a problem: Panasonic starts each MPF image and ends the
 /// file on a 512-byte boundary and leaves whatever was in its buffer in the gaps (owner diagnostic
 /// 2026-10-07, journal 0060).

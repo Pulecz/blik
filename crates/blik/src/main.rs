@@ -2168,6 +2168,28 @@ impl App {
             );
         }
 
+        // --- a damaged file that still decoded (T-045): say so above the status line - the view
+        // decoder fills a cut-off JPEG's missing part with grey and reports nothing (spike S12) ---
+        if let Some(why) = frames.as_ref().and_then(|f| f.damage.as_deref()) {
+            let lift = if self.status.is_some() { 20.0 } else { 0.0 };
+            let at = rect.left_bottom() + egui::vec2(10.0, -10.0 - lift);
+            let msg = format!("damaged JPEG: {why} - the missing part shows grey");
+            painter.text(
+                at + egui::vec2(1.0, 1.0),
+                egui::Align2::LEFT_BOTTOM,
+                &msg,
+                egui::FontId::monospace(13.0),
+                egui::Color32::from_black_alpha(200),
+            );
+            painter.text(
+                at,
+                egui::Align2::LEFT_BOTTOM,
+                &msg,
+                egui::FontId::monospace(13.0),
+                egui::Color32::from_rgb(255, 190, 60),
+            );
+        }
+
         // --- marks: a dot top-right when the current image is marked, a count bottom-right ---
         if cur_marked {
             painter.circle_filled(

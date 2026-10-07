@@ -127,7 +127,10 @@ pub fn decode_bytes(ext: Option<&str>, bytes: &[u8]) -> Result<Frames, DecodeErr
                 Some(o) if o != 1 => exif::apply_orientation(img, o),
                 _ => img,
             };
-            Ok(Frames::still(img))
+            Ok(Frames {
+                damage: crate::check::jpeg_damage(bytes),
+                ..Frames::still(img)
+            })
         }
     }
 }
@@ -346,7 +349,10 @@ mod anim {
         if out.is_empty() {
             return Err(DecodeError::Format("no frames decoded".into()));
         }
-        Ok(Frames { frames: out })
+        Ok(Frames {
+            frames: out,
+            damage: None,
+        })
     }
 
     /// A frame delay given as a `num/den` millisecond ratio, made safe for the `u16` clock: a zero
@@ -502,5 +508,31 @@ mod tests {
         let (left, right) = (pixel(&img, 2, 6), pixel(&img, 13, 6));
         assert!(near(left, [200, 40, 40, 255]), "left {left:?}");
         assert!(near(right, [40, 40, 200, 255]), "right {right:?}");
+    }
+
+    #[test]
+    fn a_cut_off_jpeg_decodes_with_a_damage_note() {
+        // big enough that zune-jpeg pads a cut instead of erroring (as on the 6 MP files of S12)
+        let (w, h) = (1024u32, 768u32);
+        let img = DecodedImage {
+            width: w,
+            height: h,
+            rgba: (0..w * h)
+                .flat_map(|i| [(i % w) as u8, (i / w) as u8, ((i % w) ^ (i / w)) as u8, 255])
+                .collect(),
+        };
+        let s = crate::encode::Settings {
+            quality: 85,
+            avif_speed: 10,
+            webp_lossless: false,
+        };
+        let jpeg = crate::encode::encode(&img, crate::encode::Format::Jpeg, s, None)
+            .unwrap()
+            .bytes;
+        assert_eq!(decode_bytes(Some("jpg"), &jpeg).unwrap().damage, None);
+        // the view decoder pads the missing half; the note says so
+        let cut = decode_bytes(Some("jpg"), &jpeg[..jpeg.len() * 9 / 10]).unwrap();
+        assert_eq!(cut.frames[0].image.width, w);
+        assert!(cut.damage.unwrap().contains("cut off"));
     }
 }

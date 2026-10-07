@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0061 | 2026-10-07 | The viewer says when a JPEG is damaged | (this) | D-077, T-045 |
 | 0060 | 2026-10-07 | `blik check`: trust the camera's MPF index | (this) | D-077 |
 | 0059 | 2026-10-07 | `blik check`: camera previews behind padding are normal | (this) | D-077 |
 | 0058 | 2026-10-07 | `blik check` and `blik stats` | (this) | D-076, D-077 |

@@ -57,8 +57,9 @@ next-image) - no sugar, raw CSV + charts in bench/.
   JPEG that cannot turn losslessly is skipped unless `--allow-lossy`).
 - Inspect (v0.7, read-only): `blik check INPUT...` finds damaged files (cut-off copies, lost
   sectors in JPEG / PNG / GIF; for WebP / AVIF / HEIC only cut-off files and broken headers)
-  and exits 1 when any is damaged. `blik stats INPUT...` sums up formats, sizes, dates per
-  day, cameras, lenses and exposure ranges from headers and EXIF, without file names.
+  and exits 1 when any is damaged; the viewer marks a cut-off JPEG it still shows. `blik
+  stats INPUT...` sums up formats, sizes, dates per day, cameras, lenses and exposure ranges
+  from headers and EXIF, without file names.
 - Package it (Arch): `make build` stages `dist/` and runs makepkg, then
   `sudo pacman -U dist/blik-*.pkg.tar.zst`. Bare `make` lists targets.
 - `blik init` writes a complete, commented default config to

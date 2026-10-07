@@ -189,6 +189,9 @@ pub struct Frame {
 #[derive(Debug, Clone)]
 pub struct Frames {
     pub frames: Vec<Frame>,
+    /// Why the file is damaged although it decoded (a cut-off JPEG: zune-jpeg pads it silently,
+    /// spike S12) - the viewer shows it on screen (T-045). `None` for an intact file.
+    pub damage: Option<String>,
 }
 
 impl Frames {
@@ -196,6 +199,7 @@ impl Frames {
     pub fn still(image: DecodedImage) -> Self {
         Frames {
             frames: vec![Frame { image, delay_ms: 0 }],
+            damage: None,
         }
     }
 
@@ -316,6 +320,7 @@ mod tests {
         };
         let fs = Frames {
             frames: vec![frame(100), frame(50), frame(30)],
+            damage: None,
         };
         assert_eq!(fs.start_ms_of_frame(0), 0);
         assert_eq!(fs.start_ms_of_frame(1), 100);
@@ -339,6 +344,7 @@ mod tests {
         };
         let fs = Frames {
             frames: vec![frame; 65_600],
+            damage: None,
         };
         assert_eq!(fs.total_ms(), u32::MAX);
         assert_eq!(fs.start_ms_of_frame(65_599), u32::MAX);

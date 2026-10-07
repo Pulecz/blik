@@ -428,7 +428,10 @@ fn decode_entry(
     let scale_ms = t_scale.elapsed().as_secs_f32() * 1000.0;
     let clamped_only = limits.fit == (0, 0);
     let fit_entry = Ready {
-        frames: Arc::new(Frames::still(scaled)),
+        frames: Arc::new(Frames {
+            damage: frames.damage.clone(),
+            ..Frames::still(scaled)
+        }),
         full_dims,
         // With no fit bound the scaled copy IS the largest the GPU takes: that counts as full.
         is_full: clamped_only,
@@ -462,7 +465,10 @@ fn shrink_to_fit(entry: &Ready, limits: Limits) -> Option<Ready> {
     let t_scale = std::time::Instant::now();
     let scaled = scale_to(&entry.frames.frames[0].image, wanted.0, wanted.1);
     Some(Ready {
-        frames: Arc::new(Frames::still(scaled)),
+        frames: Arc::new(Frames {
+            damage: entry.frames.damage.clone(),
+            ..Frames::still(scaled)
+        }),
         full_dims: entry.full_dims,
         is_full: false,
         decode_ms: entry.decode_ms,

@@ -521,7 +521,9 @@ earlier "Batch compress / optimize ... open question O-2" line is superseded)
   TIFF / BMP are named as "cut-off and header damage only". stats: headers + EXIF only,
   aggregates only (no names). After a JPEG, padding (0x00 / 0xFF) and whole preview JPEGs
   are normal; with an MPF index, the listed previews must be whole and unlisted runs under
-  512 bytes are camera slack; other trailing data is a warning that shows its first bytes
+  512 bytes are camera slack; other trailing data is a warning that shows its first bytes.
+  The viewer prints the same JPEG walk's finding in amber over a cut-off JPEG it still shows
+  (T-045, journal 0061)
 - `blik shrink` + `blik convert` (produce, first v0.7 slice, D-069, T-007; GUI keys are the
   next slice) - BUILT for 0.6.5 (journal 0050). `blik shrink -o DIR [-r] [--size N|WxH]
   [--fill WxH] [--max-size SIZE] [--quality Q] [--to FMT] [--metadata all|none]
