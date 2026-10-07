@@ -4,6 +4,7 @@
 - **Commits:** this commit
 - **Tier:** 2
 - **Decisions:** D-064, D-067, D-069 (D-054, D-019)
+- **Tag:** v0.6.5 -> 05ddcaf (owner package test H-12, 2026-10-07)
 - **Done when:** both commands run headless with `-o DIR` required; sources byte-identical;
   no file in DIR ever replaced; photos upright with Orientation 1; metadata kept as far as
   the format can (losses counted); animated skipped unless `--first-frame`; never enlarges;
@@ -67,8 +68,11 @@ with the default 4 workers (513 MB peak RSS), 1.68 s with 1 worker (141 MB), 0.4
 (866 MB) - 4 is the default for memory, not speed. 77.1 MB -> 8.5 MB. `blik convert --to
 avif` of the 20 shrunk 2048x1536 files: 7.1 s at avif_speed 4, 6 and 8 alike (2.4 MB out),
 2.2 s at speed 10 (2.6 MB); default stays 6. exiftool on an orientation-6 source: output
-1536x2048, Orientation normal, Make kept. Sources' sha256 unchanged after every run. Real
-photos: the owner's package test (H-12).
+1536x2048, Orientation normal, Make kept. Sources' sha256 unchanged after every run. Owner's
+package test (H-12, 10 of their own photos, aggregate only): sources' sha256 unchanged;
+shrink 10 written, 62.4 MB -> 4.5 MB; convert to AVIF 10 written, 4.5 MB -> 2.1 MB in 3.2 s
+wall - rav1e threads on every core (about 20 at once) although `-j` is 4: `-j` counts images,
+not encoder threads (owner: leave it). Outputs looked right in blik.
 
 ## Side fix
 The pure-Rust build (`--no-default-features`) could not compile blik-core's tests: the JPEG

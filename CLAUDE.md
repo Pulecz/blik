@@ -28,8 +28,8 @@ v0.7 (journal 0042, D-053..D-058). T-020 edit undo (journal 0043) + T-024 compan
 (journal 0044) = 0.6.2; the undo-after-Delete freeze fixed in 0.6.3 (journal 0045); both
 TAGGED. Undo history + redo (D-061, journal 0047) = v0.6.4 TAGGED. Pre-v1.0 audit task T-030
 runs before the full bench (D-063). Build tiers ruled (D-059, journal 0046). T-006 batch
-sweep ruled (D-064..D-068, journal 0049). `blik shrink` + `blik convert` (CLI) built, 0.6.5
-(journal 0050; owner test H-12). Next: their GUI keys, T-031..T-033 + S12, T-027 tiers,
+sweep ruled (D-064..D-068, journal 0049). `blik shrink` + `blik convert` (CLI) = v0.6.5
+TAGGED (journal 0050). Next: their GUI keys, T-031..T-033 + S12, T-027 tiers,
 T-028 `?` help. Milestone order lives in ROADMAP.md; v1.0 is D-024.
 
 ## Self-test (before the first edit of a session)
