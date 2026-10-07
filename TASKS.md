@@ -49,7 +49,7 @@ defect Dn, RESEARCH section, spike, owner ask) | what (ending with `done when: .
 | T-043 | done 0082 | M | Animated WebP output (GIF / animated WebP -> animated WebP) | D-068, D-072 | Split from T-039 (2026-10-07): libwebp's animation encoder (WebPAnimEncoder, libwebpmux) behind the `libwebp` feature. done when: round-trip tests incl. frame count and delays |
 | T-044 | done 0066 | S | Carry XMP into WebP / PNG; MPF previews are not a loss | owner H-14 2026-10-07 | WebP has an `XMP ` chunk and PNG an iTXt `XML:com.adobe.xmp`; the summary counted Panasonic's MPF preview segments (APP2) as lost metadata. done when: XMP round-trips JPEG -> webp / png, MPF / maker preview APPn no longer counted, tests |
 | T-040 | done 0084 | M | JPEG XL view + `cjxl` recompress hook | D-065, D-068, D-051, a media library organizer handoff 2026-10-07 (its big PNGs become lossless JXL) | jxl-oxide decoder with fixture tests (D-051); `blik recompress` = argv hook `cjxl --lossless_jpeg=1` into `-o DIR`, `djxl` restore; refusal when the tool is missing; PKGBUILD optdepends libjxl. done when: decode fixtures pass, hook round trip restores identical JPEG bytes |
-| T-041 | open | M | Convert to sRGB | D-065 | With the v0.9 colour-management work: embedded ICC -> sRGB (moxcms or lcms2), spike first. done when: spike PASS, then tests with a wide-gamut fixture |
+| T-041 | done 0087 | M | Convert to sRGB | D-065 | With the v0.9 colour-management work: embedded ICC -> sRGB (moxcms or lcms2), spike first. done when: spike PASS, then tests with a wide-gamut fixture |
 
 ## v0.8 table stakes + perf debts
 | id | status | size | title | source | what |

@@ -24,6 +24,10 @@ pub const USAGE: &str = "usage: blik shrink  -o DIR [OPTIONS] INPUT...
   --metadata all|none  carry EXIF / ICC / XMP as far as the format can ([batch] metadata, all)
   --first-frame        write the first frame of an animated image (default: skip it; convert
                        --to webp keeps the whole animation instead)
+  --srgb               a picture with an embedded colour profile (Adobe RGB, Display P3, ...) is
+                       converted to sRGB and written without the profile, so it looks right
+                       where profiles are ignored; untagged pictures are sRGB already. A CMYK or
+                       HDR (PQ / HLG) profile is refused for that file
   -j, --jobs N         images at once (0 = up to 4; an AVIF encode itself uses every core)
   -v, --verbose        print each written file and the metadata it could not carry
   shrink only:
@@ -393,6 +397,7 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
     let mut quality: Option<u8> = None;
     let mut metadata = cfg.metadata;
     let mut first_frame = false;
+    let mut srgb = false;
     let mut lossless = false;
     let mut jobs = cfg.jobs;
     let mut size: Option<(u32, u32)> = None;
@@ -415,6 +420,7 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
         if matches!(
             a.as_str(),
             "--first-frame"
+                | "--srgb"
                 | "--lossless"
                 | "--to"
                 | "--quality"
@@ -436,6 +442,7 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
             "-r" | "--recursive" => recursive = true,
             "-v" | "--verbose" => {}
             "--first-frame" => first_frame = true,
+            "--srgb" => srgb = true,
             "--lossless" => lossless = true,
             "--to" => to = Some(value(a)?.parse()?),
             "--quality" => quality = Some(number(&value(a)?, 1, 100, a)? as u8),
@@ -527,6 +534,7 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
         avif_speed: cfg.avif_speed,
         metadata,
         first_frame,
+        srgb,
         jobs,
     }))
 }

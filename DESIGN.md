@@ -588,7 +588,8 @@ earlier "Batch compress / optimize ... open question O-2" line is superseded)
   its full-name sidecar into `RAW/` next to it; same dry run / `--apply` / undo log
 - v0.7.x: wrong extensions, RAW split, duplicates, CBZ, PDF, contact sheet, JPEG optimize,
   PNG squeeze (oxipng), animated WebP (T-043; lossy stills moved into v0.7.0, D-072 /
-  D-073), JPEG XL view + `cjxl` hook (BUILT, D-100); sRGB with v0.9 colour - PLANNED (D-065,
+  D-073), JPEG XL view + `cjxl` hook (BUILT, D-100); to-sRGB BUILT (`--srgb`, D-105) ahead of the v0.9
+  colour-managed viewing - PLANNED (D-065,
   D-068, T-034..T-041)
 RAW
 - RAW = EMBEDDED PREVIEW FIRST: open a RAW by its embedded JPEG (size gate: skip a preview

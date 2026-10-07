@@ -176,6 +176,24 @@ pub(crate) fn icc(jpeg: &[u8]) -> Option<Vec<u8>> {
     complete.then(|| chunks.iter().flat_map(|c| c.2.iter().copied()).collect())
 }
 
+/// `segments` (whole APPn / COM segments back to back, as [`metadata_segments`] returns them)
+/// without the ICC profile's APP2 segments: a picture converted to sRGB must not keep claiming
+/// its old colour space (T-041).
+pub(crate) fn without_icc(segments: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(segments.len());
+    let mut pos = 0usize;
+    while pos + 4 <= segments.len() && segments[pos] == 0xFF {
+        let len = u16::from_be_bytes([segments[pos + 2], segments[pos + 3]]) as usize;
+        let end = (pos + 2 + len).min(segments.len());
+        let payload = &segments[(pos + 4).min(end)..end];
+        if !(segments[pos + 1] == 0xE2 && payload.starts_with(ICC_ID)) {
+            out.extend_from_slice(&segments[pos..end]);
+        }
+        pos = end;
+    }
+    out
+}
+
 const XMP_ID: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 const MPF_ID: &[u8] = b"MPF\0";
 

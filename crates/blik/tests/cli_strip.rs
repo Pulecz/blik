@@ -124,6 +124,10 @@ fn encoder_flags_and_foreign_flags_are_refused() {
             "--quality is a shrink / convert option",
         ),
         (
+            vec!["strip", "-o", "x", "--srgb", input],
+            "--srgb is a shrink / convert option",
+        ),
+        (
             vec!["orient", "-o", "x", "--gps-only", input],
             "unknown flag '--gps-only'",
         ),

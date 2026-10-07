@@ -6,7 +6,7 @@ added (D-064..D-068) - the PROPOSED lines below are superseded where the ruling 
 2026-10-07 uses 1, 2, 9, 10 built (blik: HAVE lines, journal 0050). 2026-10-07 why blik's
 WebP was big (use 19); lossy WebP built (journal 0054); uses 4 + 5 built (journal 0055);
 uses 6 + 7 built (journal 0056); 2026-10-07 use 22 built (recompress + JPEG XL view,
-journal 0084);
+journal 0084); 2026-10-07 use 17 built (`--srgb`, S13, journal 0087);
 use 3 measured by spike S12 (journal 0057);
 uses 3 + 8 built (journal 0058); XMP carry (journal 0066);
 uses 11 + 12 built (journal 0067);
@@ -281,6 +281,9 @@ blik: read the embedded ICC, transform with moxcms 0.9.1 (BSD-3 / Apache, pure R
 lcms2 6.1.1 (system lcms2 2.19.1 is installed). Correctness needs a spike (profile variants,
 gamut mapping intent). Same machinery as colour-managed viewing (RESEARCH_Emulsion proposes
 v0.9 colour management). PROPOSED: later, with v0.9 colour, spike y.
+Superseded by S13 (PASS) and D-105: blik: HAVE as `--srgb` on shrink / convert (moxcms 0.8.1,
+already in the tree, floating point, relative colorimetric; journal 0087). Colour-managed
+VIEWING is still v0.9.
 
 ### 18. Pack to PDF
 Practice: `magick *.jpg out.pdf` (re-encodes by default, UNVERIFIED), img2pdf (lossless JPEG

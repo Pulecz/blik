@@ -32,6 +32,7 @@ pub mod scan;
 pub mod session;
 pub mod sheet;
 pub mod source;
+pub mod srgb;
 pub mod stats;
 pub mod strip;
 pub mod thumbs;

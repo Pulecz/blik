@@ -88,6 +88,9 @@ pub struct Job {
     pub metadata: bool,
     /// Write the first frame of an animated input instead of skipping it.
     pub first_frame: bool,
+    /// `--srgb` (T-041, D-105): pixels in an embedded ICC profile's colour space are rewritten
+    /// as sRGB and the profile is dropped; an untagged picture is already sRGB.
+    pub srgb: bool,
     /// Worker threads; 0 = min(cores, 4).
     pub jobs: usize,
 }
@@ -356,6 +359,15 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
     }
     let frames = crate::decode::decode_bytes(ext.as_deref(), &bytes)
         .map_err(|e| format!("decode {}: {e}", item.src.display()))?;
+    // --srgb needs the profile even when no metadata is carried
+    let profile = if job.srgb {
+        Meta::read(&bytes).icc
+    } else {
+        None
+    };
+    if profile.is_some() && frames.frames.len() > 1 && !job.first_frame {
+        return Err("--srgb: converting an animation's profile is not supported".into());
+    }
     if frames.frames.len() > 1 && !job.first_frame {
         // convert --to webp keeps the animation (T-043, D-098); everything else needs a still.
         if matches!(job.op, Op::Convert) && job.to == Some(Format::Webp) {
@@ -363,12 +375,15 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
         }
         return Ok(Outcome::SkippedAnimated);
     }
-    let img = frames
+    let mut img = frames
         .frames
         .into_iter()
         .next()
         .map(|f| f.image)
         .ok_or_else(|| format!("decode {}: no frame", item.src.display()))?;
+    if let Some(icc) = &profile {
+        crate::srgb::to_srgb(&mut img, icc).map_err(|e| format!("--srgb: {e}"))?;
+    }
     let source = sniff(&bytes);
     let has_alpha = img.rgba.as_chunks::<4>().0.iter().any(|p| p[3] != 255);
     let format = match (job.op, job.to) {
@@ -411,6 +426,7 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
     let upright = crate::exif::read_orientation_bytes(&bytes).unwrap_or(1) == 1;
     let unchanged = !cropped && (nw, nh) == (img.width, img.height);
     if matches!(job.op, Op::Shrink { .. })
+        && profile.is_none()
         && unchanged
         && source == Some(format)
         && upright
@@ -425,7 +441,17 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
     }
 
     let img = crate::scale_for_output(&img, nw, nh);
-    let meta = job.metadata.then(|| Meta::read(&bytes));
+    let meta = job.metadata.then(|| {
+        let mut m = Meta::read(&bytes);
+        if profile.is_some() {
+            m.icc = None;
+            m.jpeg_segments = m
+                .jpeg_segments
+                .map(|s| crate::jpeg_meta::without_icc(&s))
+                .filter(|s| !s.is_empty());
+        }
+        m
+    });
     let base_quality = job.quality.unwrap_or(match format {
         Format::Avif => job.avif_quality,
         Format::Webp => job.webp_quality,
@@ -445,12 +471,16 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
         &output_name(&item.src, format),
         &encoded.bytes,
     )?;
+    let mut notes = encoded.notes;
+    if profile.is_some() {
+        notes.push(NOTE_SRGB);
+    }
     Ok(Outcome::Written {
         dest,
         bytes_in: bytes.len() as u64,
         bytes_out: encoded.bytes.len() as u64,
         lost: encoded.lost,
-        notes: encoded.notes,
+        notes,
     })
 }
 
@@ -458,6 +488,9 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
 fn same_name(src: &Path) -> &OsStr {
     src.file_name().unwrap_or(OsStr::new("image"))
 }
+
+/// Note: the picture's ICC profile was converted to sRGB (`--srgb`).
+pub const NOTE_SRGB: &str = "converted to sRGB";
 
 /// Skip reason: an animation to WebP without libwebp's animation encoder in the build.
 pub const SKIP_ANIM_NEEDS_LIBWEBP: &str = "animated WebP needs the libwebp feature";
@@ -862,6 +895,7 @@ pub fn gui_job(
         avif_speed: cfg.avif_speed,
         metadata: cfg.metadata,
         first_frame: false,
+        srgb: false,
         jobs: cfg.jobs,
     }
 }
@@ -1010,6 +1044,7 @@ mod tests {
             avif_speed: 10,
             metadata: true,
             first_frame: false,
+            srgb: false,
             jobs: 2,
         }
     }
@@ -1573,5 +1608,116 @@ mod tests {
         assert_eq!(s.written, 1);
         assert!(s.line("orient").contains("re-encoded (not MCU-aligned): 1"));
         assert_eq!(dims(&out.join("odd.jpg")), (70, 100));
+    }
+
+    /// A flat (200, 100, 0) picture tagged Display P3, as `format`.
+    fn p3_file(dir: &Path, name: &str, format: Format) -> PathBuf {
+        let img = DecodedImage {
+            width: 16,
+            height: 16,
+            rgba: [200u8, 100, 0, 255].repeat(256),
+        };
+        let meta = Meta {
+            exif: Some(exif_tiff(1)),
+            icc: Some(moxcms::ColorProfile::new_display_p3().encode().unwrap()),
+            ..Meta::default()
+        };
+        let s = Settings {
+            quality: 98,
+            ..settings()
+        };
+        let p = dir.join(name);
+        std::fs::write(
+            &p,
+            encode::encode(&img, format, s, Some(&meta)).unwrap().bytes,
+        )
+        .unwrap();
+        p
+    }
+
+    #[test]
+    fn srgb_converts_tagged_pictures_and_drops_the_profile() {
+        let d = scratch("srgb");
+        let (png, jpg) = (
+            p3_file(&d, "p3.png", Format::Png),
+            p3_file(&d, "p3.jpg", Format::Jpeg),
+        );
+        std::fs::copy(&png, d.join("plain-src.png")).unwrap();
+        let plain = d.join("untagged.png");
+        std::fs::write(
+            &plain,
+            encode::encode(&photo(16, 16), Format::Png, settings(), None)
+                .unwrap()
+                .bytes,
+        )
+        .unwrap();
+        let out = d.join("out");
+        for (src, to) in [
+            (&png, Format::Png),
+            (&jpg, Format::Jpeg),
+            (&plain, Format::Png),
+        ] {
+            let mut j = job(Op::Convert, vec![src.clone()], &out);
+            j.to = Some(to);
+            j.srgb = true;
+            let item = &plan(&j).unwrap()[0];
+            let o = process(&j, item);
+            let Outcome::Written { dest, notes, .. } = o else {
+                panic!("{}: {o:?}", src.display())
+            };
+            let bytes = std::fs::read(&dest).unwrap();
+            let meta = Meta::read(&bytes);
+            assert!(meta.icc.is_none(), "{}: profile dropped", dest.display());
+            let px = crate::decode::decode_bytes(None, &bytes).unwrap().frames[0]
+                .image
+                .rgba[..3]
+                .to_vec();
+            if src == &plain {
+                assert!(notes.is_empty(), "untagged: nothing to convert");
+                assert_eq!(px, photo(16, 16).rgba[..3], "untagged pixels untouched");
+            } else {
+                assert_eq!(notes, [NOTE_SRGB]);
+                // lcms2: P3 (200, 100, 0) -> sRGB (215, 93, 0); JPEG adds its own error
+                let tol = if to == Format::Jpeg { 4 } else { 1 };
+                assert!(
+                    px.iter()
+                        .zip([215u8, 93, 0])
+                        .all(|(g, w)| g.abs_diff(w) <= tol),
+                    "{}: {px:?}",
+                    dest.display()
+                );
+                assert!(meta.exif.is_some(), "EXIF still carried");
+            }
+        }
+        // the same P3 PNG without --srgb keeps its numbers and its profile
+        let mut j = job(Op::Convert, vec![d.join("plain-src.png")], &d.join("keep"));
+        j.to = Some(Format::Png);
+        let Outcome::Written { dest, .. } = process(&j, &plan(&j).unwrap()[0]) else {
+            panic!()
+        };
+        assert!(Meta::read(&std::fs::read(dest).unwrap()).icc.is_some());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn srgb_fails_a_file_whose_profile_cannot_convert() {
+        let d = scratch("srgb-bad");
+        // jpeg_file embeds 300 bytes of 9s as its "ICC profile"
+        let src = jpeg_file(&d, "bad.jpg", 32, 24, 1);
+        let mut j = job(
+            Op::Shrink {
+                size: (16, 16),
+                fill: None,
+                max_bytes: None,
+            },
+            vec![src],
+            &d.join("out"),
+        );
+        j.srgb = true;
+        match process(&j, &plan(&j).unwrap()[0]) {
+            Outcome::Failed(e) => assert!(e.starts_with("--srgb: unreadable ICC profile"), "{e}"),
+            o => panic!("{o:?}"),
+        }
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

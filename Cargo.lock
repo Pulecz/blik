@@ -307,6 +307,7 @@ dependencies = [
  "libc",
  "libheif-rs",
  "miniz_oxide",
+ "moxcms",
  "oxipng",
  "pkg-config",
  "resvg",

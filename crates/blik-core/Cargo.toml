@@ -45,6 +45,8 @@ tiny-skia = "0.11"
 miniz_oxide = "0.8"
 # T-038 (D-094): lossless PNG recompression; parallel trials share the rayon pool image uses.
 oxipng = { version = "10.2", default-features = false, features = ["parallel"], optional = true }
+# T-041 (D-105, spike S13): ICC -> sRGB. Already compiled in through image 0.25 (same version).
+moxcms = "=0.8.1"
 # T-040 (D-068, D-100): JPEG XL viewing, pure Rust (MIT OR Apache-2.0); its rayon feature shares the
 # pool image uses. libjxl's own Rust binding is GPL, so not that one.
 jxl-oxide = { version = "=0.12.6", optional = true }

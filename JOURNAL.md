@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0087 | 2026-10-07 | `--srgb`: wide-gamut photos converted to sRGB (T-041) | (this) | D-105 |
 | 0086 | 2026-10-07 | S13 PASS: moxcms converts profiles to sRGB like lcms2 | (this) | D-105 |
 | 0085 | 2026-10-07 | Makefile -> justfile (T-023) | (this) | D-104 |
 | 0084 | 2026-10-07 | JPEG XL: view .jxl, `blik recompress` JPEG <-> JPEG XL (T-040) | (this) | D-100 |
