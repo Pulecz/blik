@@ -65,3 +65,21 @@ finder only for videos; it can call this for images (handoff written to ../a med
 ## How to verify
 - `make test`: `dupes::tests` (prints the distances with `--nocapture`), `tests/cli_dupes.rs`.
 - Owner (H-24): `blik dupes -r` on a copy set with a duplicate and a resized copy.
+
+## a media library organizer's request (arus_request.md, 2026-10-07, a media library organizer journal 0207) - both asks taken
+a media library organizer keeps 2.6 M of its pictures inside pack files that have no path blik could open. So it
+will compute the same hash itself, in Go, and asked for an exact, fixed definition.
+- **The hash is now a contract: `blik-dhash-v1`** (docs/dhash-v1.md, D-093). The first
+  version shrank the picture to 288 px with a resize filter before averaging; that cannot be
+  reproduced bit for bit in another language.
+  - v1 averages the cells straight from the full upright picture, in integers only: Rec.601
+    grey, alpha over grey 128, exact cell bounds, cross-multiplied compares.
+  - The distances above barely moved (the 160 px thumbnail went from 1 to 2 bits). A 640 px
+    thumbnail hashes 0 bits away from the original on the generated photo.
+  - Five small PNGs in `crates/blik-core/tests/data/dhash/` carry the expected hashes. One of
+    them (9x8, one pixel per cell) is also checked against the bit rule written out by hand
+    in the test.
+- **`--files-from FILE|-` (`-0` for NUL-separated)** on check, stats and dupes, for long
+  lists of selected files.
+- Not taken: nothing; a media library organizer needs no group id and keeps the JSON Lines shape.
+

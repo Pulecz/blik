@@ -111,37 +111,52 @@ fn human_bytes(b: u64) -> String {
     }
 }
 
-/// The dHash of an upright picture: 9x8 cells of mean luma (alpha composited over mid grey), bit
-/// = left cell darker than its right neighbour, row-major from the top-left.
+/// The name of the hash definition below (docs/dhash-v1.md, the contract a media library organizer computes too). Any
+/// change to a step is a new name, never a silent edit.
+pub const DHASH_NAME: &str = "blik-dhash-v1";
+
+/// blik-dhash-v1 of a decoded, upright (EXIF orientation applied) RGBA8 picture. Integer-exact:
+/// 1. grey per pixel `y = 299 R + 587 G + 114 B` (Rec.601 x1000), alpha `a` over grey 128:
+///    `v = y * a + 128000 * (255 - a)`;
+/// 2. 9 columns x 8 rows of cells; column `c` spans x in `[c*W/9, max((c+1)*W/9, c*W/9 + 1))`
+///    clipped to W (integer division), rows the same with H and 8; a cell's value is the mean of
+///    `v` over its pixels (compared exactly as cross-multiplied sums);
+/// 3. bit = cell (r, c) < cell (r, c + 1), for r = 0..8 top to bottom, c = 0..8 left to right;
+///    the first bit is the most significant (bit 63). Written as 16 lower-case hex digits.
 pub fn dhash(img: &DecodedImage) -> u64 {
-    // A small copy first: averaging 9x8 cells over a 20 MP buffer would read every pixel.
-    let small = crate::downscale_to_fit(img, 288);
-    let (w, h) = (small.width.max(1) as usize, small.height.max(1) as usize);
-    let mut cells = [[0f64; 9]; 8];
-    for (cy, row) in cells.iter_mut().enumerate() {
-        let (y0, y1) = (cy * h / 8, ((cy + 1) * h / 8).max(cy * h / 8 + 1).min(h));
-        for (cx, cell) in row.iter_mut().enumerate() {
-            let (x0, x1) = (cx * w / 9, ((cx + 1) * w / 9).max(cx * w / 9 + 1).min(w));
-            let (mut sum, mut n) = (0f64, 0u32);
+    let (w, h) = (img.width as usize, img.height as usize);
+    if w == 0 || h == 0 || img.rgba.len() < w * h * 4 {
+        return 0;
+    }
+    let span = |i: usize, n: usize, parts: usize| {
+        let a = i * n / parts;
+        (a, ((i + 1) * n / parts).max(a + 1).min(n))
+    };
+    let mut cells = [[(0u64, 0u64); 9]; 8];
+    for (r, row) in cells.iter_mut().enumerate() {
+        let (y0, y1) = span(r, h, 8);
+        for (c, cell) in row.iter_mut().enumerate() {
+            let (x0, x1) = span(c, w, 9);
+            let (mut sum, mut n) = (0u64, 0u64);
             for y in y0..y1 {
-                for x in x0..x1 {
-                    let i = (y * w + x) * 4;
-                    let p = &small.rgba[i..i + 4];
-                    let a = f64::from(p[3]) / 255.0;
-                    let luma =
-                        0.299 * f64::from(p[0]) + 0.587 * f64::from(p[1]) + 0.114 * f64::from(p[2]);
-                    sum += luma * a + 128.0 * (1.0 - a);
+                let line = &img.rgba[(y * w + x0) * 4..(y * w + x1) * 4];
+                for p in line.as_chunks::<4>().0 {
+                    let grey =
+                        299 * u64::from(p[0]) + 587 * u64::from(p[1]) + 114 * u64::from(p[2]);
+                    let a = u64::from(p[3]);
+                    sum += grey * a + 128_000 * (255 - a);
                     n += 1;
                 }
             }
-            *cell = sum / f64::from(n.max(1));
+            *cell = (sum, n);
         }
     }
     let mut hash = 0u64;
     for row in &cells {
-        for x in 0..8 {
+        for c in 0..8 {
+            let ((sl, nl), (sr, nr)) = (row[c], row[c + 1]);
             hash <<= 1;
-            if row[x] < row[x + 1] {
+            if u128::from(sl) * u128::from(nr) < u128::from(sr) * u128::from(nl) {
                 hash |= 1;
             }
         }
@@ -441,6 +456,7 @@ mod tests {
             ("jpeg q20", dhash(&decoded(&jpeg(&base, 20)))),
             ("png", dhash(&decoded(&png(&base)))),
             ("half size", dhash(&crate::downscale_to_fit(&base, 600))),
+            ("thumb 640", dhash(&crate::downscale_to_fit(&base, 640))),
             ("thumb 160", dhash(&crate::downscale_to_fit(&base, 160))),
             ("crop 3 %", dhash(&crop(&base, 18, 12, 1164, 776))),
         ];
@@ -533,6 +549,132 @@ mod tests {
             r.groups
         );
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The blik-dhash-v1 test vectors (docs/dhash-v1.md): name, size, RGBA of pixel (x, y).
+    #[allow(clippy::type_complexity)]
+    fn vectors() -> Vec<(&'static str, u32, u32, Box<dyn Fn(u32, u32) -> [u8; 4]>)> {
+        vec![
+            (
+                "v1-cells-9x8.png",
+                9,
+                8,
+                Box::new(|x, y| {
+                    let g = ((y * 7 + x * 13) % 10 * 25) as u8;
+                    [g, g, g, 255]
+                }),
+            ),
+            (
+                "v1-gradient-64x48.png",
+                64,
+                48,
+                Box::new(|x, y| [(x * 4) as u8, (y * 5) as u8, (x * y % 256) as u8, 255]),
+            ),
+            (
+                "v1-alpha-40x30.png",
+                40,
+                30,
+                Box::new(|x, y| {
+                    [
+                        (x * 6) as u8,
+                        (200 - y * 6) as u8,
+                        50,
+                        ((x + y) * 4 % 256) as u8,
+                    ]
+                }),
+            ),
+            (
+                "v1-odd-101x77.png",
+                101,
+                77,
+                Box::new(|x, y| {
+                    [
+                        ((x * x + y) % 256) as u8,
+                        ((x + 3 * y) % 256) as u8,
+                        ((x ^ y) % 256) as u8,
+                        255,
+                    ]
+                }),
+            ),
+            (
+                "v1-tiny-5x4.png",
+                5,
+                4,
+                Box::new(|x, y| {
+                    let g = ((x * 50 + y * 20) % 256) as u8;
+                    [g, g, g, 255]
+                }),
+            ),
+        ]
+    }
+
+    fn vector_dir() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/dhash")
+    }
+
+    /// Writes the vector PNGs (once; they are committed). `cargo test -p blik-core
+    /// write_dhash_vectors -- --ignored`.
+    #[test]
+    #[ignore]
+    fn write_dhash_vectors() {
+        std::fs::create_dir_all(vector_dir()).unwrap();
+        for (name, w, h, px) in vectors() {
+            let img = image::RgbaImage::from_fn(w, h, |x, y| image::Rgba(px(x, y)));
+            let path = vector_dir().join(name);
+            if name.contains("alpha") {
+                img.save(&path).unwrap();
+            } else {
+                image::DynamicImage::ImageRgba8(img)
+                    .to_rgb8()
+                    .save(&path)
+                    .unwrap();
+            }
+        }
+    }
+
+    /// The committed PNGs decode to the generated pixels and hash to the published values; the
+    /// 9x8 one (one pixel per cell) is also checked against the bit rule written out by hand.
+    #[test]
+    fn dhash_v1_test_vectors_are_stable() {
+        let expected = [
+            ("v1-cells-9x8.png", "ed76bbdd6eb7db6d"),
+            ("v1-gradient-64x48.png", "ffffffffffffffff"),
+            ("v1-alpha-40x30.png", "ff7f7f7f3f3f1f1f"),
+            ("v1-odd-101x77.png", "f7f7f7bfbfbeb083"),
+            ("v1-tiny-5x4.png", "5555555555555454"),
+        ];
+        let mut got = Vec::new();
+        for ((name, w, h, px), (ename, hex)) in vectors().into_iter().zip(expected) {
+            assert_eq!(name, ename);
+            let bytes = std::fs::read(vector_dir().join(name)).unwrap();
+            let img = crate::decode::decode_bytes(Some("png"), &bytes)
+                .unwrap()
+                .frames
+                .remove(0)
+                .image;
+            assert_eq!((img.width, img.height), (w, h), "{name}");
+            for y in 0..h {
+                for x in 0..w {
+                    let i = ((y * w + x) * 4) as usize;
+                    assert_eq!(img.rgba[i..i + 4], px(x, y), "{name} pixel {x},{y}");
+                }
+            }
+            got.push((name, format!("{:016x}", dhash(&img)), hex));
+        }
+        for (name, hash, _) in &got {
+            eprintln!("{name}: {hash}");
+        }
+        for (name, hash, hex) in got {
+            assert_eq!(hash, hex, "{name}");
+        }
+        let cells = vectors().remove(0).3;
+        let mut by_hand = 0u64;
+        for y in 0..8 {
+            for x in 0..8 {
+                by_hand = by_hand << 1 | u64::from(cells(x, y)[0] < cells(x + 1, y)[0]);
+            }
+        }
+        assert_eq!(format!("{by_hand:016x}"), expected[0].1);
     }
 
     #[test]

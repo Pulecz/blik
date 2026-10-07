@@ -534,6 +534,7 @@ fn byte_size(s: &str) -> Result<u64, String> {
 pub const INSPECT_USAGE: &str = "usage: blik check [-r] [-j N] INPUT...
        blik stats [-r] INPUT...
        blik dupes [-r] [-j N] [--threshold N] [--json] INPUT...
+       (each also takes --files-from FILE|- [-0] instead of / besides INPUT)
 
   Read-only: nothing is written, moved or deleted. INPUT = image files and folders.
 
@@ -555,7 +556,9 @@ pub const INSPECT_USAGE: &str = "usage: blik check [-r] [-j N] INPUT...
                        default 4; 0 = identical fingerprints, 6 and up starts joining
                        burst shots)
   --json               dupes: one JSON object per group per line (absolute paths); the
-                       summary goes to stderr";
+                       summary goes to stderr
+  --files-from FILE    read more INPUT paths from FILE (`-` = stdin), one per line
+  -0, --null           with --files-from: the paths are NUL-separated (find -print0)";
 
 /// `blik check` / `blik stats` / `blik dupes`; returns the process exit code.
 pub fn run_inspect(sub: &str, args: &[String]) -> i32 {
@@ -563,6 +566,8 @@ pub fn run_inspect(sub: &str, args: &[String]) -> i32 {
     let mut jobs = 0usize;
     let mut threshold = blik_core::dupes::DEFAULT_THRESHOLD;
     let mut json = false;
+    let mut files_from: Option<String> = None;
+    let mut nul = false;
     let mut inputs = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -583,10 +588,27 @@ pub fn run_inspect(sub: &str, args: &[String]) -> i32 {
                 None => return inspect_usage(sub, &format!("{a} needs a value")),
             },
             "--json" if sub == "dupes" => json = true,
+            "--files-from" => match it.next() {
+                Some(v) => files_from = Some(v.clone()),
+                None => return inspect_usage(sub, "--files-from needs a FILE or -"),
+            },
+            "-0" | "--null" => nul = true,
             s if s.starts_with('-') && s != "-" => {
                 return inspect_usage(sub, &format!("unknown flag '{s}'"))
             }
             s => inputs.push(PathBuf::from(s)),
+        }
+    }
+    if nul && files_from.is_none() {
+        return inspect_usage(sub, "-0 goes with --files-from");
+    }
+    if let Some(src) = &files_from {
+        match read_path_list(src, nul) {
+            Ok(list) => inputs.extend(list),
+            Err(e) => {
+                eprintln!("blik {sub}: --files-from {src}: {e}");
+                return 2;
+            }
         }
     }
     if inputs.is_empty() {
@@ -651,6 +673,27 @@ pub fn run_inspect(sub: &str, args: &[String]) -> i32 {
     } else {
         0
     }
+}
+
+/// The paths of `--files-from` (`-` = stdin): one per line, or NUL-separated with `-0`; empty
+/// entries are skipped, a CR before a newline is kept (it can be part of a Linux file name).
+fn read_path_list(src: &str, nul: bool) -> Result<Vec<PathBuf>, String> {
+    use std::io::Read;
+    use std::os::unix::ffi::OsStringExt;
+    let mut bytes = Vec::new();
+    if src == "-" {
+        std::io::stdin()
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+    } else {
+        bytes = std::fs::read(src).map_err(|e| e.to_string())?;
+    }
+    let sep = if nul { 0 } else { b'\n' };
+    Ok(bytes
+        .split(|b| *b == sep)
+        .filter(|p| !p.is_empty())
+        .map(|p| PathBuf::from(std::ffi::OsString::from_vec(p.to_vec())))
+        .collect())
 }
 
 fn inspect_usage(sub: &str, e: &str) -> i32 {

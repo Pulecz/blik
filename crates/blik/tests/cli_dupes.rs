@@ -130,6 +130,45 @@ fn json_lines_on_stdout_summary_on_stderr() {
     let _ = std::fs::remove_dir_all(&r);
 }
 
+fn blik_stdin(root: &Path, args: &[&str], stdin: &[u8]) -> Output {
+    use std::io::Write;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_blik"))
+        .args(args)
+        .env("BLIK_CONFIG_HOME", root.join("config"))
+        .env("BLIK_STATE_HOME", root.join("state"))
+        .env("XDG_CONFIG_HOME", root.join("xdg-config"))
+        .env("XDG_STATE_HOME", root.join("xdg-state"))
+        .env("XDG_DATA_HOME", root.join("xdg-data"))
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("blik runs");
+    child.stdin.take().unwrap().write_all(stdin).unwrap();
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn files_from_stdin_lines_and_nul() {
+    let r = root("from");
+    set(&r);
+    let (a, b) = (r.join("in/a.jpg"), r.join("in/sub/a again.jpg"));
+    let lines = format!("{}\n{}\n", a.display(), b.display());
+    let o = blik_stdin(&r, &["dupes", "--files-from", "-"], lines.as_bytes());
+    let out = String::from_utf8_lossy(&o.stdout);
+    assert!(
+        out.contains("exact (2 files, "),
+        "{out}{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let nul = format!("{}\0{}\0", a.display(), b.display());
+    let o = blik_stdin(&r, &["dupes", "-0", "--files-from", "-"], nul.as_bytes());
+    assert!(String::from_utf8_lossy(&o.stdout).contains("exact (2 files, "));
+    let o = blik(&r, &["dupes", "-0", r.join("in").to_str().unwrap()]);
+    assert_eq!(o.status.code(), Some(2), "-0 without --files-from");
+    let _ = std::fs::remove_dir_all(&r);
+}
+
 #[test]
 fn bad_threshold_is_a_usage_error() {
     let r = root("usage");

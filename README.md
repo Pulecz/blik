@@ -67,7 +67,8 @@ next-image) - no sugar, raw CSV + charts in bench/.
   stats INPUT...` sums up formats, sizes, dates per day, cameras, lenses and exposure ranges
   from headers and EXIF, without file names. `blik dupes INPUT...` lists duplicate images:
   byte-identical copies, and the same picture re-encoded, resized, converted or slightly
-  cropped (`--threshold`, `--json` for scripts); it never deletes anything.
+  cropped (`--threshold`, `--json` for scripts; the fingerprint is fixed in
+  docs/dhash-v1.md); it never deletes anything. All three take `--files-from FILE|-` (`-0`).
 - Package it (Arch): `make build` stages `dist/` and runs makepkg, then
   `sudo pacman -U dist/blik-*.pkg.tar.zst`. Bare `make` lists targets.
 - `blik init` writes a complete, commented default config to
