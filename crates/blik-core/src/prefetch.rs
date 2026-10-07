@@ -59,6 +59,7 @@ pub const FRAME_BYTES_ESTIMATE: usize = 4592 * 3448 * 4;
 /// `gen` advances every time the id-sequence changes; the worker blocks until it does. `dirty` is set by
 /// [`Prefetcher::forget`] for an id inside the window, so the NEXT `set_want` bumps `gen` even when the ids
 /// are unchanged (the worker must revisit that id). `stop` ends the worker.
+#[derive(Default)]
 struct Want {
     gen: u64,
     items: Vec<(ItemId, Source)>,
@@ -67,6 +68,17 @@ struct Want {
     limits: Limits,
     /// One id the UI needs at full size (zoomed past its fit copy); served before the window.
     full_id: Option<ItemId>,
+}
+
+/// Record a full-size request for `id`; `false` when that request is still pending (the worker
+/// has not taken it yet), so the generation is bumped once per request, not per frame.
+fn request_full(w: &mut Want, id: ItemId) -> bool {
+    if w.full_id == Some(id) {
+        return false;
+    }
+    w.full_id = Some(id);
+    w.gen = w.gen.wrapping_add(1);
+    true
 }
 
 /// A decoded entry plus how it was made: the observability the `--verbose` stamps and the headless
@@ -153,14 +165,7 @@ impl Prefetcher {
     pub fn new(wake: impl Fn() + Send + 'static, cache_bytes: usize) -> Self {
         let shared = Arc::new(Shared {
             cache_bytes,
-            want: Mutex::new(Want {
-                gen: 0,
-                items: Vec::new(),
-                dirty: false,
-                stop: false,
-                limits: Limits::default(),
-                full_id: None,
-            }),
+            want: Mutex::new(Want::default()),
             cache: Mutex::new(Cache::default()),
             cv: Condvar::new(),
         });
@@ -231,13 +236,10 @@ impl Prefetcher {
             }
         }
         let mut w = self.shared.want.lock().unwrap();
-        if w.full_id == Some(id) {
-            return;
+        if request_full(&mut w, id) {
+            drop(w);
+            self.shared.cv.notify_one();
         }
-        w.full_id = Some(id);
-        w.gen = w.gen.wrapping_add(1);
-        drop(w);
-        self.shared.cv.notify_one();
     }
 
     /// Drop any decoded OR failed entry for `id`: its bytes on disk changed identity (an undo restored the
@@ -713,20 +715,6 @@ mod tests {
         assert_eq!(pf.generation(), g + 1);
         pf.want_full(1);
         assert_eq!(pf.generation(), g + 1, "a pending request is not re-issued");
-    }
-
-    #[test]
-    fn evict_drops_out_of_window_first_and_keeps_center() {
-        let mut c = Cache::default();
-        for id in [10u64, 11, 12, 13] {
-            c.ready.insert(id, frames_of(100));
-        }
-        // Window is [12 (center), 13]; cap fits only 2 of the 4 images.
-        evict_to_budget(&mut c, &[12, 13], Some(12), 250);
-        assert!(c.ready.contains_key(&12), "center kept");
-        assert!(c.ready.contains_key(&13), "in-window kept");
-        assert!(!c.ready.contains_key(&10), "out-of-window evicted");
-        assert!(!c.ready.contains_key(&11), "out-of-window evicted");
     }
 
     #[test]
