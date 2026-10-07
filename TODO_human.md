@@ -10,9 +10,10 @@ Item shape: id `H-n` | date added | what it unblocks (`T-nnn`, `Q-n`, `O-n`, `Sn
 line of what and why | the exact command or the question | what to report back.
 
 ## Run now
-- **H-18** (2026-10-07, unblocks tag v0.6.11) Install and test 0.6.11: the `blik check`
-  fix for camera previews (journal 0059). Read-only on ~/tmp/blik_test/PHOTOS; the damage
-  test runs on a copy in ~/tmp/blik_test/check-copy. `make dist` already staged the tarball.
+- **H-19** (2026-10-07, unblocks tag v0.6.12) ONE combined test of 0.6.12 (journals
+  0060-0064): the `blik check` camera-preview fix, the "damaged JPEG" line in the viewer,
+  shift+alt+s, `[edit] crop_aspect_ratios`, the `?` key help. Everything below reads
+  ~/tmp/blik_test/PHOTOS only; changes happen in the copy ~/tmp/blik_test/check-copy.
   ```
   (cd dist && makepkg -sircf)
   blik check ~/tmp/blik_test/PHOTOS; echo "exit $?"
@@ -20,13 +21,26 @@ line of what and why | the exact command or the question | what to report back.
   cp ~/tmp/blik_test/PHOTOS/*.JPG ~/tmp/blik_test/check-copy/
   f=$(ls ~/tmp/blik_test/check-copy/*.JPG | head -1); head -c 3000000 "$f" > "$f.cut.jpg"
   blik check ~/tmp/blik_test/check-copy; echo "exit $?"
-  rm -rf ~/tmp/blik_test/check-copy
+  blik "$f.cut.jpg"
+  printf '[edit]\ncrop_aspect_ratios = ["2:1"]\n' > ~/tmp/blik_test/crop.toml
+  blik --config ~/tmp/blik_test/crop.toml "$f"
+  magick identify -format '%f %wx%h\n' ~/tmp/blik_test/check-copy/export/*
+  rm -rf ~/tmp/blik_test/check-copy ~/tmp/blik_test/crop.toml
   ```
+  In the first viewer (`blik "$f.cut.jpg"`, the cut copy):
+  1. An amber line bottom-left: `damaged JPEG: cut off (no end-of-image marker) - the
+     missing part shows grey`.
+  2. `?` opens the key list (sections navigate ... app); Esc closes; F1 opens it too. Enter
+     (grid), `?` there; Enter back; `t` (tree), `?` shows the tree's keys; Esc, `t`.
+  3. Press `l` (the next photo, intact). Then shift+alt+s: a box with 2048. Type `big` +
+     Enter: it stays open with "size big: a number 1-65535". Clear it, type `800` + Enter:
+     "shrink: 1 written ..." in the status line. q quits.
+  In the second viewer (the crop config): alt+c, then drag with Shift held: the box snaps
+  only to 2:1 or 1:2. Esc cancels (do NOT press Enter - it would write the crop). q quits.
   Expected: first check `10 ok, 0 warning, 0 damaged`, exit 0; second `10 ok, 0 warning, 1
-  damaged`, exit 1. A remaining warning line ends with "(at +N: xx xx ...)" - paste those
-  hex bytes (structure only, no picture content).
-  Report back: the two summary lines + exit codes (and any warning's hex part). Then the LLM
-  tags v0.6.11.
+  damaged`, exit 1; `magick identify` prints one file 800x601 (601x800 for a portrait).
+  Report back: the two check summary lines + exit codes, the identify line, and for items
+  1-3 and the crop "ok" or what differed. Then the LLM tags v0.6.12.
 
 ## Decide
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege

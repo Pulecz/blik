@@ -33,10 +33,11 @@ TAGGED (journal 0050); their GUI keys alt+s / alt+x = v0.6.6 TAGGED (journal 005
 2.6.0 (journal 0051). Lossy WebP (system libwebp) = v0.6.7 TAGGED (journal 0054). Organize
 commands `blik rename` / `datefolders` / `undo` = v0.6.8 TAGGED (journal 0055). T-032
 strip and orient (D-075) = v0.6.9 TAGGED (journal 0056). S12 FAIL (journal 0057); `blik
-check` and `blik stats` with stated limits (D-076, D-077) = 0.6.11 (journals 0058, 0059;
-owner test H-18).
-Next: T-027 tiers, T-028 `?` help (v0.7.0, D-073), then v0.8. Milestone order lives in
-ROADMAP.md; v1.0 is D-024.
+check` and `blik stats` with stated limits (D-076, D-077), the MPF fix, the viewer's
+damaged-JPEG line, `[edit] crop_aspect_ratios`, shift+alt+s, `?` help = 0.6.12 (journals
+0058-0064; one combined owner test H-19).
+Next: T-027 tiers + T-025, T-005, T-026 S11 (M tasks, next sessions), then v0.8. Milestone
+order lives in ROADMAP.md; v1.0 is D-024.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
