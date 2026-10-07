@@ -221,6 +221,10 @@ pub struct LoadedConfig {
     /// `[view] transparency` (D-083): "checker" (default) paints a checkerboard behind images, so
     /// transparent parts show as transparent; "background" keeps the plain `[colors]` background.
     pub view_checker: bool,
+    /// `[clipboard] image_command` / `text_command` (D-081): the argv ctrl+c / ctrl+shift+c pipe
+    /// into; `{mime}` becomes the file's MIME type.
+    pub clipboard_image: Vec<String>,
+    pub clipboard_text: Vec<String>,
     /// `[view] fullscreen_fit` (D-082): the scale mode F11 switches to (fit | actual | width |
     /// height | fill, default fit); leaving fullscreen restores the previous one.
     pub view_fullscreen_fit: crate::view::ScaleMode,
@@ -294,6 +298,14 @@ impl LoadedConfig {
             sort_reverse: false,
             view_recursive: false,
             view_checker: true,
+            clipboard_image: crate::clipboard::DEFAULT_IMAGE_COMMAND
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+            clipboard_text: crate::clipboard::DEFAULT_TEXT_COMMAND
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
             view_fullscreen_fit: crate::view::ScaleMode::Fit,
             slideshow_secs: DEFAULT_SLIDESHOW_SECS,
             slideshow_loop: true,
@@ -463,6 +475,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
         ],
     ),
     ("undo", &["depth"]),
+    ("clipboard", &["image_command", "text_command"]),
     ("organize", &["rename_pattern", "folder_pattern"]),
     (
         "batch",
@@ -537,6 +550,22 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         label,
         w,
     ) == "checker";
+    cfg.clipboard_image = argv_from_toml(
+        &table,
+        "clipboard",
+        "image_command",
+        &crate::clipboard::DEFAULT_IMAGE_COMMAND,
+        label,
+        w,
+    );
+    cfg.clipboard_text = argv_from_toml(
+        &table,
+        "clipboard",
+        "text_command",
+        &crate::clipboard::DEFAULT_TEXT_COMMAND,
+        label,
+        w,
+    );
     cfg.view_fullscreen_fit = {
         use crate::view::ScaleMode as S;
         match section_choice(
@@ -995,6 +1024,40 @@ fn view_sort_from_toml(
     (sort, reverse)
 }
 
+/// Parse a command line given as an array of strings (`["wl-copy", "--type", "{mime}"]`): run
+/// directly, never through a shell. Missing = `default`; empty, or anything but strings, warns and
+/// yields `default`.
+fn argv_from_toml(
+    table: &toml::Table,
+    section: &str,
+    key: &str,
+    default: &[&str],
+    label: &str,
+    warnings: &mut Vec<String>,
+) -> Vec<String> {
+    let fallback = || default.iter().map(|s| s.to_string()).collect();
+    let Some(v) = table
+        .get(section)
+        .and_then(|s| s.as_table())
+        .and_then(|s| s.get(key))
+    else {
+        return fallback();
+    };
+    let parsed: Option<Vec<String>> = v
+        .as_array()
+        .and_then(|a| a.iter().map(|x| x.as_str().map(str::to_string)).collect());
+    match parsed {
+        Some(argv) if !argv.is_empty() && !argv[0].is_empty() => argv,
+        _ => {
+            warnings.push(format!(
+                "config: {label} [{section}] {key} must be a non-empty array of strings like [\"{}\"] - using the built-in",
+                default.join("\", \"")
+            ));
+            fallback()
+        }
+    }
+}
+
 /// Parse a `[section] key` that must be one of `choices`; missing = `default`, anything else warns
 /// and yields `default`.
 fn section_choice(
@@ -1408,6 +1471,20 @@ mod tests {
             "t",
         );
         assert!(cfg.cull_companions.is_off());
+    }
+
+    #[test]
+    fn clipboard_commands_parse_and_fall_back() {
+        let cfg = parse("", "t");
+        assert_eq!(cfg.clipboard_image, ["wl-copy", "--type", "{mime}"]);
+        assert_eq!(cfg.clipboard_text, ["wl-copy"]);
+        let cfg = parse(
+            "[clipboard]\nimage_command = [\"xclip\", \"-selection\", \"clipboard\", \"-t\", \"{mime}\"]\ntext_command = []\n",
+            "t",
+        );
+        assert_eq!(cfg.clipboard_image[0], "xclip");
+        assert_eq!(cfg.clipboard_text, ["wl-copy"]);
+        assert_eq!(cfg.warnings.len(), 1, "{:?}", cfg.warnings);
     }
 
     #[test]

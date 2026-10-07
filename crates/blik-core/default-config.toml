@@ -92,6 +92,10 @@ n = "toggle_filter"
 # fullscreen (with its own scale mode: [view] fullscreen_fit)
 f11 = "toggle_fullscreen"
 
+# clipboard: the file itself / its path ([clipboard] below)
+"ctrl+c" = "copy_image"
+"ctrl+shift+c" = "copy_path"
+
 # pan (when zoomed in)
 "shift+left" = "pan_left"
 "shift+right" = "pan_right"
@@ -208,6 +212,8 @@ t = "toggle_tree"
 tab = "tree_hop"
 "ctrl+r" = "recent"
 f11 = "toggle_fullscreen"
+"ctrl+c" = "copy_image"
+"ctrl+shift+c" = "copy_path"
 "?" = "help"
 "shift+/" = "help"
 f1 = "help"
@@ -398,6 +404,13 @@ q = "quit"
 #   puts files back on disk (they stay out of the new folder's list) and redo starts over.
 # [undo]
 # depth = 100
+
+# Clipboard (ctrl+c = the shown image's file, with its type; ctrl+shift+c = its path as text): the
+#   bytes are piped into this command, run directly (no shell). `{mime}` becomes the file's type
+#   (image/jpeg, image/png, ...). X11: ["xclip", "-selection", "clipboard", "-t", "{mime}"].
+# [clipboard]
+# image_command = ["wl-copy", "--type", "{mime}"]
+# text_command = ["wl-copy"]
 
 # Organize commands (v0.7): `blik rename INPUT...` names images by their capture date (EXIF
 #   DateTimeOriginal); `blik datefolders INPUT...` moves them into date folders inside the given

@@ -26,8 +26,8 @@ the decoder's error as before.
 
 ## Key files walked
 - `crates/blik-core/src/lib.rs` - `Frames::damage`.
-- `crates/blik-core/src/decode.rs` - `decode_bytes` sets it; `crates/blik-core/src/check.rs`
-  - `jpeg_damage`.
+- `crates/blik-core/src/decode.rs` - `decode_bytes` sets it.
+- `crates/blik-core/src/check.rs` - `jpeg_damage`.
 - `crates/blik-core/src/prefetch.rs` - `decode_entry`, `shrink_to_fit` keep it on the fit
   copy; `crates/blik/src/main.rs` - the amber line in the paint pass.
 

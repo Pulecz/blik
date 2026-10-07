@@ -277,6 +277,10 @@ struct App {
     pre_fullscreen_mode: Option<ScaleMode>,
     /// `[view] recursive`: a dropped folder loads its subfolders too, like the command line (T-011).
     view_recursive: bool,
+    /// `[clipboard]` argv templates and the copy in flight (its result, its success message).
+    clipboard_image: Vec<String>,
+    clipboard_text: Vec<String>,
+    clipboard_rx: Option<(std::sync::mpsc::Receiver<Result<(), String>>, String)>,
     /// Animation clock: elapsed = anim_offset_ms + (playing ? since anim_base : 0).
     anim_base: Instant,
     anim_offset_ms: u32,
@@ -416,6 +420,8 @@ impl App {
         let checker = loaded.view_checker;
         let fullscreen_fit = loaded.view_fullscreen_fit;
         let view_recursive = loaded.view_recursive;
+        let clipboard_image = loaded.clipboard_image.clone();
+        let clipboard_text = loaded.clipboard_text.clone();
         let slideshow_loop = loaded.slideshow_loop;
         let info_fields = loaded.info_fields;
         let mouse_click_navigates = loaded.mouse_click_navigates;
@@ -489,6 +495,9 @@ impl App {
             fullscreen_fit,
             pre_fullscreen_mode: None,
             view_recursive,
+            clipboard_image,
+            clipboard_text,
+            clipboard_rx: None,
             anim_base: Instant::now(),
             anim_offset_ms: 0,
             playing: true,
@@ -585,6 +594,52 @@ impl App {
         self.tree.reveal(&dir);
         if let Some(e) = self.tree.remember(&dir) {
             self.status = Some(format!("recent: {e}"));
+        }
+    }
+
+    /// ctrl+c / ctrl+shift+c (T-008, D-081): pipe the shown file (or its path) into the clipboard
+    /// command; how it ended lands in the status line once the helper thread reports.
+    fn copy_to_clipboard(&mut self, image: bool) {
+        let Some(path) = self
+            .playlist
+            .current()
+            .and_then(|it| it.source.path())
+            .map(Path::to_path_buf)
+        else {
+            self.status = Some("nothing to copy".to_string());
+            return;
+        };
+        let (argv, bytes, done) = if image {
+            match std::fs::read(&path) {
+                Ok(bytes) => {
+                    let mime = blik_core::clipboard::mime_of(&bytes);
+                    let done = format!(
+                        "copied {} ({mime}, {}) to the clipboard",
+                        path.file_name().unwrap_or_default().to_string_lossy(),
+                        human_bytes(bytes.len() as u64)
+                    );
+                    (
+                        blik_core::clipboard::argv(&self.clipboard_image, mime),
+                        bytes,
+                        done,
+                    )
+                }
+                Err(e) => {
+                    self.status = Some(format!("copy: read {}: {e}", path.display()));
+                    return;
+                }
+            }
+        } else {
+            let text = path.display().to_string();
+            let done = format!("copied the path {text}");
+            (self.clipboard_text.clone(), text.into_bytes(), done)
+        };
+        match blik_core::clipboard::copy(&argv, bytes) {
+            Ok(rx) => {
+                self.clipboard_rx = Some((rx, done));
+                self.status = Some("copying to the clipboard ...".to_string());
+            }
+            Err(e) => self.status = Some(format!("copy: {e}")),
         }
     }
 
@@ -1327,6 +1382,9 @@ impl App {
                 };
                 self.start_export(op, None, false, ctx);
             }
+            Command::CopyImage | Command::CopyPath => {
+                self.copy_to_clipboard(cmd == Command::CopyImage)
+            }
             Command::ToggleFullscreen => {
                 let on = ctx.input(|i| i.viewport().fullscreen).unwrap_or(false);
                 ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!on));
@@ -1838,6 +1896,21 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        // A clipboard copy finished: say how it went (T-008).
+        if let Some((rx, done)) = &self.clipboard_rx {
+            match rx.try_recv() {
+                Ok(Ok(())) => {
+                    self.status = Some(done.clone());
+                    self.clipboard_rx = None;
+                }
+                Ok(Err(e)) => {
+                    self.status = Some(format!("copy: {e}"));
+                    self.clipboard_rx = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => ctx.request_repaint(),
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.clipboard_rx = None,
+            }
+        }
         // Files dropped onto the window from outside (T-011); a drag from the grid onto the tree is a
         // different path (egui's own drag and drop, `drop_onto`).
         let dropped: Vec<PathBuf> = ctx.input(|i| {
@@ -1926,6 +1999,19 @@ impl eframe::App for App {
                         }
                         (KeyChord::new(k, mods), *repeat)
                     }),
+                    // egui-winit turns ctrl+c (with or without shift) into a Copy event and sends
+                    // no key event for it; give the keymap its chord back (T-008).
+                    egui::Event::Copy => Some((
+                        KeyChord::new(
+                            Key::Char('c'),
+                            Mods {
+                                ctrl: true,
+                                shift: i.modifiers.shift,
+                                ..Mods::NONE
+                            },
+                        ),
+                        false,
+                    )),
                     _ => None,
                 })
                 .collect()

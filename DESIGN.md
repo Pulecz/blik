@@ -236,7 +236,8 @@ Viewer
   numeric)"; pqiv --sort; swayimg defaults to it) - BUILT (v0.5, pulled from v0.8 by the
   owner 2026-09-01: the folder tree needs the comparator anyway; `scan::natural_cmp`,
   `"name"` keeps plain byte order; journal 0026)
-- Clipboard: copy image + copy path [qView/XnViewMP] - PLANNED (v0.8)
+- Clipboard: copy image + copy path [qView/XnViewMP] - BUILT for 0.6.13 (D-081, T-008,
+  journal 0070): ctrl+c the file's bytes + MIME, ctrl+shift+c the path, `[clipboard]` argv
 - Drag a file INTO the window to open it [every desktop viewer] - BUILT for X11 only (D-084,
   T-011, journal 0069): winit 0.30.13 has no Wayland file drop; blocked upstream
 - Magic-byte format sniffing, never trust the extension [Loupe/glycin] - BUILT for 0.6.13

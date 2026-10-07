@@ -131,6 +131,10 @@ pub enum Command {
     ToggleFilter,
     /// Fullscreen on / off; entering applies `[view] fullscreen_fit` (T-009).
     ToggleFullscreen,
+    /// Copy the shown image (the file's bytes, with its MIME type) / its path to the clipboard
+    /// (T-008, D-081).
+    CopyImage,
+    CopyPath,
     /// The key help overlay: every live binding of the current mode, grouped (T-028).
     Help,
     Quit,
@@ -256,6 +260,8 @@ impl Command {
             Command::Recent => "recent",
             Command::ToggleFilter => "toggle_filter",
             Command::ToggleFullscreen => "toggle_fullscreen",
+            Command::CopyImage => "copy_image",
+            Command::CopyPath => "copy_path",
             Command::Help => "help",
             Command::Quit => "quit",
         }
@@ -277,7 +283,7 @@ impl Command {
             WriteRotateCW | WriteRotateCCW | WriteFlipHorizontal | WriteFlipVertical | Crop => {
                 "edit the file"
             }
-            Shrink | ShrinkPrompt | Convert => "export copies",
+            Shrink | ShrinkPrompt | Convert | CopyImage | CopyPath => "export copies",
             ToggleTree | TreeHop | TreeUp | TreeDown | TreePageUp | TreePageDown | TreeHome
             | TreeEnd | TreeExpand | TreeCollapse | TreeToggleExpand | TreeOpen
             | TreeOpenRecursive | SetTarget(_) | TreeNewFolder | TreeToggleHidden
@@ -393,6 +399,8 @@ impl FromStr for Command {
             "recent" => Command::Recent,
             "toggle_filter" => Command::ToggleFilter,
             "toggle_fullscreen" => Command::ToggleFullscreen,
+            "copy_image" => Command::CopyImage,
+            "copy_path" => Command::CopyPath,
             "help" => Command::Help,
             "quit" => Command::Quit,
             other => {
@@ -714,6 +722,18 @@ impl Keymap {
             (p(Char('s')), ToggleSlideshow),
             (p(Char('n')), ToggleFilter),
             (p(F(11)), ToggleFullscreen),
+            (c(Char('c')), CopyImage),
+            (
+                KeyChord::new(
+                    Char('c'),
+                    Mods {
+                        ctrl: true,
+                        shift: true,
+                        ..Mods::NONE
+                    },
+                ),
+                CopyPath,
+            ),
             // pan
             (s(Left), PanLeft),
             (s(Right), PanRight),
@@ -785,6 +805,18 @@ impl Keymap {
             (s(Char('g')), Last),
             (p(Char('s')), ToggleSlideshow),
             (p(F(11)), ToggleFullscreen),
+            (c(Char('c')), CopyImage),
+            (
+                KeyChord::new(
+                    Char('c'),
+                    Mods {
+                        ctrl: true,
+                        shift: true,
+                        ..Mods::NONE
+                    },
+                ),
+                CopyPath,
+            ),
             // write-back on the cursor image (v0.6)
             (a(Char('r')), WriteRotateCW),
             (as_(Char('r')), WriteRotateCCW),
@@ -1107,6 +1139,8 @@ mod tests {
             Command::Help,
             Command::ToggleFilter,
             Command::ToggleFullscreen,
+            Command::CopyImage,
+            Command::CopyPath,
             Command::ScaleFill,
             Command::ScaleActual,
             Command::ScaleWidth,

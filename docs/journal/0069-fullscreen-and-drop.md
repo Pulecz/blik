@@ -28,9 +28,8 @@ Wayland drag-and-drop client by hand is not worth it for this one convenience.
 ## Key files walked
 - `crates/blik/src/main.rs` - `Command::ToggleFullscreen` arm, `open_dropped`, the
   `dropped_files` read at the top of `ui`.
-- `crates/blik-core/src/config.rs` - `[view] fullscreen_fit`;
-  `crates/blik-core/src/input.rs`
-  - `Command::ToggleFullscreen` (F11).
+- `crates/blik-core/src/config.rs` - `[view] fullscreen_fit`.
+- `crates/blik-core/src/input.rs` - `Command::ToggleFullscreen` (F11).
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** the compositor reports fullscreen state back (egui's

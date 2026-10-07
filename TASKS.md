@@ -53,7 +53,7 @@ defect Dn, RESEARCH section, spike, owner ask) | what (ending with `done when: .
 | id | status | size | title | source | what |
 |----|--------|------|-------|--------|------|
 | T-021 | open | M | Open with / external editors | D-046, D-040 | `[open_with]` argv entries with `{path}`, keys open_with_1..9, "Open with..." menu incl. xdg image/* apps, xdg-open default, reload on change, in-place or on a copy; commented presets satty / swappy / GIMP / Krita / Inkscape / Patchy. done when: argv build + desktop-file parse unit-tested, GUI proof with satty edit -> reload |
-| T-008 | open | S | Clipboard copy | D-041, D-081 | Pipe the current image (or path) to a configurable `copy-command`, default wl-copy. done when: config key + test of the argv build + GUI proof |
+| T-008 | done 0070 | S | Clipboard copy | D-041, D-081 | Pipe the current image (or path) to a configurable `copy-command`, default wl-copy. done when: config key + test of the argv build + GUI proof |
 | T-009 | done 0069 | S | Fullscreen toggle with its own fit | D-024, ROADMAP v0.8, D-082 | done when: command + default bind + GUI proof |
 | T-010 | done 0068 | S | Chessboard background for transparency | D-024, D-083 | done when: config switch + GUI proof on an alpha PNG |
 | T-011 | open | S | Drag-and-drop a file into the window to open it | D-024, D-084 | BLOCKED upstream: code in (journal 0069), works on X11 / XWayland; winit 0.30.13 has no Wayland file drop - recheck on each winit / eframe upgrade (O-7). done when: dropping a file loads it on Wayland, GUI proof |

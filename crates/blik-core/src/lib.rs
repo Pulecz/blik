@@ -7,6 +7,7 @@
 
 pub mod batch;
 pub mod check;
+pub mod clipboard;
 pub mod config;
 pub mod counts;
 pub mod cull;
