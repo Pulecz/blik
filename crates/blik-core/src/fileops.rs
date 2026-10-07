@@ -248,6 +248,67 @@ pub fn move_back(from: &Path, to: &Path) -> Result<(), String> {
     }
 }
 
+/// Rename `from` to the exact path `to`, NEVER replacing anything at `to` (the organize commands,
+/// D-074). On one filesystem a hard link + unlink makes "create only if absent" atomic - no window in
+/// which a file appearing at `to` could be clobbered. Filesystems without hard links (FAT / exFAT camera
+/// cards) fall back to check-then-rename, the same small race [`move_back`] accepts. Across filesystems:
+/// copy (create-new) + remove, as a cross-device move. `to`'s folder must exist.
+pub fn rename_noclobber(from: &Path, to: &Path) -> Result<(), String> {
+    match std::fs::hard_link(from, to) {
+        Ok(()) => {
+            if let Err(e) = std::fs::remove_file(from) {
+                // Two names for one file now: take the new one back, so the source stays as it was.
+                let _ = std::fs::remove_file(to);
+                return Err(format!("rename {}: {e}", from.display()));
+            }
+            Ok(())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(format!(
+            "{}: the name is taken - nothing replaced",
+            to.display()
+        )),
+        Err(e) if e.raw_os_error() == Some(EXDEV) => {
+            let is_link = from
+                .symlink_metadata()
+                .map(|m| m.file_type().is_symlink())
+                .unwrap_or(false);
+            if is_link {
+                return Err(format!(
+                    "move {}: a symlink cannot be moved across filesystems",
+                    from.display()
+                ));
+            }
+            let mut src =
+                std::fs::File::open(from).map_err(|e| format!("open {}: {e}", from.display()))?;
+            let mut dst = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(to)
+                .map_err(|e| format!("create {}: {e}", to.display()))?;
+            if let Err(e) = std::io::copy(&mut src, &mut dst).and_then(|_| dst.sync_all()) {
+                drop(dst);
+                let _ = std::fs::remove_file(to);
+                return Err(format!("copy {} -> {}: {e}", from.display(), to.display()));
+            }
+            if let Ok(meta) = std::fs::metadata(from) {
+                let mtime = filetime::FileTime::from_last_modification_time(&meta);
+                let _ = filetime::set_file_mtime(to, mtime);
+            }
+            std::fs::remove_file(from).map_err(|e| format!("rm after copy {}: {e}", from.display()))
+        }
+        Err(_) => {
+            // No hard links here (FAT / exFAT): check, then rename.
+            if occupied(to) {
+                return Err(format!(
+                    "{}: the name is taken - nothing replaced",
+                    to.display()
+                ));
+            }
+            std::fs::rename(from, to).map_err(|e| format!("rename {}: {e}", from.display()))
+        }
+    }
+}
+
 /// Extensions of the files that TRAVEL with an image on move / copy / trash / undo (DESIGN sec 5
 /// "COMPANION files", v0.5): sidecars and the RAW half of a RAW+JPEG pair. None of these is in
 /// `scan::IMG_EXTS`, so a companion can never itself be a playlist item - moving one image never pulls

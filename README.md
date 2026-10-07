@@ -45,6 +45,12 @@ next-image) - no sugar, raw CSV + charts in bench/.
   Esc cancels) the marked images, else the shown one, into an `export/` subfolder (`[batch]
   export_dir`); `u` deletes those copies again (an edited one is kept), shift+u redoes.
   `blik shrink --help` lists every flag; `[batch]` in the config sets the defaults.
+- Organize (v0.7, in place): `blik rename INPUT...` names images by capture date
+  (`20261007_143205_P1260112.jpg`), `blik datefolders INPUT...` moves them into
+  `2026/2026-10-07/` inside the folder (`--to ROOT` elsewhere). Without `--apply` both only
+  print the plan; nothing is ever replaced, sidecars travel along, files without a capture
+  date are skipped (`--mtime-fallback`), and every `--apply` writes an undo log that `blik
+  undo` reverses. `[organize]` sets the patterns.
 - Package it (Arch): `make build` stages `dist/` and runs makepkg, then
   `sudo pacman -U dist/blik-*.pkg.tar.zst`. Bare `make` lists targets.
 - `blik init` writes a complete, commented default config to

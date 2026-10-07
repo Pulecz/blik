@@ -186,6 +186,233 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
     }))
 }
 
+pub const ORGANIZE_USAGE: &str =
+    "usage: blik rename      [-r] [--apply] [--mtime-fallback] [-v] INPUT...
+       blik datefolders [-r] [--apply] [--to ROOT] [--mtime-fallback] [-v] INPUT...
+       blik undo [LOG]
+
+  Organize images in place by their capture date (EXIF DateTimeOriginal). WITHOUT --apply
+  nothing changes: the plan and its counts are printed. Nothing is ever replaced; companion
+  files (xmp, json, the RAW of a pair) move with their image. Every --apply writes an undo
+  log and prints its path; `blik undo` reverses the newest one (or the LOG given).
+
+  rename           20261007_143205_P1260112.jpg ([organize] rename_pattern)
+  datefolders      INPUT/2026/2026-10-07/P1260112.jpg ([organize] folder_pattern)
+  -r, --recursive  folders include their subfolders
+  --to ROOT        datefolders: build the date tree under ROOT instead of each input folder
+  --mtime-fallback files without a capture date use their modification time (else skipped)
+  -v, --verbose    list every planned move (the dry run shows the first 20)";
+
+/// `blik rename` / `blik datefolders`; returns the exit code.
+pub fn run_organize(sub: &str, args: &[String], config_path: Option<&Path>) -> i32 {
+    use blik_core::organize;
+    let fail = |e: String| {
+        eprintln!("blik {sub}: {e}\n{ORGANIZE_USAGE}");
+        2
+    };
+    let mut recursive = false;
+    let mut apply = false;
+    let mut mtime_fallback = false;
+    let mut verbose = false;
+    let mut root: Option<PathBuf> = None;
+    let mut inputs = Vec::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "-h" | "--help" => {
+                println!("{ORGANIZE_USAGE}");
+                return 0;
+            }
+            "-r" | "--recursive" => recursive = true,
+            "--apply" => apply = true,
+            "--mtime-fallback" => mtime_fallback = true,
+            "-v" | "--verbose" => verbose = true,
+            "--to" if sub == "datefolders" => match it.next() {
+                Some(v) => root = Some(absolute(Path::new(v))),
+                None => return fail("--to needs a folder".into()),
+            },
+            s if s.starts_with('-') && s != "-" => return fail(format!("unknown flag '{s}'")),
+            s => inputs.push(absolute(Path::new(s))),
+        }
+    }
+    if inputs.is_empty() {
+        return fail("no INPUT given".into());
+    }
+    let loaded = blik_core::config::load(config_path);
+    for w in &loaded.warnings {
+        eprintln!("blik: {w}");
+    }
+    let kind = if sub == "rename" {
+        organize::Kind::Rename {
+            pattern: loaded.organize_rename_pattern.clone(),
+        }
+    } else {
+        organize::Kind::DateFolders {
+            pattern: loaded.organize_folder_pattern.clone(),
+            root,
+        }
+    };
+    let mut items = Vec::new();
+    for input in &inputs {
+        if input.is_dir() {
+            let files = blik_core::scan_dir_with(input, recursive);
+            if files.is_empty() {
+                return fail(format!("no images in {}", input.display()));
+            }
+            items.extend(files.into_iter().map(|path| organize::Input {
+                path,
+                base: input.clone(),
+            }));
+        } else if input.is_file() {
+            let base = input.parent().unwrap_or(Path::new("/")).to_path_buf();
+            items.push(organize::Input {
+                path: input.clone(),
+                base,
+            });
+        } else {
+            return fail(format!("not found: {}", input.display()));
+        }
+    }
+    let plan = organize::plan(&items, &kind, mtime_fallback, &loaded.cull_companions);
+    let companions = plan.moves.iter().filter(|m| m.companion).count();
+    let skipped = format!(
+        "{} skipped (no capture date {}, already {} {}{})",
+        plan.undated + plan.in_place + plan.not_utf8,
+        plan.undated,
+        if sub == "rename" { "named" } else { "in place" },
+        plan.in_place,
+        if plan.not_utf8 > 0 {
+            format!(", non-UTF-8 name {}", plan.not_utf8)
+        } else {
+            String::new()
+        }
+    );
+    if !apply {
+        let shown = if verbose { plan.moves.len() } else { 20 };
+        for m in plan.moves.iter().take(shown) {
+            println!("  {}", describe(&m.from, &m.to));
+        }
+        if plan.moves.len() > shown {
+            println!("  ... and {} more (-v lists all)", plan.moves.len() - shown);
+        }
+        println!(
+            "{sub}: {} images to move (+{companions} companion files), {skipped} - dry run, nothing changed; add --apply",
+            plan.images
+        );
+        return 0;
+    }
+    if plan.moves.is_empty() {
+        println!("{sub}: nothing to do, {skipped}");
+        return 0;
+    }
+    let Some(dir) = organize::log_dir() else {
+        return fail("no state folder for the undo log (set XDG_STATE_HOME or HOME)".into());
+    };
+    let log = organize::new_log_path(&dir, sub);
+    match organize::apply(&plan, &log, sub) {
+        Ok(done) => {
+            for (p, e) in &done.failed {
+                eprintln!("blik {sub}: {}: {e}", p.display());
+            }
+            if verbose {
+                for m in &plan.moves {
+                    println!("  {}", describe(&m.from, &m.to));
+                }
+            }
+            println!(
+                "{sub}: {} files moved ({} images + companions), {} failed, {skipped}; undo log {} (`blik undo` reverses it)",
+                done.moved,
+                plan.images,
+                done.failed.len(),
+                log.display()
+            );
+            if done.failed.is_empty() {
+                0
+            } else {
+                1
+            }
+        }
+        Err(e) => {
+            eprintln!("blik {sub}: {e}");
+            1
+        }
+    }
+}
+
+/// `blik undo [LOG]`; returns the exit code.
+pub fn run_undo(args: &[String]) -> i32 {
+    use blik_core::organize;
+    let log = match args {
+        [] => {
+            let Some(dir) = organize::log_dir() else {
+                eprintln!("blik undo: no state folder (set XDG_STATE_HOME or HOME)");
+                return 2;
+            };
+            match organize::newest_log(&dir) {
+                Some(l) => l,
+                None => {
+                    println!(
+                        "blik undo: nothing to undo (no organize log in {})",
+                        dir.display()
+                    );
+                    return 0;
+                }
+            }
+        }
+        [a] if a == "-h" || a == "--help" => {
+            println!("{ORGANIZE_USAGE}");
+            return 0;
+        }
+        [l] => PathBuf::from(l),
+        _ => {
+            eprintln!("blik undo: one LOG at most\n{ORGANIZE_USAGE}");
+            return 2;
+        }
+    };
+    match organize::undo(&log) {
+        Ok(u) => {
+            for (p, e) in &u.refused {
+                eprintln!("blik undo: {}: {e}", p.display());
+            }
+            println!(
+                "undo: {} restored, {} already back, {} refused, {} folders removed; {}",
+                u.restored,
+                u.already,
+                u.refused.len(),
+                u.dirs_removed,
+                if u.complete {
+                    format!("{} is done", log.display())
+                } else {
+                    format!(
+                        "{} kept - run `blik undo` again after fixing the refused files",
+                        log.display()
+                    )
+                }
+            );
+            if u.refused.is_empty() {
+                0
+            } else {
+                1
+            }
+        }
+        Err(e) => {
+            eprintln!("blik undo: {e}");
+            1
+        }
+    }
+}
+
+/// `from -> to`, the target shown relative to the source's folder when it lies under it.
+fn describe(from: &Path, to: &Path) -> String {
+    let base = from.parent().unwrap_or(Path::new(""));
+    let to_rel = to.strip_prefix(base).unwrap_or(to);
+    format!("{} -> {}", from.display(), to_rel.display())
+}
+
+fn absolute(p: &Path) -> PathBuf {
+    std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf())
+}
+
 fn number(s: &str, min: u64, max: u64, flag: &str) -> Result<u64, String> {
     match s.parse::<u64>() {
         Ok(n) if (min..=max).contains(&n) => Ok(n),

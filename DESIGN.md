@@ -505,8 +505,8 @@ earlier "Batch compress / optimize ... open question O-2" line is superseded)
 - PRODUCE commands write into `-o DIR`, sources untouched, collisions ` (n)`; ORGANIZE
   commands move in place: dry run by default, `--apply`, undo log (D-066)
 - v0.7.0: shrink (`--max-size`, `--fill WxH`), convert (jpeg / png / webp lossless / avif),
-  rename by date + date folders, strip metadata + auto-orient, `blik check` + stats - PLANNED
-  (D-064, T-002 / T-003 / T-031..T-033)
+  rename by date + date folders, strip metadata + auto-orient, `blik check` + stats -
+  PLANNED (D-064, T-002 / T-003 / T-031..T-033)
 - `blik shrink` + `blik convert` (produce, first v0.7 slice, D-069, T-007; GUI keys are the
   next slice) - BUILT for 0.6.5 (journal 0050). `blik shrink -o DIR [-r] [--size N|WxH]
   [--fill WxH] [--max-size SIZE] [--quality Q] [--to FMT] [--metadata all|none]
@@ -539,19 +539,20 @@ earlier "Batch compress / optimize ... open question O-2" line is superseded)
   entry per run: `u` deletes the files it made while their size + mtime are unchanged (an
   edited one is kept and named), `U` re-runs it. The view rotation (`r`) is not applied -
   exports use the file's orientation.
-- Lossy WebP (D-072, T-039) - BUILT for 0.6.7 (journal 0054). `--to webp` / chooser `w` = lossy at `[batch]
-  webp_quality` (80) through the system libwebp (own FFI, feature `libwebp`); `--lossless` /
-  chooser `W` = lossless (screenshots, graphics). EXIF + ICC go into the RIFF container
-  (VP8X, ICCP, EXIF chunks). A build without the feature writes lossless and the summary says
-  "lossy WebP not compiled in". `--max-size` works for lossy WebP like JPEG / AVIF.
-- `blik rename` + `blik datefolders` (organize, D-066, D-074, T-031) - BUILDING. Names from
-  EXIF DateTimeOriginal (else DateTimeDigitized; undated skipped + counted, `--mtime-fallback`
-  opts in); `[organize] rename_pattern` / `folder_pattern`; companions travel with their
-  image; a file already named / already in place is skipped. Without `--apply`: the plan +
-  counts, nothing moves. With it: no-clobber moves (hard link + unlink; across filesystems a
-  create-new copy), an undo log written as it goes; `blik undo` reverses newest-first,
-  refusing a file whose size / mtime changed or whose old name is taken, and removes the date
-  folders the run created once empty.
+- Lossy WebP (D-072, T-039) - BUILT for 0.6.7 (journal 0054). `--to webp` / chooser `w` =
+  lossy at `[batch] webp_quality` (80) through the system libwebp (own FFI, feature
+  `libwebp`); `--lossless` / chooser `W` = lossless (screenshots, graphics). EXIF + ICC go
+  into the RIFF container (VP8X, ICCP, EXIF chunks). A build without the feature writes
+  lossless and the summary says "lossy WebP not compiled in". `--max-size` works for lossy
+  WebP like JPEG / AVIF.
+- `blik rename` + `blik datefolders` (organize, D-066, D-074, T-031) - BUILT for 0.6.8
+  (journal 0055). Names from EXIF DateTimeOriginal (else DateTimeDigitized; undated
+  skipped + counted, `--mtime-fallback` opts in); `[organize] rename_pattern` /
+  `folder_pattern`; companions travel with their image; a file already named / already in
+  place is skipped. Without `--apply`: the plan + counts, nothing moves. With it: no-clobber
+  moves (hard link + unlink; across filesystems a create-new copy), an undo log written as
+  it goes; `blik undo` reverses newest-first, refusing a file whose size / mtime changed or
+  whose old name is taken, and removes the date folders the run created once empty.
 - v0.7.x: wrong extensions, RAW split, duplicates, CBZ, PDF, contact sheet, JPEG optimize,
   PNG squeeze (oxipng), animated WebP (T-043; lossy stills moved into v0.7.0, D-072 /
   D-073), JPEG XL view + `cjxl` hook; sRGB with v0.9 colour - PLANNED (D-065, D-068,

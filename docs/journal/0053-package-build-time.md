@@ -43,9 +43,9 @@ assertions stay on, as the owner asked. `cargo run` and `make test` are unchange
 
 Expected effect on the owner's package build: about 35 s less wall time (117 -> ~80 s) and
 several hundred CPU-seconds less. Owner's next `makepkg -sircf` (2026-10-07, the 0.6.6
-tree + this change): 80.4 s wall, 1072 s user, 1412% CPU - was 117 s / 2141 s. The 0.6.7 build: 109.6 s wall,
-1078 s user, 1042% CPU - the same CPU work, the wall time depends on what else the machine
-is doing.
+tree + this change): 80.4 s wall, 1072 s user, 1412% CPU - was 117 s / 2141 s. The 0.6.7
+build: 109.6 s wall, 1078 s user, 1042% CPU - the same CPU work, the wall time depends on
+what else the machine is doing.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** no test depends on optimized dependency speed. **Would break if:** a future

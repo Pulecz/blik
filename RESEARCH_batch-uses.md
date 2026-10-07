@@ -4,7 +4,7 @@ Status: LIVING inventory (D-028; findings only - verdicts live in DESIGN.md). La
 2026-10-07. Changelog: 2026-10-07 written for T-006 (D-054, D-055); 2026-10-07 owner ruling
 added (D-064..D-068) - the PROPOSED lines below are superseded where the ruling differs.
 2026-10-07 uses 1, 2, 9, 10 built (blik: HAVE lines, journal 0050). 2026-10-07 why blik's
-WebP was big (use 19); lossy WebP built (journal 0054).
+WebP was big (use 19); lossy WebP built (journal 0054); uses 4 + 5 built (journal 0055).
 
 The owner picked nearly every batch use offered (journal 0042) and asked to "implement only
 the truly useful". This file looks at each use: how the established tools do it, what blik
@@ -159,6 +159,8 @@ same date reading as 4, `fileops::move_into` / `copy_into` (never overwrite, com
 travel). Value: prepares cull targets (D-055). PROPOSED: v0.7.0 with 4 (one date module),
 spike n.
 
+blik: HAVE as `blik rename` (0.6.8, journal 0055) - `{date}_{name}`, dry run, undo log.
+
 ### 6. Strip metadata
 Practice: `exiftool -all= file` (with `-tagsFromFile` to keep chosen tags); ImageMagick
 `-strip` ("strip image of all profiles and comments" - it re-encodes); `jpegtran -copy none`
@@ -167,6 +169,8 @@ Practice: `exiftool -all= file` (with `-tagsFromFile` to keep chosen tags); Imag
 re-encode) or img-parts 0.4.0 (MIT / Apache, pure Rust); PNG by dropping tEXt / iTXt / zTXt
 / eXIf chunks. Not `turbojpeg copy_none` (finding 4). Value: privacy (GPS) before sharing.
 PROPOSED: v0.7.0, keeps ICC by default, spike n.
+
+blik: HAVE as `blik datefolders` (0.6.8, journal 0055) - `%Y/%Y-%m-%d`, `--to ROOT`.
 
 ### 7. Auto-orient losslessly
 Practice: `exiftran -a`, `jhead -autorot` (UNVERIFIED: not installed here), `magick

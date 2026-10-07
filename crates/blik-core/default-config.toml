@@ -374,6 +374,15 @@ q = "quit"
 # [undo]
 # depth = 100
 
+# Organize commands (v0.7): `blik rename INPUT...` names images by their capture date (EXIF
+#   DateTimeOriginal); `blik datefolders INPUT...` moves them into date folders inside the given
+#   folder (`--to ROOT` elsewhere). Both only PRINT the plan unless you add --apply; companion files
+#   travel along; nothing is ever replaced; every --apply writes an undo log and `blik undo`
+#   reverses the newest one. Patterns: %Y %m %d %H %M %S, %%, and {name} = the original name.
+# [organize]
+# rename_pattern = "%Y%m%d_%H%M%S_{name}"   # 20261007_143205_P1260112.jpg
+# folder_pattern = "%Y/%Y-%m-%d"            # 2026/2026-10-07/
+
 # Batch commands (v0.7): `blik shrink -o DIR INPUT...` and `blik convert -o DIR --to FMT INPUT...`
 #   write NEW files into DIR (created if missing); the sources are only read, and a file already in
 #   DIR is never replaced (`name (1).jpg`). A folder given with -r keeps its subfolders under DIR.

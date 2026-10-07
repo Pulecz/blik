@@ -2913,6 +2913,8 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir>
        blik init            write the complete default config (never overwrites an existing one)
        blik shrink -o DIR [OPTIONS] INPUT...    smaller copies into DIR (`blik shrink --help`)
        blik convert -o DIR --to FMT INPUT...    other-format copies into DIR (sources never touched)
+       blik rename | datefolders INPUT...       organize by capture date (dry run unless --apply)
+       blik undo [LOG]                          reverse the newest rename / datefolders run
        blik --help | --version
 
   one file  opens its folder positioned at it (riffle); several files = a playlist; a dir = its images
@@ -2989,6 +2991,15 @@ fn main() -> eframe::Result<()> {
             sub @ ("shrink" | "convert") if paths.is_empty() && !init => {
                 let rest: Vec<String> = args.collect();
                 std::process::exit(cli::run(sub, &rest, config_path.as_deref()));
+            }
+            // `blik rename` / `blik datefolders` / `blik undo` (v0.7, D-074): organize in place.
+            sub @ ("rename" | "datefolders") if paths.is_empty() && !init => {
+                let rest: Vec<String> = args.collect();
+                std::process::exit(cli::run_organize(sub, &rest, config_path.as_deref()));
+            }
+            "undo" if paths.is_empty() && !init => {
+                let rest: Vec<String> = args.collect();
+                std::process::exit(cli::run_undo(&rest));
             }
             s if !s.starts_with('-') => paths.push(PathBuf::from(s)),
             other => usage_error(&format!("unknown flag '{other}'")),

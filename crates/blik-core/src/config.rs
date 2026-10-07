@@ -256,6 +256,10 @@ pub struct LoadedConfig {
     pub undo_depth: usize,
     /// `[batch]` (v0.7, D-069): defaults of `blik shrink` / `blik convert`.
     pub batch: BatchConfig,
+    /// `[organize] rename_pattern` (D-074): `blik rename`'s name pattern.
+    pub organize_rename_pattern: String,
+    /// `[organize] folder_pattern` (D-074): `blik datefolders`' folder pattern.
+    pub organize_folder_pattern: String,
     /// `[colors]` (v0.5.1).
     pub palette: Palette,
     pub warnings: Vec<String>,
@@ -296,6 +300,8 @@ impl LoadedConfig {
             edit_undo_memory_mb: crate::edit_undo::DEFAULT_UNDO_MEMORY_MB,
             undo_depth: crate::history::DEFAULT_UNDO_DEPTH,
             batch: BatchConfig::default(),
+            organize_rename_pattern: crate::organize::DEFAULT_RENAME_PATTERN.to_string(),
+            organize_folder_pattern: crate::organize::DEFAULT_FOLDER_PATTERN.to_string(),
             palette: Palette::default(),
             warnings: Vec::new(),
             path: None,
@@ -442,6 +448,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
         ],
     ),
     ("undo", &["depth"]),
+    ("organize", &["rename_pattern", "folder_pattern"]),
     (
         "batch",
         &[
@@ -563,8 +570,55 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         w,
     );
     cfg.batch = batch_from_toml(&table, label, w);
+    cfg.organize_rename_pattern = pattern_from_toml(
+        &table,
+        "rename_pattern",
+        crate::organize::DEFAULT_RENAME_PATTERN,
+        label,
+        w,
+    );
+    cfg.organize_folder_pattern = pattern_from_toml(
+        &table,
+        "folder_pattern",
+        crate::organize::DEFAULT_FOLDER_PATTERN,
+        label,
+        w,
+    );
     cfg.palette = colors_from_toml(&table, label, w);
     cfg
+}
+
+/// An `[organize]` pattern: a non-empty string with no `..` component and, for the rename pattern,
+/// no `/` (a rename stays in its folder). Anything else warns and falls back to the built-in.
+fn pattern_from_toml(
+    table: &toml::Table,
+    key: &str,
+    default: &str,
+    label: &str,
+    w: &mut Vec<String>,
+) -> String {
+    let Some(v) = table
+        .get("organize")
+        .and_then(|o| o.as_table())
+        .and_then(|o| o.get(key))
+    else {
+        return default.to_string();
+    };
+    let ok = |s: &str| {
+        !s.trim().is_empty()
+            && !s.split('/').any(|c| c == "..")
+            && !s.starts_with('/')
+            && (key != "rename_pattern" || !s.contains('/'))
+    };
+    match v.as_str() {
+        Some(s) if ok(s) => s.to_string(),
+        _ => {
+            w.push(format!(
+                "config: {label} [organize] {key} must be a relative pattern (no '..', rename: no '/'), using \"{default}\""
+            ));
+            default.to_string()
+        }
+    }
 }
 
 /// The `[batch]` table: defaults of the produce commands (flags override each one).
@@ -1241,6 +1295,27 @@ mod tests {
             "t",
         );
         assert!(cfg.cull_companions.is_off());
+    }
+
+    #[test]
+    fn organize_patterns_parse_and_refuse_escapes() {
+        let cfg = parse("", "t");
+        assert_eq!(cfg.organize_rename_pattern, "%Y%m%d_%H%M%S_{name}");
+        assert_eq!(cfg.organize_folder_pattern, "%Y/%Y-%m-%d");
+        let cfg = parse(
+            "[organize]\nrename_pattern = \"%Y-%m-%d {name}\"\nfolder_pattern = \"%Y/%m\"\n",
+            "t",
+        );
+        assert_eq!(cfg.organize_rename_pattern, "%Y-%m-%d {name}");
+        assert_eq!(cfg.organize_folder_pattern, "%Y/%m");
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        let cfg = parse(
+            "[organize]\nrename_pattern = \"%Y/{name}\"\nfolder_pattern = \"../%Y\"\n",
+            "t",
+        );
+        assert_eq!(cfg.organize_rename_pattern, "%Y%m%d_%H%M%S_{name}");
+        assert_eq!(cfg.organize_folder_pattern, "%Y/%Y-%m-%d");
+        assert_eq!(cfg.warnings.len(), 2, "{:?}", cfg.warnings);
     }
 
     #[test]

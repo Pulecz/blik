@@ -30,9 +30,10 @@ TAGGED. Undo history + redo (D-061, journal 0047) = v0.6.4 TAGGED. Pre-v1.0 audi
 runs before the full bench (D-063). Build tiers ruled (D-059, journal 0046). T-006 batch
 sweep ruled (D-064..D-068, journal 0049). `blik shrink` + `blik convert` (CLI) = v0.6.5
 TAGGED (journal 0050); their GUI keys alt+s / alt+x = v0.6.6 TAGGED (journal 0052). Standard
-2.6.0 (journal 0051). Lossy WebP (system libwebp) = v0.6.7 TAGGED (journal 0054). Next:
-T-031..T-033 + S12, T-027 tiers, T-028 `?` help (v0.7.0, D-073), then v0.8. Milestone order
-lives in ROADMAP.md; v1.0 is D-024.
+2.6.0 (journal 0051). Lossy WebP (system libwebp) = v0.6.7 TAGGED (journal 0054). Organize
+commands `blik rename` / `datefolders` / `undo` = 0.6.8 (journal 0055; owner test H-15).
+Next: T-032, T-033 + S12, T-027 tiers, T-028 `?` help (v0.7.0, D-073), then v0.8. Milestone
+order lives in ROADMAP.md; v1.0 is D-024.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

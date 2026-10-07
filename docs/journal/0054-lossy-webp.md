@@ -4,7 +4,8 @@
 - **Commits:** this commit
 - **Tier:** 2
 - **Decisions:** D-072 (amends D-068), D-073
-- **Tag:** v0.6.7 -> 81c20b4 (owner package test H-14 + namcap on the built package, 2026-10-07)
+- **Tag:** v0.6.7 -> 81c20b4 (owner package test H-14 + namcap on the built package,
+  2026-10-07)
 - **Done when:** webp is lossy at `[batch] webp_quality` (80); `--lossless` / chooser `W`
   lossless; `--max-size` works for lossy webp; EXIF + ICC in the RIFF container,
   Orientation reset; outputs decode in blik and `magick identify`; without the feature

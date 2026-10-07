@@ -1,0 +1,799 @@
+//! The ORGANIZE commands (v0.7, D-066, D-074): `blik rename` names images by their capture date,
+//! `blik datefolders` moves them into date folders. Unlike the produce commands they change the
+//! sources, so they are careful in three ways: nothing happens without `--apply` (the default prints
+//! the plan); nothing is ever replaced (`fileops::rename_noclobber`, clashes get ` (n)` before
+//! anything moves); and every applied run leaves a log that `blik undo` reverses.
+//!
+//! Companion files (XMP / JSON sidecars, the RAW of a pair, D-056) move with their image and take its
+//! new name, so `P1260112.xmp` follows `P1260112.jpg` to `20261007_143205_P1260112.xmp`.
+
+use std::collections::{HashMap, HashSet};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use crate::edit_undo::Stamp;
+use crate::fileops::{self, CompanionRule, DirListing};
+
+/// Built-in `[organize] rename_pattern`: date, time, then the original name (bursts in one second
+/// never clash, the camera's number stays traceable).
+pub const DEFAULT_RENAME_PATTERN: &str = "%Y%m%d_%H%M%S_{name}";
+/// Built-in `[organize] folder_pattern`.
+pub const DEFAULT_FOLDER_PATTERN: &str = "%Y/%Y-%m-%d";
+
+/// When a photo was taken (local time, as cameras record it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CaptureDate {
+    pub year: u16,
+    pub month: u8,
+    pub day: u8,
+    pub hour: u8,
+    pub minute: u8,
+    pub second: u8,
+}
+
+/// The capture date from EXIF: DateTimeOriginal, else DateTimeDigitized. `None` when the file has no
+/// EXIF or neither tag (a blank or malformed date counts as none).
+pub fn capture_date(path: &Path) -> Option<CaptureDate> {
+    let file = std::fs::File::open(path).ok()?;
+    let mut reader = std::io::BufReader::new(file);
+    let exif = exif::Reader::new().read_from_container(&mut reader).ok()?;
+    for tag in [exif::Tag::DateTimeOriginal, exif::Tag::DateTimeDigitized] {
+        let Some(field) = exif.get_field(tag, exif::In::PRIMARY) else {
+            continue;
+        };
+        if let exif::Value::Ascii(ref v) = field.value {
+            if let Some(dt) = v.first().and_then(|a| exif::DateTime::from_ascii(a).ok()) {
+                return Some(CaptureDate {
+                    year: dt.year,
+                    month: dt.month,
+                    day: dt.day,
+                    hour: dt.hour,
+                    minute: dt.minute,
+                    second: dt.second,
+                });
+            }
+        }
+    }
+    None
+}
+
+/// The file's modification time in local time - the opt-in fallback for undated files
+/// (`--mtime-fallback`, D-067; off by default because copies and downloads get fresh mtimes).
+pub fn mtime_date(path: &Path) -> Option<CaptureDate> {
+    let meta = std::fs::metadata(path).ok()?;
+    let secs = filetime::FileTime::from_last_modification_time(&meta).unix_seconds();
+    local_time(secs)
+}
+
+/// Seconds since the epoch -> local calendar time (libc `localtime_r`; no date crate).
+pub fn local_time(secs: i64) -> Option<CaptureDate> {
+    let t: libc::time_t = secs;
+    // SAFETY: `tm` is a plain C struct that localtime_r fully writes on success; both pointers are to
+    // live locals; localtime_r is the thread-safe variant (no shared static buffer).
+    let tm = unsafe {
+        let mut tm: libc::tm = std::mem::zeroed();
+        if libc::localtime_r(&t, &mut tm).is_null() {
+            return None;
+        }
+        tm
+    };
+    Some(CaptureDate {
+        year: (tm.tm_year + 1900) as u16,
+        month: (tm.tm_mon + 1) as u8,
+        day: tm.tm_mday as u8,
+        hour: tm.tm_hour as u8,
+        minute: tm.tm_min as u8,
+        second: tm.tm_sec as u8,
+    })
+}
+
+/// Fill a pattern: `%Y %m %d %H %M %S` (zero-padded), `%%`, and `{name}` = the original file stem.
+/// Anything else is copied as is.
+pub fn format(pattern: &str, d: &CaptureDate, name: &str) -> String {
+    let mut out = String::new();
+    let mut chars = pattern.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '%' {
+            match chars.next() {
+                Some('Y') => out += &format!("{:04}", d.year),
+                Some('m') => out += &format!("{:02}", d.month),
+                Some('d') => out += &format!("{:02}", d.day),
+                Some('H') => out += &format!("{:02}", d.hour),
+                Some('M') => out += &format!("{:02}", d.minute),
+                Some('S') => out += &format!("{:02}", d.second),
+                Some('%') => out.push('%'),
+                Some(other) => {
+                    out.push('%');
+                    out.push(other);
+                }
+                None => out.push('%'),
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out.replace("{name}", name)
+}
+
+/// Whether `stem` already has the name `pattern` would give it - so running `blik rename` twice
+/// does not stack dates (`20261007_..._20261007_..._P1.jpg`).
+fn already_named(pattern: &str, d: &CaptureDate, stem: &str) -> bool {
+    match pattern.split_once("{name}") {
+        Some((pre, post)) => {
+            let (p, q) = (format(pre, d, ""), format(post, d, ""));
+            stem.len() >= p.len() + q.len() && stem.starts_with(&p) && stem.ends_with(&q)
+        }
+        None => {
+            let full = format(pattern, d, "");
+            stem == full || stem.starts_with(&format!("{full} ("))
+        }
+    }
+}
+
+/// What an organize run does.
+#[derive(Debug, Clone)]
+pub enum Kind {
+    /// Rename in place by `pattern`.
+    Rename { pattern: String },
+    /// Move into `<base>/<pattern>`; the base is each input folder, or `root` when given.
+    DateFolders {
+        pattern: String,
+        root: Option<PathBuf>,
+    },
+}
+
+impl Kind {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Kind::Rename { .. } => "rename",
+            Kind::DateFolders { .. } => "datefolders",
+        }
+    }
+}
+
+/// One planned move. `companion` = it rides with the image move right before it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Move {
+    pub from: PathBuf,
+    pub to: PathBuf,
+    pub companion: bool,
+}
+
+/// The planned moves and what was skipped, for the dry run and for [`apply`].
+#[derive(Debug, Default)]
+pub struct Plan {
+    pub moves: Vec<Move>,
+    /// Images that will move (companions not counted).
+    pub images: usize,
+    pub undated: usize,
+    pub in_place: usize,
+    /// Names that are not valid UTF-8 (the log is TOML text): skipped.
+    pub not_utf8: usize,
+}
+
+/// One image to organize and its base folder (datefolders puts its tree there).
+#[derive(Debug, Clone)]
+pub struct Input {
+    pub path: PathBuf,
+    pub base: PathBuf,
+}
+
+/// Plan the run: dates, target names, clashes (against the disk AND the plan itself), companions.
+/// Reads EXIF and lists folders; changes nothing.
+pub fn plan(inputs: &[Input], kind: &Kind, mtime_fallback: bool, rule: &CompanionRule) -> Plan {
+    let mut out = Plan::default();
+    let mut listings: HashMap<PathBuf, DirListing> = HashMap::new();
+    let mut taken: HashSet<PathBuf> = HashSet::new();
+    for input in inputs {
+        let path = &input.path;
+        let (Some(dir), Some(stem), Some(name)) = (
+            path.parent(),
+            path.file_stem().and_then(|s| s.to_str()),
+            path.file_name().and_then(|s| s.to_str()),
+        ) else {
+            out.not_utf8 += 1;
+            continue;
+        };
+        let ext = path.extension().and_then(|e| e.to_str());
+        let date = capture_date(path).or_else(|| {
+            if mtime_fallback {
+                mtime_date(path)
+            } else {
+                None
+            }
+        });
+        let Some(date) = date else {
+            out.undated += 1;
+            continue;
+        };
+        let (target_dir, target_stem) = match kind {
+            Kind::Rename { pattern } => {
+                if already_named(pattern, &date, stem) {
+                    out.in_place += 1;
+                    continue;
+                }
+                (dir.to_path_buf(), format(pattern, &date, stem))
+            }
+            Kind::DateFolders { pattern, root } => {
+                let base = root.as_deref().unwrap_or(&input.base);
+                let target = base.join(format(pattern, &date, stem));
+                if target == dir {
+                    out.in_place += 1;
+                    continue;
+                }
+                (target, stem.to_string())
+            }
+        };
+        let listing = listings
+            .entry(dir.to_path_buf())
+            .or_insert_with(|| DirListing::read(dir));
+        let companions = fileops::companions(path, listing, rule);
+        // The first ` (n)` for which the image AND every companion target are free.
+        let mut chosen = None;
+        for n in 0..10_000 {
+            let new_stem = if n == 0 {
+                target_stem.clone()
+            } else {
+                format!("{target_stem} ({n})")
+            };
+            let new_name = match ext {
+                Some(e) => format!("{new_stem}.{e}"),
+                None => new_stem.clone(),
+            };
+            let mut targets = vec![target_dir.join(&new_name)];
+            for c in &companions {
+                let cname = c.file_name().and_then(|s| s.to_str()).unwrap_or("");
+                let new_c = match cname.strip_prefix(name) {
+                    // full-name sidecar: shot.jpg.xmp -> <new name>.xmp
+                    Some(rest) if rest.starts_with('.') => format!("{new_name}{rest}"),
+                    // same-stem companion: shot.xmp -> <new stem>.xmp
+                    _ => match Path::new(cname).extension().and_then(|e| e.to_str()) {
+                        Some(ce) => format!("{new_stem}.{ce}"),
+                        None => new_stem.clone(),
+                    },
+                };
+                targets.push(target_dir.join(new_c));
+            }
+            if targets
+                .iter()
+                .all(|t| !fileops::occupied(t) && !taken.contains(t))
+            {
+                chosen = Some(targets);
+                break;
+            }
+        }
+        let Some(targets) = chosen else {
+            continue;
+        };
+        out.images += 1;
+        let sources = std::iter::once(path.clone()).chain(companions);
+        for (i, (from, to)) in sources.zip(targets).enumerate() {
+            taken.insert(to.clone());
+            out.moves.push(Move {
+                from,
+                to,
+                companion: i > 0,
+            });
+        }
+    }
+    out
+}
+
+/// The result of [`apply`].
+#[derive(Debug, Default)]
+pub struct Applied {
+    pub moved: usize,
+    pub failed: Vec<(PathBuf, String)>,
+}
+
+fn toml_str(s: &str) -> String {
+    toml::Value::String(s.to_string()).to_string()
+}
+
+/// Carry out `plan`, writing the undo log at `log` as it goes (each finished move is appended and
+/// flushed, so a crash still leaves a log of what moved). An image that fails keeps its companions
+/// where they are. Returns what moved and what failed.
+pub fn apply(plan: &Plan, log: &Path, command: &str) -> Result<Applied, String> {
+    if let Some(parent) = log.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(log)
+        .map_err(|e| format!("create {}: {e}", log.display()))?;
+    let mut write = |text: String| -> Result<(), String> {
+        file.write_all(text.as_bytes())
+            .and_then(|_| file.flush())
+            .map_err(|e| format!("write {}: {e}", log.display()))
+    };
+    write(format!(
+        "# blik organize log - `blik undo` reverses it (newest first)\ncommand = {}\n\n",
+        toml_str(command)
+    ))?;
+    let mut out = Applied::default();
+    let mut image_failed = false;
+    for m in &plan.moves {
+        if m.companion && image_failed {
+            continue;
+        }
+        if !m.companion {
+            image_failed = false;
+        }
+        let (Some(from), Some(to)) = (m.from.to_str(), m.to.to_str()) else {
+            out.failed
+                .push((m.from.clone(), "name is not UTF-8".to_string()));
+            image_failed = !m.companion;
+            continue;
+        };
+        // Create missing folders outermost-first and log each, so undo can remove them again.
+        if let Some(dir) = m.to.parent() {
+            let mut missing = Vec::new();
+            let mut d = dir;
+            while !d.as_os_str().is_empty() && !fileops::occupied(d) {
+                missing.push(d.to_path_buf());
+                match d.parent() {
+                    Some(p) => d = p,
+                    None => break,
+                }
+            }
+            for dir in missing.iter().rev() {
+                if let Err(e) = std::fs::create_dir(dir) {
+                    if e.kind() != std::io::ErrorKind::AlreadyExists {
+                        return Err(format!("mkdir {}: {e}", dir.display()));
+                    }
+                } else if let Some(s) = dir.to_str() {
+                    write(format!("[[dir]]\npath = {}\n\n", toml_str(s)))?;
+                }
+            }
+        }
+        match fileops::rename_noclobber(&m.from, &m.to) {
+            Ok(()) => {
+                out.moved += 1;
+                let st = Stamp::of(&m.to).unwrap_or(Stamp {
+                    len: 0,
+                    mtime_s: 0,
+                    mtime_ns: 0,
+                });
+                write(format!(
+                    "[[move]]\nfrom = {}\nto = {}\nlen = {}\nmtime_s = {}\nmtime_ns = {}\n\n",
+                    toml_str(from),
+                    toml_str(to),
+                    st.len,
+                    st.mtime_s,
+                    st.mtime_ns
+                ))?;
+            }
+            Err(e) => {
+                out.failed.push((m.from.clone(), e));
+                image_failed = !m.companion;
+            }
+        }
+    }
+    file.sync_data()
+        .map_err(|e| format!("sync {}: {e}", log.display()))?;
+    Ok(out)
+}
+
+/// The folder organize logs live in: `<state>/organize/`.
+pub fn log_dir() -> Option<PathBuf> {
+    crate::config::state_dir().map(|d| d.join("organize"))
+}
+
+/// The run number a log name starts with (`000042-...`), if it has one.
+fn log_seq(path: &Path) -> Option<u64> {
+    let name = path.file_name()?.to_str()?;
+    name.split('-').next()?.parse().ok()
+}
+
+/// A new, unused log path `<dir>/<NNNNNN>-<YYYYmmdd-HHMMSS>-<command>.toml`. The leading run number
+/// is one more than any log there (undone ones included), so names sort in run order even when two
+/// runs fall in the same second - the clock part is for people, the number for `blik undo`.
+pub fn new_log_path(dir: &Path, command: &str) -> PathBuf {
+    let next = std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.flatten()
+                .filter_map(|e| log_seq(&e.path()))
+                .max()
+                .unwrap_or(0)
+        })
+        .unwrap_or(0)
+        + 1;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let stamp = local_time(now)
+        .map(|d| format("%Y%m%d-%H%M%S", &d, ""))
+        .unwrap_or_else(|| now.to_string());
+    let mut seq = next;
+    let mut path = dir.join(format!("{seq:06}-{stamp}-{command}.toml"));
+    while fileops::occupied(&path) {
+        seq += 1;
+        path = dir.join(format!("{seq:06}-{stamp}-{command}.toml"));
+    }
+    path
+}
+
+/// The newest log in `dir` that has not been undone yet (highest run number).
+pub fn newest_log(dir: &Path) -> Option<PathBuf> {
+    let mut logs: Vec<PathBuf> = std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.extension().is_some_and(|e| e == "toml")
+                && !p.to_string_lossy().ends_with(".undone.toml")
+        })
+        .collect();
+    logs.sort_by_key(|p| log_seq(p).unwrap_or(0));
+    logs.pop()
+}
+
+/// The result of [`undo`].
+#[derive(Debug, Default)]
+pub struct Undone {
+    pub restored: usize,
+    /// Already back at its old name (an earlier, partial undo).
+    pub already: usize,
+    pub refused: Vec<(PathBuf, String)>,
+    pub dirs_removed: usize,
+    /// Every move is reversed: the log was renamed to `*.undone.toml`.
+    pub complete: bool,
+}
+
+/// Reverse the moves of `log`, newest first. A file whose size or mtime changed since the move, or
+/// whose old name is taken now, is REFUSED and named - never overwritten, never guessed. Folders the
+/// run created are removed once empty. When everything is back, the log becomes `*.undone.toml`;
+/// otherwise it stays, and running undo again retries what was refused.
+pub fn undo(log: &Path) -> Result<Undone, String> {
+    let text = std::fs::read_to_string(log).map_err(|e| format!("read {}: {e}", log.display()))?;
+    let table: toml::Table = text
+        .parse()
+        .map_err(|e| format!("{}: not an organize log ({e})", log.display()))?;
+    let entries = |key: &str| -> Vec<toml::Table> {
+        table
+            .get(key)
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().filter_map(|v| v.as_table().cloned()).collect())
+            .unwrap_or_default()
+    };
+    let mut out = Undone::default();
+    for m in entries("move").iter().rev() {
+        let (Some(from), Some(to)) = (
+            m.get("from").and_then(|v| v.as_str()).map(PathBuf::from),
+            m.get("to").and_then(|v| v.as_str()).map(PathBuf::from),
+        ) else {
+            continue;
+        };
+        let int = |k: &str| m.get(k).and_then(|v| v.as_integer()).unwrap_or(-1);
+        let stamp = Stamp {
+            len: int("len") as u64,
+            mtime_s: int("mtime_s"),
+            mtime_ns: int("mtime_ns") as u32,
+        };
+        if !fileops::occupied(&to) {
+            if fileops::occupied(&from) {
+                out.already += 1;
+            } else {
+                out.refused.push((to, "the file is gone".into()));
+            }
+            continue;
+        }
+        if Stamp::of(&to).ok() != Some(stamp) {
+            out.refused
+                .push((to, "changed since it was moved - left as is".into()));
+            continue;
+        }
+        if fileops::occupied(&from) {
+            out.refused.push((
+                to,
+                format!("{} is taken now - nothing replaced", from.display()),
+            ));
+            continue;
+        }
+        if let Some(parent) = from.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        match fileops::rename_noclobber(&to, &from) {
+            Ok(()) => out.restored += 1,
+            Err(e) => out.refused.push((to, e)),
+        }
+    }
+    for d in entries("dir").iter().rev() {
+        if let Some(p) = d.get("path").and_then(|v| v.as_str()) {
+            // remove_dir only removes an EMPTY folder: anything the user put there keeps it.
+            if std::fs::remove_dir(p).is_ok() {
+                out.dirs_removed += 1;
+            }
+        }
+    }
+    if out.refused.is_empty() {
+        let done = log.with_extension("undone.toml");
+        std::fs::rename(log, &done).map_err(|e| format!("rename {}: {e}", log.display()))?;
+        out.complete = true;
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::encode::{self, Format, Meta, Settings};
+
+    fn scratch(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("blik-organize-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// TIFF: IFD0 -> Exif IFD holding one ASCII date `tag` (0x9003 original / 0x9004 digitized).
+    fn exif_date(tag: u16, date: &str) -> Vec<u8> {
+        let mut t = b"II\x2a\x00\x08\x00\x00\x00".to_vec();
+        // IFD0: 1 entry, ExifIFDPointer -> offset 26
+        t.extend_from_slice(&1u16.to_le_bytes());
+        t.extend_from_slice(&0x8769u16.to_le_bytes());
+        t.extend_from_slice(&4u16.to_le_bytes());
+        t.extend_from_slice(&1u32.to_le_bytes());
+        t.extend_from_slice(&26u32.to_le_bytes());
+        t.extend_from_slice(&0u32.to_le_bytes());
+        // Exif IFD at 26: 1 entry, ASCII count 20 at offset 44
+        t.extend_from_slice(&1u16.to_le_bytes());
+        t.extend_from_slice(&tag.to_le_bytes());
+        t.extend_from_slice(&2u16.to_le_bytes());
+        t.extend_from_slice(&20u32.to_le_bytes());
+        t.extend_from_slice(&44u32.to_le_bytes());
+        t.extend_from_slice(&0u32.to_le_bytes());
+        t.extend_from_slice(date.as_bytes());
+        t.push(0);
+        t
+    }
+
+    fn photo(dir: &Path, name: &str, exif: Option<Vec<u8>>) -> PathBuf {
+        let img = crate::DecodedImage {
+            width: 8,
+            height: 8,
+            rgba: vec![120; 8 * 8 * 4],
+        };
+        let meta = exif.map(|e| Meta {
+            exif: Some(e),
+            ..Meta::default()
+        });
+        let s = Settings {
+            quality: 80,
+            avif_speed: 10,
+            webp_lossless: false,
+        };
+        let bytes = encode::encode(&img, Format::Jpeg, s, meta.as_ref())
+            .unwrap()
+            .bytes;
+        let p = dir.join(name);
+        std::fs::write(&p, bytes).unwrap();
+        p
+    }
+
+    fn dated(dir: &Path, name: &str, date: &str) -> PathBuf {
+        photo(dir, name, Some(exif_date(0x9003, date)))
+    }
+
+    fn inputs(paths: &[PathBuf], base: &Path) -> Vec<Input> {
+        paths
+            .iter()
+            .map(|p| Input {
+                path: p.clone(),
+                base: base.to_path_buf(),
+            })
+            .collect()
+    }
+
+    fn rename_kind() -> Kind {
+        Kind::Rename {
+            pattern: DEFAULT_RENAME_PATTERN.into(),
+        }
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut v: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn dates_come_from_original_then_digitized_and_format_fills_the_pattern() {
+        let d = scratch("dates");
+        let a = dated(&d, "a.jpg", "2026:10:07 14:32:05");
+        let b = photo(&d, "b.jpg", Some(exif_date(0x9004, "2025:01:02 03:04:05")));
+        let c = photo(&d, "c.jpg", None);
+        let da = capture_date(&a).unwrap();
+        assert_eq!(
+            format(DEFAULT_RENAME_PATTERN, &da, "P1"),
+            "20261007_143205_P1"
+        );
+        assert_eq!(format(DEFAULT_FOLDER_PATTERN, &da, "x"), "2026/2026-10-07");
+        assert_eq!(format("%%Y=%Y %q", &da, ""), "%Y=2026 %q");
+        assert_eq!(capture_date(&b).unwrap().year, 2025);
+        assert_eq!(capture_date(&c), None);
+        assert!(mtime_date(&c).is_some_and(|m| m.year >= 2026));
+    }
+
+    #[test]
+    fn dry_plan_changes_nothing_and_counts_skips() {
+        let d = scratch("plan");
+        let a = dated(&d, "P1.jpg", "2026:10:07 14:32:05");
+        let u = photo(&d, "undated.jpg", None);
+        let before = names(&d);
+        let p = plan(
+            &inputs(&[a.clone(), u.clone()], &d),
+            &rename_kind(),
+            false,
+            &CompanionRule::builtin(),
+        );
+        assert_eq!(names(&d), before, "planning moves nothing");
+        assert_eq!((p.images, p.undated), (1, 1));
+        assert_eq!(p.moves[0].to, d.join("20261007_143205_P1.jpg"));
+        let p = plan(
+            &inputs(&[u], &d),
+            &rename_kind(),
+            true,
+            &CompanionRule::builtin(),
+        );
+        assert_eq!((p.images, p.undated), (1, 0), "mtime fallback opts in");
+    }
+
+    #[test]
+    fn apply_renames_with_companions_logs_and_undo_restores_everything() {
+        let d = scratch("roundtrip");
+        let a = dated(&d, "P1.jpg", "2026:10:07 14:32:05");
+        std::fs::write(d.join("P1.xmp"), b"x").unwrap();
+        std::fs::write(d.join("P1.jpg.json"), b"j").unwrap();
+        let before = names(&d);
+        let p = plan(
+            &inputs(&[a], &d),
+            &rename_kind(),
+            false,
+            &CompanionRule::builtin(),
+        );
+        assert_eq!(p.moves.len(), 3);
+        let log = d.join("logs").join("run.toml");
+        let r = apply(&p, &log, "rename").unwrap();
+        assert_eq!((r.moved, r.failed.len()), (3, 0));
+        let after = names(&d);
+        for n in [
+            "20261007_143205_P1.jpg",
+            "20261007_143205_P1.xmp",
+            "20261007_143205_P1.jpg.json",
+        ] {
+            assert!(after.contains(&n.to_string()), "{after:?}");
+        }
+        // idempotent: a second rename finds nothing to do
+        let again = plan(
+            &inputs(&[d.join("20261007_143205_P1.jpg")], &d),
+            &rename_kind(),
+            false,
+            &CompanionRule::builtin(),
+        );
+        assert_eq!((again.images, again.in_place), (0, 1));
+        let u = undo(&log).unwrap();
+        assert_eq!((u.restored, u.refused.len()), (3, 0));
+        assert!(u.complete && d.join("logs/run.undone.toml").is_file());
+        let mut restored = names(&d);
+        restored.retain(|n| n != "logs");
+        let mut expected = before.clone();
+        expected.retain(|n| n != "logs");
+        assert_eq!(restored, expected);
+    }
+
+    #[test]
+    fn clashes_get_n_against_disk_and_plan_and_nothing_is_replaced() {
+        let d = scratch("clash");
+        let a = dated(&d, "P1.jpg", "2026:10:07 14:32:05");
+        std::fs::write(d.join("20261007_143205_P1.jpg"), b"precious").unwrap();
+        let p = plan(
+            &inputs(&[a], &d),
+            &rename_kind(),
+            false,
+            &CompanionRule::none(),
+        );
+        assert_eq!(p.moves[0].to, d.join("20261007_143205_P1 (1).jpg"));
+        // two images planned onto one name (date-only pattern, same second)
+        let e = scratch("clash2");
+        let x = dated(&e, "x.jpg", "2026:10:07 14:32:05");
+        let y = dated(&e, "y.jpg", "2026:10:07 14:32:05");
+        let kind = Kind::Rename {
+            pattern: "%Y%m%d_%H%M%S".into(),
+        };
+        let p = plan(&inputs(&[x, y], &e), &kind, false, &CompanionRule::none());
+        let tos: Vec<_> = p.moves.iter().map(|m| m.to.clone()).collect();
+        assert_eq!(
+            tos,
+            vec![
+                e.join("20261007_143205.jpg"),
+                e.join("20261007_143205 (1).jpg")
+            ]
+        );
+        // a file appearing after planning is never replaced
+        std::fs::write(e.join("20261007_143205.jpg"), b"late").unwrap();
+        let r = apply(&p, &e.join("log.toml"), "rename").unwrap();
+        assert_eq!((r.moved, r.failed.len()), (1, 1));
+        assert_eq!(
+            std::fs::read(e.join("20261007_143205.jpg")).unwrap(),
+            b"late"
+        );
+        assert!(e.join("x.jpg").is_file(), "the refused source stays");
+    }
+
+    #[test]
+    fn datefolders_build_the_tree_and_undo_removes_it_when_empty() {
+        let d = scratch("folders");
+        let a = dated(&d, "a.jpg", "2026:10:07 14:32:05");
+        let b = dated(&d, "b.jpg", "2025:12:31 23:59:59");
+        let kind = Kind::DateFolders {
+            pattern: DEFAULT_FOLDER_PATTERN.into(),
+            root: None,
+        };
+        let p = plan(&inputs(&[a, b], &d), &kind, false, &CompanionRule::none());
+        let log = d.join("log.toml");
+        apply(&p, &log, "datefolders").unwrap();
+        assert!(d.join("2026/2026-10-07/a.jpg").is_file());
+        assert!(d.join("2025/2025-12-31/b.jpg").is_file());
+        // already in place: nothing to do
+        let again = plan(
+            &inputs(&[d.join("2026/2026-10-07/a.jpg")], &d),
+            &kind,
+            false,
+            &CompanionRule::none(),
+        );
+        assert_eq!(again.in_place, 1);
+        let u = undo(&log).unwrap();
+        assert_eq!((u.restored, u.dirs_removed), (2, 4));
+        assert!(d.join("a.jpg").is_file() && !d.join("2026").exists());
+    }
+
+    #[test]
+    fn undo_refuses_a_changed_file_and_an_occupied_old_name() {
+        let d = scratch("refuse");
+        let a = dated(&d, "a.jpg", "2026:10:07 14:32:05");
+        let b = dated(&d, "b.jpg", "2026:10:07 14:32:06");
+        let p = plan(
+            &inputs(&[a, b], &d),
+            &rename_kind(),
+            false,
+            &CompanionRule::none(),
+        );
+        let log = d.join("log.toml");
+        apply(&p, &log, "rename").unwrap();
+        std::fs::write(d.join("20261007_143205_a.jpg"), b"edited").unwrap();
+        std::fs::write(d.join("b.jpg"), b"new file with the old name").unwrap();
+        let u = undo(&log).unwrap();
+        assert_eq!((u.restored, u.refused.len()), (0, 2));
+        assert!(!u.complete && log.is_file(), "the log stays for a retry");
+        assert_eq!(
+            std::fs::read(d.join("b.jpg")).unwrap(),
+            b"new file with the old name"
+        );
+    }
+
+    #[test]
+    fn newest_log_follows_run_order_and_skips_undone_ones() {
+        let d = scratch("logs");
+        // same second, alphabetically "datefolders" < "rename": the run number decides
+        std::fs::write(d.join("000001-20261007-132019-rename.toml"), "").unwrap();
+        std::fs::write(d.join("000002-20261007-132019-datefolders.toml"), "").unwrap();
+        std::fs::write(d.join("000003-20261007-140000-rename.undone.toml"), "").unwrap();
+        assert_eq!(
+            newest_log(&d),
+            Some(d.join("000002-20261007-132019-datefolders.toml"))
+        );
+        let p = new_log_path(&d, "rename");
+        let name = p.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(
+            name.starts_with("000004-") && name.ends_with("-rename.toml"),
+            "{name}"
+        );
+    }
+}

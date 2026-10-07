@@ -27,6 +27,9 @@ libheif-rs = { version = "1.0", optional = true }
 turbojpeg = { version = "1.5", default-features = false, features = ["pkg-config", "require-simd"], optional = true }
 # Restore the original mtime after a write-back overwrite ([edit] rotate_keeps_mtime).
 filetime = "0.2"
+# localtime_r for capture-date fallbacks and organize log names (D-074): local time without a date
+# crate. Already in the lock file through the blik front-end.
+libc = "0.2"
 
 [build-dependencies]
 # Locates the system libwebp for the `libwebp` feature (build.rs); already in the lock file through
