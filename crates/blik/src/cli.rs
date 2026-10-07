@@ -33,6 +33,7 @@ pub const USAGE: &str = "usage: blik shrink  -o DIR [OPTIONS] INPUT...
 
 pub const FIX_USAGE: &str = "usage: blik strip  -o DIR [--gps-only] [OPTIONS] INPUT...
        blik orient -o DIR [--allow-lossy] [OPTIONS] INPUT...
+       blik optimize -o DIR [--progressive] [--level N] [OPTIONS] INPUT...
 
   Write NEW files into DIR under their own names (created if missing). Sources are only read; a
   file already in DIR is never replaced - the new one is named 'name (1).jpg'.
@@ -46,6 +47,11 @@ pub const FIX_USAGE: &str = "usage: blik strip  -o DIR [--gps-only] [OPTIONS] IN
            re-encoded (lossless); upright files are copied as they are; other formats skipped
   --allow-lossy  a JPEG whose size is not a multiple of its 8 / 16 px blocks cannot turn
                  losslessly - skipped unless this re-encodes it ([edit] jpeg_fallback_quality 95)
+  optimize the same pixels in fewer bytes: JPEG re-coded with optimized Huffman tables by
+           libjpeg-turbo, PNG recompressed by oxipng; all metadata kept; a file that would not
+           get smaller is copied as it is; other formats skipped
+  --progressive  optimize: write JPEGs progressive (often a few % smaller again)
+  --level N      optimize: oxipng effort 0-6 (default 2; higher is slower, rarely much smaller)
 
   -o, --out DIR        output folder (required)
   -r, --recursive      folders include their subfolders, mirrored under DIR
@@ -55,7 +61,7 @@ pub const FIX_USAGE: &str = "usage: blik strip  -o DIR [--gps-only] [OPTIONS] IN
 /// The usage text of a produce command.
 fn usage(sub: &str) -> &'static str {
     match sub {
-        "strip" | "orient" => FIX_USAGE,
+        "strip" | "orient" | "optimize" => FIX_USAGE,
         _ => USAGE,
     }
 }
@@ -131,6 +137,8 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
     let mut max_bytes: Option<u64> = None;
     let mut gps_only = false;
     let mut allow_lossy = false;
+    let mut progressive = false;
+    let mut level = 2u8;
     // flags that only shrink / convert understand, for strip / orient's refusal
     let mut encoder_flag: Option<String> = None;
     let mut it = args.iter();
@@ -158,6 +166,8 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
             "-o" | "--out" => out = Some(PathBuf::from(value(a)?)),
             "--gps-only" if sub == "strip" => gps_only = true,
             "--allow-lossy" if sub == "orient" => allow_lossy = true,
+            "--progressive" if sub == "optimize" => progressive = true,
+            "--level" if sub == "optimize" => level = number(&value(a)?, 0, 6, a)? as u8,
             "-r" | "--recursive" => recursive = true,
             "-v" | "--verbose" => {}
             "--first-frame" => first_frame = true,
@@ -204,18 +214,18 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
             }
             Op::Convert
         }
-        "strip" | "orient" => {
+        "strip" | "orient" | "optimize" => {
             if let Some(flag) = encoder_flag {
                 return Err(format!(
                     "{flag} is a shrink / convert option ({sub} never re-encodes by choice)"
                 ));
             }
-            if sub == "strip" {
-                Op::Strip { gps_only }
-            } else {
-                Op::Orient {
+            match sub {
+                "strip" => Op::Strip { gps_only },
+                "orient" => Op::Orient {
                     lossy_quality: allow_lossy.then_some(loaded.edit_jpeg_fallback_quality),
-                }
+                },
+                _ => Op::Optimize { progressive, level },
             }
         }
         other => return Err(format!("unknown command '{other}'")),

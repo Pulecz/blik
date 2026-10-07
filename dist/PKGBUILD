@@ -10,18 +10,19 @@ arch=('x86_64')
 # No url: local-only project, no public repository (namcap "Missing url" is answered here;
 # 0.6.0 and earlier carried an invented github.com URL).
 license=('MIT' 'Apache-2.0')
-# Linked (namcap): libturbojpeg (`turbo` feature, pkg-config), libheif (`heif` feature).
+# Linked (namcap): libturbojpeg (`turbo` feature, pkg-config), libheif (`heif` feature),
+# libdeflate (`png-squeeze`: oxipng's system-libdeflate, pkg-config).
 # dlopen'd at run time, so namcap reports them "may not be needed" - they ARE needed (the
 # binary names libwayland-client.so.0, libwayland-egl.so.1, libxkbcommon.so.0 and
 # libvulkan.so.1 for winit / wgpu to load). fontconfig dropped in 0.6.1: neither linked nor
 # loaded, and blik never asks resvg's fontdb for system fonts (no load_system_fonts call).
-depends=('glibc' 'libgcc' 'libjpeg-turbo' 'libheif' 'libwebp'
+depends=('glibc' 'libgcc' 'libjpeg-turbo' 'libheif' 'libwebp' 'libdeflate'
          'wayland' 'libxkbcommon' 'vulkan-icd-loader')
 makedepends=('cargo')
 optdepends=('vulkan-driver: GPU rendering backend for wgpu (e.g. vulkan-radeon, nvidia-utils)'
             'wl-clipboard: ctrl+c / ctrl+shift+c copy to the clipboard ([clipboard] in the config)')
-# lto stays: no -sys crate in the build compiles C (turbojpeg-sys and libheif-sys link the
-# system libraries via pkg-config; libwebp is linked through blik-core's own FFI, D-072). A vendored /
+# lto stays: no -sys crate in the build compiles C (turbojpeg-sys, libheif-sys and libdeflate-sys
+# link the system libraries via pkg-config; libwebp is linked through blik-core's own FFI, D-072). A vendored /
 # cmake -sys feature would need !lto.
 options=('!debug')
 # Build features (D-087; RESEARCH_leaner-builds.md has what each weighs). Remove one to build
@@ -30,8 +31,9 @@ options=('!debug')
 #   avif-out  AVIF output (convert --to avif; the rav1e encoder, 3.4 MB of the binary)
 #   heif      HEIC / AVIF viewing through the system libheif
 #   libwebp   lossy WebP output through the system libwebp (else WebP is written lossless)
+#   png-squeeze  `blik optimize` for PNG (oxipng on the system libdeflate, +0.3 MB)
 # An empty list is the minimal pure-Rust build (then drop the matching depends too).
-_features=(turbo avif-out heif libwebp)
+_features=(turbo avif-out heif libwebp png-squeeze)
 source=("$pkgname-$pkgver.tar.gz")
 sha256sums=('SKIP')
 

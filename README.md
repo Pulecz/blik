@@ -60,7 +60,10 @@ next-image) - no sugar, raw CSV + charts in bench/.
 - Clean copies (v0.7): `blik strip -o DIR INPUT...` removes all metadata but the colour
   profile (JPEG, PNG, WebP; the picture is not re-encoded), `--gps-only` just the position.
   `blik orient -o DIR INPUT...` turns photos upright by their EXIF tag (JPEG losslessly; a
-  JPEG that cannot turn losslessly is skipped unless `--allow-lossy`).
+  JPEG that cannot turn losslessly is skipped unless `--allow-lossy`). `blik optimize -o DIR
+  INPUT...` writes the same pixels in fewer bytes: JPEG re-coded by libjpeg-turbo
+  (`--progressive` too), PNG recompressed by oxipng (`--level`), all metadata kept; a file that
+  would not shrink is copied as it is.
 - Inspect (v0.7, read-only): `blik check INPUT...` finds damaged files (cut-off copies, lost
   sectors in JPEG / PNG / GIF; for WebP / AVIF / HEIC only cut-off files and broken headers)
   and exits 1 when any is damaged; the viewer marks a cut-off JPEG it still shows. `blik

@@ -22,7 +22,7 @@ check: ## cargo check the whole workspace
 test: ## run the workspace tests (with the heif + libwebp features the package ships)
 	cargo test --workspace --features blik/heif,blik/libwebp
 
-test-minimal: ## run the workspace tests of the minimal build (no turbo / avif-out / heif / libwebp, D-087)
+test-minimal: ## run the workspace tests of the minimal build (no turbo / avif-out / heif / libwebp / png-squeeze, D-087)
 	cargo test --workspace --no-default-features
 
 test-features: ## run the workspace tests with no features, then each blik feature alone; a release runs all three

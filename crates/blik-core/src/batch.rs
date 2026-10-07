@@ -44,6 +44,10 @@ pub enum Op {
     /// The EXIF orientation baked into the pixels, the tag reset: JPEG losslessly; a JPEG that cannot
     /// turn losslessly is skipped, or re-encoded at `lossy_quality` (`--allow-lossy`).
     Orient { lossy_quality: Option<u8> },
+    /// Smaller files, same pixels (T-038, D-094): JPEG Huffman tables rebuilt by libjpeg-turbo
+    /// (`progressive` = progressive coding), PNG recompressed by oxipng at `level` 0-6; every
+    /// marker / chunk kept. A result that is not smaller is the source copied as it is.
+    Optimize { progressive: bool, level: u8 },
 }
 
 impl Op {
@@ -53,6 +57,7 @@ impl Op {
             Op::Convert => "convert",
             Op::Strip { .. } => "strip",
             Op::Orient { .. } => "orient",
+            Op::Optimize { .. } => "optimize",
         }
     }
 }
@@ -330,6 +335,9 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
     match job.op {
         Op::Strip { gps_only } => return strip_one(item, &bytes, gps_only),
         Op::Orient { lossy_quality } => return orient_one(job, item, &bytes, lossy_quality),
+        Op::Optimize { progressive, level } => {
+            return optimize_one(item, &bytes, progressive, level)
+        }
         Op::Shrink { .. } | Op::Convert => {}
     }
     let ext = item
@@ -357,7 +365,9 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
         (_, Some(f)) => f,
         (Op::Shrink { .. }, None) => target_format(source, has_alpha),
         (Op::Convert, None) => return Err("convert needs a target format (--to)".into()),
-        (Op::Strip { .. } | Op::Orient { .. }, None) => unreachable!("handled before decoding"),
+        (Op::Strip { .. } | Op::Orient { .. } | Op::Optimize { .. }, None) => {
+            unreachable!("handled before decoding")
+        }
     };
 
     let (fill, size, max_bytes) = match job.op {
@@ -366,7 +376,9 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
             fill,
             max_bytes,
         } => (fill, Some(size), max_bytes),
-        Op::Convert | Op::Strip { .. } | Op::Orient { .. } => (None, None, None),
+        Op::Convert | Op::Strip { .. } | Op::Orient { .. } | Op::Optimize { .. } => {
+            (None, None, None)
+        }
     };
     let (img, cropped) = match fill {
         Some((fw, fh)) => crop_to_aspect(&img, fw, fh),
@@ -430,6 +442,59 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
 /// The source's own file name: strip and orient keep the format, so the name stays as it was.
 fn same_name(src: &Path) -> &OsStr {
     src.file_name().unwrap_or(OsStr::new("image"))
+}
+
+/// Skip reason: optimize has no lossless path for this format.
+pub const SKIP_NO_OPTIMIZE: &str = "format without a lossless optimize";
+/// Skip reason: the JPEG / PNG optimizer is not in this build.
+pub const SKIP_OPTIMIZE_NOT_BUILT: &str = "optimizer not compiled in";
+
+/// Whether this build squeezes PNGs (the `png-squeeze` feature, D-094).
+pub const PNG_SQUEEZE: bool = cfg!(feature = "png-squeeze");
+
+#[cfg(feature = "png-squeeze")]
+fn squeeze_png(bytes: &[u8], level: u8) -> Result<Option<Vec<u8>>, String> {
+    // Options::from_preset keeps every chunk (strip = None) and checks nothing is lost.
+    oxipng::optimize_from_memory(bytes, &oxipng::Options::from_preset(level.min(6)))
+        .map(Some)
+        .map_err(|e| format!("oxipng: {e}"))
+}
+
+#[cfg(not(feature = "png-squeeze"))]
+fn squeeze_png(_: &[u8], _: u8) -> Result<Option<Vec<u8>>, String> {
+    Ok(None)
+}
+
+/// `blik optimize`: the same pixels in fewer bytes, under the source's own name; never larger.
+fn optimize_one(
+    item: &Item,
+    bytes: &[u8],
+    progressive: bool,
+    level: u8,
+) -> Result<Outcome, String> {
+    let smaller = match sniff(bytes) {
+        Some(Format::Jpeg) => crate::edit::optimize_jpeg(bytes, progressive)?,
+        Some(Format::Png) => squeeze_png(bytes, level)?,
+        _ => return Ok(Outcome::Skipped(SKIP_NO_OPTIMIZE)),
+    };
+    let Some(out) = smaller else {
+        return Ok(Outcome::Skipped(SKIP_OPTIMIZE_NOT_BUILT));
+    };
+    if out.len() >= bytes.len() {
+        let dest = write_new(&item.dest_dir, same_name(&item.src), bytes)?;
+        return Ok(Outcome::Copied {
+            dest,
+            bytes: bytes.len() as u64,
+        });
+    }
+    let dest = write_new(&item.dest_dir, same_name(&item.src), &out)?;
+    Ok(Outcome::Written {
+        dest,
+        bytes_in: bytes.len() as u64,
+        bytes_out: out.len() as u64,
+        lost: Vec::new(),
+        notes: Vec::new(),
+    })
 }
 
 /// `blik strip`: filter the bytes, write them under the source's own name.
@@ -1215,6 +1280,102 @@ mod tests {
             .save(&p)
             .unwrap();
         p
+    }
+
+    /// A baseline JPEG WITHOUT optimized Huffman tables (libjpeg-turbo's default), with an EXIF
+    /// APP1 after SOI - what a camera or an old tool writes.
+    #[cfg(feature = "turbo")]
+    fn plain_jpeg(dir: &Path, name: &str) -> PathBuf {
+        let img = photo(320, 240);
+        let image = turbojpeg::Image {
+            pixels: img.rgba.as_slice(),
+            width: 320,
+            pitch: 320 * 4,
+            height: 240,
+            format: turbojpeg::PixelFormat::RGBA,
+        };
+        let mut c = turbojpeg::Compressor::new().unwrap();
+        c.set_quality(90).unwrap();
+        let jpeg = c.compress_to_vec(image).unwrap();
+        let tiff = exif_tiff(1);
+        let mut out = jpeg[..2].to_vec();
+        out.extend([0xFF, 0xE1]);
+        out.extend(((2 + 6 + tiff.len()) as u16).to_be_bytes());
+        out.extend(b"Exif\0\0");
+        out.extend(tiff);
+        out.extend(&jpeg[2..]);
+        let p = dir.join(name);
+        std::fs::write(&p, out).unwrap();
+        p
+    }
+
+    #[cfg(feature = "turbo")]
+    fn rgba_of(path: &Path) -> Vec<u8> {
+        crate::decode::decode(&crate::source::Source::File(path.to_path_buf()))
+            .unwrap()
+            .frames
+            .remove(0)
+            .image
+            .rgba
+    }
+
+    #[cfg(feature = "turbo")]
+    #[test]
+    fn optimize_shrinks_keeps_pixels_and_markers_and_never_grows() {
+        let dir = scratch("optimize-op");
+        let src = dir.join("in");
+        std::fs::create_dir_all(&src).unwrap();
+        let plain = plain_jpeg(&src, "plain.jpg");
+        let png = src.join("big.png");
+        image::RgbImage::from_fn(200, 150, |x, y| image::Rgb([x as u8, y as u8, 40]))
+            .save(&png)
+            .unwrap();
+        gif_file(&src);
+        let out = dir.join("out");
+        let op = |progressive| Op::Optimize {
+            progressive,
+            level: 2,
+        };
+        let (s, _) = run_all(&job(op(false), vec![src.clone()], &out));
+        assert_eq!(
+            s.skipped_other.get(SKIP_NO_OPTIMIZE),
+            Some(&1),
+            "{}",
+            s.line("optimize")
+        );
+        let opt = out.join("plain.jpg");
+        let (a, b) = (std::fs::read(&plain).unwrap(), std::fs::read(&opt).unwrap());
+        assert!(
+            b.len() < a.len(),
+            "optimized Huffman tables are smaller: {} -> {}",
+            a.len(),
+            b.len()
+        );
+        assert_eq!(rgba_of(&opt), rgba_of(&plain), "the same pixels");
+        assert_eq!(
+            crate::jpeg_meta::metadata_segments(&b),
+            crate::jpeg_meta::metadata_segments(&a),
+            "every marker copied"
+        );
+        if PNG_SQUEEZE {
+            let small = std::fs::read(out.join("big.png")).unwrap();
+            assert!(small.len() < std::fs::metadata(&png).unwrap().len() as usize);
+            assert_eq!(rgba_of(&out.join("big.png")), rgba_of(&png));
+            assert_eq!(s.written, 2);
+        } else {
+            assert_eq!(s.skipped_other.get(SKIP_OPTIMIZE_NOT_BUILT), Some(&1));
+        }
+        // Optimizing the optimized file gains nothing: the source is copied, never grown.
+        let again = dir.join("again");
+        let (s, _) = run_all(&job(op(false), vec![opt.clone()], &again));
+        assert_eq!((s.written, s.copied), (0, 1), "{}", s.line("optimize"));
+        assert_eq!(std::fs::read(again.join("plain.jpg")).unwrap(), b);
+        // --progressive writes a progressive frame (SOF2).
+        let prog = dir.join("prog");
+        run_all(&job(op(true), vec![plain.clone()], &prog));
+        let p = std::fs::read(prog.join("plain.jpg")).unwrap();
+        assert!(p.windows(2).any(|w| w == [0xFF, 0xC2]), "SOF2 present");
+        assert_eq!(rgba_of(&prog.join("plain.jpg")), rgba_of(&plain));
     }
 
     #[test]

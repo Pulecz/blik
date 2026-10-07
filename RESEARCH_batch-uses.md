@@ -9,7 +9,8 @@ uses 6 + 7 built (journal 0056);
 use 3 measured by spike S12 (journal 0057);
 uses 3 + 8 built (journal 0058); XMP carry (journal 0066);
 uses 11 + 12 built (journal 0067);
-use 14 built (journal 0077).
+use 14 built (journal 0077);
+uses 13 + 21 built as `blik optimize` (journal 0079).
 
 The owner picked nearly every batch use offered (journal 0042) and asked to "implement only
 the truly useful". This file looks at each use: how the established tools do it, what blik
@@ -243,6 +244,7 @@ Practice: `jpegtran -optimize -progressive -copy all` (`man jpegtran`; NOTE the 
 `-copy comments` drops EXIF, finding 4). blik: `turbojpeg::Transform` `optimize` /
 `progressive` with all markers copied. Gain "generally 5% or less" for optimize (turbojpeg
 doc); progressive gain UNVERIFIED. Value: low. PROPOSED: later, spike n.
+blik: HAVE as `blik optimize` (0.6.17, journal 0079, D-094; markers copied, `--progressive`).
 
 ### 14. Duplicate finder (new idea)
 Practice: czkawka / dupeGuru (UNVERIFIED versions; not installed). blik: exact duplicates by
@@ -320,6 +322,8 @@ Practice: `oxipng -o 4`. blik: the oxipng crate 10.2.1 (MIT) pulls libdeflate as
 plus its own CLI deps by default (`binary`, `parallel`, `zopfli`). The owner has the oxipng
 binary installed (10.2.1). Value: real for screenshots, but the binary does it with no blik
 code. PROPOSED: out as native code; an argv shell-out hook (D-014) later, spike n.
+Superseded by D-068 (native oxipng) and D-094: blik: HAVE as `blik optimize` for PNG (oxipng
+without its CLI deps, on the SYSTEM libdeflate, +0.29 MB; journal 0079).
 
 ### 22. Archive recompress
 Practice: jpegli re-encode ("35% compression ratio improvement at high quality", Google

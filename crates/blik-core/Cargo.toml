@@ -36,13 +36,15 @@ filetime = "0.2"
 # crate. Already in the lock file through the blik front-end.
 libc = "0.2"
 
+# T-038 (D-094): lossless PNG recompression; parallel trials share the rayon pool image uses.
+oxipng = { version = "10.2", default-features = false, features = ["parallel"], optional = true }
 [build-dependencies]
 # Locates the system libwebp for the `libwebp` feature (build.rs); already in the lock file through
 # turbojpeg-sys.
 pkg-config = { version = "0.3", optional = true }
 
 [features]
-default = ["turbo", "avif-out"]
+default = ["turbo", "avif-out", "png-squeeze"]
 # AVIF OUTPUT (`blik convert --to avif`, the chooser's `a`): the rav1e encoder, 3.4 MB of the
 # binary (T-025, D-087). Off = "AVIF output not compiled in"; AVIF viewing (libheif) is separate.
 avif-out = ["image/avif"]
@@ -52,3 +54,7 @@ turbo = ["dep:turbojpeg"]
 # linked via pkg-config like libjpeg-turbo / libheif - no C compiled in the build. Without it WebP is
 # written lossless (pure-Rust image-webp) and the summary says so.
 libwebp = ["dep:pkg-config"]
+# PNG squeeze (`blik optimize`, T-038, D-094): oxipng without its CLI, zopfli or image deps, linked
+# to the SYSTEM libdeflate via pkg-config (no C compiled in the build - makepkg's lto stays safe).
+# +0.4 MB, so on by default; off (the pure-Rust build) = PNGs are skipped "not compiled in".
+png-squeeze = ["dep:oxipng", "oxipng/system-libdeflate"]

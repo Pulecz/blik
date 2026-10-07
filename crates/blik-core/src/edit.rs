@@ -338,6 +338,13 @@ pub fn write_bulk(
     r
 }
 
+/// `blik optimize` for a JPEG (T-038): the same DCT data re-entropy-coded by libjpeg-turbo with
+/// optimized Huffman tables (or progressive coding), every marker copied. `Ok(None)` = this build
+/// has no libjpeg-turbo.
+pub fn optimize_jpeg(bytes: &[u8], progressive: bool) -> Result<Option<Vec<u8>>, String> {
+    jpeg::optimize_bytes(bytes, progressive)
+}
+
 /// A crop region in DISPLAY space: the pixels the user sees (EXIF orientation and the view rotation
 /// already applied). Spike S9 pinned that turbojpeg applies the crop AFTER the transform op, in
 /// destination space - so what the user frames on screen is exactly the region the transform takes.
@@ -634,6 +641,19 @@ mod jpeg {
         }
     }
 
+    /// [`super::optimize_jpeg`]: a transform with no operation, only the entropy-coding options;
+    /// `copy_none` stays false, so every APPn / COM marker is copied.
+    pub fn optimize_bytes(bytes: &[u8], progressive: bool) -> Result<Option<Vec<u8>>, String> {
+        let mut transform = turbojpeg::Transform::op(turbojpeg::TransformOp::None);
+        transform.optimize = true;
+        transform.progressive = progressive;
+        turbojpeg::Transformer::new()
+            .map_err(|e| format!("libjpeg-turbo: {e}"))?
+            .transform_to_vec(&transform, bytes)
+            .map(Some)
+            .map_err(|e| format!("libjpeg-turbo: {e}"))
+    }
+
     /// What [`transform_bytes`] made of a JPEG.
     pub(super) enum Turned {
         Lossless(Vec<u8>),
@@ -839,6 +859,10 @@ mod jpeg {
             "this build lacks lossless JPEG support (blik-core built without the `turbo` feature)"
                 .into(),
         )
+    }
+
+    pub fn optimize_bytes(_: &[u8], _: bool) -> Result<Option<Vec<u8>>, String> {
+        Ok(None)
     }
 
     pub fn bulk_class(_: &Path, _: EditOp) -> super::BulkClass {
