@@ -4,6 +4,7 @@
 - **Commits:** this commit
 - **Tier:** 2
 - **Decisions:** D-081 (refines D-041); T-008
+- **Tag:** v0.6.13 -> cd2c42f (owner package test H-20, 2026-10-07)
 - **Done when:** ctrl+c pipes the shown file's bytes with its MIME type into `[clipboard]
   image_command`, ctrl+shift+c its path into `text_command`; no shell; a missing tool or a
   failing run shows in the status line; argv + MIME + run tests; the owner pastes in H-20.
@@ -42,4 +43,5 @@ Two traps found on the way:
 ## How to verify
 - `make test` (clipboard.rs argv / MIME / run tests, config.rs
   `clipboard_commands_parse_and_fall_back`).
-- Owner: H-20 (ctrl+c, paste into an app; ctrl+shift+c, paste into a terminal).
+- Owner (H-20, 2026-10-07): ctrl+c pasted the photo, ctrl+shift+c the path - "works".
+  namcap on the built package: the four known warnings only. Tag v0.6.13 -> cd2c42f.

@@ -40,4 +40,5 @@ Wayland drag-and-drop client by hand is not worth it for this one convenience.
 
 ## How to verify
 - `make test` (config.rs `fullscreen_fit_parses_the_five_modes`; input.rs name round trip).
-- Owner: H-20 (F11 twice; a drag from the file manager - expected to do nothing on Wayland).
+- Owner (H-20, 2026-10-07): F11 in and out with the mode restored - correct; a drop on
+  Wayland does nothing, as expected.

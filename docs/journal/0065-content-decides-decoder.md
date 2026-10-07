@@ -27,4 +27,5 @@ extension.
 
 ## How to verify
 - `make test` (decode.rs `the_bytes_decide_not_the_name`).
-- Owner: H-20 opens a renamed copy.
+- Owner (H-20, 2026-10-07): a JPEG copied to `renamed.png` opened, and fixext found
+  it.

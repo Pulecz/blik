@@ -45,4 +45,6 @@ RAWs back and removes `RAW/` again once it is empty.
 ## How to verify
 - `make test` (organize.rs `fixext_renames_by_content_and_takes_full_name_sidecars`,
   `rawsplit_moves_the_raw_half_into_raw_and_undo_brings_it_back`; `tests/cli_organize.rs`).
-- Owner: H-20 on a copy of the test folder.
+- Owner (H-20, 2026-10-07, a copy of their 10 photos): fixext dry run 1 to move, 10
+  already right; apply moved 1; rawsplit 1 moved, 10 without a RAW partner; `RAW/` held the
+  .RW2; two `blik undo` restored both and removed `RAW/`; `renamed.png` back.

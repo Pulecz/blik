@@ -1290,6 +1290,7 @@ missing here.
 | D-083 | 2026-10-07 | T-010: a checkerboard behind transparent images by default, viewer and grid; `[view] transparency = "checker"` or `"background"` | 5 | owner, journal 0068 |
 | D-084 | 2026-10-07 | T-011: files or folders dropped onto the window open as on the command line (one file = its folder positioned at it, several = that set, a folder = the folder); recent folders updated | 5 | owner, journal 0069 |
 | D-085 | 2026-10-07 | T-034: two organize commands (dry run, `--apply`, undo log, D-066): `blik fixext` renames a file whose bytes are another format to the right extension (full-name sidecars follow), `blik rawsplit` moves the RAW half of each RAW+JPEG pair (with its full-name sidecar) into a `RAW/` subfolder next to it; lone RAWs stay | 5 | owner, journal 0067 |
+| D-086 | 2026-10-07 | Measure before tiering: T-025 (what each piece weighs in binary size and RSS) runs BEFORE T-027, and T-027 gates only what the numbers show is worth it (amends the order in D-059 / T-025). Spike S11 tests burst grouping on frames extracted from the owner's 60 fps drone videos (every other frame), not camera bursts (the owner rarely shoots them); the owner extracts and runs it, aggregate counts only | 5 | owner, journal 0071 |
 
 ## 12. Extensibility architecture
 

@@ -46,4 +46,5 @@ vendor blocks 1".
 ## How to verify
 - `make test` (jpeg_meta.rs `xmp_is_read_mpf_is_not_other_and_orientation_resets`, encode.rs
   `metadata_travels_and_losses_are_named`).
-- Owner: H-20 converts one of their photos and reads it back with exiftool.
+- Owner (H-20, 2026-10-07): XMP Subject `blik-test` on their photo arrived in the webp
+  and the png (exiftool printed it twice).

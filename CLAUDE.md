@@ -36,9 +36,9 @@ strip and orient (D-075) = v0.6.9 TAGGED (journal 0056). S12 FAIL (journal 0057)
 check` and `blik stats` with stated limits (D-076, D-077), the MPF fix, the viewer's
 damaged-JPEG line, `[edit] crop_aspect_ratios`, shift+alt+s, `?` help = v0.6.12 TAGGED
 (journals 0058-0064). Eight S tasks (D-081..D-085, journals 0065-0070; T-011 blocked on
-winit's missing Wayland file drop) = 0.6.13 (one combined owner test H-20).
-Next: T-027 tiers + T-025, T-005, T-026 S11 (M tasks, next sessions), then v0.8. Milestone
-order lives in ROADMAP.md; v1.0 is D-024.
+winit's missing Wayland file drop) = v0.6.13 TAGGED.
+Next: T-025 measure, then T-027 gating what weighs (D-086); T-005, T-026 S11 (drone-video
+frames), then v0.8. Milestone order lives in ROADMAP.md; v1.0 is D-024.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

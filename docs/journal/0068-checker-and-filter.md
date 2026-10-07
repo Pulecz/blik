@@ -50,4 +50,5 @@ decoded again.
 ## How to verify
 - `make test` (main.rs `filter_auto_is_smooth_up_to_200_percent_and_the_checker_tile_
   alternates`, config.rs `view_transparency_is_checker_unless_background`).
-- Owner: H-20 (a transparent PNG, zoom to 400 %, `n`).
+- Owner (H-20, 2026-10-07): checkerboard in viewer and grid, sharp pixels when zoomed,
+  `n` cycles - confirmed.
