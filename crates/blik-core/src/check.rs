@@ -155,13 +155,53 @@ fn jpeg_decode(bytes: &[u8]) -> Result<(), String> {
 /// `Ok(Some(warning))` = intact with something odd; `Err` = damaged.
 type Walk = Result<Option<String>, String>;
 
+/// A warning for bytes after an image: none for zero padding, else the count and the first bytes in
+/// hex, so a false alarm on some camera's files explains itself.
 fn trailing(rest: &[u8]) -> Option<String> {
-    (!rest.is_empty() && rest.iter().any(|b| *b != 0))
-        .then(|| format!("{} bytes after the end of the image", rest.len()))
+    let odd = rest.iter().position(|b| *b != 0)?;
+    Some(format!(
+        "{} bytes after the end of the image (at +{odd}: {})",
+        rest.len(),
+        hex(&rest[odd..])
+    ))
 }
 
+fn hex(b: &[u8]) -> String {
+    let shown: Vec<String> = b.iter().take(8).map(|x| format!("{x:02x}")).collect();
+    shown.join(" ")
+}
+
+/// The main JPEG's walk, then what follows it: camera previews (MPF) are whole JPEGs stored after
+/// the main one, possibly behind 0x00 / 0xFF padding; each is walked to its own end. Padding and
+/// previews are normal, a cut-off preview or other data is a warning.
 fn jpeg_walk(b: &[u8]) -> Walk {
-    let (mut pos, mut frame, mut scan) = (2usize, false, false);
+    let end = jpeg_end(b, 0)?;
+    let mut pos = end;
+    loop {
+        while pos < b.len() && (b[pos] == 0 || (b[pos] == 0xFF && b.get(pos + 1) != Some(&0xD8))) {
+            pos += 1;
+        }
+        if pos == b.len() {
+            return Ok(None);
+        }
+        if b[pos + 1..].first() != Some(&0xD8) {
+            return Ok(trailing(&b[end..]));
+        }
+        match jpeg_end(b, pos) {
+            Ok(e) => pos = e,
+            Err(_) => {
+                return Ok(Some(format!(
+                    "a camera preview after the image is cut off ({} bytes after the end)",
+                    b.len() - end
+                )))
+            }
+        }
+    }
+}
+
+/// Walk one JPEG starting at `start` (its SOI) to its EOI; the offset just after the EOI.
+fn jpeg_end(b: &[u8], start: usize) -> Result<usize, String> {
+    let (mut pos, mut frame, mut scan) = (start + 2, false, false);
     loop {
         if pos + 2 > b.len() {
             return Err("cut off (no end-of-image marker)".into());
@@ -179,13 +219,7 @@ fn jpeg_walk(b: &[u8]) -> Walk {
                 if !(frame && scan) {
                     return Err("end-of-image marker before the image data".into());
                 }
-                let rest = &b[pos + 2..];
-                // camera previews (MPF) are whole JPEGs stored after the main one
-                return Ok(if rest.starts_with(&[0xFF, 0xD8]) {
-                    None
-                } else {
-                    trailing(rest)
-                });
+                return Ok(pos + 2);
             }
             0x01 | 0xD0..=0xD7 => {
                 pos += 2;
@@ -548,10 +582,40 @@ mod tests {
         assert_eq!(check_bytes(None, &padded).1, Verdict::Ok);
         let mut junk = jpeg.clone();
         junk.extend_from_slice(b"junk");
-        assert!(matches!(check_bytes(None, &junk).1, Verdict::Warn(_)));
+        match check_bytes(None, &junk).1 {
+            Verdict::Warn(w) => assert!(w.contains("4 bytes") && w.contains("6a 75 6e 6b"), "{w}"),
+            v => panic!("{v:?}"),
+        }
         let mut png = file(Format::Png, false);
         png.extend_from_slice(b"junk");
         assert!(matches!(check_bytes(None, &png).1, Verdict::Warn(_)));
+    }
+
+    #[test]
+    fn padded_and_chained_camera_previews_are_normal() {
+        let jpeg = file(Format::Jpeg, false);
+        for pad in [0x00u8, 0xFF] {
+            let mut f = jpeg.clone();
+            f.extend_from_slice(&[pad; 300]);
+            f.extend_from_slice(&jpeg);
+            f.extend_from_slice(&[0u8; 17]);
+            f.extend_from_slice(&jpeg);
+            assert_eq!(check_bytes(None, &f).1, Verdict::Ok, "padding {pad:#x}");
+        }
+        let mut cut = jpeg.clone();
+        cut.extend_from_slice(&[0u8; 64]);
+        cut.extend_from_slice(&jpeg[..jpeg.len() / 2]);
+        match check_bytes(None, &cut).1 {
+            Verdict::Warn(w) => assert!(w.contains("preview after the image is cut off"), "{w}"),
+            v => panic!("{v:?}"),
+        }
+        let mut odd = jpeg.clone();
+        odd.extend_from_slice(&[0u8; 8]);
+        odd.extend_from_slice(b"MPF\0rest");
+        match check_bytes(None, &odd).1 {
+            Verdict::Warn(w) => assert!(w.contains("(at +8: 4d 50 46 00"), "{w}"),
+            v => panic!("{v:?}"),
+        }
     }
 
     #[test]

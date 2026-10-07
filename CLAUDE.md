@@ -33,8 +33,8 @@ TAGGED (journal 0050); their GUI keys alt+s / alt+x = v0.6.6 TAGGED (journal 005
 2.6.0 (journal 0051). Lossy WebP (system libwebp) = v0.6.7 TAGGED (journal 0054). Organize
 commands `blik rename` / `datefolders` / `undo` = v0.6.8 TAGGED (journal 0055). T-032
 strip and orient (D-075) = v0.6.9 TAGGED (journal 0056). S12 FAIL (journal 0057); `blik
-check` and `blik stats` with stated limits (D-076, D-077) = 0.6.10 (journal 0058; owner test
-H-17).
+check` and `blik stats` with stated limits (D-076, D-077) = 0.6.11 (journals 0058, 0059;
+owner test H-18).
 Next: T-027 tiers, T-028 `?` help (v0.7.0, D-073), then v0.8. Milestone order lives in
 ROADMAP.md; v1.0 is D-024.
 

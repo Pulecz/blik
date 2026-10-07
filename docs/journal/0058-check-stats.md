@@ -70,4 +70,11 @@ undated, cameras TestCam 7. Tests: 245 with heif + libwebp, 206 in the pure-Rust
 - `make test` (check.rs: good files ok, truncation in every format, zeroed JPEG sector, PNG
   bit flip, trailers, HEIF boxes, GIF trailer, the folder run; stats.rs: aggregates and no
   names; `tests/cli_check.rs`).
-- Owner: H-17 on ~/tmp/blik_test/PHOTOS.
+- Owner (H-17, 2026-10-07, their 10 test photos, aggregate only): check 0 ok, 10 warning
+  (428001 .. 1013467 bytes after the end of the image), 0 damaged, exit 0; a copy with one
+  photo cut to 3 MB added = 1 damaged ("no end-of-image marker"), exit 1. stats: 10 JPEG,
+  4592x3448, 10 dates on 10 days, one camera model, lenses none recorded (this camera keeps
+  the lens in its maker note, which kamadak-exif does not read), ISO 200 / 200 / 3200, focal
+  length and aperture on 9 of 10. NOT tagged: every good photo warned - fixed in journal
+  0059 (0.6.11). makepkg 184 s under machine load; owner: 80 s is fine, build numbers are
+  chased near v1.0.
