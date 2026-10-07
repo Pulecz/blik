@@ -20,8 +20,8 @@ pub const USAGE: &str = "usage: blik shrink  -o DIR [OPTIONS] INPUT...
   --quality Q          1-100 for jpeg / avif   ([batch] jpeg_quality 85, avif_quality 70)
   --metadata all|none  carry EXIF / ICC / XMP as far as the format can ([batch] metadata, all)
   --first-frame        write the first frame of an animated image (default: skip it)
-  -j, --jobs N         images at once (0 = up to 4)
-  -v, --verbose        print each written file
+  -j, --jobs N         images at once (0 = up to 4; an AVIF encode itself uses every core)
+  -v, --verbose        print each written file and the metadata it could not carry
   shrink only:
   --size N | WxH       fit inside N x N (or W x H) pixels, never enlarge ([batch] shrink_size 2048)
   --fill WxH           centre-crop to that aspect, then scale to exactly W x H (never enlarge)
@@ -52,7 +52,8 @@ pub fn run(sub: &str, args: &[String], config_path: Option<&Path>) -> i32 {
     let summary = batch::run(&job, &items, &|item, outcome| match outcome {
         Outcome::Failed(e) => eprintln!("blik {sub}: {}: {e}", item.src.display()),
         Outcome::Written { dest, lost, .. } => {
-            if !lost.is_empty() {
+            // Losses are counted per kind in the summary; the per-file list is -v's.
+            if verbose && !lost.is_empty() {
                 eprintln!(
                     "blik {sub}: {}: {} not carried into {}",
                     item.src.display(),

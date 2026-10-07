@@ -139,6 +139,8 @@ pub struct Summary {
     pub failed: usize,
     /// Files whose output lacks some of the source's metadata.
     pub metadata_lost: usize,
+    /// The same, per kind of metadata ("ICC" -> 3 files), for the summary line.
+    pub lost_kinds: std::collections::BTreeMap<&'static str, usize>,
     pub bytes_in: u64,
     pub bytes_out: u64,
 }
@@ -157,6 +159,9 @@ impl Summary {
                 self.bytes_out += bytes_out;
                 if !lost.is_empty() {
                     self.metadata_lost += 1;
+                }
+                for kind in lost {
+                    *self.lost_kinds.entry(kind).or_default() += 1;
                 }
             }
             Outcome::Copied { bytes, .. } => {
@@ -192,10 +197,15 @@ impl Summary {
             mb(self.bytes_in),
             mb(self.bytes_out)
         );
-        if self.metadata_lost > 0 {
+        if !self.lost_kinds.is_empty() {
+            let kinds: Vec<String> = self
+                .lost_kinds
+                .iter()
+                .map(|(k, n)| format!("{k} {n}"))
+                .collect();
             s += &format!(
-                "; {} without some metadata (the target format cannot hold it)",
-                self.metadata_lost
+                "; not carried: {} (the target format cannot hold it; -v lists the files)",
+                kinds.join(", ")
             );
         }
         s
@@ -844,6 +854,26 @@ mod tests {
         let bytes = std::fs::read(only_file(&d.join("out"))).unwrap();
         assert!(!bytes.windows(7).any(|w| w == b"TestCam"));
         assert_eq!(crate::jpeg_meta::icc(&bytes), None);
+    }
+
+    #[test]
+    fn summary_line_counts_losses_per_kind() {
+        let mut s = Summary::default();
+        for lost in [vec!["ICC"], vec!["XMP/IPTC/comments", "ICC"], vec![]] {
+            s.add(&Outcome::Written {
+                dest: PathBuf::new(),
+                bytes_in: 0,
+                bytes_out: 0,
+                lost,
+            });
+        }
+        assert_eq!(s.metadata_lost, 2);
+        assert!(
+            s.line("convert")
+                .ends_with("; not carried: ICC 2, XMP/IPTC/comments 1 (the target format cannot hold it; -v lists the files)"),
+            "{}",
+            s.line("convert")
+        );
     }
 
     #[test]

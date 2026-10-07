@@ -518,17 +518,18 @@ earlier "Batch compress / optimize ... open question O-2" line is superseded)
   Never enlarges; an image that already fits, in the same format, under the budget, is
   copied byte for byte. Resize = Lanczos3 (the viewer keeps its Box filter). Metadata `all`
   (D-067): JPEG gets the source's APPn / COM segments, PNG / WebP get EXIF + ICC, AVIF gets
-  EXIF and loses ICC - every loss is counted in the summary; GPS-only stripping comes with
-  the strip module (T-032). `--max-size` (JPEG / AVIF) searches quality from Q down to 30;
-  still too big = that file is NOT written and reported. `--fill WxH` centre-crops to the
-  aspect, then scales to WxH (never up). Animated inputs are skipped and counted unless
-  `--first-frame`; SVG inputs are skipped (no pixel size). Writing: encode in memory, pick
-  the ` (n)` name (`fileops::unique_dest`), create it with create-new semantics (an existing
-  file is never replaced, even in a race), remove a partial file on error; sources are only
-  read. Workers: `-j`, default `[batch] jobs = 0` = min(cores, 4) (a 16 MP frame is 64 MB of
-  RGBA per worker). Summary on stdout, per-file errors on stderr, exit 1 if anything failed,
-  2 on a usage error. `[batch]` keys: shrink_size (2048), jpeg_quality (85), avif_quality,
-  avif_speed, jobs, metadata
+  EXIF and loses ICC - losses are counted per kind in the summary line, listed per file with
+  `-v` (owner 2026-10-07: ten identical stderr lines buried the summary); GPS-only stripping
+  comes with the strip module (T-032). `--max-size` (JPEG / AVIF) searches quality from Q
+  down to 30; still too big = that file is NOT written and reported. `--fill WxH`
+  centre-crops to the aspect, then scales to WxH (never up). Animated inputs are skipped and
+  counted unless `--first-frame`; SVG inputs are skipped (no pixel size). Writing: encode in
+  memory, pick the ` (n)` name (`fileops::unique_dest`), create it with create-new semantics
+  (an existing file is never replaced, even in a race), remove a partial file on error;
+  sources are only read. Workers: `-j`, default `[batch] jobs = 0` = min(cores, 4) (a 16 MP
+  frame is 64 MB of RGBA per worker). Summary on stdout, per-file errors on stderr, exit 1
+  if anything failed, 2 on a usage error. `[batch]` keys: shrink_size (2048), jpeg_quality
+  (85), avif_quality, avif_speed, jobs, metadata
 - v0.7.x: wrong extensions, RAW split, duplicates, CBZ, PDF, contact sheet, JPEG optimize,
   PNG squeeze (oxipng), lossy + animated WebP (libwebp), JPEG XL view + `cjxl` hook; sRGB
   with v0.9 colour - PLANNED (D-065, D-068, T-034..T-041)

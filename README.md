@@ -38,8 +38,8 @@ next-image) - no sugar, raw CSV + charts in bench/.
   other-format copies. INPUT = files and folders (`-r` keeps subfolders, mirrored under
   DIR). Sources are only read, nothing in DIR is ever replaced (`name (1).jpg`), photos come
   out upright, and EXIF / ICC / XMP travel as far as the format allows (the summary counts
-  what could not). Animated images are skipped unless `--first-frame`. `blik shrink --help`
-  lists every flag; `[batch]` in the config sets the defaults.
+  what could not; `-v` names the files). Animated images are skipped unless `--first-frame`.
+  `blik shrink --help` lists every flag; `[batch]` in the config sets the defaults.
 - Package it (Arch): `make build` stages `dist/` and runs makepkg, then
   `sudo pacman -U dist/blik-*.pkg.tar.zst`. Bare `make` lists targets.
 - `blik init` writes a complete, commented default config to

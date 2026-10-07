@@ -71,8 +71,15 @@ avif` of the 20 shrunk 2048x1536 files: 7.1 s at avif_speed 4, 6 and 8 alike (2.
 1536x2048, Orientation normal, Make kept. Sources' sha256 unchanged after every run. Owner's
 package test (H-12, 10 of their own photos, aggregate only): sources' sha256 unchanged;
 shrink 10 written, 62.4 MB -> 4.5 MB; convert to AVIF 10 written, 4.5 MB -> 2.1 MB in 3.2 s
-wall - rav1e threads on every core (about 20 at once) although `-j` is 4: `-j` counts images,
-not encoder threads (owner: leave it). Outputs looked right in blik.
+wall - rav1e threads on every core (about 20 at once) although `-j` is 4: `-j` counts
+images, not encoder threads (owner: leave it). Outputs looked right in blik.
+
+## After the package test
+The owner's run printed one "XMP/IPTC/comments not carried" line per photo - ten lines
+saying the same thing, and on a folder of a thousand the summary would scroll away. The
+summary now counts losses per kind (`not carried: ICC 2, XMP/IPTC/comments 10`) and `-v`
+lists the files; failures still print per file. `--help` also says that an AVIF encode uses
+every core by itself, so `-j` counts images, not CPU (owner: leave it that way).
 
 ## Side fix
 The pure-Rust build (`--no-default-features`) could not compile blik-core's tests: the JPEG

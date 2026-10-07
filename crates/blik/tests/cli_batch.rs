@@ -110,3 +110,47 @@ fn a_failed_file_makes_exit_1() {
     assert!(text(&o.stdout).contains("1 written"));
     assert!(out.join("good.png").is_file());
 }
+
+#[test]
+fn metadata_losses_are_one_summary_line_and_per_file_only_with_v() {
+    use blik_core::encode::Meta;
+    let r = root("losses");
+    let img = DecodedImage {
+        width: 16,
+        height: 16,
+        rgba: vec![128; 16 * 16 * 4],
+    };
+    let meta = Meta {
+        icc: Some(vec![1, 2, 3]),
+        ..Meta::default()
+    };
+    let s = Settings {
+        quality: 90,
+        avif_speed: 10,
+    };
+    for name in ["a.jpg", "b.jpg"] {
+        let bytes = encode(&img, Format::Jpeg, s, Some(&meta)).unwrap().bytes;
+        std::fs::write(r.join("in").join(name), bytes).unwrap();
+    }
+    let run = |out: &str, verbose: bool| {
+        let out = r.join(out);
+        let mut args = vec!["convert", "--to", "avif", "-o", out.to_str().unwrap()];
+        if verbose {
+            args.push("-v");
+        }
+        let input = r.join("in");
+        args.push(input.to_str().unwrap());
+        let o = blik(&r, &args);
+        assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+        (text(&o.stdout), text(&o.stderr))
+    };
+    let (stdout, stderr) = run("out", false);
+    assert!(stdout.contains("not carried: ICC 2"), "{stdout}");
+    assert!(!stderr.contains("not carried into"), "{stderr}");
+    let (_, stderr) = run("out-v", true);
+    assert_eq!(
+        stderr.matches("ICC not carried into").count(),
+        2,
+        "{stderr}"
+    );
+}
