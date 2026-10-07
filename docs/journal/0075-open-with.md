@@ -57,8 +57,8 @@ commented out.
 - **Assumed:** half-written files are rare: most editors write a temporary file and rename it
   over the original. **Would break if:** an editor writes in place slowly. blik may then
   decode a partial file once, and the next mtime change reloads it whole.
-- **Assumed:** 35 chooser keys are enough. **Would break if:** more image apps are installed
-  - the rest are not listed. Bind `open_with_n` or add an `[open_with]` entry for them.
+- **Assumed:** 35 chooser keys are enough. **Would break if:** more image apps are installed;
+  the rest are not listed. Bind `open_with_n` or add an `[open_with]` entry for them.
 
 ## How to verify
 - `make test`: `open_with::tests` (argv, config warnings, desktop parse + scan, keys, spawn),
