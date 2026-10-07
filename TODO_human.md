@@ -14,9 +14,10 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-30** (2026-10-08, unblocks tag v0.6.22) Install 0.6.22 and run the test script: the
-  file work off the window thread (T-049, journal 0091) on copies of your photos - a move to
-  another filesystem (/tmp) and its undo, a rotate + undo, ctrl+c.
+- **H-30** (2026-10-08, unblocks tag v0.6.23) Install 0.6.23 and run the test script: the
+  file work off the window thread (T-049, journal 0091) and the byte-exact rotate undo (D-108,
+  journal 0092) on copies of your photos - a move to another filesystem (/tmp) and its undo,
+  ONE rotate + undo, ctrl+c.
   ```
   (cd dist && makepkg -sircf)
   sh h30.sh
