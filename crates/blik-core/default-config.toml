@@ -348,6 +348,8 @@ q = "quit"
 #   for a single generation; repeated re-encodes of the same file still add up.
 # Crop (alt+c) is always lossless (JPEG origin snapped to the compression grid, PNG exact) and has
 #   no mtime key: a crop changes WHAT the photo is, so the mtime always updates.
+# crop_aspect_ratios = ["1:1", "4:3", "3:2", "16:9"]: the ratios Shift snaps a crop to while
+#   dragging (each also turned, 3:2 -> 2:3; the nearest wins). [] = Shift does not snap.
 # undo = "trash" (default): `u` undoes on-disk edits, in the same history as cull ([undo] below).
 #   A crop or the lossy re-encode throws pixels away, so the ORIGINAL goes to the trash first (on
 #   the same disk that is a rename: instant, no copy) and undo brings it back, sending the edited
@@ -364,6 +366,7 @@ q = "quit"
 # rotate_keeps_mtime = true
 # jpeg_lossy_fallback = true
 # jpeg_fallback_quality = 95
+# crop_aspect_ratios = ["1:1", "4:3", "3:2", "16:9"]
 # undo = "trash"
 # undo_memory_mb = 512
 

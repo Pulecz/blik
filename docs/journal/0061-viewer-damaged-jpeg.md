@@ -16,9 +16,9 @@ part filled in grey and no error, so a damaged copy looks like an odd photo. Now
 the viewer decodes also gets the 0.5 ms structure walk that `blik check` uses. When the walk
 fails ("cut off (no end-of-image marker)"), the note travels with the decoded picture, also
 through the smaller fit-to-screen copy the prefetch makes. The viewer then prints it in
-amber above the status line: `damaged JPEG: cut off (no end-of-image marker) - the missing part
-shows grey`. A small file cut badly enough fails to decode at all and shows the decoder's
-error as before.
+amber above the status line: `damaged JPEG: cut off (no end-of-image marker) - the
+missing part shows grey`. A small file cut badly enough fails to decode at all and shows
+the decoder's error as before.
 
 ## Concepts explained
 - **Struct update syntax.** `Frames { damage: ..., ..Frames::still(img) }` builds a value

@@ -70,9 +70,6 @@ fn radius_for(pf: &Prefetcher, id: Option<ItemId>, cache_bytes: usize) -> usize 
 /// Pixels moved per keyboard pan step.
 const PAN_STEP: f32 = 60.0;
 
-/// Builtin aspect ratios Shift snaps the crop to (plus each inverse). A config list can come later.
-const CROP_ASPECTS: [(f32, f32); 4] = [(1.0, 1.0), (4.0, 3.0), (3.0, 2.0), (16.0, 9.0)];
-
 /// What the pointer is doing to the crop rect (coords in display-image pixels, f32 so a slow drag
 /// does not accumulate rounding).
 enum CropDrag {
@@ -116,9 +113,15 @@ struct CropState {
 }
 
 /// Build a float rect (x0, y0, x1, y1) from a drag anchor to the pointer with the satty modifier
-/// grammar: Ctrl = square, Shift = snap the aspect to [`CROP_ASPECTS`] (inverses included, width
-/// leads), Alt = centered on the anchor instead of cornered.
-fn drag_rect(anchor: (f32, f32), cur: (f32, f32), m: &egui::Modifiers) -> (f32, f32, f32, f32) {
+/// grammar: Ctrl = square, Shift = snap the aspect to one of `aspects` (`[edit] crop_aspect_ratios`,
+/// inverses included, width leads; an empty list does not snap), Alt = centered on the anchor instead
+/// of cornered.
+fn drag_rect(
+    anchor: (f32, f32),
+    cur: (f32, f32),
+    m: &egui::Modifiers,
+    aspects: &[(f32, f32)],
+) -> (f32, f32, f32, f32) {
     let mut dx = cur.0 - anchor.0;
     let mut dy = cur.1 - anchor.1;
     let (sx, sy) = (
@@ -129,12 +132,12 @@ fn drag_rect(anchor: (f32, f32), cur: (f32, f32), m: &egui::Modifiers) -> (f32, 
         let s = dx.abs().max(dy.abs());
         dx = s * sx;
         dy = s * sy;
-    } else if m.shift {
+    } else if m.shift && !aspects.is_empty() {
         let (adx, ady) = (dx.abs().max(1.0), dy.abs().max(1.0));
         let ratio = adx / ady;
         let mut best = (1.0f32, 1.0f32);
         let mut best_err = f32::INFINITY;
-        for (a, b) in CROP_ASPECTS {
+        for &(a, b) in aspects {
             for (a, b) in [(a, b), (b, a)] {
                 let err = (ratio.ln() - (a / b).ln()).abs();
                 if err < best_err {
@@ -280,6 +283,8 @@ struct App {
     /// cannot be rotated losslessly (edges not MCU-aligned).
     jpeg_lossy_fallback: bool,
     jpeg_fallback_quality: u8,
+    /// `[edit] crop_aspect_ratios` (T-004): what Shift snaps a crop to.
+    crop_aspects: Vec<(f32, f32)>,
     /// `[edit] undo` + `undo_memory_mb` (D-048, D-053): where a crop / lossy re-encode keeps the original.
     undo_policy: UndoPolicy,
     /// The undo / redo history of cull ops and on-disk edits (D-061). The newest edit record is
@@ -335,6 +340,11 @@ impl App {
         let rotate_keeps_mtime = loaded.edit_rotate_keeps_mtime;
         let jpeg_lossy_fallback = loaded.edit_jpeg_lossy_fallback;
         let jpeg_fallback_quality = loaded.edit_jpeg_fallback_quality;
+        let crop_aspects = loaded
+            .edit_crop_aspects
+            .iter()
+            .map(|&(a, b)| (a as f32, b as f32))
+            .collect();
         let undo_policy = UndoPolicy::new(loaded.edit_undo, loaded.edit_undo_memory_mb);
         let undo_depth = loaded.undo_depth;
         let batch_cfg = loaded.batch.clone();
@@ -437,6 +447,7 @@ impl App {
             rotate_keeps_mtime,
             jpeg_lossy_fallback,
             jpeg_fallback_quality,
+            crop_aspects,
             undo_policy,
             history: {
                 let mut h = History::new(undo_depth, undo_policy.memory_cap_bytes);
@@ -1076,7 +1087,7 @@ impl App {
             if let (Some(drag), Some(p)) = (&cs.drag, resp.interact_pointer_pos()) {
                 let cur = to_img(p);
                 let fr = match drag {
-                    CropDrag::Draw { anchor } => drag_rect(*anchor, cur, &mods),
+                    CropDrag::Draw { anchor } => drag_rect(*anchor, cur, &mods, &self.crop_aspects),
                     CropDrag::Grab { grab, orig } => {
                         let x0 = (cur.0 - grab.0).clamp(0.0, dw - orig.w as f32);
                         let y0 = (cur.1 - grab.1).clamp(0.0, dh - orig.h as f32);
@@ -1097,7 +1108,7 @@ impl App {
                             } else {
                                 orig.y as f32
                             };
-                            drag_rect((ax, ay), cur, &mods)
+                            drag_rect((ax, ay), cur, &mods, &self.crop_aspects)
                         } else if hx != 0 {
                             // Edge: only that edge follows; the other axis keeps its bounds.
                             let ax = if hx < 0 {

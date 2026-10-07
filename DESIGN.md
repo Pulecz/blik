@@ -452,7 +452,8 @@ Browser / organizer
 Structural edit
 - Crop - BUILT v0.6 (2026-10-01, journal 0032; spike S9): alt+c in the viewer opens a
   rubber-band with 8 handles over the image (drag draws, handles resize, drag inside moves;
-  Alt = centered, Shift = aspect-snap to 1:1/4:3/3:2/16:9 + inverses, Ctrl = square - the
+  Alt = centered, Shift = aspect-snap to `[edit] crop_aspect_ratios` + inverses (default
+  1:1/4:3/3:2/16:9; D-078, journal 0062), Ctrl = square - the
   satty grammar); Enter writes, Esc cancels, the mode owns the keyboard. JPEG = ONE lossless
   turbojpeg transform (net EXIF x view op + dest-space crop; the origin visibly snaps to the
   MCU grid, w/h free - S9); PNG pixel-exact re-encode; lossy formats refused. The mtime
@@ -1269,6 +1270,7 @@ missing here.
 | D-075 | 2026-10-07 | T-032 strip + auto-orient: PRODUCE commands `blik strip` and `blik orient` (`-o DIR`, sources untouched, D-066), CLI only - no GUI keys yet; strip default removes everything but the ICC profile (EXIF, XMP, IPTC, comments, MPF previews) without decoding - a photo whose Orientation is not 1 keeps a minimal Orientation-only EXIF so it still shows upright; `--gps-only` removes only GPS (EXIF GPS IFD zeroed, XMP and MPF previews dropped since they can hold it); orient turns JPEGs losslessly (turbojpeg, Orientation reset), a non-MCU-aligned JPEG is skipped + counted, `--allow-lossy` re-encodes it at `[edit] jpeg_fallback_quality` | 5 | owner, journal 0056 |
 | D-076 | 2026-10-07 | T-033: two read-only commands - `blik check` (full integrity pass, the decoder-strictness spike S12 picks the method) and `blik stats` (header + EXIF pass); check REPORTS only: ok / damaged / unsupported counts, damaged paths on stderr, exit 1 when any is damaged, never moves or deletes; stats prints aggregates only: formats, sizes, pixel and date ranges, photos per day, cameras, lenses, ISO / focal length / aperture ranges, undated count | 5 | owner, journal 0057 |
 | D-077 | 2026-10-07 | After spike S12 FAILED (a lost sector inside WebP / AVIF / HEIC picture data is invisible to every decoder - no checksum): ship `blik check` with that limit stated in its usage text and summary. JPEG is checked by a marker walk + a full libjpeg-turbo decode (blik's view decoder zune-jpeg pads damage silently and is never the check), PNG by its chunk CRCs, WebP / GIF / HEIF by size walks + decode; whole JPEGs after a JPEG's end (camera previews, also behind 0x00 / 0xFF padding; amended 2026-10-07, journal 0059) and zero padding are normal; with the camera's MPF index, each listed preview must be whole where the index says and unlisted runs under 512 bytes are alignment slack (Panasonic, journal 0060); other trailing data is a warning naming where it starts and its first bytes in hex. The viewer's silent display of a cut-off JPEG becomes T-045 (status-line warning) | 5 | owner, journal 0058 |
+| D-078 | 2026-10-07 | T-004: the crop's Shift-snap ratios become `[edit] crop_aspect_ratios` ("W:H" strings, default 1:1 / 4:3 / 3:2 / 16:9, each also as its inverse; a bad entry warns and is skipped; `[]` = no snap) | 5 | owner, journal 0062 |
 
 ## 12. Extensibility architecture
 

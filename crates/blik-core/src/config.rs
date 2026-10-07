@@ -246,6 +246,9 @@ pub struct LoadedConfig {
     pub edit_jpeg_lossy_fallback: bool,
     /// `[edit] jpeg_fallback_quality` (1-100, default 95): re-encode quality of that lossy fallback.
     pub edit_jpeg_fallback_quality: u8,
+    /// `[edit] crop_aspect_ratios` (T-004): the W:H ratios Shift snaps a crop to (each also as H:W);
+    /// default [`DEFAULT_CROP_ASPECTS`]; empty = Shift does not snap.
+    pub edit_crop_aspects: Vec<(u32, u32)>,
     /// `[edit] undo` (trash | memory | off, default trash): where a crop or lossy re-encode keeps the
     /// original so `u` can bring it back (D-048, D-053).
     pub edit_undo: crate::edit_undo::UndoMode,
@@ -296,6 +299,7 @@ impl LoadedConfig {
             edit_rotate_keeps_mtime: true,
             edit_jpeg_lossy_fallback: true,
             edit_jpeg_fallback_quality: crate::edit::DEFAULT_JPEG_FALLBACK_QUALITY,
+            edit_crop_aspects: DEFAULT_CROP_ASPECTS.to_vec(),
             edit_undo: crate::edit_undo::UndoMode::Trash,
             edit_undo_memory_mb: crate::edit_undo::DEFAULT_UNDO_MEMORY_MB,
             undo_depth: crate::history::DEFAULT_UNDO_DEPTH,
@@ -443,6 +447,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "rotate_keeps_mtime",
             "jpeg_lossy_fallback",
             "jpeg_fallback_quality",
+            "crop_aspect_ratios",
             "undo",
             "undo_memory_mb",
         ],
@@ -550,6 +555,7 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         label,
         w,
     ) as u8;
+    cfg.edit_crop_aspects = crop_aspects_from_toml(&table, label, w);
     cfg.edit_undo = edit_undo_from_toml(&table, label, w);
     cfg.edit_undo_memory_mb = section_integer(
         &table,
@@ -737,6 +743,46 @@ fn warn_unknown_entries(table: &toml::Table, label: &str, warnings: &mut Vec<Str
             }
         }
     }
+}
+
+/// Built-in `[edit] crop_aspect_ratios`.
+pub const DEFAULT_CROP_ASPECTS: [(u32, u32); 4] = [(1, 1), (4, 3), (3, 2), (16, 9)];
+
+/// Parse `[edit] crop_aspect_ratios`: an array of "W:H" strings (both whole numbers above 0). A bad
+/// entry warns and is skipped; an unset key gives the built-in four; an empty array turns the snap off.
+fn crop_aspects_from_toml(
+    table: &toml::Table,
+    label: &str,
+    w: &mut Vec<String>,
+) -> Vec<(u32, u32)> {
+    let Some(val) = table
+        .get("edit")
+        .and_then(|e| e.as_table())
+        .and_then(|e| e.get("crop_aspect_ratios"))
+    else {
+        return DEFAULT_CROP_ASPECTS.to_vec();
+    };
+    let Some(arr) = val.as_array() else {
+        w.push(format!(
+            "config: {label} [edit] crop_aspect_ratios must be an array like [\"1:1\", \"3:2\"], using the built-in list"
+        ));
+        return DEFAULT_CROP_ASPECTS.to_vec();
+    };
+    let mut out = Vec::new();
+    for v in arr {
+        let parsed = v.as_str().and_then(|s| {
+            let (a, b) = s.trim().split_once(':')?;
+            let (a, b) = (a.trim().parse::<u32>().ok()?, b.trim().parse::<u32>().ok()?);
+            (a > 0 && b > 0).then_some((a, b))
+        });
+        match parsed {
+            Some(r) => out.push(r),
+            None => w.push(format!(
+                "config: {label} [edit] crop_aspect_ratios entry {v} is not \"W:H\" (like \"3:2\"), ignored"
+            )),
+        }
+    }
+    out
 }
 
 /// Parse `[cull] companion_exts` (an array of extensions; default the built-in list). Non-strings and
@@ -1295,6 +1341,24 @@ mod tests {
             "t",
         );
         assert!(cfg.cull_companions.is_off());
+    }
+
+    #[test]
+    fn crop_aspect_ratios_parse_skip_bad_and_allow_empty() {
+        let cfg = parse("", "t");
+        assert_eq!(cfg.edit_crop_aspects, DEFAULT_CROP_ASPECTS.to_vec());
+        let cfg = parse(
+            "[edit]\ncrop_aspect_ratios = [\"5:4\", \" 2 : 1 \", \"0:3\", \"wide\", 7]\n",
+            "t",
+        );
+        assert_eq!(cfg.edit_crop_aspects, vec![(5, 4), (2, 1)]);
+        assert_eq!(cfg.warnings.len(), 3, "{:?}", cfg.warnings);
+        let cfg = parse("[edit]\ncrop_aspect_ratios = []\n", "t");
+        assert!(cfg.edit_crop_aspects.is_empty());
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        let cfg = parse("[edit]\ncrop_aspect_ratios = \"3:2\"\n", "t");
+        assert_eq!(cfg.edit_crop_aspects, DEFAULT_CROP_ASPECTS.to_vec());
+        assert_eq!(cfg.warnings.len(), 1);
     }
 
     #[test]
