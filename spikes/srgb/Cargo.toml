@@ -1,0 +1,22 @@
+[package]
+name = "blik-spike-s13-srgb"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "blik-srgb-spike"
+path = "src/main.rs"
+
+# Standalone spike: its own workspace so it never joins the blik app workspace.
+[workspace]
+
+[dependencies]
+# Both already in blik's Cargo.lock (image 0.25.10 depends on moxcms 0.8.1): no new download.
+# The reference is lcms2 itself, run through ImageMagick's lcms delegate (RUN.md), so the
+# lcms2 crate (and its -sys crate, not cached here) is not needed.
+image = { version = "0.25", default-features = false, features = ["png"] }
+moxcms = "=0.8.1"
+
+[profile.release]
+opt-level = 3
