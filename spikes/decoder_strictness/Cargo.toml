@@ -1,0 +1,23 @@
+[package]
+name = "blik-spike-s12-decoder-strictness"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "blik-strictness-spike"
+path = "src/main.rs"
+
+# Standalone spike: its own workspace so it never joins the blik app workspace.
+[workspace]
+
+[dependencies]
+# The decoders blik uses: image 0.25 defaults (zune-jpeg, png, webp, gif, tiff), libheif for
+# HEIF / AVIF, libjpeg-turbo via pkg-config (blik's `turbo` feature).
+image = "0.25"
+png = "0.18"
+turbojpeg = { version = "1.5", default-features = false, features = ["pkg-config", "require-simd"] }
+libheif-rs = "1.0"
+
+[profile.release]
+opt-level = 3

@@ -5,7 +5,8 @@ Status: LIVING inventory (D-028; findings only - verdicts live in DESIGN.md). La
 added (D-064..D-068) - the PROPOSED lines below are superseded where the ruling differs.
 2026-10-07 uses 1, 2, 9, 10 built (blik: HAVE lines, journal 0050). 2026-10-07 why blik's
 WebP was big (use 19); lossy WebP built (journal 0054); uses 4 + 5 built (journal 0055);
-uses 6 + 7 built (journal 0056).
+uses 6 + 7 built (journal 0056);
+use 3 measured by spike S12 (journal 0057).
 
 The owner picked nearly every batch use offered (journal 0042) and asked to "implement only
 the truly useful". This file looks at each use: how the established tools do it, what blik
@@ -145,6 +146,10 @@ decoders - zune-jpeg and image may pad silently). blik: run every file through
 Read-only. Needs a spike: build truncated / bit-flipped fixtures and see which decoder
 reports what. Value: catches card-copy damage before culling. PROPOSED: v0.7.0, spike y
 (decoder strictness).
+
+Measured (S12, journal 0057): zune-jpeg (blik's view decoder) pads every truncated JPEG
+silently; libjpeg-turbo reports truncations and a zeroed sector; PNG CRCs catch everything;
+a zeroed sector inside WebP / AVIF / HEIC data is invisible to every decoder (no checksum).
 
 ### 4. Rename by capture date
 Practice: `exiftool '-FileName<CreateDate' -d %Y%m%d_%H%M%S%%-c.%%e dir` ("adding a copy

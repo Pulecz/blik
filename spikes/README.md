@@ -68,4 +68,4 @@ this table: a started spike (any status but `not started`) needs a `spikes/*/RUN
 | S9 | PASS 2026-10-01 | v0.6 | crop_transform/ |
 | S10 | not started (no-gpu: VRAM per process, softbuffer vs lavapipe; gates T-019) | v0.8 | |
 | S11 | not started (burst grouping: capture-time gap + perceptual hash, D-058) | - | |
-| S12 | not started (decoder strictness on truncated / bit-flipped files; gates T-033) | v0.7 | |
+| S12 | FAIL 2026-10-07 (zeroed block inside WebP / AVIF data undetectable; JPEG needs libjpeg-turbo, not zune-jpeg) | v0.7 | decoder_strictness/ |
