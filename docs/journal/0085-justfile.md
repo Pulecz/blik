@@ -52,3 +52,7 @@ What changed in use: the dirty-tree escape hatch is now `ALLOW_DIRTY=1 just dist
   - A pkgver drift (`PKGVER=9.9.9`) was refused.
   - A dirty TASKS.md was refused; `ALLOW_DIRTY=1` passed it.
 - `just docs-check`, `just ascii-check` and `just fmt-check` are green.
+
+## Owner test (H-28, 2026-10-07)
+`h28.sh` ran `just --summary` from the repo root: 16 recipes, no Makefile left (CHECK ok).
+Tagged v0.6.20.

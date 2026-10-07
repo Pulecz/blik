@@ -66,3 +66,5 @@ I like dark of course". Ruled the same day: `dark` is the default (D-102), so `T
 lists it first and `Theme::default` follows; light and print stay one flag away. The tests that
 check layout set light explicitly (they look for dark name pixels on a light page). Tagged
 v0.6.19.
+
+H-28 (2026-10-07): a sheet with no flags came out dark (corner 30, CHECK ok). Tagged v0.6.20.

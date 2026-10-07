@@ -79,3 +79,14 @@ What happens to each kind of file:
   - `tests/cli_strip.rs` - `strip --srgb` refused.
 - Owner: `h28.sh` converts a generated Display P3 picture with and without `--srgb` and
   compares them in Firefox (colour-managed).
+
+## Owner test (H-28, 2026-10-07)
+- **The generated Adobe RGB picture:** the `--srgb` copy has no profile, and the source keeps
+  its own (exiftool, CHECK ok). The red corner went from 248 (the numbers in Adobe RGB) to 255
+  (the same red in sRGB, clipped).
+- **In Firefox (colour-managed),** the owner: "Only the 3-profile-dropped.png has different
+  colours which is expected". The `--srgb` copy looks like the original, and the copy with the
+  profile simply dropped does not.
+- **The owner's 10 Panasonic JPEGs with `--srgb`:** 10 written, none "converted to sRGB". They
+  carry no profile, so there was nothing to convert.
+- Tagged v0.6.20.
