@@ -3860,6 +3860,7 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir>
        blik undo [LOG]                          reverse the newest rename / datefolders run
        blik check | stats INPUT...              find damaged files / what is in a folder
        blik dupes INPUT...                      exact + near-duplicate images (report only)
+       blik pack --cbz | --pdf -o DIR INPUT...  each folder's images as one comic archive / PDF
        blik --help | --version
 
   one file  opens its folder positioned at it (riffle); several files = a playlist; a dir = its images
@@ -3951,6 +3952,10 @@ fn main() -> eframe::Result<()> {
             sub @ ("check" | "stats" | "dupes") if paths.is_empty() && !init => {
                 let rest: Vec<String> = args.collect();
                 std::process::exit(cli::run_inspect(sub, &rest));
+            }
+            "pack" if paths.is_empty() && !init => {
+                let rest: Vec<String> = args.collect();
+                std::process::exit(cli::run_pack(&rest));
             }
             "undo" if paths.is_empty() && !init => {
                 let rest: Vec<String> = args.collect();

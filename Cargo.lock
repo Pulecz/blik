@@ -289,6 +289,7 @@ dependencies = [
  "kamadak-exif",
  "libc",
  "libheif-rs",
+ "miniz_oxide",
  "oxipng",
  "pkg-config",
  "resvg",

@@ -23,6 +23,7 @@ pub mod input;
 pub(crate) mod jpeg_meta;
 pub mod open_with;
 pub mod organize;
+pub mod pack;
 pub mod playlist;
 pub mod prefetch;
 pub mod recent;

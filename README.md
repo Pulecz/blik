@@ -63,7 +63,9 @@ next-image) - no sugar, raw CSV + charts in bench/.
   JPEG that cannot turn losslessly is skipped unless `--allow-lossy`). `blik optimize -o DIR
   INPUT...` writes the same pixels in fewer bytes: JPEG re-coded by libjpeg-turbo
   (`--progressive` too), PNG recompressed by oxipng (`--level`), all metadata kept; a file that
-  would not shrink is copied as it is.
+  would not shrink is copied as it is. `blik pack --cbz | --pdf -o DIR INPUT...` packs each
+  folder's images into one comic archive or PDF, pages in natural order; JPEG pages go into
+  the PDF without re-encoding.
 - Inspect (v0.7, read-only): `blik check INPUT...` finds damaged files (cut-off copies, lost
   sectors in JPEG / PNG / GIF; for WebP / AVIF / HEIC only cut-off files and broken headers)
   and exits 1 when any is damaged; the viewer marks a cut-off JPEG it still shows. `blik

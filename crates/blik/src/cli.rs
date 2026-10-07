@@ -58,6 +58,107 @@ pub const FIX_USAGE: &str = "usage: blik strip  -o DIR [--gps-only] [OPTIONS] IN
   -j, --jobs N         images at once (0 = up to 4)
   -v, --verbose        print each written file";
 
+pub const PACK_USAGE: &str = "usage: blik pack --cbz | --pdf -o DIR [-r] [-v] INPUT...
+
+  Pack each folder's images into ONE file in DIR (created if missing), pages in natural order
+  (p2 before p10). Sources are only read; a file already in DIR is never replaced ('name (1).cbz').
+
+  --cbz            a comic archive: a ZIP of the pages, stored (not recompressed), renamed
+                   0001.jpg, 0002.png, ... so every reader keeps the order
+  --pdf            one page per image: a JPEG goes in as it is (not re-encoded) and turns by its
+                   EXIF orientation; other formats are decoded; page size from the image's DPI,
+                   else 96 dpi
+  INPUT            folders (one archive each, named after the folder) or files (one archive per
+                   folder they are in)
+  -o, --out DIR    output folder (required)
+  -r, --recursive  every subfolder with images becomes its own archive, mirrored under DIR
+  -v, --verbose    print each archive written";
+
+/// `blik pack`; returns the process exit code.
+pub fn run_pack(args: &[String]) -> i32 {
+    use blik_core::pack::{self, Kind};
+    let (mut kind, mut out, mut recursive, mut verbose) = (None, None, false, false);
+    let mut inputs = Vec::new();
+    let mut it = args.iter();
+    let usage = |e: &str| {
+        eprintln!("blik pack: {e}\n{PACK_USAGE}");
+        2
+    };
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "-h" | "--help" => {
+                println!("{PACK_USAGE}");
+                return 0;
+            }
+            "--cbz" | "--pdf" => {
+                let k = if a == "--cbz" { Kind::Cbz } else { Kind::Pdf };
+                if kind.is_some_and(|old| old != k) {
+                    return usage("--cbz or --pdf, not both");
+                }
+                kind = Some(k);
+            }
+            "-o" | "--out" => match it.next() {
+                Some(v) => out = Some(PathBuf::from(v)),
+                None => return usage("-o needs a DIR"),
+            },
+            "-r" | "--recursive" => recursive = true,
+            "-v" | "--verbose" => verbose = true,
+            s if s.starts_with('-') && s != "-" => return usage(&format!("unknown flag '{s}'")),
+            s => inputs.push(PathBuf::from(s)),
+        }
+    }
+    let Some(kind) = kind else {
+        return usage("--cbz or --pdf is required");
+    };
+    let Some(out) = out else {
+        return usage("-o DIR is required (pack never writes next to its sources)");
+    };
+    if out.exists() && !out.is_dir() {
+        return usage(&format!("-o {}: not a folder", out.display()));
+    }
+    if inputs.is_empty() {
+        return usage("no INPUT given");
+    }
+    let archives = match pack::plan(&inputs, recursive) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("blik pack: {e}");
+            return 2;
+        }
+    };
+    let (mut written, mut pages, mut bytes, mut decoded, mut failed) = (0, 0, 0u64, 0, 0);
+    for a in &archives {
+        match pack::write(kind, a, &out) {
+            Ok(w) => {
+                if verbose {
+                    println!("{} ({} pages)", w.dest.display(), w.pages);
+                }
+                written += 1;
+                pages += w.pages;
+                bytes += w.bytes;
+                decoded += w.decoded;
+            }
+            Err(e) => {
+                eprintln!("blik pack: {}: {e}", a.name.display());
+                failed += 1;
+            }
+        }
+    }
+    let mut line = format!(
+        "pack: {written} {} written ({pages} pages, {:.1} MB), {failed} failed",
+        kind.ext(),
+        bytes as f64 / (1024.0 * 1024.0)
+    );
+    if kind == Kind::Pdf && decoded > 0 {
+        line.push_str(&format!(
+            "; {decoded} page{} decoded (not JPEG, or a mirrored orientation)",
+            if decoded == 1 { "" } else { "s" }
+        ));
+    }
+    println!("{line}");
+    i32::from(failed > 0)
+}
+
 /// The usage text of a produce command.
 fn usage(sub: &str) -> &'static str {
     match sub {

@@ -10,7 +10,8 @@ use 3 measured by spike S12 (journal 0057);
 uses 3 + 8 built (journal 0058); XMP carry (journal 0066);
 uses 11 + 12 built (journal 0067);
 use 14 built (journal 0077);
-uses 13 + 21 built as `blik optimize` (journal 0079).
+uses 13 + 21 built as `blik optimize` (journal 0079);
+uses 15 + 18 built as `blik pack` (journal 0080).
 
 The owner picked nearly every batch use offered (journal 0042) and asked to "implement only
 the truly useful". This file looks at each use: how the established tools do it, what blik
@@ -261,6 +262,8 @@ Practice: a ZIP of page images in reading order, zero-padded names, `ComicInfo.x
 (images do not deflate further); natural sort order exists (`scan::natural_path_cmp`).
 Value: only if the owner makes comic or scan archives - RESEARCH_mcomix / RESEARCH_YACReader
 show comics reading was studied. PROPOSED: later, spike n.
+blik: HAVE as `blik pack --cbz` (0.6.17, journal 0080, D-095) - an own stored-ZIP writer, no zip
+crate.
 
 ### 16. Contact sheet
 Practice: `magick montage -tile -geometry -label`. blik: thumbnails exist (`thumbs.rs`), a
@@ -280,6 +283,8 @@ Practice: `magick *.jpg out.pdf` (re-encodes by default, UNVERIFIED), img2pdf (l
 pass-through; UNVERIFIED, not installed). blik: lopdf 0.45.0 (MIT) with JPEG bytes as
 DCTDecode streams (no re-encode), other formats via Flate. Value: low-medium (sending
 scans). PROPOSED: later, spike n.
+blik: HAVE as `blik pack --pdf` (0.6.17, journal 0080, D-095) - an own image-PDF writer (JPEG
+as DCTDecode, EXIF orientation as /Rotate), no lopdf.
 
 ### 19. Lossy WebP output
 Practice: `cwebp -q`, `vips copy x.jpg y.webp[Q=80]`. blik: the `webp` crate 0.3.1 (MIT /

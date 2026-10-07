@@ -36,6 +36,8 @@ filetime = "0.2"
 # crate. Already in the lock file through the blik front-end.
 libc = "0.2"
 
+# T-036 (D-095): zlib for the PDF pages that are not JPEG - already in the tree through png / flate2.
+miniz_oxide = "0.8"
 # T-038 (D-094): lossless PNG recompression; parallel trials share the rayon pool image uses.
 oxipng = { version = "10.2", default-features = false, features = ["parallel"], optional = true }
 [build-dependencies]

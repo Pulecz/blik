@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0080 | 2026-10-07 | `blik pack`: a folder as one CBZ or PDF (T-036) | (this) | D-095 |
 | 0079 | 2026-10-07 | `blik optimize`: same pixels, fewer bytes (T-038) | (this) | D-094 |
 | 0078 | 2026-10-07 | Bulk rotate / flip over the marked images, one prompt, one undo (T-046) | (this) | D-091 |
 | 0077 | 2026-10-07 | `blik dupes`: exact and near-duplicate images (T-035) | (this) | D-092 |
