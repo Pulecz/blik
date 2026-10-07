@@ -503,6 +503,102 @@ pub fn write_new(dir: &Path, name: &OsStr, bytes: &[u8]) -> Result<PathBuf, Stri
     }
 }
 
+// ---- GUI exports (v0.7 slice 2, D-070): alt+s / alt+x write copies into an export folder ----
+
+/// The folder a GUI export of an image in `image_dir` goes to. `setting` is `[batch] export_dir`:
+/// empty = `<image_dir>/export`; a relative path = under `image_dir`; `~/...` = under $HOME; an absolute
+/// path = as given.
+pub fn export_dir(image_dir: &Path, setting: &str) -> PathBuf {
+    let setting = setting.trim();
+    if setting.is_empty() {
+        return image_dir.join("export");
+    }
+    if let Some(rest) = setting.strip_prefix("~/") {
+        if let Some(home) = std::env::var_os("HOME") {
+            return PathBuf::from(home).join(rest);
+        }
+    }
+    let p = Path::new(setting);
+    if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        image_dir.join(p)
+    }
+}
+
+/// A GUI export job from the `[batch]` config: `to` = the chooser's pick (convert) or `None` (shrink).
+pub fn gui_job(op: Op, to: Option<Format>, cfg: &crate::config::BatchConfig) -> Job {
+    Job {
+        op,
+        inputs: Vec::new(),
+        out: PathBuf::new(),
+        recursive: false,
+        to,
+        quality: None,
+        jpeg_quality: cfg.jpeg_quality,
+        avif_quality: cfg.avif_quality,
+        avif_speed: cfg.avif_speed,
+        metadata: cfg.metadata,
+        first_frame: false,
+        jobs: cfg.jobs,
+    }
+}
+
+/// The items of a GUI export: each image's output goes to its own [`export_dir`].
+pub fn gui_items(paths: &[PathBuf], export_setting: &str) -> Vec<Item> {
+    paths
+        .iter()
+        .map(|p| Item {
+            src: p.clone(),
+            dest_dir: export_dir(p.parent().unwrap_or(Path::new(".")), export_setting),
+        })
+        .collect()
+}
+
+/// A finished GUI export, as the undo history keeps it: the files it made (with their size + mtime
+/// at the time) and what to run again on redo.
+#[derive(Debug, Clone)]
+pub struct Export {
+    pub made: Vec<(PathBuf, crate::edit_undo::Stamp)>,
+    pub job: Job,
+    pub items: Vec<Item>,
+}
+
+/// Undo an export: delete each file it made that is still exactly as written (size + mtime); a file
+/// changed since is KEPT and named - it may be someone's work now. Returns the status line and the
+/// files kept (an already-deleted file counts as undone).
+pub fn undo_export(made: &[(PathBuf, crate::edit_undo::Stamp)]) -> (String, Vec<PathBuf>) {
+    let mut removed = 0;
+    let mut kept = Vec::new();
+    let mut error = None;
+    for (path, stamp) in made {
+        if !crate::fileops::occupied(path) {
+            removed += 1;
+            continue;
+        }
+        match crate::edit_undo::Stamp::of(path) {
+            Ok(now) if now == *stamp => match crate::fileops::permanent_delete(path) {
+                Ok(()) => removed += 1,
+                Err(e) => {
+                    error.get_or_insert(e);
+                    kept.push(path.clone());
+                }
+            },
+            _ => kept.push(path.clone()),
+        }
+    }
+    let mut msg = format!("undo: removed {removed} of {} exported files", made.len());
+    if let Some(first) = kept.first() {
+        let why = error.unwrap_or_else(|| "changed since the export".into());
+        msg += &format!(
+            "; kept {} ({why}: {})",
+            kept.len(),
+            first.file_name().unwrap_or_default().to_string_lossy()
+        );
+    }
+    (msg, kept)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -891,5 +987,49 @@ mod tests {
             s.line("shrink"),
             "shrink: 2 written, 1 copied as-is, 1 skipped (animated 1, vector 0), 0 failed; 3.0 MB -> 1.0 MB"
         );
+    }
+
+    #[test]
+    fn export_dir_resolves_every_setting_form() {
+        let d = Path::new("/photos/2024");
+        assert_eq!(export_dir(d, ""), PathBuf::from("/photos/2024/export"));
+        assert_eq!(export_dir(d, "web"), PathBuf::from("/photos/2024/web"));
+        assert_eq!(export_dir(d, "/srv/out"), PathBuf::from("/srv/out"));
+        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap();
+        assert_eq!(export_dir(d, "~/exp"), home.join("exp"));
+        let items = gui_items(&[d.join("a.jpg")], "");
+        assert_eq!(items[0].dest_dir, d.join("export"));
+    }
+
+    #[test]
+    fn export_undo_removes_unchanged_outputs_and_keeps_edited_ones() {
+        let d = scratch("export-undo");
+        let a = jpeg_file(&d, "a.jpg", 200, 100, 1);
+        let b = jpeg_file(&d, "b.jpg", 200, 100, 1);
+        let job = gui_job(shrink(64), None, &crate::config::BatchConfig::default());
+        let items = gui_items(&[a.clone(), b.clone()], "");
+        let made = std::sync::Mutex::new(Vec::new());
+        let s = run(&job, &items, &|_, o| {
+            if let Outcome::Written { dest, .. } = o {
+                made.lock()
+                    .unwrap()
+                    .push((dest.clone(), crate::edit_undo::Stamp::of(dest).unwrap()));
+            }
+        });
+        assert_eq!(s.written, 2);
+        let made = made.into_inner().unwrap();
+        // someone edits one export afterwards
+        let (edited, _) = &made[1];
+        std::fs::write(edited, b"my retouch").unwrap();
+        let (msg, kept) = undo_export(&made);
+        assert_eq!(kept, vec![edited.clone()], "{msg}");
+        assert!(!made[0].0.exists());
+        assert_eq!(std::fs::read(edited).unwrap(), b"my retouch");
+        assert!(
+            msg.contains("removed 1 of 2") && msg.contains("changed since"),
+            "{msg}"
+        );
+        // the sources never moved
+        assert!(a.is_file() && b.is_file());
     }
 }

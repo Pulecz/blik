@@ -28,6 +28,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 
+use blik_core::batch;
 use blik_core::edit_undo::{self, EditUndo, SystemTrash, UndoPolicy};
 use blik_core::history::{Action, History, Redo};
 use blik_core::{
@@ -82,6 +83,23 @@ enum CropDrag {
     /// Resizing by a handle: (hx, hy) in {-1, 0, 1} names which edge(s) follow the pointer; the
     /// opposite corner of `orig` stays put.
     Resize { handle: (i8, i8), orig: CropRect },
+}
+
+/// A GUI export on its worker thread (alt+s / alt+x, D-070): the UI polls `rx` every frame.
+struct ExportRun {
+    rx: std::sync::mpsc::Receiver<ExportMsg>,
+    op: &'static str,
+    total: usize,
+    done: usize,
+    /// A redo run: its history entry must keep the rest of the redo chain.
+    redo: bool,
+}
+
+enum ExportMsg {
+    /// One image finished (any outcome).
+    Progress,
+    /// The run is over: its counts and the files it made, for the history.
+    Finished(Box<(batch::Summary, batch::Export)>),
 }
 
 /// Interactive crop mode (v0.6.x, DESIGN sec 5): the rect lives in DISPLAY-image pixels - what is on
@@ -281,6 +299,12 @@ struct App {
     targets_loaded: [Option<PathBuf>; 9],
     /// The Save / Forget / Stay modal is up.
     exit_dialog: bool,
+    /// `[batch]` (v0.7): defaults of the GUI exports (alt+s / alt+x) as of the start.
+    batch_cfg: blik_core::config::BatchConfig,
+    /// A GUI export running on its worker thread (one at a time, D-070).
+    export: Option<ExportRun>,
+    /// The alt+x format chooser is up: it owns the keyboard (j / p / w / a / Esc).
+    convert_chooser: bool,
     /// Our own `ViewportCommand::Close` is on its way: `close_requested` must not be intercepted again
     /// (it is a one-frame flag that our own close raises too - spike S6 gotcha 4).
     quit_confirmed: bool,
@@ -313,6 +337,7 @@ impl App {
         let jpeg_fallback_quality = loaded.edit_jpeg_fallback_quality;
         let undo_policy = UndoPolicy::new(loaded.edit_undo, loaded.edit_undo_memory_mb);
         let undo_depth = loaded.undo_depth;
+        let batch_cfg = loaded.batch.clone();
         let palette = loaded.palette;
         let slideshow_secs = loaded.slideshow_secs;
         let slideshow_loop = loaded.slideshow_loop;
@@ -426,6 +451,9 @@ impl App {
             tree: tree_panel,
             targets_loaded,
             exit_dialog: false,
+            batch_cfg,
+            export: None,
+            convert_chooser: false,
             quit_confirmed: false,
         };
         app.refocus();
@@ -780,6 +808,15 @@ impl App {
                 }
                 self.apply_outcome(o);
             }
+            Action::Export(ex) => {
+                let (msg, _kept) = batch::undo_export(&ex.made);
+                // Kept files changed since the export: they are the user's now, never retried.
+                self.history.push_redo(Redo::Export(batch::Export {
+                    made: Vec::new(),
+                    ..ex
+                }));
+                self.status = Some(msg);
+            }
             Action::Edit(rec) => match edit_undo::undo(&rec, &SystemTrash, false) {
                 Ok((msg, reverse)) => {
                     edit_undo::clear();
@@ -800,7 +837,7 @@ impl App {
     }
 
     /// `U`: redo what the last undo brought back (until a new action or a folder switch).
-    fn redo(&mut self) {
+    fn redo(&mut self, ctx: &egui::Context) {
         let Some(r) = self.history.pop_redo() else {
             self.status = Some("nothing to redo".to_string());
             return;
@@ -820,6 +857,14 @@ impl App {
                     }
                 }
                 self.apply_outcome(cull::Outcome { status, ..o });
+            }
+            Redo::Export(ex) => {
+                if self.export.is_some() {
+                    self.history.push_redo(Redo::Export(ex));
+                    self.status = Some("an export is still running".to_string());
+                } else {
+                    self.run_export(ex.job, ex.items, true, ctx);
+                }
             }
             Redo::Edit(rec) => match edit_undo::undo(&rec, &SystemTrash, true) {
                 Ok((msg, reverse)) => {
@@ -1137,6 +1182,23 @@ impl App {
             Command::WriteFlipHorizontal => self.write_edit(EditOp::FlipHorizontal),
             Command::WriteFlipVertical => self.write_edit(EditOp::FlipVertical),
             Command::Crop => self.enter_crop(),
+            Command::Shrink => {
+                let n = self.batch_cfg.shrink_size;
+                let op = batch::Op::Shrink {
+                    size: (n, n),
+                    fill: None,
+                    max_bytes: None,
+                };
+                self.start_export(op, None, ctx);
+            }
+            Command::Convert => {
+                if self.export.is_some() {
+                    self.status = Some("an export is still running".to_string());
+                } else {
+                    self.convert_chooser = true;
+                    self.status = Some(blik_core::encode::CHOOSER_HINT.to_string());
+                }
+            }
             Command::TogglePlay => self.toggle_play(),
             Command::FramePrev => self.frame_step(-1),
             Command::FrameNext => self.frame_step(1),
@@ -1185,7 +1247,7 @@ impl App {
                 self.apply_outcome(o);
             }
             Command::Undo => self.undo(),
-            Command::Redo => self.redo(),
+            Command::Redo => self.redo(ctx),
             Command::MoveToTarget(n) => {
                 if self.cull_gate() {
                     let o = cull::send_targets(
@@ -1326,6 +1388,159 @@ impl App {
     }
 }
 
+impl App {
+    /// alt+s / alt+x: export the marked images (else the shown one) into `[batch] export_dir`.
+    fn start_export(
+        &mut self,
+        op: batch::Op,
+        to: Option<blik_core::encode::Format>,
+        ctx: &egui::Context,
+    ) {
+        if self.export.is_some() {
+            self.status = Some("an export is still running".to_string());
+            return;
+        }
+        let paths: Vec<PathBuf> = self
+            .playlist
+            .action_targets()
+            .into_iter()
+            .filter_map(|id| {
+                self.playlist
+                    .items()
+                    .iter()
+                    .find(|it| it.id == id)
+                    .and_then(|it| it.source.path().map(Path::to_path_buf))
+            })
+            .collect();
+        if paths.is_empty() {
+            self.status = Some("nothing to export".to_string());
+            return;
+        }
+        let job = batch::gui_job(op, to, &self.batch_cfg);
+        let items = batch::gui_items(&paths, &self.batch_cfg.export_dir);
+        self.run_export(job, items, false, ctx);
+    }
+
+    /// Start `job` over `items` on a worker thread; progress and the result come back through a
+    /// channel that [`Self::poll_export`] drains each frame.
+    fn run_export(
+        &mut self,
+        job: batch::Job,
+        items: Vec<batch::Item>,
+        redo: bool,
+        ctx: &egui::Context,
+    ) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let op = job.op.name();
+        let total = items.len();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let made = std::sync::Mutex::new(Vec::new());
+            let summary = batch::run(&job, &items, &|_, outcome| {
+                let dest = match outcome {
+                    batch::Outcome::Written { dest, .. } | batch::Outcome::Copied { dest, .. } => {
+                        Some(dest)
+                    }
+                    _ => None,
+                };
+                if let Some(dest) = dest {
+                    if let Ok(stamp) = blik_core::edit_undo::Stamp::of(dest) {
+                        made.lock()
+                            .unwrap_or_else(|p| p.into_inner())
+                            .push((dest.clone(), stamp));
+                    }
+                }
+                let _ = tx.send(ExportMsg::Progress);
+                ctx.request_repaint();
+            });
+            let made = made.into_inner().unwrap_or_else(|p| p.into_inner());
+            let _ = tx.send(ExportMsg::Finished(Box::new((
+                summary,
+                batch::Export { made, job, items },
+            ))));
+            ctx.request_repaint();
+        });
+        let rotated = self.mode == Mode::Viewer && self.view.rotation_quarters != 0;
+        self.status = Some(format!(
+            "{op} 0/{total} ...{}",
+            if rotated {
+                "  (the view rotation is not applied - alt+r fixes the file)"
+            } else {
+                ""
+            }
+        ));
+        self.export = Some(ExportRun {
+            rx,
+            op,
+            total,
+            done: 0,
+            redo,
+        });
+    }
+
+    /// Drain the export worker's messages: progress into the status line; at the end, the summary
+    /// and one history entry for the files it made.
+    fn poll_export(&mut self) {
+        let Some(mut run) = self.export.take() else {
+            return;
+        };
+        loop {
+            match run.rx.try_recv() {
+                Ok(ExportMsg::Progress) => {
+                    run.done += 1;
+                    self.status = Some(format!("{} {}/{} ...", run.op, run.done, run.total));
+                }
+                Ok(ExportMsg::Finished(done)) => {
+                    let (summary, export) = *done;
+                    let mut status = summary.line(run.op);
+                    if let Some((first, _)) = export.made.first() {
+                        if let Some(dir) = first.parent() {
+                            status = format!("{status}  -> {}  (u to undo)", dir.display());
+                        }
+                    }
+                    if !export.made.is_empty() {
+                        let note = if run.redo {
+                            self.history.push_keep_redo(Action::Export(export))
+                        } else {
+                            self.history.push(Action::Export(export))
+                        };
+                        if let Some(n) = note {
+                            status = format!("{status}  ({n})");
+                        }
+                    }
+                    self.status = Some(status);
+                    return;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.status = Some(format!("{}: the export worker stopped", run.op));
+                    return;
+                }
+            }
+        }
+        self.export = Some(run);
+    }
+
+    /// The alt+x format chooser (keys handled with the other modals in `ui`).
+    fn show_convert_chooser(&mut self, ctx: &egui::Context) {
+        if !self.convert_chooser {
+            return;
+        }
+        let n = self.playlist.action_targets().len();
+        let modal = egui::Modal::new(egui::Id::new("convert_chooser")).show(ctx, |ui| {
+            ui.heading(format!(
+                "Convert {n} image{} into the export folder",
+                if n == 1 { "" } else { "s" }
+            ));
+            ui.label(blik_core::encode::CHOOSER_HINT);
+        });
+        if modal.should_close() {
+            self.convert_chooser = false;
+            self.status = Some("convert cancelled".to_string());
+        }
+    }
+}
+
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
@@ -1415,6 +1630,29 @@ impl eframe::App for App {
                 }
             }
         }
+        // The convert chooser owns the keyboard while it is up (sampled first, like crop below, so
+        // the picking key cannot fall through to the command loop in the same frame).
+        let chooser_owned_keys = self.convert_chooser;
+        if chooser_owned_keys && !self.exit_dialog {
+            for (chord, repeat) in &chords {
+                if *repeat || !self.convert_chooser {
+                    continue;
+                }
+                match chord.key {
+                    Key::Esc => {
+                        self.convert_chooser = false;
+                        self.status = Some("convert cancelled".to_string());
+                    }
+                    Key::Char(c) if chord.mods == Mods::NONE => {
+                        if let Some(f) = blik_core::encode::chooser_format(c) {
+                            self.convert_chooser = false;
+                            self.start_export(batch::Op::Convert, Some(f), &ctx);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
         // Crop mode owns the keyboard too: Enter writes, Escape cancels, everything else is ignored
         // (no quit-on-Esc surprise, no navigation under the overlay). Sampled BEFORE the handling
         // runs: the Enter that applies (or the Esc that cancels) clears `self.crop`, and without the
@@ -1448,6 +1686,8 @@ impl eframe::App for App {
                 || self.quit_confirmed
                 || crop_owned_keys
                 || self.crop.is_some()
+                || chooser_owned_keys
+                || self.convert_chooser
             {
                 break;
             }
@@ -1536,6 +1776,8 @@ impl eframe::App for App {
         tree::show_prompt(self, &ctx);
         tree::show_recent(self, &ctx);
         self.show_exit_dialog(&ctx);
+        self.show_convert_chooser(&ctx);
+        self.poll_export();
     }
 }
 

@@ -451,6 +451,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "avif_speed",
             "jobs",
             "metadata",
+            "export_dir",
         ],
     ),
     (
@@ -580,6 +581,9 @@ pub struct BatchConfig {
     pub jobs: usize,
     /// `metadata` ("all" | "none", default "all", D-067): carry the source's metadata.
     pub metadata: bool,
+    /// `export_dir` (default "" = an `export/` subfolder of each image's folder): where the GUI's
+    /// alt+s / alt+x write (D-070); see `batch::export_dir`.
+    pub export_dir: String,
 }
 
 impl Default for BatchConfig {
@@ -592,6 +596,7 @@ impl Default for BatchConfig {
             avif_speed: DEFAULT_AVIF_SPEED,
             jobs: 0,
             metadata: true,
+            export_dir: String::new(),
         }
     }
 }
@@ -619,6 +624,22 @@ fn batch_from_toml(table: &toml::Table, label: &str, w: &mut Vec<String>) -> Bat
             }
         },
     };
+    let export_dir = match table
+        .get("batch")
+        .and_then(|b| b.as_table())
+        .and_then(|b| b.get("export_dir"))
+    {
+        None => d.export_dir.clone(),
+        Some(v) => match v.as_str() {
+            Some(s) => s.to_string(),
+            None => {
+                w.push(format!(
+                    "config: {label} [batch] export_dir must be a string (a folder), using export/"
+                ));
+                d.export_dir.clone()
+            }
+        },
+    };
     BatchConfig {
         shrink_size: int("shrink_size", 16..=65535, d.shrink_size as usize, w) as u32,
         jpeg_quality: int("jpeg_quality", 1..=100, d.jpeg_quality as usize, w) as u8,
@@ -626,6 +647,7 @@ fn batch_from_toml(table: &toml::Table, label: &str, w: &mut Vec<String>) -> Bat
         avif_speed: int("avif_speed", 1..=10, d.avif_speed as usize, w) as u8,
         jobs: int("jobs", 0..=64, d.jobs, w),
         metadata,
+        export_dir,
     }
 }
 
@@ -1223,13 +1245,14 @@ mod tests {
         assert_eq!(cfg.batch.shrink_size, 2048);
         assert_eq!(cfg.batch.jpeg_quality, 85);
         let cfg = parse(
-            "[batch]\nshrink_size = 1920\njpeg_quality = 90\nmetadata = \"none\"\njobs = 2\n",
+            "[batch]\nshrink_size = 1920\njpeg_quality = 90\nmetadata = \"none\"\njobs = 2\nexport_dir = \"web\"\n",
             "t",
         );
         assert_eq!(cfg.batch.shrink_size, 1920);
         assert_eq!(cfg.batch.jpeg_quality, 90);
         assert!(!cfg.batch.metadata);
         assert_eq!(cfg.batch.jobs, 2);
+        assert_eq!(cfg.batch.export_dir, "web");
         assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
         let cfg = parse(
             "[batch]\navif_speed = 11\nmetadata = \"gps\"\nquality = 3\n",

@@ -20,7 +20,8 @@
 # Commands: next prev first last | zoom_in zoom_out | fit | scale_cycle scale_cycle_rev |
 #   scale_fit scale_actual scale_fill scale_width scale_height (the exact modes, bindable but off the digit
 #   row by default) | rotate_cw rotate_ccw | write_rotate_cw write_rotate_ccw write_flip_horizontal
-#   write_flip_vertical crop (change the FILE on disk - see [edit] below) | toggle_play | frame_prev frame_next | toggle_info |
+#   write_flip_vertical crop (change the FILE on disk - see [edit] below) | shrink convert (copies
+#   into [batch] export_dir; convert first asks the format: j jpeg, p png, w webp, a avif) | toggle_play | frame_prev frame_next | toggle_info |
 #   toggle_slideshow | toggle_grid |
 #   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
 #   pan_left pan_right pan_up pan_down | trash delete_permanent undo redo | mark_toggle mark_clear |
@@ -65,6 +66,8 @@ r = "rotate_cw"
 "alt+shift+r" = "write_rotate_ccw"
 "alt+h" = "write_flip_horizontal"
 "alt+v" = "write_flip_vertical"
+"alt+s" = "shrink"
+"alt+x" = "convert"
 # crop mode (viewer only, v0.6): drag a rubber-band over the image (handles resize, drag inside
 # moves; Alt = centered, Shift = snap aspect, Ctrl = square), Enter writes the crop to disk, Esc
 # cancels. On a JPEG the origin snaps to the compression grid so the crop stays LOSSLESS; the
@@ -161,6 +164,8 @@ s = "toggle_slideshow"
 "alt+shift+r" = "write_rotate_ccw"
 "alt+h" = "write_flip_horizontal"
 "alt+v" = "write_flip_vertical"
+"alt+s" = "shrink"
+"alt+x" = "convert"
 delete = "trash"
 "shift+delete" = "delete_permanent"
 u = "undo"
@@ -385,6 +390,8 @@ q = "quit"
 # avif_speed = 6
 # jobs = 0
 # metadata = "all"
+# export_dir = ""      # alt+s / alt+x write here: "" = an export/ subfolder of each image's folder,
+#                       # a relative path = under that folder, "~/..." or an absolute path = as given
 
 # Mouse. Never required (every action has a key), on by default:
 #   viewer: drag pans, the wheel zooms toward the pointer, MIDDLE click fits (resets the view), and with

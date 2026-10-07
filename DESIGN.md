@@ -530,14 +530,15 @@ earlier "Batch compress / optimize ... open question O-2" line is superseded)
   frame is 64 MB of RGBA per worker). Summary on stdout, per-file errors on stderr, exit 1
   if anything failed, 2 on a usage error. `[batch]` keys: shrink_size (2048), jpeg_quality
   (85), avif_quality, avif_speed, jobs, metadata
-- GUI shrink / convert (slice 2, D-070, T-002 / T-003) - BUILDING. alt+s / alt+x act on the
-  marked images, else the shown one (viewer + grid). alt+x first shows a chooser (j jpeg, p
-  png, w webp, a avif, Esc cancels) that owns the keyboard. Outputs: `[batch] export_dir`
-  ("" = an `export/` subfolder of each image's folder; relative = under it; absolute or
-  `~/` = as given), ` (n)` on clashes; the pipeline is `batch::process`, run on a worker
-  thread with progress in the status line. One history entry per run: `u` deletes the files
-  it made while their size + mtime are unchanged (an edited one is kept and named), `U`
-  re-runs it. The view rotation (`r`) is not applied - exports use the file's orientation.
+- GUI shrink / convert (slice 2, D-070, T-002 / T-003) - BUILT for 0.6.6 (journal 0052).
+  alt+s / alt+x act on the marked images, else the shown one (viewer + grid). alt+x first
+  shows a chooser (j jpeg, p png, w webp, a avif, Esc cancels) that owns the keyboard.
+  Outputs: `[batch] export_dir` ("" = an `export/` subfolder of each image's folder;
+  relative = under it; absolute or `~/` = as given), ` (n)` on clashes; the pipeline is
+  `batch::process`, run on a worker thread with progress in the status line. One history
+  entry per run: `u` deletes the files it made while their size + mtime are unchanged (an
+  edited one is kept and named), `U` re-runs it. The view rotation (`r`) is not applied -
+  exports use the file's orientation.
 - v0.7.x: wrong extensions, RAW split, duplicates, CBZ, PDF, contact sheet, JPEG optimize,
   PNG squeeze (oxipng), lossy + animated WebP (libwebp), JPEG XL view + `cjxl` hook; sRGB
   with v0.9 colour - PLANNED (D-065, D-068, T-034..T-041)

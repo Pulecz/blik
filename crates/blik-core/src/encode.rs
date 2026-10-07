@@ -40,6 +40,20 @@ impl Format {
     }
 }
 
+/// The GUI convert chooser (alt+x, D-070): its keys and the line that explains them.
+pub const CHOOSER_HINT: &str = "convert to:  j jpeg   p png   w webp   a avif   (Esc cancels)";
+
+/// The format a chooser key picks (`j` / `p` / `w` / `a`), or `None` for any other key.
+pub fn chooser_format(key: char) -> Option<Format> {
+    match key {
+        'j' => Some(Format::Jpeg),
+        'p' => Some(Format::Png),
+        'w' => Some(Format::Webp),
+        'a' => Some(Format::Avif),
+        _ => None,
+    }
+}
+
 impl std::str::FromStr for Format {
     type Err = String;
     fn from_str(s: &str) -> Result<Format, String> {
@@ -377,6 +391,20 @@ mod tests {
         assert!(back.exif.is_some());
         let avif = encode(&img, Format::Avif, settings(), Some(&meta)).unwrap();
         assert_eq!(avif.lost, ["XMP/IPTC/comments", "ICC"]);
+    }
+
+    #[test]
+    fn chooser_keys_pick_the_four_formats_and_nothing_else() {
+        assert_eq!(chooser_format('j'), Some(Format::Jpeg));
+        assert_eq!(chooser_format('p'), Some(Format::Png));
+        assert_eq!(chooser_format('w'), Some(Format::Webp));
+        assert_eq!(chooser_format('a'), Some(Format::Avif));
+        for c in ['q', 'x', 's', 'J', '1'] {
+            assert_eq!(chooser_format(c), None, "{c}");
+        }
+        for f in ["j jpeg", "p png", "w webp", "a avif", "Esc"] {
+            assert!(CHOOSER_HINT.contains(f), "{f}");
+        }
     }
 
     #[test]

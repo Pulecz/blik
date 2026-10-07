@@ -18,12 +18,16 @@ pub const DEFAULT_UNDO_DEPTH: usize = 100;
 pub enum Action {
     Cull(CullOp),
     Edit(EditUndo),
+    /// A GUI export (alt+s / alt+x, D-070): undo deletes the copies it made, while unchanged.
+    Export(crate::batch::Export),
 }
 
 /// One redoable action: what an undo brought back.
 pub enum Redo {
     Cull(CullRedo),
     Edit(EditUndo),
+    /// Run an undone export again (new files; the old names may be free or get ` (n)`).
+    Export(crate::batch::Export),
 }
 
 struct Entry {
@@ -136,7 +140,7 @@ impl History {
             .iter()
             .map(|e| match &e.action {
                 Action::Edit(r) => memory_bytes(r),
-                Action::Cull(_) => 0,
+                Action::Cull(_) | Action::Export(_) => 0,
             })
             .sum();
         let redo: u64 = self
@@ -144,7 +148,7 @@ impl History {
             .iter()
             .map(|r| match r {
                 Redo::Edit(e) => memory_bytes(e),
-                Redo::Cull(_) => 0,
+                Redo::Cull(_) | Redo::Export(_) => 0,
             })
             .sum();
         undo + redo

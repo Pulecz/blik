@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0052 | 2026-10-07 | alt+s / alt+x: shrink and convert from the viewer and grid | (this) | D-070 |
 | 0051 | 2026-10-07 | llm_vibecoding_standard 2.5.3 -> 2.6.0 | (this) | - |
 | 0050 | 2026-10-07 | `blik shrink` and `blik convert`: the first batch commands | (this) | D-064, D-067, D-069 |
 | 0049 | 2026-10-07 | The batch cut list ruled: v0.7.0 set, nothing cut, organize in place | (this), 8414e05 | D-064..D-068 |

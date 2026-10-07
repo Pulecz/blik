@@ -34,6 +34,12 @@ pub enum Command {
     WriteRotateCCW,
     WriteFlipHorizontal,
     WriteFlipVertical,
+    /// Export smaller copies of the marked images (else the shown one) into `[batch] export_dir`
+    /// (v0.7, D-070): the GUI face of `blik shrink`.
+    Shrink,
+    /// Open the format chooser, then export copies of the marked images (else the shown one) in the
+    /// picked format (v0.7, D-070): the GUI face of `blik convert`.
+    Convert,
     /// Enter crop mode (viewer only): rubber-band + handles over the image, Enter writes the crop to
     /// disk (`edit::write_crop`), Escape cancels. While the mode is up it owns the keyboard.
     Crop,
@@ -191,6 +197,8 @@ impl Command {
             Command::WriteRotateCCW => "write_rotate_ccw",
             Command::WriteFlipHorizontal => "write_flip_horizontal",
             Command::WriteFlipVertical => "write_flip_vertical",
+            Command::Shrink => "shrink",
+            Command::Convert => "convert",
             Command::Crop => "crop",
             Command::TogglePlay => "toggle_play",
             Command::FramePrev => "frame_prev",
@@ -289,6 +297,8 @@ impl FromStr for Command {
             "write_rotate_ccw" => Command::WriteRotateCCW,
             "write_flip_horizontal" => Command::WriteFlipHorizontal,
             "write_flip_vertical" => Command::WriteFlipVertical,
+            "shrink" => Command::Shrink,
+            "convert" => Command::Convert,
             "crop" => Command::Crop,
             "toggle_play" => Command::TogglePlay,
             "frame_prev" => Command::FramePrev,
@@ -638,6 +648,9 @@ impl Keymap {
             (a(Char('h')), WriteFlipHorizontal),
             (a(Char('v')), WriteFlipVertical),
             (a(Char('c')), Crop),
+            // batch exports (v0.7): copies into [batch] export_dir, originals untouched
+            (a(Char('s')), Shrink),
+            (a(Char('x')), Convert),
             // animation + info + slideshow
             (p(Char('p')), TogglePlay),
             (p(Char(',')), FramePrev),
@@ -715,6 +728,9 @@ impl Keymap {
             (as_(Char('r')), WriteRotateCCW),
             (a(Char('h')), WriteFlipHorizontal),
             (a(Char('v')), WriteFlipVertical),
+            // batch exports (v0.7) of the marked-or-current set
+            (a(Char('s')), Shrink),
+            (a(Char('x')), Convert),
             // cull from the grid (marked-or-current set)
             (p(Delete), Trash),
             (s(Delete), DeletePermanent),
@@ -910,6 +926,8 @@ mod tests {
             Command::WriteRotateCW,
             Command::WriteFlipHorizontal,
             Command::Crop,
+            Command::Shrink,
+            Command::Convert,
             Command::Quit,
         ] {
             assert!(!c.repeats(), "{} must not auto-repeat", c.name());
@@ -941,6 +959,8 @@ mod tests {
             Command::WriteFlipHorizontal,
             Command::WriteFlipVertical,
             Command::Crop,
+            Command::Shrink,
+            Command::Convert,
             Command::ScaleFill,
             Command::ScaleActual,
             Command::ScaleWidth,
@@ -1031,6 +1051,14 @@ mod tests {
             assert_eq!(
                 km.lookup(mode, &alt(Key::Char('v'))),
                 Some(Command::WriteFlipVertical)
+            );
+        }
+        // Exports work from both views (the marked-or-current set).
+        for mode in [Mode::Viewer, Mode::Grid] {
+            assert_eq!(km.lookup(mode, &alt(Key::Char('s'))), Some(Command::Shrink));
+            assert_eq!(
+                km.lookup(mode, &alt(Key::Char('x'))),
+                Some(Command::Convert)
             );
         }
         // Crop is viewer-only (the grid has no full-size view to frame on).
