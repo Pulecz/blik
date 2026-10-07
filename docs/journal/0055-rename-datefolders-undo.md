@@ -4,6 +4,7 @@
 - **Commits:** this commit
 - **Tier:** 2
 - **Decisions:** D-074 (D-066, D-067, D-056, D-019)
+- **Tag:** v0.6.8 -> 772969b (owner package test H-15, 2026-10-07)
 - **Done when:** both commands print a plan and change nothing without `--apply`; with it
   they move without ever replacing a file, take companions along, log every move; `blik
   undo` reverses the newest log, refuses changed or blocked files, removes the folders it
@@ -81,4 +82,8 @@ removed), then rename (4 restored); names and sha256 identical to before.
 ## How to verify
 - `make test` (organize: dates, pattern, idempotence, clashes, companions, undo + refusals,
   folder cleanup, run order; config `[organize]`; `tests/cli_organize.rs`).
-- Owner: H-15, on a COPY of the test folder.
+- Owner (H-15, 2026-10-07, a copy of their 10 test photos, aggregate only): `rename` dry
+  run listed 10 and changed nothing; `rename --apply` moved 10, `datefolders --apply` moved
+  10 into 10 day folders under 2022 / 2023; `blik undo` restored 10 and removed 12 folders,
+  the second `blik undo` restored 10; the copy ended with its original names. No packaging
+  change since 0.6.7, so no built-package namcap (D-062).

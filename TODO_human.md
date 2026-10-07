@@ -10,24 +10,7 @@ Item shape: id `H-n` | date added | what it unblocks (`T-nnn`, `Q-n`, `O-n`, `Sn
 line of what and why | the exact command or the question | what to report back.
 
 ## Run now
-- **H-15** (2026-10-07, unblocks tag v0.6.8) Install and test 0.6.8: `blik rename`,
-  `blik datefolders`, `blik undo` (journal 0055). They MOVE files, so this runs on a COPY.
-  `make dist` already staged the tarball.
-  ```
-  (cd dist && makepkg -sircf)
-  cp -r ~/tmp/blik_test/PHOTOS ~/tmp/blik_test/PHOTOS-copy
-  blik rename ~/tmp/blik_test/PHOTOS-copy
-  blik rename --apply ~/tmp/blik_test/PHOTOS-copy
-  blik datefolders --apply ~/tmp/blik_test/PHOTOS-copy
-  ls -R ~/tmp/blik_test/PHOTOS-copy | head -30
-  blik undo
-  blik undo
-  ls ~/tmp/blik_test/PHOTOS-copy
-  ```
-  The first command only prints the plan. After the two undos the copy should look as it did
-  after `cp` (the old export/ subfolder is not scanned - no -r). Remove the copy when done:
-  `rm -r ~/tmp/blik_test/PHOTOS-copy`.
-  Report back: the summary lines (counts only) and "works". Then the LLM tags v0.6.8.
+(none)
 
 ## Decide
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege

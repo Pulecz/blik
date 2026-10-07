@@ -507,6 +507,10 @@ earlier "Batch compress / optimize ... open question O-2" line is superseded)
 - v0.7.0: shrink (`--max-size`, `--fill WxH`), convert (jpeg / png / webp lossless / avif),
   rename by date + date folders, strip metadata + auto-orient, `blik check` + stats -
   PLANNED (D-064, T-002 / T-003 / T-031..T-033)
+- `blik strip` + `blik orient` (produce, D-075, T-032) - PLANNED: `-o DIR`, CLI only;
+  strip keeps only ICC (lossless marker / chunk filter, pixels untouched; a rotated photo
+  keeps an Orientation-only EXIF), `--gps-only` removes just GPS; orient turns JPEGs
+  losslessly, an unaligned JPEG is skipped + counted unless `--allow-lossy`
 - `blik shrink` + `blik convert` (produce, first v0.7 slice, D-069, T-007; GUI keys are the
   next slice) - BUILT for 0.6.5 (journal 0050). `blik shrink -o DIR [-r] [--size N|WxH]
   [--fill WxH] [--max-size SIZE] [--quality Q] [--to FMT] [--metadata all|none]
@@ -556,7 +560,8 @@ earlier "Batch compress / optimize ... open question O-2" line is superseded)
 - v0.7.x: wrong extensions, RAW split, duplicates, CBZ, PDF, contact sheet, JPEG optimize,
   PNG squeeze (oxipng), animated WebP (T-043; lossy stills moved into v0.7.0, D-072 /
   D-073), JPEG XL view + `cjxl` hook; sRGB with v0.9 colour - PLANNED (D-065, D-068,
-  T-034..T-041) RAW
+  T-034..T-041)
+RAW
 - RAW = EMBEDDED PREVIEW FIRST: open a RAW by its embedded JPEG (size gate: skip a preview
   smaller than the fit rect; honor orientation) behind the pluggable decoder trait - what
   Photo Mechanic, Narrative and XnViewMP's default do, FastRawViewer decodes on purpose
@@ -1248,6 +1253,7 @@ missing here.
 | D-072 | 2026-10-07 | Lossy WebP (T-039 stills, pulled forward after the owner's H-13 finding): the SYSTEM libwebp through blik's own minimal FFI (WebPEncode* + WebPFree), linked via pkg-config like libjpeg-turbo / libheif - no C compiled in the build; cargo feature `libwebp` (build + check enable it, like `heif`); without it webp is written lossless and the summary says "lossy WebP not compiled in"; `[batch] webp_quality = 80`; lossless on request: `--lossless`, chooser `W`; EXIF + ICC in the RIFF container (VP8X); animated WebP is a later slice (T-043). Amends D-068 (libwebp binding = own FFI) | 5 | owner, journal 0054 |
 | D-073 | 2026-10-07 | v0.7.0 = the D-064 set (shrink / convert, date organize, strip + auto-orient, check + stats) + lossy WebP + T-027 build tiers + T-028 `?` help; then v0.8; the v0.7.x list (T-034..T-040, T-043) interleaves with v0.8 on the owner's request | ROADMAP | owner, journal 0054 |
 | D-074 | 2026-10-07 | T-031 organize commands: `blik rename` (capture-date names `{date}_{name}`, default pattern `%Y%m%d_%H%M%S_{name}` - same-second bursts never clash, the camera name stays) and `blik datefolders` (`%Y/%Y-%m-%d` inside the given folder, `--to ROOT` elsewhere); dry run by default, `--apply` acts; every apply writes an undo log under `<state>/organize/` and `blik undo [LOG]` reverses the newest (or the given) one; no GUI yet | 5 | owner, journal 0055 |
+| D-075 | 2026-10-07 | T-032 strip + auto-orient: PRODUCE commands `blik strip` and `blik orient` (`-o DIR`, sources untouched, D-066), CLI only - no GUI keys yet; strip default removes everything but the ICC profile (EXIF, XMP, IPTC, comments, MPF previews) without decoding - a photo whose Orientation is not 1 keeps a minimal Orientation-only EXIF so it still shows upright; `--gps-only` removes only GPS (EXIF GPS IFD zeroed, XMP and MPF previews dropped since they can hold it); orient turns JPEGs losslessly (turbojpeg, Orientation reset), a non-MCU-aligned JPEG is skipped + counted, `--allow-lossy` re-encodes it at `[edit] jpeg_fallback_quality` | 5 | owner, journal 0056 |
 
 ## 12. Extensibility architecture
 
