@@ -7,7 +7,8 @@
 //! - **PDF** = one page per image, written by this module (no PDF crate). A JPEG goes in AS IS
 //!   (DCTDecode - no re-encode); its EXIF orientation becomes the page's `/Rotate` (a mirrored
 //!   orientation is decoded instead). Other formats are decoded upright to RGB (alpha over white)
-//!   and deflated. The page size is the image at its JFIF density, else 96 dpi.
+//!   and deflated. The page size is the image at its JFIF density, else its EXIF resolution,
+//!   else 96 dpi.
 //!
 //! Sources are only read; an archive never replaces a file (`name (1).cbz`, D-019).
 
@@ -345,13 +346,17 @@ fn page_image(path: &Path) -> Result<PageImage, String> {
             } else {
                 ""
             };
+            let dpi = info
+                .dpi
+                .or_else(|| crate::exif::read_dpi_bytes(&bytes))
+                .unwrap_or(96.0);
             return Ok(PageImage {
                 dict: format!("/ColorSpace {space} /BitsPerComponent 8 /Filter /DCTDecode{decode}"),
                 data: bytes,
                 width: info.width,
                 height: info.height,
                 rotate,
-                dpi: info.dpi.unwrap_or(96.0),
+                dpi,
                 decoded: false,
             });
         }
@@ -386,7 +391,7 @@ fn page_image(path: &Path) -> Result<PageImage, String> {
         width: img.width,
         height: img.height,
         rotate: 0,
-        dpi: 96.0,
+        dpi: crate::exif::read_dpi_bytes(&bytes).unwrap_or(96.0),
         decoded: true,
     })
 }
@@ -670,6 +675,50 @@ mod tests {
                 .unwrap();
             assert!(String::from_utf8_lossy(&o.stdout).contains("Pages:           2"));
         }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A JPEG without JFIF density but with EXIF XResolution 180/1 inch (a Panasonic camera's
+    /// habit): the page is 64 px * 72 / 180 = 25.60 pt wide, not the 96 dpi 48.
+    #[test]
+    fn pdf_page_size_falls_back_to_the_exif_resolution() {
+        let d = scratch("dpi");
+        let jpg = d.join("cam.jpg");
+        let jpeg = file(&jpg, Format::Jpeg, 255);
+        // IFD0: XResolution (RATIONAL at offset 38) + ResolutionUnit 2.
+        let mut tiff: Vec<u8> = b"II\x2a\x00\x08\x00\x00\x00".to_vec();
+        tiff.extend(2u16.to_le_bytes());
+        tiff.extend([0x1A, 0x01, 5, 0, 1, 0, 0, 0, 38, 0, 0, 0]);
+        tiff.extend([0x28, 0x01, 3, 0, 1, 0, 0, 0, 2, 0, 0, 0]);
+        tiff.extend(0u32.to_le_bytes());
+        tiff.extend(180u32.to_le_bytes());
+        tiff.extend(1u32.to_le_bytes());
+        let mut app1 = vec![0xFF, 0xE1];
+        app1.extend(((2 + 6 + tiff.len()) as u16).to_be_bytes());
+        app1.extend(b"Exif\0\0");
+        app1.extend(&tiff);
+        // Drop a JFIF APP0 if the encoder wrote one, so only EXIF speaks for the density.
+        let body = if jpeg[2..4] == [0xFF, 0xE0] {
+            let len = usize::from(u16::from_be_bytes([jpeg[4], jpeg[5]]));
+            jpeg[4 + len..].to_vec()
+        } else {
+            jpeg[2..].to_vec()
+        };
+        let mut out = vec![0xFF, 0xD8];
+        out.extend(app1);
+        out.extend(body);
+        std::fs::write(&jpg, &out).unwrap();
+        assert_eq!(crate::exif::read_dpi_bytes(&out), Some(180.0));
+        let a = Archive {
+            name: PathBuf::from("Cam"),
+            pages: vec![jpg],
+        };
+        let w = write(Kind::Pdf, &a, &d.join("out")).unwrap();
+        let pdf = std::fs::read(&w.dest).unwrap();
+        assert!(
+            find(&pdf, b"/MediaBox [0 0 25.60 19.20]"),
+            "64x48 px at 180 dpi"
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 

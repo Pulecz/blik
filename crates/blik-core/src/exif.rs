@@ -16,6 +16,29 @@ pub fn read_orientation_bytes(bytes: &[u8]) -> Option<u32> {
         .get_uint(0)
 }
 
+/// The picture's density in dots per inch from EXIF XResolution + ResolutionUnit (2 = inch, the
+/// default; 3 = cm). `None` without a usable value (missing, zero, or unit 1 "no unit").
+pub fn read_dpi_bytes(bytes: &[u8]) -> Option<f64> {
+    let mut cursor = std::io::Cursor::new(bytes);
+    let exif = exif::Reader::new().read_from_container(&mut cursor).ok()?;
+    let exif::Value::Rational(r) = &exif
+        .get_field(exif::Tag::XResolution, exif::In::PRIMARY)?
+        .value
+    else {
+        return None;
+    };
+    let x = r.first().filter(|r| r.denom != 0)?.to_f64();
+    let unit = exif
+        .get_field(exif::Tag::ResolutionUnit, exif::In::PRIMARY)
+        .and_then(|f| f.value.get_uint(0))
+        .unwrap_or(2);
+    match unit {
+        2 if x > 0.0 => Some(x),
+        3 if x > 0.0 => Some(x * 2.54),
+        _ => None,
+    }
+}
+
 /// Apply an EXIF orientation to pixels, returning upright pixels. Orientation 1 (and any unknown value) is
 /// a no-op the caller should skip; kept total here for safety. Values 5..8 swap width and height.
 pub fn apply_orientation(img: DecodedImage, orient: u32) -> DecodedImage {
