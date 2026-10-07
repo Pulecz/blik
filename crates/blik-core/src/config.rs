@@ -127,6 +127,9 @@ pub const DEFAULT_TREE_WIDTH: usize = 300;
 const TREE_WIDTH_RANGE: std::ops::RangeInclusive<i64> = 160..=2000;
 /// Default number of remembered recent folders (`[tree] recent`; 0 = off) and its accepted range.
 pub const DEFAULT_TREE_RECENT: usize = 20;
+/// `[session] remember` default (T-012, D-088): folders whose last file is kept.
+pub const DEFAULT_SESSION_REMEMBER: usize = 50;
+const SESSION_REMEMBER_RANGE: std::ops::RangeInclusive<i64> = 1..=1000;
 const TREE_RECENT_RANGE: std::ops::RangeInclusive<i64> = 0..=100;
 /// Accepted `slideshow_secs` (0.1s .. one day). Anything else - including the `inf` an absurd literal like
 /// `1e300` becomes as f32 - would panic `Duration::from_secs_f32` in the front-end.
@@ -245,6 +248,11 @@ pub struct LoadedConfig {
     pub tree_width: usize,
     pub tree_open_on_start: bool,
     pub tree_recent: usize,
+    /// `[session]` (T-012, D-088): resume where the viewer was (bare `blik` = the last folder + file,
+    /// `blik DIR` = DIR's last file) and how many folders to remember; `resume = false` reads and
+    /// writes no session file.
+    pub session_resume: bool,
+    pub session_remember: usize,
     /// `[edit] rotate_keeps_mtime` (v0.6, default true): a rotate/flip write-back restores the file's
     /// original mtime (the photo did not really change; date-sorted folders keep their order). Applies
     /// to the lossy JPEG fallback too (owner ruling 2026-09-22: one mental model per operation). Later
@@ -316,6 +324,8 @@ impl LoadedConfig {
             tree_width: DEFAULT_TREE_WIDTH,
             tree_open_on_start: false,
             tree_recent: DEFAULT_TREE_RECENT,
+            session_resume: true,
+            session_remember: DEFAULT_SESSION_REMEMBER,
             edit_rotate_keeps_mtime: true,
             edit_jpeg_lossy_fallback: true,
             edit_jpeg_fallback_quality: crate::edit::DEFAULT_JPEG_FALLBACK_QUALITY,
@@ -463,6 +473,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
         "tree",
         &["counts", "show_hidden", "width", "open_on_start", "recent"],
     ),
+    ("session", &["resume", "remember"]),
     (
         "edit",
         &[
@@ -605,6 +616,16 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         "recent",
         &TREE_RECENT_RANGE,
         DEFAULT_TREE_RECENT,
+        label,
+        w,
+    );
+    cfg.session_resume = section_bool(&table, "session", "resume", true, label, w);
+    cfg.session_remember = section_integer(
+        &table,
+        "session",
+        "remember",
+        &SESSION_REMEMBER_RANGE,
+        DEFAULT_SESSION_REMEMBER,
         label,
         w,
     );
@@ -1643,6 +1664,24 @@ mod tests {
             cfg.palette.grid_background,
             Palette::default().grid_background
         );
+    }
+
+    #[test]
+    fn session_section_defaults_parses_and_warns() {
+        let cfg = parse("", "t");
+        assert!(cfg.session_resume);
+        assert_eq!(cfg.session_remember, DEFAULT_SESSION_REMEMBER);
+        let cfg = parse("[session]\nresume = false\nremember = 7\n", "t");
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        assert_eq!((cfg.session_resume, cfg.session_remember), (false, 7));
+        let cfg = parse("[session]\nremember = 0\nresum = true\n", "t");
+        assert_eq!(
+            cfg.warnings.len(),
+            2,
+            "out of range + unknown key: {:?}",
+            cfg.warnings
+        );
+        assert_eq!(cfg.session_remember, DEFAULT_SESSION_REMEMBER);
     }
 
     #[test]

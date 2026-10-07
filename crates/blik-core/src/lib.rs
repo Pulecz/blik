@@ -25,6 +25,7 @@ pub mod playlist;
 pub mod prefetch;
 pub mod recent;
 pub mod scan;
+pub mod session;
 pub mod source;
 pub mod stats;
 pub mod strip;

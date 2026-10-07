@@ -380,6 +380,13 @@ struct App {
     /// Our own `ViewportCommand::Close` is on its way: `close_requested` must not be intercepted again
     /// (it is a one-frame flag that our own close raises too - spike S6 gotcha 4).
     quit_confirmed: bool,
+    /// `[session]` (T-012, D-088): where the viewer was, written on a folder switch and on quit;
+    /// `resume = false` = never read or written.
+    session: blik_core::session::Session,
+    session_resume: bool,
+    session_remember: usize,
+    /// The shown folder was loaded with its subfolders (remembered with the session).
+    cur_recursive: bool,
 }
 
 impl App {
@@ -420,6 +427,13 @@ impl App {
         let checker = loaded.view_checker;
         let fullscreen_fit = loaded.view_fullscreen_fit;
         let view_recursive = loaded.view_recursive;
+        let session_resume = loaded.session_resume;
+        let session_remember = loaded.session_remember;
+        let session = if session_resume {
+            blik_core::session::load()
+        } else {
+            Default::default()
+        };
         let clipboard_image = loaded.clipboard_image.clone();
         let clipboard_text = loaded.clipboard_text.clone();
         let slideshow_loop = loaded.slideshow_loop;
@@ -495,6 +509,10 @@ impl App {
             fullscreen_fit,
             pre_fullscreen_mode: None,
             view_recursive,
+            session,
+            session_resume,
+            session_remember,
+            cur_recursive: false,
             clipboard_image,
             clipboard_text,
             clipboard_rx: None,
@@ -764,13 +782,20 @@ impl App {
     /// mode stays (grid stays grid). An empty folder is a legal state: the canvas says so. `recursive`
     /// takes the subfolders too (the tree's shift+Enter).
     fn load_dir(&mut self, dir: PathBuf, recursive: bool) {
+        // Remember the folder being left (T-012), then return to the file last shown in the new one.
+        self.note_session();
         let t = Instant::now();
         let mut files = scan_dir_with(&dir, recursive);
         sort_paths(&mut files, self.sort, self.sort_reverse);
         let n = files.len();
         let scan_ms = t.elapsed().as_secs_f64() * 1000.0;
+        let start = self
+            .session
+            .cursor_for(&dir)
+            .and_then(|rel| files.iter().position(|f| *f == dir.join(rel)))
+            .unwrap_or(0);
         self.playlist
-            .replace(files.into_iter().map(Source::File), 0);
+            .replace(files.into_iter().map(Source::File), start);
         self.prefetch.clear();
         self.thumbs.clear();
         self.grid_tex.clear();
@@ -794,7 +819,28 @@ impl App {
             );
         }
         self.cur_dir = dir;
+        self.cur_recursive = recursive;
         self.on_current_changed();
+    }
+
+    /// Remember where the viewer is (T-012, D-088): the shown file becomes the newest place and its
+    /// folder's cursor, written to the state file at once. Nothing shown, or `resume = false` = no-op.
+    fn note_session(&mut self) {
+        if !self.session_resume {
+            return;
+        }
+        let Some(path) = self.playlist.current().and_then(|it| it.source.path()) else {
+            return;
+        };
+        let abs = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+        let Some(spot) = blik_core::session::Spot::of(&self.cur_dir, &abs, self.cur_recursive)
+        else {
+            return;
+        };
+        self.session.remember(spot, self.session_remember);
+        if let Err(e) = blik_core::session::save(&self.session) {
+            eprintln!("blik: session not saved: {e}");
+        }
     }
 
     /// The frame that first puts image pixels on screen: print the `--verbose` first-paint line once. The
@@ -1894,6 +1940,11 @@ impl App {
 }
 
 impl eframe::App for App {
+    /// The window is closing (q, Escape, the compositor's close): remember where the viewer was.
+    fn on_exit(&mut self) {
+        self.note_session();
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         // A clipboard copy finished: say how it went (T-008).
@@ -3396,6 +3447,7 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir>
        blik --help | --version
 
   one file  opens its folder positioned at it (riffle); several files = a playlist; a dir = its images
+  no argument  reopens the last folder at the last image; a dir returns to its last image ([session])
   --recursive, -r  a directory loads its subfolders too (own images first, then each subfolder)
   --single         open just the one file, no folder scan (fast on a huge or slow folder)
   --grid           start in the thumbnail grid instead of the viewer
@@ -3509,7 +3561,9 @@ fn main() -> eframe::Result<()> {
         }
         return Ok(());
     }
-    if paths.is_empty() {
+    // Bare `blik` resumes the last session (T-012, D-088); decided once the config is read.
+    let resume_bare = paths.is_empty();
+    if resume_bare && (selftest || selftest_cull || selftest_thumbs) {
         usage_error("no file or directory given");
     }
 
@@ -3556,6 +3610,30 @@ fn main() -> eframe::Result<()> {
         eprintln!("blik: {w}");
     }
 
+    let session = if loaded.session_resume {
+        blik_core::session::load()
+    } else {
+        Default::default()
+    };
+    let mut resume_file: Option<PathBuf> = None;
+    if resume_bare {
+        if !loaded.session_resume {
+            usage_error("no file or directory given ([session] resume = false)");
+        }
+        match &session.last {
+            Some(spot) if spot.dir.is_dir() => {
+                paths.push(spot.dir.clone());
+                recursive_flag |= spot.recursive;
+                resume_file = Some(spot.path());
+            }
+            Some(spot) => usage_error(&format!(
+                "no file or directory given (the last folder {} is gone)",
+                spot.dir.display()
+            )),
+            None => usage_error("no file or directory given (no earlier session to resume)"),
+        }
+    }
+
     let recursive = recursive_flag || loaded.view_recursive;
     let (mut files, start) =
         resolve_sources(&paths, single, recursive).unwrap_or_else(|e| usage_error(&e));
@@ -3583,6 +3661,16 @@ fn main() -> eframe::Result<()> {
         anchor
             .and_then(|a| files.iter().position(|f| *f == a))
             .unwrap_or(0)
+    } else {
+        start
+    };
+    // A folder opened by itself returns to its remembered file (T-012): the bare resume's last
+    // file, else this folder's entry. A file named on the command line always wins (not a dir).
+    let start = if started_on_dir && loaded.session_resume {
+        let want =
+            resume_file.or_else(|| session.cursor_for(&cur_dir).map(|rel| paths[0].join(rel)));
+        want.and_then(|w| files.iter().position(|f| *f == w))
+            .unwrap_or(start)
     } else {
         start
     };
@@ -3624,9 +3712,9 @@ fn main() -> eframe::Result<()> {
         "blik",
         options,
         Box::new(move |cc| {
-            Ok(Box::new(App::new(
-                cc, playlist, loaded, cur_dir, verbose, start_grid, started,
-            )))
+            let mut app = App::new(cc, playlist, loaded, cur_dir, verbose, start_grid, started);
+            app.cur_recursive = started_on_dir && recursive;
+            Ok(Box::new(app))
         }),
     )
 }

@@ -58,7 +58,7 @@ defect Dn, RESEARCH section, spike, owner ask) | what (ending with `done when: .
 | T-009 | done 0069 | S | Fullscreen toggle with its own fit | D-024, ROADMAP v0.8, D-082 | done when: command + default bind + GUI proof |
 | T-010 | done 0068 | S | Chessboard background for transparency | D-024, D-083 | done when: config switch + GUI proof on an alpha PNG |
 | T-011 | open | S | Drag-and-drop a file into the window to open it | D-024, D-084 | BLOCKED upstream: code in (journal 0069), works on X11 / XWayland; winit 0.30.13 has no Wayland file drop - recheck on each winit / eframe upgrade (O-7). done when: dropping a file loads it on Wayland, GUI proof |
-| T-012 | open | M | Resume last session (folder + cursor) | D-024 | O-5-lite in the state dir, no DB. done when: restart restores folder + cursor, opt-out key |
+| T-012 | done 0074 | M | Resume last session (folder + cursor) | D-024 | O-5-lite in the state dir, no DB. done when: restart restores folder + cursor, opt-out key |
 | T-013 | done 0068 | S | Nearest / linear filter toggle | D-024, D-082 | done when: command + GUI proof at 400% |
 | T-014 | done 0065 | S | Magic-byte format sniffing | D-024, RESEARCH_Loupe | done when: a misnamed file decodes, unit test |
 | T-015 | open | L | On-disk freedesktop thumbnail cache | D-013, O-4 | done when: grid reads + writes the shared cache, peak RSS re-measured on the owner's go |

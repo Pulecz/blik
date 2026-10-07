@@ -4,7 +4,8 @@
 # ~/.config/blik/config.toml (`--config PATH` overrides for one run). Create/recreate it with `blik init`.
 # On a package upgrade that changes these defaults, blik writes the new version beside this file as
 # `config.toml.new` (diff it, take what you want, delete it) - your file is never touched. (It remembers the
-# shipped version in $XDG_STATE_HOME/blik/config-template-id, the only other file blik writes on its own.)
+# shipped version in $XDG_STATE_HOME/blik/config-template-id; blik's other state files - recent folders,
+# the session, edit undo - live beside it.)
 # blik also runs perfectly with NO config file: these same defaults apply built-in. Anything blik does not
 # recognise here - a misspelled key or table - is reported on stderr at startup, never silently ignored.
 #
@@ -346,6 +347,16 @@ q = "quit"
 # width = 300
 # open_on_start = false
 # recent = 20
+
+# Resume (v0.8): blik remembers where you were in $XDG_STATE_HOME/blik/session.toml.
+#   resume: bare `blik` (no file or folder) reopens the last folder at the last image; `blik DIR`
+#     and opening a folder from the tree return to the image you last had there. A file given on
+#     the command line always wins. false = start at the first image and never read or write
+#     that file.
+#   remember: how many folders keep their last image (1 .. 1000; the oldest is forgotten).
+# [session]
+# resume = true
+# remember = 50
 
 # Colors, as "#rrggbb" (the # is optional). The defaults are blik's usual dark scheme; a value that is not
 # a hex color warns and keeps the default. Full theming (fonts, widget styling) is not planned yet.

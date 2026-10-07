@@ -29,7 +29,9 @@ next-image) - no sugar, raw CSV + charts in bench/.
   default; a directory among several arguments expands in place). `--single` opens just one
   file (no folder scan); `--grid` starts in the thumbnail grid; `--verbose` prints what it
   opened plus a first-paint timestamp (the benchmark probe is validated against it);
-  `--help` lists every flag. Unknown flags and bad arguments are usage errors.
+  `--help` lists every flag. Unknown flags and bad arguments are usage errors. Bare `blik`
+  reopens the last folder at the last image; a folder (on the command line or from the tree)
+  returns to the image you last had there (`[session] resume = false` turns this off).
 - `cargo build --release --features heif,libwebp` adds HEIC/AVIF decoding (the system
   `libheif`) and lossy WebP output (the system `libwebp`); the default build has lossless
   JPEG edits (libjpeg-turbo) and AVIF output (`avif-out`); `--no-default-features` is the
@@ -76,7 +78,9 @@ next-image) - no sugar, raw CSV + charts in bench/.
   on its own, all under `$XDG_STATE_HOME/blik/`: `config-template-id` (above),
   `targets.toml` (cull targets you set from the folder tree, written only when you choose
   "save" in the exit prompt; loaded over the config `[targets]` slot by slot), `recent.toml`
-  (recently opened folders; `[tree] recent = 0` turns it off). No cache or data directory.
+  (recently opened folders; `[tree] recent = 0` turns it off), `session.toml` (the last
+  folder + image and each folder's last image; `[session] resume = false` turns it off),
+  `edit-undo.toml` (the newest edit's undo record). No cache or data directory.
 - Keys (`?` or F1 lists every key of the current mode; `n` cycles the pixel filter, F11
   fullscreen, ctrl+c copies the image and ctrl+shift+c its path): arrows / hjkl / space /
   backspace navigate (held keys repeat), home / end (g / G) first / last, +/- or scroll zoom

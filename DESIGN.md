@@ -418,8 +418,9 @@ Browser / organizer
 - Archive viewing: cbz/cbt as virtual nodes in the one nav list (zip/tar random-access;
   cbr/cb7 deferred); extraction in VIEWING order, "portrait pair / landscape or cover alone"
   page rule [pqiv; mcomix + YACReader converge on it] - MAYBE (post-1.0)
-- Resume last session: reopen last folder + cursor + per-image zoom/rotation/pan [qView
-  gap + shufti; O-5] - PLANNED
+- Resume last session: reopen last folder + cursor [qView gap + shufti; O-5] - HAVE v0.8
+  (T-012, D-088: bare `blik`, per-folder cursor, `[session]`); per-image zoom / rotation /
+  pan - not planned
 - Unix glue: stdin image, filelist-from-stdin, output-selection to stdout [pqiv/feh] -
   PLANNED
 - Recent dirs [nomacs/qView] - BUILT v0.5 (2026-09-01, pulled from v0.8 by the owner;
@@ -1292,6 +1293,7 @@ missing here.
 | D-085 | 2026-10-07 | T-034: two organize commands (dry run, `--apply`, undo log, D-066): `blik fixext` renames a file whose bytes are another format to the right extension (full-name sidecars follow), `blik rawsplit` moves the RAW half of each RAW+JPEG pair (with its full-name sidecar) into a `RAW/` subfolder next to it; lone RAWs stay | 5 | owner, journal 0067 |
 | D-086 | 2026-10-07 | Measure before tiering: T-025 (what each piece weighs in binary size and RSS) runs BEFORE T-027, and T-027 gates only what the numbers show is worth it (amends the order in D-059 / T-025). Spike S11 tests burst grouping on frames extracted from the owner's 60 fps drone videos (every other frame), not camera bursts (the owner rarely shoots them); the owner extracts and runs it, aggregate counts only | 5 | owner, journal 0071 |
 | D-087 | 2026-10-07 | Build features after T-025's measurement: every build compiles only the image formats blik uses and resvg without its text stack (-2.7 MB, nothing lost); AVIF output is the one optional feature `avif-out` (rav1e, 3.4 MB), on in the package; `turbo`, `heif`, `libwebp` as before; `--no-default-features` = the minimal pure-Rust build. No core / standard / full code gating (under 1 MB, double the test paths) - SUPERSEDES the tier split of D-059. dist/PKGBUILD `_features=(turbo avif-out heif libwebp)` with a comment per feature. Tests (updates D-060): `make test` = package features, `make test-minimal` = `--no-default-features`, `make test-features` = scripts/test-features.sh (no features, then each blik feature alone, plain cargo - no cargo-hack: on Arch it pulls rustup, which removed rust, H-22) | 5, Tests | owner, journals 0071, 0072 |
+| D-088 | 2026-10-07 | Resume (T-012): bare `blik` reopens the last folder at the last file (today a usage error); `blik DIR` and a folder opened from the tree return to that folder's last file; a file argument always wins; `$XDG_STATE_HOME/blik/session.toml` keeps the last spot + per-folder files (relative to the folder) for `[session] remember` folders (default 50, 1-1000), written on a folder switch and on quit, never per step; `[session] resume = false` reads and writes nothing. No zoom / rotation memory | 5 | owner, journal 0074 |
 
 ## 12. Extensibility architecture
 
