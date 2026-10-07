@@ -141,6 +141,27 @@ pub fn decode(src: &Source) -> Result<Frames, DecodeError> {
 /// [`decode`] for bytes already in memory (`ext` lowercase, without the dot) - the batch commands read
 /// a file once and need its bytes again for metadata and the byte-for-byte copy.
 pub fn decode_bytes(ext: Option<&str>, bytes: &[u8]) -> Result<Frames, DecodeError> {
+    guarded(|| decode_dispatch(ext, bytes))
+}
+
+/// Run a decoder so that a panic inside it (a third-party decoder meeting a hostile or broken file)
+/// becomes this file's error instead of killing the thread that called it: the viewer's prefetch
+/// worker, a thumbnail worker, a batch worker (T-030 audit F1; `check` had its own guard since S12).
+/// The panic message still reaches stderr through the default hook.
+pub(crate) fn guarded<T>(f: impl FnOnce() -> Result<T, DecodeError>) -> Result<T, DecodeError> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| {
+        let why = p
+            .downcast_ref::<&str>()
+            .map(|s| s.to_string())
+            .or_else(|| p.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "no message".into());
+        Err(DecodeError::Format(format!(
+            "the decoder crashed on it ({why})"
+        )))
+    })
+}
+
+fn decode_dispatch(ext: Option<&str>, bytes: &[u8]) -> Result<Frames, DecodeError> {
     match backend_for(ext, bytes) {
         Backend::Svg => Ok(Frames::still(svg::decode_svg(bytes)?)),
         Backend::Heif => Ok(Frames::still(heif::decode_heif(bytes)?)),
@@ -771,5 +792,19 @@ mod tests {
     fn jxl_without_the_feature_says_so() {
         let e = decode_bytes(Some("jxl"), &[0xFF, 0x0A, 0, 0]).unwrap_err();
         assert!(e.to_string().contains("not compiled in"), "{e}");
+    }
+
+    #[test]
+    fn a_panicking_decoder_becomes_an_error() {
+        let r: Result<(), DecodeError> = guarded(|| panic!("index out of bounds"));
+        match r {
+            Err(DecodeError::Format(m)) => assert!(
+                m.contains("crashed") && m.contains("index out of bounds"),
+                "{m}"
+            ),
+            other => panic!("{other:?}"),
+        }
+        let ok: Result<u8, DecodeError> = guarded(|| Ok(7));
+        assert_eq!(ok.unwrap(), 7);
     }
 }

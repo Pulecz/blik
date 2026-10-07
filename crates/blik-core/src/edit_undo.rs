@@ -306,11 +306,35 @@ fn absolute(path: &Path) -> PathBuf {
     std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
+/// The edited bytes beside the original as `<name>.blik-tmp`, created new and synced to disk before
+/// the rename puts them in the original's place (T-030 audit F4). Without the sync a power cut right
+/// after the rename can leave an EMPTY file where the photo was on filesystems without ext4's
+/// rename heuristic (exFAT camera cards), and with undo "memory" / "off" there is no other copy. A
+/// leftover tmp of that name (a crash mid-edit) is refused, never overwritten.
 fn write_tmp(path: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
+    use std::io::Write;
     let mut tmp_name = path.file_name().unwrap_or_default().to_os_string();
     tmp_name.push(".blik-tmp");
     let tmp = path.with_file_name(tmp_name);
-    std::fs::write(&tmp, bytes).map_err(|e| format!("write {}: {e}", tmp.display()))?;
+    let mut f = match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
+    {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err(format!(
+                "{} exists (left by an earlier crash?) - remove it, then edit again",
+                tmp.display()
+            ))
+        }
+        Err(e) => return Err(format!("create {}: {e}", tmp.display())),
+    };
+    if let Err(e) = f.write_all(bytes).and_then(|_| f.sync_all()) {
+        drop(f);
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("write {}: {e}", tmp.display()));
+    }
     Ok(tmp)
 }
 
@@ -807,5 +831,21 @@ pub(crate) mod tests {
         std::fs::write(&file, "kind = 'trash'\n").unwrap();
         assert_eq!(load_from(&file), None, "a damaged record is ignored");
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_leftover_tmp_is_refused_and_kept() {
+        let d = scratch("leftover");
+        let f = d.join("p.jpg");
+        std::fs::write(&f, b"original").unwrap();
+        std::fs::write(d.join("p.jpg.blik-tmp"), b"someone's").unwrap();
+        let e = overwrite_atomic(&f, b"edited", false).unwrap_err();
+        assert!(e.contains("exists"), "{e}");
+        assert_eq!(std::fs::read(&f).unwrap(), b"original");
+        assert_eq!(
+            std::fs::read(d.join("p.jpg.blik-tmp")).unwrap(),
+            b"someone's"
+        );
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

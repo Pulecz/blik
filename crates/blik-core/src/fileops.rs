@@ -12,6 +12,9 @@
 //! - "Occupied" means anything at the path, including a DANGLING symlink (`Path::exists` says false for
 //!   those, and a rename would clobber the link).
 //! - A failed cross-filesystem copy leaves NO partial file in the bin.
+//! - No check-then-act window (T-030 audit F3): copies CREATE their destination (never truncate one
+//!   that appeared after the check) and moves are a hard link + unlink; only FAT / exFAT, which have
+//!   no hard links, keep the small check-then-rename race.
 //! - A move never dereferences a symlink: same-device `rename` moves the link itself; across filesystems it
 //!   is refused (copying would silently turn the link into a full file). A COPY always follows the link (a
 //!   copy of the image into a bin is what was asked for).
@@ -154,41 +157,71 @@ pub fn unique_dest(dir: &Path, name: &OsStr) -> PathBuf {
     unreachable!("the collision counter is unbounded")
 }
 
-/// Copy `from` to the not-yet-occupied `dest`. If the copy fails part-way (ENOSPC, EIO, a network drop) the
-/// partial `dest` is removed, so a truncated image never lingers in a bin under a plausible name. Every
-/// caller established `dest` was unoccupied first, so the only file this can remove is the partial one it
-/// made itself.
-fn copy_no_partial(from: &Path, dest: &Path) -> Result<(), String> {
-    match std::fs::copy(from, dest) {
-        Ok(_) => Ok(()),
-        Err(e) => {
-            let _ = std::fs::remove_file(dest);
-            Err(format!(
-                "copy {} -> {}: {e}",
-                from.display(),
-                dest.display()
-            ))
-        }
+/// Why a no-clobber step did not happen: the name is taken (a caller may pick the next one), or
+/// anything else.
+enum NoClobber {
+    Taken,
+    Failed(String),
+}
+
+/// Copy `from` to `dest`, CREATING `dest` (never truncating one that appeared since the caller's
+/// check - T-030 audit F3: `std::fs::copy` would). The permissions travel, the data is synced before
+/// success. If the copy fails part-way (ENOSPC, EIO, a network drop) the partial `dest` is removed -
+/// safe now, because this call created it - so a truncated image never lingers under a plausible name.
+fn copy_new(from: &Path, dest: &Path) -> Result<(), NoClobber> {
+    let fail = |e: std::io::Error| {
+        NoClobber::Failed(format!(
+            "copy {} -> {}: {e}",
+            from.display(),
+            dest.display()
+        ))
+    };
+    let mut src = std::fs::File::open(from).map_err(fail)?;
+    let mut dst = match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(dest)
+    {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(NoClobber::Taken),
+        Err(e) => return Err(fail(e)),
+    };
+    let copied = std::io::copy(&mut src, &mut dst)
+        .and_then(|_| match src.metadata() {
+            Ok(m) => dst.set_permissions(m.permissions()),
+            Err(e) => Err(e),
+        })
+        .and_then(|_| dst.sync_all());
+    if let Err(e) = copied {
+        drop(dst);
+        let _ = std::fs::remove_file(dest);
+        return Err(fail(e));
     }
+    Ok(())
 }
 
 /// The cross-filesystem move (`rename` returned EXDEV): copy, then remove the source. A symlink source is
 /// REFUSED rather than silently dereferenced (a same-device rename moves the link; copying would turn it
 /// into a full file and lose the link). A failed copy leaves nothing at `dest`; a failed source removal
 /// KEEPS `dest` (a duplicate is recoverable, a deletion is not) and reports the error.
-fn copy_then_remove(from: &Path, dest: &Path) -> Result<(), String> {
+fn copy_then_remove(from: &Path, dest: &Path) -> Result<(), NoClobber> {
     let is_link = from
         .symlink_metadata()
         .map(|m| m.file_type().is_symlink())
         .unwrap_or(false);
     if is_link {
-        return Err(format!(
+        return Err(NoClobber::Failed(format!(
             "move {}: a symlink cannot be moved across filesystems",
             from.display()
-        ));
+        )));
     }
-    copy_no_partial(from, dest)?;
-    std::fs::remove_file(from).map_err(|e| format!("rm after copy {}: {e}", from.display()))
+    copy_new(from, dest)?;
+    if let Ok(meta) = std::fs::metadata(from) {
+        let mtime = filetime::FileTime::from_last_modification_time(&meta);
+        let _ = filetime::set_file_mtime(dest, mtime);
+    }
+    std::fs::remove_file(from)
+        .map_err(|e| NoClobber::Failed(format!("rm after copy {}: {e}", from.display())))
 }
 
 /// Move `from` into directory `dir`, returning the final destination path. Renames on name collision; on a
@@ -198,19 +231,14 @@ pub fn move_into(from: &Path, dir: &Path) -> Result<PathBuf, String> {
     let name = from
         .file_name()
         .ok_or_else(|| format!("no file name: {}", from.display()))?;
-    let dest = unique_dest(dir, name);
-    match std::fs::rename(from, &dest) {
-        Ok(()) => Ok(dest),
-        // EXDEV (18 on Linux): rename cannot cross filesystems -> copy then remove the source.
-        Err(e) if e.raw_os_error() == Some(EXDEV) => {
-            copy_then_remove(from, &dest)?;
-            Ok(dest)
+    loop {
+        let dest = unique_dest(dir, name);
+        match move_noclobber(from, &dest) {
+            Ok(()) => return Ok(dest),
+            // the name was free a moment ago; something took it - the next one
+            Err(NoClobber::Taken) => continue,
+            Err(NoClobber::Failed(e)) => return Err(e),
         }
-        Err(e) => Err(format!(
-            "move {} -> {}: {e}",
-            from.display(),
-            dest.display()
-        )),
     }
 }
 
@@ -223,9 +251,19 @@ pub fn copy_into(from: &Path, dir: &Path) -> Result<PathBuf, String> {
     let name = from
         .file_name()
         .ok_or_else(|| format!("no file name: {}", from.display()))?;
-    let dest = unique_dest(dir, name);
-    copy_no_partial(from, &dest)?;
-    Ok(dest)
+    copy_retrying(from, dir, name)
+}
+
+/// [`copy_new`] under the first free name in `dir`, retried when a racing file takes it.
+fn copy_retrying(from: &Path, dir: &Path, name: &OsStr) -> Result<PathBuf, String> {
+    loop {
+        let dest = unique_dest(dir, name);
+        match copy_new(from, &dest) {
+            Ok(()) => return Ok(dest),
+            Err(NoClobber::Taken) => continue,
+            Err(NoClobber::Failed(e)) => return Err(e),
+        }
+    }
 }
 
 /// Copy `from` beside itself as `<stem> (edit).<ext>` (then `<stem> (edit) (1).<ext>`, ...) for an
@@ -244,9 +282,7 @@ pub fn copy_for_edit(from: &Path) -> Result<PathBuf, String> {
         Some(ext) => format!("{stem} (edit).{ext}"),
         None => format!("{stem} (edit)"),
     };
-    let dest = unique_dest(dir, OsStr::new(&name));
-    copy_no_partial(from, &dest)?;
-    Ok(dest)
+    copy_retrying(from, dir, OsStr::new(&name))
 }
 
 /// Move `from` back to the exact path `to` (undo of a move). REFUSES if anything now occupies `to`: an undo
@@ -262,11 +298,13 @@ pub fn move_back(from: &Path, to: &Path) -> Result<(), String> {
             to.display()
         ));
     }
-    match std::fs::rename(from, to) {
-        Ok(()) => Ok(()),
-        Err(e) if e.raw_os_error() == Some(EXDEV) => copy_then_remove(from, to),
-        Err(e) => Err(format!("move back -> {}: {e}", to.display())),
-    }
+    move_noclobber(from, to).map_err(|e| match e {
+        NoClobber::Taken => format!(
+            "move back -> {}: destination exists (move it away, then undo again)",
+            to.display()
+        ),
+        NoClobber::Failed(m) => format!("move back -> {}: {m}", to.display()),
+    })
 }
 
 /// Rename `from` to the exact path `to`, NEVER replacing anything at `to` (the organize commands,
@@ -275,57 +313,35 @@ pub fn move_back(from: &Path, to: &Path) -> Result<(), String> {
 /// cards) fall back to check-then-rename, the same small race [`move_back`] accepts. Across filesystems:
 /// copy (create-new) + remove, as a cross-device move. `to`'s folder must exist.
 pub fn rename_noclobber(from: &Path, to: &Path) -> Result<(), String> {
+    move_noclobber(from, to).map_err(|e| match e {
+        NoClobber::Taken => format!("{}: the name is taken - nothing replaced", to.display()),
+        NoClobber::Failed(m) => m,
+    })
+}
+
+/// The one move every path above uses (T-030 audit F3: `move_into` / `move_back` used a plain
+/// `rename`, which replaces a file that appeared after the check). A hard link + unlink is
+/// "create only if absent" in one step; across filesystems [`copy_then_remove`] (create-new copy,
+/// mtime kept); without hard links (FAT / exFAT) check-then-rename, the small race accepted there.
+fn move_noclobber(from: &Path, to: &Path) -> Result<(), NoClobber> {
     match std::fs::hard_link(from, to) {
         Ok(()) => {
             if let Err(e) = std::fs::remove_file(from) {
                 // Two names for one file now: take the new one back, so the source stays as it was.
                 let _ = std::fs::remove_file(to);
-                return Err(format!("rename {}: {e}", from.display()));
+                return Err(NoClobber::Failed(format!("rename {}: {e}", from.display())));
             }
             Ok(())
         }
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(format!(
-            "{}: the name is taken - nothing replaced",
-            to.display()
-        )),
-        Err(e) if e.raw_os_error() == Some(EXDEV) => {
-            let is_link = from
-                .symlink_metadata()
-                .map(|m| m.file_type().is_symlink())
-                .unwrap_or(false);
-            if is_link {
-                return Err(format!(
-                    "move {}: a symlink cannot be moved across filesystems",
-                    from.display()
-                ));
-            }
-            let mut src =
-                std::fs::File::open(from).map_err(|e| format!("open {}: {e}", from.display()))?;
-            let mut dst = std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(to)
-                .map_err(|e| format!("create {}: {e}", to.display()))?;
-            if let Err(e) = std::io::copy(&mut src, &mut dst).and_then(|_| dst.sync_all()) {
-                drop(dst);
-                let _ = std::fs::remove_file(to);
-                return Err(format!("copy {} -> {}: {e}", from.display(), to.display()));
-            }
-            if let Ok(meta) = std::fs::metadata(from) {
-                let mtime = filetime::FileTime::from_last_modification_time(&meta);
-                let _ = filetime::set_file_mtime(to, mtime);
-            }
-            std::fs::remove_file(from).map_err(|e| format!("rm after copy {}: {e}", from.display()))
-        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(NoClobber::Taken),
+        Err(e) if e.raw_os_error() == Some(EXDEV) => copy_then_remove(from, to),
         Err(_) => {
             // No hard links here (FAT / exFAT): check, then rename.
             if occupied(to) {
-                return Err(format!(
-                    "{}: the name is taken - nothing replaced",
-                    to.display()
-                ));
+                return Err(NoClobber::Taken);
             }
-            std::fs::rename(from, to).map_err(|e| format!("rename {}: {e}", from.display()))
+            std::fs::rename(from, to)
+                .map_err(|e| NoClobber::Failed(format!("rename {}: {e}", from.display())))
         }
     }
 }
@@ -729,7 +745,9 @@ mod tests {
         touch(&target);
         let link = src.join("link.png");
         std::os::unix::fs::symlink(&target, &link).unwrap();
-        let err = copy_then_remove(&link, &dst.join("link.png")).unwrap_err();
+        let Err(NoClobber::Failed(err)) = copy_then_remove(&link, &dst.join("link.png")) else {
+            panic!("refused")
+        };
         assert!(err.contains("symlink"), "{err}");
         assert!(link.symlink_metadata().is_ok(), "link intact");
         assert!(!dst.join("link.png").exists(), "nothing landed in the bin");
@@ -739,7 +757,7 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
-    fn copy_no_partial_removes_partial_dest_on_read_failure() {
+    fn copy_new_removes_partial_dest_on_read_failure() {
         // /proc/self/mem is a regular file whose read fails (EIO) after std has already created `dest`.
         let source = Path::new("/proc/self/mem");
         if !source.exists() {
@@ -747,9 +765,36 @@ mod tests {
         }
         let dst = scratch();
         let dest = dst.join("partial.png");
-        let res = copy_no_partial(source, &dest);
-        assert!(res.is_err(), "reading /proc/self/mem must fail");
+        let res = copy_new(source, &dest);
+        assert!(
+            matches!(res, Err(NoClobber::Failed(_))),
+            "reading /proc/self/mem must fail"
+        );
         assert!(!occupied(&dest), "the partial dest was removed");
         std::fs::remove_dir_all(&dst).unwrap();
+    }
+
+    #[test]
+    fn copy_and_move_never_replace_a_file_that_appeared() {
+        // T-030 audit F3: a destination that exists by the time the copy / move runs (it appeared
+        // after unique_dest looked) is left exactly as it was.
+        let d = scratch();
+        let (src, there) = (d.join("a.png"), d.join("taken.png"));
+        std::fs::write(&src, b"new").unwrap();
+        std::fs::write(&there, b"precious").unwrap();
+        assert!(matches!(copy_new(&src, &there), Err(NoClobber::Taken)));
+        assert!(matches!(
+            move_noclobber(&src, &there),
+            Err(NoClobber::Taken)
+        ));
+        assert_eq!(std::fs::read(&there).unwrap(), b"precious");
+        assert_eq!(std::fs::read(&src).unwrap(), b"new", "the source stays");
+        let e = move_back(&src, &there).unwrap_err();
+        assert!(e.contains("destination exists"), "{e}");
+        // and a free name still works, keeping the bytes
+        let moved = move_into(&src, &d.join("bin")).unwrap();
+        assert_eq!(std::fs::read(&moved).unwrap(), b"new");
+        assert!(!occupied(&src));
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }

@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0090 | 2026-10-08 | T-030 audit: findings and fixes | (this) | D-063, D-019 |
 | 0089 | 2026-10-08 | `--no-gpu`: blik on the CPU, no VRAM (T-019) | (this) | D-106 |
 | 0088 | 2026-10-07 | S10 PASS: blik on lavapipe = `--no-gpu` (VRAM 0); GL finding | (this) | D-047, D-106 |
 | 0087 | 2026-10-07 | `--srgb`: wide-gamut photos converted to sRGB (T-041) | (this) | D-105 |
