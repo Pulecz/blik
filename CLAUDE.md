@@ -37,11 +37,10 @@ check` and `blik stats` with stated limits (D-076, D-077), the MPF fix, the view
 damaged-JPEG line, `[edit] crop_aspect_ratios`, shift+alt+s, `?` help = v0.6.12 TAGGED
 (journals 0058-0064). Eight S tasks (D-081..D-085, journals 0065-0070; T-011 blocked on
 winit's missing Wayland file drop) = v0.6.13 TAGGED. T-025 measured (journal 0071), T-027
-= two trims + `avif-out` (D-087, journal 0072) = 0.6.14 TAGGED. T-005
-researched (journal 0073, PROPOSED waits on the owner), S11 synthetic run + drone run ready,
-T-012 resume (D-088, journal 0074), T-021 open with (D-089, journal 0075) = 0.6.15 (owner test
-H-23). Next: the S11 verdict, the T-046 ruling, then T-016 / T-015 / T-019. Milestone order lives in
-ROADMAP.md; v1.0 is D-024.
+= two trims + `avif-out` (D-087, journal 0072) = 0.6.14 TAGGED. T-005 researched
+(journal 0073), T-012 resume (D-088, journal 0074), T-021 open with (D-089, journal 0075) =
+0.6.15 TAGGED. S11 PASS (D-090, journal 0076; the spike stays as a tool), T-046 ruled (D-091).
+Next: T-035 dupes + T-046 bulk rotate. Milestone order lives in ROADMAP.md; v1.0 is D-024.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

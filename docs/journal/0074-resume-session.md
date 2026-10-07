@@ -57,3 +57,8 @@ at its first image.
   `tests/cli_session.rs`.
 - Owner (H-23): open a folder, move to an image, quit, run bare `blik`; open another folder
   from the tree and come back; `resume = false`.
+
+## Owner test (H-23, 2026-10-07)
+Bare `blik` reopened PHOTOS at the image left there; `blik DIR` and a folder reopened from the
+tree returned to it; `--config` with `resume = false` printed "no file or directory given
+([session] resume = false)". Tagged v0.6.15 -> f235dd5.

@@ -65,3 +65,9 @@ commented out.
   `fileops::tests::copy_for_edit_*`, `playlist::tests::insert_new_*`.
 - Owner (H-23): uncomment the satty line, `e` on a photo, draw, save -> blik shows the edit;
   `o` lists the apps; a `copy = true` entry leaves the original alone.
+
+## Owner test (H-23, 2026-10-07)
+satty edited the photo in place and blik showed the edit; the GIMP `copy = true` entry left
+`P1260112 (edit).JPG` beside the untouched original. The owner now opens files in satty
+through blik ("satty by default has terrible syntax to open file"; satty takes the image only
+as `--filename`, no positional argument - the preset hides that). Tagged v0.6.15.
