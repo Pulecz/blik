@@ -174,7 +174,8 @@ known to change, UNVALIDATED = claimed or unmeasured, REJECTED = will not be bui
 
 Known defects (ids `Dn`, no hyphen; each becomes a TASKS row, none fixed silently):
 - D1 EXIF pixel-dimension tags (0xA002/0xA003) go stale after a crop and after a rotate.
-  Evidence: spikes/crop_transform/RESULTS.md finding 5 (recorded limitation, not patched).
+  Evidence: spikes/crop_transform/RESULTS.md finding 5 (recorded limitation, not patched;
+  T-018 closed by D-103).
 - D2 Window maps late: 161 ms warm median, 10th of twelve viewers; target under 100 ms.
   Evidence: BENCHMARKS.md 2026-09-01 round, O-13 (tuning is v0.8, after O-7).
 - D3 Process RSS floor 155 MB is the toolkit's (RADV libLLVM + libgallium 107 MB), so blik
@@ -1311,6 +1312,7 @@ missing here.
 | D-100 | 2026-10-07 | JPEG XL (T-040; a media library organizer will store its big PNGs as lossless JPEG XL, a media library organizer:D-094): VIEW = jxl-oxide =0.12.6 behind the `jxl` feature, in the default and package feature sets (+3,215,472 B stripped, 29.37 -> 32.59 MB, measured; on despite the ~1 MB rule of D-094 because it opens a format, not an output); sniffed by its bytes (codestream `FF 0A`, container `JXL ` box) before the extension; first frame only, the header orientation applied, 8 bits per channel (16-bit rounds v / 257 like the PNG path), no colour management (as every format until v0.9), CMYK refused; `check` decodes it (no checksum: a partial check), fixext / clipboard know `jxl` / `image/jxl`. RECOMPRESS = `blik recompress -o DIR` (fix family): JPEG -> NAME.jxl through `cjxl --lossless_jpeg=1` run from argv into a temp file (the first D-014 hook; refused before any file when cjxl is missing), checked by restoring it with jxl-oxide and comparing bytes, written by blik (never replacing); `--restore` = jxl-oxide's JPEG reconstruction, no djxl (supersedes D-068's djxl restore: one tool fewer, and the same code verifies the forward step); a JXL of pixels only is skipped; PKGBUILD optdepends libjxl | 5, 12 | owner (batch T-040 + T-047), journal 0084 |
 | D-101 | 2026-10-07 | a media library organizer's JPEG XL originals (a media library organizer handoff 2026-10-07, a media library organizer:D-094): blik's future a media library organizer client asks `GET /blob/<blake3>` with `Accept: image/jxl` - only in a build with the `jxl` feature - and takes the stored JPEG XL (no server-side decode; lossless JXL decodes pixel-exact, D-100); a build without the decoder sends no such header and gets a media library organizer's PNG. `?fit=N` renditions stay WebP. The HTTP `Source` seam is still UNVALIDATED (sec 4), so this is the contract the client will follow, not code yet. Answered in a media library organizer/image_viewer_organizator_handoff.md | 4, 12 | owner (T-040 batch), journal 0084 |
 | D-102 | 2026-10-07 | `dark` is the default contact sheet theme (H-27: the owner saw all four, "I like dark of course"); `light` and `print` stay one `--theme` away, `[sheet] theme` sets a personal default | 5 | owner, journal 0083 |
+| D-103 | 2026-10-07 | T-018 closed: the EXIF pixel-dimension tags (0xA002 / 0xA003) stay stale after a crop or rotate (D1, S9 finding 5) - no tool has been seen trusting them over the real picture size since S9 (2026-10-01); reopened only by such a sighting | 3 D1 | owner 2026-10-07 ("do everything else", the plan) |
 
 ## 12. Extensibility architecture
 
