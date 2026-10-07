@@ -40,7 +40,9 @@ winit's missing Wayland file drop) = v0.6.13 TAGGED. T-025 measured (journal 007
 = two trims + `avif-out` (D-087, journal 0072) = 0.6.14 TAGGED. T-005 researched
 (journal 0073), T-012 resume (D-088, journal 0074), T-021 open with (D-089, journal 0075) =
 0.6.15 TAGGED. S11 PASS (D-090, journal 0076; the spike stays as a tool), T-046 ruled (D-091).
-Next: T-035 dupes + T-046 bulk rotate. Milestone order lives in ROADMAP.md; v1.0 is D-024.
+T-035 `blik dupes` (D-092, D-093 the
+blik-dhash-v1 contract for a media library organizer, journal 0077), T-046 bulk rotate (journal 0078) = 0.6.16
+(owner test H-24). Next: T-038, T-036. Milestone order lives in ROADMAP.md; v1.0 is D-024.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
