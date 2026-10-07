@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0050 | 2026-10-07 | `blik shrink` and `blik convert`: the first batch commands | (this) | D-064, D-067, D-069 |
 | 0049 | 2026-10-07 | The batch cut list ruled: v0.7.0 set, nothing cut, organize in place | (this), 8414e05 | D-064..D-068 |
 | 0048 | 2026-10-07 | v0.6.4 tagged; namcap only when packaging changes; audit gates v1.0 | (this), tag v0.6.4 | D-062, D-063 |
 | 0047 | 2026-10-07 | Undo history and redo: `u` walks back, `U` comes forward | (this) | D-061 |

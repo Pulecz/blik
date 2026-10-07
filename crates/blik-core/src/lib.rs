@@ -5,16 +5,19 @@
 //! model), and plain `view` math. NO GUI/toolkit dependency lives here (DESIGN.md section 4, risk R-1): the
 //! egui front-end (crates/blik) and any future softbuffer / CLI / TUI front-end all reuse this.
 
+pub mod batch;
 pub mod config;
 pub mod counts;
 pub mod cull;
 pub mod decode;
 pub mod edit;
 pub mod edit_undo;
+pub mod encode;
 pub mod exif;
 pub mod fileops;
 pub mod history;
 pub mod input;
+pub(crate) mod jpeg_meta;
 pub mod playlist;
 pub mod prefetch;
 pub mod recent;
@@ -105,6 +108,36 @@ pub fn fit_dims(w: u32, h: u32, max_w: u32, max_h: u32) -> (u32, u32) {
 pub fn scale_to_fit(img: &DecodedImage, max_w: u32, max_h: u32) -> DecodedImage {
     let (nw, nh) = fit_dims(img.width, img.height, max_w, max_h);
     scale_to(img, nw, nh)
+}
+
+/// Resample `img` to exactly `nw` x `nh` for an OUTPUT file (the batch commands): Lanczos3, the sharp
+/// filter libvips and ImageMagick shrink photos with, and alpha-aware (premultiplied while resampling,
+/// so a transparent pixel's hidden colour cannot bleed into its neighbours). The viewer keeps the
+/// cheaper Box filter of [`scale_to`] - a display copy is thrown away, a written file is not.
+pub fn scale_for_output(img: &DecodedImage, nw: u32, nh: u32) -> DecodedImage {
+    use fast_image_resize as fir;
+    if (nw, nh) == (img.width, img.height)
+        || img.width == 0
+        || img.height == 0
+        || nw == 0
+        || nh == 0
+    {
+        return img.clone();
+    }
+    let src = fir::images::ImageRef::new(img.width, img.height, &img.rgba, fir::PixelType::U8x4)
+        .expect("DecodedImage rgba length matches width*height*4");
+    let mut dst = fir::images::Image::new(nw, nh, fir::PixelType::U8x4);
+    let opts = fir::ResizeOptions::new()
+        .resize_alg(fir::ResizeAlg::Convolution(fir::FilterType::Lanczos3))
+        .use_alpha(true);
+    fir::Resizer::new()
+        .resize(&src, &mut dst, &opts)
+        .expect("same pixel type on both sides");
+    DecodedImage {
+        width: nw,
+        height: nh,
+        rgba: dst.into_vec(),
+    }
 }
 
 /// Resample `img` to exactly `nw` x `nh` (Box filter, see [`scale_to_fit`]). A clone when the size is

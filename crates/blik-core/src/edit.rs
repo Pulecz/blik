@@ -381,6 +381,7 @@ mod jpeg {
     use super::{
         op_verb, op_word, CropRect, EditOp, EditOptions, Kind, Orient, Sink, WriteOutcome,
     };
+    use crate::jpeg_meta::{metadata_segments, patch_exif_orientation, splice_after_app0};
     use std::path::Path;
 
     /// Map a net [`Orient`] onto libjpeg-turbo's eight transform ops. Flip-then-rotate composes into the
@@ -596,123 +597,6 @@ mod jpeg {
         }
         sink.commit(path, &out, false, Kind::Destructive)?;
         Ok(format!("cropped to {w}x{h} on disk (lossless)"))
-    }
-
-    /// Collect the metadata segments (APP1..APP15 + COM) of `jpeg` in file order, verbatim including
-    /// their markers. APP0 is skipped: the re-encoded file brings its own JFIF header.
-    fn metadata_segments(jpeg: &[u8]) -> Vec<u8> {
-        let mut out = Vec::new();
-        let mut pos = 2usize;
-        while pos + 4 <= jpeg.len() {
-            if jpeg[pos] != 0xFF {
-                break;
-            }
-            let marker = jpeg[pos + 1];
-            if marker == 0xDA {
-                break;
-            }
-            let seg_len = u16::from_be_bytes([jpeg[pos + 2], jpeg[pos + 3]]) as usize;
-            let end = pos + 2 + seg_len;
-            if seg_len < 2 || end > jpeg.len() {
-                break;
-            }
-            if (0xE1..=0xEF).contains(&marker) || marker == 0xFE {
-                out.extend_from_slice(&jpeg[pos..end]);
-            }
-            pos = end;
-        }
-        out
-    }
-
-    /// Insert `segments` into `jpeg` right after SOI and any APP0 (JFIF) segments, where APPn metadata
-    /// conventionally lives.
-    fn splice_after_app0(jpeg: &mut Vec<u8>, segments: &[u8]) {
-        let mut pos = 2usize;
-        while pos + 4 <= jpeg.len() && jpeg[pos] == 0xFF && jpeg[pos + 1] == 0xE0 {
-            let seg_len = u16::from_be_bytes([jpeg[pos + 2], jpeg[pos + 3]]) as usize;
-            pos += 2 + seg_len;
-        }
-        jpeg.splice(pos..pos, segments.iter().copied());
-    }
-
-    /// Reset the EXIF Orientation (tag 0x0112, SHORT, IFD0) inside the first `Exif\0\0` APP1 segment,
-    /// in place. Two-byte write; everything else in the file is untouched.
-    fn patch_exif_orientation(jpeg: &mut [u8], value: u16) -> Result<(), String> {
-        if jpeg.len() < 4 || jpeg[0] != 0xFF || jpeg[1] != 0xD8 {
-            return Err("not a JPEG".into());
-        }
-        let mut pos = 2usize;
-        while pos + 4 <= jpeg.len() {
-            if jpeg[pos] != 0xFF {
-                return Err(format!("marker sync lost at byte {pos}"));
-            }
-            let marker = jpeg[pos + 1];
-            if marker == 0xDA {
-                return Err("no Exif APP1 before image data".into());
-            }
-            let seg_len = u16::from_be_bytes([jpeg[pos + 2], jpeg[pos + 3]]) as usize;
-            let data_start = pos + 4;
-            let data_end = pos + 2 + seg_len;
-            if seg_len < 2 || data_end > jpeg.len() {
-                return Err("segment overruns the file".into());
-            }
-            if marker == 0xE1 && jpeg[data_start..data_end].starts_with(b"Exif\0\0") {
-                return patch_tiff_orientation(&mut jpeg[data_start + 6..data_end], value);
-            }
-            pos = data_end;
-        }
-        Err("no Exif APP1 found".into())
-    }
-
-    /// Walk the TIFF header + IFD0 inside the APP1 payload and overwrite the Orientation value.
-    fn patch_tiff_orientation(tiff: &mut [u8], value: u16) -> Result<(), String> {
-        if tiff.len() < 8 {
-            return Err("TIFF header truncated".into());
-        }
-        let little = match &tiff[..2] {
-            b"II" => true,
-            b"MM" => false,
-            _ => return Err("bad TIFF byte order".into()),
-        };
-        let read_u16 = |b: &[u8], o: usize| {
-            let raw = [b[o], b[o + 1]];
-            if little {
-                u16::from_le_bytes(raw)
-            } else {
-                u16::from_be_bytes(raw)
-            }
-        };
-        let read_u32 = |b: &[u8], o: usize| {
-            let raw = [b[o], b[o + 1], b[o + 2], b[o + 3]];
-            if little {
-                u32::from_le_bytes(raw)
-            } else {
-                u32::from_be_bytes(raw)
-            }
-        };
-        let ifd0 = read_u32(tiff, 4) as usize;
-        if ifd0 + 2 > tiff.len() {
-            return Err("IFD0 offset out of range".into());
-        }
-        let entries = read_u16(tiff, ifd0) as usize;
-        for i in 0..entries {
-            let entry = ifd0 + 2 + i * 12;
-            if entry + 12 > tiff.len() {
-                return Err("IFD0 entry out of range".into());
-            }
-            // Tag 0x0112, type 3 (SHORT): the 2-byte value sits in the entry's inline value field.
-            if read_u16(tiff, entry) == 0x0112 && read_u16(tiff, entry + 2) == 3 {
-                let bytes = if little {
-                    value.to_le_bytes()
-                } else {
-                    value.to_be_bytes()
-                };
-                tiff[entry + 8] = bytes[0];
-                tiff[entry + 9] = bytes[1];
-                return Ok(());
-            }
-        }
-        Err("no Orientation entry in IFD0".into())
     }
 }
 
@@ -1037,7 +921,6 @@ mod tests {
 
     // ---- JPEG paths (need the default `turbo` feature) ----
 
-    #[cfg(feature = "turbo")]
     fn trash_policy() -> UndoPolicy {
         UndoPolicy::new(crate::edit_undo::UndoMode::Trash, 1)
     }
@@ -1102,6 +985,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[cfg(feature = "turbo")]
     mod jpeg_tests {
         use super::*;
 

@@ -254,6 +254,8 @@ pub struct LoadedConfig {
     pub edit_undo_memory_mb: usize,
     /// `[undo] depth` (1-1000, default 100): how many actions `u` can walk back (D-061).
     pub undo_depth: usize,
+    /// `[batch]` (v0.7, D-069): defaults of `blik shrink` / `blik convert`.
+    pub batch: BatchConfig,
     /// `[colors]` (v0.5.1).
     pub palette: Palette,
     pub warnings: Vec<String>,
@@ -293,6 +295,7 @@ impl LoadedConfig {
             edit_undo: crate::edit_undo::UndoMode::Trash,
             edit_undo_memory_mb: crate::edit_undo::DEFAULT_UNDO_MEMORY_MB,
             undo_depth: crate::history::DEFAULT_UNDO_DEPTH,
+            batch: BatchConfig::default(),
             palette: Palette::default(),
             warnings: Vec::new(),
             path: None,
@@ -440,6 +443,17 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
     ),
     ("undo", &["depth"]),
     (
+        "batch",
+        &[
+            "shrink_size",
+            "jpeg_quality",
+            "avif_quality",
+            "avif_speed",
+            "jobs",
+            "metadata",
+        ],
+    ),
+    (
         "colors",
         &[
             "background",
@@ -546,8 +560,73 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         label,
         w,
     );
+    cfg.batch = batch_from_toml(&table, label, w);
     cfg.palette = colors_from_toml(&table, label, w);
     cfg
+}
+
+/// The `[batch]` table: defaults of the produce commands (flags override each one).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BatchConfig {
+    /// `shrink_size` (16-65535, default 2048): the long edge `blik shrink` fits into.
+    pub shrink_size: u32,
+    /// `jpeg_quality` (1-100, default 85).
+    pub jpeg_quality: u8,
+    /// `avif_quality` (1-100, default 70).
+    pub avif_quality: u8,
+    /// `avif_speed` (1 slowest / smallest - 10 fastest, default 6).
+    pub avif_speed: u8,
+    /// `jobs` (0-64, default 0 = min(cores, 4)): images processed at once.
+    pub jobs: usize,
+    /// `metadata` ("all" | "none", default "all", D-067): carry the source's metadata.
+    pub metadata: bool,
+}
+
+impl Default for BatchConfig {
+    fn default() -> Self {
+        use crate::batch::*;
+        BatchConfig {
+            shrink_size: DEFAULT_SHRINK_SIZE,
+            jpeg_quality: DEFAULT_JPEG_QUALITY,
+            avif_quality: DEFAULT_AVIF_QUALITY,
+            avif_speed: DEFAULT_AVIF_SPEED,
+            jobs: 0,
+            metadata: true,
+        }
+    }
+}
+
+fn batch_from_toml(table: &toml::Table, label: &str, w: &mut Vec<String>) -> BatchConfig {
+    let d = BatchConfig::default();
+    let int =
+        |key: &str, range: std::ops::RangeInclusive<i64>, default: usize, w: &mut Vec<String>| {
+            section_integer(table, "batch", key, &range, default, label, w)
+        };
+    let metadata = match table
+        .get("batch")
+        .and_then(|b| b.as_table())
+        .and_then(|b| b.get("metadata"))
+    {
+        None => d.metadata,
+        Some(v) => match v.as_str() {
+            Some("all") => true,
+            Some("none") => false,
+            _ => {
+                w.push(format!(
+                    "config: {label} [batch] metadata must be \"all\" or \"none\", using all"
+                ));
+                d.metadata
+            }
+        },
+    };
+    BatchConfig {
+        shrink_size: int("shrink_size", 16..=65535, d.shrink_size as usize, w) as u32,
+        jpeg_quality: int("jpeg_quality", 1..=100, d.jpeg_quality as usize, w) as u8,
+        avif_quality: int("avif_quality", 1..=100, d.avif_quality as usize, w) as u8,
+        avif_speed: int("avif_speed", 1..=10, d.avif_speed as usize, w) as u8,
+        jobs: int("jobs", 0..=64, d.jobs, w),
+        metadata,
+    }
 }
 
 /// Warn about tables and keys blik does not know (a typo like `[perf] thumb_wokers` must not be silent).
@@ -1135,6 +1214,30 @@ mod tests {
             "t",
         );
         assert!(cfg.cull_companions.is_off());
+    }
+
+    #[test]
+    fn batch_table_parses_and_warns() {
+        let cfg = parse("", "t");
+        assert_eq!(cfg.batch, BatchConfig::default());
+        assert_eq!(cfg.batch.shrink_size, 2048);
+        assert_eq!(cfg.batch.jpeg_quality, 85);
+        let cfg = parse(
+            "[batch]\nshrink_size = 1920\njpeg_quality = 90\nmetadata = \"none\"\njobs = 2\n",
+            "t",
+        );
+        assert_eq!(cfg.batch.shrink_size, 1920);
+        assert_eq!(cfg.batch.jpeg_quality, 90);
+        assert!(!cfg.batch.metadata);
+        assert_eq!(cfg.batch.jobs, 2);
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        let cfg = parse(
+            "[batch]\navif_speed = 11\nmetadata = \"gps\"\nquality = 3\n",
+            "t",
+        );
+        assert_eq!(cfg.batch.avif_speed, 6);
+        assert!(cfg.batch.metadata);
+        assert_eq!(cfg.warnings.len(), 3, "{:?}", cfg.warnings);
     }
 
     #[test]

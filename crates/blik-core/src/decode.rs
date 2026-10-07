@@ -106,24 +106,35 @@ pub fn decode(src: &Source) -> Result<Frames, DecodeError> {
     let bytes = src
         .read_bytes()
         .map_err(|e| DecodeError::Io(e.to_string()))?;
-    match backend_for(src.ext().as_deref(), &bytes) {
-        Backend::Svg => Ok(Frames::still(svg::decode_svg(&bytes)?)),
-        Backend::Heif => Ok(Frames::still(heif::decode_heif(&bytes)?)),
+    decode_bytes(src.ext().as_deref(), &bytes)
+}
+
+/// [`decode`] for bytes already in memory (`ext` lowercase, without the dot) - the batch commands read
+/// a file once and need its bytes again for metadata and the byte-for-byte copy.
+pub fn decode_bytes(ext: Option<&str>, bytes: &[u8]) -> Result<Frames, DecodeError> {
+    match backend_for(ext, bytes) {
+        Backend::Svg => Ok(Frames::still(svg::decode_svg(bytes)?)),
+        Backend::Heif => Ok(Frames::still(heif::decode_heif(bytes)?)),
         Backend::Image => {
             // Animated GIF, or webp that actually has an ANIM chunk, goes through the frame decoder.
             // A STATIC webp (VP8/VP8L, even with a VP8X header) must NOT - image's into_frames expects
             // ANMF frames it lacks and fails. Static webp/png/jpeg take the plain decode below.
-            if is_gif(&bytes) || (is_webp(&bytes) && webp_is_animated(&bytes)) {
-                return anim::decode_animated(&bytes, is_gif(&bytes));
+            if is_gif(bytes) || (is_webp(bytes) && webp_is_animated(bytes)) {
+                return anim::decode_animated(bytes, is_gif(bytes));
             }
-            let img = ImageDecoder.decode_bytes(&bytes)?;
-            let img = match exif::read_orientation_bytes(&bytes) {
+            let img = ImageDecoder.decode_bytes(bytes)?;
+            let img = match exif::read_orientation_bytes(bytes) {
                 Some(o) if o != 1 => exif::apply_orientation(img, o),
                 _ => img,
             };
             Ok(Frames::still(img))
         }
     }
+}
+
+/// Whether these bytes decode through the SVG backend (a vector image: no pixel size of its own).
+pub fn is_vector(ext: Option<&str>, bytes: &[u8]) -> bool {
+    matches!(backend_for(ext, bytes), Backend::Svg)
 }
 
 fn is_gif(bytes: &[u8]) -> bool {

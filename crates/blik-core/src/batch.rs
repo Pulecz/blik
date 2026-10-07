@@ -1,0 +1,865 @@
+//! The PRODUCE batch commands (v0.7, D-064, D-069): `blik shrink` and `blik convert` read images and
+//! write NEW files into an output folder. Sources are only ever read; an existing file in the output is
+//! never replaced (` (n)` names, created with create-new semantics so even a race cannot clobber one).
+//! Every image is decoded upright (EXIF orientation applied), so outputs need no orientation tag; the
+//! carried EXIF gets Orientation = 1. See DESIGN sec 5 "blik shrink + blik convert".
+
+use std::ffi::OsStr;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+
+use crate::encode::{self, Format, Meta, Settings};
+use crate::DecodedImage;
+
+/// Built-in `[batch] shrink_size`: the long edge shrink fits into.
+pub const DEFAULT_SHRINK_SIZE: u32 = 2048;
+/// Built-in `[batch] jpeg_quality`.
+pub const DEFAULT_JPEG_QUALITY: u8 = 85;
+/// Built-in `[batch] avif_quality`.
+pub const DEFAULT_AVIF_QUALITY: u8 = 70;
+/// Built-in `[batch] avif_speed` (1 slowest/smallest - 10 fastest).
+pub const DEFAULT_AVIF_SPEED: u8 = 6;
+/// `--max-size` never searches below this quality: under it a photo stops looking like itself.
+pub const MIN_BUDGET_QUALITY: u8 = 30;
+/// `[batch] jobs = 0` means this many workers at most (each holds a full-size RGBA frame).
+const AUTO_JOBS_CAP: usize = 4;
+
+/// What a run does to each image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Op {
+    /// Fit inside `size` (never enlarge), or with `fill` centre-crop to that aspect and scale to it.
+    Shrink {
+        size: (u32, u32),
+        fill: Option<(u32, u32)>,
+        max_bytes: Option<u64>,
+    },
+    /// Same pixels, another format (`Job::to` is required).
+    Convert,
+}
+
+impl Op {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Op::Shrink { .. } => "shrink",
+            Op::Convert => "convert",
+        }
+    }
+}
+
+/// One run of a produce command.
+#[derive(Debug, Clone)]
+pub struct Job {
+    pub op: Op,
+    pub inputs: Vec<PathBuf>,
+    pub out: PathBuf,
+    pub recursive: bool,
+    /// The output format; `None` = shrink's own rule ([`target_format`]).
+    pub to: Option<Format>,
+    /// `--quality`; `None` = the format's configured default.
+    pub quality: Option<u8>,
+    pub jpeg_quality: u8,
+    pub avif_quality: u8,
+    pub avif_speed: u8,
+    /// Carry the source metadata (`[batch] metadata = "all"`), or write none.
+    pub metadata: bool,
+    /// Write the first frame of an animated input instead of skipping it.
+    pub first_frame: bool,
+    /// Worker threads; 0 = min(cores, 4).
+    pub jobs: usize,
+}
+
+/// One image to process and the folder its output goes to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Item {
+    pub src: PathBuf,
+    pub dest_dir: PathBuf,
+}
+
+/// Expand the inputs: a file is itself (output flat in `out`), a folder is its images (`recursive`: and
+/// its subfolders', mirrored under `out`). A missing input or a folder without images is an error - a
+/// typo must not look like "0 written".
+pub fn plan(job: &Job) -> Result<Vec<Item>, String> {
+    let mut items = Vec::new();
+    for input in &job.inputs {
+        if input.is_dir() {
+            let files = crate::scan::scan_dir_with(input, job.recursive);
+            if files.is_empty() {
+                return Err(format!("no images in {}", input.display()));
+            }
+            for f in files {
+                let rel = f
+                    .parent()
+                    .and_then(|p| p.strip_prefix(input).ok())
+                    .unwrap_or(Path::new(""));
+                items.push(Item {
+                    dest_dir: job.out.join(rel),
+                    src: f,
+                });
+            }
+        } else if input.is_file() {
+            items.push(Item {
+                src: input.clone(),
+                dest_dir: job.out.clone(),
+            });
+        } else {
+            return Err(format!("not found: {}", input.display()));
+        }
+    }
+    Ok(items)
+}
+
+/// What became of one image.
+#[derive(Debug, PartialEq)]
+pub enum Outcome {
+    Written {
+        dest: PathBuf,
+        bytes_in: u64,
+        bytes_out: u64,
+        lost: Vec<&'static str>,
+    },
+    /// Already fit, same format: the source bytes copied unchanged.
+    Copied {
+        dest: PathBuf,
+        bytes: u64,
+    },
+    SkippedAnimated,
+    SkippedVector,
+    Failed(String),
+}
+
+/// The counts a run prints.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Summary {
+    pub written: usize,
+    pub copied: usize,
+    pub skipped_animated: usize,
+    pub skipped_vector: usize,
+    pub failed: usize,
+    /// Files whose output lacks some of the source's metadata.
+    pub metadata_lost: usize,
+    pub bytes_in: u64,
+    pub bytes_out: u64,
+}
+
+impl Summary {
+    fn add(&mut self, outcome: &Outcome) {
+        match outcome {
+            Outcome::Written {
+                bytes_in,
+                bytes_out,
+                lost,
+                ..
+            } => {
+                self.written += 1;
+                self.bytes_in += bytes_in;
+                self.bytes_out += bytes_out;
+                if !lost.is_empty() {
+                    self.metadata_lost += 1;
+                }
+            }
+            Outcome::Copied { bytes, .. } => {
+                self.copied += 1;
+                self.bytes_in += bytes;
+                self.bytes_out += bytes;
+            }
+            Outcome::SkippedAnimated => self.skipped_animated += 1,
+            Outcome::SkippedVector => self.skipped_vector += 1,
+            Outcome::Failed(_) => self.failed += 1,
+        }
+    }
+
+    /// The one-line report, e.g. `shrink: 12 written, 3 copied as-is, 1 skipped (animated 1), 0 failed;
+    /// 61.2 MB -> 8.4 MB`.
+    pub fn line(&self, op: &str) -> String {
+        let mb = |b: u64| b as f64 / 1_000_000.0;
+        let mut s = format!(
+            "{op}: {} written, {} copied as-is, {} skipped",
+            self.written,
+            self.copied,
+            self.skipped_animated + self.skipped_vector
+        );
+        if self.skipped_animated + self.skipped_vector > 0 {
+            s += &format!(
+                " (animated {}, vector {})",
+                self.skipped_animated, self.skipped_vector
+            );
+        }
+        s += &format!(
+            ", {} failed; {:.1} MB -> {:.1} MB",
+            self.failed,
+            mb(self.bytes_in),
+            mb(self.bytes_out)
+        );
+        if self.metadata_lost > 0 {
+            s += &format!(
+                "; {} without some metadata (the target format cannot hold it)",
+                self.metadata_lost
+            );
+        }
+        s
+    }
+}
+
+/// Run `items` on `job.jobs` workers. `report` is called once per item as it finishes (from a worker
+/// thread) - the CLI prints failures and lost metadata through it.
+pub fn run(job: &Job, items: &[Item], report: &(dyn Fn(&Item, &Outcome) + Sync)) -> Summary {
+    let workers = match job.jobs {
+        0 => std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1)
+            .min(AUTO_JOBS_CAP),
+        n => n,
+    }
+    .clamp(1, items.len().max(1));
+    let next = AtomicUsize::new(0);
+    let summary = Mutex::new(Summary::default());
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some(item) = items.get(i) else {
+                    break;
+                };
+                let outcome = process(job, item);
+                report(item, &outcome);
+                summary
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .add(&outcome);
+            });
+        }
+    });
+    summary.into_inner().unwrap_or_else(|p| p.into_inner())
+}
+
+/// The format shrink writes when no `--to` is given: JPEG stays JPEG, PNG stays PNG, anything else
+/// becomes JPEG - or PNG when it has transparency JPEG would lose.
+pub fn target_format(source: Option<Format>, has_alpha: bool) -> Format {
+    match source {
+        Some(Format::Jpeg) => Format::Jpeg,
+        Some(Format::Png) => Format::Png,
+        _ if has_alpha => Format::Png,
+        _ => Format::Jpeg,
+    }
+}
+
+/// The format of a source by its magic bytes (only the four blik writes matter here).
+fn sniff(bytes: &[u8]) -> Option<Format> {
+    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some(Format::Jpeg)
+    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some(Format::Png)
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some(Format::Webp)
+    } else if bytes.len() >= 12 && &bytes[4..8] == b"ftyp" && &bytes[8..12] == b"avif" {
+        Some(Format::Avif)
+    } else {
+        None
+    }
+}
+
+/// Process one image: decode, size, encode, write. Never touches `item.src` beyond reading it.
+pub fn process(job: &Job, item: &Item) -> Outcome {
+    match process_inner(job, item) {
+        Ok(o) => o,
+        Err(e) => Outcome::Failed(e),
+    }
+}
+
+fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
+    let bytes =
+        std::fs::read(&item.src).map_err(|e| format!("read {}: {e}", item.src.display()))?;
+    let ext = item
+        .src
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase());
+    if crate::decode::is_vector(ext.as_deref(), &bytes) {
+        return Ok(Outcome::SkippedVector);
+    }
+    let frames = crate::decode::decode_bytes(ext.as_deref(), &bytes)
+        .map_err(|e| format!("decode {}: {e}", item.src.display()))?;
+    if frames.frames.len() > 1 && !job.first_frame {
+        return Ok(Outcome::SkippedAnimated);
+    }
+    let img = frames
+        .frames
+        .into_iter()
+        .next()
+        .map(|f| f.image)
+        .ok_or_else(|| format!("decode {}: no frame", item.src.display()))?;
+    let source = sniff(&bytes);
+    let has_alpha = img.rgba.as_chunks::<4>().0.iter().any(|p| p[3] != 255);
+    let format = match (job.op, job.to) {
+        (_, Some(f)) => f,
+        (Op::Shrink { .. }, None) => target_format(source, has_alpha),
+        (Op::Convert, None) => return Err("convert needs a target format (--to)".into()),
+    };
+
+    let (fill, size, max_bytes) = match job.op {
+        Op::Shrink {
+            size,
+            fill,
+            max_bytes,
+        } => (fill, Some(size), max_bytes),
+        Op::Convert => (None, None, None),
+    };
+    let (img, cropped) = match fill {
+        Some((fw, fh)) => crop_to_aspect(&img, fw, fh),
+        None => (img, false),
+    };
+    let (nw, nh) = match (fill, size) {
+        (Some((fw, fh)), _) if img.width >= fw && img.height >= fh => (fw, fh),
+        (Some(_), _) => (img.width, img.height),
+        (None, Some((w, h))) => crate::fit_dims(img.width, img.height, w, h),
+        (None, None) => (img.width, img.height),
+    };
+
+    // Already right: same format, same size, upright, metadata wanted, under the budget -> the
+    // original bytes, untouched by any encoder.
+    let upright = crate::exif::read_orientation_bytes(&bytes).unwrap_or(1) == 1;
+    let unchanged = !cropped && (nw, nh) == (img.width, img.height);
+    if matches!(job.op, Op::Shrink { .. })
+        && unchanged
+        && source == Some(format)
+        && upright
+        && job.metadata
+        && max_bytes.is_none_or(|m| bytes.len() as u64 <= m)
+    {
+        let dest = write_new(&item.dest_dir, &output_name(&item.src, format), &bytes)?;
+        return Ok(Outcome::Copied {
+            dest,
+            bytes: bytes.len() as u64,
+        });
+    }
+
+    let img = crate::scale_for_output(&img, nw, nh);
+    let meta = job.metadata.then(|| Meta::read(&bytes));
+    let base_quality = job.quality.unwrap_or(match format {
+        Format::Avif => job.avif_quality,
+        _ => job.jpeg_quality,
+    });
+    let settings = Settings {
+        quality: base_quality,
+        avif_speed: job.avif_speed,
+    };
+    let encoded = match max_bytes {
+        None => encode::encode(&img, format, settings, meta.as_ref())?,
+        Some(budget) => fit_budget(&img, format, settings, meta.as_ref(), budget)?,
+    };
+    let dest = write_new(
+        &item.dest_dir,
+        &output_name(&item.src, format),
+        &encoded.bytes,
+    )?;
+    Ok(Outcome::Written {
+        dest,
+        bytes_in: bytes.len() as u64,
+        bytes_out: encoded.bytes.len() as u64,
+        lost: encoded.lost,
+    })
+}
+
+/// Encode at the highest quality in [`MIN_BUDGET_QUALITY`, settings.quality] that fits `budget` bytes
+/// (binary search: at most 7 encodes). Still too big at the floor = an error, nothing written.
+fn fit_budget(
+    img: &DecodedImage,
+    format: Format,
+    settings: Settings,
+    meta: Option<&Meta>,
+    budget: u64,
+) -> Result<encode::Encoded, String> {
+    let at = |q: u8| {
+        encode::encode(
+            img,
+            format,
+            Settings {
+                quality: q,
+                ..settings
+            },
+            meta,
+        )
+    };
+    let top = at(settings.quality)?;
+    if top.bytes.len() as u64 <= budget {
+        return Ok(top);
+    }
+    if !format.is_lossy() {
+        return Err(format!(
+            "{} bytes is over --max-size {budget}, and {} has no quality to lower (use --to jpeg or avif)",
+            top.bytes.len(),
+            format.ext()
+        ));
+    }
+    let floor = MIN_BUDGET_QUALITY.min(settings.quality);
+    let low = at(floor)?;
+    if low.bytes.len() as u64 > budget {
+        return Err(format!(
+            "over --max-size {budget}: {} bytes even at quality {floor} - not written (lower --size)",
+            low.bytes.len()
+        ));
+    }
+    // Invariant: `best` fits at quality `lo`; quality `hi` does not.
+    let (mut lo, mut hi, mut best) = (floor, settings.quality, low);
+    while hi - lo > 1 {
+        let mid = lo + (hi - lo) / 2;
+        let e = at(mid)?;
+        if e.bytes.len() as u64 <= budget {
+            lo = mid;
+            best = e;
+        } else {
+            hi = mid;
+        }
+    }
+    Ok(best)
+}
+
+/// Centre-crop `img` to the aspect `w:h`. Returns the image and whether anything was cut.
+fn crop_to_aspect(img: &DecodedImage, w: u32, h: u32) -> (DecodedImage, bool) {
+    if w == 0 || h == 0 || img.width == 0 || img.height == 0 {
+        return (img.clone(), false);
+    }
+    // Widest crop with w:h that fits: compare img.w/img.h against w/h without floats.
+    let (cw, ch) = if img.width as u64 * h as u64 > img.height as u64 * w as u64 {
+        (
+            ((img.height as u64 * w as u64) / h as u64).max(1) as u32,
+            img.height,
+        )
+    } else {
+        (
+            img.width,
+            ((img.width as u64 * h as u64) / w as u64).max(1) as u32,
+        )
+    };
+    if (cw, ch) == (img.width, img.height) {
+        return (img.clone(), false);
+    }
+    let (x0, y0) = ((img.width - cw) / 2, (img.height - ch) / 2);
+    let row = img.width as usize * 4;
+    let mut rgba = Vec::with_capacity(cw as usize * ch as usize * 4);
+    for y in y0..y0 + ch {
+        let start = y as usize * row + x0 as usize * 4;
+        rgba.extend_from_slice(&img.rgba[start..start + cw as usize * 4]);
+    }
+    (
+        DecodedImage {
+            width: cw,
+            height: ch,
+            rgba,
+        },
+        true,
+    )
+}
+
+/// The output file name: the source stem with the format's extension; a JPEG source written as JPEG
+/// keeps its own spelling (`.JPG`, `.jpeg`).
+fn output_name(src: &Path, format: Format) -> std::ffi::OsString {
+    let stem = src.file_stem().unwrap_or(OsStr::new("image"));
+    let own = src.extension().and_then(|e| e.to_str());
+    let ext = match own {
+        Some(e) if e.parse::<Format>() == Ok(format) => e,
+        _ => format.ext(),
+    };
+    let mut name = stem.to_os_string();
+    name.push(".");
+    name.push(ext);
+    name
+}
+
+/// Write `bytes` to a NEW file in `dir` named `name`, or `name (n)` when taken. `create_new` makes the
+/// last step atomic: a file that appears between the name check and the create is never replaced (the
+/// next name is tried). A failed write removes the partial file it made.
+pub fn write_new(dir: &Path, name: &OsStr, bytes: &[u8]) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
+    loop {
+        let dest = crate::fileops::unique_dest(dir, name);
+        let mut file = match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&dest)
+        {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("create {}: {e}", dest.display())),
+        };
+        if let Err(e) = file.write_all(bytes).and_then(|_| file.sync_all()) {
+            drop(file);
+            let _ = std::fs::remove_file(&dest);
+            return Err(format!("write {}: {e}", dest.display()));
+        }
+        return Ok(dest);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("blik-batch-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn photo(w: u32, h: u32) -> DecodedImage {
+        let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+        for y in 0..h {
+            for x in 0..w {
+                // structure, so JPEG sizes respond to quality
+                let v = ((x * 7 + y * 13) ^ (x * y / 5)) as u8;
+                rgba.extend_from_slice(&[v, (x * 255 / w) as u8, (y * 255 / h) as u8, 255]);
+            }
+        }
+        DecodedImage {
+            width: w,
+            height: h,
+            rgba,
+        }
+    }
+
+    fn settings() -> Settings {
+        Settings {
+            quality: 90,
+            avif_speed: 10,
+        }
+    }
+
+    /// A JPEG file with an EXIF block (orientation `o`, camera make "TestCam").
+    fn jpeg_file(dir: &Path, name: &str, w: u32, h: u32, o: u16) -> PathBuf {
+        let tiff = exif_tiff(o);
+        let meta = Meta {
+            exif: Some(tiff),
+            icc: Some(vec![9u8; 300]),
+            jpeg_segments: None,
+            other: false,
+        };
+        let mut bytes = encode::encode(&photo(w, h), Format::Jpeg, settings(), Some(&meta))
+            .unwrap()
+            .bytes;
+        // encode() resets Orientation to 1 (its outputs are upright); a fixture needs the real tag back
+        crate::jpeg_meta::patch_exif_orientation(&mut bytes, o).unwrap();
+        let p = dir.join(name);
+        std::fs::write(&p, bytes).unwrap();
+        p
+    }
+
+    /// TIFF with IFD0 = Orientation (SHORT) + Make (ASCII "TestCam").
+    fn exif_tiff(o: u16) -> Vec<u8> {
+        let mut t = b"II\x2a\x00\x08\x00\x00\x00".to_vec();
+        t.extend_from_slice(&2u16.to_le_bytes());
+        // Make: tag 0x010F, ASCII, 8 bytes at offset 38
+        t.extend_from_slice(&0x010Fu16.to_le_bytes());
+        t.extend_from_slice(&2u16.to_le_bytes());
+        t.extend_from_slice(&8u32.to_le_bytes());
+        t.extend_from_slice(&38u32.to_le_bytes());
+        t.extend_from_slice(&0x0112u16.to_le_bytes());
+        t.extend_from_slice(&3u16.to_le_bytes());
+        t.extend_from_slice(&1u32.to_le_bytes());
+        t.extend_from_slice(&o.to_le_bytes());
+        t.extend_from_slice(&[0, 0]);
+        t.extend_from_slice(&0u32.to_le_bytes());
+        t.extend_from_slice(b"TestCam\0");
+        t
+    }
+
+    fn job(op: Op, inputs: Vec<PathBuf>, out: &Path) -> Job {
+        Job {
+            op,
+            inputs,
+            out: out.to_path_buf(),
+            recursive: false,
+            to: None,
+            quality: None,
+            jpeg_quality: DEFAULT_JPEG_QUALITY,
+            avif_quality: DEFAULT_AVIF_QUALITY,
+            avif_speed: 10,
+            metadata: true,
+            first_frame: false,
+            jobs: 2,
+        }
+    }
+
+    fn shrink(size: u32) -> Op {
+        Op::Shrink {
+            size: (size, size),
+            fill: None,
+            max_bytes: None,
+        }
+    }
+
+    fn run_all(job: &Job) -> (Summary, Vec<Outcome>) {
+        let items = plan(job).unwrap();
+        let outcomes = Mutex::new(Vec::new());
+        let s = run(job, &items, &|_, o| {
+            outcomes.lock().unwrap().push(match o {
+                Outcome::Written { dest, .. } => Outcome::Copied {
+                    dest: dest.clone(),
+                    bytes: 0,
+                },
+                Outcome::Copied { dest, .. } => Outcome::Copied {
+                    dest: dest.clone(),
+                    bytes: 1,
+                },
+                Outcome::Failed(e) => Outcome::Failed(e.clone()),
+                Outcome::SkippedAnimated => Outcome::SkippedAnimated,
+                Outcome::SkippedVector => Outcome::SkippedVector,
+            })
+        });
+        (s, outcomes.into_inner().unwrap())
+    }
+
+    fn dims(p: &Path) -> (u32, u32) {
+        image::image_dimensions(p).unwrap()
+    }
+
+    fn only_file(dir: &Path) -> PathBuf {
+        let mut v: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.is_file())
+            .collect();
+        assert_eq!(v.len(), 1, "{v:?}");
+        v.pop().unwrap()
+    }
+
+    #[test]
+    fn shrink_fits_the_long_edge_and_keeps_exif_and_icc() {
+        let d = scratch("fit");
+        let src = jpeg_file(&d, "a.jpg", 400, 300, 1);
+        let out = d.join("out");
+        let (s, _) = run_all(&job(shrink(200), vec![src], &out));
+        assert_eq!((s.written, s.failed, s.metadata_lost), (1, 0, 0), "{s:?}");
+        let o = only_file(&out);
+        assert_eq!(o.file_name().unwrap(), "a.jpg");
+        assert_eq!(dims(&o), (200, 150));
+        let bytes = std::fs::read(&o).unwrap();
+        assert!(bytes.windows(7).any(|w| w == b"TestCam"), "EXIF Make kept");
+        assert_eq!(crate::jpeg_meta::icc(&bytes), Some(vec![9u8; 300]));
+    }
+
+    #[test]
+    fn rotated_source_comes_out_upright_with_orientation_1() {
+        let d = scratch("orient");
+        // stored 400x300 landscape, EXIF 6 = shown rotated 90 CW -> 300x400 portrait
+        let src = jpeg_file(&d, "r.jpg", 400, 300, 6);
+        let out = d.join("out");
+        run_all(&job(shrink(200), vec![src], &out));
+        let o = only_file(&out);
+        assert_eq!(dims(&o), (150, 200));
+        assert_eq!(
+            crate::exif::read_orientation_bytes(&std::fs::read(&o).unwrap()),
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn already_small_same_format_is_copied_byte_for_byte_never_enlarged() {
+        let d = scratch("copy");
+        let src = jpeg_file(&d, "s.JPG", 120, 80, 1);
+        let out = d.join("out");
+        let (s, _) = run_all(&job(shrink(2048), vec![src.clone()], &out));
+        assert_eq!((s.copied, s.written), (1, 0));
+        let o = only_file(&out);
+        assert_eq!(
+            o.file_name().unwrap(),
+            "s.JPG",
+            "own extension spelling kept"
+        );
+        assert_eq!(std::fs::read(&o).unwrap(), std::fs::read(&src).unwrap());
+        // same size, other format: re-encoded, still not enlarged
+        let mut j = job(shrink(2048), vec![src], &d.join("out2"));
+        j.to = Some(Format::Png);
+        run_all(&j);
+        assert_eq!(dims(&only_file(&d.join("out2"))), (120, 80));
+    }
+
+    #[test]
+    fn sources_are_untouched_and_existing_outputs_never_replaced() {
+        let d = scratch("safe");
+        let src = jpeg_file(&d, "x.jpg", 300, 300, 1);
+        let before = std::fs::read(&src).unwrap();
+        let out = d.join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::write(out.join("x.jpg"), b"precious").unwrap();
+        let (s, _) = run_all(&job(shrink(100), vec![src.clone()], &out));
+        assert_eq!(s.written, 1);
+        assert_eq!(std::fs::read(out.join("x.jpg")).unwrap(), b"precious");
+        assert_eq!(dims(&out.join("x (1).jpg")), (100, 100));
+        assert_eq!(
+            std::fs::read(&src).unwrap(),
+            before,
+            "source byte-identical"
+        );
+        // the source folder itself as output: still a new name, never the source
+        let (s, _) = run_all(&job(shrink(100), vec![src.clone()], &d));
+        assert_eq!(s.written, 1);
+        assert_eq!(std::fs::read(&src).unwrap(), before);
+        assert!(d.join("x (1).jpg").is_file());
+    }
+
+    #[test]
+    fn folders_mirror_their_subfolders_files_land_flat() {
+        let d = scratch("layout");
+        let tree = d.join("in");
+        std::fs::create_dir_all(tree.join("2024/summer")).unwrap();
+        jpeg_file(&tree, "top.jpg", 64, 64, 1);
+        jpeg_file(&tree.join("2024/summer"), "deep.jpg", 64, 64, 1);
+        let loose = jpeg_file(&d, "loose.jpg", 64, 64, 1);
+        let out = d.join("out");
+        let mut j = job(shrink(32), vec![tree.clone(), loose], &out);
+        j.recursive = true;
+        let (s, _) = run_all(&j);
+        assert_eq!(s.written, 3, "{s:?}");
+        assert!(out.join("top.jpg").is_file());
+        assert!(out.join("2024/summer/deep.jpg").is_file());
+        assert!(out.join("loose.jpg").is_file());
+        // without -r only the folder's own images
+        j.recursive = false;
+        j.out = d.join("out2");
+        assert_eq!(plan(&j).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn missing_input_and_empty_folder_are_errors() {
+        let d = scratch("missing");
+        let j = job(shrink(10), vec![d.join("nope.jpg")], &d.join("o"));
+        assert!(plan(&j).unwrap_err().contains("not found"));
+        let j = job(shrink(10), vec![d.clone()], &d.join("o"));
+        assert!(plan(&j).unwrap_err().contains("no images"));
+    }
+
+    #[test]
+    fn animated_gif_is_skipped_unless_first_frame() {
+        let d = scratch("anim");
+        let p = d.join("a.gif");
+        {
+            let f = std::fs::File::create(&p).unwrap();
+            let mut enc = image::codecs::gif::GifEncoder::new(f);
+            for c in [10u8, 200] {
+                let buf = image::RgbaImage::from_pixel(8, 8, image::Rgba([c, c, c, 255]));
+                enc.encode_frame(image::Frame::new(buf)).unwrap();
+            }
+        }
+        let mut j = job(Op::Convert, vec![p], &d.join("out"));
+        j.to = Some(Format::Png);
+        let (s, _) = run_all(&j);
+        assert_eq!((s.skipped_animated, s.written), (1, 0));
+        assert!(s.line("convert").contains("animated 1"));
+        j.first_frame = true;
+        let (s, _) = run_all(&j);
+        assert_eq!(s.written, 1);
+    }
+
+    #[test]
+    fn max_size_meets_the_budget_or_refuses() {
+        let d = scratch("budget");
+        let src = jpeg_file(&d, "b.jpg", 512, 512, 1);
+        let out = d.join("out");
+        let full = encode::encode(&photo(256, 256), Format::Jpeg, settings(), None)
+            .unwrap()
+            .bytes
+            .len() as u64;
+        let budget = full * 2 / 3;
+        let mut j = job(
+            Op::Shrink {
+                size: (256, 256),
+                fill: None,
+                max_bytes: Some(budget),
+            },
+            vec![src.clone()],
+            &out,
+        );
+        let (s, _) = run_all(&j);
+        assert_eq!(s.written, 1, "{s:?}");
+        assert!(std::fs::metadata(only_file(&out)).unwrap().len() <= budget);
+        j.op = Op::Shrink {
+            size: (256, 256),
+            fill: None,
+            max_bytes: Some(500),
+        };
+        j.out = d.join("out2");
+        let (s, outcomes) = run_all(&j);
+        assert_eq!((s.written, s.failed), (0, 1));
+        assert!(matches!(&outcomes[0], Outcome::Failed(e) if e.contains("not written")));
+        assert!(!d.join("out2").join("b.jpg").exists());
+    }
+
+    #[test]
+    fn fill_gives_exact_dimensions_by_centre_crop() {
+        let d = scratch("fill");
+        let src = jpeg_file(&d, "f.jpg", 400, 300, 1);
+        let mut j = job(
+            Op::Shrink {
+                size: (2048, 2048),
+                fill: Some((100, 100)),
+                max_bytes: None,
+            },
+            vec![src],
+            &d.join("out"),
+        );
+        j.to = Some(Format::Png);
+        run_all(&j);
+        assert_eq!(dims(&only_file(&d.join("out"))), (100, 100));
+        let img = photo(400, 300);
+        let (c, cut) = crop_to_aspect(&img, 1, 1);
+        assert!(cut);
+        assert_eq!((c.width, c.height), (300, 300));
+        // centre: first pixel of the crop is source column 50
+        assert_eq!(&c.rgba[..4], &img.rgba[50 * 4..50 * 4 + 4]);
+    }
+
+    #[test]
+    fn convert_round_trips_per_target_and_default_rule() {
+        let d = scratch("convert");
+        let src = jpeg_file(&d, "c.jpg", 64, 48, 1);
+        for f in [Format::Png, Format::Webp, Format::Jpeg, Format::Avif] {
+            let out = d.join(format!("out-{}", f.ext()));
+            let mut j = job(Op::Convert, vec![src.clone()], &out);
+            j.to = Some(f);
+            let (s, _) = run_all(&j);
+            assert_eq!(s.written, 1, "{f:?} {s:?}");
+            let o = only_file(&out);
+            assert_eq!(o.extension().unwrap(), f.ext());
+            if f == Format::Avif {
+                assert_eq!(s.metadata_lost, 1, "AVIF cannot hold the ICC");
+            } else {
+                assert_eq!(dims(&o), (64, 48));
+            }
+        }
+        assert_eq!(target_format(Some(Format::Webp), false), Format::Jpeg);
+        assert_eq!(target_format(None, true), Format::Png);
+        assert_eq!(target_format(Some(Format::Png), false), Format::Png);
+    }
+
+    #[test]
+    fn metadata_none_writes_none() {
+        let d = scratch("nometa");
+        let src = jpeg_file(&d, "n.jpg", 300, 200, 1);
+        let mut j = job(shrink(100), vec![src], &d.join("out"));
+        j.metadata = false;
+        run_all(&j);
+        let bytes = std::fs::read(only_file(&d.join("out"))).unwrap();
+        assert!(!bytes.windows(7).any(|w| w == b"TestCam"));
+        assert_eq!(crate::jpeg_meta::icc(&bytes), None);
+    }
+
+    #[test]
+    fn summary_line_reads_well() {
+        let s = Summary {
+            written: 2,
+            copied: 1,
+            skipped_animated: 1,
+            failed: 0,
+            bytes_in: 3_000_000,
+            bytes_out: 1_000_000,
+            ..Summary::default()
+        };
+        assert_eq!(
+            s.line("shrink"),
+            "shrink: 2 written, 1 copied as-is, 1 skipped (animated 1, vector 0), 0 failed; 3.0 MB -> 1.0 MB"
+        );
+    }
+}

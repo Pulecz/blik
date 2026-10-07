@@ -507,6 +507,28 @@ earlier "Batch compress / optimize ... open question O-2" line is superseded)
 - v0.7.0: shrink (`--max-size`, `--fill WxH`), convert (jpeg / png / webp lossless / avif),
   rename by date + date folders, strip metadata + auto-orient, `blik check` + stats - PLANNED
   (D-064, T-002 / T-003 / T-031..T-033)
+- `blik shrink` + `blik convert` (produce, first v0.7 slice, D-069, T-007; GUI keys are the
+  next slice) - BUILT for 0.6.5 (journal 0050). `blik shrink -o DIR [-r] [--size N|WxH]
+  [--fill WxH] [--max-size SIZE] [--quality Q] [--to FMT] [--metadata all|none]
+  [--first-frame] [-j N] INPUT...`; `blik convert` takes the same with `--to` required and
+  no size flags. INPUT = files and folders (`-r` = subfolders); a folder's subfolders are
+  mirrored under DIR, files land flat; DIR is created. Output format: `--to` (jpeg / png /
+  webp = lossless / avif via the linked ravif), else shrink keeps JPEG and PNG and writes
+  anything else as JPEG (PNG with alpha). Orientation baked in, EXIF Orientation reset to 1.
+  Never enlarges; an image that already fits, in the same format, under the budget, is
+  copied byte for byte. Resize = Lanczos3 (the viewer keeps its Box filter). Metadata `all`
+  (D-067): JPEG gets the source's APPn / COM segments, PNG / WebP get EXIF + ICC, AVIF gets
+  EXIF and loses ICC - every loss is counted in the summary; GPS-only stripping comes with
+  the strip module (T-032). `--max-size` (JPEG / AVIF) searches quality from Q down to 30;
+  still too big = that file is NOT written and reported. `--fill WxH` centre-crops to the
+  aspect, then scales to WxH (never up). Animated inputs are skipped and counted unless
+  `--first-frame`; SVG inputs are skipped (no pixel size). Writing: encode in memory, pick
+  the ` (n)` name (`fileops::unique_dest`), create it with create-new semantics (an existing
+  file is never replaced, even in a race), remove a partial file on error; sources are only
+  read. Workers: `-j`, default `[batch] jobs = 0` = min(cores, 4) (a 16 MP frame is 64 MB of
+  RGBA per worker). Summary on stdout, per-file errors on stderr, exit 1 if anything failed,
+  2 on a usage error. `[batch]` keys: shrink_size (2048), jpeg_quality (85), avif_quality,
+  avif_speed, jobs, metadata
 - v0.7.x: wrong extensions, RAW split, duplicates, CBZ, PDF, contact sheet, JPEG optimize,
   PNG squeeze (oxipng), lossy + animated WebP (libwebp), JPEG XL view + `cjxl` hook; sRGB
   with v0.9 colour - PLANNED (D-065, D-068, T-034..T-041)
@@ -1196,6 +1218,7 @@ missing here.
 | D-066 | 2026-10-07 | ORGANIZE commands (rename, date folders, wrong extensions, RAW split) move sources in place: a dry run by default (plan + counts), `--apply` to act, never overwriting (D-019), companions travel (D-056), an undo log that `blik undo LOG` reverses. Amends D-054: `-o DIR` + untouched sources applies to PRODUCE commands only | 5 | owner, journal 0049 |
 | D-067 | 2026-10-07 | Batch defaults: output keeps ALL metadata, config / flags strip GPS or other groups; rename pattern `%Y%m%d_%H%M%S` (configurable), files without a capture date skipped and counted (mtime fallback opt-in); an animated input converted to a still format is refused and counted (`--first-frame` opts in) | 5 | owner, journal 0049 |
 | D-068 | 2026-10-07 | Encoders native in the full tier (D-059): lossy + animated WebP via libwebp, PNG squeeze via the oxipng crate (bundled C libdeflate) - as D-014 ruled; the pure-Rust build refuses them "not compiled in". No copyleft crate is linked (jpegli-rs AGPL, jpegxl-rs GPL; blik stays MIT OR Apache-2.0): JPEG XL = jxl-oxide decoding (pure Rust) + recompress / restore through `cjxl` / `djxl`, the first D-014 argv hook (no shell, temp file then blik's own rename, a clear refusal when the tool is missing, PKGBUILD optdepends). Crates approved in principle, each pinned when its slice lands: a libwebp binding, oxipng, img-parts (or an own marker walker), zip, lopdf, image_hasher, moxcms or lcms2, ab_glyph + a bundled font, jxl-oxide | 5, 12 | owner, journal 0049 |
+| D-069 | 2026-10-07 | First v0.7 slice = `blik shrink` + `blik convert` as headless produce commands (GUI keys next slice); defaults 2048 px long edge + JPEG q85 in `[batch]`; folder inputs mirror their subfolders under `-o DIR`, file inputs land flat; each finished v0.7 slice ships as a 0.6.x package for the owner's test, v0.7.0 tagged when the D-064 set is complete | 5 | owner, journal 0050 |
 
 ## 12. Extensibility architecture
 

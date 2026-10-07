@@ -37,6 +37,7 @@ use blik_core::{
     SortKey, Source, Thumbnailer, ViewState, WriteOutcome, FRAME_BYTES_ESTIMATE,
 };
 
+mod cli;
 mod grid;
 mod tree;
 
@@ -2665,6 +2666,8 @@ fn absolute_dir(dir: &Path) -> PathBuf {
 /// The command-line usage (`--help`, and the tail of every usage error).
 const USAGE: &str = "usage: blik [OPTIONS] <file...|dir>
        blik init            write the complete default config (never overwrites an existing one)
+       blik shrink -o DIR [OPTIONS] INPUT...    smaller copies into DIR (`blik shrink --help`)
+       blik convert -o DIR --to FMT INPUT...    other-format copies into DIR (sources never touched)
        blik --help | --version
 
   one file  opens its folder positioned at it (riffle); several files = a playlist; a dir = its images
@@ -2736,6 +2739,12 @@ fn main() -> eframe::Result<()> {
             // `init` as the first non-flag argument is the subcommand (flags may precede it); a file
             // literally named init opens as `./init`.
             "init" if paths.is_empty() && !init => init = true,
+            // `blik shrink` / `blik convert` (v0.7): headless batch commands; everything after the
+            // word is theirs. Like `init`, only as the first non-flag argument.
+            sub @ ("shrink" | "convert") if paths.is_empty() && !init => {
+                let rest: Vec<String> = args.collect();
+                std::process::exit(cli::run(sub, &rest, config_path.as_deref()));
+            }
             s if !s.starts_with('-') => paths.push(PathBuf::from(s)),
             other => usage_error(&format!("unknown flag '{other}'")),
         }

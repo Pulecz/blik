@@ -3,6 +3,7 @@
 Status: LIVING inventory (D-028; findings only - verdicts live in DESIGN.md). Last verified:
 2026-10-07. Changelog: 2026-10-07 written for T-006 (D-054, D-055); 2026-10-07 owner ruling
 added (D-064..D-068) - the PROPOSED lines below are superseded where the ruling differs.
+2026-10-07 uses 1, 2, 9, 10 built (blik: HAVE lines, journal 0050).
 
 The owner picked nearly every batch use offered (journal 0042) and asked to "implement only
 the truly useful". This file looks at each use: how the established tools do it, what blik
@@ -119,6 +120,8 @@ orientation baked in, the EXIF orientation reset. This is T-002's core op, so th
 and the CLI share it (D-054). Open: keep or drop metadata by default (privacy vs dates) - an
 owner question. PROPOSED: v0.7.0, spike n.
 
+blik: HAVE as `blik shrink` (0.6.5, journal 0050); the GUI key is the next slice.
+
 ### 2. Format convert
 Practice: `magick in.png out.jpg`, `vips copy in.png out.webp`. blik has encoders for JPEG
 (turbojpeg), PNG (`png` / `image`), WebP LOSSLESS only (`image-webp`; image's own doc: "If
@@ -127,6 +130,9 @@ encoder.rs:14`), AVIF (ravif, finding 2), TIFF, QOI. Lossy WebP is use 19. Anima
 first frame only, or refuse - UNVERIFIED which the owner wants. Collisions ` (n)` (D-019,
 `fileops::unique_dest`). T-003. PROPOSED: v0.7.0 with targets jpeg / png / webp (lossless) /
 avif, spike n.
+
+blik: HAVE as `blik convert` (0.6.5, journal 0050) - jpeg / png / webp lossless / avif; the
+GUI key is the next slice.
 
 ### 3. Integrity check (`blik check DIR`)
 Practice: `magick identify -regard-warnings` ("pay attention to warning messages"); libvips
@@ -182,11 +188,15 @@ blik: binary search over turbojpeg quality on the already-resized buffer (about 
 UNVERIFIED cost). Value: upload forms with size limits. PROPOSED: v0.7.0 as a `--max-size`
 flag of 1, not its own command, spike n.
 
+blik: HAVE as `blik shrink --max-size` (0.6.5, journal 0050).
+
 ### 10. Fit / crop to aspect
 Practice: `vipsthumbnail --smartcrop` ("shrink and crop to fill SIZE"); ImageMagick `-resize
 WxH^ -gravity center -extent WxH`. blik: centre crop then resize, reusing 1. Smart
 (attention) crop is pixel analysis - out. PROPOSED: v0.7.0 as a `--fill WxH` mode of 1
 (centre only), spike n.
+
+blik: HAVE as `blik shrink --fill WxH` (0.6.5, journal 0050).
 
 ### 11. Fix wrong extensions
 Practice: `exiftool '-FileName<%f.$FileTypeExtension'` (UNVERIFIED exact spelling). blik:

@@ -369,6 +369,23 @@ q = "quit"
 # [undo]
 # depth = 100
 
+# Batch commands (v0.7): `blik shrink -o DIR INPUT...` and `blik convert -o DIR --to FMT INPUT...`
+#   write NEW files into DIR (created if missing); the sources are only read, and a file already in
+#   DIR is never replaced (`name (1).jpg`). A folder given with -r keeps its subfolders under DIR.
+#   Every flag (`blik --help`) overrides the key here.
+#   shrink_size  - the long edge shrink fits into (16-65535); never enlarges
+#   jpeg_quality - 1-100;  avif_quality - 1-100;  avif_speed - 1 (slow, smallest) to 10 (fast)
+#   jobs         - images at once; 0 = up to 4 (each holds a full-size picture in memory)
+#   metadata     - "all" carries EXIF / ICC / XMP as far as the format can (the summary counts what
+#                  could not be carried); "none" writes none
+# [batch]
+# shrink_size = 2048
+# jpeg_quality = 85
+# avif_quality = 70
+# avif_speed = 6
+# jobs = 0
+# metadata = "all"
+
 # Mouse. Never required (every action has a key), on by default:
 #   viewer: drag pans, the wheel zooms toward the pointer, MIDDLE click fits (resets the view), and with
 #     `click_navigates` a plain LEFT click goes to the next image, RIGHT click to the previous one (a click

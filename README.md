@@ -32,6 +32,14 @@ next-image) - no sugar, raw CSV + charts in bench/.
   `--help` lists every flag. Unknown flags and bad arguments are usage errors.
 - `cargo build --release --features heif` adds HEIC/AVIF decoding (needs the system
   `libheif`); the default build is pure-Rust and needs no C libraries.
+- Batch (v0.7, headless, no window): `blik shrink -o DIR INPUT...` writes smaller copies
+  (long edge 2048 px, JPEG quality 85 by default; `--size`, `--fill WxH`, `--max-size 500K`,
+  `--quality`, `--to jpeg|png|webp|avif`), `blik convert -o DIR --to FMT INPUT...`
+  other-format copies. INPUT = files and folders (`-r` keeps subfolders, mirrored under
+  DIR). Sources are only read, nothing in DIR is ever replaced (`name (1).jpg`), photos come
+  out upright, and EXIF / ICC / XMP travel as far as the format allows (the summary counts
+  what could not). Animated images are skipped unless `--first-frame`. `blik shrink --help`
+  lists every flag; `[batch]` in the config sets the defaults.
 - Package it (Arch): `make build` stages `dist/` and runs makepkg, then
   `sudo pacman -U dist/blik-*.pkg.tar.zst`. Bare `make` lists targets.
 - `blik init` writes a complete, commented default config to
