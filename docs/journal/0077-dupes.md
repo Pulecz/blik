@@ -83,3 +83,15 @@ will compute the same hash itself, in Go, and asked for an exact, fixed definiti
   lists of selected files.
 - Not taken: nothing; a media library organizer needs no group id and keeps the JSON Lines shape.
 
+## Owner test (H-24, 2026-10-07)
+On the h24 copy set, `blik dupes -r` found:
+- the exact pair (8971776 bytes each);
+- the half-size copy at distance 3;
+- a second near group at distance 0, `aligned.jpg` + `odd.jpg`. Both are crops of the same
+  top-left region (1024x768 and 1000x750), so the same picture: correct. The H-24 text that
+  predicted "in no group" was wrong.
+
+`--json` gave the three lines. On the owner's PHOTOS test set, 17 of 22 photos fell into 5
+near groups at the default threshold 4. Whether those are true repeats is open: the owner
+checks group by group in H-25, and only the per-group verdict comes back. Tagged v0.6.16 ->
+c441fa5.

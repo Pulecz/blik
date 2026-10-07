@@ -69,3 +69,11 @@ to the one image on screen.
   - `history::tests::a_bulk_step_counts_all_its_memory_records`.
 - Owner (H-24): mark copies, including an unaligned JPEG; alt+r -> the prompt with counts;
   Enter; `u`; shift+u.
+
+## Owner test (H-24, 2026-10-07)
+Three marked files (the camera JPEG, `aligned.jpg`, `odd.jpg`):
+- `s` gave "rotated CW 2: 2 lossless, 0 re-encoded, 1 skipped";
+- `u` turned them back;
+- alt+r then Enter gave "rotated CW 3: 2 lossless, 1 re-encoded, 0 skipped".
+
+The screenshots show the three turned and the two unmarked files upright. Tagged v0.6.16.
