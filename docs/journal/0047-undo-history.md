@@ -64,3 +64,9 @@ it the library's own move.
   `edit_undo::tests::undo_redo_undo_swaps_versions_both_stores`, the two real-trash tests.
 - GUI (owner's go): trash three images one by one, `u u u` -> all three back in order, `U`
   -> the first one trashed again.
+
+## GUI proof (2026-10-07, owner's go)
+Release build, fullscreen DP-1, focus guard before every key, scratch config / state /
+`XDG_DATA_HOME`, five generated images. Delete three times -> two files left, three in the
+scratch trash; `u u u` -> all five back, trash empty; `U` -> img_0 trashed again (status
+"trashed img_0.jpg  (u to undo)"). Screenshots read, then deleted with the scratch folder.
