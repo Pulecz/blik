@@ -228,6 +228,9 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
             ));
         }
     }
+    if to == Some(Format::Avif) && !blik_core::encode::AVIF_OUT {
+        return Err(blik_core::encode::NOTE_NO_AVIF.into());
+    }
     if lossless && to != Some(Format::Webp) {
         return Err("--lossless applies to --to webp".into());
     }

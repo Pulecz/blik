@@ -22,6 +22,13 @@ check: ## cargo check the whole workspace
 test: ## run the workspace tests (with the heif + libwebp features the package ships)
 	cargo test --workspace --features blik/heif,blik/libwebp
 
+test-minimal: ## run the workspace tests of the minimal build (no turbo / avif-out / heif / libwebp, D-087)
+	cargo test --workspace --no-default-features
+
+test-features: ## each feature alone (needs cargo-hack: pacman -S cargo-hack); a release runs all three
+	@command -v cargo-hack >/dev/null || { echo "cargo-hack is not installed (pacman -S cargo-hack)"; exit 1; }
+	cargo hack test --workspace --each-feature
+
 fmt: ## format all Rust code
 	cargo fmt --all
 

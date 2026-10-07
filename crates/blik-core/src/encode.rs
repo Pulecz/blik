@@ -271,6 +271,9 @@ pub fn encode(
                 xmp.as_deref(),
             )?;
         }
+        #[cfg(not(feature = "avif-out"))]
+        Format::Avif => return Err(NOTE_NO_AVIF.into()),
+        #[cfg(feature = "avif-out")]
         Format::Avif => {
             let mut enc = image::codecs::avif::AvifEncoder::new_with_speed_quality(
                 &mut bytes,
@@ -292,6 +295,12 @@ pub fn encode(
     }
     Ok(Encoded { bytes, lost, notes })
 }
+
+/// Whether this build can write AVIF (the `avif-out` feature, D-087).
+pub const AVIF_OUT: bool = cfg!(feature = "avif-out");
+/// The refusal when it cannot.
+pub const NOTE_NO_AVIF: &str =
+    "AVIF output not compiled in (blik built without the `avif-out` feature)";
 
 /// The loss label for metadata only a JPEG target carries.
 pub const LOST_OTHER: &str = "IPTC/comments/vendor blocks";
@@ -402,6 +411,10 @@ mod tests {
     fn every_format_decodes_back_at_its_size() {
         let img = gradient(64, 48, false);
         for f in [Format::Jpeg, Format::Png, Format::Webp, Format::Avif] {
+            if f == Format::Avif && !AVIF_OUT {
+                assert_eq!(encode(&img, f, settings(), None).unwrap_err(), NOTE_NO_AVIF);
+                continue;
+            }
             let out = encode(&img, f, settings(), None).unwrap();
             if f == Format::Avif {
                 // the image crate cannot decode AVIF without dav1d; check the container brand instead
@@ -516,8 +529,10 @@ mod tests {
             assert_eq!(back.icc, Some(icc.clone()));
             assert!(back.exif.is_some());
         }
-        let avif = encode(&img, Format::Avif, settings(), Some(&meta)).unwrap();
-        assert_eq!(avif.lost, [LOST_OTHER, "ICC", "XMP"]);
+        if AVIF_OUT {
+            let avif = encode(&img, Format::Avif, settings(), Some(&meta)).unwrap();
+            assert_eq!(avif.lost, [LOST_OTHER, "ICC", "XMP"]);
+        }
     }
 
     #[test]

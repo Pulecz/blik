@@ -588,4 +588,18 @@ mod tests {
             "a JPEG named .svg is not a vector"
         );
     }
+
+    #[test]
+    fn svg_renders_without_the_text_stack() {
+        // resvg is built without `text` (D-087): shapes render, a <text> element is dropped -
+        // as before, when no fonts were ever loaded into it.
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30">
+            <rect width="40" height="30" fill="red"/><text x="2" y="20">hi</text></svg>"#;
+        let f = decode_bytes(Some("svg"), svg).unwrap();
+        let img = &f.frames[0].image;
+        assert_eq!((img.width, img.height), (40, 30));
+        let mid = ((15 * 40 + 20) * 4) as usize;
+        assert_eq!(&img.rgba[mid..mid + 4], &[255, 0, 0, 255]);
+        assert!(is_vector(Some("svg"), svg));
+    }
 }

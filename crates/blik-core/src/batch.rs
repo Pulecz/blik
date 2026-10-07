@@ -1072,6 +1072,9 @@ mod tests {
         let d = scratch("convert");
         let src = jpeg_file(&d, "c.jpg", 64, 48, 1);
         for f in [Format::Png, Format::Webp, Format::Jpeg, Format::Avif] {
+            if f == Format::Avif && !encode::AVIF_OUT {
+                continue;
+            }
             let out = d.join(format!("out-{}", f.ext()));
             let mut j = job(Op::Convert, vec![src.clone()], &out);
             j.to = Some(f);
@@ -1190,6 +1193,7 @@ mod tests {
     }
 
     /// A PNG whose eXIf says Orientation = `o` (written by hand: encode() would reset it).
+    #[cfg(feature = "turbo")]
     fn png_file(dir: &Path, name: &str, w: u32, h: u32, o: u16) -> PathBuf {
         let mut bytes = Vec::new();
         image::RgbImage::from_fn(w, h, |x, y| image::Rgb([x as u8 * 9, y as u8 * 5, 77]))

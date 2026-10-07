@@ -2,7 +2,7 @@
 
 Status: LIVING inventory (D-028; findings only - verdicts live in DESIGN.md). Last verified:
 2026-10-07 on 43ea7be (blik 0.6.13). Changelog: 2026-10-07 written for T-025 (D-086: measure
-before tiering).
+before tiering); 2026-10-07 PROPOSED taken as D-087 (journal 0072).
 
 The question (D-059, D-086): what does each piece of blik weigh, so the build tiers of T-027
 gate only what is worth a cargo feature? Measured on the dev box (32 threads), `cargo build

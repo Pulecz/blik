@@ -6,12 +6,17 @@ license.workspace = true
 description = "Core library for blik: decode input sources, decode + EXIF orientation, directory scan, and the background prefetch window. Toolkit-agnostic (no GUI deps) so every front-end reuses it."
 
 [dependencies]
-image = "0.25"
+# Only the formats blik opens or writes (scan::IMG_EXTS; HEIF / AVIF viewing is libheif): the
+# defaults also compile exr, dds, hdr, ico, pnm, qoi, tga and farbfeld - 1.6 MB of binary for
+# nothing (T-025, RESEARCH_leaner-builds.md). The AVIF ENCODER is the `avif-out` feature below.
+image = { version = "0.25", default-features = false, features = ["rayon", "jpeg", "png", "gif", "webp", "bmp", "tiff"] }
 # SIMD resampler for the fit-scale step (decode-to-fit, the GPU max-dimension clamp, thumbnails):
 # spikes/decode_crates measured 17 ms vs image::imageops 92 ms on a 16 MP frame (journal 0024).
 fast_image_resize = "6.1"
 kamadak-exif = "0.5"
-resvg = "0.44"
+# Without the text stack (rustybuzz, fontdb, ttf-parser: 1.05 MB): blik never loads fonts into
+# resvg, so SVG text rendered as nothing anyway (T-025).
+resvg = { version = "0.44", default-features = false, features = ["raster-images"] }
 # preserve_order: `[keys.*]` entries apply in FILE order (last line wins), not BTreeMap order.
 toml = { version = "0.8", features = ["preserve_order"] }
 walkdir = "2"
@@ -37,7 +42,10 @@ libc = "0.2"
 pkg-config = { version = "0.3", optional = true }
 
 [features]
-default = ["turbo"]
+default = ["turbo", "avif-out"]
+# AVIF OUTPUT (`blik convert --to avif`, the chooser's `a`): the rav1e encoder, 3.4 MB of the
+# binary (T-025, D-087). Off = "AVIF output not compiled in"; AVIF viewing (libheif) is separate.
+avif-out = ["image/avif"]
 heif = ["dep:libheif-rs"]
 turbo = ["dep:turbojpeg"]
 # Lossy WebP output (D-072): the SYSTEM libwebp through blik's own four-function FFI (src/webp.rs),

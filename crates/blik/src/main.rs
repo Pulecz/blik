@@ -2069,7 +2069,12 @@ impl eframe::App for App {
                             blik_core::encode::chooser_pick(c, chord.mods.shift)
                         {
                             self.convert_chooser = false;
-                            self.start_export(batch::Op::Convert, Some(f), lossless, &ctx);
+                            if f == blik_core::encode::Format::Avif && !blik_core::encode::AVIF_OUT
+                            {
+                                self.status = Some(blik_core::encode::NOTE_NO_AVIF.to_string());
+                            } else {
+                                self.start_export(batch::Op::Convert, Some(f), lossless, &ctx);
+                            }
                         }
                     }
                     _ => {}

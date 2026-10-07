@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0072 | 2026-10-07 | Leaner builds: two free trims, one `avif-out` feature | (this) | D-087 |
 | 0071 | 2026-10-07 | What each piece of blik weighs (T-025) | (this) | D-086 |
 | 0070 | 2026-10-07 | ctrl+c copies the picture, ctrl+shift+c its path | (this) | D-081, T-008 |
 | 0069 | 2026-10-07 | F11 fullscreen; drop to open (X11 only) | (this) | D-082, D-084 |

@@ -31,8 +31,9 @@ next-image) - no sugar, raw CSV + charts in bench/.
   opened plus a first-paint timestamp (the benchmark probe is validated against it);
   `--help` lists every flag. Unknown flags and bad arguments are usage errors.
 - `cargo build --release --features heif,libwebp` adds HEIC/AVIF decoding (the system
-  `libheif`) and lossy WebP output (the system `libwebp`); the default build links only
-  libjpeg-turbo (`--no-default-features` drops that too).
+  `libheif`) and lossy WebP output (the system `libwebp`); the default build has lossless
+  JPEG edits (libjpeg-turbo) and AVIF output (`avif-out`); `--no-default-features` is the
+  minimal pure-Rust build. `dist/PKGBUILD`'s `_features=` line lists the switches.
 - Batch (v0.7, headless, no window): `blik shrink -o DIR INPUT...` writes smaller copies
   (long edge 2048 px, JPEG quality 85 by default; `--size`, `--fill WxH`, `--max-size 500K`,
   `--quality`, `--to jpeg|png|webp|avif`; webp is lossy at quality 80, `--lossless` for

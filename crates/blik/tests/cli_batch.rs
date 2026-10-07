@@ -112,6 +112,8 @@ fn a_failed_file_makes_exit_1() {
     assert!(out.join("good.png").is_file());
 }
 
+// AVIF output is the `avif-out` feature (D-087); the minimal build refuses it.
+#[cfg(feature = "avif-out")]
 #[test]
 fn metadata_losses_are_one_summary_line_and_per_file_only_with_v() {
     use blik_core::encode::Meta;
