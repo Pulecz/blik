@@ -24,6 +24,7 @@ pub mod prefetch;
 pub mod recent;
 pub mod scan;
 pub mod source;
+pub mod strip;
 pub mod thumbs;
 pub mod tree;
 pub mod view;

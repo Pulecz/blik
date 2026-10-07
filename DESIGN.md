@@ -507,10 +507,13 @@ earlier "Batch compress / optimize ... open question O-2" line is superseded)
 - v0.7.0: shrink (`--max-size`, `--fill WxH`), convert (jpeg / png / webp lossless / avif),
   rename by date + date folders, strip metadata + auto-orient, `blik check` + stats -
   PLANNED (D-064, T-002 / T-003 / T-031..T-033)
-- `blik strip` + `blik orient` (produce, D-075, T-032) - PLANNED: `-o DIR`, CLI only;
-  strip keeps only ICC (lossless marker / chunk filter, pixels untouched; a rotated photo
-  keeps an Orientation-only EXIF), `--gps-only` removes just GPS; orient turns JPEGs
-  losslessly, an unaligned JPEG is skipped + counted unless `--allow-lossy`
+- `blik strip` + `blik orient` (produce, D-075, T-032) - BUILT for 0.6.9 (journal 0056):
+  `-o DIR`, own names, CLI only. Strip keeps only ICC (JPEG segment / PNG + WebP chunk
+  filter, pixels untouched; a rotated photo keeps an Orientation-only EXIF); `--gps-only`
+  unlinks and zeroes the EXIF GPS directory and drops XMP + MPF previews; AVIF / HEIF / GIF
+  / TIFF skipped + counted. Orient turns JPEGs losslessly (Orientation reset, metadata
+  kept), an unaligned JPEG is skipped + counted unless `--allow-lossy` ([edit]
+  jpeg_fallback_quality); PNG re-encoded; other formats skipped; upright files copied
 - `blik shrink` + `blik convert` (produce, first v0.7 slice, D-069, T-007; GUI keys are the
   next slice) - BUILT for 0.6.5 (journal 0050). `blik shrink -o DIR [-r] [--size N|WxH]
   [--fill WxH] [--max-size SIZE] [--quality Q] [--to FMT] [--metadata all|none]

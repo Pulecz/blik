@@ -1,4 +1,5 @@
-//! `blik shrink` / `blik convert` (v0.7, D-069): the headless front-end of `blik_core::batch`. Parses the
+//! `blik shrink` / `convert` / `strip` / `orient` (v0.7, D-069, D-075): the headless front-end of
+//! `blik_core::batch`. Parses the
 //! subcommand's flags over the `[batch]` config defaults, runs the job, prints per-file problems on
 //! stderr and one summary line on stdout. Exit codes: 0 = all done, 1 = some file failed, 2 = usage.
 
@@ -30,16 +31,45 @@ pub const USAGE: &str = "usage: blik shrink  -o DIR [OPTIONS] INPUT...
   --max-size SIZE      at most SIZE bytes (500K, 2M; KiB / MiB for 1024s): lowers the jpeg / webp / avif
                        quality down to 30, else that file is not written and reported";
 
+pub const FIX_USAGE: &str = "usage: blik strip  -o DIR [--gps-only] [OPTIONS] INPUT...
+       blik orient -o DIR [--allow-lossy] [OPTIONS] INPUT...
+
+  Write NEW files into DIR under their own names (created if missing). Sources are only read; a
+  file already in DIR is never replaced - the new one is named 'name (1).jpg'.
+
+  strip    remove metadata WITHOUT re-encoding (JPEG, PNG, WebP; other formats are skipped):
+           everything but the ICC colour profile - EXIF, XMP, IPTC, comments, camera previews. A
+           rotated photo keeps an Orientation-only EXIF so it still shows upright.
+  --gps-only   remove just the GPS position (and XMP / camera previews, which can hold a copy);
+               dates, camera and the rest stay
+  orient   turn photos upright by their EXIF Orientation and reset the tag: JPEG losslessly, PNG
+           re-encoded (lossless); upright files are copied as they are; other formats skipped
+  --allow-lossy  a JPEG whose size is not a multiple of its 8 / 16 px blocks cannot turn
+                 losslessly - skipped unless this re-encodes it ([edit] jpeg_fallback_quality 95)
+
+  -o, --out DIR        output folder (required)
+  -r, --recursive      folders include their subfolders, mirrored under DIR
+  -j, --jobs N         images at once (0 = up to 4)
+  -v, --verbose        print each written file";
+
+/// The usage text of a produce command.
+fn usage(sub: &str) -> &'static str {
+    match sub {
+        "strip" | "orient" => FIX_USAGE,
+        _ => USAGE,
+    }
+}
+
 /// Run `blik <sub> <args>`; returns the process exit code.
 pub fn run(sub: &str, args: &[String], config_path: Option<&Path>) -> i32 {
     let job = match parse(sub, args, config_path) {
         Ok(Some(job)) => job,
         Ok(None) => {
-            println!("{USAGE}");
+            println!("{}", usage(sub));
             return 0;
         }
         Err(e) => {
-            eprintln!("blik {sub}: {e}\n{USAGE}");
+            eprintln!("blik {sub}: {e}\n{}", usage(sub));
             return 2;
         }
     };
@@ -99,6 +129,10 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
     let mut size: Option<(u32, u32)> = None;
     let mut fill: Option<(u32, u32)> = None;
     let mut max_bytes: Option<u64> = None;
+    let mut gps_only = false;
+    let mut allow_lossy = false;
+    // flags that only shrink / convert understand, for strip / orient's refusal
+    let mut encoder_flag: Option<String> = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let mut value = |flag: &str| {
@@ -106,9 +140,24 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
                 .cloned()
                 .ok_or_else(|| format!("{flag} needs a value"))
         };
+        if matches!(
+            a.as_str(),
+            "--first-frame"
+                | "--lossless"
+                | "--to"
+                | "--quality"
+                | "--metadata"
+                | "--size"
+                | "--fill"
+                | "--max-size"
+        ) {
+            encoder_flag.get_or_insert_with(|| a.clone());
+        }
         match a.as_str() {
             "-h" | "--help" => return Ok(None),
             "-o" | "--out" => out = Some(PathBuf::from(value(a)?)),
+            "--gps-only" if sub == "strip" => gps_only = true,
+            "--allow-lossy" if sub == "orient" => allow_lossy = true,
             "-r" | "--recursive" => recursive = true,
             "-v" | "--verbose" => {}
             "--first-frame" => first_frame = true,
@@ -154,6 +203,20 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
                 return Err("convert needs --to jpeg | png | webp | avif".into());
             }
             Op::Convert
+        }
+        "strip" | "orient" => {
+            if let Some(flag) = encoder_flag {
+                return Err(format!(
+                    "{flag} is a shrink / convert option ({sub} never re-encodes by choice)"
+                ));
+            }
+            if sub == "strip" {
+                Op::Strip { gps_only }
+            } else {
+                Op::Orient {
+                    lossy_quality: allow_lossy.then_some(loaded.edit_jpeg_fallback_quality),
+                }
+            }
         }
         other => return Err(format!("unknown command '{other}'")),
     };

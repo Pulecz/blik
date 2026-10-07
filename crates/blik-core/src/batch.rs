@@ -1,5 +1,5 @@
-//! The PRODUCE batch commands (v0.7, D-064, D-069): `blik shrink` and `blik convert` read images and
-//! write NEW files into an output folder. Sources are only ever read; an existing file in the output is
+//! The PRODUCE batch commands (v0.7, D-064, D-069, D-075): `blik shrink`, `blik convert`, `blik strip`
+//! and `blik orient` read images and write NEW files into an output folder. Sources are only ever read; an existing file in the output is
 //! never replaced (` (n)` names, created with create-new semantics so even a race cannot clobber one).
 //! Every image is decoded upright (EXIF orientation applied), so outputs need no orientation tag; the
 //! carried EXIF gets Orientation = 1. See DESIGN sec 5 "blik shrink + blik convert".
@@ -39,6 +39,11 @@ pub enum Op {
     },
     /// Same pixels, another format (`Job::to` is required).
     Convert,
+    /// Metadata removed without decoding ([`crate::strip`]): all but ICC, or only GPS.
+    Strip { gps_only: bool },
+    /// The EXIF orientation baked into the pixels, the tag reset: JPEG losslessly; a JPEG that cannot
+    /// turn losslessly is skipped, or re-encoded at `lossy_quality` (`--allow-lossy`).
+    Orient { lossy_quality: Option<u8> },
 }
 
 impl Op {
@@ -46,6 +51,8 @@ impl Op {
         match self {
             Op::Shrink { .. } => "shrink",
             Op::Convert => "convert",
+            Op::Strip { .. } => "strip",
+            Op::Orient { .. } => "orient",
         }
     }
 }
@@ -133,8 +140,19 @@ pub enum Outcome {
     },
     SkippedAnimated,
     SkippedVector,
+    /// Not written, for the reason given (counted per reason in the summary).
+    Skipped(&'static str),
     Failed(String),
 }
+
+/// Skip reason: strip has no lossless path for this format.
+pub const SKIP_NO_STRIP: &str = "format without a lossless strip";
+/// Skip reason: orient cannot turn this format without a lossy re-encode.
+pub const SKIP_NO_TURN: &str = "format without a lossless turn";
+/// Skip reason: a JPEG whose edges are not MCU-aligned (D-075).
+pub const SKIP_UNALIGNED: &str = "JPEG not MCU-aligned, --allow-lossy re-encodes";
+/// Note: orient re-encoded an unaligned JPEG (`--allow-lossy`).
+pub const NOTE_REENCODED: &str = "re-encoded (not MCU-aligned)";
 
 /// The counts a run prints.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -143,6 +161,8 @@ pub struct Summary {
     pub copied: usize,
     pub skipped_animated: usize,
     pub skipped_vector: usize,
+    /// [`Outcome::Skipped`] per reason.
+    pub skipped_other: std::collections::BTreeMap<&'static str, usize>,
     pub failed: usize,
     /// Files whose output lacks some of the source's metadata.
     pub metadata_lost: usize,
@@ -184,6 +204,7 @@ impl Summary {
             }
             Outcome::SkippedAnimated => self.skipped_animated += 1,
             Outcome::SkippedVector => self.skipped_vector += 1,
+            Outcome::Skipped(why) => *self.skipped_other.entry(why).or_default() += 1,
             Outcome::Failed(_) => self.failed += 1,
         }
     }
@@ -192,17 +213,26 @@ impl Summary {
     /// 61.2 MB -> 8.4 MB`.
     pub fn line(&self, op: &str) -> String {
         let mb = |b: u64| b as f64 / 1_000_000.0;
+        let other: usize = self.skipped_other.values().sum();
         let mut s = format!(
             "{op}: {} written, {} copied as-is, {} skipped",
             self.written,
             self.copied,
-            self.skipped_animated + self.skipped_vector
+            self.skipped_animated + self.skipped_vector + other
         );
         if self.skipped_animated + self.skipped_vector > 0 {
             s += &format!(
                 " (animated {}, vector {})",
                 self.skipped_animated, self.skipped_vector
             );
+        }
+        if other > 0 {
+            let why: Vec<String> = self
+                .skipped_other
+                .iter()
+                .map(|(k, n)| format!("{k} {n}"))
+                .collect();
+            s += &format!(" ({})", why.join(", "));
         }
         s += &format!(
             ", {} failed; {:.1} MB -> {:.1} MB",
@@ -297,6 +327,11 @@ pub fn process(job: &Job, item: &Item) -> Outcome {
 fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
     let bytes =
         std::fs::read(&item.src).map_err(|e| format!("read {}: {e}", item.src.display()))?;
+    match job.op {
+        Op::Strip { gps_only } => return strip_one(item, &bytes, gps_only),
+        Op::Orient { lossy_quality } => return orient_one(job, item, &bytes, lossy_quality),
+        Op::Shrink { .. } | Op::Convert => {}
+    }
     let ext = item
         .src
         .extension()
@@ -322,6 +357,7 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
         (_, Some(f)) => f,
         (Op::Shrink { .. }, None) => target_format(source, has_alpha),
         (Op::Convert, None) => return Err("convert needs a target format (--to)".into()),
+        (Op::Strip { .. } | Op::Orient { .. }, None) => unreachable!("handled before decoding"),
     };
 
     let (fill, size, max_bytes) = match job.op {
@@ -330,7 +366,7 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
             fill,
             max_bytes,
         } => (fill, Some(size), max_bytes),
-        Op::Convert => (None, None, None),
+        Op::Convert | Op::Strip { .. } | Op::Orient { .. } => (None, None, None),
     };
     let (img, cropped) = match fill {
         Some((fw, fh)) => crop_to_aspect(&img, fw, fh),
@@ -388,6 +424,89 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
         bytes_out: encoded.bytes.len() as u64,
         lost: encoded.lost,
         notes: encoded.notes,
+    })
+}
+
+/// The source's own file name: strip and orient keep the format, so the name stays as it was.
+fn same_name(src: &Path) -> &OsStr {
+    src.file_name().unwrap_or(OsStr::new("image"))
+}
+
+/// `blik strip`: filter the bytes, write them under the source's own name.
+fn strip_one(item: &Item, bytes: &[u8], gps_only: bool) -> Result<Outcome, String> {
+    let Some(stripped) = crate::strip::strip(bytes, gps_only)? else {
+        return Ok(Outcome::Skipped(SKIP_NO_STRIP));
+    };
+    let dest = write_new(&item.dest_dir, same_name(&item.src), &stripped.bytes)?;
+    Ok(Outcome::Written {
+        dest,
+        bytes_in: bytes.len() as u64,
+        bytes_out: stripped.bytes.len() as u64,
+        lost: Vec::new(),
+        notes: stripped.notes,
+    })
+}
+
+/// `blik orient`: an upright file is copied as it is; a JPEG turns losslessly (or is skipped / re-encoded
+/// when unaligned); a PNG is decoded upright and written as PNG again (lossless by nature, EXIF + ICC
+/// carried, Orientation reset); other formats would need a lossy re-encode and are skipped.
+fn orient_one(
+    job: &Job,
+    item: &Item,
+    bytes: &[u8],
+    lossy_quality: Option<u8>,
+) -> Result<Outcome, String> {
+    let orientation = crate::exif::read_orientation_bytes(bytes).unwrap_or(1);
+    let copy = |bytes: &[u8]| -> Result<Outcome, String> {
+        let dest = write_new(&item.dest_dir, same_name(&item.src), bytes)?;
+        Ok(Outcome::Copied {
+            dest,
+            bytes: bytes.len() as u64,
+        })
+    };
+    if !(2..=8).contains(&orientation) {
+        return copy(bytes);
+    }
+    let (out, notes, lost) = match sniff(bytes) {
+        Some(Format::Jpeg) => match crate::edit::upright_jpeg(bytes, lossy_quality)? {
+            crate::edit::Upright::Already => return copy(bytes),
+            crate::edit::Upright::Unaligned => return Ok(Outcome::Skipped(SKIP_UNALIGNED)),
+            crate::edit::Upright::Lossless(out) => (out, Vec::new(), Vec::new()),
+            crate::edit::Upright::Reencoded(out) => (out, vec![NOTE_REENCODED], Vec::new()),
+        },
+        Some(Format::Png) => {
+            let frames = crate::decode::decode_bytes(Some("png"), bytes)
+                .map_err(|e| format!("decode {}: {e}", item.src.display()))?;
+            if frames.frames.len() > 1 && !job.first_frame {
+                return Ok(Outcome::SkippedAnimated);
+            }
+            let img = frames
+                .frames
+                .into_iter()
+                .next()
+                .map(|f| f.image)
+                .ok_or_else(|| format!("decode {}: no frame", item.src.display()))?;
+            let settings = Settings {
+                quality: job.jpeg_quality,
+                avif_speed: job.avif_speed,
+                webp_lossless: true,
+            };
+            let mut encoded =
+                encode::encode(&img, Format::Png, settings, Some(&Meta::read(bytes)))?;
+            if crate::strip::png_has_text(bytes) {
+                encoded.lost.push("PNG text");
+            }
+            (encoded.bytes, encoded.notes, encoded.lost)
+        }
+        _ => return Ok(Outcome::Skipped(SKIP_NO_TURN)),
+    };
+    let dest = write_new(&item.dest_dir, same_name(&item.src), &out)?;
+    Ok(Outcome::Written {
+        dest,
+        bytes_in: bytes.len() as u64,
+        bytes_out: out.len() as u64,
+        lost,
+        notes,
     })
 }
 
@@ -741,6 +860,7 @@ mod tests {
                 Outcome::Failed(e) => Outcome::Failed(e.clone()),
                 Outcome::SkippedAnimated => Outcome::SkippedAnimated,
                 Outcome::SkippedVector => Outcome::SkippedVector,
+                Outcome::Skipped(why) => Outcome::Skipped(why),
             })
         });
         (s, outcomes.into_inner().unwrap())
@@ -1066,5 +1186,97 @@ mod tests {
         );
         // the sources never moved
         assert!(a.is_file() && b.is_file());
+    }
+
+    /// A PNG whose eXIf says Orientation = `o` (written by hand: encode() would reset it).
+    fn png_file(dir: &Path, name: &str, w: u32, h: u32, o: u16) -> PathBuf {
+        let mut bytes = Vec::new();
+        image::RgbImage::from_fn(w, h, |x, y| image::Rgb([x as u8 * 9, y as u8 * 5, 77]))
+            .write_to(
+                &mut std::io::Cursor::new(&mut bytes),
+                image::ImageFormat::Png,
+            )
+            .unwrap();
+        let exif = crate::strip::png_chunk(b"eXIf", &exif_tiff(o));
+        bytes.splice(33..33, exif);
+        let p = dir.join(name);
+        std::fs::write(&p, bytes).unwrap();
+        p
+    }
+
+    fn gif_file(dir: &Path) -> PathBuf {
+        let p = dir.join("g.gif");
+        image::RgbaImage::from_pixel(4, 4, image::Rgba([1, 2, 3, 255]))
+            .save(&p)
+            .unwrap();
+        p
+    }
+
+    #[test]
+    fn strip_keeps_names_and_skips_formats_without_a_lossless_strip() {
+        let dir = scratch("strip-op");
+        let src = dir.join("in");
+        std::fs::create_dir_all(&src).unwrap();
+        let rot = jpeg_file(&src, "rot.JPG", 64, 48, 6);
+        gif_file(&src);
+        let out = dir.join("out");
+        let (s, _) = run_all(&job(Op::Strip { gps_only: false }, vec![src.clone()], &out));
+        assert_eq!((s.written, s.copied, s.failed), (1, 0, 0));
+        assert_eq!(s.skipped_other.get(SKIP_NO_STRIP), Some(&1));
+        let line = s.line("strip");
+        assert!(
+            line.contains("1 skipped (format without a lossless strip 1)"),
+            "{line}"
+        );
+        assert!(
+            line.contains("kept Orientation only (rotated photo): 1"),
+            "{line}"
+        );
+        let written = std::fs::read(out.join("rot.JPG")).unwrap();
+        assert!(!written.windows(7).any(|w| w == b"TestCam"));
+        assert_eq!(crate::exif::read_orientation_bytes(&written), Some(6));
+        assert_eq!(crate::jpeg_meta::icc(&written), Some(vec![9u8; 300]));
+        assert!(rot.is_file(), "the source stays");
+    }
+
+    #[cfg(feature = "turbo")]
+    #[test]
+    fn orient_turns_copies_and_skips() {
+        let dir = scratch("orient-op");
+        let src = dir.join("in");
+        std::fs::create_dir_all(&src).unwrap();
+        jpeg_file(&src, "rot.jpg", 160, 96, 6);
+        jpeg_file(&src, "up.jpg", 160, 96, 1);
+        jpeg_file(&src, "odd.jpg", 100, 70, 6);
+        png_file(&src, "p.png", 6, 4, 8);
+        gif_file(&src);
+        let out = dir.join("out");
+        let orient = |q| Op::Orient { lossy_quality: q };
+        let (s, _) = run_all(&job(orient(None), vec![src.clone()], &out));
+        assert_eq!(
+            (s.written, s.copied, s.failed),
+            (2, 2, 0),
+            "{}",
+            s.line("orient")
+        );
+        assert_eq!(s.skipped_other.get(SKIP_UNALIGNED), Some(&1));
+        assert_eq!(dims(&out.join("rot.jpg")), (96, 160));
+        let rot = std::fs::read(out.join("rot.jpg")).unwrap();
+        assert_eq!(crate::exif::read_orientation_bytes(&rot), Some(1));
+        assert!(rot.windows(7).any(|w| w == b"TestCam"), "metadata kept");
+        assert_eq!(dims(&out.join("p.png")), (4, 6));
+        let png = std::fs::read(out.join("p.png")).unwrap();
+        assert_eq!(crate::exif::read_orientation_bytes(&png), Some(1));
+        assert_eq!(
+            std::fs::read(out.join("up.jpg")).unwrap(),
+            std::fs::read(src.join("up.jpg")).unwrap(),
+            "upright = copied byte for byte"
+        );
+        assert!(!out.join("odd.jpg").exists());
+        // --allow-lossy: the unaligned one is re-encoded, the rest land as ` (1)` names
+        let (s, _) = run_all(&job(orient(Some(95)), vec![src.join("odd.jpg")], &out));
+        assert_eq!(s.written, 1);
+        assert!(s.line("orient").contains("re-encoded (not MCU-aligned): 1"));
+        assert_eq!(dims(&out.join("odd.jpg")), (70, 100));
     }
 }

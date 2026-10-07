@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0056 | 2026-10-07 | `blik strip` and `blik orient` | (this) | D-075 |
 | 0055 | 2026-10-07 | `blik rename`, `blik datefolders` and `blik undo` | (this) | D-074 |
 | 0054 | 2026-10-07 | Lossy WebP through the system libwebp | (this) | D-072 |
 | 0053 | 2026-10-07 | Package build time: where the two minutes go | (this) | D-071 |

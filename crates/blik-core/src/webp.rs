@@ -110,12 +110,12 @@ fn check_size(width: u32, height: u32) -> Result<(), String> {
 }
 
 /// One RIFF chunk of a WebP file.
-struct Chunk<'a> {
-    id: [u8; 4],
-    data: &'a [u8],
+pub(crate) struct Chunk<'a> {
+    pub(crate) id: [u8; 4],
+    pub(crate) data: &'a [u8],
 }
 
-fn chunks(webp: &[u8]) -> Result<Vec<Chunk<'_>>, String> {
+pub(crate) fn chunks(webp: &[u8]) -> Result<Vec<Chunk<'_>>, String> {
     if webp.len() < 12 || &webp[0..4] != b"RIFF" || &webp[8..12] != b"WEBP" {
         return Err("not a WebP file".into());
     }
@@ -139,7 +139,7 @@ fn chunks(webp: &[u8]) -> Result<Vec<Chunk<'_>>, String> {
     Ok(out)
 }
 
-fn push_chunk(out: &mut Vec<u8>, id: &[u8; 4], data: &[u8]) {
+pub(crate) fn push_chunk(out: &mut Vec<u8>, id: &[u8; 4], data: &[u8]) {
     out.extend_from_slice(id);
     out.extend_from_slice(&(data.len() as u32).to_le_bytes());
     out.extend_from_slice(data);

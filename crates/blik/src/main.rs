@@ -2913,6 +2913,7 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir>
        blik init            write the complete default config (never overwrites an existing one)
        blik shrink -o DIR [OPTIONS] INPUT...    smaller copies into DIR (`blik shrink --help`)
        blik convert -o DIR --to FMT INPUT...    other-format copies into DIR (sources never touched)
+       blik strip | orient -o DIR INPUT...      metadata-free / upright copies (`blik strip --help`)
        blik rename | datefolders INPUT...       organize by capture date (dry run unless --apply)
        blik undo [LOG]                          reverse the newest rename / datefolders run
        blik --help | --version
@@ -2988,7 +2989,7 @@ fn main() -> eframe::Result<()> {
             "init" if paths.is_empty() && !init => init = true,
             // `blik shrink` / `blik convert` (v0.7): headless batch commands; everything after the
             // word is theirs. Like `init`, only as the first non-flag argument.
-            sub @ ("shrink" | "convert") if paths.is_empty() && !init => {
+            sub @ ("shrink" | "convert" | "strip" | "orient") if paths.is_empty() && !init => {
                 let rest: Vec<String> = args.collect();
                 std::process::exit(cli::run(sub, &rest, config_path.as_deref()));
             }

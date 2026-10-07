@@ -51,6 +51,10 @@ next-image) - no sugar, raw CSV + charts in bench/.
   print the plan; nothing is ever replaced, sidecars travel along, files without a capture
   date are skipped (`--mtime-fallback`), and every `--apply` writes an undo log that `blik
   undo` reverses. `[organize]` sets the patterns.
+- Clean copies (v0.7): `blik strip -o DIR INPUT...` removes all metadata but the colour
+  profile (JPEG, PNG, WebP; the picture is not re-encoded), `--gps-only` just the position.
+  `blik orient -o DIR INPUT...` turns photos upright by their EXIF tag (JPEG losslessly; a
+  JPEG that cannot turn losslessly is skipped unless `--allow-lossy`).
 - Package it (Arch): `make build` stages `dist/` and runs makepkg, then
   `sudo pacman -U dist/blik-*.pkg.tar.zst`. Bare `make` lists targets.
 - `blik init` writes a complete, commented default config to

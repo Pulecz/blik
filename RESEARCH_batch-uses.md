@@ -4,7 +4,8 @@ Status: LIVING inventory (D-028; findings only - verdicts live in DESIGN.md). La
 2026-10-07. Changelog: 2026-10-07 written for T-006 (D-054, D-055); 2026-10-07 owner ruling
 added (D-064..D-068) - the PROPOSED lines below are superseded where the ruling differs.
 2026-10-07 uses 1, 2, 9, 10 built (blik: HAVE lines, journal 0050). 2026-10-07 why blik's
-WebP was big (use 19); lossy WebP built (journal 0054); uses 4 + 5 built (journal 0055).
+WebP was big (use 19); lossy WebP built (journal 0054); uses 4 + 5 built (journal 0055);
+uses 6 + 7 built (journal 0056).
 
 The owner picked nearly every batch use offered (journal 0042) and asked to "implement only
 the truly useful". This file looks at each use: how the established tools do it, what blik
@@ -170,6 +171,9 @@ re-encode) or img-parts 0.4.0 (MIT / Apache, pure Rust); PNG by dropping tEXt / 
 / eXIf chunks. Not `turbojpeg copy_none` (finding 4). Value: privacy (GPS) before sharing.
 PROPOSED: v0.7.0, keeps ICC by default, spike n.
 
+blik: HAVE as `blik strip` (0.6.9, journal 0056) - all but ICC, or `--gps-only`; JPEG /
+PNG / WebP without re-encode.
+
 blik: HAVE as `blik datefolders` (0.6.8, journal 0055) - `%Y/%Y-%m-%d`, `--to ROOT`.
 
 ### 7. Auto-orient losslessly
@@ -179,6 +183,9 @@ zero - already lossless for MCU-aligned JPEGs with the D-038 fallback (warn, re-
 second press; a batch needs its own rule - T-005 researches that for marks, D-043). Batch
 form writes into `-o DIR`. Value: low-medium (most viewers honour the tag) but nearly free.
 PROPOSED: v0.7.0, spike n.
+
+blik: HAVE as `blik orient` (0.6.9, journal 0056) - JPEG lossless, unaligned skipped unless
+`--allow-lossy`, PNG re-encoded, others skipped.
 
 ### 8. Folder stats
 Practice: none standard; `exiftool -csv` piped to a spreadsheet. blik: count by format,

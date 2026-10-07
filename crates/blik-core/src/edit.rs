@@ -365,6 +365,26 @@ fn write_png(
     )))
 }
 
+/// What [`upright_jpeg`] made of a JPEG.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Upright {
+    /// Orientation already 1 (or no EXIF): nothing to turn.
+    Already,
+    /// Turned without re-encoding; Orientation reset to 1.
+    Lossless(Vec<u8>),
+    /// Edges not MCU-aligned: re-encoded at the asked quality; Orientation reset to 1.
+    Reencoded(Vec<u8>),
+    /// Edges not MCU-aligned and no lossy quality given: nothing written.
+    Unaligned,
+}
+
+/// Bake a JPEG's EXIF orientation into its pixels and reset the tag (`blik orient`, D-075): lossless when
+/// libjpeg-turbo can turn it perfectly; otherwise [`Upright::Unaligned`], or with `lossy_quality` a
+/// re-encode at that quality. Metadata segments are kept.
+pub fn upright_jpeg(bytes: &[u8], lossy_quality: Option<u8>) -> Result<Upright, String> {
+    jpeg::upright(bytes, lossy_quality)
+}
+
 /// Apply an [`Orient`] (flip first, then clockwise quarter turns) to a decoded image.
 fn apply_orient_dynamic(img: &image::DynamicImage, net: Orient) -> image::DynamicImage {
     let mut out = if net.flip { img.fliph() } else { img.clone() };
@@ -410,23 +430,15 @@ mod jpeg {
         let bytes = std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
         let exif_orientation = crate::exif::read_orientation_bytes(&bytes).unwrap_or(1);
         let net = Orient::from_exif(exif_orientation).then(extra);
-        let mut transform = turbojpeg::Transform::op(transform_op(net));
-        // `perfect`: never let libjpeg-turbo leave (or trim) partial MCU blocks - a JPEG whose
-        // width/height is not a multiple of the MCU size cannot be transformed losslessly (spike S8
-        // finding 2; trim would CUT up to 15 px). What happens instead is the fallback ladder below.
-        transform.perfect = true;
-        let transformed = turbojpeg::Transformer::new()
-            .map_err(|e| format!("libjpeg-turbo: {e}"))?
-            .transform_to_vec(&transform, &bytes);
-        let mut out = match transformed {
-            Ok(out) => out,
-            Err(e) if !options.jpeg_lossy_fallback => {
+        let mut out = match transform_bytes(&bytes, net)? {
+            Turned::Lossless(out) => out,
+            Turned::Impossible(e) if !options.jpeg_lossy_fallback => {
                 // `[edit] jpeg_lossy_fallback = false`: the pre-2026-09-22 pure refusal.
                 return Err(format!(
                     "lossless transform impossible (edges not MCU-aligned? {e}) - file kept as is"
                 ));
             }
-            Err(_) if !options.allow_lossy => {
+            Turned::Impossible(_) if !options.allow_lossy => {
                 // Warn first; the file is untouched until the user presses the same key again.
                 return Ok(WriteOutcome::NeedsLossyConfirm(format!(
                     "not MCU-aligned: {} will re-encode (lossy, quality {}) - press again to confirm",
@@ -434,7 +446,9 @@ mod jpeg {
                     options.jpeg_fallback_quality
                 )));
             }
-            Err(_) => return reencode(path, &bytes, net, exif_orientation, op, options, sink),
+            Turned::Impossible(_) => {
+                return reencode(path, &bytes, net, exif_orientation, op, options, sink)
+            }
         };
         if exif_orientation != 1 {
             // The transform copied the EXIF segment verbatim; without the reset every EXIF-aware viewer
@@ -450,9 +464,7 @@ mod jpeg {
         )))
     }
 
-    /// The confirmed lossy fallback: decode, apply `net` in pixel space, re-encode at the configured
-    /// quality with the original's chroma subsampling. turbojpeg emits a bare JFIF-only JPEG, so the
-    /// original's metadata segments (EXIF/XMP/ICC/comments) are spliced back in and the Orientation tag
+    /// The confirmed lossy fallback: [`reencode_bytes`] at the configured quality, the Orientation tag
     /// reset - same honesty rule as the lossless path.
     fn reencode(
         path: &Path,
@@ -463,6 +475,52 @@ mod jpeg {
         options: &EditOptions,
         sink: &mut Sink,
     ) -> Result<WriteOutcome, String> {
+        let quality = options.jpeg_fallback_quality.clamp(1, 100);
+        let mut out =
+            reencode_bytes(bytes, net, quality).map_err(|e| format!("{}: {e}", path.display()))?;
+        if exif_orientation != 1 {
+            patch_exif_orientation(&mut out, 1)
+                .map_err(|e| format!("EXIF orientation reset failed ({e}) - file kept as is"))?;
+        }
+        sink.commit(path, &out, options.keep_mtime, Kind::Destructive)?;
+        Ok(WriteOutcome::Done(format!(
+            "{} on disk (re-encoded, quality {quality} - NOT lossless)",
+            op_word(op)
+        )))
+    }
+
+    /// What [`transform_bytes`] made of a JPEG.
+    pub(super) enum Turned {
+        Lossless(Vec<u8>),
+        /// libjpeg-turbo refused the perfect transform (edges not MCU-aligned, or a damaged file); the
+        /// string is its message.
+        Impossible(String),
+    }
+
+    /// Turn `bytes` by `net` losslessly: DCT blocks reordered, metadata copied verbatim (the caller
+    /// resets Orientation). `perfect` never lets libjpeg-turbo leave or trim partial MCU blocks - a JPEG
+    /// whose width/height is not a multiple of the MCU size cannot be turned losslessly (spike S8 finding
+    /// 2; trim would CUT up to 15 px); that is [`Turned::Impossible`], the caller's fallback ladder.
+    pub(super) fn transform_bytes(bytes: &[u8], net: Orient) -> Result<Turned, String> {
+        let mut transform = turbojpeg::Transform::op(transform_op(net));
+        transform.perfect = true;
+        let transformed = turbojpeg::Transformer::new()
+            .map_err(|e| format!("libjpeg-turbo: {e}"))?
+            .transform_to_vec(&transform, bytes);
+        Ok(match transformed {
+            Ok(out) => Turned::Lossless(out),
+            Err(e) => Turned::Impossible(e.to_string()),
+        })
+    }
+
+    /// Decode, apply `net` in pixel space, re-encode at `quality` with the original's chroma subsampling.
+    /// turbojpeg emits a bare JFIF-only JPEG, so the original's metadata segments (EXIF / XMP / ICC /
+    /// comments) are spliced back in; the Orientation tag is left for the caller to reset.
+    pub(super) fn reencode_bytes(
+        bytes: &[u8],
+        net: Orient,
+        quality: u8,
+    ) -> Result<Vec<u8>, String> {
         let mut decompressor =
             turbojpeg::Decompressor::new().map_err(|e| format!("libjpeg-turbo: {e}"))?;
         let header = decompressor
@@ -481,19 +539,18 @@ mod jpeg {
                     format: turbojpeg::PixelFormat::RGB,
                 },
             )
-            .map_err(|e| format!("decode {}: {e}", path.display()))?;
+            .map_err(|e| format!("decode: {e}"))?;
         let img = image::RgbImage::from_raw(w as u32, h as u32, pixels)
             .ok_or_else(|| "decoded pixel buffer has the wrong size".to_string())?;
         let rotated =
             super::apply_orient_dynamic(&image::DynamicImage::ImageRgb8(img), net).to_rgb8();
-        let quality = options.jpeg_fallback_quality.clamp(1, 100);
         let mut compressor =
             turbojpeg::Compressor::new().map_err(|e| format!("libjpeg-turbo: {e}"))?;
         compressor
             .set_subsamp(header.subsamp)
             .map_err(|e| format!("libjpeg-turbo: {e}"))?;
         compressor
-            .set_quality(quality as i32)
+            .set_quality(quality.clamp(1, 100) as i32)
             .map_err(|e| format!("libjpeg-turbo: {e}"))?;
         let mut out = compressor
             .compress_to_vec(turbojpeg::Image {
@@ -508,15 +565,29 @@ mod jpeg {
         if !metadata.is_empty() {
             splice_after_app0(&mut out, &metadata);
         }
-        if exif_orientation != 1 {
-            patch_exif_orientation(&mut out, 1)
-                .map_err(|e| format!("EXIF orientation reset failed ({e}) - file kept as is"))?;
+        Ok(out)
+    }
+
+    /// [`super::upright_jpeg`] with libjpeg-turbo.
+    pub fn upright(bytes: &[u8], lossy_quality: Option<u8>) -> Result<super::Upright, String> {
+        use super::Upright;
+        let exif_orientation = crate::exif::read_orientation_bytes(bytes).unwrap_or(1);
+        if exif_orientation == 1 {
+            return Ok(Upright::Already);
         }
-        sink.commit(path, &out, options.keep_mtime, Kind::Destructive)?;
-        Ok(WriteOutcome::Done(format!(
-            "{} on disk (re-encoded, quality {quality} - NOT lossless)",
-            op_word(op)
-        )))
+        let net = Orient::from_exif(exif_orientation);
+        let (mut out, lossless) = match (transform_bytes(bytes, net)?, lossy_quality) {
+            (Turned::Lossless(out), _) => (out, true),
+            (Turned::Impossible(_), None) => return Ok(Upright::Unaligned),
+            (Turned::Impossible(_), Some(q)) => (reencode_bytes(bytes, net, q)?, false),
+        };
+        patch_exif_orientation(&mut out, 1)
+            .map_err(|e| format!("EXIF orientation reset failed ({e})"))?;
+        Ok(if lossless {
+            Upright::Lossless(out)
+        } else {
+            Upright::Reencoded(out)
+        })
     }
 
     /// The net transform a view of this file shows: EXIF orientation to upright, then the view rotation.
@@ -627,6 +698,10 @@ mod jpeg {
 
     pub fn crop_grid(_: &Path, _: u8) -> Option<(u32, u32)> {
         None
+    }
+
+    pub fn upright(_: &[u8], _: Option<u8>) -> Result<super::Upright, String> {
+        Err("JPEG turn not compiled in (blik-core built without the `turbo` feature)".into())
     }
 }
 
@@ -1094,6 +1169,47 @@ mod tests {
             undo(&rec, &bin, false).unwrap();
             assert_eq!(std::fs::read(&odd).unwrap(), odd_original);
             let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn upright_jpeg_bakes_all_eight_orientations() {
+            let plain = synth_jpeg(160, 96, turbojpeg::Subsamp::Sub2x2);
+            let stored = decode(&plain);
+            assert_eq!(upright_jpeg(&plain, None).unwrap(), Upright::Already);
+            for o in 2..=8u16 {
+                let src = with_exif(&plain, o);
+                // the reference: what blik's viewer shows for the tagged file
+                let shown = crate::exif::apply_orientation(
+                    crate::DecodedImage {
+                        width: stored.width(),
+                        height: stored.height(),
+                        rgba: image::DynamicImage::ImageRgb8(stored.clone())
+                            .to_rgba8()
+                            .into_raw(),
+                    },
+                    o as u32,
+                );
+                let shown = image::DynamicImage::ImageRgba8(
+                    image::RgbaImage::from_raw(shown.width, shown.height, shown.rgba).unwrap(),
+                )
+                .to_rgb8();
+                let Upright::Lossless(out) = upright_jpeg(&src, None).unwrap() else {
+                    panic!("orientation {o}: aligned 160x96 4:2:0 turns losslessly");
+                };
+                assert_eq!(crate::exif::read_orientation_bytes(&out), Some(1), "{o}");
+                assert!(max_diff(&decode(&out), &shown) <= 4, "orientation {o}");
+            }
+        }
+
+        #[test]
+        fn upright_jpeg_unaligned_is_skipped_or_reencoded() {
+            let src = with_exif(&synth_jpeg(100, 70, turbojpeg::Subsamp::Sub2x2), 6);
+            assert_eq!(upright_jpeg(&src, None).unwrap(), Upright::Unaligned);
+            let Upright::Reencoded(out) = upright_jpeg(&src, Some(95)).unwrap() else {
+                panic!("--allow-lossy re-encodes");
+            };
+            assert_eq!(crate::exif::read_orientation_bytes(&out), Some(1));
+            assert_eq!(decode(&out).dimensions(), (70, 100));
         }
 
         #[test]
