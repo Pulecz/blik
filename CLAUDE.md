@@ -51,8 +51,9 @@ journal 0085), S13 PASS (D-105, journal 0086), T-041 `--srgb` (journal 0087) = 0
 TAGGED. S10 PASS (D-106, journal 0088), T-019 `--no-gpu` (journal 0089), T-030 audit F1-F5
 (journal 0090; F2 -> T-049) = 0.6.21 TAGGED. T-049 file work
 off the window thread (D-107, journal 0091) + byte-exact rotate undo (D-108, journal 0092) =
-0.6.23 (owner test h30.sh; 0.6.22 never tagged). Remaining: T-048, then
-T-015 (owner: last), T-022; blocked T-011 / T-017 / T-016. Milestone
+0.6.23 (owner test h30.sh; 0.6.22 never tagged). Remaining: T-048 (bench
+prepared, bench/viewers-t048.toml), T-050 scaled thumbs (D-109), T-015 only if T-050
+asks, T-022; blocked T-011 / T-017 / T-016. Milestone
 order lives in ROADMAP.md; v1.0 is D-024.
 
 ## Self-test (before the first edit of a session)
