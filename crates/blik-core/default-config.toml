@@ -25,7 +25,7 @@
 #   toggle_slideshow | toggle_grid |
 #   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
 #   pan_left pan_right pan_up pan_down | trash delete_permanent undo redo | mark_toggle mark_clear |
-#   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | quit
+#   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | help (the key list) | quit
 # Held keys auto-repeat only for movement (next/prev, grid moves, zoom, pan, frame steps) - never for cull.
 
 [keys.viewer]
@@ -136,6 +136,11 @@ t = "toggle_tree"
 tab = "tree_hop"
 "ctrl+r" = "recent"
 
+# key help: every binding of the current mode
+"?" = "help"
+"shift+/" = "help"
+f1 = "help"
+
 # quit
 q = "quit"
 escape = "quit"
@@ -196,6 +201,9 @@ c = "toggle_cull_arm"
 t = "toggle_tree"
 tab = "tree_hop"
 "ctrl+r" = "recent"
+"?" = "help"
+"shift+/" = "help"
+f1 = "help"
 q = "quit"
 escape = "quit"
 
@@ -242,6 +250,9 @@ r = "recent"
 tab = "tree_hop"
 escape = "tree_hop"
 t = "toggle_tree"
+"?" = "help"
+"shift+/" = "help"
+f1 = "help"
 q = "quit"
 
 # Cull target folders: bind digit slots 1..9 to destination directories. A leading `~` expands to $HOME.

@@ -596,7 +596,9 @@ Annotation (arrows / text / blur over an image)
   clipboard copy = pipe to a configurable `copy-command` (wl-copy) [v1.0 table stake]; crop
   modifier grammar (Alt centered, Shift aspect-snap, Ctrl square) - TAKEN by the v0.6 crop
   (2026-10-01, journal 0032); unbound-key name in the status line - BUILT v0.6 (2026-09-22,
-  journal 0030: an unbound chord shows its own `[keys.*]` spelling, "unbound: alt+k").
+  journal 0030: an unbound chord shows its own `[keys.*]` spelling, "unbound: alt+k"). Key
+  help `?` / F1 - BUILT for 0.6.12 (D-080, journal 0064): every live binding of the mode,
+  in sections.
 
 ## 6. Spikes (gate before app code - revisited 2026-08-27)
 
@@ -1273,6 +1275,7 @@ missing here.
 | D-077 | 2026-10-07 | After spike S12 FAILED (a lost sector inside WebP / AVIF / HEIC picture data is invisible to every decoder - no checksum): ship `blik check` with that limit stated in its usage text and summary. JPEG is checked by a marker walk + a full libjpeg-turbo decode (blik's view decoder zune-jpeg pads damage silently and is never the check), PNG by its chunk CRCs, WebP / GIF / HEIF by size walks + decode; whole JPEGs after a JPEG's end (camera previews, also behind 0x00 / 0xFF padding; amended 2026-10-07, journal 0059) and zero padding are normal; with the camera's MPF index, each listed preview must be whole where the index says and unlisted runs under 512 bytes are alignment slack (Panasonic, journal 0060); other trailing data is a warning naming where it starts and its first bytes in hex. The viewer's silent display of a cut-off JPEG becomes T-045 (status-line warning) | 5 | owner, journal 0058 |
 | D-078 | 2026-10-07 | T-004: the crop's Shift-snap ratios become `[edit] crop_aspect_ratios` ("W:H" strings, default 1:1 / 4:3 / 3:2 / 16:9, each also as its inverse; a bad entry warns and is skipped; `[]` = no snap) | 5 | owner, journal 0062 |
 | D-079 | 2026-10-07 | T-042: shift+alt+s (`shrink_prompt`) opens a one-line size prompt prefilled with `[batch] shrink_size` (N = long edge, WxH = fit inside, the `--size` grammar); Enter exports like alt+s, Esc cancels; alt+s stays instant; no settings dialog - `[batch]` stays in the config file. Amends D-070 | 5 | owner, journal 0063 |
+| D-080 | 2026-10-07 | T-028: `?` (also shift+/ and F1) opens the key help in viewer, grid and tree: every live binding of that mode (defaults + config), one row per command (config name + keys), in sections navigate / view / cull / edit the file / export copies / folders / app; it owns the keyboard, Esc or `?` closes. Owner: "the number of hotkeys is getting out of hand" | 5 | owner, journal 0064 |
 
 ## 12. Extensibility architecture
 

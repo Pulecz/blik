@@ -318,6 +318,8 @@ struct App {
     export: Option<ExportRun>,
     /// The alt+x format chooser is up: it owns the keyboard (j / p / w / a / Esc).
     convert_chooser: bool,
+    /// `?` / F1: the key help overlay for this mode while it is up (T-028).
+    help: Option<Mode>,
     /// shift+alt+s: the typed shrink size prompt while it is up (T-042).
     shrink_prompt: Option<ShrinkPrompt>,
     /// Our own `ViewportCommand::Close` is on its way: `close_requested` must not be intercepted again
@@ -476,6 +478,7 @@ impl App {
             export: None,
             convert_chooser: false,
             shrink_prompt: None,
+            help: None,
             quit_confirmed: false,
         };
         app.refocus();
@@ -1213,6 +1216,13 @@ impl App {
                 };
                 self.start_export(op, None, false, ctx);
             }
+            Command::Help => {
+                self.help = Some(if self.tree.focused() {
+                    Mode::Tree
+                } else {
+                    self.mode
+                })
+            }
             Command::ShrinkPrompt => {
                 if self.export.is_some() {
                     self.status = Some("an export is still running".to_string());
@@ -1617,6 +1627,57 @@ impl App {
         ctx.request_repaint();
     }
 
+    /// The key help (T-028): every live binding of the mode it was opened in, one row per command
+    /// (its config name, then its keys), in sections; scrolls when taller than the window.
+    fn show_help(&mut self, ctx: &egui::Context) {
+        let Some(mode) = self.help else {
+            return;
+        };
+        let rows = self.keymap.bindings(mode);
+        let max_h = ctx.content_rect().height() * 0.75;
+        let modal = egui::Modal::new(egui::Id::new("key_help")).show(ctx, |ui| {
+            ui.heading(format!(
+                "Keys - {} (config: [keys.{}])",
+                mode.name(),
+                mode.name()
+            ));
+            egui::ScrollArea::vertical()
+                .max_height(max_h)
+                .show(ui, |ui| {
+                    for group in Command::GROUPS {
+                        let mut cmds: Vec<(Command, Vec<&str>)> = Vec::new();
+                        for (chord, cmd) in rows.iter().filter(|(_, c)| c.group() == group) {
+                            match cmds.last_mut() {
+                                Some((c, keys)) if c == cmd => keys.push(chord),
+                                _ => cmds.push((*cmd, vec![chord.as_str()])),
+                            }
+                        }
+                        if cmds.is_empty() {
+                            continue;
+                        }
+                        ui.add_space(6.0);
+                        ui.strong(group);
+                        egui::Grid::new(("help", group))
+                            .num_columns(2)
+                            .show(ui, |ui| {
+                                for (cmd, keys) in cmds {
+                                    ui.monospace(cmd.name());
+                                    ui.monospace(keys.join("  "));
+                                    ui.end_row();
+                                }
+                            });
+                    }
+                });
+            ui.add_space(6.0);
+            ui.label(
+                "Esc or ? closes. Rebind any of these in the config file (blik init writes it).",
+            );
+        });
+        if modal.should_close() {
+            self.help = None;
+        }
+    }
+
     fn show_convert_chooser(&mut self, ctx: &egui::Context) {
         if !self.convert_chooser {
             return;
@@ -1696,8 +1757,14 @@ impl eframe::App for App {
                         repeat,
                         modifiers,
                         ..
-                    } => to_core_key(*key)
-                        .map(|k| (KeyChord::new(k, to_core_mods(*modifiers)), *repeat)),
+                    } => to_core_key(*key).map(|k| {
+                        let mut mods = to_core_mods(*modifiers);
+                        // `?` arrives with shift held on most layouts; the binding is plain `?`.
+                        if k == Key::Char('?') {
+                            mods.shift = false;
+                        }
+                        (KeyChord::new(k, mods), *repeat)
+                    }),
                     _ => None,
                 })
                 .collect()
@@ -1722,6 +1789,18 @@ impl eframe::App for App {
                     Key::Char('f') if chord.mods == Mods::NONE => self.quit_now(&ctx),
                     Key::Esc => self.exit_dialog = false,
                     _ => {}
+                }
+            }
+        }
+        // The key help owns the keyboard while it is up: Esc or a help key closes it, nothing else runs.
+        let help_owned_keys = self.help.is_some();
+        if let Some(mode) = self.help.filter(|_| !self.exit_dialog) {
+            for (chord, repeat) in &chords {
+                if !repeat
+                    && (chord.key == Key::Esc
+                        || self.keymap.lookup(mode, chord) == Some(Command::Help))
+                {
+                    self.help = None;
                 }
             }
         }
@@ -1785,6 +1864,8 @@ impl eframe::App for App {
                 || self.crop.is_some()
                 || chooser_owned_keys
                 || self.convert_chooser
+                || help_owned_keys
+                || self.help.is_some()
             {
                 break;
             }
@@ -1875,6 +1956,7 @@ impl eframe::App for App {
         self.show_exit_dialog(&ctx);
         self.show_convert_chooser(&ctx);
         self.show_shrink_prompt(&ctx);
+        self.show_help(&ctx);
         self.poll_export();
     }
 }
@@ -2385,6 +2467,8 @@ fn to_core_key(k: egui::Key) -> Option<Key> {
         E::Minus => Key::Minus,
         E::Equals => Key::Equals,
         E::Comma => Key::Char(','),
+        E::Questionmark => Key::Char('?'),
+        E::Slash => Key::Char('/'),
         E::Period => Key::Char('.'),
         E::Num0 => Key::Char('0'),
         E::Num1 => Key::Char('1'),

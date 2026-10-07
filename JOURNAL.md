@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0064 | 2026-10-07 | `?`: the key help overlay | (this) | D-080, T-028 |
 | 0063 | 2026-10-07 | shift+alt+s: shrink to a typed size | (this) | D-079, T-042 |
 | 0062 | 2026-10-07 | `[edit] crop_aspect_ratios` | (this) | D-078, T-004 |
 | 0061 | 2026-10-07 | The viewer says when a JPEG is damaged | (this) | D-077, T-045 |

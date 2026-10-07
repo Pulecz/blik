@@ -126,6 +126,8 @@ pub enum Command {
     TreeToggleCounts,
     /// Open the recent-folders picker (bound in every table).
     Recent,
+    /// The key help overlay: every live binding of the current mode, grouped (T-028).
+    Help,
     Quit,
 }
 
@@ -247,9 +249,45 @@ impl Command {
             Command::TreeToggleHidden => "tree_toggle_hidden",
             Command::TreeToggleCounts => "tree_toggle_counts",
             Command::Recent => "recent",
+            Command::Help => "help",
             Command::Quit => "quit",
         }
     }
+
+    /// The help overlay's section for this command (T-028), one of [`Command::GROUPS`]. No wildcard:
+    /// a new command must pick its section here or the build fails.
+    pub fn group(self) -> &'static str {
+        use Command::*;
+        match self {
+            Next | Prev | First | Last | GridUp | GridDown | GridPageUp | GridPageDown
+            | PanLeft | PanRight | PanUp | PanDown => "navigate",
+            ZoomIn | ZoomOut | Fit | ScaleFit | ScaleFill | ScaleActual | ScaleWidth
+            | ScaleHeight | ScaleCycleNext | ScaleCyclePrev | RotateCW | RotateCCW | TogglePlay
+            | FramePrev | FrameNext | ToggleInfo | ToggleSlideshow | ToggleGrid => "view",
+            Trash | DeletePermanent | MarkToggle | MarkClear | ToggleCullArm | MoveToTarget(_)
+            | CopyToTarget(_) | Undo | Redo => "cull",
+            WriteRotateCW | WriteRotateCCW | WriteFlipHorizontal | WriteFlipVertical | Crop => {
+                "edit the file"
+            }
+            Shrink | ShrinkPrompt | Convert => "export copies",
+            ToggleTree | TreeHop | TreeUp | TreeDown | TreePageUp | TreePageDown | TreeHome
+            | TreeEnd | TreeExpand | TreeCollapse | TreeToggleExpand | TreeOpen
+            | TreeOpenRecursive | SetTarget(_) | TreeNewFolder | TreeToggleHidden
+            | TreeToggleCounts | Recent => "folders",
+            Help | Quit => "app",
+        }
+    }
+
+    /// The help overlay's sections, in display order.
+    pub const GROUPS: [&'static str; 7] = [
+        "navigate",
+        "view",
+        "cull",
+        "edit the file",
+        "export copies",
+        "folders",
+        "app",
+    ];
 
     /// Whether a HELD key may auto-repeat this command. Only movement-like commands repeat (riffle, grid
     /// rows/pages, zoom, pan, frame-step); everything else - cull, marks, toggles, quit - fires once per
@@ -345,6 +383,7 @@ impl FromStr for Command {
             "tree_toggle_hidden" => Command::TreeToggleHidden,
             "tree_toggle_counts" => Command::TreeToggleCounts,
             "recent" => Command::Recent,
+            "help" => Command::Help,
             "quit" => Command::Quit,
             other => {
                 if let Some(n) = parse_target(other, "move_to_") {
@@ -685,6 +724,10 @@ impl Keymap {
             (p(Char('t')), ToggleTree),
             (p(Tab), TreeHop),
             (c(Char('r')), Recent),
+            // key help (T-028): `?` (some layouts send shift+/), F1
+            (p(Char('?')), Help),
+            (s(Char('/')), Help),
+            (p(F(1)), Help),
             // quit
             (p(Char('q')), Quit),
             (p(Esc), Quit),
@@ -750,6 +793,10 @@ impl Keymap {
             (p(Char('t')), ToggleTree),
             (p(Tab), TreeHop),
             (c(Char('r')), Recent),
+            // key help (T-028): `?` (some layouts send shift+/), F1
+            (p(Char('?')), Help),
+            (s(Char('/')), Help),
+            (p(F(1)), Help),
             // quit
             (p(Char('q')), Quit),
             (p(Esc), Quit),
@@ -803,6 +850,10 @@ impl Keymap {
             (p(Tab), TreeHop),
             (p(Esc), TreeHop),
             (p(Char('t')), ToggleTree),
+            // key help (T-028): `?` (some layouts send shift+/), F1
+            (p(Char('?')), Help),
+            (s(Char('/')), Help),
+            (p(F(1)), Help),
             (p(Char('q')), Quit),
         ];
         let mut tree = HashMap::new();
@@ -831,6 +882,26 @@ impl Keymap {
             Mode::Grid => self.grid.get(chord).copied(),
             Mode::Tree => self.tree.get(chord).copied(),
         }
+    }
+
+    /// Every live binding of `mode` - defaults with the config applied - as (chord in config spelling,
+    /// command), ordered by [`Command::GROUPS`], then command name, then chord: the help overlay's
+    /// rows (T-028).
+    pub fn bindings(&self, mode: Mode) -> Vec<(String, Command)> {
+        let table = match mode {
+            Mode::Viewer => &self.viewer,
+            Mode::Grid => &self.grid,
+            Mode::Tree => &self.tree,
+        };
+        let mut out: Vec<(String, Command)> = table
+            .iter()
+            .map(|(chord, cmd)| (chord.config_name(), *cmd))
+            .collect();
+        let rank = |c: Command| Command::GROUPS.iter().position(|g| *g == c.group());
+        out.sort_by(|a, b| {
+            (rank(a.1), a.1.name(), a.0.len(), &a.0).cmp(&(rank(b.1), b.1.name(), b.0.len(), &b.0))
+        });
+        out
     }
 
     /// Bind (or rebind) a chord.
@@ -954,6 +1025,56 @@ mod tests {
     }
 
     #[test]
+    fn help_lists_the_live_keymap_grouped() {
+        let mut km = Keymap::defaults();
+        for mode in [Mode::Viewer, Mode::Grid, Mode::Tree] {
+            assert_eq!(
+                km.lookup(mode, &KeyChord::plain(Key::Char('?'))),
+                Some(Command::Help)
+            );
+            assert_eq!(
+                km.lookup(mode, &KeyChord::plain(Key::F(1))),
+                Some(Command::Help)
+            );
+            // every bound command sits in a known section, sections come in display order
+            let rows = km.bindings(mode);
+            let ranks: Vec<usize> = rows
+                .iter()
+                .map(|(_, c)| {
+                    Command::GROUPS
+                        .iter()
+                        .position(|g| *g == c.group())
+                        .unwrap()
+                })
+                .collect();
+            assert!(
+                ranks.windows(2).all(|w| w[0] <= w[1]),
+                "{mode:?} ordered by section"
+            );
+        }
+        let w = km.apply_table(
+            Mode::Viewer,
+            &[
+                ("x".to_string(), "help".to_string()),
+                ("q".to_string(), "none".to_string()),
+            ],
+        );
+        assert!(w.is_empty(), "{w:?}");
+        let rows = km.bindings(Mode::Viewer);
+        assert!(
+            rows.contains(&("x".to_string(), Command::Help)),
+            "config binding listed"
+        );
+        assert!(!rows.iter().any(|(k, _)| k == "q"), "unbound key gone");
+        let help: Vec<&str> = rows
+            .iter()
+            .filter(|(_, c)| *c == Command::Help)
+            .map(|(k, _)| k.as_str())
+            .collect();
+        assert_eq!(help, ["?", "x", "f1", "shift+/"], "shortest chords first");
+    }
+
+    #[test]
     fn command_name_roundtrips() {
         for c in [
             Command::Next,
@@ -970,6 +1091,7 @@ mod tests {
             Command::Shrink,
             Command::ShrinkPrompt,
             Command::Convert,
+            Command::Help,
             Command::ScaleFill,
             Command::ScaleActual,
             Command::ScaleWidth,
