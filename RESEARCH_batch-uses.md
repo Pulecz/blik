@@ -3,7 +3,8 @@
 Status: LIVING inventory (D-028; findings only - verdicts live in DESIGN.md). Last verified:
 2026-10-07. Changelog: 2026-10-07 written for T-006 (D-054, D-055); 2026-10-07 owner ruling
 added (D-064..D-068) - the PROPOSED lines below are superseded where the ruling differs.
-2026-10-07 uses 1, 2, 9, 10 built (blik: HAVE lines, journal 0050).
+2026-10-07 uses 1, 2, 9, 10 built (blik: HAVE lines, journal 0050). 2026-10-07 why blik's
+WebP was big (use 19).
 
 The owner picked nearly every batch use offered (journal 0042) and asked to "implement only
 the truly useful". This file looks at each use: how the established tools do it, what blik
@@ -253,6 +254,29 @@ Practice: `cwebp -q`, `vips copy x.jpg y.webp[Q=80]`. blik: the `webp` crate 0.3
 Apache) over libwebp (C; system libwebp 1.6.0 is installed; whether the crate bundles or
 links it is UNVERIFIED). Value: AVIF (use 2) already covers "smaller than JPEG" without a
 new C library. PROPOSED: extra (full tier, O-15), spike n.
+
+Owner finding (2026-10-07, H-13): the WebP blik exported from their photos was far larger
+than the JPEG. Cause: blik's webp is LOSSLESS (`image-webp` has no lossy encoder, finding 2
+/ use 2), and lossless coding keeps every pixel of a photo's noise. Measured on one
+synthetic 2048x1536 photo-like JPEG (ImageMagick plasma, 425 KB at q85; scratchpad, not the
+owner's files): blik lossless webp 3,642 KB (8.6x the JPEG), blik PNG 3,998 KB, blik AVIF
+q70 120 KB; ImageMagick's libwebp LOSSY webp at q75 / 80 / 85: 120 / 175 / 240 KB. The
+quality scales of the formats are not the same scale, so this ranks modes, not formats at
+equal quality.
+
+What the literature says at EQUAL quality: Google's own study puts lossy WebP 25-34% smaller
+than JPEG at the same SSIM (https://developers.google.com/speed/webp/docs/webp_study) -
+against baseline libjpeg. An independent SSIM-matched test
+(https://siipo.la/blog/is-webp-really-better-than-jpeg) found, averaged over sizes, MozJPEG
+9%, WebP 6% and AVIF 30% smaller than cjpeg; WebP beat MozJPEG only at 500 px and was equal
+or worse at 1000-1500 px. blik's JPEG is libjpeg-turbo with optimized Huffman tables,
+between cjpeg and MozJPEG (UNVERIFIED where exactly). So for photos: AVIF is the format that
+really is smaller (blik has it); lossy WebP is about JPEG's size at web resolutions and wins
+mostly on small images and compatibility with tools that lack AVIF; lossless WebP is for
+screenshots and graphics (where it beats PNG), never photos. PROPOSED (2026-10-07, owner
+pulled lossy WebP forward, T-039 next): webp = LOSSY by default (libwebp, quality ~80,
+metadata in the RIFF container), lossless only on request; the pure-Rust build keeps
+lossless and says so.
 
 ### 20. Animated GIF -> WebP / AVIF
 Practice: `gif2webp`, `magick in.gif out.webp`. blik: needs libwebp's animation encoder (C,
