@@ -98,6 +98,9 @@ for f in $docs; do
         END { if (d + q + e + m) printf "%d dash, %d quote, %d ellipsis, %d emoji lines", d, q, e, m }' "$f")
     [ -n "$t" ] && printf 'check: note: typography in %s: %s\n' "${f#./}" "$t"
     [ "$WIDTH" -eq 0 ] && continue
+    # The standard's own helpers are wrapped at 128 upstream; a narrower house width is the
+    # project's rule, not theirs (2.6.0, ffmpeg_ handoff: width 92 failed on them, unfixable).
+    case "$f" in standard.mk|standard.just|scripts/check-standard.sh) continue ;; esac
     awk -v w="$WIDTH" -v f="$f" '
         length <= w { next }
         /^[ \t]*\|/ { next }
@@ -160,7 +163,9 @@ else skip "DESIGN.md absent"; fi
 
 # 6. Risk register spikes appear in spikes/README.md; started spikes have RUN.md.
 if [ -f DESIGN.md ] && [ -f spikes/README.md ]; then
-    for id in $(awk '/^## Risk register/{on=1; next} /^## /{on=0} on' DESIGN.md \
+    grep -q '^## .*Risk register' DESIGN.md \
+        || skip "DESIGN.md has no '## ... Risk register' heading; check 6 reads no risk"
+    for id in $(awk '/^## .*Risk register/{on=1; next} /^## /{on=0} on' DESIGN.md \
                 | grep -ow 'S[0-9][0-9]*' | sort -u); do
         grep -qw "$id" spikes/README.md \
             || fail "risk register names $id, spikes/README.md does not"
@@ -178,7 +183,14 @@ for sd in spikes/*/; do
     [ -d "$sd" ] || continue
     [ -f "$sd/RUN.md" ] || [ -f "$sd/RESULTS.md" ] || continue
     f="$sd/RESULTS.md"
-    if [ ! -f "$f" ]; then fail "${sd%/}: RUN.md present, no RESULTS.md (spike ran, verdict not written)"; continue; fi
+    if [ ! -f "$f" ]; then
+        # Status `ready` in spikes/README.md: RUN.md written for the owner (rule 4), not run yet
+        # (2.6.0, tayang's request: a placeholder verdict would be a false record).
+        id=$(sed -n 's/^# \(S[0-9][0-9]*\) - .*/\1/p' "$sd/RUN.md" | head -n 1)
+        if [ -n "$id" ] && [ -f spikes/README.md ] && grep -q "^| $id | ready" spikes/README.md; then continue; fi
+        fail "${sd%/}: RUN.md present, no RESULTS.md (verdict not written; status 'ready' if the owner has not run it)"
+        continue
+    fi
     v=$(grep -m1 'Verdict:' "$f")
     case "$v" in
         *"PASS / FAIL"*|"") fail "$f has no filled 'Verdict: PASS|FAIL' line" ;;
@@ -207,6 +219,9 @@ if [ "$in_git" -eq 1 ]; then git ls-files; else find . -xdev -type f ! -path './
     [ -f "$f" ] || continue
     case "$f" in docs/*|*.md) continue ;; esac
     if skipped "$f"; then skip_entry "$f" >> "$matched"; echo >> "$matched"; continue; fi
+    # Binary files are not code: a NUL byte in the first KiB skips the file (a video analysis engine's MPEG-TS
+    # fixtures end in .ts and read as TypeScript, 1,258 "non-ASCII lines").
+    if [ "$(head -c 1024 "$f" | tr -d '\000' | wc -c)" -ne "$(head -c 1024 "$f" | wc -c)" ]; then continue; fi
     b=${f##*/}
     if printf '%s' "$f" | grep -qE "$code_ext"; then printf '%s\n' "$f"
     elif [ "$b" = Makefile ] || [ "$b" = justfile ] || [ "$b" = Justfile ]; then printf '%s\n' "$f"
@@ -232,6 +247,16 @@ elif [ -s "$list" ]; then
     if [ -s "$out" ]; then cat "$out" >&2; fail "non-ASCII in code (above); code is ASCII, docs may not be"; fi
 fi
 rm -f "$list" "$out"
+
+# 10. An answered one-shot request is deleted in the ruling commit (README "<consumer>_request.md";
+# owner 2026-10-07: "answered requests should be removed", 1,800 lines piled up in a week).
+# `Kind: one-shot` in the header; answered = "Reciprocal notes" holds more than "(none yet)".
+for f in ./*_request.md; do
+    [ -f "$f" ] || continue
+    grep -q '^Kind: *one-shot' "$f" || continue
+    notes=$(awk '/^## Reciprocal notes/ { on = 1; next } /^## / { on = 0 } on && NF && !/^\(none yet\)/' "$f")
+    [ -z "$notes" ] || fail "${f#./}: one-shot request answered (Reciprocal notes filled); delete it in the ruling commit"
+done
 
 # STANDARD_SKIP validation: every entry matched at least one doc or code file above.
 for s in $SKIP; do

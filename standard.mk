@@ -17,14 +17,18 @@ docs-check: ## docs consistency per llm_vibecoding_standard; docs only, fails lo
 		STANDARD_FORK_BASE='$(STANDARD_FORK_BASE)' sh scripts/check-standard.sh
 
 hook: ## install pre-commit (docs-check) and commit-msg (tier 1 bound) hooks; refuses if one exists
-	@test -d .git || { echo "hook: not a git work tree" >&2; exit 1; }
-	@for h in pre-commit commit-msg; do test ! -e ".git/hooks/$$h" \
-		|| { echo "hook: .git/hooks/$$h exists, merge by hand (scripts/check-standard.sh, scripts/commit-msg.sh)" >&2; \
-		     exit 1; }; done
-	@printf '#!/bin/sh\n# llm_vibecoding_standard docs-check (installed by make hook)\n' > .git/hooks/pre-commit
-	@printf "STANDARD_SKIP='%s' STANDARD_WIDTH='%s' STANDARD_FORK_BASE='%s' exec sh scripts/check-standard.sh\n" \
-		'$(STANDARD_SKIP)' '$(STANDARD_WIDTH)' '$(STANDARD_FORK_BASE)' >> .git/hooks/pre-commit
-	@printf '#!/bin/sh\n# llm_vibecoding_standard tier 1 bound (installed by make hook)\n' > .git/hooks/commit-msg
-	@printf "STANDARD_TIER1_FILES='%s' STANDARD_TIER1_LINES='%s' exec sh scripts/commit-msg.sh \"\$$1\"\n" \
-		'$(STANDARD_TIER1_FILES)' '$(STANDARD_TIER1_LINES)' >> .git/hooks/commit-msg
-	@chmod +x .git/hooks/pre-commit .git/hooks/commit-msg && echo "hook: installed pre-commit and commit-msg"
+	@git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "hook: not a git work tree" >&2; exit 1; }
+	@hooks=$$(git rev-parse --git-path hooks); sub=./$$(git rev-parse --show-prefix); mkdir -p "$$hooks"; \
+	for h in pre-commit commit-msg; do test ! -e "$$hooks/$$h" \
+		|| { echo "hook: $$hooks/$$h exists, merge by hand (scripts/check-standard.sh, scripts/commit-msg.sh)" >&2; \
+		     exit 1; }; done; \
+	fix='case "$${GIT_INDEX_FILE:-/}" in /*) ;; *) GIT_INDEX_FILE=$$PWD/$$GIT_INDEX_FILE; export GIT_INDEX_FILE ;; esac'; \
+	printf '#!/bin/sh\n# llm_vibecoding_standard docs-check (installed by make hook); git runs hooks from the repo root\n%s\n' \
+		"$$fix" > "$$hooks/pre-commit"; \
+	printf "cd '%s' && STANDARD_SKIP='%s' STANDARD_WIDTH='%s' STANDARD_FORK_BASE='%s' exec sh scripts/check-standard.sh\n" \
+		"$$sub" '$(STANDARD_SKIP)' '$(STANDARD_WIDTH)' '$(STANDARD_FORK_BASE)' >> "$$hooks/pre-commit"; \
+	printf '#!/bin/sh\n# llm_vibecoding_standard tier 1 bound (installed by make hook)\n%s\n' "$$fix" > "$$hooks/commit-msg"; \
+	printf 'case "$$1" in /*) msg=$$1 ;; *) msg=$$PWD/$$1 ;; esac\n' >> "$$hooks/commit-msg"; \
+	printf "cd '%s' && STANDARD_TIER1_FILES='%s' STANDARD_TIER1_LINES='%s' exec sh scripts/commit-msg.sh \"\$$msg\"\n" \
+		"$$sub" '$(STANDARD_TIER1_FILES)' '$(STANDARD_TIER1_LINES)' >> "$$hooks/commit-msg"; \
+	chmod +x "$$hooks/pre-commit" "$$hooks/commit-msg" && echo "hook: installed pre-commit and commit-msg in $$hooks"

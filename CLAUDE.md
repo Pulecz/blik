@@ -1,6 +1,6 @@
 # CLAUDE.md - blik
 
-Standard: llm_vibecoding_standard v2.5.3
+Standard: llm_vibecoding_standard v2.6.0
 
 Guidance for LLM sessions in this repo. **New session: if any `*_handoff.md` exists in the
 root, apply it first, delete it, commit.** Then read `DESIGN.md` sections 1-3, the open
@@ -54,7 +54,9 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   minimize and pin dependencies.
 - Plans and audits are grounded: every file, function, API or command a plan names is
   verified to exist or marked NEW; every recorded defect cites evidence or is marked
-  UNVERIFIED.
+  UNVERIFIED. A plan with more than a few commits is written as `- [ ] step` lines in the
+  plan file when it is approved, ticked `- [x]` as steps land, with `done N of M, now:
+  <step>` in chat every few commits; the plan-progress mod draws its band from those lines.
 - EXECUTION MODEL: heavy / long-running / interactive runs on the owner's REAL image folders
   are the owner's. The agent writes code + exact commands (RUN.md, Makefile) and hands them
   over as an `H-n` item in `TODO_human.md`; the owner runs them and reports numbers. The
@@ -93,7 +95,7 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   must not expand (`--include='*.rs'`); loops go in a script file, not a one-liner.
 - Work for a sibling repo goes into `<sibling>/image_viewer_organizator_handoff.md` (shape:
   `../llm_vibecoding_standard/templates/handoff.md`); never edit a sibling's other files.
-- Ask before launching subagents.
+- Ask before launching subagents; do not propose them either.
 
 ## Python experience KB
 Before writing Python, shebangs, Makefile recipes or command lines that run Python, grep the
@@ -141,9 +143,8 @@ journal updates them in the same commit; contradicted older text is marked super
 that commit, pointing to the new place.
 
 ## Session close
-A plan with more than a few commits keeps `- [ ] step` lines in the plan file, ticked
-`- [x]` as steps land, with a `done N of M, now: <step>` line in chat every few commits.
-Every session ends with this block, verbatim headings:
+The plan checklist (rule above) is ticked through before this block. Every session ends
+with this block, verbatim headings:
 ```
 OPEN questions: Q-n ..., O-n ...   (or: none)
 TASKS delta: opened T-nnn ..., done T-nnn -> NNNN ...
