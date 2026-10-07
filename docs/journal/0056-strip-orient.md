@@ -4,6 +4,7 @@
 - **Commits:** this commit
 - **Tier:** 2
 - **Decisions:** D-075 (D-064, D-066, D-067, D-038)
+- **Tag:** v0.6.9 -> f449d9b (owner package test H-16, 2026-10-07)
 - **Done when:** strip removes everything but ICC from JPEG / PNG / WebP without decoding (a
   rotated photo keeps an Orientation-only EXIF), `--gps-only` removes only GPS with no
   coordinate bytes left; other formats skipped + counted; orient turns JPEGs losslessly and
@@ -89,4 +90,9 @@ City; four with Orientation 6; one 100x70 = unaligned):
 - `make test` (strip.rs: JPEG / PNG / WebP filters both modes, both byte orders, orphan
   coordinate search, broken files; edit.rs: all 8 orientations, unaligned; batch.rs: strip /
   orient jobs; `tests/cli_strip.rs`).
-- Owner: H-16 on ~/tmp/blik_test/PHOTOS (writes only into a new output folder).
+- Owner (H-16, 2026-10-07, their 10 test photos, aggregate only): `strip` 10 written,
+  62.4 -> 55.1 MB (7.3 MB of metadata, mostly Panasonic's MPF preview images), 1 kept
+  Orientation only; `--gps-only` 10 written, 62.4 -> 55.6 MB, had no GPS 10; `orient` 1
+  written (lossless) + 9 copied, 0 skipped. exiftool counts: 0 files with Make after strip,
+  0 with GPS and 10 with DateTimeOriginal after `--gps-only`, 0 with Orientation != 1 after
+  orient. No packaging change since 0.6.7, so no built-package namcap (D-062).

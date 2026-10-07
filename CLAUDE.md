@@ -32,7 +32,7 @@ sweep ruled (D-064..D-068, journal 0049). `blik shrink` + `blik convert` (CLI) =
 TAGGED (journal 0050); their GUI keys alt+s / alt+x = v0.6.6 TAGGED (journal 0052). Standard
 2.6.0 (journal 0051). Lossy WebP (system libwebp) = v0.6.7 TAGGED (journal 0054). Organize
 commands `blik rename` / `datefolders` / `undo` = v0.6.8 TAGGED (journal 0055). T-032
-strip + orient (D-075) = 0.6.9 (journal 0056; owner test H-16).
+strip + orient (D-075) = v0.6.9 TAGGED (journal 0056). T-033 check + stats ruled (D-076).
 Next: T-033 + S12, T-027 tiers, T-028 `?` help (v0.7.0, D-073), then v0.8. Milestone
 order lives in ROADMAP.md; v1.0 is D-024.
 

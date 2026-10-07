@@ -10,26 +10,7 @@ Item shape: id `H-n` | date added | what it unblocks (`T-nnn`, `Q-n`, `O-n`, `Sn
 line of what and why | the exact command or the question | what to report back.
 
 ## Run now
-- **H-16** (2026-10-07, unblocks tag v0.6.9) Install and test 0.6.9: `blik strip`, `blik
-  orient` (journal 0056). They only READ ~/tmp/blik_test/PHOTOS and write into new folders
-  next to it. `make dist` already staged the tarball.
-  ```
-  (cd dist && makepkg -sircf)
-  blik strip -o ~/tmp/blik_test/out-strip ~/tmp/blik_test/PHOTOS
-  blik strip --gps-only -o ~/tmp/blik_test/out-gps ~/tmp/blik_test/PHOTOS
-  blik orient -o ~/tmp/blik_test/out-orient ~/tmp/blik_test/PHOTOS
-  exiftool -q -q -if '$Make' -p x ~/tmp/blik_test/out-strip | wc -l
-  exiftool -q -q -if '$GPSLatitude' -p x ~/tmp/blik_test/out-gps | wc -l
-  exiftool -q -q -if '$DateTimeOriginal' -p x ~/tmp/blik_test/out-gps | wc -l
-  exiftool -q -q -if '$Orientation# and $Orientation# != 1' -p x ~/tmp/blik_test/out-orient | wc -l
-  ```
-  Expected: the four counts are 0, 0, 10 (every photo keeps its date), 0. orient may skip
-  rotated photos as "not MCU-aligned" (a camera size like 4592x3448 is not a multiple of 16)
-  - that count is part of the result; upright ones are copied. Open a few files
-  of each folder in blik: upright, colours as the originals. Remove the folders when done:
-  `rm -r ~/tmp/blik_test/out-strip ~/tmp/blik_test/out-gps ~/tmp/blik_test/out-orient`.
-  Report back: the three summary lines and the four counts (numbers only) + "works". Then
-  the LLM tags v0.6.9.
+(none)
 
 ## Decide
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
