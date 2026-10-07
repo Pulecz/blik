@@ -539,10 +539,15 @@ earlier "Batch compress / optimize ... open question O-2" line is superseded)
   entry per run: `u` deletes the files it made while their size + mtime are unchanged (an
   edited one is kept and named), `U` re-runs it. The view rotation (`r`) is not applied -
   exports use the file's orientation.
+- Lossy WebP (D-072, T-039) - BUILDING. `--to webp` / chooser `w` = lossy at `[batch]
+  webp_quality` (80) through the system libwebp (own FFI, feature `libwebp`); `--lossless` /
+  chooser `W` = lossless (screenshots, graphics). EXIF + ICC go into the RIFF container
+  (VP8X, ICCP, EXIF chunks). A build without the feature writes lossless and the summary says
+  "lossy WebP not compiled in". `--max-size` works for lossy WebP like JPEG / AVIF.
 - v0.7.x: wrong extensions, RAW split, duplicates, CBZ, PDF, contact sheet, JPEG optimize,
-  PNG squeeze (oxipng), lossy + animated WebP (libwebp), JPEG XL view + `cjxl` hook; sRGB
-  with v0.9 colour - PLANNED (D-065, D-068, T-034..T-041)
-RAW
+  PNG squeeze (oxipng), animated WebP (T-043; lossy stills moved into v0.7.0, D-072 /
+  D-073), JPEG XL view + `cjxl` hook; sRGB with v0.9 colour - PLANNED (D-065, D-068,
+  T-034..T-041) RAW
 - RAW = EMBEDDED PREVIEW FIRST: open a RAW by its embedded JPEG (size gate: skip a preview
   smaller than the fit rect; honor orientation) behind the pluggable decoder trait - what
   Photo Mechanic, Narrative and XnViewMP's default do, FastRawViewer decodes on purpose
@@ -1231,6 +1236,8 @@ missing here.
 | D-069 | 2026-10-07 | First v0.7 slice = `blik shrink` + `blik convert` as headless produce commands (GUI keys next slice); defaults 2048 px long edge + JPEG q85 in `[batch]`; folder inputs mirror their subfolders under `-o DIR`, file inputs land flat; each finished v0.7 slice ships as a 0.6.x package for the owner's test, v0.7.0 tagged when the D-064 set is complete | 5 | owner, journal 0050 |
 | D-070 | 2026-10-07 | GUI shrink / convert (slice 2): alt+s shrinks and alt+x converts (chooser overlay: j jpeg, p png, w webp, a avif; Esc cancels) the marked images, else the shown one, in viewer + grid; outputs go to `[batch] export_dir` (default: an `export/` subfolder of each image's folder), originals untouched; size = `[batch] shrink_size`, no prompt (a size prompt + settings dialog is later, T-042); the run is one history entry - `u` deletes the files it made while unchanged, `U` re-runs it | 5 | owner, journal 0052 |
 | D-071 | 2026-10-07 | Package build: `check()` builds its test dependencies at opt-level 0 (`--config 'profile.dev.package."*".opt-level=0'`; clean test build 55 s -> 20 s, tests still ~2 s); debug assertions + overflow checks stay; thin LTO, the default linker and codegen-units stay (measured: no gain from changing them); the repo's dev profile keeps -O2 dependencies for `cargo run` | Tests, dist | owner, journal 0053 |
+| D-072 | 2026-10-07 | Lossy WebP (T-039 stills, pulled forward after the owner's H-13 finding): the SYSTEM libwebp through blik's own minimal FFI (WebPEncode* + WebPFree), linked via pkg-config like libjpeg-turbo / libheif - no C compiled in the build; cargo feature `libwebp` (build + check enable it, like `heif`); without it webp is written lossless and the summary says "lossy WebP not compiled in"; `[batch] webp_quality = 80`; lossless on request: `--lossless`, chooser `W`; EXIF + ICC in the RIFF container (VP8X); animated WebP is a later slice (T-043). Amends D-068 (libwebp binding = own FFI) | 5 | owner, journal 0054 |
+| D-073 | 2026-10-07 | v0.7.0 = the D-064 set (shrink / convert, date organize, strip + auto-orient, check + stats) + lossy WebP + T-027 build tiers + T-028 `?` help; then v0.8; the v0.7.x list (T-034..T-040, T-043) interleaves with v0.8 on the owner's request | ROADMAP | owner, journal 0054 |
 
 ## 12. Extensibility architecture
 

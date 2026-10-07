@@ -142,16 +142,18 @@ they are perf debts the benchmark measured, not edit features.
 CLI batch convert/resize/compress (engine per O-2, after the processing/compression sweep)
 as a thin front-end over blik-core's native structural ops + encoders (the same code as the
 GUI edits). Ruled 2026-10-06 (D-054..D-058, journal 0042): resize (T-002) and convert
-(T-003) are built here once in blik-core, with a GUI key and a CLI subcommand on top;
-`blik <subcommand>` in the same binary, `-o DIR` required; the crop aspect list (T-004) and
-bulk rotate over marks (T-005) move here. First the batch-use research sweep (T-006) ends
-in a ranked cut list the owner rules - only the truly useful ships in v0.7.0, the rest is
-later, an on/off extra (O-15, T-025) or out. Spike S11 (burst grouping, T-026) runs in
-v0.7; the feature is built only on PASS.
-Ruled 2026-10-07 (D-064..D-068, journal 0049): v0.7.0 = shrink + convert, rename by date +
-date folders, strip + auto-orient, `blik check` + stats; nothing cut - the rest of the
-list follows as v0.7.x slices (T-034..T-041), sRGB with the v0.9 colour work. Organize
-commands move in place behind a dry run and an undo log (D-066).
+(T-003) are built here once in blik-core, with a GUI key and a CLI subcommand on top; `blik
+<subcommand>` in the same binary, `-o DIR` required; the crop aspect list (T-004) and bulk
+rotate over marks (T-005) move here. First the batch-use research sweep (T-006) ends in a
+ranked cut list the owner rules - only the truly useful ships in v0.7.0, the rest is later,
+an on/off extra (O-15, T-025) or out. Spike S11 (burst grouping, T-026) runs in v0.7; the
+feature is built only on PASS. Ruled 2026-10-07 (D-064..D-068, journal 0049): v0.7.0 =
+shrink + convert, rename by date + date folders, strip + auto-orient, `blik check` + stats;
+nothing cut - the rest of the list follows as v0.7.x slices (T-034..T-041), sRGB with the
+v0.9 colour work. Organize commands move in place behind a dry run and an undo log (D-066).
+Order ruled 2026-10-07 (D-073): v0.7.0 = that set + lossy WebP (T-039) + build tiers
+(T-027) + the `?` help (T-028); then v0.8; the v0.7.x slices (T-034..T-040, animated WebP
+T-043) interleave with v0.8 when the owner asks.
 
 ### v0.8 - table stakes + perf debts  [re-sliced 2026-08-29]
 Added 2026-10-06: OPEN WITH / external editors (D-046, T-021) and the `--no-gpu` low-VRAM
