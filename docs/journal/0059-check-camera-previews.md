@@ -37,4 +37,6 @@ is there, and no extra diagnostic round is needed.
 ## How to verify
 - `make test` (check.rs `padded_and_chained_camera_previews_are_normal`, the hex in the
   junk-trailer test).
-- Owner: H-18 on ~/tmp/blik_test/PHOTOS.
+- Owner (H-18, 2026-10-07): still 10 warnings on the 10 good photos (the cut copy damaged,
+  exit 1). The hex showed the trailer start only (`ff ff ...`). 0.6.11 NOT tagged; the
+  owner's structure diagnostic and the fix are journal 0060.

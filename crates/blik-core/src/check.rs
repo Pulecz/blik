@@ -171,32 +171,155 @@ fn hex(b: &[u8]) -> String {
     shown.join(" ")
 }
 
-/// The main JPEG's walk, then what follows it: camera previews (MPF) are whole JPEGs stored after
-/// the main one, possibly behind 0x00 / 0xFF padding; each is walked to its own end. Padding and
-/// previews are normal, a cut-off preview or other data is a warning.
+/// Bytes between camera images that are not a problem: Panasonic starts each MPF image and ends the
+/// file on a 512-byte boundary and leaves whatever was in its buffer in the gaps (owner diagnostic
+/// 2026-10-07, journal 0060).
+const CAMERA_SLACK: usize = 512;
+
+/// The main JPEG's walk, then what follows it. With the camera's MPF index, every listed preview
+/// must be where the index says and whole, and unlisted bytes may only be alignment slack. Without
+/// one, 0x00 / 0xFF padding and chained whole JPEGs are normal. Anything else is a warning naming
+/// where it starts.
 fn jpeg_walk(b: &[u8]) -> Walk {
     let end = jpeg_end(b, 0)?;
+    if end == b.len() {
+        return Ok(None);
+    }
+    Ok(match mpf_images(b) {
+        Some(images) => mpf_trailer(b, end, &images),
+        None => chained_trailer(b, end),
+    })
+}
+
+fn chained_trailer(b: &[u8], end: usize) -> Option<String> {
     let mut pos = end;
     loop {
         while pos < b.len() && (b[pos] == 0 || (b[pos] == 0xFF && b.get(pos + 1) != Some(&0xD8))) {
             pos += 1;
         }
         if pos == b.len() {
-            return Ok(None);
+            return None;
         }
         if b[pos + 1..].first() != Some(&0xD8) {
-            return Ok(trailing(&b[end..]));
+            return Some(unexpected(b, end, pos));
         }
         match jpeg_end(b, pos) {
             Ok(e) => pos = e,
             Err(_) => {
-                return Ok(Some(format!(
+                return Some(format!(
                     "a camera preview after the image is cut off ({} bytes after the end)",
                     b.len() - end
-                )))
+                ))
             }
         }
     }
+}
+
+fn mpf_trailer(b: &[u8], end: usize, images: &[(usize, usize)]) -> Option<String> {
+    let mut covered = vec![(0, end)];
+    for (i, &(start, size)) in images.iter().enumerate().skip(1) {
+        let stop = start.saturating_add(size);
+        if size == 0 || stop > b.len() {
+            return Some(format!(
+                "camera preview {i} is cut off (listed up to byte {stop}, the file has {})",
+                b.len()
+            ));
+        }
+        if !b[start..].starts_with(&[0xFF, 0xD8]) {
+            return Some(format!(
+                "camera preview {i} is not where the camera's index says (byte {start}: {})",
+                hex(&b[start..])
+            ));
+        }
+        match jpeg_end(b, start) {
+            Ok(e) if e <= stop => covered.push((start, e)),
+            _ => return Some(format!("camera preview {i} is damaged")),
+        }
+    }
+    covered.sort_unstable();
+    let slack = |gap: &[u8]| gap.len() < CAMERA_SLACK || gap.iter().all(|x| *x == 0 || *x == 0xFF);
+    let mut pos = 0;
+    for (s, e) in covered {
+        if s > pos && !slack(&b[pos..s]) {
+            return Some(unexpected(b, end, pos));
+        }
+        pos = pos.max(e);
+    }
+    (!slack(&b[pos..])).then(|| unexpected(b, end, pos))
+}
+
+/// The warning for data after the image that is neither padding nor a camera preview.
+fn unexpected(b: &[u8], end: usize, at: usize) -> String {
+    format!(
+        "{} bytes after the end of the image; unexpected data at +{} ({})",
+        b.len() - end,
+        at - end,
+        hex(&b[at..])
+    )
+}
+
+/// The images the camera's MPF index (APP2 `MPF\0`) lists, as (file offset, size); entry 0 is the
+/// main image (offset 0). Offsets of the others count from the index's own TIFF header. `None` when
+/// there is no index or it cannot be read.
+fn mpf_images(b: &[u8]) -> Option<Vec<(usize, usize)>> {
+    let mut pos = 2usize;
+    while pos + 4 <= b.len() && b[pos] == 0xFF {
+        let m = b[pos + 1];
+        if m == 0xDA {
+            break;
+        }
+        let len = u16::from_be_bytes([b[pos + 2], b[pos + 3]]) as usize;
+        let end = pos + 2 + len;
+        if len < 2 || end > b.len() {
+            return None;
+        }
+        let payload = &b[pos + 4..end];
+        if m == 0xE2 && payload.starts_with(b"MPF\0") {
+            return mpf_entries(&payload[4..], pos + 8);
+        }
+        pos = end;
+    }
+    None
+}
+
+fn mpf_entries(t: &[u8], base: usize) -> Option<Vec<(usize, usize)>> {
+    let little = match t.get(..2)? {
+        b"II" => true,
+        b"MM" => false,
+        _ => return None,
+    };
+    let rd16 = |o: usize| -> Option<usize> {
+        let r: [u8; 2] = t.get(o..o + 2)?.try_into().ok()?;
+        Some(if little {
+            u16::from_le_bytes(r)
+        } else {
+            u16::from_be_bytes(r)
+        } as usize)
+    };
+    let rd32 = |o: usize| -> Option<usize> {
+        let r: [u8; 4] = t.get(o..o + 4)?.try_into().ok()?;
+        Some(if little {
+            u32::from_le_bytes(r)
+        } else {
+            u32::from_be_bytes(r)
+        } as usize)
+    };
+    let ifd = rd32(4)?;
+    for i in 0..rd16(ifd)? {
+        let e = ifd + 2 + i * 12;
+        if rd16(e)? != 0xB002 {
+            continue;
+        }
+        let (count, off) = (rd32(e + 4)?, rd32(e + 8)?);
+        let mut out = Vec::new();
+        for k in 0..count / 16 {
+            let q = off + k * 16;
+            let (size, offset) = (rd32(q + 4)?, rd32(q + 8)?);
+            out.push((if k == 0 { 0 } else { base + offset }, size));
+        }
+        return Some(out);
+    }
+    None
 }
 
 /// Walk one JPEG starting at `start` (its SOI) to its EOI; the offset just after the EOI.
@@ -583,7 +706,10 @@ mod tests {
         let mut junk = jpeg.clone();
         junk.extend_from_slice(b"junk");
         match check_bytes(None, &junk).1 {
-            Verdict::Warn(w) => assert!(w.contains("4 bytes") && w.contains("6a 75 6e 6b"), "{w}"),
+            Verdict::Warn(w) => assert!(
+                w.contains("4 bytes") && w.contains("at +0 (6a 75 6e 6b"),
+                "{w}"
+            ),
             v => panic!("{v:?}"),
         }
         let mut png = file(Format::Png, false);
@@ -613,8 +739,92 @@ mod tests {
         odd.extend_from_slice(&[0u8; 8]);
         odd.extend_from_slice(b"MPF\0rest");
         match check_bytes(None, &odd).1 {
-            Verdict::Warn(w) => assert!(w.contains("(at +8: 4d 50 46 00"), "{w}"),
+            Verdict::Warn(w) => assert!(w.contains("at +8 (4d 50 46 00"), "{w}"),
             v => panic!("{v:?}"),
+        }
+    }
+
+    /// A Panasonic-style file: main JPEG with an MPF index, junk up to the next 512 boundary, the
+    /// preview there, junk to the next 512 multiple (the owner's diagnostic, journal 0060).
+    fn panasonic(little: bool) -> Vec<u8> {
+        let w16 = |v: u16| {
+            if little {
+                v.to_le_bytes()
+            } else {
+                v.to_be_bytes()
+            }
+        };
+        let w32 = |v: u32| {
+            if little {
+                v.to_le_bytes()
+            } else {
+                v.to_be_bytes()
+            }
+        };
+        let mut tiff: Vec<u8> = if little {
+            b"II".to_vec()
+        } else {
+            b"MM".to_vec()
+        };
+        tiff.extend_from_slice(&w16(42));
+        tiff.extend_from_slice(&w32(8));
+        tiff.extend_from_slice(&w16(1));
+        tiff.extend_from_slice(&w16(0xB002));
+        tiff.extend_from_slice(&w16(7));
+        tiff.extend_from_slice(&w32(32));
+        tiff.extend_from_slice(&w32(26));
+        tiff.extend_from_slice(&w32(0));
+        tiff.extend_from_slice(&[0u8; 32]); // the two entries, patched below
+        let mut seg = vec![0xFF, 0xE2];
+        seg.extend_from_slice(&((2 + 4 + tiff.len()) as u16).to_be_bytes());
+        seg.extend_from_slice(b"MPF\0");
+        seg.extend_from_slice(&tiff);
+        let mut main = file(Format::Jpeg, false);
+        crate::jpeg_meta::splice_after_app0(&mut main, &seg);
+        let base = main.windows(4).position(|w| w == b"MPF\0").unwrap() + 4;
+        let main_len = main.len();
+        let preview = file(Format::Jpeg, false);
+        // the next 512 boundary, at least one junk byte away (the owner's files: 165 / 258 bytes)
+        let start = (main_len + 1).div_ceil(512) * 512;
+        let mut f = main;
+        f.extend((main_len..start).map(|i| (i * 7 % 251) as u8));
+        f.extend_from_slice(&preview);
+        let total = f.len().div_ceil(512) * 512;
+        f.extend((f.len()..total).map(|i| (i * 13 % 251) as u8 | 1));
+        let entries = base + 26;
+        let put = |f: &mut Vec<u8>, at: usize, v: u32| f[at..at + 4].copy_from_slice(&w32(v));
+        put(&mut f, entries + 4, main_len as u32);
+        put(&mut f, entries + 16 + 4, preview.len() as u32);
+        put(&mut f, entries + 16 + 8, (start - base) as u32);
+        f
+    }
+
+    #[test]
+    fn camera_previews_with_alignment_junk_are_normal() {
+        for little in [true, false] {
+            let f = panasonic(little);
+            assert_eq!(f.len() % 512, 0);
+            assert_eq!(check_bytes(None, &f).1, Verdict::Ok, "little {little}");
+            // the copy lost its last 1000 bytes: the preview is cut, the photo itself is whole
+            match check_bytes(None, &f[..f.len() - 1000]).1 {
+                Verdict::Warn(w) => assert!(w.contains("camera preview 1 is cut off"), "{w}"),
+                v => panic!("{v:?}"),
+            }
+            // 4 KiB of something unlisted after everything: a warning that says where the unlisted run
+            // starts (right after the preview: the alignment tail joins it)
+            let mut extra = f.clone();
+            extra.extend((0..4096).map(|i| (i % 7 + 1) as u8));
+            match check_bytes(None, &extra).1 {
+                Verdict::Warn(w) => {
+                    let end = jpeg_end(&f, 0).unwrap();
+                    let total = format!("{} bytes after the end", extra.len() - end);
+                    assert!(
+                        w.contains(&total) && w.contains("unexpected data at +"),
+                        "{w}"
+                    )
+                }
+                v => panic!("{v:?}"),
+            }
         }
     }
 
