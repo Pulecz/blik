@@ -52,9 +52,10 @@ pub struct MoveEntry {
 pub enum CullOp {
     Trashed(Vec<TrashEntry>),
     Moved(Vec<MoveEntry>),
-    /// The copies made, plus where they came from and went, so a redo can copy again.
+    /// The copies made with their size + mtime as written (undo deletes only an unchanged copy -
+    /// T-030 audit F5), plus where they came from and went, so a redo can copy again.
     Copied {
-        made: Vec<PathBuf>,
+        made: Vec<(PathBuf, crate::edit_undo::Stamp)>,
         sources: Vec<ItemId>,
         dir: PathBuf,
     },
@@ -355,16 +356,17 @@ pub fn send_to_dir(
             if first_label.is_none() {
                 first_label = Some(plan.item.source.label());
             }
-            match fileops::copy_into(&plan.path, dir) {
+            let copy = |from: &Path| {
+                let m = fileops::copy_into(from, dir)?;
+                let stamp = crate::edit_undo::Stamp::of(&m)?;
+                Ok::<_, String>((m, stamp))
+            };
+            match copy(&plan.path) {
                 Ok(m) => {
                     images += 1;
                     made.push(m);
-                    let copies = with_companions(
-                        &plan.companions,
-                        |c| fileops::copy_into(c, dir),
-                        &mut errors,
-                        &mut first_error,
-                    );
+                    let copies =
+                        with_companions(&plan.companions, copy, &mut errors, &mut first_error);
                     companions_done += copies.len();
                     made.extend(copies);
                 }
@@ -672,27 +674,38 @@ pub fn undo_op(
         CullOp::Copied { made, sources, dir } => {
             let total = made.len();
             let mut failed = Vec::new();
+            let mut kept = 0;
             let mut first_error: Option<String> = None;
-            for path in made {
+            for (path, stamp) in made {
                 // A copy already gone (deleted by hand meanwhile) counts as undone.
                 if !fileops::occupied(&path) {
                     continue;
                 }
+                // A copy changed since (retouched in the bin) may be someone's work now: kept, and
+                // not retried - the permanent delete is only for the bytes blik wrote.
+                if crate::edit_undo::Stamp::of(&path).ok() != Some(stamp) {
+                    kept += 1;
+                    first_error.get_or_insert(format!(
+                        "{} changed since the copy - kept",
+                        path.file_name().unwrap_or_default().to_string_lossy()
+                    ));
+                    continue;
+                }
                 if let Err(e) = fileops::permanent_delete(&path) {
                     first_error.get_or_insert(e);
-                    failed.push(path);
+                    failed.push((path, stamp));
                 }
             }
             let text = undo_status(
                 "removed",
                 "copies",
-                total - failed.len(),
+                total - failed.len() - kept,
                 total,
                 first_error.as_deref(),
                 0,
                 None,
             );
-            let any_removed = failed.len() < total;
+            let any_removed = failed.len() + kept < total;
             if !failed.is_empty() {
                 *undo = Some(CullOp::Copied {
                     made: failed,
@@ -1183,6 +1196,36 @@ mod tests {
         let o = undo_last(&mut pl, &mut undo);
         assert_eq!(o.status, "undo: removed 1 copies");
         assert!(undo.is_none());
+        cleanup(&[&inbox, &bin]);
+    }
+
+    #[test]
+    fn copy_undo_keeps_a_copy_changed_since() {
+        // T-030 audit F5: the undo of a copy deleted the copy PERMANENTLY even after it was
+        // retouched in the bin; now only bytes blik wrote are deleted.
+        let (inbox, bin, mut pl, targets) = setup(2, 0);
+        let mut undo = None;
+        send_targets(
+            &mut pl,
+            &targets,
+            &mut undo,
+            1,
+            true,
+            &CompanionRule::builtin(),
+        );
+        let copy = bin.join("img_0.png");
+        std::fs::write(&copy, b"my retouch, longer than the copy was").unwrap();
+        let o = undo_last(&mut pl, &mut undo);
+        assert!(
+            o.status.contains("changed since the copy - kept"),
+            "{}",
+            o.status
+        );
+        assert_eq!(
+            std::fs::read(&copy).unwrap(),
+            b"my retouch, longer than the copy was"
+        );
+        assert!(undo.is_none(), "a kept copy is not retried");
         cleanup(&[&inbox, &bin]);
     }
 

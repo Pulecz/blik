@@ -174,7 +174,14 @@ mod tests {
 
     fn copied(n: usize) -> Action {
         Action::Cull(CullOp::Copied {
-            made: vec![PathBuf::from(format!("/c{n}"))],
+            made: vec![(
+                PathBuf::from(format!("/c{n}")),
+                Stamp {
+                    len: 0,
+                    mtime_s: 0,
+                    mtime_ns: 0,
+                },
+            )],
             sources: Vec::new(),
             dir: PathBuf::from("/d"),
         })
@@ -182,7 +189,7 @@ mod tests {
 
     fn made(a: &Action) -> String {
         match a {
-            Action::Cull(CullOp::Copied { made, .. }) => made[0].display().to_string(),
+            Action::Cull(CullOp::Copied { made, .. }) => made[0].0.display().to_string(),
             _ => "?".into(),
         }
     }

@@ -1,7 +1,7 @@
 # 0090 - T-030 pre-v1.0 audit: findings and fixes
 
 - **Date:** 2026-10-08
-- **Commits:** this commit (part 1: F1, F3, F4 fixed, F2 filed); later parts append below
+- **Commits:** eac9cb1 (part 1: F1, F3, F4 fixed, F2 filed); this commit (part 2: F5 fixed)
 - **Tier:** 2
 - **Decisions:** D-063 (the audit runs before the full bench), D-019 (never overwrite)
 - **Done when:** findings list with evidence, each fixed or a TASKS row - before T-022.
@@ -70,17 +70,40 @@ a pass pointed. The helper scripts lived in the session's scratch directory and 
     kept.
   - Test: `a_leftover_tmp_is_refused_and_kept`.
 
+## Part 2 (history, cull undo, organize, state files)
+- **F5 - undoing a cull copy permanently deleted a copy changed since.** FIXED. This was the
+  worst one.
+  - Evidence: `cull::undo_op`'s `Copied` branch called `fileops::permanent_delete` on every
+    copy it had made, without looking at it.
+  - With the 100-deep history (D-061), `u` pressed a few times can reach an old copy op. A
+    photo retouched in the bin since then was deleted for good, not to the trash.
+  - The GUI export undo (D-070) already kept a changed file ("may be someone's work now").
+  - Fix: `CullOp::Copied` records each copy's size + mtime as written. Undo deletes only an
+    unchanged copy; a changed one is kept, named in the status line, and not retried.
+  - Test: `copy_undo_keeps_a_copy_changed_since`.
+- **Checked, no finding:**
+  - history.rs: depth and memory budget, detached entries, retry on a partial undo;
+  - edit undo: every undo / redo refuses unless the file is exactly what the last step left;
+  - the trash paths: `trash_with_id` / `restore_trashed`, collision refusal;
+  - the organize undo log: create-new, each move appended after it lands, synced at the end. A
+    crash between a rename and its log line loses that one line, as its doc says;
+  - the session and recent state files: tmp + rename, a damaged file is ignored.
+- **Noted into T-049:** since F4, a single edit syncs its file on the UI thread, a few ms on
+  SSD and more on an SD card. T-049 moves file work off the UI thread.
+
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** a hard link plus unlink is as good as a rename for blik's moves. **Would break
   if:** a filesystem refuses hard links with an error other than "not supported" and also
   refuses the fallback rename. Then the move fails loudly; nothing is lost.
 - **Assumed:** syncing each edited file is cheap enough. **Would break if:** an edit on a slow
   card feels slower. One sync per edit is a few ms on SSD and more on SD cards; correctness wins.
-- **Not covered by this part:**
-  - main.rs (4,400 lines of UI state), input.rs, organize.rs and history.rs were checked only
-    by the passes above, not read line by line;
-  - docs vs behaviour, and the D-ledger vs the code, were spot-checked.
-  - The next part covers them.
+- **Coverage, honestly stated:**
+  - Read line by line: fileops.rs, edit_undo.rs, history.rs, the cull undo / copy / move paths,
+    organize's apply and undo log, and the state files (session, recent).
+  - main.rs (4,400 lines of UI state) and input.rs were covered by the passes (panics, blocking
+    calls, flags), not read end to end.
+  - Docs vs behaviour, and the D-ledger vs the code, were spot-checked (D-019, D-061, D-070,
+    D-087 / D-094 feature sets); the rest is UNVERIFIED.
 
 ## How to verify
 `just test` (the three new tests and every existing fileops / cull / edit-undo test).
