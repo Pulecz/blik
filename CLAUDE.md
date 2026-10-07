@@ -37,7 +37,7 @@ check` and `blik stats` with stated limits (D-076, D-077), the MPF fix, the view
 damaged-JPEG line, `[edit] crop_aspect_ratios`, shift+alt+s, `?` help = v0.6.12 TAGGED
 (journals 0058-0064). Eight S tasks (D-081..D-085, journals 0065-0070; T-011 blocked on
 winit's missing Wayland file drop) = v0.6.13 TAGGED. T-025 measured (journal 0071), T-027
-= two trims + `avif-out` (D-087, journal 0072) = 0.6.14 (owner test H-21).
+= two trims + `avif-out` (D-087, journal 0072) = 0.6.14 TAGGED.
 Next: T-005, T-026 S11 (drone-video frames), then v0.8. Milestone order lives in
 ROADMAP.md; v1.0 is D-024.
 

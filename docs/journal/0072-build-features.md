@@ -56,3 +56,8 @@ clean in both.
 - `make test`, `make test-minimal`; `cargo clippy --workspace --all-targets` with
   `--features blik/heif,blik/libwebp` and with `--no-default-features`.
 - Owner: H-21 installs the package (same features, smaller binary).
+
+## Owner test (H-21, 2026-10-07)
+Installed /usr/bin/blik: 27,823,208 bytes (0.6.13: 31.1 MB; makepkg strips a little more
+than `strip -o`). `convert --to avif`: 1 written, 9.0 -> 1.8 MB in 3.9 s. The SVG test
+(rectangle + circle) and the photo viewer behave as before. Tagged v0.6.14 -> bac0098.
