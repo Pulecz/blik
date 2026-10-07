@@ -36,6 +36,11 @@ filetime = "0.2"
 # crate. Already in the lock file through the blik front-end.
 libc = "0.2"
 
+# T-037 (D-097): contact-sheet labels - all three are already compiled in through eframe / resvg
+# (the same versions): the GUI's Ubuntu Light font bytes, egui's glyph reader, resvg's rasterizer.
+epaint_default_fonts = "0.36"
+skrifa = "0.44"
+tiny-skia = "0.11"
 # T-036 (D-095): zlib for the PDF pages that are not JPEG - already in the tree through png / flate2.
 miniz_oxide = "0.8"
 # T-038 (D-094): lossless PNG recompression; parallel trials share the rayon pool image uses.

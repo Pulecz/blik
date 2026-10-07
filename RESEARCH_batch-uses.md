@@ -11,7 +11,8 @@ uses 3 + 8 built (journal 0058); XMP carry (journal 0066);
 uses 11 + 12 built (journal 0067);
 use 14 built (journal 0077);
 uses 13 + 21 built as `blik optimize` (journal 0079);
-uses 15 + 18 built as `blik pack` (journal 0080).
+uses 15 + 18 built as `blik pack` (journal 0080);
+use 16 built as `blik sheet` (journal 0081).
 
 The owner picked nearly every batch use offered (journal 0042) and asked to "implement only
 the truly useful". This file looks at each use: how the established tools do it, what blik
@@ -270,6 +271,8 @@ Practice: `magick montage -tile -geometry -label`. blik: thumbnails exist (`thum
 grid compose is easy; LABELS need a font and a rasterizer in blik-core (ab_glyph 0.2.32,
 Apache-2.0, plus a bundled font). The egui fonts live in the front-end (epaint uses skrifa,
 `cargo tree`), not reusable from blik-core as-is. PROPOSED: later, spike n.
+blik: HAVE as `blik sheet` (0.6.18, journal 0081, D-097) - reusing them after all: epaint_default_fonts'
+Ubuntu Light, skrifa outlines, tiny-skia fill (all already compiled in), no ab_glyph.
 
 ### 17. Convert to sRGB
 Practice: `vipsthumbnail --output-profile` / `--intent`; ImageMagick `-profile sRGB.icc`.

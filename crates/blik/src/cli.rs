@@ -159,6 +159,121 @@ pub fn run_pack(args: &[String]) -> i32 {
     i32::from(failed > 0)
 }
 
+pub const SHEET_USAGE: &str =
+    "usage: blik sheet -o DIR [--cols N] [--rows N] [--size PX] [--no-labels] [-r] [-v] INPUT...
+
+  Contact sheets: each folder's photos as a grid of upright thumbnails with the file name under
+  each, one JPEG per page in DIR ('Holiday-sheet.jpg', or '-sheet-01.jpg', '-02' ... when the
+  folder needs more pages). Sources are only read; nothing in DIR is ever replaced.
+
+  INPUT            folders (one set of sheets each) or files (grouped by their folder)
+  -o, --out DIR    output folder (required)
+  --cols N         thumbnails per row (1-20, default 6)
+  --rows N         rows per page (1-50, default 8)
+  --size PX        thumbnail box edge in pixels (64-1024, default 256)
+  --no-labels      no file names
+  -r, --recursive  every subfolder with photos gets its own sheets, mirrored under DIR
+  -j, --jobs N     decodes at once (0 = up to 6)
+  -v, --verbose    print each sheet written
+  The JPEG quality is [batch] jpeg_quality (85).";
+
+/// `blik sheet`; returns the process exit code.
+pub fn run_sheet(args: &[String], config_path: Option<&Path>) -> i32 {
+    use blik_core::sheet::{self, Layout};
+    let mut layout = Layout::default();
+    let (mut out, mut recursive, mut verbose, mut jobs) = (None, false, false, 0usize);
+    let mut inputs = Vec::new();
+    let usage = |e: &str| {
+        eprintln!("blik sheet: {e}\n{SHEET_USAGE}");
+        2
+    };
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let mut value = |min: u64, max: u64| match it.next() {
+            Some(v) => number(v, min, max, a),
+            None => Err(format!("{a} needs a value")),
+        };
+        let r = match a.as_str() {
+            "-h" | "--help" => {
+                println!("{SHEET_USAGE}");
+                return 0;
+            }
+            "-o" | "--out" => match it.next() {
+                Some(v) => {
+                    out = Some(PathBuf::from(v));
+                    Ok(())
+                }
+                None => Err("-o needs a DIR".to_string()),
+            },
+            "--cols" => value(1, 20).map(|n| layout.cols = n as u32),
+            "--rows" => value(1, 50).map(|n| layout.rows = n as u32),
+            "--size" => value(64, 1024).map(|n| layout.size = n as u32),
+            "-j" | "--jobs" => value(0, 64).map(|n| jobs = n as usize),
+            "--no-labels" => {
+                layout.labels = false;
+                Ok(())
+            }
+            "-r" | "--recursive" => {
+                recursive = true;
+                Ok(())
+            }
+            "-v" | "--verbose" => {
+                verbose = true;
+                Ok(())
+            }
+            s if s.starts_with('-') && s != "-" => Err(format!("unknown flag '{s}'")),
+            s => {
+                inputs.push(PathBuf::from(s));
+                Ok(())
+            }
+        };
+        if let Err(e) = r {
+            return usage(&e);
+        }
+    }
+    let Some(out) = out else {
+        return usage("-o DIR is required (sheet never writes next to its sources)");
+    };
+    if inputs.is_empty() {
+        return usage("no INPUT given");
+    }
+    let plan = match blik_core::pack::plan(&inputs, recursive) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("blik sheet: {e}");
+            return 2;
+        }
+    };
+    let loaded = blik_core::config::load(config_path);
+    for w in &loaded.warnings {
+        eprintln!("blik: {w}");
+    }
+    let s = sheet::write_all(&plan, &layout, loaded.batch.jpeg_quality, &out, jobs);
+    if verbose {
+        for p in &s.sheets {
+            println!("{}", p.display());
+        }
+    }
+    for f in &s.failed {
+        eprintln!("blik sheet: {f}");
+    }
+    let mut line = format!(
+        "sheet: {} sheet{} written ({} photos), {} failed",
+        s.sheets.len(),
+        if s.sheets.len() == 1 { "" } else { "s" },
+        s.photos,
+        s.failed.len()
+    );
+    if s.undecodable > 0 {
+        line.push_str(&format!(
+            "; {} photos did not decode (empty cell, name kept)",
+            s.undecodable
+        ));
+    }
+    println!("{line}");
+    i32::from(!s.failed.is_empty())
+}
+
 /// The usage text of a produce command.
 fn usage(sub: &str) -> &'static str {
     match sub {

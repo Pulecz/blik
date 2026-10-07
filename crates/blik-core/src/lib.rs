@@ -29,6 +29,7 @@ pub mod prefetch;
 pub mod recent;
 pub mod scan;
 pub mod session;
+pub mod sheet;
 pub mod source;
 pub mod stats;
 pub mod strip;

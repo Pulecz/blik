@@ -283,6 +283,7 @@ dependencies = [
 name = "blik-core"
 version = "0.6.17"
 dependencies = [
+ "epaint_default_fonts",
  "fast_image_resize",
  "filetime",
  "image",
@@ -293,6 +294,8 @@ dependencies = [
  "oxipng",
  "pkg-config",
  "resvg",
+ "skrifa",
+ "tiny-skia",
  "toml",
  "trash",
  "turbojpeg",
