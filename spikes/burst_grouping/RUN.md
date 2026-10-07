@@ -47,15 +47,16 @@ The frames and the videos never leave the owner's disk; the output is numbers on
 ```
 cd ~/playground/claude/image_viewer_organizator/spikes/burst_grouping
 cargo build --release
-sh extract.sh ~/tmp/blik_test/s11 VIDEO1 VIDEO2 VIDEO3
+sh extract.sh ~/tmp/blik_test/s11 ~/Videos/drone
 ./target/release/blik-burst-spike run ~/tmp/blik_test/s11 --fps 30 > ~/tmp/blik_test/s11.txt
 grep -cvE '^[a-z_]+( [a-z_]+=[0-9.]+)*$' ~/tmp/blik_test/s11.txt
 cat ~/tmp/blik_test/s11.txt
 rm -rf ~/tmp/blik_test/s11 ~/tmp/blik_test/s11.txt
 ```
-- `extract.sh` takes three 10 s segments per video (at 15 / 50 / 85 % of its length). It
-  keeps every other frame of the 60 fps video and scales to 640 px wide. Videos under 40 s
-  are skipped.
+- `extract.sh` takes the folder's .mp4 / .mov files (any case, by name), at most 5
+  (`S11_MAX=8 sh extract.sh ...` for more). It cuts three 10 s segments per video (at 15 /
+  50 / 85 % of its length), keeps every other frame of the 60 fps video and scales to 640 px
+  wide. Videos under 40 s are skipped. 5 videos = 4500 frames, about 200 MB.
 - Each segment is its own "shot": segments of one video over similar ground are the hard
   case.
 - The `grep -c` line is the output guard: it must print 0. Any other number means a line
