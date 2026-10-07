@@ -176,14 +176,50 @@ pub(crate) fn icc(jpeg: &[u8]) -> Option<Vec<u8>> {
     complete.then(|| chunks.iter().flat_map(|c| c.2.iter().copied()).collect())
 }
 
-/// Whether the file holds metadata besides EXIF and ICC (XMP, IPTC, maker APPn, comments) - what a
-/// non-JPEG target cannot carry.
+const XMP_ID: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
+const MPF_ID: &[u8] = b"MPF\0";
+
+/// The XMP packet of the first standard XMP APP1 segment (extended XMP is not joined).
+pub(crate) fn xmp(jpeg: &[u8]) -> Option<Vec<u8>> {
+    segments(jpeg)
+        .into_iter()
+        .find(|(m, p)| *m == 0xE1 && p.starts_with(XMP_ID))
+        .map(|(_, p)| p[XMP_ID.len()..].to_vec())
+}
+
+/// Whether the file holds metadata a PNG / WebP target cannot carry: IPTC, comments, vendor APPn,
+/// extended XMP. EXIF, ICC and standard XMP travel (T-044); the MPF block indexes the camera's
+/// preview images, which are not metadata and are never carried.
 pub(crate) fn has_other_metadata(jpeg: &[u8]) -> bool {
     segments(jpeg).into_iter().any(|(m, p)| {
         let exif = m == 0xE1 && p.starts_with(EXIF_ID);
+        let xmp = m == 0xE1 && p.starts_with(XMP_ID);
         let icc = m == 0xE2 && p.starts_with(ICC_ID);
-        ((0xE1..=0xEF).contains(&m) || m == 0xFE) && !exif && !icc
+        let mpf = m == 0xE2 && p.starts_with(MPF_ID);
+        ((0xE1..=0xEF).contains(&m) || m == 0xFE) && !exif && !xmp && !icc && !mpf
     })
+}
+
+/// Set an XMP `tiff:Orientation` (attribute or element form) to 1 in place - the same reset the EXIF
+/// tag gets, so an XMP-aware viewer does not turn upright pixels again. One digit changes, nothing
+/// moves; any other text is untouched.
+pub(crate) fn patch_xmp_orientation(buf: &mut [u8]) {
+    for pat in [
+        &b"tiff:Orientation=\""[..],
+        b"tiff:Orientation='",
+        b"<tiff:Orientation>",
+    ] {
+        let mut from = 0;
+        while let Some(i) = buf[from..].windows(pat.len()).position(|w| w == pat) {
+            let at = from + i + pat.len();
+            if buf.get(at).is_some_and(|c| (b'2'..=b'8').contains(c))
+                && buf.get(at + 1).is_some_and(|c| !c.is_ascii_digit())
+            {
+                buf[at] = b'1';
+            }
+            from = at;
+        }
+    }
 }
 
 /// An `Exif` APP1 segment around a TIFF body, ready for [`splice_after_app0`]. `None` when it does not
@@ -330,6 +366,28 @@ mod tests {
         assert_eq!(icc(&out).unwrap(), profile);
         assert!(!has_other_metadata(&out), "EXIF + ICC only");
         assert!(has_other_metadata(&j), "the test file carries a comment");
+    }
+
+    #[test]
+    fn xmp_is_read_mpf_is_not_other_and_orientation_resets() {
+        let mut j = vec![0xFF, 0xD8];
+        let mut x = XMP_ID.to_vec();
+        x.extend_from_slice(b"<rdf tiff:Orientation=\"6\"/><tiff:Orientation>8</tiff:Orientation>");
+        j.extend(segment(0xE1, &x));
+        j.extend(segment(0xE2, b"MPF\0index"));
+        j.extend(segment(0xDA, &[0]));
+        let mut packet = xmp(&j).unwrap();
+        assert!(packet.starts_with(b"<rdf"));
+        assert!(!has_other_metadata(&j), "XMP travels, MPF is no metadata");
+        patch_xmp_orientation(&mut packet);
+        assert_eq!(
+            packet,
+            b"<rdf tiff:Orientation=\"1\"/><tiff:Orientation>1</tiff:Orientation>"
+        );
+        let mut k = vec![0xFF, 0xD8];
+        k.extend(segment(0xED, b"Photoshop 3.0\0IPTC"));
+        k.extend(segment(0xDA, &[0]));
+        assert!(has_other_metadata(&k), "IPTC cannot travel");
     }
 
     #[test]

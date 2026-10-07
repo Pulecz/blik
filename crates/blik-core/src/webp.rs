@@ -148,9 +148,7 @@ pub(crate) fn push_chunk(out: &mut Vec<u8>, id: &[u8; 4], data: &[u8]) {
     }
 }
 
-/// Rebuild a single-image WebP with an ICC profile and / or an EXIF block (TIFF body), in the order
-/// the container spec requires: `VP8X`, `ICCP`, `ALPH` + `VP8 ` (or `VP8L`), `EXIF`. Returns the input
-/// unchanged when there is nothing to add.
+/// [`with_all_metadata`] without XMP.
 pub fn with_metadata(
     webp: &[u8],
     width: u32,
@@ -158,7 +156,21 @@ pub fn with_metadata(
     icc: Option<&[u8]>,
     exif: Option<&[u8]>,
 ) -> Result<Vec<u8>, String> {
-    if icc.is_none() && exif.is_none() {
+    with_all_metadata(webp, width, height, icc, exif, None)
+}
+
+/// Rebuild a single-image WebP with an ICC profile, an EXIF block (TIFF body) and / or an XMP packet,
+/// in the order the container spec requires: `VP8X`, `ICCP`, `ALPH` + `VP8 ` (or `VP8L`), `EXIF`,
+/// `XMP `. Returns the input unchanged when there is nothing to add.
+pub fn with_all_metadata(
+    webp: &[u8],
+    width: u32,
+    height: u32,
+    icc: Option<&[u8]>,
+    exif: Option<&[u8]>,
+    xmp: Option<&[u8]>,
+) -> Result<Vec<u8>, String> {
+    if icc.is_none() && exif.is_none() && xmp.is_none() {
         return Ok(webp.to_vec());
     }
     check_size(width, height)?;
@@ -184,6 +196,9 @@ pub fn with_metadata(
     if exif.is_some() {
         flags |= 0x08;
     }
+    if xmp.is_some() {
+        flags |= 0x04;
+    }
     let mut vp8x = vec![flags, 0, 0, 0];
     vp8x.extend_from_slice(&(width - 1).to_le_bytes()[..3]);
     vp8x.extend_from_slice(&(height - 1).to_le_bytes()[..3]);
@@ -197,6 +212,9 @@ pub fn with_metadata(
     }
     if let Some(t) = exif {
         push_chunk(&mut body, b"EXIF", t);
+    }
+    if let Some(x) = xmp {
+        push_chunk(&mut body, b"XMP ", x);
     }
     let mut out = b"RIFF".to_vec();
     out.extend_from_slice(&(body.len() as u32).to_le_bytes());

@@ -85,9 +85,12 @@ pub struct Meta {
     pub exif: Option<Vec<u8>>,
     /// The ICC profile.
     pub icc: Option<Vec<u8>>,
+    /// The XMP packet (T-044): PNG gets it as an iTXt chunk, WebP as an `XMP ` chunk.
+    pub xmp: Option<Vec<u8>>,
     /// A JPEG source's APPn / COM segments verbatim - a JPEG target takes them all (XMP, IPTC, ...).
     pub jpeg_segments: Option<Vec<u8>>,
-    /// Metadata beyond EXIF + ICC that only a JPEG target can carry (XMP, IPTC, comments, ...).
+    /// Metadata beyond EXIF, ICC and XMP that only a JPEG target can carry (IPTC, comments, vendor
+    /// blocks).
     pub other: bool,
 }
 
@@ -101,6 +104,7 @@ impl Meta {
             return Meta {
                 exif: jpeg_meta::exif_tiff(bytes),
                 icc: jpeg_meta::icc(bytes),
+                xmp: jpeg_meta::xmp(bytes),
                 jpeg_segments: (!segments.is_empty()).then_some(segments),
                 other: jpeg_meta::has_other_metadata(bytes),
             };
@@ -116,6 +120,7 @@ impl Meta {
                         Meta {
                             exif: d.exif_metadata().ok().flatten(),
                             icc: d.icc_profile().ok().flatten(),
+                            xmp: d.xmp_metadata().ok().flatten(),
                             jpeg_segments: None,
                             other: false,
                         }
@@ -173,8 +178,12 @@ pub fn encode(
         t
     });
     let icc = meta.and_then(|m| m.icc.clone());
+    let xmp = meta.and_then(|m| m.xmp.clone()).map(|mut x| {
+        jpeg_meta::patch_xmp_orientation(&mut x);
+        x
+    });
     if format != Format::Jpeg && meta.is_some_and(|m| m.other) {
-        lost.push("XMP/IPTC/comments");
+        lost.push(LOST_OTHER);
     }
     let opaque = img.rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 255);
     let mut bytes = Vec::new();
@@ -202,6 +211,8 @@ pub fn encode(
                         s
                     }
                 };
+                let mut carried = carried;
+                jpeg_meta::patch_xmp_orientation(&mut carried);
                 if !carried.is_empty() {
                     jpeg_meta::splice_after_app0(&mut bytes, &carried);
                     // No Exif APP1 is fine; a malformed one that cannot be patched is not.
@@ -228,32 +239,37 @@ pub fn encode(
                     .map_err(|e| format!("PNG EXIF: {e}"))?;
             }
             write_pixels(enc, img, opaque).map_err(|e| format!("encode PNG: {e}"))?;
+            if let Some(x) = &xmp {
+                png_add_xmp(&mut bytes, x);
+            }
         }
         #[cfg(feature = "libwebp")]
         Format::Webp if !settings.webp_lossless => {
             let lossy = crate::webp::encode_lossy(&img.rgba, img.width, img.height, quality)?;
-            bytes = crate::webp::with_metadata(
+            bytes = crate::webp::with_all_metadata(
                 &lossy,
                 img.width,
                 img.height,
                 icc.as_deref(),
                 exif.as_deref(),
+                xmp.as_deref(),
             )?;
         }
         Format::Webp => {
             if !settings.webp_lossless && !crate::webp::LOSSY {
                 notes.push(NOTE_WEBP_LOSSLESS);
             }
-            let mut enc = image::codecs::webp::WebPEncoder::new_lossless(&mut bytes);
-            if let Some(p) = icc {
-                enc.set_icc_profile(p)
-                    .map_err(|e| format!("WebP ICC: {e}"))?;
-            }
-            if let Some(t) = exif {
-                enc.set_exif_metadata(t)
-                    .map_err(|e| format!("WebP EXIF: {e}"))?;
-            }
+            // the bare lossless image, then blik's own container with ICC / EXIF / XMP
+            let enc = image::codecs::webp::WebPEncoder::new_lossless(&mut bytes);
             write_pixels(enc, img, opaque).map_err(|e| format!("encode WebP: {e}"))?;
+            bytes = crate::webp::with_all_metadata(
+                &bytes,
+                img.width,
+                img.height,
+                icc.as_deref(),
+                exif.as_deref(),
+                xmp.as_deref(),
+            )?;
         }
         Format::Avif => {
             let mut enc = image::codecs::avif::AvifEncoder::new_with_speed_quality(
@@ -264,6 +280,9 @@ pub fn encode(
             if icc.is_some() {
                 lost.push("ICC");
             }
+            if xmp.is_some() {
+                lost.push("XMP");
+            }
             if let Some(t) = exif {
                 enc.set_exif_metadata(t)
                     .map_err(|e| format!("AVIF EXIF: {e}"))?;
@@ -272,6 +291,20 @@ pub fn encode(
         }
     }
     Ok(Encoded { bytes, lost, notes })
+}
+
+/// The loss label for metadata only a JPEG target carries.
+pub const LOST_OTHER: &str = "IPTC/comments/vendor blocks";
+
+/// Put an XMP packet into an encoded PNG as the iTXt chunk `XML:com.adobe.xmp` (uncompressed, the
+/// form exiftool and Adobe write), right after IHDR - before the image data, where readers look.
+fn png_add_xmp(png: &mut Vec<u8>, xmp: &[u8]) {
+    let mut data = b"XML:com.adobe.xmp\0\0\0\0\0".to_vec();
+    data.extend_from_slice(xmp);
+    // signature (8) + IHDR (4 length + 4 type + 13 data + 4 CRC)
+    let at = 8 + 25;
+    let chunk = crate::strip::png_chunk(b"iTXt", &data);
+    png.splice(at..at, chunk);
 }
 
 /// Hand the pixels to an `image` encoder: RGB when every pixel is opaque (smaller files), else RGBA.
@@ -452,6 +485,7 @@ mod tests {
         let meta = Meta {
             exif: Some(tiff),
             icc: Some(icc.clone()),
+            xmp: Some(b"<x:xmpmeta tiff:Orientation=\"6\">kw</x:xmpmeta>".to_vec()),
             jpeg_segments: None,
             other: true,
         };
@@ -461,12 +495,29 @@ mod tests {
         assert_eq!(crate::exif::read_orientation_bytes(&jpeg.bytes), Some(1));
         assert_eq!(jpeg_meta::icc(&jpeg.bytes), Some(icc.clone()));
         let png = encode(&img, Format::Png, settings(), Some(&meta)).unwrap();
-        assert_eq!(png.lost, ["XMP/IPTC/comments"]);
+        assert_eq!(png.lost, [LOST_OTHER]);
         let back = Meta::read(&png.bytes);
-        assert_eq!(back.icc, Some(icc));
+        assert_eq!(back.icc, Some(icc.clone()));
         assert!(back.exif.is_some());
+        let up = b"<x:xmpmeta tiff:Orientation=\"1\">kw</x:xmpmeta>".to_vec();
+        assert_eq!(back.xmp, Some(up.clone()), "XMP in PNG, orientation reset");
+        for lossless in [true, false] {
+            let s = Settings {
+                webp_lossless: lossless,
+                ..settings()
+            };
+            let webp = encode(&img, Format::Webp, s, Some(&meta)).unwrap();
+            let back = Meta::read(&webp.bytes);
+            assert_eq!(
+                back.xmp,
+                Some(up.clone()),
+                "XMP in WebP (lossless {lossless})"
+            );
+            assert_eq!(back.icc, Some(icc.clone()));
+            assert!(back.exif.is_some());
+        }
         let avif = encode(&img, Format::Avif, settings(), Some(&meta)).unwrap();
-        assert_eq!(avif.lost, ["XMP/IPTC/comments", "ICC"]);
+        assert_eq!(avif.lost, [LOST_OTHER, "ICC", "XMP"]);
     }
 
     #[test]

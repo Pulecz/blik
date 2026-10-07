@@ -785,6 +785,7 @@ mod tests {
         let meta = Meta {
             exif: Some(tiff),
             icc: Some(vec![9u8; 300]),
+            xmp: None,
             jpeg_segments: None,
             other: false,
         };
@@ -1104,7 +1105,7 @@ mod tests {
     #[test]
     fn summary_line_counts_losses_per_kind() {
         let mut s = Summary::default();
-        for lost in [vec!["ICC"], vec!["XMP/IPTC/comments", "ICC"], vec![]] {
+        for lost in [vec!["ICC"], vec![encode::LOST_OTHER, "ICC"], vec![]] {
             s.add(&Outcome::Written {
                 dest: PathBuf::new(),
                 bytes_in: 0,
@@ -1116,7 +1117,7 @@ mod tests {
         assert_eq!(s.metadata_lost, 2);
         assert!(
             s.line("convert")
-                .ends_with("; not carried: ICC 2, XMP/IPTC/comments 1 (the target format cannot hold it; -v lists the files)"),
+                .ends_with("; not carried: ICC 2, IPTC/comments/vendor blocks 1 (the target format cannot hold it; -v lists the files)"),
             "{}",
             s.line("convert")
         );

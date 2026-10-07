@@ -7,7 +7,7 @@ added (D-064..D-068) - the PROPOSED lines below are superseded where the ruling 
 WebP was big (use 19); lossy WebP built (journal 0054); uses 4 + 5 built (journal 0055);
 uses 6 + 7 built (journal 0056);
 use 3 measured by spike S12 (journal 0057);
-uses 3 + 8 built (journal 0058).
+uses 3 + 8 built (journal 0058); XMP carry (journal 0066).
 
 The owner picked nearly every batch use offered (journal 0042) and asked to "implement only
 the truly useful". This file looks at each use: how the established tools do it, what blik

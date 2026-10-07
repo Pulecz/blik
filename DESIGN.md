@@ -535,8 +535,9 @@ earlier "Batch compress / optimize ... open question O-2" line is superseded)
   anything else as JPEG (PNG with alpha). Orientation baked in, EXIF Orientation reset to 1.
   Never enlarges; an image that already fits, in the same format, under the budget, is
   copied byte for byte. Resize = Lanczos3 (the viewer keeps its Box filter). Metadata `all`
-  (D-067): JPEG gets the source's APPn / COM segments, PNG / WebP get EXIF + ICC, AVIF gets
-  EXIF and loses ICC - losses are counted per kind in the summary line, listed per file with
+  (D-067): JPEG gets the source's APPn / COM segments, PNG / WebP get EXIF + ICC + XMP
+  (T-044, journal 0066; the MPF preview index is not counted as lost), AVIF gets EXIF and
+  loses ICC + XMP - losses are counted per kind in the summary line, listed per file with
   `-v` (owner 2026-10-07: ten identical stderr lines buried the summary); GPS-only stripping
   comes with the strip module (T-032). `--max-size` (JPEG / AVIF) searches quality from Q
   down to 30; still too big = that file is NOT written and reported. `--fill WxH`
