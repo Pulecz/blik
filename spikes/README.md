@@ -52,7 +52,7 @@ Non-blocking / later: thumbnail cache design; opt-in SQLite metadata schema.
 ## Status
 Status words: `not started`, `ready` (RUN.md written, the owner runs it, rule 4; no
 RESULTS.md yet), `running`, `PASS`, `FAIL` (copied from RESULTS.md). Every other started
-spike has a RUN.md and, once run, a RESULTS.md with the verdict. `make docs-check` reads
+spike has a RUN.md and, once run, a RESULTS.md with the verdict. `just docs-check` reads
 this table: a started spike (any status but `not started`) needs a `spikes/*/RUN.md` titled
 `# Sn - `. Spikes without an S id (cull, decode_crates) are listed above only.
 | Spike | Status | Blocks | RESULTS |

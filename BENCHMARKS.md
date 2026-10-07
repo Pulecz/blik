@@ -398,7 +398,7 @@ round-robin batch - the tables above.
 
 ## Reproduce
 ```
-make bench            # prints the exact lines below
+just bench            # prints the exact lines below
 cargo build --release -p blik
 python bench/bench.py --preflight
 python bench/bench.py --calibrate

@@ -1,7 +1,7 @@
 # Maintainer: pulec
-# Local build-from-tree (make-dist.md, D-052): `make dist` stages the committed tree into
+# Local build-from-tree (make-dist.md, D-052): `just dist` stages the committed tree into
 # blik-$pkgver.tar.gz next to this file; the owner runs `makepkg -sircf` here. pkgver is the
-# Cargo.toml version, kept by hand; `make dist` refuses when the two differ.
+# Cargo.toml version, kept by hand; `just dist` refuses when the two differ.
 pkgname=blik
 pkgver=0.6.19
 pkgrel=1

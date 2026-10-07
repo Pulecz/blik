@@ -1,5 +1,5 @@
 #!/bin/sh
-# `make test-features` (D-060, D-087): the workspace tests with no features, then once per
+# `just test-features` (D-060, D-087): the workspace tests with no features, then once per
 # blik feature alone. The feature names come from crates/blik/Cargo.toml [features], so a new
 # feature is covered without editing this file. Plain cargo, no extra tool: Arch's cargo-hack
 # depends on rustup, which replaces the rust package (H-22, 2026-10-07).

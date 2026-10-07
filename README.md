@@ -80,8 +80,8 @@ next-image) - no sugar, raw CSV + charts in bench/.
   byte-identical copies, and the same picture re-encoded, resized, converted or slightly
   cropped (`--threshold`, `--json` for scripts; the fingerprint is fixed in
   docs/dhash-v1.md); it never deletes anything. All three take `--files-from FILE|-` (`-0`).
-- Package it (Arch): `make build` stages `dist/` and runs makepkg, then
-  `sudo pacman -U dist/blik-*.pkg.tar.zst`. Bare `make` lists targets.
+- Package it (Arch): `just build` stages `dist/` and runs makepkg, then
+  `sudo pacman -U dist/blik-*.pkg.tar.zst`. Bare `just` lists the recipes.
 - `blik init` writes a complete, commented default config to
   `$BLIK_CONFIG_HOME/config.toml`, else `$XDG_CONFIG_HOME/blik/config.toml`, else
   `~/.config/blik/config.toml`. Editing it is optional - blik runs on the built-in defaults

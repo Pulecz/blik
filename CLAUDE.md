@@ -75,7 +75,7 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   plan file when it is approved, ticked `- [x]` as steps land, with `done N of M, now:
   <step>` in chat every few commits; the plan-progress mod draws its band from those lines.
 - EXECUTION MODEL: heavy / long-running / interactive runs on the owner's REAL image folders
-  are the owner's. The agent writes code + exact commands (RUN.md, Makefile) and hands them
+  are the owner's. The agent writes code + exact commands (RUN.md, justfile) and hands them
   over as an `H-n` item in `TODO_human.md`; the owner runs them and reports numbers. The
   agent self-runs only tiny read-only smoke checks, unit tests and sandbox selftests. Every
   display-taking bench run needs the owner's explicit go for THAT run - never a plan's last
@@ -105,11 +105,12 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   File ops never overwrite an existing file (D-019) - encoded in `fileops`, unit-tested.
 - MEASURE RELEASE: judge performance only on `--release` builds (an egui/wgpu debug build
   is ~5x slower per frame; D-009, from music_player docs/EGUI_CPU.md).
-- `make docs-check` (from `standard.mk`) passes before a commit that touches docs. It
-  reads docs only; never chain tests or lint into it - code checks are `make check` /
-  `make test` / clippy / `make fmt-check`.
-- Makefile default target is `help`; bare `make` never builds or runs.
-- ASCII only in code, docs and output (hyphen-minus, `->`, no smart quotes; `make
+- `just docs-check` (from `standard.just`) passes before a commit that touches docs. It
+  reads docs only; never chain tests or lint into it - code checks are `just check` /
+  `just test` / clippy / `just fmt-check`.
+- justfile default recipe is `help`; bare `just` never builds or runs (D-104; `make X` in
+  older journals and ledger rows is `just X` now).
+- ASCII only in code, docs and output (hyphen-minus, `->`, no smart quotes; `just
   ascii-check`); only test-data strings are exempt. Stricter than the standard (which
   allows unicode in docs): blik's own rule, kept (D-045). No invented abbreviations. Prose
   width: docs-check enforces the standard's 128; blik docs are wrapped at 92.
@@ -136,12 +137,12 @@ debugging time, propose a KB lesson in one line; on the user's yes, add it per t
 - Release (D-032, D-052, /pkgbuild skill + make-dist.md): a shipped-bug fix or finished
   milestone gets its `chore(release)` bump unasked (Cargo.toml + Cargo.lock + dist/PKGBUILD
   pkgver, pkgrel=1; packaging-only change = pkgrel + 1) -> the agent runs `namcap
-  dist/PKGBUILD` and `make dist` (never makepkg: two runs in one dist/ clobbered each other,
+  dist/PKGBUILD` and `just dist` (never makepkg: two runs in one dist/ clobbered each other,
   2026-09-01) -> the OWNER runs `cd dist && makepkg -sircf` and tests the package -> the
   agent runs namcap on the built package only when packaging changed (D-062) -> tag vX.Y.Z
   on the owner's confirm. Never tag on `cargo run` alone
   (v0.4.2 was tagged before its package existed). Reason for 'unasked': the T-001 fix sat
-  behind a 0.6.0 `make dist` (journal 0040). Risky directions branch from a tag.
+  behind a 0.6.0 `make dist` (journal 0040; now `just dist`). Risky directions branch from a tag.
 
 ## Journal
 - Every tier 2 / 3 change and every spike result gets `docs/journal/NNNN-slug.md` from
@@ -151,12 +152,12 @@ debugging time, propose a KB lesson in one line; on the user's yes, add it per t
 
 ## Tests
 - New logic ships with tests (blik-core unit tests; `--selftest*` on generated sandboxes).
-- Code commits: `make test` (runs the package's feature set, heif + libwebp included),
-  `make test-minimal` (the `--no-default-features` build, D-087), `cargo clippy --workspace
+- Code commits: `just test` (runs the package's feature set, heif + libwebp included),
+  `just test-minimal` (the `--no-default-features` build, D-087), `cargo clippy --workspace
   --all-targets` with `--features blik/heif,blik/libwebp` and with `--no-default-features`
-  (zero warnings), `make fmt-check`. Docs-only and Makefile-only
-  commits skip them; `make docs-check` + `make ascii-check` cover those.
-- A decoder behind a cargo feature ships with fixture tests that `make test` runs (D-051).
+  (zero warnings), `just fmt-check`. Docs-only and justfile-only
+  commits skip them; `just docs-check` + `just ascii-check` cover those.
+- A decoder behind a cargo feature ships with fixture tests that `just test` runs (D-051).
   Reason: v0.4.2-v0.6.0 refused every HEIF/AVIF; the guard was only compile-checked
   (POSTMORTEM 2026-10-06).
 
@@ -185,22 +186,22 @@ outputs, file contents, exploration and dead ends. After a compaction, re-read t
 first, then only the DESIGN sections the current step names.
 
 ## Commands
-- `make` / `make help` - list targets. `make docs-check` - docs consistency (the standard).
-- `make check` / `make test` / `make fmt` / `make fmt-check` - cargo over the workspace;
-  `make test-minimal` the minimal build, `make test-features` each feature alone (scripts/test-features.sh).
-- `make hook` - pre-commit (docs-check) + commit-msg (tier 1 bound) hooks; the OWNER's to
+- `just` / `just help` - list recipes. `just docs-check` - docs consistency (the standard).
+- `just check` / `just test` / `just fmt` / `just fmt-check` - cargo over the workspace;
+  `just test-minimal` the minimal build, `just test-features` each feature alone (scripts/test-features.sh).
+- `just hook` - pre-commit (docs-check) + commit-msg (tier 1 bound) hooks; the OWNER's to
   run (it chmods, TODO_human).
-- `make ascii-check` - non-ASCII in tracked *.rs / *.md / *.toml fails.
-- `make clean` - the workspace and every spike's own target/.
-- `make dist` - the committed tree into dist/blik-<ver>.tar.gz (refuses dirty / drifted);
-  the owner then runs `cd dist && makepkg -sircf`; `make build` / `make install` are the
-  owner's too.
-- `make bench` - PRINTS the benchmark commands (owner's go per run).
+- `just ascii-check` - non-ASCII in tracked *.rs / *.md / *.toml fails.
+- `just clean` - the workspace and every spike's own target/.
+- `just dist` - the committed tree into dist/blik-<ver>.tar.gz (refuses dirty / drifted;
+  `ALLOW_DIRTY=1 just dist`); the owner then runs `cd dist && makepkg -sircf`; `just build` /
+  `just install` are the owner's too.
+- `just bench` - PRINTS the benchmark commands (owner's go per run).
 
 ## Layout
 - `DESIGN.md`, `POSTMORTEM.md`, `JOURNAL.md` + `docs/journal/`, `TASKS.md`, `TODO_human.md`,
   `spikes/`, `RESEARCH_*.md` + `SURVEY.md`, `BENCHMARKS.md` + `bench/`, `ROADMAP.md`
-  (milestone order), `HANDOFF.md` (in-head knowledge + self-test), `standard.mk` +
+  (milestone order), `HANDOFF.md` (in-head knowledge + self-test), `justfile` + `standard.just` +
   `scripts/check-standard.sh` + `scripts/commit-msg.sh`, then `crates/`, `vendor/eframe`,
   `dist/` (PKGBUILD).
 - Naming: tool, workspace and binary are `blik` (Czech "flash of light"), core crate

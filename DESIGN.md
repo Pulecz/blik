@@ -1205,7 +1205,7 @@ below (D-nnn); entries here are not extended.
 
 One row per ruling; ids never reused; a superseded row stays and names its successor.
 Backfilled 2026-10-06 with the rulings still load-bearing; the full history is in section 10
-and the journal. `make docs-check` fails when a journal, TASKS or POSTMORTEM cites a D-nnn
+and the journal. `just docs-check` fails when a journal, TASKS or POSTMORTEM cites a D-nnn
 missing here.
 
 | id | date | decision (one line) | section | from |
@@ -1313,6 +1313,7 @@ missing here.
 | D-101 | 2026-10-07 | a media library organizer's JPEG XL originals (a media library organizer handoff 2026-10-07, a media library organizer:D-094): blik's future a media library organizer client asks `GET /blob/<blake3>` with `Accept: image/jxl` - only in a build with the `jxl` feature - and takes the stored JPEG XL (no server-side decode; lossless JXL decodes pixel-exact, D-100); a build without the decoder sends no such header and gets a media library organizer's PNG. `?fit=N` renditions stay WebP. The HTTP `Source` seam is still UNVALIDATED (sec 4), so this is the contract the client will follow, not code yet. Answered in a media library organizer/image_viewer_organizator_handoff.md | 4, 12 | owner (T-040 batch), journal 0084 |
 | D-102 | 2026-10-07 | `dark` is the default contact sheet theme (H-27: the owner saw all four, "I like dark of course"); `light` and `print` stay one `--theme` away, `[sheet] theme` sets a personal default | 5 | owner, journal 0083 |
 | D-103 | 2026-10-07 | T-018 closed: the EXIF pixel-dimension tags (0xA002 / 0xA003) stay stale after a crop or rotate (D1, S9 finding 5) - no tool has been seen trusting them over the real picture size since S9 (2026-10-01); reopened only by such a sighting | 3 D1 | owner 2026-10-07 ("do everything else", the plan) |
+| D-104 | 2026-10-07 | The repo is driven by a `justfile` (T-023, make-dist.md 7b: Rust projects use just): every Makefile target is a recipe of the same name, the default recipe `help` lists them (`just --list`, never builds), `check-pkgver` is the private `_check-pkgver`, `ALLOW_DIRTY=1 just dist`; the standard's `standard.just` (v2.6.0 template) replaces `standard.mk`, `STANDARD_SKIP` set in the justfile (`allow-duplicate-variables`); Makefile and standard.mk deleted. `make X` in older journals and ledger rows reads `just X` | Process | owner (plan 2026-10-07), journal 0085 |
 
 ## 12. Extensibility architecture
 

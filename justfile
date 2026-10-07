@@ -1,0 +1,114 @@
+# blik - self-documenting justfile (T-023, D-104). Bare `just` lists the recipes and NEVER
+# builds or runs.
+
+set allow-duplicate-variables := true
+
+# llm_vibecoding_standard v2.6.0: `just docs-check` = the docs consistency check (docs only;
+# never chain code checks into it). `just check` is blik's own cargo check.
+import 'standard.just'
+
+# vendor/eframe is upstream code (O-7): its unicode is not ours to fix.
+STANDARD_SKIP := "vendor/eframe/"
+
+PKGNAME := "blik"
+PKGVER := `sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1 | tr -d -`
+DIST := "dist"
+TARBALL := DIST / PKGNAME + "-" + PKGVER + ".tar.gz"
+# `ALLOW_DIRTY=1 just dist` (or `just ALLOW_DIRTY=1 dist`): stage uncommitted edits too
+ALLOW_DIRTY := env("ALLOW_DIRTY", "")
+
+# list the recipes
+help:
+    @just --list --unsorted
+
+# cargo check the whole workspace
+check:
+    cargo check --workspace
+
+# run the workspace tests (with the heif + libwebp features the package ships)
+test:
+    cargo test --workspace --features blik/heif,blik/libwebp
+
+# run the workspace tests of the minimal build (no turbo / avif-out / heif / libwebp / png-squeeze / jxl, D-087)
+test-minimal:
+    cargo test --workspace --no-default-features
+
+# run the workspace tests with no features, then each blik feature alone; a release runs all three
+test-features:
+    sh scripts/test-features.sh
+
+# format all Rust code
+fmt:
+    cargo fmt --all
+
+# verify formatting without changing files
+fmt-check:
+    cargo fmt --all -- --check
+
+# cargo clean the workspace AND every spike's own target/ (they are separate workspaces)
+clean:
+    #!/bin/sh
+    set -e
+    cargo clean
+    for d in spikes/*/Cargo.toml; do
+        (cd "$(dirname "$d")" && cargo clean)
+    done
+
+# fail if any non-ASCII byte is in tracked *.rs / *.md / *.toml
+ascii-check:
+    #!/bin/sh
+    if grep -RInP '[^\x00-\x7F]' \
+        --include='*.rs' --include='*.md' --include='*.toml' \
+        --exclude-dir=target --exclude-dir=reference --exclude-dir=vendor --exclude-dir=dist --exclude-dir=.git .; then
+        echo "non-ASCII found (see above)"; exit 1
+    else echo "ASCII clean"; fi
+
+# --- packaging (a packaging standard: stage into dist/, print pacman commands) ---
+
+# stage the committed tree into dist/<pkg>-<ver>.tar.gz (ALLOW_DIRTY=1: uncommitted)
+dist: _check-pkgver
+    #!/bin/sh
+    set -e
+    # The tarball is the WORKING tree's tracked files, so an uncommitted edit would ship in a
+    # package no commit describes. Refuse unless tracked files equal HEAD; untracked files
+    # never block (they are not in `git ls-files`). Rebuilt every run: a stale tarball of the
+    # same version must not survive a later commit (make-dist.md 8, journal 0040).
+    if [ -z "{{ALLOW_DIRTY}}" ] && ! git diff --quiet HEAD --; then
+        echo "ERROR: tracked files differ from HEAD - commit first, or ALLOW_DIRTY=1 just dist:"
+        git diff --name-only HEAD -- | sed 's/^/  /'
+        exit 1
+    fi
+    mkdir -p "{{DIST}}"
+    git ls-files -z | tar --null --files-from=- --transform 's,^,{{PKGNAME}}-{{PKGVER}}/,' -czf "{{TARBALL}}"
+    echo "wrote {{TARBALL}}; build + install: cd {{DIST}} && makepkg -sircf"
+
+_check-pkgver:
+    @grep -qx 'pkgver={{PKGVER}}' {{DIST}}/PKGBUILD || { \
+        echo "ERROR: Cargo.toml version ({{PKGVER}}) != dist/PKGBUILD pkgver - bump both."; exit 1; }
+
+# OWNER's: build the package with makepkg inside dist/ (the agent only runs dist, D-052)
+build: dist
+    cd {{DIST}} && makepkg -f -C
+
+# build, then PRINT the pacman install command (never runs sudo)
+install: build
+    @echo; echo "built. install it with:"; \
+    echo "  sudo pacman -U {{DIST}}/{{PKGNAME}}-{{PKGVER}}-*.pkg.tar.zst"
+
+# PRINT the pacman remove command
+uninstall:
+    @echo "remove it with:  sudo pacman -R {{PKGNAME}}"
+
+# PRINT the cross-viewer benchmark commands (bench/README.md; never runs on its own)
+bench:
+    @echo "regression preset (blik + swayimg + qview, ~3 min, before a feature lands; the display is taken):"
+    @echo "  python bench/bench.py --quick"
+    @echo "cross-viewer benchmark (sway only; takes the display for ~45 min with twelve viewers, hands off):"
+    @echo "  cargo build --release -p blik"
+    @echo "  python bench/bench.py --preflight"
+    @echo "  python bench/bench.py --calibrate"
+    @echo "  python bench/bench.py --runs 20 --cold --cold-runs 10 --next --idle --occluded"
+    @echo "  python bench/plot.py bench/results/<date>-<host>.csv --table bench/results/<date>-<host>.md"
+    @echo "second image set (tall PNG + small PNG + WebP; bench/images/pics2/SET.toml):"
+    @echo "  python bench/bench.py --set pics2 --runs 10 --next"
+    @echo "images live in bench/images/<set>/ (gitignored), copies + viewer configs in bench/scratch/ (gitignored)"
