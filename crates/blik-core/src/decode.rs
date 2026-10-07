@@ -67,19 +67,35 @@ enum Backend {
     Heif,
 }
 
+/// The bytes decide (T-014: a PNG named `.jpg`, a JPEG named `.heic` still open); the extension only
+/// breaks the tie for content without a clear signature (`.svgz` is gzip, an unusual HEIF brand).
 fn backend_for(ext: Option<&str>, bytes: &[u8]) -> Backend {
-    match ext {
-        Some("svg") | Some("svgz") => return Backend::Svg,
-        Some("heic") | Some("heif") | Some("hif") | Some("avif") => return Backend::Heif,
-        _ => {}
+    if looks_like_heif(bytes) {
+        return Backend::Heif;
+    }
+    if looks_like_raster(bytes) {
+        return Backend::Image;
     }
     if looks_like_svg(bytes) {
         return Backend::Svg;
     }
-    if looks_like_heif(bytes) {
-        return Backend::Heif;
+    match ext {
+        Some("svg") | Some("svgz") => Backend::Svg,
+        Some("heic") | Some("heif") | Some("hif") | Some("avif") => Backend::Heif,
+        _ => Backend::Image,
     }
-    Backend::Image
+}
+
+/// The signatures of the formats the `image` backend reads.
+fn looks_like_raster(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0xFF, 0xD8, 0xFF])
+        || bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+        || bytes.starts_with(b"GIF87a")
+        || bytes.starts_with(b"GIF89a")
+        || (bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP")
+        || bytes.starts_with(b"BM")
+        || bytes.starts_with(b"II*\0")
+        || bytes.starts_with(b"MM\0*")
 }
 
 fn looks_like_svg(bytes: &[u8]) -> bool {
@@ -534,5 +550,42 @@ mod tests {
         let cut = decode_bytes(Some("jpg"), &jpeg[..jpeg.len() * 9 / 10]).unwrap();
         assert_eq!(cut.frames[0].image.width, w);
         assert!(cut.damage.unwrap().contains("cut off"));
+    }
+
+    #[test]
+    fn the_bytes_decide_not_the_name() {
+        let img = DecodedImage {
+            width: 4,
+            height: 3,
+            rgba: vec![200; 4 * 3 * 4],
+        };
+        let s = crate::encode::Settings {
+            quality: 90,
+            avif_speed: 10,
+            webp_lossless: false,
+        };
+        let jpeg = crate::encode::encode(&img, crate::encode::Format::Jpeg, s, None)
+            .unwrap()
+            .bytes;
+        let png = crate::encode::encode(&img, crate::encode::Format::Png, s, None)
+            .unwrap()
+            .bytes;
+        for (ext, bytes) in [
+            ("heic", &jpeg),
+            ("svg", &jpeg),
+            ("jpg", &png),
+            ("avif", &png),
+        ] {
+            let f = decode_bytes(Some(ext), bytes).unwrap_or_else(|e| panic!(".{ext}: {e}"));
+            assert_eq!(
+                (f.frames[0].image.width, f.frames[0].image.height),
+                (4, 3),
+                ".{ext}"
+            );
+        }
+        assert!(
+            !is_vector(Some("svg"), &jpeg),
+            "a JPEG named .svg is not a vector"
+        );
     }
 }

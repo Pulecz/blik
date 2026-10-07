@@ -237,9 +237,9 @@ Viewer
   `"name"` keeps plain byte order; journal 0026)
 - Clipboard: copy image + copy path [qView/XnViewMP] - PLANNED (v0.8)
 - Drag a file INTO the window to open it [every desktop viewer] - PLANNED (v0.8)
-- Magic-byte format sniffing, never trust the extension [Loupe/glycin] - PARTIAL (blik-core
-  decode.rs sniffs SVG + ISO-BMFF/HEIF and lets the image crate guess rasters; JXL/RAW sniff
-  lands with their decoders in v0.9)
+- Magic-byte format sniffing, never trust the extension [Loupe/glycin] - BUILT for 0.6.13
+  (T-014, journal 0065: decode.rs `backend_for` - HEIF, the raster signatures, then SVG text;
+  the extension only breaks ties; JXL/RAW sniff lands with their decoders in v0.9)
 - Fit that never ENLARGES a small image (swayimg `optimal`, feh `--scale-down`, XnViewMP
   fitLarge - all default to no-upscale; blik-core view.rs `base_scale` has no 1.0 clamp) -
   PLANNED (v0.8, a `[view]` default decision)

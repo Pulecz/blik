@@ -59,7 +59,7 @@ defect Dn, RESEARCH section, spike, owner ask) | what (ending with `done when: .
 | T-011 | open | S | Drag-and-drop a file into the window to open it | D-024, D-084 | done when: dropping a file loads it, GUI proof |
 | T-012 | open | M | Resume last session (folder + cursor) | D-024 | O-5-lite in the state dir, no DB. done when: restart restores folder + cursor, opt-out key |
 | T-013 | open | S | Nearest / linear filter toggle | D-024, D-082 | done when: command + GUI proof at 400% |
-| T-014 | open | S | Magic-byte format sniffing | D-024, RESEARCH_Loupe | done when: a misnamed file decodes, unit test |
+| T-014 | done 0065 | S | Magic-byte format sniffing | D-024, RESEARCH_Loupe | done when: a misnamed file decodes, unit test |
 | T-015 | open | L | On-disk freedesktop thumbnail cache | D-013, O-4 | done when: grid reads + writes the shared cache, peak RSS re-measured on the owner's go |
 | T-016 | open | M | Startup cost tuning | D2, D-029, O-13 | After T-017. done when: window maps under 100 ms on this rig (`--verbose` stamps + `--quick`) |
 
