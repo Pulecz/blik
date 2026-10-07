@@ -167,6 +167,56 @@ enum ExportMsg {
     Finished(Box<(batch::Summary, batch::Export)>),
 }
 
+/// A cull op - move / copy / trash, or its undo or redo - on its worker thread (T-049, D-107): a
+/// move to another drive is a full copy, so the window keeps drawing while it runs. The list and
+/// the history change when the result lands (`poll_cull`).
+struct CullRun {
+    rx: std::sync::mpsc::Receiver<CullMsg>,
+    verb: &'static str,
+    total: usize,
+    done: usize,
+    after: CullAfter,
+    /// For the `--verbose` line at the landing: how long it ran, and the longest frame meanwhile
+    /// (the T-049 proof: the file work no longer runs inside a frame).
+    started: Instant,
+    longest_frame: Duration,
+}
+
+enum CullMsg {
+    /// One image done (any outcome).
+    Progress,
+    Finished(Box<cull::CullDone>),
+}
+
+/// What the landing does besides `cull::apply`.
+enum CullAfter {
+    /// A key: the new record goes on the history.
+    Act,
+    /// A drag onto a tree folder: also re-read the two folders.
+    Drop { dir: PathBuf, n: usize },
+    /// `u`: what could not come back returns to the history, what did becomes redoable.
+    Undo { attached: bool },
+    /// `U`: the new record keeps the rest of the redo chain.
+    Redo,
+}
+
+/// A single write-back (rotate / flip / crop) on its worker thread (T-049): the write and its
+/// fsync (T-030 F4) can take a second on a slow card.
+struct EditRun {
+    rx: std::sync::mpsc::Receiver<EditDone>,
+    id: ItemId,
+    /// The viewer rotation baked into the file; the landing takes it off the view.
+    quarters: u8,
+}
+
+enum EditDone {
+    Transform {
+        op: EditOp,
+        result: Result<(WriteOutcome, Option<EditUndo>), String>,
+    },
+    Crop(Result<(String, Option<EditUndo>), String>),
+}
+
 /// Interactive crop mode (v0.6.x, DESIGN sec 5): the rect lives in DISPLAY-image pixels - what is on
 /// screen with EXIF orientation and the view rotation applied. Spike S9 pinned that turbojpeg's crop
 /// region is exactly that space (destination, after the op), so no coordinate mapping is needed.
@@ -299,10 +349,10 @@ struct App {
     pre_fullscreen_mode: Option<ScaleMode>,
     /// `[view] recursive`: a dropped folder loads its subfolders too, like the command line (T-011).
     view_recursive: bool,
-    /// `[clipboard]` argv templates and the copy in flight (its result, its success message).
+    /// `[clipboard]` argv templates and the copy in flight (its success message, or why it failed).
     clipboard_image: Vec<String>,
     clipboard_text: Vec<String>,
-    clipboard_rx: Option<(std::sync::mpsc::Receiver<Result<(), String>>, String)>,
+    clipboard_rx: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
     /// Animation clock: elapsed = anim_offset_ms + (playing ? since anim_base : 0).
     anim_base: Instant,
     anim_offset_ms: u32,
@@ -396,6 +446,14 @@ struct App {
     /// A bulk rotate / flip running (T-046), and its count prompt while it is up.
     bulk: Option<BulkRun>,
     bulk_prompt: Option<BulkPrompt>,
+    /// A cull op or a single write-back on its worker (T-049, D-107); at most one of each, and
+    /// never both (`disk_busy`).
+    cull: Option<CullRun>,
+    edit_run: Option<EditRun>,
+    /// q or the close button while one of those runs: blik closes when it lands.
+    quit_after_work: bool,
+    /// When this frame's `ui` began (the longest-frame stamp of a cull run).
+    frame_start: Instant,
     /// The alt+x format chooser is up: it owns the keyboard (j / p / w / a / Esc).
     convert_chooser: bool,
     /// `?` / F1: the key help overlay for this mode while it is up (T-028).
@@ -631,6 +689,10 @@ impl App {
             export: None,
             bulk: None,
             bulk_prompt: None,
+            cull: None,
+            edit_run: None,
+            quit_after_work: false,
+            frame_start: Instant::now(),
             convert_chooser: false,
             shrink_prompt: None,
             help: None,
@@ -644,11 +706,62 @@ impl App {
     /// then the Save / Forget / Stay prompt opens instead (DESIGN sec 5 Cull: runtime targets persist in
     /// the state file only on request).
     fn request_quit(&mut self, ctx: &egui::Context) {
+        if self.wait_before_quit() {
+            return;
+        }
         if self.targets != self.targets_loaded && !self.exit_dialog {
             self.exit_dialog = true;
         } else {
             self.quit_now(ctx);
         }
+    }
+
+    /// A cull op or a write-back still running: quitting now would cut a copy in half, so blik
+    /// closes when it lands instead (`poll_cull`, `poll_edit`).
+    fn wait_before_quit(&mut self) -> bool {
+        if self.cull.is_none() && self.edit_run.is_none() {
+            return false;
+        }
+        self.quit_after_work = true;
+        self.status = Some("blik closes when the running file operation ends".to_string());
+        true
+    }
+
+    /// The landing of a cull op or a write-back: quit if q came meanwhile.
+    fn quit_if_asked(&mut self, ctx: &egui::Context) {
+        if self.quit_after_work && self.cull.is_none() && self.edit_run.is_none() {
+            self.quit_after_work = false;
+            self.request_quit(ctx);
+        }
+    }
+
+    /// T-049, D-107: a cull op or a write-back on its worker owns the files it touches and the list
+    /// it was planned on until it lands, so anything else that writes files or replaces the list is
+    /// refused meanwhile (said in the status line). Viewing, riffling, zoom and the grid stay live.
+    fn disk_busy(&mut self) -> bool {
+        let text = match (&self.cull, &self.edit_run) {
+            (Some(r), _) => format!(
+                "still {} {}/{} ... - wait for it to finish",
+                r.verb, r.done, r.total
+            ),
+            (None, Some(_)) => "still writing the edit ... - wait for it to finish".to_string(),
+            (None, None) => return false,
+        };
+        self.status = Some(text);
+        true
+    }
+
+    /// The reverse (D-107): a bulk write or an export is reading the files a cull would move away.
+    fn batch_busy(&mut self) -> bool {
+        let text = if self.bulk.is_some() {
+            "a bulk rotate / flip is still running"
+        } else if self.export.is_some() {
+            "an export is still running"
+        } else {
+            return false;
+        };
+        self.status = Some(text.to_string());
+        true
     }
 
     fn quit_now(&mut self, ctx: &egui::Context) {
@@ -674,6 +787,9 @@ impl App {
 
     /// Open `dir` from the tree / the recent picker: load it, reveal it in the tree, remember it.
     fn open_folder(&mut self, dir: PathBuf, recursive: bool) {
+        if self.disk_busy() {
+            return;
+        }
         self.load_dir(dir.clone(), recursive);
         self.tree.reveal(&dir);
         if let Some(e) = self.tree.remember(&dir) {
@@ -693,44 +809,49 @@ impl App {
             self.status = Some("nothing to copy".to_string());
             return;
         };
-        let (argv, bytes, done) = if image {
-            match std::fs::read(&path) {
-                Ok(bytes) => {
+        // The read runs on the helper thread too (T-049): a big file on a slow card must not
+        // stall the window.
+        let template = if image {
+            self.clipboard_image.clone()
+        } else {
+            self.clipboard_text.clone()
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let copy = || -> Result<String, String> {
+                let (argv, bytes, done) = if image {
+                    let bytes = std::fs::read(&path)
+                        .map_err(|e| format!("read {}: {e}", path.display()))?;
                     let mime = blik_core::clipboard::mime_of(&bytes);
                     let done = format!(
                         "copied {} ({mime}, {}) to the clipboard",
                         path.file_name().unwrap_or_default().to_string_lossy(),
                         human_bytes(bytes.len() as u64)
                     );
-                    (
-                        blik_core::clipboard::argv(&self.clipboard_image, mime),
-                        bytes,
-                        done,
-                    )
+                    (blik_core::clipboard::argv(&template, mime), bytes, done)
+                } else {
+                    let text = path.display().to_string();
+                    let done = format!("copied the path {text}");
+                    (template, text.into_bytes(), done)
+                };
+                match blik_core::clipboard::copy(&argv, bytes)?.recv() {
+                    Ok(result) => result.map(|()| done),
+                    Err(_) => Err("the clipboard helper stopped".to_string()),
                 }
-                Err(e) => {
-                    self.status = Some(format!("copy: read {}: {e}", path.display()));
-                    return;
-                }
-            }
-        } else {
-            let text = path.display().to_string();
-            let done = format!("copied the path {text}");
-            (self.clipboard_text.clone(), text.into_bytes(), done)
-        };
-        match blik_core::clipboard::copy(&argv, bytes) {
-            Ok(rx) => {
-                self.clipboard_rx = Some((rx, done));
-                self.status = Some("copying to the clipboard ...".to_string());
-            }
-            Err(e) => self.status = Some(format!("copy: {e}")),
-        }
+            };
+            let _ = tx.send(copy());
+        });
+        self.clipboard_rx = Some(rx);
+        self.status = Some("copying to the clipboard ...".to_string());
     }
 
     /// Files or folders dropped onto the window from outside (T-011, D-084): opened as the command
     /// line opens them - one file = its folder positioned at it, one folder = the folder (with
     /// `[view] recursive`), several = exactly that set.
     fn open_dropped(&mut self, paths: Vec<PathBuf>) {
+        if self.disk_busy() {
+            return;
+        }
         match paths.as_slice() {
             [] => {}
             [p] if p.is_dir() => self.open_folder(p.clone(), self.view_recursive),
@@ -779,28 +900,142 @@ impl App {
     /// Images dropped on a tree folder: move (or copy, shift held) them there through the same cull
     /// code as the digit keys, then re-read the folders whose contents changed. Not gated by the cull
     /// arm-lock: a drag onto a folder is a deliberate gesture; the lock guards accidental digit presses.
-    fn drop_onto(&mut self, dir: &Path, ids: &[ItemId], copy: bool) {
-        let o = cull::send_to_dir(
-            &mut self.playlist,
-            &mut self.last_undo,
+    fn drop_onto(&mut self, dir: &Path, ids: &[ItemId], copy: bool, ctx: &egui::Context) {
+        if self.disk_busy() || self.batch_busy() {
+            return;
+        }
+        let job = cull::plan_send(
+            &self.playlist,
             ids,
             dir,
             copy,
             "dropped, u to undo",
             &self.companions,
         );
-        if self.verbose {
-            println!(
-                "blik: drop {} -> {}: {}",
-                ids.len(),
-                dir.display(),
-                o.status
-            );
+        let after = CullAfter::Drop {
+            dir: dir.to_path_buf(),
+            n: ids.len(),
+        };
+        self.run_cull(job, after, ctx);
+    }
+
+    /// Run a planned cull op on a worker (T-049, D-107); `Err` (nothing to do on disk: "no
+    /// image", an unset slot) is said at once.
+    fn run_cull(
+        &mut self,
+        job: Result<cull::CullJob, cull::Outcome>,
+        after: CullAfter,
+        ctx: &egui::Context,
+    ) {
+        let job = match job {
+            Ok(job) => job,
+            Err(o) => {
+                self.apply_outcome(o);
+                return;
+            }
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (verb, total) = (job.verb(), job.len());
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let tick = || {
+                let _ = tx.send(CullMsg::Progress);
+                ctx.request_repaint();
+            };
+            let done = job.run(&tick);
+            let _ = tx.send(CullMsg::Finished(Box::new(done)));
+            ctx.request_repaint();
+        });
+        self.status = Some(format!("{verb} 0/{total} ..."));
+        self.cull = Some(CullRun {
+            rx,
+            verb,
+            total,
+            done: 0,
+            after,
+            started: Instant::now(),
+            longest_frame: Duration::ZERO,
+        });
+    }
+
+    /// Drain the cull worker: progress into the status line; at the end the result lands in the list
+    /// and the history.
+    fn poll_cull(&mut self, ctx: &egui::Context) {
+        let Some(mut run) = self.cull.take() else {
+            return;
+        };
+        run.longest_frame = run.longest_frame.max(self.frame_start.elapsed());
+        loop {
+            match run.rx.try_recv() {
+                Ok(CullMsg::Progress) => {
+                    run.done += 1;
+                    self.status = Some(format!("{} {}/{} ...", run.verb, run.done, run.total));
+                }
+                Ok(CullMsg::Finished(done)) => {
+                    if self.verbose {
+                        println!(
+                            "blik: cull {} {}: {:.0} ms, longest frame {:.1} ms",
+                            run.verb,
+                            run.total,
+                            run.started.elapsed().as_secs_f64() * 1000.0,
+                            run.longest_frame.as_secs_f64() * 1000.0
+                        );
+                    }
+                    self.land_cull(*done, run.after);
+                    self.quit_if_asked(ctx);
+                    return;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.status = Some(format!(
+                        "the {} worker stopped - reopen the folder, the list may name files it moved",
+                        run.verb
+                    ));
+                    self.quit_if_asked(ctx);
+                    return;
+                }
+            }
         }
-        self.apply_outcome(o);
-        self.tree.refresh_dir(dir);
-        let cur = self.cur_dir.clone();
-        self.tree.refresh_dir(&cur);
+        self.cull = Some(run);
+    }
+
+    fn land_cull(&mut self, done: cull::CullDone, after: CullAfter) {
+        let (mut o, redo) = cull::apply(&mut self.playlist, &mut self.last_undo, done);
+        match after {
+            CullAfter::Act => self.apply_outcome(o),
+            CullAfter::Drop { dir, n } => {
+                if self.verbose {
+                    println!("blik: drop {n} -> {}: {}", dir.display(), o.status);
+                }
+                self.apply_outcome(o);
+                self.tree.refresh_dir(&dir);
+                let cur = self.cur_dir.clone();
+                self.tree.refresh_dir(&cur);
+            }
+            CullAfter::Undo { attached } => {
+                // What did not come back stays on top (`u` retries it), not as a new action.
+                if let Some(failed) = self.last_undo.take() {
+                    self.history
+                        .push_back_failed(Action::Cull(failed), attached);
+                }
+                if let Some(r) = redo {
+                    self.history.push_redo(Redo::Cull(r));
+                }
+                if !attached {
+                    o.status = format!("{}  (back on disk - not in this folder)", o.status);
+                }
+                self.apply_outcome(o);
+            }
+            CullAfter::Redo => {
+                let mut status = o.status.clone();
+                if let Some(op) = self.last_undo.take() {
+                    if let Some(note) = self.history.push_keep_redo(Action::Cull(op)) {
+                        status = format!("{status}  ({note})");
+                    }
+                }
+                self.apply_outcome(cull::Outcome { status, ..o });
+            }
+        }
     }
 
     /// Set cull target slot `n` (1..=9) to `dir` at runtime (a tree digit or the row menu).
@@ -1022,8 +1257,12 @@ impl App {
     /// Rotate/flip the current image ON DISK (v0.6, `edit::write_transform`): what is on screen - the
     /// baked EXIF orientation plus the viewer's own rotation - composes with `op` into one lossless
     /// transform. On success the view rotation is reset (it is in the file now) and every cache holding
-    /// the old pixels for this image is dropped so the re-decode shows the written file.
+    /// the old pixels for this image is dropped so the re-decode shows the written file. The write runs
+    /// on a worker (T-049) and lands in `poll_edit`.
     fn write_edit(&mut self, op: EditOp, ctx: &egui::Context) {
+        if self.disk_busy() {
+            return;
+        }
         if self.bulk.is_some() {
             self.status = Some("a bulk rotate / flip is still running".to_string());
             return;
@@ -1057,25 +1296,82 @@ impl App {
             jpeg_fallback_quality: self.jpeg_fallback_quality,
             allow_lossy,
         };
-        match write_transform_undoable(
-            &path,
+        let policy = self.undo_policy;
+        self.run_edit(id, view_quarters, ctx, move || EditDone::Transform {
             op,
-            view_quarters,
-            &options,
-            self.undo_policy,
-            &SystemTrash,
-        ) {
-            Ok((WriteOutcome::Done(msg), rec)) => {
-                self.view.rotation_quarters = 0;
-                self.after_disk_edit(id);
-                self.status = Some(self.record_edit_undo(rec, msg));
+            result: write_transform_undoable(
+                &path,
+                op,
+                view_quarters,
+                &options,
+                policy,
+                &SystemTrash,
+            ),
+        });
+    }
+
+    /// Run one write-back on a worker (T-049); `quarters` = the view rotation it bakes in.
+    fn run_edit(
+        &mut self,
+        id: ItemId,
+        quarters: u8,
+        ctx: &egui::Context,
+        write: impl FnOnce() -> EditDone + Send + 'static,
+    ) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(write());
+            ctx.request_repaint();
+        });
+        self.status = Some("writing ...".to_string());
+        self.edit_run = Some(EditRun { rx, id, quarters });
+    }
+
+    /// A write-back landed: the view loses the rotation now in the file (only while that image is
+    /// still shown; a rotation pressed meanwhile stays), the caches drop the old pixels, the undo
+    /// record goes on the history.
+    fn poll_edit(&mut self, ctx: &egui::Context) {
+        let Some(run) = &self.edit_run else {
+            return;
+        };
+        let done = match run.rx.try_recv() {
+            Ok(done) => done,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.edit_run = None;
+                self.status = Some("the write worker stopped".to_string());
+                self.quit_if_asked(ctx);
+                return;
             }
-            Ok((WriteOutcome::NeedsLossyConfirm(msg), _)) => {
-                self.pending_lossy = Some((id, op));
-                self.status = Some(msg);
+        };
+        let (id, quarters) = (run.id, run.quarters);
+        self.edit_run = None;
+        let wrote = |app: &mut Self, msg: String, rec: Option<EditUndo>| {
+            if app.playlist.current_id() == Some(id) {
+                app.view.rotation_quarters = (app.view.rotation_quarters + 4 - quarters) % 4;
             }
-            Err(e) => self.status = Some(e),
+            app.after_disk_edit(id);
+            app.status = Some(app.record_edit_undo(rec, msg));
+        };
+        match done {
+            EditDone::Transform { op, result } => match result {
+                Ok((WriteOutcome::Done(msg), rec)) => wrote(self, msg, rec),
+                Ok((WriteOutcome::NeedsLossyConfirm(msg), _)) => {
+                    self.pending_lossy = Some((id, op));
+                    self.status = Some(msg);
+                }
+                Err(e) => self.status = Some(e),
+            },
+            EditDone::Crop(result) => match result {
+                Ok((msg, rec)) => {
+                    self.crop = None;
+                    wrote(self, msg, rec);
+                }
+                Err(e) => self.status = Some(e),
+            },
         }
+        self.quit_if_asked(ctx);
     }
 
     /// Classify the marked files by header (T-046): all lossless = write at once; otherwise the
@@ -1109,6 +1405,10 @@ impl App {
 
     /// Write `op` into `paths` on a worker; `lossy` = re-encode the unaligned JPEGs too.
     fn run_bulk(&mut self, op: EditOp, paths: Vec<PathBuf>, lossy: bool, ctx: &egui::Context) {
+        // The count prompt can be answered after a tree drop started a move (D-107).
+        if self.disk_busy() {
+            return;
+        }
         let (tx, rx) = std::sync::mpsc::channel();
         let total = paths.len();
         let options = EditOptions {
@@ -1249,26 +1549,15 @@ impl App {
     /// `u`: undo the newest action in the history. A cull op put back only in part stays on top (`u`
     /// retries the rest); an edit refused while its file is still unchanged stays too. What came back
     /// becomes redoable with `U`.
-    fn undo(&mut self) {
+    fn undo(&mut self, ctx: &egui::Context) {
         let Some((action, attached)) = self.history.pop_undo() else {
             self.status = Some("nothing to undo".to_string());
             return;
         };
         match action {
             Action::Cull(op) => {
-                let mut slot = Some(op);
-                let (mut o, redo) = cull::undo_op(&mut self.playlist, &mut slot, attached);
-                if let Some(failed) = slot.take() {
-                    self.history
-                        .push_back_failed(Action::Cull(failed), attached);
-                }
-                if let Some(r) = redo {
-                    self.history.push_redo(Redo::Cull(r));
-                }
-                if !attached {
-                    o.status = format!("{}  (back on disk - not in this folder)", o.status);
-                }
-                self.apply_outcome(o);
+                let job = cull::plan_undo(&mut Some(op), attached);
+                self.run_cull(job, CullAfter::Undo { attached }, ctx);
             }
             Action::Export(ex) => {
                 let (msg, _kept) = batch::undo_export(&ex.made);
@@ -1320,19 +1609,8 @@ impl App {
         };
         match r {
             Redo::Cull(r) => {
-                let o = cull::redo(
-                    &mut self.playlist,
-                    &mut self.last_undo,
-                    &r,
-                    &self.companions,
-                );
-                let mut status = o.status.clone();
-                if let Some(op) = self.last_undo.take() {
-                    if let Some(note) = self.history.push_keep_redo(Action::Cull(op)) {
-                        status = format!("{status}  ({note})");
-                    }
-                }
-                self.apply_outcome(cull::Outcome { status, ..o });
+                let job = cull::plan_redo(&self.playlist, &r, &self.companions);
+                self.run_cull(job, CullAfter::Redo, ctx);
             }
             Redo::Export(ex) => {
                 if self.export.is_some() {
@@ -1406,7 +1684,7 @@ impl App {
     /// Enter crop mode (alt+c, viewer only): needs a decoded on-disk JPEG/PNG. The rect is framed on
     /// the DISPLAY image; `edit::crop_grid` gives the snap grid for the origin (JPEG MCU, 1x1 PNG).
     fn enter_crop(&mut self) {
-        if self.mode != Mode::Viewer || self.crop.is_some() {
+        if self.mode != Mode::Viewer || self.crop.is_some() || self.disk_busy() {
             return;
         }
         let Some(item) = self.playlist.current() else {
@@ -1456,7 +1734,10 @@ impl App {
 
     /// Enter in crop mode: write the framed region to disk and leave the mode. A failure (for
     /// example an unaligned JPEG under a rotated view) keeps the mode up so the user can adjust.
-    fn apply_crop(&mut self) {
+    fn apply_crop(&mut self, ctx: &egui::Context) {
+        if self.disk_busy() {
+            return;
+        }
         let Some(rect) = self.crop.as_ref().and_then(|c| c.rect) else {
             self.status = Some("crop: drag to frame a region first".to_string());
             return;
@@ -1468,21 +1749,16 @@ impl App {
         let Some(path) = item.source.path().map(Path::to_path_buf) else {
             return;
         };
-        match write_crop_undoable(
-            &path,
-            rect,
-            self.view.rotation_quarters,
-            self.undo_policy,
-            &SystemTrash,
-        ) {
-            Ok((msg, rec)) => {
-                self.crop = None;
-                self.view.rotation_quarters = 0;
-                self.after_disk_edit(id);
-                self.status = Some(self.record_edit_undo(rec, msg));
-            }
-            Err(e) => self.status = Some(e),
-        }
+        let (quarters, policy) = (self.view.rotation_quarters, self.undo_policy);
+        self.run_edit(id, quarters, ctx, move || {
+            EditDone::Crop(write_crop_undoable(
+                &path,
+                rect,
+                quarters,
+                policy,
+                &SystemTrash,
+            ))
+        });
     }
 
     /// The display-image -> screen transform the viewer paints with: (center, scale, display dims).
@@ -1781,53 +2057,31 @@ impl App {
                 let page = (self.grid_cols.max(1) * self.grid_vis_rows.max(1)) as isize;
                 self.grid_move(page);
             }
-            Command::Trash => {
-                let o = cull::trash_targets(
-                    &mut self.playlist,
-                    &mut self.last_undo,
-                    false,
-                    &self.companions,
-                );
-                self.apply_outcome(o);
-            }
-            Command::DeletePermanent => {
-                let o = cull::trash_targets(
-                    &mut self.playlist,
-                    &mut self.last_undo,
-                    true,
-                    &self.companions,
-                );
-                self.apply_outcome(o);
+            Command::Trash | Command::DeletePermanent => {
+                if !self.disk_busy() && !self.batch_busy() {
+                    let ids = self.playlist.action_targets();
+                    let permanent = cmd == Command::DeletePermanent;
+                    let job = cull::plan_trash(&self.playlist, &ids, permanent, &self.companions);
+                    self.run_cull(job, CullAfter::Act, ctx);
+                }
             }
             Command::Undo | Command::Redo if self.bulk.is_some() => {
                 self.status = Some("a bulk rotate / flip is still running".to_string())
             }
-            Command::Undo => self.undo(),
+            Command::Undo | Command::Redo if self.disk_busy() => {}
+            Command::Undo => self.undo(ctx),
             Command::Redo => self.redo(ctx),
-            Command::MoveToTarget(n) => {
-                if self.cull_gate() {
-                    let o = cull::send_targets(
-                        &mut self.playlist,
+            Command::MoveToTarget(n) | Command::CopyToTarget(n) => {
+                if self.cull_gate() && !self.disk_busy() && !self.batch_busy() {
+                    let copy = matches!(cmd, Command::CopyToTarget(_));
+                    let job = cull::plan_targets(
+                        &self.playlist,
                         &self.targets,
-                        &mut self.last_undo,
                         n,
-                        false,
+                        copy,
                         &self.companions,
                     );
-                    self.apply_outcome(o);
-                }
-            }
-            Command::CopyToTarget(n) => {
-                if self.cull_gate() {
-                    let o = cull::send_targets(
-                        &mut self.playlist,
-                        &self.targets,
-                        &mut self.last_undo,
-                        n,
-                        true,
-                        &self.companions,
-                    );
-                    self.apply_outcome(o);
+                    self.run_cull(job, CullAfter::Act, ctx);
                 }
             }
             Command::ToggleCullArm => {
@@ -1953,6 +2207,9 @@ impl App {
         webp_lossless: bool,
         ctx: &egui::Context,
     ) {
+        if self.disk_busy() {
+            return;
+        }
         if self.export.is_some() {
             self.status = Some("an export is still running".to_string());
             return;
@@ -2193,6 +2450,9 @@ impl App {
     /// Hand the shown image to `entry` (T-021, D-089): the file itself, or with `copy = true` a
     /// `<stem> (edit).<ext>` beside it that joins the list and is shown. Then watch it for a save.
     fn open_with_entry(&mut self, entry: &blik_core::open_with::Entry) {
+        if self.disk_busy() {
+            return;
+        }
         let Some(item) = self.playlist.current() else {
             return;
         };
@@ -2320,12 +2580,13 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.frame_start = Instant::now();
         let ctx = ui.ctx().clone();
         // A clipboard copy finished: say how it went (T-008).
-        if let Some((rx, done)) = &self.clipboard_rx {
+        if let Some(rx) = &self.clipboard_rx {
             match rx.try_recv() {
-                Ok(Ok(())) => {
-                    self.status = Some(done.clone());
+                Ok(Ok(done)) => {
+                    self.status = Some(done);
                     self.clipboard_rx = None;
                 }
                 Ok(Err(e)) => {
@@ -2381,7 +2642,10 @@ impl eframe::App for App {
         // The window-close button: a ONE-FRAME flag. With changed targets, cancel it now and open the
         // prompt; the prompt's own quit sets `quit_confirmed` so it is never cancelled in turn.
         if ctx.input(|i| i.viewport().close_requested()) && !self.quit_confirmed {
-            if self.targets != self.targets_loaded {
+            if self.cull.is_some() || self.edit_run.is_some() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.wait_before_quit();
+            } else if self.targets != self.targets_loaded {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.exit_dialog = true;
             } else {
@@ -2557,7 +2821,7 @@ impl eframe::App for App {
                     continue;
                 }
                 match chord.key {
-                    Key::Enter => self.apply_crop(),
+                    Key::Enter => self.apply_crop(&ctx),
                     Key::Esc => {
                         self.crop = None;
                         self.status = Some("crop cancelled".to_string());
@@ -2682,6 +2946,8 @@ impl eframe::App for App {
         self.show_help(&ctx);
         self.poll_export();
         self.poll_bulk();
+        self.poll_cull(&ctx);
+        self.poll_edit(&ctx);
     }
 }
 
@@ -3768,8 +4034,112 @@ fn run_selftest_cull(dir: &Path) -> i32 {
         );
     }
 
+    // T-049: 50 files moved to another filesystem (the temp dir, when it is one) on a worker
+    // thread while this thread keeps polling like the window does, then the undo the same way
+    let xdev = dir.join("xdev");
+    let bin = std::env::temp_dir().join(format!("blik-selftest-xdev-{}", std::process::id()));
+    let made = std::fs::create_dir_all(&xdev).and_then(|()| std::fs::create_dir_all(&bin));
+    check(made.is_ok(), "made the cross-device sandbox and bin");
+    let bytes_of = |i: usize| -> Vec<u8> { (0..2 << 20).map(|k| (k * 31 + i * 7) as u8).collect() };
+    let names: Vec<PathBuf> = (0..50)
+        .map(|i| xdev.join(format!("x_{i:02}.bin")))
+        .collect();
+    for (i, f) in names.iter().enumerate() {
+        std::fs::write(f, bytes_of(i)).unwrap_or_else(|e| eprintln!("seed {}: {e}", f.display()));
+    }
+    {
+        use std::os::unix::fs::MetadataExt;
+        let dev = |p: &Path| std::fs::metadata(p).map(|m| m.dev()).ok();
+        if dev(&xdev) == dev(&bin) {
+            println!(
+                "  note: {} is on the sandbox's filesystem - the copy path is not exercised",
+                bin.display()
+            );
+        } else {
+            println!("  cross-device: {} -> {}", xdev.display(), bin.display());
+        }
+    }
+    let mut xpl = Playlist::new(names.iter().cloned().map(Source::File), 0);
+    let ids: Vec<ItemId> = xpl.items().iter().map(|it| it.id).collect();
+    let mut xundo: Option<cull::CullOp> = None;
+    let rule = blik_core::fileops::CompanionRule::builtin();
+    match cull::plan_send(&xpl, &ids, &bin, false, "xdev", &rule) {
+        Ok(job) => {
+            let (done, ticks, gap, ms) = selftest_run_async(job);
+            let (o, _) = cull::apply(&mut xpl, &mut xundo, done);
+            println!("CULL {}", o.status);
+            println!("  moved 50 x 2 MB in {ms:.0} ms, polling thread longest gap {gap:.1} ms");
+            check(ticks == 50, "one progress tick per file");
+            check(gap < 50.0, "the polling thread never waited 50 ms");
+            check(
+                xpl.is_empty(),
+                "the list lost all 50 when the result landed",
+            );
+            check(
+                names.iter().enumerate().all(|(i, f)| {
+                    !f.exists()
+                        && std::fs::read(bin.join(f.file_name().unwrap())).ok() == Some(bytes_of(i))
+                }),
+                "all 50 in the bin, byte for byte, none left behind",
+            );
+        }
+        Err(o) => check(false, &format!("plan the move: {}", o.status)),
+    }
+    match cull::plan_undo(&mut xundo, true) {
+        Ok(job) => {
+            let (done, _, gap, ms) = selftest_run_async(job);
+            let (o, _) = cull::apply(&mut xpl, &mut xundo, done);
+            println!("UNDO {} ({ms:.0} ms, longest gap {gap:.1} ms)", o.status);
+            check(
+                xpl.items().iter().map(|it| it.id).collect::<Vec<_>>() == ids,
+                "undo put all 50 back in their order",
+            );
+            check(
+                names
+                    .iter()
+                    .enumerate()
+                    .all(|(i, f)| std::fs::read(f).ok() == Some(bytes_of(i))),
+                "undo brought every file back byte for byte",
+            );
+            check(
+                std::fs::read_dir(&bin).map(|d| d.count()).ok() == Some(0),
+                "undo emptied the bin",
+            );
+        }
+        Err(o) => check(false, &format!("plan the undo: {}", o.status)),
+    }
+    for d in [&xdev, &bin] {
+        std::fs::remove_dir_all(d).unwrap_or_else(|e| eprintln!("clean {}: {e}", d.display()));
+    }
+
     println!("selftest-cull: {}", if ok { "PASS" } else { "FAIL" });
     i32::from(!ok)
+}
+
+/// `--selftest-cull`'s worker: run `job` on its own thread while this one polls every 5 ms, as the
+/// window does. Returns the result, the progress ticks, this thread's longest gap between polls and
+/// the run time (ms).
+fn selftest_run_async(job: cull::CullJob) -> (cull::CullDone, usize, f64, f64) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let t = Instant::now();
+    let worker = std::thread::spawn(move || {
+        job.run(&|| {
+            let _ = tx.send(());
+        })
+    });
+    let (mut ticks, mut longest, mut last) = (0, Duration::ZERO, Instant::now());
+    loop {
+        match rx.recv_timeout(Duration::from_millis(5)) {
+            Ok(()) => ticks += 1,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+        longest = longest.max(last.elapsed());
+        last = Instant::now();
+    }
+    let done = worker.join().expect("the cull worker panicked");
+    let ms = |d: Duration| d.as_secs_f64() * 1000.0;
+    (done, ticks, ms(longest), ms(t.elapsed()))
 }
 
 /// Resolve CLI paths into (image list, start index):

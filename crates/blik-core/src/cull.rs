@@ -76,6 +76,7 @@ pub enum CullRedo {
 /// resets the view + re-centers prefetch, else only re-centers); and the ids whose bytes on disk changed
 /// identity (an undo restored them), so the front-end forgets any cached decode - or cached failure - for
 /// them.
+#[derive(Debug)]
 pub struct Outcome {
     pub status: String,
     pub changed: bool,
@@ -200,6 +201,152 @@ fn status(
     format!("{verb} {subject}{extra}{failure}  ({hint})")
 }
 
+/// A cull op planned against the list, its file work not done yet (T-049, D-107). [`CullJob::run`]
+/// does the file work and touches no list, so the front-end runs it on a worker: a move to another
+/// drive is a full copy, and the window must not wait for it. [`apply`] then lands the result in the
+/// list. The one-call functions below ([`trash_ids`], [`send_to_dir`], [`undo_op`], [`redo`]) are
+/// plan + run + apply in a row.
+pub struct CullJob(Work);
+
+enum Work {
+    Trash {
+        planned: Vec<Planned>,
+        permanent: bool,
+    },
+    Send {
+        planned: Vec<Planned>,
+        dir: PathBuf,
+        copy: bool,
+        hint: String,
+    },
+    UndoTrash {
+        entries: Vec<TrashEntry>,
+        reinsert: bool,
+    },
+    UndoMove {
+        entries: Vec<MoveEntry>,
+        reinsert: bool,
+    },
+    UndoCopy {
+        made: Vec<(PathBuf, crate::edit_undo::Stamp)>,
+        sources: Vec<ItemId>,
+        dir: PathBuf,
+        reinsert: bool,
+    },
+}
+
+/// What a [`CullJob`] did on disk, waiting for [`apply`].
+pub struct CullDone(Done);
+
+/// The first label (a single image is named in the status line), the companions that went along,
+/// and the failures with the first error.
+#[derive(Default)]
+struct Tally {
+    first_label: Option<String>,
+    companions: usize,
+    errors: usize,
+    first_error: Option<String>,
+}
+
+impl Tally {
+    fn fail(&mut self, e: String) {
+        self.errors += 1;
+        self.first_error.get_or_insert(e);
+    }
+}
+
+enum Done {
+    Trash {
+        entries: Vec<TrashEntry>,
+        permanent: bool,
+        tally: Tally,
+    },
+    Moved {
+        entries: Vec<MoveEntry>,
+        hint: String,
+        tally: Tally,
+    },
+    Copied {
+        made: Vec<(PathBuf, crate::edit_undo::Stamp)>,
+        images: usize,
+        sources: Vec<ItemId>,
+        dir: PathBuf,
+        hint: String,
+        tally: Tally,
+    },
+    UndoTrash {
+        restored: Vec<(TrashEntry, Result<(), String>)>,
+        reinsert: bool,
+        companions: Tally,
+    },
+    UndoMove {
+        restored: Vec<(MoveEntry, Result<(), String>)>,
+        dir: Option<PathBuf>,
+        reinsert: bool,
+        companions: Tally,
+    },
+    UndoCopy {
+        text: String,
+        failed: Vec<(PathBuf, crate::edit_undo::Stamp)>,
+        sources: Vec<ItemId>,
+        dir: PathBuf,
+        redo: bool,
+    },
+}
+
+impl CullJob {
+    /// How many images it acts on (the progress count; companions travel with their image).
+    pub fn len(&self) -> usize {
+        match &self.0 {
+            Work::Trash { planned, .. } | Work::Send { planned, .. } => planned.len(),
+            Work::UndoTrash { entries, .. } => entries.len(),
+            Work::UndoMove { entries, .. } => entries.len(),
+            Work::UndoCopy { made, .. } => made.len(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The status-line verb while it runs: "moving 12/50 ...".
+    pub fn verb(&self) -> &'static str {
+        match &self.0 {
+            Work::Trash {
+                permanent: true, ..
+            } => "deleting",
+            Work::Trash { .. } => "trashing",
+            Work::Send { copy: true, .. } => "copying",
+            Work::Send { .. } => "moving",
+            Work::UndoTrash { .. } | Work::UndoMove { .. } | Work::UndoCopy { .. } => "undoing",
+        }
+    }
+
+    /// The file work, with no list in reach. `tick` runs after each image.
+    pub fn run(self, tick: &dyn Fn()) -> CullDone {
+        CullDone(match self.0 {
+            Work::Trash { planned, permanent } => run_trash(planned, permanent, tick),
+            Work::Send {
+                planned,
+                dir,
+                copy: true,
+                hint,
+            } => run_copy(planned, dir, hint, tick),
+            Work::Send {
+                planned, dir, hint, ..
+            } => run_move(planned, dir, hint, tick),
+            Work::UndoTrash { entries, reinsert } => run_untrash(entries, reinsert, tick),
+            Work::UndoMove { entries, reinsert } => run_move_back(entries, reinsert, tick),
+            Work::UndoCopy {
+                made,
+                sources,
+                dir,
+                reinsert,
+            } => run_uncopy(made, sources, dir, reinsert, tick),
+        })
+    }
+}
+
 /// Trash (or, if `permanent`, permanently delete) the target set, removing each from the list. Culling the
 /// current image lets the next slide in (auto-advance); culling marked images elsewhere keeps the current
 /// one. Permanent delete is NOT recorded for undo. An op that deleted nothing leaves the previous undo
@@ -222,20 +369,32 @@ pub fn trash_ids(
     permanent: bool,
     companions: &CompanionRule,
 ) -> Outcome {
-    let ids = ids.to_vec();
+    match plan_trash(pl, ids, permanent, companions) {
+        Ok(job) => apply(pl, undo, job.run(&|| {})).0,
+        Err(o) => o,
+    }
+}
+
+/// The planning half of [`trash_ids`]: `Err` is the outcome when there is nothing to do.
+pub fn plan_trash(
+    pl: &Playlist,
+    ids: &[ItemId],
+    permanent: bool,
+    companions: &CompanionRule,
+) -> Result<CullJob, Outcome> {
     if ids.is_empty() {
-        return Outcome::stay("no image");
+        return Err(Outcome::stay("no image"));
     }
-    let planned = plan(pl, &ids, companions);
+    let planned = plan(pl, ids, companions);
     if planned.is_empty() {
-        return Outcome::stay("cannot delete: not a file source");
+        return Err(Outcome::stay("cannot delete: not a file source"));
     }
-    let before = pl.current_id();
+    Ok(CullJob(Work::Trash { planned, permanent }))
+}
+
+fn run_trash(planned: Vec<Planned>, permanent: bool, tick: &dyn Fn()) -> Done {
     let mut entries = Vec::new();
-    let mut errors = 0;
-    let mut first_error: Option<String> = None;
-    let mut first_label = None;
-    let mut companions_done = 0;
+    let mut tally = Tally::default();
     // Ok(Some(id)): trashed and identified; Ok(None): permanently deleted, or trashed unidentified.
     let delete = |p: &Path| -> Result<Option<String>, String> {
         if permanent {
@@ -245,21 +404,18 @@ pub fn trash_ids(
         }
     };
     for plan in planned {
-        if first_label.is_none() {
-            first_label = Some(plan.item.source.label());
+        if tally.first_label.is_none() {
+            tally.first_label = Some(plan.item.source.label());
         }
         match delete(&plan.path) {
             Ok(trash_id) => {
-                if let Some(cur) = pl.index_of(plan.item.id) {
-                    pl.remove(cur); // also auto-unmarks
-                }
                 let gone = with_companions(
                     &plan.companions,
                     |c| delete(c).map(|id| (c.to_path_buf(), id)),
-                    &mut errors,
-                    &mut first_error,
+                    &mut tally.errors,
+                    &mut tally.first_error,
                 );
-                companions_done += gone.len();
+                tally.companions += gone.len();
                 entries.push(TrashEntry {
                     idx: plan.idx,
                     item: plan.item,
@@ -267,35 +423,15 @@ pub fn trash_ids(
                     companions: gone,
                 });
             }
-            Err(e) => {
-                errors += 1;
-                first_error.get_or_insert(e);
-            }
+            Err(e) => tally.fail(e),
         }
+        tick();
     }
-    let n = entries.len();
-    let (verb, hint) = if permanent {
-        ("deleted", "permanent, no undo")
-    } else {
-        ("trashed", "u to undo")
-    };
-    let text = status(
-        verb,
-        first_label.as_deref(),
-        n,
-        companions_done,
-        errors,
-        first_error.as_deref(),
-        hint,
-    );
-    if n > 0 {
-        *undo = if permanent {
-            None
-        } else {
-            Some(CullOp::Trashed(entries))
-        };
+    Done::Trash {
+        entries,
+        permanent,
+        tally,
     }
-    Outcome::changed_since(before, pl, text)
 }
 
 /// Move (or, if `copy`, copy) the target set into `slot`. Move removes each from the list (the current one
@@ -309,15 +445,28 @@ pub fn send_targets(
     copy: bool,
     companions: &CompanionRule,
 ) -> Outcome {
+    match plan_targets(pl, targets, slot, copy, companions) {
+        Ok(job) => apply(pl, undo, job.run(&|| {})).0,
+        Err(o) => o,
+    }
+}
+
+/// The planning half of [`send_targets`]: the slot's folder resolved, the target set planned.
+pub fn plan_targets(
+    pl: &Playlist,
+    targets: &[Option<PathBuf>; 9],
+    slot: u8,
+    copy: bool,
+    companions: &CompanionRule,
+) -> Result<CullJob, Outcome> {
     let Some(dir) = target_dir(targets, slot) else {
-        return Outcome::stay(format!(
+        return Err(Outcome::stay(format!(
             "target {slot} not set (bind it under [targets] in config)"
-        ));
+        )));
     };
     let ids = pl.action_targets();
-    send_to_dir(
+    plan_send(
         pl,
-        undo,
         &ids,
         &dir,
         copy,
@@ -338,111 +487,107 @@ pub fn send_to_dir(
     hint: &str,
     companions: &CompanionRule,
 ) -> Outcome {
+    match plan_send(pl, ids, dir, copy, hint, companions) {
+        Ok(job) => apply(pl, undo, job.run(&|| {})).0,
+        Err(o) => o,
+    }
+}
+
+/// The planning half of [`send_to_dir`].
+pub fn plan_send(
+    pl: &Playlist,
+    ids: &[ItemId],
+    dir: &Path,
+    copy: bool,
+    hint: &str,
+    companions: &CompanionRule,
+) -> Result<CullJob, Outcome> {
     if ids.is_empty() {
-        return Outcome::stay("no image");
+        return Err(Outcome::stay("no image"));
     }
     let planned = plan(pl, ids, companions);
     if planned.is_empty() {
-        return Outcome::stay("cannot move: not a file source");
+        return Err(Outcome::stay("cannot move: not a file source"));
     }
-    if copy {
-        let mut made = Vec::new();
-        let mut errors = 0;
-        let mut first_error: Option<String> = None;
-        let mut first_label = None;
-        let mut images = 0;
-        let mut companions_done = 0;
-        for plan in &planned {
-            if first_label.is_none() {
-                first_label = Some(plan.item.source.label());
-            }
-            let copy = |from: &Path| {
-                let m = fileops::copy_into(from, dir)?;
-                let stamp = crate::edit_undo::Stamp::of(&m)?;
-                Ok::<_, String>((m, stamp))
-            };
-            match copy(&plan.path) {
-                Ok(m) => {
-                    images += 1;
-                    made.push(m);
-                    let copies =
-                        with_companions(&plan.companions, copy, &mut errors, &mut first_error);
-                    companions_done += copies.len();
-                    made.extend(copies);
-                }
-                Err(e) => {
-                    errors += 1;
-                    first_error.get_or_insert(e);
-                }
-            }
+    Ok(CullJob(Work::Send {
+        planned,
+        dir: dir.to_path_buf(),
+        copy,
+        hint: hint.to_string(),
+    }))
+}
+
+fn run_copy(planned: Vec<Planned>, dir: PathBuf, hint: String, tick: &dyn Fn()) -> Done {
+    let mut made = Vec::new();
+    let mut tally = Tally::default();
+    let mut images = 0;
+    let copy = |from: &Path| {
+        let m = fileops::copy_into(from, &dir)?;
+        let stamp = crate::edit_undo::Stamp::of(&m)?;
+        Ok::<_, String>((m, stamp))
+    };
+    for plan in &planned {
+        if tally.first_label.is_none() {
+            tally.first_label = Some(plan.item.source.label());
         }
-        let text = status(
-            "copied",
-            first_label.as_deref(),
-            images,
-            companions_done,
-            errors,
-            first_error.as_deref(),
-            hint,
-        );
-        if !made.is_empty() {
-            *undo = Some(CullOp::Copied {
-                made,
-                sources: planned.iter().map(|p| p.item.id).collect(),
-                dir: dir.to_path_buf(),
-            });
-        }
-        Outcome::stay(text)
-    } else {
-        let before = pl.current_id();
-        let mut entries = Vec::new();
-        let mut errors = 0;
-        let mut first_error: Option<String> = None;
-        let mut first_label = None;
-        let mut companions_done = 0;
-        for plan in planned {
-            if first_label.is_none() {
-                first_label = Some(plan.item.source.label());
+        match copy(&plan.path) {
+            Ok(m) => {
+                images += 1;
+                made.push(m);
+                let copies = with_companions(
+                    &plan.companions,
+                    copy,
+                    &mut tally.errors,
+                    &mut tally.first_error,
+                );
+                tally.companions += copies.len();
+                made.extend(copies);
             }
-            match fileops::move_into(&plan.path, dir) {
-                Ok(dest) => {
-                    if let Some(cur) = pl.index_of(plan.item.id) {
-                        pl.remove(cur);
-                    }
-                    let moved = with_companions(
-                        &plan.companions,
-                        |c| fileops::move_into(c, dir).map(|d| (d, c.to_path_buf())),
-                        &mut errors,
-                        &mut first_error,
-                    );
-                    companions_done += moved.len();
-                    entries.push(MoveEntry {
-                        idx: plan.idx,
-                        item: plan.item,
-                        dest,
-                        companions: moved,
-                    });
-                }
-                Err(e) => {
-                    errors += 1;
-                    first_error.get_or_insert(e);
-                }
+            Err(e) => tally.fail(e),
+        }
+        tick();
+    }
+    Done::Copied {
+        made,
+        images,
+        sources: planned.iter().map(|p| p.item.id).collect(),
+        dir,
+        hint,
+        tally,
+    }
+}
+
+fn run_move(planned: Vec<Planned>, dir: PathBuf, hint: String, tick: &dyn Fn()) -> Done {
+    let mut entries = Vec::new();
+    let mut tally = Tally::default();
+    for plan in planned {
+        if tally.first_label.is_none() {
+            tally.first_label = Some(plan.item.source.label());
+        }
+        match fileops::move_into(&plan.path, &dir) {
+            Ok(dest) => {
+                let moved = with_companions(
+                    &plan.companions,
+                    |c| fileops::move_into(c, &dir).map(|d| (d, c.to_path_buf())),
+                    &mut tally.errors,
+                    &mut tally.first_error,
+                );
+                tally.companions += moved.len();
+                entries.push(MoveEntry {
+                    idx: plan.idx,
+                    item: plan.item,
+                    dest,
+                    companions: moved,
+                });
             }
+            Err(e) => tally.fail(e),
         }
-        let n = entries.len();
-        let text = status(
-            "moved",
-            first_label.as_deref(),
-            n,
-            companions_done,
-            errors,
-            first_error.as_deref(),
-            hint,
-        );
-        if n > 0 {
-            *undo = Some(CullOp::Moved(entries));
-        }
-        Outcome::changed_since(before, pl, text)
+        tick();
+    }
+    Done::Moved {
+        entries,
+        hint,
+        tally,
     }
 }
 
@@ -480,26 +625,42 @@ struct Restored<E> {
     first_error: Option<String>,
 }
 
-/// Restore a batch in ASCENDING original-index order so each lands back where it was. An entry whose
-/// filesystem restore fails is NOT re-inserted (the list must never name a file that is not there) and is
+/// The file half of a batch restore: each entry's restore tried in ASCENDING original-index order (the
+/// order [`reinsert_batch`] puts them back in).
+fn restore_files<E: Restorable>(
+    mut entries: Vec<E>,
+    mut restore: impl FnMut(&E) -> Result<(), String>,
+    tick: &dyn Fn(),
+) -> Vec<(E, Result<(), String>)> {
+    entries.sort_by_key(|e| e.idx());
+    entries
+        .into_iter()
+        .map(|e| {
+            let r = restore(&e);
+            tick();
+            (e, r)
+        })
+        .collect()
+}
+
+/// The list half: put each restored entry back so it lands where it was. An entry whose filesystem
+/// restore failed is NOT re-inserted (the list must never name a file that is not there) and is
 /// returned for a retry. The failed entries below a restored one are absent from the list, so its landing
 /// index is its original index minus their count - that keeps the relative order exact across a partial
 /// undo and its later retries.
-fn restore_batch<E: Restorable>(
+fn reinsert_batch<E: Restorable>(
     pl: &mut Playlist,
-    mut entries: Vec<E>,
+    results: Vec<(E, Result<(), String>)>,
     reinsert: bool,
-    mut restore: impl FnMut(&E) -> Result<(), String>,
 ) -> Restored<E> {
-    entries.sort_by_key(|e| e.idx());
     let mut out = Restored {
         ids: Vec::new(),
         lowest_landing: None,
         failed: Vec::new(),
         first_error: None,
     };
-    for entry in entries {
-        match restore(&entry) {
+    for (entry, result) in results {
+        match result {
             Ok(()) if !reinsert => {
                 // Detached (the folder changed since): the file is back on disk; this list is
                 // another folder's, so it is left alone.
@@ -559,13 +720,11 @@ fn undo_status(
 fn restore_companions<'a>(
     pairs: impl Iterator<Item = (&'a Path, &'a Path)>,
     restore: impl Fn(&Path, &Path) -> Result<(), String>,
-    errors: &mut usize,
-    first_error: &mut Option<String>,
+    tally: &mut Tally,
 ) {
     for (from, to) in pairs {
         if let Err(e) = restore(from, to) {
-            *errors += 1;
-            first_error.get_or_insert(e);
+            tally.fail(e);
         }
     }
 }
@@ -584,36 +743,238 @@ pub fn undo_op(
     undo: &mut Option<CullOp>,
     reinsert: bool,
 ) -> (Outcome, Option<CullRedo>) {
+    match plan_undo(undo, reinsert) {
+        Ok(job) => apply(pl, undo, job.run(&|| {})),
+        Err(o) => (o, None),
+    }
+}
+
+/// The planning half of [`undo_op`]: takes the op out of `undo` ([`apply`] puts back what failed).
+pub fn plan_undo(undo: &mut Option<CullOp>, reinsert: bool) -> Result<CullJob, Outcome> {
     let Some(op) = undo.take() else {
-        return (Outcome::stay("nothing to undo"), None);
+        return Err(Outcome::stay("nothing to undo"));
     };
-    let before = pl.current_id();
-    match op {
-        CullOp::Trashed(entries) => {
-            let total = entries.len();
-            let mut companion_errors = 0;
-            let mut first_companion_error = None;
-            let restored = restore_batch(pl, entries, reinsert, |e| match e.item.source.path() {
-                Some(p) => {
-                    restore_from_trash(p, e.trash_id.as_deref())?;
-                    for (orig, id) in &e.companions {
-                        if let Err(err) = restore_from_trash(orig, id.as_deref()) {
-                            companion_errors += 1;
-                            first_companion_error.get_or_insert(err);
-                        }
+    Ok(CullJob(match op {
+        CullOp::Trashed(entries) => Work::UndoTrash { entries, reinsert },
+        CullOp::Moved(entries) => Work::UndoMove { entries, reinsert },
+        CullOp::Copied { made, sources, dir } => Work::UndoCopy {
+            made,
+            sources,
+            dir,
+            reinsert,
+        },
+    }))
+}
+
+fn run_untrash(entries: Vec<TrashEntry>, reinsert: bool, tick: &dyn Fn()) -> Done {
+    let mut companions = Tally::default();
+    let restored = restore_files(
+        entries,
+        |e| match e.item.source.path() {
+            Some(p) => {
+                restore_from_trash(p, e.trash_id.as_deref())?;
+                for (orig, id) in &e.companions {
+                    if let Err(err) = restore_from_trash(orig, id.as_deref()) {
+                        companions.fail(err);
                     }
-                    Ok(())
                 }
-                None => Err("not a file source".to_string()),
-            });
+                Ok(())
+            }
+            None => Err("not a file source".to_string()),
+        },
+        tick,
+    );
+    Done::UndoTrash {
+        restored,
+        reinsert,
+        companions,
+    }
+}
+
+fn run_move_back(entries: Vec<MoveEntry>, reinsert: bool, tick: &dyn Fn()) -> Done {
+    let dir = entries
+        .first()
+        .and_then(|e| e.dest.parent())
+        .map(Path::to_path_buf);
+    let mut companions = Tally::default();
+    let restored = restore_files(
+        entries,
+        |e| match e.item.source.path() {
+            Some(p) => {
+                fileops::move_back(&e.dest, p)?;
+                restore_companions(
+                    e.companions
+                        .iter()
+                        .map(|(dest, orig)| (dest.as_path(), orig.as_path())),
+                    fileops::move_back,
+                    &mut companions,
+                );
+                Ok(())
+            }
+            None => Err("not a file source".to_string()),
+        },
+        tick,
+    );
+    Done::UndoMove {
+        restored,
+        dir,
+        reinsert,
+        companions,
+    }
+}
+
+fn run_uncopy(
+    made: Vec<(PathBuf, crate::edit_undo::Stamp)>,
+    sources: Vec<ItemId>,
+    dir: PathBuf,
+    reinsert: bool,
+    tick: &dyn Fn(),
+) -> Done {
+    let total = made.len();
+    let mut failed = Vec::new();
+    let mut kept = 0;
+    let mut first_error: Option<String> = None;
+    for (path, stamp) in made {
+        // A copy already gone (deleted by hand meanwhile) counts as undone.
+        if fileops::occupied(&path) {
+            // A copy changed since (retouched in the bin) may be someone's work now: kept, and
+            // not retried - the permanent delete is only for the bytes blik wrote.
+            if crate::edit_undo::Stamp::of(&path).ok() != Some(stamp) {
+                kept += 1;
+                first_error.get_or_insert(format!(
+                    "{} changed since the copy - kept",
+                    path.file_name().unwrap_or_default().to_string_lossy()
+                ));
+            } else if let Err(e) = fileops::permanent_delete(&path) {
+                first_error.get_or_insert(e);
+                failed.push((path, stamp));
+            }
+        }
+        tick();
+    }
+    let text = undo_status(
+        "removed",
+        "copies",
+        total - failed.len() - kept,
+        total,
+        first_error.as_deref(),
+        0,
+        None,
+    );
+    Done::UndoCopy {
+        text,
+        redo: reinsert && failed.len() + kept < total,
+        failed,
+        sources,
+        dir,
+    }
+}
+
+/// Land a [`CullJob`]'s result in the list: the items it moved or trashed leave it (by id, so the
+/// cursor having moved meanwhile does not matter), an undo puts back what came back, `undo` gets the
+/// new record (or what an undo could not restore), and the redo an undo makes possible is returned.
+pub fn apply(
+    pl: &mut Playlist,
+    undo: &mut Option<CullOp>,
+    done: CullDone,
+) -> (Outcome, Option<CullRedo>) {
+    let before = pl.current_id();
+    let remove = |pl: &mut Playlist, id: ItemId| {
+        if let Some(cur) = pl.index_of(id) {
+            pl.remove(cur); // also auto-unmarks
+        }
+    };
+    match done.0 {
+        Done::Trash {
+            entries,
+            permanent,
+            tally,
+        } => {
+            for e in &entries {
+                remove(pl, e.item.id);
+            }
+            let (verb, hint) = if permanent {
+                ("deleted", "permanent, no undo")
+            } else {
+                ("trashed", "u to undo")
+            };
+            let text = status(
+                verb,
+                tally.first_label.as_deref(),
+                entries.len(),
+                tally.companions,
+                tally.errors,
+                tally.first_error.as_deref(),
+                hint,
+            );
+            if !entries.is_empty() {
+                *undo = if permanent {
+                    None
+                } else {
+                    Some(CullOp::Trashed(entries))
+                };
+            }
+            (Outcome::changed_since(before, pl, text), None)
+        }
+        Done::Moved {
+            entries,
+            hint,
+            tally,
+        } => {
+            for e in &entries {
+                remove(pl, e.item.id);
+            }
+            let text = status(
+                "moved",
+                tally.first_label.as_deref(),
+                entries.len(),
+                tally.companions,
+                tally.errors,
+                tally.first_error.as_deref(),
+                &hint,
+            );
+            if !entries.is_empty() {
+                *undo = Some(CullOp::Moved(entries));
+            }
+            (Outcome::changed_since(before, pl, text), None)
+        }
+        Done::Copied {
+            made,
+            images,
+            sources,
+            dir,
+            hint,
+            tally,
+        } => {
+            let text = status(
+                "copied",
+                tally.first_label.as_deref(),
+                images,
+                tally.companions,
+                tally.errors,
+                tally.first_error.as_deref(),
+                &hint,
+            );
+            if !made.is_empty() {
+                *undo = Some(CullOp::Copied { made, sources, dir });
+            }
+            (Outcome::stay(text), None)
+        }
+        Done::UndoTrash {
+            restored,
+            reinsert,
+            companions,
+        } => {
+            let total = restored.len();
+            let restored = reinsert_batch(pl, restored, reinsert);
             let text = undo_status(
                 "restored",
                 "from trash",
                 restored.ids.len(),
                 total,
                 restored.first_error.as_deref(),
-                companion_errors,
-                first_companion_error.as_deref(),
+                companions.errors,
+                companions.first_error.as_deref(),
             );
             if !restored.failed.is_empty() {
                 *undo = Some(CullOp::Trashed(restored.failed));
@@ -624,37 +985,22 @@ pub fn undo_op(
             outcome.invalidated_ids = restored.ids;
             (outcome, redo)
         }
-        CullOp::Moved(entries) => {
-            let total = entries.len();
-            let dir = entries
-                .first()
-                .and_then(|e| e.dest.parent())
-                .map(Path::to_path_buf);
-            let mut companion_errors = 0;
-            let mut first_companion_error = None;
-            let restored = restore_batch(pl, entries, reinsert, |e| match e.item.source.path() {
-                Some(p) => {
-                    fileops::move_back(&e.dest, p)?;
-                    restore_companions(
-                        e.companions
-                            .iter()
-                            .map(|(dest, orig)| (dest.as_path(), orig.as_path())),
-                        fileops::move_back,
-                        &mut companion_errors,
-                        &mut first_companion_error,
-                    );
-                    Ok(())
-                }
-                None => Err("not a file source".to_string()),
-            });
+        Done::UndoMove {
+            restored,
+            dir,
+            reinsert,
+            companions,
+        } => {
+            let total = restored.len();
+            let restored = reinsert_batch(pl, restored, reinsert);
             let text = undo_status(
                 "moved",
                 "back",
                 restored.ids.len(),
                 total,
                 restored.first_error.as_deref(),
-                companion_errors,
-                first_companion_error.as_deref(),
+                companions.errors,
+                companions.first_error.as_deref(),
             );
             if !restored.failed.is_empty() {
                 *undo = Some(CullOp::Moved(restored.failed));
@@ -671,41 +1017,13 @@ pub fn undo_op(
             outcome.invalidated_ids = restored.ids;
             (outcome, redo)
         }
-        CullOp::Copied { made, sources, dir } => {
-            let total = made.len();
-            let mut failed = Vec::new();
-            let mut kept = 0;
-            let mut first_error: Option<String> = None;
-            for (path, stamp) in made {
-                // A copy already gone (deleted by hand meanwhile) counts as undone.
-                if !fileops::occupied(&path) {
-                    continue;
-                }
-                // A copy changed since (retouched in the bin) may be someone's work now: kept, and
-                // not retried - the permanent delete is only for the bytes blik wrote.
-                if crate::edit_undo::Stamp::of(&path).ok() != Some(stamp) {
-                    kept += 1;
-                    first_error.get_or_insert(format!(
-                        "{} changed since the copy - kept",
-                        path.file_name().unwrap_or_default().to_string_lossy()
-                    ));
-                    continue;
-                }
-                if let Err(e) = fileops::permanent_delete(&path) {
-                    first_error.get_or_insert(e);
-                    failed.push((path, stamp));
-                }
-            }
-            let text = undo_status(
-                "removed",
-                "copies",
-                total - failed.len() - kept,
-                total,
-                first_error.as_deref(),
-                0,
-                None,
-            );
-            let any_removed = failed.len() + kept < total;
+        Done::UndoCopy {
+            text,
+            failed,
+            sources,
+            dir,
+            redo,
+        } => {
             if !failed.is_empty() {
                 *undo = Some(CullOp::Copied {
                     made: failed,
@@ -713,7 +1031,7 @@ pub fn undo_op(
                     dir: dir.clone(),
                 });
             }
-            let redo = (reinsert && any_removed).then_some(CullRedo::Send {
+            let redo = redo.then_some(CullRedo::Send {
                 ids: sources,
                 dir,
                 copy: true,
@@ -731,10 +1049,22 @@ pub fn redo(
     r: &CullRedo,
     companions: &CompanionRule,
 ) -> Outcome {
+    match plan_redo(pl, r, companions) {
+        Ok(job) => apply(pl, undo, job.run(&|| {})).0,
+        Err(o) => o,
+    }
+}
+
+/// The planning half of [`redo`].
+pub fn plan_redo(
+    pl: &Playlist,
+    r: &CullRedo,
+    companions: &CompanionRule,
+) -> Result<CullJob, Outcome> {
     match r {
-        CullRedo::Trash(ids) => trash_ids(pl, undo, ids, false, companions),
+        CullRedo::Trash(ids) => plan_trash(pl, ids, false, companions),
         CullRedo::Send { ids, dir, copy } => {
-            send_to_dir(pl, undo, ids, dir, *copy, "redo, u to undo", companions)
+            plan_send(pl, ids, dir, *copy, "redo, u to undo", companions)
         }
     }
 }
@@ -1275,5 +1605,75 @@ mod tests {
             undo_status("moved", "back", 1, 1, None, 1, Some("busy")),
             "undo: moved 1 back; 1 companion file not restored: busy"
         );
+    }
+
+    #[test]
+    fn a_job_runs_on_another_thread_while_the_user_riffles() {
+        // T-049: plan on the UI thread, run on a worker, the cursor moves meanwhile, then apply
+        let (inbox, bin, mut pl, targets) = setup(5, 1);
+        let mut undo = None;
+        let job = plan_targets(&pl, &targets, 1, false, &CompanionRule::builtin()).unwrap();
+        assert_eq!((job.len(), job.verb()), (1, "moving"));
+        let worker = std::thread::spawn(move || job.run(&|| {}));
+        pl.go(3); // riffled on while the move ran
+        let done = worker.join().unwrap();
+        assert!(
+            !inbox.join("img_1.png").exists(),
+            "the file moved before apply"
+        );
+        assert_eq!(ids(&pl), vec![0, 1, 2, 3, 4], "the list waits for apply");
+        let (o, _) = apply(&mut pl, &mut undo, done);
+        assert_eq!(o.status, "moved img_1.png  (slot 1, u to undo)");
+        assert_eq!(
+            ids(&pl),
+            vec![0, 2, 3, 4],
+            "removed by id, not by the old cursor"
+        );
+        assert_eq!(
+            pl.current_id(),
+            Some(3),
+            "the image the user went to stays current"
+        );
+        assert!(!o.changed);
+        // the undo the same way: back at its old place, with the cursor on it
+        let job = plan_undo(&mut undo, true).unwrap();
+        assert!(undo.is_none(), "taken out while it runs");
+        let done = std::thread::spawn(move || job.run(&|| {})).join().unwrap();
+        pl.go(0);
+        let (o, redo) = apply(&mut pl, &mut undo, done);
+        assert_eq!(o.status, "undo: moved 1 back");
+        assert_eq!(ids(&pl), vec![0, 1, 2, 3, 4]);
+        assert_eq!(pl.current_id(), Some(1));
+        assert!(inbox.join("img_1.png").exists() && !bin.join("img_1.png").exists());
+        assert!(matches!(redo, Some(CullRedo::Send { copy: false, .. })));
+        cleanup(&[&inbox, &bin]);
+    }
+
+    #[test]
+    fn a_job_ticks_once_per_image_and_counts_trash_and_copy_verbs() {
+        let (inbox, bin, mut pl, _) = setup(3, 0);
+        for id in [0, 1, 2] {
+            pl.mark_toggle(id);
+        }
+        let ticks = std::cell::Cell::new(0);
+        let job = plan_send(
+            &pl,
+            &pl.action_targets(),
+            &bin,
+            true,
+            "u",
+            &CompanionRule::builtin(),
+        )
+        .unwrap();
+        assert_eq!(job.verb(), "copying");
+        let mut undo = None;
+        let (o, _) = apply(&mut pl, &mut undo, job.run(&|| ticks.set(ticks.get() + 1)));
+        assert_eq!(ticks.get(), 3);
+        assert_eq!(o.status, "copied 3 images  (u)");
+        let job = plan_trash(&pl, &[0], true, &CompanionRule::builtin()).unwrap();
+        assert_eq!(job.verb(), "deleting");
+        assert!(plan_trash(&pl, &[], false, &CompanionRule::builtin()).is_err());
+        assert!(plan_undo(&mut None, true).is_err());
+        cleanup(&[&inbox, &bin]);
     }
 }

@@ -128,7 +128,9 @@ next-image) - no sugar, raw CSV + charts in bench/.
   marks, shift+m clears marks. Companion files travel with an image (`shot.xmp`,
   `shot.json`, `shot.txt`, `shot.cr2` - the RAW of a RAW+JPEG pair - and `shot.jpg.xmp` /
   `shot.jpg.json`) on move / copy / trash and come back on undo; `[cull] companion_exts`
-  changes the list, `[cull] companions = false` turns it off. Folder tree (v0.5): `t` shows
+  changes the list, `[cull] companions = false` turns it off. A move to another drive runs
+  in the background (the status line counts "moving 12/50 ..."); you keep riffling, other
+  file-changing keys wait for it, and q closes blik when it ends. Folder tree (v0.5): `t` shows
   a side panel with the whole filesystem, read one folder at a time as you expand it (never
   a recursive walk), revealed to the folder you opened; there j/k move, l/h expand /
   collapse, Enter loads the folder into the viewer or grid, digits set cull target N to the

@@ -556,7 +556,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             RowAction::NewFolder(parent) => app.tree.open_prompt(parent),
             RowAction::Drop { dir, ids, copy } => {
                 app.tree.spring = None;
-                app.drop_onto(&dir, &ids, copy);
+                app.drop_onto(&dir, &ids, copy, ctx);
             }
             RowAction::SpringHover(key) => {
                 repaint = false; // the timer below schedules exactly the wake it needs

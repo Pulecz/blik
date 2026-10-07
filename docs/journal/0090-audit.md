@@ -36,7 +36,8 @@ a pass pointed. The helper scripts lived in the session's scratch directory and 
   - Fix: `decode_bytes` runs the decoders through `decode::guarded`, so a panic becomes "the
     decoder crashed on it (...)" for that file. `batch::process` guards the encoders too.
   - Test: `a_panicking_decoder_becomes_an_error`.
-- **F2 - cull moves, copies and trash run on the UI thread.** FILED as T-049.
+- **F2 - cull moves, copies and trash run on the UI thread.** FILED as T-049; fixed in
+  journal 0091 (D-107).
   - Evidence: `main.rs` calls `cull::send_to_dir` / `send_targets` / `trash_targets` directly
     in key handling.
   - On one filesystem a move is a rename (microseconds). Across filesystems it is a full copy,
