@@ -58,7 +58,7 @@ pub fn sort_paths(paths: &mut [PathBuf], key: SortKey, reverse: bool) {
 /// with S3-lite (v0.1.x), extending this list alongside their decoder backends.
 pub const IMG_EXTS: &[&str] = &[
     "jpg", "jpeg", "png", "gif", "webp", "bmp", "tif", "tiff", "svg", "svgz", "heic", "heif",
-    "hif", "avif",
+    "hif", "avif", "jxl",
 ];
 
 /// Whether `p` has an image extension (case-insensitive).

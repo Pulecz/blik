@@ -242,7 +242,8 @@ Viewer
   T-011, journal 0069): winit 0.30.13 has no Wayland file drop; blocked upstream
 - Magic-byte format sniffing, never trust the extension [Loupe/glycin] - BUILT for 0.6.13
   (T-014, journal 0065: decode.rs `backend_for` - HEIF, the raster signatures, then SVG text;
-  the extension only breaks ties; JXL/RAW sniff lands with their decoders in v0.9)
+  the extension only breaks ties; JXL sniff BUILT with its decoder, D-100; RAW lands with its
+  decoder in v0.9)
 - Fit that never ENLARGES a small image (swayimg `optimal`, feh `--scale-down`, XnViewMP
   fitLarge - all default to no-upscale; blik-core view.rs `base_scale` has no 1.0 clamp) -
   PLANNED (v0.8, a `[view]` default decision)
@@ -276,7 +277,7 @@ Viewer
   [BENCHMARKS.md] - PLANNED (v0.8, O-13)
 - JPEG XL decode via jxl-oxide (pure Rust) - or jpegxl-rs over libjxl 0.11, which is what
   Loupe/glycin AND XnViewMP actually ship (RESEARCH_Loupe.md: jxl-oxide is in neither lock
-  file) - PLANNED (v0.9; the S3 format spike decides, speed + dependency weight)
+  file) - BUILT for 0.6.19 with jxl-oxide (D-100, journal 0084; jpegxl-rs is GPL, D-068)
 - Color management: embedded ICC -> sRGB on decode via moxcms, untagged = sRGB; monitor
   profiles later [Loupe/glycin; XnViewMP lcms2 (shipped OFF by default)] - PLANNED (v0.9)
 - COMPARE view: 2-up, linked zoom/pan, one ACTIVE + one REFERENCE pane, cull keys live
@@ -586,8 +587,8 @@ earlier "Batch compress / optimize ... open question O-2" line is superseded)
   its full-name sidecar into `RAW/` next to it; same dry run / `--apply` / undo log
 - v0.7.x: wrong extensions, RAW split, duplicates, CBZ, PDF, contact sheet, JPEG optimize,
   PNG squeeze (oxipng), animated WebP (T-043; lossy stills moved into v0.7.0, D-072 /
-  D-073), JPEG XL view + `cjxl` hook; sRGB with v0.9 colour - PLANNED (D-065, D-068,
-  T-034..T-041)
+  D-073), JPEG XL view + `cjxl` hook (BUILT, D-100); sRGB with v0.9 colour - PLANNED (D-065,
+  D-068, T-034..T-041)
 RAW
 - RAW = EMBEDDED PREVIEW FIRST: open a RAW by its embedded JPEG (size gate: skip a preview
   smaller than the fit rect; honor orientation) behind the pluggable decoder trait - what
@@ -1307,6 +1308,7 @@ missing here.
 | D-097 | 2026-10-07 | `blik sheet -o DIR` (T-037): contact sheets, one JPEG per page at `[batch] jpeg_quality`; folders / files / `-r` grouped like `blik pack` (`pack::plan`); defaults 6 cols x 8 rows of 256 px cells (`--cols 1-20`, `--rows 1-50`, `--size 64-1024`, `--no-labels`), light grey background (superseded by D-099: themes), file names centred under each cell and cut with "..."; a photo that does not decode leaves an empty cell with its name; pages named `<folder>-sheet.jpg` or `-sheet-01.jpg`...; never replaces. Labels: Ubuntu Light from epaint_default_fonts, outlines by skrifa, filled by tiny-skia - all three already compiled in (no ab_glyph, D-068 superseded for this) | 5 | owner, journal 0081 |
 | D-098 | 2026-10-07 | Animated WebP output (T-043, `libwebp` feature): `convert --to webp` of an animated GIF / WebP keeps every frame and its delay, loops forever (the source's loop count is not read), lossy at the WebP quality or `--lossless` (pixel-exact, `exact` on); own FFI to libwebpmux's WebPAnimEncoder (struct layouts mirrored from the installed headers, sizes asserted in a test; build.rs probes libwebpmux); metadata does not travel and is counted as lost; without the feature the file is skipped "animated WebP needs the libwebp feature"; shrink and other targets still skip animations unless `--first-frame` | 5 | owner, journal 0082 |
 | D-099 | 2026-10-07 | Contact sheet themes (T-047; owner on the 242 grey of D-097: "looks like a screenshot of windows explorer"): presets `light` (background 230,230,230, ink 32 - the default), `dark` (30 / 200, a film proof sheet), `print` (white, black ink, a 1 px grey 180 frame round each photo); `--theme NAME`, `--background C`, `--ink C` where C is `R,G,B` or `#rrggbb`; `[sheet] theme / background / ink` set the defaults, each flag overrides its key, a colour overrides the preset's; bad config values warn and keep the default, bad flags are refused | 5 | owner, journal 0083 |
+| D-100 | 2026-10-07 | JPEG XL (T-040; a media library organizer will store its big PNGs as lossless JPEG XL, a media library organizer:D-094): VIEW = jxl-oxide =0.12.6 behind the `jxl` feature, in the default and package feature sets (+3,215,472 B stripped, 29.37 -> 32.59 MB, measured; on despite the ~1 MB rule of D-094 because it opens a format, not an output); sniffed by its bytes (codestream `FF 0A`, container `JXL ` box) before the extension; first frame only, the header orientation applied, 8 bits per channel (16-bit rounds v / 257 like the PNG path), no colour management (as every format until v0.9), CMYK refused; `check` decodes it (no checksum: a partial check), fixext / clipboard know `jxl` / `image/jxl`. RECOMPRESS = `blik recompress -o DIR` (fix family): JPEG -> NAME.jxl through `cjxl --lossless_jpeg=1` run from argv into a temp file (the first D-014 hook; refused before any file when cjxl is missing), checked by restoring it with jxl-oxide and comparing bytes, written by blik (never replacing); `--restore` = jxl-oxide's JPEG reconstruction, no djxl (supersedes D-068's djxl restore: one tool fewer, and the same code verifies the forward step); a JXL of pixels only is skipped; PKGBUILD optdepends libjxl | 5, 12 | owner (batch T-040 + T-047), journal 0084 |
 
 ## 12. Extensibility architecture
 

@@ -38,6 +38,7 @@ pub enum Kind {
     Tiff,
     Bmp,
     Svg,
+    Jxl,
 }
 
 impl Kind {
@@ -50,14 +51,17 @@ impl Kind {
             Kind::Heif => "HEIF/AVIF",
             Kind::Tiff => "TIFF",
             Kind::Bmp => "BMP",
+            Kind::Jxl => "JPEG XL",
             Kind::Svg => "SVG",
         }
     }
 
     /// Whether damage inside the picture data can go unnoticed (no checksum over it).
     pub fn partial(self) -> bool {
-        matches!(self, Kind::Webp | Kind::Heif | Kind::Tiff | Kind::Bmp)
-            || (self == Kind::Jpeg && !cfg!(feature = "turbo"))
+        matches!(
+            self,
+            Kind::Webp | Kind::Heif | Kind::Tiff | Kind::Bmp | Kind::Jxl
+        ) || (self == Kind::Jpeg && !cfg!(feature = "turbo"))
     }
 }
 
@@ -71,6 +75,8 @@ pub fn sniff(ext: Option<&str>, bytes: &[u8]) -> Option<Kind> {
         Some(Kind::Webp)
     } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
         Some(Kind::Gif)
+    } else if crate::decode::looks_like_jxl(bytes) {
+        Some(Kind::Jxl)
     } else if bytes.len() >= 12 && &bytes[4..8] == b"ftyp" {
         Some(Kind::Heif)
     } else if bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*") {
@@ -103,7 +109,7 @@ fn check_kind(kind: Kind, ext: Option<&str>, bytes: &[u8]) -> Verdict {
         Kind::Webp => riff_walk(bytes),
         Kind::Gif => gif_walk(bytes),
         Kind::Heif => bmff_walk(bytes),
-        Kind::Tiff | Kind::Bmp | Kind::Svg => Ok(None),
+        Kind::Tiff | Kind::Bmp | Kind::Svg | Kind::Jxl => Ok(None),
     };
     let warning = match walked {
         Err(e) => return Verdict::Damaged(e),
@@ -113,6 +119,8 @@ fn check_kind(kind: Kind, ext: Option<&str>, bytes: &[u8]) -> Verdict {
         Kind::Jpeg => jpeg_decode(bytes),
         // without libheif the size walk is all there is
         Kind::Heif if !cfg!(feature = "heif") => Ok(()),
+        // without the decoder nothing about a JPEG XL can be checked
+        Kind::Jxl if !cfg!(feature = "jxl") => return Verdict::Unsupported,
         _ => crate::decode::decode_bytes(ext, bytes)
             .map(|_| ())
             .map_err(|e| e.to_string()),

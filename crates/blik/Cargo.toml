@@ -21,7 +21,7 @@ eframe = { version = "0.36", default-features = false, features = ["default_font
 libc = "0.2"
 
 [features]
-default = ["turbo", "avif-out", "png-squeeze"]
+default = ["turbo", "avif-out", "png-squeeze", "jxl"]
 # Pass-throughs to blik-core (D-087): lossless JPEG edits via the system libjpeg-turbo, and AVIF
 # output (rav1e). `--no-default-features` drops both: the minimal / pure-Rust build.
 turbo = ["blik-core/turbo"]
@@ -32,3 +32,5 @@ heif = ["blik-core/heif"]
 libwebp = ["blik-core/libwebp"]
 # Pass-through: PNG squeeze in `blik optimize` (oxipng, T-038, D-094).
 png-squeeze = ["blik-core/png-squeeze"]
+# Pass-through: JPEG XL viewing (jxl-oxide, T-040, D-100).
+jxl = ["blik-core/jxl"]

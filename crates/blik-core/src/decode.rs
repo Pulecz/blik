@@ -65,6 +65,7 @@ enum Backend {
     Image,
     Svg,
     Heif,
+    Jxl,
 }
 
 /// The bytes decide (T-014: a PNG named `.jpg`, a JPEG named `.heic` still open); the extension only
@@ -72,6 +73,9 @@ enum Backend {
 fn backend_for(ext: Option<&str>, bytes: &[u8]) -> Backend {
     if looks_like_heif(bytes) {
         return Backend::Heif;
+    }
+    if looks_like_jxl(bytes) {
+        return Backend::Jxl;
     }
     if looks_like_raster(bytes) {
         return Backend::Image;
@@ -82,6 +86,7 @@ fn backend_for(ext: Option<&str>, bytes: &[u8]) -> Backend {
     match ext {
         Some("svg") | Some("svgz") => Backend::Svg,
         Some("heic") | Some("heif") | Some("hif") | Some("avif") => Backend::Heif,
+        Some("jxl") => Backend::Jxl,
         _ => Backend::Image,
     }
 }
@@ -115,6 +120,14 @@ fn looks_like_heif(bytes: &[u8]) -> bool {
         )
 }
 
+/// A JPEG XL file: the bare codestream (`FF 0A`) or the ISO BMFF container (its `JXL ` box).
+pub fn looks_like_jxl(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0xFF, 0x0A])
+        || bytes.starts_with(&[
+            0, 0, 0, 0x0C, b'J', b'X', b'L', b' ', 0x0D, 0x0A, 0x87, 0x0A,
+        ])
+}
+
 /// Decode a `Source` to `Frames` (one frame for a still, many for animated GIF/WebP). Reads the bytes,
 /// dispatches to a backend by extension/magic, and applies EXIF orientation on the still raster (`image`)
 /// path. SVG and HEIF return an already-upright single frame.
@@ -131,6 +144,7 @@ pub fn decode_bytes(ext: Option<&str>, bytes: &[u8]) -> Result<Frames, DecodeErr
     match backend_for(ext, bytes) {
         Backend::Svg => Ok(Frames::still(svg::decode_svg(bytes)?)),
         Backend::Heif => Ok(Frames::still(heif::decode_heif(bytes)?)),
+        Backend::Jxl => Ok(Frames::still(jxl::decode_jxl(bytes)?)),
         Backend::Image => {
             // Animated GIF, or webp that actually has an ANIM chunk, goes through the frame decoder.
             // A STATIC webp (VP8/VP8L, even with a VP8X header) must NOT - image's into_frames expects
@@ -330,6 +344,78 @@ mod heif {
     }
 }
 
+/// JPEG XL backend (jxl-oxide, T-040, D-100), behind the `jxl` feature. The first frame, upright
+/// (the stream applies the header's orientation), 8 bits per channel; no colour management (as for
+/// every other format until v0.9), so pixels are in the file's own colour space.
+#[cfg(feature = "jxl")]
+mod jxl {
+    use super::{DecodeError, DecodedImage};
+    use jxl_oxide::{JxlImage, PixelFormat};
+
+    pub fn decode_jxl(bytes: &[u8]) -> Result<DecodedImage, DecodeError> {
+        let err = |e: &dyn std::fmt::Display| DecodeError::Format(format!("jxl: {e}"));
+        let image = JxlImage::builder().read(bytes).map_err(|e| err(&e))?;
+        let format = image.pixel_format();
+        if format.has_black() {
+            return Err(DecodeError::Format(
+                "jxl: CMYK JPEG XL is not supported".into(),
+            ));
+        }
+        if image.num_loaded_keyframes() == 0 {
+            return Err(DecodeError::Format("jxl: no frame (cut off?)".into()));
+        }
+        let render = image.render_frame(0).map_err(|e| err(&e))?;
+        let mut stream = render.stream();
+        let (w, h, ch) = (stream.width(), stream.height(), stream.channels() as usize);
+        let mut samples = vec![0u8; w as usize * h as usize * ch];
+        let written = stream.write_to_buffer(&mut samples);
+        if written != samples.len() {
+            return Err(DecodeError::Format(format!(
+                "jxl: {written} of {} samples",
+                samples.len()
+            )));
+        }
+        let rgba = match (ch, format) {
+            (4, PixelFormat::Rgba) => samples,
+            (3, _) => samples
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .flat_map(|p| [p[0], p[1], p[2], 255])
+                .collect(),
+            (2, _) => samples
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .flat_map(|p| [p[0], p[0], p[0], p[1]])
+                .collect(),
+            (1, _) => samples.iter().flat_map(|&g| [g, g, g, 255]).collect(),
+            _ => {
+                return Err(DecodeError::Format(format!(
+                    "jxl: {ch} channels ({format:?}) not supported"
+                )))
+            }
+        };
+        Ok(DecodedImage {
+            width: w,
+            height: h,
+            rgba,
+        })
+    }
+}
+
+/// Stub when the `jxl` feature is off.
+#[cfg(not(feature = "jxl"))]
+mod jxl {
+    use super::{DecodeError, DecodedImage};
+
+    pub fn decode_jxl(_bytes: &[u8]) -> Result<DecodedImage, DecodeError> {
+        Err(DecodeError::Format(
+            "JPEG XL support not compiled in (rebuild with --features jxl)".into(),
+        ))
+    }
+}
+
 /// Animated GIF / WebP backend (image crate): every frame to full-canvas RGBA + a per-frame delay.
 mod anim {
     use super::DecodeError;
@@ -485,7 +571,7 @@ mod tests {
     /// 'rectangle 8,0 15,11' a.png` + `avifenc -s 10 -y 444 -r full -q 100 a.png
     /// yuv444-alpha.avif`; the opaque PNG + `-y 420 -r full -q 90` for yuv420.avif. They
     /// mirror the two groups of the owner's T-001 report (YUV444 + alpha, YUV420).
-    #[cfg(feature = "heif")]
+    #[cfg(any(feature = "heif", feature = "jxl"))]
     fn decode_fixture(name: &str) -> DecodedImage {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("testdata")
@@ -601,5 +687,89 @@ mod tests {
         let mid = ((15 * 40 + 20) * 4) as usize;
         assert_eq!(&img.rgba[mid..mid + 4], &[255, 0, 0, 255]);
         assert!(is_vector(Some("svg"), svg));
+    }
+
+    /// JPEG XL fixtures (testdata/jxl-*), 32x24, made with libjxl 0.12's cjxl from ImageMagick
+    /// PNGs: `jxl-src.png` = a 4-corner colour blend (`-sparse-color bilinear '0,0 red 31,0 blue
+    /// 0,23 lime 31,23 white'`); `-d 0` -> jxl-lossless.jxl, `-d 0 --container=1` ->
+    /// jxl-container.jxl, `-d 1` -> jxl-lossy.jxl; the same blend with alpha i/w -> jxl-rgba.*;
+    /// a 16-bit grey gradient -> jxl-deep.*; jxl-rot6.jpg (EXIF Orientation 6) through
+    /// `--lossless_jpeg=1` -> jxl-rot6.jxl (header orientation 6).
+    #[cfg(feature = "jxl")]
+    fn max_diff(a: &DecodedImage, b: &DecodedImage) -> u8 {
+        assert_eq!((a.width, a.height), (b.width, b.height));
+        a.rgba
+            .iter()
+            .zip(&b.rgba)
+            .map(|(x, y)| x.abs_diff(*y))
+            .max()
+            .unwrap_or(0)
+    }
+
+    #[cfg(feature = "jxl")]
+    #[test]
+    fn lossless_jxl_decodes_to_the_pngs_pixels() {
+        let png = decode_fixture("jxl-src.png");
+        for name in ["jxl-lossless.jxl", "jxl-container.jxl"] {
+            assert_eq!(max_diff(&decode_fixture(name), &png), 0, "{name}");
+        }
+        let rgba = decode_fixture("jxl-rgba.png");
+        assert_eq!(
+            max_diff(&decode_fixture("jxl-rgba.jxl"), &rgba),
+            0,
+            "alpha kept"
+        );
+        // 16 bits per channel reach blik as 8: both decoders round v / 257
+        let deep = decode_fixture("jxl-deep.png");
+        assert_eq!(
+            max_diff(&decode_fixture("jxl-deep.jxl"), &deep),
+            0,
+            "16-bit"
+        );
+    }
+
+    #[cfg(feature = "jxl")]
+    #[test]
+    fn lossy_and_oriented_jxl_decode_upright() {
+        let png = decode_fixture("jxl-src.png");
+        let lossy = decode_fixture("jxl-lossy.jxl");
+        assert!(max_diff(&lossy, &png) <= 24, "{}", max_diff(&lossy, &png));
+        // header orientation 6: stored 32x24, shown 24x32 like the oriented JPEG it came from
+        let jxl = decode_fixture("jxl-rot6.jxl");
+        let jpeg = decode_fixture("jxl-rot6.jpg");
+        assert_eq!((jxl.width, jxl.height), (24, 32));
+        assert!(max_diff(&jxl, &jpeg) <= 8, "{}", max_diff(&jxl, &jpeg));
+    }
+
+    #[cfg(feature = "jxl")]
+    #[test]
+    fn jxl_is_found_by_its_bytes() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata");
+        for name in ["jxl-lossless.jxl", "jxl-container.jxl"] {
+            let bytes = std::fs::read(dir.join(name)).unwrap();
+            assert!(looks_like_jxl(&bytes), "{name}");
+            let f = decode_bytes(Some("png"), &bytes).expect("a .jxl named .png still opens");
+            assert_eq!(f.frames[0].image.width, 32);
+            assert_eq!(
+                crate::check::check_bytes(Some("jxl"), &bytes).1,
+                crate::check::Verdict::Ok
+            );
+            let cut = &bytes[..bytes.len() / 2];
+            assert!(
+                matches!(
+                    crate::check::check_bytes(Some("jxl"), cut).1,
+                    crate::check::Verdict::Damaged(_)
+                ),
+                "{name} cut in half"
+            );
+        }
+        assert_eq!(crate::clipboard::mime_of(&[0xFF, 0x0A, 0]), "image/jxl");
+    }
+
+    #[cfg(not(feature = "jxl"))]
+    #[test]
+    fn jxl_without_the_feature_says_so() {
+        let e = decode_bytes(Some("jxl"), &[0xFF, 0x0A, 0, 0]).unwrap_err();
+        assert!(e.to_string().contains("not compiled in"), "{e}");
     }
 }

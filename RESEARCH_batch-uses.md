@@ -5,7 +5,8 @@ Status: LIVING inventory (D-028; findings only - verdicts live in DESIGN.md). La
 added (D-064..D-068) - the PROPOSED lines below are superseded where the ruling differs.
 2026-10-07 uses 1, 2, 9, 10 built (blik: HAVE lines, journal 0050). 2026-10-07 why blik's
 WebP was big (use 19); lossy WebP built (journal 0054); uses 4 + 5 built (journal 0055);
-uses 6 + 7 built (journal 0056);
+uses 6 + 7 built (journal 0056); 2026-10-07 use 22 built (recompress + JPEG XL view,
+journal 0084);
 use 3 measured by spike S12 (journal 0057);
 uses 3 + 8 built (journal 0058); XMP carry (journal 0066);
 uses 11 + 12 built (journal 0067);
@@ -339,6 +340,8 @@ blog) - still a lossy generation; JPEG XL lossless JPEG recompression, about 20%
 restorable byte for byte (`cjxl --lossless_jpeg=1`, jpegxl.info). blik: both Rust routes are
 copyleft (finding 5); a JXL archive is also not a JPEG any more. Value: storage on archives
 only. PROPOSED: out as native code; a shell-out hook to `cjxl` later, spike n.
+Superseded by D-068 and D-100: blik: HAVE as `blik recompress` (cjxl hook, checked by a
+byte-exact restore) and `--restore` (jxl-oxide, no tool); .jxl files open (journal 0084).
 
 ## Questions for the owner (to rule with the cut list)
 1. ORGANIZE commands (4, 5, 11, 12): in place with a dry run first (print the plan, then

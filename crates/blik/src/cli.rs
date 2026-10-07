@@ -35,6 +35,7 @@ pub const USAGE: &str = "usage: blik shrink  -o DIR [OPTIONS] INPUT...
 pub const FIX_USAGE: &str = "usage: blik strip  -o DIR [--gps-only] [OPTIONS] INPUT...
        blik orient -o DIR [--allow-lossy] [OPTIONS] INPUT...
        blik optimize -o DIR [--progressive] [--level N] [OPTIONS] INPUT...
+       blik recompress -o DIR [--restore] [OPTIONS] INPUT...
 
   Write NEW files into DIR under their own names (created if missing). Sources are only read; a
   file already in DIR is never replaced - the new one is named 'name (1).jpg'.
@@ -53,6 +54,11 @@ pub const FIX_USAGE: &str = "usage: blik strip  -o DIR [--gps-only] [OPTIONS] IN
            get smaller is copied as it is; other formats skipped
   --progressive  optimize: write JPEGs progressive (often a few % smaller again)
   --level N      optimize: oxipng effort 0-6 (default 2; higher is slower, rarely much smaller)
+  recompress  each JPEG into NAME.jxl, a JPEG XL that holds the JPEG's exact bytes (about 20 %
+           smaller; libjxl's cjxl --lossless_jpeg=1); checked to give the JPEG back byte for byte
+           before it is written; other formats skipped. Needs cjxl (libjxl)
+  --restore      recompress: each such JPEG XL back into NAME.jpg, identical to the original
+                 (no tool needed); a JPEG XL of pixels only has no original and is skipped
 
   -o, --out DIR        output folder (required)
   -r, --recursive      folders include their subfolders, mirrored under DIR
@@ -318,7 +324,7 @@ pub fn run_sheet(args: &[String], config_path: Option<&Path>) -> i32 {
 /// The usage text of a produce command.
 fn usage(sub: &str) -> &'static str {
     match sub {
-        "strip" | "orient" | "optimize" => FIX_USAGE,
+        "strip" | "orient" | "optimize" | "recompress" => FIX_USAGE,
         _ => USAGE,
     }
 }
@@ -396,6 +402,7 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
     let mut allow_lossy = false;
     let mut progressive = false;
     let mut level = 2u8;
+    let mut restore = false;
     // flags that only shrink / convert understand, for strip / orient's refusal
     let mut encoder_flag: Option<String> = None;
     let mut it = args.iter();
@@ -425,6 +432,7 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
             "--allow-lossy" if sub == "orient" => allow_lossy = true,
             "--progressive" if sub == "optimize" => progressive = true,
             "--level" if sub == "optimize" => level = number(&value(a)?, 0, 6, a)? as u8,
+            "--restore" if sub == "recompress" => restore = true,
             "-r" | "--recursive" => recursive = true,
             "-v" | "--verbose" => {}
             "--first-frame" => first_frame = true,
@@ -471,7 +479,7 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
             }
             Op::Convert
         }
-        "strip" | "orient" | "optimize" => {
+        "strip" | "orient" | "optimize" | "recompress" => {
             if let Some(flag) = encoder_flag {
                 return Err(format!(
                     "{flag} is a shrink / convert option ({sub} never re-encodes by choice)"
@@ -482,6 +490,10 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
                 "orient" => Op::Orient {
                     lossy_quality: allow_lossy.then_some(loaded.edit_jpeg_fallback_quality),
                 },
+                "recompress" => {
+                    blik_core::recompress::ready(restore)?;
+                    Op::Recompress { restore }
+                }
                 _ => Op::Optimize { progressive, level },
             }
         }

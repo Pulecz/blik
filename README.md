@@ -10,8 +10,8 @@ photo-management DAM.
 
 Status: v0.6.4 released (rotate / flip / crop write-back, undo history + redo); v0.7 (CLI
 batch) next. A fast viewer exists - background-prefetch riffle, zoom (cursor-anchored) / pan
-/ rotate, fixed-scale modes, EXIF orientation, animated gif/webp with frame-step, SVG (plus
-optional HEIF/AVIF) - alongside keystroke CULL (trash / move / copy into target bins,
+/ rotate, fixed-scale modes, EXIF orientation, animated gif/webp with frame-step, SVG, JPEG XL
+(plus optional HEIF/AVIF) - alongside keystroke CULL (trash / move / copy into target bins,
 marks + batch + a session undo / redo history that never overwrites a file, with a lock
 against accidental moves) and a virtualized thumbnail GRID overview (Enter toggles it;
 keyboard + mouse cursor nav, cull from the grid), plus a folder tree, a slideshow, folder
@@ -34,8 +34,8 @@ next-image) - no sugar, raw CSV + charts in bench/.
   returns to the image you last had there (`[session] resume = false` turns this off).
 - `cargo build --release --features heif,libwebp` adds HEIC/AVIF decoding (the system
   `libheif`) and lossy WebP output (the system `libwebp`); the default build has lossless
-  JPEG edits (libjpeg-turbo) and AVIF output (`avif-out`); `--no-default-features` is the
-  minimal pure-Rust build. `dist/PKGBUILD`'s `_features=` line lists the switches.
+  JPEG edits (libjpeg-turbo), AVIF output (`avif-out`) and JPEG XL viewing (`jxl`, pure Rust);
+  `--no-default-features` is the minimal pure-Rust build. `dist/PKGBUILD`'s `_features=` line lists the switches.
 - Batch (v0.7, headless, no window): `blik shrink -o DIR INPUT...` writes smaller copies
   (long edge 2048 px, JPEG quality 85 by default; `--size`, `--fill WxH`, `--max-size 500K`,
   `--quality`, `--to jpeg|png|webp|avif`; webp is lossy at quality 80, `--lossless` for
@@ -68,9 +68,12 @@ next-image) - no sugar, raw CSV + charts in bench/.
   folder's images into one comic archive or PDF, pages in natural order; JPEG pages go into
   the PDF without re-encoding. `blik sheet -o DIR INPUT...` draws contact sheets: each
   folder's photos as a grid of thumbnails with their names, one JPEG per page; `--theme light |
-  dark | print` (or `--background R,G,B`) sets its colours.
+  dark | print` (or `--background R,G,B`) sets its colours. `blik recompress -o DIR INPUT...`
+  stores each JPEG as a JPEG XL holding its exact bytes (about 20 % smaller; needs libjxl's
+  `cjxl`, and checks the round trip before writing); `--restore` gives back the identical JPEG.
 - Inspect (v0.7, read-only): `blik check INPUT...` finds damaged files (cut-off copies, lost
-  sectors in JPEG / PNG / GIF; for WebP / AVIF / HEIC only cut-off files and broken headers)
+  sectors in JPEG / PNG / GIF; for WebP / AVIF / HEIC / JPEG XL only cut-off files and broken
+  headers)
   and exits 1 when any is damaged; the viewer marks a cut-off JPEG it still shows. `blik
   stats INPUT...` sums up formats, sizes, dates per day, cameras, lenses and exposure ranges
   from headers and EXIF, without file names. `blik dupes INPUT...` lists duplicate images:

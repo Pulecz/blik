@@ -48,6 +48,9 @@ pub enum Op {
     /// (`progressive` = progressive coding), PNG recompressed by oxipng at `level` 0-6; every
     /// marker / chunk kept. A result that is not smaller is the source copied as it is.
     Optimize { progressive: bool, level: u8 },
+    /// A JPEG into a JPEG XL holding its exact bytes (`cjxl --lossless_jpeg=1`, T-040, D-100), or with
+    /// `restore` such a JPEG XL back to the identical JPEG ([`crate::recompress`]).
+    Recompress { restore: bool },
 }
 
 impl Op {
@@ -58,6 +61,8 @@ impl Op {
             Op::Strip { .. } => "strip",
             Op::Orient { .. } => "orient",
             Op::Optimize { .. } => "optimize",
+            Op::Recompress { restore: false } => "recompress",
+            Op::Recompress { restore: true } => "restore",
         }
     }
 }
@@ -338,6 +343,7 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
         Op::Optimize { progressive, level } => {
             return optimize_one(item, &bytes, progressive, level)
         }
+        Op::Recompress { restore } => return recompress_one(item, &bytes, restore),
         Op::Shrink { .. } | Op::Convert => {}
     }
     let ext = item
@@ -369,7 +375,10 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
         (_, Some(f)) => f,
         (Op::Shrink { .. }, None) => target_format(source, has_alpha),
         (Op::Convert, None) => return Err("convert needs a target format (--to)".into()),
-        (Op::Strip { .. } | Op::Orient { .. } | Op::Optimize { .. }, None) => {
+        (
+            Op::Strip { .. } | Op::Orient { .. } | Op::Optimize { .. } | Op::Recompress { .. },
+            None,
+        ) => {
             unreachable!("handled before decoding")
         }
     };
@@ -380,9 +389,11 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
             fill,
             max_bytes,
         } => (fill, Some(size), max_bytes),
-        Op::Convert | Op::Strip { .. } | Op::Orient { .. } | Op::Optimize { .. } => {
-            (None, None, None)
-        }
+        Op::Convert
+        | Op::Strip { .. }
+        | Op::Orient { .. }
+        | Op::Optimize { .. }
+        | Op::Recompress { .. } => (None, None, None),
     };
     let (img, cropped) = match fill {
         Some((fw, fh)) => crop_to_aspect(&img, fw, fh),
@@ -549,6 +560,46 @@ fn optimize_one(
         });
     }
     let dest = write_new(&item.dest_dir, same_name(&item.src), &out)?;
+    Ok(Outcome::Written {
+        dest,
+        bytes_in: bytes.len() as u64,
+        bytes_out: out.len() as u64,
+        lost: Vec::new(),
+        notes: Vec::new(),
+    })
+}
+
+/// Skip reason: recompress takes JPEGs only.
+pub const SKIP_NOT_JPEG: &str = "not a JPEG";
+/// Skip reason: restore takes JPEG XL only.
+pub const SKIP_NOT_JXL: &str = "not a JPEG XL";
+/// Skip reason: a JPEG XL of pixels has no original JPEG to give back.
+pub const SKIP_NO_JPEG_DATA: &str = "JPEG XL without a stored JPEG";
+
+/// `blik recompress`: JPEG -> `<stem>.jxl`, or with `restore` JPEG XL -> `<stem>.jpg`.
+fn recompress_one(item: &Item, bytes: &[u8], restore: bool) -> Result<Outcome, String> {
+    let (out, ext) = if restore {
+        if !crate::decode::looks_like_jxl(bytes) {
+            return Ok(Outcome::Skipped(SKIP_NOT_JXL));
+        }
+        match crate::recompress::restore_jpeg(bytes)? {
+            Some(jpeg) => (jpeg, "jpg"),
+            None => return Ok(Outcome::Skipped(SKIP_NO_JPEG_DATA)),
+        }
+    } else {
+        if sniff(bytes) != Some(Format::Jpeg) {
+            return Ok(Outcome::Skipped(SKIP_NOT_JPEG));
+        }
+        (crate::recompress::to_jxl(&item.src, bytes)?, "jxl")
+    };
+    let mut name = item
+        .src
+        .file_stem()
+        .unwrap_or(OsStr::new("image"))
+        .to_os_string();
+    name.push(".");
+    name.push(ext);
+    let dest = write_new(&item.dest_dir, &name, &out)?;
     Ok(Outcome::Written {
         dest,
         bytes_in: bytes.len() as u64,

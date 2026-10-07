@@ -27,6 +27,7 @@ pub mod pack;
 pub mod playlist;
 pub mod prefetch;
 pub mod recent;
+pub mod recompress;
 pub mod scan;
 pub mod session;
 pub mod sheet;

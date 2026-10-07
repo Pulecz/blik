@@ -349,6 +349,7 @@ fn canonical_ext(kind: crate::check::Kind, head: &[u8]) -> (&'static str, &'stat
         K::Tiff => ("tif", &["tif", "tiff"]),
         K::Bmp => ("bmp", &["bmp"]),
         K::Svg => ("svg", &["svg", "svgz"]),
+        K::Jxl => ("jxl", &["jxl"]),
         K::Heif
             if head
                 .get(8..12)

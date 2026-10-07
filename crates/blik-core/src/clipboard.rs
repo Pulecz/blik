@@ -35,6 +35,7 @@ pub fn mime_of(bytes: &[u8]) -> &'static str {
         }
         Some(Kind::Heif) => "image/heic",
         Some(Kind::Svg) => "image/svg+xml",
+        Some(Kind::Jxl) => "image/jxl",
         None => "application/octet-stream",
     }
 }

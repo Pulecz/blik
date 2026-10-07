@@ -1,27 +1,28 @@
 # RESEARCH: nomacs
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-09-16 rotate/flip write-back flipped (v0.6, journal
-0029); 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik
-status vs v0.4.1 + rulings, citations re-checked, measured section added). 2026-09-01 blik
-memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024). Source:
-reference/nomacs/ImageLounge/src (behavior + ideas only; full clone, HEAD 7633e737
-2026-08-26 = tag 3.23.3 + 32). All file:line below are relative to ImageLounge/src unless
-prefixed and were re-read 2026-08-29. Installed here: nomacs 1:3.23.3-1 (Arch), NOT launched
-for this pass (it opens a window on most flags). License: GPL-3.0 (confirmed). Lang: C++ /
-Qt6 ONLY - the build refuses anything else ("only Qt6 is supported")
-[../CMakeLists.txt:79-80]. The 2026-08-27 header's "Qt5-6" is superseded. Upstream:
-github.com/nomacs/nomacs. Maintenance state (GitHub API, 2026-08-29): ACTIVE - last push
-2026-08-26; two release lines run in parallel: stable 3.22.x (3.22.0 2025-12-28, 3.22.1
-2026-04-17, 3.22.2 2026-08-26 = "security updates in libraries", arm64 AppImage) and a beta
-3.23.x (3.23.1 2026-06-21, 3.23.2 2026-07-15, 3.23.3 2026-07-21 = "identical to 3.23.2 but
-fixes/upgrades in bundled libraries in Windows build", marked pre-release). Arch ships the
-BETA (3.23.3). 326 open issues + 5 open PRs, 3138 stars. The in-tree changelog.txt stops at
-3.16 and carries no dates - useless as a release source [changelog.txt:1-3]; default.ini is
-a 0-byte placeholder, all defaults are hard-coded in DkCore/DkSettings.cpp. The owner
-flagged nomacs as the ORGANIZER study; this seeds blik's organizer half. Discipline: blik is
-NOT a DAM and NOT an editor - reject scope creep. Zero occurrences of "wayland" in the whole
-source tree (grep) - it runs as a native Wayland client only because Qt6 does.
+verified: 2026-09-01. Changelog: 2026-10-07 JXL flipped to HAVE (D-100); 2026-09-16
+rotate/flip write-back flipped (v0.6, journal 0029); 2026-08-27 written; 2026-08-29 unfrozen
+(rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked,
+measured section added). 2026-09-01 blik memory-budget / decode-to-fit lines superseded
+(v0.4.2, journal 0024). Source: reference/nomacs/ImageLounge/src (behavior + ideas only;
+full clone, HEAD 7633e737 2026-08-26 = tag 3.23.3 + 32). All file:line below are relative to
+ImageLounge/src unless prefixed and were re-read 2026-08-29. Installed here: nomacs
+1:3.23.3-1 (Arch), NOT launched for this pass (it opens a window on most flags). License:
+GPL-3.0 (confirmed). Lang: C++ / Qt6 ONLY - the build refuses anything else ("only Qt6 is
+supported") [../CMakeLists.txt:79-80]. The 2026-08-27 header's "Qt5-6" is superseded.
+Upstream: github.com/nomacs/nomacs. Maintenance state (GitHub API, 2026-08-29): ACTIVE -
+last push 2026-08-26; two release lines run in parallel: stable 3.22.x (3.22.0 2025-12-28,
+3.22.1 2026-04-17, 3.22.2 2026-08-26 = "security updates in libraries", arm64 AppImage) and
+a beta 3.23.x (3.23.1 2026-06-21, 3.23.2 2026-07-15, 3.23.3 2026-07-21 = "identical to
+3.23.2 but fixes/upgrades in bundled libraries in Windows build", marked pre-release). Arch
+ships the BETA (3.23.3). 326 open issues + 5 open PRs, 3138 stars. The in-tree changelog.txt
+stops at 3.16 and carries no dates - useless as a release source [changelog.txt:1-3];
+default.ini is a 0-byte placeholder, all defaults are hard-coded in DkCore/DkSettings.cpp.
+The owner flagged nomacs as the ORGANIZER study; this seeds blik's organizer half.
+Discipline: blik is NOT a DAM and NOT an editor - reject scope creep. Zero occurrences of
+"wayland" in the whole source tree (grep) - it runs as a native Wayland client only because
+Qt6 does.
 
 ## Verdict legend
 `blik: HAVE / PARTIAL / MISSING (evidence). PROPOSED: ADD <slice> | REJECT why | POST-1.0 |
@@ -136,9 +137,9 @@ KEEP.` Slices = the 2026-08-28/29 rulings (v0.5 ... v1.0, post-1.0).
   resources().thumbDiskCache, optional cleanup at startup [DkCore/DkThumbs.h:129;
   DkCore/DkCachedThumb.h:11-58; DkCore/DkThumbs.cpp:106-111; DkCore/DkSettings.h:342,347].
   The 2026-08-27 draft did not know about the disk cache. blik: formats HAVE
-  JPEG/PNG/GIF/WebP/AVIF/HEIF/SVG; JXL MISSING (v0.9 jxl-oxide); RAW MISSING (v0.9 =
-  EMBEDDED PREVIEW FIRST behind spike S7 - nomacs's `fast` flag + loadPreviewRaw IS that
-  recipe; full decode post-1.0 behind the decoder trait); PSD / multi-page TIFF NOT
+  JPEG/PNG/GIF/WebP/AVIF/HEIF/SVG; JXL HAVE (jxl-oxide, 0.6.19, journal 0084); RAW
+  MISSING (v0.9 = EMBEDDED PREVIEW FIRST behind spike S7 - nomacs's `fast` flag +
+  loadPreviewRaw IS that recipe; full decode post-1.0 behind the decoder trait); PSD / multi-page TIFF NOT
   (rejected format list); plugins MISSING (WASM post-1.0); viewer cache HAVE (byte-bounded
   512 MiB, radius 3 BOTH directions - better than nomacs's forward-only) but the v0.8 perf
   debt is a `[perf] cache_mb` default 256 with the radius derived (498 MB RSS today);

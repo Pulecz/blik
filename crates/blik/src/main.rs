@@ -3855,6 +3855,7 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir>
        blik convert -o DIR --to FMT INPUT...    other-format copies into DIR (sources never touched)
        blik strip | orient -o DIR INPUT...      metadata-free / upright copies (`blik strip --help`)
        blik optimize -o DIR INPUT...            the same pixels in fewer bytes (JPEG, PNG)
+       blik recompress -o DIR [--restore] INPUT...  JPEG <-> JPEG XL, the JPEG kept byte-exact
        blik rename | datefolders INPUT...       organize by capture date (dry run unless --apply)
        blik fixext | rawsplit INPUT...          right extensions / RAW halves into RAW/ (dry run)
        blik undo [LOG]                          reverse the newest rename / datefolders run
@@ -3936,7 +3937,7 @@ fn main() -> eframe::Result<()> {
             "init" if paths.is_empty() && !init => init = true,
             // `blik shrink` / `blik convert` (v0.7): headless batch commands; everything after the
             // word is theirs. Like `init`, only as the first non-flag argument.
-            sub @ ("shrink" | "convert" | "strip" | "orient" | "optimize")
+            sub @ ("shrink" | "convert" | "strip" | "orient" | "optimize" | "recompress")
                 if paths.is_empty() && !init =>
             {
                 let rest: Vec<String> = args.collect();

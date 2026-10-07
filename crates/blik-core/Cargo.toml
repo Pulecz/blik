@@ -45,13 +45,16 @@ tiny-skia = "0.11"
 miniz_oxide = "0.8"
 # T-038 (D-094): lossless PNG recompression; parallel trials share the rayon pool image uses.
 oxipng = { version = "10.2", default-features = false, features = ["parallel"], optional = true }
+# T-040 (D-068, D-100): JPEG XL viewing, pure Rust (MIT OR Apache-2.0); its rayon feature shares the
+# pool image uses. libjxl's own Rust binding is GPL, so not that one.
+jxl-oxide = { version = "=0.12.6", optional = true }
 [build-dependencies]
 # Locates the system libwebp for the `libwebp` feature (build.rs); already in the lock file through
 # turbojpeg-sys.
 pkg-config = { version = "0.3", optional = true }
 
 [features]
-default = ["turbo", "avif-out", "png-squeeze"]
+default = ["turbo", "avif-out", "png-squeeze", "jxl"]
 # AVIF OUTPUT (`blik convert --to avif`, the chooser's `a`): the rav1e encoder, 3.4 MB of the
 # binary (T-025, D-087). Off = "AVIF output not compiled in"; AVIF viewing (libheif) is separate.
 avif-out = ["image/avif"]
@@ -65,3 +68,6 @@ libwebp = ["dep:pkg-config"]
 # to the SYSTEM libdeflate via pkg-config (no C compiled in the build - makepkg's lto stays safe).
 # +0.4 MB, so on by default; off (the pure-Rust build) = PNGs are skipped "not compiled in".
 png-squeeze = ["dep:oxipng", "oxipng/system-libdeflate"]
+# JPEG XL viewing (T-040, D-100): the jxl-oxide decoder, pure Rust. Off = .jxl files refuse "JPEG
+# XL support not compiled in".
+jxl = ["dep:jxl-oxide"]
