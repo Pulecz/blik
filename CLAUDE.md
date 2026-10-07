@@ -42,8 +42,9 @@ winit's missing Wayland file drop) = v0.6.13 TAGGED. T-025 measured (journal 007
 0.6.15 TAGGED. S11 PASS (D-090, journal 0076; the spike stays as a tool), T-046 ruled (D-091).
 T-035 `blik dupes` (D-092, D-093 the
 blik-dhash-v1 contract for a media library organizer, journal 0077), T-046 bulk rotate (journal 0078) = 0.6.16
-TAGGED. Next: T-038 optimize, T-036 pack (H-25 checks the dupes threshold on real photos).
-Milestone order lives in ROADMAP.md; v1.0 is D-024.
+TAGGED. T-038 `blik optimize` (D-094, journal 0079), T-036 `blik pack` (D-095, journal 0080) =
+0.6.17 (owner test H-25, which also checks the dupes threshold on real photos). Milestone
+order lives in ROADMAP.md; v1.0 is D-024.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
