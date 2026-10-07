@@ -167,7 +167,7 @@ known to change, UNVALIDATED = claimed or unmeasured, REJECTED = will not be bui
 | structural edit write-back | blik-core edit.rs | KEEP | D-035, D-038, D-042; resize + convert not built |
 | egui front-end | crates/blik main.rs, grid.rs, tree.rs | KEEP | main.rs is large; split when a slice touches it |
 | vendored eframe 0.36.1 + PR #8398 | vendor/eframe | RETHINK | O-7: drop once a release carries the fix |
-| softbuffer `--no-gpu` fallback | (none) | UNVALIDATED | D-005 promises it; measured in S1 only, never built in the app |
+| `--no-gpu` fallback | (none) | VALIDATED by S10 (lavapipe, D-106); softbuffer dropped | T-019 builds it |
 | central SQLite state store | (none) | UNVALIDATED | D-002 / D-017; opt-in, post-1.0 |
 | CLI batch front-end | (none) | UNVALIDATED | D-014; v0.7 |
 | TUI | (none) | UNVALIDATED | D-006 / D-026; post-1.0, S4 |
@@ -1316,6 +1316,7 @@ missing here.
 | D-103 | 2026-10-07 | T-018 closed: the EXIF pixel-dimension tags (0xA002 / 0xA003) stay stale after a crop or rotate (D1, S9 finding 5) - no tool has been seen trusting them over the real picture size since S9 (2026-10-01); reopened only by such a sighting | 3 D1 | owner 2026-10-07 ("do everything else", the plan) |
 | D-104 | 2026-10-07 | The repo is driven by a `justfile` (T-023, make-dist.md 7b: Rust projects use just): every Makefile target is a recipe of the same name, the default recipe `help` lists them (`just --list`, never builds), `check-pkgver` is the private `_check-pkgver`, `ALLOW_DIRTY=1 just dist`; the standard's `standard.just` (v2.6.0 template) replaces `standard.mk`, `STANDARD_SKIP` set in the justfile (`allow-duplicate-variables`); Makefile and standard.mk deleted. `make X` in older journals and ledger rows reads `just X` | Process | owner (plan 2026-10-07), journal 0085 |
 | D-105 | 2026-10-07 | S13 PASS (journal 0086): to-sRGB (T-041) = moxcms 0.8.1 (already in the tree via image; no lcms2) with `prefer_fixed_point: false` and relative colorimetric - within 1 of lcms2 on all 16.7 M 8-bit colours of Adobe RGB, Display P3, LargeRGB, ClayRGB v4 and grey, 16.7 MP in 43 ms on one thread; converts only when the profile's colour space matches the decoded pixels (RGB or grey), refuses others (CMYK, PQ / HDR) with the reason; never embeds a moxcms-written profile (its `encode()` can break the 4-byte ICC alignment); output carries no profile (sRGB is the untagged default) | 5 | spike S13, journal 0086 |
+| D-106 | 2026-10-08 | S10 PASS (journal 0088): `--no-gpu` (T-019) = blik's own egui / wgpu UI restricted to the CPU Vulkan adapter (Mesa lavapipe) - VRAM 0 (fdinfo), idle / occluded 0 %, next image 42 ms vs 37 on the GPU, zoom step 21.5 ms at 3440x1440, at ~0.8 s CPU per zoom step and +170 MB RSS; the adapter is chosen in-process by device type Cpu (egui-wgpu otherwise falls back to GL on the GPU), a missing lavapipe refuses with the package name (vulkan-swrast); the softbuffer second front-end (D-005's fallback) is dropped. Amends D-005 / D-047 | 3, 8 R-9 | spike S10, owner go 2026-10-08 |
 
 ## 12. Extensibility architecture
 

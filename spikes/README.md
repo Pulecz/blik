@@ -66,7 +66,7 @@ this table: a started spike (any status but `not started`) needs a `spikes/*/RUN
 | S7 | not started (RAW embedded preview, gates v0.9) | v0.9 | |
 | S8 | PASS 2026-09-16 | v0.6 | edit_writeback/ |
 | S9 | PASS 2026-10-01 | v0.6 | crop_transform/ |
-| S10 | ready (no-gpu: blik on lavapipe vs the GPU via bench.py; display run waits for the owner's go) | v0.8 | no_gpu/ |
+| S10 | PASS 2026-10-08 (blik on lavapipe: VRAM 0, idle 0 %, next 42 ms vs 37 on the GPU, zoom step 21.5 ms; ~0.8 s CPU per zoom step, +170 MB RSS) | v0.8 | no_gpu/ |
 | S11 | PASS 2026-10-07 (narrow: gap + dHash; chain mode fits motion, anchor mode fits bursts; kept as a tool) | v0.7 | burst_grouping/ |
 | S12 | FAIL 2026-10-07 (zeroed block inside WebP / AVIF data undetectable; JPEG needs libjpeg-turbo, not zune-jpeg) | v0.7 | decoder_strictness/ |
 | S13 | PASS 2026-10-07 (moxcms in floating point within 1 of lcms2 on every 8-bit colour of 5 profiles; 16.7 MP in 43 ms; PQ refused) | v0.7.x (T-041) | srgb/ |

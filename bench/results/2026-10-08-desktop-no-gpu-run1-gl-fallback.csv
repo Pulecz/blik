@@ -1,0 +1,277 @@
+# date: 2026-10-08
+# host: desktop
+# kernel: 7.2.7-arch1-1
+# cpu: AMD Ryzen 9 9950X3D 16-Core Processor
+# governor: powersave
+# sway: sway 1:1.12-4
+# mesa: mesa 1:26.2.4-1
+# grim: grim 1.5.0-2
+# wtype: wtype 0.4-2
+# output: DP-1 3440x1440@175Hz scale 1.0
+# set: g80-jpeg
+# metric units: ms | pct | kB | ratio; valid=no rows are kept for the record and excluded from the charts
+viewer,version,condition,metric,unit,run,value,valid,note
+blik,blik 0.6.20,first-run,open_t_map,ms,0,192.0,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416
+blik,blik 0.6.20,first-run,open_t_change,ms,0,204.9,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416
+blik,blik 0.6.20,first-run,open_t_image,ms,0,297.8,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=18ms
+blik,blik 0.6.20,first-run,open_ncc_fit,ratio,0,0.9,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416
+blik,blik 0.6.20,first-run,probe_delta_internal,ms,0,31.1,yes,GPU: wgpu on RADV (the default adapter); external t_image minus blik's own first-paint stamp
+blik,blik 0.6.20,first-run,blik_t_app_new,ms,0,147.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.20,first-run,blik_t_first_frame,ms,0,177.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.20,first-run,blik_decode_ms,ms,0,95.1,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.20,first-run,blik_scale_ms,ms,0,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.20,first-run,blik_upload_ms,ms,0,21.7,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.20,first-run,next_t_image,ms,0,29.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=17ms
+blik-lvp,blik 0.6.20,first-run,open_t_map,ms,0,98.9,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik-lvp,blik 0.6.20,first-run,open_t_change,ms,0,100.9,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik-lvp,blik 0.6.20,first-run,open_t_image,ms,0,225.3,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=13ms"
+blik-lvp,blik 0.6.20,first-run,open_ncc_fit,ratio,0,0.9,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik-lvp,blik 0.6.20,first-run,probe_delta_internal,ms,0,34.8,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; external t_image minus blik's own first-paint stamp"
+blik-lvp,blik 0.6.20,first-run,blik_t_app_new,ms,0,82.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik-lvp,blik 0.6.20,first-run,blik_t_first_frame,ms,0,82.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik-lvp,blik 0.6.20,first-run,blik_decode_ms,ms,0,90.1,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik-lvp,blik 0.6.20,first-run,blik_scale_ms,ms,0,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik-lvp,blik 0.6.20,first-run,blik_upload_ms,ms,0,16.4,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik-lvp,blik 0.6.20,first-run,next_t_image,ms,0,32.1,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=12ms
+blik,blik 0.6.20,warm,open_t_map,ms,1,182.7,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416
+blik,blik 0.6.20,warm,open_t_change,ms,1,191.9,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416
+blik,blik 0.6.20,warm,open_t_image,ms,1,275.5,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms
+blik,blik 0.6.20,warm,open_ncc_fit,ratio,1,0.9,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416
+blik,blik 0.6.20,warm,probe_delta_internal,ms,1,23.7,yes,GPU: wgpu on RADV (the default adapter); external t_image minus blik's own first-paint stamp
+blik,blik 0.6.20,warm,blik_t_app_new,ms,1,137.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.20,warm,blik_t_first_frame,ms,1,168.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.20,warm,blik_decode_ms,ms,1,93.8,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.20,warm,blik_scale_ms,ms,1,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.20,warm,blik_upload_ms,ms,1,19.1,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.20,warm,next_t_image,ms,1,23.8,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=12ms
+blik,blik 0.6.20,warm,idle_cpu,pct,1,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); 5.0s after a 3s settle
+blik,blik 0.6.20,warm,idle_rss,kB,1,215456,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); VmRSS after the idle window
+blik,blik 0.6.20,warm,idle_vram,kB,1,304712.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident VRAM over the process's DRM clients (fdinfo)
+blik,blik 0.6.20,warm,idle_gtt,kB,1,4104.0,yes,"max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident GTT (system RAM mapped for the GPU), same source"
+blik,blik 0.6.20,warm,idle_vram_dev_delta,kB,1,304756.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.20,warm,idle_vram_dev_delta,kB,1,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.20,warm,occluded_cpu,pct,1,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); 5.0s on a hidden workspace
+blik,blik 0.6.20,warm,zoom_step,ms,1,12.5,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 0; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,1,11.6,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 1; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,1,12.3,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 2; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,1,13.2,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 3; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,1,11.2,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 4; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,1,10.1,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 5; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,1,13.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 6; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,1,12.7,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 7; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,1,13.3,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 8; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,1,12.5,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 9; key=equal
+blik,blik 0.6.20,warm,zoom_cpu,ms,1,13.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); process CPU time per zoom step (incl. the 0.4 s settle)
+blik,blik 0.6.20,warm,zoom_vram,kB,1,304712.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident VRAM over the process's DRM clients (fdinfo)
+blik,blik 0.6.20,warm,zoom_gtt,kB,1,4104.0,yes,"max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident GTT (system RAM mapped for the GPU), same source"
+blik,blik 0.6.20,warm,zoom_vram_dev_delta,kB,1,304756.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.20,warm,zoom_vram_dev_delta,kB,1,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+blik-lvp,blik 0.6.20,warm,open_t_map,ms,1,127.3,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik-lvp,blik 0.6.20,warm,open_t_change,ms,1,125.4,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik-lvp,blik 0.6.20,warm,open_t_image,ms,1,258.1,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1385; probe_period_max=21ms"
+blik-lvp,blik 0.6.20,warm,open_ncc_fit,ratio,1,0.9,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik-lvp,blik 0.6.20,warm,probe_delta_internal,ms,1,32.9,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; external t_image minus blik's own first-paint stamp"
+blik-lvp,blik 0.6.20,warm,blik_t_app_new,ms,1,105.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik-lvp,blik 0.6.20,warm,blik_t_first_frame,ms,1,106.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik-lvp,blik 0.6.20,warm,blik_decode_ms,ms,1,101.0,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik-lvp,blik 0.6.20,warm,blik_scale_ms,ms,1,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik-lvp,blik 0.6.20,warm,blik_upload_ms,ms,1,17.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik-lvp,blik 0.6.20,warm,next_t_image,ms,1,27.6,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=15ms
+blik-lvp,blik 0.6.20,warm,idle_cpu,pct,1,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); 5.0s after a 3s settle
+blik-lvp,blik 0.6.20,warm,idle_rss,kB,1,220392,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); VmRSS after the idle window
+blik-lvp,blik 0.6.20,warm,idle_vram,kB,1,183332.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident VRAM over the process's DRM clients (fdinfo)
+blik-lvp,blik 0.6.20,warm,idle_gtt,kB,1,6152.0,yes,"max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident GTT (system RAM mapped for the GPU), same source"
+blik-lvp,blik 0.6.20,warm,idle_vram_dev_delta,kB,1,183372.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+blik-lvp,blik 0.6.20,warm,idle_vram_dev_delta,kB,1,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+blik-lvp,blik 0.6.20,warm,occluded_cpu,pct,1,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); 5.0s on a hidden workspace
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,1,15.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 0; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,1,10.4,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 1; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,1,11.8,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 2; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,1,12.7,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 3; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,1,13.3,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 4; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,1,12.8,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 5; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,1,13.2,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 6; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,1,12.5,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 7; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,1,12.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 8; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,1,11.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 9; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_cpu,ms,1,14.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); process CPU time per zoom step (incl. the 0.4 s settle)
+blik-lvp,blik 0.6.20,warm,zoom_vram,kB,1,235228.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident VRAM over the process's DRM clients (fdinfo)
+blik-lvp,blik 0.6.20,warm,zoom_gtt,kB,1,6152.0,yes,"max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident GTT (system RAM mapped for the GPU), same source"
+blik-lvp,blik 0.6.20,warm,zoom_vram_dev_delta,kB,1,235268.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+blik-lvp,blik 0.6.20,warm,zoom_vram_dev_delta,kB,1,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.20,warm,open_t_map,ms,2,207.5,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416
+blik,blik 0.6.20,warm,open_t_change,ms,2,208.2,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416
+blik,blik 0.6.20,warm,open_t_image,ms,2,282.6,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=18ms
+blik,blik 0.6.20,warm,open_ncc_fit,ratio,2,0.9,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416
+blik,blik 0.6.20,warm,probe_delta_internal,ms,2,28.9,yes,GPU: wgpu on RADV (the default adapter); external t_image minus blik's own first-paint stamp
+blik,blik 0.6.20,warm,blik_t_app_new,ms,2,144.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.20,warm,blik_t_first_frame,ms,2,184.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.20,warm,blik_decode_ms,ms,2,90.2,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.20,warm,blik_scale_ms,ms,2,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.20,warm,blik_upload_ms,ms,2,17.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.20,warm,next_t_image,ms,2,26.6,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=15ms
+blik,blik 0.6.20,warm,idle_cpu,pct,2,0.2,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); 5.0s after a 3s settle
+blik,blik 0.6.20,warm,idle_rss,kB,2,215684,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); VmRSS after the idle window
+blik,blik 0.6.20,warm,idle_vram,kB,2,304712.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident VRAM over the process's DRM clients (fdinfo)
+blik,blik 0.6.20,warm,idle_gtt,kB,2,4104.0,yes,"max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident GTT (system RAM mapped for the GPU), same source"
+blik,blik 0.6.20,warm,idle_vram_dev_delta,kB,2,304756.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.20,warm,idle_vram_dev_delta,kB,2,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.20,warm,occluded_cpu,pct,2,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); 5.0s on a hidden workspace
+blik,blik 0.6.20,warm,zoom_step,ms,2,15.8,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 0; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,2,11.3,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 1; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,2,12.4,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 2; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,2,13.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 3; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,2,10.8,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 4; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,2,12.2,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 5; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,2,12.4,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 6; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,2,11.8,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 7; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,2,10.7,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 8; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,2,12.6,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 9; key=equal
+blik,blik 0.6.20,warm,zoom_cpu,ms,2,14.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); process CPU time per zoom step (incl. the 0.4 s settle)
+blik,blik 0.6.20,warm,zoom_vram,kB,2,304712.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident VRAM over the process's DRM clients (fdinfo)
+blik,blik 0.6.20,warm,zoom_gtt,kB,2,4104.0,yes,"max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident GTT (system RAM mapped for the GPU), same source"
+blik,blik 0.6.20,warm,zoom_vram_dev_delta,kB,2,304756.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.20,warm,zoom_vram_dev_delta,kB,2,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+blik-lvp,blik 0.6.20,warm,open_t_map,ms,2,98.5,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik-lvp,blik 0.6.20,warm,open_t_change,ms,2,95.7,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik-lvp,blik 0.6.20,warm,open_t_image,ms,2,220.8,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1385; probe_period_max=18ms"
+blik-lvp,blik 0.6.20,warm,open_ncc_fit,ratio,2,0.9,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik-lvp,blik 0.6.20,warm,probe_delta_internal,ms,2,31.1,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; external t_image minus blik's own first-paint stamp"
+blik-lvp,blik 0.6.20,warm,blik_t_app_new,ms,2,75.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik-lvp,blik 0.6.20,warm,blik_t_first_frame,ms,2,76.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik-lvp,blik 0.6.20,warm,blik_decode_ms,ms,2,93.1,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik-lvp,blik 0.6.20,warm,blik_scale_ms,ms,2,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik-lvp,blik 0.6.20,warm,blik_upload_ms,ms,2,19.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik-lvp,blik 0.6.20,warm,next_t_image,ms,2,33.6,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=16ms
+blik-lvp,blik 0.6.20,warm,idle_cpu,pct,2,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); 5.0s after a 3s settle
+blik-lvp,blik 0.6.20,warm,idle_rss,kB,2,220592,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); VmRSS after the idle window
+blik-lvp,blik 0.6.20,warm,idle_vram,kB,2,183332.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident VRAM over the process's DRM clients (fdinfo)
+blik-lvp,blik 0.6.20,warm,idle_gtt,kB,2,6152.0,yes,"max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident GTT (system RAM mapped for the GPU), same source"
+blik-lvp,blik 0.6.20,warm,idle_vram_dev_delta,kB,2,183372.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+blik-lvp,blik 0.6.20,warm,idle_vram_dev_delta,kB,2,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+blik-lvp,blik 0.6.20,warm,occluded_cpu,pct,2,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); 5.0s on a hidden workspace
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,2,14.3,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 0; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,2,13.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 1; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,2,10.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 2; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,2,11.1,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 3; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,2,10.3,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 4; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,2,10.6,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 5; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,2,10.2,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 6; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,2,12.6,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 7; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,2,10.1,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 8; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,2,10.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 9; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_cpu,ms,2,14.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); process CPU time per zoom step (incl. the 0.4 s settle)
+blik-lvp,blik 0.6.20,warm,zoom_vram,kB,2,235228.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident VRAM over the process's DRM clients (fdinfo)
+blik-lvp,blik 0.6.20,warm,zoom_gtt,kB,2,6152.0,yes,"max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident GTT (system RAM mapped for the GPU), same source"
+blik-lvp,blik 0.6.20,warm,zoom_vram_dev_delta,kB,2,235268.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+blik-lvp,blik 0.6.20,warm,zoom_vram_dev_delta,kB,2,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.20,warm,open_t_map,ms,3,209.0,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416
+blik,blik 0.6.20,warm,open_t_change,ms,3,221.6,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416
+blik,blik 0.6.20,warm,open_t_image,ms,3,322.2,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=15ms
+blik,blik 0.6.20,warm,open_ncc_fit,ratio,3,0.9,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416
+blik,blik 0.6.20,warm,probe_delta_internal,ms,3,33.2,yes,GPU: wgpu on RADV (the default adapter); external t_image minus blik's own first-paint stamp
+blik,blik 0.6.20,warm,blik_t_app_new,ms,3,167.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.20,warm,blik_t_first_frame,ms,3,196.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.20,warm,blik_decode_ms,ms,3,101.0,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.20,warm,blik_scale_ms,ms,3,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.20,warm,blik_upload_ms,ms,3,19.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.20,warm,next_t_image,ms,3,30.4,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=12ms
+blik,blik 0.6.20,warm,idle_cpu,pct,3,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); 5.0s after a 3s settle
+blik,blik 0.6.20,warm,idle_rss,kB,3,215184,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); VmRSS after the idle window
+blik,blik 0.6.20,warm,idle_vram,kB,3,304712.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident VRAM over the process's DRM clients (fdinfo)
+blik,blik 0.6.20,warm,idle_gtt,kB,3,4104.0,yes,"max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident GTT (system RAM mapped for the GPU), same source"
+blik,blik 0.6.20,warm,idle_vram_dev_delta,kB,3,304756.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.20,warm,idle_vram_dev_delta,kB,3,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.20,warm,occluded_cpu,pct,3,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); 5.0s on a hidden workspace
+blik,blik 0.6.20,warm,zoom_step,ms,3,11.6,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 0; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,3,10.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 1; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,3,13.8,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 2; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,3,9.6,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 3; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,3,9.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 4; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,3,9.8,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 5; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,3,11.6,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 6; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,3,12.7,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 7; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,3,9.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 8; key=equal
+blik,blik 0.6.20,warm,zoom_step,ms,3,12.2,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 9; key=equal
+blik,blik 0.6.20,warm,zoom_cpu,ms,3,13.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); process CPU time per zoom step (incl. the 0.4 s settle)
+blik,blik 0.6.20,warm,zoom_vram,kB,3,308652.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident VRAM over the process's DRM clients (fdinfo)
+blik,blik 0.6.20,warm,zoom_gtt,kB,3,4104.0,yes,"max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident GTT (system RAM mapped for the GPU), same source"
+blik,blik 0.6.20,warm,zoom_vram_dev_delta,kB,3,308696.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.20,warm,zoom_vram_dev_delta,kB,3,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+blik-lvp,blik 0.6.20,warm,open_t_map,ms,3,91.4,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik-lvp,blik 0.6.20,warm,open_t_change,ms,3,90.4,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik-lvp,blik 0.6.20,warm,open_t_image,ms,3,215.0,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1385; probe_period_max=15ms"
+blik-lvp,blik 0.6.20,warm,open_ncc_fit,ratio,3,0.9,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik-lvp,blik 0.6.20,warm,probe_delta_internal,ms,3,29.4,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; external t_image minus blik's own first-paint stamp"
+blik-lvp,blik 0.6.20,warm,blik_t_app_new,ms,3,72.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik-lvp,blik 0.6.20,warm,blik_t_first_frame,ms,3,73.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik-lvp,blik 0.6.20,warm,blik_decode_ms,ms,3,92.4,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik-lvp,blik 0.6.20,warm,blik_scale_ms,ms,3,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik-lvp,blik 0.6.20,warm,blik_upload_ms,ms,3,19.8,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik-lvp,blik 0.6.20,warm,next_t_image,ms,3,33.2,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=15ms
+blik-lvp,blik 0.6.20,warm,idle_cpu,pct,3,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); 5.0s after a 3s settle
+blik-lvp,blik 0.6.20,warm,idle_rss,kB,3,220300,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); VmRSS after the idle window
+blik-lvp,blik 0.6.20,warm,idle_vram,kB,3,183332.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident VRAM over the process's DRM clients (fdinfo)
+blik-lvp,blik 0.6.20,warm,idle_gtt,kB,3,6152.0,yes,"max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident GTT (system RAM mapped for the GPU), same source"
+blik-lvp,blik 0.6.20,warm,idle_vram_dev_delta,kB,3,183372.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+blik-lvp,blik 0.6.20,warm,idle_vram_dev_delta,kB,3,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+blik-lvp,blik 0.6.20,warm,occluded_cpu,pct,3,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); 5.0s on a hidden workspace
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,3,11.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 0; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,3,11.1,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 1; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,3,12.4,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 2; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,3,12.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 3; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,3,11.6,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 4; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,3,11.4,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 5; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,3,9.7,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 6; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,3,10.2,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 7; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,3,11.6,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 8; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_step,ms,3,12.6,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); step 9; key=equal
+blik-lvp,blik 0.6.20,warm,zoom_cpu,ms,3,13.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); process CPU time per zoom step (incl. the 0.4 s settle)
+blik-lvp,blik 0.6.20,warm,zoom_vram,kB,3,235228.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident VRAM over the process's DRM clients (fdinfo)
+blik-lvp,blik 0.6.20,warm,zoom_gtt,kB,3,6152.0,yes,"max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident GTT (system RAM mapped for the GPU), same source"
+blik-lvp,blik 0.6.20,warm,zoom_vram_dev_delta,kB,3,235268.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+blik-lvp,blik 0.6.20,warm,zoom_vram_dev_delta,kB,3,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.20,warm,open_t_map,ms,4,180.2,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416
+blik,blik 0.6.20,warm,open_t_change,ms,4,178.6,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416
+blik,blik 0.6.20,warm,open_t_image,ms,4,287.7,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=19ms
+blik,blik 0.6.20,warm,open_ncc_fit,ratio,4,0.9,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416
+blik,blik 0.6.20,warm,probe_delta_internal,ms,4,28.3,yes,GPU: wgpu on RADV (the default adapter); external t_image minus blik's own first-paint stamp
+blik,blik 0.6.20,warm,blik_t_app_new,ms,4,130.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.20,warm,blik_t_first_frame,ms,4,157.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.20,warm,blik_decode_ms,ms,4,102.9,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.20,warm,blik_scale_ms,ms,4,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.20,warm,blik_upload_ms,ms,4,21.6,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.20,warm,next_t_image,ms,4,34.1,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=15ms
+blik-lvp,blik 0.6.20,warm,open_t_map,ms,4,97.6,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik-lvp,blik 0.6.20,warm,open_t_change,ms,4,98.9,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik-lvp,blik 0.6.20,warm,open_t_image,ms,4,224.8,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1385; probe_period_max=16ms"
+blik-lvp,blik 0.6.20,warm,open_ncc_fit,ratio,4,0.9,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik-lvp,blik 0.6.20,warm,probe_delta_internal,ms,4,30.9,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; external t_image minus blik's own first-paint stamp"
+blik-lvp,blik 0.6.20,warm,blik_t_app_new,ms,4,82.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik-lvp,blik 0.6.20,warm,blik_t_first_frame,ms,4,83.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik-lvp,blik 0.6.20,warm,blik_decode_ms,ms,4,91.7,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik-lvp,blik 0.6.20,warm,blik_scale_ms,ms,4,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik-lvp,blik 0.6.20,warm,blik_upload_ms,ms,4,18.1,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik-lvp,blik 0.6.20,warm,next_t_image,ms,4,34.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=13ms
+blik,blik 0.6.20,warm,open_t_map,ms,5,216.8,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416
+blik,blik 0.6.20,warm,open_t_change,ms,5,227.7,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416
+blik,blik 0.6.20,warm,open_t_image,ms,5,314.0,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=21ms
+blik,blik 0.6.20,warm,open_ncc_fit,ratio,5,0.9,yes,GPU: wgpu on RADV (the default adapter); app_id=blik class=None shell=xdg_shell rect=3440x1416
+blik,blik 0.6.20,warm,probe_delta_internal,ms,5,33.4,yes,GPU: wgpu on RADV (the default adapter); external t_image minus blik's own first-paint stamp
+blik,blik 0.6.20,warm,blik_t_app_new,ms,5,160.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.20,warm,blik_t_first_frame,ms,5,194.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.20,warm,blik_decode_ms,ms,5,96.7,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.20,warm,blik_scale_ms,ms,5,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.20,warm,blik_upload_ms,ms,5,19.6,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.20,warm,next_t_image,ms,5,29.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=16ms
+blik-lvp,blik 0.6.20,warm,open_t_map,ms,5,99.7,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik-lvp,blik 0.6.20,warm,open_t_change,ms,5,99.1,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik-lvp,blik 0.6.20,warm,open_t_image,ms,5,228.1,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1385; probe_period_max=13ms"
+blik-lvp,blik 0.6.20,warm,open_ncc_fit,ratio,5,0.9,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik-lvp,blik 0.6.20,warm,probe_delta_internal,ms,5,25.0,yes,"CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees; external t_image minus blik's own first-paint stamp"
+blik-lvp,blik 0.6.20,warm,blik_t_app_new,ms,5,84.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik-lvp,blik 0.6.20,warm,blik_t_first_frame,ms,5,85.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik-lvp,blik 0.6.20,warm,blik_decode_ms,ms,5,99.4,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik-lvp,blik 0.6.20,warm,blik_scale_ms,ms,5,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik-lvp,blik 0.6.20,warm,blik_upload_ms,ms,5,17.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik-lvp,blik 0.6.20,warm,next_t_image,ms,5,31.7,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=13ms

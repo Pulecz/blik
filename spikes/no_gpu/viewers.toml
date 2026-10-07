@@ -18,5 +18,18 @@ next_key = "Right"
 zoom_key = "equal"
 bin = "blik"
 pkg = "self"
-env = { VK_DRIVER_FILES = "/usr/share/vulkan/icd.d/lvp_icd.json" }
-note = "CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees"
+# Both variables: with only VK_DRIVER_FILES, egui-wgpu's default backends (Vulkan + GL) and
+# HighPerformance adapter request picked GL on the RX 9070 over the CPU Vulkan device (run 1,
+# 2026-10-08: 179-230 MB VRAM).
+env = { VK_DRIVER_FILES = "/usr/share/vulkan/icd.d/lvp_icd.json", WGPU_BACKEND = "vulkan" }
+note = "CPU: wgpu on Mesa lavapipe (llvmpipe), Vulkan only, the only Vulkan driver this process sees"
+
+[blik-gl]
+cmd = ["{blik}", "--verbose", "{file}"]
+grid_cmd = ["{blik}", "--verbose", "--grid", "{dir}"]
+next_key = "Right"
+zoom_key = "equal"
+bin = "blik"
+pkg = "self"
+env = { WGPU_BACKEND = "gl" }
+note = "GPU through wgpu's GL backend (EGL, radeonsi) instead of Vulkan - what run 1's blik-lvp really measured"
