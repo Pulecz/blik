@@ -8,17 +8,18 @@ rotate, resize, flip, convert), and culls by moving files into target folders wi
 keypress. It is deliberately NOT a raster editor (that is GIMP/Krita) and NOT a
 photo-management DAM.
 
-Status: v0.5.1 released; v0.6 in progress (rotate/flip write-back landed). A fast viewer
-exists - background-prefetch riffle, zoom (cursor-anchored) / pan / rotate, fixed-scale
-modes, EXIF orientation, animated gif/webp with frame-step, SVG (plus optional HEIF/AVIF) -
-alongside keystroke CULL (trash / move / copy into target bins, marks + batch + single-level
-undo that never overwrites a file, with a lock against accidental moves) and a virtualized
-thumbnail GRID overview (Enter toggles it; keyboard + mouse cursor nav, cull from the grid),
-plus a slideshow, folder sort options, and a configurable info overlay. All keys are a
-TOML-configurable command map; the mouse is optional. See DESIGN.md for scope and decisions,
-ROADMAP.md for order, TASKS.md for open work, HANDOFF.md to get oriented. BENCHMARKS.md has
-the measured numbers against six other viewers (blik 0.4.1 opens slowest and uses the most
-memory; it ties for fastest next-image) - no sugar, raw CSV + charts in bench/.
+Status: v0.6.4 released (rotate / flip / crop write-back, undo history + redo); v0.7 (CLI
+batch) next. A fast viewer exists - background-prefetch riffle, zoom (cursor-anchored) / pan
+/ rotate, fixed-scale modes, EXIF orientation, animated gif/webp with frame-step, SVG (plus
+optional HEIF/AVIF) - alongside keystroke CULL (trash / move / copy into target bins,
+marks + batch + a session undo / redo history that never overwrites a file, with a lock
+against accidental moves) and a virtualized thumbnail GRID overview (Enter toggles it;
+keyboard + mouse cursor nav, cull from the grid), plus a folder tree, a slideshow, folder
+sort options, and a configurable info overlay. All keys are a TOML-configurable command map;
+the mouse is optional. See DESIGN.md for scope and decisions, ROADMAP.md for order, TASKS.md
+for open work, HANDOFF.md to get oriented. BENCHMARKS.md has the measured numbers against
+six other viewers (blik 0.4.1 opens slowest and uses the most memory; it ties for fastest
+next-image) - no sugar, raw CSV + charts in bench/.
 
 ## Build / run
 - `cargo build --release`, then `blik <file...|dir>`: one file riffles its folder positioned

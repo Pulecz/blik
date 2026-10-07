@@ -3,7 +3,7 @@ name = "blik"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "blik - fast keyboard-driven Wayland-native image viewer (v0.1 walking skeleton: view + riffle)."
+description = "blik - fast keyboard-driven Wayland-native image viewer and light organizer."
 
 [[bin]]
 name = "blik"
