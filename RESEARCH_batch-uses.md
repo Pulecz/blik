@@ -1,7 +1,8 @@
 # RESEARCH: batch uses (T-006 sweep + ranked cut list)
 
 Status: LIVING inventory (D-028; findings only - verdicts live in DESIGN.md). Last verified:
-2026-10-07. Changelog: 2026-10-07 written for T-006 (D-054, D-055).
+2026-10-07. Changelog: 2026-10-07 written for T-006 (D-054, D-055); 2026-10-07 owner ruling
+added (D-064..D-068) - the PROPOSED lines below are superseded where the ruling differs.
 
 The owner picked nearly every batch use offered (journal 0042) and asked to "implement only
 the truly useful". This file looks at each use: how the established tools do it, what blik
@@ -270,3 +271,16 @@ only. PROPOSED: out as native code; a shell-out hook to `cjxl` later, spike n.
 3. Rename pattern default (`%Y%m%d_%H%M%S`?) and files without EXIF date: skip, or fall back
    to the file mtime?
 4. Convert of an animated GIF / WebP: refuse, or write the first frame?
+
+## Owner ruling (2026-10-07, journal 0049)
+- v0.7.0 = uses 1-10 (D-064). Nothing is cut: 11-18 and 19-22 follow as v0.7.x slices
+  (D-065), 17 with the v0.9 colour work.
+- Differs from the proposals: 19 lossy WebP and 20 animated WebP go native via libwebp in
+  the full tier ("extra" meant exactly that; no gif2webp hook); 21 PNG squeeze goes native
+  via the oxipng crate, as D-014 originally ruled (the hook proposal is withdrawn); 22
+  becomes a `cjxl` / `djxl` hook PLUS JPEG XL viewing via jxl-oxide - this sweep missed that
+  blik cannot open .jxl, so recompressing into JXL alone would produce files blik cannot
+  show (D-068).
+- Answers to the questions: organize = dry run, `--apply`, undo log (D-066); metadata = keep
+  all, GPS / other groups strippable by config or flag; rename `%Y%m%d_%H%M%S`, undated
+  skipped; animated -> still refused unless `--first-frame` (D-067).

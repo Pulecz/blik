@@ -500,11 +500,16 @@ Structural edit
 - Resize / scale - fast_image_resize - PLANNED v0.7 (D-054, T-002: one core op, GUI key
   + CLI)
 - Format convert (single + batch) - core encode - PLANNED v0.7 (D-054, T-003)
-CLI / batch
-- Batch convert / resize - PLANNED
-- Batch compress / optimize (oxipng/mozjpeg or shell-out) - open question O-2 - PLANNED
-- The owner's batch-use list (T-006): findings + ranked PROPOSED cut list in
-  RESEARCH_batch-uses.md (2026-10-07) - waits on the owner's ruling
+CLI / batch (ruled 2026-10-07, D-064..D-068; findings in RESEARCH_batch-uses.md; the
+earlier "Batch compress / optimize ... open question O-2" line is superseded)
+- PRODUCE commands write into `-o DIR`, sources untouched, collisions ` (n)`; ORGANIZE
+  commands move in place: dry run by default, `--apply`, undo log (D-066)
+- v0.7.0: shrink (`--max-size`, `--fill WxH`), convert (jpeg / png / webp lossless / avif),
+  rename by date + date folders, strip metadata + auto-orient, `blik check` + stats - PLANNED
+  (D-064, T-002 / T-003 / T-031..T-033)
+- v0.7.x: wrong extensions, RAW split, duplicates, CBZ, PDF, contact sheet, JPEG optimize,
+  PNG squeeze (oxipng), lossy + animated WebP (libwebp), JPEG XL view + `cjxl` hook; sRGB
+  with v0.9 colour - PLANNED (D-065, D-068, T-034..T-041)
 RAW
 - RAW = EMBEDDED PREVIEW FIRST: open a RAW by its embedded JPEG (size gate: skip a preview
   smaller than the fit rect; honor orientation) behind the pluggable decoder trait - what
@@ -1176,7 +1181,7 @@ missing here.
 | D-051 | 2026-10-06 | A decoder behind a cargo feature ships with fixture tests, and `make test` + PKGBUILD check() run the package's feature set (`--features blik/heif`); compile-checked is not tested | CLAUDE.md Tests | POSTMORTEM 2026-10-06, journal 0038 |
 | D-052 | 2026-10-06 | Packaging follows the owner's /pkgbuild skill + make-dist.md: `make dist` refuses a dirty tree and drifted pkgver, rebuilds the tarball every run; namcap on dist/PKGBUILD (and on the owner's built package); the agent runs `make dist` only, the owner runs `cd dist && makepkg -sircf`; the version bump is the agent's, in the fix's release, never a question. Amends D-032 (build step); justfile migration deferred (T-023) | CLAUDE.md Git | owner, journal 0040 |
 | D-053 | 2026-10-06 | Edit undo details (refines D-048): undo trashes the edited version too, then restores the RECORDED trash item; the last record persists in the state dir (survives a restart, refused when the file changed); `[edit] undo_memory_mb` (default 512) caps memory mode, a bigger file refuses the edit; tier 2, no spike; ships as 0.6.2 | 5 | owner, journal 0042 |
-| D-054 | 2026-10-06 | v0.7 scope: T-002 resize + T-003 convert fold into v0.7 as one core op each (GUI key + CLI); T-004 + T-005 move to v0.7; CLI = subcommands of `blik` (like `blik init`); batch output needs `-o DIR`, sources never touched, collisions ` (n)` (D-019); T-006 researches the owner's batch-use list and ends in a ranked cut list the owner rules | 5, 11 O-2 | owner, journal 0042 |
+| D-054 | 2026-10-06 | v0.7 scope: T-002 resize + T-003 convert fold into v0.7 as one core op each (GUI key + CLI); T-004 + T-005 move to v0.7; CLI = subcommands of `blik` (like `blik init`); batch output needs `-o DIR`, sources never touched, collisions ` (n)` (D-019); T-006 researches the owner's batch-use list and ends in a ranked cut list the owner rules (amended by D-066: `-o DIR` binds PRODUCE commands only; cut list ruled in D-064 / D-065) | 5, 11 O-2 | owner, journal 0042 |
 | D-055 | 2026-10-06 | D-003 clarified: it bars heavy editing (GIMP / Krita class), not organizing - rename by capture date and sorting into date folders (helpers that prepare cull targets) are in scope | 2 | owner, journal 0042 |
 | D-056 | 2026-10-06 | Companions configurable: `[cull] companion_exts` (default = the built-in list + `json`), same-stem AND full-name (`<image>.<ext>`) forms for xmp + json; ships in 0.6.2 (T-024) | 5 | owner, journal 0042 |
 | D-057 | 2026-10-06 | Extras on / off: research first (O-15, T-025); owner leans cargo features + per-extra config; runtime plugin ABI stays O-9, post-v1 | 11 O-15 | owner, journal 0042 |
@@ -1186,6 +1191,11 @@ missing here.
 | D-061 | 2026-10-07 | Undo history + redo (supersedes "single-level" in D-018 / D-048): session stack of cull ops + edits, `[undo] depth` default 100 (1-1000); `U` redo until a new action; folder switch detaches entries (disk restore only, redo cleared); `[edit] undo_memory_mb` is the total for memory records; the newest edit record still persists (D-053) | 5 | owner, journal 0047 |
 | D-062 | 2026-10-07 | namcap: the agent runs `namcap dist/PKGBUILD` on every bump and namcap on the BUILT package itself (read-only, after the owner's build) only when the PKGBUILD, the Cargo features or a linked library changed, or at a minor milestone; never a step in the owner's package-test item. Amends D-052 | CLAUDE.md Git | owner, journal 0048 |
 | D-063 | 2026-10-07 | A deep audit (T-030) gates v1.0 and runs BEFORE the full benchmark: audit fixes may change performance, and the v1.0 numbers must be of the shipped code | 8, ROADMAP v1.0 | owner, journal 0048 |
+| D-064 | 2026-10-07 | v0.7.0 batch set (T-006 ruling): shrink (resize + `--max-size` size budget + `--fill WxH` centre crop) and convert (jpeg / png / webp lossless / avif - the ravif encoder `image` already links); rename by capture date + sort into date folders; lossless metadata strip (keeps ICC) + lossless auto-orient; `blik check DIR` (decoder-strictness spike S12 first) + folder stats. Built in several sessions | 5 | owner, journal 0049 |
+| D-065 | 2026-10-07 | Nothing from the batch list is cut; after v0.7.0, as v0.7.x slices: fix wrong extensions, RAW+JPEG split, duplicate finder (with S11), CBZ, PDF, contact sheet, lossless JPEG optimize, PNG squeeze, lossy + animated WebP, JPEG XL viewing + recompress; to-sRGB waits for the v0.9 colour work | 5, ROADMAP | owner, journal 0049 |
+| D-066 | 2026-10-07 | ORGANIZE commands (rename, date folders, wrong extensions, RAW split) move sources in place: a dry run by default (plan + counts), `--apply` to act, never overwriting (D-019), companions travel (D-056), an undo log that `blik undo LOG` reverses. Amends D-054: `-o DIR` + untouched sources applies to PRODUCE commands only | 5 | owner, journal 0049 |
+| D-067 | 2026-10-07 | Batch defaults: output keeps ALL metadata, config / flags strip GPS or other groups; rename pattern `%Y%m%d_%H%M%S` (configurable), files without a capture date skipped and counted (mtime fallback opt-in); an animated input converted to a still format is refused and counted (`--first-frame` opts in) | 5 | owner, journal 0049 |
+| D-068 | 2026-10-07 | Encoders native in the full tier (D-059): lossy + animated WebP via libwebp, PNG squeeze via the oxipng crate (bundled C libdeflate) - as D-014 ruled; the pure-Rust build refuses them "not compiled in". No copyleft crate is linked (jpegli-rs AGPL, jpegxl-rs GPL; blik stays MIT OR Apache-2.0): JPEG XL = jxl-oxide decoding (pure Rust) + recompress / restore through `cjxl` / `djxl`, the first D-014 argv hook (no shell, temp file then blik's own rename, a clear refusal when the tool is missing, PKGBUILD optdepends). Crates approved in principle, each pinned when its slice lands: a libwebp binding, oxipng, img-parts (or an own marker walker), zip, lopdf, image_hasher, moxcms or lcms2, ab_glyph + a bundled font, jxl-oxide | 5, 12 | owner, journal 0049 |
 
 ## 12. Extensibility architecture
 

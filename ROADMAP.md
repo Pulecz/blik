@@ -148,6 +148,10 @@ bulk rotate over marks (T-005) move here. First the batch-use research sweep (T-
 in a ranked cut list the owner rules - only the truly useful ships in v0.7.0, the rest is
 later, an on/off extra (O-15, T-025) or out. Spike S11 (burst grouping, T-026) runs in
 v0.7; the feature is built only on PASS.
+Ruled 2026-10-07 (D-064..D-068, journal 0049): v0.7.0 = shrink + convert, rename by date +
+date folders, strip + auto-orient, `blik check` + stats; nothing cut - the rest of the
+list follows as v0.7.x slices (T-034..T-041), sRGB with the v0.9 colour work. Organize
+commands move in place behind a dry run and an undo log (D-066).
 
 ### v0.8 - table stakes + perf debts  [re-sliced 2026-08-29]
 Added 2026-10-06: OPEN WITH / external editors (D-046, T-021) and the `--no-gpu` low-VRAM
