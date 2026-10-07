@@ -70,6 +70,14 @@ fn radius_for(pf: &Prefetcher, id: Option<ItemId>, cache_bytes: usize) -> usize 
 /// Pixels moved per keyboard pan step.
 const PAN_STEP: f32 = 60.0;
 
+/// The shift+alt+s size prompt's state (T-042).
+struct ShrinkPrompt {
+    text: String,
+    first_frame: bool,
+    /// Why the last Enter was refused, shown under the field.
+    error: Option<String>,
+}
+
 /// What the pointer is doing to the crop rect (coords in display-image pixels, f32 so a slow drag
 /// does not accumulate rounding).
 enum CropDrag {
@@ -310,6 +318,8 @@ struct App {
     export: Option<ExportRun>,
     /// The alt+x format chooser is up: it owns the keyboard (j / p / w / a / Esc).
     convert_chooser: bool,
+    /// shift+alt+s: the typed shrink size prompt while it is up (T-042).
+    shrink_prompt: Option<ShrinkPrompt>,
     /// Our own `ViewportCommand::Close` is on its way: `close_requested` must not be intercepted again
     /// (it is a one-frame flag that our own close raises too - spike S6 gotcha 4).
     quit_confirmed: bool,
@@ -465,6 +475,7 @@ impl App {
             batch_cfg,
             export: None,
             convert_chooser: false,
+            shrink_prompt: None,
             quit_confirmed: false,
         };
         app.refocus();
@@ -1202,6 +1213,18 @@ impl App {
                 };
                 self.start_export(op, None, false, ctx);
             }
+            Command::ShrinkPrompt => {
+                if self.export.is_some() {
+                    self.status = Some("an export is still running".to_string());
+                } else {
+                    let n = self.batch_cfg.shrink_size;
+                    self.shrink_prompt = Some(ShrinkPrompt {
+                        text: n.to_string(),
+                        first_frame: true,
+                        error: None,
+                    });
+                }
+            }
             Command::Convert => {
                 if self.export.is_some() {
                     self.status = Some("an export is still running".to_string());
@@ -1534,6 +1557,66 @@ impl App {
     }
 
     /// The alt+x format chooser (keys handled with the other modals in `ui`).
+    /// The shift+alt+s prompt: one text field prefilled with `[batch] shrink_size`; Enter shrinks to
+    /// the typed size (N = long edge, WxH = fit inside), a bad value keeps the prompt open with the
+    /// reason under it, Esc (or a click outside) cancels.
+    fn show_shrink_prompt(&mut self, ctx: &egui::Context) {
+        let Some(mut prompt) = self.shrink_prompt.take() else {
+            return;
+        };
+        let n = self.playlist.action_targets().len();
+        let mut done = false;
+        let mut submit = false;
+        let modal = egui::Modal::new(egui::Id::new("shrink_prompt")).show(ctx, |ui| {
+            ui.heading(format!(
+                "Shrink {n} image{} into the export folder",
+                if n == 1 { "" } else { "s" }
+            ));
+            ui.label("Long edge in pixels (2048), or fit inside W x H (1920x1080):");
+            let out = egui::TextEdit::singleline(&mut prompt.text)
+                .desired_width(240.0)
+                .show(ui);
+            if prompt.first_frame {
+                out.response.request_focus();
+                prompt.first_frame = false;
+            }
+            if out.response.lost_focus() {
+                submit = ui.input(|i| i.key_pressed(egui::Key::Enter));
+                done = !submit;
+            }
+            if let Some(e) = &prompt.error {
+                ui.colored_label(egui::Color32::from_rgb(255, 120, 90), e);
+            }
+            ui.label("Enter = shrink   Esc = cancel");
+        });
+        if modal.should_close() {
+            done = true;
+        }
+        if submit {
+            match cli::dims(prompt.text.trim(), "size") {
+                Ok(size) => {
+                    let op = batch::Op::Shrink {
+                        size,
+                        fill: None,
+                        max_bytes: None,
+                    };
+                    self.start_export(op, None, false, ctx);
+                    done = true;
+                }
+                Err(e) => {
+                    prompt.error = Some(e);
+                    prompt.first_frame = true;
+                }
+            }
+        } else if done {
+            self.status = Some("shrink cancelled".to_string());
+        }
+        if !done {
+            self.shrink_prompt = Some(prompt);
+        }
+        ctx.request_repaint();
+    }
+
     fn show_convert_chooser(&mut self, ctx: &egui::Context) {
         if !self.convert_chooser {
             return;
@@ -1589,7 +1672,7 @@ impl eframe::App for App {
         // Nothing may hold egui's own widget focus (a menu button from last frame, a scrollbar): its focus
         // traversal would swallow Tab / arrows / Escape before the app saw them (spike S6 gotcha 3). The
         // one exception is the "new folder" text field while its prompt is up.
-        let prompt_open = self.tree.prompt_open();
+        let prompt_open = self.tree.prompt_open() || self.shrink_prompt.is_some();
         if !prompt_open {
             if let Some(id) = ctx.memory(|m| m.focused()) {
                 ctx.memory_mut(|m| m.surrender_focus(id));
@@ -1791,6 +1874,7 @@ impl eframe::App for App {
         tree::show_recent(self, &ctx);
         self.show_exit_dialog(&ctx);
         self.show_convert_chooser(&ctx);
+        self.show_shrink_prompt(&ctx);
         self.poll_export();
     }
 }

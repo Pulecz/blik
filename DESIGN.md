@@ -556,7 +556,8 @@ earlier "Batch compress / optimize ... open question O-2" line is superseded)
   `batch::process`, run on a worker thread with progress in the status line. One history
   entry per run: `u` deletes the files it made while their size + mtime are unchanged (an
   edited one is kept and named), `U` re-runs it. The view rotation (`r`) is not applied -
-  exports use the file's orientation.
+  exports use the file's orientation. shift+alt+s asks for the size first (a prompt
+  prefilled with `[batch] shrink_size`, N or WxH; D-079, journal 0063).
 - Lossy WebP (D-072, T-039) - BUILT for 0.6.7 (journal 0054). `--to webp` / chooser `w` =
   lossy at `[batch] webp_quality` (80) through the system libwebp (own FFI, feature
   `libwebp`); `--lossless` / chooser `W` = lossless (screenshots, graphics). EXIF + ICC go
@@ -1271,6 +1272,7 @@ missing here.
 | D-076 | 2026-10-07 | T-033: two read-only commands - `blik check` (full integrity pass, the decoder-strictness spike S12 picks the method) and `blik stats` (header + EXIF pass); check REPORTS only: ok / damaged / unsupported counts, damaged paths on stderr, exit 1 when any is damaged, never moves or deletes; stats prints aggregates only: formats, sizes, pixel and date ranges, photos per day, cameras, lenses, ISO / focal length / aperture ranges, undated count | 5 | owner, journal 0057 |
 | D-077 | 2026-10-07 | After spike S12 FAILED (a lost sector inside WebP / AVIF / HEIC picture data is invisible to every decoder - no checksum): ship `blik check` with that limit stated in its usage text and summary. JPEG is checked by a marker walk + a full libjpeg-turbo decode (blik's view decoder zune-jpeg pads damage silently and is never the check), PNG by its chunk CRCs, WebP / GIF / HEIF by size walks + decode; whole JPEGs after a JPEG's end (camera previews, also behind 0x00 / 0xFF padding; amended 2026-10-07, journal 0059) and zero padding are normal; with the camera's MPF index, each listed preview must be whole where the index says and unlisted runs under 512 bytes are alignment slack (Panasonic, journal 0060); other trailing data is a warning naming where it starts and its first bytes in hex. The viewer's silent display of a cut-off JPEG becomes T-045 (status-line warning) | 5 | owner, journal 0058 |
 | D-078 | 2026-10-07 | T-004: the crop's Shift-snap ratios become `[edit] crop_aspect_ratios` ("W:H" strings, default 1:1 / 4:3 / 3:2 / 16:9, each also as its inverse; a bad entry warns and is skipped; `[]` = no snap) | 5 | owner, journal 0062 |
+| D-079 | 2026-10-07 | T-042: shift+alt+s (`shrink_prompt`) opens a one-line size prompt prefilled with `[batch] shrink_size` (N = long edge, WxH = fit inside, the `--size` grammar); Enter exports like alt+s, Esc cancels; alt+s stays instant; no settings dialog - `[batch]` stays in the config file. Amends D-070 | 5 | owner, journal 0063 |
 
 ## 12. Extensibility architecture
 

@@ -41,9 +41,9 @@ next-image) - no sugar, raw CSV + charts in bench/.
   read, nothing in DIR is ever replaced (`name (1).jpg`), photos come out upright, and EXIF
   / ICC / XMP travel as far as the format allows (the summary counts what could not; `-v`
   names the files). Animated images are skipped unless `--first-frame`. In the viewer or
-  grid, alt+s shrinks and alt+x converts (j jpeg, p png, w webp, W lossless webp, a avif;
-  Esc cancels) the marked images, else the shown one, into an `export/` subfolder (`[batch]
-  export_dir`); `u` deletes those copies again (an edited one is kept), shift+u redoes.
+  grid, alt+s shrinks (shift+alt+s asks for the size) and alt+x converts (j jpeg, p png, w
+  webp, W lossless webp, a avif; Esc cancels) the marked images, else the shown one, into an
+  `export/` subfolder (`[batch] export_dir`); `u` deletes those copies again (an edited one is kept), shift+u redoes.
   `blik shrink --help` lists every flag; `[batch]` in the config sets the defaults.
 - Organize (v0.7, in place): `blik rename INPUT...` names images by capture date
   (`20261007_143205_P1260112.jpg`), `blik datefolders INPUT...` moves them into

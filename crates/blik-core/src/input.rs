@@ -37,6 +37,9 @@ pub enum Command {
     /// Export smaller copies of the marked images (else the shown one) into `[batch] export_dir`
     /// (v0.7, D-070): the GUI face of `blik shrink`.
     Shrink,
+    /// Shrink with a typed size: a one-line prompt prefilled with `[batch] shrink_size` (N or WxH),
+    /// Enter exports like [`Command::Shrink`] (T-042).
+    ShrinkPrompt,
     /// Open the format chooser, then export copies of the marked images (else the shown one) in the
     /// picked format (v0.7, D-070): the GUI face of `blik convert`.
     Convert,
@@ -198,6 +201,7 @@ impl Command {
             Command::WriteFlipHorizontal => "write_flip_horizontal",
             Command::WriteFlipVertical => "write_flip_vertical",
             Command::Shrink => "shrink",
+            Command::ShrinkPrompt => "shrink_prompt",
             Command::Convert => "convert",
             Command::Crop => "crop",
             Command::TogglePlay => "toggle_play",
@@ -298,6 +302,7 @@ impl FromStr for Command {
             "write_flip_horizontal" => Command::WriteFlipHorizontal,
             "write_flip_vertical" => Command::WriteFlipVertical,
             "shrink" => Command::Shrink,
+            "shrink_prompt" => Command::ShrinkPrompt,
             "convert" => Command::Convert,
             "crop" => Command::Crop,
             "toggle_play" => Command::TogglePlay,
@@ -650,6 +655,7 @@ impl Keymap {
             (a(Char('c')), Crop),
             // batch exports (v0.7): copies into [batch] export_dir, originals untouched
             (a(Char('s')), Shrink),
+            (as_(Char('s')), ShrinkPrompt),
             (a(Char('x')), Convert),
             // animation + info + slideshow
             (p(Char('p')), TogglePlay),
@@ -730,6 +736,7 @@ impl Keymap {
             (a(Char('v')), WriteFlipVertical),
             // batch exports (v0.7) of the marked-or-current set
             (a(Char('s')), Shrink),
+            (as_(Char('s')), ShrinkPrompt),
             (a(Char('x')), Convert),
             // cull from the grid (marked-or-current set)
             (p(Delete), Trash),
@@ -927,6 +934,7 @@ mod tests {
             Command::WriteFlipHorizontal,
             Command::Crop,
             Command::Shrink,
+            Command::ShrinkPrompt,
             Command::Convert,
             Command::Quit,
         ] {
@@ -960,6 +968,7 @@ mod tests {
             Command::WriteFlipVertical,
             Command::Crop,
             Command::Shrink,
+            Command::ShrinkPrompt,
             Command::Convert,
             Command::ScaleFill,
             Command::ScaleActual,
@@ -1056,6 +1065,10 @@ mod tests {
         // Exports work from both views (the marked-or-current set).
         for mode in [Mode::Viewer, Mode::Grid] {
             assert_eq!(km.lookup(mode, &alt(Key::Char('s'))), Some(Command::Shrink));
+            assert_eq!(
+                km.lookup(mode, &alt_shift(Key::Char('s'))),
+                Some(Command::ShrinkPrompt)
+            );
             assert_eq!(
                 km.lookup(mode, &alt(Key::Char('x'))),
                 Some(Command::Convert)

@@ -484,7 +484,7 @@ fn number(s: &str, min: u64, max: u64, flag: &str) -> Result<u64, String> {
 }
 
 /// `N` (a square N x N) or `WxH`, each side 1-65535.
-fn dims(s: &str, flag: &str) -> Result<(u32, u32), String> {
+pub(crate) fn dims(s: &str, flag: &str) -> Result<(u32, u32), String> {
     let side = |v: &str| number(v, 1, 65535, flag).map(|n| n as u32);
     match s.split_once(['x', 'X']) {
         Some((w, h)) => Ok((side(w)?, side(h)?)),
