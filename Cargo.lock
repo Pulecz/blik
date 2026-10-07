@@ -272,7 +272,7 @@ dependencies = [
 
 [[package]]
 name = "blik"
-version = "0.6.13"
+version = "0.6.14"
 dependencies = [
  "blik-core",
  "eframe",
@@ -281,7 +281,7 @@ dependencies = [
 
 [[package]]
 name = "blik-core"
-version = "0.6.13"
+version = "0.6.14"
 dependencies = [
  "fast_image_resize",
  "filetime",
