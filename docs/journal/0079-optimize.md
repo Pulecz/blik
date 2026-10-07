@@ -60,3 +60,11 @@
   `tests/cli_optimize.rs`.
 - Owner (H-25): optimize copies of the test photos; sizes before / after; the exiftool tag
   count is unchanged.
+
+## Owner test (H-25, 2026-10-07)
+`blik optimize` on the owner's PHOTOS (the 10 camera JPEGs, no `-r`):
+- 10 written, 62.4 -> 54.0 MB (-13.5 %);
+- exiftool listed 197 tags before and after on the same photo.
+
+namcap on the built 0.6.17 package showed only the 4 known warnings (libdeflate accepted).
+Tagged v0.6.17.

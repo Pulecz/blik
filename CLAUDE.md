@@ -77,6 +77,11 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   agent self-runs only tiny read-only smoke checks, unit tests and sandbox selftests. Every
   display-taking bench run needs the owner's explicit go for THAT run - never a plan's last
   step.
+- OWNER TESTS ARE SCRIPTS (D-096): a package test is `hNN.sh` in the repo root (gitignored
+  with its `hNN.log`): `#!/bin/sh`, `set -e`, works only in `~/tmp/blik_test/hNN`, echoes each
+  step, waits for Enter at GUI steps, tees everything to `hNN.log`, which the agent reads; real
+  photos give counts only. Several features per script; at most ~10 more for the 13 open tasks
+  (owner 2026-10-07). Reason: copy-pasting commands from chat cost the owner six items a day.
 - `TASKS.md` is the LLM's work, `TODO_human.md` the owner's queue. A done `H-n` is deleted
   in the commit that folds its result into the journal or DESIGN. Reason: ds's 512-line
   TODO_human turned into a log nobody could scan (standard rule 21).

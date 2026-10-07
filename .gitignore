@@ -33,6 +33,10 @@ dist/*
 # uv / Python (the kenning name tool lives in another project; nothing here needs it)
 .venv
 
+# Owner test scripts and their logs (D-096): throwaway, written per release
+/h[0-9]*.sh
+/h[0-9]*.log
+
 # Editor / OS noise
 *.swp
 *~

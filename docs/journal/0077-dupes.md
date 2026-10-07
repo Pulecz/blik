@@ -95,3 +95,12 @@ On the h24 copy set, `blik dupes -r` found:
 near groups at the default threshold 4. Whether those are true repeats is open: the owner
 checks group by group in H-25, and only the per-group verdict comes back. Tagged v0.6.16 ->
 c441fa5.
+
+## Owner check on real photos (H-25, 2026-10-07)
+On the owner's PHOTOS, 22 files (10 originals and 12 exported copies in `export/`, left from the
+alt+s / alt+x tests) gave 5 near groups at distance 0-1. Each group was one original with its
+own resized / WebP / AVIF copies: exactly what the finder is for. Two separate shots of the same
+garden view (minutes apart) stayed apart. The default threshold 4 holds on real photos.
+
+The check itself was a poor one: it asked the owner to eyeball what a script could have counted
+by file stem. Owner tests are now scripts (D-096). Tagged v0.6.17 -> 157c082.
