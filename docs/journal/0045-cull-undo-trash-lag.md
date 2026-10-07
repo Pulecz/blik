@@ -5,6 +5,7 @@
 - **Tier:** 2
 - **Decisions:** D-019 (unchanged: an occupied original still refuses), D-053 (the same
   trash-id approach as edit undo)
+- **Tag:** v0.6.3 (2ba7209; v0.6.2 tagged on 52448d9 the same day)
 - **Done when:** one `u` after Delete brings back the image and its sidecars without a
   visible pause; measured before and after on an isolated trash.
 
@@ -48,3 +49,9 @@ before and 50 microseconds after. Delete itself got two folder reads per file
   time; `--selftest-cull` on a generated sandbox PASS.
 - Package test (H-10): Delete an image that has a `.json` sidecar, press `u` once - both are
   back at once.
+
+## Owner's package test (2026-10-07, TODO_human H-10)
+One `u` after Delete brings the image and its `.json` back with no pause; namcap shows only
+the expected W: lines. Tagged v0.6.2 (52448d9) and v0.6.3 (2ba7209). The owner then asked
+for a longer undo history ("move two images by accident and undo only works on last one") -
+journal 0047.

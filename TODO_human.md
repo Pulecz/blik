@@ -10,15 +10,7 @@ Item shape: id `H-n` | date added | what it unblocks (`T-nnn`, `Q-n`, `O-n`, `Sn
 line of what and why | the exact command or the question | what to report back.
 
 ## Run now
-- **H-10** (2026-10-07, unblocks tags v0.6.2 + v0.6.3) Install and test 0.6.3 (undo after
-  Delete no longer freezes, journal 0045). `make dist` already staged the tarball.
-  ```
-  (cd dist && makepkg -sircf)
-  namcap dist/blik-0.6.3-1-x86_64.pkg.tar.zst
-  ```
-  Try: Delete an image that has a `.json` sidecar (a copy), press `u` ONCE -> both are back
-  at once, no pause.
-  Report back: "works" (or what still lags). Then the LLM tags v0.6.2 (52448d9) and v0.6.3.
+(none)
 
 ## Decide
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
