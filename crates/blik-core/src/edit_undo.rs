@@ -1,7 +1,7 @@
 //! Undo for on-disk edits (DESIGN sec 5 "Undo for destructive edits", D-048, D-053).
 //!
-//! A crop or a lossy re-encode throws pixels away, so before the new bytes replace the file the
-//! original goes somewhere it can come back from - the store `[edit] undo` names:
+//! Before an edit's new bytes replace the file, the original goes somewhere it can come back from -
+//! the store `[edit] undo` names:
 //! - `trash` (default): the original moves to the XDG trash (a rename on the same filesystem, no
 //!   copy) and the new bytes take its place. Undo sends the EDITED file to the trash too (undo never
 //!   deletes) and restores the trash item recorded at edit time - by its id, not "the newest item
@@ -11,7 +11,9 @@
 //!   undo_memory_mb`; a bigger file refuses the edit (no silent edit-without-undo).
 //! - `off`: no store, no undo.
 //!
-//! A lossless rotate / flip needs no store: its undo is the inverse transform (D-048).
+//! A lossless rotate / flip keeps its original the same way (D-108): turning the file back gave the
+//! same picture but not the same bytes. Records of the old inverse kind (persisted by 0.6.22 and
+//! older) still undo by turning back.
 //!
 //! One record at a time (single-level, shared with cull undo in the app). Trash and inverse records
 //! persist in `<state dir>/edit-undo.toml`, so `u` still works after a restart; every undo first
@@ -193,15 +195,6 @@ impl TrashBin for NoTrash {
     }
 }
 
-/// What kind of write an edit is, for the undo store.
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum Kind {
-    /// Pixels are lost (crop, lossy re-encode): the original goes to the store.
-    Destructive,
-    /// Lossless rotate / flip: `extra` is undone by its inverse; no store.
-    Lossless(Orient),
-}
-
 /// Where an edit's bytes go: the undo policy, the trash, and the record the write leaves behind.
 pub(crate) struct Sink<'a> {
     policy: UndoPolicy,
@@ -219,28 +212,19 @@ impl<'a> Sink<'a> {
     }
 
     /// Replace `path` with `bytes` (atomically: tmp beside it + rename), keeping the original where
-    /// the policy says. Every failure leaves the file as it was and removes the tmp.
+    /// the policy says. Every failure leaves the file as it was and removes the tmp. A lossless
+    /// rotate / flip keeps its original too (D-108): turning the file back gives the same picture
+    /// but not the same bytes, so undo restores the original instead.
     pub(crate) fn commit(
         &mut self,
         path: &Path,
         bytes: &[u8],
         keep_mtime: bool,
-        kind: Kind,
     ) -> Result<(), String> {
         self.record = None;
-        match (kind, self.policy.mode) {
-            (_, UndoMode::Off) => overwrite_atomic(path, bytes, keep_mtime),
-            (Kind::Lossless(extra), _) => {
-                overwrite_atomic(path, bytes, keep_mtime)?;
-                self.record = Some(EditUndo::Inverse {
-                    path: absolute(path),
-                    extra,
-                    keep_mtime,
-                    edited: Stamp::of(path)?,
-                });
-                Ok(())
-            }
-            (Kind::Destructive, UndoMode::Memory) => {
+        match self.policy.mode {
+            UndoMode::Off => overwrite_atomic(path, bytes, keep_mtime),
+            UndoMode::Memory => {
                 let original_stamp = Stamp::of(path)?;
                 if original_stamp.len > self.policy.memory_cap_bytes {
                     return Err(format!(
@@ -261,7 +245,7 @@ impl<'a> Sink<'a> {
                 });
                 Ok(())
             }
-            (Kind::Destructive, UndoMode::Trash) => {
+            UndoMode::Trash => {
                 let original_stamp = Stamp::of(path)?;
                 let tmp = write_tmp(path, bytes)?;
                 let id = match self.bin.trash(path) {
@@ -656,8 +640,7 @@ pub(crate) mod tests {
         let before = Stamp::of(&f).unwrap();
         let bin = FolderTrash::new(&d.join("bin"));
         let mut sink = Sink::new(UndoPolicy::new(UndoMode::Trash, 1), &bin);
-        sink.commit(&f, b"cropped", false, Kind::Destructive)
-            .unwrap();
+        sink.commit(&f, b"cropped", false).unwrap();
         assert_eq!(std::fs::read(&f).unwrap(), b"cropped");
         let rec = sink.record.take().unwrap();
         assert!(matches!(rec, EditUndo::Trash { .. }));
@@ -682,8 +665,7 @@ pub(crate) mod tests {
             let original = Stamp::of(&f).unwrap();
             let bin = FolderTrash::new(&d.join("bin"));
             let mut sink = Sink::new(UndoPolicy::new(mode, 1), &bin);
-            sink.commit(&f, b"cropped", false, Kind::Destructive)
-                .unwrap();
+            sink.commit(&f, b"cropped", false).unwrap();
             let edited = Stamp::of(&f).unwrap();
             let rec = sink.record.take().unwrap();
             let (msg, redo) = undo(&rec, &bin, false).unwrap();
@@ -713,9 +695,7 @@ pub(crate) mod tests {
         let mut bin = FolderTrash::new(&d.join("bin"));
         bin.refuse = true;
         let mut sink = Sink::new(UndoPolicy::new(UndoMode::Trash, 1), &bin);
-        let err = sink
-            .commit(&f, b"cropped", false, Kind::Destructive)
-            .unwrap_err();
+        let err = sink.commit(&f, b"cropped", false).unwrap_err();
         assert!(
             err.contains("file kept as is") && err.contains("[edit] undo"),
             "{err}"
@@ -735,8 +715,7 @@ pub(crate) mod tests {
         let before = Stamp::of(&f).unwrap();
         let bin = FolderTrash::new(&d.join("bin"));
         let mut sink = Sink::new(UndoPolicy::new(UndoMode::Memory, 1), &bin);
-        sink.commit(&f, b"cropped", false, Kind::Destructive)
-            .unwrap();
+        sink.commit(&f, b"cropped", false).unwrap();
         let rec = sink.record.take().unwrap();
         undo(&rec, &bin, false).unwrap();
         assert_eq!(std::fs::read(&f).unwrap(), b"original");
@@ -746,9 +725,7 @@ pub(crate) mod tests {
         // Over the cap: refused, file untouched.
         let big = d.join("big.jpg");
         std::fs::write(&big, vec![0u8; 2 * 1024 * 1024]).unwrap();
-        let err = sink
-            .commit(&big, b"cropped", false, Kind::Destructive)
-            .unwrap_err();
+        let err = sink.commit(&big, b"cropped", false).unwrap_err();
         assert!(
             err.contains("undo_memory_mb = 1") && err.contains("kept as is"),
             "{err}"
@@ -764,8 +741,7 @@ pub(crate) mod tests {
         std::fs::write(&f, b"original").unwrap();
         let bin = FolderTrash::new(&d.join("bin"));
         let mut sink = Sink::new(UndoPolicy::OFF, &bin);
-        sink.commit(&f, b"cropped", false, Kind::Destructive)
-            .unwrap();
+        sink.commit(&f, b"cropped", false).unwrap();
         assert!(sink.record.is_none());
         assert_eq!(std::fs::read(&f).unwrap(), b"cropped");
         std::fs::remove_dir_all(&d).unwrap();
@@ -778,8 +754,7 @@ pub(crate) mod tests {
         std::fs::write(&f, b"original").unwrap();
         let bin = FolderTrash::new(&d.join("bin"));
         let mut sink = Sink::new(UndoPolicy::new(UndoMode::Trash, 1), &bin);
-        sink.commit(&f, b"cropped", false, Kind::Destructive)
-            .unwrap();
+        sink.commit(&f, b"cropped", false).unwrap();
         let rec = sink.record.take().unwrap();
         // Something else now sits at the path (another tool wrote it): D-019, never overwrite it.
         std::fs::write(&f, b"someone else's file").unwrap();

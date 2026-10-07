@@ -479,9 +479,11 @@ Structural edit
   undo = "trash"` (default: the original moves to the XDG trash, a rename on the same
   filesystem) | "memory" (the original encoded bytes stay in RAM until the next edit, capped
   by `[edit] undo_memory_mb`, default 512 - a bigger file REFUSES the edit, message names
-  the key) | "off". A trash refusal refuses the write, file untouched. Lossless rotate/flip
-  undo = the inverse transform. Write order (trash mode): encode to a temp file in the same
-  folder -> trash the original -> rename the temp onto the path. Undo (trash mode): the
+  the key) | "off". A trash refusal refuses the write, file untouched. A lossless rotate/flip
+  keeps its original the same way (D-108, journal 0092; the inverse transform of D-048 gave the
+  same picture but not the same bytes, so `cmp` against a backup failed) - undo is byte-exact
+  for every edit; in memory mode a bulk run's originals share the cap. Write order (trash
+  mode): encode to a temp file in the same folder -> trash the original -> rename the temp onto the path. Undo (trash mode): the
   edited file goes to the trash too (undo never deletes), then the RECORDED trash item comes
   back - not "the newest item for that path", which after the first step is the edited file.
   The record persists in `<state dir>/edit-undo.toml`, so `u` works after a restart; it is
@@ -1318,6 +1320,7 @@ missing here.
 | D-105 | 2026-10-07 | S13 PASS (journal 0086): to-sRGB (T-041) = moxcms 0.8.1 (already in the tree via image; no lcms2) with `prefer_fixed_point: false` and relative colorimetric - within 1 of lcms2 on all 16.7 M 8-bit colours of Adobe RGB, Display P3, LargeRGB, ClayRGB v4 and grey, 16.7 MP in 43 ms on one thread; converts only when the profile's colour space matches the decoded pixels (RGB or grey), refuses others (CMYK, PQ / HDR) with the reason; never embeds a moxcms-written profile (its `encode()` can break the 4-byte ICC alignment); output carries no profile (sRGB is the untagged default) | 5 | spike S13, journal 0086 |
 | D-106 | 2026-10-08 | S10 PASS (journal 0088): `--no-gpu` (T-019) = blik's own egui / wgpu UI restricted to the CPU Vulkan adapter (Mesa lavapipe) - VRAM 0 (fdinfo), idle / occluded 0 %, next image 42 ms vs 37 on the GPU, zoom step 21.5 ms at 3440x1440, at ~0.8 s CPU per zoom step and +170 MB RSS; the adapter is chosen in-process by device type Cpu (egui-wgpu otherwise falls back to GL on the GPU), a missing lavapipe refuses with the package name (vulkan-swrast); the softbuffer second front-end (D-005's fallback) is dropped. Amends D-005 / D-047 | 3, 8 R-9 | spike S10, owner go 2026-10-08 |
 | D-107 | 2026-10-08 | File work off the window thread (T-049, audit F2, journal 0091): every cull op (digit move / copy, Delete, shift+Delete, a tree drop, their undo and redo) is planned on the UI thread, runs its file work on a worker (`cull::CullJob::run`) and lands by item id (`cull::apply`); a single rotate / flip / crop write and ctrl+c's read run on workers too. While one runs, everything else that writes files or replaces the list is refused (`disk_busy`: cull keys, undo / redo, edits, bulk, exports, open with, folder switch, dropped files); viewing, riffling, zoom, marks and the grid stay live; q and the close button wait for the landing; a cull key during a bulk rotate or an export is refused. Edit and export undo stay on the UI thread (trash restores are same-drive renames) | 5 | T-030 F2, journal 0091 |
+| D-108 | 2026-10-08 | Edit undo is byte-exact for every edit (owner, H-30): a lossless rotate / flip keeps its original in the `[edit] undo` store like a crop (trash = a same-drive rename, memory = the bytes in RAM) instead of D-048's inverse transform, which gave the same picture with rewritten bytes and EXIF orientation 1; old persisted `inverse` records still undo by turning back; a bulk run in memory mode caps its originals in total at `[edit] undo_memory_mb` (the files past it are refused, untouched). Amends D-048 | 5 | owner 2026-10-08, journal 0092 |
 
 ## 12. Extensibility architecture
 

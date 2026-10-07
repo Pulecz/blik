@@ -19,7 +19,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::edit_undo::{EditUndo, Kind, NoTrash, Sink, TrashBin, UndoPolicy};
+use crate::edit_undo::{memory_bytes, EditUndo, NoTrash, Sink, TrashBin, UndoMode, UndoPolicy};
 
 /// A user-requested write-back operation. CW/CCW are 90-degree steps as seen on screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -305,6 +305,9 @@ pub fn write_bulk(
         allow_lossy: lossy,
         ..*options
     };
+    // Memory mode keeps every original of the run in RAM until the history lets go; the cap is the
+    // run's total, so a 1000-photo run cannot hold 1000 originals (D-108).
+    let mut held = 0u64;
     for path in paths {
         let class = bulk_class(path, op);
         let skip = match &class {
@@ -312,8 +315,15 @@ pub fn write_bulk(
             BulkClass::Reencode => !(lossy && options.jpeg_lossy_fallback),
             BulkClass::Lossless | BulkClass::Png => false,
         };
+        let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
         if skip {
             r.skipped += 1;
+        } else if policy.mode == UndoMode::Memory && held + len > policy.memory_cap_bytes {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            r.failed.push(format!(
+                "{name}: the run's originals are over [edit] undo_memory_mb = {} - kept as is",
+                policy.memory_cap_bytes / (1024 * 1024)
+            ));
         } else {
             match write_transform_undoable(path, op, 0, &options, policy, bin) {
                 Ok((WriteOutcome::Done(_), rec)) => {
@@ -322,6 +332,7 @@ pub fn write_bulk(
                     } else {
                         r.lossless += 1;
                     }
+                    held += rec.as_ref().map_or(0, memory_bytes);
                     r.records.extend(rec);
                     r.written.push(path.clone());
                 }
@@ -431,7 +442,7 @@ fn crop_png(
         image::ImageFormat::Png,
     )
     .map_err(|e| format!("encode PNG: {e}"))?;
-    sink.commit(path, &bytes, false, Kind::Destructive)?;
+    sink.commit(path, &bytes, false)?;
     Ok(format!("cropped to {w}x{h} on disk (PNG re-encoded)"))
 }
 
@@ -475,7 +486,7 @@ fn write_png(
         image::ImageFormat::Png,
     )
     .map_err(|e| format!("encode PNG: {e}"))?;
-    sink.commit(path, &bytes, keep_mtime, Kind::Lossless(extra))?;
+    sink.commit(path, &bytes, keep_mtime)?;
     Ok(WriteOutcome::Done(format!(
         "{} on disk (PNG re-encoded)",
         op_word(op)
@@ -515,9 +526,7 @@ fn apply_orient_dynamic(img: &image::DynamicImage, net: Orient) -> image::Dynami
 /// feature (system libjpeg-turbo via pkg-config); a build without it refuses with a message instead.
 #[cfg(feature = "turbo")]
 mod jpeg {
-    use super::{
-        op_verb, op_word, CropRect, EditOp, EditOptions, Kind, Orient, Sink, WriteOutcome,
-    };
+    use super::{op_verb, op_word, CropRect, EditOp, EditOptions, Orient, Sink, WriteOutcome};
     use crate::jpeg_meta::{metadata_segments, patch_exif_orientation, splice_after_app0};
     use std::path::Path;
 
@@ -574,7 +583,7 @@ mod jpeg {
             patch_exif_orientation(&mut out, 1)
                 .map_err(|e| format!("EXIF orientation reset failed ({e}) - file kept as is"))?;
         }
-        sink.commit(path, &out, options.keep_mtime, Kind::Lossless(extra))?;
+        sink.commit(path, &out, options.keep_mtime)?;
         Ok(WriteOutcome::Done(format!(
             "{} on disk (lossless)",
             op_word(op)
@@ -599,7 +608,7 @@ mod jpeg {
             patch_exif_orientation(&mut out, 1)
                 .map_err(|e| format!("EXIF orientation reset failed ({e}) - file kept as is"))?;
         }
-        sink.commit(path, &out, options.keep_mtime, Kind::Destructive)?;
+        sink.commit(path, &out, options.keep_mtime)?;
         Ok(WriteOutcome::Done(format!(
             "{} on disk (re-encoded, quality {quality} - NOT lossless)",
             op_word(op)
@@ -831,7 +840,7 @@ mod jpeg {
             patch_exif_orientation(&mut out, 1)
                 .map_err(|e| format!("EXIF orientation reset failed ({e}) - file kept as is"))?;
         }
-        sink.commit(path, &out, false, Kind::Destructive)?;
+        sink.commit(path, &out, false)?;
         Ok(format!("cropped to {w}x{h} on disk (lossless)"))
     }
 }
@@ -1174,16 +1183,19 @@ mod tests {
     }
 
     #[test]
-    fn png_rotate_undo_turns_back_exactly() {
-        use crate::edit_undo::{undo, UndoMode};
+    fn png_rotate_undo_brings_the_original_bytes_back() {
+        use crate::edit_undo::{undo, Stamp, UndoMode};
         let dir = scratch_dir("png-undo-rot");
         let path = dir.join("probe.png");
         let img = image::RgbImage::from_fn(30, 20, |x, y| {
             image::Rgb([(x * 7 % 256) as u8, (y * 11 % 256) as u8, 9])
         });
         img.save(&path).unwrap();
+        let original = std::fs::read(&path).unwrap();
+        let original_stamp = Stamp::of(&path).unwrap();
         let bin = crate::edit_undo::tests::FolderTrash::new(&dir.join("bin"));
-        // View turned CW + a horizontal flip: the inverse must undo both.
+        // View turned CW + a horizontal flip; undo must still give back the file byte for byte
+        // (D-108), not a re-encoded file with the same picture.
         let (outcome, rec) = write_transform_undoable(
             &path,
             EditOp::FlipHorizontal,
@@ -1194,20 +1206,100 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(outcome, WriteOutcome::Done(_)));
-        let rec = rec.expect("a lossless write records its inverse");
-        assert!(matches!(rec, EditUndo::Inverse { .. }));
-        let edited = image::open(&path).unwrap().to_rgb8();
+        let rec = rec.expect("a lossless write records its original");
+        assert!(matches!(rec, EditUndo::Trash { .. }));
+        let edited = std::fs::read(&path).unwrap();
+        assert_ne!(edited, original);
         let (_, redo) = undo(&rec, &bin, false).unwrap();
-        assert_eq!(image::open(&path).unwrap().to_rgb8(), img);
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        assert_eq!(
+            Stamp::of(&path).unwrap(),
+            original_stamp,
+            "the mtime comes back too"
+        );
         let (_, again) = undo(&redo, &bin, true).unwrap();
         assert_eq!(
-            image::open(&path).unwrap().to_rgb8(),
+            std::fs::read(&path).unwrap(),
             edited,
-            "redo turns it again"
+            "redo puts the edit back"
         );
         undo(&again, &bin, false).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A record persisted by blik up to 0.6.22 (`kind = "inverse"`) still undoes after the update:
+    /// the file is turned back to the original picture.
+    #[test]
+    fn an_old_inverse_record_still_turns_the_file_back() {
+        use crate::edit_undo::{undo, NoTrash, Stamp};
+        let dir = scratch_dir("png-undo-inverse");
+        let path = dir.join("probe.png");
+        let img = image::RgbImage::from_fn(30, 20, |x, y| {
+            image::Rgb([(x * 7 % 256) as u8, (y * 11 % 256) as u8, 9])
+        });
+        img.save(&path).unwrap();
+        let op = EditOp::FlipHorizontal;
+        write_transform_undoable(
+            &path,
+            op,
+            1,
+            &EditOptions::new(true),
+            UndoPolicy::OFF,
+            &NoTrash,
+        )
+        .unwrap();
+        let rec = EditUndo::Inverse {
+            path: path.clone(),
+            extra: Orient::from_quarters(1).then(op.orient()),
+            keep_mtime: true,
+            edited: Stamp::of(&path).unwrap(),
+        };
+        undo(&rec, &NoTrash, false).unwrap();
         assert_eq!(image::open(&path).unwrap().to_rgb8(), img);
-        assert_eq!(bin.len(), 0, "a lossless undo needs no store");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// D-108: memory mode caps the bulk run's originals in total, not per file. The files past the
+    /// cap are refused (untouched), so every written file keeps its undo.
+    #[test]
+    fn bulk_memory_undo_caps_the_whole_run() {
+        use crate::edit_undo::{undo_all, UndoMode};
+        let dir = scratch_dir("bulk-memory-cap");
+        let paths: Vec<PathBuf> = (0..3).map(|i| dir.join(format!("p{i}.png"))).collect();
+        for p in &paths {
+            probe().save(p).unwrap();
+        }
+        let original = std::fs::read(&paths[0]).unwrap();
+        let one = original.len() as u64;
+        let policy = UndoPolicy {
+            mode: UndoMode::Memory,
+            memory_cap_bytes: 2 * one,
+        };
+        let r = write_bulk(
+            &paths,
+            EditOp::RotateCW,
+            &EditOptions::new(true),
+            false,
+            policy,
+            &NoTrash,
+            &|| {},
+        );
+        assert_eq!(
+            (r.written.len(), r.records.len(), r.failed.len()),
+            (2, 2, 1)
+        );
+        assert!(r.failed[0].contains("undo_memory_mb"), "{}", r.failed[0]);
+        assert_eq!(
+            std::fs::read(&paths[2]).unwrap(),
+            original,
+            "refused = untouched"
+        );
+        let (msg, reverses, _) = undo_all(&r.records, &NoTrash, false);
+        assert_eq!(reverses.len(), 2, "{msg}");
+        for p in &paths {
+            assert_eq!(std::fs::read(p).unwrap(), original);
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1385,32 +1477,35 @@ mod tests {
             assert_eq!(decode(&out).dimensions(), (70, 100));
         }
 
+        /// D-108: undoing a lossless JPEG rotate gives back the original file byte for byte (its
+        /// EXIF orientation 6 included), in both stores.
         #[test]
-        fn jpeg_rotate_undo_shows_the_original_upright() {
-            use crate::edit_undo::{undo, UndoMode};
-            let dir = scratch_dir("jpeg-undo-rot");
-            let path = dir.join("probe.jpg");
-            let plain = synth_jpeg(160, 96, turbojpeg::Subsamp::Sub2x2);
-            std::fs::write(&path, with_exif(&plain, 6)).unwrap();
-            let bin = crate::edit_undo::tests::FolderTrash::new(&dir.join("bin"));
-            let (_, rec) = write_transform_undoable(
-                &path,
-                EditOp::RotateCW,
-                1,
-                &EditOptions::new(false),
-                UndoPolicy::new(UndoMode::Trash, 1),
-                &bin,
-            )
-            .unwrap();
-            undo(&rec.unwrap(), &bin, false).unwrap();
-            // Undo turns back the view rotation + the op; the EXIF orientation stays baked in
-            // (tag 1), so the file shows what the original showed: the stored pixels turned CW.
-            let out = std::fs::read(&path).unwrap();
-            assert_eq!(crate::exif::read_orientation_bytes(&out), Some(1));
-            let expect = image::imageops::rotate90(&decode(&plain));
-            assert!(max_diff(&decode(&out), &expect) <= 4);
-            assert_eq!(bin.len(), 0);
-            let _ = std::fs::remove_dir_all(&dir);
+        fn jpeg_rotate_undo_brings_the_original_bytes_back() {
+            use crate::edit_undo::{undo, Stamp, UndoMode};
+            for mode in [UndoMode::Trash, UndoMode::Memory] {
+                let dir = scratch_dir(&format!("jpeg-undo-rot-{mode:?}"));
+                let path = dir.join("probe.jpg");
+                let plain = synth_jpeg(160, 96, turbojpeg::Subsamp::Sub2x2);
+                let original = with_exif(&plain, 6);
+                std::fs::write(&path, &original).unwrap();
+                let original_stamp = Stamp::of(&path).unwrap();
+                let bin = crate::edit_undo::tests::FolderTrash::new(&dir.join("bin"));
+                let (outcome, rec) = write_transform_undoable(
+                    &path,
+                    EditOp::RotateCW,
+                    1,
+                    &EditOptions::new(false),
+                    UndoPolicy::new(mode, 1),
+                    &bin,
+                )
+                .unwrap();
+                assert!(matches!(outcome, WriteOutcome::Done(_)), "{mode:?}");
+                assert_ne!(std::fs::read(&path).unwrap(), original);
+                undo(&rec.unwrap(), &bin, false).unwrap();
+                assert_eq!(std::fs::read(&path).unwrap(), original, "{mode:?}");
+                assert_eq!(Stamp::of(&path).unwrap(), original_stamp, "{mode:?}");
+                let _ = std::fs::remove_dir_all(&dir);
+            }
         }
 
         /// T-046: the header rule must agree with libjpeg-turbo for every op, edge and subsampling,

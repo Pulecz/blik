@@ -118,7 +118,7 @@ next-image) - no sugar, raw CSV + charts in bench/.
   pressing an unbound key shows its config spelling in the status line), alt+c crop (drag a
   rubber-band - handles resize, Alt centered, Shift aspect-snap, Ctrl square; Enter writes
   it to disk losslessly - the origin snaps to the JPEG compression grid - Esc cancels; the
-  mtime always updates; `u` undoes a crop, rotate or re-encode - a crop's original waits in
+  mtime always updates; `u` undoes a crop, rotate or re-encode byte for byte - the original waits in
   the trash, `[edit] undo`), p play/pause, `,` / `.` step gif frames, s slideshow, i info
   overlay, Enter grid overview (there: up/down rows, PageUp/PageDown pages), q / Esc quit.
   Cull: Delete = trash; u undoes, newest first, through the session's last `[undo] depth`

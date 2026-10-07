@@ -81,6 +81,8 @@ modified-time); if anything changed it, or it is gone, undo refuses and touches 
 - **Assumed:** turning back a lossless JPEG rotate is lossless too (the rotated image's
   sides are block-aligned when the forward rotate was). **Would break if:** not - undo
   refuses ("turning back is not lossless here") and leaves the file. **DESIGN bet:** D-048.
+  SUPERSEDED 2026-10-08 (D-108, journal 0092): the turn-back gave the same picture but not
+  the same bytes; a lossless rotate now keeps its original like a crop.
 
 ## How to verify
 - `make test`: `edit_undo::tests::*`, `edit::tests::png_*undo*`, `jpeg_*undo*`,

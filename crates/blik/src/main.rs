@@ -207,6 +207,7 @@ struct EditRun {
     id: ItemId,
     /// The viewer rotation baked into the file; the landing takes it off the view.
     quarters: u8,
+    started: Instant,
 }
 
 enum EditDone {
@@ -1325,7 +1326,12 @@ impl App {
             ctx.request_repaint();
         });
         self.status = Some("writing ...".to_string());
-        self.edit_run = Some(EditRun { rx, id, quarters });
+        self.edit_run = Some(EditRun {
+            rx,
+            id,
+            quarters,
+            started: Instant::now(),
+        });
     }
 
     /// A write-back landed: the view loses the rotation now in the file (only while that image is
@@ -1345,8 +1351,29 @@ impl App {
                 return;
             }
         };
-        let (id, quarters) = (run.id, run.quarters);
+        let (id, quarters, started) = (run.id, run.quarters, run.started);
         self.edit_run = None;
+        if self.verbose {
+            // The kind and the outcome only, never the file name (the owner tests on real photos).
+            let (what, how) = match &done {
+                EditDone::Transform { op, result } => (
+                    format!("{op:?}"),
+                    match result {
+                        Ok((WriteOutcome::Done(_), _)) => "written",
+                        Ok((WriteOutcome::NeedsLossyConfirm(_), _)) => "asks to re-encode",
+                        Err(_) => "refused",
+                    },
+                ),
+                EditDone::Crop(result) => (
+                    "crop".to_string(),
+                    if result.is_ok() { "written" } else { "refused" },
+                ),
+            };
+            println!(
+                "blik: edit {what}: {how}, {:.0} ms",
+                started.elapsed().as_secs_f64() * 1000.0
+            );
+        }
         let wrote = |app: &mut Self, msg: String, rec: Option<EditUndo>| {
             if app.playlist.current_id() == Some(id) {
                 app.view.rotation_quarters = (app.view.rotation_quarters + 4 - quarters) % 4;
@@ -1570,6 +1597,7 @@ impl App {
             }
             Action::Edits(recs) => {
                 let (msg, reverses, retry) = edit_undo::undo_all(&recs, &SystemTrash, false);
+                self.stamp_undo("undo edits", reverses.len(), recs.len());
                 for r in &reverses {
                     self.refresh_path(r.path());
                 }
@@ -1584,12 +1612,14 @@ impl App {
             }
             Action::Edit(rec) => match edit_undo::undo(&rec, &SystemTrash, false) {
                 Ok((msg, reverse)) => {
+                    self.stamp_undo("undo edit", 1, 1);
                     edit_undo::clear();
                     self.refresh_path(rec.path());
                     self.history.push_redo(Redo::Edit(reverse));
                     self.status = Some(msg);
                 }
                 Err(e) => {
+                    self.stamp_undo("undo edit", 0, 1);
                     if rec.still_matches() {
                         self.history.push_back_failed(Action::Edit(rec), attached);
                     } else {
@@ -1622,6 +1652,7 @@ impl App {
             }
             Redo::Edits(recs) => {
                 let (mut msg, reverses, retry) = edit_undo::undo_all(&recs, &SystemTrash, true);
+                self.stamp_undo("redo edits", reverses.len(), recs.len());
                 for r in &reverses {
                     self.refresh_path(r.path());
                 }
@@ -1637,6 +1668,7 @@ impl App {
             }
             Redo::Edit(rec) => match edit_undo::undo(&rec, &SystemTrash, true) {
                 Ok((msg, reverse)) => {
+                    self.stamp_undo("redo edit", 1, 1);
                     let _ = edit_undo::save(&reverse);
                     self.refresh_path(rec.path());
                     let note = self.history.push_keep_redo(Action::Edit(reverse));
@@ -1646,12 +1678,20 @@ impl App {
                     });
                 }
                 Err(e) => {
+                    self.stamp_undo("redo edit", 0, 1);
                     if rec.still_matches() {
                         self.history.push_redo(Redo::Edit(rec));
                     }
                     self.status = Some(e);
                 }
             },
+        }
+    }
+
+    /// `--verbose`: `blik: undo edit: 1/1 back` - counts only, no file names.
+    fn stamp_undo(&self, what: &str, back: usize, of: usize) {
+        if self.verbose {
+            println!("blik: {what}: {back}/{of} back");
         }
     }
 
