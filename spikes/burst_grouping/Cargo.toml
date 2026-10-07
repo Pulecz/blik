@@ -1,0 +1,21 @@
+[package]
+name = "blik-spike-s11-burst-grouping"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "blik-burst-spike"
+path = "src/main.rs"
+
+# Standalone spike: its own workspace so it never joins the blik app workspace.
+[workspace]
+
+[dependencies]
+# The decoder and EXIF reader blik already uses (Cargo.lock: image 0.25.10, kamadak-exif 0.5.5).
+# The perceptual hash (dHash) is 20 lines in main.rs - no hash crate.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+kamadak-exif = "0.5"
+
+[profile.release]
+opt-level = 3
