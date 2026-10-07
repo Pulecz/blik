@@ -26,7 +26,8 @@
 #   toggle_slideshow | toggle_grid |
 #   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
 #   pan_left pan_right pan_up pan_down | trash delete_permanent undo redo | mark_toggle mark_clear |
-#   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | help (the key list) | quit
+#   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | copy_image copy_path |
+#   open_with open_with_1..open_with_9 | help (the key list) | quit
 # Held keys auto-repeat only for movement (next/prev, grid moves, zoom, pan, frame steps) - never for cull.
 
 [keys.viewer]
@@ -96,6 +97,11 @@ f11 = "toggle_fullscreen"
 # clipboard: the file itself / its path ([clipboard] below)
 "ctrl+c" = "copy_image"
 "ctrl+shift+c" = "copy_path"
+
+# open with ([open_with] below): o = the chooser (your entries, the desktop's image apps, the
+# default app); e = your first entry, e.g. an editor (open_with_2..open_with_9 are bindable)
+o = "open_with"
+e = "open_with_1"
 
 # pan (when zoomed in)
 "shift+left" = "pan_left"
@@ -215,6 +221,8 @@ tab = "tree_hop"
 f11 = "toggle_fullscreen"
 "ctrl+c" = "copy_image"
 "ctrl+shift+c" = "copy_path"
+o = "open_with"
+e = "open_with_1"
 "?" = "help"
 "shift+/" = "help"
 f1 = "help"
@@ -422,6 +430,20 @@ q = "quit"
 # [clipboard]
 # image_command = ["wl-copy", "--type", "{mime}"]
 # text_command = ["wl-copy"]
+
+# Open with (v0.8): your programs for the shown image, in this order - `e` runs the first, `o` lists
+#   them, then every desktop app that opens images, then the desktop's default (xdg-open). Each is
+#   `name = [program, args...]`, run directly (no shell); `{path}` becomes the image's path (added at
+#   the end when missing). The program edits the file IN PLACE and blik reloads it when it is saved;
+#   `name = { command = [...], copy = true }` gives the program `<name> (edit).<ext>` beside the
+#   original instead, and shows that copy. Uncomment what you use:
+# [open_with]
+# satty = ["satty", "--filename", "{path}", "--output-filename", "{path}"]
+# swappy = ["swappy", "-f", "{path}", "-o", "{path}"]
+# gimp = { command = ["gimp", "{path}"], copy = true }
+# krita = { command = ["krita", "{path}"], copy = true }
+# inkscape = ["inkscape", "{path}"]
+# patchy = ["flatpak", "run", "<its id: flatpak list --app>", "{path}"]
 
 # Organize commands (v0.7): `blik rename INPUT...` names images by their capture date (EXIF
 #   DateTimeOriginal); `blik datefolders INPUT...` moves them into date folders inside the given

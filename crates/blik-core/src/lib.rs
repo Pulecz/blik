@@ -20,6 +20,7 @@ pub mod fileops;
 pub mod history;
 pub mod input;
 pub(crate) mod jpeg_meta;
+pub mod open_with;
 pub mod organize;
 pub mod playlist;
 pub mod prefetch;

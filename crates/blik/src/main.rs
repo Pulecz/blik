@@ -387,6 +387,24 @@ struct App {
     session_remember: usize,
     /// The shown folder was loaded with its subfolders (remembered with the session).
     cur_recursive: bool,
+    /// `[open_with]` (T-021, D-089): the user's programs; `e` runs the first.
+    open_with: Vec<blik_core::open_with::Entry>,
+    /// The "Open with..." chooser while it is up (it owns the keyboard: 1-9 / a-z pick, Esc).
+    open_menu: Option<Vec<blik_core::open_with::Entry>>,
+    /// The file handed to a program: reloaded when its mtime changes, until another image is shown.
+    watch: Option<Watch>,
+}
+
+/// A file an external program may rewrite (T-021): polled every 500 ms while it is the shown image.
+struct Watch {
+    id: ItemId,
+    path: PathBuf,
+    mtime: Option<std::time::SystemTime>,
+    next_check: Instant,
+}
+
+fn mtime_of(path: &Path) -> Option<std::time::SystemTime> {
+    std::fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
 impl App {
@@ -427,6 +445,7 @@ impl App {
         let checker = loaded.view_checker;
         let fullscreen_fit = loaded.view_fullscreen_fit;
         let view_recursive = loaded.view_recursive;
+        let open_with = loaded.open_with.clone();
         let session_resume = loaded.session_resume;
         let session_remember = loaded.session_remember;
         let session = if session_resume {
@@ -513,6 +532,9 @@ impl App {
             session_resume,
             session_remember,
             cur_recursive: false,
+            open_with,
+            open_menu: None,
+            watch: None,
             clipboard_image,
             clipboard_text,
             clipboard_rx: None,
@@ -1431,6 +1453,19 @@ impl App {
             Command::CopyImage | Command::CopyPath => {
                 self.copy_to_clipboard(cmd == Command::CopyImage)
             }
+            Command::OpenWithMenu => {
+                if self.playlist.current().is_some() {
+                    self.open_menu = Some(blik_core::open_with::menu(&self.open_with));
+                }
+            }
+            Command::OpenWith(n) => match self.open_with.get(usize::from(n) - 1).cloned() {
+                Some(entry) => self.open_with_entry(&entry),
+                None => {
+                    self.status = Some(format!(
+                        "open_with_{n}: no [open_with] entry {n} in the config (o lists the apps)"
+                    ))
+                }
+            },
             Command::ToggleFullscreen => {
                 let on = ctx.input(|i| i.viewport().fullscreen).unwrap_or(false);
                 ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!on));
@@ -1920,6 +1955,110 @@ impl App {
         }
     }
 
+    /// Hand the shown image to `entry` (T-021, D-089): the file itself, or with `copy = true` a
+    /// `<stem> (edit).<ext>` beside it that joins the list and is shown. Then watch it for a save.
+    fn open_with_entry(&mut self, entry: &blik_core::open_with::Entry) {
+        let Some(item) = self.playlist.current() else {
+            return;
+        };
+        let cur_id = item.id;
+        let Some(path) = item.source.path().map(Path::to_path_buf) else {
+            self.status = Some("open with needs a file on disk".to_string());
+            return;
+        };
+        let (id, target): (ItemId, PathBuf) = if entry.copy {
+            match blik_core::fileops::copy_for_edit(&path) {
+                Ok(copy) => {
+                    let at = self.playlist.cursor() + 1;
+                    let id = self.playlist.insert_new(at, Source::File(copy.clone()));
+                    self.on_current_changed();
+                    (id, copy)
+                }
+                Err(e) => {
+                    self.status = Some(format!("{}: no edit copy: {e}", entry.name));
+                    return;
+                }
+            }
+        } else {
+            (cur_id, path)
+        };
+        match blik_core::open_with::spawn(&entry.argv_for(&target)) {
+            Ok(()) => {
+                let name = target.file_name().unwrap_or_default().to_string_lossy();
+                self.status = Some(format!(
+                    "opened {name} in {} - blik reloads it when it is saved",
+                    entry.name
+                ));
+                self.watch = Some(Watch {
+                    id,
+                    mtime: mtime_of(&target),
+                    path: target,
+                    next_check: Instant::now() + Duration::from_millis(500),
+                });
+            }
+            Err(e) => self.status = Some(format!("{}: {e}", entry.name)),
+        }
+    }
+
+    /// The watched file (T-021): reload it when its mtime changed; stop watching once another image
+    /// is shown. Keeps a 500 ms repaint tick only while something is watched.
+    fn poll_watch(&mut self, ctx: &egui::Context) {
+        let Some(w) = &mut self.watch else {
+            return;
+        };
+        if self.playlist.current_id() != Some(w.id) {
+            self.watch = None;
+            return;
+        }
+        let now = Instant::now();
+        if now >= w.next_check {
+            w.next_check = now + Duration::from_millis(500);
+            let m = mtime_of(&w.path);
+            if m.is_some() && m != w.mtime {
+                w.mtime = m;
+                let (id, name) = (w.id, w.path.file_name().unwrap_or_default().to_owned());
+                self.after_disk_edit(id);
+                self.status = Some(format!(
+                    "{} changed on disk - reloaded",
+                    name.to_string_lossy()
+                ));
+            }
+        }
+        ctx.request_repaint_after(Duration::from_millis(500));
+    }
+
+    /// The "Open with..." chooser: the entries with their keys; a click works too.
+    fn show_open_menu(&mut self, ctx: &egui::Context) {
+        let Some(entries) = &self.open_menu else {
+            return;
+        };
+        let mut picked: Option<usize> = None;
+        let modal = egui::Modal::new(egui::Id::new("open_with_menu")).show(ctx, |ui| {
+            ui.heading("Open with...");
+            for (i, e) in entries.iter().enumerate() {
+                let Some(key) = blik_core::open_with::pick_key(i) else {
+                    break;
+                };
+                let copy = if e.copy { "  (on a copy)" } else { "" };
+                if ui.button(format!("{key}  {}{copy}", e.name)).clicked() {
+                    picked = Some(i);
+                }
+            }
+            ui.label("1-9 / a-z pick, Esc closes");
+        });
+        if let Some(i) = picked {
+            self.pick_open_with(i);
+        } else if modal.should_close() {
+            self.open_menu = None;
+        }
+    }
+
+    fn pick_open_with(&mut self, i: usize) {
+        if let Some(entry) = self.open_menu.take().and_then(|m| m.get(i).cloned()) {
+            self.open_with_entry(&entry);
+        }
+    }
+
     fn show_convert_chooser(&mut self, ctx: &egui::Context) {
         if !self.convert_chooser {
             return;
@@ -2104,6 +2243,25 @@ impl eframe::App for App {
         }
         // The convert chooser owns the keyboard while it is up (sampled first, like crop below, so
         // the picking key cannot fall through to the command loop in the same frame).
+        // The open-with chooser too (T-021): 1-9 / a-z pick an entry, Esc closes.
+        let menu_owned_keys = self.open_menu.is_some();
+        if menu_owned_keys && !self.exit_dialog {
+            for (chord, repeat) in &chords {
+                if *repeat || self.open_menu.is_none() {
+                    continue;
+                }
+                match chord.key {
+                    Key::Esc => self.open_menu = None,
+                    Key::Char(c) if !chord.mods.ctrl && !chord.mods.alt && !chord.mods.super_ => {
+                        let len = self.open_menu.as_ref().map_or(0, Vec::len);
+                        if let Some(i) = blik_core::open_with::pick_index(c).filter(|i| *i < len) {
+                            self.pick_open_with(i);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
         let chooser_owned_keys = self.convert_chooser;
         if chooser_owned_keys && !self.exit_dialog {
             for (chord, repeat) in &chords {
@@ -2167,6 +2325,8 @@ impl eframe::App for App {
                 || self.crop.is_some()
                 || chooser_owned_keys
                 || self.convert_chooser
+                || menu_owned_keys
+                || self.open_menu.is_some()
                 || help_owned_keys
                 || self.help.is_some()
             {
@@ -2258,6 +2418,8 @@ impl eframe::App for App {
         tree::show_recent(self, &ctx);
         self.show_exit_dialog(&ctx);
         self.show_convert_chooser(&ctx);
+        self.show_open_menu(&ctx);
+        self.poll_watch(&ctx);
         self.show_shrink_prompt(&ctx);
         self.show_help(&ctx);
         self.poll_export();

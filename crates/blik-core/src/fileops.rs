@@ -228,6 +228,27 @@ pub fn copy_into(from: &Path, dir: &Path) -> Result<PathBuf, String> {
     Ok(dest)
 }
 
+/// Copy `from` beside itself as `<stem> (edit).<ext>` (then `<stem> (edit) (1).<ext>`, ...) for an
+/// external editor that must not touch the original (T-021, `[open_with]` entries with `copy =
+/// true`). Never replaces a file (D-019); a failed copy leaves no partial file.
+pub fn copy_for_edit(from: &Path) -> Result<PathBuf, String> {
+    let dir = from
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let stem = from
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| format!("no file name: {}", from.display()))?;
+    let name = match from.extension().and_then(|e| e.to_str()) {
+        Some(ext) => format!("{stem} (edit).{ext}"),
+        None => format!("{stem} (edit)"),
+    };
+    let dest = unique_dest(dir, OsStr::new(&name));
+    copy_no_partial(from, &dest)?;
+    Ok(dest)
+}
+
 /// Move `from` back to the exact path `to` (undo of a move). REFUSES if anything now occupies `to`: an undo
 /// must never overwrite a file that appeared meanwhile (the trash crate's restore refuses the same way), and
 /// a renamed restore would desync the list, whose item still names the original path. The caller keeps the
@@ -564,6 +585,24 @@ mod tests {
             assert!(make_dir(&d, bad).is_err(), "{bad:?} must be refused");
         }
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn copy_for_edit_writes_beside_the_original_and_never_replaces() {
+        let d = scratch();
+        let src = d.join("shot.jpg");
+        std::fs::write(&src, b"original").unwrap();
+        let a = copy_for_edit(&src).unwrap();
+        assert_eq!(a, d.join("shot (edit).jpg"));
+        let b = copy_for_edit(&src).unwrap();
+        assert_eq!(
+            b,
+            d.join("shot (edit) (1).jpg"),
+            "an existing edit copy is kept"
+        );
+        assert_eq!(std::fs::read(&a).unwrap(), b"original");
+        assert_eq!(std::fs::read(&src).unwrap(), b"original");
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

@@ -82,11 +82,13 @@ next-image) - no sugar, raw CSV + charts in bench/.
   folder + image and each folder's last image; `[session] resume = false` turns it off),
   `edit-undo.toml` (the newest edit's undo record). No cache or data directory.
 - Keys (`?` or F1 lists every key of the current mode; `n` cycles the pixel filter, F11
-  fullscreen, ctrl+c copies the image and ctrl+shift+c its path): arrows / hjkl / space /
-  backspace navigate (held keys repeat), home / end (g / G) first / last, +/- or scroll zoom
-  (scroll-zoom follows the cursor), shift+arrows pan, f fit, 0 / shift+0 cycle scale mode, r
-  / shift+r rotate the view, alt+r / alt+shift+r rotate the FILE on disk and alt+h / alt+v
-  flip it (also from the grid; writes exactly what you see - the view rotation and the EXIF
+  fullscreen, ctrl+c copies the image and ctrl+shift+c its path, o opens it with another
+  program and e with your first `[open_with]` entry; blik reloads it when that program
+  saves): arrows / hjkl / space / backspace navigate (held keys repeat), home / end (g / G)
+  first / last, +/- or scroll zoom (scroll-zoom follows the cursor), shift+arrows pan, f
+  fit, 0 / shift+0 cycle scale mode, r / shift+r rotate the view, alt+r / alt+shift+r rotate
+  the FILE on disk and alt+h / alt+v flip it
+  (also from the grid; writes exactly what you see - the view rotation and the EXIF
   orientation are baked in and the EXIF tag reset; JPEG losslessly, PNG re-encoded, lossy
   formats refused; a JPEG whose edges are not multiples of the 16-pixel encoding block
   cannot be rotated losslessly - blik warns, and a second press of the same key re-encodes

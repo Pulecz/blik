@@ -53,7 +53,7 @@ defect Dn, RESEARCH section, spike, owner ask) | what (ending with `done when: .
 ## v0.8 table stakes + perf debts
 | id | status | size | title | source | what |
 |----|--------|------|-------|--------|------|
-| T-021 | open | M | Open with / external editors | D-046, D-040 | `[open_with]` argv entries with `{path}`, keys open_with_1..9, "Open with..." menu incl. xdg image/* apps, xdg-open default, reload on change, in-place or on a copy; commented presets satty / swappy / GIMP / Krita / Inkscape / Patchy. done when: argv build + desktop-file parse unit-tested, GUI proof with satty edit -> reload |
+| T-021 | done 0075 | M | Open with / external editors | D-046, D-040 | `[open_with]` argv entries with `{path}`, keys open_with_1..9, "Open with..." menu incl. xdg image/* apps, xdg-open default, reload on change, in-place or on a copy; commented presets satty / swappy / GIMP / Krita / Inkscape / Patchy. done when: argv build + desktop-file parse unit-tested, GUI proof with satty edit -> reload |
 | T-008 | done 0070 | S | Clipboard copy | D-041, D-081 | Pipe the current image (or path) to a configurable `copy-command`, default wl-copy. done when: config key + test of the argv build + GUI proof |
 | T-009 | done 0069 | S | Fullscreen toggle with its own fit | D-024, ROADMAP v0.8, D-082 | done when: command + default bind + GUI proof |
 | T-010 | done 0068 | S | Chessboard background for transparency | D-024, D-083 | done when: config switch + GUI proof on an alpha PNG |

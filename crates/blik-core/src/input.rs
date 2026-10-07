@@ -135,6 +135,11 @@ pub enum Command {
     /// (T-008, D-081).
     CopyImage,
     CopyPath,
+    /// The "Open with..." chooser: the `[open_with]` entries, then the desktop's image apps, then
+    /// the default app (T-021, D-089).
+    OpenWithMenu,
+    /// Open the shown image with `[open_with]` entry `n` (1..=9) directly.
+    OpenWith(u8),
     /// The key help overlay: every live binding of the current mode, grouped (T-028).
     Help,
     Quit,
@@ -176,6 +181,19 @@ const SET_NAMES: [&str; 9] = [
     "set_target_7",
     "set_target_8",
     "set_target_9",
+];
+
+/// Config names for `open_with_1..9` (index 0 -> entry 1).
+const OPEN_WITH_NAMES: [&str; 9] = [
+    "open_with_1",
+    "open_with_2",
+    "open_with_3",
+    "open_with_4",
+    "open_with_5",
+    "open_with_6",
+    "open_with_7",
+    "open_with_8",
+    "open_with_9",
 ];
 
 /// The static config name for a target command in slot `n` (clamped to 1..=9).
@@ -240,6 +258,8 @@ impl Command {
             Command::ToggleCullArm => "toggle_cull_arm",
             Command::MoveToTarget(n) => target_name(&MOVE_NAMES, n),
             Command::CopyToTarget(n) => target_name(&COPY_NAMES, n),
+            Command::OpenWith(n) => target_name(&OPEN_WITH_NAMES, n),
+            Command::OpenWithMenu => "open_with",
             Command::ToggleTree => "toggle_tree",
             Command::TreeHop => "tree_hop",
             Command::TreeUp => "tree_up",
@@ -284,6 +304,7 @@ impl Command {
                 "edit the file"
             }
             Shrink | ShrinkPrompt | Convert | CopyImage | CopyPath => "export copies",
+            OpenWithMenu | OpenWith(_) => "open with",
             ToggleTree | TreeHop | TreeUp | TreeDown | TreePageUp | TreePageDown | TreeHome
             | TreeEnd | TreeExpand | TreeCollapse | TreeToggleExpand | TreeOpen
             | TreeOpenRecursive | SetTarget(_) | TreeNewFolder | TreeToggleHidden
@@ -293,12 +314,13 @@ impl Command {
     }
 
     /// The help overlay's sections, in display order.
-    pub const GROUPS: [&'static str; 7] = [
+    pub const GROUPS: [&'static str; 8] = [
         "navigate",
         "view",
         "cull",
         "edit the file",
         "export copies",
+        "open with",
         "folders",
         "app",
     ];
@@ -401,6 +423,7 @@ impl FromStr for Command {
             "toggle_fullscreen" => Command::ToggleFullscreen,
             "copy_image" => Command::CopyImage,
             "copy_path" => Command::CopyPath,
+            "open_with" => Command::OpenWithMenu,
             "help" => Command::Help,
             "quit" => Command::Quit,
             other => {
@@ -412,6 +435,9 @@ impl FromStr for Command {
                 }
                 if let Some(n) = parse_target(other, "set_target_") {
                     return Ok(Command::SetTarget(n));
+                }
+                if let Some(n) = parse_target(other, "open_with_") {
+                    return Ok(Command::OpenWith(n));
                 }
                 return Err(format!("unknown command '{other}'"));
             }
@@ -756,6 +782,9 @@ impl Keymap {
             (p(Char('t')), ToggleTree),
             (p(Tab), TreeHop),
             (c(Char('r')), Recent),
+            // open with (T-021, D-089): o = the chooser, e = [open_with] entry 1 (the editor)
+            (p(Char('o')), OpenWithMenu),
+            (p(Char('e')), OpenWith(1)),
             // key help (T-028): `?` (some layouts send shift+/), F1
             (p(Char('?')), Help),
             (s(Char('/')), Help),
@@ -838,6 +867,9 @@ impl Keymap {
             (p(Char('t')), ToggleTree),
             (p(Tab), TreeHop),
             (c(Char('r')), Recent),
+            // open with (T-021, D-089): o = the chooser, e = [open_with] entry 1 (the editor)
+            (p(Char('o')), OpenWithMenu),
+            (p(Char('e')), OpenWith(1)),
             // key help (T-028): `?` (some layouts send shift+/), F1
             (p(Char('?')), Help),
             (s(Char('/')), Help),

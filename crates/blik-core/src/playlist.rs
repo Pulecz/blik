@@ -162,6 +162,16 @@ impl Playlist {
         landing
     }
 
+    /// Insert a NEW image (a fresh id) at `idx` (clamped to the end) and show it; returns its id. Used
+    /// for a file blik itself made next to the current one (the `[open_with]` edit copy, T-021).
+    pub fn insert_new(&mut self, idx: usize, source: Source) -> ItemId {
+        let id = self.next_id;
+        self.next_id += 1;
+        let landing = self.insert(idx, Item { id, source });
+        self.go(landing);
+        id
+    }
+
     /// Update an item's source in place (e.g. a move changed its path). No-op if the id is gone. Contract
     /// for callers: the id-keyed decode caches do not see this - `forget(id)` on them, then `set_want`, or a
     /// stale (or stale-FAILED) decode stays attached to the id.
@@ -235,6 +245,14 @@ mod tests {
             (0..n).map(|i| Source::File(PathBuf::from(format!("img_{i}.png")))),
             start,
         )
+    }
+
+    #[test]
+    fn insert_new_mints_a_fresh_id_and_shows_it() {
+        let mut p = pl(3, 1);
+        let id = p.insert_new(2, Source::File(PathBuf::from("img_1 (edit).png")));
+        assert_eq!(id, 3, "ids continue, never reused");
+        assert_eq!((p.len(), p.cursor(), p.current_id()), (4, 2, Some(3)));
     }
 
     #[test]

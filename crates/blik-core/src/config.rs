@@ -228,6 +228,8 @@ pub struct LoadedConfig {
     /// into; `{mime}` becomes the file's MIME type.
     pub clipboard_image: Vec<String>,
     pub clipboard_text: Vec<String>,
+    /// `[open_with]` (T-021, D-089): the user's programs, in file order; `e` runs the first.
+    pub open_with: Vec<crate::open_with::Entry>,
     /// `[view] fullscreen_fit` (D-082): the scale mode F11 switches to (fit | actual | width |
     /// height | fill, default fit); leaving fullscreen restores the previous one.
     pub view_fullscreen_fit: crate::view::ScaleMode,
@@ -314,6 +316,7 @@ impl LoadedConfig {
                 .iter()
                 .map(|s| s.to_string())
                 .collect(),
+            open_with: Vec::new(),
             view_fullscreen_fit: crate::view::ScaleMode::Fit,
             slideshow_secs: DEFAULT_SLIDESHOW_SECS,
             slideshow_loop: true,
@@ -577,6 +580,9 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         label,
         w,
     );
+    if let Some(v) = table.get("open_with") {
+        cfg.open_with = crate::open_with::parse_config(v, label, w);
+    }
     cfg.view_fullscreen_fit = {
         use crate::view::ScaleMode as S;
         match section_choice(
@@ -806,7 +812,7 @@ fn batch_from_toml(table: &toml::Table, label: &str, w: &mut Vec<String>) -> Bat
 /// Warn about tables and keys blik does not know (a typo like `[perf] thumb_wokers` must not be silent).
 fn warn_unknown_entries(table: &toml::Table, label: &str, warnings: &mut Vec<String>) {
     for (name, value) in table {
-        if name == "targets" || name == "keys" {
+        if name == "targets" || name == "keys" || name == "open_with" {
             continue;
         }
         let Some((_, known_keys)) = KNOWN_TABLES.iter().find(|(t, _)| *t == name) else {

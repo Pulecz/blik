@@ -488,8 +488,9 @@ Structural edit
 - Key help overlay - PLANNED v0.7 (T-028, owner 2026-10-07: could not find the trash key): `?`
   shows every binding of the LIVE keymap (the user's config, not a static list) for the
   current mode; Esc or `?` closes.
-- Open with / external editors - PLANNED v0.8 (D-046, T-021): `[open_with]` argv entries,
-  an "Open with..." menu incl. the xdg image/* apps, reload on change.
+- Open with / external editors - HAVE v0.8 (D-046, D-089, T-021): `[open_with]` argv entries,
+  `o` = the "Open with..." chooser incl. the xdg image/* apps + xdg-open, `e` = entry 1,
+  reload on change; per entry in place (default) or on a `(edit)` copy.
 - Bulk rotate/flip over the MARKED set - v0.7 research (T-005, D-054; owner 2026-10-01):
   cull ops already act marked-or-current, the write keys do not; needs a bulk-confirm story
   for mixed aligned/unaligned sets before it is designed.
@@ -1294,6 +1295,7 @@ missing here.
 | D-086 | 2026-10-07 | Measure before tiering: T-025 (what each piece weighs in binary size and RSS) runs BEFORE T-027, and T-027 gates only what the numbers show is worth it (amends the order in D-059 / T-025). Spike S11 tests burst grouping on frames extracted from the owner's 60 fps drone videos (every other frame), not camera bursts (the owner rarely shoots them); the owner extracts and runs it, aggregate counts only | 5 | owner, journal 0071 |
 | D-087 | 2026-10-07 | Build features after T-025's measurement: every build compiles only the image formats blik uses and resvg without its text stack (-2.7 MB, nothing lost); AVIF output is the one optional feature `avif-out` (rav1e, 3.4 MB), on in the package; `turbo`, `heif`, `libwebp` as before; `--no-default-features` = the minimal pure-Rust build. No core / standard / full code gating (under 1 MB, double the test paths) - SUPERSEDES the tier split of D-059. dist/PKGBUILD `_features=(turbo avif-out heif libwebp)` with a comment per feature. Tests (updates D-060): `make test` = package features, `make test-minimal` = `--no-default-features`, `make test-features` = scripts/test-features.sh (no features, then each blik feature alone, plain cargo - no cargo-hack: on Arch it pulls rustup, which removed rust, H-22) | 5, Tests | owner, journals 0071, 0072 |
 | D-088 | 2026-10-07 | Resume (T-012): bare `blik` reopens the last folder at the last file (today a usage error); `blik DIR` and a folder opened from the tree return to that folder's last file; a file argument always wins; `$XDG_STATE_HOME/blik/session.toml` keeps the last spot + per-folder files (relative to the folder) for `[session] remember` folders (default 50, 1-1000), written on a folder switch and on quit, never per step; `[session] resume = false` reads and writes nothing. No zoom / rotation memory | 5 | owner, journal 0074 |
+| D-089 | 2026-10-07 | Open with (T-021, refines D-046): `o` = the chooser (the `[open_with]` entries in file order, then every runnable desktop app with an `image/*` MimeType from `$XDG_DATA_HOME` / `$XDG_DATA_DIRS` / the flatpak exports, sorted by name, then xdg-open; keys 1-9, a-z), `e` = entry 1, `open_with_2..9` bindable but unbound; an entry runs IN PLACE by default, `copy = true` gives the program `<stem> (edit).<ext>` beside the original (D-019 naming), which joins the list and is shown; the program runs detached (no shell, stdio null); blik polls the handed file's mtime every 500 ms while it is the shown image (a 2 Hz repaint only then) and reloads it on change; presets satty / swappy / GIMP / Krita / Inkscape / Patchy commented in the template | 5 | owner, journal 0075 |
 
 ## 12. Extensibility architecture
 
