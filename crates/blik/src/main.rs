@@ -4560,7 +4560,7 @@ fn main() -> eframe::Result<()> {
             .with_title("blik"),
         renderer: eframe::Renderer::Wgpu,
         wgpu_options: if gpu {
-            Default::default()
+            gpu_renderer(std::env::var("BLIK_WGPU_MEMORY").ok().as_deref())
         } else {
             cpu_renderer()
         },
@@ -4593,6 +4593,33 @@ fn pick_cpu(types: &[eframe::wgpu::DeviceType]) -> Result<usize, String> {
         .iter()
         .position(|t| *t == eframe::wgpu::DeviceType::Cpu)
         .ok_or_else(|| NO_CPU_RENDERER.to_string())
+}
+
+/// The GPU renderer: egui-wgpu's defaults, except that `BLIK_WGPU_MEMORY=low` (a bench switch for
+/// T-048, not a user setting) asks wgpu for small memory blocks. By default wgpu's Vulkan backend
+/// reserves VRAM in 128-256 MB blocks (`MemoryHints::Performance`); `MemoryUsage` uses 8-64 MB.
+fn gpu_renderer(memory: Option<&str>) -> eframe::egui_wgpu::WgpuConfiguration {
+    use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup, WgpuSetupCreateNew};
+    use eframe::wgpu;
+    match memory {
+        None => WgpuConfiguration::default(),
+        Some("low") => {
+            let mut setup = WgpuSetupCreateNew::without_display_handle();
+            let base = setup.device_descriptor.clone();
+            setup.device_descriptor = std::sync::Arc::new(move |adapter| wgpu::DeviceDescriptor {
+                memory_hints: wgpu::MemoryHints::MemoryUsage,
+                ..base(adapter)
+            });
+            WgpuConfiguration {
+                wgpu_setup: WgpuSetup::CreateNew(setup),
+                ..Default::default()
+            }
+        }
+        Some(other) => {
+            eprintln!("blik: BLIK_WGPU_MEMORY={other} is not \"low\" - ignored");
+            WgpuConfiguration::default()
+        }
+    }
 }
 
 /// `--no-gpu` (T-019, D-106, spike S10): wgpu on Vulkan only, with the adapter chosen by device type.
@@ -4639,6 +4666,23 @@ mod tests {
             "no GL: it would pick the graphics card"
         );
         assert!(setup.native_adapter_selector.is_some());
+    }
+
+    #[test]
+    fn the_low_memory_switch_builds_its_own_setup_and_a_typo_falls_back() {
+        use eframe::egui_wgpu::WgpuSetup;
+        let low = gpu_renderer(Some("low"));
+        let WgpuSetup::CreateNew(setup) = low.wgpu_setup else {
+            panic!("a new setup")
+        };
+        assert!(
+            setup.native_adapter_selector.is_none(),
+            "the GPU path picks as egui does"
+        );
+        for v in [None, Some("lo")] {
+            let cfg = gpu_renderer(v);
+            assert!(matches!(cfg.wgpu_setup, WgpuSetup::CreateNew(_)));
+        }
     }
 
     #[test]
