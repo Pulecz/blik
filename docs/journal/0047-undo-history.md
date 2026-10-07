@@ -4,6 +4,7 @@
 - **Commits:** this commit
 - **Tier:** 2
 - **Decisions:** D-061 (supersedes "single-level" in D-018 / D-048)
+- **Tag:** v0.6.4 (1cdb542, after the owner's package test: `u` and shift+u work)
 - **Done when:** history, cull and edit redo tests; the real-trash test with redo; GUI proof
   (owner's go); ships as 0.6.4.
 

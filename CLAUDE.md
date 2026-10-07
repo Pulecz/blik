@@ -26,9 +26,10 @@ rulings the same day (journal 0035): edit undo (D-048), open-with in v0.8 (D-046
 and released as v0.6.1 (journal 0040, packaging per /pkgbuild, D-052). Rulings for T-020 and
 v0.7 (journal 0042, D-053..D-058). T-020 edit undo (journal 0043) + T-024 companions
 (journal 0044) = 0.6.2; the undo-after-Delete freeze fixed in 0.6.3 (journal 0045); both
-TAGGED. Undo history + redo (D-061, journal 0047) = 0.6.4, owner's test H-11. Build tiers
-ruled (D-059, journal 0046). Next: v0.7 (T-006 research first, T-027 tiers, T-028 `?` help).
-Milestone order lives in ROADMAP.md; v1.0 is D-024.
+TAGGED. Undo history + redo (D-061, journal 0047) = v0.6.4 TAGGED. Pre-v1.0 audit task T-030
+runs before the full bench (D-063). Build tiers ruled (D-059, journal 0046). Next: v0.7
+(T-006 research first, T-027 tiers, T-028 `?` help). Milestone order lives in ROADMAP.md;
+v1.0 is D-024.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
@@ -111,8 +112,9 @@ debugging time, propose a KB lesson in one line; on the user's yes, add it per t
   milestone gets its `chore(release)` bump unasked (Cargo.toml + Cargo.lock + dist/PKGBUILD
   pkgver, pkgrel=1; packaging-only change = pkgrel + 1) -> the agent runs `namcap
   dist/PKGBUILD` and `make dist` (never makepkg: two runs in one dist/ clobbered each other,
-  2026-09-01) -> the OWNER runs `cd dist && makepkg -sircf` and tests the package -> namcap
-  on the built package -> tag vX.Y.Z on the owner's confirm. Never tag on `cargo run` alone
+  2026-09-01) -> the OWNER runs `cd dist && makepkg -sircf` and tests the package -> the
+  agent runs namcap on the built package only when packaging changed (D-062) -> tag vX.Y.Z
+  on the owner's confirm. Never tag on `cargo run` alone
   (v0.4.2 was tagged before its package existed). Reason for 'unasked': the T-001 fix sat
   behind a 0.6.0 `make dist` (journal 0040). Risky directions branch from a tag.
 

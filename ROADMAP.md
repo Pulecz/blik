@@ -179,6 +179,8 @@ orientation), behind the decoder trait; spike S7 picks the crate and gates it; f
 stays post-1.0. JXL + RAW preview are also the first S3 format spikes.
 
 ### v1.0
+Gate order (D-063): the deep audit (T-030) first, then O-7, R-7, and the full bench last -
+the bench must measure the code that ships.
 = the above shipped + packaged; O-7 (drop the vendored eframe once a release carries
 PR #8398; rewrite `ui()` to upstream `update()`; re-measure occluded CPU); R-7
 (open-to-pixels + grid on a slow CPU, owner-run); BENCHMARKS.md RE-RUN with the same harness

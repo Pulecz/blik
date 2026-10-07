@@ -10,16 +10,7 @@ Item shape: id `H-n` | date added | what it unblocks (`T-nnn`, `Q-n`, `O-n`, `Sn
 line of what and why | the exact command or the question | what to report back.
 
 ## Run now
-- **H-11** (2026-10-07, unblocks tag v0.6.4) Install and test 0.6.4: the undo history
-  (journal 0047). `make dist` already staged the tarball.
-  ```
-  (cd dist && makepkg -sircf)
-  namcap dist/blik-0.6.4-1-x86_64.pkg.tar.zst
-  ```
-  Try on copies: Delete or move two or three images, then `u` repeatedly -> they come back
-  newest first; shift+u -> the last one undone goes again. Open another folder, `u` -> the
-  file goes back on disk (status says so).
-  Report back: "works" (or what does not). Then the LLM tags v0.6.4.
+(none)
 
 ## Decide
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
