@@ -99,5 +99,13 @@ read the files a move would take away.
   - 2026-10-08: move 67 ms, undo 2521 ms, the longest polling gap 7.9 ms, every file byte for
     byte, PASS.
 - In the window: `blik --verbose` prints `blik: cull moving 50: <ms> ms, longest frame <ms> ms`
-  when a run lands. The owner's package test (h30.sh) checks that the longest frame stays under
-  50 ms on a move to another drive.
+  when a run lands.
+- GUI proof (2026-10-08, on the owner's go; release build, fullscreen on DP-1, scratch XDG dirs,
+  focus guard before every uinput key):
+  - Setup: 50 synthetic noise PNGs (216 MB) in target/ (ext4), slot 1 = /tmp (tmpfs). The
+    script marked all 50 and pressed c, 1, then u, then q.
+  - Move: 55 ms, longest frame 0.5 ms. Undo (a full copy back to ext4): 741 ms, longest
+    frame 0.2 ms.
+  - Before this change, those 741 ms were one frozen frame.
+  - Bin 50 and inbox 0 after the move; every file back byte for byte and the bin empty after
+    the undo. PASS.
