@@ -6,7 +6,10 @@ What it measures, from OUTSIDE the viewer (so every contender is measured the sa
             t_change first probe sample that differs from the pre-launch screen
             t_image  first probe sample with image CONTENT (off-centre region, non-uniform, stable)
   next      key press -> the next image's content on screen
-  idle      CPU% + RSS of the viewer sitting still, focused; occluded = same on a hidden workspace
+  idle      CPU% + RSS of the viewer sitting still, focused; occluded = same on a hidden workspace;
+            GPU memory (VRAM + GTT) of the process from /proc/<pid>/fdinfo (spike S10, R-9)
+  zoom      (opt-in, viewers with a zoom_key) key press -> the zoomed picture on screen, per step,
+            plus the process CPU time per step
   gallery   open a folder in the viewer's thumbnail mode -> first thumbnails on screen
 
 The probe is `grim` sampling one small off-centre region of the output in a loop (a sample every
@@ -137,6 +140,7 @@ class Keys:
     NAMES = {
         "Right": "KEY_RIGHT", "Left": "KEY_LEFT", "Page_Down": "KEY_PAGEDOWN", "Page_Up": "KEY_PAGEUP",
         "space": "KEY_SPACE", "bracketright": "KEY_RIGHTBRACE", "n": "KEY_N", "i": "KEY_I", "f": "KEY_F",
+        "equal": "KEY_EQUAL",
     }
 
     def __init__(self):
@@ -193,6 +197,48 @@ class Probe(threading.Thread):
             return list(self.samples)
 
 
+def gpu_mem(pid):
+    """(VRAM kB, GTT kB) the process holds on any DRM device: /proc/<pid>/fdinfo, one count per DRM
+    client (several fds can share one), the resident key of current kernels (`drm-resident-vram`)
+    else the older `drm-memory-vram`. A process with no DRM client (a CPU renderer) is (0, 0)."""
+    units = {"B": 1 / 1024, "KiB": 1, "MiB": 1024, "GiB": 1024 * 1024}
+    seen = {}
+    try:
+        fds = list(Path(f"/proc/{pid}/fdinfo").iterdir())
+    except OSError:
+        return None, None
+    for f in fds:
+        try:
+            kv = dict(line.split(":", 1) for line in f.read_text().splitlines() if ":" in line)
+        except OSError:
+            continue
+        if "drm-client-id" not in kv:
+            continue
+
+        def kb(*keys):
+            for k in keys:
+                if k in kv:
+                    parts = kv[k].split()
+                    return int(parts[0]) * units.get(parts[1] if len(parts) > 1 else "B", 1)
+            return 0
+
+        client = (kv.get("drm-pdev", "").strip(), kv["drm-client-id"].strip())
+        seen[client] = (kb("drm-resident-vram", "drm-memory-vram"), kb("drm-resident-gtt", "drm-memory-gtt"))
+    return sum(v for v, _ in seen.values()), sum(g for _, g in seen.values())
+
+
+def device_vram():
+    """{pci address: (used bytes, total bytes)} of every DRM device with amdgpu's sysfs counters. The
+    device-wide delta around a launch cross-checks fdinfo, which on kernel 7.2 reported 923 GiB of
+    resident VRAM for one Xwayland client on a 16 GiB card (2026-10-07)."""
+    out = {}
+    for dev in Path("/sys/class/drm").glob("card[0-9]*/device"):
+        used, total = dev / "mem_info_vram_used", dev / "mem_info_vram_total"
+        if used.exists() and total.exists():
+            out[dev.resolve().name] = (int(used.read_text()), int(total.read_text()))
+    return out
+
+
 def wait_for(pred, timeout, period=0.005):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
@@ -244,8 +290,10 @@ class Viewer:
         self.blik_bin = blik_bin
         self.bin = spec["bin"]
         self.next_key = spec["next_key"]
-        if self.next_key in FORBIDDEN_KEYS:
-            raise SystemExit(f"{name}: next_key {self.next_key!r} is forbidden")
+        self.zoom_key = spec.get("zoom_key")
+        for key in (self.next_key, self.zoom_key):
+            if key in FORBIDDEN_KEYS:
+                raise SystemExit(f"{name}: key {key!r} is forbidden")
 
     def installed(self):
         exe = self.spec["cmd"][0].replace("{blik}", str(self.blik_bin))
@@ -279,9 +327,10 @@ class Bench:
         self.drift_events = 0
         self.results_dir = HERE / "results"
         self.blik_bin = REPO / "target" / "release" / "blik"
-        spec = tomllib.loads((HERE / "viewers.toml").read_text())
+        spec = tomllib.loads(Path(args.viewers_file).read_text())
         self.viewers = {k: Viewer(k, v, self.blik_bin) for k, v in spec.items()}
         self.ws_prev = None
+        self.vram_before = {}
         self.probe = None
         self.region = None
         self.confirm_region = None
@@ -289,7 +338,7 @@ class Bench:
         # The default image set keeps the bare <date>-<host> names; another set gets a -<set> suffix so
         # two sets run on the same day never share a CSV, a proof dir, or a chart.
         self.set_name = args.set
-        tag = ("" if args.set == DEFAULT_SET else f"-{args.set}") + ("-quick" if args.quick else "")
+        tag = ("" if args.set == DEFAULT_SET else f"-{args.set}") + ("-quick" if args.quick else "") + (f"-{args.tag}" if args.tag else "")
         self.rig["set"] = args.set
         self.csv_path = self.results_dir / f"{self.rig['date']}-{self.rig['host']}{tag}.csv"
         self.proof_dir = self.results_dir / f"{self.rig['date']}-{self.rig['host']}{tag}" / "proof"
@@ -559,7 +608,7 @@ class Bench:
         return subprocess.Popen(argv, env=env, stdout=proc_out, stderr=subprocess.DEVNULL, cwd=str(self.scratch), start_new_session=True)
 
     # ---------- one open run ----------
-    def run_open(self, viewer, cond, run, writer, keys=False, dwell_ms=1500, idle=False, occluded=False, grid=False, calibrate=False):
+    def run_open(self, viewer, cond, run, writer, keys=False, dwell_ms=1500, idle=False, occluded=False, grid=False, calibrate=False, zoom=False):
         file, dir_ = self.file1, self.img_dir
         argv = viewer.argv("grid_cmd" if grid else "cmd", file, dir_ if not grid else self.gallery_dir, index=self.index1)
         if argv is None:
@@ -596,6 +645,7 @@ class Bench:
             self.probe.clear()
             t0_unix = time.time()
             t0 = time.monotonic()
+            self.vram_before = device_vram()
             proc = self.launch(argv, env, proc_out)
             node, t_map = self.window_of(proc, timeout)
             if node is not None or proc.poll() is None or attempt == 2:
@@ -683,6 +733,8 @@ class Bench:
             self.run_next(viewer, cond, run, proc, gray1, dwell_ms, add, timeout=8 if calibrate else 10)
         if idle and not grid:
             self.run_idle(viewer, cond, run, proc, add, occluded)
+        if zoom and not grid and viewer.zoom_key:
+            self.run_zoom(viewer, run, proc, add)
         self.terminate(proc, viewer)
         drift = self.check_sandbox()
         if drift:
@@ -792,7 +844,7 @@ class Bench:
         cpu, rss = self.cpu_sample(proc.pid, self.args.idle_secs)
         add("idle_cpu", "pct", cpu, f"{self.args.idle_secs}s after a 3s settle")
         add("idle_rss", "kB", rss, "VmRSS after the idle window")
-        log(f"{viewer.name} run {run}: idle cpu {cpu:.1f}% rss {rss / 1024:.0f} MB")
+        self.add_gpu_mem("idle", viewer, run, proc, add)
         if occluded:
             swaymsg("workspace", self.ws_prev or "1")
             time.sleep(1.0)
@@ -800,6 +852,72 @@ class Bench:
             swaymsg("workspace", self.args.workspace)
             add("occluded_cpu", "pct", cpu, f"{self.args.idle_secs}s on a hidden workspace")
             log(f"{viewer.name} run {run}: occluded cpu {cpu:.1f}%")
+
+    def add_gpu_mem(self, phase, viewer, run, proc, add):
+        """`<phase>_vram` / `_gtt` from fdinfo (valid=no-style note when above the card's total) and
+        `<phase>_vram_dev_delta` = device VRAM used now minus just before the launch, per device that
+        moved by more than 1 MiB (other processes add noise; the owner keeps the rig quiet)."""
+        vram, gtt = gpu_mem(proc.pid)
+        now = device_vram()
+        card_max = max((t for _u, t in now.values()), default=0) // 1024
+        if vram is None:
+            add(f"{phase}_vram", "kB", "", "fdinfo not readable")
+        else:
+            odd = "; IMPLAUSIBLE: above the largest card's VRAM" if card_max and vram > card_max else ""
+            add(f"{phase}_vram", "kB", float(vram), "resident VRAM over the process's DRM clients (fdinfo)" + odd)
+            add(f"{phase}_gtt", "kB", float(gtt), "resident GTT (system RAM mapped for the GPU), same source")
+        deltas = []
+        for dev, (used, _total) in now.items():
+            before = self.vram_before.get(dev, (used, 0))[0]
+            d = (used - before) / 1024
+            add(f"{phase}_vram_dev_delta", "kB", float(d), f"device {dev}: VRAM used now minus before the launch (sysfs)")
+            deltas.append(f"{dev} {d / 1024:+.0f} MB")
+        log(f"{viewer.name} run {run}: {phase} fdinfo vram {(vram or 0) / 1024:.0f} MB gtt {(gtt or 0) / 1024:.0f} MB; device delta " + ", ".join(deltas))
+
+    def run_zoom(self, viewer, run, proc, add, timeout=5.0):
+        """`--zoom-steps` taps of the zoom key, each after the screen settled: key -> the probe region
+        changes, per step; the process CPU time over the whole sequence per step; GPU memory after."""
+        if focused_pid() != proc.pid:
+            log(f"{viewer.name} run {run}: focus is not on the viewer - no zoom key sent")
+            add("zoom_step", "ms", "", "focus guard failed")
+            return
+        clk = os.sysconf("SC_CLK_TCK")
+
+        def ticks():
+            st = Path(f"/proc/{proc.pid}/stat").read_text()
+            f = st[st.rindex(")") + 2 :].split()
+            return int(f[11]) + int(f[12])
+
+        t_cpu = ticks()
+        steps = 0
+        for step in range(self.args.zoom_steps):
+            time.sleep(0.4)
+            if focused_pid() != proc.pid:
+                add("zoom_step", "ms", "", f"step {step}: focus guard failed")
+                break
+            base = grab(self.region)[0]
+            self.probe.clear()
+            t_key = time.monotonic()
+            self.keys.tap(viewer.zoom_key)
+            seen, hit = 0, None
+            while hit is None and time.monotonic() < t_key + timeout:
+                samples = self.probe.snapshot()
+                for t_mid, _dur, _mean, _std, gray in samples[seen:]:
+                    if t_mid >= t_key and float(np.abs(gray - base).mean()) > CHANGE_TH:
+                        hit = t_mid
+                        break
+                seen = len(samples)
+                time.sleep(0.002)
+            if hit is None:
+                add("zoom_step", "ms", "", f"step {step}: no change within {timeout}s")
+                continue
+            steps += 1
+            add("zoom_step", "ms", (hit - t_key) * 1000, f"step {step}; key={viewer.zoom_key}")
+        if steps:
+            cpu_ms = (ticks() - t_cpu) / clk * 1000 / steps
+            add("zoom_cpu", "ms", cpu_ms, "process CPU time per zoom step (incl. the 0.4 s settle)")
+            log(f"{viewer.name} run {run}: {steps} zoom steps, cpu {cpu_ms:.0f} ms/step")
+            self.add_gpu_mem("zoom", viewer, run, proc, add)
 
     # ---------- top level ----------
     def preflight(self):
@@ -873,7 +991,7 @@ class Bench:
                     w.writerow(["viewer", "version", "condition", "metric", "unit", "run", "value", "valid", "note"])
                 self.probe = Probe(self.region)
                 self.probe.start()
-                self.keys = Keys() if (self.args.next or self.args.calibrate) else None
+                self.keys = Keys() if (self.args.next or self.args.calibrate or self.args.zoom) else None
                 if self.args.calibrate:
                     for v in vs:
                         self.run_open(v, "calibrate", 0, w, keys=True, dwell_ms=self.args.dwell, calibrate=True)
@@ -893,7 +1011,8 @@ class Bench:
                             if run == 0 and cond != "warm":
                                 continue
                             do_idle = self.args.idle and cond == "warm" and 1 <= run <= self.args.idle_runs
-                            self.run_open(v, c, run, w, keys=self.args.next, dwell_ms=self.args.dwell, idle=do_idle, occluded=do_idle and self.args.occluded)
+                            do_zoom = self.args.zoom and cond == "warm" and 1 <= run <= self.args.idle_runs
+                            self.run_open(v, c, run, w, keys=self.args.next, dwell_ms=self.args.dwell, idle=do_idle, occluded=do_idle and self.args.occluded, zoom=do_zoom)
                             fh.flush()
                             if self.probe.error:
                                 raise SystemExit(f"probe died: {self.probe.error}")
@@ -948,6 +1067,10 @@ def parse():
     ap.add_argument("--scratch", default=str(SCRATCH), help="disposable copies + private XDG dirs; a REAL filesystem (file-cold needs one)")
     ap.add_argument("--workspace", default="bench")
     ap.add_argument("--viewers", default="", help="comma list; default = every installed contender in viewers.toml")
+    ap.add_argument("--viewers-file", default=str(HERE / "viewers.toml"), help="the viewer table (a spike brings its own, e.g. spikes/no_gpu/viewers.toml)")
+    ap.add_argument("--tag", default="", help="appended to the CSV / proof names, so a spike's rows never mix with a published batch")
+    ap.add_argument("--zoom", action="store_true", help="on the idle runs, also measure zoom steps for viewers with a zoom_key")
+    ap.add_argument("--zoom-steps", type=int, default=10)
     ap.add_argument("--runs", type=int, default=20, help="warm runs per viewer (plus run 0 = first-run)")
     ap.add_argument("--cold", action="store_true", help="add the file-cold condition")
     ap.add_argument("--cold-runs", type=int, default=10)

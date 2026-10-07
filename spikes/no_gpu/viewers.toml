@@ -1,0 +1,22 @@
+# S10 viewer table for bench/bench.py --viewers-file: the same release blik twice, on the GPU
+# (RADV) and on Mesa's CPU Vulkan driver (lavapipe). Format: bench/viewers.toml's header.
+# zoom_key: the key bench --zoom taps (blik's default keymap: equals = zoom_in).
+
+[blik]
+cmd = ["{blik}", "--verbose", "{file}"]
+grid_cmd = ["{blik}", "--verbose", "--grid", "{dir}"]
+next_key = "Right"
+zoom_key = "equal"
+bin = "blik"
+pkg = "self"
+note = "GPU: wgpu on RADV (the default adapter)"
+
+[blik-lvp]
+cmd = ["{blik}", "--verbose", "{file}"]
+grid_cmd = ["{blik}", "--verbose", "--grid", "{dir}"]
+next_key = "Right"
+zoom_key = "equal"
+bin = "blik"
+pkg = "self"
+env = { VK_DRIVER_FILES = "/usr/share/vulkan/icd.d/lvp_icd.json" }
+note = "CPU: wgpu on Mesa lavapipe (llvmpipe), the only Vulkan driver this process sees"
