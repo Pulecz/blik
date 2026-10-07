@@ -51,7 +51,10 @@ check() {
 	# Same feature set as build(): the heif fixture tests run (D-051; v0.4.2-v0.6.0 shipped a
 	# heif decode that refused every file because only default features were tested).
 	# No --release: test builds keep overflow checks and debug_assert! (make-dist.md 8).
-	cargo test --frozen --workspace --features blik/heif
+	# Dependencies at opt-level 0 here (the repo's dev profile says 2, for a usable `cargo run`):
+	# a clean test build went 55 s -> 20 s, the tests still run in ~2 s (journal 0053, D-071).
+	cargo test --frozen --workspace --features blik/heif \
+		--config 'profile.dev.package."*".opt-level=0'
 }
 
 package() {
