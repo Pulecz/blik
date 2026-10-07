@@ -46,7 +46,9 @@ TAGGED. T-038 `blik optimize` (D-094, journal 0079), T-036 `blik pack` (D-095, j
 0.6.17 TAGGED. Owner tests are `hNN.sh` scripts (D-096). T-037 `blik sheet` (D-097, journal
 0081), T-043 animated WebP (D-098, journal 0082) = 0.6.18 TAGGED. T-047 sheet themes (D-099, journal
 0083), T-040 JPEG XL view + `blik recompress` (D-100, journal 0084), a media library organizer answered (D-101) =
-0.6.19 TAGGED. Dark sheet default (D-102). Milestone
+0.6.19 TAGGED. Dark sheet default (D-102), T-018 closed (D-103), T-023 justfile (D-104,
+journal 0085), S13 PASS (D-105, journal 0086), T-041 `--srgb` (journal 0087) = 0.6.20 (owner
+test h28.sh). Remaining: S10 / T-019, T-030 audit, then T-015 (owner: last), T-022. Milestone
 order lives in ROADMAP.md; v1.0 is D-024.
 
 ## Self-test (before the first edit of a session)

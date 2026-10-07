@@ -14,7 +14,14 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-(nothing)
+- **H-28** (2026-10-07, unblocks tag v0.6.20) Install 0.6.20 and run the test script: the dark
+  sheet default (D-102), `just` instead of make (journal 0085), `--srgb` (journal 0087).
+  ```
+  (cd dist && makepkg -sircf)
+  sh h28.sh
+  ```
+  The script stops once to show you three pictures in Firefox (close the window, then Enter).
+  Report back: "done", plus anything that looked wrong; the LLM reads h28.log.
 
 ## Decide
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
