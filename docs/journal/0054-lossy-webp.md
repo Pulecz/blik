@@ -4,6 +4,7 @@
 - **Commits:** this commit
 - **Tier:** 2
 - **Decisions:** D-072 (amends D-068), D-073
+- **Tag:** v0.6.7 -> 81c20b4 (owner package test H-14 + namcap on the built package, 2026-10-07)
 - **Done when:** webp is lossy at `[batch] webp_quality` (80); `--lossless` / chooser `W`
   lossless; `--max-size` works for lossy webp; EXIF + ICC in the RIFF container,
   Orientation reset; outputs decode in blik and `magick identify`; without the feature
@@ -73,4 +74,10 @@ normal, 3000x4000 upright; `magick identify` reads the files. Tests: 193 with he
 - `make test` (webp.rs chunk order + flags, lossy round trip, encode WebP lossy / lossless
   metadata, chooser `W`, config `webp_quality`); `cargo test -p blik-core
   --no-default-features` (the note path).
-- Owner: H-14.
+- Owner (H-14, 2026-10-07, their own 10 photos, aggregate only): `convert --to webp` 62.4
+  -> 8.7 MB, `--to jpeg` 62.4 -> 17.0 MB; in the export folder the lossless webp is big,
+  the lossy one smaller than the jpg - "ok". namcap on the built package: the same four
+  known warnings as 0.6.6 (ld-linux; wayland / libxkbcommon / vulkan-icd-loader are
+  dlopen'ed); libwebp is linked and declared. The summary still said "XMP/IPTC/comments
+  not carried 10" - WebP can hold XMP, and Panasonic files carry MPF previews that are not
+  user metadata: T-044.

@@ -544,6 +544,14 @@ earlier "Batch compress / optimize ... open question O-2" line is superseded)
   chooser `W` = lossless (screenshots, graphics). EXIF + ICC go into the RIFF container
   (VP8X, ICCP, EXIF chunks). A build without the feature writes lossless and the summary says
   "lossy WebP not compiled in". `--max-size` works for lossy WebP like JPEG / AVIF.
+- `blik rename` + `blik datefolders` (organize, D-066, D-074, T-031) - BUILDING. Names from
+  EXIF DateTimeOriginal (else DateTimeDigitized; undated skipped + counted, `--mtime-fallback`
+  opts in); `[organize] rename_pattern` / `folder_pattern`; companions travel with their
+  image; a file already named / already in place is skipped. Without `--apply`: the plan +
+  counts, nothing moves. With it: no-clobber moves (hard link + unlink; across filesystems a
+  create-new copy), an undo log written as it goes; `blik undo` reverses newest-first,
+  refusing a file whose size / mtime changed or whose old name is taken, and removes the date
+  folders the run created once empty.
 - v0.7.x: wrong extensions, RAW split, duplicates, CBZ, PDF, contact sheet, JPEG optimize,
   PNG squeeze (oxipng), animated WebP (T-043; lossy stills moved into v0.7.0, D-072 /
   D-073), JPEG XL view + `cjxl` hook; sRGB with v0.9 colour - PLANNED (D-065, D-068,
@@ -1238,6 +1246,7 @@ missing here.
 | D-071 | 2026-10-07 | Package build: `check()` builds its test dependencies at opt-level 0 (`--config 'profile.dev.package."*".opt-level=0'`; clean test build 55 s -> 20 s, tests still ~2 s); debug assertions + overflow checks stay; thin LTO, the default linker and codegen-units stay (measured: no gain from changing them); the repo's dev profile keeps -O2 dependencies for `cargo run` | Tests, dist | owner, journal 0053 |
 | D-072 | 2026-10-07 | Lossy WebP (T-039 stills, pulled forward after the owner's H-13 finding): the SYSTEM libwebp through blik's own minimal FFI (WebPEncode* + WebPFree), linked via pkg-config like libjpeg-turbo / libheif - no C compiled in the build; cargo feature `libwebp` (build + check enable it, like `heif`); without it webp is written lossless and the summary says "lossy WebP not compiled in"; `[batch] webp_quality = 80`; lossless on request: `--lossless`, chooser `W`; EXIF + ICC in the RIFF container (VP8X); animated WebP is a later slice (T-043). Amends D-068 (libwebp binding = own FFI) | 5 | owner, journal 0054 |
 | D-073 | 2026-10-07 | v0.7.0 = the D-064 set (shrink / convert, date organize, strip + auto-orient, check + stats) + lossy WebP + T-027 build tiers + T-028 `?` help; then v0.8; the v0.7.x list (T-034..T-040, T-043) interleaves with v0.8 on the owner's request | ROADMAP | owner, journal 0054 |
+| D-074 | 2026-10-07 | T-031 organize commands: `blik rename` (capture-date names `{date}_{name}`, default pattern `%Y%m%d_%H%M%S_{name}` - same-second bursts never clash, the camera name stays) and `blik datefolders` (`%Y/%Y-%m-%d` inside the given folder, `--to ROOT` elsewhere); dry run by default, `--apply` acts; every apply writes an undo log under `<state>/organize/` and `blik undo [LOG]` reverses the newest (or the given) one; no GUI yet | 5 | owner, journal 0055 |
 
 ## 12. Extensibility architecture
 

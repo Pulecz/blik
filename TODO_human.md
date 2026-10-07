@@ -10,19 +10,7 @@ Item shape: id `H-n` | date added | what it unblocks (`T-nnn`, `Q-n`, `O-n`, `Sn
 line of what and why | the exact command or the question | what to report back.
 
 ## Run now
-- **H-14** (2026-10-07, unblocks tag v0.6.7) Install and test 0.6.7: lossy WebP (journal
-  0054). Packaging changed (depends += libwebp). `make dist` already staged the tarball.
-  ```
-  (cd dist && time makepkg -sircf)
-  blik convert --to webp -o /tmp/blik-webp ~/tmp/blik_test/PHOTOS
-  blik convert --to jpeg -o /tmp/blik-jpeg ~/tmp/blik_test/PHOTOS
-  blik ~/tmp/blik_test/PHOTOS
-  ```
-  In blik: `m` on two photos, alt+x then `w` (lossy) - then alt+x then shift+w (lossless).
-  Compare ~/tmp/blik_test/PHOTOS/export: the lossy .webp should be about JPEG size or
-  smaller, the lossless one big.
-  Report back: the makepkg time, the two convert summary lines (counts and MB only) and
-  "works". Then the LLM runs namcap on the built package and tags v0.6.7.
+(none)
 
 ## Decide
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
