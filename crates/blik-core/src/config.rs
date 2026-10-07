@@ -252,6 +252,8 @@ pub struct LoadedConfig {
     /// `[edit] undo_memory_mb` (1-65536, default 512): the largest file memory mode will hold; a
     /// bigger one refuses the edit.
     pub edit_undo_memory_mb: usize,
+    /// `[undo] depth` (1-1000, default 100): how many actions `u` can walk back (D-061).
+    pub undo_depth: usize,
     /// `[colors]` (v0.5.1).
     pub palette: Palette,
     pub warnings: Vec<String>,
@@ -290,6 +292,7 @@ impl LoadedConfig {
             edit_jpeg_fallback_quality: crate::edit::DEFAULT_JPEG_FALLBACK_QUALITY,
             edit_undo: crate::edit_undo::UndoMode::Trash,
             edit_undo_memory_mb: crate::edit_undo::DEFAULT_UNDO_MEMORY_MB,
+            undo_depth: crate::history::DEFAULT_UNDO_DEPTH,
             palette: Palette::default(),
             warnings: Vec::new(),
             path: None,
@@ -435,6 +438,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "undo_memory_mb",
         ],
     ),
+    ("undo", &["depth"]),
     (
         "colors",
         &[
@@ -530,6 +534,15 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         "undo_memory_mb",
         &(1..=65536),
         crate::edit_undo::DEFAULT_UNDO_MEMORY_MB,
+        label,
+        w,
+    );
+    cfg.undo_depth = section_integer(
+        &table,
+        "undo",
+        "depth",
+        &(1..=1000),
+        crate::history::DEFAULT_UNDO_DEPTH,
         label,
         w,
     );
@@ -1122,6 +1135,16 @@ mod tests {
             "t",
         );
         assert!(cfg.cull_companions.is_off());
+    }
+
+    #[test]
+    fn undo_depth_parses_and_warns() {
+        assert_eq!(parse("", "t").undo_depth, 100);
+        let cfg = parse("[undo]\ndepth = 7\n", "t");
+        assert_eq!(cfg.undo_depth, 7);
+        let cfg = parse("[undo]\ndepth = 0\n", "t");
+        assert_eq!(cfg.undo_depth, 100);
+        assert_eq!(cfg.warnings.len(), 1, "{:?}", cfg.warnings);
     }
 
     #[test]

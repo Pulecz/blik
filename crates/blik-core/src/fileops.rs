@@ -47,12 +47,29 @@ pub fn untrash(original: &Path) -> Result<(), String> {
     }
 }
 
-/// The `.trashinfo` files in every trash folder whose name could belong to `name` (`name.trashinfo`,
+/// The trash folders (home trash + mounted drives' `.Trash-<uid>`), asked of the crate once and then
+/// cached: the crate's scan visits every mount point and costs 5-30 ms a call here (2026-10-07) - twice
+/// per file it would make a 50-image Delete take seconds. A trash that appears later (the first delete
+/// on a new drive creates one) is found by the rescan in [`trash_with_id`].
+fn trash_folders_cached(rescan: bool) -> Vec<PathBuf> {
+    static CACHE: std::sync::Mutex<Option<Vec<PathBuf>>> = std::sync::Mutex::new(None);
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if rescan || cache.is_none() {
+        *cache = trash::os_limited::trash_folders()
+            .ok()
+            .map(|f| f.into_iter().collect());
+    }
+    cache.clone().unwrap_or_default()
+}
+
+/// The `.trashinfo` files in `folders` whose name could belong to `name` (`name.trashinfo`,
 /// `name.2.trashinfo`, ...). One readdir per trash folder, no file read - listing the whole trash
 /// through the crate (what [`untrash`] does) costs 0.7-2 s on a desktop (1,700 items across the
 /// mounts' trashes, measured 2026-10-06); this costs milliseconds.
-fn info_files_named(name: &std::ffi::OsStr) -> Result<std::collections::HashSet<PathBuf>, String> {
-    let folders = trash::os_limited::trash_folders().map_err(|e| format!("trash folders: {e}"))?;
+fn info_files_named(
+    folders: &[PathBuf],
+    name: &std::ffi::OsStr,
+) -> std::collections::HashSet<PathBuf> {
     let prefix = name.to_string_lossy().into_owned();
     let mut out = std::collections::HashSet::new();
     for folder in folders {
@@ -67,7 +84,7 @@ fn info_files_named(name: &std::ffi::OsStr) -> Result<std::collections::HashSet<
             }
         }
     }
-    Ok(out)
+    out
 }
 
 /// [`trash`] that also says WHICH trash item `path` became - its `.trashinfo` path, the id
@@ -79,9 +96,14 @@ pub fn trash_with_id(path: &Path) -> Result<Option<String>, String> {
     let name = path
         .file_name()
         .ok_or_else(|| format!("trash {}: no file name", path.display()))?;
-    let before = info_files_named(name).unwrap_or_default();
+    let folders = trash_folders_cached(false);
+    let before = info_files_named(&folders, name);
     trash(path)?;
-    let after = info_files_named(name).unwrap_or_default();
+    let mut after = info_files_named(&folders, name);
+    if after.difference(&before).next().is_none() {
+        // Not in a known trash: the delete may have created one on a new drive. Look again.
+        after = info_files_named(&trash_folders_cached(true), name);
+    }
     let mut new = after.difference(&before);
     Ok(match (new.next(), new.next()) {
         (Some(id), None) => id.to_str().map(str::to_string),

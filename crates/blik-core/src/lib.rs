@@ -13,6 +13,7 @@ pub mod edit;
 pub mod edit_undo;
 pub mod exif;
 pub mod fileops;
+pub mod history;
 pub mod input;
 pub mod playlist;
 pub mod prefetch;

@@ -46,13 +46,29 @@ pub struct MoveEntry {
     pub companions: Vec<(PathBuf, PathBuf)>,
 }
 
-/// The last cull op, for single-level undo. Permanent delete records nothing (not undoable). Each variant
-/// holds the whole batch (one item for a plain riffle-cull, many when marks drove it). After a partial undo
-/// it holds only the entries that still need restoring.
+/// One cull op, for undo (the app keeps a history of them, D-061). Permanent delete records nothing (not
+/// undoable). Each variant holds the whole batch (one item for a plain riffle-cull, many when marks drove
+/// it). After a partial undo it holds only the entries that still need restoring.
 pub enum CullOp {
     Trashed(Vec<TrashEntry>),
     Moved(Vec<MoveEntry>),
-    Copied(Vec<PathBuf>),
+    /// The copies made, plus where they came from and went, so a redo can copy again.
+    Copied {
+        made: Vec<PathBuf>,
+        sources: Vec<ItemId>,
+        dir: PathBuf,
+    },
+}
+
+/// What a successful undo can redo (D-061): the same op again on the restored items, by id - only
+/// while those items are in the list (a redo never reaches into another folder's list).
+pub enum CullRedo {
+    Trash(Vec<ItemId>),
+    Send {
+        ids: Vec<ItemId>,
+        dir: PathBuf,
+        copy: bool,
+    },
 }
 
 /// The result of a cull action: a human status line; whether the CURRENT image changed (the front-end then
@@ -194,6 +210,18 @@ pub fn trash_targets(
     companions: &CompanionRule,
 ) -> Outcome {
     let ids = pl.action_targets();
+    trash_ids(pl, undo, &ids, permanent, companions)
+}
+
+/// [`trash_targets`] on an explicit id set (a redo trashes exactly the items an undo brought back).
+pub fn trash_ids(
+    pl: &mut Playlist,
+    undo: &mut Option<CullOp>,
+    ids: &[ItemId],
+    permanent: bool,
+    companions: &CompanionRule,
+) -> Outcome {
+    let ids = ids.to_vec();
     if ids.is_empty() {
         return Outcome::stay("no image");
     }
@@ -356,7 +384,11 @@ pub fn send_to_dir(
             hint,
         );
         if !made.is_empty() {
-            *undo = Some(CullOp::Copied(made));
+            *undo = Some(CullOp::Copied {
+                made,
+                sources: planned.iter().map(|p| p.item.id).collect(),
+                dir: dir.to_path_buf(),
+            });
         }
         Outcome::stay(text)
     } else {
@@ -454,6 +486,7 @@ struct Restored<E> {
 fn restore_batch<E: Restorable>(
     pl: &mut Playlist,
     mut entries: Vec<E>,
+    reinsert: bool,
     mut restore: impl FnMut(&E) -> Result<(), String>,
 ) -> Restored<E> {
     entries.sort_by_key(|e| e.idx());
@@ -465,6 +498,11 @@ fn restore_batch<E: Restorable>(
     };
     for entry in entries {
         match restore(&entry) {
+            Ok(()) if !reinsert => {
+                // Detached (the folder changed since): the file is back on disk; this list is
+                // another folder's, so it is left alone.
+                out.ids.push(entry.into_item().id);
+            }
             Ok(()) => {
                 let idx = entry.idx().saturating_sub(out.failed.len());
                 let item = entry.into_item();
@@ -530,11 +568,22 @@ fn restore_companions<'a>(
     }
 }
 
-/// Reverse the last cull op (single level). Entries whose restore fails stay in the undo record, so pressing
-/// `u` again retries just those; the list only ever gains entries whose file is really back.
+/// Reverse the cull op in `undo`. Entries whose restore fails stay in the record, so pressing `u` again
+/// retries just those; the list only ever gains entries whose file is really back.
 pub fn undo_last(pl: &mut Playlist, undo: &mut Option<CullOp>) -> Outcome {
+    undo_op(pl, undo, true).0
+}
+
+/// [`undo_last`] with the history's two extras (D-061): `reinsert = false` for an op recorded before a
+/// folder switch (files go back on disk, the list is not touched), and the [`CullRedo`] that would
+/// repeat what was undone (`None` when nothing came back, or detached).
+pub fn undo_op(
+    pl: &mut Playlist,
+    undo: &mut Option<CullOp>,
+    reinsert: bool,
+) -> (Outcome, Option<CullRedo>) {
     let Some(op) = undo.take() else {
-        return Outcome::stay("nothing to undo");
+        return (Outcome::stay("nothing to undo"), None);
     };
     let before = pl.current_id();
     match op {
@@ -542,7 +591,7 @@ pub fn undo_last(pl: &mut Playlist, undo: &mut Option<CullOp>) -> Outcome {
             let total = entries.len();
             let mut companion_errors = 0;
             let mut first_companion_error = None;
-            let restored = restore_batch(pl, entries, |e| match e.item.source.path() {
+            let restored = restore_batch(pl, entries, reinsert, |e| match e.item.source.path() {
                 Some(p) => {
                     restore_from_trash(p, e.trash_id.as_deref())?;
                     for (orig, id) in &e.companions {
@@ -567,15 +616,21 @@ pub fn undo_last(pl: &mut Playlist, undo: &mut Option<CullOp>) -> Outcome {
             if !restored.failed.is_empty() {
                 *undo = Some(CullOp::Trashed(restored.failed));
             }
+            let redo = (reinsert && !restored.ids.is_empty())
+                .then(|| CullRedo::Trash(restored.ids.clone()));
             let mut outcome = Outcome::changed_since(before, pl, text);
             outcome.invalidated_ids = restored.ids;
-            outcome
+            (outcome, redo)
         }
         CullOp::Moved(entries) => {
             let total = entries.len();
+            let dir = entries
+                .first()
+                .and_then(|e| e.dest.parent())
+                .map(Path::to_path_buf);
             let mut companion_errors = 0;
             let mut first_companion_error = None;
-            let restored = restore_batch(pl, entries, |e| match e.item.source.path() {
+            let restored = restore_batch(pl, entries, reinsert, |e| match e.item.source.path() {
                 Some(p) => {
                     fileops::move_back(&e.dest, p)?;
                     restore_companions(
@@ -602,11 +657,19 @@ pub fn undo_last(pl: &mut Playlist, undo: &mut Option<CullOp>) -> Outcome {
             if !restored.failed.is_empty() {
                 *undo = Some(CullOp::Moved(restored.failed));
             }
+            let redo = match dir {
+                Some(dir) if reinsert && !restored.ids.is_empty() => Some(CullRedo::Send {
+                    ids: restored.ids.clone(),
+                    dir,
+                    copy: false,
+                }),
+                _ => None,
+            };
             let mut outcome = Outcome::changed_since(before, pl, text);
             outcome.invalidated_ids = restored.ids;
-            outcome
+            (outcome, redo)
         }
-        CullOp::Copied(made) => {
+        CullOp::Copied { made, sources, dir } => {
             let total = made.len();
             let mut failed = Vec::new();
             let mut first_error: Option<String> = None;
@@ -629,10 +692,36 @@ pub fn undo_last(pl: &mut Playlist, undo: &mut Option<CullOp>) -> Outcome {
                 0,
                 None,
             );
+            let any_removed = failed.len() < total;
             if !failed.is_empty() {
-                *undo = Some(CullOp::Copied(failed));
+                *undo = Some(CullOp::Copied {
+                    made: failed,
+                    sources: sources.clone(),
+                    dir: dir.clone(),
+                });
             }
-            Outcome::stay(text)
+            let redo = (reinsert && any_removed).then_some(CullRedo::Send {
+                ids: sources,
+                dir,
+                copy: true,
+            });
+            (Outcome::stay(text), redo)
+        }
+    }
+}
+
+/// Repeat an undone cull op (D-061): trash / move / copy the same items again, by id. Items no longer in
+/// the list are skipped ("no image" when none are left). The new op lands in `undo` like any other.
+pub fn redo(
+    pl: &mut Playlist,
+    undo: &mut Option<CullOp>,
+    r: &CullRedo,
+    companions: &CompanionRule,
+) -> Outcome {
+    match r {
+        CullRedo::Trash(ids) => trash_ids(pl, undo, ids, false, companions),
+        CullRedo::Send { ids, dir, copy } => {
+            send_to_dir(pl, undo, ids, dir, *copy, "redo, u to undo", companions)
         }
     }
 }
@@ -676,6 +765,61 @@ mod tests {
         for d in dirs {
             let _ = std::fs::remove_dir_all(d);
         }
+    }
+
+    #[test]
+    fn history_style_undo_redo_of_two_moves_and_a_copy() {
+        use crate::history::{Action, History, Redo};
+        let rule = CompanionRule::builtin();
+        let (inbox, bin, mut pl, targets) = setup(4, 0);
+        let mut h = History::new(100, 0);
+        let mut slot = None;
+        // Two accidental moves (img_0, then img_1 slides in and goes too) and a copy of img_2.
+        for _ in 0..2 {
+            send_targets(&mut pl, &targets, &mut slot, 1, false, &rule);
+            h.push(Action::Cull(slot.take().unwrap()));
+        }
+        send_targets(&mut pl, &targets, &mut slot, 1, true, &rule);
+        h.push(Action::Cull(slot.take().unwrap()));
+        assert_eq!(ids(&pl), vec![2, 3]);
+        assert!(bin.join("img_2.png").exists());
+        // Three undos walk back newest first: the copy is removed, then both moves come back.
+        while let Some((Action::Cull(op), attached)) = h.pop_undo() {
+            let mut slot = Some(op);
+            let (_, redo) = undo_op(&mut pl, &mut slot, attached);
+            assert!(slot.is_none());
+            h.push_redo(Redo::Cull(redo.unwrap()));
+        }
+        assert_eq!(ids(&pl), vec![0, 1, 2, 3]);
+        assert!(!bin.join("img_2.png").exists());
+        assert!(inbox.join("img_0.png").exists() && inbox.join("img_1.png").exists());
+        // Redo the newest undo (the first move, img_0): it goes to the same bin again.
+        let Some(Redo::Cull(r)) = h.pop_redo() else {
+            panic!("redo")
+        };
+        let o = redo(&mut pl, &mut slot, &r, &rule);
+        assert!(o.status.contains("moved img_0.png"), "{}", o.status);
+        assert!(bin.join("img_0.png").exists());
+        assert!(matches!(slot, Some(CullOp::Moved(_))));
+        cleanup(&[&inbox, &bin]);
+    }
+
+    #[test]
+    fn detached_undo_restores_the_file_but_leaves_the_list_alone() {
+        let rule = CompanionRule::builtin();
+        let (inbox, bin, mut pl, targets) = setup(3, 0);
+        let mut slot = None;
+        send_targets(&mut pl, &targets, &mut slot, 1, false, &rule);
+        // The user opened another folder: a fresh list.
+        let other = scratch();
+        std::fs::write(other.join("x.png"), b"x").unwrap();
+        pl.replace(std::iter::once(Source::File(other.join("x.png"))), 0);
+        let (o, redo) = undo_op(&mut pl, &mut slot, false);
+        assert_eq!(o.status, "undo: moved 1 back");
+        assert!(inbox.join("img_0.png").exists(), "the file is back on disk");
+        assert_eq!(pl.items().len(), 1, "the other folder's list is untouched");
+        assert!(redo.is_none(), "no redo across a folder switch");
+        cleanup(&[&inbox, &bin, &other]);
     }
 
     #[test]

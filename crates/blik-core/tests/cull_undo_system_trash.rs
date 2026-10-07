@@ -43,5 +43,22 @@ fn trash_then_one_undo_brings_image_and_json_sidecar_back_fast() {
     );
     assert!(undo.is_none(), "nothing left to retry");
     assert_eq!(pl.items().len(), 2);
+
+    // Redo trashes the same image (and its sidecar) again; a second undo brings both back again.
+    let (_, redo) = {
+        let mut slot = None;
+        trash_targets(&mut pl, &mut slot, false, &CompanionRule::builtin());
+        blik_core::cull::undo_op(&mut pl, &mut slot, true)
+    };
+    let mut slot = None;
+    let o = blik_core::cull::redo(
+        &mut pl,
+        &mut slot,
+        &redo.unwrap(),
+        &CompanionRule::builtin(),
+    );
+    assert!(!img.exists() && !side.exists(), "redo: {}", o.status);
+    undo_last(&mut pl, &mut slot);
+    assert!(img.exists() && side.exists());
     let _ = std::fs::remove_dir_all(&root);
 }

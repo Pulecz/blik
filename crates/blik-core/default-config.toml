@@ -23,7 +23,7 @@
 #   write_flip_vertical crop (change the FILE on disk - see [edit] below) | toggle_play | frame_prev frame_next | toggle_info |
 #   toggle_slideshow | toggle_grid |
 #   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
-#   pan_left pan_right pan_up pan_down | trash delete_permanent undo | mark_toggle mark_clear |
+#   pan_left pan_right pan_up pan_down | trash delete_permanent undo redo | mark_toggle mark_clear |
 #   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | quit
 # Held keys auto-repeat only for movement (next/prev, grid moves, zoom, pan, frame steps) - never for cull.
 
@@ -88,12 +88,14 @@ s = "toggle_slideshow"
 "shift+up" = "pan_up"
 "shift+down" = "pan_down"
 
-# cull (v0.2): Delete trashes (recoverable), Shift+Delete deletes permanently (NOT undoable), u undoes.
+# cull (v0.2): Delete trashes (recoverable), Shift+Delete deletes permanently (NOT undoable), u undoes
+# the newest action, shift+u redoes (history depth: [undo] below).
 # m toggles the mark on the current image; shift+m clears all marks. A cull op (move/copy/trash) acts on
 # every MARKED image if any are marked, else just the current one.
 delete = "trash"
 "shift+delete" = "delete_permanent"
 u = "undo"
+"shift+u" = "redo"
 m = "mark_toggle"
 "shift+m" = "mark_clear"
 # c arms/disarms the 1-9 move/copy keys (locked by default; see [cull] below). Trash/Delete are NOT gated.
@@ -162,6 +164,7 @@ s = "toggle_slideshow"
 delete = "trash"
 "shift+delete" = "delete_permanent"
 u = "undo"
+"shift+u" = "redo"
 m = "mark_toggle"
 "shift+m" = "mark_clear"
 c = "toggle_cull_arm"
@@ -340,22 +343,31 @@ q = "quit"
 #   for a single generation; repeated re-encodes of the same file still add up.
 # Crop (alt+c) is always lossless (JPEG origin snapped to the compression grid, PNG exact) and has
 #   no mtime key: a crop changes WHAT the photo is, so the mtime always updates.
-# undo = "trash" (default): `u` undoes the last on-disk edit (one level, shared with cull undo - the
-#   most recent action wins). A crop or the lossy re-encode throws pixels away, so the ORIGINAL goes
-#   to the trash first (on the same disk that is a rename: instant, no copy) and undo brings it back,
-#   sending the edited version to the trash too - undo never deletes anything. Works after a restart.
-#   If the trash refuses (some network or removable drives have none), the edit is refused and the
-#   file stays as it was. A lossless rotate / flip is undone by turning it back; nothing is stored.
-#   "memory": the original stays in RAM until the next edit or quit (lost on quit).
+# undo = "trash" (default): `u` undoes on-disk edits, in the same history as cull ([undo] below).
+#   A crop or the lossy re-encode throws pixels away, so the ORIGINAL goes to the trash first (on
+#   the same disk that is a rename: instant, no copy) and undo brings it back, sending the edited
+#   version to the trash too - undo never deletes anything; shift+u swaps them back. The newest
+#   edit survives a restart. If the trash refuses (some network or removable drives have none),
+#   the edit is refused and the file stays as it was. A lossless rotate / flip is undone by turning
+#   it back; nothing is stored.
+#   "memory": the original stays in RAM (lost on quit).
 #   "off": no undo for edits.
-# undo_memory_mb = 512 (1-65536): the biggest file "memory" mode will hold; a bigger one refuses the
-#   edit with a message instead of editing without undo.
+# undo_memory_mb = 512 (1-65536): the RAM all "memory" undo records may use together; the oldest
+#   are dropped beyond it, and a single file bigger than it refuses the edit instead of editing
+#   without undo.
 # [edit]
 # rotate_keeps_mtime = true
 # jpeg_lossy_fallback = true
 # jpeg_fallback_quality = 95
 # undo = "trash"
 # undo_memory_mb = 512
+
+# Undo history (v0.6.4): `u` undoes the newest action - a trash, move, copy or on-disk edit - and
+#   keeps going back, `depth` actions deep (1-1000); shift+u redoes what undo brought back, until
+#   you do something new. The history lasts the session; after you open another folder, undo still
+#   puts files back on disk (they stay out of the new folder's list) and redo starts over.
+# [undo]
+# depth = 100
 
 # Mouse. Never required (every action has a key), on by default:
 #   viewer: drag pans, the wheel zooms toward the pointer, MIDDLE click fits (resets the view), and with

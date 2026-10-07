@@ -44,7 +44,7 @@ fn crop_undo_round_trips_through_the_system_trash() {
         }
         other => panic!("expected a trash record, got {other:?}"),
     }
-    undo(&second, &SystemTrash).unwrap();
+    undo(&second, &SystemTrash, false).unwrap();
     assert_eq!(std::fs::read(&path).unwrap(), after_first);
     assert!(first.is_some());
 

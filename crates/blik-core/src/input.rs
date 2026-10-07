@@ -70,8 +70,10 @@ pub enum Command {
     Trash,
     /// Permanently delete the target(s) - the only non-undoable op.
     DeletePermanent,
-    /// Reverse the last cull op (single level).
+    /// Undo the newest action in the history (cull op or on-disk edit, D-061).
     Undo,
+    /// Redo what the last undo brought back (D-061).
+    Redo,
     /// Toggle the mark on the current image.
     MarkToggle,
     /// Clear all marks.
@@ -209,6 +211,7 @@ impl Command {
             Command::Trash => "trash",
             Command::DeletePermanent => "delete_permanent",
             Command::Undo => "undo",
+            Command::Redo => "redo",
             Command::MarkToggle => "mark_toggle",
             Command::MarkClear => "mark_clear",
             Command::ToggleCullArm => "toggle_cull_arm",
@@ -306,6 +309,7 @@ impl FromStr for Command {
             "trash" => Command::Trash,
             "delete_permanent" => Command::DeletePermanent,
             "undo" => Command::Undo,
+            "redo" => Command::Redo,
             "mark_toggle" => Command::MarkToggle,
             "mark_clear" => Command::MarkClear,
             "toggle_cull_arm" => Command::ToggleCullArm,
@@ -650,6 +654,7 @@ impl Keymap {
             (p(Delete), Trash),
             (s(Delete), DeletePermanent),
             (p(Char('u')), Undo),
+            (s(Char('u')), Redo),
             (p(Char('m')), MarkToggle),
             (s(Char('m')), MarkClear),
             // cull safety: `c` arms/disarms the 1-9 move/copy keys (locked by default, see [cull] config)
@@ -714,6 +719,7 @@ impl Keymap {
             (p(Delete), Trash),
             (s(Delete), DeletePermanent),
             (p(Char('u')), Undo),
+            (s(Char('u')), Redo),
             (p(Char('m')), MarkToggle),
             (s(Char('m')), MarkClear),
             (p(Char('c')), ToggleCullArm),
@@ -892,6 +898,7 @@ mod tests {
             Command::Trash,
             Command::DeletePermanent,
             Command::Undo,
+            Command::Redo,
             Command::MarkToggle,
             Command::MarkClear,
             Command::ToggleCullArm,
@@ -950,6 +957,7 @@ mod tests {
             Command::Trash,
             Command::DeletePermanent,
             Command::Undo,
+            Command::Redo,
             Command::MarkToggle,
             Command::MarkClear,
             Command::ToggleCullArm,

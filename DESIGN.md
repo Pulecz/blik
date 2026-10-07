@@ -459,19 +459,26 @@ Structural edit
   ALWAYS updates (a crop changes what the photo is - owner ruling 2026-09-16, no key). An
   unaligned JPEG crops fine unrotated; under a rotated view it is refused (S9 finding 4:
   crop cannot rescue an imperfect op).
-- Undo for destructive edits - BUILT for v0.6.2 (journal 0043; D-048, D-053, T-020): crop and the lossy
-  re-encode record a single-level undo on `u` (one slot shared with cull, most recent op
-  wins); `[edit] undo = "trash"` (default: the original moves to the XDG trash, a rename on
-  the same filesystem) | "memory" (the original encoded bytes stay in RAM until the next
-  edit, capped by `[edit] undo_memory_mb`, default 512 - a bigger file REFUSES the edit,
-  message names the key) | "off". A trash refusal refuses the write, file untouched.
-  Lossless rotate/flip undo = the inverse transform. Write order (trash mode): encode to a
-  temp file in the same folder -> trash the original -> rename the temp onto the path.
-  Undo (trash mode): the edited file goes to the trash too (undo never deletes), then the
-  RECORDED trash item comes back - not "the newest item for that path", which after the
-  first step is the edited file. The record persists in `<state dir>/edit-undo.toml`, so `u`
-  works after a restart; it is refused when the file no longer matches it (size + mtime),
-  and cleared once used. Memory-mode records are not persisted. Occupied path: D-019.
+- UNDO HISTORY + REDO - BUILT for v0.6.4 (journal 0047; D-061, T-029; supersedes the
+  "single-level" of D-018 / D-048): one session history of cull ops and on-disk edits,
+  `[undo] depth` deep (default 100); `u` walks back newest first, `U` (shift+u) redoes what
+  undo brought back until a new action; after a folder switch older entries are detached
+  (files go back on disk, never into the new list; redo starts over); memory-mode records
+  share one `[edit] undo_memory_mb` budget, the oldest dropped first. Undo of a partly
+  failed batch stays on top for a retry.
+- Undo for destructive edits - BUILT for v0.6.2 (journal 0043; D-048, D-053, T-020): crop
+  and the lossy re-encode record an undo on `u` (in the history above since v0.6.4); `[edit]
+  undo = "trash"` (default: the original moves to the XDG trash, a rename on the same
+  filesystem) | "memory" (the original encoded bytes stay in RAM until the next edit, capped
+  by `[edit] undo_memory_mb`, default 512 - a bigger file REFUSES the edit, message names
+  the key) | "off". A trash refusal refuses the write, file untouched. Lossless rotate/flip
+  undo = the inverse transform. Write order (trash mode): encode to a temp file in the same
+  folder -> trash the original -> rename the temp onto the path. Undo (trash mode): the
+  edited file goes to the trash too (undo never deletes), then the RECORDED trash item comes
+  back - not "the newest item for that path", which after the first step is the edited file.
+  The record persists in `<state dir>/edit-undo.toml`, so `u` works after a restart; it is
+  refused when the file no longer matches it (size + mtime), and cleared once used.
+  Memory-mode records are not persisted. Occupied path: D-019.
 - Key help overlay - PLANNED v0.7 (T-028, owner 2026-10-07: could not find the trash key): `?`
   shows every binding of the LIVE keymap (the user's config, not a static list) for the
   current mode; Esc or `?` closes.
@@ -1174,6 +1181,7 @@ missing here.
 | D-058 | 2026-10-06 | Burst / similar grouping: spike S11 in v0.7 (capture-time gap + perceptual hash, no ML), built only on PASS; the owner runs it on real bursts | 8 R-10 | owner, journal 0042 |
 | D-059 | 2026-10-07 | Build tiers (resolves O-15): core = viewer + grid + cull + undo (never optional); standard = core + tree panel / recent dirs + edit write-back + SVG / animation + `turbo` (lossless JPEG) + `heif`; full = standard + the heavier v0.7+ extras. A pure-Rust switch strips the C libraries from any tier (JPEG edit then refuses, HEIF/AVIF "not compiled in"). One package; dist/PKGBUILD `_features=` line with documented presets, default full. Runtime config keys only for extras with side effects, not for pure capabilities | 5, 11 O-15 | owner, journal 0046 |
 | D-060 | 2026-10-07 | Feature test matrix: `make test` = full, `make test-minimal` = core (`--no-default-features`), `make test-features` = `cargo hack --each-feature` (dev tool, extra/cargo-hack, never a build dependency); a release runs all three | Tests | owner, journal 0046 |
+| D-061 | 2026-10-07 | Undo history + redo (supersedes "single-level" in D-018 / D-048): session stack of cull ops + edits, `[undo] depth` default 100 (1-1000); `U` redo until a new action; folder switch detaches entries (disk restore only, redo cleared); `[edit] undo_memory_mb` is the total for memory records; the newest edit record still persists (D-053) | 5 | owner, journal 0047 |
 
 ## 12. Extensibility architecture
 

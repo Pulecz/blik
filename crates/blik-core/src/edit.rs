@@ -1065,7 +1065,16 @@ mod tests {
         assert!(matches!(outcome, WriteOutcome::Done(_)));
         let rec = rec.expect("a lossless write records its inverse");
         assert!(matches!(rec, EditUndo::Inverse { .. }));
-        undo(&rec, &bin).unwrap();
+        let edited = image::open(&path).unwrap().to_rgb8();
+        let (_, redo) = undo(&rec, &bin, false).unwrap();
+        assert_eq!(image::open(&path).unwrap().to_rgb8(), img);
+        let (_, again) = undo(&redo, &bin, true).unwrap();
+        assert_eq!(
+            image::open(&path).unwrap().to_rgb8(),
+            edited,
+            "redo turns it again"
+        );
+        undo(&again, &bin, false).unwrap();
         assert_eq!(image::open(&path).unwrap().to_rgb8(), img);
         assert_eq!(bin.len(), 0, "a lossless undo needs no store");
         let _ = std::fs::remove_dir_all(&dir);
@@ -1088,7 +1097,7 @@ mod tests {
         };
         let (_, rec) = write_crop_undoable(&path, rect, 0, trash_policy(), &bin).unwrap();
         assert_eq!(image::open(&path).unwrap().width(), 10);
-        crate::edit_undo::undo(&rec.unwrap(), &bin).unwrap();
+        crate::edit_undo::undo(&rec.unwrap(), &bin, false).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), original);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1176,7 +1185,7 @@ mod tests {
                 h: 32,
             };
             let (_, rec) = write_crop_undoable(&path, rect, 0, trash_policy(), &bin).unwrap();
-            undo(&rec.unwrap(), &bin).unwrap();
+            undo(&rec.unwrap(), &bin, false).unwrap();
             assert_eq!(std::fs::read(&path).unwrap(), original);
             // Confirmed lossy re-encode, memory store: byte-identical original back.
             let odd = dir.join("odd.jpg");
@@ -1198,7 +1207,7 @@ mod tests {
             assert!(matches!(outcome, WriteOutcome::Done(ref m) if m.contains("NOT lossless")));
             let rec = rec.unwrap();
             assert!(matches!(rec, EditUndo::Memory { .. }));
-            undo(&rec, &bin).unwrap();
+            undo(&rec, &bin, false).unwrap();
             assert_eq!(std::fs::read(&odd).unwrap(), odd_original);
             let _ = std::fs::remove_dir_all(&dir);
         }
@@ -1220,7 +1229,7 @@ mod tests {
                 &bin,
             )
             .unwrap();
-            undo(&rec.unwrap(), &bin).unwrap();
+            undo(&rec.unwrap(), &bin, false).unwrap();
             // Undo turns back the view rotation + the op; the EXIF orientation stays baked in
             // (tag 1), so the file shows what the original showed: the stored pixels turned CW.
             let out = std::fs::read(&path).unwrap();

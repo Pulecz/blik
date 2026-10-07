@@ -29,6 +29,7 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use blik_core::edit_undo::{self, EditUndo, SystemTrash, UndoPolicy};
+use blik_core::history::{Action, History, Redo};
 use blik_core::{
     base_scale, crop_grid, cull, prefetch_radius, scan_dir, scan_dir_with, sort_paths,
     write_crop_undoable, write_transform_undoable, Command, CropRect, EditOp, EditOptions, ItemId,
@@ -173,7 +174,7 @@ struct App {
     prefetch: Prefetcher,
     /// Cull target folders (slots 1..=9, index 0 -> slot 1) from `[targets]` in the config.
     targets: [Option<std::path::PathBuf>; 9],
-    /// The last cull op, for single-level undo (`u`). None after a permanent delete.
+    /// Where a cull function leaves the op it just did; `apply_outcome` moves it into `history`.
     last_undo: Option<cull::CullOp>,
     /// Whether the cull digit keys (1-9 move / shift+1-9 copy) are armed. Locked (false) by default,
     /// toggled by `c` - a safety against accidental moves. Trash/Delete/Undo are never gated by this.
@@ -262,9 +263,9 @@ struct App {
     jpeg_fallback_quality: u8,
     /// `[edit] undo` + `undo_memory_mb` (D-048, D-053): where a crop / lossy re-encode keeps the original.
     undo_policy: UndoPolicy,
-    /// The last on-disk edit, for `u` (the same single slot as `last_undo`: whichever happened last is
-    /// the one that is set). Loaded from the state dir at start, so it survives a restart.
-    edit_undo: Option<EditUndo>,
+    /// The undo / redo history of cull ops and on-disk edits (D-061). The newest edit record is
+    /// also persisted, and loaded at start, so it survives a restart (D-053).
+    history: History,
     /// A lossy re-encode waiting for its confirming second key press: (image, op). Cleared by any other
     /// command and by navigation, so a stale confirm can never fire.
     pending_lossy: Option<(ItemId, EditOp)>,
@@ -310,6 +311,7 @@ impl App {
         let jpeg_lossy_fallback = loaded.edit_jpeg_lossy_fallback;
         let jpeg_fallback_quality = loaded.edit_jpeg_fallback_quality;
         let undo_policy = UndoPolicy::new(loaded.edit_undo, loaded.edit_undo_memory_mb);
+        let undo_depth = loaded.undo_depth;
         let palette = loaded.palette;
         let slideshow_secs = loaded.slideshow_secs;
         let slideshow_loop = loaded.slideshow_loop;
@@ -410,7 +412,13 @@ impl App {
             jpeg_lossy_fallback,
             jpeg_fallback_quality,
             undo_policy,
-            edit_undo: edit_undo::load(),
+            history: {
+                let mut h = History::new(undo_depth, undo_policy.memory_cap_bytes);
+                if let Some(rec) = edit_undo::load() {
+                    h.push(Action::Edit(rec));
+                }
+                h
+            },
             pending_lossy: None,
             crop: None,
             palette,
@@ -549,7 +557,8 @@ impl App {
         self.tex = None;
         self.tex_key = None;
         self.title_id = None;
-        self.last_undo = None;
+        // The history stays (files can still go back on disk), detached from this new list.
+        self.history.detach_all();
         self.grid_scroll_y = 0.0;
         self.grid_scroll_to_cursor = true;
         self.status = Some(format!(
@@ -650,16 +659,18 @@ impl App {
     /// re-center the prefetch window (the neighbours moved). `forget` runs before `refocus` so the one
     /// `set_want` the refocus issues is what wakes the worker for the re-decode.
     fn apply_outcome(&mut self, o: cull::Outcome) {
-        // A cull op that recorded an undo is now the most recent action: it takes the single slot.
-        if self.last_undo.is_some() && self.edit_undo.is_some() {
-            self.edit_undo = None;
-            edit_undo::clear();
+        // A cull op that recorded an undo is the newest action in the history.
+        let mut status = o.status;
+        if let Some(op) = self.last_undo.take() {
+            if let Some(note) = self.history.push(Action::Cull(op)) {
+                status = format!("{status}  ({note})");
+            }
         }
         for id in &o.invalidated_ids {
             self.prefetch.forget(*id);
             self.thumbs.forget(*id);
         }
-        self.status = Some(o.status);
+        self.status = Some(status);
         if o.changed {
             self.on_current_changed();
         } else {
@@ -725,51 +736,120 @@ impl App {
         }
     }
 
-    /// An on-disk edit is the most recent action: its record (if any) takes the single undo slot and is
-    /// persisted; an edit without one (`[edit] undo = "off"`) still clears the slot, so `u` can never
-    /// undo something older than the last thing done. Returns the status line.
+    /// An on-disk edit is the newest action: its record (if any) goes on the history and is persisted
+    /// (the newest edit survives a restart). Returns the status line.
     fn record_edit_undo(&mut self, rec: Option<EditUndo>, msg: String) -> String {
-        self.last_undo = None;
-        self.edit_undo = rec;
-        match &self.edit_undo {
-            Some(rec) => match edit_undo::save(rec) {
-                Ok(()) => format!("{msg}  (u to undo)"),
-                Err(e) => format!("{msg}  (u to undo until quit: {e})"),
-            },
-            None => {
-                edit_undo::clear();
-                msg
+        let Some(rec) = rec else {
+            edit_undo::clear();
+            return msg;
+        };
+        let saved = edit_undo::save(&rec);
+        let note = self.history.push(Action::Edit(rec));
+        let mut out = match saved {
+            Ok(()) => format!("{msg}  (u to undo)"),
+            Err(e) => format!("{msg}  (u to undo until quit: {e})"),
+        };
+        if let Some(note) = note {
+            out = format!("{out}  ({note})");
+        }
+        out
+    }
+
+    /// `u`: undo the newest action in the history. A cull op put back only in part stays on top (`u`
+    /// retries the rest); an edit refused while its file is still unchanged stays too. What came back
+    /// becomes redoable with `U`.
+    fn undo(&mut self) {
+        let Some((action, attached)) = self.history.pop_undo() else {
+            self.status = Some("nothing to undo".to_string());
+            return;
+        };
+        match action {
+            Action::Cull(op) => {
+                let mut slot = Some(op);
+                let (mut o, redo) = cull::undo_op(&mut self.playlist, &mut slot, attached);
+                if let Some(failed) = slot.take() {
+                    self.history
+                        .push_back_failed(Action::Cull(failed), attached);
+                }
+                if let Some(r) = redo {
+                    self.history.push_redo(Redo::Cull(r));
+                }
+                if !attached {
+                    o.status = format!("{}  (back on disk - not in this folder)", o.status);
+                }
+                self.apply_outcome(o);
             }
+            Action::Edit(rec) => match edit_undo::undo(&rec, &SystemTrash, false) {
+                Ok((msg, reverse)) => {
+                    edit_undo::clear();
+                    self.refresh_path(rec.path());
+                    self.history.push_redo(Redo::Edit(reverse));
+                    self.status = Some(msg);
+                }
+                Err(e) => {
+                    if rec.still_matches() {
+                        self.history.push_back_failed(Action::Edit(rec), attached);
+                    } else {
+                        edit_undo::clear();
+                    }
+                    self.status = Some(e);
+                }
+            },
         }
     }
 
-    /// `u` for an on-disk edit: bring the original back (or turn the file back), then re-read it.
-    /// A refusal keeps the record only while the file is still the one the edit wrote (a retry can
-    /// work, e.g. after freeing the path); otherwise the record is dropped.
-    fn undo_edit(&mut self, rec: EditUndo) {
-        match edit_undo::undo(&rec, &SystemTrash) {
-            Ok(msg) => {
-                edit_undo::clear();
-                let path = rec.path();
-                let id = self
-                    .playlist
-                    .items()
-                    .iter()
-                    .find(|it| it.source.path() == Some(path))
-                    .map(|it| it.id);
-                if let Some(id) = id {
-                    self.after_disk_edit(id);
+    /// `U`: redo what the last undo brought back (until a new action or a folder switch).
+    fn redo(&mut self) {
+        let Some(r) = self.history.pop_redo() else {
+            self.status = Some("nothing to redo".to_string());
+            return;
+        };
+        match r {
+            Redo::Cull(r) => {
+                let o = cull::redo(
+                    &mut self.playlist,
+                    &mut self.last_undo,
+                    &r,
+                    &self.companions,
+                );
+                let mut status = o.status.clone();
+                if let Some(op) = self.last_undo.take() {
+                    if let Some(note) = self.history.push_keep_redo(Action::Cull(op)) {
+                        status = format!("{status}  ({note})");
+                    }
                 }
-                self.status = Some(msg);
+                self.apply_outcome(cull::Outcome { status, ..o });
             }
-            Err(e) => {
-                if rec.still_matches() {
-                    self.edit_undo = Some(rec);
-                } else {
-                    edit_undo::clear();
+            Redo::Edit(rec) => match edit_undo::undo(&rec, &SystemTrash, true) {
+                Ok((msg, reverse)) => {
+                    let _ = edit_undo::save(&reverse);
+                    self.refresh_path(rec.path());
+                    let note = self.history.push_keep_redo(Action::Edit(reverse));
+                    self.status = Some(match note {
+                        Some(n) => format!("{msg}  ({n})"),
+                        None => msg,
+                    });
                 }
-                self.status = Some(e);
-            }
+                Err(e) => {
+                    if rec.still_matches() {
+                        self.history.push_redo(Redo::Edit(rec));
+                    }
+                    self.status = Some(e);
+                }
+            },
+        }
+    }
+
+    /// The file at `path` changed on disk: if it is in the list, drop its cached pixels.
+    fn refresh_path(&mut self, path: &Path) {
+        let id = self
+            .playlist
+            .items()
+            .iter()
+            .find(|it| it.source.path() == Some(path))
+            .map(|it| it.id);
+        if let Some(id) = id {
+            self.after_disk_edit(id);
         }
     }
 
@@ -1103,14 +1183,8 @@ impl App {
                 );
                 self.apply_outcome(o);
             }
-            Command::Undo => {
-                if let Some(rec) = self.edit_undo.take() {
-                    self.undo_edit(rec);
-                } else {
-                    let o = cull::undo_last(&mut self.playlist, &mut self.last_undo);
-                    self.apply_outcome(o);
-                }
-            }
+            Command::Undo => self.undo(),
+            Command::Redo => self.redo(),
             Command::MoveToTarget(n) => {
                 if self.cull_gate() {
                     let o = cull::send_targets(
