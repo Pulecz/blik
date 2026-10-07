@@ -80,14 +80,14 @@ pub struct Theme {
 }
 
 /// The preset names, the default first.
-pub const THEMES: &[&str] = &["light", "dark", "print"];
+pub const THEMES: &[&str] = &["dark", "light", "print"];
 
 impl Theme {
     /// The preset called `name` (see [`THEMES`]).
     pub fn preset(name: &str) -> Option<Theme> {
         let (background, ink, frame) = match name {
-            "light" => ([230; 3], [32; 3], None),
             "dark" => ([30; 3], [200; 3], None),
+            "light" => ([230; 3], [32; 3], None),
             "print" => ([255; 3], [0; 3], Some([180; 3])),
             _ => return None,
         };
@@ -515,6 +515,10 @@ mod tests {
             ..Layout::default()
         };
         let pages = vec![d.join("red.png"), d.join("blue.png"), d.join("broken.png")];
+        let l = Layout {
+            theme: Theme::preset("light").unwrap(),
+            ..l
+        };
         let (img, failed) = render(&pages, &l, 2);
         assert_eq!(failed, 1);
         assert_eq!((img.width, img.height), l.canvas(3));
@@ -596,15 +600,15 @@ mod tests {
             // The 40 px photo sits centred in the 64 px box at (4 + 12, 4 + 12).
             (at(0, 0), at(15, 15), at(16, 16), at(14, 14))
         };
-        assert_eq!(corner(Theme::default()).0, [230; 3], "light is the default");
-        assert_eq!(corner(Theme::preset("dark").unwrap()).0, [30; 3]);
+        assert_eq!(corner(Theme::default()).0, [30; 3], "dark is the default");
+        assert_eq!(corner(Theme::preset("light").unwrap()).0, [230; 3]);
         let (bg, frame, photo_px, outside) = corner(Theme::preset("print").unwrap());
         assert_eq!(
             (bg, frame, photo_px, outside),
             ([255; 3], [180; 3], [220, 20, 20], [255; 3]),
             "print: white, a 1 px grey frame just outside the photo"
         );
-        assert_eq!(corner(Theme::default()).1, [230; 3], "no frame in light");
+        assert_eq!(corner(Theme::default()).1, [30; 3], "no frame in dark");
         let custom = Theme {
             background: [1, 2, 3],
             ..Theme::default()

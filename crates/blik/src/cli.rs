@@ -180,7 +180,7 @@ pub const SHEET_USAGE: &str =
   --rows N         rows per page (1-50, default 8)
   --size PX        thumbnail box edge in pixels (64-1024, default 256)
   --no-labels      no file names
-  --theme NAME     light (230 grey, default) | dark (film proof) | print (white, framed photos)
+  --theme NAME     dark (film proof, default) | light (230 grey) | print (white, framed photos)
   --background C   page colour over the theme's: R,G,B (0-255 each) or #rrggbb
   --ink C          name colour over the theme's
   -r, --recursive  every subfolder with photos gets its own sheets, mirrored under DIR

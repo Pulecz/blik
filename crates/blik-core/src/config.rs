@@ -818,7 +818,7 @@ fn batch_from_toml(table: &toml::Table, label: &str, w: &mut Vec<String>) -> Bat
 /// `--theme` / `--background` / `--ink` flags override each one.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SheetConfig {
-    /// `theme` (default "light").
+    /// `theme` (default "dark", D-102).
     pub theme: Option<String>,
     /// `background` / `ink`: "R,G,B" or "#rrggbb"; unset = the theme's own.
     pub background: Option<[u8; 3]>,
@@ -836,7 +836,7 @@ fn sheet_from_toml(table: &toml::Table, label: &str, w: &mut Vec<String>) -> She
                 c.theme = Some(name.to_string())
             }
             _ => w.push(format!(
-                "config: {label} [sheet] theme must be one of {}, using light",
+                "config: {label} [sheet] theme must be one of {}, using dark",
                 crate::sheet::THEMES.join(" | ")
             )),
         }

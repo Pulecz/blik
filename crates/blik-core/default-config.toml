@@ -476,13 +476,13 @@ q = "quit"
 #                       # a relative path = under that folder, "~/..." or an absolute path = as given
 
 # `blik sheet` contact sheets (D-099). The --theme / --background / --ink flags override these.
-#   theme      - "light" (230 grey, dark names), "dark" (a film proof sheet), "print" (white paper,
+#   theme      - "dark" (a film proof sheet), "light" (230 grey, dark names), "print" (white paper,
 #                a thin grey frame round each photo)
 #   background / ink - the page and name colours over the theme's own: "R,G,B" (0-255) or "#rrggbb"
 # [sheet]
-# theme = "light"
-# background = "230,230,230"
-# ink = "32,32,32"
+# theme = "dark"
+# background = "30,30,30"
+# ink = "200,200,200"
 
 # Mouse. Never required (every action has a key), on by default:
 #   viewer: drag pans, the wheel zooms toward the pointer, MIDDLE click fits (resets the view), and with

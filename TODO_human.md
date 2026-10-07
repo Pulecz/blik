@@ -14,14 +14,7 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-27** (2026-10-07, unblocks tag v0.6.19) Install 0.6.19 and run the test script: sheet
-  themes (journal 0083), JPEG XL viewing and `blik recompress` (0084).
-  ```
-  (cd dist && makepkg -sircf)
-  sh h27.sh
-  ```
-  The script stops twice to show you something in blik (close it with q, then Enter). Report
-  back: "done", plus anything that looked wrong; the LLM reads h27.log.
+(nothing)
 
 ## Decide
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege

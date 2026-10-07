@@ -100,3 +100,19 @@ JPEG's own bytes.
 - `make test-minimal` - without the feature, `.jxl` says "not compiled in".
 - Owner: `h27.sh` recompresses the 10 test photos, restores them (CHECK: 10 identical) and
   shows one JPEG XL in blik.
+
+## Owner test (H-27, 2026-10-07)
+`h27.sh` on the owner's 10 Panasonic photos:
+- `blik recompress`: 10 written, 62.4 -> 50.6 MB (-19.0 %).
+- `--restore`: all 10 JPEGs byte-identical to the originals (`cmp`, CHECK ok), the MPF
+  trailer after each picture included. The ledger's first assumption held.
+- A real 16 MP photo made lossless JPEG XL decodes with 0 pixels different from its PNG.
+- The owner riffled the JPEG XL files in blik: "they do look okay".
+- namcap on the built package: the 4 known warnings. Tagged v0.6.19.
+
+The owner asked whether JPEG XL really beats WebP at the same quality (a media library organizer's decision). a media library organizer's
+sample (196 PNGs, a media library organizer journal 0208) was lossless on both sides - the same pixels - with JXL at
+57.3 % of the bytes and WebP at 67.1 %. But WebP ran at effort 4 of 6 (govips' default) and
+JXL at cjxl's default 7 of 10, so the effort was not equal; WebP at 6 is slower still and
+likely only a few % smaller (UNVERIFIED). For JPEGs WebP has no lossless route at all. Noted
+to a media library organizer (informational handoff).

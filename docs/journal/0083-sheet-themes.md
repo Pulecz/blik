@@ -58,3 +58,11 @@ bad flag stops with the usage text.
 - Rendered here: a light, a dark and a print sheet of 8 generated photos, looked at side by
   side.
 - Owner: `h27.sh` writes all four of the owner's test sheets and opens them in blik.
+
+## Owner test (H-27, 2026-10-07) and the dark default (D-102)
+`h27.sh` wrote the four test sheets (light, dark, print, light grey with red names); every
+corner pixel was within 3 of its theme (CHECK ok) and the owner looked at all four: "looks good,
+I like dark of course". Ruled the same day: `dark` is the default (D-102), so `THEMES` now
+lists it first and `Theme::default` follows; light and print stay one flag away. The tests that
+check layout set light explicitly (they look for dark name pixels on a light page). Tagged
+v0.6.19.

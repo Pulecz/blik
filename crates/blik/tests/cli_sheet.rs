@@ -84,7 +84,7 @@ fn sheets_page_and_check_their_flags() {
         ),
         (
             vec!["sheet", "-o", "x", "--theme", "explorer", "Book"],
-            "--theme 'explorer': one of light | dark | print",
+            "--theme 'explorer': one of dark | light | print",
         ),
         (
             vec!["sheet", "-o", "x", "--background", "300,0,0", "Book"],
