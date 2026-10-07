@@ -31,7 +31,8 @@ without it; an empty list is the minimal pure-Rust build. `make test-minimal` ru
 test of that minimal build (243 tests). `make test-features` tries each switch alone. It first
 needed the cargo-hack tool; on Arch that package depends on rustup, which replaced the owner's
 rust package (H-22), so it is now `scripts/test-features.sh`: plain cargo, no features first,
-then each switch named in crates/blik/Cargo.toml alone.
+then each switch named in crates/blik/Cargo.toml alone. First run (2026-10-07, rust 1.99.0):
+all pass - no features 244 tests, turbo 258, avif-out 245, heif 246, libwebp 245.
 
 ## Concepts explained
 - **default-features.** A library's own on-by-default switches. `default-features = false`
