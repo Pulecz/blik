@@ -10,4 +10,12 @@ fn main() {
     {
         panic!("the `libwebp` feature needs the system libwebp (pkg-config libwebp): {e}");
     }
+    // Animated WebP output (T-043, D-098): WebPAnimEncoder lives in libwebpmux, same package.
+    #[cfg(feature = "libwebp")]
+    if let Err(e) = pkg_config::Config::new()
+        .atleast_version("1.0")
+        .probe("libwebpmux")
+    {
+        panic!("the `libwebp` feature needs the system libwebpmux (pkg-config libwebpmux): {e}");
+    }
 }

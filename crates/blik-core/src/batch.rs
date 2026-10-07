@@ -351,6 +351,10 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
     let frames = crate::decode::decode_bytes(ext.as_deref(), &bytes)
         .map_err(|e| format!("decode {}: {e}", item.src.display()))?;
     if frames.frames.len() > 1 && !job.first_frame {
+        // convert --to webp keeps the animation (T-043, D-098); everything else needs a still.
+        if matches!(job.op, Op::Convert) && job.to == Some(Format::Webp) {
+            return animated_webp(job, item, &bytes, &frames);
+        }
         return Ok(Outcome::SkippedAnimated);
     }
     let img = frames
@@ -442,6 +446,63 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
 /// The source's own file name: strip and orient keep the format, so the name stays as it was.
 fn same_name(src: &Path) -> &OsStr {
     src.file_name().unwrap_or(OsStr::new("image"))
+}
+
+/// Skip reason: an animation to WebP without libwebp's animation encoder in the build.
+pub const SKIP_ANIM_NEEDS_LIBWEBP: &str = "animated WebP needs the libwebp feature";
+/// Note: the output kept every frame and its delay.
+pub const NOTE_ANIMATED: &str = "animated (all frames kept)";
+
+/// `convert --to webp` of an animated GIF / WebP: every frame with its delay, looping forever,
+/// lossy at the WebP quality or `--lossless` (T-043, D-098). Metadata does not travel (counted).
+fn animated_webp(
+    job: &Job,
+    item: &Item,
+    bytes: &[u8],
+    frames: &crate::Frames,
+) -> Result<Outcome, String> {
+    if !crate::webp::LOSSY {
+        return Ok(Outcome::Skipped(SKIP_ANIM_NEEDS_LIBWEBP));
+    }
+    let first = &frames.frames[0].image;
+    let list: Vec<(&[u8], u32)> = frames
+        .frames
+        .iter()
+        .map(|f| (f.image.rgba.as_slice(), u32::from(f.delay_ms)))
+        .collect();
+    let out = encode_animation(&list, first.width, first.height, job)?;
+    let mut lost = Vec::new();
+    if job.metadata {
+        let meta = Meta::read(bytes);
+        for (has, name) in [
+            (meta.exif.is_some(), "EXIF"),
+            (meta.icc.is_some(), "ICC"),
+            (meta.xmp.is_some(), "XMP"),
+        ] {
+            if has {
+                lost.push(name);
+            }
+        }
+    }
+    let dest = write_new(&item.dest_dir, &output_name(&item.src, Format::Webp), &out)?;
+    Ok(Outcome::Written {
+        dest,
+        bytes_in: bytes.len() as u64,
+        bytes_out: out.len() as u64,
+        lost,
+        notes: vec![NOTE_ANIMATED],
+    })
+}
+
+#[cfg(feature = "libwebp")]
+fn encode_animation(frames: &[(&[u8], u32)], w: u32, h: u32, job: &Job) -> Result<Vec<u8>, String> {
+    let quality = job.quality.unwrap_or(job.webp_quality);
+    crate::webp::anim::encode(frames, w, h, quality, job.webp_lossless)
+}
+
+#[cfg(not(feature = "libwebp"))]
+fn encode_animation(_: &[(&[u8], u32)], _: u32, _: u32, _: &Job) -> Result<Vec<u8>, String> {
+    Err(SKIP_ANIM_NEEDS_LIBWEBP.into())
 }
 
 /// Skip reason: optimize has no lossless path for this format.
@@ -1072,6 +1133,23 @@ mod tests {
         j.first_frame = true;
         let (s, _) = run_all(&j);
         assert_eq!(s.written, 1);
+        // --to webp keeps the animation with libwebp, else says why it skipped.
+        j.first_frame = false;
+        j.to = Some(Format::Webp);
+        j.out = d.join("webp");
+        let (s, _) = run_all(&j);
+        if crate::webp::LOSSY {
+            assert_eq!(s.written, 1, "{}", s.line("convert"));
+            let webp = std::fs::read(d.join("webp/a.webp")).unwrap();
+            assert!(webp.windows(4).any(|w| w == b"ANIM"), "an animated WebP");
+            assert!(
+                s.line("convert").contains(NOTE_ANIMATED),
+                "{}",
+                s.line("convert")
+            );
+        } else {
+            assert_eq!(s.skipped_other.get(SKIP_ANIM_NEEDS_LIBWEBP), Some(&1));
+        }
     }
 
     #[test]

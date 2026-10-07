@@ -22,7 +22,8 @@ pub const USAGE: &str = "usage: blik shrink  -o DIR [OPTIONS] INPUT...
                        avif_quality 70)
   --lossless           webp: lossless instead of lossy (screenshots, graphics - big for photos)
   --metadata all|none  carry EXIF / ICC / XMP as far as the format can ([batch] metadata, all)
-  --first-frame        write the first frame of an animated image (default: skip it)
+  --first-frame        write the first frame of an animated image (default: skip it; convert
+                       --to webp keeps the whole animation instead)
   -j, --jobs N         images at once (0 = up to 4; an AVIF encode itself uses every core)
   -v, --verbose        print each written file and the metadata it could not carry
   shrink only:

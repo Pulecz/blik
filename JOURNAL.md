@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0082 | 2026-10-07 | Animated WebP output: GIFs keep their animation (T-043) | (this) | D-098 |
 | 0081 | 2026-10-07 | `blik sheet`: contact sheets with names (T-037) | (this) | D-097 |
 | 0080 | 2026-10-07 | `blik pack`: a folder as one CBZ or PDF (T-036) | (this) | D-095 |
 | 0079 | 2026-10-07 | `blik optimize`: same pixels, fewer bytes (T-038) | (this) | D-094 |

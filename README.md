@@ -43,7 +43,8 @@ next-image) - no sugar, raw CSV + charts in bench/.
   INPUT = files and folders (`-r` keeps subfolders, mirrored under DIR). Sources are only
   read, nothing in DIR is ever replaced (`name (1).jpg`), photos come out upright, and EXIF
   / ICC / XMP travel as far as the format allows (the summary counts what could not; `-v`
-  names the files). Animated images are skipped unless `--first-frame`. In the viewer or
+  names the files). Animated images are skipped unless `--first-frame`, except `convert --to
+  webp`, which keeps the whole animation (every frame and its delay). In the viewer or
   grid, alt+s shrinks (shift+alt+s asks for the size) and alt+x converts (j jpeg, p png, w
   webp, W lossless webp, a avif; Esc cancels) the marked images, else the shown one, into an
   `export/` subfolder (`[batch] export_dir`); `u` deletes those copies again (an edited one

@@ -222,6 +222,333 @@ pub fn with_all_metadata(
     Ok(out)
 }
 
+/// Animated WebP (T-043, D-098): libwebp's `WebPAnimEncoder` from libwebpmux. The structs mirror
+/// `<webp/encode.h>` / `<webp/mux.h>` (encoder ABI 0x0210, mux ABI 0x0109); their sizes are
+/// asserted against the C compiler's (`anim::tests`), so a header change fails a test, not a file.
+#[cfg(feature = "libwebp")]
+pub mod anim {
+    use std::os::raw::{c_char, c_float, c_int, c_void};
+
+    const ENCODER_ABI: c_int = 0x0210;
+    const MUX_ABI: c_int = 0x0109;
+
+    #[repr(C)]
+    pub struct WebPConfig {
+        pub lossless: c_int,
+        pub quality: c_float,
+        pub method: c_int,
+        pub image_hint: c_int,
+        pub target_size: c_int,
+        pub target_psnr: c_float,
+        pub segments: c_int,
+        pub sns_strength: c_int,
+        pub filter_strength: c_int,
+        pub filter_sharpness: c_int,
+        pub filter_type: c_int,
+        pub autofilter: c_int,
+        pub alpha_compression: c_int,
+        pub alpha_filtering: c_int,
+        pub alpha_quality: c_int,
+        pub pass: c_int,
+        pub show_compressed: c_int,
+        pub preprocessing: c_int,
+        pub partitions: c_int,
+        pub partition_limit: c_int,
+        pub emulate_jpeg_size: c_int,
+        pub thread_level: c_int,
+        pub low_memory: c_int,
+        pub near_lossless: c_int,
+        pub exact: c_int,
+        pub use_delta_palette: c_int,
+        pub use_sharp_yuv: c_int,
+        pub qmin: c_int,
+        pub qmax: c_int,
+    }
+
+    #[repr(C)]
+    pub struct WebPPicture {
+        pub use_argb: c_int,
+        pub colorspace: c_int,
+        pub width: c_int,
+        pub height: c_int,
+        y: *mut u8,
+        u: *mut u8,
+        v: *mut u8,
+        y_stride: c_int,
+        uv_stride: c_int,
+        a: *mut u8,
+        a_stride: c_int,
+        pad1: [u32; 2],
+        argb: *mut u32,
+        argb_stride: c_int,
+        pad2: [u32; 3],
+        writer: *mut c_void,
+        custom_ptr: *mut c_void,
+        extra_info_type: c_int,
+        extra_info: *mut u8,
+        stats: *mut c_void,
+        pub error_code: c_int,
+        progress_hook: *mut c_void,
+        user_data: *mut c_void,
+        pad3: [u32; 3],
+        pad4: *mut u8,
+        pad5: *mut u8,
+        pad6: [u32; 8],
+        memory_: *mut c_void,
+        memory_argb_: *mut c_void,
+        pad7: [*mut c_void; 2],
+    }
+
+    #[repr(C)]
+    pub struct WebPMuxAnimParams {
+        pub bgcolor: u32,
+        pub loop_count: c_int,
+    }
+
+    #[repr(C)]
+    pub struct WebPAnimEncoderOptions {
+        pub anim_params: WebPMuxAnimParams,
+        pub minimize_size: c_int,
+        pub kmin: c_int,
+        pub kmax: c_int,
+        pub allow_mixed: c_int,
+        pub verbose: c_int,
+        padding: [u32; 4],
+    }
+
+    #[repr(C)]
+    pub struct WebPData {
+        pub bytes: *const u8,
+        pub size: usize,
+    }
+
+    #[repr(C)]
+    pub struct WebPAnimEncoder {
+        _private: [u8; 0],
+    }
+
+    extern "C" {
+        fn WebPConfigInitInternal(
+            c: *mut WebPConfig,
+            preset: c_int,
+            quality: c_float,
+            abi: c_int,
+        ) -> c_int;
+        fn WebPValidateConfig(c: *const WebPConfig) -> c_int;
+        fn WebPPictureInitInternal(p: *mut WebPPicture, abi: c_int) -> c_int;
+        fn WebPPictureImportRGBA(p: *mut WebPPicture, rgba: *const u8, stride: c_int) -> c_int;
+        fn WebPPictureFree(p: *mut WebPPicture);
+        fn WebPAnimEncoderOptionsInitInternal(o: *mut WebPAnimEncoderOptions, abi: c_int) -> c_int;
+        fn WebPAnimEncoderNewInternal(
+            w: c_int,
+            h: c_int,
+            o: *const WebPAnimEncoderOptions,
+            abi: c_int,
+        ) -> *mut WebPAnimEncoder;
+        fn WebPAnimEncoderAdd(
+            e: *mut WebPAnimEncoder,
+            p: *mut WebPPicture,
+            timestamp_ms: c_int,
+            c: *const WebPConfig,
+        ) -> c_int;
+        fn WebPAnimEncoderAssemble(e: *mut WebPAnimEncoder, out: *mut WebPData) -> c_int;
+        fn WebPAnimEncoderGetError(e: *mut WebPAnimEncoder) -> *const c_char;
+        fn WebPAnimEncoderDelete(e: *mut WebPAnimEncoder);
+        fn WebPFree(ptr: *mut c_void);
+    }
+
+    /// The encoder, deleted on every exit path.
+    struct Encoder(*mut WebPAnimEncoder);
+
+    impl Drop for Encoder {
+        fn drop(&mut self) {
+            // SAFETY: created by WebPAnimEncoderNewInternal, deleted exactly once here.
+            unsafe { WebPAnimEncoderDelete(self.0) }
+        }
+    }
+
+    impl Encoder {
+        fn error(&self, what: &str) -> String {
+            // SAFETY: the encoder is alive; libwebp returns a static or encoder-owned C string.
+            let msg = unsafe { WebPAnimEncoderGetError(self.0) };
+            let detail = if msg.is_null() {
+                String::new()
+            } else {
+                // SAFETY: a NUL-terminated string owned by the encoder, read before it is freed.
+                unsafe { std::ffi::CStr::from_ptr(msg) }
+                    .to_string_lossy()
+                    .into_owned()
+            };
+            format!("libwebp animation: {what}: {detail}")
+        }
+    }
+
+    /// Encode `frames` (straight RGBA, all `width` x `height`, each shown `delay_ms`) as one
+    /// animated WebP that loops forever. Lossy at `quality` (1-100), or `lossless`.
+    pub fn encode(
+        frames: &[(&[u8], u32)],
+        width: u32,
+        height: u32,
+        quality: u8,
+        lossless: bool,
+    ) -> Result<Vec<u8>, String> {
+        super::check_size(width, height)?;
+        let (w, h) = (width as c_int, height as c_int);
+        let mut config = std::mem::MaybeUninit::<WebPConfig>::zeroed();
+        // SAFETY: init writes every field of the (zeroed) struct; ABI matches the mirrored layout.
+        let mut config = unsafe {
+            if WebPConfigInitInternal(
+                config.as_mut_ptr(),
+                0,
+                f32::from(quality.clamp(1, 100)),
+                ENCODER_ABI,
+            ) == 0
+            {
+                return Err("libwebp: WebPConfig init refused (ABI)".into());
+            }
+            config.assume_init()
+        };
+        config.lossless = c_int::from(lossless);
+        // Keep the colour under transparent pixels in lossless mode (exact pixels, like image-webp).
+        config.exact = c_int::from(lossless);
+        // SAFETY: a fully initialised config.
+        if unsafe { WebPValidateConfig(&config) } == 0 {
+            return Err("libwebp: invalid encoder settings".into());
+        }
+        let mut options = std::mem::MaybeUninit::<WebPAnimEncoderOptions>::zeroed();
+        // SAFETY: init fills the options; loop_count 0 = forever.
+        let options = unsafe {
+            if WebPAnimEncoderOptionsInitInternal(options.as_mut_ptr(), MUX_ABI) == 0 {
+                return Err("libwebp: animation options init refused (ABI)".into());
+            }
+            let mut o = options.assume_init();
+            o.anim_params.loop_count = 0;
+            o
+        };
+        // SAFETY: valid size and options; the result is owned by `Encoder`.
+        let raw = unsafe { WebPAnimEncoderNewInternal(w, h, &options, MUX_ABI) };
+        if raw.is_null() {
+            return Err("libwebp: cannot create the animation encoder".into());
+        }
+        let enc = Encoder(raw);
+        let mut timestamp: c_int = 0;
+        for (i, (rgba, delay_ms)) in frames.iter().enumerate() {
+            if rgba.len() != width as usize * height as usize * 4 {
+                return Err(format!("frame {i}: size differs from the first frame"));
+            }
+            let mut pic = std::mem::MaybeUninit::<WebPPicture>::zeroed();
+            // SAFETY: init fills the picture; import copies the pixels into libwebp's buffer, which
+            // WebPPictureFree releases on every path below.
+            unsafe {
+                if WebPPictureInitInternal(pic.as_mut_ptr(), ENCODER_ABI) == 0 {
+                    return Err("libwebp: picture init refused (ABI)".into());
+                }
+                let mut pic = pic.assume_init();
+                pic.use_argb = 1;
+                pic.width = w;
+                pic.height = h;
+                if WebPPictureImportRGBA(&mut pic, rgba.as_ptr(), w * 4) == 0 {
+                    WebPPictureFree(&mut pic);
+                    return Err(format!("libwebp: frame {i}: out of memory"));
+                }
+                let ok = WebPAnimEncoderAdd(enc.0, &mut pic, timestamp, &config);
+                WebPPictureFree(&mut pic);
+                if ok == 0 {
+                    return Err(enc.error(&format!("frame {i}")));
+                }
+            }
+            timestamp = timestamp.saturating_add(*delay_ms as c_int);
+        }
+        let mut data = WebPData {
+            bytes: std::ptr::null(),
+            size: 0,
+        };
+        // SAFETY: a NULL frame marks the end (its timestamp is the last frame's end); Assemble
+        // allocates `data`, freed with WebPFree after the copy.
+        unsafe {
+            if WebPAnimEncoderAdd(enc.0, std::ptr::null_mut(), timestamp, std::ptr::null()) == 0 {
+                return Err(enc.error("end of animation"));
+            }
+            if WebPAnimEncoderAssemble(enc.0, &mut data) == 0 {
+                return Err(enc.error("assemble"));
+            }
+            let out = std::slice::from_raw_parts(data.bytes, data.size).to_vec();
+            WebPFree(data.bytes as *mut c_void);
+            Ok(out)
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// The C sizes on this system (`cc` + the installed headers, 2026-10-07): WebPConfig 116,
+        /// WebPPicture 256, WebPAnimEncoderOptions 44, WebPData 16 bytes (x86_64).
+        #[test]
+        fn mirrored_structs_match_the_c_headers() {
+            assert_eq!(std::mem::size_of::<WebPConfig>(), 116);
+            assert_eq!(std::mem::size_of::<WebPPicture>(), 256);
+            assert_eq!(std::mem::size_of::<WebPAnimEncoderOptions>(), 44);
+            assert_eq!(std::mem::size_of::<WebPData>(), 16);
+            assert_eq!(std::mem::offset_of!(WebPPicture, error_code), 136);
+            assert_eq!(std::mem::offset_of!(WebPConfig, exact), 96);
+        }
+
+        #[test]
+        fn three_frames_round_trip_with_their_delays() {
+            let frame = |v: u8| [v, 255 - v, 40, 255].repeat(16 * 12);
+            let (a, b, c) = (frame(0), frame(120), frame(240));
+            let frames = [(&a[..], 100u32), (&b[..], 250), (&c[..], 400)];
+            for lossless in [false, true] {
+                let webp = encode(&frames, 16, 12, 80, lossless).unwrap();
+                assert_eq!(&webp[..4], b"RIFF");
+                assert!(
+                    webp.windows(4).any(|w| w == b"ANIM"),
+                    "an animated container"
+                );
+                let dec =
+                    image::codecs::webp::WebPDecoder::new(std::io::Cursor::new(&webp)).unwrap();
+                use image::AnimationDecoder;
+                let got: Vec<image::Frame> = dec.into_frames().collect::<Result<_, _>>().unwrap();
+                assert_eq!(got.len(), 3, "lossless {lossless}");
+                let delays: Vec<u32> = got
+                    .iter()
+                    .map(|f| {
+                        let (n, d) = f.delay().numer_denom_ms();
+                        n / d
+                    })
+                    .collect();
+                assert_eq!(delays, [100, 250, 400]);
+                if lossless {
+                    // Frame 0 is drawn as is; image-webp blends the later frames onto it and rounds
+                    // 255 * x / 256 down (120 -> 119), so those compare within 1. Exactness through
+                    // libwebp's own decoder is checked by hand in journal 0082.
+                    assert_eq!(got[0].buffer().as_raw(), &a, "lossless frame 0 is exact");
+                    let close = got[1]
+                        .buffer()
+                        .as_raw()
+                        .iter()
+                        .zip(&b)
+                        .all(|(x, y)| x.abs_diff(*y) <= 1);
+                    assert!(close, "frame 1 within the decoder's blend rounding");
+                    assert!(
+                        webp.windows(4).any(|w| w == b"VP8L"),
+                        "lossless frames are VP8L"
+                    );
+                } else {
+                    assert!(
+                        !webp.windows(4).any(|w| w == b"VP8L"),
+                        "lossy frames are VP8"
+                    );
+                }
+            }
+            assert!(encode(&[(&a[..2], 10)], 16, 12, 80, false)
+                .unwrap_err()
+                .contains("size differs"));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
