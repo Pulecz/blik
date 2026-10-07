@@ -456,6 +456,13 @@ impl App {
         // before this line is toolkit init, everything after is blik's own.
         if verbose {
             println!("blik: t_app_new={}", started.elapsed().as_millis());
+            if let Some(rs) = cc.wgpu_render_state.as_ref() {
+                let info = rs.adapter.get_info();
+                println!(
+                    "blik: renderer {} ({:?}, {:?})",
+                    info.name, info.device_type, info.backend
+                );
+            }
         }
         // The config-derived settings (the keymap, cull bins, and the [perf]/[cull]/[view] tunables).
         let keymap = loaded.keymap;
@@ -3871,6 +3878,8 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir>
   --single         open just the one file, no folder scan (fast on a huge or slow folder)
   --grid           start in the thumbnail grid instead of the viewer
   --config PATH    use this config file for the run
+  --no-gpu         draw on the CPU (Mesa lavapipe, package vulkan-swrast): no graphics-card memory,
+                   zooming costs CPU ([perf] gpu = false does it always)
   --verbose, -v    print the resolved list, a first-paint timestamp, then each shown image, to stdout
   --selftest <dir|file>          headless scan + prefetch benchmark (read-only)
   --selftest-thumbs <dir> [max]  headless thumbnail-pool benchmark (read-only)
@@ -3908,6 +3917,7 @@ fn main() -> eframe::Result<()> {
     let mut recursive_flag = false;
     let mut start_grid = false;
     let mut verbose = false;
+    let mut no_gpu = false;
     let mut config_path: Option<PathBuf> = None;
     let mut paths: Vec<PathBuf> = Vec::new();
     let mut args = std::env::args().skip(1);
@@ -3928,6 +3938,7 @@ fn main() -> eframe::Result<()> {
             "--recursive" | "-r" => recursive_flag = true,
             "--grid" => start_grid = true,
             "--verbose" | "-v" => verbose = true,
+            "--no-gpu" => no_gpu = true,
             "--config" => match args.next() {
                 Some(p) => config_path = Some(PathBuf::from(p)),
                 None => usage_error("--config needs a PATH"),
@@ -4033,6 +4044,9 @@ fn main() -> eframe::Result<()> {
 
     // Config first: keymap, targets, tunables, and the folder sort order (needed before building the list).
     let mut loaded = blik_core::config::load(config_path.as_deref());
+    if no_gpu {
+        loaded.perf_gpu = false;
+    }
     // Runtime targets saved from the tree (v0.5) sit OVER the config [targets], slot by slot.
     blik_core::config::overlay_targets_state(&mut loaded.targets, &mut loaded.warnings);
     for w in &loaded.warnings {
@@ -4128,16 +4142,22 @@ fn main() -> eframe::Result<()> {
     }
 
     // Config was already loaded above (needed for the sort); App::new pulls its settings from it.
+    let gpu = loaded.perf_gpu;
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1280.0, 800.0])
             .with_app_id("blik")
             .with_title("blik"),
         renderer: eframe::Renderer::Wgpu,
+        wgpu_options: if gpu {
+            Default::default()
+        } else {
+            cpu_renderer()
+        },
         ..Default::default()
     };
     let playlist = Playlist::new(sources, start);
-    eframe::run_native(
+    let run = eframe::run_native(
         "blik",
         options,
         Box::new(move |cc| {
@@ -4145,13 +4165,71 @@ fn main() -> eframe::Result<()> {
             app.cur_recursive = started_on_dir && recursive;
             Ok(Box::new(app))
         }),
-    )
+    );
+    if let (false, Err(e)) = (gpu, &run) {
+        eprintln!("blik: --no-gpu / [perf] gpu = false: {e}");
+        std::process::exit(1);
+    }
+    run
+}
+
+/// The message when no CPU renderer is installed.
+const NO_CPU_RENDERER: &str =
+    "no CPU renderer found - install Mesa's lavapipe (pacman -S vulkan-swrast)";
+
+/// Which adapter `--no-gpu` takes: the first CPU device (Mesa lavapipe), never a GPU.
+fn pick_cpu(types: &[eframe::wgpu::DeviceType]) -> Result<usize, String> {
+    types
+        .iter()
+        .position(|t| *t == eframe::wgpu::DeviceType::Cpu)
+        .ok_or_else(|| NO_CPU_RENDERER.to_string())
+}
+
+/// `--no-gpu` (T-019, D-106, spike S10): wgpu on Vulkan only, with the adapter chosen by device type.
+/// Left to its defaults, egui-wgpu also enables GL and asks for a high-performance adapter, so it
+/// quietly takes GL on the graphics card when the only Vulkan device is the CPU (S10 run 1: 179 MB
+/// of VRAM).
+fn cpu_renderer() -> eframe::egui_wgpu::WgpuConfiguration {
+    use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup, WgpuSetupCreateNew};
+    use eframe::wgpu;
+    let mut setup = WgpuSetupCreateNew::without_display_handle();
+    setup.instance_descriptor.backends = wgpu::Backends::VULKAN;
+    setup.native_adapter_selector = Some(std::sync::Arc::new(
+        |adapters: &[wgpu::Adapter], _surface: Option<&wgpu::Surface<'_>>| {
+            let types: Vec<_> = adapters.iter().map(|a| a.get_info().device_type).collect();
+            pick_cpu(&types).map(|i| adapters[i].clone())
+        },
+    ));
+    WgpuConfiguration {
+        wgpu_setup: WgpuSetup::CreateNew(setup),
+        ..Default::default()
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU32, Ordering};
+
+    #[test]
+    fn no_gpu_takes_the_cpu_adapter_and_never_a_gpu() {
+        use eframe::wgpu::DeviceType as T;
+        assert_eq!(pick_cpu(&[T::DiscreteGpu, T::IntegratedGpu, T::Cpu]), Ok(2));
+        assert_eq!(pick_cpu(&[T::Cpu, T::DiscreteGpu]), Ok(0));
+        let e = pick_cpu(&[T::DiscreteGpu, T::IntegratedGpu, T::VirtualGpu]).unwrap_err();
+        assert!(e.contains("vulkan-swrast"), "{e}");
+        assert!(pick_cpu(&[]).is_err());
+        let cfg = cpu_renderer();
+        let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = cfg.wgpu_setup else {
+            panic!("a new setup")
+        };
+        assert_eq!(
+            setup.instance_descriptor.backends,
+            eframe::wgpu::Backends::VULKAN,
+            "no GL: it would pick the graphics card"
+        );
+        assert!(setup.native_adapter_selector.is_some());
+    }
 
     #[test]
     fn filter_auto_is_smooth_up_to_200_percent_and_the_checker_tile_alternates() {

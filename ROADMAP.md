@@ -157,7 +157,7 @@ T-043) interleave with v0.8 when the owner asks.
 
 ### v0.8 - table stakes + perf debts  [re-sliced 2026-08-29]
 Added 2026-10-06: OPEN WITH / external editors (D-046, T-021) and the `--no-gpu` low-VRAM
-fallback (D-047, spike S10 first, T-019).
+fallback (D-047, spike S10 first, T-019) - BUILT for 0.6.21 (S10 PASS, D-106, journal 0089).
 TABLE STAKES, what every daily-driver viewer has and blik still lacks (2026-08-28 audit):
 fullscreen toggle with its own default fit [XnViewMP]; chessboard background for
 transparency; (NATURAL sort as the default `[view] sort = "natural"` mode and recent dirs

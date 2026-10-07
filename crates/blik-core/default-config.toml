@@ -517,6 +517,11 @@ q = "quit"
 #   more often), and zooming past fit re-decodes the full image more often because fewer full-size
 #   frames stay cached. About 155 MB of the resident total is the GPU toolkit itself (Mesa driver
 #   libraries, wgpu) and no setting removes it; 32 is the floor because one 4K frame must still fit.
+# gpu: false draws blik on the CPU (Mesa's lavapipe, package vulkan-swrast) and takes no graphics-card
+#   memory - for a machine whose VRAM is kept for something else (local LLMs). Same UI; measured
+#   (2026-10-08, spike S10, 32 threads): next image 42 ms vs 37 on the GPU, idle 0 %, but each zoom step
+#   costs about 0.8 s of CPU time and RSS grows by about 170 MB. `blik --no-gpu` does it for one run.
 # [perf]
 # thumb_workers = 6
 # cache_mb = 256
+# gpu = true

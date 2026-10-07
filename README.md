@@ -29,13 +29,16 @@ next-image) - no sugar, raw CSV + charts in bench/.
   default; a directory among several arguments expands in place). `--single` opens just one
   file (no folder scan); `--grid` starts in the thumbnail grid; `--verbose` prints what it
   opened plus a first-paint timestamp (the benchmark probe is validated against it);
-  `--help` lists every flag. Unknown flags and bad arguments are usage errors. Bare `blik`
+  `--help` lists every flag. `--no-gpu` (or `[perf] gpu = false`) draws on the CPU through
+  Mesa's lavapipe (package `vulkan-swrast`) and takes no graphics-card memory: riffling stays
+  fast, zooming costs CPU. Unknown flags and bad arguments are usage errors. Bare `blik`
   reopens the last folder at the last image; a folder (on the command line or from the tree)
   returns to the image you last had there (`[session] resume = false` turns this off).
 - `cargo build --release --features heif,libwebp` adds HEIC/AVIF decoding (the system
   `libheif`) and lossy WebP output (the system `libwebp`); the default build has lossless
   JPEG edits (libjpeg-turbo), AVIF output (`avif-out`) and JPEG XL viewing (`jxl`, pure Rust);
-  `--no-default-features` is the minimal pure-Rust build. `dist/PKGBUILD`'s `_features=` line lists the switches.
+  `--no-default-features` is the minimal pure-Rust build. `dist/PKGBUILD`'s `_features=` line
+  lists the switches.
 - Batch (v0.7, headless, no window): `blik shrink -o DIR INPUT...` writes smaller copies
   (long edge 2048 px, JPEG quality 85 by default; `--size`, `--fill WxH`, `--max-size 500K`,
   `--quality`, `--to jpeg|png|webp|avif`; webp is lossy at quality 80, `--lossless` for

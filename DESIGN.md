@@ -181,8 +181,8 @@ Known defects (ids `Dn`, no hyphen; each becomes a TASKS row, none fixed silentl
 - D3 Process RSS floor 155 MB is the toolkit's (RADV libLLVM + libgallium 107 MB), so blik
   cannot get under swayimg's 179 MB by config. Evidence: O-14 smaps diagnostic,
   journal 0024 (accepted by owner ruling D-030; O-7 is the lever).
-- D4 `--no-gpu` is promised by D-005 but absent. Evidence: `grep -rn no-gpu crates/` is
-  empty.
+- D4 FIXED (journal 0089, D-106): `--no-gpu` was promised by D-005 but absent; it now selects
+  wgpu's CPU adapter (lavapipe), GUI proof with fdinfo VRAM 0.
 - D5 FIXED (journal 0038): every HEIF/AVIF failed to decode in v0.4.2-v0.6.0 ("heif: bad
   plane geometry ... 8 bpp"): the plane guard from 68f3585 compared libheif-rs's per-channel
   bit count with 32. Evidence: the owner's 36-file report, `blik --selftest` 36 of 36

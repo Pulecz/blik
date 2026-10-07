@@ -21,7 +21,8 @@ depends=('glibc' 'libgcc' 'libjpeg-turbo' 'libheif' 'libwebp' 'libdeflate'
 makedepends=('cargo')
 optdepends=('vulkan-driver: GPU rendering backend for wgpu (e.g. vulkan-radeon, nvidia-utils)'
             'wl-clipboard: ctrl+c / ctrl+shift+c copy to the clipboard ([clipboard] in the config)'
-            'libjxl: blik recompress (JPEG -> JPEG XL through cjxl; viewing .jxl needs nothing)')
+            'libjxl: blik recompress (JPEG -> JPEG XL through cjxl; viewing .jxl needs nothing)'
+            'vulkan-swrast: blik --no-gpu / [perf] gpu = false (draws on the CPU, no VRAM)')
 # lto stays: no -sys crate in the build compiles C (turbojpeg-sys, libheif-sys and libdeflate-sys
 # link the system libraries via pkg-config; libwebp is linked through blik-core's own FFI, D-072). A vendored /
 # cmake -sys feature would need !lto.

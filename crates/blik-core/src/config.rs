@@ -208,6 +208,9 @@ pub struct LoadedConfig {
     pub thumb_workers: usize,
     /// Viewer decoded-pixel budget in MiB (`[perf] cache_mb`), defaulted + clamped. See [`DEFAULT_CACHE_MB`].
     pub cache_mb: usize,
+    /// `[perf] gpu` (default true; T-019, D-106): false = render on the CPU (Mesa lavapipe), no VRAM.
+    /// The `--no-gpu` flag sets it for one run.
+    pub perf_gpu: bool,
     /// Whether the cull digit keys (1-9 move/copy) start ARMED (`[cull] arm_on_start`, default false =
     /// locked). A safety against accidental moves: locked, the digits are a no-op until `c` arms them.
     pub cull_arm_on_start: bool,
@@ -304,6 +307,7 @@ impl LoadedConfig {
             targets: no_targets(),
             thumb_workers: DEFAULT_THUMB_WORKERS,
             cache_mb: DEFAULT_CACHE_MB,
+            perf_gpu: true,
             cull_arm_on_start: false,
             cull_companions: crate::fileops::CompanionRule::builtin(),
             sort: SortKey::Natural,
@@ -472,7 +476,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
         ],
     ),
     ("cull", &["arm_on_start", "companions", "companion_exts"]),
-    ("perf", &["thumb_workers", "cache_mb"]),
+    ("perf", &["thumb_workers", "cache_mb", "gpu"]),
     ("info", &["fields"]),
     ("mouse", &["click_navigates"]),
     (
@@ -548,6 +552,7 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         label,
         w,
     );
+    cfg.perf_gpu = section_bool(&table, "perf", "gpu", true, label, w);
     cfg.cull_arm_on_start = section_bool(&table, "cull", "arm_on_start", false, label, w);
     cfg.cull_companions = if section_bool(&table, "cull", "companions", true, label, w) {
         companion_rule_from_toml(&table, label, w)
@@ -1900,6 +1905,15 @@ mod tests {
             DEFAULT_THUMB_WORKERS
         );
         assert_eq!(w.len(), 3, "each invalid value warns once");
+    }
+
+    #[test]
+    fn perf_gpu_defaults_on_and_turns_off() {
+        assert!(parse("", "t").perf_gpu);
+        assert!(!parse("[perf]\ngpu = false\n", "t").perf_gpu);
+        let bad = parse("[perf]\ngpu = \"no\"\n", "t");
+        assert!(bad.perf_gpu, "a bad value keeps the default");
+        assert_eq!(bad.warnings.len(), 1, "{:?}", bad.warnings);
     }
 
     #[test]
