@@ -4,6 +4,7 @@
 - **Commits:** this commit
 - **Tier:** 2
 - **Decisions:** D-070 (D-067, D-019, D-061)
+- **Tag:** v0.6.6 -> 6c5947b (owner package test H-13, 2026-10-07)
 - **Done when:** alt+s / alt+x act on the marked-or-shown images in viewer + grid, off the
   UI thread with progress; outputs in the export folder, ` (n)` on clashes, sources
   byte-identical; one history entry per run (`u` deletes unchanged outputs only, `U`
@@ -69,4 +70,7 @@ Screenshots read, then deleted.
 ## How to verify
 - `make test` (export_dir forms, export undo keeps an edited file, chooser keys, alt+s /
   alt+x binds); GUI proof above.
-- Owner (H-13): the package test with ~/tmp/blik_test/PHOTOS.
+- Owner (H-13, 2026-10-07): package test on their own photos - "All works", with more than
+  two marked. They also found the WebP export far larger than the JPEG: blik's webp is
+  lossless (lossy needs libwebp, T-039) - researched in RESEARCH_batch-uses.md, lossy WebP
+  pulled forward as the next slice.

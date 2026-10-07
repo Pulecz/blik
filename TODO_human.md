@@ -10,17 +10,7 @@ Item shape: id `H-n` | date added | what it unblocks (`T-nnn`, `Q-n`, `O-n`, `Sn
 line of what and why | the exact command or the question | what to report back.
 
 ## Run now
-- **H-13** (2026-10-07, unblocks tag v0.6.6) Install and test 0.6.6: alt+s / alt+x in the
-  viewer and grid (journal 0052), plus the shorter loss notes (5c5d3f6). `make dist`
-  already staged the tarball.
-  ```
-  (cd dist && makepkg -sircf)
-  blik ~/tmp/blik_test/PHOTOS
-  ```
-  In blik: `m` on two photos, alt+s; then alt+x and `a`. Watch the status line count up.
-  Check ~/tmp/blik_test/PHOTOS/export: two .JPG + two .avif. `u` -> the .avif files go;
-  shift+u -> they come back. alt+x then Esc -> nothing happens, blik stays open.
-  Report back: "works" (or what does not). Then the LLM tags v0.6.6.
+(none)
 
 ## Decide
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
