@@ -55,10 +55,10 @@ defect Dn, RESEARCH section, spike, owner ask) | what (ending with `done when: .
 | T-021 | open | M | Open with / external editors | D-046, D-040 | `[open_with]` argv entries with `{path}`, keys open_with_1..9, "Open with..." menu incl. xdg image/* apps, xdg-open default, reload on change, in-place or on a copy; commented presets satty / swappy / GIMP / Krita / Inkscape / Patchy. done when: argv build + desktop-file parse unit-tested, GUI proof with satty edit -> reload |
 | T-008 | open | S | Clipboard copy | D-041, D-081 | Pipe the current image (or path) to a configurable `copy-command`, default wl-copy. done when: config key + test of the argv build + GUI proof |
 | T-009 | open | S | Fullscreen toggle with its own fit | D-024, ROADMAP v0.8, D-082 | done when: command + default bind + GUI proof |
-| T-010 | open | S | Chessboard background for transparency | D-024, D-083 | done when: config switch + GUI proof on an alpha PNG |
+| T-010 | done 0068 | S | Chessboard background for transparency | D-024, D-083 | done when: config switch + GUI proof on an alpha PNG |
 | T-011 | open | S | Drag-and-drop a file into the window to open it | D-024, D-084 | done when: dropping a file loads it, GUI proof |
 | T-012 | open | M | Resume last session (folder + cursor) | D-024 | O-5-lite in the state dir, no DB. done when: restart restores folder + cursor, opt-out key |
-| T-013 | open | S | Nearest / linear filter toggle | D-024, D-082 | done when: command + GUI proof at 400% |
+| T-013 | done 0068 | S | Nearest / linear filter toggle | D-024, D-082 | done when: command + GUI proof at 400% |
 | T-014 | done 0065 | S | Magic-byte format sniffing | D-024, RESEARCH_Loupe | done when: a misnamed file decodes, unit test |
 | T-015 | open | L | On-disk freedesktop thumbnail cache | D-013, O-4 | done when: grid reads + writes the shared cache, peak RSS re-measured on the owner's go |
 | T-016 | open | M | Startup cost tuning | D2, D-029, O-13 | After T-017. done when: window maps under 100 ms on this rig (`--verbose` stamps + `--quick`) |

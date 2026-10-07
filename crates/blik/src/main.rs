@@ -70,6 +70,44 @@ fn radius_for(pf: &Prefetcher, id: Option<ItemId>, cache_bytes: usize) -> usize 
 /// Pixels moved per keyboard pan step.
 const PAN_STEP: f32 = 60.0;
 
+/// The texture filter mode (`n`, T-013, D-082).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Filter {
+    /// Linear up to 200 % on screen, nearest above: smooth when fitting, real pixels when peeping.
+    Auto,
+    Nearest,
+    Linear,
+}
+
+impl Filter {
+    /// Whether the view wants sharp pixels at `screen_scale` (device pixels per image pixel).
+    fn nearest_at(self, screen_scale: f32) -> bool {
+        match self {
+            Filter::Auto => screen_scale > 2.0,
+            Filter::Nearest => true,
+            Filter::Linear => false,
+        }
+    }
+}
+
+/// The checkerboard tile: 2 x 2 squares of 8 px, repeated over the image rect (D-083).
+fn checker_image() -> egui::ColorImage {
+    let (a, b) = (
+        egui::Color32::from_gray(0x66),
+        egui::Color32::from_gray(0x99),
+    );
+    let pixels = (0..16 * 16)
+        .map(|i| {
+            if ((i % 16) / 8 + (i / 16) / 8) % 2 == 0 {
+                a
+            } else {
+                b
+            }
+        })
+        .collect();
+    egui::ColorImage::new([16, 16], pixels)
+}
+
 /// The shift+alt+s size prompt's state (T-042).
 struct ShrinkPrompt {
     text: String,
@@ -226,6 +264,14 @@ struct App {
     tex_dims: (u32, u32),
     /// Pixel size of the uploaded texture (a fit-size copy, or full).
     tex_px: (u32, u32),
+    /// `[view] transparency = "checker"` (D-083) and its 16 px tile, made on first use.
+    checker: bool,
+    checker_tex: Option<egui::TextureHandle>,
+    /// `n` (T-013): the filter mode; `want_nearest` is what the view asks for this frame,
+    /// `tex_nearest` what the uploaded texture has - a mismatch re-uploads.
+    filter: Filter,
+    want_nearest: bool,
+    tex_nearest: bool,
     /// Animation clock: elapsed = anim_offset_ms + (playing ? since anim_base : 0).
     anim_base: Instant,
     anim_offset_ms: u32,
@@ -362,6 +408,7 @@ impl App {
         let batch_cfg = loaded.batch.clone();
         let palette = loaded.palette;
         let slideshow_secs = loaded.slideshow_secs;
+        let checker = loaded.view_checker;
         let slideshow_loop = loaded.slideshow_loop;
         let info_fields = loaded.info_fields;
         let mouse_click_navigates = loaded.mouse_click_navigates;
@@ -427,6 +474,11 @@ impl App {
             tex_key: None,
             tex_dims: (0, 0),
             tex_px: (0, 0),
+            checker,
+            checker_tex: None,
+            filter: Filter::Auto,
+            want_nearest: false,
+            tex_nearest: false,
             anim_base: Instant::now(),
             anim_offset_ms: 0,
             playing: true,
@@ -1216,6 +1268,21 @@ impl App {
                 };
                 self.start_export(op, None, false, ctx);
             }
+            Command::ToggleFilter => {
+                self.filter = match self.filter {
+                    Filter::Auto => Filter::Nearest,
+                    Filter::Nearest => Filter::Linear,
+                    Filter::Linear => Filter::Auto,
+                };
+                self.status = Some(
+                    match self.filter {
+                        Filter::Auto => "filter: auto (smooth up to 200%, sharp pixels above)",
+                        Filter::Nearest => "filter: nearest (sharp pixels)",
+                        Filter::Linear => "filter: linear (smooth)",
+                    }
+                    .to_string(),
+                );
+            }
             Command::Help => {
                 self.help = Some(if self.tree.focused() {
                     Mode::Tree
@@ -1700,6 +1767,13 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        if self.checker && self.checker_tex.is_none() {
+            self.checker_tex = Some(ctx.load_texture(
+                "checker",
+                checker_image(),
+                egui::TextureOptions::NEAREST_REPEAT,
+            ));
+        }
         if !self.first_frame_done {
             self.first_frame_done = true;
             if self.verbose {
@@ -2042,7 +2116,12 @@ impl App {
             // Upload when the image / frame changed, or when a full entry replaced the fit copy on screen.
             // A full texture is KEPT when the entry shrinks back to its fit copy (nothing new to show).
             let upload = match self.tex_key {
-                Some((k, f, tex_full)) => k != id || f != fidx || (is_full && !tex_full),
+                Some((k, f, tex_full)) => {
+                    k != id
+                        || f != fidx
+                        || (is_full && !tex_full)
+                        || self.want_nearest != self.tex_nearest
+                }
                 None => true,
             };
             if upload {
@@ -2062,7 +2141,13 @@ impl App {
                     [tex_src.width as usize, tex_src.height as usize],
                     &tex_src.rgba,
                 );
-                self.tex = Some(ctx.load_texture("current", color, egui::TextureOptions::LINEAR));
+                let options = if self.want_nearest {
+                    egui::TextureOptions::NEAREST
+                } else {
+                    egui::TextureOptions::LINEAR
+                };
+                self.tex = Some(ctx.load_texture("current", color, options));
+                self.tex_nearest = self.want_nearest;
                 let upload_ms = t_upload.elapsed().as_secs_f32() * 1000.0;
                 self.tex_key = Some((id, fidx, is_full));
                 self.tex_dims = ready
@@ -2135,7 +2220,18 @@ impl App {
             let half = egui::vec2(w as f32, h as f32) * (scale * 0.5);
             let center = rect.center() + egui::vec2(self.view.pan.0, self.view.pan.1);
             let angle = self.view.rotation_quarters as f32 * std::f32::consts::FRAC_PI_2;
-            draw_image_quad(painter, tex.id(), center, half, angle);
+            // T-013: the filter the next upload uses (a change re-uploads from the cached frame).
+            let want = self.filter.nearest_at(scale * ppp);
+            if want != self.want_nearest {
+                self.want_nearest = want;
+                ctx.request_repaint();
+            }
+            if let Some(checker) = self.checker_tex.as_ref().filter(|_| self.checker) {
+                // tiles of 16 points: the uv runs past 1.0 and the texture repeats
+                let uv = egui::pos2(half.x / 8.0, half.y / 8.0);
+                draw_image_quad(painter, checker.id(), center, half, angle, uv);
+            }
+            draw_image_quad(painter, tex.id(), center, half, angle, egui::pos2(1.0, 1.0));
             // Crop overlay: dim everything outside the framed region, accent border + 8 handles +
             // a live size label. Same geometry as crop_pointer (view_transform).
             if let Some(cs) = &self.crop {
@@ -2585,6 +2681,7 @@ fn draw_image_quad(
     center: egui::Pos2,
     half: egui::Vec2,
     angle: f32,
+    uv_max: egui::Pos2,
 ) {
     let (sin, cos) = angle.sin_cos();
     let corner = |dx: f32, dy: f32| {
@@ -2603,11 +2700,10 @@ fn draw_image_quad(
     mesh.vertices
         .push(vert(corner(-half.x, -half.y), egui::pos2(0.0, 0.0)));
     mesh.vertices
-        .push(vert(corner(half.x, -half.y), egui::pos2(1.0, 0.0)));
+        .push(vert(corner(half.x, -half.y), egui::pos2(uv_max.x, 0.0)));
+    mesh.vertices.push(vert(corner(half.x, half.y), uv_max));
     mesh.vertices
-        .push(vert(corner(half.x, half.y), egui::pos2(1.0, 1.0)));
-    mesh.vertices
-        .push(vert(corner(-half.x, half.y), egui::pos2(0.0, 1.0)));
+        .push(vert(corner(-half.x, half.y), egui::pos2(0.0, uv_max.y)));
     mesh.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
     painter.add(mesh);
 }
@@ -3361,6 +3457,19 @@ fn main() -> eframe::Result<()> {
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU32, Ordering};
+
+    #[test]
+    fn filter_auto_is_smooth_up_to_200_percent_and_the_checker_tile_alternates() {
+        assert!(!Filter::Auto.nearest_at(1.0));
+        assert!(!Filter::Auto.nearest_at(2.0));
+        assert!(Filter::Auto.nearest_at(2.01));
+        assert!(Filter::Nearest.nearest_at(0.5));
+        assert!(!Filter::Linear.nearest_at(8.0));
+        let c = checker_image();
+        assert_eq!(c.size, [16, 16]);
+        assert_ne!(c.pixels[0], c.pixels[8], "squares of 8 px");
+        assert_eq!(c.pixels[0], c.pixels[8 * 16 + 8], "diagonal squares match");
+    }
 
     static COUNTER: AtomicU32 = AtomicU32::new(0);
 

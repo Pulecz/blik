@@ -218,6 +218,9 @@ pub struct LoadedConfig {
     /// `[view] recursive`: a DIRECTORY argument on the command line loads its subfolders too (the `-r`
     /// flag sets it for one run). The tree's Enter stays immediate; shift+Enter loads a subtree.
     pub view_recursive: bool,
+    /// `[view] transparency` (D-083): "checker" (default) paints a checkerboard behind images, so
+    /// transparent parts show as transparent; "background" keeps the plain `[colors]` background.
+    pub view_checker: bool,
     /// Slideshow auto-advance interval in seconds (`[view] slideshow_secs`, default 4).
     pub slideshow_secs: f32,
     /// Whether the slideshow wraps from the last image to the first (`[view] slideshow_loop`, default true)
@@ -287,6 +290,7 @@ impl LoadedConfig {
             sort: SortKey::Natural,
             sort_reverse: false,
             view_recursive: false,
+            view_checker: true,
             slideshow_secs: DEFAULT_SLIDESHOW_SECS,
             slideshow_loop: true,
             info_fields: default_info_fields(),
@@ -431,6 +435,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "recursive",
             "slideshow_secs",
             "slideshow_loop",
+            "transparency",
         ],
     ),
     ("cull", &["arm_on_start", "companions", "companion_exts"]),
@@ -518,6 +523,15 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     cfg.sort_reverse = sort_reverse;
     cfg.view_recursive = section_bool(&table, "view", "recursive", false, label, w);
     cfg.slideshow_secs = view_slideshow_secs(&table, label, w);
+    cfg.view_checker = section_choice(
+        &table,
+        "view",
+        "transparency",
+        &["checker", "background"],
+        "checker",
+        label,
+        w,
+    ) == "checker";
     cfg.slideshow_loop = section_bool(&table, "view", "slideshow_loop", true, label, w);
     cfg.info_fields = info_fields_from_toml(&table, label, w);
     cfg.mouse_click_navigates = section_bool(&table, "mouse", "click_navigates", true, label, w);
@@ -958,6 +972,36 @@ fn view_sort_from_toml(
     (sort, reverse)
 }
 
+/// Parse a `[section] key` that must be one of `choices`; missing = `default`, anything else warns
+/// and yields `default`.
+fn section_choice(
+    table: &toml::Table,
+    section: &str,
+    key: &str,
+    choices: &[&'static str],
+    default: &'static str,
+    label: &str,
+    warnings: &mut Vec<String>,
+) -> &'static str {
+    let Some(v) = table
+        .get(section)
+        .and_then(|s| s.as_table())
+        .and_then(|s| s.get(key))
+    else {
+        return default;
+    };
+    match v.as_str().and_then(|s| choices.iter().find(|c| **c == s)) {
+        Some(c) => c,
+        None => {
+            warnings.push(format!(
+                "config: {label} [{section}] {key} must be one of {} - using \"{default}\"",
+                choices.join(" | ")
+            ));
+            default
+        }
+    }
+}
+
 /// Parse a boolean `[section] key` (`[cull] arm_on_start`, `[view] slideshow_loop`, `[mouse]
 /// click_navigates`). A missing section / key yields `default`; a non-boolean value warns and yields
 /// `default`.
@@ -1341,6 +1385,16 @@ mod tests {
             "t",
         );
         assert!(cfg.cull_companions.is_off());
+    }
+
+    #[test]
+    fn view_transparency_is_checker_unless_background() {
+        assert!(parse("", "t").view_checker);
+        let cfg = parse("[view]\ntransparency = \"background\"\n", "t");
+        assert!(!cfg.view_checker && cfg.warnings.is_empty());
+        let cfg = parse("[view]\ntransparency = \"plaid\"\n", "t");
+        assert!(cfg.view_checker);
+        assert_eq!(cfg.warnings.len(), 1, "{:?}", cfg.warnings);
     }
 
     #[test]

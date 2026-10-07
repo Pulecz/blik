@@ -297,6 +297,13 @@ fn draw_cell(painter: &egui::Painter, cell: egui::Rect, idx: usize, cursor: usiz
         let scale = (inner.width() / tw).min(inner.height() / th);
         let draw = egui::Rect::from_center_size(inner.center(), egui::vec2(tw * scale, th * scale));
         let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+        if let Some(checker) = app.checker_tex.as_ref().filter(|_| app.checker) {
+            let tiles = egui::Rect::from_min_max(
+                egui::pos2(0.0, 0.0),
+                egui::pos2(draw.width() / 16.0, draw.height() / 16.0),
+            );
+            painter.image(checker.id(), draw, tiles, egui::Color32::WHITE);
+        }
         painter.image(tex.id(), draw, uv, egui::Color32::WHITE);
     } else if app.thumbs.error(it.id).is_some() {
         // A thumbnail that failed to decode: a dim red cell with a cross, not a placeholder that looks

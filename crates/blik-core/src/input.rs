@@ -126,6 +126,9 @@ pub enum Command {
     TreeToggleCounts,
     /// Open the recent-folders picker (bound in every table).
     Recent,
+    /// Cycle the texture filter: auto (smooth up to 200 %, sharp pixels above) -> nearest ->
+    /// linear (T-013).
+    ToggleFilter,
     /// The key help overlay: every live binding of the current mode, grouped (T-028).
     Help,
     Quit,
@@ -249,6 +252,7 @@ impl Command {
             Command::TreeToggleHidden => "tree_toggle_hidden",
             Command::TreeToggleCounts => "tree_toggle_counts",
             Command::Recent => "recent",
+            Command::ToggleFilter => "toggle_filter",
             Command::Help => "help",
             Command::Quit => "quit",
         }
@@ -263,7 +267,9 @@ impl Command {
             | PanLeft | PanRight | PanUp | PanDown => "navigate",
             ZoomIn | ZoomOut | Fit | ScaleFit | ScaleFill | ScaleActual | ScaleWidth
             | ScaleHeight | ScaleCycleNext | ScaleCyclePrev | RotateCW | RotateCCW | TogglePlay
-            | FramePrev | FrameNext | ToggleInfo | ToggleSlideshow | ToggleGrid => "view",
+            | FramePrev | FrameNext | ToggleInfo | ToggleSlideshow | ToggleGrid | ToggleFilter => {
+                "view"
+            }
             Trash | DeletePermanent | MarkToggle | MarkClear | ToggleCullArm | MoveToTarget(_)
             | CopyToTarget(_) | Undo | Redo => "cull",
             WriteRotateCW | WriteRotateCCW | WriteFlipHorizontal | WriteFlipVertical | Crop => {
@@ -383,6 +389,7 @@ impl FromStr for Command {
             "tree_toggle_hidden" => Command::TreeToggleHidden,
             "tree_toggle_counts" => Command::TreeToggleCounts,
             "recent" => Command::Recent,
+            "toggle_filter" => Command::ToggleFilter,
             "help" => Command::Help,
             "quit" => Command::Quit,
             other => {
@@ -702,6 +709,7 @@ impl Keymap {
             (p(Char('.')), FrameNext),
             (p(Char('i')), ToggleInfo),
             (p(Char('s')), ToggleSlideshow),
+            (p(Char('n')), ToggleFilter),
             // pan
             (s(Left), PanLeft),
             (s(Right), PanRight),
@@ -1092,6 +1100,7 @@ mod tests {
             Command::ShrinkPrompt,
             Command::Convert,
             Command::Help,
+            Command::ToggleFilter,
             Command::ScaleFill,
             Command::ScaleActual,
             Command::ScaleWidth,

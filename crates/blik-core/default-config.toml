@@ -86,6 +86,9 @@ i = "toggle_info"
 # slideshow (auto-advance; interval is [view] slideshow_secs below)
 s = "toggle_slideshow"
 
+# texture filter: auto (smooth up to 200%, sharp pixels above) -> nearest -> linear
+n = "toggle_filter"
+
 # pan (when zoomed in)
 "shift+left" = "pan_left"
 "shift+right" = "pan_right"
@@ -289,6 +292,7 @@ q = "quit"
 # recursive = false
 # slideshow_secs = 4
 # slideshow_loop = true
+# transparency = "checker"   # a checkerboard behind transparent images; "background" = plain
 
 # Info overlay (`i`). `fields` chooses which lines show, in order. Available field names:
 #   name index path dims format size mtime zoom rotation frame

@@ -223,7 +223,8 @@ Viewer
 - Mode switch viewer<->grid (one key = Enter) + slideshow [swayimg] - viewer<->grid BUILT
   (v0.3, journal 0019); slideshow BUILT (v0.4: `s` auto-advance, `[view] slideshow_secs`,
   reactive so idle stays 0%; journal 0020)
-- Chessboard background for transparency [swayimg] - PLANNED (v0.8)
+- Chessboard background for transparency [swayimg] - BUILT for 0.6.13 (D-083, T-010, journal
+  0068): viewer + grid, `[view] transparency`
 - Colors `[colors]` (background, grid_background, panel_background, accent, mark as
   `"#rrggbb"`) - BUILT v0.5.1 (2026-09-01, journal 0027; blik-core `config::Palette` as RGB
   bytes, the bin converts). Full theming (fonts, widget style, presets) - MAYBE later, not
@@ -297,7 +298,8 @@ Viewer
   modal prompts inside the fork's `ui()` at 0% idle) and lands with the v0.5 tree panel
 - Cursor-anchored zoom + rounding-error accumulation; nearest/linear filter toggle by zoom
   (pixel-peep) [qView] - cursor-anchored zoom BUILT (v0.4, see "Zoom / pan" above); the
-  nearest/linear filter toggle PLANNED
+  nearest/linear filter toggle BUILT for 0.6.13 (D-082, T-013, journal 0068: `n`, auto =
+  nearest above 200 %)
 Browser / organizer
 - Grid / contact-sheet overview (`blik .`) - virtualized visible-scheme + worker-pool thumbs
   [swayimg/nsxiv] - S1 Phase 2 PASS (spikes/grid; 40k @ fullscreen: idle/occluded 0.0%,
@@ -1283,7 +1285,7 @@ missing here.
 | D-080 | 2026-10-07 | T-028: `?` (also shift+/ and F1) opens the key help in viewer, grid and tree: every live binding of that mode (defaults + config), one row per command (config name + keys), in sections navigate / view / cull / edit the file / export copies / folders / app; it owns the keyboard, Esc or `?` closes. Owner: "the number of hotkeys is getting out of hand" | 5 | owner, journal 0064 |
 | D-081 | 2026-10-07 | T-008 clipboard: ctrl+c copies the current file's own bytes with its MIME type, ctrl+shift+c its path as text; both pipe into a configurable argv without a shell, `[clipboard] image_command = ["wl-copy", "--type", "{mime}"]`, `text_command = ["wl-copy"]` (refines D-041); a missing tool is a status-line message | 5 | owner, journal 0070 |
 | D-082 | 2026-10-07 | T-009 + T-013: F11 toggles fullscreen and applies `[view] fullscreen_fit` (default fit), leaving restores the previous mode; `n` cycles the texture filter auto -> nearest -> linear, auto = linear up to 200 % on screen, nearest above | 5 | owner, journals 0068, 0069 |
-| D-083 | 2026-10-07 | T-010: a checkerboard behind transparent images by default, viewer and grid; `[view] transparency = "checker" | "background"` | 5 | owner, journal 0068 |
+| D-083 | 2026-10-07 | T-010: a checkerboard behind transparent images by default, viewer and grid; `[view] transparency = "checker"` or `"background"` | 5 | owner, journal 0068 |
 | D-084 | 2026-10-07 | T-011: files or folders dropped onto the window open as on the command line (one file = its folder positioned at it, several = that set, a folder = the folder); recent folders updated | 5 | owner, journal 0069 |
 | D-085 | 2026-10-07 | T-034: two organize commands (dry run, `--apply`, undo log, D-066): `blik fixext` renames a file whose bytes are another format to the right extension (full-name sidecars follow), `blik rawsplit` moves the RAW half of each RAW+JPEG pair (with its full-name sidecar) into a `RAW/` subfolder next to it; lone RAWs stay | 5 | owner, journal 0067 |
 
