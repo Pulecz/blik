@@ -325,9 +325,10 @@ Browser / organizer
 - Thumbnail cache: freedesktop spec ($XDG_CACHE_HOME/thumbnails/<size>/md5(file-URI).png,
   buckets 128/256/512/1024, Thumb::URI+MTime, mtime-validated) + EXIF-embedded-thumb
   fast-path [feh/nsxiv] - IN-MEMORY byte-budget thumb cache BUILT (v0.3, bounded 256MB); the
-  ON-DISK freedesktop cache + a reduced-scale/streaming decode path stay PLANNED (O-4) and
-  are the real fix for the transient FULL-size-decode peak RSS the v0.3 bench surfaced
-  (currently mitigated by the `[perf] thumb_workers` knob, journal 0019)
+  ON-DISK freedesktop cache + a reduced-scale/streaming decode path stay PLANNED (O-4; D-109:
+  the scaled decode first, T-050, the cache only if needed) and are the real fix for the
+  transient FULL-size-decode peak RSS the v0.3 bench surfaced (currently mitigated by the
+  `[perf] thumb_workers` knob, journal 0019)
 - Image list: recursive + adjacent load; sort alpha/numeric/mtime/size/random + reverse;
   filelists (save/restore a cull session, stdin) [swayimg/feh] - SORT name/mtime/size +
   reverse BUILT (v0.4, `[view] sort`/`sort_reverse`; name is stat-free + the default,
@@ -1082,7 +1083,9 @@ below (D-nnn); entries here are not extended.
   blik instance that inherits the first one's decoded memory - that needs the shared-memory
   / IPC design here, so middle-click stays unbound until then (a plain `blik <file>` spawn
   would be ~10 lines but decodes from scratch).
-- O-4 RESOLVED: use the freedesktop Thumbnail Managing Standard shared cache
+- O-4 RESOLVED (AMENDED 2026-10-08 by D-109: a scaled JPEG decode comes first, T-050; the cache
+  below is built only if its numbers ask for it, and its default is ruled then): use the
+  freedesktop Thumbnail Managing Standard shared cache
   ($XDG_CACHE_HOME/thumbnails/<size>/md5(file://URI).png, size buckets 128/256/512/1024,
   Thumb::URI+MTime, mtime-validated) [feh] - interop with every Linux image app + near-free
   correctness; plus an EXIF-embedded-thumbnail fast-path [nsxiv] and visible-window
@@ -1321,6 +1324,7 @@ missing here.
 | D-106 | 2026-10-08 | S10 PASS (journal 0088): `--no-gpu` (T-019) = blik's own egui / wgpu UI restricted to the CPU Vulkan adapter (Mesa lavapipe) - VRAM 0 (fdinfo), idle / occluded 0 %, next image 42 ms vs 37 on the GPU, zoom step 21.5 ms at 3440x1440, at ~0.8 s CPU per zoom step and +170 MB RSS; the adapter is chosen in-process by device type Cpu (egui-wgpu otherwise falls back to GL on the GPU), a missing lavapipe refuses with the package name (vulkan-swrast); the softbuffer second front-end (D-005's fallback) is dropped. Amends D-005 / D-047 | 3, 8 R-9 | spike S10, owner go 2026-10-08 |
 | D-107 | 2026-10-08 | File work off the window thread (T-049, audit F2, journal 0091): every cull op (digit move / copy, Delete, shift+Delete, a tree drop, their undo and redo) is planned on the UI thread, runs its file work on a worker (`cull::CullJob::run`) and lands by item id (`cull::apply`); a single rotate / flip / crop write and ctrl+c's read run on workers too. While one runs, everything else that writes files or replaces the list is refused (`disk_busy`: cull keys, undo / redo, edits, bulk, exports, open with, folder switch, dropped files); viewing, riffling, zoom, marks and the grid stay live; q and the close button wait for the landing; a cull key during a bulk rotate or an export is refused. Edit and export undo stay on the UI thread (trash restores are same-drive renames) | 5 | T-030 F2, journal 0091 |
 | D-108 | 2026-10-08 | Edit undo is byte-exact for every edit (owner, H-30): a lossless rotate / flip keeps its original in the `[edit] undo` store like a crop (trash = a same-drive rename, memory = the bytes in RAM) instead of D-048's inverse transform, which gave the same picture with rewritten bytes and EXIF orientation 1; old persisted `inverse` records still undo by turning back; a bulk run in memory mode caps its originals in total at `[edit] undo_memory_mb` (the files past it are refused, untouched). Amends D-048 | 5 | owner 2026-10-08, journal 0092 |
+| D-109 | 2026-10-08 | Thumbnails: a scaled JPEG decode first (T-050), the on-disk cache (T-015) only if its numbers ask for it. Today every thumbnail is a full decode (53 thumbs/s, 1.9 GB peak RSS on the owner's 153k folder); a scaled decode fixes the RSS peak and most of the speed with no disk writes. A cache still wins where the file read dominates (USB HDD, SD card, NAS) and for formats without a scaled decode; its default is ruled on T-050's numbers. Amends D-013 / O-4 (the cache is no longer the planned RSS fix, nor on by default) | 6, 11 O-4 | owner 2026-10-08 |
 
 ## 12. Extensibility architecture
 
