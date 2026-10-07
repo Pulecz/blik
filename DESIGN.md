@@ -530,6 +530,14 @@ earlier "Batch compress / optimize ... open question O-2" line is superseded)
   frame is 64 MB of RGBA per worker). Summary on stdout, per-file errors on stderr, exit 1
   if anything failed, 2 on a usage error. `[batch]` keys: shrink_size (2048), jpeg_quality
   (85), avif_quality, avif_speed, jobs, metadata
+- GUI shrink / convert (slice 2, D-070, T-002 / T-003) - BUILDING. alt+s / alt+x act on the
+  marked images, else the shown one (viewer + grid). alt+x first shows a chooser (j jpeg, p
+  png, w webp, a avif, Esc cancels) that owns the keyboard. Outputs: `[batch] export_dir`
+  ("" = an `export/` subfolder of each image's folder; relative = under it; absolute or
+  `~/` = as given), ` (n)` on clashes; the pipeline is `batch::process`, run on a worker
+  thread with progress in the status line. One history entry per run: `u` deletes the files
+  it made while their size + mtime are unchanged (an edited one is kept and named), `U`
+  re-runs it. The view rotation (`r`) is not applied - exports use the file's orientation.
 - v0.7.x: wrong extensions, RAW split, duplicates, CBZ, PDF, contact sheet, JPEG optimize,
   PNG squeeze (oxipng), lossy + animated WebP (libwebp), JPEG XL view + `cjxl` hook; sRGB
   with v0.9 colour - PLANNED (D-065, D-068, T-034..T-041)
@@ -1220,6 +1228,7 @@ missing here.
 | D-067 | 2026-10-07 | Batch defaults: output keeps ALL metadata, config / flags strip GPS or other groups; rename pattern `%Y%m%d_%H%M%S` (configurable), files without a capture date skipped and counted (mtime fallback opt-in); an animated input converted to a still format is refused and counted (`--first-frame` opts in) | 5 | owner, journal 0049 |
 | D-068 | 2026-10-07 | Encoders native in the full tier (D-059): lossy + animated WebP via libwebp, PNG squeeze via the oxipng crate (bundled C libdeflate) - as D-014 ruled; the pure-Rust build refuses them "not compiled in". No copyleft crate is linked (jpegli-rs AGPL, jpegxl-rs GPL; blik stays MIT OR Apache-2.0): JPEG XL = jxl-oxide decoding (pure Rust) + recompress / restore through `cjxl` / `djxl`, the first D-014 argv hook (no shell, temp file then blik's own rename, a clear refusal when the tool is missing, PKGBUILD optdepends). Crates approved in principle, each pinned when its slice lands: a libwebp binding, oxipng, img-parts (or an own marker walker), zip, lopdf, image_hasher, moxcms or lcms2, ab_glyph + a bundled font, jxl-oxide | 5, 12 | owner, journal 0049 |
 | D-069 | 2026-10-07 | First v0.7 slice = `blik shrink` + `blik convert` as headless produce commands (GUI keys next slice); defaults 2048 px long edge + JPEG q85 in `[batch]`; folder inputs mirror their subfolders under `-o DIR`, file inputs land flat; each finished v0.7 slice ships as a 0.6.x package for the owner's test, v0.7.0 tagged when the D-064 set is complete | 5 | owner, journal 0050 |
+| D-070 | 2026-10-07 | GUI shrink / convert (slice 2): alt+s shrinks and alt+x converts (chooser overlay: j jpeg, p png, w webp, a avif; Esc cancels) the marked images, else the shown one, in viewer + grid; outputs go to `[batch] export_dir` (default: an `export/` subfolder of each image's folder), originals untouched; size = `[batch] shrink_size`, no prompt (a size prompt + settings dialog is later, T-042); the run is one history entry - `u` deletes the files it made while unchanged, `U` re-runs it | 5 | owner, journal 0052 |
 
 ## 12. Extensibility architecture
 
