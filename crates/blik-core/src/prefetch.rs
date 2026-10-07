@@ -705,16 +705,39 @@ mod tests {
         );
     }
 
+    /// On the shared state itself: the old version went through a live Prefetcher, whose worker can
+    /// take the request between the two calls (then a re-issue is right) - it failed once in a
+    /// `make test` run on 2026-10-07 and passed on every rerun.
     #[test]
-    fn want_full_bumps_once_per_id() {
-        let pf = Prefetcher::new(|| {}, 1 << 20);
-        let src = |n: u64| (n, Source::File(PathBuf::from(format!("no_such_{n}.png"))));
-        pf.set_want(vec![src(1)]);
-        let g = pf.generation();
-        pf.want_full(1);
-        assert_eq!(pf.generation(), g + 1);
-        pf.want_full(1);
-        assert_eq!(pf.generation(), g + 1, "a pending request is not re-issued");
+    fn want_full_bumps_once_per_pending_request() {
+        let mut w = Want::default();
+        assert!(request_full(&mut w, 1));
+        assert_eq!((w.gen, w.full_id), (1, Some(1)));
+        assert!(
+            !request_full(&mut w, 1),
+            "a pending request is not re-issued"
+        );
+        assert_eq!(w.gen, 1);
+        w.full_id.take(); // the worker took it
+        assert!(
+            request_full(&mut w, 1),
+            "a taken request can be asked again"
+        );
+        assert_eq!(w.gen, 2);
+    }
+
+    #[test]
+    fn evict_drops_out_of_window_first_and_keeps_center() {
+        let mut c = Cache::default();
+        for id in [10u64, 11, 12, 13] {
+            c.ready.insert(id, frames_of(100));
+        }
+        // Window is [12 (center), 13]; cap fits only 2 of the 4 images.
+        evict_to_budget(&mut c, &[12, 13], Some(12), 250);
+        assert!(c.ready.contains_key(&12), "center kept");
+        assert!(c.ready.contains_key(&13), "in-window kept");
+        assert!(!c.ready.contains_key(&10), "out-of-window evicted");
+        assert!(!c.ready.contains_key(&11), "out-of-window evicted");
     }
 
     #[test]
