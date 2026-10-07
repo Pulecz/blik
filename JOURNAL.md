@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0073 | 2026-10-07 | Bulk rotate over marks: how other tools handle unaligned JPEGs (T-005) | (this) | D-043 |
 | 0072 | 2026-10-07 | Leaner builds: two free trims, one `avif-out` feature | (this) | D-087 |
 | 0071 | 2026-10-07 | What each piece of blik weighs (T-025) | (this) | D-086 |
 | 0070 | 2026-10-07 | ctrl+c copies the picture, ctrl+shift+c its path | (this) | D-081, T-008 |
