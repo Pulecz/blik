@@ -22,8 +22,8 @@ extension.
 - `crates/blik-core/src/decode.rs` - `backend_for`, `looks_like_raster`.
 
 ## Assumptions + risks (the postmortem ledger)
-- **Assumed:** no real SVG starts with a raster signature. **Would break if:** never seen; an
-  SVG is text.
+- **Assumed:** no real SVG starts with a raster signature. **Would break if:** never seen;
+  an SVG is text.
 
 ## How to verify
 - `make test` (decode.rs `the_bytes_decide_not_the_name`).
