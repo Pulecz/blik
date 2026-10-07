@@ -416,7 +416,13 @@ mod tests {
         let mut p = Pixmap::new(120, 30).unwrap();
         p.fill(tiny_skia::Color::WHITE);
         draw_text(&mut p, &font, "Hello", 16.0, 4.0, 22.0);
-        let dark = p.data().as_chunks::<4>().0.iter().filter(|px| px[0] < 128).count();
+        let dark = p
+            .data()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|px| px[0] < 128)
+            .count();
         assert!(dark > 20, "glyphs are filled: {dark} dark pixels");
     }
 
