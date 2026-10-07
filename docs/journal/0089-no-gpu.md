@@ -68,3 +68,9 @@ Vulkan driver and blik still took 179 MB of VRAM.
   - Plain: RADV (DiscreteGpu, Vulkan), 298 MB.
   - `--no-gpu` with only the GPU Vulkan driver visible: exit 1, "Adapter selection failed: no
     CPU renderer found - install Mesa's lavapipe (pacman -S vulkan-swrast)".
+- Package test H-29 (0.6.21, owner, 2026-10-08): `blik --no-gpu --verbose` on the owner's
+  photos printed renderer llvmpipe (Cpu, Vulkan), and the fdinfo VRAM check passed. Owner:
+  "ran fine on my superfast CPU, I can't notice any slowdown; H-4 will be a better test for
+  it". The slow-CPU verdict waits on H-4, which now runs `--no-gpu` too. namcap on the built
+  package: the four known `W:` lines only (ld-linux, wayland / libxkbcommon /
+  vulkan-icd-loader dlopen'd).

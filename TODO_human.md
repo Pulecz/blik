@@ -14,19 +14,13 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-29** (2026-10-08, unblocks tag v0.6.21) Install 0.6.21 and run the test script:
-  `--no-gpu` (journal 0089) on your photos; the audit fixes (journal 0090) are covered by tests.
-  ```
-  (cd dist && makepkg -sircf)
-  sh h29.sh
-  ```
-  The script stops once to let you riffle and zoom in blik running on the CPU (close it with q,
-  then Enter). Report back: "done", plus how riffling and zooming felt; the LLM reads h29.log.
+(nothing right now)
 
 ## Decide
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
   Z20 (Core m5-6Y57, in the home network - exarch's S1 box, powered on only on demand). Tell the
   LLM when it is up; the LLM then writes the exact install + `blik --selftest` + timed-open
-  commands. Question: may blik sessions use ssh to it (exarch's key is authorized for
-  exarch only), or do you run the commands at the box?
+  commands, including a `blik --no-gpu` riffle + zoom (journal 0089: the Ryzen showed no
+  slowdown, so this box is the real test). Question: may blik sessions use ssh to it
+  (exarch's key is authorized for exarch only), or do you run the commands at the box?
   Report back: "up now" + ssh yes / no.

@@ -49,7 +49,7 @@ TAGGED. T-038 `blik optimize` (D-094, journal 0079), T-036 `blik pack` (D-095, j
 0.6.19 TAGGED. Dark sheet default (D-102), T-018 closed (D-103), T-023 justfile (D-104,
 journal 0085), S13 PASS (D-105, journal 0086), T-041 `--srgb` (journal 0087) = 0.6.20
 TAGGED. S10 PASS (D-106, journal 0088), T-019 `--no-gpu` (journal 0089), T-030 audit F1-F5
-(journal 0090; F2 -> T-049) = 0.6.21 (owner test h29.sh). Remaining: T-048, T-049, then
+(journal 0090; F2 -> T-049) = 0.6.21 TAGGED. Remaining: T-048, T-049, then
 T-015 (owner: last), T-022; blocked T-011 / T-017 / T-016. Milestone
 order lives in ROADMAP.md; v1.0 is D-024.
 
