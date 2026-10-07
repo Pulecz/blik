@@ -472,6 +472,9 @@ Structural edit
   first step is the edited file. The record persists in `<state dir>/edit-undo.toml`, so `u`
   works after a restart; it is refused when the file no longer matches it (size + mtime),
   and cleared once used. Memory-mode records are not persisted. Occupied path: D-019.
+- Key help overlay - PLANNED v0.7 (T-028, owner 2026-10-07: could not find the trash key): `?`
+  shows every binding of the LIVE keymap (the user's config, not a static list) for the
+  current mode; Esc or `?` closes.
 - Open with / external editors - PLANNED v0.8 (D-046, T-021): `[open_with]` argv entries,
   an "Open with..." menu incl. the xdg image/* apps, reload on change.
 - Bulk rotate/flip over the MARKED set - v0.7 research (T-005, D-054; owner 2026-10-01):
@@ -1096,7 +1099,8 @@ below (D-nnn); entries here are not extended.
   whole process under swayimg's 179 MB is NOT reachable by config (range floor 32 so one 4K
   frame fits, toolkit floor 155) and is accepted: the floor is O-7's (unvendor eframe / wgpu
   init), not the cache's.
-- O-15 EXTRAS ON / OFF (opened 2026-10-06, owner): keep the core = v0.6.x + the v0.7
+- O-15 RESOLVED 2026-10-07 -> D-059 / D-060 (tiers core / standard / full, PKGBUILD
+  `_features`, test matrix). Was: EXTRAS ON / OFF (opened 2026-10-06, owner): keep the core = v0.6.x + the v0.7
   must-haves, every other batch extra switchable. Owner leans cargo features (like `heif`)
   + a per-extra config key; research first how swayimg / imv / nomacs / digiKam / geeqie do
   plugins (T-025). Not the runtime ABI of O-9 (post-v1). D-057.
@@ -1168,6 +1172,8 @@ missing here.
 | D-056 | 2026-10-06 | Companions configurable: `[cull] companion_exts` (default = the built-in list + `json`), same-stem AND full-name (`<image>.<ext>`) forms for xmp + json; ships in 0.6.2 (T-024) | 5 | owner, journal 0042 |
 | D-057 | 2026-10-06 | Extras on / off: research first (O-15, T-025); owner leans cargo features + per-extra config; runtime plugin ABI stays O-9, post-v1 | 11 O-15 | owner, journal 0042 |
 | D-058 | 2026-10-06 | Burst / similar grouping: spike S11 in v0.7 (capture-time gap + perceptual hash, no ML), built only on PASS; the owner runs it on real bursts | 8 R-10 | owner, journal 0042 |
+| D-059 | 2026-10-07 | Build tiers (resolves O-15): core = viewer + grid + cull + undo (never optional); standard = core + tree panel / recent dirs + edit write-back + SVG / animation + `turbo` (lossless JPEG) + `heif`; full = standard + the heavier v0.7+ extras. A pure-Rust switch strips the C libraries from any tier (JPEG edit then refuses, HEIF/AVIF "not compiled in"). One package; dist/PKGBUILD `_features=` line with documented presets, default full. Runtime config keys only for extras with side effects, not for pure capabilities | 5, 11 O-15 | owner, journal 0046 |
+| D-060 | 2026-10-07 | Feature test matrix: `make test` = full, `make test-minimal` = core (`--no-default-features`), `make test-features` = `cargo hack --each-feature` (dev tool, extra/cargo-hack, never a build dependency); a release runs all three | Tests | owner, journal 0046 |
 
 ## 12. Extensibility architecture
 

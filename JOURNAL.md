@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0046 | 2026-10-07 | Owner rulings: build tiers (O-15), `?` key help, 0.6.2 feedback | (this) | D-059, D-060 |
 | 0045 | 2026-10-07 | Undo after Delete froze blik: cull restores by trash id | (this) | D-053 |
 | 0044 | 2026-10-06 | Companions are a config list; JSON sidecars travel with their image | (this) | D-056 |
 | 0043 | 2026-10-06 | Edit undo: `u` brings back what a crop or re-encode replaced | (this) | D-048, D-053 |

@@ -17,7 +17,7 @@ editor (GIMP/Krita) or a photo-management DAM (D-003, DESIGN sec 2). App code:
 crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end on a
 vendored eframe fork, O-7).
 
-**Status (2026-10-06):** v0.6.0 TAGGED (11c7299, after the owner's package test): rotate /
+**Status (2026-10-07):** v0.6.0 TAGGED (11c7299, after the owner's package test): rotate /
 flip, the lossy fallback, unbound-key feedback, crop (journals 0028-0032). Standard adopted
 (1.3.0, journal 0033), upgraded to 2.1.0 (journal 0034) and 2.2.0 (journal 0036). Owner
 rulings the same day (journal 0035): edit undo (D-048), open-with in v0.8 (D-046),
@@ -25,8 +25,9 @@ rulings the same day (journal 0035): edit undo (D-048), open-with in v0.8 (D-046
 (journal 0037). T-001 done (journal 0038): every HEIF/AVIF had failed since v0.4.2; fixed
 and released as v0.6.1 (journal 0040, packaging per /pkgbuild, D-052). Rulings for T-020 and
 v0.7 (journal 0042, D-053..D-058). T-020 edit undo (journal 0043) + T-024 companions
-(journal 0044) = 0.6.2, bumped and staged; the owner's package test is H-9. Next: v0.7
-(T-006 research first). Milestone order lives in ROADMAP.md; v1.0 is D-024.
+(journal 0044) = 0.6.2; the undo-after-Delete freeze fixed in 0.6.3 (journal 0045); both tag
+on the owner's H-10. Build tiers ruled (D-059, journal 0046). Next: v0.7 (T-006 research
+first, T-027 tiers, T-028 `?` help). Milestone order lives in ROADMAP.md; v1.0 is D-024.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

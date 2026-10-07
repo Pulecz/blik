@@ -56,25 +56,27 @@ memory; it ties for fastest next-image) - no sugar, raw CSV + charts in bench/.
   rotate_keeps_mtime = false` if the file should get a fresh mtime; pressing an unbound key
   shows its config spelling in the status line), alt+c crop (drag a rubber-band - handles
   resize, Alt centered, Shift aspect-snap, Ctrl square; Enter writes it to disk losslessly -
-  the origin snaps to the JPEG compression grid - Esc cancels; the mtime always updates), p
-  play/pause, `,` / `.` step gif frames, s slideshow, i info overlay, Enter grid overview
+  the origin snaps to the JPEG compression grid - Esc cancels; the mtime always updates; `u`
+  undoes a crop, rotate or re-encode - a crop's original waits in the trash, `[edit] undo`),
+  p play/pause, `,` / `.` step gif frames, s slideshow, i info overlay, Enter grid overview
   (there: up/down rows, PageUp/PageDown pages), q / Esc quit. Cull: Delete = trash (u undo);
   **shift+Delete = permanent delete, the one key with no undo**; c arms the 1-9 move keys
   (locked by default), then 1-9 move the current/marked image into target bin N (shift+1-9
   copy); m marks, shift+m clears marks. Companion files travel with an image (`shot.xmp`,
-  `shot.txt`, `shot.cr2` - the RAW of a RAW+JPEG pair - and `shot.jpg.xmp`) on move / copy /
-  trash and come back on undo; `[cull] companions = false` turns that off. Folder tree
-  (v0.5): `t` shows a side panel with the whole filesystem, read one folder at a time as you
-  expand it (never a recursive walk), revealed to the folder you opened; there j/k move, l/h
-  expand / collapse, Enter loads the folder into the viewer or grid, digits set cull target
-  N to the cursor folder (they never move images from the tree), `.` shows dot-folders, `c`
-  toggles the per-folder image counts, Tab / Esc hop the focus back to the content, `t`
-  hides it; click a row to load it, right-click for its menu (open, open recursively,
-  expand, set as target N, new folder); shift+Enter loads the folder with its subfolders;
-  `n` makes a folder under the cursor. From the grid, drag a cell (or the marked set, if the
-  cell is marked) onto a tree folder to move it there - shift-drop copies; a collapsed
-  folder springs open after 0.7 s of hovering; `u` undoes a drop like any cull. `[tree]`
-  tunes counts / hidden / width / open_on_start; keys live under `[keys.tree]`. Rebind under
+  `shot.json`, `shot.txt`, `shot.cr2` - the RAW of a RAW+JPEG pair - and `shot.jpg.xmp` /
+  `shot.jpg.json`) on move / copy / trash and come back on undo; `[cull] companion_exts`
+  changes the list, `[cull] companions = false` turns it off. Folder tree (v0.5): `t` shows
+  a side panel with the whole filesystem, read one folder at a time as you expand it (never
+  a recursive walk), revealed to the folder you opened; there j/k move, l/h expand /
+  collapse, Enter loads the folder into the viewer or grid, digits set cull target N to the
+  cursor folder (they never move images from the tree), `.` shows dot-folders, `c` toggles
+  the per-folder image counts, Tab / Esc hop the focus back to the content, `t` hides it;
+  click a row to load it, right-click for its menu (open, open recursively, expand, set as
+  target N, new folder); shift+Enter loads the folder with its subfolders; `n` makes a
+  folder under the cursor. From the grid, drag a cell (or the marked set, if the cell is
+  marked) onto a tree folder to move it there - shift-drop copies; a collapsed folder
+  springs open after 0.7 s of hovering; `u` undoes a drop like any cull. `[tree]` tunes
+  counts / hidden / width / open_on_start; keys live under `[keys.tree]`. Rebind under
   `[keys.viewer]` / `[keys.grid]` / `[keys.tree]`; tune sort (natural by default: `img2`
   before `img10`; `name` = byte order, `mtime`, `size`) / slideshow under `[view]`, the
   overlay under `[info]`, the cull lock under `[cull]`, the write-back mtime under `[edit]`,
