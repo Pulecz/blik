@@ -161,7 +161,8 @@ pub fn run_pack(args: &[String]) -> i32 {
 }
 
 pub const SHEET_USAGE: &str =
-    "usage: blik sheet -o DIR [--cols N] [--rows N] [--size PX] [--no-labels] [-r] [-v] INPUT...
+    "usage: blik sheet -o DIR [--cols N] [--rows N] [--size PX] [--no-labels] [--theme NAME]
+                  [--background R,G,B] [--ink R,G,B] [-r] [-v] INPUT...
 
   Contact sheets: each folder's photos as a grid of upright thumbnails with the file name under
   each, one JPEG per page in DIR ('Holiday-sheet.jpg', or '-sheet-01.jpg', '-02' ... when the
@@ -173,10 +174,13 @@ pub const SHEET_USAGE: &str =
   --rows N         rows per page (1-50, default 8)
   --size PX        thumbnail box edge in pixels (64-1024, default 256)
   --no-labels      no file names
+  --theme NAME     light (230 grey, default) | dark (film proof) | print (white, framed photos)
+  --background C   page colour over the theme's: R,G,B (0-255 each) or #rrggbb
+  --ink C          name colour over the theme's
   -r, --recursive  every subfolder with photos gets its own sheets, mirrored under DIR
   -j, --jobs N     decodes at once (0 = up to 6)
   -v, --verbose    print each sheet written
-  The JPEG quality is [batch] jpeg_quality (85).";
+  The JPEG quality is [batch] jpeg_quality (85); [sheet] theme / background / ink set the defaults.";
 
 /// `blik sheet`; returns the process exit code.
 pub fn run_sheet(args: &[String], config_path: Option<&Path>) -> i32 {
@@ -184,6 +188,7 @@ pub fn run_sheet(args: &[String], config_path: Option<&Path>) -> i32 {
     let mut layout = Layout::default();
     let (mut out, mut recursive, mut verbose, mut jobs) = (None, false, false, 0usize);
     let mut inputs = Vec::new();
+    let (mut theme, mut background, mut ink) = (None, None, None);
     let usage = |e: &str| {
         eprintln!("blik sheet: {e}\n{SHEET_USAGE}");
         2
@@ -210,6 +215,29 @@ pub fn run_sheet(args: &[String], config_path: Option<&Path>) -> i32 {
             "--rows" => value(1, 50).map(|n| layout.rows = n as u32),
             "--size" => value(64, 1024).map(|n| layout.size = n as u32),
             "-j" | "--jobs" => value(0, 64).map(|n| jobs = n as usize),
+            "--theme" => match it.next() {
+                Some(v) if sheet::Theme::preset(v).is_some() => {
+                    theme = Some(v.clone());
+                    Ok(())
+                }
+                Some(v) => Err(format!(
+                    "--theme '{v}': one of {}",
+                    sheet::THEMES.join(" | ")
+                )),
+                None => Err("--theme needs a NAME".to_string()),
+            },
+            "--background" | "--ink" => match it.next().map(|v| (v, sheet::parse_rgb(v))) {
+                Some((_, Some(rgb))) => {
+                    if a == "--ink" {
+                        ink = Some(rgb);
+                    } else {
+                        background = Some(rgb);
+                    }
+                    Ok(())
+                }
+                Some((v, None)) => Err(format!("{a} '{v}': R,G,B (0-255 each) or #rrggbb")),
+                None => Err(format!("{a} needs a colour")),
+            },
             "--no-labels" => {
                 layout.labels = false;
                 Ok(())
@@ -248,6 +276,18 @@ pub fn run_sheet(args: &[String], config_path: Option<&Path>) -> i32 {
     let loaded = blik_core::config::load(config_path);
     for w in &loaded.warnings {
         eprintln!("blik: {w}");
+    }
+    let c = &loaded.sheet;
+    let name = theme
+        .as_deref()
+        .or(c.theme.as_deref())
+        .unwrap_or(sheet::THEMES[0]);
+    layout.theme = sheet::Theme::preset(name).unwrap_or_default();
+    if let Some(rgb) = background.or(c.background) {
+        layout.theme.background = rgb;
+    }
+    if let Some(rgb) = ink.or(c.ink) {
+        layout.theme.ink = rgb;
     }
     let s = sheet::write_all(&plan, &layout, loaded.batch.jpeg_quality, &out, jobs);
     if verbose {

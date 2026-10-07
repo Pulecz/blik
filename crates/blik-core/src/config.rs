@@ -279,6 +279,8 @@ pub struct LoadedConfig {
     pub undo_depth: usize,
     /// `[batch]` (v0.7, D-069): defaults of `blik shrink` / `blik convert`.
     pub batch: BatchConfig,
+    /// `[sheet]` (T-047, D-099): `blik sheet`'s theme and colours.
+    pub sheet: SheetConfig,
     /// `[organize] rename_pattern` (D-074): `blik rename`'s name pattern.
     pub organize_rename_pattern: String,
     /// `[organize] folder_pattern` (D-074): `blik datefolders`' folder pattern.
@@ -337,6 +339,7 @@ impl LoadedConfig {
             edit_undo_memory_mb: crate::edit_undo::DEFAULT_UNDO_MEMORY_MB,
             undo_depth: crate::history::DEFAULT_UNDO_DEPTH,
             batch: BatchConfig::default(),
+            sheet: SheetConfig::default(),
             organize_rename_pattern: crate::organize::DEFAULT_RENAME_PATTERN.to_string(),
             organize_folder_pattern: crate::organize::DEFAULT_FOLDER_PATTERN.to_string(),
             palette: Palette::default(),
@@ -504,6 +507,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "export_dir",
         ],
     ),
+    ("sheet", &["theme", "background", "ink"]),
     (
         "colors",
         &[
@@ -669,6 +673,7 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         w,
     );
     cfg.batch = batch_from_toml(&table, label, w);
+    cfg.sheet = sheet_from_toml(&table, label, w);
     cfg.organize_rename_pattern = pattern_from_toml(
         &table,
         "rename_pattern",
@@ -807,6 +812,48 @@ fn batch_from_toml(table: &toml::Table, label: &str, w: &mut Vec<String>) -> Bat
         metadata,
         export_dir,
     }
+}
+
+/// The `[sheet]` table: a theme preset (`crate::sheet::THEMES`) and colour overrides; the
+/// `--theme` / `--background` / `--ink` flags override each one.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SheetConfig {
+    /// `theme` (default "light").
+    pub theme: Option<String>,
+    /// `background` / `ink`: "R,G,B" or "#rrggbb"; unset = the theme's own.
+    pub background: Option<[u8; 3]>,
+    pub ink: Option<[u8; 3]>,
+}
+
+fn sheet_from_toml(table: &toml::Table, label: &str, w: &mut Vec<String>) -> SheetConfig {
+    let mut c = SheetConfig::default();
+    let Some(sheet) = table.get("sheet").and_then(|v| v.as_table()) else {
+        return c;
+    };
+    if let Some(v) = sheet.get("theme") {
+        match v.as_str() {
+            Some(name) if crate::sheet::Theme::preset(name).is_some() => {
+                c.theme = Some(name.to_string())
+            }
+            _ => w.push(format!(
+                "config: {label} [sheet] theme must be one of {}, using light",
+                crate::sheet::THEMES.join(" | ")
+            )),
+        }
+    }
+    let mut colour = |key: &str| {
+        let v = sheet.get(key)?;
+        let rgb = v.as_str().and_then(crate::sheet::parse_rgb);
+        if rgb.is_none() {
+            w.push(format!(
+                "config: {label} [sheet] {key} must be a \"R,G,B\" or \"#rrggbb\" string, using the theme's"
+            ));
+        }
+        rgb
+    };
+    c.background = colour("background");
+    c.ink = colour("ink");
+    c
 }
 
 /// Warn about tables and keys blik does not know (a typo like `[perf] thumb_wokers` must not be silent).
@@ -1650,6 +1697,29 @@ mod tests {
             crate::edit::DEFAULT_JPEG_FALLBACK_QUALITY
         );
         assert_eq!(cfg.warnings.len(), 1, "{:?}", cfg.warnings);
+    }
+
+    #[test]
+    fn sheet_table_parses_and_warns_on_bad_values() {
+        let cfg = parse(
+            "[sheet]\ntheme = \"dark\"\nbackground = \"230,230,230\"\nink = \"#ffffff\"\n",
+            "t",
+        );
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        assert_eq!(
+            cfg.sheet,
+            SheetConfig {
+                theme: Some("dark".into()),
+                background: Some([230; 3]),
+                ink: Some([255; 3]),
+            }
+        );
+        let bad = parse(
+            "[sheet]\ntheme = \"explorer\"\nbackground = \"300,0,0\"\nborder = 1\n",
+            "t",
+        );
+        assert_eq!(bad.sheet, SheetConfig::default());
+        assert_eq!(bad.warnings.len(), 3, "{:?}", bad.warnings);
     }
 
     #[test]

@@ -67,7 +67,8 @@ next-image) - no sugar, raw CSV + charts in bench/.
   would not shrink is copied as it is. `blik pack --cbz | --pdf -o DIR INPUT...` packs each
   folder's images into one comic archive or PDF, pages in natural order; JPEG pages go into
   the PDF without re-encoding. `blik sheet -o DIR INPUT...` draws contact sheets: each
-  folder's photos as a grid of thumbnails with their names, one JPEG per page.
+  folder's photos as a grid of thumbnails with their names, one JPEG per page; `--theme light |
+  dark | print` (or `--background R,G,B`) sets its colours.
 - Inspect (v0.7, read-only): `blik check INPUT...` finds damaged files (cut-off copies, lost
   sectors in JPEG / PNG / GIF; for WebP / AVIF / HEIC only cut-off files and broken headers)
   and exits 1 when any is damaged; the viewer marks a cut-off JPEG it still shows. `blik

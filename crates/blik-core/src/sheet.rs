@@ -24,6 +24,7 @@ pub struct Layout {
     /// Thumbnail box edge in pixels.
     pub size: u32,
     pub labels: bool,
+    pub theme: Theme,
 }
 
 impl Default for Layout {
@@ -33,6 +34,7 @@ impl Default for Layout {
             rows: 8,
             size: 256,
             labels: true,
+            theme: Theme::default(),
         }
     }
 }
@@ -67,8 +69,62 @@ impl Layout {
     }
 }
 
-const BACKGROUND: [u8; 4] = [0xF2, 0xF2, 0xF2, 0xFF];
-const INK: [u8; 4] = [0x20, 0x20, 0x20, 0xFF];
+/// The colours of a sheet (T-047, D-099): a preset by name, then `background` / `ink` overridden
+/// one by one (`--background`, `[sheet] background`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Theme {
+    pub background: [u8; 3],
+    pub ink: [u8; 3],
+    /// A 1 px frame round each thumbnail (`print`), or none.
+    pub frame: Option<[u8; 3]>,
+}
+
+/// The preset names, the default first.
+pub const THEMES: &[&str] = &["light", "dark", "print"];
+
+impl Theme {
+    /// The preset called `name` (see [`THEMES`]).
+    pub fn preset(name: &str) -> Option<Theme> {
+        let (background, ink, frame) = match name {
+            "light" => ([230; 3], [32; 3], None),
+            "dark" => ([30; 3], [200; 3], None),
+            "print" => ([255; 3], [0; 3], Some([180; 3])),
+            _ => return None,
+        };
+        Some(Theme {
+            background,
+            ink,
+            frame,
+        })
+    }
+}
+
+impl Default for Theme {
+    fn default() -> Self {
+        Theme::preset(THEMES[0]).expect("the default preset exists")
+    }
+}
+
+/// A colour written `R,G,B` (each 0-255) or `#rrggbb`.
+pub fn parse_rgb(s: &str) -> Option<[u8; 3]> {
+    let s = s.trim();
+    if let Some(hex) = s.strip_prefix('#') {
+        if hex.len() != 6 || !hex.is_ascii() {
+            return None;
+        }
+        let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();
+        return Some([byte(0)?, byte(2)?, byte(4)?]);
+    }
+    let parts: Vec<&str> = s.split(',').map(str::trim).collect();
+    match parts.as_slice() {
+        [r, g, b] => Some([r.parse().ok()?, g.parse().ok()?, b.parse().ok()?]),
+        _ => None,
+    }
+}
+
+fn opaque(c: [u8; 3]) -> tiny_skia::Color {
+    tiny_skia::Color::from_rgba8(c[0], c[1], c[2], 0xFF)
+}
 
 struct Pen<'a> {
     b: &'a mut PathBuilder,
@@ -139,7 +195,14 @@ fn fit_label(font: &FontRef, text: &str, px: f32, max: f32) -> String {
 }
 
 /// Draw `text` with its baseline at (x, y).
-fn draw_text(canvas: &mut Pixmap, font: &FontRef, text: &str, px: f32, x: f32, y: f32) {
+fn draw_text(
+    canvas: &mut Pixmap,
+    font: &FontRef,
+    text: &str,
+    px: f32,
+    (x, y): (f32, f32),
+    ink: [u8; 3],
+) {
     let (charmap, outlines) = (font.charmap(), font.outline_glyphs());
     let metrics = font.glyph_metrics(Size::new(px), LocationRef::default());
     let mut builder = PathBuilder::new();
@@ -164,7 +227,7 @@ fn draw_text(canvas: &mut Pixmap, font: &FontRef, text: &str, px: f32, x: f32, y
     }
     if let Some(path) = builder.finish() {
         let mut paint = Paint::default();
-        paint.set_color_rgba8(INK[0], INK[1], INK[2], INK[3]);
+        paint.set_color(opaque(ink));
         paint.anti_alias = true;
         canvas.fill_path(
             &path,
@@ -211,12 +274,8 @@ pub fn render(pages: &[PathBuf], layout: &Layout, jobs: usize) -> (DecodedImage,
     let thumbs = par_thumbs(pages, layout.size, jobs);
     let (w, h) = layout.canvas(pages.len());
     let mut canvas = Pixmap::new(w, h).expect("a non-empty canvas");
-    canvas.fill(tiny_skia::Color::from_rgba8(
-        BACKGROUND[0],
-        BACKGROUND[1],
-        BACKGROUND[2],
-        BACKGROUND[3],
-    ));
+    let theme = layout.theme;
+    canvas.fill(opaque(theme.background));
     let font = font();
     let (pad, cell_h, px) = (
         layout.pad(),
@@ -228,12 +287,27 @@ pub fn render(pages: &[PathBuf], layout: &Layout, jobs: usize) -> (DecodedImage,
         let (c, r) = (i as u32 % layout.cols, i as u32 / layout.cols);
         let (x0, y0) = (pad + c * (layout.size + pad), pad + r * cell_h);
         match thumb {
-            Some(t) => blit(
-                &mut canvas,
-                t,
-                x0 + (layout.size - t.width) / 2,
-                y0 + (layout.size - t.height) / 2,
-            ),
+            Some(t) => {
+                let (x, y) = (
+                    x0 + (layout.size - t.width) / 2,
+                    y0 + (layout.size - t.height) / 2,
+                );
+                if let Some(frame) = theme.frame {
+                    // The pad (at least 4 px) leaves room for the 1 px frame outside the photo.
+                    let rect = tiny_skia::Rect::from_xywh(
+                        x as f32 - 1.0,
+                        y as f32 - 1.0,
+                        t.width as f32 + 2.0,
+                        t.height as f32 + 2.0,
+                    );
+                    if let Some(rect) = rect {
+                        let mut paint = Paint::default();
+                        paint.set_color(opaque(frame));
+                        canvas.fill_rect(rect, &paint, Transform::identity(), None);
+                    }
+                }
+                blit(&mut canvas, t, x, y);
+            }
             None => failed += 1,
         }
         if layout.labels {
@@ -249,8 +323,8 @@ pub fn render(pages: &[PathBuf], layout: &Layout, jobs: usize) -> (DecodedImage,
                 &font,
                 &label,
                 px,
-                x0 as f32 + (layout.size as f32 - tw) / 2.0,
-                baseline,
+                (x0 as f32 + (layout.size as f32 - tw) / 2.0, baseline),
+                theme.ink,
             );
         }
     }
@@ -379,6 +453,7 @@ mod tests {
             rows: 2,
             size: 64,
             labels: true,
+            ..Layout::default()
         };
         let pad = 4;
         let label = (11.0f32 * 1.6).ceil() as u32;
@@ -415,7 +490,7 @@ mod tests {
         assert_eq!(fit_label(&font, "a.jpg", 12.0, 100.0), "a.jpg");
         let mut p = Pixmap::new(120, 30).unwrap();
         p.fill(tiny_skia::Color::WHITE);
-        draw_text(&mut p, &font, "Hello", 16.0, 4.0, 22.0);
+        draw_text(&mut p, &font, "Hello", 16.0, (4.0, 22.0), [32; 3]);
         let dark = p
             .data()
             .as_chunks::<4>()
@@ -437,6 +512,7 @@ mod tests {
             rows: 1,
             size: 64,
             labels: true,
+            ..Layout::default()
         };
         let pages = vec![d.join("red.png"), d.join("blue.png"), d.join("broken.png")];
         let (img, failed) = render(&pages, &l, 2);
@@ -458,8 +534,8 @@ mod tests {
         );
         assert_eq!(
             at(4 + 2 * 68 + 32, 4 + 32)[0],
-            BACKGROUND[0],
-            "the broken one leaves its cell empty"
+            230,
+            "the broken one leaves its cell empty (the light background)"
         );
         let label_band = (4 + 64..img.height - 4).flat_map(|y| (4..4 + 64).map(move |x| (x, y)));
         assert!(
@@ -482,6 +558,7 @@ mod tests {
             rows: 1,
             size: 32,
             labels: false,
+            ..Layout::default()
         };
         let plan = crate::pack::plan(std::slice::from_ref(&book), false).unwrap();
         let out = d.join("out");
@@ -496,5 +573,56 @@ mod tests {
         let again = write_all(&plan, &l, 85, &out, 1);
         assert_eq!(again.sheets[0], out.join("Book-sheet-01 (1).jpg"));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn themes_colour_the_page_and_print_frames_each_photo() {
+        let d = scratch("themes");
+        photo(&d.join("red.png"), 40, 40, [220, 20, 20]);
+        let pages = vec![d.join("red.png")];
+        let corner = |theme: Theme| {
+            let l = Layout {
+                cols: 1,
+                rows: 1,
+                size: 64,
+                labels: false,
+                theme,
+            };
+            let (img, _) = render(&pages, &l, 1);
+            let at = |x: u32, y: u32| {
+                let i = ((y * img.width + x) * 4) as usize;
+                [img.rgba[i], img.rgba[i + 1], img.rgba[i + 2]]
+            };
+            // The 40 px photo sits centred in the 64 px box at (4 + 12, 4 + 12).
+            (at(0, 0), at(15, 15), at(16, 16), at(14, 14))
+        };
+        assert_eq!(corner(Theme::default()).0, [230; 3], "light is the default");
+        assert_eq!(corner(Theme::preset("dark").unwrap()).0, [30; 3]);
+        let (bg, frame, photo_px, outside) = corner(Theme::preset("print").unwrap());
+        assert_eq!(
+            (bg, frame, photo_px, outside),
+            ([255; 3], [180; 3], [220, 20, 20], [255; 3]),
+            "print: white, a 1 px grey frame just outside the photo"
+        );
+        assert_eq!(corner(Theme::default()).1, [230; 3], "no frame in light");
+        let custom = Theme {
+            background: [1, 2, 3],
+            ..Theme::default()
+        };
+        assert_eq!(corner(custom).0, [1, 2, 3]);
+        assert_eq!(Theme::preset("explorer"), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn colours_parse_as_rgb_triples_or_hex() {
+        assert_eq!(parse_rgb("230,230,230"), Some([230; 3]));
+        assert_eq!(parse_rgb(" 1, 2 ,3 "), Some([1, 2, 3]));
+        assert_eq!(parse_rgb("#1e1e1e"), Some([30; 3]));
+        for bad in [
+            "256,0,0", "1,2", "1,2,3,4", "a,b,c", "#12345", "#gggggg", "",
+        ] {
+            assert_eq!(parse_rgb(bad), None, "{bad}");
+        }
     }
 }
