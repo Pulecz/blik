@@ -51,7 +51,9 @@ next-image) - no sugar, raw CSV + charts in bench/.
   `2026/2026-10-07/` inside the folder (`--to ROOT` elsewhere). Without `--apply` both only
   print the plan; nothing is ever replaced, sidecars travel along, files without a capture
   date are skipped (`--mtime-fallback`), and every `--apply` writes an undo log that `blik
-  undo` reverses. `[organize]` sets the patterns.
+  undo` reverses. `[organize]` sets the patterns. `blik fixext` renames files whose bytes
+  are another format (`photo.jpg` that is a PNG -> `photo.png`); `blik rawsplit` moves the
+  RAW half of RAW+JPEG pairs into a `RAW/` subfolder - both dry run unless `--apply`.
 - Clean copies (v0.7): `blik strip -o DIR INPUT...` removes all metadata but the colour
   profile (JPEG, PNG, WebP; the picture is not re-encoded), `--gps-only` just the position.
   `blik orient -o DIR INPUT...` turns photos upright by their EXIF tag (JPEG losslessly; a

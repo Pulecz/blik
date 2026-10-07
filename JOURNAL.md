@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0067 | 2026-10-07 | `blik fixext` and `blik rawsplit` | (this) | D-085, T-034 |
 | 0066 | 2026-10-07 | XMP into PNG and WebP; previews are not lost metadata | (this) | T-044 |
 | 0065 | 2026-10-07 | The file's bytes choose the decoder | (this) | T-014 |
 | 0064 | 2026-10-07 | `?`: the key help overlay | (this) | D-080, T-028 |

@@ -142,3 +142,43 @@ fn bad_input_is_a_usage_error() {
     assert_eq!(o.status.code(), Some(2));
     assert!(text(&o.stderr).contains("not found"));
 }
+
+#[test]
+fn fixext_and_rawsplit_dry_run_apply_and_undo() {
+    let r = root("fixext");
+    let input = r.join("in");
+    dated(&input.join("real.jpg"), "2026:10:07 14:32:05");
+    // a JPEG saved as .png, and a RAW+JPEG pair
+    std::fs::copy(input.join("real.jpg"), input.join("wrong.png")).unwrap();
+    std::fs::write(input.join("real.NEF"), b"raw").unwrap();
+    let dir = input.to_str().unwrap();
+    let o = blik(&r, &["fixext", dir]);
+    let out = text(&o.stdout);
+    assert!(
+        out.contains("wrong.png -> wrong.jpg") && out.contains("dry run"),
+        "{out}"
+    );
+    assert!(
+        out.contains("extension already right 1, unknown format 0"),
+        "{out}"
+    );
+    let o = blik(&r, &["fixext", "--apply", dir]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    assert!(input.join("wrong.jpg").is_file());
+    let o = blik(&r, &["rawsplit", "--apply", dir]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    assert!(input.join("RAW/real.NEF").is_file());
+    assert!(
+        text(&o.stdout).contains("no RAW partner 1"),
+        "{}",
+        text(&o.stdout)
+    );
+    // undo both, newest first
+    for _ in 0..2 {
+        let o = blik(&r, &["undo"]);
+        assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    }
+    assert_eq!(names(&input), ["real.NEF", "real.jpg", "wrong.png"]);
+    let o = blik(&r, &["rawsplit", "--mtime-fallback", dir]);
+    assert_eq!(o.status.code(), Some(2), "rename-only flag refused");
+}

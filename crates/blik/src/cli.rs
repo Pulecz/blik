@@ -252,6 +252,8 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
 pub const ORGANIZE_USAGE: &str =
     "usage: blik rename      [-r] [--apply] [--mtime-fallback] [-v] INPUT...
        blik datefolders [-r] [--apply] [--to ROOT] [--mtime-fallback] [-v] INPUT...
+       blik fixext      [-r] [--apply] [-v] INPUT...
+       blik rawsplit    [-r] [--apply] [-v] INPUT...
        blik undo [LOG]
 
   Organize images in place by their capture date (EXIF DateTimeOriginal). WITHOUT --apply
@@ -261,6 +263,8 @@ pub const ORGANIZE_USAGE: &str =
 
   rename           20261007_143205_P1260112.jpg ([organize] rename_pattern)
   datefolders      INPUT/2026/2026-10-07/P1260112.jpg ([organize] folder_pattern)
+  fixext           a PNG named photo.jpg becomes photo.png (the bytes decide; .JPG -> .PNG)
+  rawsplit         the RAW of a RAW+JPEG pair moves into RAW/: shot.jpg stays, RAW/shot.CR2
   -r, --recursive  folders include their subfolders
   --to ROOT        datefolders: build the date tree under ROOT instead of each input folder
   --mtime-fallback files without a capture date use their modification time (else skipped)
@@ -288,7 +292,7 @@ pub fn run_organize(sub: &str, args: &[String], config_path: Option<&Path>) -> i
             }
             "-r" | "--recursive" => recursive = true,
             "--apply" => apply = true,
-            "--mtime-fallback" => mtime_fallback = true,
+            "--mtime-fallback" if matches!(sub, "rename" | "datefolders") => mtime_fallback = true,
             "-v" | "--verbose" => verbose = true,
             "--to" if sub == "datefolders" => match it.next() {
                 Some(v) => root = Some(absolute(Path::new(v))),
@@ -305,15 +309,16 @@ pub fn run_organize(sub: &str, args: &[String], config_path: Option<&Path>) -> i
     for w in &loaded.warnings {
         eprintln!("blik: {w}");
     }
-    let kind = if sub == "rename" {
-        organize::Kind::Rename {
+    let kind = match sub {
+        "rename" => organize::Kind::Rename {
             pattern: loaded.organize_rename_pattern.clone(),
-        }
-    } else {
-        organize::Kind::DateFolders {
+        },
+        "fixext" => organize::Kind::FixExt,
+        "rawsplit" => organize::Kind::RawSplit,
+        _ => organize::Kind::DateFolders {
             pattern: loaded.organize_folder_pattern.clone(),
             root,
-        }
+        },
     };
     let mut items = Vec::new();
     for input in &inputs {
@@ -338,12 +343,22 @@ pub fn run_organize(sub: &str, args: &[String], config_path: Option<&Path>) -> i
     }
     let plan = organize::plan(&items, &kind, mtime_fallback, &loaded.cull_companions);
     let companions = plan.moves.iter().filter(|m| m.companion).count();
+    let reasons = match sub {
+        "fixext" => format!(
+            "extension already right {}, unknown format {}",
+            plan.in_place, plan.unknown
+        ),
+        "rawsplit" => format!("no RAW partner {}", plan.in_place),
+        _ => format!(
+            "no capture date {}, already {} {}",
+            plan.undated,
+            if sub == "rename" { "named" } else { "in place" },
+            plan.in_place
+        ),
+    };
     let skipped = format!(
-        "{} skipped (no capture date {}, already {} {}{})",
-        plan.undated + plan.in_place + plan.not_utf8,
-        plan.undated,
-        if sub == "rename" { "named" } else { "in place" },
-        plan.in_place,
+        "{} skipped ({reasons}{})",
+        plan.undated + plan.in_place + plan.not_utf8 + plan.unknown,
         if plan.not_utf8 > 0 {
             format!(", non-UTF-8 name {}", plan.not_utf8)
         } else {

@@ -317,6 +317,11 @@ pub const COMPANION_EXTS: &[&str] = &[
     "xmp", "txt", "json", "cr2", "cr3", "nef", "arw", "dng", "raf", "orf", "rw2", "pef", "srw",
 ];
 
+/// RAW file extensions (lowercase): the RAW half of a RAW+JPEG pair (`blik rawsplit`, D-085).
+pub const RAW_EXTS: &[&str] = &[
+    "cr2", "cr3", "nef", "arw", "dng", "raf", "orf", "rw2", "pef", "srw",
+];
+
 /// Sidecar kinds that are also matched by the FULL image name (`shot.jpg.xmp`, `shot.jpg.json` - the
 /// darktable / digiKam and gallery-dl styles), when they are in the list (D-056).
 const FULL_NAME_EXTS: &[&str] = &["xmp", "json"];
@@ -357,7 +362,7 @@ impl CompanionRule {
         self.exts.is_empty()
     }
 
-    fn has(&self, ext: &str) -> bool {
+    pub(crate) fn has(&self, ext: &str) -> bool {
         self.exts.iter().any(|e| e == ext)
     }
 }
@@ -370,6 +375,11 @@ pub struct DirListing {
 }
 
 impl DirListing {
+    /// The file names of the folder, as listed.
+    pub fn names(&self) -> &[OsString] {
+        &self.names
+    }
+
     /// List `dir` once (file names only, no stat). An unreadable folder lists as empty: no companions.
     pub fn read(dir: &Path) -> Self {
         let names = std::fs::read_dir(dir)

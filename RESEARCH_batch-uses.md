@@ -7,7 +7,8 @@ added (D-064..D-068) - the PROPOSED lines below are superseded where the ruling 
 WebP was big (use 19); lossy WebP built (journal 0054); uses 4 + 5 built (journal 0055);
 uses 6 + 7 built (journal 0056);
 use 3 measured by spike S12 (journal 0057);
-uses 3 + 8 built (journal 0058); XMP carry (journal 0066).
+uses 3 + 8 built (journal 0058); XMP carry (journal 0066);
+uses 11 + 12 built (journal 0067).
 
 The owner picked nearly every batch use offered (journal 0042) and asked to "implement only
 the truly useful". This file looks at each use: how the established tools do it, what blik
@@ -227,10 +228,14 @@ the magic-byte sniff already exists (`decode.rs:49`, `with_guessed_format`); ren
 right extension, ` (n)` on collision. Value: low; blik already opens mislabelled files.
 PROPOSED: later, spike n.
 
+blik: HAVE as `blik fixext` (0.6.13, journal 0067).
+
 ### 12. RAW+JPEG pair split
 Practice: photo-manager imports; no standard CLI. blik: the RAW extensions are already the
 companion list (`fileops.rs:256`); move every RAW whose JPEG twin exists into `RAW/`. Value:
 depends on whether the owner shoots RAW+JPEG - unknown. PROPOSED: later, spike n.
+
+blik: HAVE as `blik rawsplit` (0.6.13, journal 0067) - paired RAWs only, lone RAWs stay.
 
 ### 13. Lossless JPEG optimize
 Practice: `jpegtran -optimize -progressive -copy all` (`man jpegtran`; NOTE the default

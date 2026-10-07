@@ -573,6 +573,10 @@ earlier "Batch compress / optimize ... open question O-2" line is superseded)
   moves (hard link + unlink; across filesystems a create-new copy), an undo log written as
   it goes; `blik undo` reverses newest-first, refusing a file whose size / mtime changed or
   whose old name is taken, and removes the date folders the run created once empty.
+- `blik fixext` + `blik rawsplit` (organize, D-085, T-034) - BUILT for 0.6.13 (journal
+  0067): fixext gives a file the extension its bytes say (case kept, full-name sidecars
+  follow, unknown formats counted); rawsplit moves the RAW half of each RAW+JPEG pair with
+  its full-name sidecar into `RAW/` next to it; same dry run / `--apply` / undo log
 - v0.7.x: wrong extensions, RAW split, duplicates, CBZ, PDF, contact sheet, JPEG optimize,
   PNG squeeze (oxipng), animated WebP (T-043; lossy stills moved into v0.7.0, D-072 /
   D-073), JPEG XL view + `cjxl` hook; sRGB with v0.9 colour - PLANNED (D-065, D-068,

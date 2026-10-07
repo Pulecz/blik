@@ -3116,6 +3116,7 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir>
        blik convert -o DIR --to FMT INPUT...    other-format copies into DIR (sources never touched)
        blik strip | orient -o DIR INPUT...      metadata-free / upright copies (`blik strip --help`)
        blik rename | datefolders INPUT...       organize by capture date (dry run unless --apply)
+       blik fixext | rawsplit INPUT...          right extensions / RAW halves into RAW/ (dry run)
        blik undo [LOG]                          reverse the newest rename / datefolders run
        blik check | stats INPUT...              find damaged files / what is in a folder
        blik --help | --version
@@ -3196,7 +3197,9 @@ fn main() -> eframe::Result<()> {
                 std::process::exit(cli::run(sub, &rest, config_path.as_deref()));
             }
             // `blik rename` / `blik datefolders` / `blik undo` (v0.7, D-074): organize in place.
-            sub @ ("rename" | "datefolders") if paths.is_empty() && !init => {
+            sub @ ("rename" | "datefolders" | "fixext" | "rawsplit")
+                if paths.is_empty() && !init =>
+            {
                 let rest: Vec<String> = args.collect();
                 std::process::exit(cli::run_organize(sub, &rest, config_path.as_deref()));
             }

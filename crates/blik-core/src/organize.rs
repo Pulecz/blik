@@ -145,6 +145,10 @@ pub enum Kind {
         pattern: String,
         root: Option<PathBuf>,
     },
+    /// Rename a file whose bytes are another format to that format's extension (D-085).
+    FixExt,
+    /// Move the RAW half of each RAW+JPEG pair into a `RAW/` subfolder next to it (D-085).
+    RawSplit,
 }
 
 impl Kind {
@@ -152,6 +156,8 @@ impl Kind {
         match self {
             Kind::Rename { .. } => "rename",
             Kind::DateFolders { .. } => "datefolders",
+            Kind::FixExt => "fixext",
+            Kind::RawSplit => "rawsplit",
         }
     }
 }
@@ -174,6 +180,8 @@ pub struct Plan {
     pub in_place: usize,
     /// Names that are not valid UTF-8 (the log is TOML text): skipped.
     pub not_utf8: usize,
+    /// fixext: files whose bytes match no format blik knows - left alone.
+    pub unknown: usize,
 }
 
 /// One image to organize and its base folder (datefolders puts its tree there).
@@ -186,6 +194,11 @@ pub struct Input {
 /// Plan the run: dates, target names, clashes (against the disk AND the plan itself), companions.
 /// Reads EXIF and lists folders; changes nothing.
 pub fn plan(inputs: &[Input], kind: &Kind, mtime_fallback: bool, rule: &CompanionRule) -> Plan {
+    match kind {
+        Kind::FixExt => return plan_fixext(inputs, rule),
+        Kind::RawSplit => return plan_rawsplit(inputs, rule),
+        Kind::Rename { .. } | Kind::DateFolders { .. } => {}
+    }
     let mut out = Plan::default();
     let mut listings: HashMap<PathBuf, DirListing> = HashMap::new();
     let mut taken: HashSet<PathBuf> = HashSet::new();
@@ -228,6 +241,7 @@ pub fn plan(inputs: &[Input], kind: &Kind, mtime_fallback: bool, rule: &Companio
                 }
                 (target, stem.to_string())
             }
+            Kind::FixExt | Kind::RawSplit => unreachable!("planned by their own functions above"),
         };
         let listing = listings
             .entry(dir.to_path_buf())
@@ -279,6 +293,207 @@ pub fn plan(inputs: &[Input], kind: &Kind, mtime_fallback: bool, rule: &Companio
                 to,
                 companion: i > 0,
             });
+        }
+    }
+    out
+}
+
+/// The first `stem`, `stem (1)`, ... under `dir` for which every `stem + suffix` is free - on disk
+/// and in the plan so far.
+fn claim(
+    dir: &Path,
+    stem: &str,
+    suffixes: &[String],
+    taken: &HashSet<PathBuf>,
+) -> Option<Vec<PathBuf>> {
+    (0..10_000).find_map(|n| {
+        let s = if n == 0 {
+            stem.to_string()
+        } else {
+            format!("{stem} ({n})")
+        };
+        let targets: Vec<PathBuf> = suffixes
+            .iter()
+            .map(|x| dir.join(format!("{s}{x}")))
+            .collect();
+        targets
+            .iter()
+            .all(|t| !fileops::occupied(t) && !taken.contains(t))
+            .then_some(targets)
+    })
+}
+
+/// The full-name sidecars of `name` in `listing` (`shot.cr2.xmp`): the part after the name.
+fn full_name_rests(name: &str, listing: &DirListing, rule: &CompanionRule) -> Vec<String> {
+    listing
+        .names()
+        .iter()
+        .filter_map(|n| n.to_str())
+        .filter_map(|n| n.strip_prefix(name))
+        .filter(|rest| {
+            rest.strip_prefix('.')
+                .is_some_and(|e| !e.contains('.') && rule.has(&e.to_ascii_lowercase()))
+        })
+        .map(str::to_string)
+        .collect()
+}
+
+/// The extension a format is written with, and the spellings that already count as right.
+fn canonical_ext(kind: crate::check::Kind, head: &[u8]) -> (&'static str, &'static [&'static str]) {
+    use crate::check::Kind as K;
+    match kind {
+        K::Jpeg => ("jpg", &["jpg", "jpeg", "jpe", "jfif"]),
+        K::Png => ("png", &["png"]),
+        K::Webp => ("webp", &["webp"]),
+        K::Gif => ("gif", &["gif"]),
+        K::Tiff => ("tif", &["tif", "tiff"]),
+        K::Bmp => ("bmp", &["bmp"]),
+        K::Svg => ("svg", &["svg", "svgz"]),
+        K::Heif
+            if head
+                .get(8..12)
+                .is_some_and(|b| b == b"avif" || b == b"avis") =>
+        {
+            ("avif", &["avif"])
+        }
+        K::Heif => ("heic", &["heic", "heif", "hif"]),
+    }
+}
+
+fn read_head(path: &Path) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let mut head = Vec::with_capacity(512);
+    std::fs::File::open(path)
+        .and_then(|f| f.take(512).read_to_end(&mut head))
+        .ok()?;
+    Some(head)
+}
+
+/// `blik fixext`: each file whose bytes are another format gets that format's extension (same
+/// case style: `.JPG` -> `.PNG`); its full-name sidecars (`shot.jpg.xmp`) follow, same-stem ones
+/// (`shot.xmp`) still match and stay.
+fn plan_fixext(inputs: &[Input], rule: &CompanionRule) -> Plan {
+    let mut out = Plan::default();
+    let mut listings: HashMap<PathBuf, DirListing> = HashMap::new();
+    let mut taken: HashSet<PathBuf> = HashSet::new();
+    for input in inputs {
+        let path = &input.path;
+        let (Some(dir), Some(stem), Some(name)) = (
+            path.parent(),
+            path.file_stem().and_then(|s| s.to_str()),
+            path.file_name().and_then(|s| s.to_str()),
+        ) else {
+            out.not_utf8 += 1;
+            continue;
+        };
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+        let head = read_head(path).unwrap_or_default();
+        let Some(kind) = crate::check::sniff(Some(&ext.to_ascii_lowercase()), &head) else {
+            out.unknown += 1;
+            continue;
+        };
+        let (canon, aliases) = canonical_ext(kind, &head);
+        if aliases.contains(&ext.to_ascii_lowercase().as_str()) {
+            out.in_place += 1;
+            continue;
+        }
+        let canon = if !ext.is_empty() && ext.chars().all(|c| c.is_ascii_uppercase()) {
+            canon.to_ascii_uppercase()
+        } else {
+            canon.to_string()
+        };
+        let listing = listings
+            .entry(dir.to_path_buf())
+            .or_insert_with(|| DirListing::read(dir));
+        let rests = full_name_rests(name, listing, rule);
+        let suffixes: Vec<String> = std::iter::once(format!(".{canon}"))
+            .chain(rests.iter().map(|r| format!(".{canon}{r}")))
+            .collect();
+        let Some(targets) = claim(dir, stem, &suffixes, &taken) else {
+            continue;
+        };
+        out.images += 1;
+        let sources = std::iter::once(path.clone())
+            .chain(rests.iter().map(|r| dir.join(format!("{name}{r}"))));
+        for (i, (from, to)) in sources.zip(targets).enumerate() {
+            taken.insert(to.clone());
+            out.moves.push(Move {
+                from,
+                to,
+                companion: i > 0,
+            });
+        }
+    }
+    out
+}
+
+/// `blik rawsplit`: the RAW partner of each image (`shot.jpg` + `shot.CR2`) moves into `RAW/` next
+/// to it, with its full-name sidecars (`shot.CR2.xmp`); the image stays. Images without a RAW
+/// partner count as in place; a pair already inside a folder named `RAW` is left alone.
+fn plan_rawsplit(inputs: &[Input], rule: &CompanionRule) -> Plan {
+    let mut out = Plan::default();
+    let mut listings: HashMap<PathBuf, DirListing> = HashMap::new();
+    let mut taken: HashSet<PathBuf> = HashSet::new();
+    for input in inputs {
+        let path = &input.path;
+        let (Some(dir), Some(stem)) = (path.parent(), path.file_stem().and_then(|s| s.to_str()))
+        else {
+            out.not_utf8 += 1;
+            continue;
+        };
+        if dir.file_name().is_some_and(|n| n == "RAW") {
+            out.in_place += 1;
+            continue;
+        }
+        let listing = listings
+            .entry(dir.to_path_buf())
+            .or_insert_with(|| DirListing::read(dir));
+        let raws: Vec<String> = listing
+            .names()
+            .iter()
+            .filter_map(|n| n.to_str())
+            .filter(|n| {
+                let p = Path::new(n);
+                p.file_stem().and_then(|s| s.to_str()) == Some(stem)
+                    && p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                        fileops::RAW_EXTS.contains(&e.to_ascii_lowercase().as_str())
+                    })
+            })
+            .map(str::to_string)
+            .collect();
+        if raws.is_empty() {
+            out.in_place += 1;
+            continue;
+        }
+        let raw_dir = dir.join("RAW");
+        let mut any = false;
+        for raw in raws {
+            let raw_ext = Path::new(&raw)
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("")
+                .to_string();
+            let rests = full_name_rests(&raw, listing, rule);
+            let suffixes: Vec<String> = std::iter::once(format!(".{raw_ext}"))
+                .chain(rests.iter().map(|r| format!(".{raw_ext}{r}")))
+                .collect();
+            let Some(targets) = claim(&raw_dir, stem, &suffixes, &taken) else {
+                continue;
+            };
+            any = true;
+            let sources = std::iter::once(dir.join(&raw))
+                .chain(rests.iter().map(|r| dir.join(format!("{raw}{r}"))));
+            for (i, (from, to)) in sources.zip(targets).enumerate() {
+                taken.insert(to.clone());
+                out.moves.push(Move {
+                    from,
+                    to,
+                    companion: i > 0,
+                });
+            }
+        }
+        if any {
+            out.images += 1;
         }
     }
     out
@@ -730,6 +945,119 @@ mod tests {
             b"late"
         );
         assert!(e.join("x.jpg").is_file(), "the refused source stays");
+    }
+
+    fn png_bytes() -> Vec<u8> {
+        let img = crate::DecodedImage {
+            width: 4,
+            height: 4,
+            rgba: vec![9; 64],
+        };
+        let s = Settings {
+            quality: 80,
+            avif_speed: 10,
+            webp_lossless: false,
+        };
+        encode::encode(&img, Format::Png, s, None).unwrap().bytes
+    }
+
+    #[test]
+    fn fixext_renames_by_content_and_takes_full_name_sidecars() {
+        let d = scratch("fixext");
+        std::fs::write(d.join("a.jpg"), png_bytes()).unwrap();
+        std::fs::write(d.join("a.jpg.xmp"), b"x").unwrap();
+        std::fs::write(d.join("a.xmp"), b"same stem").unwrap();
+        std::fs::write(d.join("B.JPG"), png_bytes()).unwrap();
+        std::fs::write(d.join("B.PNG"), b"taken").unwrap();
+        photo(&d, "c.jpeg", None);
+        std::fs::write(d.join("d.jpg"), b"not an image").unwrap();
+        let files: Vec<PathBuf> = ["a.jpg", "B.JPG", "c.jpeg", "d.jpg"]
+            .iter()
+            .map(|n| d.join(n))
+            .collect();
+        let p = plan(
+            &inputs(&files, &d),
+            &Kind::FixExt,
+            false,
+            &CompanionRule::builtin(),
+        );
+        let pairs: Vec<(String, String)> = p
+            .moves
+            .iter()
+            .map(|m| {
+                let n = |q: &Path| q.file_name().unwrap().to_string_lossy().into_owned();
+                (n(&m.from), n(&m.to))
+            })
+            .collect();
+        assert_eq!(
+            pairs,
+            [
+                ("a.jpg".into(), "a.png".into()),
+                ("a.jpg.xmp".into(), "a.png.xmp".into()),
+                ("B.JPG".into(), "B (1).PNG".into()),
+            ]
+        );
+        assert_eq!((p.images, p.in_place, p.unknown), (2, 1, 1));
+        let log = d.join("log.toml");
+        let r = apply(&p, &log, "fixext").unwrap();
+        assert_eq!(r.moved, 3);
+        assert!(
+            d.join("a.xmp").is_file(),
+            "same-stem sidecar still matches a.png"
+        );
+        let again = plan(
+            &inputs(&[d.join("a.png")], &d),
+            &Kind::FixExt,
+            false,
+            &CompanionRule::builtin(),
+        );
+        assert_eq!(
+            (again.moves.len(), again.in_place),
+            (0, 1),
+            "a second run finds it right"
+        );
+        let u = undo(&log).unwrap();
+        assert_eq!(u.restored, 3);
+        assert_eq!(
+            names(&d),
+            [
+                "B.JPG",
+                "B.PNG",
+                "a.jpg",
+                "a.jpg.xmp",
+                "a.xmp",
+                "c.jpeg",
+                "d.jpg",
+                "log.undone.toml"
+            ]
+        );
+    }
+
+    #[test]
+    fn rawsplit_moves_the_raw_half_into_raw_and_undo_brings_it_back() {
+        let d = scratch("rawsplit");
+        let x = photo(&d, "x.jpg", None);
+        std::fs::write(d.join("x.CR2"), b"raw").unwrap();
+        std::fs::write(d.join("x.CR2.xmp"), b"raw sidecar").unwrap();
+        std::fs::write(d.join("x.xmp"), b"jpeg sidecar").unwrap();
+        let y = photo(&d, "y.jpg", None);
+        let p = plan(
+            &inputs(&[x, y], &d),
+            &Kind::RawSplit,
+            false,
+            &CompanionRule::builtin(),
+        );
+        let tos: Vec<PathBuf> = p.moves.iter().map(|m| m.to.clone()).collect();
+        assert_eq!(tos, [d.join("RAW/x.CR2"), d.join("RAW/x.CR2.xmp")]);
+        assert_eq!((p.images, p.in_place), (1, 1));
+        let log = d.join("log.toml");
+        apply(&p, &log, "rawsplit").unwrap();
+        assert_eq!(names(&d.join("RAW")), ["x.CR2", "x.CR2.xmp"]);
+        assert!(d.join("x.xmp").is_file(), "the JPEG's own sidecar stays");
+        let u = undo(&log).unwrap();
+        assert_eq!(u.restored, 2);
+        assert!(!d.join("RAW").exists(), "the folder it made is gone again");
+        assert!(d.join("x.CR2").is_file() && d.join("x.CR2.xmp").is_file());
     }
 
     #[test]
