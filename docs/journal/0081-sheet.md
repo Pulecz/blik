@@ -63,3 +63,9 @@ planned ab_glyph plus a font file of our own; this replaces that.
 - Rendered here by hand on 8 generated photos and looked at: a 4 x 2 grid, the long name cut
   with "...".
 - Owner: `h26.sh` shows a sheet of the test photos in blik.
+
+## Owner test (H-26, 2026-10-07)
+`h26.sh` wrote one sheet of the 10 test photos (CHECK ok) and the owner looked at it in blik:
+grid and names seen. Their verdict on the look: "looks like a screenshot of windows explorer,
+which means it's bad". The light 242 grey is out; T-047 adds themes (light 230 grey as the new
+default, dark, print, custom RGB). Tagged v0.6.18.

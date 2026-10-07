@@ -57,3 +57,8 @@ hand-written bridge to the C functions.
   (The unit test's decoder, image-webp, blends later frames with a rounding of 255/256 - 120
   becomes 119 - so it compares those frames within 1.)
 - Owner: `h26.sh` converts a generated GIF and shows it playing in blik.
+
+## Owner test (H-26, 2026-10-07)
+`h26.sh` converted a 3-frame GIF made by ImageMagick: 3 frames in the WebP, and with
+`--lossless` every frame differs from the GIF in 0 pixels (ImageMagick compare, CHECK ok). The
+owner watched it play in blik. Tagged v0.6.18.

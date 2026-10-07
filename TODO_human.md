@@ -14,14 +14,7 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-26** (2026-10-07, unblocks tag v0.6.18) Install 0.6.18 and run the test script: contact
-  sheets (journal 0081), animated WebP (0082), PDF page size from EXIF (0080).
-  ```
-  (cd dist && makepkg -sircf)
-  sh h26.sh
-  ```
-  The script stops twice to show you something in blik (close it with q, then Enter). Report
-  back: "done", plus anything that looked wrong; the LLM reads h26.log.
+(nothing)
 
 ## Decide
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
