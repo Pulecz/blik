@@ -15,9 +15,11 @@ pub const USAGE: &str = "usage: blik shrink  -o DIR [OPTIONS] INPUT...
 
   -o, --out DIR        output folder (required)
   -r, --recursive      folders include their subfolders, mirrored under DIR
-  --to FMT             jpeg | png | webp (lossless) | avif   (shrink default: JPEG and PNG stay,
+  --to FMT             jpeg | png | webp | avif   (shrink default: JPEG and PNG stay,
                        anything else becomes JPEG, or PNG when it has transparency)
-  --quality Q          1-100 for jpeg / avif   ([batch] jpeg_quality 85, avif_quality 70)
+  --quality Q          1-100 for jpeg / webp / avif ([batch] jpeg_quality 85, webp_quality 80,
+                       avif_quality 70)
+  --lossless           webp: lossless instead of lossy (screenshots, graphics - big for photos)
   --metadata all|none  carry EXIF / ICC / XMP as far as the format can ([batch] metadata, all)
   --first-frame        write the first frame of an animated image (default: skip it)
   -j, --jobs N         images at once (0 = up to 4; an AVIF encode itself uses every core)
@@ -25,7 +27,7 @@ pub const USAGE: &str = "usage: blik shrink  -o DIR [OPTIONS] INPUT...
   shrink only:
   --size N | WxH       fit inside N x N (or W x H) pixels, never enlarge ([batch] shrink_size 2048)
   --fill WxH           centre-crop to that aspect, then scale to exactly W x H (never enlarge)
-  --max-size SIZE      at most SIZE bytes (500K, 2M; KiB / MiB for 1024s): lowers the jpeg / avif
+  --max-size SIZE      at most SIZE bytes (500K, 2M; KiB / MiB for 1024s): lowers the jpeg / webp / avif
                        quality down to 30, else that file is not written and reported";
 
 /// Run `blik <sub> <args>`; returns the process exit code.
@@ -92,6 +94,7 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
     let mut quality: Option<u8> = None;
     let mut metadata = cfg.metadata;
     let mut first_frame = false;
+    let mut lossless = false;
     let mut jobs = cfg.jobs;
     let mut size: Option<(u32, u32)> = None;
     let mut fill: Option<(u32, u32)> = None;
@@ -109,6 +112,7 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
             "-r" | "--recursive" => recursive = true,
             "-v" | "--verbose" => {}
             "--first-frame" => first_frame = true,
+            "--lossless" => lossless = true,
             "--to" => to = Some(value(a)?.parse()?),
             "--quality" => quality = Some(number(&value(a)?, 1, 100, a)? as u8),
             "--metadata" => {
@@ -154,12 +158,15 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
         other => return Err(format!("unknown command '{other}'")),
     };
     if let (Some(_), Some(f)) = (max_bytes, to) {
-        if !f.is_lossy() {
+        if !f.has_quality(lossless) {
             return Err(format!(
-                "--max-size needs a lossy format; {} has no quality to lower",
+                "--max-size needs a lossy format; {} here has no quality to lower",
                 f.ext()
             ));
         }
+    }
+    if lossless && to != Some(Format::Webp) {
+        return Err("--lossless applies to --to webp".into());
     }
     Ok(Some(Job {
         op,
@@ -170,6 +177,8 @@ fn parse(sub: &str, args: &[String], config_path: Option<&Path>) -> Result<Optio
         quality,
         jpeg_quality: cfg.jpeg_quality,
         avif_quality: cfg.avif_quality,
+        webp_quality: cfg.webp_quality,
+        webp_lossless: lossless,
         avif_speed: cfg.avif_speed,
         metadata,
         first_frame,

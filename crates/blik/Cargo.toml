@@ -21,3 +21,5 @@ libc = "0.2"
 [features]
 # Pass-through so `cargo build -p blik --features heif` enables blik-core's HEIF/AVIF (needs system libheif).
 heif = ["blik-core/heif"]
+# Pass-through: lossy WebP output via the system libwebp (D-072).
+libwebp = ["blik-core/libwebp"]

@@ -30,8 +30,9 @@ TAGGED. Undo history + redo (D-061, journal 0047) = v0.6.4 TAGGED. Pre-v1.0 audi
 runs before the full bench (D-063). Build tiers ruled (D-059, journal 0046). T-006 batch
 sweep ruled (D-064..D-068, journal 0049). `blik shrink` + `blik convert` (CLI) = v0.6.5
 TAGGED (journal 0050); their GUI keys alt+s / alt+x = v0.6.6 TAGGED (journal 0052). Standard
-2.6.0 (journal 0051). Next: T-031..T-033 + S12, T-027 tiers, T-028 `?` help. Milestone order
-lives in ROADMAP.md; v1.0 is D-024.
+2.6.0 (journal 0051). Lossy WebP (system libwebp) = 0.6.7 (journal 0054; owner test H-14).
+Next: T-031..T-033 + S12, T-027 tiers, T-028 `?` help (v0.7.0, D-073), then v0.8. Milestone
+order lives in ROADMAP.md; v1.0 is D-024.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
@@ -130,10 +131,10 @@ debugging time, propose a KB lesson in one line; on the user's yes, add it per t
 
 ## Tests
 - New logic ships with tests (blik-core unit tests; `--selftest*` on generated sandboxes).
-- Code commits: `make test` (runs the package's feature set, heif included), `cargo clippy
-  --workspace --all-targets` with and without `--features blik/heif` (zero warnings), `make
-  fmt-check`. Docs-only and Makefile-only commits skip them; `make docs-check` + `make
-  ascii-check` cover those.
+- Code commits: `make test` (runs the package's feature set, heif + libwebp included),
+  `cargo clippy --workspace --all-targets` with and without `--features
+  blik/heif,blik/libwebp` (zero warnings), `make fmt-check`. Docs-only and Makefile-only
+  commits skip them; `make docs-check` + `make ascii-check` cover those.
 - A decoder behind a cargo feature ships with fixture tests that `make test` runs (D-051).
   Reason: v0.4.2-v0.6.0 refused every HEIF/AVIF; the guard was only compile-checked
   (POSTMORTEM 2026-10-06).

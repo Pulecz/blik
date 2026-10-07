@@ -18,7 +18,8 @@ use crate::{jpeg_meta, DecodedImage};
 pub enum Format {
     Jpeg,
     Png,
-    /// Lossless WebP (lossy WebP needs libwebp - T-039).
+    /// WebP: lossy through the system libwebp when built with `libwebp` (D-072), lossless on request
+    /// or without it.
     Webp,
     Avif,
 }
@@ -34,22 +35,30 @@ impl Format {
         }
     }
 
-    /// Whether `--quality` / `--max-size` mean anything for this format.
-    pub fn is_lossy(self) -> bool {
-        matches!(self, Format::Jpeg | Format::Avif)
+    /// Whether `--quality` / `--max-size` mean anything for this format: JPEG and AVIF always, WebP when
+    /// it is written lossy (asked for, and compiled in).
+    pub fn has_quality(self, webp_lossless: bool) -> bool {
+        match self {
+            Format::Jpeg | Format::Avif => true,
+            Format::Webp => !webp_lossless && crate::webp::LOSSY,
+            Format::Png => false,
+        }
     }
 }
 
 /// The GUI convert chooser (alt+x, D-070): its keys and the line that explains them.
-pub const CHOOSER_HINT: &str = "convert to:  j jpeg   p png   w webp   a avif   (Esc cancels)";
+pub const CHOOSER_HINT: &str =
+    "convert to:  j jpeg   p png   w webp   W webp lossless   a avif   (Esc cancels)";
 
-/// The format a chooser key picks (`j` / `p` / `w` / `a`), or `None` for any other key.
-pub fn chooser_format(key: char) -> Option<Format> {
-    match key {
-        'j' => Some(Format::Jpeg),
-        'p' => Some(Format::Png),
-        'w' => Some(Format::Webp),
-        'a' => Some(Format::Avif),
+/// What a chooser key picks: the format and whether WebP is lossless (`W` = shift+w). `None` for any
+/// other key.
+pub fn chooser_pick(key: char, shift: bool) -> Option<(Format, bool)> {
+    match (key, shift) {
+        ('j', false) => Some((Format::Jpeg, false)),
+        ('p', false) => Some((Format::Png, false)),
+        ('w', false) => Some((Format::Webp, false)),
+        ('w', true) => Some((Format::Webp, true)),
+        ('a', false) => Some((Format::Avif, false)),
         _ => None,
     }
 }
@@ -127,17 +136,24 @@ impl Meta {
 /// Encoder settings.
 #[derive(Debug, Clone, Copy)]
 pub struct Settings {
-    /// 1-100, JPEG and AVIF.
+    /// 1-100, JPEG, AVIF and lossy WebP.
     pub quality: u8,
     /// 1 (slowest, smallest) - 10 (fastest), AVIF only.
     pub avif_speed: u8,
+    /// Write WebP lossless (screenshots, graphics) instead of lossy.
+    pub webp_lossless: bool,
 }
 
-/// An encoded file and the metadata kinds it could not carry ("ICC", "XMP/IPTC/comments", ...).
+/// What a build without the `libwebp` feature does with a lossy WebP request.
+pub const NOTE_WEBP_LOSSLESS: &str = "lossy WebP not compiled in - written lossless";
+
+/// An encoded file, the metadata kinds it could not carry ("ICC", "XMP/IPTC/comments", ...) and
+/// notes on what was written differently from what was asked ([`NOTE_WEBP_LOSSLESS`]).
 #[derive(Debug)]
 pub struct Encoded {
     pub bytes: Vec<u8>,
     pub lost: Vec<&'static str>,
+    pub notes: Vec<&'static str>,
 }
 
 /// Encode `img` (upright, straight RGBA) as `format`, with `meta` when given. The EXIF Orientation of
@@ -150,6 +166,7 @@ pub fn encode(
 ) -> Result<Encoded, String> {
     let quality = settings.quality.clamp(1, 100);
     let mut lost = Vec::new();
+    let mut notes = Vec::new();
     // EXIF for the non-JPEG targets, orientation reset (a TIFF without the tag is carried as is).
     let exif = meta.and_then(|m| m.exif.clone()).map(|mut t| {
         let _ = jpeg_meta::patch_tiff_orientation(&mut t, 1);
@@ -212,7 +229,21 @@ pub fn encode(
             }
             write_pixels(enc, img, opaque).map_err(|e| format!("encode PNG: {e}"))?;
         }
+        #[cfg(feature = "libwebp")]
+        Format::Webp if !settings.webp_lossless => {
+            let lossy = crate::webp::encode_lossy(&img.rgba, img.width, img.height, quality)?;
+            bytes = crate::webp::with_metadata(
+                &lossy,
+                img.width,
+                img.height,
+                icc.as_deref(),
+                exif.as_deref(),
+            )?;
+        }
         Format::Webp => {
+            if !settings.webp_lossless && !crate::webp::LOSSY {
+                notes.push(NOTE_WEBP_LOSSLESS);
+            }
             let mut enc = image::codecs::webp::WebPEncoder::new_lossless(&mut bytes);
             if let Some(p) = icc {
                 enc.set_icc_profile(p)
@@ -240,7 +271,7 @@ pub fn encode(
             write_pixels(enc, img, opaque).map_err(|e| format!("encode AVIF: {e}"))?;
         }
     }
-    Ok(Encoded { bytes, lost })
+    Ok(Encoded { bytes, lost, notes })
 }
 
 /// Hand the pixels to an `image` encoder: RGB when every pixel is opaque (smaller files), else RGBA.
@@ -326,6 +357,7 @@ mod tests {
         Settings {
             quality: 85,
             avif_speed: 10,
+            webp_lossless: false,
         }
     }
 
@@ -350,10 +382,54 @@ mod tests {
     }
 
     #[test]
+    fn webp_is_lossy_when_compiled_in_and_carries_metadata_both_ways() {
+        let img = gradient(64, 48, false);
+        let tiff = b"II\x2a\x00\x08\x00\x00\x00\x01\x00\x12\x01\x03\x00\x01\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00".to_vec();
+        let meta = Meta {
+            exif: Some(tiff),
+            icc: Some(vec![7u8; 33]),
+            ..Meta::default()
+        };
+        for lossless in [false, true] {
+            let s = Settings {
+                webp_lossless: lossless,
+                ..settings()
+            };
+            let out = encode(&img, Format::Webp, s, Some(&meta)).unwrap();
+            let lossy_written = !lossless && crate::webp::LOSSY;
+            // VP8 = lossy bitstream, VP8L = lossless
+            let has = |id: &[u8]| out.bytes.windows(4).any(|w| w == id);
+            assert_eq!(has(b"VP8 "), lossy_written, "lossless={lossless}");
+            assert_eq!(has(b"VP8L"), !lossy_written, "lossless={lossless}");
+            let expect_note = !lossless && !crate::webp::LOSSY;
+            assert_eq!(
+                out.notes,
+                if expect_note {
+                    vec![NOTE_WEBP_LOSSLESS]
+                } else {
+                    vec![]
+                }
+            );
+            let back = Meta::read(&out.bytes);
+            assert_eq!(back.icc, Some(vec![7u8; 33]), "lossless={lossless}");
+            let exif = back.exif.expect("EXIF carried");
+            assert_eq!(&exif[..4], b"II\x2a\x00");
+            assert_eq!(decode(&out.bytes).width(), 64);
+        }
+        assert_eq!(Format::Webp.has_quality(false), crate::webp::LOSSY);
+        assert!(!Format::Webp.has_quality(true));
+        assert!(Format::Jpeg.has_quality(true) && !Format::Png.has_quality(false));
+    }
+
+    #[test]
     fn png_and_webp_are_pixel_exact_with_alpha() {
         let img = gradient(33, 17, true);
+        let lossless = Settings {
+            webp_lossless: true,
+            ..settings()
+        };
         for f in [Format::Png, Format::Webp] {
-            let out = encode(&img, f, settings(), None).unwrap();
+            let out = encode(&img, f, lossless, None).unwrap();
             assert_eq!(decode(&out.bytes).to_rgba8().into_raw(), img.rgba, "{f:?}");
         }
     }
@@ -395,14 +471,27 @@ mod tests {
 
     #[test]
     fn chooser_keys_pick_the_four_formats_and_nothing_else() {
-        assert_eq!(chooser_format('j'), Some(Format::Jpeg));
-        assert_eq!(chooser_format('p'), Some(Format::Png));
-        assert_eq!(chooser_format('w'), Some(Format::Webp));
-        assert_eq!(chooser_format('a'), Some(Format::Avif));
+        assert_eq!(chooser_pick('j', false), Some((Format::Jpeg, false)));
+        assert_eq!(chooser_pick('p', false), Some((Format::Png, false)));
+        assert_eq!(chooser_pick('w', false), Some((Format::Webp, false)));
+        assert_eq!(chooser_pick('w', true), Some((Format::Webp, true)));
+        assert_eq!(chooser_pick('a', false), Some((Format::Avif, false)));
         for c in ['q', 'x', 's', 'J', '1'] {
-            assert_eq!(chooser_format(c), None, "{c}");
+            assert_eq!(chooser_pick(c, false), None, "{c}");
         }
-        for f in ["j jpeg", "p png", "w webp", "a avif", "Esc"] {
+        assert_eq!(
+            chooser_pick('j', true),
+            None,
+            "only W has a shifted meaning"
+        );
+        for f in [
+            "j jpeg",
+            "p png",
+            "w webp",
+            "W webp lossless",
+            "a avif",
+            "Esc",
+        ] {
             assert!(CHOOSER_HINT.contains(f), "{f}");
         }
     }

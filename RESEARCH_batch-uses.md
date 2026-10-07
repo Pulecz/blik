@@ -4,7 +4,7 @@ Status: LIVING inventory (D-028; findings only - verdicts live in DESIGN.md). La
 2026-10-07. Changelog: 2026-10-07 written for T-006 (D-054, D-055); 2026-10-07 owner ruling
 added (D-064..D-068) - the PROPOSED lines below are superseded where the ruling differs.
 2026-10-07 uses 1, 2, 9, 10 built (blik: HAVE lines, journal 0050). 2026-10-07 why blik's
-WebP was big (use 19).
+WebP was big (use 19); lossy WebP built (journal 0054).
 
 The owner picked nearly every batch use offered (journal 0042) and asked to "implement only
 the truly useful". This file looks at each use: how the established tools do it, what blik
@@ -273,8 +273,10 @@ or worse at 1000-1500 px. blik's JPEG is libjpeg-turbo with optimized Huffman ta
 between cjpeg and MozJPEG (UNVERIFIED where exactly). So for photos: AVIF is the format that
 really is smaller (blik has it); lossy WebP is about JPEG's size at web resolutions and wins
 mostly on small images and compatibility with tools that lack AVIF; lossless WebP is for
-screenshots and graphics (where it beats PNG), never photos. PROPOSED (2026-10-07, owner
-pulled lossy WebP forward, T-039 next): webp = LOSSY by default (libwebp, quality ~80,
+screenshots and graphics (where it beats PNG), never photos. blik: HAVE (0.6.7, journal
+0054): lossy by default through the system libwebp, 164 KB on the same synthetic image
+(ImageMagick q80: 175 KB), `--lossless` / chooser `W` for lossless. PROPOSED (2026-10-07,
+owner pulled lossy WebP forward, T-039 next): webp = LOSSY by default (libwebp, quality ~80,
 metadata in the RIFF container), lossless only on request; the pure-Rust build keeps
 lossless and says so.
 

@@ -39,6 +39,7 @@ fn jpeg(path: &Path, w: u32, h: u32) {
     let s = Settings {
         quality: 90,
         avif_speed: 10,
+        webp_lossless: false,
     };
     std::fs::write(path, encode(&img, Format::Jpeg, s, None).unwrap().bytes).unwrap();
 }
@@ -127,6 +128,7 @@ fn metadata_losses_are_one_summary_line_and_per_file_only_with_v() {
     let s = Settings {
         quality: 90,
         avif_speed: 10,
+        webp_lossless: false,
     };
     for name in ["a.jpg", "b.jpg"] {
         let bytes = encode(&img, Format::Jpeg, s, Some(&meta)).unwrap().bytes;

@@ -30,16 +30,18 @@ next-image) - no sugar, raw CSV + charts in bench/.
   file (no folder scan); `--grid` starts in the thumbnail grid; `--verbose` prints what it
   opened plus a first-paint timestamp (the benchmark probe is validated against it);
   `--help` lists every flag. Unknown flags and bad arguments are usage errors.
-- `cargo build --release --features heif` adds HEIC/AVIF decoding (needs the system
-  `libheif`); the default build is pure-Rust and needs no C libraries.
+- `cargo build --release --features heif,libwebp` adds HEIC/AVIF decoding (the system
+  `libheif`) and lossy WebP output (the system `libwebp`); the default build links only
+  libjpeg-turbo (`--no-default-features` drops that too).
 - Batch (v0.7, headless, no window): `blik shrink -o DIR INPUT...` writes smaller copies
   (long edge 2048 px, JPEG quality 85 by default; `--size`, `--fill WxH`, `--max-size 500K`,
-  `--quality`, `--to jpeg|png|webp|avif`), `blik convert -o DIR --to FMT INPUT...`
-  other-format copies. INPUT = files and folders (`-r` keeps subfolders, mirrored under
-  DIR). Sources are only read, nothing in DIR is ever replaced (`name (1).jpg`), photos come
-  out upright, and EXIF / ICC / XMP travel as far as the format allows (the summary counts
-  what could not; `-v` names the files). Animated images are skipped unless `--first-frame`.
-  In the viewer or grid, alt+s shrinks and alt+x converts (j jpeg, p png, w webp, a avif;
+  `--quality`, `--to jpeg|png|webp|avif`; webp is lossy at quality 80, `--lossless` for
+  screenshots and graphics), `blik convert -o DIR --to FMT INPUT...` other-format copies.
+  INPUT = files and folders (`-r` keeps subfolders, mirrored under DIR). Sources are only
+  read, nothing in DIR is ever replaced (`name (1).jpg`), photos come out upright, and EXIF
+  / ICC / XMP travel as far as the format allows (the summary counts what could not; `-v`
+  names the files). Animated images are skipped unless `--first-frame`. In the viewer or
+  grid, alt+s shrinks and alt+x converts (j jpeg, p png, w webp, W lossless webp, a avif;
   Esc cancels) the marked images, else the shown one, into an `export/` subfolder (`[batch]
   export_dir`); `u` deletes those copies again (an edited one is kept), shift+u redoes.
   `blik shrink --help` lists every flag; `[batch]` in the config sets the defaults.

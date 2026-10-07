@@ -448,6 +448,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "shrink_size",
             "jpeg_quality",
             "avif_quality",
+            "webp_quality",
             "avif_speed",
             "jobs",
             "metadata",
@@ -575,6 +576,8 @@ pub struct BatchConfig {
     pub jpeg_quality: u8,
     /// `avif_quality` (1-100, default 70).
     pub avif_quality: u8,
+    /// `webp_quality` (1-100, default 80): lossy WebP (D-072).
+    pub webp_quality: u8,
     /// `avif_speed` (1 slowest / smallest - 10 fastest, default 6).
     pub avif_speed: u8,
     /// `jobs` (0-64, default 0 = min(cores, 4)): images processed at once.
@@ -593,6 +596,7 @@ impl Default for BatchConfig {
             shrink_size: DEFAULT_SHRINK_SIZE,
             jpeg_quality: DEFAULT_JPEG_QUALITY,
             avif_quality: DEFAULT_AVIF_QUALITY,
+            webp_quality: DEFAULT_WEBP_QUALITY,
             avif_speed: DEFAULT_AVIF_SPEED,
             jobs: 0,
             metadata: true,
@@ -644,6 +648,7 @@ fn batch_from_toml(table: &toml::Table, label: &str, w: &mut Vec<String>) -> Bat
         shrink_size: int("shrink_size", 16..=65535, d.shrink_size as usize, w) as u32,
         jpeg_quality: int("jpeg_quality", 1..=100, d.jpeg_quality as usize, w) as u8,
         avif_quality: int("avif_quality", 1..=100, d.avif_quality as usize, w) as u8,
+        webp_quality: int("webp_quality", 1..=100, d.webp_quality as usize, w) as u8,
         avif_speed: int("avif_speed", 1..=10, d.avif_speed as usize, w) as u8,
         jobs: int("jobs", 0..=64, d.jobs, w),
         metadata,
@@ -1244,8 +1249,9 @@ mod tests {
         assert_eq!(cfg.batch, BatchConfig::default());
         assert_eq!(cfg.batch.shrink_size, 2048);
         assert_eq!(cfg.batch.jpeg_quality, 85);
+        assert_eq!(cfg.batch.webp_quality, 80);
         let cfg = parse(
-            "[batch]\nshrink_size = 1920\njpeg_quality = 90\nmetadata = \"none\"\njobs = 2\nexport_dir = \"web\"\n",
+            "[batch]\nshrink_size = 1920\njpeg_quality = 90\nmetadata = \"none\"\njobs = 2\nexport_dir = \"web\"\nwebp_quality = 70\n",
             "t",
         );
         assert_eq!(cfg.batch.shrink_size, 1920);
@@ -1253,6 +1259,7 @@ mod tests {
         assert!(!cfg.batch.metadata);
         assert_eq!(cfg.batch.jobs, 2);
         assert_eq!(cfg.batch.export_dir, "web");
+        assert_eq!(cfg.batch.webp_quality, 70);
         assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
         let cfg = parse(
             "[batch]\navif_speed = 11\nmetadata = \"gps\"\nquality = 3\n",

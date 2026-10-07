@@ -288,6 +288,7 @@ dependencies = [
  "image",
  "kamadak-exif",
  "libheif-rs",
+ "pkg-config",
  "resvg",
  "toml",
  "trash",

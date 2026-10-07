@@ -1189,7 +1189,7 @@ impl App {
                     fill: None,
                     max_bytes: None,
                 };
-                self.start_export(op, None, ctx);
+                self.start_export(op, None, false, ctx);
             }
             Command::Convert => {
                 if self.export.is_some() {
@@ -1394,6 +1394,7 @@ impl App {
         &mut self,
         op: batch::Op,
         to: Option<blik_core::encode::Format>,
+        webp_lossless: bool,
         ctx: &egui::Context,
     ) {
         if self.export.is_some() {
@@ -1416,7 +1417,7 @@ impl App {
             self.status = Some("nothing to export".to_string());
             return;
         }
-        let job = batch::gui_job(op, to, &self.batch_cfg);
+        let job = batch::gui_job(op, to, webp_lossless, &self.batch_cfg);
         let items = batch::gui_items(&paths, &self.batch_cfg.export_dir);
         self.run_export(job, items, false, ctx);
     }
@@ -1643,10 +1644,12 @@ impl eframe::App for App {
                         self.convert_chooser = false;
                         self.status = Some("convert cancelled".to_string());
                     }
-                    Key::Char(c) if chord.mods == Mods::NONE => {
-                        if let Some(f) = blik_core::encode::chooser_format(c) {
+                    Key::Char(c) if !chord.mods.ctrl && !chord.mods.alt && !chord.mods.super_ => {
+                        if let Some((f, lossless)) =
+                            blik_core::encode::chooser_pick(c, chord.mods.shift)
+                        {
                             self.convert_chooser = false;
-                            self.start_export(batch::Op::Convert, Some(f), &ctx);
+                            self.start_export(batch::Op::Convert, Some(f), lossless, &ctx);
                         }
                     }
                     _ => {}

@@ -539,7 +539,7 @@ earlier "Batch compress / optimize ... open question O-2" line is superseded)
   entry per run: `u` deletes the files it made while their size + mtime are unchanged (an
   edited one is kept and named), `U` re-runs it. The view rotation (`r`) is not applied -
   exports use the file's orientation.
-- Lossy WebP (D-072, T-039) - BUILDING. `--to webp` / chooser `w` = lossy at `[batch]
+- Lossy WebP (D-072, T-039) - BUILT for 0.6.7 (journal 0054). `--to webp` / chooser `w` = lossy at `[batch]
   webp_quality` (80) through the system libwebp (own FFI, feature `libwebp`); `--lossless` /
   chooser `W` = lossless (screenshots, graphics). EXIF + ICC go into the RIFF container
   (VP8X, ICCP, EXIF chunks). A build without the feature writes lossless and the summary says

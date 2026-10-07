@@ -379,7 +379,7 @@ q = "quit"
 #   DIR is never replaced (`name (1).jpg`). A folder given with -r keeps its subfolders under DIR.
 #   Every flag (`blik --help`) overrides the key here.
 #   shrink_size  - the long edge shrink fits into (16-65535); never enlarges
-#   jpeg_quality - 1-100;  avif_quality - 1-100;  avif_speed - 1 (slow, smallest) to 10 (fast)
+#   jpeg_quality / webp_quality / avif_quality - 1-100;  avif_speed - 1 (slow, smallest) to 10 (fast)
 #   jobs         - images at once; 0 = up to 4 (each holds a full-size picture in memory)
 #   metadata     - "all" carries EXIF / ICC / XMP as far as the format can (the summary counts what
 #                  could not be carried); "none" writes none
@@ -387,6 +387,7 @@ q = "quit"
 # shrink_size = 2048
 # jpeg_quality = 85
 # avif_quality = 70
+# webp_quality = 80     # lossy WebP (--lossless / the chooser's W write lossless instead)
 # avif_speed = 6
 # jobs = 0
 # metadata = "all"

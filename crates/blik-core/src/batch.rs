@@ -17,6 +17,8 @@ use crate::DecodedImage;
 pub const DEFAULT_SHRINK_SIZE: u32 = 2048;
 /// Built-in `[batch] jpeg_quality`.
 pub const DEFAULT_JPEG_QUALITY: u8 = 85;
+/// Built-in `[batch] webp_quality` (lossy WebP, D-072).
+pub const DEFAULT_WEBP_QUALITY: u8 = 80;
 /// Built-in `[batch] avif_quality`.
 pub const DEFAULT_AVIF_QUALITY: u8 = 70;
 /// Built-in `[batch] avif_speed` (1 slowest/smallest - 10 fastest).
@@ -61,6 +63,9 @@ pub struct Job {
     pub quality: Option<u8>,
     pub jpeg_quality: u8,
     pub avif_quality: u8,
+    pub webp_quality: u8,
+    /// Write WebP lossless (`--lossless`, chooser `W`) instead of lossy.
+    pub webp_lossless: bool,
     pub avif_speed: u8,
     /// Carry the source metadata (`[batch] metadata = "all"`), or write none.
     pub metadata: bool,
@@ -118,6 +123,8 @@ pub enum Outcome {
         bytes_in: u64,
         bytes_out: u64,
         lost: Vec<&'static str>,
+        /// Written differently from what was asked (e.g. lossless WebP without libwebp).
+        notes: Vec<&'static str>,
     },
     /// Already fit, same format: the source bytes copied unchanged.
     Copied {
@@ -141,6 +148,8 @@ pub struct Summary {
     pub metadata_lost: usize,
     /// The same, per kind of metadata ("ICC" -> 3 files), for the summary line.
     pub lost_kinds: std::collections::BTreeMap<&'static str, usize>,
+    /// Notes per kind ([`encode::NOTE_WEBP_LOSSLESS`] -> files).
+    pub notes: std::collections::BTreeMap<&'static str, usize>,
     pub bytes_in: u64,
     pub bytes_out: u64,
 }
@@ -152,9 +161,13 @@ impl Summary {
                 bytes_in,
                 bytes_out,
                 lost,
+                notes,
                 ..
             } => {
                 self.written += 1;
+                for note in notes {
+                    *self.notes.entry(note).or_default() += 1;
+                }
                 self.bytes_in += bytes_in;
                 self.bytes_out += bytes_out;
                 if !lost.is_empty() {
@@ -207,6 +220,9 @@ impl Summary {
                 "; not carried: {} (the target format cannot hold it; -v lists the files)",
                 kinds.join(", ")
             );
+        }
+        for (note, n) in &self.notes {
+            s += &format!("; {note}: {n}");
         }
         s
     }
@@ -349,11 +365,13 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
     let meta = job.metadata.then(|| Meta::read(&bytes));
     let base_quality = job.quality.unwrap_or(match format {
         Format::Avif => job.avif_quality,
+        Format::Webp => job.webp_quality,
         _ => job.jpeg_quality,
     });
     let settings = Settings {
         quality: base_quality,
         avif_speed: job.avif_speed,
+        webp_lossless: job.webp_lossless,
     };
     let encoded = match max_bytes {
         None => encode::encode(&img, format, settings, meta.as_ref())?,
@@ -369,6 +387,7 @@ fn process_inner(job: &Job, item: &Item) -> Result<Outcome, String> {
         bytes_in: bytes.len() as u64,
         bytes_out: encoded.bytes.len() as u64,
         lost: encoded.lost,
+        notes: encoded.notes,
     })
 }
 
@@ -396,9 +415,9 @@ fn fit_budget(
     if top.bytes.len() as u64 <= budget {
         return Ok(top);
     }
-    if !format.is_lossy() {
+    if !format.has_quality(settings.webp_lossless) {
         return Err(format!(
-            "{} bytes is over --max-size {budget}, and {} has no quality to lower (use --to jpeg or avif)",
+            "{} bytes is over --max-size {budget}, and lossless {} has no quality to lower (use --to jpeg, avif or lossy webp)",
             top.bytes.len(),
             format.ext()
         ));
@@ -527,7 +546,12 @@ pub fn export_dir(image_dir: &Path, setting: &str) -> PathBuf {
 }
 
 /// A GUI export job from the `[batch]` config: `to` = the chooser's pick (convert) or `None` (shrink).
-pub fn gui_job(op: Op, to: Option<Format>, cfg: &crate::config::BatchConfig) -> Job {
+pub fn gui_job(
+    op: Op,
+    to: Option<Format>,
+    webp_lossless: bool,
+    cfg: &crate::config::BatchConfig,
+) -> Job {
     Job {
         op,
         inputs: Vec::new(),
@@ -537,6 +561,8 @@ pub fn gui_job(op: Op, to: Option<Format>, cfg: &crate::config::BatchConfig) -> 
         quality: None,
         jpeg_quality: cfg.jpeg_quality,
         avif_quality: cfg.avif_quality,
+        webp_quality: cfg.webp_quality,
+        webp_lossless,
         avif_speed: cfg.avif_speed,
         metadata: cfg.metadata,
         first_frame: false,
@@ -630,6 +656,7 @@ mod tests {
         Settings {
             quality: 90,
             avif_speed: 10,
+            webp_lossless: false,
         }
     }
 
@@ -681,6 +708,8 @@ mod tests {
             quality: None,
             jpeg_quality: DEFAULT_JPEG_QUALITY,
             avif_quality: DEFAULT_AVIF_QUALITY,
+            webp_quality: DEFAULT_WEBP_QUALITY,
+            webp_lossless: false,
             avif_speed: 10,
             metadata: true,
             first_frame: false,
@@ -961,6 +990,7 @@ mod tests {
                 bytes_in: 0,
                 bytes_out: 0,
                 lost,
+                notes: vec![],
             });
         }
         assert_eq!(s.metadata_lost, 2);
@@ -1006,7 +1036,12 @@ mod tests {
         let d = scratch("export-undo");
         let a = jpeg_file(&d, "a.jpg", 200, 100, 1);
         let b = jpeg_file(&d, "b.jpg", 200, 100, 1);
-        let job = gui_job(shrink(64), None, &crate::config::BatchConfig::default());
+        let job = gui_job(
+            shrink(64),
+            None,
+            false,
+            &crate::config::BatchConfig::default(),
+        );
         let items = gui_items(&[a.clone(), b.clone()], "");
         let made = std::sync::Mutex::new(Vec::new());
         let s = run(&job, &items, &|_, o| {

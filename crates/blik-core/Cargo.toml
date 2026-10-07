@@ -28,7 +28,16 @@ turbojpeg = { version = "1.5", default-features = false, features = ["pkg-config
 # Restore the original mtime after a write-back overwrite ([edit] rotate_keeps_mtime).
 filetime = "0.2"
 
+[build-dependencies]
+# Locates the system libwebp for the `libwebp` feature (build.rs); already in the lock file through
+# turbojpeg-sys.
+pkg-config = { version = "0.3", optional = true }
+
 [features]
 default = ["turbo"]
 heif = ["dep:libheif-rs"]
 turbo = ["dep:turbojpeg"]
+# Lossy WebP output (D-072): the SYSTEM libwebp through blik's own four-function FFI (src/webp.rs),
+# linked via pkg-config like libjpeg-turbo / libheif - no C compiled in the build. Without it WebP is
+# written lossless (pure-Rust image-webp) and the summary says so.
+libwebp = ["dep:pkg-config"]
