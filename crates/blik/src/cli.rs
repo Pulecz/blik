@@ -533,6 +533,7 @@ fn byte_size(s: &str) -> Result<u64, String> {
 
 pub const INSPECT_USAGE: &str = "usage: blik check [-r] [-j N] INPUT...
        blik stats [-r] INPUT...
+       blik dupes [-r] [-j N] [--threshold N] [--json] INPUT...
 
   Read-only: nothing is written, moved or deleted. INPUT = image files and folders.
 
@@ -544,14 +545,24 @@ pub const INSPECT_USAGE: &str = "usage: blik check [-r] [-j N] INPUT...
   stats    what the files are, from headers and EXIF only (fast): formats, sizes, pixel and
            date ranges, photos per day, cameras, lenses, ISO / focal length / aperture.
            Counts only - no file names
+  dupes    duplicate images: exact (the same bytes) and near (the same picture re-encoded,
+           resized, converted or slightly cropped, by a 64-bit picture fingerprint). Prints
+           each group's paths, then one summary line. Report only - nothing is deleted
 
   -r, --recursive      folders include their subfolders
-  -j, --jobs N         check: files at once (0 = up to 4)";
+  -j, --jobs N         check: files at once (0 = up to 4); dupes: decodes at once (0 = up to 6)
+  --threshold N        dupes: how different a near duplicate may be, in bits of 64 (0-32,
+                       default 4; 0 = identical fingerprints, 6 and up starts joining
+                       burst shots)
+  --json               dupes: one JSON object per group per line (absolute paths); the
+                       summary goes to stderr";
 
-/// `blik check` / `blik stats`; returns the process exit code.
+/// `blik check` / `blik stats` / `blik dupes`; returns the process exit code.
 pub fn run_inspect(sub: &str, args: &[String]) -> i32 {
     let mut recursive = false;
     let mut jobs = 0usize;
+    let mut threshold = blik_core::dupes::DEFAULT_THRESHOLD;
+    let mut json = false;
     let mut inputs = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -561,11 +572,17 @@ pub fn run_inspect(sub: &str, args: &[String]) -> i32 {
                 return 0;
             }
             "-r" | "--recursive" => recursive = true,
-            "-j" | "--jobs" if sub == "check" => match it.next().map(|v| number(v, 0, 64, a)) {
+            "-j" | "--jobs" if sub != "stats" => match it.next().map(|v| number(v, 0, 64, a)) {
                 Some(Ok(n)) => jobs = n as usize,
                 Some(Err(e)) => return inspect_usage(sub, &e),
                 None => return inspect_usage(sub, &format!("{a} needs a value")),
             },
+            "--threshold" if sub == "dupes" => match it.next().map(|v| number(v, 0, 32, a)) {
+                Some(Ok(n)) => threshold = n as u32,
+                Some(Err(e)) => return inspect_usage(sub, &e),
+                None => return inspect_usage(sub, &format!("{a} needs a value")),
+            },
+            "--json" if sub == "dupes" => json = true,
             s if s.starts_with('-') && s != "-" => {
                 return inspect_usage(sub, &format!("unknown flag '{s}'"))
             }
@@ -584,6 +601,39 @@ pub fn run_inspect(sub: &str, args: &[String]) -> i32 {
     };
     if sub == "stats" {
         println!("{}", blik_core::stats::gather(&files).render());
+        return 0;
+    }
+    if sub == "dupes" {
+        use blik_core::dupes::{self, Group};
+        let report = dupes::find(&files, threshold, jobs);
+        for g in &report.groups {
+            if json {
+                println!("{}", dupes::json_line(g));
+                continue;
+            }
+            match g {
+                Group::Exact(f) => {
+                    println!("exact ({} files, {} bytes each):", f.len(), f[0].bytes)
+                }
+                Group::Near {
+                    max_distance,
+                    files,
+                } => {
+                    println!(
+                        "near ({} files, distance up to {max_distance}):",
+                        files.len()
+                    )
+                }
+            }
+            for f in g.files() {
+                println!("  {}", f.path.display());
+            }
+        }
+        if json {
+            eprintln!("{}", report.line());
+        } else {
+            println!("{}", report.line());
+        }
         return 0;
     }
     let summary = blik_core::check::run(&files, jobs, &|path, verdict| {

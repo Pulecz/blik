@@ -12,6 +12,7 @@ pub mod config;
 pub mod counts;
 pub mod cull;
 pub mod decode;
+pub mod dupes;
 pub mod edit;
 pub mod edit_undo;
 pub mod encode;

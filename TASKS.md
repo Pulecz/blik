@@ -40,7 +40,7 @@ defect Dn, RESEARCH section, spike, owner ask) | what (ending with `done when: .
 | id | status | size | title | source | what |
 |----|--------|------|-------|--------|------|
 | T-034 | done 0067 | S | Fix wrong extensions + RAW+JPEG split (organize) | D-065, D-066, D-085 | Magic-byte sniff -> rename to the real extension; RAW halves of RAW+JPEG pairs into `RAW/`. done when: tests on generated mislabelled files and pairs, dry run / undo log |
-| T-035 | open | M | Duplicate finder | D-065, D-058 | Exact (size then hash) + near-duplicates (image_hasher); threshold shared with S11 (T-026). done when: S11 verdict, then tests on generated near-copies; report only, aggregate output |
+| T-035 | done 0077 | M | Duplicate finder | D-065, D-058 | Exact (size then hash) + near-duplicates (image_hasher); threshold shared with S11 (T-026). done when: S11 verdict, then tests on generated near-copies; report only, aggregate output |
 | T-036 | open | M | Pack to CBZ + PDF (produce) | D-065, D-068 | CBZ: zip with stored entries, zero-padded natural order; PDF: lopdf, JPEG pages without re-encode. done when: archives open in a reader / pdfinfo, tests on generated pages |
 | T-037 | open | M | Contact sheet (produce) | D-065, D-068 | Thumbnail grid + filename labels (ab_glyph + a bundled font). done when: golden-image test on generated thumbnails |
 | T-038 | open | S | Lossless JPEG optimize + PNG squeeze (produce) | D-065, D-068 | turbojpeg `optimize` / `progressive` with all markers copied; oxipng crate (CLI features off), full tier. done when: pixels identical, metadata kept, size never grows (else the original is copied) |

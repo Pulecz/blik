@@ -8,7 +8,8 @@ WebP was big (use 19); lossy WebP built (journal 0054); uses 4 + 5 built (journa
 uses 6 + 7 built (journal 0056);
 use 3 measured by spike S12 (journal 0057);
 uses 3 + 8 built (journal 0058); XMP carry (journal 0066);
-uses 11 + 12 built (journal 0067).
+uses 11 + 12 built (journal 0067);
+use 14 built (journal 0077).
 
 The owner picked nearly every batch use offered (journal 0042) and asked to "implement only
 the truly useful". This file looks at each use: how the established tools do it, what blik
@@ -249,6 +250,8 @@ size then a hash (cheap, no new dependency beyond a hasher); near-duplicates by 
 hash (image_hasher 3.1.1, MIT / Apache, pure Rust). Overlaps spike S11 (burst grouping,
 T-026), which needs the same "how similar" threshold. Value: high for culling card dumps and
 old backups. PROPOSED: later, decided together with S11, spike y.
+blik: HAVE as `blik dupes` (0.6.16, journal 0077, D-092): SipHash + byte compare for exact,
+an own 64-bit dHash (S11, D-090) for near - no image_hasher dependency.
 
 ### 15. Pack to CBZ
 Practice: a ZIP of page images in reading order, zero-padded names, `ComicInfo.xml` optional

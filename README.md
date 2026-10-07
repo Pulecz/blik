@@ -65,7 +65,9 @@ next-image) - no sugar, raw CSV + charts in bench/.
   sectors in JPEG / PNG / GIF; for WebP / AVIF / HEIC only cut-off files and broken headers)
   and exits 1 when any is damaged; the viewer marks a cut-off JPEG it still shows. `blik
   stats INPUT...` sums up formats, sizes, dates per day, cameras, lenses and exposure ranges
-  from headers and EXIF, without file names.
+  from headers and EXIF, without file names. `blik dupes INPUT...` lists duplicate images:
+  byte-identical copies, and the same picture re-encoded, resized, converted or slightly
+  cropped (`--threshold`, `--json` for scripts); it never deletes anything.
 - Package it (Arch): `make build` stages `dist/` and runs makepkg, then
   `sudo pacman -U dist/blik-*.pkg.tar.zst`. Bare `make` lists targets.
 - `blik init` writes a complete, commented default config to

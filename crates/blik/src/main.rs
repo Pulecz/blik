@@ -3606,6 +3606,7 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir>
        blik fixext | rawsplit INPUT...          right extensions / RAW halves into RAW/ (dry run)
        blik undo [LOG]                          reverse the newest rename / datefolders run
        blik check | stats INPUT...              find damaged files / what is in a folder
+       blik dupes INPUT...                      exact + near-duplicate images (report only)
        blik --help | --version
 
   one file  opens its folder positioned at it (riffle); several files = a playlist; a dir = its images
@@ -3692,7 +3693,7 @@ fn main() -> eframe::Result<()> {
                 std::process::exit(cli::run_organize(sub, &rest, config_path.as_deref()));
             }
             // `blik check` / `blik stats` (v0.7, D-076): read-only folder inspection.
-            sub @ ("check" | "stats") if paths.is_empty() && !init => {
+            sub @ ("check" | "stats" | "dupes") if paths.is_empty() && !init => {
                 let rest: Vec<String> = args.collect();
                 std::process::exit(cli::run_inspect(sub, &rest));
             }
