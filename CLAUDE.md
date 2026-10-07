@@ -174,7 +174,7 @@ first, then only the DESIGN sections the current step names.
 ## Commands
 - `make` / `make help` - list targets. `make docs-check` - docs consistency (the standard).
 - `make check` / `make test` / `make fmt` / `make fmt-check` - cargo over the workspace;
-  `make test-minimal` the minimal build, `make test-features` each feature (cargo-hack).
+  `make test-minimal` the minimal build, `make test-features` each feature alone (scripts/test-features.sh).
 - `make hook` - pre-commit (docs-check) + commit-msg (tier 1 bound) hooks; the OWNER's to
   run (it chmods, TODO_human).
 - `make ascii-check` - non-ASCII in tracked *.rs / *.md / *.toml fails.

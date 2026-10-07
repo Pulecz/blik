@@ -28,8 +28,10 @@ T-025 (journal 0071) showed where blik's size comes from. The owner ruled the re
 For people building the package themselves, `dist/PKGBUILD` now starts with
 `_features=(turbo avif-out heif libwebp)`, one comment per switch. Removing a word builds
 without it; an empty list is the minimal pure-Rust build. `make test-minimal` runs every
-test of that minimal build (243 tests). `make test-features` tries each switch alone; it
-needs the cargo-hack tool, not installed here, and says so.
+test of that minimal build (243 tests). `make test-features` tries each switch alone. It first
+needed the cargo-hack tool; on Arch that package depends on rustup, which replaced the owner's
+rust package (H-22), so it is now `scripts/test-features.sh`: plain cargo, no features first,
+then each switch named in crates/blik/Cargo.toml alone.
 
 ## Concepts explained
 - **default-features.** A library's own on-by-default switches. `default-features = false`
@@ -40,7 +42,8 @@ needs the cargo-hack tool, not installed here, and says so.
   pass-through switches (`blik --no-default-features` = minimal).
 - `crates/blik-core/src/encode.rs` - `AVIF_OUT`, `NOTE_NO_AVIF`; `crates/blik/src/cli.rs` +
   `main.rs` refuse AVIF early when it is off.
-- `dist/PKGBUILD` (`_features`), `Makefile` (`test-minimal`, `test-features`).
+- `dist/PKGBUILD` (`_features`), `Makefile` (`test-minimal`, `test-features`),
+  `scripts/test-features.sh`.
 
 ## Measured (2026-10-07)
 Package build (turbo + avif-out + heif + libwebp), stripped: 28,393,208 bytes (0.6.13:

@@ -11,7 +11,7 @@ line of what and why | the exact command or the question | what to report back.
 
 ## Run now
 - **H-22** (2026-10-07, unblocks every cargo run: makepkg, `make test`) Put Arch's `rust`
-  back. `pacman -S cargo-hack` (my advice, not checked) pulled `rustup`, which replaced
+  back. `pacman -S cargo-hack` (the LLM's advice, unchecked) pulled `rustup`, which replaced
   `rust`; cargo now says "no installed toolchains". cargo-hack is dropped for a plain
   script, so it can go:
   ```
