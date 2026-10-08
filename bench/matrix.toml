@@ -1,84 +1,158 @@
-# Named bench runs, split into chunks of about 30 minutes (journal 0097, D-113). Run with
+# Named bench runs, split into chunks (journals 0097, 0099; D-113, D-115). From the repo root:
 #   python -I bench/chunks.py --status RUN
-#   python -I bench/chunks.py --run RUN [--only A,B]
-# Each chunk is one bench.py call with its own CSV + rig manifest (tag RUN-ID); every viewer in a
-# chunk runs round-robin, so drift is shared inside it. Before a chunk: the governor must be
-# `performance` (the owner's sudo line), the running kernel the installed one, load1 under 1.5.
+#   python -I bench/chunks.py --run RUN [--only ID,ID] [--keep-going --max-wait-min 30]
+# Each measured chunk is one bench.py call with its own CSV + rig manifest (tag RUN-ID); every viewer in a
+# chunk runs round-robin, so drift is shared inside it. `checks` are bench_kit preflight checks; a compare
+# step writes PASS / FAIL into bench/results/RUN.verdict.md and, with on_fail = "mark", marks the rest.
+# Every contender runs with --no-net (journal 0099: XnViewMP's update dialog hid its image).
 
+# --- the repeat check alone (DP-1, ~35 min): the same 3-viewer run three times ---
 [reliability]
-note = "the same 12-minute run three times: A, B right after, C after a 10 min pause; compare.py A vs B and A vs C must PASS before any baseline"
+note = "the same run three times on DP-1 (A, B right after, C after a 10 min pause); compare A vs B and A vs C must PASS before numbers are trusted"
+command = ["python", "-I", "bench/bench.py", "--no-net"]
+checks = { display = "DP-1", mode = "3440x1440@175Hz", disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
 
 [[reliability.chunk]]
-id = "A"
+id = "rel-A"
 args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
-estimate_min = 12
+estimate_min = 10
 
 [[reliability.chunk]]
-id = "B"
+id = "rel-B"
 args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
-estimate_min = 12
+estimate_min = 10
 
 [[reliability.chunk]]
-id = "C"
+id = "rel-C"
 pause_before_min = 10
 args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
-estimate_min = 12
+estimate_min = 10
 
-# DRAFT - sized from the reliability pass's minutes per open (journal 0097), not run yet.
-["baseline-0.6.24"]
-note = "the 0.6.x baseline (D-113): every viewer, every set; v1.0 reruns the rows the eframe swap and the audit change"
+[[reliability.chunk]]
+id = "rel-AvB"
+compare = { a = ["rel-A"], b = ["rel-B"], controls = ["swayimg", "qview"] }
+on_fail = "mark"
 
-[["baseline-0.6.24".chunk]]
+[[reliability.chunk]]
+id = "rel-AvC"
+compare = { a = ["rel-A"], b = ["rel-C"], controls = ["swayimg", "qview"] }
+on_fail = "mark"
+
+# --- the night of 2026-10-08 (~4.5 h): reliability, the 0.6.x baseline on DP-1 (D-113), then the same on
+# the headless rig for parity (bench_kit O-1). One command, the owner asleep: run with --keep-going.
+[overnight]
+note = "2026-10-08 night: the repeat check, the 0.6.24 baseline on DP-1 (every viewer, every set), then headless parity chunks compared against their DP-1 twins. A FAILED repeat check marks every later number untrusted."
+command = ["python", "-I", "bench/bench.py", "--no-net"]
+checks = { display = "DP-1", mode = "3440x1440@175Hz", disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+
+[[overnight.chunk]]
+id = "rel-A"
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
+estimate_min = 10
+
+[[overnight.chunk]]
+id = "rel-B"
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
+estimate_min = 10
+
+[[overnight.chunk]]
+id = "rel-C"
+pause_before_min = 10
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
+estimate_min = 10
+
+[[overnight.chunk]]
+id = "rel-AvB"
+compare = { a = ["rel-A"], b = ["rel-B"], controls = ["swayimg", "qview"] }
+on_fail = "mark"
+
+[[overnight.chunk]]
+id = "rel-AvC"
+compare = { a = ["rel-A"], b = ["rel-C"], controls = ["swayimg", "qview"] }
+on_fail = "mark"
+
+[[overnight.chunk]]
 id = "g80-warm"
 args = ["--set", "g80-jpeg", "--runs", "20", "--next"]
-estimate_min = 30
+estimate_min = 35
 
-[["baseline-0.6.24".chunk]]
+[[overnight.chunk]]
 id = "g80-cold-idle"
-args = ["--set", "g80-jpeg", "--runs", "3", "--cold", "--cold-runs", "10", "--idle", "--occluded", "--zoom", "--idle-runs", "3"]
-estimate_min = 30
+args = ["--set", "g80-jpeg", "--runs", "3", "--cold", "--cold-runs", "10", "--idle", "--occluded", "--idle-runs", "3", "--panel-idle"]
+estimate_min = 35
 
-[["baseline-0.6.24".chunk]]
-id = "pics2-sizes"
+[[overnight.chunk]]
+id = "pics2"
 args = ["--set", "pics2", "--runs", "10", "--next"]
 estimate_min = 15
 
-[["baseline-0.6.24".chunk]]
+[[overnight.chunk]]
 id = "jpeg-sizes"
-args = ["--set", "jpeg-sizes", "--runs", "5", "--next"]
-estimate_min = 15
+args = ["--set", "jpeg-sizes", "--runs", "5", "--next", "--idle", "--idle-runs", "2"]
+estimate_min = 20
 
-[["baseline-0.6.24".chunk]]
-id = "formats-1"
+[[overnight.chunk]]
+id = "formats-jpeg-png"
 args = ["--set", "formats", "--runs", "5", "--next", "--first", "01-jpeg.jpg", "--second", "02-png8.png"]
 estimate_min = 10
 
-[["baseline-0.6.24".chunk]]
-id = "formats-2"
+[[overnight.chunk]]
+id = "formats-webp-avif"
 args = ["--set", "formats", "--runs", "5", "--next", "--first", "05-webp-lossless.webp", "--second", "06-avif.avif"]
 estimate_min = 10
 
-[["baseline-0.6.24".chunk]]
-id = "formats-3"
+[[overnight.chunk]]
+id = "formats-heic-jxl"
 args = ["--set", "formats", "--runs", "5", "--next", "--first", "07-heic.heic", "--second", "08-jxl.jxl"]
 estimate_min = 10
 
-[["baseline-0.6.24".chunk]]
-id = "formats-4"
+[[overnight.chunk]]
+id = "formats-gif"
 args = ["--set", "formats", "--runs", "5", "--next", "--first", "13-gif-anim.gif", "--second", "14-gif-anim-big.gif"]
 estimate_min = 10
 
-[["baseline-0.6.24".chunk]]
-id = "formats-5"
+[[overnight.chunk]]
+id = "formats-svg"
 args = ["--set", "formats", "--runs", "5", "--next", "--first", "16-svg-big.svg", "--second", "17-svg.svg"]
 estimate_min = 10
 
-[["baseline-0.6.24".chunk]]
-id = "formats-6"
+[[overnight.chunk]]
+id = "formats-svg-png96"
 args = ["--set", "formats", "--runs", "5", "--next", "--first", "17-svg.svg", "--second", "18-png-96mp.png"]
 estimate_min = 10
 
-[["baseline-0.6.24".chunk]]
+[[overnight.chunk]]
 id = "gallery"
-args = ["--set", "g80-jpeg", "--runs", "1", "--idle", "--idle-runs", "1", "--panel-idle", "--gallery", "--gallery-runs", "5"]
-estimate_min = 20
+args = ["--set", "g80-jpeg", "--runs", "1", "--gallery", "--gallery-runs", "5"]
+estimate_min = 15
+
+# headless parity: the same chunks in bench_kit's private sway; nothing on DP-1 (D-115)
+[[overnight.chunk]]
+id = "hl-rel-A"
+args = ["--rig", "headless", "--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
+checks = { disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+estimate_min = 10
+
+[[overnight.chunk]]
+id = "hl-g80-warm"
+args = ["--rig", "headless", "--set", "g80-jpeg", "--runs", "5", "--next", "--idle", "--idle-runs", "2"]
+checks = { disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+estimate_min = 15
+
+[[overnight.chunk]]
+id = "hl-gallery"
+args = ["--rig", "headless", "--set", "g80-jpeg", "--runs", "1", "--gallery", "--gallery-runs", "3"]
+checks = { disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+estimate_min = 10
+
+[[overnight.chunk]]
+id = "parity-rel"
+compare = { a = ["rel-A"], b = ["hl-rel-A"], controls = ["swayimg", "qview"] }
+
+[[overnight.chunk]]
+id = "parity-g80"
+compare = { a = ["g80-warm"], b = ["hl-g80-warm"], controls = ["swayimg", "qview"] }
+
+[[overnight.chunk]]
+id = "parity-gallery"
+compare = { a = ["gallery"], b = ["hl-gallery"], controls = ["swayimg"] }

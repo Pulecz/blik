@@ -14,19 +14,42 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-34** (2026-10-08, unblocks T-054, the reliability pass) Reboot (the running kernel is
-  7.2.7, the installed one 7.2.8; the chunk runner refuses until they match). After the reboot,
-  start a session and say "reliability". Then, when the LLM asks:
-  ```
-  sudo cpupower frequency-set -g performance
-  ```
-  The LLM checks it took and runs the three reliability chunks (about 46 minutes on DP-1, hands
-  off). At the end, put the governor back:
+- **H-35** (2026-10-08, unblocks the overnight run) The 20 minute window, on your go: close the
+  browser and any mpv (and your unda player: preflight saw `unda` at 100 % of a core), then say
+  "go window". The LLM then runs, hands off for you:
+  - a DP-1 calibrate of all 12 viewers with `--no-net` on g80-jpeg, jpeg-sizes and formats
+    (~9 min; screenshots checked, then deleted): every viewer opens and takes its next key on DP-1
+    without network, and none hangs on a 162 MP file;
+  - one headless reliability chunk (~10 min, nothing on DP-1).
+- **H-34** (2026-10-08, unblocks T-054, the baseline) The overnight run, ~4.5 h on DP-1 then ~35 min
+  headless. Before bed, in this order:
+  1. Close what you can: browser, other programs, mpv, your music player. The run records whatever
+     stays open (window counts per app) and refuses to start a chunk while a process takes over 25 %
+     of a core (it waits up to 30 min).
+  2. Notifications to do-not-disturb (a popup over a viewer would be read as a picture change).
+  3. Stop swayidle for the night, or DP-1 goes dark after 15 min:
+     ```
+     pgrep -a swayidle
+     kill <that pid>
+     ```
+  4. The governor (already `performance` after your reboot; check it):
+     ```
+     cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
+     sudo cpupower frequency-set -g performance
+     ```
+  5. From the repo root, the one command:
+     ```
+     python -I bench/chunks.py --run overnight --keep-going --max-wait-min 30 2>&1 | tee bench/results/overnight.log
+     ```
+     Leave the keyboard and mouse alone; the screen shows viewers all night.
+
+  In the morning:
   ```
   sudo cpupower frequency-set -g powersave
+  python -I bench/chunks.py --status overnight
   ```
-  Quieter numbers come from fewer open apps (the first manifest saw other programs, 14 of a browser
-  windows); close what you can, and the manifest records what stayed open.
+  and start swayidle again as your sway config does (or `swaymsg reload` if it is an `exec_always`).
+  Report back: "done"; the LLM reads bench/results/overnight.verdict.md and the CSVs.
 
 ## Decide
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege

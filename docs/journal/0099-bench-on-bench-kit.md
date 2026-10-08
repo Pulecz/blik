@@ -52,6 +52,27 @@ their second image (43 ms and 101 ms).
   (DP-1: 6.9 / 11.5), 0 false positives.
 - After each batch: owner canaries all alive (26), the rig down with 0 processes left.
 
+## The overnight run (`bench/matrix.toml` run `overnight`, H-34)
+One command before bed: `python -I bench/chunks.py --run overnight --keep-going --max-wait-min 30`.
+It runs, in order (estimated 255 min):
+1. **The repeat check (reliability):** the same 3-viewer chunk on DP-1 three times (rel-A,
+   rel-B right after, rel-C after a 10 minute pause), then compares A vs B and A vs C. A FAIL
+   marks every later chunk: the numbers are kept but not trusted until the noise is found (owner:
+   continue, mark).
+2. **The 0.6.24 baseline on DP-1:** g80-jpeg warm N=20 with next; g80-jpeg file-cold + idle +
+   occluded + panel-idle; pics2; jpeg-sizes; six formats pairs; the 10,000-file gallery.
+3. **Headless parity:** rel-A, g80 warm and the gallery again in the kit's headless rig, then each
+   is compared with its DP-1 twin.
+
+`bench/chunks.py` is now a thin wrapper around bench_kit's runner. The runner:
+- keeps going past a failed chunk and records it;
+- waits up to 30 minutes for load and CPU hogs (a night has cron jobs);
+- refuses a chunk while swayidle or a screen locker runs, or DP-1 is off;
+- writes every result and compare into `bench/results/overnight.verdict.md`.
+
+Every chunk runs `--no-net`. `--zoom` is left out: no viewer in viewers.toml has a zoom key, so it
+would measure nothing.
+
 ## unda's second handoff (2026-10-08, informational, base unda 808ad27)
 unda found its worst miss (4.7 % of a core while paused) because its own probe caused it. The sink
 tap kept PipeWire's graph running, so unda's analyzer repainted 43 times a second. Taken:

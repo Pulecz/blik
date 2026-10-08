@@ -46,14 +46,17 @@ turns into an invalid run.
 
 ## Chunked runs and long-term comparison (journal 0097)
 ```
-python -I bench/chunks.py --status reliability     # what is done / left
-python -I bench/chunks.py --run reliability        # the chunks left, each its own CSV + manifest
+python -I bench/chunks.py --status overnight       # what is done / left
+python -I bench/chunks.py --run overnight --keep-going --max-wait-min 30   # unattended: record failures, go on
 python -I bench/compare.py A.csv -- B.csv          # medians side by side, FLAG over max(5 %, 3 ms)
 python -I bench/manifest.py                        # the rig as a run would record it
 ```
-`bench/matrix.toml` names the runs and their ~30 minute chunks. Before each chunk `chunks.py`
-wants the `performance` governor (`sudo cpupower frequency-set -g performance`, the owner's),
-the running kernel = the installed one, load1 under 1.5, DP-1 at 3440x1440. Every bench.py run
+`bench/matrix.toml` names the runs and their chunks; `bench/chunks.py` runs them through bench_kit's
+chunk runner (journal 0099). Before each chunk the kit's preflight wants the `performance` governor
+(`sudo cpupower frequency-set -g performance`, the owner's), the running kernel's modules installed,
+load1 under 1.5 and no process over 25 % of a core (both waited for), DP-1 powered at 3440x1440, no
+swayidle or screen locker, and no contender already running. `--rig headless` chunks skip the display
+checks. Compare steps write PASS / FAIL into `bench/results/RUN.verdict.md`. Every bench.py run
 now writes `<csv stem>.manifest.json` + `.packages.txt` beside its CSV: kernels, governor,
 RAM / swap / load / temperatures, GPU drivers, open windows per app, blik's git state and binary
 hash, the bench files' hashes, every package. `compare.py` diffs two manifests too.
