@@ -109,3 +109,5 @@ read the files a move would take away.
   - Before this change, those 741 ms were one frozen frame.
   - Bin 50 and inbox 0 after the move; every file back byte for byte and the bin empty after
     the undo. PASS.
+- Owner test on the package: H-30 PASS on 0.6.23. The numbers are in journal 0092. The 0.6.22
+  run found the rotate-undo bytes that D-108 fixed.

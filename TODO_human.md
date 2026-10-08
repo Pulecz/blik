@@ -14,16 +14,7 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-30** (2026-10-08, unblocks tag v0.6.23) Install 0.6.23 and run the test script: the
-  file work off the window thread (T-049, journal 0091) and the byte-exact rotate undo (D-108,
-  journal 0092) on copies of your photos - a move to another filesystem (/tmp) and its undo,
-  ONE rotate + undo, ctrl+c.
-  ```
-  (cd dist && makepkg -sircf)
-  sh h30.sh
-  ```
-  The script stops once with the keys to press in blik (q, then Enter here). It replaces your
-  clipboard. Report back: "done", plus whether blik ever froze; the LLM reads h30.log.
+- (none)
 
 ## Decide
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege

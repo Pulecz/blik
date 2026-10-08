@@ -77,3 +77,13 @@ never file names, so the log can be read on real photos.
   and `stat` shows the old modified time.
 - The owner: `sh h30.sh` (H-30, rewritten), which checks 10 of 10 photos byte for byte after one
   rotate and its undo.
+
+## Owner test (H-30, 2026-10-08, package 0.6.23, the owner's 10 photos)
+Every check passed, and blik never froze:
+- **The move to /tmp and its undo:** 16 ms and 223 ms; the longest frame was 0.5 ms.
+- **The rotate and its undo:** one rotate written (146 ms), one undo with its file back.
+- **The photos:** 10 of 10 identical to the originals, byte for byte, with 0 changed of any
+  kind.
+- **ctrl+c:** the clipboard holds one of the photos, byte for byte.
+
+v0.6.23 is tagged on e5d5065. 0.6.22 was never tagged: its run found the rotate-undo bytes.
