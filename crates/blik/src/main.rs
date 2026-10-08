@@ -3863,12 +3863,13 @@ fn run_selftest_thumbs(dir: &Path, max: Option<usize>, config_path: Option<&Path
     let tries = (st.preview + st.scaled + st.full + st.failed).max(1) as f64;
     let busy = (st.read_ms + st.decode_ms) / (workers.max(1) as f64 * run_ms.max(1.0)) * 100.0;
     println!(
-        "  pool: {} camera preview, {} scaled, {} full decode, {} failed; per thumb read {:.1} ms + \
-         decode {:.1} ms; workers busy {busy:.0} %",
+        "  pool: {} camera preview, {} scaled, {} full decode, {} failed, {} skipped as in flight; per thumb \
+         read {:.1} ms + decode {:.1} ms; workers busy {busy:.0} %",
         st.preview,
         st.scaled,
         st.full,
         st.failed,
+        st.in_flight,
         st.read_ms / tries,
         st.decode_ms / tries
     );
@@ -3966,7 +3967,7 @@ fn selftest_jpeg_sources(items: &[blik_core::playlist::Item]) {
     };
     let show = |name: &str, unit: &str, v: &mut Vec<f64>| match spread(v) {
         Some((m, mean, p90)) => println!(
-            "  jpeg {name}: {} files, median {m:.1} / mean {mean:.1} / p90 {p90:.1} {unit}",
+            "  jpeg {name}: {} files, median {m:.1}, mean {mean:.1}, p90 {p90:.1} {unit}",
             v.len()
         ),
         None => println!("  jpeg {name}: 0 files"),

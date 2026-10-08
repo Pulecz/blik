@@ -46,11 +46,21 @@ const THUMB_BYTES_CAP: usize = 256 * 1024 * 1024;
 /// eviction ranking (`order[0]` is the center, never evicted). `dirty` is set by [`Thumbnailer::forget`] for
 /// an id inside the window, so the NEXT `set_want` refills the queue even when the ids are unchanged. `stop`
 /// ends every worker.
+///
+/// `in_flight` is the ids a worker is decoding right now. `set_want` refills the queue with the whole
+/// window on every scroll step, so without it a second worker would decode an id the first is still on -
+/// on a fast scroll over slow files several workers piled onto the same photo (2411 decodes for 2000
+/// images on the T-050 sandbox). `stale` is an in-flight id that [`Thumbnailer::forget`] dropped: its
+/// result is thrown away when it lands, and the window is marked dirty so it is decoded again.
+///
+/// Lock order: `want` before `cache`, never the other way.
 #[derive(Default)]
 struct Want {
     queue: VecDeque<(ItemId, Source)>,
     wanted: HashSet<ItemId>,
     order: Vec<ItemId>,
+    in_flight: HashSet<ItemId>,
+    stale: HashSet<ItemId>,
     dirty: bool,
     stop: bool,
 }
@@ -81,6 +91,8 @@ struct Stats {
     scaled: AtomicUsize,
     full: AtomicUsize,
     failed: AtomicUsize,
+    /// Queue entries skipped because another worker was decoding that id already.
+    in_flight: AtomicUsize,
 }
 
 /// A snapshot of [`Stats`] (`Thumbnailer::stats`): milliseconds summed over every worker.
@@ -92,6 +104,7 @@ pub struct PoolStats {
     pub scaled: usize,
     pub full: usize,
     pub failed: usize,
+    pub in_flight: usize,
 }
 
 /// A handle to the background thumbnail worker-pool. Dropping it stops and joins every worker.
@@ -151,15 +164,16 @@ impl Thumbnailer {
     /// changed). Marks the window dirty if the id is in it, so the grid's next per-frame `set_want` refills
     /// the queue and a worker re-decodes it - no extra wakeup of its own.
     pub fn forget(&self, id: ItemId) {
-        {
-            let mut c = self.shared.cache.lock().unwrap();
-            c.ready.remove(&id);
-            c.failed.remove(&id);
-        }
         let mut w = self.shared.want.lock().unwrap();
+        if w.in_flight.contains(&id) {
+            w.stale.insert(id);
+        }
         if w.wanted.contains(&id) {
             w.dirty = true;
         }
+        let mut c = self.shared.cache.lock().unwrap();
+        c.ready.remove(&id);
+        c.failed.remove(&id);
     }
 
     /// Drop EVERY cached thumbnail and the pending window (a folder change replaced the whole list,
@@ -211,6 +225,7 @@ impl Thumbnailer {
             scaled: n(&s.scaled),
             full: n(&s.full),
             failed: n(&s.failed),
+            in_flight: n(&s.in_flight),
         }
     }
 
@@ -256,6 +271,11 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
                         if !w.wanted.contains(&id) {
                             continue;
                         }
+                        // Another worker is on it already (the queue was refilled meanwhile).
+                        if !w.in_flight.insert(id) {
+                            shared.stats.in_flight.fetch_add(1, Ordering::Relaxed);
+                            continue;
+                        }
                         let order = w.order.clone();
                         break (id, source, order);
                     }
@@ -266,16 +286,28 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
             }
         };
         let center = order.first().copied();
-        // Skip anything already decoded or already known-bad (another worker may have raced it).
-        {
+        // Skip anything already decoded or already known-bad.
+        let done = {
             let c = shared.cache.lock().unwrap();
-            if c.ready.contains_key(&id) || c.failed.contains_key(&id) {
-                continue;
-            }
+            c.ready.contains_key(&id) || c.failed.contains_key(&id)
+        };
+        if done {
+            shared.want.lock().unwrap().in_flight.remove(&id);
+            continue;
         }
         let result = decode_thumb(&source, &shared.stats);
         {
+            let mut w = shared.want.lock().unwrap();
+            w.in_flight.remove(&id);
+            if w.stale.remove(&id) {
+                // forgotten while decoding: the file changed under us; decode it again
+                w.dirty = true;
+                drop(w);
+                wake();
+                continue;
+            }
             let mut c = shared.cache.lock().unwrap();
+            drop(w);
             match result {
                 Ok(img) => {
                     c.ready.insert(id, Arc::new(img));
@@ -463,6 +495,40 @@ mod tests {
         );
         assert!(s.read_ms > 0.0 && s.decode_ms > 0.0, "{s:?}");
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// Scroll steps refill the queue while a slow decode runs: no second worker takes the same id.
+    #[test]
+    fn a_refilled_window_does_not_decode_an_id_twice() {
+        let slow = temp_png_path();
+        image::RgbaImage::from_fn(3000, 2000, |x, y| {
+            image::Rgba([(x % 251) as u8, (y % 241) as u8, (x ^ y) as u8, 255])
+        })
+        .save(&slow)
+        .expect("write test png");
+        let quick = temp_png_path();
+        image::RgbaImage::new(64, 64)
+            .save(&quick)
+            .expect("write test png");
+
+        let t = Thumbnailer::new(|| {}, 4);
+        let one = (1u64, Source::File(slow.clone()));
+        let two = (2u64, Source::File(quick.clone()));
+        for i in 0..40 {
+            // two different windows in turn: each change refills the queue with id 1 at the front
+            if i % 2 == 0 {
+                t.set_want(vec![one.clone()]);
+            } else {
+                t.set_want(vec![one.clone(), two.clone()]);
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        t.set_want(vec![one, two]);
+        poll_some(|| t.get(1)).expect("the slow one decoded");
+        poll_some(|| t.get(2)).expect("the quick one decoded");
+        assert_eq!(t.decoded_count(), 2, "{:?}", t.stats());
+        let _ = std::fs::remove_file(&slow);
+        let _ = std::fs::remove_file(&quick);
     }
 
     #[test]

@@ -91,6 +91,24 @@ What this says:
 The first sandbox run (2000 hard links to the ten G80 files under target/) turned up a pool
 fault. It decoded 2411 thumbnails for 2000 images (next section).
 
+## The duplicate decodes (fixed)
+Every scroll step hands the pool the whole window again, nearest first. A worker skipped an id
+that was already decoded, but not one another worker was still decoding. So the next free worker
+took the same photo again. On the sandbox that made 2411 decodes for 2000 images. On slow files
+it is worse: a photo stays in flight across several scroll steps, and every step can send one
+more worker to it.
+- The pool now keeps the ids in flight, and a worker skips those.
+- An id that `forget` drops while it is in flight (an undo restored the file) is thrown away
+  when it lands and decoded again.
+- Sandbox, twice: 2000 decodes for 2000 images, with 221 and 272 skips where a worker was
+  already on that id.
+- The unit test `a_refilled_window_does_not_decode_an_id_twice` makes 5 decodes for 2 images
+  without the fix.
+
+The "thumbnails while scrolling" figures above (H-31) counted the duplicates too. So the true
+rate on the owner's folder was lower than 25-26/s, by an unknown amount. The fix serves the grid
+in the app as well, not just the bench. H-32 measures the fixed build.
+
 ## Concepts explained
 - **MPF (Multi-Picture Format).** A CIPA standard: an index in an APP2 segment listing extra JPEG
   images appended after the main one. `check::mpf_images` already read it for `blik check`
@@ -128,7 +146,7 @@ fault. It decoded 2411 thumbnails for 2000 images (next section).
   the decode halved and the rate stayed at 25-26/s. What limits it is UNVERIFIED (H-32).
 
 ## How to verify
-- `just test`: `jpeg_thumb::tests::*` (8 tests).
+- `just test`: `jpeg_thumb::tests::*` (8 tests), `thumbs::tests::a_refilled_window_does_not_decode_an_id_twice`.
 - `blik --selftest-thumbs bench/images/g80-jpeg`: the source lines above.
 - The owner: `sh h31.sh <folder>` (H-31). It runs the installed 0.6.23 and this build on the
   same folder, with counts and times only.
