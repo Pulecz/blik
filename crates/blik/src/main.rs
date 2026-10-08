@@ -3820,6 +3820,8 @@ fn run_selftest_thumbs(dir: &Path, max: Option<usize>, config_path: Option<&Path
         "  scan: {scan_ms:.0} ms  ({workers} workers, grid window {window} cells, step {step}, dwell {DWELL_MS}ms)"
     );
 
+    selftest_jpeg_sources(pl.items());
+
     let mut peak_rss = rss_kb();
     let mut center = 0usize;
     let mut last_print = Instant::now();
@@ -3865,6 +3867,86 @@ fn run_selftest_thumbs(dir: &Path, max: Option<usize>, config_path: Option<&Path
         rss_kb() / 1024
     );
     0
+}
+
+/// `--selftest-thumbs`' JPEG pass (T-050): up to 100 JPEGs spread over the folder, one thread, each
+/// thumbnailed three ways - the full decode, the camera's preview, the scaled decode - with the median
+/// time of each, how many files each source can serve, and whether the preview shows the same picture
+/// as the photo's own pixels. Counts and times only: no file names (it runs on the owner's photos).
+fn selftest_jpeg_sources(items: &[blik_core::playlist::Item]) {
+    use blik_core::jpeg_thumb::{difference, preview_thumb, scaled_thumb};
+    const SAMPLE: usize = 100;
+    const PX: u32 = 256;
+    let jpegs: Vec<&Path> = items
+        .iter()
+        .filter_map(|it| it.source.path())
+        .filter(|p| {
+            p.extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"))
+        })
+        .collect();
+    if jpegs.is_empty() {
+        return;
+    }
+    let stride = jpegs.len().div_ceil(SAMPLE).max(1);
+    let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
+    let (mut full, mut preview, mut scaled) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut unreadable, mut same, mut differ, mut other_shape) = (0, 0, 0, 0);
+    let mut sampled = 0;
+    for path in jpegs.iter().step_by(stride) {
+        sampled += 1;
+        let Ok(bytes) = std::fs::read(path) else {
+            unreadable += 1;
+            continue;
+        };
+        let t = Instant::now();
+        let whole = blik_core::decode::decode_bytes(Some("jpg"), &bytes)
+            .ok()
+            .and_then(|f| f.frames.into_iter().next())
+            .map(|f| blik_core::downscale_to_fit(&f.image, PX));
+        if whole.is_some() {
+            full.push(ms(t));
+        }
+        let t = Instant::now();
+        let from_preview = preview_thumb(&bytes, PX);
+        if from_preview.is_some() {
+            preview.push(ms(t));
+        }
+        let t = Instant::now();
+        if scaled_thumb(&bytes, PX).is_some() {
+            scaled.push(ms(t));
+        }
+        if let (Some(p), Some(w)) = (&from_preview, &whole) {
+            match difference(p, w) {
+                Some(d) if d <= 25.0 => same += 1,
+                Some(_) => differ += 1,
+                None => other_shape += 1,
+            }
+        }
+    }
+    let median = |v: &mut Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v.get(v.len() / 2).copied()
+    };
+    let show = |name: &str, v: &mut Vec<f64>| match median(v) {
+        Some(m) => println!(
+            "  jpeg {name}: {} files, median {m:.1} ms per thumb",
+            v.len()
+        ),
+        None => println!("  jpeg {name}: 0 files"),
+    };
+    println!(
+        "  jpeg sources (one thread, {sampled} of {} JPEGs, every {stride}th):",
+        jpegs.len()
+    );
+    show("full decode", &mut full);
+    show("camera preview", &mut preview);
+    show("scaled decode", &mut scaled);
+    println!(
+        "  jpeg preview vs the photo's pixels: {same} same, {differ} differ, {other_shape} another shape, \
+         {unreadable} unreadable"
+    );
 }
 
 /// Current resident set size in kB from /proc/self/status (0 if unavailable, e.g. non-Linux).

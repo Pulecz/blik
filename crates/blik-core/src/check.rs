@@ -279,7 +279,7 @@ fn unexpected(b: &[u8], end: usize, at: usize) -> String {
 /// The images the camera's MPF index (APP2 `MPF\0`) lists, as (file offset, size); entry 0 is the
 /// main image (offset 0). Offsets of the others count from the index's own TIFF header. `None` when
 /// there is no index or it cannot be read.
-fn mpf_images(b: &[u8]) -> Option<Vec<(usize, usize)>> {
+pub(crate) fn mpf_images(b: &[u8]) -> Option<Vec<(usize, usize)>> {
     let mut pos = 2usize;
     while pos + 4 <= b.len() && b[pos] == 0xFF {
         let m = b[pos + 1];
@@ -338,6 +338,54 @@ fn mpf_entries(t: &[u8], base: usize) -> Option<Vec<(usize, usize)>> {
         return Some(out);
     }
     None
+}
+
+/// Test data: `main` with an MPF index (APP2) listing it and `preview`, which follows right after it
+/// (the camera layout without Panasonic's alignment bytes).
+#[cfg(test)]
+pub(crate) fn with_mpf(mut main: Vec<u8>, preview: &[u8], little: bool) -> Vec<u8> {
+    let w16 = |v: u16| {
+        if little {
+            v.to_le_bytes()
+        } else {
+            v.to_be_bytes()
+        }
+    };
+    let w32 = |v: u32| {
+        if little {
+            v.to_le_bytes()
+        } else {
+            v.to_be_bytes()
+        }
+    };
+    let mut tiff: Vec<u8> = if little {
+        b"II".to_vec()
+    } else {
+        b"MM".to_vec()
+    };
+    tiff.extend_from_slice(&w16(42));
+    tiff.extend_from_slice(&w32(8));
+    tiff.extend_from_slice(&w16(1));
+    tiff.extend_from_slice(&w16(0xB002));
+    tiff.extend_from_slice(&w16(7));
+    tiff.extend_from_slice(&w32(32));
+    tiff.extend_from_slice(&w32(26));
+    tiff.extend_from_slice(&w32(0));
+    tiff.extend_from_slice(&[0u8; 32]); // the two entries, patched below
+    let mut seg = vec![0xFF, 0xE2];
+    seg.extend_from_slice(&((2 + 4 + tiff.len()) as u16).to_be_bytes());
+    seg.extend_from_slice(b"MPF\0");
+    seg.extend_from_slice(&tiff);
+    crate::jpeg_meta::splice_after_app0(&mut main, &seg);
+    let base = main.windows(4).position(|w| w == b"MPF\0").unwrap() + 4;
+    let main_len = main.len();
+    main.extend_from_slice(preview);
+    let entries = base + 26;
+    let mut put = |at: usize, v: u32| main[at..at + 4].copy_from_slice(&w32(v));
+    put(entries + 4, main_len as u32);
+    put(entries + 16 + 4, preview.len() as u32);
+    put(entries + 16 + 8, (main_len - base) as u32);
+    main
 }
 
 /// Walk one JPEG starting at `start` (its SOI) to its EOI; the offset just after the EOI.

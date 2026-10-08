@@ -161,7 +161,7 @@ known to change, UNVALIDATED = claimed or unmeasured, REJECTED = will not be bui
 | `Source` input seam | blik-core source.rs | UNVALIDATED | only `File` built; HTTP/bytes/stdin variants are the a media library organizer seam |
 | scan + playlist + prefetch | blik-core scan.rs, playlist.rs, prefetch.rs | KEEP | D-010 idle bet measured 0.0% |
 | cull + fileops | blik-core cull.rs, fileops.rs | KEEP | D-018, D-019; unit + `--selftest-cull` |
-| thumbnails (memory pool) | blik-core thumbs.rs | KEEP | on-disk freedesktop cache (D-013) not built: v0.8 |
+| thumbnails (memory pool) | blik-core thumbs.rs, jpeg_thumb.rs | KEEP | JPEG: camera preview, else scaled decode (D-109, journal 0094); on-disk cache (D-013) only if T-050's numbers ask |
 | tree + counts + recent | blik-core tree.rs, counts.rs, recent.rs | KEEP | S6 |
 | config + input (keymap) | blik-core config.rs, input.rs | KEEP | D-011; trie / count / palette not built |
 | structural edit write-back | blik-core edit.rs | KEEP | D-035, D-038, D-042; resize + convert not built |

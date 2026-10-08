@@ -27,7 +27,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 
-use crate::decode::{decode, DecodeError};
+use crate::decode::DecodeError;
 use crate::playlist::ItemId;
 use crate::source::Source;
 use crate::{downscale_to_fit, DecodedImage};
@@ -249,9 +249,16 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
 }
 
 /// Decode `source` and downscale its first frame to a `THUMB_PX` thumbnail (aspect preserved). Animated
-/// images thumbnail their first frame; the grid is a still overview.
+/// images thumbnail their first frame; the grid is a still overview. A JPEG takes the camera's preview
+/// or a scaled decode when one fits (T-050, `jpeg_thumb`), else the full decode below.
 fn decode_thumb(source: &Source) -> Result<DecodedImage, DecodeError> {
-    let frames = decode(source)?;
+    let bytes = source
+        .read_bytes()
+        .map_err(|e| DecodeError::Io(e.to_string()))?;
+    if let Some(t) = crate::jpeg_thumb::thumb(&bytes, THUMB_PX) {
+        return Ok(t);
+    }
+    let frames = crate::decode::decode_bytes(source.ext().as_deref(), &bytes)?;
     let first = frames
         .frames
         .first()

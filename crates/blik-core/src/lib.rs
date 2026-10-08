@@ -21,6 +21,7 @@ pub mod fileops;
 pub mod history;
 pub mod input;
 pub(crate) mod jpeg_meta;
+pub mod jpeg_thumb;
 pub mod open_with;
 pub mod organize;
 pub mod pack;

@@ -14,7 +14,16 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- (none)
+- **H-31** (2026-10-08, unblocks T-050 done, the T-015 cache ruling) Thumbnail speed on your big
+  photo folder (the 153k one, or any large JPEG folder): the installed 0.6.23 against this repo's
+  build (journal 0094). Read-only on the folder, about 3 minutes, no window. Scratch config dirs;
+  the log holds counts and times only (every path replaced by `<path>`).
+  ```
+  sh h31.sh <your big photo folder>
+  grep -nE '(^| )/' h31.log
+  ```
+  The second command must print nothing (no paths in the log). Report back: "done"; the LLM reads
+  h31.log.
 
 ## Decide
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege

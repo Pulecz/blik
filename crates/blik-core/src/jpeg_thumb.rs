@@ -1,0 +1,371 @@
+//! Grid thumbnails for JPEG without the full-size decode (T-050, D-109).
+//!
+//! A 16 MP photo decodes to 63 MiB of pixels, and the grid then throws all but a 256 px thumbnail
+//! away. Two cheaper sources, tried in order:
+//! 1. **The camera's own preview.** Cameras store a small copy of the photo inside the file: the
+//!    EXIF thumbnail (IFD1, usually 160x120) and, on many cameras, a bigger one listed in the MPF
+//!    index (Panasonic: 1920 px). The smallest one that still covers the thumbnail size and has the
+//!    photo's shape is decoded instead of the photo. It is the camera's rendering of the picture, not
+//!    the file's own pixels - fine at thumbnail size (owner, 2026-10-08).
+//! 2. **A scaled decode.** libjpeg-turbo can decode at 1/2, 1/4 or 1/8 of the size straight from the
+//!    compressed blocks; the smallest scale whose long side still covers the thumbnail size is used.
+//!
+//! Either returns `None` when it cannot help (no preview, a damaged file, a JPEG libjpeg-turbo refuses);
+//! the caller then decodes in full as before. The EXIF orientation of the photo is applied to both.
+
+use std::borrow::Cow;
+
+use crate::{downscale_to_fit, exif, DecodedImage};
+
+/// A thumbnail at most `px` on its long side, upright, or `None` (decode in full instead).
+pub fn thumb(bytes: &[u8], px: u32) -> Option<DecodedImage> {
+    preview_thumb(bytes, px).or_else(|| scaled_thumb(bytes, px))
+}
+
+/// The thumbnail from the camera's preview alone (`--selftest-thumbs` times each source).
+pub fn preview_thumb(bytes: &[u8], px: u32) -> Option<DecodedImage> {
+    let size = sof_size(bytes)?;
+    Some(finish(bytes, embedded(bytes, size, px)?, px))
+}
+
+/// The thumbnail from the scaled decode alone.
+pub fn scaled_thumb(bytes: &[u8], px: u32) -> Option<DecodedImage> {
+    sof_size(bytes)?;
+    Some(finish(bytes, scaled(bytes, px)?, px))
+}
+
+/// The photo's EXIF orientation, then the fit to `px`.
+fn finish(bytes: &[u8], img: DecodedImage, px: u32) -> DecodedImage {
+    let img = match exif::read_orientation_bytes(bytes) {
+        Some(o) if o != 1 => exif::apply_orientation(img, o),
+        _ => img,
+    };
+    downscale_to_fit(&img, px)
+}
+
+/// How far apart two thumbnails of one photo look: the mean brightness difference (0-255) over a
+/// 16x16 grid of samples; `None` when their shapes differ by more than 2 %. A preview turned the wrong
+/// way or of another picture scores high; the same picture rendered twice scores a few counts.
+pub fn difference(a: &DecodedImage, b: &DecodedImage) -> Option<f64> {
+    let ratio = |i: &DecodedImage| i.width as f64 / i.height.max(1) as f64;
+    if (ratio(a) / ratio(b) - 1.0).abs() > 0.02 || a.width == 0 || b.width == 0 {
+        return None;
+    }
+    let luma = |i: &DecodedImage, gx: u32, gy: u32| {
+        let x = (gx * 2 + 1) * i.width / 32;
+        let y = (gy * 2 + 1) * i.height / 32;
+        let o = ((y * i.width + x) * 4) as usize;
+        let p = &i.rgba[o..o + 3];
+        (p[0] as f64 * 299.0 + p[1] as f64 * 587.0 + p[2] as f64 * 114.0) / 1000.0
+    };
+    let mut sum = 0.0;
+    for gy in 0..16 {
+        for gx in 0..16 {
+            sum += (luma(a, gx, gy) - luma(b, gx, gy)).abs();
+        }
+    }
+    Some(sum / 256.0)
+}
+
+/// The image size from the first frame header (SOF0..SOF15, not DHT / JPG / DAC), walking the
+/// segments before the scan.
+fn sof_size(b: &[u8]) -> Option<(u32, u32)> {
+    if b.get(..2)? != [0xFF, 0xD8] {
+        return None;
+    }
+    let mut pos = 2usize;
+    while pos + 4 <= b.len() && b[pos] == 0xFF {
+        let m = b[pos + 1];
+        if m == 0xDA {
+            return None;
+        }
+        let len = u16::from_be_bytes([b[pos + 2], b[pos + 3]]) as usize;
+        if (0xC0..=0xCF).contains(&m) && ![0xC4, 0xC8, 0xCC].contains(&m) {
+            let s = b.get(pos + 5..pos + 9)?;
+            let h = u16::from_be_bytes([s[0], s[1]]) as u32;
+            let w = u16::from_be_bytes([s[2], s[3]]) as u32;
+            return (w > 0 && h > 0).then_some((w, h));
+        }
+        if len < 2 {
+            return None;
+        }
+        pos += 2 + len;
+    }
+    None
+}
+
+/// The embedded previews: the EXIF IFD1 thumbnail (copied: the EXIF reader owns its buffer) and every
+/// MPF image after the first (the photo).
+fn previews(b: &[u8]) -> Vec<Cow<'_, [u8]>> {
+    let mut out = Vec::new();
+    let mut cursor = std::io::Cursor::new(b);
+    if let Ok(e) = ::exif::Reader::new().read_from_container(&mut cursor) {
+        let field = |t| {
+            e.get_field(t, ::exif::In::THUMBNAIL)
+                .and_then(|f| f.value.get_uint(0))
+                .map(|v| v as usize)
+        };
+        if let (Some(off), Some(len)) = (
+            field(::exif::Tag::JPEGInterchangeFormat),
+            field(::exif::Tag::JPEGInterchangeFormatLength),
+        ) {
+            if let Some(t) = e.buf().get(off..off.saturating_add(len)) {
+                out.push(Cow::Owned(t.to_vec()));
+            }
+        }
+    }
+    for (offset, size) in crate::check::mpf_images(b)
+        .unwrap_or_default()
+        .into_iter()
+        .skip(1)
+    {
+        if let Some(p) = b.get(offset..offset.saturating_add(size)) {
+            out.push(Cow::Borrowed(p));
+        }
+    }
+    out
+}
+
+/// The smallest preview that covers `px` on its long side and has the photo's shape (within 2 %:
+/// a 16:9 preview of a 4:3 photo would show a different crop), decoded.
+fn embedded(b: &[u8], (w, h): (u32, u32), px: u32) -> Option<DecodedImage> {
+    let photo = w as f64 / h as f64;
+    let mut fits: Vec<(u64, Cow<[u8]>)> = previews(b)
+        .into_iter()
+        .filter_map(|p| {
+            let (pw, ph) = sof_size(&p)?;
+            let same_shape = ((pw as f64 / ph as f64) / photo - 1.0).abs() <= 0.02;
+            (pw.max(ph) >= px && same_shape).then_some((pw as u64 * ph as u64, p))
+        })
+        .collect();
+    fits.sort_by_key(|(area, _)| *area);
+    fits.into_iter().find_map(|(_, p)| raw_decode(&p))
+}
+
+/// Decode a preview's pixels as stored (no orientation: the photo's tag is applied by the caller).
+fn raw_decode(p: &[u8]) -> Option<DecodedImage> {
+    crate::decode::guarded(|| {
+        let img = image::load_from_memory_with_format(p, image::ImageFormat::Jpeg)
+            .map_err(|e| crate::decode::DecodeError::Format(e.to_string()))?
+            .to_rgba8();
+        let (width, height) = img.dimensions();
+        Ok(DecodedImage {
+            width,
+            height,
+            rgba: img.into_raw(),
+        })
+    })
+    .ok()
+}
+
+/// The smallest of libjpeg-turbo's 1/8, 1/4 and 1/2 scales whose long side still covers `px`;
+/// `None` when even 1/2 is too small (decode in full: there is nothing to save).
+#[cfg(any(feature = "turbo", test))]
+fn scale_for(long: usize, px: u32) -> Option<(usize, usize)> {
+    [(1, 8), (1, 4), (1, 2)]
+        .into_iter()
+        .find(|(n, d)| (long * n).div_ceil(*d) >= px as usize)
+}
+
+#[cfg(feature = "turbo")]
+fn scaled(bytes: &[u8], px: u32) -> Option<DecodedImage> {
+    let mut d = turbojpeg::Decompressor::new().ok()?;
+    let header = d.read_header(bytes).ok()?;
+    let (num, denom) = scale_for(header.width.max(header.height), px)?;
+    let factor = turbojpeg::ScalingFactor::new(num, denom);
+    d.set_scaling_factor(factor).ok()?;
+    let out = header.scaled(factor);
+    let mut rgba = vec![0u8; out.width * out.height * 4];
+    d.decompress(
+        bytes,
+        turbojpeg::Image {
+            pixels: rgba.as_mut_slice(),
+            width: out.width,
+            pitch: out.width * 4,
+            height: out.height,
+            format: turbojpeg::PixelFormat::RGBA,
+        },
+    )
+    .ok()?;
+    Some(DecodedImage {
+        width: out.width as u32,
+        height: out.height as u32,
+        rgba,
+    })
+}
+
+/// Without libjpeg-turbo there is no scaled decode; the caller decodes in full.
+#[cfg(not(feature = "turbo"))]
+fn scaled(_: &[u8], _: u32) -> Option<DecodedImage> {
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::encode::{encode, Format, Settings};
+
+    fn picture(w: u32, h: u32, shade: u8) -> DecodedImage {
+        let rgba = (0..w * h)
+            .flat_map(|i| {
+                let (x, y) = (i % w, i / w);
+                // left half dark, right half light: an orientation check can tell the sides apart
+                let v = if x < w / 2 { shade / 4 } else { shade };
+                [v, (y * 255 / h) as u8, 90, 255]
+            })
+            .collect();
+        DecodedImage {
+            width: w,
+            height: h,
+            rgba,
+        }
+    }
+
+    fn jpeg(img: &DecodedImage) -> Vec<u8> {
+        let s = Settings {
+            quality: 90,
+            avif_speed: 10,
+            webp_lossless: false,
+        };
+        encode(img, Format::Jpeg, s, None).unwrap().bytes
+    }
+
+    /// `jpeg` with a little-endian Exif APP1: IFD0 Orientation = `orient`, and with `thumb` an IFD1
+    /// that points at it (JPEGInterchangeFormat / Length), the bytes stored after the IFDs.
+    fn with_exif(jpeg: &[u8], orient: u16, thumb: Option<&[u8]>) -> Vec<u8> {
+        let mut t: Vec<u8> = Vec::new();
+        t.extend(b"II");
+        t.extend(42u16.to_le_bytes());
+        t.extend(8u32.to_le_bytes());
+        t.extend(1u16.to_le_bytes());
+        t.extend(0x0112u16.to_le_bytes());
+        t.extend(3u16.to_le_bytes());
+        t.extend(1u32.to_le_bytes());
+        t.extend(orient.to_le_bytes());
+        t.extend(0u16.to_le_bytes());
+        t.extend((if thumb.is_some() { 26u32 } else { 0 }).to_le_bytes());
+        if let Some(th) = thumb {
+            t.extend(2u16.to_le_bytes());
+            for (tag, v) in [(0x0201u16, 56u32), (0x0202, th.len() as u32)] {
+                t.extend(tag.to_le_bytes());
+                t.extend(4u16.to_le_bytes());
+                t.extend(1u32.to_le_bytes());
+                t.extend(v.to_le_bytes());
+            }
+            t.extend(0u32.to_le_bytes());
+            t.extend(th);
+        }
+        let mut out = vec![0xFF, 0xD8, 0xFF, 0xE1];
+        out.extend(((2 + 6 + t.len()) as u16).to_be_bytes());
+        out.extend(b"Exif\0\0");
+        out.extend(t);
+        out.extend(&jpeg[2..]);
+        out
+    }
+
+    #[test]
+    fn an_exif_thumbnail_that_covers_the_size_is_used() {
+        let photo = jpeg(&picture(1200, 800, 120));
+        let small = jpeg(&picture(300, 200, 250));
+        let f = with_exif(&photo, 1, Some(&small));
+        let t = embedded(&f, (1200, 800), 256).expect("the EXIF thumbnail fits");
+        assert_eq!((t.width, t.height), (300, 200));
+        // the usual 160x120 camera thumbnail is too small for 256 px: not used
+        let f = with_exif(&photo, 1, Some(&jpeg(&picture(150, 100, 250))));
+        assert!(embedded(&f, (1200, 800), 256).is_none());
+    }
+
+    #[test]
+    fn the_scale_is_the_smallest_that_still_covers_the_thumbnail() {
+        assert_eq!(scale_for(4592, 256), Some((1, 8)), "574 px");
+        assert_eq!(
+            scale_for(1600, 256),
+            Some((1, 4)),
+            "1/8 = 200 px is too small"
+        );
+        assert_eq!(scale_for(600, 256), Some((1, 2)));
+        assert_eq!(scale_for(400, 256), None, "1/2 = 200 px: decode in full");
+        assert_eq!(scale_for(2048, 256), Some((1, 8)), "exactly 256");
+    }
+
+    #[test]
+    fn difference_is_small_for_the_same_picture_and_large_when_turned() {
+        let a = picture(400, 400, 220);
+        let b = downscale_to_fit(&picture(800, 800, 220), 400);
+        assert!(difference(&a, &b).unwrap() < 5.0);
+        let turned = exif::apply_orientation(picture(400, 400, 220), 6);
+        assert!(difference(&a, &turned).unwrap() > 30.0);
+        assert_eq!(
+            difference(&a, &picture(400, 200, 220)),
+            None,
+            "another shape"
+        );
+    }
+
+    #[test]
+    fn the_frame_header_gives_the_size() {
+        let b = jpeg(&picture(300, 120, 200));
+        assert_eq!(sof_size(&b), Some((300, 120)));
+        assert_eq!(sof_size(b"not a jpeg"), None);
+        assert_eq!(sof_size(&b[..20]), None, "cut before the frame header");
+    }
+
+    /// The camera layout (`check::with_mpf`): an MPF preview after the photo is used, and its
+    /// pixels (shade 250) show, not the photo's (shade 120).
+    #[test]
+    fn a_big_enough_mpf_preview_is_used() {
+        let photo = jpeg(&picture(1200, 800, 120));
+        let preview = jpeg(&picture(600, 400, 250));
+        let f = crate::check::with_mpf(photo, &preview, true);
+        let t = embedded(&f, (1200, 800), 256).expect("the preview fits");
+        assert_eq!((t.width, t.height), (600, 400));
+        assert!(t.rgba[(600 - 1) * 4] > 200, "the preview's light side");
+        let thumb = thumb(&f, 256).unwrap();
+        assert_eq!((thumb.width, thumb.height), (256, 171));
+    }
+
+    #[test]
+    fn a_preview_of_another_shape_or_too_small_falls_through() {
+        let photo = jpeg(&picture(1200, 800, 120));
+        let wide = jpeg(&picture(640, 360, 250));
+        let f = crate::check::with_mpf(photo.clone(), &wide, false);
+        assert!(
+            embedded(&f, (1200, 800), 256).is_none(),
+            "16:9 for a 3:2 photo"
+        );
+        let small = jpeg(&picture(150, 100, 250));
+        let f = crate::check::with_mpf(photo, &small, false);
+        assert!(embedded(&f, (1200, 800), 256).is_none(), "150 px < 256");
+    }
+
+    #[test]
+    fn a_damaged_preview_falls_through_to_the_scaled_decode() {
+        let photo = jpeg(&picture(1200, 800, 120));
+        let mut preview = jpeg(&picture(600, 400, 250));
+        let n = preview.len();
+        preview[n / 2..].fill(0); // the scan data gone
+        let f = crate::check::with_mpf(photo, &preview, true);
+        // the cut preview may still decode (the pure-Rust decoder pads), so the check is the end
+        // result: a thumbnail of the right size, whichever source made it
+        let t = thumb(&f, 256);
+        if cfg!(feature = "turbo") {
+            let t = t.expect("the scaled decode at least");
+            assert_eq!((t.width, t.height), (256, 171));
+        }
+    }
+
+    #[cfg(feature = "turbo")]
+    #[test]
+    fn the_scaled_decode_applies_the_photo_orientation() {
+        // stored 1200x800, EXIF orientation 6 (shown turned CW): the thumbnail is portrait
+        let plain = jpeg(&picture(1200, 800, 200));
+        let tagged = with_exif(&plain, 6, None);
+        let t = thumb(&tagged, 256).unwrap();
+        assert_eq!((t.width, t.height), (171, 256));
+        // turned CW, the stored left (dark) side is now on top
+        let top = t.rgba[(t.width as usize / 2) * 4];
+        let bottom =
+            t.rgba[((t.height as usize - 1) * t.width as usize + t.width as usize / 2) * 4];
+        assert!(top < bottom, "top {top} bottom {bottom}");
+    }
+}
