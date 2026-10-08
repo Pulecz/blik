@@ -3863,9 +3863,9 @@ fn run_selftest_thumbs(dir: &Path, max: Option<usize>, config_path: Option<&Path
     // rate; if the workers sat idle, the pool itself is the limit (T-050, H-32).
     let st = thumbs.stats();
     let tries = (st.preview + st.scaled + st.full + st.failed).max(1) as f64;
-    let busy = (st.read_ms + st.decode_ms + st.cache_ms)
-        / (workers.max(1) as f64 * run_ms.max(1.0))
-        * 100.0;
+    let cache_ms = st.cache_hit_ms + st.cache_miss_ms + st.cache_store_ms;
+    let busy =
+        (st.read_ms + st.decode_ms + cache_ms) / (workers.max(1) as f64 * run_ms.max(1.0)) * 100.0;
     println!(
         "  pool: {} camera preview, {} scaled, {} full decode, {} failed, {} skipped as in flight; per thumb \
          read {:.1} ms + decode {:.1} ms; workers busy {busy:.0} %",
@@ -3878,12 +3878,17 @@ fn run_selftest_thumbs(dir: &Path, max: Option<usize>, config_path: Option<&Path
         st.decode_ms / tries
     );
     if loaded.perf_thumb_cache {
+        let each = |ms: f64, n: usize| ms / n.max(1) as f64;
         println!(
-            "  disk cache: {} hits, {} stored, {} failed stores; lookup + store {:.1} ms per thumb",
+            "  disk cache: {} hits ({:.1} ms each), {} misses ({:.1} ms to look), {} stored ({:.1} ms \
+             each), {} failed stores",
             st.cache_hits,
+            each(st.cache_hit_ms, st.cache_hits),
+            st.cache_misses,
+            each(st.cache_miss_ms, st.cache_misses),
             st.cache_stored,
-            st.cache_errors,
-            st.cache_ms / (st.cache_hits + st.cache_stored + st.cache_errors).max(1) as f64
+            each(st.cache_store_ms, st.cache_stored + st.cache_errors),
+            st.cache_errors
         );
     }
     println!(

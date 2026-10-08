@@ -95,9 +95,12 @@ struct Stats {
     failed: AtomicUsize,
     /// Queue entries skipped because another worker was decoding that id already.
     in_flight: AtomicUsize,
-    /// The disk cache: time in the lookup and the store, hits, stores, failed stores.
-    cache_ns: AtomicU64,
+    /// The disk cache: time in lookups that hit, lookups that missed and stores; their counts.
+    cache_hit_ns: AtomicU64,
+    cache_miss_ns: AtomicU64,
+    cache_store_ns: AtomicU64,
     cache_hits: AtomicUsize,
+    cache_misses: AtomicUsize,
     cache_stored: AtomicUsize,
     cache_errors: AtomicUsize,
 }
@@ -112,8 +115,11 @@ pub struct PoolStats {
     pub full: usize,
     pub failed: usize,
     pub in_flight: usize,
-    pub cache_ms: f64,
+    pub cache_hit_ms: f64,
+    pub cache_miss_ms: f64,
+    pub cache_store_ms: f64,
     pub cache_hits: usize,
+    pub cache_misses: usize,
     pub cache_stored: usize,
     pub cache_errors: usize,
 }
@@ -238,8 +244,11 @@ impl Thumbnailer {
             full: n(&s.full),
             failed: n(&s.failed),
             in_flight: n(&s.in_flight),
-            cache_ms: ms(&s.cache_ns),
+            cache_hit_ms: ms(&s.cache_hit_ns),
+            cache_miss_ms: ms(&s.cache_miss_ns),
+            cache_store_ms: ms(&s.cache_store_ns),
             cache_hits: n(&s.cache_hits),
+            cache_misses: n(&s.cache_misses),
             cache_stored: n(&s.cache_stored),
             cache_errors: n(&s.cache_errors),
         }
@@ -361,7 +370,12 @@ fn decode_thumb(
             let t = Instant::now();
             let stamp = crate::thumb_cache::Stamp::of(path)?;
             let hit = crate::thumb_cache::load(path, stamp);
-            add(&stats.cache_ns, t);
+            if hit.is_some() {
+                add(&stats.cache_hit_ns, t);
+            } else {
+                add(&stats.cache_miss_ns, t);
+                stats.cache_misses.fetch_add(1, Ordering::Relaxed);
+            }
             Some((path, stamp, hit))
         });
     if let Some((_, _, Some(img))) = cached {
@@ -382,7 +396,7 @@ fn decode_thumb(
             Err(_) => &stats.cache_errors,
         }
         .fetch_add(1, Ordering::Relaxed);
-        add(&stats.cache_ns, t);
+        add(&stats.cache_store_ns, t);
     }
     result
 }
