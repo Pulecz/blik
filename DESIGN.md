@@ -161,7 +161,7 @@ known to change, UNVALIDATED = claimed or unmeasured, REJECTED = will not be bui
 | `Source` input seam | blik-core source.rs | UNVALIDATED | only `File` built; HTTP/bytes/stdin variants are the a media library organizer seam |
 | scan + playlist + prefetch | blik-core scan.rs, playlist.rs, prefetch.rs | KEEP | D-010 idle bet measured 0.0% |
 | cull + fileops | blik-core cull.rs, fileops.rs | KEEP | D-018, D-019; unit + `--selftest-cull` |
-| thumbnails (memory pool) | blik-core thumbs.rs, jpeg_thumb.rs | KEEP | JPEG: camera preview, else scaled decode (D-109, journal 0094); on-disk cache (D-013) only if T-050's numbers ask |
+| thumbnails (memory pool) | blik-core thumbs.rs, jpeg_thumb.rs, thumb_cache.rs | KEEP | JPEG: camera preview, else scaled decode (D-109, journal 0094); on-disk freedesktop cache `[perf] thumb_cache`, off by default (D-112, journal 0095) |
 | tree + counts + recent | blik-core tree.rs, counts.rs, recent.rs | KEEP | S6 |
 | config + input (keymap) | blik-core config.rs, input.rs | KEEP | D-011; trie / count / palette not built |
 | structural edit write-back | blik-core edit.rs | KEEP | D-035, D-038, D-042; resize + convert not built |
@@ -329,7 +329,9 @@ Browser / organizer
   ON-DISK freedesktop cache + a reduced-scale/streaming decode path stay PLANNED (O-4; D-109:
   the scaled decode first, T-050, the cache only if needed) and are the real fix for the
   transient FULL-size-decode peak RSS the v0.3 bench surfaced (currently mitigated by the
-  `[perf] thumb_workers` knob, journal 0019)
+  `[perf] thumb_workers` knob, journal 0019). UPDATE 2026-10-08: the scaled decode is BUILT
+  (T-050, journal 0094) and fixed the peak; the on-disk cache is BUILT, off by default (T-015,
+  D-112, journal 0095)
 - Image list: recursive + adjacent load; sort alpha/numeric/mtime/size/random + reverse;
   filelists (save/restore a cull session, stdin) [swayimg/feh] - SORT name/mtime/size +
   reverse BUILT (v0.4, `[view] sort`/`sort_reverse`; name is stat-free + the default,
@@ -1085,7 +1087,8 @@ below (D-nnn); entries here are not extended.
   / IPC design here, so middle-click stays unbound until then (a plain `blik <file>` spawn
   would be ~10 lines but decodes from scratch).
 - O-4 RESOLVED (AMENDED 2026-10-08 by D-109: a scaled JPEG decode comes first, T-050; the cache
-  below is built only if its numbers ask for it, and its default is ruled then): use the
+  below is built only if its numbers ask for it, and its default is ruled then. BUILT 2026-10-08,
+  D-112, journal 0095: the "large" bucket only, off by default): use the
   freedesktop Thumbnail Managing Standard shared cache
   ($XDG_CACHE_HOME/thumbnails/<size>/md5(file://URI).png, size buckets 128/256/512/1024,
   Thumb::URI+MTime, mtime-validated) [feh] - interop with every Linux image app + near-free

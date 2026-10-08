@@ -1,7 +1,8 @@
 # RESEARCH: swayimg
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-09-01 recursive flipped to HAVE (v0.5.1); 2026-09-01
+verified: 2026-09-01. Changelog: 2026-10-08 on-disk thumbs flipped to
+HAVE (T-015, journal 0095); 2026-09-01 recursive flipped to HAVE (v0.5.1); 2026-09-01
 natural sort flipped to HAVE (v0.5 default); 2026-08-26 written; 2026-08-29 unfrozen (rule
 change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked,
 measured section added, gallery section corrected). 2026-09-01 blik memory-budget /
@@ -143,9 +144,10 @@ KEEP.` Slices = the 2026-08-28/29 rulings (v0.5 ... v1.0, post-1.0).
   (installed 5.5); /usr/share/swayimg/swayimg.lua:606-683]. `embedded_thumb` is honoured
   only by the libraw decoder [src/formats/raw.cpp:94; src/imageformat.hpp:201]. blik: HAVE
   virtualized grid (v0.3), Thumbnailer worker pool (`[perf] thumb_workers` 6), in-memory 256
-  MiB thumb cache, click/double-click/right-click mark, cull from the grid; MISSING on-disk
-  thumbs (O-4 v0.8 ruled = freedesktop cache, NOT swayimg's path-mirror PNG store) and RAW
-  embedded thumbs (v0.9 embedded-preview-first ruled). PROPOSED: KEEP; the inode+size (blik:
+  MiB thumb cache, click/double-click/right-click mark, cull from the grid; on-disk thumbs
+  HAVE since 0.6.24 (T-015, D-112 = freedesktop cache, NOT swayimg's path-mirror PNG store,
+  off by default); MISSING RAW
+  embedded thumbs (post-1.0, T-053, D-111). PROPOSED: KEEP; the inode+size (blik:
   mtime+size, per the freedesktop spec) invalidation key is the part to carry into O-4;
   blik's Thumbnailer already takes its window in priority order nearest-the-viewport-first
   with the center never evicted (blik-core thumbs.rs:10-19, 42-44, 104-107) - HAVE, nothing

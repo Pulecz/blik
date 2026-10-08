@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0095 | 2026-10-08 | The disk thumbnail cache, off by default (T-015) | (this) | D-112 |
 | 0094 | 2026-10-08 | JPEG grid thumbnails: camera preview / scaled decode (T-050) | (this) | D-109 |
 | 0093 | 2026-10-08 | Renderer bench + `[perf] renderer` (T-048) | (this) | D-110 |
 | 0092 | 2026-10-08 | Byte-exact undo for a lossless rotate (H-30) | (this) | D-108 |

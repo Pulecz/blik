@@ -1,7 +1,8 @@
 # RESEARCH: mcomix
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-09-01 natural sort flipped to HAVE (v0.5 default);
+verified: 2026-09-01. Changelog: 2026-10-08 on-disk thumbnail cache flipped to HAVE
+(T-015, journal 0095); 2026-09-01 natural sort flipped to HAVE (v0.5 default);
 2026-08-29 written; 2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified
 claims resolved, blik status refreshed). 2026-09-01 blik memory-budget / decode-to-fit lines
 superseded (v0.4.2, journal 0024). Source: reference/mcomix/ (behavior + ideas only) -
@@ -185,10 +186,10 @@ but slow - 3.1.0 2024-01-21, 3.1.1 2025-09-06, 3.2.0 2026-08-20 [ChangeLog.md:1-
   [mcomix/thumbnail_view.py:51-84,121-135; thumbbar.py:41-46,271-273]. So thumbnail DECODE
   is visible-window-bounded; row allocation and generated pixbufs are not evicted (a
   thousand-page archive keeps every generated 80 px pixbuf in the store).
-- blik: PARTIAL (v0.3 in-memory 256 MiB byte-budget thumb cache; the on-disk freedesktop
-  cache is ruled v0.8, O-4). PROPOSED: ADD v0.8 - when O-4 lands write 128 px into normal/
-  and 256 px into large/ with the full tEXt key set; mcomix's 80-in-normal is the
-  anti-pattern. POST-1.0: cover-only thumbs for archive nodes.
+- blik: HAVE (v0.3 in-memory 256 MiB byte-budget thumb cache; the on-disk freedesktop
+  cache since 0.6.24, T-015 / D-112, `[perf] thumb_cache`, off by default: 256 px into
+  large/ with Thumb::URI / MTime / Size; normal/ is not written). PROPOSED: KEEP; mcomix's
+  80-in-normal is the anti-pattern. POST-1.0: cover-only thumbs for archive nodes.
 
 ## 8. Image formats / animation
 - Two decoders, GdkPixbuf first then Pillow; the supported set is the UNION of GdkPixbuf's

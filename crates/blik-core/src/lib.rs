@@ -36,6 +36,7 @@ pub mod source;
 pub mod srgb;
 pub mod stats;
 pub mod strip;
+pub mod thumb_cache;
 pub mod thumbs;
 pub mod tree;
 pub mod view;

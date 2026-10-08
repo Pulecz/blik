@@ -527,6 +527,7 @@ impl App {
         let keymap = loaded.keymap;
         let targets = loaded.targets;
         let thumb_workers = loaded.thumb_workers;
+        let thumb_cache = loaded.perf_thumb_cache;
         let cache_bytes = loaded.cache_mb * 1024 * 1024;
         let cull_arm_on_start = loaded.cull_arm_on_start;
         let companions = loaded.cull_companions;
@@ -604,7 +605,7 @@ impl App {
         );
         // The grid pool shares the same reactive wake (a repaint per landed thumbnail). Its width bounds peak
         // RSS (each worker holds a full-size decode); it comes from `[perf] thumb_workers` (default 6).
-        let thumbs = Thumbnailer::new(move || ctx.request_repaint(), thumb_workers);
+        let thumbs = Thumbnailer::new(move || ctx.request_repaint(), thumb_workers, thumb_cache);
         let targets_loaded = targets.clone();
         let mut app = App {
             playlist,
@@ -3809,8 +3810,9 @@ fn run_selftest_thumbs(dir: &Path, max: Option<usize>, config_path: Option<&Path
     let limit = max.map_or(n, |m| m.min(n));
     let pl = Playlist::new(files.into_iter().map(Source::File), 0);
     // Use the configured pool width so tuning `[perf] thumb_workers` and re-benching reflects the real app.
-    let workers = blik_core::config::load(config_path).thumb_workers;
-    let thumbs = Thumbnailer::new(|| {}, workers);
+    let loaded = blik_core::config::load(config_path);
+    let workers = loaded.thumb_workers;
+    let thumbs = Thumbnailer::new(|| {}, workers, loaded.perf_thumb_cache);
 
     println!(
         "selftest-thumbs: {n} images in {} (scrolling up to {limit}, budget {BUDGET_SECS}s)",
@@ -3861,7 +3863,9 @@ fn run_selftest_thumbs(dir: &Path, max: Option<usize>, config_path: Option<&Path
     // rate; if the workers sat idle, the pool itself is the limit (T-050, H-32).
     let st = thumbs.stats();
     let tries = (st.preview + st.scaled + st.full + st.failed).max(1) as f64;
-    let busy = (st.read_ms + st.decode_ms) / (workers.max(1) as f64 * run_ms.max(1.0)) * 100.0;
+    let busy = (st.read_ms + st.decode_ms + st.cache_ms)
+        / (workers.max(1) as f64 * run_ms.max(1.0))
+        * 100.0;
     println!(
         "  pool: {} camera preview, {} scaled, {} full decode, {} failed, {} skipped as in flight; per thumb \
          read {:.1} ms + decode {:.1} ms; workers busy {busy:.0} %",
@@ -3873,6 +3877,15 @@ fn run_selftest_thumbs(dir: &Path, max: Option<usize>, config_path: Option<&Path
         st.read_ms / tries,
         st.decode_ms / tries
     );
+    if loaded.perf_thumb_cache {
+        println!(
+            "  disk cache: {} hits, {} stored, {} failed stores; lookup + store {:.1} ms per thumb",
+            st.cache_hits,
+            st.cache_stored,
+            st.cache_errors,
+            st.cache_ms / (st.cache_hits + st.cache_stored + st.cache_errors).max(1) as f64
+        );
+    }
     println!(
         "  thumb cache: {} MB retained (byte-budget bound)",
         thumbs.cache_bytes() / 1024 / 1024

@@ -79,6 +79,8 @@ struct Shared {
     decoded: AtomicUsize,
     /// Where the workers' time went (`--selftest-thumbs`' pool line, T-050).
     stats: Stats,
+    /// Read and write the freedesktop disk cache (`[perf] thumb_cache`, T-015).
+    disk_cache: bool,
 }
 
 /// Running totals over the pool's life: time in the file read and in the decode, and which source
@@ -93,6 +95,11 @@ struct Stats {
     failed: AtomicUsize,
     /// Queue entries skipped because another worker was decoding that id already.
     in_flight: AtomicUsize,
+    /// The disk cache: time in the lookup and the store, hits, stores, failed stores.
+    cache_ns: AtomicU64,
+    cache_hits: AtomicUsize,
+    cache_stored: AtomicUsize,
+    cache_errors: AtomicUsize,
 }
 
 /// A snapshot of [`Stats`] (`Thumbnailer::stats`): milliseconds summed over every worker.
@@ -105,6 +112,10 @@ pub struct PoolStats {
     pub full: usize,
     pub failed: usize,
     pub in_flight: usize,
+    pub cache_ms: f64,
+    pub cache_hits: usize,
+    pub cache_stored: usize,
+    pub cache_errors: usize,
 }
 
 /// A handle to the background thumbnail worker-pool. Dropping it stops and joins every worker.
@@ -118,15 +129,16 @@ impl Thumbnailer {
     /// tunable, not `available_parallelism`: each worker holds a full-size decode, so a wide pool on a folder
     /// of very large images can hold gigabytes of transient buffers. The caller passes the configured value
     /// (`[perf] thumb_workers`, default `config::DEFAULT_THUMB_WORKERS`). `wake` is called after each thumb
-    /// lands - a front-end passes a repaint request. The window is empty until the first
-    /// [`set_want`](Self::set_want).
-    pub fn new(wake: impl Fn() + Send + Clone + 'static, workers: usize) -> Self {
+    /// lands - a front-end passes a repaint request. `disk_cache` reads and writes the freedesktop cache
+    /// (`[perf] thumb_cache`, T-015). The window is empty until the first [`set_want`](Self::set_want).
+    pub fn new(wake: impl Fn() + Send + Clone + 'static, workers: usize, disk_cache: bool) -> Self {
         let shared = Arc::new(Shared {
             want: Mutex::new(Want::default()),
             cache: Mutex::new(Cache::default()),
             cv: Condvar::new(),
             decoded: AtomicUsize::new(0),
             stats: Stats::default(),
+            disk_cache,
         });
         let n = workers.max(1);
         let mut workers = Vec::with_capacity(n);
@@ -226,6 +238,10 @@ impl Thumbnailer {
             full: n(&s.full),
             failed: n(&s.failed),
             in_flight: n(&s.in_flight),
+            cache_ms: ms(&s.cache_ns),
+            cache_hits: n(&s.cache_hits),
+            cache_stored: n(&s.cache_stored),
+            cache_errors: n(&s.cache_errors),
         }
     }
 
@@ -295,7 +311,7 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
             shared.want.lock().unwrap().in_flight.remove(&id);
             continue;
         }
-        let result = decode_thumb(&source, &shared.stats);
+        let result = decode_thumb(&source, &shared.stats, shared.disk_cache);
         {
             let mut w = shared.want.lock().unwrap();
             w.in_flight.remove(&id);
@@ -327,11 +343,31 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
 /// Decode `source` and downscale its first frame to a `THUMB_PX` thumbnail (aspect preserved). Animated
 /// images thumbnail their first frame; the grid is a still overview. A JPEG takes the camera's preview
 /// or a scaled decode when one fits (T-050, `jpeg_thumb`), else the full decode below. The read and
-/// the decode are timed into `stats`.
-fn decode_thumb(source: &Source, stats: &Stats) -> Result<DecodedImage, DecodeError> {
+/// the decode are timed into `stats`. With `disk_cache` a valid cached thumbnail skips both, and a
+/// fresh one is stored (a failed store is counted, never fails the thumbnail).
+fn decode_thumb(
+    source: &Source,
+    stats: &Stats,
+    disk_cache: bool,
+) -> Result<DecodedImage, DecodeError> {
     let add = |a: &AtomicU64, t: Instant| {
         a.fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
     };
+    // the stamp is taken before the read: a file changed meanwhile misses next time
+    let cached = disk_cache
+        .then(|| source.path())
+        .flatten()
+        .and_then(|path| {
+            let t = Instant::now();
+            let stamp = crate::thumb_cache::Stamp::of(path)?;
+            let hit = crate::thumb_cache::load(path, stamp);
+            add(&stats.cache_ns, t);
+            Some((path, stamp, hit))
+        });
+    if let Some((_, _, Some(img))) = cached {
+        stats.cache_hits.fetch_add(1, Ordering::Relaxed);
+        return Ok(downscale_to_fit(&img, THUMB_PX));
+    }
     let t = Instant::now();
     let bytes = source.read_bytes();
     add(&stats.read_ns, t);
@@ -339,6 +375,15 @@ fn decode_thumb(source: &Source, stats: &Stats) -> Result<DecodedImage, DecodeEr
     let t = Instant::now();
     let result = decode_bytes_thumb(source, &bytes, stats);
     add(&stats.decode_ns, t);
+    if let (Some((path, stamp, None)), Ok(img)) = (cached, &result) {
+        let t = Instant::now();
+        match crate::thumb_cache::store(path, stamp, img) {
+            Ok(()) => &stats.cache_stored,
+            Err(_) => &stats.cache_errors,
+        }
+        .fetch_add(1, Ordering::Relaxed);
+        add(&stats.cache_ns, t);
+    }
     result
 }
 
@@ -426,7 +471,7 @@ mod tests {
 
     #[test]
     fn clear_drops_every_thumb_and_dirties_the_window() {
-        let t = Thumbnailer::new(|| {}, 1);
+        let t = Thumbnailer::new(|| {}, 1, false);
         t.shared
             .cache
             .lock()
@@ -477,7 +522,7 @@ mod tests {
         });
         img.save(&path).expect("write test png");
 
-        let t = Thumbnailer::new(|| {}, 3);
+        let t = Thumbnailer::new(|| {}, 3, false);
         t.set_want(vec![(1u64, Source::File(path.clone()))]);
         let d = poll_some(|| t.get(1)).expect("thumb decoded within timeout");
 
@@ -497,6 +542,27 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 
+    /// With the disk cache on, a second pool finds the first pool's thumbnail on disk (T-015).
+    #[test]
+    fn a_second_pool_reads_the_thumbnail_from_the_disk_cache() {
+        let path = temp_png_path();
+        image::RgbaImage::from_fn(512, 300, |x, y| image::Rgba([x as u8, y as u8, 7, 255]))
+            .save(&path)
+            .expect("write test png");
+        let first = Thumbnailer::new(|| {}, 1, true);
+        first.set_want(vec![(1u64, Source::File(path.clone()))]);
+        let a = poll_some(|| first.get(1)).expect("decoded");
+        assert_eq!(first.stats().cache_stored, 1, "{:?}", first.stats());
+        let second = Thumbnailer::new(|| {}, 1, true);
+        second.set_want(vec![(1u64, Source::File(path.clone()))]);
+        let b = poll_some(|| second.get(1)).expect("from the cache");
+        let s = second.stats();
+        assert_eq!((s.cache_hits, s.full, s.read_ms), (1, 0, 0.0), "{s:?}");
+        assert_eq!((a.width, a.height, &a.rgba), (b.width, b.height, &b.rgba));
+        crate::thumb_cache::forget(&path);
+        let _ = std::fs::remove_file(&path);
+    }
+
     /// Scroll steps refill the queue while a slow decode runs: no second worker takes the same id.
     #[test]
     fn a_refilled_window_does_not_decode_an_id_twice() {
@@ -511,7 +577,7 @@ mod tests {
             .save(&quick)
             .expect("write test png");
 
-        let t = Thumbnailer::new(|| {}, 4);
+        let t = Thumbnailer::new(|| {}, 4, false);
         let one = (1u64, Source::File(slow.clone()));
         let two = (2u64, Source::File(quick.clone()));
         for i in 0..40 {
@@ -533,7 +599,7 @@ mod tests {
 
     #[test]
     fn thumbnailer_records_a_decode_failure() {
-        let t = Thumbnailer::new(|| {}, 3);
+        let t = Thumbnailer::new(|| {}, 3, false);
         let missing = temp_png_path(); // never created
         t.set_want(vec![(9u64, Source::File(missing))]);
         let err = poll_some(|| t.error(9));
@@ -544,7 +610,7 @@ mod tests {
     fn set_want_is_a_noop_when_the_window_is_unchanged() {
         // The anti-spin gate: an identical id-window must not refill the queue. We check via the internal
         // state rather than CPU: after a decode drains the queue, an identical set_want leaves it empty.
-        let t = Thumbnailer::new(|| {}, 3);
+        let t = Thumbnailer::new(|| {}, 3, false);
         let path = temp_png_path();
         image::RgbaImage::from_fn(16, 16, |_, _| image::Rgba([1, 2, 3, 255]))
             .save(&path)
@@ -563,7 +629,7 @@ mod tests {
 
     #[test]
     fn forget_refills_queue_on_unchanged_window() {
-        let t = Thumbnailer::new(|| {}, 2);
+        let t = Thumbnailer::new(|| {}, 2, false);
         let path = temp_png_path();
         image::RgbaImage::from_fn(16, 16, |_, _| image::Rgba([4, 5, 6, 255]))
             .save(&path)

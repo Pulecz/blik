@@ -1,0 +1,309 @@
+//! The on-disk thumbnail cache (T-015, D-112): the freedesktop Thumbnail Managing Standard's shared
+//! cache, so blik reads the thumbnails file managers and other viewers already made, and they read blik's.
+//!
+//! - **Where:** `$XDG_CACHE_HOME/thumbnails/large/<md5 of the file URI>.png` (`~/.cache` without the
+//!   variable). blik's 256 px thumbnails are the spec's "large" bucket.
+//! - **Valid when** the PNG's `Thumb::URI` names the file and its `Thumb::MTime` (and `Thumb::Size`,
+//!   when the writer stored one) match the file now. Anything else is a miss, and blik decodes the file.
+//! - **Written** to a temp file in the same folder, then renamed, so a reader never sees half a PNG.
+//!   The spec keeps thumbnails private: the file is created 0600 and the folders 0700. Modes are set at
+//!   create time only; blik never changes the mode of an existing file.
+//! - **Off by default** (`[perf] thumb_cache`, D-112): it pays where the file read dominates - the
+//!   owner's sshfs folder spent 84 % of each thumbnail reading the file (H-32, journal 0094).
+//! - **Forgotten** whenever blik trashes, deletes, moves, renames or rewrites a file, whether the
+//!   cache is on or not: a deleted photo must not live on as a thumbnail (the spec asks this of the
+//!   app that deletes).
+
+use std::io::Write;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use md5::{Digest, Md5};
+
+use crate::DecodedImage;
+
+/// The spec's size buckets, smallest first. blik writes "large" (256 px) and forgets every bucket.
+const BUCKETS: [&str; 4] = ["normal", "large", "x-large", "xx-large"];
+const OWN_BUCKET: &str = "large";
+
+/// The cache's root folder, `<XDG_CACHE_HOME or ~/.cache>/thumbnails`. Unit tests use a scratch folder
+/// for the whole test binary, so no test reads or deletes in the real cache.
+pub fn root() -> Option<PathBuf> {
+    if cfg!(test) {
+        return Some(std::env::temp_dir().join(format!("blik-thumb-cache-{}", std::process::id())));
+    }
+    let base = match std::env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()) {
+        Some(v) => PathBuf::from(v),
+        None => PathBuf::from(std::env::var_os("HOME").filter(|v| !v.is_empty())?).join(".cache"),
+    };
+    Some(base.join("thumbnails"))
+}
+
+/// The file's URI as GLib's `g_filename_to_uri` writes it (the md5 key must match what other apps
+/// compute): `file://` and the absolute path, every byte percent-encoded (upper-case hex) except
+/// ASCII letters, digits and `!$&'()*+,-./:=@_~`.
+pub fn uri(path: &Path) -> String {
+    let abs = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut out = String::from("file://");
+    for &b in abs.as_os_str().as_bytes() {
+        if b.is_ascii_alphanumeric() || b"!$&'()*+,-./:=@_~".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+fn file_name(uri: &str) -> String {
+    let digest = Md5::digest(uri.as_bytes());
+    let mut hex = String::with_capacity(36);
+    for b in digest {
+        hex.push_str(&format!("{b:02x}"));
+    }
+    hex + ".png"
+}
+
+/// What the cache checks the file against: its mtime in whole seconds and its size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stamp {
+    pub mtime: u64,
+    pub size: u64,
+}
+
+impl Stamp {
+    pub fn of(path: &Path) -> Option<Stamp> {
+        let m = std::fs::metadata(path).ok()?;
+        let mtime = m
+            .modified()
+            .ok()?
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?
+            .as_secs();
+        Some(Stamp {
+            mtime,
+            size: m.len(),
+        })
+    }
+}
+
+/// The cached thumbnail of `path`, when one is there and still matches the file (`stamp`).
+pub fn load(path: &Path, stamp: Stamp) -> Option<DecodedImage> {
+    load_from(&root()?, path, stamp)
+}
+
+fn load_from(root: &Path, path: &Path, stamp: Stamp) -> Option<DecodedImage> {
+    let uri = uri(path);
+    let bytes = std::fs::read(root.join(OWN_BUCKET).join(file_name(&uri))).ok()?;
+    let reader = png::Decoder::new(std::io::Cursor::new(&bytes[..]))
+        .read_info()
+        .ok()?;
+    let info = reader.info();
+    let texts = info
+        .uncompressed_latin1_text
+        .iter()
+        .map(|t| (t.keyword.as_str(), t.text.clone()))
+        .chain(
+            info.utf8_text
+                .iter()
+                .filter_map(|t| Some((t.keyword.as_str(), t.get_text().ok()?))),
+        );
+    let (mut uri_ok, mut mtime_ok, mut size_ok) = (false, false, true);
+    for (key, value) in texts {
+        match key {
+            "Thumb::URI" => uri_ok = value == uri,
+            "Thumb::MTime" => mtime_ok = value.trim().parse::<u64>().ok() == Some(stamp.mtime),
+            "Thumb::Size" => size_ok = value.trim().parse::<u64>().ok() == Some(stamp.size),
+            _ => {}
+        }
+    }
+    if !(uri_ok && mtime_ok && size_ok) {
+        return None;
+    }
+    let img = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+        .ok()?
+        .to_rgba8();
+    let (width, height) = img.dimensions();
+    Some(DecodedImage {
+        width,
+        height,
+        rgba: img.into_raw(),
+    })
+}
+
+/// Store `img` as the thumbnail of `path` as it is now (`stamp`).
+pub fn store(path: &Path, stamp: Stamp, img: &DecodedImage) -> Result<(), String> {
+    store_in(
+        &root().ok_or("no cache folder (HOME unset)")?,
+        path,
+        stamp,
+        img,
+    )
+}
+
+fn store_in(root: &Path, path: &Path, stamp: Stamp, img: &DecodedImage) -> Result<(), String> {
+    static TMP: AtomicUsize = AtomicUsize::new(0);
+    let dir = root.join(OWN_BUCKET);
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&dir)
+        .map_err(|e| format!("create {}: {e}", dir.display()))?;
+    let uri = uri(path);
+    let name = file_name(&uri);
+    let tmp = dir.join(format!(
+        "{name}.blik-{}-{}.tmp",
+        std::process::id(),
+        TMP.fetch_add(1, Ordering::Relaxed)
+    ));
+    let written = write_png(&tmp, &uri, stamp, img)
+        .and_then(|()| std::fs::rename(&tmp, dir.join(&name)).map_err(|e| e.to_string()));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    written.map_err(|e| format!("thumbnail cache {}: {e}", dir.display()))
+}
+
+fn write_png(tmp: &Path, uri: &str, stamp: Stamp, img: &DecodedImage) -> Result<(), String> {
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(tmp)
+        .map_err(|e| e.to_string())?;
+    let mut w = std::io::BufWriter::new(file);
+    let mut enc = png::Encoder::new(&mut w, img.width, img.height);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.set_compression(png::Compression::Fast);
+    for (key, value) in [
+        ("Thumb::URI", uri.to_string()),
+        ("Thumb::MTime", stamp.mtime.to_string()),
+        ("Thumb::Size", stamp.size.to_string()),
+        ("Software", "blik".to_string()),
+    ] {
+        enc.add_text_chunk(key.to_string(), value)
+            .map_err(|e| e.to_string())?;
+    }
+    let mut writer = enc.write_header().map_err(|e| e.to_string())?;
+    writer
+        .write_image_data(&img.rgba)
+        .map_err(|e| e.to_string())?;
+    writer.finish().map_err(|e| e.to_string())?;
+    w.flush().map_err(|e| e.to_string())
+}
+
+/// Remove every cached thumbnail of `path` (all buckets, whoever wrote them). Called after blik
+/// trashes, deletes, moves, renames or rewrites the file; a missing entry is fine, and nothing
+/// fails the file operation itself.
+pub fn forget(path: &Path) {
+    if let Some(root) = root() {
+        forget_in(&root, path);
+    }
+}
+
+fn forget_in(root: &Path, path: &Path) {
+    let name = file_name(&uri(path));
+    for bucket in BUCKETS {
+        let _ = std::fs::remove_file(root.join(bucket).join(&name));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let d =
+            std::env::temp_dir().join(format!("blik-thumb-cache-t-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn picture() -> DecodedImage {
+        DecodedImage {
+            width: 4,
+            height: 2,
+            rgba: (0..32).map(|i| i as u8 * 7).collect(),
+        }
+    }
+
+    #[test]
+    fn the_key_matches_the_spec_example() {
+        let uri = uri(Path::new("/home/jens/photos/me.png"));
+        assert_eq!(uri, "file:///home/jens/photos/me.png");
+        assert_eq!(file_name(&uri), "c6ee772d9e49320e97ec29a7eb5b1697.png");
+    }
+
+    #[test]
+    fn the_uri_escapes_like_glib() {
+        assert_eq!(
+            uri(Path::new("/a b/c#d%e;f?g[h]/x!$&'()*+,-.:=@_~.jpg")),
+            "file:///a%20b/c%23d%25e%3Bf%3Fg%5Bh%5D/x!$&'()*+,-.:=@_~.jpg"
+        );
+        assert_eq!(
+            uri(Path::new("/foto/\u{10d}aj.jpg")),
+            "file:///foto/%C4%8Daj.jpg"
+        );
+        // checked against GLib.filename_to_uri (python-gobject, 2026-10-08)
+        assert_eq!(
+            uri(Path::new("/q/\"<>\\^`{|}.jpg")),
+            "file:///q/%22%3C%3E%5C%5E%60%7B%7C%7D.jpg"
+        );
+    }
+
+    #[test]
+    fn a_stored_thumbnail_loads_back_while_the_file_is_unchanged() {
+        let d = scratch("round");
+        let root = d.join("cache");
+        let photo = d.join("p.jpg");
+        let stamp = Stamp {
+            mtime: 1_700_000_000,
+            size: 1234,
+        };
+        store_in(&root, &photo, stamp, &picture()).unwrap();
+        let back = load_from(&root, &photo, stamp).expect("a hit");
+        assert_eq!((back.width, back.height, back.rgba), (4, 2, picture().rgba));
+        let newer = Stamp {
+            mtime: stamp.mtime + 1,
+            ..stamp
+        };
+        assert!(load_from(&root, &photo, newer).is_none(), "changed mtime");
+        let longer = Stamp {
+            size: stamp.size + 1,
+            ..stamp
+        };
+        assert!(load_from(&root, &photo, longer).is_none(), "changed size");
+        assert!(
+            load_from(&root, &d.join("other.jpg"), stamp).is_none(),
+            "another file"
+        );
+        // private, as the spec asks; no temp file left behind
+        use std::os::unix::fs::PermissionsExt;
+        let entry = root.join("large").join(file_name(&uri(&photo)));
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&entry), 0o600);
+        assert_eq!(mode(&root.join("large")), 0o700);
+        assert_eq!(std::fs::read_dir(root.join("large")).unwrap().count(), 1);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn forget_removes_every_bucket() {
+        let d = scratch("forget");
+        let root = d.join("cache");
+        let photo = d.join("p.jpg");
+        let stamp = Stamp { mtime: 5, size: 6 };
+        store_in(&root, &photo, stamp, &picture()).unwrap();
+        let name = file_name(&uri(&photo));
+        std::fs::create_dir_all(root.join("normal")).unwrap();
+        std::fs::write(root.join("normal").join(&name), b"another app's").unwrap();
+        forget_in(&root, &photo);
+        assert!(load_from(&root, &photo, stamp).is_none());
+        assert!(!root.join("normal").join(&name).exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

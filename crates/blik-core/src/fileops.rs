@@ -30,7 +30,9 @@ pub fn occupied(path: &Path) -> bool {
 
 /// Send `path` to the XDG trash (recoverable).
 pub fn trash(path: &Path) -> Result<(), String> {
-    trash::delete(path).map_err(|e| format!("trash {}: {e}", path.display()))
+    trash::delete(path).map_err(|e| format!("trash {}: {e}", path.display()))?;
+    crate::thumb_cache::forget(path);
+    Ok(())
 }
 
 /// Restore the most-recently-trashed item whose original path is `original` (undo of [`trash`]).
@@ -131,7 +133,9 @@ pub fn restore_trashed(id: &str, original: &Path) -> Result<(), String> {
 
 /// Permanently delete `path` (NOT recoverable - the only such op; gated behind Shift+Delete in the keymap).
 pub fn permanent_delete(path: &Path) -> Result<(), String> {
-    std::fs::remove_file(path).map_err(|e| format!("delete {}: {e}", path.display()))
+    std::fs::remove_file(path).map_err(|e| format!("delete {}: {e}", path.display()))?;
+    crate::thumb_cache::forget(path);
+    Ok(())
 }
 
 /// A destination in `dir` for a file named `name` that does not collide: `foo.png`, else `foo (1).png`,
@@ -324,6 +328,14 @@ pub fn rename_noclobber(from: &Path, to: &Path) -> Result<(), String> {
 /// "create only if absent" in one step; across filesystems [`copy_then_remove`] (create-new copy,
 /// mtime kept); without hard links (FAT / exFAT) check-then-rename, the small race accepted there.
 fn move_noclobber(from: &Path, to: &Path) -> Result<(), NoClobber> {
+    move_noclobber_inner(from, to)?;
+    // the cached thumbnails are keyed by path: drop both (T-015, D-112)
+    crate::thumb_cache::forget(from);
+    crate::thumb_cache::forget(to);
+    Ok(())
+}
+
+fn move_noclobber_inner(from: &Path, to: &Path) -> Result<(), NoClobber> {
     match std::fs::hard_link(from, to) {
         Ok(()) => {
             if let Err(e) = std::fs::remove_file(from) {
@@ -506,6 +518,34 @@ mod tests {
 
     fn touch(p: &Path) {
         std::fs::write(p, b"x").unwrap();
+    }
+
+    /// A move or a delete drops the file's cached thumbnail (T-015, D-112; the test binary's cache
+    /// root is a scratch folder, `thumb_cache::root`).
+    #[test]
+    fn a_move_and_a_delete_forget_the_cached_thumbnail() {
+        use crate::thumb_cache::{load, store, Stamp};
+        let d = scratch();
+        let img = crate::DecodedImage {
+            width: 1,
+            height: 1,
+            rgba: vec![1, 2, 3, 255],
+        };
+        let a = d.join("a.jpg");
+        touch(&a);
+        let stamp = Stamp::of(&a).unwrap();
+        store(&a, stamp, &img).unwrap();
+        assert!(load(&a, stamp).is_some());
+        let moved = move_into(&a, &d.join("sub")).unwrap();
+        assert!(load(&a, stamp).is_none(), "the old path's entry is gone");
+
+        store(&moved, stamp, &img).unwrap();
+        permanent_delete(&moved).unwrap();
+        assert!(
+            load(&moved, stamp).is_none(),
+            "a deleted file keeps no thumbnail"
+        );
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

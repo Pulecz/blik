@@ -214,6 +214,9 @@ pub struct LoadedConfig {
     /// `[perf] renderer` (T-048, D-110): how blik draws on the graphics card. Ignored when `gpu` is
     /// false.
     pub perf_renderer: Renderer,
+    /// `[perf] thumb_cache` (default false; T-015, D-112): the grid reads and writes the freedesktop
+    /// thumbnail cache (`thumb_cache`).
+    pub perf_thumb_cache: bool,
     /// Whether the cull digit keys (1-9 move/copy) start ARMED (`[cull] arm_on_start`, default false =
     /// locked). A safety against accidental moves: locked, the digits are a no-op until `c` arms them.
     pub cull_arm_on_start: bool,
@@ -312,6 +315,7 @@ impl LoadedConfig {
             cache_mb: DEFAULT_CACHE_MB,
             perf_gpu: true,
             perf_renderer: Renderer::Vulkan,
+            perf_thumb_cache: false,
             cull_arm_on_start: false,
             cull_companions: crate::fileops::CompanionRule::builtin(),
             sort: SortKey::Natural,
@@ -480,7 +484,16 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
         ],
     ),
     ("cull", &["arm_on_start", "companions", "companion_exts"]),
-    ("perf", &["thumb_workers", "cache_mb", "gpu", "renderer"]),
+    (
+        "perf",
+        &[
+            "thumb_workers",
+            "cache_mb",
+            "gpu",
+            "renderer",
+            "thumb_cache",
+        ],
+    ),
     ("info", &["fields"]),
     ("mouse", &["click_navigates"]),
     (
@@ -558,6 +571,7 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     );
     cfg.perf_gpu = section_bool(&table, "perf", "gpu", true, label, w);
     cfg.perf_renderer = perf_renderer_from_toml(&table, label, w);
+    cfg.perf_thumb_cache = section_bool(&table, "perf", "thumb_cache", false, label, w);
     cfg.cull_arm_on_start = section_bool(&table, "cull", "arm_on_start", false, label, w);
     cfg.cull_companions = if section_bool(&table, "cull", "companions", true, label, w) {
         companion_rule_from_toml(&table, label, w)
@@ -1964,6 +1978,15 @@ mod tests {
             DEFAULT_THUMB_WORKERS
         );
         assert_eq!(w.len(), 3, "each invalid value warns once");
+    }
+
+    #[test]
+    fn perf_thumb_cache_defaults_off_and_turns_on() {
+        assert!(!parse("", "t").perf_thumb_cache);
+        assert!(parse("[perf]\nthumb_cache = true\n", "t").perf_thumb_cache);
+        let bad = parse("[perf]\nthumb_cache = \"yes\"\n", "t");
+        assert!(!bad.perf_thumb_cache, "a bad value keeps the default");
+        assert_eq!(bad.warnings.len(), 1, "{:?}", bad.warnings);
     }
 
     #[test]

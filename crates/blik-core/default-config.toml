@@ -528,8 +528,17 @@ q = "quit"
 #     Fewer, larger allocations; a case that needs more VRAM at once may run smoother with it.
 #   "gl": OpenGL - 179 MB, and the window opens about 85 ms sooner (169 vs 255 ms to the picture).
 #   Next image and zoom take the same time with all three. A wrong value warns and uses "vulkan".
+# thumb_cache: true keeps the grid's thumbnails on disk, in the freedesktop shared cache
+#   (~/.cache/thumbnails/large, the one file managers use - blik reads theirs too), so a folder seen
+#   once shows its thumbnails without reading the photos again. Off by default: on a local disk the
+#   grid already keeps up with a fast scroll (10-40 ms a thumbnail against 0.5 ms from the cache), so
+#   there the cache mostly costs disk space. It pays on a slow folder: on an sshfs folder (2026-10-08,
+#   journal 0094) reading the photo was 84 % of each thumbnail's time. Each thumbnail is about 90 KB
+#   on disk (a 256 px PNG: 17,000 photos take about 1.5 GB). Whatever this says, blik removes a
+#   file's cached thumbnail when it trashes, deletes, moves, renames or edits that file.
 # [perf]
 # thumb_workers = 6
 # cache_mb = 256
 # gpu = true
 # renderer = "vulkan"
+# thumb_cache = false

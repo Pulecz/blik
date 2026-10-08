@@ -221,6 +221,13 @@ impl<'a> Sink<'a> {
         bytes: &[u8],
         keep_mtime: bool,
     ) -> Result<(), String> {
+        let done = self.commit_inner(path, bytes, keep_mtime);
+        // a kept mtime would let the cached thumbnail pass for the new picture (T-015, D-112)
+        crate::thumb_cache::forget(path);
+        done
+    }
+
+    fn commit_inner(&mut self, path: &Path, bytes: &[u8], keep_mtime: bool) -> Result<(), String> {
         self.record = None;
         match self.policy.mode {
             UndoMode::Off => overwrite_atomic(path, bytes, keep_mtime),
@@ -342,6 +349,16 @@ pub(crate) fn overwrite_atomic(path: &Path, bytes: &[u8], keep_mtime: bool) -> R
 /// memory) or turns the file (inverse). Returns the status message and the REVERSE record: after an
 /// undo it is the redo, after a redo the undo again (D-061) - the same three shapes serve both ways.
 pub fn undo(rec: &EditUndo, bin: &dyn TrashBin, redo: bool) -> Result<(String, EditUndo), String> {
+    let done = undo_inner(rec, bin, redo);
+    crate::thumb_cache::forget(rec.path());
+    done
+}
+
+fn undo_inner(
+    rec: &EditUndo,
+    bin: &dyn TrashBin,
+    redo: bool,
+) -> Result<(String, EditUndo), String> {
     let (verb, back, other) = if redo {
         ("redo", "edited", "original")
     } else {

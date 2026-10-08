@@ -1,7 +1,8 @@
 # RESEARCH: nsxiv
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-09-16 rotate/flip write-back flipped (v0.6, journal
+verified: 2026-09-01. Changelog: 2026-10-08 on-disk thumbnail cache and the JPEG
+embedded-thumbnail fast path flipped to HAVE (T-015, T-050); 2026-09-16 rotate/flip write-back flipped (v0.6, journal
 0029); 2026-09-01 -r recursive flipped to HAVE (v0.5.1); 2026-09-01 [keys.tree] landed
 (v0.5); 2026-09-01 measured section replaced by the published 2026-09-01 numbers (-n INDEX);
 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29 refreshed (blik status vs
@@ -77,11 +78,11 @@ KEEP` (slices per blik-truth.md).
   [main.c:797-816]; only the visible range [first,end) stays in memory, the previously
   rendered range is unloaded on every relayout [thumbs.c:480-485]. Double-click window 300
   ms [nsxiv.h:123]. blik: HAVE (v0.3 virtualized grid, Thumbnailer worker pool, 256 MiB
-  in-memory thumb cache, click / double-click / right-click). On-disk cache MISSING (O-4
-  ruled v0.8 - freedesktop layout, see feh, not nsxiv's private mirror tree). EXIF-thumb
-  fast path: MISSING - related to O-8 scaled decode-to-fit (v0.8) and RAW
-  embedded-preview-first (v0.9). PROPOSED: KEEP; ADD v0.8 embedded-JPEG-thumbnail fast path
-  for the GRID only (cheap win for big JPEGs); ADD the mkstemp+rename atomic write to O-4.
+  in-memory thumb cache, click / double-click / right-click). On-disk cache HAVE since
+  0.6.24 (T-015, D-112: the freedesktop layout, see feh, not nsxiv's private mirror tree;
+  off by default; temp file + rename). EXIF-thumb fast path: HAVE for JPEG in the GRID
+  (T-050, journal 0094: the EXIF / MPF preview, else a scaled decode); RAW
+  embedded-preview-first is post-1.0 (T-053, D-111). PROPOSED: KEEP.
 
 ## 4. Config model
 - Compile-time `config.def.h` (suckless) + CLI flags; NO runtime config file. Keybinds are a
