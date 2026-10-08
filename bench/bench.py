@@ -453,8 +453,35 @@ class Bench:
         self.index1 = collated.index(first) + 1
         if collated.index(second) != collated.index(first) + 1:
             raise SystemExit(f"{second} must directly follow {first} under locale collation too (got {collated})")
-        self.image_size = Image.open(self.file1).size
+        self.image_size = self.ref_image(self.file1).size
         log(f"set {self.set_name} from {src_dir}: {len(names)} files, {self.file1.name} {self.image_size[0]}x{self.image_size[1]} -> {self.file2.name}; locale index {self.index1}")
+
+    def ref_image(self, path):
+        """The image as the probe's reference, in file pixels. PIL cannot read HEIC, JXL or SVG (the
+        formats set): those go through ImageMagick into a scratch PNG (SVG at its own size, 96 dpi)."""
+        try:
+            return Image.open(path)
+        except Exception:  # noqa: BLE001 - any PIL refusal: decode it another way, or fail below
+            png = self.scratch / f"ref-{path.name}.png"
+            if not png.exists():
+                sh(["magick", f"{path}[0]", f"png:{png}"], check=True)
+            return Image.open(png)
+
+    def display_rect(self):
+        """The (w, h) every viewer draws images 1 and 2 over, whatever it does: fit scaled up, small
+        images at 1:1 (imv, feh, nsxiv: a 1 MP JPEG is 1224x813), the EXIF turn obeyed or not. All of
+        them are centred, so the probe regions go inside the smallest; for two images larger than the
+        window with no turn (g80-jpeg) that is the fitted rect itself, as before."""
+        ww, wh = self.ws_rect[2], self.ws_rect[3]
+        rects = []
+        for f in (self.file1, self.file2):
+            im = self.ref_image(f)
+            iw, ih = im.size
+            turned = im.getexif().get(0x112, 1) in (5, 6, 7, 8)
+            for w, h in ((iw, ih), (ih, iw)) if turned else ((iw, ih),):
+                fit = min(ww / w, wh / h)
+                rects += [(w * fit, h * fit), (w * min(1.0, fit), h * min(1.0, fit))]
+        return min(r[0] for r in rects), min(r[1] for r in rects)
 
     def snapshot_sandbox(self):
         return {p.name: (p.stat().st_size, p.stat().st_mtime_ns) for p in self.img_dir.iterdir()}
@@ -520,28 +547,37 @@ class Bench:
         scale = min(ww / iw, wh / ih)
         fw, fh = iw * scale, ih * scale
         fx, fy = wx + (ww - fw) / 2, wy + (wh - fh) / 2
-        ref = Image.open(self.file1).convert("L").resize((max(1, int(fw)), max(1, int(fh))), Image.BILINEAR)
+        ref = self.ref_image(self.file1).convert("L").resize((max(1, int(fw)), max(1, int(fh))), Image.BILINEAR)
         ref = np.asarray(ref, dtype=np.float32)
+        dw, dh = self.display_rect()
+        dx, dy = wx + (ww - dw) / 2, wy + (wh - dh) / 2
         # A tall or very wide image fits as a thin sliver (a 1342x11035 PNG is 172 px wide here): shrink
         # the region so two of them still fit inside the sliver. The probe reads the size from the tuple.
-        region_px = 64 if min(fw, fh) < 200 else REGION
+        region_px = 64 if min(dw, dh) < 200 else REGION
+        # The grid over the fitted rect first (the regions every batch before 2026-10-09 used), minus what
+        # falls outside the shared rect; a grid over the shared rect only when fewer than two survive.
         cands = []
-        for ry in (0.2, 0.3, 0.4, 0.6, 0.7, 0.8):
-            for rx in (0.15, 0.25, 0.35, 0.65, 0.75, 0.85):
-                x = int(fx + rx * fw - region_px / 2)
-                y = int(fy + ry * fh - region_px / 2)
-                lx, ly = int(x - fx), int(y - fy)
-                if lx < 0 or ly < 0 or lx + region_px > ref.shape[1] or ly + region_px > ref.shape[0]:
-                    continue
-                crop = ref[ly : ly + region_px, lx : lx + region_px]
-                cands.append((float(crop.std()), (x, y, region_px, region_px), crop))
+        for gx, gy, gw, gh in ((fx, fy, fw, fh), (dx, dy, dw, dh)):
+            for ry in (0.2, 0.3, 0.4, 0.6, 0.7, 0.8):
+                for rx in (0.15, 0.25, 0.35, 0.65, 0.75, 0.85):
+                    x = int(gx + rx * gw - region_px / 2)
+                    y = int(gy + ry * gh - region_px / 2)
+                    lx, ly = int(x - fx), int(y - fy)
+                    if lx < 0 or ly < 0 or lx + region_px > ref.shape[1] or ly + region_px > ref.shape[0]:
+                        continue
+                    if x < dx or y < dy or x + region_px > dx + dw or y + region_px > dy + dh:
+                        continue
+                    crop = ref[ly : ly + region_px, lx : lx + region_px]
+                    cands.append((float(crop.std()), (x, y, region_px, region_px), crop))
+            if len(cands) >= 2:
+                break
         cands.sort(key=lambda c: -c[0])
         self.region = cands[0][1]
         self.region_ref = cands[0][2]
         far = [c for c in cands[1:] if abs(c[1][0] - self.region[0]) > min(600, fw / 2) or abs(c[1][1] - self.region[1]) > min(400, fh / 2)]
         self.confirm_region = (far or cands[1:])[0][1]
         self.fit_rect = (fx, fy, fw, fh)
-        log(f"probe region {self.region} (ref stddev {cands[0][0]:.1f}), confirm {self.confirm_region}; fit rect {tuple(round(v) for v in self.fit_rect)}")
+        log(f"probe region {self.region} (ref stddev {cands[0][0]:.1f}), confirm {self.confirm_region}; fit rect {tuple(round(v) for v in self.fit_rect)}; shared rect {round(dw)}x{round(dh)}")
 
     def workspace_restore(self):
         swaymsg("workspace", self.args.workspace)

@@ -86,40 +86,70 @@ id = "pics2"
 args = ["--set", "pics2", "--runs", "10", "--next"]
 estimate_min = 15
 
+# jpeg-sizes: pairs larger than the window only. Below it, viewers draw 1:1 and oculante off-centre, so
+# a probe region on the 1 MP default missed the image in 2 of 12 viewers (DP-1 calibrate, 2026-10-09).
 [[overnight.chunk]]
 id = "jpeg-sizes"
-args = ["--set", "jpeg-sizes", "--runs", "5", "--next", "--idle", "--idle-runs", "2"]
+args = ["--set", "jpeg-sizes", "--runs", "5", "--next", "--idle", "--idle-runs", "2", "--first", "b-12mp.jpg", "--second", "c-22mp.jpg"]
 estimate_min = 20
 
 [[overnight.chunk]]
-id = "formats-jpeg-png"
-args = ["--set", "formats", "--runs", "5", "--next", "--first", "01-jpeg.jpg", "--second", "02-png8.png"]
+id = "jpeg-sizes-50-60"
+args = ["--set", "jpeg-sizes", "--runs", "3", "--next", "--first", "d-50mp.jpg", "--second", "e-60mp.jpg"]
 estimate_min = 10
 
 [[overnight.chunk]]
-id = "formats-webp-avif"
-args = ["--set", "formats", "--runs", "5", "--next", "--first", "05-webp-lossless.webp", "--second", "06-avif.avif"]
-estimate_min = 10
+id = "jpeg-sizes-pano"
+args = ["--set", "jpeg-sizes", "--runs", "3", "--next", "--first", "f-pano-75mp.jpg", "--second", "g-pano-162mp.jpg"]
+estimate_min = 12
+
+# formats: one 12 MP photo in every format, so the next file looks identical and "next" is never seen
+# (no change within 10 s on every row of the 2026-10-08 check): open only, one chunk per format. The
+# two SVGs differ, so that pair keeps --next. An animation changes the probe region by itself: open only.
+[[overnight.chunk]]
+id = "formats-jpeg"
+args = ["--set", "formats", "--runs", "5", "--first", "01-jpeg.jpg", "--second", "02-png8.png"]
+estimate_min = 6
 
 [[overnight.chunk]]
-id = "formats-heic-jxl"
-args = ["--set", "formats", "--runs", "5", "--next", "--first", "07-heic.heic", "--second", "08-jxl.jxl"]
-estimate_min = 10
+id = "formats-png8"
+args = ["--set", "formats", "--runs", "5", "--first", "02-png8.png", "--second", "03-png16.png"]
+estimate_min = 6
+
+[[overnight.chunk]]
+id = "formats-webp-lossless"
+args = ["--set", "formats", "--runs", "5", "--first", "05-webp-lossless.webp", "--second", "06-avif.avif"]
+estimate_min = 6
+
+[[overnight.chunk]]
+id = "formats-avif"
+args = ["--set", "formats", "--runs", "5", "--first", "06-avif.avif", "--second", "07-heic.heic"]
+estimate_min = 6
+
+[[overnight.chunk]]
+id = "formats-heic"
+args = ["--set", "formats", "--runs", "5", "--first", "07-heic.heic", "--second", "08-jxl.jxl"]
+estimate_min = 6
+
+[[overnight.chunk]]
+id = "formats-jxl"
+args = ["--set", "formats", "--runs", "5", "--first", "08-jxl.jxl", "--second", "09-jxl-from-jpeg.jxl"]
+estimate_min = 6
 
 [[overnight.chunk]]
 id = "formats-gif"
-args = ["--set", "formats", "--runs", "5", "--next", "--first", "13-gif-anim.gif", "--second", "14-gif-anim-big.gif"]
-estimate_min = 10
+args = ["--set", "formats", "--runs", "5", "--first", "13-gif-anim.gif", "--second", "14-gif-anim-big.gif"]
+estimate_min = 6
 
 [[overnight.chunk]]
 id = "formats-svg"
 args = ["--set", "formats", "--runs", "5", "--next", "--first", "16-svg-big.svg", "--second", "17-svg.svg"]
-estimate_min = 10
+estimate_min = 8
 
 [[overnight.chunk]]
-id = "formats-svg-png96"
-args = ["--set", "formats", "--runs", "5", "--next", "--first", "17-svg.svg", "--second", "18-png-96mp.png"]
-estimate_min = 10
+id = "formats-png96"
+args = ["--set", "formats", "--runs", "5", "--first", "18-png-96mp.png", "--second", "19-png-31mp.png"]
+estimate_min = 6
 
 [[overnight.chunk]]
 id = "gallery"
