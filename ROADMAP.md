@@ -10,6 +10,11 @@ The dated status log this section held until 2026-10-06 is in the journal (0009-
 milestones below keep their DONE markers; v1.0 is D-024 in the DESIGN decisions ledger.
 
 ## v1.0 definition
+AMENDED 2026-10-08 (D-111): v1.0 = O-7 (egui 0.37) + R-7 + a delta audit + T-022 + the full
+bench; blik goes public only after O-7. Compare view (T-051), viewer color management (T-052)
+and RAW embedded preview (T-053) stay wanted but are no longer v1.0 gates. The paragraph below
+is the older definition.
+
 Owner, 2026-08-28; amended 2026-08-29 after the research re-check + BENCHMARKS.md. v1.0 =
 v0.5 + v0.6 + v0.7 + v0.8 + v0.9 below: the three feature milestones, then TABLE STAKES +
 the two PERF DEBTS the benchmark measured (viewer memory budget, startup cost) + O-4 / O-8
@@ -174,6 +179,8 @@ stamps; O-13); the on-disk freedesktop thumbnail cache (O-4) - the real fix for 
 transient full-size-decode peak RSS in the grid.
 
 ### v0.9 - compare + color + formats  [new 2026-08-29, from the research re-check]
+AMENDED 2026-10-08 (D-111): JXL shipped (T-040); compare (T-051), color management in the viewer
+(T-052) and RAW preview (T-053) move to post-1.0, wanted.
 COMPARE VIEW: 2-up, linked zoom / pan, one active + one reference pane, cull keys live
 inside it (the Photo Mechanic / FastRawViewer / darktable / digiKam consensus; XnViewMP's
 N<=4 tiles post-1.0). COLOR MANAGEMENT: embedded ICC -> sRGB on decode via moxcms (the
@@ -185,8 +192,9 @@ orientation), behind the decoder trait; spike S7 picks the crate and gates it; f
 stays post-1.0. JXL + RAW preview are also the first S3 format spikes.
 
 ### v1.0
-Gate order (D-063): the deep audit (T-030) first, then O-7, R-7, and the full bench last -
-the bench must measure the code that ships.
+Gate order (D-063, D-111): the deep audit (T-030, done) first, then O-7 (egui 0.37), R-7, a delta
+audit of the code since 0.6.21, and the full bench last - the bench must measure the code that
+ships.
 = the above shipped + packaged; O-7 (drop the vendored eframe once a release carries
 PR #8398; rewrite `ui()` to upstream `update()`; re-measure occluded CPU); R-7
 (open-to-pixels + grid on a slow CPU, owner-run); BENCHMARKS.md RE-RUN with the same harness

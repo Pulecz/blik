@@ -14,17 +14,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-32** (2026-10-08, unblocks T-050 done, the T-015 cache ruling) Where the thumbnail time
-  goes on the same big folder as H-31: this repo's build, run twice back to back (the second
-  run reads from the page cache), with the new pool line (journal 0094). It also prints the
-  folder's filesystem type (ext4 / btrfs / nfs / fuse ...), not its path. Read-only on the
-  folder, about 2 minutes, no window. Scratch config dirs; counts and times only.
-  ```
-  sh h32.sh <the same folder as H-31>
-  grep -nE '(^| )/' h32.log
-  ```
-  The second command must print nothing. Report back: "done"; the LLM reads h32.log.
-
 ## Decide
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
   Z20 (Core m5-6Y57, in the home network - exarch's S1 box, powered on only on demand). Tell the

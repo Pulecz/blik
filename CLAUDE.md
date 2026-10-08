@@ -52,9 +52,10 @@ TAGGED. S10 PASS (D-106, journal 0088), T-019 `--no-gpu` (journal 0089), T-030 a
 (journal 0090; F2 -> T-049) = 0.6.21 TAGGED. T-049 file work
 off the window thread (D-107, journal 0091) + byte-exact rotate undo (D-108, journal 0092) =
 0.6.23 TAGGED (0.6.22 never tagged). T-048 renderer (D-110, journal 0093) done. T-050 JPEG
-thumbs built (journal 0094; H-31: RSS 993 -> 553 MB, rate unchanged; duplicate decodes
-fixed, H-32 next). Remaining: T-015 only if T-050 asks, T-022; blocked T-011 / T-017 /
-T-016. Milestone order lives in ROADMAP.md; v1.0 is D-024.
+thumbs done (journal 0094: RSS 993 -> 553 MB; the grid is read-bound on sshfs). v1.0 scope
+cut (D-111): O-7 + R-7 + delta audit + T-022 + bench; compare / color / RAW post-1.0 (T-051..
+T-053). Next: T-015 disk cache, off by default (D-112). Blocked T-011 / T-017 (egui 0.37) /
+T-016. Milestone order lives in ROADMAP.md; v1.0 is D-024 as amended by D-111.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

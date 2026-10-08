@@ -105,9 +105,37 @@ more worker to it.
 - The unit test `a_refilled_window_does_not_decode_an_id_twice` makes 5 decodes for 2 images
   without the fix.
 
-The "thumbnails while scrolling" figures above (H-31) counted the duplicates too. So the true
-rate on the owner's folder was lower than 25-26/s, by an unknown amount. The fix serves the grid
-in the app as well, not just the bench. H-32 measures the fixed build.
+The fix serves the grid in the app as well, not just the bench. On the owner's folder the
+duplicates turned out rare (H-32: 0 and 14 skips). The workers always take the newest cells, and
+slow files are already behind the window when the next step comes. So the fix is not why H-32
+ran faster than H-31.
+
+## Where the time went on the owner's folder (H-32, 2026-10-08)
+The folder is on sshfs (`stat -f`: fuse; the owner: sshfs). This build, twice back to back:
+
+| | run 1 | run 2 |
+|---|---|---|
+| thumbnails while scrolling | 1645 in 42 s (39/s) | 2490 in 42 s (59/s) |
+| per thumbnail in the pool: read + decode | 125.7 + 24.0 ms | 74.1 + 23.2 ms |
+| workers busy | 98 % | 96 % |
+| made by: scaled / full decode | 1233 / 412 | 1981 / 509 |
+| peak RSS | 544 MB | 692 MB |
+
+- **Answer: the file read.** Six workers divided by read + decode predicts 40 and 62/s, against
+  39 and 59 measured. The read is 84 % of the time in run 1. Six reads in parallel moved about
+  134 MB/s (2.8 MB mean file), close to a gigabit link. The second run reads partly from the cache
+  sshfs keeps.
+- **The folder's files:** median 0.5 MB, mean 2.8 MB, p90 10.6 MB; 2.1 MP median, 4.7 MP p90. Small
+  photos, which is why the full decode is only 21-23 ms there.
+- **A fault of mine:** 29 of the 100 sampled JPEGs were "without a frame header", yet all 100
+  decode in full. The header walk (`sof_size`) gates the scaled decode, so those files lost it.
+  That's why a quarter of the pool's thumbnails were full decodes. Fixed next (journal 0094,
+  frame-header fix).
+- **For T-015:** a cached 256 px thumbnail removes the read on every revisit. That is the case
+  D-109 kept the cache for. The owner ruled to build it, off by default (D-112).
+
+T-050 is done. The memory peak is fixed, and the speed limit on the owner's folder is the file
+read, not the decode.
 
 ## Concepts explained
 - **MPF (Multi-Picture Format).** A CIPA standard: an index in an APP2 segment listing extra JPEG
