@@ -60,6 +60,9 @@ CHANGE_TH = 6.0  # mean abs diff vs the baseline / previous image above which "s
 # token: never by name (owner's global rule after unda's `pkill -x foot` closed every terminal,
 # 2026-10-08; unda_handoff.md). The owner's own feh or imv, open on another workspace, is never touched.
 TOKEN_VAR = "BLIK_BENCH_TOKEN"
+# bench_kit (../bench_kit, journal 0099): the headless rig (`--rig headless`). Imported only for that
+# mode, so the owner-display path runs without it.
+KIT = Path(os.environ.get("BENCH_KIT", HERE.parent.parent / "bench_kit"))
 # The owner's processes whose pids are recorded before a batch and must all be alive after it.
 CANARY_COMMS = ("foot", "claude")
 
@@ -183,10 +186,16 @@ class Probe(threading.Thread):
         self.lock = threading.Lock()
         self.samples = []
         self.stop = threading.Event()
+        # Set while an idle window is sampled: no screen capture then, so an idle number is the viewer with
+        # no input AND no grim (a probe can change what it measures: unda's sink tap kept its player busy).
+        self.paused = threading.Event()
         self.error = None
 
     def run(self):
         while not self.stop.is_set():
+            if self.paused.is_set():
+                time.sleep(0.01)
+                continue
             try:
                 gray, t0, t1 = grab(self.region)
             except Exception as e:  # noqa: BLE001 - surfaced to the driver
@@ -363,6 +372,9 @@ class Bench:
         self.manifest = {}
         self.drift_events = 0
         self.token = uuid.uuid4().hex
+        self.kit_rig = None
+        if args.rig == "headless":
+            self.start_headless()
         self.results_dir = HERE / "results"
         self.blik_bin = REPO / "target" / "release" / "blik"
         spec = tomllib.loads(Path(args.viewers_file).read_text())
@@ -376,7 +388,11 @@ class Bench:
         # The default image set keeps the bare <date>-<host> names; another set gets a -<set> suffix so
         # two sets run on the same day never share a CSV, a proof dir, or a chart.
         self.set_name = args.set
-        tag = ("" if args.set == DEFAULT_SET else f"-{args.set}") + ("-quick" if args.quick else "") + (f"-{args.tag}" if args.tag else "")
+        tag = (("" if args.set == DEFAULT_SET else f"-{args.set}") + ("-quick" if args.quick else "")
+               + ("-headless" if self.kit_rig else "") + (f"-{args.tag}" if args.tag else ""))
+        self.rig["rig"] = "headless " + json.dumps(self.kit_rig.state()["gui"]) if self.kit_rig else "display (the owner's sway)"
+        self.rig["no_net"] = "yes (bench_kit NO_NET)" if args.no_net else "no"
+        self.rig["probe"] = "grim region probe through the batch, PAUSED during idle / occluded / panel windows (journal 0099)"
         self.rig["set"] = args.set
         self.csv_path = self.results_dir / f"{self.rig['date']}-{self.rig['host']}{tag}.csv"
         self.proof_dir = self.results_dir / f"{self.rig['date']}-{self.rig['host']}{tag}" / "proof"
@@ -543,6 +559,39 @@ class Bench:
                 found.append(n)
         return found
 
+    def start_headless(self):
+        """`--rig headless`: bench_kit's private sway on the display's GPU, in the owner's output mode,
+        with its own Xwayland and D-Bus. Every sway / grim / probe call of this driver follows SWAYSOCK and
+        WAYLAND_DISPLAY, so the driver's own environment is pointed at the rig; contenders inherit it
+        (plus their scratch XDG dirs). Keys then come from bench_kit's virtual keyboard - never uinput,
+        which the owner's real sway would take."""
+        sys.path.insert(0, str(KIT))
+        try:
+            import bench_kit  # noqa: PLC0415
+            from bench_kit import rig as kit_rig  # noqa: PLC0415
+        except ImportError as e:
+            raise SystemExit(f"--rig headless needs bench_kit at {KIT} (BENCH_KIT=...): {e}")
+        bench_kit.require("0.1.1")
+        self.kit = bench_kit
+        self.kit_rig = kit_rig.Rig("blik", self.scratch / "rig")
+        st = self.kit_rig.up(gui=True)
+        env = self.kit_rig.driver_env()
+        for k in ("WAYLAND_DISPLAY", "SWAYSOCK", "DISPLAY", "XDG_RUNTIME_DIR"):
+            if env.get(k):
+                os.environ[k] = env[k]
+        os.environ.pop("I3SOCK", None)
+        os.environ["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={self.kit_rig.rt}/bus"
+        os.environ[kit_rig.TOKEN] = str(self.kit_rig.rt)
+        log(f"headless rig up: sway {st['gui']['mode']} on {st['gui']['render_node']}, X {st['gui']['x11']}, bench_kit {bench_kit.describe()}")
+
+    def no_net_prefix(self):
+        sys.path.insert(0, str(KIT))
+        try:
+            from bench_kit.rig import NO_NET  # noqa: PLC0415
+        except ImportError as e:
+            raise SystemExit(f"--no-net needs bench_kit at {KIT} (BENCH_KIT=...): {e}")
+        return list(NO_NET)
+
     def our_pids(self):
         """Every process of our uid whose environment carries this batch's token: the contenders and
         whatever they started (helpers, a re-exec'd binary that left the process group)."""
@@ -684,6 +733,12 @@ class Bench:
     def run_open(self, viewer, cond, run, writer, keys=False, dwell_ms=1500, idle=False, occluded=False, grid=False, calibrate=False, zoom=False):
         file, dir_ = self.file1, self.img_dir
         argv = viewer.argv("grid_cmd" if grid else "cmd", file, dir_ if not grid else self.gallery_dir, index=self.index1)
+        if self.args.no_net:
+            # No network for any contender (bench_kit NO_NET: a user + network namespace with only loopback,
+            # every capability dropped; the same pid, so the window is still found by it). XnViewMP 1.11.5
+            # checked for updates despite updater=0 and put an "Update" dialog over the image (headless
+            # calibrate, 2026-10-08); unda's strawberry fetched lyrics the same way.
+            argv = self.no_net_prefix() + argv
         if argv is None:
             return
         env = self.xdg(viewer)
@@ -912,6 +967,13 @@ class Bench:
         return (b - a) / clk / el * 100, rss
 
     def run_idle(self, viewer, cond, run, proc, add, occluded):
+        self.probe.paused.set()
+        try:
+            self._run_idle(viewer, cond, run, proc, add, occluded)
+        finally:
+            self.probe.paused.clear()
+
+    def _run_idle(self, viewer, cond, run, proc, add, occluded):
         time.sleep(3.0)
         cpu, rss = self.cpu_sample(proc.pid, self.args.idle_secs)
         add("idle_cpu", "pct", cpu, f"{self.args.idle_secs}s after a 3s settle")
@@ -1082,7 +1144,14 @@ class Bench:
                     w.writerow(["viewer", "version", "condition", "metric", "unit", "run", "value", "valid", "note"])
                 self.probe = Probe(self.region)
                 self.probe.start()
-                self.keys = Keys() if (self.args.next or self.args.calibrate or self.args.zoom or self.args.panel_idle) else None
+                if self.args.next or self.args.calibrate or self.args.zoom or self.args.panel_idle:
+                    if self.kit_rig:
+                        from bench_kit.vkbd import VirtualKeyboard  # noqa: PLC0415
+                        self.keys = VirtualKeyboard(os.environ)  # made before any contender starts
+                    else:
+                        self.keys = Keys()
+                else:
+                    self.keys = None
                 if self.args.calibrate:
                     for v in vs:
                         self.run_open(v, "calibrate", 0, w, keys=True, dwell_ms=self.args.dwell, calibrate=True)
@@ -1115,6 +1184,8 @@ class Bench:
                                 fh.flush()
                 self.probe.stop.set()
             log(f"results appended to {self.csv_path}")
+            m_static["rig"] = ({"kind": "headless", "bench_kit": self.kit.describe(), **self.kit_rig.state()["gui"]}
+                               if self.kit_rig else {"kind": "display"})
             dead = sorted(f"{c} {p}" for p, c in canaries.items() if proc_comm(p) != c)
             m_static["owner_canaries"] = {"recorded": len(canaries), "by_comm": {c: sum(1 for v in canaries.values() if v == c) for c in CANARY_COMMS}, "dead_after": dead}
             log(f"owner canaries: {len(canaries)} recorded ({', '.join(f'{c} {n}' for c, n in m_static['owner_canaries']['by_comm'].items())}), " + (f"{len(dead)} GONE: {dead}" if dead else "all alive"))
@@ -1127,6 +1198,9 @@ class Bench:
         finally:
             self.sweep("end of batch")
             self.workspace_restore()
+            if self.kit_rig:
+                left = self.kit_rig.down(quiet=True)
+                log(f"headless rig down ({left} processes left)")
 
     def make_gallery_dir(self):
         """The gallery folder under the scratch. With bench/images/many-10k (T-022: 10,000 DISTINCT JPEGs,
@@ -1195,6 +1269,12 @@ def parse():
     ap.add_argument("--gallery-runs", type=int, default=5)
     ap.add_argument("--gallery-count", type=int, default=10000)
     ap.add_argument("--calibrate", action="store_true", help="one instrumented run per viewer + screenshot, no CSV rows beyond condition=calibrate")
+    ap.add_argument("--rig", choices=["display", "headless"], default="display",
+                    help="display = the owner's sway and DP-1 (uinput keys, the owner's go); headless = bench_kit's private sway "
+                         "on the display GPU (vkbd keys; nothing on the owner's display or input; numbers not published until parity)")
+    ap.add_argument("--no-net", action="store_true",
+                    help="every contender in its own network namespace with only loopback (bench_kit NO_NET): no update "
+                         "checks or online fetches during a run (XnViewMP's update dialog covered its image)")
     ap.add_argument("--quick", action="store_true", help="the ~3 minute REGRESSION preset: blik + swayimg + qview, warm N=10, next + idle/RSS; writes <date>-<host>[-set]-quick.csv and prints the three tables at the end; --viewers / --runs override its parts")
     ap.add_argument("--preflight", action="store_true", help="checks only")
     ap.add_argument("--force", action="store_true", help="run even if preflight failed")

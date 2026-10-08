@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0099 | 2026-10-08 | The bench on bench_kit: headless rig, no network (T-054) | (this) | D-115 |
 | 0098 | 2026-10-08 | The bench never kills by name (unda handoff) | (this) | D-113 |
 | 0097 | 2026-10-08 | The bench in chunks, a rig manifest, a compare tool (T-054) | (this) | D-113 |
 | 0096 | 2026-10-08 | Bench image sets: sizes, formats, 10,000 files (T-022) | (this) | D-114 |
