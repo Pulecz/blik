@@ -71,7 +71,16 @@ The same folder as H-32, the cache on and empty at the start, two runs back to b
   photo and left no cached thumbnail for the old paths; `blik undo` brought them back.
 - Step 3 (Delete + VRAM) hung on the script, not on blik: its output ran through `sed` into a
   pipe, which block-buffers, so the instructions never showed while it waited for Enter. Fixed
-  (`sed -u`); steps 3-4 are rerun.
+  (`sed -u`).
+- **Steps 3-4, rerun (all CHECK ok):**
+  - Delete trashed one photo and its cached thumbnail went with it.
+  - VRAM went up 111 MB while blik was open: the D-110 small-block default in the package
+    (journal 0093 measured 121; 0.6.23 used 285).
+  - On an exFAT card, a rotate (`edit RotateCW: written, 266 ms`) then undo (`undo edit: 1/1
+    back`) left every photo byte-identical to its original. The trash-based undo works on
+    exFAT too.
+
+T-015 is done, and v0.6.24 is tagged on the H-33 pass.
 
 ## Concepts explained
 - **Why the md5 of the address.** The spec names each thumbnail by the md5 of the file's URI,
