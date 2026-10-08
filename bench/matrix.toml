@@ -1,0 +1,84 @@
+# Named bench runs, split into chunks of about 30 minutes (journal 0097, D-113). Run with
+#   python -I bench/chunks.py --status RUN
+#   python -I bench/chunks.py --run RUN [--only A,B]
+# Each chunk is one bench.py call with its own CSV + rig manifest (tag RUN-ID); every viewer in a
+# chunk runs round-robin, so drift is shared inside it. Before a chunk: the governor must be
+# `performance` (the owner's sudo line), the running kernel the installed one, load1 under 1.5.
+
+[reliability]
+note = "the same 12-minute run three times: A, B right after, C after a 10 min pause; compare.py A vs B and A vs C must PASS before any baseline"
+
+[[reliability.chunk]]
+id = "A"
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
+estimate_min = 12
+
+[[reliability.chunk]]
+id = "B"
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
+estimate_min = 12
+
+[[reliability.chunk]]
+id = "C"
+pause_before_min = 10
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
+estimate_min = 12
+
+# DRAFT - sized from the reliability pass's minutes per open (journal 0097), not run yet.
+["baseline-0.6.24"]
+note = "the 0.6.x baseline (D-113): every viewer, every set; v1.0 reruns the rows the eframe swap and the audit change"
+
+[["baseline-0.6.24".chunk]]
+id = "g80-warm"
+args = ["--set", "g80-jpeg", "--runs", "20", "--next"]
+estimate_min = 30
+
+[["baseline-0.6.24".chunk]]
+id = "g80-cold-idle"
+args = ["--set", "g80-jpeg", "--runs", "3", "--cold", "--cold-runs", "10", "--idle", "--occluded", "--zoom", "--idle-runs", "3"]
+estimate_min = 30
+
+[["baseline-0.6.24".chunk]]
+id = "pics2-sizes"
+args = ["--set", "pics2", "--runs", "10", "--next"]
+estimate_min = 15
+
+[["baseline-0.6.24".chunk]]
+id = "jpeg-sizes"
+args = ["--set", "jpeg-sizes", "--runs", "5", "--next"]
+estimate_min = 15
+
+[["baseline-0.6.24".chunk]]
+id = "formats-1"
+args = ["--set", "formats", "--runs", "5", "--next", "--first", "01-jpeg.jpg", "--second", "02-png8.png"]
+estimate_min = 10
+
+[["baseline-0.6.24".chunk]]
+id = "formats-2"
+args = ["--set", "formats", "--runs", "5", "--next", "--first", "05-webp-lossless.webp", "--second", "06-avif.avif"]
+estimate_min = 10
+
+[["baseline-0.6.24".chunk]]
+id = "formats-3"
+args = ["--set", "formats", "--runs", "5", "--next", "--first", "07-heic.heic", "--second", "08-jxl.jxl"]
+estimate_min = 10
+
+[["baseline-0.6.24".chunk]]
+id = "formats-4"
+args = ["--set", "formats", "--runs", "5", "--next", "--first", "13-gif-anim.gif", "--second", "14-gif-anim-big.gif"]
+estimate_min = 10
+
+[["baseline-0.6.24".chunk]]
+id = "formats-5"
+args = ["--set", "formats", "--runs", "5", "--next", "--first", "16-svg-big.svg", "--second", "17-svg.svg"]
+estimate_min = 10
+
+[["baseline-0.6.24".chunk]]
+id = "formats-6"
+args = ["--set", "formats", "--runs", "5", "--next", "--first", "17-svg.svg", "--second", "18-png-96mp.png"]
+estimate_min = 10
+
+[["baseline-0.6.24".chunk]]
+id = "gallery"
+args = ["--set", "g80-jpeg", "--runs", "1", "--idle", "--idle-runs", "1", "--panel-idle", "--gallery", "--gallery-runs", "5"]
+estimate_min = 20

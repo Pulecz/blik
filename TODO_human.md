@@ -14,6 +14,20 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-34** (2026-10-08, unblocks T-054, the reliability pass) Reboot (the running kernel is
+  7.2.7, the installed one 7.2.8; the chunk runner refuses until they match). After the reboot,
+  start a session and say "reliability". Then, when the LLM asks:
+  ```
+  sudo cpupower frequency-set -g performance
+  ```
+  The LLM checks it took and runs the three reliability chunks (about 46 minutes on DP-1, hands
+  off). At the end, put the governor back:
+  ```
+  sudo cpupower frequency-set -g powersave
+  ```
+  Quieter numbers come from fewer open apps (the first manifest saw other programs, 14 of a browser
+  windows); close what you can, and the manifest records what stayed open.
+
 ## Decide
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
   Z20 (Core m5-6Y57, in the home network - exarch's S1 box, powered on only on demand). Tell the

@@ -55,8 +55,8 @@ off the window thread (D-107, journal 0091) + byte-exact rotate undo (D-108, jou
 thumbs done (journal 0094: RSS 993 -> 553 MB; the grid is read-bound on sshfs). v1.0 scope
 cut (D-111): O-7 + R-7 + delta audit + T-022 + bench; compare / color / RAW post-1.0 (T-051..
 T-053). T-015 disk cache done, off by default (D-112, journal 0095); 0.6.24 TAGGED (H-33).
-T-022 image sets done (D-114, journal 0096). Next: the chunked bench (journal 0097) - a
-reliability pass, then the 0.6.x baseline in ~30 min chunks (D-113). T-011 post-1.0; blocked
+T-022 image sets done (D-114, journal 0096). Chunked bench tools built (journal 0097); next:
+H-34 reboot + governor, the reliability pass, then T-054 baseline chunks (D-113). T-011 post-1.0; blocked
 T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0 is D-024 as amended by
 D-111 and D-113.
 

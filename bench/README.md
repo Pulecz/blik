@@ -44,6 +44,20 @@ table (spikes/no_gpu/viewers.toml) and `--tag` keeps its CSV apart. Batch time: 
 viewers own the display, and a pointer move steals focus (`focus_follows_mouse`), which the focus guard
 turns into an invalid run.
 
+## Chunked runs and long-term comparison (journal 0097)
+```
+python -I bench/chunks.py --status reliability     # what is done / left
+python -I bench/chunks.py --run reliability        # the chunks left, each its own CSV + manifest
+python -I bench/compare.py A.csv -- B.csv          # medians side by side, FLAG over max(5 %, 3 ms)
+python -I bench/manifest.py                        # the rig as a run would record it
+```
+`bench/matrix.toml` names the runs and their ~30 minute chunks. Before each chunk `chunks.py`
+wants the `performance` governor (`sudo cpupower frequency-set -g performance`, the owner's),
+the running kernel = the installed one, load1 under 1.5, DP-1 at 3440x1440. Every bench.py run
+now writes `<csv stem>.manifest.json` + `.packages.txt` beside its CSV: kernels, governor,
+RAM / swap / load / temperatures, GPU drivers, open windows per app, blik's git state and binary
+hash, the bench files' hashes, every package. `compare.py` diffs two manifests too.
+
 ## Fairness rules the driver enforces
 - Every viewer: private XDG_CONFIG_HOME / CACHE / DATA / STATE under the scratch (XnViewMP gets a private
   HOME because it ignores XDG); seeds in `seed/<viewer>/` only skip first-run wizards, update checks and

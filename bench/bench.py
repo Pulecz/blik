@@ -997,6 +997,13 @@ class Bench:
                 vs.append(v)
             if self.args.gallery:
                 self.make_gallery_dir()
+            # The rig manifest (journal 0097): everything that could make two runs differ, written next to
+            # the CSV, so numbers years apart stay comparable.
+            sys.path.insert(0, str(HERE))
+            import manifest  # noqa: PLC0415 - sibling module
+            m_start = manifest.capture("start")
+            m_static, m_packages = manifest.static(self.blik_bin, self.resolve_set()[0], self.args.viewers_file,
+                                                   sys.argv, {v.name: v.version() for v in vs})
             new = not self.csv_path.exists()
             with open(self.csv_path, "a", newline="") as fh:
                 if new:
@@ -1041,6 +1048,8 @@ class Bench:
                                 fh.flush()
                 self.probe.stop.set()
             log(f"results appended to {self.csv_path}")
+            mpath = manifest.write(self.csv_path, m_static, m_packages, m_start, manifest.capture("end"))
+            log(f"rig manifest {mpath}" + ("" if m_static["kernel"]["match"] else " - WARNING: running kernel is not the installed one"))
             log(f"sandbox: {self.drift_events} drift event(s) during the batch" + (" - see valid=no rows" if self.drift_events else ""))
             if self.args.quick:
                 self.print_quick_tables()
