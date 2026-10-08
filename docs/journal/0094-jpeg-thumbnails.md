@@ -137,6 +137,25 @@ The folder is on sshfs (`stat -f`: fuse; the owner: sshfs). This build, twice ba
 T-050 is done. The memory peak is fixed, and the speed limit on the owner's folder is the file
 read, not the decode.
 
+## The frame-header fix
+H-32 found 29 of 100 JPEGs "without a frame header". Yet all of them decode in full, so they are
+JPEGs, or at least files the decoder can read. The cause on those files is UNVERIFIED, since
+blik sees no record-level data. Two changes:
+- **No gate on the scaled decode.** libjpeg-turbo reads its own header. A walk of mine that
+  stops early no longer costs a file its scaled decode.
+- **A sturdier walk.** It skips 0xFF fill bytes before a marker (the JPEG spec allows any
+  number) and resyncs on stray bytes between segments, as libjpeg does with its "extraneous
+  bytes before marker" warning. The walk still sizes the camera preview check.
+
+The selftest now says why the walk stops:
+- found after stray bytes;
+- not a JPEG by its bytes (another format under a .jpg name; the magic-byte sniff of T-014
+  still decodes it);
+- cut short;
+- scan before the header.
+
+The next owner run (H-33) shows which one it was.
+
 ## Concepts explained
 - **MPF (Multi-Picture Format).** A CIPA standard: an index in an APP2 segment listing extra JPEG
   images appended after the main one. `check::mpf_images` already read it for `blik check`

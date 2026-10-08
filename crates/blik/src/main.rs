@@ -3891,7 +3891,7 @@ fn run_selftest_thumbs(dir: &Path, max: Option<usize>, config_path: Option<&Path
 /// serve and why the rest were not scaled, and whether the preview shows the same picture as the photo's
 /// own pixels. Counts and times only: no file names (it runs on the owner's photos).
 fn selftest_jpeg_sources(items: &[blik_core::playlist::Item]) {
-    use blik_core::jpeg_thumb::{difference, preview_thumb, scaled_thumb, sof_size};
+    use blik_core::jpeg_thumb::{difference, header_walk, preview_thumb, scaled_thumb, NoHeader};
     const SAMPLE: usize = 100;
     const PX: u32 = 256;
     let jpegs: Vec<&Path> = items
@@ -3912,7 +3912,8 @@ fn selftest_jpeg_sources(items: &[blik_core::playlist::Item]) {
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let (mut megabytes, mut megapixels) = (Vec::new(), Vec::new());
     let (mut unreadable, mut same, mut differ, mut other_shape) = (0, 0, 0, 0);
-    let (mut too_small, mut no_header, mut refused) = (0, 0, 0);
+    let (mut too_small, mut refused) = (0, 0);
+    let (mut resynced, mut not_jpeg, mut truncated, mut scan_first) = (0, 0, 0, 0);
     let mut sampled = 0;
     for path in jpegs.iter().step_by(stride) {
         sampled += 1;
@@ -3923,10 +3924,25 @@ fn selftest_jpeg_sources(items: &[blik_core::playlist::Item]) {
         };
         read.push(ms(t));
         megabytes.push(bytes.len() as f64 / 1e6);
-        let size = sof_size(&bytes);
-        if let Some((w, h)) = size {
-            megapixels.push(w as f64 * h as f64 / 1e6);
-        }
+        let size = match header_walk(&bytes) {
+            Ok((size, skipped)) => {
+                resynced += usize::from(skipped);
+                megapixels.push(size.0 as f64 * size.1 as f64 / 1e6);
+                Some(size)
+            }
+            Err(NoHeader::NotJpeg) => {
+                not_jpeg += 1;
+                None
+            }
+            Err(NoHeader::Truncated) => {
+                truncated += 1;
+                None
+            }
+            Err(NoHeader::ScanFirst) => {
+                scan_first += 1;
+                None
+            }
+        };
         let t = Instant::now();
         let whole = blik_core::decode::decode_bytes(Some("jpg"), &bytes)
             .ok()
@@ -3945,10 +3961,9 @@ fn selftest_jpeg_sources(items: &[blik_core::playlist::Item]) {
             scaled.push(ms(t));
         } else {
             match size {
-                None => no_header += 1,
                 // 1/2 of the long side under PX: nothing to save, the full decode is right
                 Some((w, h)) if w.max(h) < PX * 2 => too_small += 1,
-                Some(_) => refused += 1,
+                _ => refused += 1,
             }
         }
         if let (Some(p), Some(w)) = (&from_preview, &whole) {
@@ -3983,9 +3998,12 @@ fn selftest_jpeg_sources(items: &[blik_core::playlist::Item]) {
     show("camera preview", "ms per thumb", &mut preview);
     show("scaled decode", "ms per thumb", &mut scaled);
     println!(
-        "  jpeg not scaled: {too_small} under {} px, {refused} refused by libjpeg-turbo, \
-         {no_header} without a frame header",
+        "  jpeg not scaled: {too_small} under {} px, {refused} refused by libjpeg-turbo",
         PX * 2
+    );
+    println!(
+        "  jpeg frame header: {resynced} found after stray bytes, {not_jpeg} not a JPEG by its bytes, \
+         {truncated} cut short, {scan_first} scan before the header"
     );
     println!(
         "  jpeg preview vs the photo's pixels: {same} same, {differ} differ, {other_shape} another shape, \

@@ -38,8 +38,9 @@ pub fn preview_thumb(bytes: &[u8], px: u32) -> Option<DecodedImage> {
 }
 
 /// The thumbnail from the scaled decode alone.
+/// libjpeg-turbo reads its own header: no frame-header gate here (a walk that stops early must not
+/// cost the file its scaled decode - 29 of 100 on the owner's folder, H-32).
 pub fn scaled_thumb(bytes: &[u8], px: u32) -> Option<DecodedImage> {
-    sof_size(bytes)?;
     Some(finish(bytes, scaled(bytes, px)?, px))
 }
 
@@ -79,28 +80,64 @@ pub fn difference(a: &DecodedImage, b: &DecodedImage) -> Option<f64> {
 /// The image size from the first frame header (SOF0..SOF15, not DHT / JPG / DAC), walking the
 /// segments before the scan.
 pub fn sof_size(b: &[u8]) -> Option<(u32, u32)> {
-    if b.get(..2)? != [0xFF, 0xD8] {
-        return None;
+    header_walk(b).ok().map(|(size, _)| size)
+}
+
+/// Why [`header_walk`] found no frame header (`--selftest-thumbs` counts them).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoHeader {
+    /// The file does not start with the JPEG start marker: another format under a .jpg name.
+    NotJpeg,
+    /// The segments ran past the end of the file (cut short).
+    Truncated,
+    /// The scan started before any frame header (a broken file).
+    ScanFirst,
+}
+
+/// The frame header's size, and whether the walk had to skip bytes that were not a marker. libjpeg
+/// does the same ("extraneous bytes before marker"), so such a file still decodes in full; the walk
+/// skips 0xFF fill bytes (the spec allows any number before a marker) and resyncs on stray bytes.
+pub fn header_walk(b: &[u8]) -> Result<((u32, u32), bool), NoHeader> {
+    if b.get(..2) != Some(&[0xFF, 0xD8][..]) {
+        return Err(NoHeader::NotJpeg);
     }
     let mut pos = 2usize;
-    while pos + 4 <= b.len() && b[pos] == 0xFF {
+    let mut resynced = false;
+    loop {
+        // to the next marker: 0xFF, then a byte that is neither fill (0xFF) nor a stuffed 0x00
+        while pos < b.len() && b[pos] != 0xFF {
+            pos += 1;
+            resynced = true;
+        }
+        while pos + 1 < b.len() && b[pos + 1] == 0xFF {
+            pos += 1;
+        }
+        if pos + 4 > b.len() {
+            return Err(NoHeader::Truncated);
+        }
         let m = b[pos + 1];
+        if m == 0x00 || (0xD0..=0xD7).contains(&m) || m == 0x01 {
+            // not a segment marker here (stuffed byte, restart marker, TEM): keep looking
+            pos += 2;
+            resynced = true;
+            continue;
+        }
         if m == 0xDA {
-            return None;
+            return Err(NoHeader::ScanFirst);
         }
         let len = u16::from_be_bytes([b[pos + 2], b[pos + 3]]) as usize;
         if (0xC0..=0xCF).contains(&m) && ![0xC4, 0xC8, 0xCC].contains(&m) {
-            let s = b.get(pos + 5..pos + 9)?;
+            let s = b.get(pos + 5..pos + 9).ok_or(NoHeader::Truncated)?;
             let h = u16::from_be_bytes([s[0], s[1]]) as u32;
             let w = u16::from_be_bytes([s[2], s[3]]) as u32;
-            return (w > 0 && h > 0).then_some((w, h));
+            return if w > 0 && h > 0 {
+                Ok(((w, h), resynced))
+            } else {
+                Err(NoHeader::Truncated)
+            };
         }
-        if len < 2 {
-            return None;
-        }
-        pos += 2 + len;
+        pos += 2 + len.max(2);
     }
-    None
 }
 
 /// The embedded previews: the EXIF IFD1 thumbnail (copied: the EXIF reader owns its buffer) and every
@@ -315,8 +352,38 @@ mod tests {
     fn the_frame_header_gives_the_size() {
         let b = jpeg(&picture(300, 120, 200));
         assert_eq!(sof_size(&b), Some((300, 120)));
-        assert_eq!(sof_size(b"not a jpeg"), None);
-        assert_eq!(sof_size(&b[..20]), None, "cut before the frame header");
+        assert_eq!(header_walk(&b), Ok(((300, 120), false)));
+        assert_eq!(header_walk(b"not a jpeg"), Err(NoHeader::NotJpeg));
+        assert_eq!(
+            header_walk(&b[..20]),
+            Err(NoHeader::Truncated),
+            "cut before the frame header"
+        );
+    }
+
+    /// `b` with `extra` inserted just before its frame header marker.
+    fn before_sof(b: &[u8], extra: &[u8]) -> Vec<u8> {
+        let at = (2..b.len() - 1)
+            .find(|&i| b[i] == 0xFF && b[i + 1] == 0xC0)
+            .expect("a baseline frame header");
+        [&b[..at], extra, &b[at..]].concat()
+    }
+
+    #[test]
+    fn fill_bytes_and_stray_bytes_before_a_marker_still_give_the_size() {
+        let b = jpeg(&picture(300, 120, 200));
+        let filled = before_sof(&b, &[0xFF, 0xFF, 0xFF]);
+        assert_eq!(header_walk(&filled), Ok(((300, 120), false)), "fill bytes");
+        let stray = before_sof(&b, &[0x00, 0x12, 0x34]);
+        assert_eq!(header_walk(&stray), Ok(((300, 120), true)), "resynced");
+    }
+
+    #[cfg(feature = "turbo")]
+    #[test]
+    fn a_file_with_fill_bytes_still_scales() {
+        let b = before_sof(&jpeg(&picture(1200, 800, 200)), &[0xFF, 0xFF]);
+        let t = scaled_thumb(&b, 256).expect("libjpeg-turbo skips fill bytes");
+        assert_eq!((t.width, t.height), (256, 171));
     }
 
     /// The camera layout (`check::with_mpf`): an MPF preview after the photo is used, and its
