@@ -14,7 +14,8 @@ same way. Results feed the top-level BENCHMARKS.md. sway / wlroots only (uses sw
 
 ## Commands
 ```
-cargo build --release -p blik                      # blik contender = target/release/blik
+just bench-build                                  # blik contender = target/release/blik, the package's features
+just bench-decode                                 # every image set decodes headless (T-022)
 python bench/bench.py --preflight                 # disk, load, no contenders running, probe false-positive check
 python bench/bench.py --calibrate                 # one instrumented run per installed viewer + a screenshot each
 python bench/bench.py --quick                     # regression preset: blik + swayimg + qview, ~3 min, tables printed
@@ -37,7 +38,7 @@ open / map / next / RSS tables plus blik's own `--verbose` stamps printed at the
 feature lands; the full batch stays per release. Since S10 (2026-10-07) the idle runs also record
 GPU memory: `idle_vram` / `idle_gtt` from the process's `/proc/<pid>/fdinfo` DRM clients (flagged
 IMPLAUSIBLE above the card's size - kernel 7.2 reported 923 GiB for an Xwayland client) and
-`idle_vram_dev_delta` from the card's sysfs `mem_info_vram_used` around the launch. `--zoom` (opt-in,
+`idle_vram_dev_delta` from the card's sysfs `mem_info_vram_used` around the launch. `--panel-idle` (with `--idle`) samples idle CPU again with blik's folder tree open (`panel_key` in viewers.toml; D-049, T-022). `--gallery` copies `bench/images/many-10k` (10,000 distinct JPEGs) when it exists, else the old 10k hard links of the set's JPEGs. `--zoom` (opt-in,
 viewers with a `zoom_key`) times 10 zoom steps on the idle runs; `--viewers-file` takes another viewer
 table (spikes/no_gpu/viewers.toml) and `--tag` keeps its CSV apart. Batch time: about 45 minutes for twelve viewers. Hands off the keyboard and mouse while it runs: the
 viewers own the display, and a pointer move steals focus (`focus_follows_mouse`), which the focus guard

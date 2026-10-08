@@ -99,12 +99,21 @@ install: build
 uninstall:
     @echo "remove it with:  sudo pacman -R {{PKGNAME}}"
 
+# build target/release/blik with the package's features (heif, jxl, ...): the bench's blik contender
+bench-build:
+    cargo build --release -p blik --no-default-features --features turbo,avif-out,heif,libwebp,png-squeeze,jxl
+
+# decode every bench image set headless with target/release/blik (T-022; no window, read-only)
+bench-decode:
+    sh scripts/bench-decode.sh
+
 # PRINT the cross-viewer benchmark commands (bench/README.md; never runs on its own)
 bench:
     @echo "regression preset (blik + swayimg + qview, ~3 min, before a feature lands; the display is taken):"
     @echo "  python bench/bench.py --quick"
     @echo "cross-viewer benchmark (sway only; takes the display for ~45 min with twelve viewers, hands off):"
-    @echo "  cargo build --release -p blik"
+    @echo "  just bench-build        # the package's features: HEIC / AVIF / JXL decode"
+    @echo "  just bench-decode       # every set decodes (no window)"
     @echo "  python bench/bench.py --preflight"
     @echo "  python bench/bench.py --calibrate"
     @echo "  python bench/bench.py --runs 20 --cold --cold-runs 10 --next --idle --occluded"

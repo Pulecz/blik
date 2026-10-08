@@ -22,7 +22,7 @@
 //! READ-ONLY grid-thumbnail benchmark (scan + decode throughput + flat RSS); `blik --selftest-cull
 //! <sandbox>` is a headless, DESTRUCTIVE cull round-trip check (guarded by a `.blik-cull-sandbox` sentinel).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -3903,6 +3903,92 @@ fn run_selftest_thumbs(dir: &Path, max: Option<usize>, config_path: Option<&Path
     0
 }
 
+/// `--selftest-decode` (T-022): every image in `dir` through the viewer's own decoder, no window - the
+/// display-free check that would have caught T-001 (every HEIF / AVIF refused for three releases). Per
+/// extension: files, decoded, damaged (decoded with a damage note), failed, frames, median / max ms and
+/// the largest picture. Counts only, no file names (it may run on the owner's folders). Exit 1 when a
+/// file failed.
+fn run_selftest_decode(dir: &Path) -> i32 {
+    #[derive(Default)]
+    struct Row {
+        files: usize,
+        ok: usize,
+        damaged: usize,
+        failed: usize,
+        frames: usize,
+        ms: Vec<f64>,
+        max_mp: f64,
+        errors: BTreeMap<String, usize>,
+    }
+    let files = scan_dir(dir);
+    if files.is_empty() {
+        eprintln!("blik: --selftest-decode: no images in {}", dir.display());
+        return 2;
+    }
+    let mut rows: BTreeMap<String, Row> = BTreeMap::new();
+    let t0 = Instant::now();
+    for path in &files {
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_ascii_lowercase)
+            .unwrap_or_default();
+        let row = rows.entry(ext.clone()).or_default();
+        row.files += 1;
+        let t = Instant::now();
+        let result = std::fs::read(path)
+            .map_err(|e| e.kind().to_string())
+            .and_then(|b| {
+                blik_core::decode::decode_bytes(Some(&ext), &b).map_err(|e| e.to_string())
+            });
+        match result {
+            Ok(f) => {
+                row.ms.push(t.elapsed().as_secs_f64() * 1000.0);
+                row.ok += 1;
+                row.damaged += usize::from(f.damage.is_some());
+                row.frames += f.frames.len();
+                if let Some(first) = f.frames.first() {
+                    let mp = first.image.width as f64 * first.image.height as f64 / 1e6;
+                    row.max_mp = row.max_mp.max(mp);
+                }
+            }
+            Err(e) => {
+                row.failed += 1;
+                let kind: String = e.chars().take(70).collect();
+                *row.errors.entry(kind).or_default() += 1;
+            }
+        }
+    }
+    println!(
+        "selftest-decode: {} images in {} ({:.1} s)",
+        files.len(),
+        dir.display(),
+        t0.elapsed().as_secs_f64()
+    );
+    let mut failed = 0;
+    for (ext, mut r) in rows {
+        r.ms.sort_by(f64::total_cmp);
+        let median = r.ms.get(r.ms.len() / 2).copied().unwrap_or(0.0);
+        let max = r.ms.last().copied().unwrap_or(0.0);
+        println!(
+            "  {:<5} {:>5} files: {} ok, {} damaged, {} failed; {} frames; median {median:.0} ms, max \
+             {max:.0} ms; largest {:.1} MP",
+            if ext.is_empty() { "-" } else { &ext },
+            r.files,
+            r.ok,
+            r.damaged,
+            r.failed,
+            r.frames,
+            r.max_mp
+        );
+        for (e, n) in &r.errors {
+            println!("        {n} x {e}");
+        }
+        failed += r.failed;
+    }
+    i32::from(failed > 0)
+}
+
 /// `--selftest-thumbs`' JPEG pass (T-050): up to 100 JPEGs spread over the folder, one thread, each
 /// read and then thumbnailed three ways - the full decode, the camera's preview, the scaled decode - with
 /// the median, mean and 90th percentile time of each, the files' size, how many files each source can
@@ -4455,6 +4541,7 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir>
   --verbose, -v    print the resolved list, a first-paint timestamp, then each shown image, to stdout
   --selftest <dir|file>          headless scan + prefetch benchmark (read-only)
   --selftest-thumbs <dir> [max]  headless thumbnail-pool benchmark (read-only)
+  --selftest-decode <dir>        decode every image headless: ok / failed counts per format (read-only)
   --selftest-cull <sandbox>      headless cull round-trip (DESTRUCTIVE; needs a .blik-cull-sandbox file)";
 
 /// Print a usage error + the usage text to stderr and exit 2.
@@ -4485,6 +4572,7 @@ fn main() -> eframe::Result<()> {
     let mut selftest = false;
     let mut selftest_cull = false;
     let mut selftest_thumbs = false;
+    let mut selftest_decode = false;
     let mut single = false;
     let mut recursive_flag = false;
     let mut start_grid = false;
@@ -4506,6 +4594,7 @@ fn main() -> eframe::Result<()> {
             "--selftest" => selftest = true,
             "--selftest-cull" => selftest_cull = true,
             "--selftest-thumbs" => selftest_thumbs = true,
+            "--selftest-decode" => selftest_decode = true,
             "--single" => single = true,
             "--recursive" | "-r" => recursive_flag = true,
             "--grid" => start_grid = true,
@@ -4575,7 +4664,7 @@ fn main() -> eframe::Result<()> {
     }
     // Bare `blik` resumes the last session (T-012, D-088); decided once the config is read.
     let resume_bare = paths.is_empty();
-    if resume_bare && (selftest || selftest_cull || selftest_thumbs) {
+    if resume_bare && (selftest || selftest_cull || selftest_thumbs || selftest_decode) {
         usage_error("no file or directory given");
     }
 
@@ -4595,6 +4684,15 @@ fn main() -> eframe::Result<()> {
             usage_error("--selftest-cull needs a directory (a .blik-cull-sandbox)");
         }
         std::process::exit(run_selftest_cull(dir));
+    }
+
+    // Headless decode check (READ ONLY, no window): every image in a folder through the viewer's decoder.
+    if selftest_decode {
+        let dir = &paths[0];
+        if !dir.is_dir() {
+            usage_error("--selftest-decode needs a directory");
+        }
+        std::process::exit(run_selftest_decode(dir));
     }
 
     // Headless thumbnail bench (READ ONLY, no window): scan + decode throughput + flat RSS on a big folder.

@@ -18,6 +18,7 @@
 cmd = ["{blik}", "--verbose", "{file}"]
 grid_cmd = ["{blik}", "--verbose", "--grid", "{dir}"]
 next_key = "Right"
+panel_key = "t"
 bin = "blik"
 pkg = "self"
 note = "default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against"

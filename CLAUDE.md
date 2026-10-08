@@ -55,8 +55,8 @@ off the window thread (D-107, journal 0091) + byte-exact rotate undo (D-108, jou
 thumbs done (journal 0094: RSS 993 -> 553 MB; the grid is read-bound on sshfs). v1.0 scope
 cut (D-111): O-7 + R-7 + delta audit + T-022 + bench; compare / color / RAW post-1.0 (T-051..
 T-053). T-015 disk cache built, off by default (D-112, journal 0095), waits on H-33 steps 3-4.
-0.6.24 built, not tagged. Next: T-022 image sets (D-114) + a 10-minute check; the long bench is
-its own session (D-113). T-011 post-1.0; blocked T-017 (egui 0.37) / T-016. Milestone order
+0.6.24 built, not tagged. T-022 image sets done (D-114, journal 0096) + checked; next session:
+the long bench as a 0.6.x baseline (D-113). T-011 post-1.0; blocked T-017 (egui 0.37) / T-016. Milestone order
 lives in ROADMAP.md; v1.0 is D-024 as amended by D-111 and D-113.
 
 ## Self-test (before the first edit of a session)

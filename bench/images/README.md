@@ -11,5 +11,25 @@ chmod anything) and checks after every viewer run that nothing in the copy was d
 or rewritten. A run during which that happened is kept with `valid=no` and the note `sandbox drift`,
 and the copy is rebuilt.
 
-Sets on this rig: `g80-jpeg` (default; ten 16 MP camera JPEGs, 62 MB) and `pics2` (tall PNG + small
-PNG + WebP, 3 MB). Results: BENCHMARKS.md.
+Sets on this rig:
+- `g80-jpeg` (default): ten 16 MP camera JPEGs, 62 MB, the owner's own.
+- `pics2`: tall PNG + small PNG + WebP, 3 MB, the owner's own.
+- T-022 (D-114), generated from public images:
+  - `jpeg-sizes`: real camera JPEGs from 1 MP up to a 162 MP panorama, plus a progressive one
+    and one with EXIF orientation 6.
+  - `formats`: one 12 MP photo in every format blik reads (JPEG, PNG 8 / 16-bit, WebP lossy /
+    lossless, AVIF, HEIC, JPEG XL, TIFF, BMP), plus animated GIF / WebP, SVG, an alpha PNG
+    and a 96 MP PNG. The same pixels in every codec isolate the decoder.
+  - `many-10k`: 10,000 distinct 1-4 MP JPEGs; `bench.py --gallery` copies it instead of
+    hard-linking ten files.
+
+To rebuild the T-022 sets on another machine:
+```
+python -I bench/fetch.py        # the public sources (SOURCES.toml: URL, hashes, license, author)
+python -I bench/make-sets.py    # jpeg-sizes, formats, many-10k (vips, magick, avifenc, heif-enc, cjxl, exiftool)
+just bench-build && just bench-decode    # blik with the package's features; every set decodes
+```
+The sources sit in `_sources/` (gitignored like the sets). Wikimedia rate-limits bulk downloads
+(HTTP 429, Retry-After 600), so `fetch.py` waits 60 s between files.
+
+Results: BENCHMARKS.md.

@@ -1,0 +1,115 @@
+# date: 2026-10-08
+# host: desktop
+# kernel: 7.2.7-arch1-1
+# cpu: AMD Ryzen 9 9950X3D 16-Core Processor
+# governor: powersave
+# sway: sway 1:1.12-4
+# mesa: mesa 1:26.2.4-1
+# grim: grim 1.5.0-2
+# wtype: wtype 0.4-2
+# output: DP-1 3440x1440@175Hz scale 1.0
+# set: formats
+# metric units: ms | pct | kB | ratio; valid=no rows are kept for the record and excluded from the charts
+viewer,version,condition,metric,unit,run,value,valid,note
+blik,blik 0.6.24,first-run,open_t_map,ms,0,184.7,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,first-run,open_t_change,ms,0,229.7,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,first-run,open_t_image,ms,0,240.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=13ms"
+blik,blik 0.6.24,first-run,open_ncc_fit,ratio,0,0.8,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,first-run,probe_delta_internal,ms,0,21.6,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,first-run,blik_t_app_new,ms,0,136.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,first-run,blik_t_first_frame,ms,0,167.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,first-run,blik_decode_ms,ms,0,52.5,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,first-run,blik_scale_ms,ms,0,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,first-run,blik_upload_ms,ms,0,14.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,first-run,next_t_image,ms,0,,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; no change within 10s
+swayimg,swayimg 5.6-2,first-run,open_t_map,ms,0,122.4,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,first-run,open_t_change,ms,0,134.2,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,first-run,open_t_image,ms,0,147.5,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=17ms"
+swayimg,swayimg 5.6-2,first-run,open_ncc_fit,ratio,0,0.8,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,first-run,next_t_image,ms,0,,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; no change within 10s"
+qview,qview 7.1-2,first-run,open_t_map,ms,0,52.0,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,first-run,open_t_change,ms,0,49.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,first-run,open_t_image,ms,0,117.1,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416; probe_period_max=24ms
+qview,qview 7.1-2,first-run,open_ncc_fit,ratio,0,0.8,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,first-run,next_t_image,ms,0,,yes,Qt6; AUR package; dwell=1500; key=Right; no change within 10s
+blik,blik 0.6.24,warm,open_t_map,ms,1,218.1,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_change,ms,1,281.7,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_image,ms,1,294.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=18ms"
+blik,blik 0.6.24,warm,open_ncc_fit,ratio,1,0.8,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,probe_delta_internal,ms,1,35.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,warm,blik_t_app_new,ms,1,158.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,warm,blik_t_first_frame,ms,1,188.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,warm,blik_decode_ms,ms,1,55.7,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_scale_ms,ms,1,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_upload_ms,ms,1,14.8,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,warm,next_t_image,ms,1,,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; no change within 10s
+blik,blik 0.6.24,warm,idle_cpu,pct,1,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); 5.0s after a 3s settle
+blik,blik 0.6.24,warm,idle_rss,kB,1,262356,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); VmRSS after the idle window
+blik,blik 0.6.24,warm,idle_vram,kB,1,136776.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident VRAM over the process's DRM clients (fdinfo)
+blik,blik 0.6.24,warm,idle_gtt,kB,1,4104.0,yes,"max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident GTT (system RAM mapped for the GPU), same source"
+blik,blik 0.6.24,warm,idle_vram_dev_delta,kB,1,136820.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.24,warm,idle_vram_dev_delta,kB,1,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+swayimg,swayimg 5.6-2,warm,open_t_map,ms,1,117.6,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_change,ms,1,131.6,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_image,ms,1,148.6,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=21ms"
+swayimg,swayimg 5.6-2,warm,open_ncc_fit,ratio,1,0.8,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,next_t_image,ms,1,,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; no change within 10s"
+swayimg,swayimg 5.6-2,warm,idle_cpu,pct,1,0.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; 5.0s after a 3s settle"
+swayimg,swayimg 5.6-2,warm,idle_rss,kB,1,187720,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; VmRSS after the idle window"
+swayimg,swayimg 5.6-2,warm,idle_vram,kB,1,0.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; resident VRAM over the process's DRM clients (fdinfo)"
+swayimg,swayimg 5.6-2,warm,idle_gtt,kB,1,0.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; resident GTT (system RAM mapped for the GPU), same source"
+swayimg,swayimg 5.6-2,warm,idle_vram_dev_delta,kB,1,19028.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; device 0000:03:00.0: VRAM used now minus before the launch (sysfs)"
+swayimg,swayimg 5.6-2,warm,idle_vram_dev_delta,kB,1,0.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)"
+qview,qview 7.1-2,warm,open_t_map,ms,1,47.4,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,open_t_change,ms,1,58.5,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,open_t_image,ms,1,113.7,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416; probe_period_max=18ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,1,0.8,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,next_t_image,ms,1,,yes,Qt6; AUR package; dwell=1500; key=Right; no change within 10s
+qview,qview 7.1-2,warm,idle_cpu,pct,1,0.0,yes,Qt6; AUR package; 5.0s after a 3s settle
+qview,qview 7.1-2,warm,idle_rss,kB,1,374176,yes,Qt6; AUR package; VmRSS after the idle window
+qview,qview 7.1-2,warm,idle_vram,kB,1,0.0,yes,Qt6; AUR package; resident VRAM over the process's DRM clients (fdinfo)
+qview,qview 7.1-2,warm,idle_gtt,kB,1,0.0,yes,"Qt6; AUR package; resident GTT (system RAM mapped for the GPU), same source"
+qview,qview 7.1-2,warm,idle_vram_dev_delta,kB,1,19028.0,yes,Qt6; AUR package; device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+qview,qview 7.1-2,warm,idle_vram_dev_delta,kB,1,0.0,yes,Qt6; AUR package; device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.24,warm,open_t_map,ms,2,228.0,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_change,ms,2,270.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_image,ms,2,281.5,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=16ms"
+blik,blik 0.6.24,warm,open_ncc_fit,ratio,2,0.8,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,probe_delta_internal,ms,2,29.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,warm,blik_t_app_new,ms,2,166.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,warm,blik_t_first_frame,ms,2,197.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,warm,blik_decode_ms,ms,2,56.0,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_scale_ms,ms,2,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_upload_ms,ms,2,14.3,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,warm,next_t_image,ms,2,,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; no change within 10s
+swayimg,swayimg 5.6-2,warm,open_t_map,ms,2,105.8,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_change,ms,2,138.1,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_image,ms,2,151.5,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=16ms"
+swayimg,swayimg 5.6-2,warm,open_ncc_fit,ratio,2,0.8,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,next_t_image,ms,2,,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; no change within 10s"
+qview,qview 7.1-2,warm,open_t_map,ms,2,49.4,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,open_t_change,ms,2,53.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,open_t_image,ms,2,127.8,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416; probe_period_max=35ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,2,0.8,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,next_t_image,ms,2,,yes,Qt6; AUR package; dwell=1500; key=Right; no change within 10s
+blik,blik 0.6.24,warm,open_t_map,ms,3,215.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_change,ms,3,231.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_image,ms,3,283.6,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=21ms"
+blik,blik 0.6.24,warm,open_ncc_fit,ratio,3,0.8,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,probe_delta_internal,ms,3,29.5,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,warm,blik_t_app_new,ms,3,170.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,warm,blik_t_first_frame,ms,3,195.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,warm,blik_decode_ms,ms,3,54.9,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_scale_ms,ms,3,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_upload_ms,ms,3,13.5,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,warm,next_t_image,ms,3,,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; no change within 10s
+swayimg,swayimg 5.6-2,warm,open_t_map,ms,3,120.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_change,ms,3,144.8,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_image,ms,3,158.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=17ms"
+swayimg,swayimg 5.6-2,warm,open_ncc_fit,ratio,3,0.8,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,next_t_image,ms,3,,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; no change within 10s"
+qview,qview 7.1-2,warm,open_t_map,ms,3,54.0,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,open_t_change,ms,3,51.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,open_t_image,ms,3,120.3,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416; probe_period_max=25ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,3,0.8,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,next_t_image,ms,3,,yes,Qt6; AUR package; dwell=1500; key=Right; no change within 10s

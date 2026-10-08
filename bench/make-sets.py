@@ -1,0 +1,189 @@
+#!/usr/bin/env python
+"""Build the generated bench image sets (T-022, D-114) from the downloaded sources.
+
+usage: python -I bench/make-sets.py [--set NAME,...] [--rebuild] [--jobs N]
+
+Needs `python -I bench/fetch.py` first (bench/images/_sources/) and the local encoders: vips,
+magick, avifenc, heif-enc, cjxl, exiftool. Every output is deterministic: the same sources and
+encoder versions give the same bytes (`--check` compares a run against the files there).
+
+Sets (each folder gets its files; its SET.toml is tracked and says which file opens first):
+  jpeg-sizes  real camera JPEGs from 1 MP to a 162 MP panorama, plus a progressive one and one
+              with EXIF orientation 6 (shown turned)
+  formats     ONE 12 MP photo in every format blik reads (the decode-isolating metric: the same
+              pixels, only the codec differs), plus real animated GIFs, an animated WebP, SVGs, a
+              transparent PNG and a 96 MP PNG
+  many-10k    10,000 DISTINCT JPEGs of 1-4 MP (crops and scales of the 20 masters, quality 70-95,
+              half with metadata kept) - the many-file folder for scan / grid / thumbnails, about
+              7 GB. The old --gallery made 10,000 hard links to 10 files: 10 inodes, all cached.
+A set folder that already holds its files is left alone; --rebuild deletes the generated files of
+the named sets first (never anything in _sources/, never SET.toml).
+"""
+
+import argparse
+import concurrent.futures
+import hashlib
+import os
+import random
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+IMAGES = HERE / "images"
+SRC = IMAGES / "_sources"
+
+
+def sh(*argv):
+    r = subprocess.run([str(a) for a in argv], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit(f"make-sets: {' '.join(str(a) for a in argv)}\n{r.stderr.strip()}")
+    return r.stdout
+
+
+def src(name):
+    p = SRC / name
+    if not p.exists():
+        raise SystemExit(f"make-sets: {p} missing - run `python -I bench/fetch.py` first")
+    return p
+
+
+def vips_size(path):
+    return int(sh("vipsheader", "-f", "width", path)), int(sh("vipsheader", "-f", "height", path))
+
+
+def copy(name, out):
+    shutil.copyfile(src(name), out)
+
+
+def jpeg_sizes(d):
+    sh("vips", "thumbnail", src("master-01.jpg"), f"{d / 'a-1mp.jpg'}[Q=90]", 1224)
+    copy("master-03.jpg", d / "b-12mp.jpg")
+    copy("master-16.jpg", d / "c-22mp.jpg")
+    copy("huge-01.jpg", d / "d-50mp.jpg")
+    copy("huge-02.jpg", d / "e-60mp.jpg")
+    copy("pano-01.jpg", d / "f-pano-75mp.jpg")
+    copy("extreme-01.jpg", d / "g-pano-162mp.jpg")
+    sh("vips", "jpegsave", src("master-05.jpg"), d / "h-progressive-12mp.jpg", "--Q", 90, "--interlace")
+    copy("master-11.jpg", d / "i-exif-orientation-6.jpg")
+    sh("exiftool", "-q", "-overwrite_original", "-n", "-Orientation=6", d / "i-exif-orientation-6.jpg")
+    return "a-1mp.jpg", "b-12mp.jpg", "1 MP to a 162 MP panorama; progressive; EXIF orientation 6"
+
+
+def formats(d):
+    master = src("master-03.jpg")  # 4288x2848, 12.2 MP
+    png = d / "02-png8.png"
+    sh("vips", "copy", master, f"{png}[compression=6,strip]")
+    sh("vips", "jpegsave", png, d / "01-jpeg.jpg", "--Q", 90, "--keep", "none")
+    # no date / time chunks: magick stamps the write time, which made the file differ on every rebuild
+    sh("magick", png, "-depth", 16, "-define", "png:compression-level=6", "-define", "png:exclude-chunks=date,time",
+       d / "03-png16.png")
+    sh("vips", "webpsave", png, d / "04-webp-lossy.webp", "--Q", 90)
+    sh("vips", "webpsave", png, d / "05-webp-lossless.webp", "--lossless")
+    sh("avifenc", "-q", 70, "-s", 6, "-j", 8, png, d / "06-avif.avif")
+    sh("heif-enc", "-q", 70, png, "-o", d / "07-heic.heic")
+    sh("cjxl", "-d", "1.0", "-e", 7, png, d / "08-jxl.jxl")
+    sh("cjxl", "--lossless_jpeg=1", d / "01-jpeg.jpg", d / "09-jxl-from-jpeg.jxl")
+    sh("vips", "tiffsave", png, d / "10-tiff.tif", "--compression", "deflate")
+    sh("magick", png, "BMP3:" + str(d / "11-bmp.bmp"))
+    copy("png-02.png", d / "12-png-alpha.png")
+    copy("gif-03.gif", d / "13-gif-anim.gif")
+    copy("gif-01.gif", d / "14-gif-anim-big.gif")
+    sh("magick", src("gif-03.gif"), "-coalesce", "-quality", 80, d / "15-webp-anim.webp")
+    copy("svg-01.svg", d / "16-svg-big.svg")
+    copy("svg-02.svg", d / "17-svg.svg")
+    copy("png-01.png", d / "18-png-96mp.png")
+    copy("png-03.png", d / "19-png-31mp.png")
+    return "01-jpeg.jpg", "02-png8.png", "one 12 MP photo in every format + animations, SVG, alpha, a 96 MP PNG"
+
+
+def many(d, jobs, count=10000):
+    masters = [src(f"master-{i:02d}.jpg") for i in range(1, 21)]
+    sizes = [vips_size(m) for m in masters]
+    rng = random.Random(22)  # T-022: fixed, so the same files every time
+    shapes = [(4, 3), (3, 2), (16, 9), (3, 4), (2, 3), (1, 1)]
+    plan = []
+    for i in range(count):
+        k = i % len(masters)
+        w0, h0 = sizes[k]
+        mp = min(4.0, max(1.0, rng.lognormvariate(0.7, 0.35)))  # median about 2 MP, like the owner's folder
+        aw, ah = rng.choice(shapes)
+        h = int((mp * 1e6 * ah / aw) ** 0.5)
+        w = int(h * aw / ah)
+        shrink = 2 if (w0 // 2 >= w * 1.2 and h0 // 2 >= h * 1.2 and rng.random() < 0.6) else 1
+        sw, sh_ = w0 // shrink, h0 // shrink
+        w, h = min(w, sw), min(h, sh_)
+        left, top = rng.randrange(sw - w + 1), rng.randrange(sh_ - h + 1)
+        q = rng.randrange(70, 96)
+        keep = "all" if rng.random() < 0.5 else "none"
+        out = d / f"img-{i:05d}.jpg"
+        plan.append(["vips", "extract_area", f"{masters[k]}[shrink={shrink}]", f"{out}[Q={q},keep={keep}]",
+                     left, top, w, h])
+    with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
+        for n, _ in enumerate(ex.map(lambda a: sh(*a), plan), 1):
+            if n % 1000 == 0:
+                print(f"  many-10k: {n}/{count}", flush=True)
+    return "img-00000.jpg", "img-00001.jpg", "10,000 distinct JPEGs, 1-4 MP, quality 70-95"
+
+
+SETS = {"jpeg-sizes": jpeg_sizes, "formats": formats, "many-10k": many}
+
+
+def write_set_toml(d, name, first, second, note):
+    files = sorted(p.name for p in d.iterdir() if p.name != "SET.toml")
+    lines = [f'# Image set "{name}" - generated by `python -I bench/make-sets.py` from bench/images/SOURCES.toml',
+             "# (T-022, D-114). The files are gitignored; this file is tracked.",
+             f'first = "{first}"', f'second = "{second}"', f'note = "{note}"', f"count = {len(files)}"]
+    if len(files) <= 40:
+        lines.append("files = [" + ", ".join(f'"{f}"' for f in files) + "]")
+    (d / "SET.toml").write_text("\n".join(lines) + "\n")
+
+
+def digest_all(d):
+    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(d.iterdir()) if p.name != "SET.toml"}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--set", default=",".join(SETS), help="comma list (default: every set)")
+    ap.add_argument("--rebuild", action="store_true", help="delete the named sets' generated files first")
+    ap.add_argument("--check", action="store_true", help="rebuild into a scratch folder, compare the bytes")
+    ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
+    args = ap.parse_args()
+    for name in args.set.split(","):
+        if name not in SETS:
+            raise SystemExit(f"make-sets: no set {name} (have {', '.join(SETS)})")
+        d = IMAGES / name
+        if args.check:
+            tmp = HERE / "scratch" / f"make-sets-check-{name}"
+            shutil.rmtree(tmp, ignore_errors=True)
+            tmp.mkdir(parents=True)
+            fn = SETS[name]
+            fn(tmp, args.jobs) if name == "many-10k" else fn(tmp)
+            a, b = digest_all(d), digest_all(tmp)
+            same = sum(1 for k in a if b.get(k) == a[k])
+            differ = sorted(k for k in a if b.get(k) != a[k])
+            print(f"make-sets: {name}: {same} of {len(a)} files byte-identical on a rebuild"
+                  + (f"; differ: {', '.join(differ)}" if differ else ""))
+            shutil.rmtree(tmp)
+            continue
+        d.mkdir(parents=True, exist_ok=True)
+        present = [p for p in d.iterdir() if p.name != "SET.toml"]
+        if present and not args.rebuild:
+            print(f"make-sets: {name}: {len(present)} files there, left alone (--rebuild to redo)")
+            continue
+        for p in present:
+            p.unlink()
+        print(f"make-sets: {name} ...", flush=True)
+        fn = SETS[name]
+        first, second, note = fn(d, args.jobs) if name == "many-10k" else fn(d)
+        write_set_toml(d, name, first, second, note)
+        n = sum(1 for p in d.iterdir() if p.name != "SET.toml")
+        mb = sum(p.stat().st_size for p in d.iterdir()) / 1e6
+        print(f"make-sets: {name}: {n} files, {mb:.0f} MB")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

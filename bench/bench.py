@@ -50,7 +50,8 @@ SENTINEL = ".blik-bench-sandbox"
 IMAGES = HERE / "images"  # bench/images/<set>/ (gitignored files + a tracked SET.toml per set)
 SCRATCH = HERE / "scratch"  # rebuilt copies + private XDG dirs; gitignored, on the repo's real filesystem
 REGION = 96  # probe region edge, px (drops to 64 when the fitted image is narrower than 200 px)
-IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp", ".avif", ".heic", ".heif", ".gif", ".jxl")
+IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp", ".avif", ".heic", ".heif", ".gif", ".jxl", ".tif", ".tiff",
+                  ".bmp", ".svg")  # T-022 added tif / bmp / svg (the formats set)
 STDDEV_TH = 8.0  # grayscale stddev above which a region holds "content"
 CHANGE_TH = 6.0  # mean abs diff vs the baseline / previous image above which "something changed"
 FORBIDDEN_KEYS = {"q", "Escape", "x", "Delete", "Insert", "Return", "KP_Enter"}
@@ -140,7 +141,7 @@ class Keys:
     NAMES = {
         "Right": "KEY_RIGHT", "Left": "KEY_LEFT", "Page_Down": "KEY_PAGEDOWN", "Page_Up": "KEY_PAGEUP",
         "space": "KEY_SPACE", "bracketright": "KEY_RIGHTBRACE", "n": "KEY_N", "i": "KEY_I", "f": "KEY_F",
-        "equal": "KEY_EQUAL",
+        "equal": "KEY_EQUAL", "t": "KEY_T",
     }
 
     def __init__(self):
@@ -291,9 +292,15 @@ class Viewer:
         self.bin = spec["bin"]
         self.next_key = spec["next_key"]
         self.zoom_key = spec.get("zoom_key")
-        for key in (self.next_key, self.zoom_key):
+        # T-022 / D-049: the key that shows a side panel (blik's folder tree); --panel-idle samples idle
+        # CPU with it open. Viewers without one get no panel rows (n/a in the tables).
+        self.panel_key = spec.get("panel_key")
+        for key in (self.next_key, self.zoom_key, self.panel_key):
             if key in FORBIDDEN_KEYS:
                 raise SystemExit(f"{name}: key {key!r} is forbidden")
+            # earned 2026-10-08: panel_key "t" was missing from Keys.NAMES and crashed a run mid-way
+            if key is not None and key not in Keys.NAMES:
+                raise SystemExit(f"{name}: key {key!r} has no evdev name in Keys.NAMES")
 
     def installed(self):
         exe = self.spec["cmd"][0].replace("{blik}", str(self.blik_bin))
@@ -630,7 +637,11 @@ class Bench:
         else:
             for f in (self.file1, self.file2):
                 f.read_bytes()
-        proc_out = subprocess.PIPE if viewer.spec["pkg"] == "self" else subprocess.DEVNULL
+        # blik's stdout goes to a FILE, not a pipe: `--verbose` prints the whole resolved list before the
+        # window maps (439 KB for the 10,000-file gallery), and a 64 KB pipe nobody reads until the window
+        # appears blocked blik forever ("no window within 60s", T-022 check run, 2026-10-08).
+        self.blik_out = self.scratch / "blik-stdout.txt"
+        to_file = viewer.spec["pkg"] == "self"
         # calibrate is a smoke pass: a viewer that needs more than 15 s to show a picture is broken, and a
         # dead one must not cost a minute. Cold + first runs of the batch keep the generous limits.
         timeout = 15 if calibrate else (60 if cond in ("file-cold", "full-cold") or run == 0 else 20)
@@ -646,7 +657,11 @@ class Bench:
             t0_unix = time.time()
             t0 = time.monotonic()
             self.vram_before = device_vram()
+            # opened fresh per launch (a relaunch starts an empty stamp file); blik keeps its own descriptor
+            proc_out = open(self.blik_out, "wb") if to_file else subprocess.DEVNULL
             proc = self.launch(argv, env, proc_out)
+            if to_file:
+                proc_out.close()
             node, t_map = self.window_of(proc, timeout)
             if node is not None or proc.poll() is None or attempt == 2:
                 break
@@ -702,10 +717,6 @@ class Bench:
             log(f"calibrate {viewer.name}: title {title.get('name')!r}; toplevels for pid: {count}; screenshot {shot}")
         if viewer.spec["pkg"] == "self":
             # blik prints its own first-paint stamp: external - internal = the probe's latency.
-            try:
-                proc.stdout.flush()
-            except Exception:  # noqa: BLE001
-                pass
             stamps = self.read_first_paint(proc, 2.0)
             internal = stamps.get("unix_ms")
             if internal is not None:
@@ -765,16 +776,11 @@ class Bench:
         `decode_ms` / `scale_ms` / `upload_ms` from the first-paint line, `t_app_new` / `t_first_frame` from
         the lines before it (each ms since blik's main()); empty when the line never came."""
         end = time.monotonic() + timeout
-        fd = proc.stdout
-        os.set_blocking(fd.fileno(), False)
-        buf = b""
+        seen = 0
         while time.monotonic() < end:
-            try:
-                chunk = os.read(fd.fileno(), 65536)
-            except BlockingIOError:
-                chunk = b""
-            if chunk:
-                buf += chunk
+            buf = self.blik_out.read_bytes()
+            if len(buf) > seen:
+                seen = len(buf)
                 stamps = {}
                 for line in buf.decode(errors="replace").splitlines():
                     for key in ("t_app_new", "t_first_frame"):
@@ -845,6 +851,17 @@ class Bench:
         add("idle_cpu", "pct", cpu, f"{self.args.idle_secs}s after a 3s settle")
         add("idle_rss", "kB", rss, "VmRSS after the idle window")
         self.add_gpu_mem("idle", viewer, run, proc, add)
+        if self.args.panel_idle and viewer.panel_key:
+            if focused_pid() != proc.pid:
+                add("panel_idle_cpu", "pct", "", "focus guard failed before the panel key")
+            else:
+                self.keys.tap(viewer.panel_key)
+                time.sleep(2.0)
+                cpu, rss = self.cpu_sample(proc.pid, self.args.idle_secs)
+                add("panel_idle_cpu", "pct", cpu, f"{self.args.idle_secs}s with the side panel open (key={viewer.panel_key})")
+                add("panel_idle_rss", "kB", rss, "VmRSS with the side panel open")
+                log(f"{viewer.name} run {run}: panel idle cpu {cpu:.1f}%")
+                self.keys.tap(viewer.panel_key)  # closed again: the occluded sample below is the plain view
         if occluded:
             swaymsg("workspace", self.ws_prev or "1")
             time.sleep(1.0)
@@ -991,7 +1008,7 @@ class Bench:
                     w.writerow(["viewer", "version", "condition", "metric", "unit", "run", "value", "valid", "note"])
                 self.probe = Probe(self.region)
                 self.probe.start()
-                self.keys = Keys() if (self.args.next or self.args.calibrate or self.args.zoom) else None
+                self.keys = Keys() if (self.args.next or self.args.calibrate or self.args.zoom or self.args.panel_idle) else None
                 if self.args.calibrate:
                     for v in vs:
                         self.run_open(v, "calibrate", 0, w, keys=True, dwell_ms=self.args.dwell, calibrate=True)
@@ -1034,14 +1051,27 @@ class Bench:
             self.workspace_restore()
 
     def make_gallery_dir(self):
-        """10k hardlinks of the test JPEGs under the scratch (10 inodes, ~60 MB): decode + layout throughput."""
+        """The gallery folder under the scratch. With bench/images/many-10k (T-022: 10,000 DISTINCT JPEGs,
+        `make-sets.py`) its first --gallery-count files are copied once; without it, the old fallback:
+        hardlinks of the test JPEGs (10 inodes, ~60 MB - every file is in the page cache, which flatters
+        decode). A marker file says which kind the folder is, so a switch rebuilds it."""
         d = self.scratch / "gallery"
-        if d.exists() and len(list(d.iterdir())) >= self.args.gallery_count:
+        many = sorted((IMAGES / "many-10k").glob("img-*.jpg"))
+        kind = "many-10k" if len(many) >= self.args.gallery_count else "hardlinks"
+        marker = d / f".gallery-{kind}"
+        if marker.exists() and len(list(d.glob("*.jpg"))) >= self.args.gallery_count:
             self.gallery_dir = d
             return
         if d.exists():
             self.scratch_rmtree(d)
         d.mkdir()
+        marker.touch()
+        if kind == "many-10k":
+            for f in many[: self.args.gallery_count]:
+                shutil.copy2(f, d / f.name)
+            self.gallery_dir = d
+            log(f"gallery dir {d}: {self.args.gallery_count} distinct files from many-10k")
+            return
         srcs = sorted(self.img_dir.glob("*.JPG")) + sorted(self.img_dir.glob("*.jpg"))
         # hardlinks need the same filesystem, so copy the 10 sources once next to them.
         base = []
@@ -1071,6 +1101,7 @@ def parse():
     ap.add_argument("--tag", default="", help="appended to the CSV / proof names, so a spike's rows never mix with a published batch")
     ap.add_argument("--zoom", action="store_true", help="on the idle runs, also measure zoom steps for viewers with a zoom_key")
     ap.add_argument("--zoom-steps", type=int, default=10)
+    ap.add_argument("--panel-idle", action="store_true", help="on the idle runs (needs --idle), also sample idle CPU with the side panel open, for viewers with a panel_key (D-049)")
     ap.add_argument("--runs", type=int, default=20, help="warm runs per viewer (plus run 0 = first-run)")
     ap.add_argument("--cold", action="store_true", help="add the file-cold condition")
     ap.add_argument("--cold-runs", type=int, default=10)

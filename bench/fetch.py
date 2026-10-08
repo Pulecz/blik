@@ -1,0 +1,119 @@
+#!/usr/bin/env python
+"""Download the bench's public source images (T-022, D-114) into bench/images/_sources/.
+
+usage: python -I bench/fetch.py [--only NAME,...] [--pause SECONDS] [--print-sha256]
+
+Reads bench/images/SOURCES.toml: one [[file]] per image with its URL, the SHA-1 Wikimedia Commons
+reports and, once pinned, a SHA-256. Each file is downloaded to `<name>.part`, checked against both
+hashes, then renamed into place; a file already there is checked, never downloaded again or
+overwritten. A hash mismatch stops the run with the file left as `.part` for a look. Only the hosts
+D-114 allows are fetched. The images are gitignored and never redistributed; the license and author
+of each are listed at the end (credit them if a file is ever shown outside this rig).
+
+--print-sha256 prints `name sha256` for every file present, to pin new entries in SOURCES.toml.
+"""
+
+import argparse
+import hashlib
+import sys
+import time
+import tomllib
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SOURCES = HERE / "images" / "SOURCES.toml"
+DEST = HERE / "images" / "_sources"
+HOSTS = {"upload.wikimedia.org", "raw.githubusercontent.com"}
+# Wikimedia asks every client for a descriptive User-Agent.
+UA = "blik-bench/1.0 (image viewer benchmark set; bench/fetch.py)"
+
+
+def digests(path):
+    sha1, sha256 = hashlib.sha1(), hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 20):
+            sha1.update(chunk)
+            sha256.update(chunk)
+    return sha1.hexdigest(), sha256.hexdigest()
+
+
+def check(path, entry):
+    """None when the file matches its pinned hashes, else what is wrong."""
+    sha1, sha256 = digests(path)
+    if entry.get("sha1") and sha1 != entry["sha1"]:
+        return f"sha1 {sha1}, SOURCES.toml has {entry['sha1']}"
+    if entry.get("sha256") and sha256 != entry["sha256"]:
+        return f"sha256 {sha256}, SOURCES.toml has {entry['sha256']}"
+    return None
+
+
+def download(url, part):
+    host = urllib.parse.urlsplit(url).hostname
+    if host not in HOSTS:
+        raise SystemExit(f"fetch: {url}: host {host} is not one D-114 allows ({', '.join(sorted(HOSTS))})")
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    for attempt in range(6):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r, open(part, "wb") as f:
+                while chunk := r.read(1 << 20):
+                    f.write(chunk)
+            return
+        except OSError as e:
+            if attempt == 5:
+                raise SystemExit(f"fetch: {url}: {e}")
+            # 429 = Wikimedia's rate limit (Retry-After 600 after 9 files one second apart, 2026-10-08)
+            wait = 30 * (attempt + 1)
+            if isinstance(e, urllib.error.HTTPError) and e.code == 429:
+                wait = max(wait, int(e.headers.get("Retry-After") or 0))
+            print(f"fetch: {e} - retrying in {wait} s", flush=True)
+            time.sleep(wait)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--only", default="", help="comma list of names (default: every file)")
+    ap.add_argument("--pause", type=float, default=60, help="seconds between downloads (default 60: Wikimedia answered "
+                    "HTTP 429 with Retry-After 600 after nine files one second apart, 2026-10-08)")
+    ap.add_argument("--print-sha256", action="store_true", help="print the SHA-256 of every file present")
+    args = ap.parse_args()
+    entries = tomllib.loads(SOURCES.read_text())["file"]
+    if args.only:
+        want = set(args.only.split(","))
+        entries = [e for e in entries if e["name"] in want]
+    DEST.mkdir(parents=True, exist_ok=True)
+    if args.print_sha256:
+        for e in entries:
+            p = DEST / e["name"]
+            if p.exists():
+                print(e["name"], digests(p)[1])
+        return 0
+    got = kept = 0
+    for e in entries:
+        path = DEST / e["name"]
+        if path.exists():
+            bad = check(path, e)
+            if bad:
+                raise SystemExit(f"fetch: {path.name} is there but does not match: {bad} - move it away, then rerun")
+            kept += 1
+            continue
+        part = path.with_name(path.name + ".part")
+        print(f"fetch: {e['name']} ({e.get('size', '?')})", flush=True)
+        download(e["url"], part)
+        bad = check(part, e)
+        if bad:
+            raise SystemExit(f"fetch: {part.name}: {bad} - left as .part, nothing renamed")
+        part.rename(path)
+        got += 1
+        time.sleep(args.pause)  # one file at a time (Wikimedia rate-limits bulk downloads)
+    print(f"fetch: {got} downloaded, {kept} already there and checked, in {DEST.relative_to(HERE.parent)}")
+    print("\nlicenses (credit the author if a file is ever shown outside this rig):")
+    for e in entries:
+        print(f"  {e['name']}: {e['license']}, {e['author']} - {e['page']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
