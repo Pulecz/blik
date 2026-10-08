@@ -51,10 +51,10 @@ journal 0085), S13 PASS (D-105, journal 0086), T-041 `--srgb` (journal 0087) = 0
 TAGGED. S10 PASS (D-106, journal 0088), T-019 `--no-gpu` (journal 0089), T-030 audit F1-F5
 (journal 0090; F2 -> T-049) = 0.6.21 TAGGED. T-049 file work
 off the window thread (D-107, journal 0091) + byte-exact rotate undo (D-108, journal 0092) =
-0.6.23 TAGGED (0.6.22 never tagged). T-048 renderer
-(D-110, journal 0093) done. T-050 JPEG thumbs built
-(journal 0094, owner test h31.sh). Remaining: T-015 only if T-050 asks, T-022; blocked T-011 / T-017 / T-016. Milestone
-order lives in ROADMAP.md; v1.0 is D-024.
+0.6.23 TAGGED (0.6.22 never tagged). T-048 renderer (D-110, journal 0093) done. T-050 JPEG
+thumbs built (journal 0094; H-31: RSS 993 -> 553 MB, rate unchanged, H-32 next). Remaining:
+T-015 only if T-050 asks, T-022; blocked T-011 / T-017 / T-016. Milestone order lives in
+ROADMAP.md; v1.0 is D-024.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

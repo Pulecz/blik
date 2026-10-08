@@ -46,8 +46,32 @@ The preview showed the same picture as the photo's own pixels in 10 of 10. The c
 Why the scaled decode saves less: it still reads every compressed block (the Huffman decoding).
 Only the last step, turning the blocks back into pixels, gets 64 times smaller.
 
-The 10-file set is too small for a throughput or RSS figure while scrolling. The owner's
-153k-folder run (H-31) gives those, against the installed 0.6.23.
+The 10-file set is too small for a throughput or RSS figure while scrolling.
+
+## The owner's folder (H-31, 2026-10-08)
+17250 JPEGs, the installed 0.6.23 against this build, both `--selftest-thumbs` (scratch config,
+the log held counts and times only):
+
+| | 0.6.23 (full decode) | this build |
+|---|---|---|
+| thumbnails while scrolling | 1077 in 42 s (26/s) | 1046 in 42 s (25/s) |
+| peak RSS | 993 MB | 553 MB |
+
+One thread, 100 of the JPEGs: full decode median 22.5 ms (100 files), scaled decode 11.8 ms (70
+files), camera preview 0 files. The cameras in this folder store no preview that covers 256 px,
+so nothing was compared against the photo's pixels.
+
+What this says:
+- **Memory: fixed.** The peak fell by 44 %. The scaled decode holds an eighth or a quarter of the
+  pixels in flight.
+- **Speed: not moved, and not explained.** Six workers at 22.5 ms each should make about 250
+  thumbnails a second. 26 means each one takes about 230 ms inside the pool. The one-thread pass
+  times the decode only, not the file read. Every disk here is an SSD and RAM is 91 GB, so the
+  second run read from the page cache, and it was no faster. Left: a few big files the median
+  hides (the pool rate follows the mean), a network mount, or something in the pool itself.
+  The next step times each part inside the pool (H-32).
+- **30 of 100 not scaled.** Either the photo is under 512 px on its long side (1/2 would be
+  under 256) or libjpeg-turbo refused it. Not told apart yet.
 
 ## Concepts explained
 - **MPF (Multi-Picture Format).** A CIPA standard: an index in an APP2 segment listing extra JPEG
@@ -71,7 +95,8 @@ The 10-file set is too small for a throughput or RSS figure while scrolling. The
 - **Assumed:** an MPF preview is stored turned the same way as the photo, so the photo's EXIF
   orientation applies to it. **Would break if:** a camera stores the preview already upright.
   Portrait photos would then show sideways in the grid. **Check:** the selftest's "differ"
-  count on the owner's folder (H-31). The bench set has no portrait photo. UNVERIFIED.
+  count. The bench set has no portrait photo, and the owner's folder (H-31) has no previews at
+  all. UNVERIFIED.
 - **Assumed:** a preview whose shape matches within 2 % shows the same framing. **Would break
   if:** a camera crops its preview a little. The grid would show a slightly different crop.
   Harmless at 256 px.
@@ -79,8 +104,10 @@ The 10-file set is too small for a throughput or RSS figure while scrolling. The
   was edited later and the editor kept the old preview. The grid then shows the photo before the
   edit. blik's own rotate drops nothing, but strip / recompress keep the MPF block (D-075).
   **DESIGN bet:** D-109. The difference check makes such files countable.
-- **Assumed:** decoding thumbnails smaller removes the memory peak. **Would break if:** RSS
-  stays high for other reasons (the file reads, the thumbnail cache). H-31's peak RSS shows it.
+- **Assumed:** decoding thumbnails smaller removes the memory peak. HELD on the owner's folder
+  (H-31): 993 -> 553 MB.
+- **Assumed:** the decode limits the grid's thumbnail rate. BROKEN on the owner's folder (H-31):
+  the decode halved and the rate stayed at 25-26/s. What limits it is UNVERIFIED (H-32).
 
 ## How to verify
 - `just test`: `jpeg_thumb::tests::*` (8 tests).
