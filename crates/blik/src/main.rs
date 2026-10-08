@@ -4560,7 +4560,7 @@ fn main() -> eframe::Result<()> {
             .with_title("blik"),
         renderer: eframe::Renderer::Wgpu,
         wgpu_options: if gpu {
-            gpu_renderer(std::env::var("BLIK_WGPU_MEMORY").ok().as_deref())
+            gpu_renderer(loaded.perf_renderer)
         } else {
             cpu_renderer()
         },
@@ -4595,30 +4595,30 @@ fn pick_cpu(types: &[eframe::wgpu::DeviceType]) -> Result<usize, String> {
         .ok_or_else(|| NO_CPU_RENDERER.to_string())
 }
 
-/// The GPU renderer: egui-wgpu's defaults, except that `BLIK_WGPU_MEMORY=low` (a bench switch for
-/// T-048, not a user setting) asks wgpu for small memory blocks. By default wgpu's Vulkan backend
-/// reserves VRAM in 128-256 MB blocks (`MemoryHints::Performance`); `MemoryUsage` uses 8-64 MB.
-fn gpu_renderer(memory: Option<&str>) -> eframe::egui_wgpu::WgpuConfiguration {
+/// The GPU renderer for `[perf] renderer` (T-048, D-110). `vulkan` keeps egui-wgpu's adapter choice
+/// (Vulkan, GL where there is none) but asks wgpu for small memory blocks: its Vulkan backend otherwise
+/// reserves VRAM in 128-256 MB blocks (`MemoryHints::Performance`, 285 MB on the RX 9070), and
+/// `MemoryUsage` uses 8-64 MB (121 MB). `vulkan-performance` is egui-wgpu's default untouched; `gl`
+/// takes OpenGL only (the fastest start).
+fn gpu_renderer(renderer: blik_core::config::Renderer) -> eframe::egui_wgpu::WgpuConfiguration {
+    use blik_core::config::Renderer;
     use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup, WgpuSetupCreateNew};
     use eframe::wgpu;
-    match memory {
-        None => WgpuConfiguration::default(),
-        Some("low") => {
-            let mut setup = WgpuSetupCreateNew::without_display_handle();
+    let mut setup = WgpuSetupCreateNew::without_display_handle();
+    match renderer {
+        Renderer::VulkanPerformance => return WgpuConfiguration::default(),
+        Renderer::Gl => setup.instance_descriptor.backends = wgpu::Backends::GL,
+        Renderer::Vulkan => {
             let base = setup.device_descriptor.clone();
             setup.device_descriptor = std::sync::Arc::new(move |adapter| wgpu::DeviceDescriptor {
                 memory_hints: wgpu::MemoryHints::MemoryUsage,
                 ..base(adapter)
             });
-            WgpuConfiguration {
-                wgpu_setup: WgpuSetup::CreateNew(setup),
-                ..Default::default()
-            }
         }
-        Some(other) => {
-            eprintln!("blik: BLIK_WGPU_MEMORY={other} is not \"low\" - ignored");
-            WgpuConfiguration::default()
-        }
+    }
+    WgpuConfiguration {
+        wgpu_setup: WgpuSetup::CreateNew(setup),
+        ..Default::default()
     }
 }
 
@@ -4669,19 +4669,28 @@ mod tests {
     }
 
     #[test]
-    fn the_low_memory_switch_builds_its_own_setup_and_a_typo_falls_back() {
+    fn each_renderer_setting_builds_its_setup() {
+        use blik_core::config::Renderer;
         use eframe::egui_wgpu::WgpuSetup;
-        let low = gpu_renderer(Some("low"));
-        let WgpuSetup::CreateNew(setup) = low.wgpu_setup else {
-            panic!("a new setup")
-        };
-        assert!(
-            setup.native_adapter_selector.is_none(),
-            "the GPU path picks as egui does"
-        );
-        for v in [None, Some("lo")] {
-            let cfg = gpu_renderer(v);
-            assert!(matches!(cfg.wgpu_setup, WgpuSetup::CreateNew(_)));
+        for r in [Renderer::Vulkan, Renderer::VulkanPerformance, Renderer::Gl] {
+            let WgpuSetup::CreateNew(setup) = gpu_renderer(r).wgpu_setup else {
+                panic!("{r:?}: a new setup")
+            };
+            assert!(
+                setup.native_adapter_selector.is_none(),
+                "{r:?}: egui picks the GPU"
+            );
+            if r == Renderer::Gl {
+                assert_eq!(
+                    setup.instance_descriptor.backends,
+                    eframe::wgpu::Backends::GL
+                );
+            } else {
+                assert!(setup
+                    .instance_descriptor
+                    .backends
+                    .contains(eframe::wgpu::Backends::VULKAN));
+            }
         }
     }
 

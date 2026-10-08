@@ -1,5 +1,7 @@
 # T-048 viewer table for bench/bench.py --viewers-file: the same release blik four ways, to find
 # where GL's lower VRAM and faster start (S10, journal 0088) come from. Format: bench/viewers.toml.
+# Each row's `[perf] renderer` comes from bench/seed/<row>/blik/config.toml (none = the default,
+# vulkan). The 2026-10-08 run (journal 0093) set the same through env variables before the key existed.
 # zoom_key: the key bench --zoom taps (blik's default keymap: equals = zoom_in).
 
 [blik-vk]
@@ -9,8 +11,7 @@ next_key = "Right"
 zoom_key = "equal"
 bin = "blik"
 pkg = "self"
-env = { WGPU_BACKEND = "vulkan" }
-note = "Vulkan (RADV), wgpu's default MemoryHints::Performance (128-256 MB VRAM blocks)"
+note = "Vulkan (RADV), renderer = vulkan-performance: wgpu's default MemoryHints::Performance (128-256 MB VRAM blocks)"
 
 [blik-vk-low]
 cmd = ["{blik}", "--verbose", "{file}"]
@@ -19,8 +20,7 @@ next_key = "Right"
 zoom_key = "equal"
 bin = "blik"
 pkg = "self"
-env = { WGPU_BACKEND = "vulkan", BLIK_WGPU_MEMORY = "low" }
-note = "Vulkan (RADV), MemoryHints::MemoryUsage (8-64 MB blocks): is the VRAM gap the block size?"
+note = "Vulkan (RADV), renderer = vulkan (the default since D-110): MemoryHints::MemoryUsage, 8-64 MB blocks"
 
 [blik-vk-radv]
 cmd = ["{blik}", "--verbose", "{file}"]
@@ -29,7 +29,7 @@ next_key = "Right"
 zoom_key = "equal"
 bin = "blik"
 pkg = "self"
-env = { WGPU_BACKEND = "vulkan", VK_DRIVER_FILES = "/usr/share/vulkan/icd.d/radeon_icd.json" }
+env = { VK_DRIVER_FILES = "/usr/share/vulkan/icd.d/radeon_icd.json" }
 note = "Vulkan, the loader sees RADV only (14 drivers installed): is the slow start the driver scan?"
 
 [blik-gl]
@@ -39,5 +39,4 @@ next_key = "Right"
 zoom_key = "equal"
 bin = "blik"
 pkg = "self"
-env = { WGPU_BACKEND = "gl" }
-note = "wgpu's GL backend (EGL, radeonsi); one extra full-window blit per frame (wgpu-hal gles present)"
+note = "renderer = gl: wgpu's GL backend (EGL, radeonsi); one extra full-window blit per frame (wgpu-hal gles present)"

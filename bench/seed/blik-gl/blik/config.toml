@@ -1,0 +1,3 @@
+# T-048 bench: OpenGL
+[perf]
+renderer = "gl"

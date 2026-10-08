@@ -211,6 +211,9 @@ pub struct LoadedConfig {
     /// `[perf] gpu` (default true; T-019, D-106): false = render on the CPU (Mesa lavapipe), no VRAM.
     /// The `--no-gpu` flag sets it for one run.
     pub perf_gpu: bool,
+    /// `[perf] renderer` (T-048, D-110): how blik draws on the graphics card. Ignored when `gpu` is
+    /// false.
+    pub perf_renderer: Renderer,
     /// Whether the cull digit keys (1-9 move/copy) start ARMED (`[cull] arm_on_start`, default false =
     /// locked). A safety against accidental moves: locked, the digits are a no-op until `c` arms them.
     pub cull_arm_on_start: bool,
@@ -308,6 +311,7 @@ impl LoadedConfig {
             thumb_workers: DEFAULT_THUMB_WORKERS,
             cache_mb: DEFAULT_CACHE_MB,
             perf_gpu: true,
+            perf_renderer: Renderer::Vulkan,
             cull_arm_on_start: false,
             cull_companions: crate::fileops::CompanionRule::builtin(),
             sort: SortKey::Natural,
@@ -476,7 +480,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
         ],
     ),
     ("cull", &["arm_on_start", "companions", "companion_exts"]),
-    ("perf", &["thumb_workers", "cache_mb", "gpu"]),
+    ("perf", &["thumb_workers", "cache_mb", "gpu", "renderer"]),
     ("info", &["fields"]),
     ("mouse", &["click_navigates"]),
     (
@@ -553,6 +557,7 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         w,
     );
     cfg.perf_gpu = section_bool(&table, "perf", "gpu", true, label, w);
+    cfg.perf_renderer = perf_renderer_from_toml(&table, label, w);
     cfg.cull_arm_on_start = section_bool(&table, "cull", "arm_on_start", false, label, w);
     cfg.cull_companions = if section_bool(&table, "cull", "companions", true, label, w) {
         companion_rule_from_toml(&table, label, w)
@@ -1034,6 +1039,60 @@ fn view_slideshow_secs(table: &toml::Table, label: &str, warnings: &mut Vec<Stri
                 "config: {label} [view] slideshow_secs must be a number, using {DEFAULT_SLIDESHOW_SECS}"
             ));
             DEFAULT_SLIDESHOW_SECS
+        }
+    }
+}
+
+/// `[perf] renderer` (T-048, D-110). The bench on an RX 9070 (journal 0093): `Vulkan` 121 MB of VRAM,
+/// `VulkanPerformance` 285 MB, `Gl` 179 MB; GL opens about 85 ms sooner; next image and zoom the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Renderer {
+    /// Vulkan (OpenGL where there is none), the graphics memory reserved in small blocks (8-64 MB).
+    Vulkan,
+    /// Vulkan with wgpu's own default: big blocks (128-256 MB), the 0.6.23 behaviour.
+    VulkanPerformance,
+    /// OpenGL only: the fastest start.
+    Gl,
+}
+
+impl FromStr for Renderer {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "vulkan" => Ok(Renderer::Vulkan),
+            "vulkan-performance" => Ok(Renderer::VulkanPerformance),
+            "gl" => Ok(Renderer::Gl),
+            other => Err(format!(
+                "renderer '{other}' is not one of vulkan | vulkan-performance | gl"
+            )),
+        }
+    }
+}
+
+/// Parse `[perf] renderer` (default vulkan). A wrong value warns and keeps vulkan.
+fn perf_renderer_from_toml(
+    table: &toml::Table,
+    label: &str,
+    warnings: &mut Vec<String>,
+) -> Renderer {
+    let Some(v) = table
+        .get("perf")
+        .and_then(|e| e.as_table())
+        .and_then(|e| e.get("renderer"))
+    else {
+        return Renderer::Vulkan;
+    };
+    match v.as_str() {
+        Some(s) => s.parse().unwrap_or_else(|e: String| {
+            warnings.push(format!("config: {label} [perf] {e}, using vulkan"));
+            Renderer::Vulkan
+        }),
+        None => {
+            warnings.push(format!(
+                "config: {label} [perf] renderer must be a string (vulkan | vulkan-performance | gl), \
+                 using vulkan"
+            ));
+            Renderer::Vulkan
         }
     }
 }
@@ -1914,6 +1973,30 @@ mod tests {
         let bad = parse("[perf]\ngpu = \"no\"\n", "t");
         assert!(bad.perf_gpu, "a bad value keeps the default");
         assert_eq!(bad.warnings.len(), 1, "{:?}", bad.warnings);
+    }
+
+    #[test]
+    fn perf_renderer_parses_defaults_and_warns() {
+        let mut w = Vec::new();
+        let get = |text: &str, w: &mut Vec<String>| perf_renderer_from_toml(&table(text), "t", w);
+        assert_eq!(get("", &mut w), Renderer::Vulkan);
+        assert_eq!(get("[perf]\nrenderer = \"gl\"\n", &mut w), Renderer::Gl);
+        assert_eq!(
+            get("[perf]\nrenderer = \"Vulkan-Performance\"\n", &mut w),
+            Renderer::VulkanPerformance
+        );
+        assert!(w.is_empty(), "{w:?}");
+        assert_eq!(
+            get("[perf]\nrenderer = \"metal\"\n", &mut w),
+            Renderer::Vulkan
+        );
+        assert_eq!(get("[perf]\nrenderer = 1\n", &mut w), Renderer::Vulkan);
+        assert_eq!(w.len(), 2, "{w:?}");
+        assert!(
+            w[0].contains("vulkan | vulkan-performance | gl"),
+            "{}",
+            w[0]
+        );
     }
 
     #[test]

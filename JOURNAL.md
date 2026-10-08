@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0093 | 2026-10-08 | Renderer bench + `[perf] renderer` (T-048) | (this) | D-110 |
 | 0092 | 2026-10-08 | Byte-exact undo for a lossless rotate (H-30) | (this) | D-108 |
 | 0091 | 2026-10-08 | File work off the window thread (T-049, audit F2) | (this) | D-107 |
 | 0090 | 2026-10-08 | T-030 audit: F1-F5 (F5: copy undo deleted retouched work) | (this) | D-063, D-019 |

@@ -521,7 +521,15 @@ q = "quit"
 #   memory - for a machine whose VRAM is kept for something else (local LLMs). Same UI; measured
 #   (2026-10-08, spike S10, 32 threads): next image 42 ms vs 37 on the GPU, idle 0 %, but each zoom step
 #   costs about 0.8 s of CPU time and RSS grows by about 170 MB. `blik --no-gpu` does it for one run.
+# renderer: how blik draws on the graphics card (ignored when gpu = false). The difference is small
+#   either way; measured on an RX 9070 at 3440x1440 (2026-10-08, journal 0093):
+#   "vulkan" (default): Vulkan, the graphics memory reserved in small blocks - 121 MB of VRAM, the least.
+#   "vulkan-performance": Vulkan with big blocks (wgpu's own default, blik 0.6.23 and older) - 285 MB.
+#     Fewer, larger allocations; a case that needs more VRAM at once may run smoother with it.
+#   "gl": OpenGL - 179 MB, and the window opens about 85 ms sooner (169 vs 255 ms to the picture).
+#   Next image and zoom take the same time with all three. A wrong value warns and uses "vulkan".
 # [perf]
 # thumb_workers = 6
 # cache_mb = 256
 # gpu = true
+# renderer = "vulkan"

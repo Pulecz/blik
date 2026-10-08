@@ -1,0 +1,3 @@
+# T-048 bench: wgpu default memory blocks (the 0.6.23 behaviour)
+[perf]
+renderer = "vulkan-performance"

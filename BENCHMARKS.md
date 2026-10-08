@@ -503,6 +503,27 @@ startup is still eframe + wgpu (T-016, O-7). Not measured: idle CPU with the tre
 open (D-049's second sample; quick has no panel mode - T-022). Only one image set (16 MP
 camera JPEG): the format and size matrix for the v1.0 run is T-022.
 
+T-048 renderer run, 2026-10-08 (agent's run on the owner's go, release build of 36f6c7e, set
+g80-jpeg, warm N=5, idle / zoom N=3; load1 3.2 at the start: the preflight load gate was
+overridden on the owner's word - the build had just ended; 0 sandbox drift;
+`bench/results/2026-10-08-desktop-t048.csv`, journal 0093). VRAM = the process's fdinfo, which
+matched the card's sysfs delta in every run:
+
+| metric (warm median) | Vulkan, big blocks (0.6.23) | Vulkan, small blocks (D-110 default) | Vulkan, RADV the only driver | GL |
+|---|---|---|---|---|
+| VRAM idle / after 10 zoom steps (MB) | 285 / 285 | 121 / 166 | 285 / 285 | 179 / 230 |
+| t_app_new (ms) | 132 | 144 | 99 | 44 |
+| window-mapped (ms) | 183 | 197 | 146 | 61 |
+| open-to-pixels (ms) | 255 | 264 | 228 | 169 |
+| next-image (ms) | 32 | 36 | 29 | 37 |
+| zoom step, key to screen (ms) | 11.5 | 11.9 | 12.5 | 12.2 |
+| idle / occluded CPU | 0.0 / 0.0 % | 0.0 / 0.0 % | 0.0 / 0.0 % | 0.0 / 0.0 % |
+| resident memory idle (MB) | 188 | 188 | 182 | 218 |
+
+Reading: the VRAM gap is wgpu's block size (small blocks beat GL too). Of GL's faster start,
+about 33 ms is the Vulkan loader opening all 14 installed drivers; the rest is Vulkan device
+setup. GL's window is 3440x1385 against 1416 (unexplained, as in S10).
+
 ## Data
 `bench/results/2026-09-01-desktop.csv` (2204 rows incl. the calibrate rows of the day's
 harness work and the invalid runs, marked `valid=no`), `bench/results/2026-09-01-desktop.md`

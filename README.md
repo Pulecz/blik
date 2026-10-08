@@ -146,8 +146,10 @@ next-image) - no sugar, raw CSV + charts in bench/.
   before `img10`; `name` = byte order, `mtime`, `size`) / slideshow under `[view]`, the
   overlay under `[info]`, the cull lock under `[cull]`, the write-back mtime under `[edit]`,
   the mouse under `[mouse]`, the background / grid / panel / accent / mark colors under
-  `[colors]` (`"#rrggbb"`), the grid decode pool and the viewer's memory budget (`cache_mb`;
-  lower it on a small-RAM machine, caveats in the config comments) under `[perf]`.
+  `[colors]` (`"#rrggbb"`), the grid decode pool, the viewer's memory budget (`cache_mb`;
+  lower it on a small-RAM machine, caveats in the config comments) and the renderer
+  (`renderer`: vulkan, the default, takes the least graphics memory; gl opens a little sooner)
+  under `[perf]`.
 - Mouse (never required): in the viewer left / right click = next / prev (`[mouse]
   click_navigates = false` turns that off), middle click = fit, drag = pan, wheel = zoom at
   the pointer; in the grid click selects a cell, double-click opens it, right-click toggles
