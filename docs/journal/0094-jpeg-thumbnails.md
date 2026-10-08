@@ -73,6 +73,24 @@ What this says:
 - **30 of 100 not scaled.** Either the photo is under 512 px on its long side (1/2 would be
   under 256) or libjpeg-turbo refused it. Not told apart yet.
 
+## Where the pool's time goes (the tooling for H-32)
+`--selftest-thumbs` now says where the time goes:
+- The one-thread pass times the file read too, and prints the median, mean and 90th percentile
+  of each step, with the files' size (MB) and pixel count (MP). The pool's rate follows the mean,
+  and a few big files move the mean without moving the median.
+- It also says why a file was not scaled: under 512 px on its long side, or libjpeg-turbo
+  refused it.
+- A pool line after the scroll gives:
+  - how many thumbnails each source made;
+  - the read and decode time per thumbnail, summed over the workers;
+  - how busy the workers were.
+
+  Busy near 100 % means the per-thumbnail time explains the rate. Busy well under it means
+  the pool is waiting on something else.
+
+The first sandbox run (2000 hard links to the ten G80 files under target/) turned up a pool
+fault. It decoded 2411 thumbnails for 2000 images (next section).
+
 ## Concepts explained
 - **MPF (Multi-Picture Format).** A CIPA standard: an index in an APP2 segment listing extra JPEG
   images appended after the main one. `check::mpf_images` already read it for `blik check`

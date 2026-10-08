@@ -3857,6 +3857,21 @@ fn run_selftest_thumbs(dir: &Path, max: Option<usize>, config_path: Option<&Path
     println!(
         "  scrolled {center} images, decoded {decoded} thumbs in {run_ms:.0} ms ({per_s:.0}/s)"
     );
+    // Where the workers' time went: if read + decode fill every worker, the per-thumb time explains the
+    // rate; if the workers sat idle, the pool itself is the limit (T-050, H-32).
+    let st = thumbs.stats();
+    let tries = (st.preview + st.scaled + st.full + st.failed).max(1) as f64;
+    let busy = (st.read_ms + st.decode_ms) / (workers.max(1) as f64 * run_ms.max(1.0)) * 100.0;
+    println!(
+        "  pool: {} camera preview, {} scaled, {} full decode, {} failed; per thumb read {:.1} ms + \
+         decode {:.1} ms; workers busy {busy:.0} %",
+        st.preview,
+        st.scaled,
+        st.full,
+        st.failed,
+        st.read_ms / tries,
+        st.decode_ms / tries
+    );
     println!(
         "  thumb cache: {} MB retained (byte-budget bound)",
         thumbs.cache_bytes() / 1024 / 1024
@@ -3870,11 +3885,12 @@ fn run_selftest_thumbs(dir: &Path, max: Option<usize>, config_path: Option<&Path
 }
 
 /// `--selftest-thumbs`' JPEG pass (T-050): up to 100 JPEGs spread over the folder, one thread, each
-/// thumbnailed three ways - the full decode, the camera's preview, the scaled decode - with the median
-/// time of each, how many files each source can serve, and whether the preview shows the same picture
-/// as the photo's own pixels. Counts and times only: no file names (it runs on the owner's photos).
+/// read and then thumbnailed three ways - the full decode, the camera's preview, the scaled decode - with
+/// the median, mean and 90th percentile time of each, the files' size, how many files each source can
+/// serve and why the rest were not scaled, and whether the preview shows the same picture as the photo's
+/// own pixels. Counts and times only: no file names (it runs on the owner's photos).
 fn selftest_jpeg_sources(items: &[blik_core::playlist::Item]) {
-    use blik_core::jpeg_thumb::{difference, preview_thumb, scaled_thumb};
+    use blik_core::jpeg_thumb::{difference, preview_thumb, scaled_thumb, sof_size};
     const SAMPLE: usize = 100;
     const PX: u32 = 256;
     let jpegs: Vec<&Path> = items
@@ -3891,15 +3907,25 @@ fn selftest_jpeg_sources(items: &[blik_core::playlist::Item]) {
     }
     let stride = jpegs.len().div_ceil(SAMPLE).max(1);
     let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
-    let (mut full, mut preview, mut scaled) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut read, mut full, mut preview, mut scaled) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut megabytes, mut megapixels) = (Vec::new(), Vec::new());
     let (mut unreadable, mut same, mut differ, mut other_shape) = (0, 0, 0, 0);
+    let (mut too_small, mut no_header, mut refused) = (0, 0, 0);
     let mut sampled = 0;
     for path in jpegs.iter().step_by(stride) {
         sampled += 1;
+        let t = Instant::now();
         let Ok(bytes) = std::fs::read(path) else {
             unreadable += 1;
             continue;
         };
+        read.push(ms(t));
+        megabytes.push(bytes.len() as f64 / 1e6);
+        let size = sof_size(&bytes);
+        if let Some((w, h)) = size {
+            megapixels.push(w as f64 * h as f64 / 1e6);
+        }
         let t = Instant::now();
         let whole = blik_core::decode::decode_bytes(Some("jpg"), &bytes)
             .ok()
@@ -3916,6 +3942,13 @@ fn selftest_jpeg_sources(items: &[blik_core::playlist::Item]) {
         let t = Instant::now();
         if scaled_thumb(&bytes, PX).is_some() {
             scaled.push(ms(t));
+        } else {
+            match size {
+                None => no_header += 1,
+                // 1/2 of the long side under PX: nothing to save, the full decode is right
+                Some((w, h)) if w.max(h) < PX * 2 => too_small += 1,
+                Some(_) => refused += 1,
+            }
         }
         if let (Some(p), Some(w)) = (&from_preview, &whole) {
             match difference(p, w) {
@@ -3925,13 +3958,15 @@ fn selftest_jpeg_sources(items: &[blik_core::playlist::Item]) {
             }
         }
     }
-    let median = |v: &mut Vec<f64>| {
+    // median, mean, 90th percentile
+    let spread = |v: &mut Vec<f64>| {
         v.sort_by(f64::total_cmp);
-        v.get(v.len() / 2).copied()
+        let at = |q: f64| v[((v.len() - 1) as f64 * q).round() as usize];
+        (!v.is_empty()).then(|| (at(0.5), v.iter().sum::<f64>() / v.len() as f64, at(0.9)))
     };
-    let show = |name: &str, v: &mut Vec<f64>| match median(v) {
-        Some(m) => println!(
-            "  jpeg {name}: {} files, median {m:.1} ms per thumb",
+    let show = |name: &str, unit: &str, v: &mut Vec<f64>| match spread(v) {
+        Some((m, mean, p90)) => println!(
+            "  jpeg {name}: {} files, median {m:.1} / mean {mean:.1} / p90 {p90:.1} {unit}",
             v.len()
         ),
         None => println!("  jpeg {name}: 0 files"),
@@ -3940,9 +3975,17 @@ fn selftest_jpeg_sources(items: &[blik_core::playlist::Item]) {
         "  jpeg sources (one thread, {sampled} of {} JPEGs, every {stride}th):",
         jpegs.len()
     );
-    show("full decode", &mut full);
-    show("camera preview", &mut preview);
-    show("scaled decode", &mut scaled);
+    show("file size", "MB", &mut megabytes);
+    show("pixels", "MP", &mut megapixels);
+    show("file read", "ms", &mut read);
+    show("full decode", "ms per thumb", &mut full);
+    show("camera preview", "ms per thumb", &mut preview);
+    show("scaled decode", "ms per thumb", &mut scaled);
+    println!(
+        "  jpeg not scaled: {too_small} under {} px, {refused} refused by libjpeg-turbo, \
+         {no_header} without a frame header",
+        PX * 2
+    );
     println!(
         "  jpeg preview vs the photo's pixels: {same} same, {differ} differ, {other_shape} another shape, \
          {unreadable} unreadable"

@@ -17,9 +17,18 @@ use std::borrow::Cow;
 
 use crate::{downscale_to_fit, exif, DecodedImage};
 
+/// Which source made a thumbnail (the pool counts them for `--selftest-thumbs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Served {
+    Preview,
+    Scaled,
+}
+
 /// A thumbnail at most `px` on its long side, upright, or `None` (decode in full instead).
-pub fn thumb(bytes: &[u8], px: u32) -> Option<DecodedImage> {
-    preview_thumb(bytes, px).or_else(|| scaled_thumb(bytes, px))
+pub fn thumb(bytes: &[u8], px: u32) -> Option<(DecodedImage, Served)> {
+    preview_thumb(bytes, px)
+        .map(|t| (t, Served::Preview))
+        .or_else(|| scaled_thumb(bytes, px).map(|t| (t, Served::Scaled)))
 }
 
 /// The thumbnail from the camera's preview alone (`--selftest-thumbs` times each source).
@@ -69,7 +78,7 @@ pub fn difference(a: &DecodedImage, b: &DecodedImage) -> Option<f64> {
 
 /// The image size from the first frame header (SOF0..SOF15, not DHT / JPG / DAC), walking the
 /// segments before the scan.
-fn sof_size(b: &[u8]) -> Option<(u32, u32)> {
+pub fn sof_size(b: &[u8]) -> Option<(u32, u32)> {
     if b.get(..2)? != [0xFF, 0xD8] {
         return None;
     }
@@ -320,8 +329,9 @@ mod tests {
         let t = embedded(&f, (1200, 800), 256).expect("the preview fits");
         assert_eq!((t.width, t.height), (600, 400));
         assert!(t.rgba[(600 - 1) * 4] > 200, "the preview's light side");
-        let thumb = thumb(&f, 256).unwrap();
+        let (thumb, served) = thumb(&f, 256).unwrap();
         assert_eq!((thumb.width, thumb.height), (256, 171));
+        assert_eq!(served, Served::Preview);
     }
 
     #[test]
@@ -349,7 +359,7 @@ mod tests {
         // result: a thumbnail of the right size, whichever source made it
         let t = thumb(&f, 256);
         if cfg!(feature = "turbo") {
-            let t = t.expect("the scaled decode at least");
+            let (t, _) = t.expect("the scaled decode at least");
             assert_eq!((t.width, t.height), (256, 171));
         }
     }
@@ -360,8 +370,9 @@ mod tests {
         // stored 1200x800, EXIF orientation 6 (shown turned CW): the thumbnail is portrait
         let plain = jpeg(&picture(1200, 800, 200));
         let tagged = with_exif(&plain, 6, None);
-        let t = thumb(&tagged, 256).unwrap();
+        let (t, served) = thumb(&tagged, 256).unwrap();
         assert_eq!((t.width, t.height), (171, 256));
+        assert_eq!(served, Served::Scaled);
         // turned CW, the stored left (dark) side is now on top
         let top = t.rgba[(t.width as usize / 2) * 4];
         let bottom =

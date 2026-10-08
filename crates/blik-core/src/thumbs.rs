@@ -23,11 +23,13 @@
 //!   decode on the UI thread. A landed decode calls `wake` (a repaint).
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
+use std::time::Instant;
 
 use crate::decode::DecodeError;
+use crate::jpeg_thumb::Served;
 use crate::playlist::ItemId;
 use crate::source::Source;
 use crate::{downscale_to_fit, DecodedImage};
@@ -65,6 +67,31 @@ struct Shared {
     cv: Condvar,
     /// Total thumbnails successfully decoded over the pool's life (observability; drives the headless bench).
     decoded: AtomicUsize,
+    /// Where the workers' time went (`--selftest-thumbs`' pool line, T-050).
+    stats: Stats,
+}
+
+/// Running totals over the pool's life: time in the file read and in the decode, and which source
+/// made each thumbnail.
+#[derive(Default)]
+struct Stats {
+    read_ns: AtomicU64,
+    decode_ns: AtomicU64,
+    preview: AtomicUsize,
+    scaled: AtomicUsize,
+    full: AtomicUsize,
+    failed: AtomicUsize,
+}
+
+/// A snapshot of [`Stats`] (`Thumbnailer::stats`): milliseconds summed over every worker.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct PoolStats {
+    pub read_ms: f64,
+    pub decode_ms: f64,
+    pub preview: usize,
+    pub scaled: usize,
+    pub full: usize,
+    pub failed: usize,
 }
 
 /// A handle to the background thumbnail worker-pool. Dropping it stops and joins every worker.
@@ -86,6 +113,7 @@ impl Thumbnailer {
             cache: Mutex::new(Cache::default()),
             cv: Condvar::new(),
             decoded: AtomicUsize::new(0),
+            stats: Stats::default(),
         });
         let n = workers.max(1);
         let mut workers = Vec::with_capacity(n);
@@ -171,6 +199,21 @@ impl Thumbnailer {
         self.shared.decoded.load(Ordering::Relaxed)
     }
 
+    /// Where the workers' time went so far, and which source made each thumbnail (bench).
+    pub fn stats(&self) -> PoolStats {
+        let s = &self.shared.stats;
+        let ms = |a: &AtomicU64| a.load(Ordering::Relaxed) as f64 / 1e6;
+        let n = |a: &AtomicUsize| a.load(Ordering::Relaxed);
+        PoolStats {
+            read_ms: ms(&s.read_ns),
+            decode_ms: ms(&s.decode_ns),
+            preview: n(&s.preview),
+            scaled: n(&s.scaled),
+            full: n(&s.full),
+            failed: n(&s.failed),
+        }
+    }
+
     /// Bytes of decoded thumbnails currently retained (the byte-budget-capped cache; NOT the in-flight
     /// full-size decode buffers, which dominate RSS on very large source images).
     pub fn cache_bytes(&self) -> usize {
@@ -230,7 +273,7 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
                 continue;
             }
         }
-        let result = decode_thumb(&source);
+        let result = decode_thumb(&source, &shared.stats);
         {
             let mut c = shared.cache.lock().unwrap();
             match result {
@@ -239,6 +282,7 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
                     shared.decoded.fetch_add(1, Ordering::Relaxed);
                 }
                 Err(e) => {
+                    shared.stats.failed.fetch_add(1, Ordering::Relaxed);
                     c.failed.insert(id, e);
                 }
             }
@@ -250,19 +294,41 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
 
 /// Decode `source` and downscale its first frame to a `THUMB_PX` thumbnail (aspect preserved). Animated
 /// images thumbnail their first frame; the grid is a still overview. A JPEG takes the camera's preview
-/// or a scaled decode when one fits (T-050, `jpeg_thumb`), else the full decode below.
-fn decode_thumb(source: &Source) -> Result<DecodedImage, DecodeError> {
-    let bytes = source
-        .read_bytes()
-        .map_err(|e| DecodeError::Io(e.to_string()))?;
-    if let Some(t) = crate::jpeg_thumb::thumb(&bytes, THUMB_PX) {
+/// or a scaled decode when one fits (T-050, `jpeg_thumb`), else the full decode below. The read and
+/// the decode are timed into `stats`.
+fn decode_thumb(source: &Source, stats: &Stats) -> Result<DecodedImage, DecodeError> {
+    let add = |a: &AtomicU64, t: Instant| {
+        a.fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    };
+    let t = Instant::now();
+    let bytes = source.read_bytes();
+    add(&stats.read_ns, t);
+    let bytes = bytes.map_err(|e| DecodeError::Io(e.to_string()))?;
+    let t = Instant::now();
+    let result = decode_bytes_thumb(source, &bytes, stats);
+    add(&stats.decode_ns, t);
+    result
+}
+
+fn decode_bytes_thumb(
+    source: &Source,
+    bytes: &[u8],
+    stats: &Stats,
+) -> Result<DecodedImage, DecodeError> {
+    if let Some((t, served)) = crate::jpeg_thumb::thumb(bytes, THUMB_PX) {
+        match served {
+            Served::Preview => &stats.preview,
+            Served::Scaled => &stats.scaled,
+        }
+        .fetch_add(1, Ordering::Relaxed);
         return Ok(t);
     }
-    let frames = crate::decode::decode_bytes(source.ext().as_deref(), &bytes)?;
+    let frames = crate::decode::decode_bytes(source.ext().as_deref(), bytes)?;
     let first = frames
         .frames
         .first()
         .ok_or_else(|| DecodeError::Format("decoded image had no frames".into()))?;
+    stats.full.fetch_add(1, Ordering::Relaxed);
     Ok(downscale_to_fit(&first.image, THUMB_PX))
 }
 
@@ -389,6 +455,13 @@ mod tests {
             (256, 150),
             "aspect preserved to the long side"
         );
+        let s = t.stats();
+        assert_eq!(
+            (s.preview, s.scaled, s.full, s.failed),
+            (0, 0, 1, 0),
+            "a PNG: full decode"
+        );
+        assert!(s.read_ms > 0.0 && s.decode_ms > 0.0, "{s:?}");
         let _ = std::fs::remove_file(&path);
     }
 
