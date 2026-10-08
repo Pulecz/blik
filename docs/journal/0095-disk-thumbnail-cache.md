@@ -51,6 +51,28 @@ Kept private, as the spec asks:
 - **Size:** 2000 thumbnails took 177 MB, about 90 KB each (a 256 px PNG at fast compression).
   The owner's 17250-photo folder would take about 1.5 GB.
 
+## The owner's sshfs folder (H-33 steps 1-2, 0.6.24 package, 2026-10-08)
+The same folder as H-32, the cache on and empty at the start, two runs back to back:
+
+| | run 1 | run 2 | H-32, no cache (run 1 / run 2) |
+|---|---|---|---|
+| thumbnails while scrolling | 1771 in 42 s (42/s) | 2856 in 42 s (68/s) | 39/s / 59/s |
+| from the disk cache | 0 | 1119 (39 %) | - |
+| stored | 1771 | 1737 | - |
+| per thumbnail read + decode (the misses) | 100.0 + 25.2 ms | 97.4 + 23.2 ms | 125.7 + 24.0 ms |
+
+- **Run 2 is 15 % faster than H-32's run 2** (68 against 59/s), with only 39 % hits. The bench
+  scrolls at a fixed pace, and the faster second pass reaches cells the first run never decoded.
+  So 39 % understates a real revisit, where every thumbnail already seen comes from the cache.
+- The printed "lookup + store" mean (10.7-13.9 ms) mixed hits, misses and stores; 598b57d splits
+  them, and the next run shows a hit's own cost.
+- **Size:** 3508 thumbnails took 361 MB, 103 KB each on these photos.
+- **Step 2, all CHECK ok:** a cached thumbnail per photo; `blik datefolders --apply` moved every
+  photo and left no cached thumbnail for the old paths; `blik undo` brought them back.
+- Step 3 (Delete + VRAM) hung on the script, not on blik: its output ran through `sed` into a
+  pipe, which block-buffers, so the instructions never showed while it waited for Enter. Fixed
+  (`sed -u`); steps 3-4 are rerun.
+
 ## Concepts explained
 - **Why the md5 of the address.** The spec names each thumbnail by the md5 of the file's URI,
   so every app finds the same file without an index. The URI must be spelled exactly as GLib

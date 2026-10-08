@@ -32,6 +32,13 @@ Report back "done", plus anything that looked wrong.
   The last command must print nothing. For step 4, type the card's mount folder, or press
   Enter to skip it. Report back: "done"; the LLM reads h33.log.
 
+  RERUN FROM STEP 3 (2026-10-08): steps 1-2 passed (journal 0095). Step 3 hung on the script's
+  output buffering, now fixed. The package stays installed:
+  ```
+  sh h33.sh <the sshfs folder from H-32> 3
+  grep -nE '(^| )/' h33.log
+  ```
+
 ## Decide
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
   Z20 (Core m5-6Y57, in the home network - exarch's S1 box, powered on only on demand). Tell the

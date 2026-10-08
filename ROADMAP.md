@@ -192,6 +192,8 @@ orientation), behind the decoder trait; spike S7 picks the crate and gates it; f
 stays post-1.0. JXL + RAW preview are also the first S3 format spikes.
 
 ### v1.0
+AMENDED 2026-10-08 (D-113): T-011 drag-and-drop is post-1.0; the long bench runs after T-022 as a
+0.6.x baseline, and v1.0 reruns only the rows the eframe swap and the delta audit change.
 Gate order (D-063, D-111): the deep audit (T-030, done) first, then O-7 (egui 0.37), R-7, a delta
 audit of the code since 0.6.21, and the full bench last - the bench must measure the code that
 ships.

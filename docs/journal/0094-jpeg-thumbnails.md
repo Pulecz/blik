@@ -127,10 +127,11 @@ The folder is on sshfs (`stat -f`: fuse; the owner: sshfs). This build, twice ba
   sshfs keeps.
 - **The folder's files:** median 0.5 MB, mean 2.8 MB, p90 10.6 MB; 2.1 MP median, 4.7 MP p90. Small
   photos, which is why the full decode is only 21-23 ms there.
-- **A fault of mine:** 29 of the 100 sampled JPEGs were "without a frame header", yet all 100
-  decode in full. The header walk (`sof_size`) gates the scaled decode, so those files lost it.
-  That's why a quarter of the pool's thumbnails were full decodes. Fixed next (journal 0094,
-  frame-header fix).
+- **29 of the 100 sampled ".jpg" files had no JPEG frame header,** yet all 100 decode in
+  full. I first took this for a fault in my header walk (next section). H-33 settled it: all 29
+  are "not a JPEG by its bytes", other formats under a .jpg name, which the magic-byte sniff
+  (T-014) decodes anyway. They are a quarter of the pool's full decodes. `blik fixext` (T-034)
+  lists them as a dry run.
 - **For T-015:** a cached 256 px thumbnail removes the read on every revisit. That is the case
   D-109 kept the cache for. The owner ruled to build it, off by default (D-112).
 
@@ -138,9 +139,9 @@ T-050 is done. The memory peak is fixed, and the speed limit on the owner's fold
 read, not the decode.
 
 ## The frame-header fix
-H-32 found 29 of 100 JPEGs "without a frame header". Yet all of them decode in full, so they are
-JPEGs, or at least files the decoder can read. The cause on those files is UNVERIFIED, since
-blik sees no record-level data. Two changes:
+H-32 found 29 of 100 JPEGs "without a frame header". Yet all of them decode in full. H-33 then
+showed all 29 are not JPEGs at all (other formats named .jpg), so the walk was right about them,
+and the changes below don't help those files. They stay, as cheap robustness:
 - **No gate on the scaled decode.** libjpeg-turbo reads its own header. A walk of mine that
   stops early no longer costs a file its scaled decode.
 - **A sturdier walk.** It skips 0xFF fill bytes before a marker (the JPEG spec allows any

@@ -58,7 +58,6 @@ defect Dn, RESEARCH section, spike, owner ask) | what (ending with `done when: .
 | T-008 | done 0070 | S | Clipboard copy | D-041, D-081 | Pipe the current image (or path) to a configurable `copy-command`, default wl-copy. done when: config key + test of the argv build + GUI proof |
 | T-009 | done 0069 | S | Fullscreen toggle with its own fit | D-024, ROADMAP v0.8, D-082 | done when: command + default bind + GUI proof |
 | T-010 | done 0068 | S | Chessboard background for transparency | D-024, D-083 | done when: config switch + GUI proof on an alpha PNG |
-| T-011 | open | S | Drag-and-drop a file into the window to open it | D-024, D-084 | BLOCKED upstream: code in (journal 0069), works on X11 / XWayland; winit 0.30.13 has no Wayland file drop - recheck on each winit / eframe upgrade (O-7). done when: dropping a file loads it on Wayland, GUI proof |
 | T-012 | done 0074 | M | Resume last session (folder + cursor) | D-024 | O-5-lite in the state dir, no DB. done when: restart restores folder + cursor, opt-out key |
 | T-013 | done 0068 | S | Nearest / linear filter toggle | D-024, D-082 | done when: command + GUI proof at 400% |
 | T-014 | done 0065 | S | Magic-byte format sniffing | D-024, RESEARCH_Loupe | done when: a misnamed file decodes, unit test |
@@ -69,22 +68,23 @@ defect Dn, RESEARCH section, spike, owner ask) | what (ending with `done when: .
 | T-050 | done 0094 | M | Scaled JPEG decode for thumbnails | D-109, O-4, journal 0019 | Camera preview (EXIF IFD1 / MPF) when it covers 256 px with the photo's shape, else libjpeg-turbo 1/8-1/2 scaled decode, else the full decode. Owner's folder: peak RSS 993 -> 553 MB (H-31); the pool is read-bound on sshfs (H-32: 84 % read), handed to T-015. Found on the way: duplicate decodes of in-flight ids (fixed), the frame-header walk gating 29 % of the JPEGs out of the scaled decode (fix follows) |
 
 ## v1.0 gate
-Order: T-030 audit -> T-017 drop eframe (waits on egui 0.37) -> R-7 slow box (H-4) -> a delta audit of
-the code since 0.6.21 -> T-022 full bench (D-063, D-111). blik goes public only after O-7 (owner
-2026-10-08).
+Order (D-113): T-030 audit (done) -> T-022 image sets + a ~10 minute check -> the long bench as a 0.6.x
+baseline (its own session) -> T-017 drop eframe (waits on egui 0.37) + R-7 slow box (H-4) + a delta
+audit of the code since 0.6.21 -> v1.0 reruns the rows those change. blik goes public only after O-7.
 | id | status | size | title | source | what |
 |----|--------|------|-------|--------|------|
 | T-030 | done 0090 | L | Pre-v1.0 deep audit | owner 2026-10-07, D-063 | Every feature this cycle surfaced a bug found while building something else (T-001 HEIF, the cull undo freeze, the 0.6.3 trash slowdown, the selftest relative path, README drift). Read-through with evidence: every file op (cull, trash ids, companions, edit undo, history, D-019), panic paths, error messages, config strictness, hot-path blocking calls on the UI thread, docs vs behaviour, the D-nnn ledger vs the code. done when: findings list with evidence, each fixed or a TASKS row - BEFORE the T-022 full bench run (the bench measures the code that ships) |
-| T-022 | open | M | Full-bench image matrix + panel idle sample | owner 2026-10-06 (H-2 review), D-049, T-001 | Today: g80-jpeg (16 MP camera JPEG) + pics2 (tall PNG, small PNG, WebP). Add small / medium / huge (50+ MP) JPEG, AVIF, HEIC, animated GIF, SVG and a ~10k-file folder (scan, grid, thumbs), generated from the g80 photos (gitignored, SET.toml tracked; a viewer without a format = n/a); a bench mode for idle CPU with the tree panel open (D-049, not measured in the 0.6.0 quick run); a display-free decode check over the format set (would have caught T-001). done when: owner-ruled set list, generator script, SET.toml files, the panel-idle mode, all used by the v1.0 full run |
+| T-022 | next | M | Full-bench image matrix + panel idle sample | owner 2026-10-06 (H-2 review), D-049, T-001 | Today: g80-jpeg (16 MP camera JPEG) + pics2 (tall PNG, small PNG, WebP). Add small / medium / huge (50+ MP) JPEG, AVIF, HEIC, animated GIF, SVG and a ~10k-file folder (scan, grid, thumbs), generated from the g80 photos (gitignored, SET.toml tracked; a viewer without a format = n/a); a bench mode for idle CPU with the tree panel open (D-049, not measured in the 0.6.0 quick run); a display-free decode check over the format set (would have caught T-001). done when: owner-ruled set list, generator script, SET.toml files, the panel-idle mode, all used by the v1.0 full run |
 | T-023 | done 0085 | S | Packaging driver Makefile -> justfile | make-dist.md 7b, D-052 | Rust projects drive packaging with a justfile (`just dist`); blik's Makefile is listed drift. Move every target (standard.just for docs-check / hook) and every `make ...` reference in CLAUDE / docs. done when: `just` lists the same targets, `just dist` passes its guards, docs say `just`, Makefile deleted |
 | T-017 | open | M | Drop the vendored eframe | O-7, D3 | When an eframe release carries PR #8398: crates.io eframe, `ui()` -> `update()`, re-measure occluded CPU. done when: vendor/eframe deleted, idle + occluded 0% re-measured |
 | T-018 | closed D-103 | S | EXIF pixel-dimension tags after edits | D1, S9 finding 5 | Ruled "not patched in v1"; revisit only if a tool is seen trusting them. done when: owner ruling to patch or close. Closed 2026-10-07 (owner, "do everything else"): no tool seen trusting the stale tags; D1 stays a recorded limitation |
 | T-019 | done 0089 | M | `--no-gpu` low-VRAM fallback (S10 PASS, D-106) | D-047, D-106, D4, R-9 | `--no-gpu` flag + `[perf] gpu = false`: egui-wgpu `native_adapter_selector` picks the device type Cpu (lavapipe; Vulkan only, else GL on the GPU wins); no CPU adapter = refuse naming vulkan-swrast; PKGBUILD optdepends vulkan-swrast; docs say zoom / redraws cost CPU. done when: GUI proof with fdinfo VRAM 0 under --no-gpu, config + flag tests, the refusal tested |
 
-## post-1.0, wanted (D-111)
+## post-1.0, wanted (D-111, D-113)
 Wanted, but not v1.0 gates (owner, 2026-10-08).
 | id | status | size | title | source | what |
 |----|--------|------|-------|--------|------|
+| T-011 | open | S | Drag-and-drop a file into the window to open it | D-024, D-084, D-113 | Not a v1.0 gate (D-113). BLOCKED upstream: code in (journal 0069), works on X11 / XWayland; winit 0.30.13 has no Wayland file drop - recheck on each winit / eframe upgrade (O-7). done when: dropping a file loads it on Wayland, GUI proof |
 | T-051 | open | L | Compare view 2-up | D-111, D-024, ROADMAP v0.9 | Two images side by side: one active and one reference pane, linked zoom / pan, the cull keys live inside it. done when: a DESIGN section and an owner-agreed done-when |
 | T-052 | open | M | Viewer color management | D-111, D-024, T-041 | Embedded ICC -> sRGB on decode in the viewer; moxcms is already in for `--srgb` (journal 0087); untagged = sRGB. done when: a DESIGN section and an owner-agreed done-when |
 | T-053 | open | M | RAW embedded preview | D-111, D-024, S7 | Open a RAW (CR2 / NEF / ARW / RW2 ...) by the camera JPEG inside it; spike S7 picks the crate first. done when: S7 PASS, then a DESIGN section |
