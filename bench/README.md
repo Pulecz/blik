@@ -81,9 +81,13 @@ hash, the bench files' hashes, every package. `compare.py` diffs two manifests t
 ## Safety
 - Never sends q / Esc / Delete / Enter / digits; every run ends with SIGTERM then SIGKILL to the viewer's
   whole process group (each viewer starts in its own session, so wrappers such as `/usr/bin/imv` and forked
-  helpers die with it); stragglers by exact process name from the whitelist in `viewers.toml`; then the
-  driver waits (<= 2 s) until sway shows no window for the pid, because a lingering surface would tile the
-  next viewer beside it.
+  helpers die with it); then stragglers PROVEN ours - every contender's environment carries the batch's
+  `BLIK_BENCH_TOKEN`, and only processes whose `/proc/<pid>/environ` holds it are swept. NEVER by name
+  (2026-10-08: unda's `pkill -x foot` closed every terminal of the owner; `just bench-test` runs
+  `scripts/no-kill-by-name.py`). The owner's own copy of a contender is detected and refused before a
+  batch, never killed; the owner's foot and claude pids are recorded before a batch and checked alive after
+  it (`owner_canaries` in the manifest). Then the driver waits (<= 2 s) until sway shows no window for the
+  pid, because a lingering surface would tile the next viewer beside it.
 - Never stalls (earned 2026-09-01: two `--calibrate` runs needed hand kills and one froze for minutes):
   the window and image waits abort the moment the viewer process exits (one relaunch, recorded in the
   note); `--calibrate` limits are 15 s to a picture and 8 s for the next key, the batch keeps 60 s for

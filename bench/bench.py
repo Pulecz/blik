@@ -38,6 +38,7 @@ import sys
 import threading
 import time
 import tomllib
+import uuid
 from datetime import date
 from pathlib import Path
 
@@ -54,6 +55,14 @@ IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp", ".avif", ".heic", ".heif", "
                   ".bmp", ".svg")  # T-022 added tif / bmp / svg (the formats set)
 STDDEV_TH = 8.0  # grayscale stddev above which a region holds "content"
 CHANGE_TH = 6.0  # mean abs diff vs the baseline / previous image above which "something changed"
+# Every contender's environment carries this variable with the batch's own token. A process is
+# stopped only when it was started here (its recorded pid group) or its /proc environ carries the
+# token: never by name (owner's global rule after unda's `pkill -x foot` closed every terminal,
+# 2026-10-08; unda_handoff.md). The owner's own feh or imv, open on another workspace, is never touched.
+TOKEN_VAR = "BLIK_BENCH_TOKEN"
+# The owner's processes whose pids are recorded before a batch and must all be alive after it.
+CANARY_COMMS = ("foot", "claude")
+
 FORBIDDEN_KEYS = {"q", "Escape", "x", "Delete", "Insert", "Return", "KP_Enter"}
 
 
@@ -240,6 +249,27 @@ def device_vram():
     return out
 
 
+def proc_comm(pid):
+    try:
+        return Path(f"/proc/{pid}/comm").read_text().strip()
+    except OSError:
+        return None
+
+
+def owner_canaries():
+    """{pid: comm} of the owner's terminals and Claude sessions (our uid): recorded before a batch, all
+    must be alive after it - the proof the bench killed nothing of theirs (unda's batch 1 did the same)."""
+    out = {}
+    for p in Path("/proc").iterdir():
+        if p.name.isdigit():
+            try:
+                if p.stat().st_uid == os.getuid() and proc_comm(int(p.name)) in CANARY_COMMS:
+                    out[int(p.name)] = proc_comm(int(p.name))
+            except OSError:
+                pass
+    return out
+
+
 def wait_for(pred, timeout, period=0.005):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
@@ -332,6 +362,7 @@ class Bench:
         self.img_dir = self.scratch / f"img-{args.set}"
         self.manifest = {}
         self.drift_events = 0
+        self.token = uuid.uuid4().hex
         self.results_dir = HERE / "results"
         self.blik_bin = REPO / "target" / "release" / "blik"
         spec = tomllib.loads(Path(args.viewers_file).read_text())
@@ -448,6 +479,7 @@ class Bench:
             shutil.copytree(seed, Path(env["XDG_CONFIG_HOME"]), dirs_exist_ok=True)
             (base / ".seeded").touch()
         env.update(viewer.spec.get("env", {}))
+        env[TOKEN_VAR] = self.token
         return env
 
     def workspace_setup(self):
@@ -502,18 +534,53 @@ class Bench:
 
     # ---------- process control ----------
     def contenders_running(self):
+        """Contenders already running before the batch (the owner's own copies): DETECTED by name and
+        refused in preflight, never killed."""
         names = sorted({v.bin for v in self.viewers.values()})
-        r = sh(["pgrep", "-x", "-a", "|".join(names)]) if False else None  # pgrep has no alternation on -x
         found = []
         for n in names:
             if sh(["pgrep", "-x", n]).returncode == 0:
                 found.append(n)
         return found
 
+    def our_pids(self):
+        """Every process of our uid whose environment carries this batch's token: the contenders and
+        whatever they started (helpers, a re-exec'd binary that left the process group)."""
+        needle = f"{TOKEN_VAR}={self.token}".encode()
+        pids = []
+        for p in Path("/proc").iterdir():
+            if not p.name.isdigit() or int(p.name) == os.getpid():
+                continue
+            try:
+                if p.stat().st_uid == os.getuid() and needle in (p / "environ").read_bytes().split(b"\0"):
+                    pids.append(int(p.name))
+            except OSError:
+                pass
+        return pids
+
+    def sweep(self, why):
+        """SIGTERM, then SIGKILL, to every process proven ours by the token. Returns how many were left."""
+        pids = self.our_pids()
+        if not pids:
+            return 0
+        names = sorted({proc_comm(p) or "?" for p in pids})
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            for p in pids:
+                try:
+                    os.kill(p, sig)
+                except ProcessLookupError:
+                    pass
+            if wait_for(lambda: True if not self.our_pids() else None, 2.0, 0.05):
+                break
+        left = self.our_pids()
+        log(f"sweep {why}: {len(pids)} process(es) carrying the batch token ({', '.join(names)})" + (f", {len(left)} STILL ALIVE" if left else ""))
+        return len(left)
+
     def terminate(self, proc, viewer):
         """SIGTERM then SIGKILL to the viewer's whole process group (it was started in its own session, so
-        wrappers and helpers go with it), the exact-name whitelist as a second net, then wait until sway
-        no longer shows a window for the pid: a surface that lingers would tile the NEXT viewer beside it."""
+        wrappers and helpers go with it), the token sweep as a second net (never a kill by name), then wait
+        until sway no longer shows a window for the pid: a surface that lingers would tile the NEXT viewer
+        beside it."""
         if proc.poll() is None:
             for sig, wait in ((signal.SIGTERM, 2), (signal.SIGKILL, 2)):
                 try:
@@ -525,7 +592,7 @@ class Bench:
                     break
                 except subprocess.TimeoutExpired:
                     continue
-        sh(["pkill", "-x", viewer.bin])
+        self.sweep(f"after {viewer.name}")
         gone = wait_for(lambda: True if find_node(sway_json("get_tree"), proc.pid) is None else None, 2.0, 0.02)
         if gone is None:
             log(f"{viewer.name}: a window of pid {proc.pid} is still mapped 2 s after the kill")
@@ -545,17 +612,16 @@ class Bench:
         return found
 
     def workspace_clear(self):
-        """Returns "" when the bench workspace is empty, else a note for the CSV row. Only contenders are
-        ever killed (exact-name whitelist); anything else is the owner's and stays."""
+        """Returns "" when the bench workspace is empty, else a note for the CSV row. Only processes proven
+        ours (the batch token) are killed; any other window is the owner's and stays (the run is noted)."""
         stray = self.workspace_windows()
         if not stray:
             return ""
-        desc = "; ".join(f"pid={n.get('pid')} app_id={n.get('app_id')} class={(n.get('window_properties') or {}).get('class')} title={n.get('name')!r}" for n in stray)
-        log(f"stray window(s) on workspace {self.args.workspace} before launch: {desc} - killing contenders")
-        for v in self.viewers.values():
-            sh(["pkill", "-x", v.bin])
+        desc = "; ".join(f"pid={n.get('pid')} app_id={n.get('app_id')} class={(n.get('window_properties') or {}).get('class')}" for n in stray)
+        log(f"stray window(s) on workspace {self.args.workspace} before launch: {desc} - sweeping the batch's own")
+        self.sweep("stray window")
         if wait_for(lambda: None if self.workspace_windows() else True, 2.0, 0.05) is None:
-            return "stray window before launch: " + desc
+            return "stray window before launch (not ours, left alone): " + desc
         return ""
 
     # ---------- probes ----------
@@ -1002,6 +1068,7 @@ class Bench:
             sys.path.insert(0, str(HERE))
             import manifest  # noqa: PLC0415 - sibling module
             m_start = manifest.capture("start")
+            canaries = owner_canaries()
             m_static, m_packages = manifest.static(self.blik_bin, self.resolve_set()[0], self.args.viewers_file,
                                                    sys.argv, {v.name: v.version() for v in vs})
             new = not self.csv_path.exists()
@@ -1048,6 +1115,9 @@ class Bench:
                                 fh.flush()
                 self.probe.stop.set()
             log(f"results appended to {self.csv_path}")
+            dead = sorted(f"{c} {p}" for p, c in canaries.items() if proc_comm(p) != c)
+            m_static["owner_canaries"] = {"recorded": len(canaries), "by_comm": {c: sum(1 for v in canaries.values() if v == c) for c in CANARY_COMMS}, "dead_after": dead}
+            log(f"owner canaries: {len(canaries)} recorded ({', '.join(f'{c} {n}' for c, n in m_static['owner_canaries']['by_comm'].items())}), " + (f"{len(dead)} GONE: {dead}" if dead else "all alive"))
             mpath = manifest.write(self.csv_path, m_static, m_packages, m_start, manifest.capture("end"))
             log(f"rig manifest {mpath}" + ("" if m_static["kernel"]["match"] else " - WARNING: running kernel is not the installed one"))
             log(f"sandbox: {self.drift_events} drift event(s) during the batch" + (" - see valid=no rows" if self.drift_events else ""))
@@ -1055,8 +1125,7 @@ class Bench:
                 self.print_quick_tables()
             return 0
         finally:
-            for v in self.viewers.values():
-                sh(["pkill", "-x", v.bin])
+            self.sweep("end of batch")
             self.workspace_restore()
 
     def make_gallery_dir(self):
