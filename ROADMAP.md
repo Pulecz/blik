@@ -10,6 +10,8 @@ The dated status log this section held until 2026-10-06 is in the journal (0009-
 milestones below keep their DONE markers; v1.0 is D-024 in the DESIGN decisions ledger.
 
 ## v1.0 definition
+AMENDED 2026-10-09 (D-119): compare view (T-051) is a v1.0 gate again, before the full bench;
+color management (T-052) and RAW preview (T-053) stay post-1.0.
 AMENDED 2026-10-08 (D-111): v1.0 = O-7 (egui 0.37) + R-7 + a delta audit + T-022 + the full
 bench; blik goes public only after O-7. Compare view (T-051), viewer color management (T-052)
 and RAW embedded preview (T-053) stay wanted but are no longer v1.0 gates. The paragraph below
@@ -180,7 +182,8 @@ transient full-size-decode peak RSS in the grid.
 
 ### v0.9 - compare + color + formats  [new 2026-08-29, from the research re-check]
 AMENDED 2026-10-08 (D-111): JXL shipped (T-040); compare (T-051), color management in the viewer
-(T-052) and RAW preview (T-053) move to post-1.0, wanted.
+(T-052) and RAW preview (T-053) move to post-1.0, wanted. AMENDED 2026-10-09 (D-119): compare
+(T-051) is back in v1.0; color and RAW preview stay post-1.0.
 COMPARE VIEW: 2-up, linked zoom / pan, one active + one reference pane, cull keys live
 inside it (the Photo Mechanic / FastRawViewer / darktable / digiKam consensus; XnViewMP's
 N<=4 tiles post-1.0). COLOR MANAGEMENT: embedded ICC -> sRGB on decode via moxcms (the
@@ -194,9 +197,9 @@ stays post-1.0. JXL + RAW preview are also the first S3 format spikes.
 ### v1.0
 AMENDED 2026-10-08 (D-113): T-011 drag-and-drop is post-1.0; the long bench runs after T-022 as a
 0.6.x baseline, and v1.0 reruns only the rows the eframe swap and the delta audit change.
-Gate order (D-063, D-111): the deep audit (T-030, done) first, then O-7 (egui 0.37), R-7, a delta
-audit of the code since 0.6.21, and the full bench last - the bench must measure the code that
-ships.
+Gate order (D-063, D-111, D-119): the deep audit (T-030, done) first, then O-7 (egui 0.37), R-7,
+compare view (T-051), a delta audit of the code since 0.6.21, and the full bench last - the bench
+must measure the code that ships.
 = the above shipped + packaged; O-7 (drop the vendored eframe once a release carries
 PR #8398; rewrite `ui()` to upstream `update()`; re-measure occluded CPU); R-7
 (open-to-pixels + grid on a slow CPU, owner-run); BENCHMARKS.md RE-RUN with the same harness

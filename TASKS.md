@@ -91,6 +91,6 @@ Wanted, but not v1.0 gates (owner, 2026-10-08).
 | id | status | size | title | source | what |
 |----|--------|------|-------|--------|------|
 | T-011 | open | S | Drag-and-drop a file into the window to open it | D-024, D-084, D-113 | Not a v1.0 gate (D-113). BLOCKED upstream: code in (journal 0069), works on X11 / XWayland; winit 0.30.13 has no Wayland file drop - recheck on each winit / eframe upgrade (O-7). done when: dropping a file loads it on Wayland, GUI proof |
-| T-051 | open | L | Compare view 2-up | D-111, D-024, ROADMAP v0.9 | Two images side by side: one active and one reference pane, linked zoom / pan, the cull keys live inside it. done when: a DESIGN section and an owner-agreed done-when |
+| T-051 | open | L | Compare view 2-up (a v1.0 gate again, D-119) | D-119, D-111, D-024, ROADMAP v0.9 | Two images side by side: one active and one reference pane, linked zoom / pan, the cull keys live inside it. Before code: a DESIGN section and an owner-agreed done-when (tier 2). done when: a DESIGN section and an owner-agreed done-when |
 | T-052 | open | M | Viewer color management | D-111, D-024, T-041 | Embedded ICC -> sRGB on decode in the viewer; moxcms is already in for `--srgb` (journal 0087); untagged = sRGB. done when: a DESIGN section and an owner-agreed done-when |
 | T-053 | open | M | RAW embedded preview | D-111, D-024, S7 | Open a RAW (CR2 / NEF / ARW / RW2 ...) by the camera JPEG inside it; spike S7 picks the crate first. done when: S7 PASS, then a DESIGN section |
