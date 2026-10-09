@@ -62,8 +62,9 @@ calibrate (journal 0100), standard 2.8.1 (journal 0101). The overnight bench (jo
 neither rig was pinned), parity confounded. D-116 pins both rigs to the 96 MB CCD (+ one
 unpinned blik chunk; `--cpus`, journal 0103); eframe start timers (journal 0104) and the
 DP-1 placement run (journal 0105) put the ~50 ms swing in wgpu's `set_window`, on both rigs,
-at every `--cpus`; the GPU's power state is ruled out too (journal 0106); next: H-40 (split
-`set_window`: a wgpu spike or egui-wgpu stamps), T-058.
+at every `--cpus`; the GPU's power state is ruled out too (journal 0106). Spike S14 (journal
+0107, PASS): the swing is the bench's own grim probe loading sway during the launch; next:
+H-41 (the probe waits for the map), T-059 (X11 clipboard at start), T-058.
 T-011 post-1.0; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-024 as amended by D-111 and D-113.
 

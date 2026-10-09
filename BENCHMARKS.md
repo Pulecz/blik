@@ -10,7 +10,11 @@ blik's toolkit start is either ~105 or ~160 ms, and the median follows the mix; 
 rig showed no slow run that night (it does at other times, journal 0104). The cause is open
 (T-057): neither rig was pinned, so journal
 0102's CPU placement lead is superseded (D-116); the swing is wgpu's `set_window` on both
-rigs, pinned or not (journals 0104, 0105). The night's tables, failed runs and the
+rigs, pinned or not (journals 0104, 0105), and spike S14 found it is the bench itself
+(journal 0107): the probe's back-to-back `grim` screen copies keep sway busy while blik's
+start waits on it, so `set_window` takes 28-73 ms instead of 10-12. **Every blik open time
+on this page carries that penalty, the 2026-09-01 verdict included**; other viewers may pay
+some too (not measured). The probe change is H-41. The night's tables, failed runs and the
 confounded headless parity are in journal 0102; the CSVs, manifests and `overnight.verdict.md`
 are in `bench/results/`. Read with those caveats: blik next 42 -> 29 ms and resident memory
 469 -> 214 MB since 0.4.1.

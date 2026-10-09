@@ -1,0 +1,20 @@
+[package]
+name = "blik-s14-wgpu-start"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# S14 (journal 0107, H-40): the steps of egui-wgpu's Painter::set_window, one stamp each.
+# The exact versions blik locks: Cargo.lock is a copy of the repo root's, so no new crate and no
+# network (cargo build --offline). egui-wgpu with its default features, as eframe's `wgpu` feature.
+[dependencies]
+egui-wgpu = { version = "=0.36.1", features = ["winit", "wayland", "x11"] }
+winit = "=0.30.13"
+pollster = "=1.0.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+
+# Standalone spike workspace.
+[workspace]

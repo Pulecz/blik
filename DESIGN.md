@@ -1192,7 +1192,10 @@ below (D-nnn); entries here are not extended.
   start 32-44 ms); runtime power management is ruled out for both GPUs. GPU level run
   (journal 0106, 90 runs): the RX 9070 XT held at `high` or `profile_peak` (core awake at
   ~2530 MHz) changes nothing (slow 20 / 16 / 18 of 30 with auto); the GPU's power state is
-  ruled out. Next split inside `set_window`: H-40.
+  ruled out. Spike S14 (journal 0107, PASS): the swing is the bench's own grim probe; its
+  screen copies keep sway busy while `set_window` waits on two round trips (surface support,
+  swapchain configure). Without the probe `set_window` is 10-12 ms (headless, 30 of 30). The
+  probe change is H-41. A separate start cost: egui-winit's X11 clipboard (T-059).
 - O-14 VIEWER MEMORY BUDGET (opened 2026-08-29 from BENCHMARKS.md): 498 MB RSS on a 16 MP
   folder vs swayimg 179 / feh 81 = a hard-coded `PREFETCH_RADIUS = 3` keeping 7
   full-resolution RGBA frames (63 MB each) under `CACHE_BYTES_CAP = 512 MiB`, plus the

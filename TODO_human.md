@@ -15,7 +15,7 @@ Report back "done", plus anything that looked wrong.
 
 ## Run now
 - **H-36** (2026-10-09, after the overnight run) Undo the night's settings. Skip the governor line
-  if the next DP-1 run (H-40, or T-054's) is the same day; it wants `performance` too:
+  if the next DP-1 run (after H-41, or T-054's) is the same day; it wants `performance` too:
   ```
   sudo cpupower frequency-set -g powersave
   ```
@@ -27,25 +27,22 @@ Items the owner put off: moved here unchanged, steps and all; nothing waits on o
 session chases it until the owner moves it back to Run now or Decide.
 
 ## Decide
-- **H-40** (2026-10-09, unblocks T-057, then T-054) How to find the ~50 ms inside wgpu's
-  `set_window`. Ruled out so far: CPU placement, GPU suspend, the GPU's clock and core sleep
-  (journals 0105, 0106). In 135 DP-1 runs today, 56 % were slow, in stretches of minutes.
-  `set_window` does five things: the Vulkan surface, the adapter, the device, egui's
-  renderer (its pipelines go through Mesa's shader cache), and the swapchain configure.
-  Options:
-  - (a) a spike, `spikes/wgpu_start/` (its own crate, never promoted): a bare winit window
-    + wgpu doing the same five steps with a stamp after each, launched 30 times on the
-    headless rig (no display, no go needed; the swing showed there too, journal 0104), once
-    more with `MESA_SHADER_CACHE_DISABLE=true`. It says which call waits, and whether egui
-    is involved at all. Nothing in blik changes.
-  - (b) stamps inside egui-wgpu's `set_window`, in blik itself: a second vendored crate (a
-    D-row), removed at O-7 like eframe. It measures blik's real path, on DP-1.
-  - (c) stop chasing for now: T-054 runs with the swing as a known two-mode cost, and the
-    kit's compare learns to judge blik's fast and slow runs apart. That is a bigger compare
-    change than T-006.
+- **H-41** (2026-10-09, unblocks T-057, then T-054) How the bench's screen probe treats a
+  launch. Spike S14 (journal 0107) found blik's ~50 ms swing is the probe itself: its `grim`
+  screen copies, back to back, keep sway busy while blik's start waits on two round trips.
+  blik's `set_window` is 10-12 ms without the probe, 28-73 ms with it (headless); every
+  published blik open time carries this. Options:
+  - (a) the probe waits until the window maps (`window_of` already sees it), then samples as
+    now. A window cannot show pixels before it maps, so nothing is lost but up to one
+    window-search poll (~4 ms) at the start. The same rule holds for every viewer. The old
+    numbers stop being comparable; BENCHMARKS says so, and the baseline is the first with
+    it.
+  - (b) slow the probe down (a pause between captures): less load, not none, and a coarser
+    time to pixels.
+  - (c) keep it and document the penalty: blik keeps losing ~20-100 ms to the bench.
 
-  Recommendation: (a). It is the cheapest, it changes nothing in blik, and it can run
-  headless.
+  Recommendation: (a). Then one ~15 min DP-1 run (its own go) of blik, swayimg and qView, to
+  check that the swing is gone there too.
   Report back: a, b or c.
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
   Z20 (Core m5-6Y57, in the home network - exarch's S1 box, powered on only on demand). Tell the

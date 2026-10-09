@@ -70,3 +70,4 @@ this table: a started spike (any status but `not started`) needs a `spikes/*/RUN
 | S11 | PASS 2026-10-07 (narrow: gap + dHash; chain mode fits motion, anchor mode fits bursts; kept as a tool) | v0.7 | burst_grouping/ |
 | S12 | FAIL 2026-10-07 (zeroed block inside WebP / AVIF data undetectable; JPEG needs libjpeg-turbo, not zune-jpeg) | v0.7 | decoder_strictness/ |
 | S13 | PASS 2026-10-07 (moxcms in floating point within 1 of lcms2 on every 8-bit colour of 5 profiles; 16.7 MP in 43 ms; PQ refused) | v0.7.x (T-041) | srgb/ |
+| S14 | PASS 2026-10-09 (blik's ~50 ms start swing is the bench's grim probe loading sway during set_window: 10-12 ms without it, 28-73 with it, headless; the sway IPC poll is harmless) | T-057 | wgpu_start/ |
