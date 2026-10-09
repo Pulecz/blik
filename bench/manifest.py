@@ -143,6 +143,7 @@ def graphics():
             "card": card.name,
             "pci": _read(dev / "uevent", "").split("PCI_SLOT_NAME=")[-1].split()[0] if "PCI_SLOT_NAME" in _read(dev / "uevent", "") else "?",
             "vram_total_mb": int(_read(dev / "mem_info_vram_total", "0")) // 1048576,
+            "boot_vga": _read(dev / "boot_vga", "?"),
         })
     windows = []
     try:
@@ -205,9 +206,20 @@ def packages():
     return _run(["pacman", "-Q"])
 
 
+def gpu_state():
+    """Per card: the amdgpu DPM level (the owner may hold it at high / profile_peak, H-39) and the
+    current GFX clock line of pp_dpm_sclk (S = the core asleep)."""
+    out = {}
+    for card in sorted(Path("/sys/class/drm").glob("card[0-9]")):
+        dev = card / "device"
+        sclk = [l.strip() for l in _read(dev / "pp_dpm_sclk", "").splitlines() if l.strip().endswith("*")]
+        out[card.name] = {"dpm_level": _read(dev / "power_dpm_force_performance_level", "?"), "sclk_now": sclk[0] if sclk else "?"}
+    return out
+
+
 def capture(phase):
     """The part that can change during a run (start / end)."""
-    return {"phase": phase, **machine_state(), "cpu": cpu_state()}
+    return {"phase": phase, **machine_state(), "cpu": cpu_state(), "gpu": gpu_state()}
 
 
 def static(blik_bin, set_dir, viewers_file, argv, viewer_versions):

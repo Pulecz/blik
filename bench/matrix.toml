@@ -275,3 +275,34 @@ compare = { a = ["p-g80"], b = ["hl-p-g80"], controls = ["swayimg", "qview"], sk
 [[parity.chunk]]
 id = "parity-gallery"
 compare = { a = ["p-gallery"], b = ["hl-p-gallery"], controls = ["swayimg"], skip = ["open_ncc_fit", "idle_vram_dev_delta"] }
+
+# --- H-39 (a) (~30 min, DP-1, the owner at the screen): does the GPU's power state hold blik's ~50 ms? ---
+# The level is the OWNER's sudo step before each chunk (run each with --only), recorded in the manifest's
+# start / end `gpu`: echo high|profile_peak|auto | sudo tee /sys/class/drm/card1/device/power_dpm_force_performance_level
+[gpu]
+note = "H-39 (a), journal 0105: blik's set_window swing vs the RX 9070 XT's DPM level - high (memory clock up, the core still sleeps), profile_peak (fixed clocks, no GFXOFF), auto"
+command = ["python", "-I", "bench/bench.py", "--no-net"]
+checks = { display = "DP-1", mode = "3440x1440@175Hz", disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+
+[[gpu.chunk]]
+id = "gpu-high"
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "30", "--next", "--idle", "--idle-runs", "3", "--cpus", "big"]
+estimate_min = 8
+
+[[gpu.chunk]]
+id = "gpu-peak"
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "30", "--next", "--idle", "--idle-runs", "3", "--cpus", "big"]
+estimate_min = 8
+
+[[gpu.chunk]]
+id = "gpu-auto"
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "30", "--next", "--idle", "--idle-runs", "3", "--cpus", "big"]
+estimate_min = 8
+
+[[gpu.chunk]]
+id = "gpu-high-v-auto"
+compare = { a = ["gpu-high"], b = ["gpu-auto"], controls = ["swayimg", "qview"] }
+
+[[gpu.chunk]]
+id = "gpu-peak-v-auto"
+compare = { a = ["gpu-peak"], b = ["gpu-auto"], controls = ["swayimg", "qview"] }
