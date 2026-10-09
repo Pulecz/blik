@@ -457,6 +457,7 @@ pub fn run_wgpu(
     #[cfg(not(target_os = "ios"))]
     if native_options.run_and_return {
         return with_event_loop(native_options, |event_loop, native_options| {
+            super::start_stamp("event_loop");
             let wgpu_eframe =
                 WgpuWinitApp::new(event_loop, app_name, native_options, egui_ctx, app_creator);
             run_and_return(event_loop, wgpu_eframe)
@@ -464,6 +465,7 @@ pub fn run_wgpu(
     }
 
     let event_loop = create_event_loop(&mut native_options)?;
+    super::start_stamp("event_loop");
     let wgpu_eframe =
         WgpuWinitApp::new(&event_loop, app_name, native_options, egui_ctx, app_creator);
     run_and_exit(event_loop, wgpu_eframe)

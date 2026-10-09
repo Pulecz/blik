@@ -15,14 +15,27 @@ Report back "done", plus anything that looked wrong.
 
 ## Run now
 - **H-36** (2026-10-09, after the overnight run) Undo the night's settings. Skip the governor line
-  if the placement run (T-057, its go item comes with the eframe timers) runs the same day; it
-  wants `performance` again:
+  if H-38 (the placement run) runs the same day; it wants `performance` again:
   ```
   sudo cpupower frequency-set -g powersave
   ```
   Start swayidle again as your sway config does (or `swaymsg reload` if it is an `exec_always`),
   and switch polybar's "always on" off.
   Report back: "done".
+- **H-38** (2026-10-09, unblocks T-057, then T-054) The go for the placement run: DP-1,
+  about 35 minutes, hands off the screen. blik, swayimg and qView run 15 times each, three times
+  over: pinned to the 96 MB CCD, pinned to the 32 MB CCD, and unpinned (D-116). blik prints
+  its new start timers (journal 0104). Headless smokes already put the slow mode's ~50 ms in
+  one step (wgpu's surface + adapter + device), pinned or not; this run checks that DP-1's
+  slow runs sit there too, and that placement does not move them. Before it, if H-36 already
+  restored them:
+  ```
+  sudo cpupower frequency-set -g performance
+  ```
+  and swayidle not running, as last night (its pid from `pgrep -a swayidle`, then `kill
+  <pid>`): the preflight refuses a running swayidle even with polybar's "always on". The LLM
+  then runs `python -I bench/chunks.py --run placement` and stays idle until it ends.
+  Report back: "go" when you can leave the screen.
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no

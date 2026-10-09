@@ -4827,6 +4827,12 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
     let playlist = Playlist::new(sources, start);
+    // O-13 stamps: blik's own start ends here; the vendored eframe prints the toolkit's steps after it
+    // (event loop, window, wgpu instance, surface + adapter + device), then App::new prints t_app_new.
+    if verbose {
+        eframe::set_start_stamps(started);
+        println!("blik: t_run_native={}", started.elapsed().as_millis());
+    }
     let run = eframe::run_native(
         "blik",
         options,

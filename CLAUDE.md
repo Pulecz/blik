@@ -60,8 +60,8 @@ T-022 image sets done (D-114, journal 0096). Chunked bench (journal 0097), never
 calibrate (journal 0100), standard 2.8.1 (journal 0101). The overnight bench (journal 0102):
 21 chunks done, repeat check FAIL (blik's toolkit start bimodal on DP-1, cause open;
 neither rig was pinned), parity confounded. D-116 pins both rigs to the 96 MB CCD (+ one
-unpinned blik chunk); next: T-057 (pinning, eframe start timers, the placement run's go),
-T-058.
+unpinned blik chunk; `--cpus`, journal 0103); eframe start timers (journal 0104) put the
+slow ~50 ms in wgpu's `set_window`, headless too; next: H-38 (the placement run), T-058.
 T-011 post-1.0; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-024 as amended by D-111 and D-113.
 

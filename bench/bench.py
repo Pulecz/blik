@@ -917,8 +917,16 @@ class Bench:
                 add("probe_delta_internal", "ms", delta, "external t_image minus blik's own first-paint stamp")
                 log(f"blik internal first-paint +{internal - t0_unix * 1000:.0f} ms; probe saw it {delta:+.0f} ms later")
                 # The O-13 split of that open (all from blik's --verbose stamps, ms since its main()):
-                # toolkit init up to App::new, first ui() frame, then decode / scale / upload of image 1.
+                # blik's own start, the toolkit's steps (journal 0104) up to App::new, the first ui() frame,
+                # then decode / scale / upload of image 1.
                 for key, metric, note in (
+                    ("t_run_native", "blik_t_run_native", "ms from main() to eframe::run_native (blik's own start: config, file list)"),
+                    ("t_event_loop", "blik_t_event_loop", "ms from main() to the winit event loop (Wayland connection)"),
+                    ("t_window", "blik_t_window", "ms from main() to the window created (its first configure)"),
+                    ("t_wgpu_instance", "blik_t_wgpu_instance", "ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"),
+                    ("t_wgpu_device", "blik_t_wgpu_device", "ms from main() to surface + adapter + device + surface configured"),
+                    ("t_integration", "blik_t_integration", "ms from main() to eframe's EpiIntegration::new done"),
+                    ("t_egui_winit", "blik_t_egui_winit", "ms from main() to egui_winit::State::new done (clipboard, input state)"),
                     ("t_app_new", "blik_t_app_new", "ms from main() to App::new (eframe + wgpu init done)"),
                     ("t_first_frame", "blik_t_first_frame", "ms from main() to the first ui() frame"),
                     ("decode_ms", "blik_decode_ms", "decode() wall time of the first image (worker thread)"),
@@ -928,7 +936,7 @@ class Bench:
                     if key in stamps:
                         add(metric, "ms", stamps[key], note)
                 if "decode_ms" in stamps:
-                    log("blik stamps: " + " ".join(f"{k}={stamps[k]:.0f}" for k in ("t_app_new", "t_first_frame", "mono_ms", "decode_ms", "scale_ms", "upload_ms") if k in stamps))
+                    log("blik stamps: " + " ".join(f"{k}={stamps[k]:.0f}" for k in ("t_run_native", "t_event_loop", "t_window", "t_wgpu_instance", "t_wgpu_device", "t_integration", "t_egui_winit", "t_app_new", "t_first_frame", "mono_ms", "decode_ms", "scale_ms", "upload_ms") if k in stamps))
         if run == 1 and not grid:
             time.sleep(0.3)
             self.proof_dir.mkdir(parents=True, exist_ok=True)
@@ -966,8 +974,10 @@ class Bench:
 
     def read_first_paint(self, proc, timeout):
         """Read blik's --verbose stamps up to the first-paint line. Returns a dict: `unix_ms` + `mono_ms` +
-        `decode_ms` / `scale_ms` / `upload_ms` from the first-paint line, `t_app_new` / `t_first_frame` from
-        the lines before it (each ms since blik's main()); empty when the line never came."""
+        `decode_ms` / `scale_ms` / `upload_ms` from the first-paint line, and every `blik: t_<step>=` line
+        before it (ms since blik's main(): t_run_native, the vendored eframe's t_event_loop / t_window /
+        t_wgpu_instance / t_wgpu_device / t_integration / t_egui_winit, t_app_new, t_first_frame); empty
+        when the line never came."""
         end = time.monotonic() + timeout
         seen = 0
         while time.monotonic() < end:
@@ -976,9 +986,12 @@ class Bench:
                 seen = len(buf)
                 stamps = {}
                 for line in buf.decode(errors="replace").splitlines():
-                    for key in ("t_app_new", "t_first_frame"):
-                        if f"blik: {key}=" in line:
-                            stamps[key] = float(line.split(f"{key}=")[1].split()[0])
+                    if line.startswith("blik: t_"):
+                        key, _, val = line[len("blik: "):].partition("=")
+                        try:
+                            stamps[key] = float(val.split()[0])
+                        except (ValueError, IndexError):
+                            pass
                     if "first-paint unix_ms=" in line:
                         for field in line.split("first-paint", 1)[1].split():
                             key, _, val = field.partition("=")

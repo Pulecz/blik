@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0104 | 2026-10-09 | Timers inside the toolkit start: the slow mode sits in set_window (O-13, T-057) | (this) | D-116 |
 | 0103 | 2026-10-09 | Every contender on the same CPUs: `--cpus`, the placement and parity runs (T-057) | (this) | D-116 |
 | 0102 | 2026-10-09 | The overnight bench: repeat check FAIL, blik bimodal on DP-1, parity confounded (T-054) | (this) | D-113, D-115 |
 | 0101 | 2026-10-09 | llm_vibecoding_standard 2.6.0 -> 2.8.1; check 11 replaces blik's kill guard | (this) | - |

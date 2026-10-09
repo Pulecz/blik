@@ -235,6 +235,7 @@ impl<'app> WgpuWinitApp<'app> {
                 ..Default::default()
             },
         ));
+        super::start_stamp("wgpu_instance");
 
         let mut viewport_info = ViewportInfo::default();
         egui_winit::update_viewport_info(&mut viewport_info, &egui_ctx, &window, true);
@@ -258,6 +259,7 @@ impl<'app> WgpuWinitApp<'app> {
             profiling::scope!("set_window");
             pollster::block_on(painter.set_window(ViewportId::ROOT, Some(Arc::clone(&window))))?;
         }
+        super::start_stamp("wgpu_device");
 
         let wgpu_render_state = painter.render_state();
 
@@ -273,6 +275,7 @@ impl<'app> WgpuWinitApp<'app> {
             None,
             wgpu_render_state.clone(),
         );
+        super::start_stamp("integration");
 
         {
             let event_loop_proxy = Arc::clone(&self.repaint_proxy);
@@ -308,6 +311,7 @@ impl<'app> WgpuWinitApp<'app> {
             let event_loop_proxy = self.repaint_proxy.lock().clone();
             egui_winit.init_accesskit(event_loop, &window, event_loop_proxy);
         }
+        super::start_stamp("egui_winit");
 
         let app_creator = std::mem::take(&mut self.app_creator)
             .expect("Single-use AppCreator has unexpectedly already been taken");
@@ -470,6 +474,7 @@ impl WinitApp for WgpuWinitApp<'_> {
                 storage.as_deref(),
                 &mut self.native_options,
             )?;
+            super::start_stamp("window");
             self.init_run_state(egui_ctx, event_loop, storage, window, builder)?
         };
 

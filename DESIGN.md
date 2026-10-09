@@ -1180,7 +1180,13 @@ below (D-nnn); entries here are not extended.
   v0.8 (O-7 replaces the vendored eframe first). First stamp facts: JPEG 4592x3448 decodes
   in 49-82 ms on the worker; the tall 1342x11035 PNG decodes in 23 ms - its slow open was
   the UI-thread max_tex downscale before upload, not the decoder (BENCHMARKS.md "Reading"
-  corrected).
+  corrected). 2026-10-09 (journal 0104, T-057): `t_app_new` is bimodal on DP-1 (~105 /
+  ~160 ms, journal 0102), so it is split further: `t_run_native` (blik's own start), then
+  the vendored eframe's `t_event_loop`, `t_window`, `t_wgpu_instance`, `t_wgpu_device`,
+  `t_integration` and `t_egui_winit` (vendor change 2, BLIK-NOTE.md); bench.py records each
+  as a `blik_t_*` row. First headless smokes (UNVERIFIED, 9 warm runs): the slow mode occurs
+  headless too, pinned or not, and its ~50 ms sits in `set_window` (surface + adapter +
+  device + configure); run 0 adds ~57 ms in `egui_winit::State::new`.
 - O-14 VIEWER MEMORY BUDGET (opened 2026-08-29 from BENCHMARKS.md): 498 MB RSS on a 16 MP
   folder vs swayimg 179 / feh 81 = a hard-coded `PREFETCH_RADIUS = 3` keeping 7
   full-resolution RGBA frames (63 MB each) under `CACHE_BYTES_CAP = 512 MiB`, plus the
