@@ -15,7 +15,7 @@ Report back "done", plus anything that looked wrong.
 
 ## Run now
 - **H-36** (2026-10-09, after the overnight run) Undo the night's settings. Skip the governor line
-  if H-39's GPU check runs the same day; it wants `performance` too:
+  if the next DP-1 run (H-40, or T-054's) is the same day; it wants `performance` too:
   ```
   sudo cpupower frequency-set -g powersave
   ```
@@ -27,27 +27,25 @@ Items the owner put off: moved here unchanged, steps and all; nothing waits on o
 session chases it until the owner moves it back to Run now or Decide.
 
 ## Decide
-- **H-39** (2026-10-09, unblocks T-057, then T-054) How to split blik's ~50 ms swing next.
-  The placement run (journal 0105) put all of it in one step, wgpu's `set_window` (surface,
-  adapter, device, swapchain): 51-69 ms fast or 79-138 ms slow, in stretches of minutes,
-  pinned or not. Runtime power management is ruled out (both GPUs never suspended).
+- **H-40** (2026-10-09, unblocks T-057, then T-054) How to find the ~50 ms inside wgpu's
+  `set_window`. Ruled out so far: CPU placement, GPU suspend, the GPU's clock and core sleep
+  (journals 0105, 0106). In 135 DP-1 runs today, 56 % were slow, in stretches of minutes.
+  `set_window` does five things: the Vulkan surface, the adapter, the device, egui's
+  renderer (its pipelines go through Mesa's shader cache), and the swapchain configure.
   Options:
-  - (a) the GPU's power state: the bench reads the RX 9070 XT's clock level and busy % from
-    sysfs right before each blik start (no Rust, no root). Then one ~15 min DP-1 run with
-    the GPU clock held high, with your root step before it:
-    ```
-    echo high | sudo tee /sys/class/drm/card1/device/power_dpm_force_performance_level
-    ```
-    and after it:
-    ```
-    echo auto | sudo tee /sys/class/drm/card1/device/power_dpm_force_performance_level
-    ```
-    If the slow runs vanish, the swing is the GPU waking up, outside blik.
-  - (b) stamps inside egui-wgpu's `set_window` (surface / adapter / device / configure): a
-    second vendored crate, removed at O-7 like eframe. It says which call, not why.
-  - (c) (a) first, then (b) only if (a) does not explain it.
+  - (a) a spike, `spikes/wgpu_start/` (its own crate, never promoted): a bare winit window
+    + wgpu doing the same five steps with a stamp after each, launched 30 times on the
+    headless rig (no display, no go needed; the swing showed there too, journal 0104), once
+    more with `MESA_SHADER_CACHE_DISABLE=true`. It says which call waits, and whether egui
+    is involved at all. Nothing in blik changes.
+  - (b) stamps inside egui-wgpu's `set_window`, in blik itself: a second vendored crate (a
+    D-row), removed at O-7 like eframe. It measures blik's real path, on DP-1.
+  - (c) stop chasing for now: T-054 runs with the swing as a known two-mode cost, and the
+    kit's compare learns to judge blik's fast and slow runs apart. That is a bigger compare
+    change than T-006.
 
-  Recommendation: (c). The run is its own go.
+  Recommendation: (a). It is the cheapest, it changes nothing in blik, and it can run
+  headless.
   Report back: a, b or c.
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
   Z20 (Core m5-6Y57, in the home network - exarch's S1 box, powered on only on demand). Tell the

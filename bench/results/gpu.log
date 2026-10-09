@@ -1,0 +1,866 @@
+chunks [07:57:32]: chunk gpu-high (~8 min): python -I bench/bench.py --no-net --set g80-jpeg --viewers blik,swayimg,qview --runs 30 --next --idle --idle-runs 3 --cpus big --tag gpu-gpu-high
+bench: set g80-jpeg from ~/playground/claude/image_viewer_organizator/bench/images/g80-jpeg: 10 files, P1260112.JPG 4592x3448 -> P1260118.JPG; locale index 1
+bench: probe region (1389, 1084, 96, 96) (ref stddev 43.8), confirm (2332, 1084, 96, 96); fit rect (777, 0, 1886, 1416); shared rect 1886x1416
+bench: scratch ~/playground/claude/image_viewer_organizator/bench/scratch fs=ext2/ext3 free=27.1G load1=0.35 governor=performance
+bench:   blik       ok  blik 0.6.24
+bench:   swayimg    ok  swayimg 5.6-2
+bench:   oculante   ok  oculante 0.9.6-1
+bench:   nomacs     ok  nomacs 1:3.23.3-1
+bench:   feh        ok  feh 3.13.1-1
+bench:   xnviewmp   ok  xnviewmp 1.11.5-1
+bench:   imv        ok  imv 5.0.1-2
+bench:   loupe      ok  loupe 51.0-1
+bench:   qview      ok  qview 7.1-2
+bench:   geeqie     ok  geeqie 3.2-2
+bench:   pqiv       ok  pqiv 2.13.3-4
+bench:   nsxiv      ok  nsxiv 34-1
+bench: probe: 875 samples in 5 s, period median 5.6 ms max 6.8 ms, false positives 0
+bench: pin check: contender pid 3732002 allowed on 16 CPUs = big: 0-7,16-23 (L3 96 MB)
+bench: blik first-run run 0: map 202 change 218 image 284 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +260 ms; probe saw it +24 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=4 t_window=5 t_wgpu_instance=42 t_wgpu_device=112 t_integration=113 t_egui_winit=162 t_app_new=162 t_first_frame=184 mono_ms=251 decode_ms=74 scale_ms=0 upload_ms=12
+bench: blik first-run run 0: next 23 ms (dwell 1500)
+bench: swayimg first-run run 0: map 113 change 144 image 153 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg first-run run 0: next 35 ms (dwell 1500)
+bench: qview first-run run 0: map 53 change 53 image 112 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview first-run run 0: next 24 ms (dwell 1500)
+bench: blik warm run 1: map 213 change 223 image 276 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +255 ms; probe saw it +21 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=7 t_window=12 t_wgpu_instance=42 t_wgpu_device=164 t_integration=164 t_egui_winit=164 t_app_new=164 t_first_frame=197 mono_ms=248 decode_ms=72 scale_ms=0 upload_ms=11
+bench: blik warm run 1: next 34 ms (dwell 1500)
+bench: blik run 1: idle fdinfo vram 137 MB gtt 4 MB; device delta 0000:03:00.0 +137 MB, 0000:7d:00.0 +0 MB
+bench: swayimg warm run 1: map 114 change 146 image 155 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 1: next 38 ms (dwell 1500)
+bench: swayimg run 1: idle fdinfo vram 0 MB gtt 0 MB; device delta 0000:03:00.0 -4 MB, 0000:7d:00.0 -0 MB
+bench: qview warm run 1: map 53 change 53 image 116 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 1: next 31 ms (dwell 1500)
+bench: qview run 1: idle fdinfo vram 0 MB gtt 0 MB; device delta 0000:03:00.0 +41 MB, 0000:7d:00.0 +0 MB
+bench: blik warm run 2: map 197 change 215 image 264 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +242 ms; probe saw it +22 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=7 t_window=8 t_wgpu_instance=36 t_wgpu_device=148 t_integration=148 t_egui_winit=148 t_app_new=148 t_first_frame=181 mono_ms=235 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 2: next 30 ms (dwell 1500)
+bench: blik run 2: idle fdinfo vram 137 MB gtt 4 MB; device delta 0000:03:00.0 +137 MB, 0000:7d:00.0 +0 MB
+bench: swayimg warm run 2: map 114 change 144 image 152 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 2: next 38 ms (dwell 1500)
+bench: swayimg run 2: idle fdinfo vram 0 MB gtt 0 MB; device delta 0000:03:00.0 -4 MB, 0000:7d:00.0 -0 MB
+bench: qview warm run 2: map 52 change 51 image 114 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 2: next 32 ms (dwell 1500)
+bench: qview run 2: idle fdinfo vram 0 MB gtt 0 MB; device delta 0000:03:00.0 +41 MB, 0000:7d:00.0 +0 MB
+bench: blik warm run 3: map 135 change 158 image 218 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +198 ms; probe saw it +20 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=7 t_wgpu_instance=35 t_wgpu_device=106 t_integration=106 t_egui_winit=107 t_app_new=107 t_first_frame=120 mono_ms=191 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 3: next 23 ms (dwell 1500)
+bench: blik run 3: idle fdinfo vram 137 MB gtt 4 MB; device delta 0000:03:00.0 +137 MB, 0000:7d:00.0 +0 MB
+bench: swayimg warm run 3: map 144 change 182 image 190 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 3: next 44 ms (dwell 1500)
+bench: swayimg run 3: idle fdinfo vram 0 MB gtt 0 MB; device delta 0000:03:00.0 -4 MB, 0000:7d:00.0 -0 MB
+bench: qview warm run 3: map 51 change 52 image 108 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 3: next 29 ms (dwell 1500)
+bench: qview run 3: idle fdinfo vram 0 MB gtt 0 MB; device delta 0000:03:00.0 +41 MB, 0000:7d:00.0 +0 MB
+bench: blik warm run 4: map 135 change 144 image 222 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +198 ms; probe saw it +24 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=7 t_wgpu_instance=34 t_wgpu_device=106 t_integration=106 t_egui_winit=106 t_app_new=106 t_first_frame=120 mono_ms=191 decode_ms=74 scale_ms=0 upload_ms=11
+bench: blik warm run 4: next 23 ms (dwell 1500)
+bench: swayimg warm run 4: map 143 change 177 image 186 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 4: next 44 ms (dwell 1500)
+bench: qview warm run 4: map 37 change 50 image 114 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+bench: qview warm run 4: next 30 ms (dwell 1500)
+bench: blik warm run 5: map 130 change 138 image 210 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +188 ms; probe saw it +22 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=6 t_window=11 t_wgpu_instance=37 t_wgpu_device=95 t_integration=95 t_egui_winit=95 t_app_new=95 t_first_frame=114 mono_ms=181 decode_ms=74 scale_ms=0 upload_ms=12
+bench: blik warm run 5: next 23 ms (dwell 1500)
+bench: swayimg warm run 5: map 123 change 149 image 158 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 5: next 37 ms (dwell 1500)
+bench: qview warm run 5: map 53 change 52 image 115 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 5: next 30 ms (dwell 1500)
+bench: blik warm run 6: map 198 change 216 image 270 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +245 ms; probe saw it +25 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=7 t_window=8 t_wgpu_instance=37 t_wgpu_device=155 t_integration=155 t_egui_winit=155 t_app_new=155 t_first_frame=182 mono_ms=238 decode_ms=72 scale_ms=0 upload_ms=11
+bench: blik warm run 6: next 25 ms (dwell 1500)
+bench: swayimg warm run 6: map 127 change 152 image 161 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 6: next 43 ms (dwell 1500)
+bench: qview warm run 6: map 53 change 52 image 115 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 6: next 29 ms (dwell 1500)
+bench: blik warm run 7: map 195 change 214 image 271 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +242 ms; probe saw it +28 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=7 t_wgpu_instance=37 t_wgpu_device=152 t_integration=153 t_egui_winit=153 t_app_new=153 t_first_frame=181 mono_ms=237 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 7: next 23 ms (dwell 1500)
+bench: swayimg warm run 7: map 119 change 152 image 161 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 7: next 44 ms (dwell 1500)
+bench: qview warm run 7: map 53 change 53 image 117 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 7: next 31 ms (dwell 1500)
+bench: blik warm run 8: map 160 change 170 image 252 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +232 ms; probe saw it +19 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=7 t_wgpu_instance=37 t_wgpu_device=142 t_integration=142 t_egui_winit=142 t_app_new=142 t_first_frame=144 mono_ms=226 decode_ms=72 scale_ms=0 upload_ms=11
+bench: blik warm run 8: next 28 ms (dwell 1500)
+bench: swayimg warm run 8: map 115 change 150 image 159 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 8: next 39 ms (dwell 1500)
+bench: qview warm run 8: map 52 change 53 image 117 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 8: next 32 ms (dwell 1500)
+bench: blik warm run 9: map 205 change 215 image 264 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +245 ms; probe saw it +19 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=7 t_wgpu_instance=38 t_wgpu_device=154 t_integration=155 t_egui_winit=155 t_app_new=155 t_first_frame=189 mono_ms=239 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 9: next 33 ms (dwell 1500)
+bench: swayimg warm run 9: map 117 change 148 image 156 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 9: next 43 ms (dwell 1500)
+bench: qview warm run 9: map 53 change 52 image 115 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 9: next 32 ms (dwell 1500)
+bench: blik warm run 10: map 195 change 204 image 263 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +244 ms; probe saw it +19 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=8 t_window=8 t_wgpu_instance=36 t_wgpu_device=153 t_integration=153 t_egui_winit=153 t_app_new=153 t_first_frame=180 mono_ms=237 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 10: next 23 ms (dwell 1500)
+bench: swayimg warm run 10: map 126 change 147 image 157 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 10: next 42 ms (dwell 1500)
+bench: qview warm run 10: map 52 change 52 image 115 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 10: next 24 ms (dwell 1500)
+bench: blik warm run 11: map 115 change 123 image 193 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +168 ms; probe saw it +26 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=6 t_window=7 t_wgpu_instance=38 t_wgpu_device=76 t_integration=77 t_egui_winit=77 t_app_new=77 t_first_frame=100 mono_ms=162 decode_ms=74 scale_ms=0 upload_ms=11
+bench: blik warm run 11: next 29 ms (dwell 1500)
+bench: swayimg warm run 11: map 121 change 155 image 163 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 11: next 49 ms (dwell 1500)
+bench: qview warm run 11: map 39 change 51 image 113 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+bench: qview warm run 11: next 30 ms (dwell 1500)
+bench: blik warm run 12: map 130 change 139 image 209 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +188 ms; probe saw it +21 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=6 t_window=11 t_wgpu_instance=38 t_wgpu_device=98 t_integration=98 t_egui_winit=98 t_app_new=98 t_first_frame=116 mono_ms=183 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 12: next 29 ms (dwell 1500)
+bench: swayimg warm run 12: map 119 change 153 image 162 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 12: next 41 ms (dwell 1500)
+bench: qview warm run 12: map 38 change 51 image 119 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+bench: qview warm run 12: next 30 ms (dwell 1500)
+bench: blik warm run 13: map 126 change 136 image 214 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +189 ms; probe saw it +24 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=5 t_window=9 t_wgpu_instance=37 t_wgpu_device=95 t_integration=95 t_egui_winit=96 t_app_new=96 t_first_frame=109 mono_ms=181 decode_ms=74 scale_ms=0 upload_ms=11
+bench: blik warm run 13: next 23 ms (dwell 1500)
+bench: swayimg warm run 13: map 116 change 149 image 157 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 13: next 41 ms (dwell 1500)
+bench: qview warm run 13: map 56 change 54 image 116 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 13: next 31 ms (dwell 1500)
+bench: blik warm run 14: map 170 change 188 image 242 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +218 ms; probe saw it +24 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=3 t_window=8 t_wgpu_instance=39 t_wgpu_device=128 t_integration=129 t_egui_winit=129 t_app_new=129 t_first_frame=155 mono_ms=213 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 14: next 30 ms (dwell 1500)
+bench: swayimg warm run 14: map 124 change 150 image 159 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 14: next 43 ms (dwell 1500)
+bench: qview warm run 14: map 34 change 49 image 114 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+bench: qview warm run 14: next 30 ms (dwell 1500)
+bench: blik warm run 15: map 130 change 138 image 209 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +187 ms; probe saw it +22 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=6 t_window=11 t_wgpu_instance=37 t_wgpu_device=96 t_integration=96 t_egui_winit=96 t_app_new=96 t_first_frame=114 mono_ms=181 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 15: next 28 ms (dwell 1500)
+bench: swayimg warm run 15: map 112 change 139 image 147 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 15: next 48 ms (dwell 1500)
+bench: qview warm run 15: map 51 change 51 image 114 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 15: next 33 ms (dwell 1500)
+bench: blik warm run 16: map 211 change 221 image 281 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +253 ms; probe saw it +29 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=8 t_wgpu_instance=38 t_wgpu_device=163 t_integration=163 t_egui_winit=163 t_app_new=163 t_first_frame=197 mono_ms=248 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 16: next 26 ms (dwell 1500)
+bench: swayimg warm run 16: map 119 change 142 image 152 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 16: next 35 ms (dwell 1500)
+bench: qview warm run 16: map 53 change 52 image 115 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 16: next 31 ms (dwell 1500)
+bench: blik warm run 17: map 207 change 210 image 270 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +246 ms; probe saw it +24 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=3 t_window=8 t_wgpu_instance=38 t_wgpu_device=155 t_integration=156 t_egui_winit=156 t_app_new=156 t_first_frame=189 mono_ms=240 decode_ms=72 scale_ms=0 upload_ms=11
+bench: blik warm run 17: next 26 ms (dwell 1500)
+bench: swayimg warm run 17: map 128 change 147 image 157 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 17: next 38 ms (dwell 1500)
+bench: qview warm run 17: map 51 change 52 image 115 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 17: next 33 ms (dwell 1500)
+bench: blik warm run 18: map 204 change 215 image 275 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +251 ms; probe saw it +24 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=3 t_window=8 t_wgpu_instance=38 t_wgpu_device=161 t_integration=161 t_egui_winit=162 t_app_new=162 t_first_frame=190 mono_ms=245 decode_ms=72 scale_ms=0 upload_ms=11
+bench: blik warm run 18: next 27 ms (dwell 1500)
+bench: swayimg warm run 18: map 118 change 143 image 152 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 18: next 48 ms (dwell 1500)
+bench: qview warm run 18: map 48 change 48 image 116 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 18: next 30 ms (dwell 1500)
+bench: blik warm run 19: map 129 change 138 image 214 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +188 ms; probe saw it +25 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=6 t_window=11 t_wgpu_instance=37 t_wgpu_device=96 t_integration=97 t_egui_winit=97 t_app_new=97 t_first_frame=115 mono_ms=182 decode_ms=74 scale_ms=0 upload_ms=11
+bench: blik warm run 19: next 23 ms (dwell 1500)
+bench: swayimg warm run 19: map 126 change 166 image 174 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 19: next 48 ms (dwell 1500)
+bench: qview warm run 19: map 50 change 51 image 121 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 19: next 24 ms (dwell 1500)
+bench: blik warm run 20: map 119 change 128 image 204 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +183 ms; probe saw it +21 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=2 t_wgpu_instance=29 t_wgpu_device=86 t_integration=87 t_egui_winit=87 t_app_new=87 t_first_frame=100 mono_ms=172 decode_ms=74 scale_ms=0 upload_ms=11
+bench: blik warm run 20: next 29 ms (dwell 1500)
+bench: swayimg warm run 20: map 119 change 160 image 168 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 20: next 45 ms (dwell 1500)
+bench: qview warm run 20: map 52 change 52 image 115 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 20: next 33 ms (dwell 1500)
+bench: blik warm run 21: map 207 change 216 image 276 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +254 ms; probe saw it +22 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=8 t_window=14 t_wgpu_instance=44 t_wgpu_device=158 t_integration=159 t_egui_winit=159 t_app_new=159 t_first_frame=191 mono_ms=248 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 21: next 32 ms (dwell 1500)
+bench: swayimg warm run 21: map 122 change 145 image 154 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 21: next 37 ms (dwell 1500)
+bench: qview warm run 21: map 53 change 52 image 114 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 21: next 26 ms (dwell 1500)
+bench: blik warm run 22: map 202 change 212 image 265 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +245 ms; probe saw it +20 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=8 t_window=9 t_wgpu_instance=37 t_wgpu_device=154 t_integration=155 t_egui_winit=155 t_app_new=155 t_first_frame=188 mono_ms=239 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 22: next 25 ms (dwell 1500)
+bench: swayimg warm run 22: map 116 change 148 image 156 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 22: next 48 ms (dwell 1500)
+bench: qview warm run 22: map 39 change 51 image 125 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+bench: qview warm run 22: next 31 ms (dwell 1500)
+bench: blik warm run 23: map 123 change 132 image 209 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +186 ms; probe saw it +23 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=3 t_window=7 t_wgpu_instance=34 t_wgpu_device=91 t_integration=91 t_egui_winit=92 t_app_new=92 t_first_frame=105 mono_ms=176 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 23: next 22 ms (dwell 1500)
+bench: swayimg warm run 23: map 125 change 150 image 159 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 23: next 45 ms (dwell 1500)
+bench: qview warm run 23: map 51 change 52 image 116 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 23: next 31 ms (dwell 1500)
+bench: blik warm run 24: map 197 change 215 image 264 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +246 ms; probe saw it +18 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=8 t_window=9 t_wgpu_instance=38 t_wgpu_device=154 t_integration=155 t_egui_winit=155 t_app_new=155 t_first_frame=182 mono_ms=239 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 24: next 30 ms (dwell 1500)
+bench: swayimg warm run 24: map 129 change 151 image 160 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 24: next 47 ms (dwell 1500)
+bench: qview warm run 24: map 51 change 51 image 113 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 24: next 26 ms (dwell 1500)
+bench: blik warm run 25: map 206 change 216 image 274 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +253 ms; probe saw it +21 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=3 t_window=8 t_wgpu_instance=39 t_wgpu_device=157 t_integration=158 t_egui_winit=158 t_app_new=158 t_first_frame=190 mono_ms=247 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 25: next 29 ms (dwell 1500)
+bench: swayimg warm run 25: map 121 change 145 image 154 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 25: next 45 ms (dwell 1500)
+bench: qview warm run 25: map 53 change 53 image 116 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 25: next 33 ms (dwell 1500)
+bench: blik warm run 26: map 195 change 205 image 258 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +238 ms; probe saw it +20 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=3 t_window=8 t_wgpu_instance=39 t_wgpu_device=147 t_integration=147 t_egui_winit=147 t_app_new=147 t_first_frame=181 mono_ms=232 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 26: next 31 ms (dwell 1500)
+bench: swayimg warm run 26: map 113 change 140 image 148 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 26: next 37 ms (dwell 1500)
+bench: qview warm run 26: map 53 change 53 image 117 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 26: next 32 ms (dwell 1500)
+bench: blik warm run 27: map 169 change 186 image 263 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +237 ms; probe saw it +27 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=7 t_wgpu_instance=37 t_wgpu_device=146 t_integration=146 t_egui_winit=146 t_app_new=146 t_first_frame=153 mono_ms=231 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 27: next 32 ms (dwell 1500)
+bench: swayimg warm run 27: map 119 change 150 image 159 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 27: next 42 ms (dwell 1500)
+bench: qview warm run 27: map 52 change 52 image 116 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 27: next 33 ms (dwell 1500)
+bench: blik warm run 28: map 189 change 199 image 281 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +256 ms; probe saw it +25 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=3 t_window=8 t_wgpu_instance=37 t_wgpu_device=166 t_integration=166 t_egui_winit=166 t_app_new=166 t_first_frame=174 mono_ms=251 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 28: next 33 ms (dwell 1500)
+bench: swayimg warm run 28: map 120 change 142 image 152 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 28: next 37 ms (dwell 1500)
+bench: qview warm run 28: map 52 change 52 image 115 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 28: next 31 ms (dwell 1500)
+bench: blik warm run 29: map 198 change 216 image 265 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +247 ms; probe saw it +19 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=3 t_window=8 t_wgpu_instance=38 t_wgpu_device=156 t_integration=156 t_egui_winit=156 t_app_new=156 t_first_frame=183 mono_ms=240 decode_ms=72 scale_ms=0 upload_ms=11
+bench: blik warm run 29: next 26 ms (dwell 1500)
+bench: swayimg warm run 29: map 121 change 143 image 152 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 29: next 44 ms (dwell 1500)
+bench: qview warm run 29: map 50 change 51 image 117 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 29: next 31 ms (dwell 1500)
+bench: blik warm run 30: map 167 change 177 image 265 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +241 ms; probe saw it +23 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=7 t_wgpu_instance=38 t_wgpu_device=149 t_integration=149 t_egui_winit=150 t_app_new=150 t_first_frame=151 mono_ms=236 decode_ms=73 scale_ms=0 upload_ms=13
+bench: blik warm run 30: next 30 ms (dwell 1500)
+bench: swayimg warm run 30: map 120 change 155 image 163 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 30: next 44 ms (dwell 1500)
+bench: qview warm run 30: map 53 change 52 image 115 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 30: next 33 ms (dwell 1500)
+bench: results appended to ~/playground/claude/image_viewer_organizator/bench/results/2026-10-09-desktop-gpu-gpu-high.csv
+bench: owner canaries: 27 recorded (foot 25, claude 2), all alive
+bench: rig manifest ~/playground/claude/image_viewer_organizator/bench/results/2026-10-09-desktop-gpu-gpu-high.manifest.json
+bench: sandbox: 0 drift event(s) during the batch
+chunks [08:03:23]: chunk gpu-high done in 5.9 min
+gpu: H-39 (a), journal 0105: blik's set_window swing vs the RX 9070 XT's DPM level - high (memory clock up, the core still sleeps), profile_peak (fixed clocks, no GFXOFF), auto
+  gpu-high         done     2026-10-09 08:03, 5.9 min
+  gpu-peak         left     ~8 min
+  gpu-auto         left     ~8 min
+  gpu-high-v-auto  left     ~0 min
+  gpu-peak-v-auto  left     ~0 min
+  about 16 min left
+chunks [08:03:23]: done - the owner may now restore:  sudo cpupower frequency-set -g powersave   (and restart swayidle)
+chunks [08:04:23]: chunk gpu-peak (~8 min): python -I bench/bench.py --no-net --set g80-jpeg --viewers blik,swayimg,qview --runs 30 --next --idle --idle-runs 3 --cpus big --tag gpu-gpu-peak
+bench: set g80-jpeg from ~/playground/claude/image_viewer_organizator/bench/images/g80-jpeg: 10 files, P1260112.JPG 4592x3448 -> P1260118.JPG; locale index 1
+bench: probe region (1389, 1084, 96, 96) (ref stddev 43.8), confirm (2332, 1084, 96, 96); fit rect (777, 0, 1886, 1416); shared rect 1886x1416
+bench: scratch ~/playground/claude/image_viewer_organizator/bench/scratch fs=ext2/ext3 free=27.1G load1=1.04 governor=performance
+bench:   blik       ok  blik 0.6.24
+bench:   swayimg    ok  swayimg 5.6-2
+bench:   oculante   ok  oculante 0.9.6-1
+bench:   nomacs     ok  nomacs 1:3.23.3-1
+bench:   feh        ok  feh 3.13.1-1
+bench:   xnviewmp   ok  xnviewmp 1.11.5-1
+bench:   imv        ok  imv 5.0.1-2
+bench:   loupe      ok  loupe 51.0-1
+bench:   qview      ok  qview 7.1-2
+bench:   geeqie     ok  geeqie 3.2-2
+bench:   pqiv       ok  pqiv 2.13.3-4
+bench:   nsxiv      ok  nsxiv 34-1
+bench: probe: 795 samples in 5 s, period median 6.0 ms max 11.3 ms, false positives 0
+bench: pin check: contender pid 3793527 allowed on 16 CPUs = big: 0-7,16-23 (L3 96 MB)
+bench: blik first-run run 0: map 254 change 272 image 321 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +300 ms; probe saw it +22 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=8 t_window=8 t_wgpu_instance=39 t_wgpu_device=146 t_integration=146 t_egui_winit=203 t_app_new=203 t_first_frame=238 mono_ms=294 decode_ms=74 scale_ms=0 upload_ms=12
+bench: blik first-run run 0: next 31 ms (dwell 1500)
+bench: swayimg first-run run 0: map 115 change 148 image 157 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg first-run run 0: next 47 ms (dwell 1500)
+bench: qview first-run run 0: map 52 change 52 image 113 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview first-run run 0: next 31 ms (dwell 1500)
+bench: blik warm run 1: map 193 change 211 image 271 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +250 ms; probe saw it +21 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=7 t_window=7 t_wgpu_instance=35 t_wgpu_device=150 t_integration=150 t_egui_winit=151 t_app_new=151 t_first_frame=177 mono_ms=242 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 1: next 31 ms (dwell 1500)
+bench: blik run 1: idle fdinfo vram 134 MB gtt 4 MB; device delta 0000:03:00.0 +134 MB, 0000:7d:00.0 +0 MB
+bench: swayimg warm run 1: map 126 change 157 image 166 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 1: next 40 ms (dwell 1500)
+bench: swayimg run 1: idle fdinfo vram 0 MB gtt 0 MB; device delta 0000:03:00.0 -4 MB, 0000:7d:00.0 -0 MB
+bench: qview warm run 1: map 52 change 52 image 114 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 1: next 34 ms (dwell 1500)
+bench: qview run 1: idle fdinfo vram 0 MB gtt 0 MB; device delta 0000:03:00.0 +41 MB, 0000:7d:00.0 +0 MB
+bench: blik warm run 2: map 205 change 223 image 271 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +250 ms; probe saw it +21 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=7 t_window=7 t_wgpu_instance=35 t_wgpu_device=157 t_integration=157 t_egui_winit=157 t_app_new=157 t_first_frame=190 mono_ms=243 decode_ms=72 scale_ms=0 upload_ms=11
+bench: blik warm run 2: next 24 ms (dwell 1500)
+bench: blik run 2: idle fdinfo vram 134 MB gtt 4 MB; device delta 0000:03:00.0 +134 MB, 0000:7d:00.0 +0 MB
+bench: swayimg warm run 2: map 118 change 149 image 158 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 2: next 43 ms (dwell 1500)
+bench: swayimg run 2: idle fdinfo vram 0 MB gtt 0 MB; device delta 0000:03:00.0 -4 MB, 0000:7d:00.0 -0 MB
+bench: qview warm run 2: map 53 change 52 image 115 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 2: next 25 ms (dwell 1500)
+bench: qview run 2: idle fdinfo vram 0 MB gtt 0 MB; device delta 0000:03:00.0 +41 MB, 0000:7d:00.0 +0 MB
+bench: blik warm run 3: map 219 change 239 image 287 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +265 ms; probe saw it +22 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=7 t_window=7 t_wgpu_instance=36 t_wgpu_device=169 t_integration=170 t_egui_winit=170 t_app_new=170 t_first_frame=204 mono_ms=259 decode_ms=72 scale_ms=0 upload_ms=11
+bench: blik warm run 3: next 31 ms (dwell 1500)
+bench: blik run 3: idle fdinfo vram 134 MB gtt 4 MB; device delta 0000:03:00.0 +134 MB, 0000:7d:00.0 +0 MB
+bench: swayimg warm run 3: map 115 change 145 image 154 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 3: next 45 ms (dwell 1500)
+bench: swayimg run 3: idle fdinfo vram 0 MB gtt 0 MB; device delta 0000:03:00.0 -4 MB, 0000:7d:00.0 -0 MB
+bench: qview warm run 3: map 52 change 52 image 115 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 3: next 30 ms (dwell 1500)
+bench: qview run 3: idle fdinfo vram 0 MB gtt 0 MB; device delta 0000:03:00.0 +41 MB, 0000:7d:00.0 +0 MB
+bench: blik warm run 4: map 207 change 226 image 274 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +253 ms; probe saw it +22 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=1 t_window=6 t_wgpu_instance=36 t_wgpu_device=158 t_integration=158 t_egui_winit=158 t_app_new=159 t_first_frame=192 mono_ms=247 decode_ms=72 scale_ms=0 upload_ms=11
+bench: blik warm run 4: next 23 ms (dwell 1500)
+bench: swayimg warm run 4: map 129 change 160 image 169 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 4: next 48 ms (dwell 1500)
+bench: qview warm run 4: map 51 change 51 image 121 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 4: next 24 ms (dwell 1500)
+bench: blik warm run 5: map 141 change 151 image 227 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +201 ms; probe saw it +26 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=6 t_window=10 t_wgpu_instance=42 t_wgpu_device=107 t_integration=108 t_egui_winit=108 t_app_new=108 t_first_frame=126 mono_ms=193 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 5: next 24 ms (dwell 1500)
+bench: swayimg warm run 5: map 135 change 167 image 175 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 5: next 38 ms (dwell 1500)
+bench: qview warm run 5: map 52 change 51 image 119 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 5: next 24 ms (dwell 1500)
+bench: blik warm run 6: map 148 change 156 image 221 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +195 ms; probe saw it +26 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=6 t_window=10 t_wgpu_instance=36 t_wgpu_device=94 t_integration=95 t_egui_winit=95 t_app_new=95 t_first_frame=132 mono_ms=188 decode_ms=82 scale_ms=0 upload_ms=11
+bench: blik warm run 6: next 23 ms (dwell 1500)
+bench: swayimg warm run 6: map 124 change 155 image 164 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 6: next 41 ms (dwell 1500)
+bench: qview warm run 6: map 50 change 51 image 120 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 6: next 25 ms (dwell 1500)
+bench: blik warm run 7: map 126 change 143 image 215 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +191 ms; probe saw it +24 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=5 t_window=10 t_wgpu_instance=35 t_wgpu_device=97 t_integration=97 t_egui_winit=97 t_app_new=97 t_first_frame=111 mono_ms=183 decode_ms=74 scale_ms=0 upload_ms=12
+bench: blik warm run 7: next 23 ms (dwell 1500)
+bench: swayimg warm run 7: map 122 change 145 image 154 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 7: next 38 ms (dwell 1500)
+bench: qview warm run 7: map 50 change 52 image 112 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 7: next 30 ms (dwell 1500)
+bench: blik warm run 8: map 195 change 205 image 258 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +238 ms; probe saw it +21 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=7 t_wgpu_instance=37 t_wgpu_device=146 t_integration=146 t_egui_winit=146 t_app_new=146 t_first_frame=179 mono_ms=231 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 8: next 30 ms (dwell 1500)
+bench: swayimg warm run 8: map 126 change 159 image 167 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 8: next 45 ms (dwell 1500)
+bench: qview warm run 8: map 52 change 51 image 118 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 8: next 31 ms (dwell 1500)
+bench: blik warm run 9: map 211 change 221 image 282 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +260 ms; probe saw it +21 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=7 t_wgpu_instance=36 t_wgpu_device=161 t_integration=161 t_egui_winit=161 t_app_new=161 t_first_frame=194 mono_ms=254 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 9: next 32 ms (dwell 1500)
+bench: swayimg warm run 9: map 118 change 142 image 151 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 9: next 37 ms (dwell 1500)
+bench: qview warm run 9: map 52 change 52 image 115 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 9: next 27 ms (dwell 1500)
+bench: blik warm run 10: map 202 change 212 image 271 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +251 ms; probe saw it +20 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=7 t_window=11 t_wgpu_instance=43 t_wgpu_device=160 t_integration=160 t_egui_winit=160 t_app_new=160 t_first_frame=187 mono_ms=245 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 10: next 31 ms (dwell 1500)
+bench: swayimg warm run 10: map 120 change 151 image 160 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 10: next 44 ms (dwell 1500)
+bench: qview warm run 10: map 52 change 51 image 117 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 10: next 29 ms (dwell 1500)
+bench: blik warm run 11: map 194 change 212 image 260 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +239 ms; probe saw it +21 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=7 t_window=12 t_wgpu_instance=42 t_wgpu_device=143 t_integration=143 t_egui_winit=144 t_app_new=144 t_first_frame=177 mono_ms=232 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 11: next 30 ms (dwell 1500)
+bench: swayimg warm run 11: map 125 change 146 image 156 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 11: next 45 ms (dwell 1500)
+bench: qview warm run 11: map 52 change 52 image 114 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 11: next 24 ms (dwell 1500)
+bench: blik warm run 12: map 185 change 195 image 260 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +241 ms; probe saw it +20 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=7 t_window=12 t_wgpu_instance=40 t_wgpu_device=149 t_integration=149 t_egui_winit=150 t_app_new=150 t_first_frame=169 mono_ms=234 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 12: next 22 ms (dwell 1500)
+bench: swayimg warm run 12: map 119 change 153 image 162 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 12: next 40 ms (dwell 1500)
+bench: qview warm run 12: map 54 change 55 image 116 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 12: next 31 ms (dwell 1500)
+bench: blik warm run 13: map 136 change 153 image 220 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +195 ms; probe saw it +25 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=7 t_window=13 t_wgpu_instance=43 t_wgpu_device=103 t_integration=103 t_egui_winit=103 t_app_new=103 t_first_frame=120 mono_ms=188 decode_ms=74 scale_ms=0 upload_ms=11
+bench: blik warm run 13: next 23 ms (dwell 1500)
+bench: swayimg warm run 13: map 133 change 157 image 164 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 13: next 44 ms (dwell 1500)
+bench: qview warm run 13: map 45 change 56 image 121 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+bench: qview warm run 13: next 24 ms (dwell 1500)
+bench: blik warm run 14: map 128 change 138 image 215 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +193 ms; probe saw it +23 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=6 t_window=11 t_wgpu_instance=37 t_wgpu_device=100 t_integration=100 t_egui_winit=101 t_app_new=101 t_first_frame=114 mono_ms=186 decode_ms=74 scale_ms=0 upload_ms=11
+bench: blik warm run 14: next 23 ms (dwell 1500)
+bench: swayimg warm run 14: map 116 change 150 image 158 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 14: next 45 ms (dwell 1500)
+bench: qview warm run 14: map 40 change 43 image 120 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+bench: qview warm run 14: next 31 ms (dwell 1500)
+bench: blik warm run 15: map 193 change 212 image 261 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +241 ms; probe saw it +20 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=3 t_window=8 t_wgpu_instance=38 t_wgpu_device=150 t_integration=150 t_egui_winit=151 t_app_new=151 t_first_frame=178 mono_ms=235 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 15: next 31 ms (dwell 1500)
+bench: swayimg warm run 15: map 126 change 147 image 155 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 15: next 44 ms (dwell 1500)
+bench: qview warm run 15: map 37 change 51 image 119 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+bench: qview warm run 15: next 24 ms (dwell 1500)
+bench: blik warm run 16: map 135 change 144 image 215 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +193 ms; probe saw it +22 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=6 t_window=6 t_wgpu_instance=37 t_wgpu_device=102 t_integration=102 t_egui_winit=102 t_app_new=102 t_first_frame=120 mono_ms=187 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 16: next 23 ms (dwell 1500)
+bench: swayimg warm run 16: map 122 change 155 image 163 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 16: next 43 ms (dwell 1500)
+bench: qview warm run 16: map 50 change 51 image 114 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 16: next 31 ms (dwell 1500)
+bench: blik warm run 17: map 187 change 205 image 260 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +237 ms; probe saw it +23 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=3 t_window=8 t_wgpu_instance=38 t_wgpu_device=146 t_integration=146 t_egui_winit=147 t_app_new=147 t_first_frame=173 mono_ms=232 decode_ms=74 scale_ms=0 upload_ms=10
+bench: blik warm run 17: next 29 ms (dwell 1500)
+bench: swayimg warm run 17: map 125 change 147 image 156 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 17: next 45 ms (dwell 1500)
+bench: qview warm run 17: map 52 change 52 image 114 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 17: next 29 ms (dwell 1500)
+bench: blik warm run 18: map 197 change 215 image 264 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +243 ms; probe saw it +21 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=3 t_window=8 t_wgpu_instance=38 t_wgpu_device=148 t_integration=149 t_egui_winit=149 t_app_new=149 t_first_frame=181 mono_ms=238 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 18: next 29 ms (dwell 1500)
+bench: swayimg warm run 18: map 129 change 156 image 164 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 18: next 43 ms (dwell 1500)
+bench: qview warm run 18: map 39 change 51 image 118 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+bench: qview warm run 18: next 24 ms (dwell 1500)
+bench: blik warm run 19: map 126 change 143 image 216 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +192 ms; probe saw it +23 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=3 t_window=3 t_wgpu_instance=34 t_wgpu_device=96 t_integration=96 t_egui_winit=97 t_app_new=97 t_first_frame=109 mono_ms=183 decode_ms=74 scale_ms=0 upload_ms=11
+bench: blik warm run 19: next 23 ms (dwell 1500)
+bench: swayimg warm run 19: map 121 change 154 image 163 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 19: next 38 ms (dwell 1500)
+bench: qview warm run 19: map 38 change 51 image 118 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+bench: qview warm run 19: next 24 ms (dwell 1500)
+bench: blik warm run 20: map 123 change 132 image 214 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +191 ms; probe saw it +24 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=6 t_window=6 t_wgpu_instance=37 t_wgpu_device=95 t_integration=96 t_egui_winit=96 t_app_new=96 t_first_frame=109 mono_ms=184 decode_ms=74 scale_ms=0 upload_ms=14
+bench: blik warm run 20: next 23 ms (dwell 1500)
+bench: swayimg warm run 20: map 124 change 155 image 164 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 20: next 38 ms (dwell 1500)
+bench: qview warm run 20: map 54 change 54 image 123 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 20: next 25 ms (dwell 1500)
+bench: blik warm run 21: map 130 change 147 image 219 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +198 ms; probe saw it +22 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=7 t_wgpu_instance=33 t_wgpu_device=98 t_integration=98 t_egui_winit=98 t_app_new=98 t_first_frame=112 mono_ms=187 decode_ms=74 scale_ms=0 upload_ms=14
+bench: blik warm run 21: next 25 ms (dwell 1500)
+bench: swayimg warm run 21: map 130 change 154 image 163 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 21: next 39 ms (dwell 1500)
+bench: qview warm run 21: map 40 change 55 image 119 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+bench: qview warm run 21: next 25 ms (dwell 1500)
+bench: blik warm run 22: map 126 change 143 image 209 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +184 ms; probe saw it +25 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=6 t_wgpu_instance=33 t_wgpu_device=92 t_integration=92 t_egui_winit=93 t_app_new=93 t_first_frame=111 mono_ms=178 decode_ms=74 scale_ms=0 upload_ms=11
+bench: blik warm run 22: next 29 ms (dwell 1500)
+bench: swayimg warm run 22: map 125 change 159 image 168 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 22: next 36 ms (dwell 1500)
+bench: qview warm run 22: map 39 change 50 image 115 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+bench: qview warm run 22: next 24 ms (dwell 1500)
+bench: blik warm run 23: map 134 change 144 image 216 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +192 ms; probe saw it +23 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=3 t_wgpu_instance=33 t_wgpu_device=92 t_integration=92 t_egui_winit=92 t_app_new=92 t_first_frame=110 mono_ms=177 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 23: next 23 ms (dwell 1500)
+bench: swayimg warm run 23: map 125 change 150 image 158 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 23: next 40 ms (dwell 1500)
+bench: qview warm run 23: map 39 change 51 image 119 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+bench: qview warm run 23: next 24 ms (dwell 1500)
+bench: blik warm run 24: map 118 change 127 image 210 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +181 ms; probe saw it +29 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=6 t_wgpu_instance=31 t_wgpu_device=90 t_integration=90 t_egui_winit=90 t_app_new=90 t_first_frame=104 mono_ms=175 decode_ms=74 scale_ms=0 upload_ms=11
+bench: blik warm run 24: next 33 ms (dwell 1500)
+bench: swayimg warm run 24: map 126 change 150 image 159 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 24: next 38 ms (dwell 1500)
+bench: qview warm run 24: map 52 change 52 image 114 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 24: next 30 ms (dwell 1500)
+bench: blik warm run 25: map 207 change 218 image 272 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +250 ms; probe saw it +22 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=7 t_wgpu_instance=36 t_wgpu_device=159 t_integration=159 t_egui_winit=159 t_app_new=159 t_first_frame=193 mono_ms=244 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 25: next 32 ms (dwell 1500)
+bench: swayimg warm run 25: map 126 change 152 image 160 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 25: next 41 ms (dwell 1500)
+bench: qview warm run 25: map 39 change 52 image 116 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+bench: qview warm run 25: next 30 ms (dwell 1500)
+bench: blik warm run 26: map 123 change 132 image 204 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +181 ms; probe saw it +23 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=1 t_window=6 t_wgpu_instance=31 t_wgpu_device=90 t_integration=91 t_egui_winit=91 t_app_new=91 t_first_frame=108 mono_ms=175 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 26: next 23 ms (dwell 1500)
+bench: swayimg warm run 26: map 126 change 155 image 164 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 26: next 41 ms (dwell 1500)
+bench: qview warm run 26: map 51 change 51 image 124 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 26: next 24 ms (dwell 1500)
+bench: blik warm run 27: map 119 change 128 image 203 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +178 ms; probe saw it +26 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=6 t_window=11 t_wgpu_instance=37 t_wgpu_device=86 t_integration=86 t_egui_winit=86 t_app_new=86 t_first_frame=103 mono_ms=172 decode_ms=74 scale_ms=0 upload_ms=11
+bench: blik warm run 27: next 32 ms (dwell 1500)
+bench: swayimg warm run 27: map 124 change 146 image 155 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 27: next 46 ms (dwell 1500)
+bench: qview warm run 27: map 51 change 52 image 116 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 27: next 31 ms (dwell 1500)
+bench: blik warm run 28: map 181 change 199 image 260 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +238 ms; probe saw it +21 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=3 t_window=8 t_wgpu_instance=38 t_wgpu_device=140 t_integration=140 t_egui_winit=140 t_app_new=140 t_first_frame=166 mono_ms=233 decode_ms=74 scale_ms=0 upload_ms=12
+bench: blik warm run 28: next 32 ms (dwell 1500)
+bench: swayimg warm run 28: map 119 change 152 image 161 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 28: next 41 ms (dwell 1500)
+bench: qview warm run 28: map 50 change 50 image 117 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 28: next 33 ms (dwell 1500)
+bench: blik warm run 29: map 197 change 199 image 263 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +246 ms; probe saw it +17 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=3 t_window=8 t_wgpu_instance=39 t_wgpu_device=155 t_integration=156 t_egui_winit=156 t_app_new=156 t_first_frame=183 mono_ms=241 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 29: next 33 ms (dwell 1500)
+bench: swayimg warm run 29: map 127 change 148 image 158 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 29: next 45 ms (dwell 1500)
+bench: qview warm run 29: map 52 change 52 image 113 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 29: next 26 ms (dwell 1500)
+bench: blik warm run 30: map 182 change 192 image 250 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +229 ms; probe saw it +21 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=7 t_wgpu_instance=36 t_wgpu_device=134 t_integration=134 t_egui_winit=134 t_app_new=134 t_first_frame=167 mono_ms=223 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 30: next 22 ms (dwell 1500)
+bench: swayimg warm run 30: map 121 change 144 image 155 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 30: next 44 ms (dwell 1500)
+bench: qview warm run 30: map 51 change 52 image 115 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 30: next 26 ms (dwell 1500)
+bench: results appended to ~/playground/claude/image_viewer_organizator/bench/results/2026-10-09-desktop-gpu-gpu-peak.csv
+bench: owner canaries: 27 recorded (foot 25, claude 2), all alive
+bench: rig manifest ~/playground/claude/image_viewer_organizator/bench/results/2026-10-09-desktop-gpu-gpu-peak.manifest.json
+bench: sandbox: 0 drift event(s) during the batch
+chunks [08:10:13]: chunk gpu-peak done in 5.9 min
+gpu: H-39 (a), journal 0105: blik's set_window swing vs the RX 9070 XT's DPM level - high (memory clock up, the core still sleeps), profile_peak (fixed clocks, no GFXOFF), auto
+  gpu-high         done     2026-10-09 08:03, 5.9 min
+  gpu-peak         done     2026-10-09 08:10, 5.9 min
+  gpu-auto         left     ~8 min
+  gpu-high-v-auto  left     ~0 min
+  gpu-peak-v-auto  left     ~0 min
+  about 8 min left
+chunks [08:10:13]: done - the owner may now restore:  sudo cpupower frequency-set -g powersave   (and restart swayidle)
+chunks [08:11:02]: chunk gpu-auto (~8 min): python -I bench/bench.py --no-net --set g80-jpeg --viewers blik,swayimg,qview --runs 30 --next --idle --idle-runs 3 --cpus big --tag gpu-gpu-auto
+bench: set g80-jpeg from ~/playground/claude/image_viewer_organizator/bench/images/g80-jpeg: 10 files, P1260112.JPG 4592x3448 -> P1260118.JPG; locale index 1
+bench: probe region (1389, 1084, 96, 96) (ref stddev 43.8), confirm (2332, 1084, 96, 96); fit rect (777, 0, 1886, 1416); shared rect 1886x1416
+bench: scratch ~/playground/claude/image_viewer_organizator/bench/scratch fs=ext2/ext3 free=27.1G load1=0.78 governor=performance
+bench:   blik       ok  blik 0.6.24
+bench:   swayimg    ok  swayimg 5.6-2
+bench:   oculante   ok  oculante 0.9.6-1
+bench:   nomacs     ok  nomacs 1:3.23.3-1
+bench:   feh        ok  feh 3.13.1-1
+bench:   xnviewmp   ok  xnviewmp 1.11.5-1
+bench:   imv        ok  imv 5.0.1-2
+bench:   loupe      ok  loupe 51.0-1
+bench:   qview      ok  qview 7.1-2
+bench:   geeqie     ok  geeqie 3.2-2
+bench:   pqiv       ok  pqiv 2.13.3-4
+bench:   nsxiv      ok  nsxiv 34-1
+bench: probe: 769 samples in 5 s, period median 6.2 ms max 12.5 ms, false positives 0
+bench: pin check: contender pid 3855868 allowed on 16 CPUs = big: 0-7,16-23 (L3 96 MB)
+bench: blik first-run run 0: map 266 change 287 image 331 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +306 ms; probe saw it +25 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=7 t_wgpu_instance=37 t_wgpu_device=162 t_integration=162 t_egui_winit=214 t_app_new=214 t_first_frame=250 mono_ms=300 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik first-run run 0: next 32 ms (dwell 1500)
+bench: swayimg first-run run 0: map 126 change 159 image 168 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg first-run run 0: next 46 ms (dwell 1500)
+bench: qview first-run run 0: map 51 change 53 image 117 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview first-run run 0: next 32 ms (dwell 1500)
+bench: blik warm run 1: map 149 change 154 image 243 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +222 ms; probe saw it +21 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=7 t_window=8 t_wgpu_instance=37 t_wgpu_device=129 t_integration=130 t_egui_winit=130 t_app_new=130 t_first_frame=131 mono_ms=214 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 1: next 23 ms (dwell 1500)
+bench: blik run 1: idle fdinfo vram 137 MB gtt 4 MB; device delta 0000:03:00.0 +137 MB, 0000:7d:00.0 +0 MB
+bench: swayimg warm run 1: map 115 change 147 image 156 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 1: next 43 ms (dwell 1500)
+bench: swayimg run 1: idle fdinfo vram 0 MB gtt 0 MB; device delta 0000:03:00.0 -4 MB, 0000:7d:00.0 -0 MB
+bench: qview warm run 1: map 52 change 52 image 117 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 1: next 31 ms (dwell 1500)
+bench: qview run 1: idle fdinfo vram 0 MB gtt 0 MB; device delta 0000:03:00.0 +41 MB, 0000:7d:00.0 +0 MB
+bench: blik warm run 2: map 208 change 220 image 284 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +256 ms; probe saw it +28 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=3 t_window=8 t_wgpu_instance=39 t_wgpu_device=165 t_integration=165 t_egui_winit=166 t_app_new=166 t_first_frame=193 mono_ms=250 decode_ms=72 scale_ms=0 upload_ms=11
+bench: blik warm run 2: next 27 ms (dwell 1500)
+bench: blik run 2: idle fdinfo vram 137 MB gtt 4 MB; device delta 0000:03:00.0 +137 MB, 0000:7d:00.0 +0 MB
+bench: swayimg warm run 2: map 113 change 137 image 147 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 2: next 42 ms (dwell 1500)
+bench: swayimg run 2: idle fdinfo vram 0 MB gtt 0 MB; device delta 0000:03:00.0 -4 MB, 0000:7d:00.0 -0 MB
+bench: qview warm run 2: map 51 change 53 image 112 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 2: next 24 ms (dwell 1500)
+bench: qview run 2: idle fdinfo vram 0 MB gtt 0 MB; device delta 0000:03:00.0 +41 MB, 0000:7d:00.0 +0 MB
+bench: blik warm run 3: map 187 change 205 image 254 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +232 ms; probe saw it +22 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=8 t_window=9 t_wgpu_instance=38 t_wgpu_device=137 t_integration=137 t_egui_winit=138 t_app_new=138 t_first_frame=170 mono_ms=225 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 3: next 30 ms (dwell 1500)
+bench: blik run 3: idle fdinfo vram 137 MB gtt 4 MB; device delta 0000:03:00.0 +137 MB, 0000:7d:00.0 +0 MB
+bench: swayimg warm run 3: map 114 change 145 image 154 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 3: next 37 ms (dwell 1500)
+bench: swayimg run 3: idle fdinfo vram 0 MB gtt 0 MB; device delta 0000:03:00.0 -4 MB, 0000:7d:00.0 -0 MB
+bench: qview warm run 3: map 51 change 51 image 113 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 3: next 31 ms (dwell 1500)
+bench: qview run 3: idle fdinfo vram 0 MB gtt 0 MB; device delta 0000:03:00.0 +41 MB, 0000:7d:00.0 +0 MB
+bench: blik warm run 4: map 199 change 209 image 265 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +241 ms; probe saw it +24 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=7 t_wgpu_instance=37 t_wgpu_device=149 t_integration=150 t_egui_winit=150 t_app_new=150 t_first_frame=183 mono_ms=234 decode_ms=72 scale_ms=0 upload_ms=11
+bench: blik warm run 4: next 23 ms (dwell 1500)
+bench: swayimg warm run 4: map 128 change 154 image 163 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 4: next 39 ms (dwell 1500)
+bench: qview warm run 4: map 53 change 52 image 115 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 4: next 31 ms (dwell 1500)
+bench: blik warm run 5: map 209 change 220 image 281 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +251 ms; probe saw it +30 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=4 t_window=9 t_wgpu_instance=38 t_wgpu_device=160 t_integration=160 t_egui_winit=161 t_app_new=161 t_first_frame=193 mono_ms=245 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 5: next 31 ms (dwell 1500)
+bench: swayimg warm run 5: map 121 change 144 image 154 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 5: next 45 ms (dwell 1500)
+bench: qview warm run 5: map 54 change 53 image 116 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 5: next 24 ms (dwell 1500)
+bench: blik warm run 6: map 130 change 148 image 225 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +200 ms; probe saw it +25 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=7 t_wgpu_instance=39 t_wgpu_device=103 t_integration=103 t_egui_winit=103 t_app_new=103 t_first_frame=116 mono_ms=193 decode_ms=75 scale_ms=0 upload_ms=14
+bench: blik warm run 6: next 23 ms (dwell 1500)
+bench: swayimg warm run 6: map 126 change 156 image 164 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 6: next 44 ms (dwell 1500)
+bench: qview warm run 6: map 52 change 55 image 125 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 6: next 30 ms (dwell 1500)
+bench: blik warm run 7: map 124 change 132 image 212 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +184 ms; probe saw it +28 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=5 t_window=10 t_wgpu_instance=36 t_wgpu_device=89 t_integration=90 t_egui_winit=90 t_app_new=90 t_first_frame=107 mono_ms=176 decode_ms=75 scale_ms=0 upload_ms=11
+bench: blik warm run 7: next 23 ms (dwell 1500)
+bench: swayimg warm run 7: map 130 change 160 image 168 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 7: next 48 ms (dwell 1500)
+bench: qview warm run 7: map 52 change 52 image 119 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 7: next 30 ms (dwell 1500)
+bench: blik warm run 8: map 132 change 143 image 215 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +191 ms; probe saw it +24 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=6 t_window=12 t_wgpu_instance=38 t_wgpu_device=97 t_integration=98 t_egui_winit=98 t_app_new=98 t_first_frame=116 mono_ms=183 decode_ms=74 scale_ms=0 upload_ms=11
+bench: blik warm run 8: next 29 ms (dwell 1500)
+bench: swayimg warm run 8: map 122 change 159 image 168 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 8: next 49 ms (dwell 1500)
+bench: qview warm run 8: map 39 change 51 image 119 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+bench: qview warm run 8: next 30 ms (dwell 1500)
+bench: blik warm run 9: map 132 change 148 image 220 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +196 ms; probe saw it +24 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=5 t_window=6 t_wgpu_instance=37 t_wgpu_device=102 t_integration=103 t_egui_winit=103 t_app_new=103 t_first_frame=116 mono_ms=189 decode_ms=74 scale_ms=0 upload_ms=11
+bench: blik warm run 9: next 29 ms (dwell 1500)
+bench: swayimg warm run 9: map 128 change 160 image 169 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 9: next 44 ms (dwell 1500)
+bench: qview warm run 9: map 45 change 59 image 120 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+bench: qview warm run 9: next 30 ms (dwell 1500)
+bench: blik warm run 10: map 131 change 141 image 217 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +191 ms; probe saw it +26 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=5 t_window=6 t_wgpu_instance=37 t_wgpu_device=98 t_integration=98 t_egui_winit=98 t_app_new=98 t_first_frame=117 mono_ms=185 decode_ms=75 scale_ms=0 upload_ms=11
+bench: blik warm run 10: next 28 ms (dwell 1500)
+bench: swayimg warm run 10: map 118 change 155 image 163 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 10: next 48 ms (dwell 1500)
+bench: qview warm run 10: map 39 change 54 image 119 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+bench: qview warm run 10: next 32 ms (dwell 1500)
+bench: blik warm run 11: map 127 change 137 image 215 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +190 ms; probe saw it +25 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=5 t_window=6 t_wgpu_instance=37 t_wgpu_device=97 t_integration=98 t_egui_winit=98 t_app_new=98 t_first_frame=112 mono_ms=183 decode_ms=74 scale_ms=0 upload_ms=11
+bench: blik warm run 11: next 28 ms (dwell 1500)
+bench: swayimg warm run 11: map 114 change 148 image 157 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 11: next 48 ms (dwell 1500)
+bench: qview warm run 11: map 38 change 54 image 119 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+bench: qview warm run 11: next 32 ms (dwell 1500)
+bench: blik warm run 12: map 129 change 138 image 214 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +192 ms; probe saw it +22 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=5 t_window=10 t_wgpu_instance=40 t_wgpu_device=99 t_integration=99 t_egui_winit=100 t_app_new=100 t_first_frame=113 mono_ms=184 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 12: next 30 ms (dwell 1500)
+bench: swayimg warm run 12: map 124 change 148 image 157 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 12: next 48 ms (dwell 1500)
+bench: qview warm run 12: map 50 change 51 image 120 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 12: next 30 ms (dwell 1500)
+bench: blik warm run 13: map 125 change 133 image 215 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +188 ms; probe saw it +27 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=6 t_window=11 t_wgpu_instance=38 t_wgpu_device=96 t_integration=96 t_egui_winit=97 t_app_new=97 t_first_frame=110 mono_ms=181 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 13: next 29 ms (dwell 1500)
+bench: swayimg warm run 13: map 121 change 151 image 160 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 13: next 44 ms (dwell 1500)
+bench: qview warm run 13: map 54 change 53 image 118 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 13: next 31 ms (dwell 1500)
+bench: blik warm run 14: map 210 change 221 image 277 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +253 ms; probe saw it +24 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=7 t_wgpu_instance=37 t_wgpu_device=161 t_integration=161 t_egui_winit=161 t_app_new=161 t_first_frame=195 mono_ms=246 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 14: next 30 ms (dwell 1500)
+bench: swayimg warm run 14: map 121 change 152 image 161 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 14: next 47 ms (dwell 1500)
+bench: qview warm run 14: map 54 change 53 image 114 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 14: next 31 ms (dwell 1500)
+bench: blik warm run 15: map 167 change 176 image 247 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +225 ms; probe saw it +22 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=7 t_window=8 t_wgpu_instance=37 t_wgpu_device=132 t_integration=133 t_egui_winit=133 t_app_new=133 t_first_frame=153 mono_ms=218 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 15: next 23 ms (dwell 1500)
+bench: swayimg warm run 15: map 128 change 154 image 162 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 15: next 49 ms (dwell 1500)
+bench: qview warm run 15: map 53 change 51 image 120 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 15: next 24 ms (dwell 1500)
+bench: blik warm run 16: map 201 change 212 image 266 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +243 ms; probe saw it +23 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=7 t_wgpu_instance=37 t_wgpu_device=151 t_integration=152 t_egui_winit=152 t_app_new=152 t_first_frame=184 mono_ms=236 decode_ms=73 scale_ms=0 upload_ms=10
+bench: blik warm run 16: next 24 ms (dwell 1500)
+bench: swayimg warm run 16: map 121 change 154 image 163 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 16: next 39 ms (dwell 1500)
+bench: qview warm run 16: map 52 change 52 image 117 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 16: next 31 ms (dwell 1500)
+bench: blik warm run 17: map 183 change 201 image 255 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +232 ms; probe saw it +23 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=8 t_window=13 t_wgpu_instance=43 t_wgpu_device=139 t_integration=139 t_egui_winit=139 t_app_new=139 t_first_frame=166 mono_ms=224 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 17: next 29 ms (dwell 1500)
+bench: swayimg warm run 17: map 129 change 151 image 160 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 17: next 46 ms (dwell 1500)
+bench: qview warm run 17: map 50 change 52 image 115 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 17: next 30 ms (dwell 1500)
+bench: blik warm run 18: map 198 change 216 image 271 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +246 ms; probe saw it +25 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=7 t_wgpu_instance=37 t_wgpu_device=155 t_integration=155 t_egui_winit=155 t_app_new=155 t_first_frame=182 mono_ms=239 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 18: next 32 ms (dwell 1500)
+bench: swayimg warm run 18: map 129 change 151 image 160 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 18: next 37 ms (dwell 1500)
+bench: qview warm run 18: map 52 change 53 image 116 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 18: next 25 ms (dwell 1500)
+bench: blik warm run 19: map 202 change 212 image 265 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +245 ms; probe saw it +20 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=7 t_wgpu_instance=37 t_wgpu_device=153 t_integration=153 t_egui_winit=154 t_app_new=154 t_first_frame=187 mono_ms=238 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 19: next 29 ms (dwell 1500)
+bench: swayimg warm run 19: map 127 change 150 image 159 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 19: next 46 ms (dwell 1500)
+bench: qview warm run 19: map 52 change 52 image 114 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 19: next 28 ms (dwell 1500)
+bench: blik warm run 20: map 200 change 210 image 275 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +248 ms; probe saw it +27 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=7 t_window=8 t_wgpu_instance=40 t_wgpu_device=156 t_integration=157 t_egui_winit=157 t_app_new=157 t_first_frame=185 mono_ms=241 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 20: next 24 ms (dwell 1500)
+bench: swayimg warm run 20: map 119 change 151 image 160 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 20: next 41 ms (dwell 1500)
+bench: qview warm run 20: map 58 change 60 image 127 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 20: next 30 ms (dwell 1500)
+bench: blik warm run 21: map 124 change 133 image 215 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +189 ms; probe saw it +25 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=5 t_window=6 t_wgpu_instance=37 t_wgpu_device=97 t_integration=97 t_egui_winit=98 t_app_new=98 t_first_frame=110 mono_ms=182 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 21: next 29 ms (dwell 1500)
+bench: swayimg warm run 21: map 137 change 161 image 170 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 21: next 55 ms (dwell 1500)
+bench: qview warm run 21: map 43 change 56 image 119 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+bench: qview warm run 21: next 29 ms (dwell 1500)
+bench: blik warm run 22: map 202 change 221 image 264 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +244 ms; probe saw it +20 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=8 t_window=13 t_wgpu_instance=43 t_wgpu_device=152 t_integration=153 t_egui_winit=153 t_app_new=153 t_first_frame=186 mono_ms=237 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 22: next 31 ms (dwell 1500)
+bench: swayimg warm run 22: map 127 change 151 image 162 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 22: next 38 ms (dwell 1500)
+bench: qview warm run 22: map 53 change 53 image 115 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 22: next 26 ms (dwell 1500)
+bench: blik warm run 23: map 201 change 212 image 265 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +244 ms; probe saw it +21 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=7 t_wgpu_instance=36 t_wgpu_device=152 t_integration=152 t_egui_winit=152 t_app_new=152 t_first_frame=185 mono_ms=237 decode_ms=74 scale_ms=0 upload_ms=11
+bench: blik warm run 23: next 33 ms (dwell 1500)
+bench: swayimg warm run 23: map 121 change 143 image 152 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 23: next 45 ms (dwell 1500)
+bench: qview warm run 23: map 54 change 54 image 116 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 23: next 31 ms (dwell 1500)
+bench: blik warm run 24: map 203 change 214 image 264 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +246 ms; probe saw it +18 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=7 t_window=8 t_wgpu_instance=37 t_wgpu_device=154 t_integration=154 t_egui_winit=154 t_app_new=154 t_first_frame=188 mono_ms=239 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 24: next 32 ms (dwell 1500)
+bench: swayimg warm run 24: map 122 change 155 image 164 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 24: next 44 ms (dwell 1500)
+bench: qview warm run 24: map 52 change 52 image 114 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 24: next 30 ms (dwell 1500)
+bench: blik warm run 25: map 192 change 201 image 255 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +235 ms; probe saw it +20 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=6 t_wgpu_instance=35 t_wgpu_device=143 t_integration=143 t_egui_winit=143 t_app_new=143 t_first_frame=177 mono_ms=229 decode_ms=74 scale_ms=0 upload_ms=11
+bench: blik warm run 25: next 22 ms (dwell 1500)
+bench: swayimg warm run 25: map 121 change 144 image 154 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 25: next 47 ms (dwell 1500)
+bench: qview warm run 25: map 53 change 53 image 116 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 25: next 31 ms (dwell 1500)
+bench: blik warm run 26: map 192 change 210 image 259 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +239 ms; probe saw it +20 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=6 t_window=7 t_wgpu_instance=36 t_wgpu_device=148 t_integration=149 t_egui_winit=149 t_app_new=149 t_first_frame=176 mono_ms=232 decode_ms=72 scale_ms=0 upload_ms=11
+bench: blik warm run 26: next 23 ms (dwell 1500)
+bench: swayimg warm run 26: map 120 change 153 image 162 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 26: next 40 ms (dwell 1500)
+bench: qview warm run 26: map 39 change 51 image 115 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+bench: qview warm run 26: next 30 ms (dwell 1500)
+bench: blik warm run 27: map 210 change 228 image 277 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +255 ms; probe saw it +21 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=8 t_window=8 t_wgpu_instance=37 t_wgpu_device=161 t_integration=161 t_egui_winit=161 t_app_new=161 t_first_frame=193 mono_ms=249 decode_ms=74 scale_ms=0 upload_ms=11
+bench: blik warm run 27: next 31 ms (dwell 1500)
+bench: swayimg warm run 27: map 116 change 147 image 156 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 27: next 54 ms (dwell 1500)
+bench: qview warm run 27: map 50 change 51 image 113 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 27: next 23 ms (dwell 1500)
+bench: blik warm run 28: map 124 change 140 image 213 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +187 ms; probe saw it +25 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=6 t_window=6 t_wgpu_instance=37 t_wgpu_device=96 t_integration=96 t_egui_winit=96 t_app_new=96 t_first_frame=109 mono_ms=181 decode_ms=73 scale_ms=0 upload_ms=11
+bench: blik warm run 28: next 23 ms (dwell 1500)
+bench: swayimg warm run 28: map 118 change 144 image 152 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 28: next 44 ms (dwell 1500)
+bench: qview warm run 28: map 40 change 51 image 115 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+bench: qview warm run 28: next 24 ms (dwell 1500)
+bench: blik warm run 29: map 138 change 148 image 214 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +190 ms; probe saw it +25 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=6 t_window=10 t_wgpu_instance=36 t_wgpu_device=97 t_integration=98 t_egui_winit=98 t_app_new=98 t_first_frame=122 mono_ms=183 decode_ms=74 scale_ms=0 upload_ms=11
+bench: blik warm run 29: next 23 ms (dwell 1500)
+bench: swayimg warm run 29: map 126 change 160 image 169 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 29: next 43 ms (dwell 1500)
+bench: qview warm run 29: map 47 change 49 image 120 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+bench: qview warm run 29: next 30 ms (dwell 1500)
+bench: blik warm run 30: map 126 change 134 image 209 ms  ncc 0.89  app_id=blik class=None shell=xdg_shell rect=3440x1416
+bench: blik internal first-paint +183 ms; probe saw it +26 ms later
+bench: blik stamps: t_run_native=0 t_event_loop=2 t_window=7 t_wgpu_instance=33 t_wgpu_device=93 t_integration=93 t_egui_winit=94 t_app_new=94 t_first_frame=112 mono_ms=178 decode_ms=72 scale_ms=0 upload_ms=11
+bench: blik warm run 30: next 23 ms (dwell 1500)
+bench: swayimg warm run 30: map 119 change 143 image 153 ms  ncc 0.88  app_id=swayimg class=None shell=xdg_shell rect=3440x1416
+bench: swayimg warm run 30: next 43 ms (dwell 1500)
+bench: qview warm run 30: map 40 change 51 image 115 ms  ncc 0.88  app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+bench: qview warm run 30: next 24 ms (dwell 1500)
+bench: results appended to ~/playground/claude/image_viewer_organizator/bench/results/2026-10-09-desktop-gpu-gpu-auto.csv
+bench: owner canaries: 27 recorded (foot 25, claude 2), all alive
+bench: rig manifest ~/playground/claude/image_viewer_organizator/bench/results/2026-10-09-desktop-gpu-gpu-auto.manifest.json
+bench: sandbox: 0 drift event(s) during the batch
+chunks [08:16:53]: chunk gpu-auto done in 5.9 min
+chunks [08:16:53]: compare gpu-high-v-auto: FAIL - 8 flagged (gpu-high vs gpu-auto)
+chunks [08:16:53]: compare gpu-peak-v-auto: FAIL - 4 flagged (gpu-peak vs gpu-auto)
+gpu: H-39 (a), journal 0105: blik's set_window swing vs the RX 9070 XT's DPM level - high (memory clock up, the core still sleeps), profile_peak (fixed clocks, no GFXOFF), auto
+  gpu-high         done     2026-10-09 08:03, 5.9 min
+  gpu-peak         done     2026-10-09 08:10, 5.9 min
+  gpu-auto         done     2026-10-09 08:16, 5.9 min
+  gpu-high-v-auto  FAIL     2026-10-09 08:16, 0 min  8 flagged (gpu-high vs gpu-auto)
+  gpu-peak-v-auto  FAIL     2026-10-09 08:16, 0 min  4 flagged (gpu-peak vs gpu-auto)
+  about 0 min left
+chunks [08:16:53]: done - the owner may now restore:  sudo cpupower frequency-set -g powersave   (and restart swayidle)

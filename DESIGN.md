@@ -1189,7 +1189,10 @@ below (D-nnn); entries here are not extended.
   device + configure); run 0 adds ~57 ms in `egui_winit::State::new`. DP-1 placement run
   (journal 0105, 45 warm runs): the same. `set_window` is 51-69 ms fast or 79-138 ms slow,
   in stretches of minutes, at every `--cpus`; every other step is flat (the rest of the
-  start 32-44 ms); runtime power management is ruled out for both GPUs. Next split: H-39.
+  start 32-44 ms); runtime power management is ruled out for both GPUs. GPU level run
+  (journal 0106, 90 runs): the RX 9070 XT held at `high` or `profile_peak` (core awake at
+  ~2530 MHz) changes nothing (slow 20 / 16 / 18 of 30 with auto); the GPU's power state is
+  ruled out. Next split inside `set_window`: H-40.
 - O-14 VIEWER MEMORY BUDGET (opened 2026-08-29 from BENCHMARKS.md): 498 MB RSS on a 16 MP
   folder vs swayimg 179 / feh 81 = a hard-coded `PREFETCH_RADIUS = 3` keeping 7
   full-resolution RGBA frames (63 MB each) under `CACHE_BYTES_CAP = 512 MiB`, plus the

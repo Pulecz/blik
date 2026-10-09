@@ -1,0 +1,44 @@
+{
+ "chunks": {
+  "gpu-auto": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-gpu-gpu-auto.csv"
+   ],
+   "finished": "2026-10-09 08:16",
+   "minutes": 5.9,
+   "note": "",
+   "result": "done"
+  },
+  "gpu-high": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-gpu-gpu-high.csv"
+   ],
+   "finished": "2026-10-09 08:03",
+   "minutes": 5.9,
+   "note": "",
+   "result": "done"
+  },
+  "gpu-high-v-auto": {
+   "finished": "2026-10-09 08:16",
+   "minutes": 0,
+   "note": "8 flagged (gpu-high vs gpu-auto)",
+   "result": "FAIL"
+  },
+  "gpu-peak": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-gpu-gpu-peak.csv"
+   ],
+   "finished": "2026-10-09 08:10",
+   "minutes": 5.9,
+   "note": "",
+   "result": "done"
+  },
+  "gpu-peak-v-auto": {
+   "finished": "2026-10-09 08:16",
+   "minutes": 0,
+   "note": "4 flagged (gpu-peak vs gpu-auto)",
+   "result": "FAIL"
+  }
+ },
+ "marks": []
+}
