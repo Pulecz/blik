@@ -76,6 +76,11 @@ hash, the bench files' hashes, every package. `compare.py` diffs two manifests t
   `bench/scratch/` next to the `.blik-bench-sandbox` sentinel.
 - Round-robin across viewers so drift is shared; load gate (1-min load < 2); versions from `pacman -Q`;
   kernel / sway / mesa / governor recorded in the CSV header.
+- Same CPUs (D-116): `--cpus big` (the default) pins every contender, on both rigs, to the CCD with the
+  larger L3 (CPUs 0-7, 16-23 on the 9950X3D); `small` to the other one; `all` pins nothing, which is
+  what a user sees, and every batch has one such blik chunk. The set is read back from each started
+  process (a mismatch stops the batch) and recorded in the CSV header and the manifest
+  (`contender_cpus`). The driver and its probes are not pinned. Runs before 2026-10-09 were unpinned.
 - The probe's own latency is measured, not guessed: blik prints `first-paint unix_ms=` under `--verbose`,
   the harness logs `probe_delta_internal` = external detection minus that stamp.
 - Warm = file read once before spawn; file-cold = `dd iflag=nocache` on the two images + `fincore` check;

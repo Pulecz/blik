@@ -5,6 +5,9 @@
 # chunk runs round-robin, so drift is shared inside it. `checks` are bench_kit preflight checks; a compare
 # step writes PASS / FAIL into bench/results/RUN.verdict.md and, with on_fail = "mark", marks the rest.
 # Every contender runs with --no-net (journal 0099: XnViewMP's update dialog hid its image).
+# Every contender is pinned to the larger-L3 CCD (bench.py --cpus big, the default; D-116), and every
+# batch adds one unpinned blik chunk (--cpus all). Runs before 2026-10-09 ran unpinned on both rigs,
+# [overnight] included (its rerun would be pinned).
 
 # --- the repeat check alone (DP-1, ~35 min): the same 3-viewer run three times ---
 [reliability]
@@ -27,6 +30,11 @@ id = "rel-C"
 pause_before_min = 10
 args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
 estimate_min = 10
+
+[[reliability.chunk]]
+id = "rel-blik-unpinned"
+args = ["--set", "g80-jpeg", "--viewers", "blik", "--runs", "15", "--next", "--idle", "--idle-runs", "3", "--cpus", "all"]
+estimate_min = 5
 
 [[reliability.chunk]]
 id = "rel-AvB"
@@ -186,3 +194,84 @@ compare = { a = ["g80-warm"], b = ["hl-g80-warm"], controls = ["swayimg", "qview
 [[overnight.chunk]]
 id = "parity-gallery"
 compare = { a = ["gallery"], b = ["hl-gallery"], controls = ["swayimg"] }
+
+# --- T-057 (~35 min, DP-1, the owner's go): where blik's ~55 ms goes and whether CPU placement moves it ---
+[placement]
+note = "T-057, D-116: rel-A's run pinned to the 96 MB CCD, to the 32 MB CCD, and unpinned, on DP-1; blik's eframe start timers (blik_t_*) name the step that holds the ~55 ms of journal 0102's two modes"
+command = ["python", "-I", "bench/bench.py", "--no-net"]
+checks = { display = "DP-1", mode = "3440x1440@175Hz", disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+
+[[placement.chunk]]
+id = "pl-big"
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3", "--cpus", "big"]
+estimate_min = 10
+
+[[placement.chunk]]
+id = "pl-small"
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3", "--cpus", "small"]
+estimate_min = 10
+
+[[placement.chunk]]
+id = "pl-all"
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3", "--cpus", "all"]
+estimate_min = 10
+
+[[placement.chunk]]
+id = "pl-big-v-all"
+compare = { a = ["pl-big"], b = ["pl-all"], controls = ["swayimg", "qview"] }
+
+[[placement.chunk]]
+id = "pl-small-v-all"
+compare = { a = ["pl-small"], b = ["pl-all"], controls = ["swayimg", "qview"] }
+
+# --- bench_kit O-1 rerun (~2 h; T-057): DP-1 and headless twins with identical args, both pinned (D-116);
+# the compares skip the two metrics bound to a rig by nature (journal 0102, bench_kit 0.1.3) ---
+[parity]
+note = "bench_kit O-1: each DP-1 chunk and its headless twin take the same args; open_ncc_fit (the headless capture is cleaner) and idle_vram_dev_delta (DP-1's VRAM holds the display's buffers) are shown, never flagged"
+command = ["python", "-I", "bench/bench.py", "--no-net"]
+checks = { display = "DP-1", mode = "3440x1440@175Hz", disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+
+[[parity.chunk]]
+id = "p-rel"
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
+estimate_min = 10
+
+[[parity.chunk]]
+id = "p-g80"
+args = ["--set", "g80-jpeg", "--runs", "20", "--next"]
+estimate_min = 35
+
+[[parity.chunk]]
+id = "p-gallery"
+args = ["--set", "g80-jpeg", "--runs", "1", "--gallery", "--gallery-runs", "5"]
+estimate_min = 15
+
+[[parity.chunk]]
+id = "hl-p-rel"
+args = ["--rig", "headless", "--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
+checks = { disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+estimate_min = 10
+
+[[parity.chunk]]
+id = "hl-p-g80"
+args = ["--rig", "headless", "--set", "g80-jpeg", "--runs", "20", "--next"]
+checks = { disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+estimate_min = 35
+
+[[parity.chunk]]
+id = "hl-p-gallery"
+args = ["--rig", "headless", "--set", "g80-jpeg", "--runs", "1", "--gallery", "--gallery-runs", "5"]
+checks = { disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+estimate_min = 15
+
+[[parity.chunk]]
+id = "parity-rel"
+compare = { a = ["p-rel"], b = ["hl-p-rel"], controls = ["swayimg", "qview"], skip = ["open_ncc_fit", "idle_vram_dev_delta"] }
+
+[[parity.chunk]]
+id = "parity-g80"
+compare = { a = ["p-g80"], b = ["hl-p-g80"], controls = ["swayimg", "qview"], skip = ["open_ncc_fit", "idle_vram_dev_delta"] }
+
+[[parity.chunk]]
+id = "parity-gallery"
+compare = { a = ["p-gallery"], b = ["hl-p-gallery"], controls = ["swayimg"], skip = ["open_ncc_fit", "idle_vram_dev_delta"] }

@@ -385,6 +385,8 @@ class Bench:
         self.region = None
         self.confirm_region = None
         self.rig = Rig.describe()
+        self.cpus, self.rig["contender_cpus"] = self.contender_cpus(args.cpus)
+        self.pin_checked = False
         # The default image set keeps the bare <date>-<host> names; another set gets a -<set> suffix so
         # two sets run on the same day never share a CSV, a proof dir, or a chart.
         self.set_name = args.set
@@ -620,6 +622,24 @@ class Bench:
         os.environ[kit_rig.TOKEN] = str(self.kit_rig.rt)
         log(f"headless rig up: sway {st['gui']['mode']} on {st['gui']['render_node']}, X {st['gui']['x11']}, bench_kit {bench_kit.describe()}")
 
+    def contender_cpus(self, mode):
+        """D-116: (the CPU set every contender is pinned to, its label). `big` = the L3 domain with the
+        larger cache (the 9950X3D's 96 MB CCD), `small` = the smaller one, `all` = unpinned (None). The
+        driver and its probes are never pinned. The 2026-10-09 night ran unpinned on both rigs."""
+        if mode == "all":
+            return None, "all (unpinned)"
+        sys.path.insert(0, str(KIT))
+        try:
+            from bench_kit.rig import ccds, parse_cpus  # noqa: PLC0415
+        except ImportError as e:
+            raise SystemExit(f"--cpus {mode} needs bench_kit at {KIT} (BENCH_KIT=...): {e}")
+        domains = ccds()
+        if len(domains) < 2:
+            log(f"--cpus {mode}: one L3 domain on this machine, contenders run unpinned")
+            return None, f"all (unpinned: one L3 domain, --cpus {mode})"
+        pick = (max if mode == "big" else min)(domains, key=lambda k: domains[k])
+        return parse_cpus(pick), f"{mode}: {pick} (L3 {domains[pick] // 1024} MB)"
+
     def no_net_prefix(self):
         sys.path.insert(0, str(KIT))
         try:
@@ -762,8 +782,24 @@ class Bench:
 
     def launch(self, argv, env, proc_out):
         """Own session = own process group, so terminate() can kill wrappers (imv's shell script execs the
-        real binary; others fork helpers) in one go."""
-        return subprocess.Popen(argv, env=env, stdout=proc_out, stderr=subprocess.DEVNULL, cwd=str(self.scratch), start_new_session=True)
+        real binary; others fork helpers) in one go. Pinned to `--cpus` before exec (D-116); the set is
+        read back from the started process, and a mismatch stops the batch."""
+        cpus = self.cpus
+        pre = (lambda: os.sched_setaffinity(0, cpus)) if cpus else None
+        proc = subprocess.Popen(argv, env=env, stdout=proc_out, stderr=subprocess.DEVNULL, cwd=str(self.scratch),
+                                start_new_session=True, preexec_fn=pre)
+        try:
+            got = os.sched_getaffinity(proc.pid)
+        except ProcessLookupError:
+            return proc  # exited at once: window_of reports it
+        want = cpus or set(range(os.cpu_count() or 1))
+        if got != want:
+            os.killpg(proc.pid, signal.SIGKILL)  # its own session: the group is ours
+            raise SystemExit(f"FAIL: contender pid {proc.pid} runs on CPUs {sorted(got)}, --cpus {self.args.cpus} wants {sorted(want)}")
+        if not self.pin_checked:
+            self.pin_checked = True
+            log(f"pin check: contender pid {proc.pid} allowed on {len(got)} CPUs = {self.rig['contender_cpus']}")
+        return proc
 
     # ---------- one open run ----------
     def run_open(self, viewer, cond, run, writer, keys=False, dwell_ms=1500, idle=False, occluded=False, grid=False, calibrate=False, zoom=False):
@@ -1220,6 +1256,7 @@ class Bench:
                                 fh.flush()
                 self.probe.stop.set()
             log(f"results appended to {self.csv_path}")
+            m_static["contender_cpus"] = {"mode": self.args.cpus, "cpus": self.rig["contender_cpus"], "driver": "unpinned"}
             m_static["rig"] = ({"kind": "headless", "bench_kit": self.kit.describe(), **self.kit_rig.state()["gui"]}
                                if self.kit_rig else {"kind": "display"})
             dead = sorted(f"{c} {p}" for p, c in canaries.items() if proc_comm(p) != c)
@@ -1311,6 +1348,9 @@ def parse():
     ap.add_argument("--no-net", action="store_true",
                     help="every contender in its own network namespace with only loopback (bench_kit NO_NET): no update "
                          "checks or online fetches during a run (XnViewMP's update dialog covered its image)")
+    ap.add_argument("--cpus", choices=["big", "small", "all"], default="big",
+                    help="D-116: pin every contender to the CPUs of the larger-L3 CCD (big, the default), the smaller one, "
+                         "or none (all: what a user sees); recorded in the CSV header and the manifest")
     ap.add_argument("--quick", action="store_true", help="the ~3 minute REGRESSION preset: blik + swayimg + qview, warm N=10, next + idle/RSS; writes <date>-<host>[-set]-quick.csv and prints the three tables at the end; --viewers / --runs override its parts")
     ap.add_argument("--preflight", action="store_true", help="checks only")
     ap.add_argument("--force", action="store_true", help="run even if preflight failed")
