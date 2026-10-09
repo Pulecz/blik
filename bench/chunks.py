@@ -27,6 +27,6 @@ try:
 except ImportError as e:
     raise SystemExit(f"bench/chunks.py needs bench_kit at {KIT} (BENCH_KIT=...): {e}")
 
-bench_kit.require("0.1.4")
+bench_kit.require("0.2")
 os.chdir(HERE.parent)  # the matrix's commands and paths are relative to the repo root
 sys.exit(chunks.main(sys.argv[1:], defaults={"matrix": "bench/matrix.toml", "results": "bench/results"}))

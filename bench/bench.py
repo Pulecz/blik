@@ -621,7 +621,7 @@ class Bench:
             from bench_kit import rig as kit_rig  # noqa: PLC0415
         except ImportError as e:
             raise SystemExit(f"--rig headless needs bench_kit at {KIT} (BENCH_KIT=...): {e}")
-        bench_kit.require("0.1.1")
+        bench_kit.require("0.2")
         self.kit = bench_kit
         self.kit_rig = kit_rig.Rig("blik", self.scratch / "rig")
         st = self.kit_rig.up(gui=True)
