@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0112 | 2026-10-09 | Spike S15 FAIL for its lead: the X11 viewers' lost windows follow the probe's load (4 of 124), not Xwayland's lazy start (0 of 114) | (this) | - |
 | 0111 | 2026-10-09 | No X11 clipboard on Wayland: blik's start no longer starts Xwayland, App::new 73 -> 37 ms (T-059) | (this) | D-118 |
 | 0110 | 2026-10-09 | blik's compare is bench_kit's now (0.1.4: flag only outside the spread, NOT COMPARABLE) | (this) | bench_kit:D-009 |
 | 0109 | 2026-10-09 | The probe check on DP-1: blik's start swing is gone, image 254 -> 152 ms (D-117) | (this) | D-117 |

@@ -1,0 +1,25 @@
+rep,gap_s,keeper,load,client,xw_before,xw_at_map,lazy_start,map_ms,outcome,terminate
+1,1.0,off,grim,feh,,876283,1,85.3,window,-terminate 10
+1,4.0,off,grim,nsxiv,,877257,1,75.0,window,-terminate 10
+1,10.0,off,grim,pqiv,,879607,1,212.1,window,-terminate 10
+1,15.0,off,grim,feh,,883128,1,71.6,window,-terminate 10
+2,1.0,off,grim,nsxiv,,883399,1,66.8,window,-terminate 10
+2,4.0,off,grim,pqiv,,884557,1,166.0,window,-terminate 10
+2,10.0,off,grim,feh,,886810,1,74.2,window,-terminate 10
+2,15.0,off,grim,nsxiv,,890036,1,70.0,window,-terminate 10
+3,1.0,off,grim,pqiv,,890303,1,162.4,window,-terminate 10
+3,4.0,off,grim,feh,,891284,1,60.0,window,-terminate 10
+3,10.0,off,grim,nsxiv,,895070,1,76.5,window,-terminate 10
+3,15.0,off,grim,pqiv,,899538,1,160.6,window,-terminate 10
+4,1.0,off,grim,feh,,899957,1,74.0,window,-terminate 10
+4,4.0,off,grim,nsxiv,,902291,1,80.8,window,-terminate 10
+4,10.0,off,grim,pqiv,,905958,1,176.8,window,-terminate 10
+4,15.0,off,grim,feh,,909403,1,78.7,window,-terminate 10
+5,1.0,off,grim,nsxiv,,909680,1,78.7,window,-terminate 10
+5,4.0,off,grim,pqiv,,910558,1,165.5,window,-terminate 10
+5,10.0,off,grim,feh,,912889,1,77.4,window,-terminate 10
+5,15.0,off,grim,nsxiv,,916228,1,,no window,-terminate 10
+6,1.0,off,grim,pqiv,,924853,1,170.7,window,-terminate 10
+6,4.0,off,grim,feh,,925821,1,64.3,window,-terminate 10
+6,10.0,off,grim,nsxiv,,928035,1,71.5,window,-terminate 10
+6,15.0,off,grim,pqiv,,931376,1,165.8,window,-terminate 10
