@@ -7,10 +7,11 @@ tables and charts from it. Re-run on every release; the history stays in `bench/
 ## 2026-10-09 overnight (blik 0.6.24): recorded, NOT a baseline
 The repeat check failed, so the verdict below (2026-09-01) stays the current one. On DP-1
 blik's toolkit start is either ~105 or ~160 ms, and the median follows the mix; the headless
-rig, which pins viewers to one CCD, never showed the slow mode (lead: CPU placement, H-37,
-T-057). The night's tables, failed runs and the confounded headless parity are in journal 0102;
-the CSVs, manifests and `overnight.verdict.md` are in `bench/results/`. Read with those caveats:
-blik next 42 -> 29 ms and resident memory 469 -> 214 MB since 0.4.1.
+rig never showed the slow mode. The cause is open (T-057): neither rig was pinned, so journal
+0102's CPU placement lead is superseded (D-116). The night's tables, failed runs and the
+confounded headless parity are in journal 0102; the CSVs, manifests and `overnight.verdict.md`
+are in `bench/results/`. Read with those caveats: blik next 42 -> 29 ms and resident memory
+469 -> 214 MB since 0.4.1.
 
 ## Verdict (2026-09-01, blik 0.4.1, twelve viewers)
 - blik is 9th of twelve to put the image on screen: 241 ms warm median vs qView 122, feh

@@ -4,7 +4,8 @@
 - **Commits:** this commit (the night's CSVs, manifests, verdicts and log)
 - **Tier:** 2
 - **Decisions:** D-113, D-115 (no new D-row: nothing the night measured is clean enough to rule;
-  the pinning choice waits on the owner, H-37)
+  the pinning choice waits on the owner, H-37). Later: D-116 (pinning ruled; the placement
+  lead below is SUPERSEDED, neither rig was pinned)
 - **Done when:** (T-054's) reliability PASS recorded, every baseline chunk done, BENCHMARKS.md
   gets a 0.6.24 baseline section. **Not met:** the repeat check FAILED, so the numbers below
   are recorded, marked, and are not a baseline.
@@ -59,8 +60,13 @@ The same 3-viewer run three times on DP-1: A, B right after, C after a 10 minute
     slow).
   - swayimg and qView have no modes. On the headless rig, blik ran in the fast mode in all
     15 runs.
-- **The lead (UNVERIFIED): where the CPU runs blik.**
-  - The headless rig pins every contender to CPUs 0-7 and 16-23 (bench_kit
+- **The lead (UNVERIFIED): where the CPU runs blik.** SUPERSEDED 2026-10-09 (D-116): wrong.
+  Neither rig was pinned: bench.py's `Bench.launch` starts every contender, on both rigs, with
+  a plain Popen and never calls the kit's `spawn_contender`. The first two bullets below were
+  read off the kit's docstring, not off blik's launch path. The headless rig was fast in 15 of
+  15 runs unpinned, so placement does not separate the rigs. The test is now timers inside the
+  eframe start plus a placement run (T-057).
+  - (wrong) The headless rig pins every contender to CPUs 0-7 and 16-23 (bench_kit
     `rig.spawn_contender` -> `bench_cpus`, "the CCD with the larger L3"), and its probe to the
     other CCD.
   - blik's own DP-1 path (bench.py; T-055 has not moved it onto the kit yet) pins nothing.
@@ -75,7 +81,8 @@ The same 3-viewer run three times on DP-1: A, B right after, C after a 10 minute
 
 ## Headless parity (bench_kit O-1): not measured cleanly
 - parity-rel: 9 flags; parity-g80: 28 flags; parity-gallery: PASS. None of it is a verdict:
-  - **CPU placement:** pinned on one rig only (above).
+  - **CPU placement:** pinned on one rig only (above). SUPERSEDED (D-116): neither rig was
+    pinned, so placement is not a confound of this compare.
   - **The twins differ:**
     - hl-g80-warm ran 5 runs with idle, against g80-warm's 20 without;
     - hl-gallery ran 3 gallery runs, against 5.
@@ -93,8 +100,8 @@ The same 3-viewer run three times on DP-1: A, B right after, C after a 10 minute
     Neither belongs in a parity compare.
 - What matched where both sides had 15 runs (rel), open-to-pixels: blik +0.9 %, swayimg +0.4 %,
   qView -3.3 %.
-- O-1 stays open. The next parity run pins both rigs alike and gives the twins identical
-  arguments.
+- O-1 stays open. The next parity run pins both rigs alike (D-116: both were unpinned this
+  night) and gives the twins identical arguments.
 
 ## The 0.6.24 numbers (recorded and marked: not a baseline)
 From `python -I bench/plot.py <csv> --out <scratch> --table <scratch>/t.md` (verbatim), g80-jpeg,
@@ -180,6 +187,8 @@ DP-1, 20 runs. blik's line carries its two modes.
   still show both modes. Then the next suspects are the real output's surface feedback
   (scanout tranches that the headless output never sends) and Mesa's swapchain setup;
   stamps inside the vendored eframe start (O-7) would split them. **Check:** H-37.
+  BROKEN 2026-10-09 before any run (D-116): the premise "the headless rig pins" was false, and
+  the unpinned headless rig never showed the slow mode. The timers go in first (T-057).
 - **Assumed:** the controls' A vs B flags are chance (each shift is inside its IQR). **Would
   break if:** a spread-aware compare (the kit's T-006) still flags them.
 - **Assumed:** the night's numbers for the other eleven viewers are usable as a rough map.

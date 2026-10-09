@@ -58,8 +58,10 @@ T-053). T-015 disk cache done, off by default (D-112, journal 0095); 0.6.24 TAGG
 T-022 image sets done (D-114, journal 0096). Chunked bench (journal 0097), never kill by name
 (journal 0098), the bench on ../bench_kit with a headless rig (D-115, journal 0099), the DP-1
 calibrate (journal 0100), standard 2.8.1 (journal 0101). The overnight bench (journal 0102):
-21 chunks done, repeat check FAIL (blik's toolkit start bimodal on DP-1; lead: CPU placement,
-the headless rig pins, DP-1 does not), parity confounded; next: H-37 (pinning), T-057, T-058.
+21 chunks done, repeat check FAIL (blik's toolkit start bimodal on DP-1, cause open;
+neither rig was pinned), parity confounded. D-116 pins both rigs to the 96 MB CCD (+ one
+unpinned blik chunk); next: T-057 (pinning, eframe start timers, the placement run's go),
+T-058.
 T-011 post-1.0; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-024 as amended by D-111 and D-113.
 
