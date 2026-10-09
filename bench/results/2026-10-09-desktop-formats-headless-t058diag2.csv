@@ -1,0 +1,60 @@
+# date: 2026-10-09
+# host: desktop
+# kernel: 7.2.9-arch1-1
+# cpu: AMD Ryzen 9 9950X3D 16-Core Processor
+# governor: performance
+# sway: sway 1:1.12-4
+# mesa: mesa 1:26.2.4-1
+# grim: grim 1.5.0-2
+# wtype: wtype 0.4-2
+# output: HEADLESS-1 3440x1440@175Hz scale 1.0
+# contender_cpus: big: 0-7,16-23 (L3 96 MB)
+# rig: headless {"wayland": "wayland-1", "swaysock": "/tmp/bench-kit-blik-1000/sway-ipc.1000.1495412.sock", "x11": ":1", "mode": "3440x1440@175Hz", "reserved_top_bottom": [0, 24], "render_node": "/dev/dri/renderD128", "renderer": "gles2"}
+# no_net: yes (bench_kit NO_NET)
+# probe: grim region probe, PAUSED from each launch until its window maps (D-117) and during idle / occluded / panel windows (journal 0099)
+# set: formats
+# metric units: ms | pct | kB | ratio; valid=no rows are kept for the record and excluded from the charts
+viewer,version,condition,metric,unit,run,value,valid,note
+oculante,oculante 0.9.6-1,first-run,open_t_map,ms,0,60.6,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416"
+oculante,oculante 0.9.6-1,first-run,open_t_change,ms,0,97.8,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416"
+oculante,oculante 0.9.6-1,first-run,open_t_image,ms,0,107.3,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416; probe_period_max=13ms"
+oculante,oculante 0.9.6-1,first-run,open_ncc_fit,ratio,0,0.8,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416"
+oculante,oculante 0.9.6-1,warm,open_t_map,ms,1,90.4,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416"
+oculante,oculante 0.9.6-1,warm,open_t_change,ms,1,96.8,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416"
+oculante,oculante 0.9.6-1,warm,open_t_image,ms,1,106.1,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms"
+oculante,oculante 0.9.6-1,warm,open_ncc_fit,ratio,1,0.8,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416"
+oculante,oculante 0.9.6-1,warm,open_t_map,ms,2,64.5,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416"
+oculante,oculante 0.9.6-1,warm,open_t_change,ms,2,100.1,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416"
+oculante,oculante 0.9.6-1,warm,open_t_image,ms,2,109.9,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416; probe_period_max=13ms"
+oculante,oculante 0.9.6-1,warm,open_ncc_fit,ratio,2,0.8,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416"
+oculante,oculante 0.9.6-1,warm,open_t_map,ms,3,67.9,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416"
+oculante,oculante 0.9.6-1,warm,open_t_change,ms,3,101.6,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416"
+oculante,oculante 0.9.6-1,warm,open_t_image,ms,3,110.2,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416; probe_period_max=11ms"
+oculante,oculante 0.9.6-1,warm,open_ncc_fit,ratio,3,0.8,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416"
+oculante,oculante 0.9.6-1,warm,open_t_map,ms,4,92.5,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416"
+oculante,oculante 0.9.6-1,warm,open_t_change,ms,4,98.0,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416"
+oculante,oculante 0.9.6-1,warm,open_t_image,ms,4,106.7,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416; probe_period_max=10ms"
+oculante,oculante 0.9.6-1,warm,open_ncc_fit,ratio,4,0.8,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416"
+oculante,oculante 0.9.6-1,warm,open_t_map,ms,5,94.0,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416"
+oculante,oculante 0.9.6-1,warm,open_t_change,ms,5,100.5,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416"
+oculante,oculante 0.9.6-1,warm,open_t_image,ms,5,110.1,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms"
+oculante,oculante 0.9.6-1,warm,open_ncc_fit,ratio,5,0.8,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416"
+oculante,oculante 0.9.6-1,warm,open_t_map,ms,6,64.3,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416"
+oculante,oculante 0.9.6-1,warm,open_t_change,ms,6,95.2,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416"
+oculante,oculante 0.9.6-1,warm,open_t_image,ms,6,104.6,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416; probe_period_max=11ms"
+oculante,oculante 0.9.6-1,warm,open_ncc_fit,ratio,6,0.8,yes,"native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,first-run,open_t_map,ms,0,316.7,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,first-run,open_t_change,ms,0,395.8,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,first-run,open_t_image,ms,0,408.4,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416; probe_period_max=14ms"
+xnviewmp,xnviewmp 1.11.5-1,first-run,open_ncc_fit,ratio,0,0.1,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,first-run,next_t_image,ms,0,1658.1,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; dwell=6000; key=Page_Down; tap=32ms; probe_period_max=27ms"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_t_map,ms,1,639.5,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_t_change,ms,1,755.0,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_t_image,ms,1,773.4,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416; probe_period_max=21ms"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_ncc_fit,ratio,1,0.1,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,warm,next_t_image,ms,1,1244.0,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; dwell=6000; key=Page_Down; tap=27ms; probe_period_max=13ms"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_t_map,ms,2,317.1,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_t_change,ms,2,402.9,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_t_image,ms,2,412.9,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416; probe_period_max=14ms"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_ncc_fit,ratio,2,0.1,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,warm,next_t_image,ms,2,1120.7,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; dwell=6000; key=Page_Down; tap=27ms; probe_period_max=13ms"

@@ -68,6 +68,10 @@ are in `bench/results/`. Read with those caveats: blik next 42 -> 29 ms and resi
   cost. The reference match (NCC against
   the test image scaled to the fit rect) is logged, not gated - viewers with a title bar or
   menu bar shift the layout.
+- The probe squares are chosen so that both images have content there, however a viewer
+  draws them: fitted or 1:1, as stored or EXIF-turned, and moved down by the viewer's own
+  bars (D-120, journal 0113). Only pics2's squares changed; every other set keeps the
+  squares of earlier batches.
 - Probe latency was MEASURED against blik's own stamp: blik prints `first-paint unix_ms=`
   when the texture is uploaded; external minus internal = 24 ms median, 30 ms p95 (N=20). It
   is the same for every viewer, so it is left inside the numbers rather than subtracted.
@@ -362,7 +366,10 @@ run 1 lost the Xwayland window race).
   cost feh 4 warm + 2 cold runs, pqiv 3 + 3, nsxiv 0 + 3 (each is a `valid=no` row, the N in
   the tables says what is left). Since 2026-09-01 the driver aborts such a run as soon as
   the process is gone; these ones sat alive without a sway node, so they cost their full
-  timeout.
+  timeout. The cause (spike S15, journal 0112): the probe's screen copies running during the
+  launch. With that load: 4 hangs in 124 launches; without it: 0 in 114. D-117 pauses the
+  probe until the window maps. A headless 12-viewer batch then had 0 in 33 X11 launches
+  (journal 0113).
 - Layout: nomacs keeps its menu + status bar, XnViewMP its toolbar, feh its X title, pqiv
   scales the image to 80% of the window (its non-fullscreen default) - the probe region is
   inside the image either way, but the reference match (NCC) is low for them; the detector
@@ -389,13 +396,16 @@ run 1 lost the Xwayland window race).
   `imagelist.adjacent=true` (a single file argument is otherwise a one-image list). Native,
   no toolkit.
 - oculante 0.9.2: `WINIT_UNIX_BACKEND=x11`; default config.json. Maintenance-mode winit
-  0.28.
+  0.28. From 2026-10-09 (0.9.6): native Wayland, no env. Its config.json, seeded under
+  `XDG_DATA_HOME`, sets `fit_image_on_window_resize=true`. As shipped, it kept its first,
+  pre-tiling fit, ~86 % big and ~250 px left of centre (D-121, journal 0113).
 - nomacs 3.23.3: Qt6 native Wayland; seed conf skips the first-run dialogs, docks and update
   check.
 - feh 3.12.3: `--scale-down -x -N -B black --sort filename --start-at FILE DIR`. X11 only.
 - XnViewMP 1.11.5: private HOME with a seed `xnview.ini` (`startBrowser=false
   oneInstance=false updater=0 survey=0`, `[Viewer] fit=1`). Native Wayland (app_id `XnView`,
-  bundled Qt 5.15).
+  bundled Qt 5.15). Next after the 7207x7002 SVG is not measured (`skip_next`, D-121): it
+  drops a key pressed 1.5 s after the picture shows, while it still renders it.
 - Loupe 50.0: GTK4 + glycin sandboxed decoders; launched from the CLI so the pid owns the
   window.
 - imv 5.0.1: `imv -s shrink -n FILE DIR` (a single file argument is a one-image list; `-n`

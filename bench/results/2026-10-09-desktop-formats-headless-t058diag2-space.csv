@@ -1,0 +1,32 @@
+# date: 2026-10-09
+# host: desktop
+# kernel: 7.2.9-arch1-1
+# cpu: AMD Ryzen 9 9950X3D 16-Core Processor
+# governor: performance
+# sway: sway 1:1.12-4
+# mesa: mesa 1:26.2.4-1
+# grim: grim 1.5.0-2
+# wtype: wtype 0.4-2
+# output: HEADLESS-1 3440x1440@175Hz scale 1.0
+# contender_cpus: big: 0-7,16-23 (L3 96 MB)
+# rig: headless {"wayland": "wayland-1", "swaysock": "/tmp/bench-kit-blik-1000/sway-ipc.1000.1517703.sock", "x11": ":1", "mode": "3440x1440@175Hz", "reserved_top_bottom": [0, 24], "render_node": "/dev/dri/renderD128", "renderer": "gles2"}
+# no_net: yes (bench_kit NO_NET)
+# probe: grim region probe, PAUSED from each launch until its window maps (D-117) and during idle / occluded / panel windows (journal 0099)
+# set: formats
+# metric units: ms | pct | kB | ratio; valid=no rows are kept for the record and excluded from the charts
+viewer,version,condition,metric,unit,run,value,valid,note
+xnviewmp,xnviewmp 1.11.5-1,first-run,open_t_map,ms,0,315.5,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,first-run,open_t_change,ms,0,393.3,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,first-run,open_t_image,ms,0,405.7,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416; probe_period_max=13ms"
+xnviewmp,xnviewmp 1.11.5-1,first-run,open_ncc_fit,ratio,0,0.1,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,first-run,next_t_image,ms,0,,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; dwell=1500; key=space; no change within 10s"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_t_map,ms,1,337.5,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_t_change,ms,1,419.1,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_t_image,ms,1,430.9,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416; probe_period_max=17ms"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_ncc_fit,ratio,1,0.1,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,warm,next_t_image,ms,1,,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; dwell=1500; key=space; no change within 10s"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_t_map,ms,2,371.3,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_t_change,ms,2,467.7,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_t_image,ms,2,478.5,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416; probe_period_max=15ms"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_ncc_fit,ratio,2,0.1,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,warm,next_t_image,ms,2,,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; dwell=1500; key=space; no change within 10s"

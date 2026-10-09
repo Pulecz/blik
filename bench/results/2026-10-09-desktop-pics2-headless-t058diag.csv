@@ -1,0 +1,65 @@
+# date: 2026-10-09
+# host: desktop
+# kernel: 7.2.9-arch1-1
+# cpu: AMD Ryzen 9 9950X3D 16-Core Processor
+# governor: performance
+# sway: sway 1:1.12-4
+# mesa: mesa 1:26.2.4-1
+# grim: grim 1.5.0-2
+# wtype: wtype 0.4-2
+# output: HEADLESS-1 3440x1440@175Hz scale 1.0
+# contender_cpus: big: 0-7,16-23 (L3 96 MB)
+# rig: headless {"wayland": "wayland-1", "swaysock": "/tmp/bench-kit-blik-1000/sway-ipc.1000.1387533.sock", "x11": ":1", "mode": "3440x1440@175Hz", "reserved_top_bottom": [0, 24], "render_node": "/dev/dri/renderD128", "renderer": "gles2"}
+# no_net: yes (bench_kit NO_NET)
+# probe: grim region probe, PAUSED from each launch until its window maps (D-117) and during idle / occluded / panel windows (journal 0099)
+# set: pics2
+# metric units: ms | pct | kB | ratio; valid=no rows are kept for the record and excluded from the charts
+viewer,version,condition,metric,unit,run,value,valid,note
+oculante,oculante 0.9.6-1,first-run,open_t_map,ms,0,100.4,no,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416; no image content within 60s
+imv,imv 5.0.1-2,first-run,open_t_map,ms,0,59.2,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1416
+imv,imv 5.0.1-2,first-run,open_t_change,ms,0,181.7,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1416
+imv,imv 5.0.1-2,first-run,open_t_image,ms,0,189.8,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1416; probe_period_max=15ms
+imv,imv 5.0.1-2,first-run,open_ncc_fit,ratio,0,1.0,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1416
+imv,imv 5.0.1-2,first-run,next_t_image,ms,0,32.9,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; dwell=1500; key=bracketright; tap=21ms; probe_period_max=12ms
+qview,qview 7.1-2,first-run,open_t_map,ms,0,51.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,first-run,open_t_change,ms,0,73.2,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,first-run,open_t_image,ms,0,205.4,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416; probe_period_max=21ms
+qview,qview 7.1-2,first-run,open_ncc_fit,ratio,0,0.8,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,first-run,next_t_image,ms,0,28.3,yes,Qt6; AUR package; dwell=1500; key=Right; tap=25ms; probe_period_max=13ms
+feh,feh 3.13.1-1,first-run,open_t_map,ms,0,163.1,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1416
+feh,feh 3.13.1-1,first-run,open_t_change,ms,0,168.1,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1416
+feh,feh 3.13.1-1,first-run,open_t_image,ms,0,175.8,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1416; probe_period_max=8ms
+feh,feh 3.13.1-1,first-run,open_ncc_fit,ratio,0,0.7,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1416
+feh,feh 3.13.1-1,first-run,next_t_image,ms,0,39.0,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; dwell=1500; key=Right; tap=23ms; probe_period_max=13ms
+oculante,oculante 0.9.6-1,warm,open_t_map,ms,1,93.6,no,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416; no image content within 20s
+imv,imv 5.0.1-2,warm,open_t_map,ms,1,54.3,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1416
+imv,imv 5.0.1-2,warm,open_t_change,ms,1,185.8,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1416
+imv,imv 5.0.1-2,warm,open_t_image,ms,1,196.2,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1416; probe_period_max=11ms
+imv,imv 5.0.1-2,warm,open_ncc_fit,ratio,1,1.0,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1416
+imv,imv 5.0.1-2,warm,next_t_image,ms,1,49.1,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; dwell=1500; key=bracketright; tap=33ms; probe_period_max=15ms
+qview,qview 7.1-2,warm,open_t_map,ms,1,40.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,open_t_change,ms,1,58.3,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,open_t_image,ms,1,187.8,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416; probe_period_max=21ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,1,0.8,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,next_t_image,ms,1,32.1,yes,Qt6; AUR package; dwell=1500; key=Right; tap=28ms; probe_period_max=13ms
+feh,feh 3.13.1-1,warm,open_t_map,ms,1,160.7,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1416
+feh,feh 3.13.1-1,warm,open_t_change,ms,1,166.0,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1416
+feh,feh 3.13.1-1,warm,open_t_image,ms,1,174.9,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1416; probe_period_max=9ms
+feh,feh 3.13.1-1,warm,open_ncc_fit,ratio,1,0.7,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1416
+feh,feh 3.13.1-1,warm,next_t_image,ms,1,46.0,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; dwell=1500; key=Right; tap=26ms; probe_period_max=16ms
+oculante,oculante 0.9.6-1,warm,open_t_map,ms,2,95.1,no,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416; no image content within 20s
+imv,imv 5.0.1-2,warm,open_t_map,ms,2,45.8,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1416
+imv,imv 5.0.1-2,warm,open_t_change,ms,2,174.4,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1416
+imv,imv 5.0.1-2,warm,open_t_image,ms,2,183.8,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms
+imv,imv 5.0.1-2,warm,open_ncc_fit,ratio,2,1.0,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1416
+imv,imv 5.0.1-2,warm,next_t_image,ms,2,35.4,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; dwell=1500; key=bracketright; tap=25ms; probe_period_max=11ms
+qview,qview 7.1-2,warm,open_t_map,ms,2,45.8,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,open_t_change,ms,2,55.6,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,open_t_image,ms,2,188.6,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416; probe_period_max=18ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,2,0.8,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,next_t_image,ms,2,30.2,yes,Qt6; AUR package; dwell=1500; key=Right; tap=20ms; probe_period_max=12ms
+feh,feh 3.13.1-1,warm,open_t_map,ms,2,159.9,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1416
+feh,feh 3.13.1-1,warm,open_t_change,ms,2,164.7,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1416
+feh,feh 3.13.1-1,warm,open_t_image,ms,2,171.7,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1416; probe_period_max=8ms
+feh,feh 3.13.1-1,warm,open_ncc_fit,ratio,2,0.7,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1416
+feh,feh 3.13.1-1,warm,next_t_image,ms,2,43.4,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; dwell=1500; key=Right; tap=24ms; probe_period_max=11ms

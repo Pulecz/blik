@@ -1,0 +1,248 @@
+{
+ "manifest_version": 1,
+ "host": "desktop",
+ "cpu_model": "AMD Ryzen 9 9950X3D 16-Core Processor",
+ "kernel": {
+  "running": "7.2.9-arch1-1",
+  "installed": "linux 7.2.9.arch1-1",
+  "match": true,
+  "cmdline": "BOOT_IMAGE=/vmlinuz-linux root=<redacted> rw loglevel=3 split_lock_detect=off",
+  "microcode": "amd-ucode 20260916-1"
+ },
+ "graphics": {
+  "packages": {
+   "mesa": "mesa 1:26.2.4-1",
+   "vulkan-radeon": "vulkan-radeon 1:26.2.4-1",
+   "vulkan-icd-loader": "vulkan-icd-loader 1.4.363.0-1",
+   "libdrm": "libdrm 2.4.134-1",
+   "sway": "sway 1:1.12-4",
+   "wlroots0.19": "wlroots0.19 0.19.3-1",
+   "xorg-xwayland": "xorg-xwayland 24.1.14-1",
+   "linux-firmware-amdgpu": "linux-firmware-amdgpu 20260916-1",
+   "linux-firmware-atheros": "linux-firmware-atheros 20260916-1",
+   "linux-firmware-broadcom": "linux-firmware-broadcom 20260916-1",
+   "linux-firmware-cirrus": "linux-firmware-cirrus 20260916-1",
+   "linux-firmware-intel": "linux-firmware-intel 20260916-1",
+   "linux-firmware-mediatek": "linux-firmware-mediatek 20260916-1",
+   "linux-firmware-other": "linux-firmware-other 20260916-1",
+   "linux-firmware-radeon": "linux-firmware-radeon 20260916-1",
+   "linux-firmware-realtek": "linux-firmware-realtek 20260916-1",
+   "linux-firmware-whence": "linux-firmware-whence 20260916-1"
+  },
+  "gpus": [
+   {
+    "card": "card0",
+    "pci": "0000:7d:00.0",
+    "vram_total_mb": 2048,
+    "boot_vga": "0"
+   },
+   {
+    "card": "card1",
+    "pci": "0000:03:00.0",
+    "vram_total_mb": 16304,
+    "boot_vga": "1"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "HEADLESS-1",
+    "active": true,
+    "mode": "3440x1440@175.000Hz",
+    "scale": 1.0,
+    "adaptive_sync": "disabled",
+    "make_model": "Unknown Unknown"
+   }
+  ],
+  "open_windows": {
+   "count": 0,
+   "by_app_id": {}
+  }
+ },
+ "blik": {
+  "describe": "v0.6.25-2-ga073022-dirty",
+  "head": "fc4f1e90540747bcb566988f295b308de80d863b",
+  "log": [
+   "fc4f1e9 chore(bench): log what sway shows on \"no window\", screenshot failed detections (T-058)",
+   "61fc9dd docs: H-44 passed - fold it, tag v0.6.25; rules for owner test scripts",
+   "2abf27f chore(release): 0.6.25 - no X11 clipboard on Wayland (T-059)",
+   "3bda74d fix: no X11 clipboard on Wayland - blik's start no longer starts Xwayland (T-059, D-118)",
+   "8db345c docs: compare view (T-051) is a v1.0 gate again (D-119, amends D-111)"
+  ],
+  "status_short": [
+   "M bench/bench.py",
+   " M bench/viewers.toml",
+   " M justfile"
+  ],
+  "version": "blik 0.6.24",
+  "binary_sha256": "013f28b4f6779852729d7f2defcc3dc7e5c1eb6ecf16ae4cb5b998c50e073a75",
+  "binary_mtime": "2026-10-09T12:02:37",
+  "build": "just bench-build (turbo, avif-out, heif, libwebp, png-squeeze, jxl)",
+  "rustc": "rustc 1.99.0 (b940084d7 2026-09-28) (Arch Linux rust 1:1.99.0-1)"
+ },
+ "bench_files_sha256": {
+  "bench/bench.py": "2d947993ab4904dc853a09935d5fdd12fc218b17c9ffcfd7f6769e535ea773ab",
+  "bench/manifest.py": "f3e98d969f47dc36dc28f0d494449fd3839bd217d817145eac6b89bc112d8eb8",
+  "bench/scratch/viewers-xnv-space.toml": "521688c61f183459684d073abd304ae17ba6243d0f24d004aab652d118e6a67c",
+  "bench/images/SOURCES.toml": "142cc066b272794c131249c24babc3242392f1696b15c8e7a1486dc881cc59e6",
+  "bench/images/formats/SET.toml": "839d08401d9456531f5fc6eb0136aa1c9bfc675a101893e5d99a6da7653667cf"
+ },
+ "command": [
+  "bench/bench.py",
+  "--rig",
+  "headless",
+  "--no-net",
+  "--tag",
+  "t058diag2",
+  "--force",
+  "--set",
+  "formats",
+  "--first",
+  "16-svg-big.svg",
+  "--second",
+  "17-svg.svg",
+  "--viewers",
+  "xnviewmp",
+  "--runs",
+  "2",
+  "--next",
+  "--viewers-file",
+  "bench/scratch/viewers-xnv-space.toml",
+  "--tag",
+  "t058diag2-space"
+ ],
+ "viewer_versions": {
+  "xnviewmp": "xnviewmp 1.11.5-1"
+ },
+ "packages_count": 3400,
+ "packages_sha256": "fcabab69a247745e018f00bead89705fb77597e4850ab58d22afc2ddb9aa6baf",
+ "contender_cpus": {
+  "mode": "big",
+  "cpus": "big: 0-7,16-23 (L3 96 MB)",
+  "driver": "unpinned"
+ },
+ "probe": "grim region probe, PAUSED from each launch until its window maps (D-117) and during idle / occluded / panel windows (journal 0099)",
+ "rig": {
+  "kind": "headless",
+  "bench_kit": "0.2.3 (v0.2.3-2-g42d21fd)",
+  "wayland": "wayland-1",
+  "swaysock": "/tmp/bench-kit-blik-1000/sway-ipc.1000.1517703.sock",
+  "x11": ":1",
+  "mode": "3440x1440@175Hz",
+  "reserved_top_bottom": [
+   0,
+   24
+  ],
+  "render_node": "/dev/dri/renderD128",
+  "renderer": "gles2"
+ },
+ "owner_canaries": {
+  "recorded": 42,
+  "by_comm": {
+   "foot": 35,
+   "claude": 7
+  },
+  "dead_after": [
+   "foot 1517630"
+  ]
+ },
+ "start": {
+  "phase": "start",
+  "time": "2026-10-09T13:40:14+0200",
+  "uptime_s": 74267,
+  "load": [
+   "11.44",
+   "9.05",
+   "8.93"
+  ],
+  "mem_mb": {
+   "MemTotal": 94104,
+   "MemAvailable": 74371,
+   "SwapTotal": 8191,
+   "SwapFree": 7014
+  },
+  "cpu_temp_c": {
+   "Tctl": 75.75,
+   "Tccd1": 60.125,
+   "Tccd2": 70.0
+  },
+  "top_cpu_processes": [
+   "program-1 145.0%",
+   "rustc 100.0%",
+   "program-2 43.0%",
+   "program-3 13.0%",
+   "sway 10.0%",
+   "claude 9.0%",
+   "program-4 9.0%",
+   "program-4 8.0%",
+   "program-5 5.0%",
+   "claude 4.0%"
+  ],
+  "cpu": {
+   "governor": "performance",
+   "epp": "performance",
+   "driver": "amd-pstate-epp",
+   "boost": "1",
+   "online_cpus": 32
+  },
+  "gpu": {
+   "card0": {
+    "dpm_level": "auto",
+    "sclk_now": "0: 600Mhz *"
+   },
+   "card1": {
+    "dpm_level": "auto",
+    "sclk_now": "1: 761Mhz *"
+   }
+  }
+ },
+ "end": {
+  "phase": "end",
+  "time": "2026-10-09T13:40:52+0200",
+  "uptime_s": 74305,
+  "load": [
+   "15.83",
+   "10.40",
+   "9.39"
+  ],
+  "mem_mb": {
+   "MemTotal": 94104,
+   "MemAvailable": 72771,
+   "SwapTotal": 8191,
+   "SwapFree": 7014
+  },
+  "cpu_temp_c": {
+   "Tctl": 76.125,
+   "Tccd1": 77.75,
+   "Tccd2": 63.875
+  },
+  "top_cpu_processes": [
+   "rustc 1198.0%",
+   "program-1 296.0%",
+   "program-2 146.0%",
+   "sway 29.0%",
+   "program-4 26.0%",
+   "program-5 14.0%",
+   "program-3 12.0%",
+   "foot 11.0%",
+   "claude 10.0%",
+   "claude 7.0%"
+  ],
+  "cpu": {
+   "governor": "performance",
+   "epp": "performance",
+   "driver": "amd-pstate-epp",
+   "boost": "1",
+   "online_cpus": 32
+  },
+  "gpu": {
+   "card0": {
+    "dpm_level": "auto",
+    "sclk_now": "0: 600Mhz *"
+   },
+   "card1": {
+    "dpm_level": "auto",
+    "sclk_now": "1: 1413Mhz *"
+   }
+  }
+ }
+}

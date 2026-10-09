@@ -43,7 +43,7 @@ from datetime import date
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
@@ -55,6 +55,13 @@ IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp", ".avif", ".heic", ".heif", "
                   ".bmp", ".svg")  # T-022 added tif / bmp / svg (the formats set)
 STDDEV_TH = 8.0  # grayscale stddev above which a region holds "content"
 CHANGE_TH = 6.0  # mean abs diff vs the baseline / previous image above which "something changed"
+# D-120: today's probe squares stay unless images 1 and 2, in every way a viewer may draw them, keep
+# this margin there (stddev above KEEP_STD, image 1 vs 2 mean difference above KEEP_DIFF).
+KEEP_STD = STDDEV_TH + 2.0
+# D-120: px a viewer's own bars move its picture down from the window centre (an X11 title bar is 31 px,
+# oculante's toolbar 36, both on top). Squares that have to move are ranked over these offsets too.
+SHIFTS = (0, 16, 32)
+KEEP_DIFF = 2 * CHANGE_TH
 # Every contender's environment carries this variable with the batch's own token. A process is
 # stopped only when it was started here (its recorded pid group) or its /proc environ carries the
 # token: never by name (owner's global rule after unda's `pkill -x foot` closed every terminal,
@@ -548,7 +555,9 @@ class Bench:
             env["XDG_CONFIG_HOME"] = str(home / ".config")
         seed = HERE / "seed" / viewer.name
         if seed.exists() and not (base / ".seeded").exists():
-            shutil.copytree(seed, Path(env["XDG_CONFIG_HOME"]), dirs_exist_ok=True)
+            # oculante keeps its config.json under XDG_DATA_HOME (`seed_into = "data"` in viewers.toml)
+            into = env["XDG_DATA_HOME"] if viewer.spec.get("seed_into") == "data" else env["XDG_CONFIG_HOME"]
+            shutil.copytree(seed, Path(into), dirs_exist_ok=True)
             (base / ".seeded").touch()
         env.update(viewer.spec.get("env", {}))
         env[TOKEN_VAR] = self.token
@@ -585,28 +594,104 @@ class Bench:
         region_px = 64 if min(dw, dh) < 200 else REGION
         # The grid over the fitted rect first (the regions every batch before 2026-10-09 used), minus what
         # falls outside the shared rect; a grid over the shared rect only when fewer than two survive.
+        def square(x, y):
+            """(image 1's stddev there, the square, its crop) for a square inside both the fitted image 1
+            and the shared rect, else None."""
+            lx, ly = int(x - fx), int(y - fy)
+            if lx < 0 or ly < 0 or lx + region_px > ref.shape[1] or ly + region_px > ref.shape[0]:
+                return None
+            if x < dx or y < dy or x + region_px > dx + dw or y + region_px > dy + dh:
+                return None
+            crop = ref[ly : ly + region_px, lx : lx + region_px]
+            return float(crop.std()), (x, y, region_px, region_px), crop
+
         cands = []
         for gx, gy, gw, gh in ((fx, fy, fw, fh), (dx, dy, dw, dh)):
             for ry in (0.2, 0.3, 0.4, 0.6, 0.7, 0.8):
                 for rx in (0.15, 0.25, 0.35, 0.65, 0.75, 0.85):
-                    x = int(gx + rx * gw - region_px / 2)
-                    y = int(gy + ry * gh - region_px / 2)
-                    lx, ly = int(x - fx), int(y - fy)
-                    if lx < 0 or ly < 0 or lx + region_px > ref.shape[1] or ly + region_px > ref.shape[0]:
-                        continue
-                    if x < dx or y < dy or x + region_px > dx + dw or y + region_px > dy + dh:
-                        continue
-                    crop = ref[ly : ly + region_px, lx : lx + region_px]
-                    cands.append((float(crop.std()), (x, y, region_px, region_px), crop))
+                    c = square(int(gx + rx * gw - region_px / 2), int(gy + ry * gh - region_px / 2))
+                    if c:
+                        cands.append(c)
             if len(cands) >= 2:
                 break
         cands.sort(key=lambda c: -c[0])
-        self.region = cands[0][1]
-        self.region_ref = cands[0][2]
-        far = [c for c in cands[1:] if abs(c[1][0] - self.region[0]) > min(600, fw / 2) or abs(c[1][1] - self.region[1]) > min(400, fh / 2)]
-        self.confirm_region = (far or cands[1:])[0][1]
+
+        def far_from(r, pool, apart):
+            return [c for c in pool if c[1] != r and (abs(c[1][0] - r[0]) > apart[0] or abs(c[1][1] - r[1]) > apart[1])]
+
+        far = (min(600, fw / 2), min(400, fh / 2))
+        region = cands[0]
+        confirm = (far_from(region[1], cands, far) or cands[1:])[0]
+        # D-120 (T-058): both squares must hold content in image 2 too, however a viewer draws it (imv, qView
+        # and feh showed pics2's second image 1:1 and the square sat on a flat patch: next was never seen).
+        # Today's squares stay when they do, so earlier batches stay comparable. A pair of one picture in two
+        # formats differs nowhere; its next can never be seen, so the difference does not count there.
+        score = self.square_scores([c[1] for c in cands])
+        differs = any(v[1] > KEEP_DIFF for v in score.values())
+
+        def good(sq):
+            return score[sq][0] > KEEP_STD and (score[sq][1] > KEEP_DIFF or not differs)
+
+        if not (good(region[1]) and good(confirm[1])):
+            old = (region[1], confirm[1])
+            # A finer grid over the shared rect, and a confirm square only clear of the probe square (two
+            # sizes apart): pics2's sliver has its good squares 384 px apart, under the usual 400.
+            fine = [c for c in (square(int(x), int(y)) for x in np.arange(dx, dx + dw - region_px + 1, 16)
+                                for y in np.arange(dy, dy + dh - region_px + 1, 32)) if c]
+            score = self.square_scores([c[1] for c in cands + fine], SHIFTS)
+            pool = [c for c in cands + fine if good(c[1])] or cands + fine
+            pool.sort(key=lambda c: -score[c[1]][0])
+            region = pool[0]
+            confirm = (far_from(region[1], pool, far) or far_from(region[1], pool, (2 * region_px,) * 2) or pool[1:])[0]
+            log(f"probe squares moved (D-120): {old} -> {(region[1], confirm[1])}; lowest stddev over both images "
+                f"{score[old[0]][0]:.1f} / {score[old[1]][0]:.1f} -> {score[region[1]][0]:.1f} / {score[confirm[1]][0]:.1f}")
+            if not (good(region[1]) and good(confirm[1])):
+                log("WARNING: no two squares hold content in every way a viewer may draw both images; next may go unseen")
+        self.region, self.region_ref = region[1], region[2]
+        self.confirm_region = confirm[1]
         self.fit_rect = (fx, fy, fw, fh)
-        log(f"probe region {self.region} (ref stddev {cands[0][0]:.1f}), confirm {self.confirm_region}; fit rect {tuple(round(v) for v in self.fit_rect)}; shared rect {round(dw)}x{round(dh)}")
+        log(f"probe region {self.region} (ref stddev {region[0]:.1f}), confirm {self.confirm_region}; fit rect {tuple(round(v) for v in self.fit_rect)}; shared rect {round(dw)}x{round(dh)}")
+
+    def renderings(self, path):
+        """`path` as a viewer may draw it in the workspace: (screen x, screen y, grayscale array) when
+        fitted (scaled up or down) and when only scaled down (small images 1:1), as stored and, with an
+        EXIF orientation other than 1, turned (D-120)."""
+        wx, wy, ww, wh = self.ws_rect
+        im = self.ref_image(path)
+        ims = [im] + ([ImageOps.exif_transpose(im)] if im.getexif().get(0x112, 1) != 1 else [])
+        out = []
+        for m in ims:
+            iw, ih = m.size
+            fit = min(ww / iw, wh / ih)
+            for w, h in dict.fromkeys((max(1, int(iw * s)), max(1, int(ih * s))) for s in (fit, min(1.0, fit))):
+                g = np.asarray(m.convert("L").resize((w, h), Image.BILINEAR), dtype=np.float32)
+                out.append((wx + (ww - w) / 2, wy + (wh - h) / 2, g))
+        return out
+
+    def square_scores(self, squares, shifts=(0,)):
+        """{square: (the lowest stddev over every rendering of images 1 and 2, the lowest mean difference
+        between an image-1 and an image-2 rendering)}, each rendering also moved down by `shifts` px (a
+        viewer's own bars move its picture). A square outside a rendering scores 0."""
+        one, two = self.renderings(self.file1), self.renderings(self.file2)
+
+        def crop(r, sq, dy):
+            x0, y0, g = r
+            x, y, w, h = sq
+            lx, ly = int(x - x0), int(y - y0 - dy)
+            if lx < 0 or ly < 0 or lx + w > g.shape[1] or ly + h > g.shape[0]:
+                return None
+            return g[ly : ly + h, lx : lx + w]
+
+        out = {}
+        for sq in squares:
+            stds, diffs = [], []
+            for dy in shifts:
+                c1 = [crop(r, sq, dy) for r in one]
+                c2 = [crop(r, sq, dy) for r in two]
+                stds += [float(c.std()) if c is not None else 0.0 for c in c1 + c2]
+                diffs += [float(np.abs(a - b).mean()) if a is not None and b is not None else 0.0 for a in c1 for b in c2]
+            out[sq] = (min(stds), min(diffs))
+        return out
 
     def workspace_restore(self):
         swaymsg("workspace", self.args.workspace)
@@ -977,7 +1062,12 @@ class Bench:
             time.sleep(0.3)
             self.proof_dir.mkdir(parents=True, exist_ok=True)
             sh(["grim", "-o", self.output, "-t", "jpeg", "-q", "70", str(self.proof_dir / f"{viewer.name}-{cond}-open.jpg")])
-        if keys and not grid:
+        skip = (viewer.spec.get("skip_next") or {}).get(self.file1.name) if keys and not grid else None
+        if skip:
+            # T-058: a recorded exclusion (bench/viewers.toml skip_next), not a 10 s wait for a key the viewer drops
+            log(f"{viewer.name} run {run}: next not measured after {self.file1.name} (skip_next: {skip})")
+            rows.append([viewer.name, viewer.version(), cond, "next_t_image", "ms", run, "", "no", f"skip_next: {skip}"])
+        elif keys and not grid:
             self.run_next(viewer, cond, run, proc, gray1, dwell_ms, add, timeout=8 if calibrate else 10)
         if idle and not grid:
             self.run_idle(viewer, cond, run, proc, add, occluded)
@@ -1426,5 +1516,41 @@ def parse():
     return a
 
 
+def selftest_squares():
+    """D-120 on synthetic images, no display: image 1 has its strongest texture on the left; image 2 is
+    small (drawn 1:1 by viewers that do not upscale) and flat on its left half. Today's choice would sit on
+    the left; both squares must end up where image 2 has content in every rendering."""
+    import tempfile  # noqa: PLC0415
+
+    rng = np.random.default_rng(1)
+    with tempfile.TemporaryDirectory() as tmp:
+        one = rng.normal(128, 20, (2000, 3000))
+        one[:, :1500] = rng.normal(128, 60, (2000, 1500))
+        two = rng.normal(128, 40, (400, 600))
+        two[:, :300] = 128
+        b = Bench.__new__(Bench)
+        b.args = argparse.Namespace(workspace="bench")
+        b.scratch = Path(tmp)
+        b.ws_rect = (0, 0, 1200, 800)
+        b.file1, b.file2 = Path(tmp) / "a.png", Path(tmp) / "b.png"
+        for f, a in ((b.file1, one), (b.file2, two)):
+            Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(f)
+        b.image_size = (3000, 2000)
+        said = []
+        global log
+        log, saved = said.append, log
+        try:
+            b.pick_regions()
+        finally:
+            log = saved
+        score = b.square_scores([b.region, b.confirm_region])
+        ok = any("moved (D-120)" in m for m in said) and all(score[sq][0] > KEEP_STD for sq in score)
+        print(f"squares selftest: {'ok' if ok else 'FAIL'} (region {b.region}, confirm {b.confirm_region}, "
+              f"lowest stddev {min(v[0] for v in score.values()):.1f})")
+        return 0 if ok else 1
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--selftest-squares"]:
+        sys.exit(selftest_squares())
     sys.exit(Bench(parse()).main())

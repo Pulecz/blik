@@ -33,7 +33,12 @@ Report back "done", plus anything that looked wrong.
   ```
   and swayidle not running (its pid from `pgrep -a swayidle`, then `kill <pid>`). The LLM
   then runs `python -I bench/chunks.py --run reliability --keep-going --max-wait-min 30` and
-  stays idle until it ends.
+  stays idle until it ends. Right after it, on the same go, about 3 more minutes for T-058's
+  two DP-1 checks (journal 0113):
+  ```
+  python -I bench/bench.py --no-net --set pics2 --calibrate
+  python -I bench/bench.py --no-net --set jpeg-sizes --first d-50mp.jpg --second e-60mp.jpg --viewers xnviewmp --runs 2 --next
+  ```
   Report back: "go" when you can leave the screen.
 - **H-45** (2026-10-09, unblocks bench_kit's O-1 verdict; after H-43) Two parity runs, on two
   different days, about 2 hours each. The DP-1 chunks take the screen; each is followed at once

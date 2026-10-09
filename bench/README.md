@@ -142,8 +142,9 @@ hash, the bench files' hashes, every package. `compare.py` diffs two manifests t
   is the reverse, and the first pics2 batch opened the WebP in nsxiv (rows marked invalid, re-run).
 - Viewers that do NOT upscale a small image (imv, qView, oculante, feh) can advance without the probe
   seeing it when the next image is smaller than the window: the region chosen for the first image can
-  land on a flat patch of the second at 1:1 (pics2: stddev 6-8 under a threshold of 8). Such rows are
-  `no change within Ns`, not a slow viewer - check the title / a screenshot before reading them as one.
+  land on a flat patch of the second at 1:1 (pics2: stddev 6-8 under a threshold of 8). SUPERSEDED
+  2026-10-09 (D-120, journal 0113): the squares are now scored on image 2 too (fitted and 1:1, the
+  picture moved down by a viewer's bars); a failed detection saves `proof/fail-*.jpg` to read.
 
 ## Files
 `bench.py` driver + probe + injector; `viewers.toml` contenders; `plot.py` charts + tables; `seed/`

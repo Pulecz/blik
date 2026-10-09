@@ -10,6 +10,9 @@
 # bin        process name for the `pgrep -x` / `pkill -x` whitelist (exact comm, max 15 chars).
 # pkg        pacman package for the version column; "self" = run `{blik} --version`.
 # env        extra environment; XDG_* are ALWAYS redirected into the scratch dir by the driver.
+# skip_next  { "<first image file>" = "why" }: no next measured after that image (a recorded exclusion, T-058).
+# seed_into  "data" = bench/seed/<viewer>/ goes into the private XDG_DATA_HOME (oculante keeps config.json
+#            there); default = XDG_CONFIG_HOME.
 # note       what is unequal about this viewer (printed into the CSV note + BENCHMARKS.md per-viewer notes).
 #
 # Never put a quit / delete key here. The driver ends every run with SIGTERM.
@@ -34,13 +37,17 @@ pkg = "swayimg"
 note = "no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default"
 
 [oculante]
-# 0.9.2 aborts on native Wayland here (wl_shm opcode error from its winit 0.28) - X11 backend under Xwayland.
+# 0.9.6 runs native Wayland (xdg_shell; the night of 2026-10-09). The WINIT_UNIX_BACKEND=x11 that 0.9.2
+# needed (it aborted on wl_shm) was ignored by 0.9.6 and is gone (T-058).
+# Seed (T-058): its config.json lives under XDG_DATA_HOME, and fit_image_on_window_resize=true. As shipped
+# it fits the image once to its first window size; sway then tiles the window to the whole workspace and
+# the picture stayed ~86 % big and ~250 px left of centre, so the probe square missed it.
 cmd = ["oculante", "{file}"]
 next_key = "Right"
 bin = "oculante"
 pkg = "oculante"
-env = { WINIT_UNIX_BACKEND = "x11" }
-note = "runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images"
+seed_into = "data"
+note = "native Wayland; seed config.json: fit_image_on_window_resize=true (else it keeps its first, pre-tiling fit); cache 30 images"
 
 [nomacs]
 cmd = ["nomacs", "{file}"]
@@ -64,6 +71,9 @@ bin = "XnView"
 pkg = "xnviewmp"
 # XnViewMP ignores XDG_CONFIG_HOME and reads $HOME/.config/xnviewmp: give it a private HOME (seed ini lands there).
 home = true
+# T-058: after the 7207x7002 SVG it is still rendering when the key comes (1.5 s dwell) and drops it; with a
+# 6 s dwell next took 1.1-1.7 s (headless, 2026-10-09). Not measured there, recorded as skipped.
+skip_next = { "16-svg-big.svg" = "XnViewMP drops a key pressed 1.5 s after this 7207x7002 SVG shows: still rendering it (6 s dwell: next 1.1-1.7 s)" }
 note = "proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey"
 
 # --- installed on demand (the driver skips a viewer whose binary is missing and says so) ---
