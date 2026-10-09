@@ -70,3 +70,15 @@ Spike S14 (journal 0107) saw every blik start in its runner spend ~36-47 ms in o
 - `just test` 350 passed, `just test-minimal` 318 passed, clippy for both feature sets
   clean, `just fmt-check`.
 - On the installed 0.6.25: `sh h34.sh` (H-44).
+- **The owner's run (H-44, 2026-10-09): all checks ok.** Tagged v0.6.25 (2abf27f).
+  - Xwayland: 0 processes before blik, and 0 while it ran.
+  - `t_integration`, `t_egui_winit` and `t_app_new` were all 50 ms: the clipboard step costs
+    0 ms on the real desktop.
+  - The paste into the tree's new-folder prompt worked.
+- **Two faults in the script, not in blik:**
+  - Its y / n question stayed hidden until Enter. The log filter (`sed -u`) passes whole
+    lines only, and the question had no newline.
+  - It ran ~20 s after "done". The forked `wl-copy` keeps its stderr, which was the log
+    pipe, so `tee` waited until the clipboard changed.
+
+  The rules for later scripts are in CLAUDE.md (OWNER TESTS ARE SCRIPTS).

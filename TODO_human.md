@@ -14,16 +14,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-44** (2026-10-09, closes T-059; then tag v0.6.25) Install 0.6.25 and run its test script.
-  The release: blik's start no longer opens an X11 clipboard on Wayland, so it no longer makes
-  sway start Xwayland (-36 ms per start when no X program runs; journal 0111). The script
-  checks the version, counts Xwayland processes before and while blik runs (a count only), and
-  has you paste "blik-paste-test" into the tree's new-folder prompt (it puts that text on your
-  clipboard). GUI steps wait for Enter; everything goes to `h34.log`.
-  ```
-  cd dist && makepkg -sircf && cd .. && sh h34.sh
-  ```
-  Report back: "done" (the LLM reads h34.log), plus anything that looked wrong.
 - **H-36** (2026-10-09, after the overnight run) Undo the night's settings. Skip the governor line
   if H-43 or T-054's DP-1 run is the same day; they want `performance` too:
   ```
