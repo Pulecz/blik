@@ -1198,6 +1198,9 @@ below (D-nnn); entries here are not extended.
   probe change is H-41. A separate start cost: egui-winit's X11 clipboard (T-059). D-117
   (the probe waits for the map) checked on DP-1 (journal 0109, 30 runs): `set_window` 10-13
   ms, App::new 37-39 ms, blik's image 152.1 ms with a 3.8 ms spread. The swing is closed.
+  T-059 (journal 0111, D-118): run 0's ~40 ms in `egui_winit::State::new` was the X11
+  clipboard starting Xwayland; with arboard Wayland-first it is gone (headless, no X client:
+  App::new 73 -> 37 ms).
 - O-14 VIEWER MEMORY BUDGET (opened 2026-08-29 from BENCHMARKS.md): 498 MB RSS on a 16 MP
   folder vs swayimg 179 / feh 81 = a hard-coded `PREFETCH_RADIUS = 3` keeping 7
   full-resolution RGBA frames (63 MB each) under `CACHE_BYTES_CAP = 512 MiB`, plus the
@@ -1355,6 +1358,7 @@ missing here.
 | D-116 | 2026-10-09 | CPU placement in the bench, on both rigs: every compare and the baseline pin each contender to the CCD with the larger L3 (CPUs 0-7, 16-23 on this 9950X3D; `bench.py --cpus big`, the default), and every batch adds one unpinned blik chunk (`--cpus all`) that records the spread a user sees. The manifest records the setting; the driver and its probes stay unpinned. Ruled on a wrong premise, then confirmed after the correction: journal 0102 said the headless rig pinned and DP-1 did not, but `Bench.launch` starts every contender with a plain Popen on both rigs (bench_kit's `spawn_contender` is never called), so the 2026-10-09 night ran unpinned everywhere, and placement does not explain why blik's toolkit start is bimodal on DP-1 only | bench, T-057 | owner 2026-10-09 ("c"; after the correction: "(c) stands") |
 | D-117 | 2026-10-09 | The bench's screen probe pauses from each launch until the window maps (`window_of` sees it in the sway tree), then samples as before; the same for every viewer. Spike S14 (journal 0107): its back-to-back `grim` copies kept sway busy while wgpu's surface-support check and swapchain configure waited on it, blik's `set_window` 28-73 ms against 10-12 ms without. A window shows no pixels before it maps, so nothing is lost but up to one window-search poll. Open times measured before this change do not compare with later ones; next-image, zoom and idle measurement are unchanged | bench, T-057, T-054 | owner 2026-10-09 (H-41: "a") |
 | D-119 | 2026-10-09 | Compare view (T-051, 2-up, linked zoom / pan, the cull keys inside it) is a v1.0 gate again, after O-7 and R-7 and before the delta audit and the full bench; viewer color management (T-052) and RAW embedded preview (T-053) stay post-1.0. Amends D-111 | ROADMAP v1.0, TASKS | owner 2026-10-09 ("T-051 compare view, move it before v1.0, T-052 color management and T-053 RAW preview can wait post 1-0") |
+| D-118 | 2026-10-09 | blik turns on arboard's `wayland-data-control` feature (a direct `arboard` dependency that blik never calls; Cargo unifies the feature into egui-winit's arboard): on Wayland the clipboard uses the wlr data-control protocol and X11 stays the fallback. Without it egui-winit's arboard opened an X11 connection at every start and sway started Xwayland for it on a desktop with no X client: +36 ms per start (T-059, journal 0111). New crates in the lock (all from the local cargo cache, no network): wl-clipboard-rs 0.9.2, tree_magic_mini, petgraph, nom, os_pipe, tempfile, fixedbitset, fnv, fastrand, minimal-lexical | 6, T-059, O-13 | owner 2026-10-09 ("arboard Wayland-first as you recommend") |
 
 ## 12. Extensibility architecture
 

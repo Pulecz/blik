@@ -52,4 +52,13 @@ build needs no network.
   spread over several calls. Then H-40 (b) follows: stamps inside egui-wgpu in blik itself.
 - **Inconclusive:** blik's reference does not swing during the run. Rerun at another time.
 
+## T-059 mode (blik journal 0111)
+`--blik-only --probe off --gap 8 --tag NAME` launches blik alone, 8 s apart (the rig's
+Xwayland exits about a second after its last X client), and records whether the rig's
+Xwayland ran before and while blik was up. sway double-forks Xwayland, so it is found by the
+rig's X display on its command line, not by its parent.
+```
+python -I spikes/wgpu_start/run.py --blik-only --probe off --rounds 10 --gap 8 --tag t059-after
+```
+
 Results: [RESULTS.md](RESULTS.md).

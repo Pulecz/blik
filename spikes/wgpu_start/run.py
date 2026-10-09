@@ -2,6 +2,7 @@
 """S14 wgpu_start runner (journal 0107, H-40), from the repo root:
 
     python -I spikes/wgpu_start/run.py [--rounds 60] [--gap 1.0] [--probe alternate|on|off] [--load grim|ipc]
+                                       [--blik-only] [--tag NAME]
 
 On bench_kit's headless rig (nothing on the owner's display), every round launches blik (the
 reference: `--verbose`, stopped after its first-paint line) and then the spike in five variants. Every
@@ -9,7 +10,9 @@ process runs as a bench contender: pinned to the larger-L3 CCD (D-116), no netwo
 XDG dirs (one per variant, kept across rounds like the bench's), stopped by its own pid group only.
 `--probe alternate` (the default) runs bench.py's screen probe - grim captures of a small region, back to
 back - against the rig's sway during the odd rounds, so a cost the measurement itself causes shows up
-as a difference between odd and even rounds. `--load ipc` makes that load bench.py's window search
+as a difference between odd and even rounds. `--blik-only` launches blik alone each round and records
+whether the rig's Xwayland runs while blik is up and before it (blik T-059: egui-winit's X11
+clipboard started it on demand). `--load ipc` makes that load bench.py's window search
 instead (`swaymsg -r -t get_tree` every 4 ms, as `window_of` polls until the window maps). Writes spikes/wgpu_start/results/<date>-<host>.csv (round,
 probe, variant, step, ms) and prints, per probe state and variant, each step's fast / slow split and how
 its slow rounds line up with blik's.
@@ -81,8 +84,26 @@ def stamps(text, prefix):
     return out
 
 
-def launch(rig, who, argv, extra_env, out_path, done, timeout=10.0):
-    """One contender launch; returns (its stdout text, returncode or None when we stopped it)."""
+def xwayland_running(rig):
+    """1.0 when the rig's Xwayland runs, else 0.0 (read-only). sway double-forks it, so its parent is the
+    user's systemd, not sway: it is known by the rig's X display on its command line."""
+    disp = ((rig.state() or {}).get("gui") or {}).get("x11")
+    if not disp:
+        return 0.0
+    for p in Path("/proc").iterdir():
+        if not p.name.isdigit():
+            continue
+        try:
+            if (p / "comm").read_text().strip() == "Xwayland" and disp.encode() in (p / "cmdline").read_bytes().split(b"\0"):
+                return 1.0
+        except OSError:
+            continue
+    return 0.0
+
+
+def launch(rig, who, argv, extra_env, out_path, done, timeout=10.0, before_stop=None):
+    """One contender launch; returns (its stdout text, returncode or None when we stopped it, the result of
+    `before_stop()` taken while it still runs)."""
     env = rig.env_for(who)
     env.update(extra_env)
     with open(out_path, "wb") as out:
@@ -95,8 +116,9 @@ def launch(rig, who, argv, extra_env, out_path, done, timeout=10.0):
             break
         time.sleep(0.01)
     rc = p.poll()
+    seen = before_stop() if before_stop else None
     rig.stop_contender(p)
-    return out_path.read_text(errors="replace"), rc
+    return out_path.read_text(errors="replace"), rc, seen
 
 
 class LoadLoop(threading.Thread):
@@ -136,7 +158,27 @@ def deltas(st, steps):
     return {steps[k]: st[steps[k]] - st[steps[k - 1]] for k in range(1, len(steps)) if steps[k] in st and steps[k - 1] in st}
 
 
+def blik_summary(rows):
+    """blik's start steps (median ms) and how often the rig's Xwayland ran before / during its start."""
+    runs = {}
+    for r in rows:
+        if r["variant"] == "blik":
+            runs.setdefault(int(r["round"]), {})[r["step"]] = float(r["ms"])
+    if not runs:
+        return
+    med = lambda xs: sorted(xs)[len(xs) // 2] if xs else float("nan")  # noqa: E731
+    steps = [s for s in BLIK_STEPS if any(s in v for v in runs.values())]
+    parts = [f"{steps[i]} +{med([v[steps[i]] - v[steps[i - 1]] for v in runs.values() if steps[i] in v and steps[i - 1] in v]):.0f}"
+             for i in range(1, len(steps))]
+    print(f"blik, {len(runs)} runs, median step ms: " + ", ".join(parts))
+    xb = [v["xwayland_before"] for v in runs.values() if "xwayland_before" in v]
+    xd = [v["xwayland_during"] for v in runs.values() if "xwayland_during" in v]
+    if xd:
+        print(f"rig Xwayland running before blik: {int(sum(xb))} of {len(xb)}; while blik was up: {int(sum(xd))} of {len(xd)}")
+
+
 def report(rows):
+    blik_summary(rows)
     for probe in sorted({r.get("probe", "off") for r in rows}):
         print(f"\n===== probe {probe} =====")
         report_one([r for r in rows if r.get("probe", "off") == probe])
@@ -184,6 +226,8 @@ def main():
     ap.add_argument("--probe", choices=["alternate", "on", "off"], default="alternate",
                     help="bench.py's grim probe during the odd rounds (alternate), every round, or none")
     ap.add_argument("--load", choices=["grim", "ipc"], default="grim", help="what the probe rounds run")
+    ap.add_argument("--blik-only", action="store_true", help="blik alone each round, with the rig's Xwayland recorded (T-059)")
+    ap.add_argument("--tag", default="", help="appended to the CSV name")
     ap.add_argument("--report", metavar="CSV", help="only print the summary of an earlier run")
     a = ap.parse_args()
     if a.report:
@@ -205,7 +249,10 @@ def main():
         Image.new("RGB", (640, 480), (90, 120, 150)).save(png)
     out_dir = HERE / "results"
     out_dir.mkdir(exist_ok=True)
-    csv_path = out_dir / f"{date.today()}-{socket.gethostname()}{'' if a.load == 'grim' else '-' + a.load}.csv"
+    csv_path = (out_dir / f"{date.today()}-{socket.gethostname()}{'' if a.load == 'grim' else '-' + a.load}"
+                          f"{'-' + a.tag if a.tag else ''}.csv")
+    if csv_path.exists():
+        raise SystemExit(f"s14: {csv_path} exists; pick another --tag")
     owner = canaries()
     rig = kit_rig.Rig("blik-s14", scratch / "rig")
     rows = []
@@ -221,15 +268,18 @@ def main():
                 grim = LoadLoop(rig.driver_env(), region, a.load)
                 grim.start()
                 time.sleep(0.5)
-            text, rc = launch(rig, "blik", [str(BLIK), "--verbose", str(png)], {}, scratch / "blik.out",
-                              lambda t: "first-paint" in t)
+            before = xwayland_running(rig)
+            text, rc, during = launch(rig, "blik", [str(BLIK), "--verbose", str(png)], {}, scratch / "blik.out",
+                                      lambda t: "first-paint" in t, before_stop=lambda: xwayland_running(rig))
             tag = "on" if probe else "off"
             for k, v in stamps(text, "blik").items():
                 rows.append({"round": rnd, "probe": tag, "variant": "blik", "step": k, "ms": v})
+            rows.append({"round": rnd, "probe": tag, "variant": "blik", "step": "xwayland_before", "ms": before})
+            rows.append({"round": rnd, "probe": tag, "variant": "blik", "step": "xwayland_during", "ms": during})
             time.sleep(a.gap)
-            for variant, extra in VARIANTS.items():
-                text, rc = launch(rig, f"spike-{variant}", [str(SPIKE)], extra, scratch / "spike.out",
-                                  lambda t: "spike: adapter" in t)
+            for variant, extra in ({} if a.blik_only else VARIANTS).items():
+                text, rc, _ = launch(rig, f"spike-{variant}", [str(SPIKE)], extra, scratch / "spike.out",
+                                     lambda t: "spike: adapter" in t)
                 st_ = stamps(text, "spike")
                 if rnd == 1:
                     log(f"{variant}: " + next((l for l in text.splitlines() if l.startswith("spike: adapter")), "no adapter line: " + text[-300:]))

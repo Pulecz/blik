@@ -62,7 +62,10 @@ are in `bench/results/`. Read with those caveats: blik next 42 -> 29 ms and resi
   its screen copies had kept sway busy while blik's start waited on it (spike S14, journal
   0107). Open times before that carry the load (blik most, +20-60 ms headless) and do not
   compare with later ones. DP-1 check (journal 0109, 30 runs, g80-jpeg): blik 254.2 ->
-  152.1 ms, swayimg 160.3 -> 149.1, qView 116.2 -> 112.2. The reference match (NCC against
+  152.1 ms, swayimg 160.3 -> 149.1, qView 116.2 -> 112.2. From blik 0.6.25 (D-118) its
+  start also no longer starts Xwayland for an X11 clipboard: -36 ms on a desktop where no X
+  program runs (journal 0111); bench runs that started another X11 viewer first hid that
+  cost. The reference match (NCC against
   the test image scaled to the fit rect) is logged, not gated - viewers with a title bar or
   menu bar shift the layout.
 - Probe latency was MEASURED against blik's own stamp: blik prints `first-paint unix_ms=`
