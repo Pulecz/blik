@@ -276,6 +276,21 @@ def proc_comm(pid):
         return None
 
 
+def xwayland_pid(display):
+    """The pid of the Xwayland serving `display` (":1"), or None while it is not running (read-only).
+    sway double-forks it, so it is known by the display on its command line, not by its parent."""
+    if not display:
+        return None
+    for p in Path("/proc").iterdir():
+        if p.name.isdigit() and proc_comm(p.name) == "Xwayland":
+            try:
+                if display.encode() in (p / "cmdline").read_bytes().split(b"\0"):
+                    return int(p.name)
+            except OSError:
+                pass
+    return None
+
+
 def owner_canaries():
     """{pid: comm} of the owner's terminals and Claude sessions (our uid): recorded before a batch, all
     must be alive after it - the proof the bench killed nothing of theirs (unda's batch 1 did the same)."""
@@ -880,6 +895,11 @@ class Bench:
             valid = False
             why = f"exited with code {proc.returncode} before a window" if proc.poll() is not None else f"no window within {timeout}s"
             log(f"{viewer.name} run {run}: {why}")
+            # T-058: what sway shows instead, and whether the X server for $DISPLAY runs (no titles).
+            wins = "; ".join(f"pid={n.get('pid')} app_id={n.get('app_id')} class={(n.get('window_properties') or {}).get('class')} "
+                             f"shell={n.get('shell')}" for n in self.workspace_windows()) or "none"
+            log(f"{viewer.name} run {run}: windows on the bench workspace: {wins}; Xwayland for DISPLAY={os.environ.get('DISPLAY')}: "
+                f"pid {xwayland_pid(os.environ.get('DISPLAY'))}")
             add("open_t_map", "ms", "", why)
             self.terminate(proc, viewer)
             self.check_sandbox()
@@ -891,6 +911,7 @@ class Bench:
             valid = False
             why = f"exited with code {proc.returncode} before image content" if proc.poll() is not None else f"no image content within {timeout}s"
             log(f"{viewer.name} run {run}: {why} ({ident})")
+            self.fail_shot(viewer, cond, run, "open")
             add("open_t_map", "ms", (t_map - t0) * 1000, f"{ident}; {why}")
             self.terminate(proc, viewer)
             self.check_sandbox()
@@ -987,6 +1008,14 @@ class Bench:
                 by.setdefault(r["metric"], []).append(float(r["value"]))
             print("blik stamps (warm medians, ms): " + " ".join(f"{m[5:]}={statistics.median(v):.0f}" for m, v in sorted(by.items())))
 
+    def fail_shot(self, viewer, cond, run, what):
+        """T-058: a screenshot of the output when detection failed (no image content / next not seen),
+        so the cause is read off the screen, not guessed. Next to the proof shots, gitignored."""
+        self.proof_dir.mkdir(parents=True, exist_ok=True)
+        shot = self.proof_dir / f"fail-{viewer.name}-{cond}-r{run}-{what}.jpg"
+        sh(["grim", "-o", self.output, "-t", "jpeg", "-q", "70", str(shot)])
+        log(f"{viewer.name} run {run}: failure screenshot {shot} (probe region {self.region}, confirm {self.confirm_region})")
+
     def read_first_paint(self, proc, timeout):
         """Read blik's --verbose stamps up to the first-paint line. Returns a dict: `unix_ms` + `mono_ms` +
         `decode_ms` / `scale_ms` / `upload_ms` from the first-paint line, and every `blik: t_<step>=` line
@@ -1038,6 +1067,7 @@ class Bench:
             why = f"exited with code {proc.returncode} after the key" if proc.poll() is not None else f"no change within {timeout}s"
             add("next_t_image", "ms", "", f"dwell={dwell_ms}; key={viewer.next_key}; {why}")
             log(f"{viewer.name} run {run}: next-image not detected ({why})")
+            self.fail_shot(viewer, cond, run, "next")
             return
         _, t_img, gray2, dur_max = det
         add("next_t_image", "ms", (t_img - t_key) * 1000, f"dwell={dwell_ms}; key={viewer.next_key}; tap={(t_key_done - t_key) * 1000:.0f}ms; probe_period_max={dur_max * 1000:.0f}ms")
