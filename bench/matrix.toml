@@ -231,9 +231,17 @@ note = "bench_kit O-1: each DP-1 chunk and its headless twin take the same args;
 command = ["python", "-I", "bench/bench.py", "--no-net"]
 checks = { display = "DP-1", mode = "3440x1440@175Hz", disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
 
+# Twins in a row (bench_kit handoff 2026-10-09): each DP-1 chunk is followed at once by its headless twin,
+# so drift over the run is shared; idle at n = 5 on both sides (the kit's bar needs n >= 5 to judge).
 [[parity.chunk]]
 id = "p-rel"
-args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "5"]
+estimate_min = 10
+
+[[parity.chunk]]
+id = "hl-p-rel"
+args = ["--rig", "headless", "--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "5"]
+checks = { disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
 estimate_min = 10
 
 [[parity.chunk]]
@@ -242,21 +250,15 @@ args = ["--set", "g80-jpeg", "--runs", "20", "--next"]
 estimate_min = 35
 
 [[parity.chunk]]
-id = "p-gallery"
-args = ["--set", "g80-jpeg", "--runs", "1", "--gallery", "--gallery-runs", "5"]
-estimate_min = 15
-
-[[parity.chunk]]
-id = "hl-p-rel"
-args = ["--rig", "headless", "--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
-checks = { disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
-estimate_min = 10
-
-[[parity.chunk]]
 id = "hl-p-g80"
 args = ["--rig", "headless", "--set", "g80-jpeg", "--runs", "20", "--next"]
 checks = { disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
 estimate_min = 35
+
+[[parity.chunk]]
+id = "p-gallery"
+args = ["--set", "g80-jpeg", "--runs", "1", "--gallery", "--gallery-runs", "5"]
+estimate_min = 15
 
 [[parity.chunk]]
 id = "hl-p-gallery"

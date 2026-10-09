@@ -35,6 +35,16 @@ Report back "done", plus anything that looked wrong.
   then runs `python -I bench/chunks.py --run reliability --keep-going --max-wait-min 30` and
   stays idle until it ends.
   Report back: "go" when you can leave the screen.
+- **H-45** (2026-10-09, unblocks bench_kit's O-1 verdict; after H-43) Two parity runs, on two
+  different days, about 2 hours each. The DP-1 chunks take the screen; each is followed at once
+  by its headless twin (bench_kit handoff 2026-10-09; the kit's D-015 wants two days). Same
+  settings as H-43: governor `performance`, swayidle not running. The LLM runs, per day:
+  ```
+  python -I bench/chunks.py --run parity --keep-going --max-wait-min 30
+  ```
+  Before the second day it moves the first day's parity files into `bench/results/parity-run1/`
+  and adds `--redo`; after each day it sends the kit the CSV paths to judge.
+  Report back: "go parity" on each day you can leave the screen for 2 hours.
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
