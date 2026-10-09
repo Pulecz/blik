@@ -86,8 +86,8 @@ hash, the bench files' hashes, every package. `compare.py` diffs two manifests t
   whole process group (each viewer starts in its own session, so wrappers such as `/usr/bin/imv` and forked
   helpers die with it); then stragglers PROVEN ours - every contender's environment carries the batch's
   `BLIK_BENCH_TOKEN`, and only processes whose `/proc/<pid>/environ` holds it are swept. NEVER by name
-  (2026-10-08: unda's `pkill -x foot` closed every terminal of the owner; `just bench-test` runs
-  `scripts/no-kill-by-name.py`). The owner's own copy of a contender is detected and refused before a
+  (2026-10-08: unda's `pkill -x foot` closed every terminal of the owner; `just docs-check` fails on
+  any kill by name in tracked code, the standard's check 11, rule 25). The owner's own copy of a contender is detected and refused before a
   batch, never killed; the owner's foot and claude pids are recorded before a batch and checked alive after
   it (`owner_canaries` in the manifest). Then the driver waits (<= 2 s) until sway shows no window for the
   pid, because a lingering surface would tile the next viewer beside it.

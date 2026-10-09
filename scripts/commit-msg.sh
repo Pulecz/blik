@@ -3,6 +3,8 @@
 # .git/hooks/commit-msg by `make hook` / `just hook`; $1 is the message file.
 # - Rule 15 bound: `Tier: 1` touches at most STANDARD_TIER1_FILES (3) files and
 #   STANDARD_TIER1_LINES (50) added+deleted lines outside *.md; more is tier 2 or two commits.
+#   A whitespace-only diff (a formatter run) is exempt from the bound (2.8.0, a media library organizer: a six-file
+#   gofmt run was refused and split in two).
 # - Rule 5: `Tier: 2` with a non-*.md file staged needs a docs/journal/NNNN-* file staged too
 #   (the entry ships in the same commit; 2.3.0, from RESEARCH_adopters.md section 1). The
 #   journal may sit under a subdirectory (an adopter nested in a larger repo, 2.6.0: ffmpeg_).
@@ -19,7 +21,7 @@ stat=$(git diff --cached --numstat \
            $3 ~ /(^|\/)(standard\.mk|standard\.just|scripts\/(check-standard|commit-msg)\.sh)$/ { next }
            { f++; if ($1 != "-") n += $1 + $2 } END { printf "%d %d", f + 0, n + 0 }')
 f=${stat% *}; n=${stat#* }
-if grep -qE '^Tier: *1([^0-9]|$)' "$msg"; then
+if grep -qE '^Tier: *1([^0-9]|$)' "$msg" && [ -n "$(git diff --cached -w --ignore-blank-lines)" ]; then
     FILES=${STANDARD_TIER1_FILES:-3}
     LINES=${STANDARD_TIER1_LINES:-50}
     if [ "$f" -gt "$FILES" ] || [ "$n" -gt "$LINES" ]; then

@@ -4,16 +4,20 @@
 # standard.just). Every check skips with a notice
 # when its input file is absent (mid-adoption) and fails loudly otherwise. Exit 1 on any
 # failure. STANDARD_WIDTH overrides the 128-column prose limit; 0 turns the width pass
-# off (research repos). STANDARD_SKIP lists docs the check never reads (fork only).
+# off (research repos). STANDARD_TYPOGRAPHY=fail turns the typography note (dashes, smart
+# quotes, ellipsis, emoji in docs) into a failure, fenced code blocks exempt; default note.
+# STANDARD_SKIP lists docs the check never reads (fork only).
 # STANDARD_FORK_BASE=<git ref> (forks): the code-ASCII pass reads only lines ADDED since
 # that ref, so upstream's unicode is not this fork's problem (from tayang's request).
 #
 # Not checked, manual: every PROPOSED line in RESEARCH_*.md has a ruling in DESIGN.
 set -u
 WIDTH=${STANDARD_WIDTH:-128}
+TYPO=${STANDARD_TYPOGRAPHY:-note}
 rc=0
 fail() { printf 'check: %s\n' "$*" >&2; rc=1; }
 skip() { printf 'check: skip: %s\n' "$*"; }
+case "$TYPO" in note|fail) ;; *) fail "STANDARD_TYPOGRAPHY takes note or fail, not '$TYPO'"; TYPO=note ;; esac
 
 # STANDARD_SKIP (space-separated, repo-relative paths): docs and code files this check never
 # reads. Only for files the owner does not own: an upstream readme in a fork, a vendored tree
@@ -86,10 +90,20 @@ done
 
 # 1. Docs: typography notes and prose width. Non-ASCII in docs is allowed (place names,
 # degree signs, the content's own symbols). Em/en dashes, smart quotes, ellipsis and emoji
-# are discouraged: counted per file and printed as a note, never a failure. Width: two
-# kinds of line cannot be wrapped and are exempt: markdown table rows, and lines holding
-# one unbreakable token of 60+ characters (URLs, `[path:line]` citations).
+# are discouraged: counted per file and printed as a note. STANDARD_TYPOGRAPHY=fail makes
+# each such line a failure instead (2.8.0, oss D-019: an owner who ruled dashes out needs
+# the hook to hold it); lines inside fenced code blocks are exempt, a box-drawn mockup is
+# not prose. Width: two kinds of line cannot be wrapped and are exempt: markdown table
+# rows, and lines holding one unbreakable token of 60+ characters (URLs, `[path:line]`).
 for f in $docs; do
+    if [ "$TYPO" = fail ]; then
+        LC_ALL=C awk -v f="$f" '
+            /^[ \t]*(```|~~~)/ { fence = !fence; next }
+            fence { next }
+            /\342\200[\223\224]/ || /\342\200[\230-\235]/ || /\342\200\246/ || /\360\237[\214-\253]/ || /\342[\230-\236]/ {
+                printf "%s:%d: typography (dash, smart quote, ellipsis or emoji)\n", f, FNR; bad = 1 }
+            END { exit bad }' "$f" || fail "typography in ${f#./} (above); STANDARD_TYPOGRAPHY=fail"
+    fi
     t=$(LC_ALL=C awk '
         /\342\200[\223\224]/ { d++ }
         /\342\200[\230-\235]/ { q++ }
@@ -245,6 +259,26 @@ elif [ -s "$list" ]; then
     tr '\n' '\0' < "$list" | xargs -0 -r env LC_ALL=C awk \
         '/[\200-\377]/ { printf "%s:%d: non-ASCII\n", FILENAME, FNR }' > "$out"
     if [ -s "$out" ]; then cat "$out" >&2; fail "non-ASCII in code (above); code is ASCII, docs may not be"; fi
+fi
+
+# 11. Never kill a process by name or pattern (rule 25). Check 9's file list, comments
+# stripped (`//` in C-family and Rust, `#` elsewhere): `pkill`, `killall`, `kill` fed by
+# `$(pgrep ...)`, `$(pidof ...)` or backticks, and `pgrep`/`pidof` piped into `xargs kill` fail
+# with path:line. 2026-10-08: `pkill -u $(id -u) -x foot` closed every terminal of the owner
+# and the Claude session with them (unda's handoff). The standard's own checker is exempt.
+if [ -s "$list" ]; then
+    grep -vx 'scripts/check-standard.sh' "$list" | tr '\n' '\0' | xargs -0 -r awk '
+        function bad() { printf "%s:%d: kill by process name or pattern\n", FILENAME, FNR }
+        { line = $0 }
+        FILENAME ~ /\.(rs|go|c|h|cc|cpp|hpp|cs|java|kt|zig|js|ts|gd)$/ { sub(/\/\/.*/, "", line) }
+        FILENAME !~ /\.(rs|go|c|h|cc|cpp|hpp|cs|java|kt|zig|js|ts|gd)$/ { sub(/#.*/, "", line) }
+        line ~ /(^|[^A-Za-z0-9_])(pkill|killall)([^A-Za-z0-9_]|$)/ { bad(); next }
+        line ~ /kill[^|]*(\$\(|`) *(pgrep|pidof)/ { bad(); next }
+        line ~ /(pgrep|pidof)[^|]*\|[^|]*xargs[^|]*kill/ { bad(); next }' > "$out"
+    if [ -s "$out" ]; then
+        cat "$out" >&2
+        fail "kill by process name or pattern (above); rule 25: kill only a pid you recorded, or its process group"
+    fi
 fi
 rm -f "$list" "$out"
 

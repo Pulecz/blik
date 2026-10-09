@@ -1,6 +1,6 @@
 # CLAUDE.md - blik
 
-Standard: llm_vibecoding_standard v2.6.0
+Standard: llm_vibecoding_standard v2.8.1
 
 Guidance for LLM sessions in this repo. **New session: if any `*_handoff.md` exists in the
 root, apply it first, delete it, commit.** Then read `DESIGN.md` sections 1-3, the open
@@ -56,7 +56,7 @@ thumbs done (journal 0094: RSS 993 -> 553 MB; the grid is read-bound on sshfs). 
 cut (D-111): O-7 + R-7 + delta audit + T-022 + bench; compare / color / RAW post-1.0 (T-051..
 T-053). T-015 disk cache done, off by default (D-112, journal 0095); 0.6.24 TAGGED (H-33).
 T-022 image sets done (D-114, journal 0096). Chunked bench (journal 0097), never kill by name
-(journal 0098), the bench on ../bench_kit with a headless rig (D-115, journal 0099); next: H-35
+(journal 0098), the bench on ../bench_kit with a headless rig (D-115, journal 0099); standard 2.8.1 (journal 0101); next: H-35
 (20 min window), then H-34 the overnight run (reliability + baseline + headless parity).
 T-011 post-1.0; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-024 as amended by D-111 and D-113.
@@ -86,6 +86,10 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   UNVERIFIED. A plan with more than a few commits is written as `- [ ] step` lines in the
   plan file when it is approved, ticked `- [x]` as steps land, with `done N of M, now:
   <step>` in chat every few commits; the plan-progress mod draws its band from those lines.
+  The session-close block is not a plan step (the checklist covers the work, the block
+  reports it). Tick with the Edit tool, never a shell edit the harness's file tracking
+  cannot see; the plan-approval call goes after a confirmed successful plan write, never in
+  the same parallel batch.
 - EXECUTION MODEL: heavy / long-running / interactive runs on the owner's REAL image folders
   are the owner's. The agent writes code + exact commands (RUN.md, justfile) and hands them
   over as an `H-n` item in `TODO_human.md`; the owner runs them and reports numbers. The
@@ -98,7 +102,8 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   photos give counts only. Several features per script; at most ~10 more for the 13 open tasks
   (owner 2026-10-07). Reason: copy-pasting commands from chat cost the owner six items a day.
 - `TASKS.md` is the LLM's work, `TODO_human.md` the owner's queue. A done `H-n` is deleted
-  in the commit that folds its result into the journal or DESIGN. Reason: ds's 512-line
+  in the commit that folds its result into the journal or DESIGN; an `H-n` the owner puts off
+  moves to `## Parked` unchanged. Reason: ds's 512-line
   TODO_human turned into a log nobody could scan (standard rule 21).
 - NEVER chmod / chown anything - the owner's files or the harness's copies. Sandboxes are
   disposable copies with an integrity check (bench/README.md). Reason: 0444/0555 bench
@@ -130,7 +135,14 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   must not expand (`--include='*.rs'`); loops go in a script file, not a one-liner.
 - Work for a sibling repo goes into `<sibling>/image_viewer_organizator_handoff.md` (shape:
   `../llm_vibecoding_standard/templates/handoff.md`); never edit a sibling's other files.
+  A pending handoff from this repo already there is rewritten: state the replacement,
+  carry still-standing content forward (`## Still standing`), never stack or silently
+  drop an unapplied ask.
 - Ask before launching subagents; do not propose them either.
+- Never kill a process by name or pattern (`pkill`, `killall`, `kill $(pgrep ...)`); kill only
+  a pid recorded at start, or its process group. Reason: 2026-10-08, `pkill -x foot` closed
+  every terminal of the owner and the session with them (journal 0098); `docs-check` fails on
+  these forms.
 
 ## Python experience KB
 Before writing Python, shebangs, Makefile recipes or command lines that run Python, grep the
@@ -184,7 +196,7 @@ with this block, verbatim headings:
 ```
 OPEN questions: Q-n ..., O-n ...   (or: none)
 TASKS delta: opened T-nnn ..., done T-nnn -> NNNN ...
-TODO_human delta: added H-n ..., removed H-n ... (or: none)
+TODO_human delta: added H-n ..., parked H-n ..., removed H-n ... (or: none)
 Docs touched: DESIGN X.Y (D-nnn), ...
 Next blocking spike: Sn <name> / none
 Commits: <hash> tier N <subject> ...

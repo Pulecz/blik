@@ -107,9 +107,8 @@ bench-build:
 bench-decode:
     sh scripts/bench-decode.sh
 
-# the bench's own checks: no kill by name anywhere, the compare self-test, every bench script compiles
+# the bench's own checks: the compare self-test, every bench script compiles (kill by name: docs-check check 11)
 bench-test:
-    python -I scripts/no-kill-by-name.py bench scripts crates spikes
     python -I bench/compare.py --selftest
     python -I -m py_compile bench/bench.py bench/chunks.py bench/compare.py bench/manifest.py bench/fetch.py bench/make-sets.py bench/plot.py
 

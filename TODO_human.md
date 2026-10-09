@@ -51,6 +51,10 @@ Report back "done", plus anything that looked wrong.
   and start swayidle again as your sway config does (or `swaymsg reload` if it is an `exec_always`).
   Report back: "done"; the LLM reads bench/results/overnight.verdict.md and the CSVs.
 
+## Parked
+Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
+session chases it until the owner moves it back to Run now or Decide.
+
 ## Decide
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
   Z20 (Core m5-6Y57, in the home network - exarch's S1 box, powered on only on demand). Tell the
