@@ -58,8 +58,11 @@ are in `bench/results/`. Read with those caveats: blik next 42 -> 29 ms and resi
   fitted image rect becomes non-uniform (stddev > 8 and differs from the empty-workspace
   baseline) for two consecutive samples AND a second, far-away region confirms. The probe is
   one long-lived thread calling `grim -g` on the region; its period on this rig is 11-26 ms
-  (median ~14). The reference match (NCC against the test image scaled to the fit rect) is
-  logged, not gated - viewers with a title bar or menu bar shift the layout.
+  (median ~14). From 2026-10-09 (D-117) it pauses from each launch until the window maps:
+  its screen copies had kept sway busy while blik's start waited on it (spike S14, journal
+  0107). Open times before that carry the load (blik most, +20-60 ms headless) and do not
+  compare with later ones. The reference match (NCC against the test image scaled to the fit
+  rect) is logged, not gated - viewers with a title bar or menu bar shift the layout.
 - Probe latency was MEASURED against blik's own stamp: blik prints `first-paint unix_ms=`
   when the texture is uploaded; external minus internal = 24 ms median, 30 ms p95 (N=20). It
   is the same for every viewer, so it is left inside the numbers rather than subtracted.

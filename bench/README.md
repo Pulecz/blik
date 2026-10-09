@@ -7,7 +7,10 @@ same way. Results feed the top-level BENCHMARKS.md. sway / wlroots only (uses sw
 - open-to-pixels: process spawn -> the image's content visible on the output. Three stamps per run:
   `open_t_map` (window in the sway tree), `open_t_change` (first probe sample differing from the empty
   workspace), `open_t_image` (content: an off-centre region non-uniform for two samples + a second
-  region confirming). Headline = `open_t_image`.
+  region confirming). Headline = `open_t_image`. The probe pauses from the launch until the window
+  is in the sway tree (D-117): its back-to-back screen copies kept sway busy while a Vulkan viewer's
+  start waited on it (spike S14, blik +20-60 ms). Open times before 2026-10-09 carry that load and do
+  not compare with later ones.
 - next-image: key press (a virtual keyboard on /dev/uinput) -> the NEXT image's content on screen.
 - idle CPU% + RSS of the viewer sitting still, focused; occluded CPU% on a hidden workspace.
 - gallery-open (stretch): a 10k-file folder opened in the viewer's thumbnail mode -> first thumbnails.

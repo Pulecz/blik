@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0108 | 2026-10-09 | The probe waits for the map (D-117): blik's headless open 223 -> 153 ms in a smoke | (this) | D-117 |
 | 0107 | 2026-10-09 | Spike S14: blik's ~50 ms swing is the bench's own screen probe (H-40) | (this) | - |
 | 0106 | 2026-10-09 | The GPU level run: the GPU's power state does not hold blik's ~50 ms either (H-39) | (this) | - |
 | 0105 | 2026-10-09 | The placement run: the swing is wgpu's set_window; CPU placement does not remove it (T-057) | (this) | D-116 |

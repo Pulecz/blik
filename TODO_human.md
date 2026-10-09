@@ -15,35 +15,30 @@ Report back "done", plus anything that looked wrong.
 
 ## Run now
 - **H-36** (2026-10-09, after the overnight run) Undo the night's settings. Skip the governor line
-  if the next DP-1 run (after H-41, or T-054's) is the same day; it wants `performance` too:
+  if H-42 or T-054's DP-1 run is the same day; they want `performance` too:
   ```
   sudo cpupower frequency-set -g powersave
   ```
   Start swayidle again as your sway config does (or `swaymsg reload` if it is an `exec_always`),
   and switch polybar's "always on" off.
   Report back: "done".
+- **H-42** (2026-10-09, unblocks T-057, then T-054) The go for the probe check on DP-1,
+  about 6 minutes, hands off the screen: blik, swayimg and qView, 30 runs each, pinned
+  (D-116), with the probe now waiting for the window to map (D-117). It checks that DP-1
+  loses the swing as the headless rig did (blik's `set_window` 10-12 ms there, journal
+  0108). Before it, if H-36 already restored them:
+  ```
+  sudo cpupower frequency-set -g performance
+  ```
+  and swayidle not running (its pid from `pgrep -a swayidle`, then `kill <pid>`). The LLM
+  then runs `python -I bench/chunks.py --run probecheck` and stays idle until it ends.
+  Report back: "go" when you can leave the screen.
+
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
 session chases it until the owner moves it back to Run now or Decide.
 
 ## Decide
-- **H-41** (2026-10-09, unblocks T-057, then T-054) How the bench's screen probe treats a
-  launch. Spike S14 (journal 0107) found blik's ~50 ms swing is the probe itself: its `grim`
-  screen copies, back to back, keep sway busy while blik's start waits on two round trips.
-  blik's `set_window` is 10-12 ms without the probe, 28-73 ms with it (headless); every
-  published blik open time carries this. Options:
-  - (a) the probe waits until the window maps (`window_of` already sees it), then samples as
-    now. A window cannot show pixels before it maps, so nothing is lost but up to one
-    window-search poll (~4 ms) at the start. The same rule holds for every viewer. The old
-    numbers stop being comparable; BENCHMARKS says so, and the baseline is the first with
-    it.
-  - (b) slow the probe down (a pause between captures): less load, not none, and a coarser
-    time to pixels.
-  - (c) keep it and document the penalty: blik keeps losing ~20-100 ms to the bench.
-
-  Recommendation: (a). Then one ~15 min DP-1 run (its own go) of blik, swayimg and qView, to
-  check that the swing is gone there too.
-  Report back: a, b or c.
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
   Z20 (Core m5-6Y57, in the home network - exarch's S1 box, powered on only on demand). Tell the
   LLM when it is up; the LLM then writes the exact install + `blik --selftest` + timed-open

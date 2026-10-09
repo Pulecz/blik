@@ -188,14 +188,25 @@ class Probe(threading.Thread):
         self.stop = threading.Event()
         # Set while an idle window is sampled: no screen capture then, so an idle number is the viewer with
         # no input AND no grim (a probe can change what it measures: unda's sink tap kept its player busy).
+        # Also set from each launch until its window maps (D-117): back-to-back screen copies keep sway busy
+        # while a Vulkan viewer's start waits on it (spike S14: blik's set_window 10-12 ms -> 28-73 ms).
         self.paused = threading.Event()
+        # Set by the loop once it is paused and no capture is in flight (see hold()).
+        self.held = threading.Event()
         self.error = None
+
+    def hold(self, timeout=0.5):
+        """Pause, and return once the capture in flight (if any) has finished."""
+        self.paused.set()
+        self.held.wait(timeout)
 
     def run(self):
         while not self.stop.is_set():
             if self.paused.is_set():
-                time.sleep(0.01)
+                self.held.set()
+                time.sleep(0.001)
                 continue
+            self.held.clear()
             try:
                 gray, t0, t1 = grab(self.region)
             except Exception as e:  # noqa: BLE001 - surfaced to the driver
@@ -394,7 +405,8 @@ class Bench:
                + ("-headless" if self.kit_rig else "") + (f"-{args.tag}" if args.tag else ""))
         self.rig["rig"] = "headless " + json.dumps(self.kit_rig.state()["gui"]) if self.kit_rig else "display (the owner's sway)"
         self.rig["no_net"] = "yes (bench_kit NO_NET)" if args.no_net else "no"
-        self.rig["probe"] = "grim region probe through the batch, PAUSED during idle / occluded / panel windows (journal 0099)"
+        self.rig["probe"] = ("grim region probe, PAUSED from each launch until its window maps (D-117) and during idle / "
+                             "occluded / panel windows (journal 0099)")
         self.rig["set"] = args.set
         self.csv_path = self.results_dir / f"{self.rig['date']}-{self.rig['host']}{tag}.csv"
         self.proof_dir = self.results_dir / f"{self.rig['date']}-{self.rig['host']}{tag}" / "proof"
@@ -845,6 +857,8 @@ class Bench:
             rows.append([viewer.name, viewer.version(), cond, metric, unit, run, f"{value:.1f}" if isinstance(value, float) else value, "yes" if valid else "no", (note + "; " + extra).strip("; ")])
 
         for attempt in (1, 2):
+            # D-117: no screen capture from here until the window maps - a window shows no pixels before.
+            self.probe.hold()
             base = self.baseline()
             self.probe.clear()
             t0_unix = time.time()
@@ -861,6 +875,7 @@ class Bench:
             # Exited before a window: one relaunch, recorded (a viewer racing a compositor detail).
             log(f"{viewer.name} run {run}: exited with code {proc.returncode} before a window - relaunching once")
             note += f"; relaunched after early exit code {proc.returncode}"
+        self.probe.paused.clear()  # mapped, gave up, or exited: sample again
         if node is None:
             valid = False
             why = f"exited with code {proc.returncode} before a window" if proc.poll() is not None else f"no window within {timeout}s"
@@ -1270,6 +1285,7 @@ class Bench:
                 self.probe.stop.set()
             log(f"results appended to {self.csv_path}")
             m_static["contender_cpus"] = {"mode": self.args.cpus, "cpus": self.rig["contender_cpus"], "driver": "unpinned"}
+            m_static["probe"] = self.rig["probe"]
             m_static["rig"] = ({"kind": "headless", "bench_kit": self.kit.describe(), **self.kit_rig.state()["gui"]}
                                if self.kit_rig else {"kind": "display"})
             dead = sorted(f"{c} {p}" for p, c in canaries.items() if proc_comm(p) != c)

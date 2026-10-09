@@ -306,3 +306,15 @@ compare = { a = ["gpu-high"], b = ["gpu-auto"], controls = ["swayimg", "qview"] 
 [[gpu.chunk]]
 id = "gpu-peak-v-auto"
 compare = { a = ["gpu-peak"], b = ["gpu-auto"], controls = ["swayimg", "qview"] }
+
+# --- H-42 (~6 min, DP-1, the owner's go): the probe waits for the map (D-117) - is the swing gone on DP-1?
+# Compare by hand with [gpu]'s gpu-auto (same args, the old probe): python -I bench/compare.py A -- B
+[probecheck]
+note = "D-117 check on DP-1: rel-A's args, 30 runs, pinned big; blik's set_window (blik_t_wgpu_device - blik_t_wgpu_instance) should sit near the headless 10-12 ms, with no slow runs"
+command = ["python", "-I", "bench/bench.py", "--no-net"]
+checks = { display = "DP-1", mode = "3440x1440@175Hz", disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+
+[[probecheck.chunk]]
+id = "pc"
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "30", "--next", "--idle", "--idle-runs", "3", "--cpus", "big"]
+estimate_min = 6
