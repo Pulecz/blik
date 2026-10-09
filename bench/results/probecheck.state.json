@@ -1,0 +1,14 @@
+{
+ "chunks": {
+  "pc": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-probecheck-pc.csv"
+   ],
+   "finished": "2026-10-09 09:00",
+   "minutes": 5.8,
+   "note": "",
+   "result": "done"
+  }
+ },
+ "marks": []
+}

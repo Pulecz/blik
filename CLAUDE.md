@@ -64,8 +64,8 @@ unpinned blik chunk; `--cpus`, journal 0103); eframe start timers (journal 0104)
 DP-1 placement run (journal 0105) put the ~50 ms swing in wgpu's `set_window`, on both rigs,
 at every `--cpus`; the GPU's power state is ruled out too (journal 0106). Spike S14 (journal
 0107, PASS): the swing is the bench's own grim probe loading sway during the launch; the
-probe now waits for the map (D-117, journal 0108); next: H-42 (DP-1 check), kit T-006, T-059
-(X11 clipboard at start), T-058.
+probe now waits for the map (D-117, journal 0108), confirmed on DP-1 (journal 0109: blik's
+image 254 -> 152 ms, no swing); next: kit T-006, H-43 (reliability run), T-059, T-058.
 T-011 post-1.0; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-024 as amended by D-111 and D-113.
 

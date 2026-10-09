@@ -59,6 +59,8 @@ the window, the adapter, the device, and the swapchain configure.
   118.6 / 122.1 / 119.4. Their start does not touch Vulkan.
 - **DP-1's fast level is ~25 ms above the headless one** (device step ~59 vs ~30). The
   real output costs a little more to set up every time; the swing comes on top of that.
+  SUPERSEDED (journal 0109): with the probe waiting for the map, DP-1's step is 10-13 ms,
+  as headless; the difference and the swing were both the probe.
 - **Runtime power management is ruled out for both GPUs.** card0 (the CPU's integrated GPU,
   0x13c0, `control=on`) and card1 (the RX 9070 XT, 0x7550, boot_vga, autosuspend 5 s) both
   read `runtime_status=active` with `runtime_suspended_time=0`. Neither was ever suspended.

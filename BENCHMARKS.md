@@ -61,8 +61,10 @@ are in `bench/results/`. Read with those caveats: blik next 42 -> 29 ms and resi
   (median ~14). From 2026-10-09 (D-117) it pauses from each launch until the window maps:
   its screen copies had kept sway busy while blik's start waited on it (spike S14, journal
   0107). Open times before that carry the load (blik most, +20-60 ms headless) and do not
-  compare with later ones. The reference match (NCC against the test image scaled to the fit
-  rect) is logged, not gated - viewers with a title bar or menu bar shift the layout.
+  compare with later ones. DP-1 check (journal 0109, 30 runs, g80-jpeg): blik 254.2 ->
+  152.1 ms, swayimg 160.3 -> 149.1, qView 116.2 -> 112.2. The reference match (NCC against
+  the test image scaled to the fit rect) is logged, not gated - viewers with a title bar or
+  menu bar shift the layout.
 - Probe latency was MEASURED against blik's own stamp: blik prints `first-paint unix_ms=`
   when the texture is uploaded; external minus internal = 24 ms median, 30 ms p95 (N=20). It
   is the same for every viewer, so it is left inside the numbers rather than subtracted.

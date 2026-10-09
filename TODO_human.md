@@ -15,24 +15,25 @@ Report back "done", plus anything that looked wrong.
 
 ## Run now
 - **H-36** (2026-10-09, after the overnight run) Undo the night's settings. Skip the governor line
-  if H-42 or T-054's DP-1 run is the same day; they want `performance` too:
+  if H-43 or T-054's DP-1 run is the same day; they want `performance` too:
   ```
   sudo cpupower frequency-set -g powersave
   ```
   Start swayidle again as your sway config does (or `swaymsg reload` if it is an `exec_always`),
   and switch polybar's "always on" off.
   Report back: "done".
-- **H-42** (2026-10-09, unblocks T-057, then T-054) The go for the probe check on DP-1,
-  about 6 minutes, hands off the screen: blik, swayimg and qView, 30 runs each, pinned
-  (D-116), with the probe now waiting for the window to map (D-117). It checks that DP-1
-  loses the swing as the headless rig did (blik's `set_window` 10-12 ms there, journal
-  0108). Before it, if H-36 already restored them:
+- **H-43** (2026-10-09, unblocks T-057's end, then T-054) The go for the reliability run on
+  DP-1, about 40 minutes, hands off the screen: blik, swayimg and qView, three chunks plus
+  one unpinned blik chunk and two compares (`[reliability]` in bench/matrix.toml). Ready
+  once the kit's compare fixes (bench_kit T-006) land; the LLM says when. Before it, if H-36
+  already restored them:
   ```
   sudo cpupower frequency-set -g performance
   ```
   and swayidle not running (its pid from `pgrep -a swayidle`, then `kill <pid>`). The LLM
-  then runs `python -I bench/chunks.py --run probecheck` and stays idle until it ends.
-  Report back: "go" when you can leave the screen.
+  then runs `python -I bench/chunks.py --run reliability --keep-going --max-wait-min 30` and
+  stays idle until it ends.
+  Report back: "go" when you can leave the screen (after the LLM says T-006 is in).
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no

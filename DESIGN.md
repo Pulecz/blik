@@ -1195,7 +1195,9 @@ below (D-nnn); entries here are not extended.
   ruled out. Spike S14 (journal 0107, PASS): the swing is the bench's own grim probe; its
   screen copies keep sway busy while `set_window` waits on two round trips (surface support,
   swapchain configure). Without the probe `set_window` is 10-12 ms (headless, 30 of 30). The
-  probe change is H-41. A separate start cost: egui-winit's X11 clipboard (T-059).
+  probe change is H-41. A separate start cost: egui-winit's X11 clipboard (T-059). D-117
+  (the probe waits for the map) checked on DP-1 (journal 0109, 30 runs): `set_window` 10-13
+  ms, App::new 37-39 ms, blik's image 152.1 ms with a 3.8 ms spread. The swing is closed.
 - O-14 VIEWER MEMORY BUDGET (opened 2026-08-29 from BENCHMARKS.md): 498 MB RSS on a 16 MP
   folder vs swayimg 179 / feh 81 = a hard-coded `PREFETCH_RADIUS = 3` keeping 7
   full-resolution RGBA frames (63 MB each) under `CACHE_BYTES_CAP = 512 MiB`, plus the
