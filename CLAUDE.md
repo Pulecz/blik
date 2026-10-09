@@ -68,7 +68,8 @@ probe now waits for the map (D-117, journal 0108), confirmed on DP-1 (journal 01
 image 254 -> 152 ms, no swing); kit T-006 done (bench_kit 0.1.4). bench_kit 0.2.0 (unda's
 and bag's handoffs; from 2026-10-10 the kit has its own sessions, blik sends it handoffs
 only; O-1 handed over); blik pins 0.2. Compare view T-051 is a v1.0 gate again (D-119).
-Next: T-059, H-43 (reliability run), T-058, T-055.
+T-059 done (D-118, journal 0111: no X11 clipboard on Wayland, -36 ms per start) = 0.6.25,
+the owner's package test H-44. Next: H-43 (reliability run), T-058, T-055.
 T-011 post-1.0; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-024 as amended by D-111, D-113 and D-119.
 
