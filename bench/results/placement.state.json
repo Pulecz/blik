@@ -1,0 +1,44 @@
+{
+ "chunks": {
+  "pl-all": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-placement-pl-all.csv"
+   ],
+   "finished": "2026-10-09 07:46",
+   "minutes": 4.2,
+   "note": "",
+   "result": "done"
+  },
+  "pl-big": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-placement-pl-big.csv"
+   ],
+   "finished": "2026-10-09 07:38",
+   "minutes": 3.7,
+   "note": "",
+   "result": "done"
+  },
+  "pl-big-v-all": {
+   "finished": "2026-10-09 07:46",
+   "minutes": 0,
+   "note": "11 flagged (pl-big vs pl-all)",
+   "result": "FAIL"
+  },
+  "pl-small": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-placement-pl-small.csv"
+   ],
+   "finished": "2026-10-09 07:42",
+   "minutes": 4.2,
+   "note": "",
+   "result": "done"
+  },
+  "pl-small-v-all": {
+   "finished": "2026-10-09 07:46",
+   "minutes": 0,
+   "note": "11 flagged (pl-small vs pl-all)",
+   "result": "FAIL"
+  }
+ },
+ "marks": []
+}

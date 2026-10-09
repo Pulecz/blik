@@ -1,0 +1,519 @@
+# date: 2026-10-09
+# host: desktop
+# kernel: 7.2.9-arch1-1
+# cpu: AMD Ryzen 9 9950X3D 16-Core Processor
+# governor: performance
+# sway: sway 1:1.12-4
+# mesa: mesa 1:26.2.4-1
+# grim: grim 1.5.0-2
+# wtype: wtype 0.4-2
+# output: DP-1 3440x1440@175Hz scale 1.0
+# contender_cpus: all (unpinned)
+# rig: display (the owner's sway)
+# no_net: yes (bench_kit NO_NET)
+# probe: grim region probe through the batch, PAUSED during idle / occluded / panel windows (journal 0099)
+# set: g80-jpeg
+# metric units: ms | pct | kB | ratio; valid=no rows are kept for the record and excluded from the charts
+viewer,version,condition,metric,unit,run,value,valid,note
+blik,blik 0.6.24,first-run,open_t_map,ms,0,254.1,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,first-run,open_t_change,ms,0,263.2,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,first-run,open_t_image,ms,0,337.7,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=15ms"
+blik,blik 0.6.24,first-run,open_ncc_fit,ratio,0,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,first-run,probe_delta_internal,ms,0,30.2,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,first-run,blik_t_run_native,ms,0,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.24,first-run,blik_t_event_loop,ms,0,4.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.24,first-run,blik_t_window,ms,0,10.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.24,first-run,blik_t_wgpu_instance,ms,0,41.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.24,first-run,blik_t_wgpu_device,ms,0,159.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.24,first-run,blik_t_integration,ms,0,159.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.24,first-run,blik_t_egui_winit,ms,0,218.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.24,first-run,blik_t_app_new,ms,0,218.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,first-run,blik_t_first_frame,ms,0,241.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,first-run,blik_decode_ms,ms,0,72.4,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,first-run,blik_scale_ms,ms,0,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,first-run,blik_upload_ms,ms,0,11.4,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,first-run,next_t_image,ms,0,29.1,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=12ms
+swayimg,swayimg 5.6-2,first-run,open_t_map,ms,0,127.5,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,first-run,open_t_change,ms,0,149.1,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,first-run,open_t_image,ms,0,158.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=13ms"
+swayimg,swayimg 5.6-2,first-run,open_ncc_fit,ratio,0,0.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,first-run,next_t_image,ms,0,43.3,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=12ms"
+qview,qview 7.1-2,first-run,open_t_map,ms,0,40.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,first-run,open_t_change,ms,0,53.6,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,first-run,open_t_image,ms,0,116.1,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416; probe_period_max=15ms
+qview,qview 7.1-2,first-run,open_ncc_fit,ratio,0,0.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,first-run,next_t_image,ms,0,25.5,yes,Qt6; AUR package; dwell=1500; key=Right; tap=20ms; probe_period_max=12ms
+blik,blik 0.6.24,warm,open_t_map,ms,1,139.3,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_change,ms,1,148.6,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_image,ms,1,213.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms"
+blik,blik 0.6.24,warm,open_ncc_fit,ratio,1,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,probe_delta_internal,ms,1,23.6,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,warm,blik_t_run_native,ms,1,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.24,warm,blik_t_event_loop,ms,1,2.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.24,warm,blik_t_window,ms,1,6.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.24,warm,blik_t_wgpu_instance,ms,1,33.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.24,warm,blik_t_wgpu_device,ms,1,102.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.24,warm,blik_t_integration,ms,1,103.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.24,warm,blik_t_egui_winit,ms,1,103.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.24,warm,blik_t_app_new,ms,1,103.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,warm,blik_t_first_frame,ms,1,126.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,warm,blik_decode_ms,ms,1,72.1,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_scale_ms,ms,1,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_upload_ms,ms,1,10.7,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,warm,next_t_image,ms,1,22.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=11ms
+blik,blik 0.6.24,warm,idle_cpu,pct,1,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); 5.0s after a 3s settle
+blik,blik 0.6.24,warm,idle_rss,kB,1,291572,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); VmRSS after the idle window
+blik,blik 0.6.24,warm,idle_vram,kB,1,140716.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident VRAM over the process's DRM clients (fdinfo)
+blik,blik 0.6.24,warm,idle_gtt,kB,1,4104.0,yes,"max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident GTT (system RAM mapped for the GPU), same source"
+blik,blik 0.6.24,warm,idle_vram_dev_delta,kB,1,140760.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.24,warm,idle_vram_dev_delta,kB,1,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+swayimg,swayimg 5.6-2,warm,open_t_map,ms,1,122.1,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_change,ms,1,149.4,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_image,ms,1,157.6,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms"
+swayimg,swayimg 5.6-2,warm,open_ncc_fit,ratio,1,0.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,next_t_image,ms,1,37.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=12ms"
+swayimg,swayimg 5.6-2,warm,idle_cpu,pct,1,0.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; 5.0s after a 3s settle"
+swayimg,swayimg 5.6-2,warm,idle_rss,kB,1,194456,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; VmRSS after the idle window"
+swayimg,swayimg 5.6-2,warm,idle_vram,kB,1,0.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; resident VRAM over the process's DRM clients (fdinfo)"
+swayimg,swayimg 5.6-2,warm,idle_gtt,kB,1,0.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; resident GTT (system RAM mapped for the GPU), same source"
+swayimg,swayimg 5.6-2,warm,idle_vram_dev_delta,kB,1,-4176.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; device 0000:03:00.0: VRAM used now minus before the launch (sysfs)"
+swayimg,swayimg 5.6-2,warm,idle_vram_dev_delta,kB,1,-12.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)"
+qview,qview 7.1-2,warm,open_t_map,ms,1,32.1,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,open_t_change,ms,1,45.0,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,open_t_image,ms,1,111.7,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416; probe_period_max=15ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,1,0.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,next_t_image,ms,1,25.5,yes,Qt6; AUR package; dwell=1500; key=Right; tap=20ms; probe_period_max=11ms
+qview,qview 7.1-2,warm,idle_cpu,pct,1,0.0,yes,Qt6; AUR package; 5.0s after a 3s settle
+qview,qview 7.1-2,warm,idle_rss,kB,1,446620,yes,Qt6; AUR package; VmRSS after the idle window
+qview,qview 7.1-2,warm,idle_vram,kB,1,0.0,yes,Qt6; AUR package; resident VRAM over the process's DRM clients (fdinfo)
+qview,qview 7.1-2,warm,idle_gtt,kB,1,0.0,yes,"Qt6; AUR package; resident GTT (system RAM mapped for the GPU), same source"
+qview,qview 7.1-2,warm,idle_vram_dev_delta,kB,1,42236.0,yes,Qt6; AUR package; device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+qview,qview 7.1-2,warm,idle_vram_dev_delta,kB,1,12.0,yes,Qt6; AUR package; device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.24,warm,open_t_map,ms,2,124.3,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_change,ms,2,140.8,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_image,ms,2,212.5,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=17ms"
+blik,blik 0.6.24,warm,open_ncc_fit,ratio,2,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,probe_delta_internal,ms,2,24.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,warm,blik_t_run_native,ms,2,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.24,warm,blik_t_event_loop,ms,2,3.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.24,warm,blik_t_window,ms,2,7.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.24,warm,blik_t_wgpu_instance,ms,2,40.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.24,warm,blik_t_wgpu_device,ms,2,98.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.24,warm,blik_t_integration,ms,2,99.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.24,warm,blik_t_egui_winit,ms,2,99.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.24,warm,blik_t_app_new,ms,2,99.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,warm,blik_t_first_frame,ms,2,112.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,warm,blik_decode_ms,ms,2,71.7,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_scale_ms,ms,2,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_upload_ms,ms,2,12.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,warm,next_t_image,ms,2,28.5,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=11ms
+blik,blik 0.6.24,warm,idle_cpu,pct,2,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); 5.0s after a 3s settle
+blik,blik 0.6.24,warm,idle_rss,kB,2,291736,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); VmRSS after the idle window
+blik,blik 0.6.24,warm,idle_vram,kB,2,140716.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident VRAM over the process's DRM clients (fdinfo)
+blik,blik 0.6.24,warm,idle_gtt,kB,2,4104.0,yes,"max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident GTT (system RAM mapped for the GPU), same source"
+blik,blik 0.6.24,warm,idle_vram_dev_delta,kB,2,140760.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.24,warm,idle_vram_dev_delta,kB,2,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+swayimg,swayimg 5.6-2,warm,open_t_map,ms,2,116.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_change,ms,2,149.8,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_image,ms,2,158.8,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms"
+swayimg,swayimg 5.6-2,warm,open_ncc_fit,ratio,2,0.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,next_t_image,ms,2,50.1,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=12ms"
+swayimg,swayimg 5.6-2,warm,idle_cpu,pct,2,0.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; 5.0s after a 3s settle"
+swayimg,swayimg 5.6-2,warm,idle_rss,kB,2,194900,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; VmRSS after the idle window"
+swayimg,swayimg 5.6-2,warm,idle_vram,kB,2,0.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; resident VRAM over the process's DRM clients (fdinfo)"
+swayimg,swayimg 5.6-2,warm,idle_gtt,kB,2,0.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; resident GTT (system RAM mapped for the GPU), same source"
+swayimg,swayimg 5.6-2,warm,idle_vram_dev_delta,kB,2,-4176.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; device 0000:03:00.0: VRAM used now minus before the launch (sysfs)"
+swayimg,swayimg 5.6-2,warm,idle_vram_dev_delta,kB,2,-12.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)"
+qview,qview 7.1-2,warm,open_t_map,ms,2,56.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_change,ms,2,56.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_image,ms,2,123.2,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385; probe_period_max=20ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,2,0.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,next_t_image,ms,2,34.7,yes,Qt6; AUR package; dwell=1500; key=Right; tap=20ms; probe_period_max=15ms
+qview,qview 7.1-2,warm,idle_cpu,pct,2,0.0,yes,Qt6; AUR package; 5.0s after a 3s settle
+qview,qview 7.1-2,warm,idle_rss,kB,2,446308,yes,Qt6; AUR package; VmRSS after the idle window
+qview,qview 7.1-2,warm,idle_vram,kB,2,0.0,yes,Qt6; AUR package; resident VRAM over the process's DRM clients (fdinfo)
+qview,qview 7.1-2,warm,idle_gtt,kB,2,0.0,yes,"Qt6; AUR package; resident GTT (system RAM mapped for the GPU), same source"
+qview,qview 7.1-2,warm,idle_vram_dev_delta,kB,2,42236.0,yes,Qt6; AUR package; device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+qview,qview 7.1-2,warm,idle_vram_dev_delta,kB,2,12.0,yes,Qt6; AUR package; device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.24,warm,open_t_map,ms,3,214.0,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_change,ms,3,232.7,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_image,ms,3,287.7,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=15ms"
+blik,blik 0.6.24,warm,open_ncc_fit,ratio,3,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,probe_delta_internal,ms,3,26.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,warm,blik_t_run_native,ms,3,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.24,warm,blik_t_event_loop,ms,3,10.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.24,warm,blik_t_window,ms,3,10.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.24,warm,blik_t_wgpu_instance,ms,3,41.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.24,warm,blik_t_wgpu_device,ms,3,168.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.24,warm,blik_t_integration,ms,3,169.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.24,warm,blik_t_egui_winit,ms,3,169.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.24,warm,blik_t_app_new,ms,3,169.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,warm,blik_t_first_frame,ms,3,200.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,warm,blik_decode_ms,ms,3,72.9,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_scale_ms,ms,3,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_upload_ms,ms,3,11.3,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,warm,next_t_image,ms,3,29.7,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=13ms
+blik,blik 0.6.24,warm,idle_cpu,pct,3,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); 5.0s after a 3s settle
+blik,blik 0.6.24,warm,idle_rss,kB,3,289996,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); VmRSS after the idle window
+blik,blik 0.6.24,warm,idle_vram,kB,3,136772.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident VRAM over the process's DRM clients (fdinfo)
+blik,blik 0.6.24,warm,idle_gtt,kB,3,4104.0,yes,"max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident GTT (system RAM mapped for the GPU), same source"
+blik,blik 0.6.24,warm,idle_vram_dev_delta,kB,3,136816.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.24,warm,idle_vram_dev_delta,kB,3,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+swayimg,swayimg 5.6-2,warm,open_t_map,ms,3,123.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_change,ms,3,157.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_image,ms,3,165.5,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=13ms"
+swayimg,swayimg 5.6-2,warm,open_ncc_fit,ratio,3,0.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,next_t_image,ms,3,38.5,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=12ms"
+swayimg,swayimg 5.6-2,warm,idle_cpu,pct,3,0.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; 5.0s after a 3s settle"
+swayimg,swayimg 5.6-2,warm,idle_rss,kB,3,194752,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; VmRSS after the idle window"
+swayimg,swayimg 5.6-2,warm,idle_vram,kB,3,0.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; resident VRAM over the process's DRM clients (fdinfo)"
+swayimg,swayimg 5.6-2,warm,idle_gtt,kB,3,0.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; resident GTT (system RAM mapped for the GPU), same source"
+swayimg,swayimg 5.6-2,warm,idle_vram_dev_delta,kB,3,-4176.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; device 0000:03:00.0: VRAM used now minus before the launch (sysfs)"
+swayimg,swayimg 5.6-2,warm,idle_vram_dev_delta,kB,3,-12.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)"
+qview,qview 7.1-2,warm,open_t_map,ms,3,39.3,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,open_t_change,ms,3,50.6,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,open_t_image,ms,3,112.3,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416; probe_period_max=13ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,3,0.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,next_t_image,ms,3,29.1,yes,Qt6; AUR package; dwell=1500; key=Right; tap=20ms; probe_period_max=12ms
+qview,qview 7.1-2,warm,idle_cpu,pct,3,0.0,yes,Qt6; AUR package; 5.0s after a 3s settle
+qview,qview 7.1-2,warm,idle_rss,kB,3,427568,yes,Qt6; AUR package; VmRSS after the idle window
+qview,qview 7.1-2,warm,idle_vram,kB,3,0.0,yes,Qt6; AUR package; resident VRAM over the process's DRM clients (fdinfo)
+qview,qview 7.1-2,warm,idle_gtt,kB,3,0.0,yes,"Qt6; AUR package; resident GTT (system RAM mapped for the GPU), same source"
+qview,qview 7.1-2,warm,idle_vram_dev_delta,kB,3,42236.0,yes,Qt6; AUR package; device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+qview,qview 7.1-2,warm,idle_vram_dev_delta,kB,3,12.0,yes,Qt6; AUR package; device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.24,warm,open_t_map,ms,4,211.7,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_change,ms,4,223.3,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_image,ms,4,273.7,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=16ms"
+blik,blik 0.6.24,warm,open_ncc_fit,ratio,4,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,probe_delta_internal,ms,4,30.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,warm,blik_t_run_native,ms,4,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.24,warm,blik_t_event_loop,ms,4,4.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.24,warm,blik_t_window,ms,4,8.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.24,warm,blik_t_wgpu_instance,ms,4,40.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.24,warm,blik_t_wgpu_device,ms,4,152.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.24,warm,blik_t_integration,ms,4,153.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.24,warm,blik_t_egui_winit,ms,4,153.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.24,warm,blik_t_app_new,ms,4,153.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,warm,blik_t_first_frame,ms,4,198.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,warm,blik_decode_ms,ms,4,73.7,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_scale_ms,ms,4,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_upload_ms,ms,4,10.8,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,warm,next_t_image,ms,4,28.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=15ms
+swayimg,swayimg 5.6-2,warm,open_t_map,ms,4,115.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_change,ms,4,150.4,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_image,ms,4,159.4,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=13ms"
+swayimg,swayimg 5.6-2,warm,open_ncc_fit,ratio,4,0.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,next_t_image,ms,4,52.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=13ms"
+qview,qview 7.1-2,warm,open_t_map,ms,4,50.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_change,ms,4,52.8,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_image,ms,4,119.5,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385; probe_period_max=19ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,4,0.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,next_t_image,ms,4,33.9,yes,Qt6; AUR package; dwell=1500; key=Right; tap=20ms; probe_period_max=15ms
+blik,blik 0.6.24,warm,open_t_map,ms,5,131.3,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_change,ms,5,149.8,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_image,ms,5,199.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms"
+blik,blik 0.6.24,warm,open_ncc_fit,ratio,5,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,probe_delta_internal,ms,5,21.7,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,warm,blik_t_run_native,ms,5,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.24,warm,blik_t_event_loop,ms,5,2.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.24,warm,blik_t_window,ms,5,7.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.24,warm,blik_t_wgpu_instance,ms,5,35.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.24,warm,blik_t_wgpu_device,ms,5,86.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.24,warm,blik_t_integration,ms,5,86.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.24,warm,blik_t_egui_winit,ms,5,86.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.24,warm,blik_t_app_new,ms,5,86.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,warm,blik_t_first_frame,ms,5,116.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,warm,blik_decode_ms,ms,5,72.7,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_scale_ms,ms,5,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_upload_ms,ms,5,11.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,warm,next_t_image,ms,5,28.2,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=15ms
+swayimg,swayimg 5.6-2,warm,open_t_map,ms,5,122.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_change,ms,5,152.3,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_image,ms,5,162.2,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=16ms"
+swayimg,swayimg 5.6-2,warm,open_ncc_fit,ratio,5,0.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,next_t_image,ms,5,50.8,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=12ms"
+qview,qview 7.1-2,warm,open_t_map,ms,5,68.4,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_change,ms,5,68.2,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_image,ms,5,134.0,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385; probe_period_max=19ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,5,0.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,next_t_image,ms,5,39.1,yes,Qt6; AUR package; dwell=1500; key=Right; tap=20ms; probe_period_max=12ms
+blik,blik 0.6.24,warm,open_t_map,ms,6,178.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_change,ms,6,188.7,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_image,ms,6,270.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=13ms"
+blik,blik 0.6.24,warm,open_ncc_fit,ratio,6,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,probe_delta_internal,ms,6,25.7,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,warm,blik_t_run_native,ms,6,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.24,warm,blik_t_event_loop,ms,6,9.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.24,warm,blik_t_window,ms,6,10.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.24,warm,blik_t_wgpu_instance,ms,6,40.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.24,warm,blik_t_wgpu_device,ms,6,157.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.24,warm,blik_t_integration,ms,6,158.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.24,warm,blik_t_egui_winit,ms,6,158.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.24,warm,blik_t_app_new,ms,6,158.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,warm,blik_t_first_frame,ms,6,165.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,warm,blik_decode_ms,ms,6,72.3,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_scale_ms,ms,6,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_upload_ms,ms,6,10.5,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,warm,next_t_image,ms,6,33.7,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=13ms
+swayimg,swayimg 5.6-2,warm,open_t_map,ms,6,127.5,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_change,ms,6,153.7,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_image,ms,6,163.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=14ms"
+swayimg,swayimg 5.6-2,warm,open_ncc_fit,ratio,6,0.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,next_t_image,ms,6,49.8,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=15ms"
+qview,qview 7.1-2,warm,open_t_map,ms,6,60.3,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_change,ms,6,59.2,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_image,ms,6,122.1,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385; probe_period_max=16ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,6,0.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,next_t_image,ms,6,34.2,yes,Qt6; AUR package; dwell=1500; key=Right; tap=20ms; probe_period_max=15ms
+blik,blik 0.6.24,warm,open_t_map,ms,7,211.0,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_change,ms,7,221.8,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_image,ms,7,277.3,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=13ms"
+blik,blik 0.6.24,warm,open_ncc_fit,ratio,7,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,probe_delta_internal,ms,7,23.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,warm,blik_t_run_native,ms,7,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.24,warm,blik_t_event_loop,ms,7,4.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.24,warm,blik_t_window,ms,7,9.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.24,warm,blik_t_wgpu_instance,ms,7,40.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.24,warm,blik_t_wgpu_device,ms,7,163.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.24,warm,blik_t_integration,ms,7,163.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.24,warm,blik_t_egui_winit,ms,7,163.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.24,warm,blik_t_app_new,ms,7,163.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,warm,blik_t_first_frame,ms,7,197.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,warm,blik_decode_ms,ms,7,72.9,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_scale_ms,ms,7,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_upload_ms,ms,7,12.2,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,warm,next_t_image,ms,7,34.3,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=14ms
+swayimg,swayimg 5.6-2,warm,open_t_map,ms,7,114.8,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_change,ms,7,147.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_image,ms,7,156.6,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=11ms"
+swayimg,swayimg 5.6-2,warm,open_ncc_fit,ratio,7,0.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,next_t_image,ms,7,40.2,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=11ms"
+qview,qview 7.1-2,warm,open_t_map,ms,7,46.3,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_change,ms,7,47.2,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_image,ms,7,112.4,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385; probe_period_max=19ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,7,0.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,next_t_image,ms,7,25.6,yes,Qt6; AUR package; dwell=1500; key=Right; tap=20ms; probe_period_max=11ms
+blik,blik 0.6.24,warm,open_t_map,ms,8,203.0,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_change,ms,8,213.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_image,ms,8,268.0,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=13ms"
+blik,blik 0.6.24,warm,open_ncc_fit,ratio,8,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,probe_delta_internal,ms,8,23.1,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,warm,blik_t_run_native,ms,8,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.24,warm,blik_t_event_loop,ms,8,3.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.24,warm,blik_t_window,ms,8,7.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.24,warm,blik_t_wgpu_instance,ms,8,38.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.24,warm,blik_t_wgpu_device,ms,8,153.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.24,warm,blik_t_integration,ms,8,153.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.24,warm,blik_t_egui_winit,ms,8,154.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.24,warm,blik_t_app_new,ms,8,154.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,warm,blik_t_first_frame,ms,8,189.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,warm,blik_decode_ms,ms,8,74.2,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_scale_ms,ms,8,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_upload_ms,ms,8,11.3,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,warm,next_t_image,ms,8,31.5,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=12ms
+swayimg,swayimg 5.6-2,warm,open_t_map,ms,8,129.5,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_change,ms,8,154.5,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_image,ms,8,163.4,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms"
+swayimg,swayimg 5.6-2,warm,open_ncc_fit,ratio,8,0.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,next_t_image,ms,8,46.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=15ms"
+qview,qview 7.1-2,warm,open_t_map,ms,8,52.2,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_change,ms,8,54.1,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_image,ms,8,119.8,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385; probe_period_max=18ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,8,0.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,next_t_image,ms,8,30.8,yes,Qt6; AUR package; dwell=1500; key=Right; tap=20ms; probe_period_max=12ms
+blik,blik 0.6.24,warm,open_t_map,ms,9,216.7,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_change,ms,9,228.0,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_image,ms,9,282.6,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=17ms"
+blik,blik 0.6.24,warm,open_ncc_fit,ratio,9,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,probe_delta_internal,ms,9,25.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,warm,blik_t_run_native,ms,9,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.24,warm,blik_t_event_loop,ms,9,5.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.24,warm,blik_t_window,ms,9,10.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.24,warm,blik_t_wgpu_instance,ms,9,40.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.24,warm,blik_t_wgpu_device,ms,9,165.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.24,warm,blik_t_integration,ms,9,166.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.24,warm,blik_t_egui_winit,ms,9,166.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.24,warm,blik_t_app_new,ms,9,166.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,warm,blik_t_first_frame,ms,9,201.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,warm,blik_decode_ms,ms,9,73.6,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_scale_ms,ms,9,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_upload_ms,ms,9,11.5,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,warm,next_t_image,ms,9,30.2,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=13ms
+swayimg,swayimg 5.6-2,warm,open_t_map,ms,9,135.2,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_change,ms,9,157.3,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_image,ms,9,166.3,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=13ms"
+swayimg,swayimg 5.6-2,warm,open_ncc_fit,ratio,9,0.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,next_t_image,ms,9,45.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=12ms"
+qview,qview 7.1-2,warm,open_t_map,ms,9,54.3,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_change,ms,9,53.4,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_image,ms,9,122.7,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385; probe_period_max=17ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,9,0.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,next_t_image,ms,9,25.5,yes,Qt6; AUR package; dwell=1500; key=Right; tap=20ms; probe_period_max=11ms
+blik,blik 0.6.24,warm,open_t_map,ms,10,198.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_change,ms,10,217.5,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_image,ms,10,266.0,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms"
+blik,blik 0.6.24,warm,open_ncc_fit,ratio,10,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,probe_delta_internal,ms,10,22.6,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,warm,blik_t_run_native,ms,10,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.24,warm,blik_t_event_loop,ms,10,2.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.24,warm,blik_t_window,ms,10,7.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.24,warm,blik_t_wgpu_instance,ms,10,38.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.24,warm,blik_t_wgpu_device,ms,10,151.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.24,warm,blik_t_integration,ms,10,151.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.24,warm,blik_t_egui_winit,ms,10,151.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.24,warm,blik_t_app_new,ms,10,151.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,warm,blik_t_first_frame,ms,10,185.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,warm,blik_decode_ms,ms,10,72.6,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_scale_ms,ms,10,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_upload_ms,ms,10,10.2,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,warm,next_t_image,ms,10,28.6,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=13ms
+swayimg,swayimg 5.6-2,warm,open_t_map,ms,10,124.4,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_change,ms,10,159.1,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_image,ms,10,168.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=13ms"
+swayimg,swayimg 5.6-2,warm,open_ncc_fit,ratio,10,0.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,next_t_image,ms,10,44.7,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=12ms"
+qview,qview 7.1-2,warm,open_t_map,ms,10,33.8,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,open_t_change,ms,10,48.4,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,open_t_image,ms,10,113.1,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416; probe_period_max=18ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,10,0.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,next_t_image,ms,10,25.6,yes,Qt6; AUR package; dwell=1500; key=Right; tap=20ms; probe_period_max=11ms
+blik,blik 0.6.24,warm,open_t_map,ms,11,134.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_change,ms,11,143.1,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_image,ms,11,213.3,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms"
+blik,blik 0.6.24,warm,open_ncc_fit,ratio,11,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,probe_delta_internal,ms,11,21.6,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,warm,blik_t_run_native,ms,11,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.24,warm,blik_t_event_loop,ms,11,2.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.24,warm,blik_t_window,ms,11,7.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.24,warm,blik_t_wgpu_instance,ms,11,34.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.24,warm,blik_t_wgpu_device,ms,11,103.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.24,warm,blik_t_integration,ms,11,103.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.24,warm,blik_t_egui_winit,ms,11,103.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.24,warm,blik_t_app_new,ms,11,103.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,warm,blik_t_first_frame,ms,11,122.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,warm,blik_decode_ms,ms,11,72.4,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_scale_ms,ms,11,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_upload_ms,ms,11,10.7,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,warm,next_t_image,ms,11,22.8,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=11ms
+swayimg,swayimg 5.6-2,warm,open_t_map,ms,11,118.2,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_change,ms,11,148.5,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_image,ms,11,157.1,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms"
+swayimg,swayimg 5.6-2,warm,open_ncc_fit,ratio,11,0.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,next_t_image,ms,11,37.7,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=12ms"
+qview,qview 7.1-2,warm,open_t_map,ms,11,46.4,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_change,ms,11,48.2,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_image,ms,11,111.8,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385; probe_period_max=17ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,11,0.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,next_t_image,ms,11,25.5,yes,Qt6; AUR package; dwell=1500; key=Right; tap=20ms; probe_period_max=11ms
+blik,blik 0.6.24,warm,open_t_map,ms,12,146.6,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_change,ms,12,155.1,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_image,ms,12,219.7,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms"
+blik,blik 0.6.24,warm,open_ncc_fit,ratio,12,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,probe_delta_internal,ms,12,22.0,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,warm,blik_t_run_native,ms,12,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.24,warm,blik_t_event_loop,ms,12,4.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.24,warm,blik_t_window,ms,12,9.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.24,warm,blik_t_wgpu_instance,ms,12,40.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.24,warm,blik_t_wgpu_device,ms,12,106.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.24,warm,blik_t_integration,ms,12,106.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.24,warm,blik_t_egui_winit,ms,12,106.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.24,warm,blik_t_app_new,ms,12,106.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,warm,blik_t_first_frame,ms,12,129.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,warm,blik_decode_ms,ms,12,72.0,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_scale_ms,ms,12,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_upload_ms,ms,12,10.8,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,warm,next_t_image,ms,12,22.7,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=11ms
+swayimg,swayimg 5.6-2,warm,open_t_map,ms,12,125.2,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_change,ms,12,152.2,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_image,ms,12,164.5,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=17ms"
+swayimg,swayimg 5.6-2,warm,open_ncc_fit,ratio,12,0.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,next_t_image,ms,12,48.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=12ms"
+qview,qview 7.1-2,warm,open_t_map,ms,12,53.7,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_change,ms,12,53.2,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_image,ms,12,122.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385; probe_period_max=19ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,12,0.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,next_t_image,ms,12,35.1,yes,Qt6; AUR package; dwell=1500; key=Right; tap=20ms; probe_period_max=15ms
+blik,blik 0.6.24,warm,open_t_map,ms,13,128.7,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_change,ms,13,138.2,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_image,ms,13,203.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms"
+blik,blik 0.6.24,warm,open_ncc_fit,ratio,13,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,probe_delta_internal,ms,13,22.3,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,warm,blik_t_run_native,ms,13,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.24,warm,blik_t_event_loop,ms,13,3.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.24,warm,blik_t_window,ms,13,7.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.24,warm,blik_t_wgpu_instance,ms,13,32.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.24,warm,blik_t_wgpu_device,ms,13,91.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.24,warm,blik_t_integration,ms,13,92.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.24,warm,blik_t_egui_winit,ms,13,92.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.24,warm,blik_t_app_new,ms,13,92.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,warm,blik_t_first_frame,ms,13,116.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,warm,blik_decode_ms,ms,13,73.0,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_scale_ms,ms,13,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_upload_ms,ms,13,10.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,warm,next_t_image,ms,13,23.1,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=12ms
+swayimg,swayimg 5.6-2,warm,open_t_map,ms,13,116.4,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_change,ms,13,138.8,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_image,ms,13,148.6,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=14ms"
+swayimg,swayimg 5.6-2,warm,open_ncc_fit,ratio,13,0.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,next_t_image,ms,13,39.5,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=11ms"
+qview,qview 7.1-2,warm,open_t_map,ms,13,57.8,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_change,ms,13,55.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_image,ms,13,116.3,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385; probe_period_max=18ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,13,0.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,next_t_image,ms,13,25.7,yes,Qt6; AUR package; dwell=1500; key=Right; tap=20ms; probe_period_max=12ms
+blik,blik 0.6.24,warm,open_t_map,ms,14,135.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_change,ms,14,144.3,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_image,ms,14,214.5,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms"
+blik,blik 0.6.24,warm,open_ncc_fit,ratio,14,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,probe_delta_internal,ms,14,26.6,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,warm,blik_t_run_native,ms,14,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.24,warm,blik_t_event_loop,ms,14,2.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.24,warm,blik_t_window,ms,14,6.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.24,warm,blik_t_wgpu_instance,ms,14,33.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.24,warm,blik_t_wgpu_device,ms,14,98.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.24,warm,blik_t_integration,ms,14,98.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.24,warm,blik_t_egui_winit,ms,14,99.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.24,warm,blik_t_app_new,ms,14,99.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,warm,blik_t_first_frame,ms,14,122.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,warm,blik_decode_ms,ms,14,72.8,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_scale_ms,ms,14,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_upload_ms,ms,14,11.2,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,warm,next_t_image,ms,14,23.2,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=12ms
+swayimg,swayimg 5.6-2,warm,open_t_map,ms,14,110.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_change,ms,14,141.7,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_image,ms,14,150.3,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=16ms"
+swayimg,swayimg 5.6-2,warm,open_ncc_fit,ratio,14,0.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,next_t_image,ms,14,43.1,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=12ms"
+qview,qview 7.1-2,warm,open_t_map,ms,14,48.2,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_change,ms,14,48.4,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_image,ms,14,112.5,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385; probe_period_max=18ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,14,0.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,next_t_image,ms,14,31.2,yes,Qt6; AUR package; dwell=1500; key=Right; tap=20ms; probe_period_max=11ms
+blik,blik 0.6.24,warm,open_t_map,ms,15,139.8,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_change,ms,15,149.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_image,ms,15,215.6,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms"
+blik,blik 0.6.24,warm,open_ncc_fit,ratio,15,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,probe_delta_internal,ms,15,23.1,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,warm,blik_t_run_native,ms,15,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.24,warm,blik_t_event_loop,ms,15,2.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.24,warm,blik_t_window,ms,15,6.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.24,warm,blik_t_wgpu_instance,ms,15,33.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.24,warm,blik_t_wgpu_device,ms,15,102.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.24,warm,blik_t_integration,ms,15,102.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.24,warm,blik_t_egui_winit,ms,15,102.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.24,warm,blik_t_app_new,ms,15,102.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,warm,blik_t_first_frame,ms,15,126.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,warm,blik_decode_ms,ms,15,72.6,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_scale_ms,ms,15,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_upload_ms,ms,15,12.5,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,warm,next_t_image,ms,15,31.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=12ms
+swayimg,swayimg 5.6-2,warm,open_t_map,ms,15,121.8,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_change,ms,15,153.1,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_image,ms,15,162.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=13ms"
+swayimg,swayimg 5.6-2,warm,open_ncc_fit,ratio,15,0.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,next_t_image,ms,15,37.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=12ms"
+qview,qview 7.1-2,warm,open_t_map,ms,15,51.5,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_change,ms,15,50.0,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_image,ms,15,119.4,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385; probe_period_max=18ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,15,0.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,next_t_image,ms,15,25.7,yes,Qt6; AUR package; dwell=1500; key=Right; tap=20ms; probe_period_max=11ms

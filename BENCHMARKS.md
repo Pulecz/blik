@@ -7,8 +7,10 @@ tables and charts from it. Re-run on every release; the history stays in `bench/
 ## 2026-10-09 overnight (blik 0.6.24): recorded, NOT a baseline
 The repeat check failed, so the verdict below (2026-09-01) stays the current one. On DP-1
 blik's toolkit start is either ~105 or ~160 ms, and the median follows the mix; the headless
-rig never showed the slow mode. The cause is open (T-057): neither rig was pinned, so journal
-0102's CPU placement lead is superseded (D-116). The night's tables, failed runs and the
+rig showed no slow run that night (it does at other times, journal 0104). The cause is open
+(T-057): neither rig was pinned, so journal
+0102's CPU placement lead is superseded (D-116); the swing is wgpu's `set_window` on both
+rigs, pinned or not (journals 0104, 0105). The night's tables, failed runs and the
 confounded headless parity are in journal 0102; the CSVs, manifests and `overnight.verdict.md`
 are in `bench/results/`. Read with those caveats: blik next 42 -> 29 ms and resident memory
 469 -> 214 MB since 0.4.1.

@@ -1186,7 +1186,10 @@ below (D-nnn); entries here are not extended.
   `t_integration` and `t_egui_winit` (vendor change 2, BLIK-NOTE.md); bench.py records each
   as a `blik_t_*` row. First headless smokes (UNVERIFIED, 9 warm runs): the slow mode occurs
   headless too, pinned or not, and its ~50 ms sits in `set_window` (surface + adapter +
-  device + configure); run 0 adds ~57 ms in `egui_winit::State::new`.
+  device + configure); run 0 adds ~57 ms in `egui_winit::State::new`. DP-1 placement run
+  (journal 0105, 45 warm runs): the same. `set_window` is 51-69 ms fast or 79-138 ms slow,
+  in stretches of minutes, at every `--cpus`; every other step is flat (the rest of the
+  start 32-44 ms); runtime power management is ruled out for both GPUs. Next split: H-39.
 - O-14 VIEWER MEMORY BUDGET (opened 2026-08-29 from BENCHMARKS.md): 498 MB RSS on a 16 MP
   folder vs swayimg 179 / feh 81 = a hard-coded `PREFETCH_RADIUS = 3` keeping 7
   full-resolution RGBA frames (63 MB each) under `CACHE_BYTES_CAP = 512 MiB`, plus the
