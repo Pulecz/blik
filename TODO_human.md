@@ -14,48 +14,34 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-35** (2026-10-08, unblocks the overnight run) The 20 minute window, on your go: close the
-  browser and any mpv (and your unda player: preflight saw `unda` at 100 % of a core), then say
-  "go window". The LLM then runs, hands off for you:
-  - a DP-1 calibrate of all 12 viewers with `--no-net` on g80-jpeg, jpeg-sizes and formats
-    (~9 min; screenshots checked, then deleted): every viewer opens and takes its next key on DP-1
-    without network, and none hangs on a 162 MP file;
-  - one headless reliability chunk (~10 min, nothing on DP-1).
-- **H-34** (2026-10-08, unblocks T-054, the baseline) The overnight run, ~4.5 h on DP-1 then ~35 min
-  headless. Before bed, in this order:
-  1. Close what you can: browser, other programs, mpv, your music player. The run records whatever
-     stays open (window counts per app) and refuses to start a chunk while a process takes over 25 %
-     of a core (it waits up to 30 min).
-  2. Notifications to do-not-disturb (a popup over a viewer would be read as a picture change).
-  3. Stop swayidle for the night, or DP-1 goes dark after 15 min:
-     ```
-     pgrep -a swayidle
-     kill <that pid>
-     ```
-  4. The governor (already `performance` after your reboot; check it):
-     ```
-     cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
-     sudo cpupower frequency-set -g performance
-     ```
-  5. From the repo root, the one command:
-     ```
-     python -I bench/chunks.py --run overnight --keep-going --max-wait-min 30 2>&1 | tee bench/results/overnight.log
-     ```
-     Leave the keyboard and mouse alone; the screen shows viewers all night.
-
-  In the morning:
+- **H-36** (2026-10-09, after the overnight run) Undo the night's settings. Skip the governor line
+  if you give H-37's DP-1 go the same day (that run wants `performance` again):
   ```
   sudo cpupower frequency-set -g powersave
-  python -I bench/chunks.py --status overnight
   ```
-  and start swayidle again as your sway config does (or `swaymsg reload` if it is an `exec_always`).
-  Report back: "done"; the LLM reads bench/results/overnight.verdict.md and the CSVs.
+  Start swayidle again as your sway config does (or `swaymsg reload` if it is an `exec_always`),
+  and switch polybar's "always on" off.
+  Report back: "done".
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
 session chases it until the owner moves it back to Run now or Decide.
 
 ## Decide
+- **H-37** (2026-10-09, unblocks T-057, then T-054) How the bench places viewers on the CPU.
+  The night's repeat check failed on blik alone: on DP-1 its toolkit start takes either ~105 or
+  ~160 ms, in stretches of minutes (journal 0102). The headless rig pins every viewer to the
+  CCD with the 96 MB L3 (CPUs 0-7, 16-23) and never showed the slow mode; blik's DP-1 path pins
+  nothing. Options:
+  - (a) pin every viewer to the 96 MB CCD on both rigs: repeatable before / after compares;
+    blik's number is its best case on this CPU;
+  - (b) pin nothing: what a user sees, but about twice the runs, and blik's line is two modes;
+  - (c) both: (a) for every compare and the baseline, plus one unpinned blik chunk per batch
+    that records the spread a user sees.
+
+  Recommendation: (c). Then a ~30 min DP-1 run (its own go): rel-A pinned to the 96 MB CCD,
+  pinned to the 32 MB CCD, and unpinned, which tests the lead before anything depends on it.
+  Report back: a, b or c; and "go" for that run when you can leave the screen.
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
   Z20 (Core m5-6Y57, in the home network - exarch's S1 box, powered on only on demand). Tell the
   LLM when it is up; the LLM then writes the exact install + `blik --selftest` + timed-open

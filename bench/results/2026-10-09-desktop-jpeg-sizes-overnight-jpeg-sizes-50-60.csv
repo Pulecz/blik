@@ -1,0 +1,284 @@
+# date: 2026-10-09
+# host: desktop
+# kernel: 7.2.9-arch1-1
+# cpu: AMD Ryzen 9 9950X3D 16-Core Processor
+# governor: performance
+# sway: sway 1:1.12-4
+# mesa: mesa 1:26.2.4-1
+# grim: grim 1.5.0-2
+# wtype: wtype 0.4-2
+# output: DP-1 3440x1440@175Hz scale 1.0
+# rig: display (the owner's sway)
+# no_net: yes (bench_kit NO_NET)
+# probe: grim region probe through the batch, PAUSED during idle / occluded / panel windows (journal 0099)
+# set: jpeg-sizes
+# metric units: ms | pct | kB | ratio; valid=no rows are kept for the record and excluded from the charts
+viewer,version,condition,metric,unit,run,value,valid,note
+blik,blik 0.6.24,first-run,open_t_map,ms,0,243.5,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,first-run,open_t_change,ms,0,263.0,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,first-run,open_t_image,ms,0,558.0,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=21ms"
+blik,blik 0.6.24,first-run,open_ncc_fit,ratio,0,0.5,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,first-run,probe_delta_internal,ms,0,49.0,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,first-run,blik_t_app_new,ms,0,184.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,first-run,blik_t_first_frame,ms,0,227.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,first-run,blik_decode_ms,ms,0,241.5,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,first-run,blik_scale_ms,ms,0,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,first-run,blik_upload_ms,ms,0,77.3,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,first-run,next_t_image,ms,0,31.1,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=13ms
+swayimg,swayimg 5.6-2,first-run,open_t_map,ms,0,317.8,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,first-run,open_t_change,ms,0,385.4,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,first-run,open_t_image,ms,0,394.2,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms"
+swayimg,swayimg 5.6-2,first-run,open_ncc_fit,ratio,0,0.6,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,first-run,next_t_image,ms,0,102.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=13ms"
+oculante,oculante 0.9.6-1,first-run,open_t_map,ms,0,84.7,yes,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1385
+oculante,oculante 0.9.6-1,first-run,open_t_change,ms,0,84.0,yes,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1385
+oculante,oculante 0.9.6-1,first-run,open_t_image,ms,0,365.2,yes,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1385; probe_period_max=15ms
+oculante,oculante 0.9.6-1,first-run,open_ncc_fit,ratio,0,-0.1,yes,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1385
+oculante,oculante 0.9.6-1,first-run,next_t_image,ms,0,492.7,yes,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; dwell=1500; key=Right; tap=20ms; probe_period_max=15ms
+nomacs,nomacs 1:3.23.3-1,first-run,open_t_map,ms,0,69.2,yes,Qt6 native Wayland; menubar + statusbar visible (window layout as shipped); seed conf skips first-run; app_id=org.nomacs.ImageLounge class=None shell=xdg_shell rect=3440x1416
+nomacs,nomacs 1:3.23.3-1,first-run,open_t_change,ms,0,86.0,yes,Qt6 native Wayland; menubar + statusbar visible (window layout as shipped); seed conf skips first-run; app_id=org.nomacs.ImageLounge class=None shell=xdg_shell rect=3440x1416
+nomacs,nomacs 1:3.23.3-1,first-run,open_t_image,ms,0,352.1,yes,Qt6 native Wayland; menubar + statusbar visible (window layout as shipped); seed conf skips first-run; app_id=org.nomacs.ImageLounge class=None shell=xdg_shell rect=3440x1416; probe_period_max=14ms
+nomacs,nomacs 1:3.23.3-1,first-run,open_ncc_fit,ratio,0,-0.4,yes,Qt6 native Wayland; menubar + statusbar visible (window layout as shipped); seed conf skips first-run; app_id=org.nomacs.ImageLounge class=None shell=xdg_shell rect=3440x1416
+nomacs,nomacs 1:3.23.3-1,first-run,next_t_image,ms,0,40.8,yes,Qt6 native Wayland; menubar + statusbar visible (window layout as shipped); seed conf skips first-run; dwell=1500; key=Right; tap=21ms; probe_period_max=12ms
+feh,feh 3.13.1-1,first-run,open_t_map,ms,0,337.1,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1385
+feh,feh 3.13.1-1,first-run,open_t_change,ms,0,329.9,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1385
+feh,feh 3.13.1-1,first-run,open_t_image,ms,0,338.8,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1385; probe_period_max=10ms
+feh,feh 3.13.1-1,first-run,open_ncc_fit,ratio,0,-0.3,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1385
+feh,feh 3.13.1-1,first-run,next_t_image,ms,0,505.3,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; dwell=1500; key=Right; tap=20ms; probe_period_max=12ms
+feh,feh 3.13.1-1,first-run,next_t_image,ms,0,,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; content changed again within 1 s (auto-repeat?) - run suspect
+xnviewmp,xnviewmp 1.11.5-1,first-run,open_t_map,ms,0,351.1,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,first-run,open_t_change,ms,0,421.8,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,first-run,open_t_image,ms,0,435.2,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416; probe_period_max=16ms"
+xnviewmp,xnviewmp 1.11.5-1,first-run,open_ncc_fit,ratio,0,-0.6,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,first-run,next_t_image,ms,0,,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; dwell=1500; key=Page_Down; no change within 10s"
+imv,imv 5.0.1-2,first-run,open_t_map,ms,0,68.3,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1416
+imv,imv 5.0.1-2,first-run,open_t_change,ms,0,81.5,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1416
+imv,imv 5.0.1-2,first-run,open_t_image,ms,0,295.2,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1416; probe_period_max=13ms
+imv,imv 5.0.1-2,first-run,open_ncc_fit,ratio,0,0.5,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1416
+imv,imv 5.0.1-2,first-run,next_t_image,ms,0,403.2,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; dwell=1500; key=bracketright; tap=20ms; probe_period_max=16ms
+loupe,loupe 51.0-1,first-run,open_t_map,ms,0,249.3,yes,GTK4 + glycin sandboxed decoders; animated transitions; run from the CLI so the pid owns the window; app_id=org.gnome.Loupe class=None shell=xdg_shell rect=3440x1416
+loupe,loupe 51.0-1,first-run,open_t_change,ms,0,262.2,yes,GTK4 + glycin sandboxed decoders; animated transitions; run from the CLI so the pid owns the window; app_id=org.gnome.Loupe class=None shell=xdg_shell rect=3440x1416
+loupe,loupe 51.0-1,first-run,open_t_image,ms,0,478.5,yes,GTK4 + glycin sandboxed decoders; animated transitions; run from the CLI so the pid owns the window; app_id=org.gnome.Loupe class=None shell=xdg_shell rect=3440x1416; probe_period_max=28ms
+loupe,loupe 51.0-1,first-run,open_ncc_fit,ratio,0,-0.3,yes,GTK4 + glycin sandboxed decoders; animated transitions; run from the CLI so the pid owns the window; app_id=org.gnome.Loupe class=None shell=xdg_shell rect=3440x1416
+loupe,loupe 51.0-1,first-run,next_t_image,ms,0,83.0,yes,GTK4 + glycin sandboxed decoders; animated transitions; run from the CLI so the pid owns the window; dwell=1500; key=Right; tap=20ms; probe_period_max=29ms
+qview,qview 7.1-2,first-run,open_t_map,ms,0,47.2,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,first-run,open_t_change,ms,0,61.2,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,first-run,open_t_image,ms,0,307.1,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416; probe_period_max=17ms
+qview,qview 7.1-2,first-run,open_ncc_fit,ratio,0,0.6,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,first-run,next_t_image,ms,0,434.5,yes,Qt6; AUR package; dwell=1500; key=Right; tap=20ms; probe_period_max=17ms
+geeqie,geeqie 3.2-2,first-run,open_t_map,ms,0,412.7,yes,"GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing; app_id=org.geeqie.Geeqie class=None shell=xdg_shell rect=3440x1416"
+geeqie,geeqie 3.2-2,first-run,open_t_change,ms,0,424.8,yes,"GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing; app_id=org.geeqie.Geeqie class=None shell=xdg_shell rect=3440x1416"
+geeqie,geeqie 3.2-2,first-run,open_t_image,ms,0,803.6,yes,"GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing; app_id=org.geeqie.Geeqie class=None shell=xdg_shell rect=3440x1416; probe_period_max=9ms"
+geeqie,geeqie 3.2-2,first-run,open_ncc_fit,ratio,0,0.8,yes,"GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing; app_id=org.geeqie.Geeqie class=None shell=xdg_shell rect=3440x1416"
+geeqie,geeqie 3.2-2,first-run,next_t_image,ms,0,523.9,yes,"GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=9ms"
+pqiv,pqiv 2.13.3-4,first-run,open_t_map,ms,0,481.0,yes,GTK3; --browse loads the folder; --sort = natural name order; info box hidden; app_id=None class=Pqiv shell=xwayland rect=3440x1385
+pqiv,pqiv 2.13.3-4,first-run,open_t_change,ms,0,480.7,yes,GTK3; --browse loads the folder; --sort = natural name order; info box hidden; app_id=None class=Pqiv shell=xwayland rect=3440x1385
+pqiv,pqiv 2.13.3-4,first-run,open_t_image,ms,0,617.0,yes,GTK3; --browse loads the folder; --sort = natural name order; info box hidden; app_id=None class=Pqiv shell=xwayland rect=3440x1385; probe_period_max=17ms
+pqiv,pqiv 2.13.3-4,first-run,open_ncc_fit,ratio,0,-0.0,yes,GTK3; --browse loads the folder; --sort = natural name order; info box hidden; app_id=None class=Pqiv shell=xwayland rect=3440x1385
+pqiv,pqiv 2.13.3-4,first-run,next_t_image,ms,0,34.1,yes,GTK3; --browse loads the folder; --sort = natural name order; info box hidden; dwell=1500; key=space; tap=20ms; probe_period_max=15ms
+nsxiv,nsxiv 34-1,first-run,open_t_map,ms,0,257.8,yes,X11 client under Xwayland; Imlib2; folder opened at index {index} (-n); app_id=None class=Nsxiv shell=xwayland rect=3440x1385
+nsxiv,nsxiv 34-1,first-run,open_t_change,ms,0,257.2,yes,X11 client under Xwayland; Imlib2; folder opened at index {index} (-n); app_id=None class=Nsxiv shell=xwayland rect=3440x1385
+nsxiv,nsxiv 34-1,first-run,open_t_image,ms,0,344.5,yes,X11 client under Xwayland; Imlib2; folder opened at index {index} (-n); app_id=None class=Nsxiv shell=xwayland rect=3440x1385; probe_period_max=15ms
+nsxiv,nsxiv 34-1,first-run,open_ncc_fit,ratio,0,0.2,yes,X11 client under Xwayland; Imlib2; folder opened at index {index} (-n); app_id=None class=Nsxiv shell=xwayland rect=3440x1385
+nsxiv,nsxiv 34-1,first-run,next_t_image,ms,0,498.1,yes,X11 client under Xwayland; Imlib2; folder opened at index {index} (-n); dwell=1500; key=space; tap=20ms; probe_period_max=12ms
+blik,blik 0.6.24,warm,open_t_map,ms,1,199.8,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_change,ms,1,209.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_image,ms,1,515.0,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms"
+blik,blik 0.6.24,warm,open_ncc_fit,ratio,1,0.5,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,probe_delta_internal,ms,1,37.2,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,warm,blik_t_app_new,ms,1,157.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,warm,blik_t_first_frame,ms,1,185.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,warm,blik_decode_ms,ms,1,241.9,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_scale_ms,ms,1,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_upload_ms,ms,1,72.5,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,warm,next_t_image,ms,1,25.8,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=14ms
+swayimg,swayimg 5.6-2,warm,open_t_map,ms,1,323.7,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_change,ms,1,376.6,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_image,ms,1,384.2,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=11ms"
+swayimg,swayimg 5.6-2,warm,open_ncc_fit,ratio,1,0.6,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,next_t_image,ms,1,97.5,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=14ms"
+oculante,oculante 0.9.6-1,warm,open_t_map,ms,1,83.1,yes,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1385
+oculante,oculante 0.9.6-1,warm,open_t_change,ms,1,75.6,yes,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1385
+oculante,oculante 0.9.6-1,warm,open_t_image,ms,1,355.1,yes,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1385; probe_period_max=15ms
+oculante,oculante 0.9.6-1,warm,open_ncc_fit,ratio,1,-0.1,yes,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1385
+oculante,oculante 0.9.6-1,warm,next_t_image,ms,1,502.0,yes,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; dwell=1500; key=Right; tap=20ms; probe_period_max=16ms
+nomacs,nomacs 1:3.23.3-1,warm,open_t_map,ms,1,75.2,yes,Qt6 native Wayland; menubar + statusbar visible (window layout as shipped); seed conf skips first-run; app_id=org.nomacs.ImageLounge class=None shell=xdg_shell rect=3440x1416
+nomacs,nomacs 1:3.23.3-1,warm,open_t_change,ms,1,99.9,yes,Qt6 native Wayland; menubar + statusbar visible (window layout as shipped); seed conf skips first-run; app_id=org.nomacs.ImageLounge class=None shell=xdg_shell rect=3440x1416
+nomacs,nomacs 1:3.23.3-1,warm,open_t_image,ms,1,363.5,yes,Qt6 native Wayland; menubar + statusbar visible (window layout as shipped); seed conf skips first-run; app_id=org.nomacs.ImageLounge class=None shell=xdg_shell rect=3440x1416; probe_period_max=18ms
+nomacs,nomacs 1:3.23.3-1,warm,open_ncc_fit,ratio,1,-0.4,yes,Qt6 native Wayland; menubar + statusbar visible (window layout as shipped); seed conf skips first-run; app_id=org.nomacs.ImageLounge class=None shell=xdg_shell rect=3440x1416
+nomacs,nomacs 1:3.23.3-1,warm,next_t_image,ms,1,42.9,yes,Qt6 native Wayland; menubar + statusbar visible (window layout as shipped); seed conf skips first-run; dwell=1500; key=Right; tap=21ms; probe_period_max=17ms
+feh,feh 3.13.1-1,warm,open_t_map,ms,1,403.0,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1385
+feh,feh 3.13.1-1,warm,open_t_change,ms,1,394.1,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1385
+feh,feh 3.13.1-1,warm,open_t_image,ms,1,405.4,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1385; probe_period_max=13ms
+feh,feh 3.13.1-1,warm,open_ncc_fit,ratio,1,-0.3,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1385
+feh,feh 3.13.1-1,warm,next_t_image,ms,1,499.7,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; dwell=1500; key=Right; tap=20ms; probe_period_max=12ms
+feh,feh 3.13.1-1,warm,next_t_image,ms,1,,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; content changed again within 1 s (auto-repeat?) - run suspect
+xnviewmp,xnviewmp 1.11.5-1,warm,open_t_map,ms,1,332.7,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_t_change,ms,1,410.5,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_t_image,ms,1,421.9,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_ncc_fit,ratio,1,-0.6,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,warm,next_t_image,ms,1,,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; dwell=1500; key=Page_Down; no change within 10s"
+imv,imv 5.0.1-2,warm,open_t_map,ms,1,58.3,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1385
+imv,imv 5.0.1-2,warm,open_t_change,ms,1,59.7,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1385
+imv,imv 5.0.1-2,warm,open_t_image,ms,1,284.3,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1385; probe_period_max=15ms
+imv,imv 5.0.1-2,warm,open_ncc_fit,ratio,1,0.5,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1385
+imv,imv 5.0.1-2,warm,next_t_image,ms,1,386.6,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; dwell=1500; key=bracketright; tap=20ms; probe_period_max=12ms
+loupe,loupe 51.0-1,warm,open_t_map,ms,1,248.5,yes,GTK4 + glycin sandboxed decoders; animated transitions; run from the CLI so the pid owns the window; app_id=org.gnome.Loupe class=None shell=xdg_shell rect=3440x1416
+loupe,loupe 51.0-1,warm,open_t_change,ms,1,259.1,yes,GTK4 + glycin sandboxed decoders; animated transitions; run from the CLI so the pid owns the window; app_id=org.gnome.Loupe class=None shell=xdg_shell rect=3440x1416
+loupe,loupe 51.0-1,warm,open_t_image,ms,1,457.9,yes,GTK4 + glycin sandboxed decoders; animated transitions; run from the CLI so the pid owns the window; app_id=org.gnome.Loupe class=None shell=xdg_shell rect=3440x1416; probe_period_max=21ms
+loupe,loupe 51.0-1,warm,open_ncc_fit,ratio,1,-0.3,yes,GTK4 + glycin sandboxed decoders; animated transitions; run from the CLI so the pid owns the window; app_id=org.gnome.Loupe class=None shell=xdg_shell rect=3440x1416
+loupe,loupe 51.0-1,warm,next_t_image,ms,1,80.8,yes,GTK4 + glycin sandboxed decoders; animated transitions; run from the CLI so the pid owns the window; dwell=1500; key=Right; tap=20ms; probe_period_max=31ms
+qview,qview 7.1-2,warm,open_t_map,ms,1,55.2,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_change,ms,1,54.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,open_t_image,ms,1,305.8,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385; probe_period_max=20ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,1,0.6,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1385
+qview,qview 7.1-2,warm,next_t_image,ms,1,430.9,yes,Qt6; AUR package; dwell=1500; key=Right; tap=20ms; probe_period_max=8ms
+geeqie,geeqie 3.2-2,warm,open_t_map,ms,1,374.3,yes,"GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing; app_id=org.geeqie.Geeqie class=None shell=xdg_shell rect=3440x1416"
+geeqie,geeqie 3.2-2,warm,open_t_change,ms,1,383.9,yes,"GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing; app_id=org.geeqie.Geeqie class=None shell=xdg_shell rect=3440x1416"
+geeqie,geeqie 3.2-2,warm,open_t_image,ms,1,757.3,yes,"GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing; app_id=org.geeqie.Geeqie class=None shell=xdg_shell rect=3440x1416; probe_period_max=9ms"
+geeqie,geeqie 3.2-2,warm,open_ncc_fit,ratio,1,0.8,yes,"GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing; app_id=org.geeqie.Geeqie class=None shell=xdg_shell rect=3440x1416"
+geeqie,geeqie 3.2-2,warm,next_t_image,ms,1,530.9,yes,"GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=10ms"
+pqiv,pqiv 2.13.3-4,warm,open_t_map,ms,1,468.4,yes,GTK3; --browse loads the folder; --sort = natural name order; info box hidden; app_id=None class=Pqiv shell=xwayland rect=3440x1385
+pqiv,pqiv 2.13.3-4,warm,open_t_change,ms,1,457.4,yes,GTK3; --browse loads the folder; --sort = natural name order; info box hidden; app_id=None class=Pqiv shell=xwayland rect=3440x1385
+pqiv,pqiv 2.13.3-4,warm,open_t_image,ms,1,591.9,yes,GTK3; --browse loads the folder; --sort = natural name order; info box hidden; app_id=None class=Pqiv shell=xwayland rect=3440x1385; probe_period_max=15ms
+pqiv,pqiv 2.13.3-4,warm,open_ncc_fit,ratio,1,-0.0,yes,GTK3; --browse loads the folder; --sort = natural name order; info box hidden; app_id=None class=Pqiv shell=xwayland rect=3440x1385
+pqiv,pqiv 2.13.3-4,warm,next_t_image,ms,1,35.2,yes,GTK3; --browse loads the folder; --sort = natural name order; info box hidden; dwell=1500; key=space; tap=20ms; probe_period_max=17ms
+nsxiv,nsxiv 34-1,warm,open_t_map,ms,1,257.6,yes,X11 client under Xwayland; Imlib2; folder opened at index {index} (-n); app_id=None class=Nsxiv shell=xwayland rect=3440x1385
+nsxiv,nsxiv 34-1,warm,open_t_change,ms,1,258.9,yes,X11 client under Xwayland; Imlib2; folder opened at index {index} (-n); app_id=None class=Nsxiv shell=xwayland rect=3440x1385
+nsxiv,nsxiv 34-1,warm,open_t_image,ms,1,338.0,yes,X11 client under Xwayland; Imlib2; folder opened at index {index} (-n); app_id=None class=Nsxiv shell=xwayland rect=3440x1385; probe_period_max=18ms
+nsxiv,nsxiv 34-1,warm,open_ncc_fit,ratio,1,0.2,yes,X11 client under Xwayland; Imlib2; folder opened at index {index} (-n); app_id=None class=Nsxiv shell=xwayland rect=3440x1385
+nsxiv,nsxiv 34-1,warm,next_t_image,ms,1,482.1,yes,X11 client under Xwayland; Imlib2; folder opened at index {index} (-n); dwell=1500; key=space; tap=20ms; probe_period_max=11ms
+blik,blik 0.6.24,warm,open_t_map,ms,2,184.6,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_change,ms,2,203.0,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_image,ms,2,498.5,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms"
+blik,blik 0.6.24,warm,open_ncc_fit,ratio,2,0.5,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,probe_delta_internal,ms,2,34.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,warm,blik_t_app_new,ms,2,144.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,warm,blik_t_first_frame,ms,2,171.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,warm,blik_decode_ms,ms,2,242.1,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_scale_ms,ms,2,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_upload_ms,ms,2,73.1,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,warm,next_t_image,ms,2,25.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=14ms
+swayimg,swayimg 5.6-2,warm,open_t_map,ms,2,328.4,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_change,ms,2,402.9,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_image,ms,2,413.1,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=13ms"
+swayimg,swayimg 5.6-2,warm,open_ncc_fit,ratio,2,0.6,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,next_t_image,ms,2,87.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=13ms"
+oculante,oculante 0.9.6-1,warm,open_t_map,ms,2,95.5,yes,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416
+oculante,oculante 0.9.6-1,warm,open_t_change,ms,2,99.2,yes,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416
+oculante,oculante 0.9.6-1,warm,open_t_image,ms,2,372.7,yes,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416; probe_period_max=16ms
+oculante,oculante 0.9.6-1,warm,open_ncc_fit,ratio,2,-0.1,yes,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416
+oculante,oculante 0.9.6-1,warm,next_t_image,ms,2,506.1,yes,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; dwell=1500; key=Right; tap=20ms; probe_period_max=14ms
+nomacs,nomacs 1:3.23.3-1,warm,open_t_map,ms,2,75.0,yes,Qt6 native Wayland; menubar + statusbar visible (window layout as shipped); seed conf skips first-run; app_id=org.nomacs.ImageLounge class=None shell=xdg_shell rect=3440x1416
+nomacs,nomacs 1:3.23.3-1,warm,open_t_change,ms,2,100.4,yes,Qt6 native Wayland; menubar + statusbar visible (window layout as shipped); seed conf skips first-run; app_id=org.nomacs.ImageLounge class=None shell=xdg_shell rect=3440x1416
+nomacs,nomacs 1:3.23.3-1,warm,open_t_image,ms,2,365.7,yes,Qt6 native Wayland; menubar + statusbar visible (window layout as shipped); seed conf skips first-run; app_id=org.nomacs.ImageLounge class=None shell=xdg_shell rect=3440x1416; probe_period_max=16ms
+nomacs,nomacs 1:3.23.3-1,warm,open_ncc_fit,ratio,2,-0.4,yes,Qt6 native Wayland; menubar + statusbar visible (window layout as shipped); seed conf skips first-run; app_id=org.nomacs.ImageLounge class=None shell=xdg_shell rect=3440x1416
+nomacs,nomacs 1:3.23.3-1,warm,next_t_image,ms,2,48.6,yes,Qt6 native Wayland; menubar + statusbar visible (window layout as shipped); seed conf skips first-run; dwell=1500; key=Right; tap=20ms; probe_period_max=18ms
+feh,feh 3.13.1-1,warm,open_t_map,ms,2,335.1,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1385
+feh,feh 3.13.1-1,warm,open_t_change,ms,2,333.7,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1385
+feh,feh 3.13.1-1,warm,open_t_image,ms,2,346.0,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1385; probe_period_max=13ms
+feh,feh 3.13.1-1,warm,open_ncc_fit,ratio,2,-0.3,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1385
+feh,feh 3.13.1-1,warm,next_t_image,ms,2,500.9,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; dwell=1500; key=Right; tap=20ms; probe_period_max=13ms
+feh,feh 3.13.1-1,warm,next_t_image,ms,2,,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; content changed again within 1 s (auto-repeat?) - run suspect
+xnviewmp,xnviewmp 1.11.5-1,warm,open_t_map,ms,2,334.6,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_t_change,ms,2,411.3,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_t_image,ms,2,424.8,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416; probe_period_max=15ms"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_ncc_fit,ratio,2,-0.6,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,warm,next_t_image,ms,2,,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; dwell=1500; key=Page_Down; no change within 10s"
+imv,imv 5.0.1-2,warm,open_t_map,ms,2,72.6,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1385
+imv,imv 5.0.1-2,warm,open_t_change,ms,2,73.7,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1385
+imv,imv 5.0.1-2,warm,open_t_image,ms,2,287.8,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1385; probe_period_max=19ms
+imv,imv 5.0.1-2,warm,open_ncc_fit,ratio,2,0.5,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1385
+imv,imv 5.0.1-2,warm,next_t_image,ms,2,391.2,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; dwell=1500; key=bracketright; tap=20ms; probe_period_max=12ms
+loupe,loupe 51.0-1,warm,open_t_map,ms,2,263.7,yes,GTK4 + glycin sandboxed decoders; animated transitions; run from the CLI so the pid owns the window; app_id=org.gnome.Loupe class=None shell=xdg_shell rect=3440x1416
+loupe,loupe 51.0-1,warm,open_t_change,ms,2,277.5,yes,GTK4 + glycin sandboxed decoders; animated transitions; run from the CLI so the pid owns the window; app_id=org.gnome.Loupe class=None shell=xdg_shell rect=3440x1416
+loupe,loupe 51.0-1,warm,open_t_image,ms,2,482.4,yes,GTK4 + glycin sandboxed decoders; animated transitions; run from the CLI so the pid owns the window; app_id=org.gnome.Loupe class=None shell=xdg_shell rect=3440x1416; probe_period_max=23ms
+loupe,loupe 51.0-1,warm,open_ncc_fit,ratio,2,-0.3,yes,GTK4 + glycin sandboxed decoders; animated transitions; run from the CLI so the pid owns the window; app_id=org.gnome.Loupe class=None shell=xdg_shell rect=3440x1416
+loupe,loupe 51.0-1,warm,next_t_image,ms,2,77.4,yes,GTK4 + glycin sandboxed decoders; animated transitions; run from the CLI so the pid owns the window; dwell=1500; key=Right; tap=20ms; probe_period_max=20ms
+qview,qview 7.1-2,warm,open_t_map,ms,2,47.9,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,open_t_change,ms,2,61.5,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,open_t_image,ms,2,309.7,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416; probe_period_max=15ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,2,0.6,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,next_t_image,ms,2,445.9,yes,Qt6; AUR package; dwell=1500; key=Right; tap=20ms; probe_period_max=14ms
+geeqie,geeqie 3.2-2,warm,open_t_map,ms,2,403.7,yes,"GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing; app_id=org.geeqie.Geeqie class=None shell=xdg_shell rect=3440x1416"
+geeqie,geeqie 3.2-2,warm,open_t_change,ms,2,426.0,yes,"GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing; app_id=org.geeqie.Geeqie class=None shell=xdg_shell rect=3440x1416"
+geeqie,geeqie 3.2-2,warm,open_t_image,ms,2,799.2,yes,"GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing; app_id=org.geeqie.Geeqie class=None shell=xdg_shell rect=3440x1416; probe_period_max=9ms"
+geeqie,geeqie 3.2-2,warm,open_ncc_fit,ratio,2,0.8,yes,"GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing; app_id=org.geeqie.Geeqie class=None shell=xdg_shell rect=3440x1416"
+geeqie,geeqie 3.2-2,warm,next_t_image,ms,2,521.4,yes,"GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=9ms"
+pqiv,pqiv 2.13.3-4,warm,open_t_map,ms,2,469.7,yes,GTK3; --browse loads the folder; --sort = natural name order; info box hidden; app_id=None class=Pqiv shell=xwayland rect=3440x1385
+pqiv,pqiv 2.13.3-4,warm,open_t_change,ms,2,469.0,yes,GTK3; --browse loads the folder; --sort = natural name order; info box hidden; app_id=None class=Pqiv shell=xwayland rect=3440x1385
+pqiv,pqiv 2.13.3-4,warm,open_t_image,ms,2,603.9,yes,GTK3; --browse loads the folder; --sort = natural name order; info box hidden; app_id=None class=Pqiv shell=xwayland rect=3440x1385; probe_period_max=17ms
+pqiv,pqiv 2.13.3-4,warm,open_ncc_fit,ratio,2,-0.0,yes,GTK3; --browse loads the folder; --sort = natural name order; info box hidden; app_id=None class=Pqiv shell=xwayland rect=3440x1385
+pqiv,pqiv 2.13.3-4,warm,next_t_image,ms,2,35.3,yes,GTK3; --browse loads the folder; --sort = natural name order; info box hidden; dwell=1500; key=space; tap=20ms; probe_period_max=16ms
+nsxiv,nsxiv 34-1,warm,open_t_map,ms,2,262.2,yes,X11 client under Xwayland; Imlib2; folder opened at index {index} (-n); app_id=None class=Nsxiv shell=xwayland rect=3440x1385
+nsxiv,nsxiv 34-1,warm,open_t_change,ms,2,251.5,yes,X11 client under Xwayland; Imlib2; folder opened at index {index} (-n); app_id=None class=Nsxiv shell=xwayland rect=3440x1385
+nsxiv,nsxiv 34-1,warm,open_t_image,ms,2,347.5,yes,X11 client under Xwayland; Imlib2; folder opened at index {index} (-n); app_id=None class=Nsxiv shell=xwayland rect=3440x1385; probe_period_max=15ms
+nsxiv,nsxiv 34-1,warm,open_ncc_fit,ratio,2,0.2,yes,X11 client under Xwayland; Imlib2; folder opened at index {index} (-n); app_id=None class=Nsxiv shell=xwayland rect=3440x1385
+nsxiv,nsxiv 34-1,warm,next_t_image,ms,2,484.5,yes,X11 client under Xwayland; Imlib2; folder opened at index {index} (-n); dwell=1500; key=space; tap=20ms; probe_period_max=12ms
+blik,blik 0.6.24,warm,open_t_map,ms,3,226.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_change,ms,3,237.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,open_t_image,ms,3,538.2,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=12ms"
+blik,blik 0.6.24,warm,open_ncc_fit,ratio,3,0.5,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.24,warm,probe_delta_internal,ms,3,37.5,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.24,warm,blik_t_app_new,ms,3,173.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.24,warm,blik_t_first_frame,ms,3,212.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.24,warm,blik_decode_ms,ms,3,244.9,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_scale_ms,ms,3,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.24,warm,blik_upload_ms,ms,3,77.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.24,warm,next_t_image,ms,3,28.5,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=15ms
+swayimg,swayimg 5.6-2,warm,open_t_map,ms,3,315.8,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_change,ms,3,386.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,open_t_image,ms,3,394.3,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416; probe_period_max=13ms"
+swayimg,swayimg 5.6-2,warm,open_ncc_fit,ratio,3,0.6,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; app_id=swayimg class=None shell=xdg_shell rect=3440x1416"
+swayimg,swayimg 5.6-2,warm,next_t_image,ms,3,86.0,yes,"no toolkit, wl_shm; text overlay + decoration disabled via -e; preload 1 by default; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=14ms"
+oculante,oculante 0.9.6-1,warm,open_t_map,ms,3,87.1,yes,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416
+oculante,oculante 0.9.6-1,warm,open_t_change,ms,3,89.1,yes,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416
+oculante,oculante 0.9.6-1,warm,open_t_image,ms,3,372.4,yes,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416; probe_period_max=15ms
+oculante,oculante 0.9.6-1,warm,open_ncc_fit,ratio,3,-0.1,yes,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; app_id=oculante class=None shell=xdg_shell rect=3440x1416
+oculante,oculante 0.9.6-1,warm,next_t_image,ms,3,497.3,yes,runs under Xwayland (native Wayland aborts: 'unknown opcode 0 for wl_shm'); cache 30 images; dwell=1500; key=Right; tap=20ms; probe_period_max=15ms
+nomacs,nomacs 1:3.23.3-1,warm,open_t_map,ms,3,72.2,yes,Qt6 native Wayland; menubar + statusbar visible (window layout as shipped); seed conf skips first-run; app_id=org.nomacs.ImageLounge class=None shell=xdg_shell rect=3440x1416
+nomacs,nomacs 1:3.23.3-1,warm,open_t_change,ms,3,99.6,yes,Qt6 native Wayland; menubar + statusbar visible (window layout as shipped); seed conf skips first-run; app_id=org.nomacs.ImageLounge class=None shell=xdg_shell rect=3440x1416
+nomacs,nomacs 1:3.23.3-1,warm,open_t_image,ms,3,362.9,yes,Qt6 native Wayland; menubar + statusbar visible (window layout as shipped); seed conf skips first-run; app_id=org.nomacs.ImageLounge class=None shell=xdg_shell rect=3440x1416; probe_period_max=17ms
+nomacs,nomacs 1:3.23.3-1,warm,open_ncc_fit,ratio,3,-0.4,yes,Qt6 native Wayland; menubar + statusbar visible (window layout as shipped); seed conf skips first-run; app_id=org.nomacs.ImageLounge class=None shell=xdg_shell rect=3440x1416
+nomacs,nomacs 1:3.23.3-1,warm,next_t_image,ms,3,47.2,yes,Qt6 native Wayland; menubar + statusbar visible (window layout as shipped); seed conf skips first-run; dwell=1500; key=Right; tap=20ms; probe_period_max=14ms
+feh,feh 3.13.1-1,warm,open_t_map,ms,3,335.3,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1385
+feh,feh 3.13.1-1,warm,open_t_change,ms,3,333.8,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1385
+feh,feh 3.13.1-1,warm,open_t_image,ms,3,346.6,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1385; probe_period_max=14ms
+feh,feh 3.13.1-1,warm,open_ncc_fit,ratio,3,-0.3,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; app_id=None class=feh shell=xwayland rect=3440x1385
+feh,feh 3.13.1-1,warm,next_t_image,ms,3,500.9,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; dwell=1500; key=Right; tap=20ms; probe_period_max=12ms
+feh,feh 3.13.1-1,warm,next_t_image,ms,3,,yes,X11 client under Xwayland; --scale-down for fit; no prefetch; content changed again within 1 s (auto-repeat?) - run suspect
+xnviewmp,xnviewmp 1.11.5-1,warm,open_t_map,ms,3,345.7,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_t_change,ms,3,419.8,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_t_image,ms,3,431.7,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416; probe_period_max=13ms"
+xnviewmp,xnviewmp 1.11.5-1,warm,open_ncc_fit,ratio,3,-0.6,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; app_id=XnView class=None shell=xdg_shell rect=3440x1416"
+xnviewmp,xnviewmp 1.11.5-1,warm,next_t_image,ms,3,,yes,"proprietary, bundled Qt5, native Wayland (app_id XnView); private HOME; seed ini: viewer start, single instance off, no updater/survey; dwell=1500; key=Page_Down; no change within 10s"
+imv,imv 5.0.1-2,warm,open_t_map,ms,3,71.7,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1385
+imv,imv 5.0.1-2,warm,open_t_change,ms,3,74.4,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1385
+imv,imv 5.0.1-2,warm,open_t_image,ms,3,289.4,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1385; probe_period_max=19ms
+imv,imv 5.0.1-2,warm,open_ncc_fit,ratio,3,0.5,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; app_id=imv class=None shell=xdg_shell rect=3440x1385
+imv,imv 5.0.1-2,warm,next_t_image,ms,3,389.1,yes,imv-wayland; folder opened at the file (-n); ] = next image (default keys); shrink scaling = fit-down; dwell=1500; key=bracketright; tap=20ms; probe_period_max=13ms
+loupe,loupe 51.0-1,warm,open_t_map,ms,3,220.2,yes,GTK4 + glycin sandboxed decoders; animated transitions; run from the CLI so the pid owns the window; app_id=org.gnome.Loupe class=None shell=xdg_shell rect=3440x1416
+loupe,loupe 51.0-1,warm,open_t_change,ms,3,230.5,yes,GTK4 + glycin sandboxed decoders; animated transitions; run from the CLI so the pid owns the window; app_id=org.gnome.Loupe class=None shell=xdg_shell rect=3440x1416
+loupe,loupe 51.0-1,warm,open_t_image,ms,3,476.2,yes,GTK4 + glycin sandboxed decoders; animated transitions; run from the CLI so the pid owns the window; app_id=org.gnome.Loupe class=None shell=xdg_shell rect=3440x1416; probe_period_max=29ms
+loupe,loupe 51.0-1,warm,open_ncc_fit,ratio,3,-0.3,yes,GTK4 + glycin sandboxed decoders; animated transitions; run from the CLI so the pid owns the window; app_id=org.gnome.Loupe class=None shell=xdg_shell rect=3440x1416
+loupe,loupe 51.0-1,warm,next_t_image,ms,3,78.1,yes,GTK4 + glycin sandboxed decoders; animated transitions; run from the CLI so the pid owns the window; dwell=1500; key=Right; tap=20ms; probe_period_max=32ms
+qview,qview 7.1-2,warm,open_t_map,ms,3,41.2,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,open_t_change,ms,3,52.8,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,open_t_image,ms,3,299.0,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416; probe_period_max=13ms
+qview,qview 7.1-2,warm,open_ncc_fit,ratio,3,0.6,yes,Qt6; AUR package; app_id=com.interversehq.qView class=None shell=xdg_shell rect=3440x1416
+qview,qview 7.1-2,warm,next_t_image,ms,3,432.0,yes,Qt6; AUR package; dwell=1500; key=Right; tap=20ms; probe_period_max=10ms
+geeqie,geeqie 3.2-2,warm,open_t_map,ms,3,366.9,yes,"GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing; app_id=org.geeqie.Geeqie class=None shell=xdg_shell rect=3440x1416"
+geeqie,geeqie 3.2-2,warm,open_t_change,ms,3,376.8,yes,"GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing; app_id=org.geeqie.Geeqie class=None shell=xdg_shell rect=3440x1416"
+geeqie,geeqie 3.2-2,warm,open_t_image,ms,3,767.4,yes,"GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing; app_id=org.geeqie.Geeqie class=None shell=xdg_shell rect=3440x1416; probe_period_max=11ms"
+geeqie,geeqie 3.2-2,warm,open_ncc_fit,ratio,3,0.8,yes,"GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing; app_id=org.geeqie.Geeqie class=None shell=xdg_shell rect=3440x1416"
+geeqie,geeqie 3.2-2,warm,next_t_image,ms,3,548.6,yes,"GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing; dwell=1500; key=Page_Down; tap=20ms; probe_period_max=25ms"
+pqiv,pqiv 2.13.3-4,warm,open_t_map,ms,3,481.9,yes,GTK3; --browse loads the folder; --sort = natural name order; info box hidden; app_id=None class=Pqiv shell=xwayland rect=3440x1385
+pqiv,pqiv 2.13.3-4,warm,open_t_change,ms,3,484.4,yes,GTK3; --browse loads the folder; --sort = natural name order; info box hidden; app_id=None class=Pqiv shell=xwayland rect=3440x1385
+pqiv,pqiv 2.13.3-4,warm,open_t_image,ms,3,653.1,yes,GTK3; --browse loads the folder; --sort = natural name order; info box hidden; app_id=None class=Pqiv shell=xwayland rect=3440x1385; probe_period_max=12ms
+pqiv,pqiv 2.13.3-4,warm,open_ncc_fit,ratio,3,-0.0,yes,GTK3; --browse loads the folder; --sort = natural name order; info box hidden; app_id=None class=Pqiv shell=xwayland rect=3440x1385
+pqiv,pqiv 2.13.3-4,warm,next_t_image,ms,3,28.7,yes,GTK3; --browse loads the folder; --sort = natural name order; info box hidden; dwell=1500; key=space; tap=20ms; probe_period_max=12ms
+nsxiv,nsxiv 34-1,warm,open_t_map,ms,3,260.4,yes,X11 client under Xwayland; Imlib2; folder opened at index {index} (-n); app_id=None class=Nsxiv shell=xwayland rect=3440x1385
+nsxiv,nsxiv 34-1,warm,open_t_change,ms,3,250.4,yes,X11 client under Xwayland; Imlib2; folder opened at index {index} (-n); app_id=None class=Nsxiv shell=xwayland rect=3440x1385
+nsxiv,nsxiv 34-1,warm,open_t_image,ms,3,345.4,yes,X11 client under Xwayland; Imlib2; folder opened at index {index} (-n); app_id=None class=Nsxiv shell=xwayland rect=3440x1385; probe_period_max=13ms
+nsxiv,nsxiv 34-1,warm,open_ncc_fit,ratio,3,0.2,yes,X11 client under Xwayland; Imlib2; folder opened at index {index} (-n); app_id=None class=Nsxiv shell=xwayland rect=3440x1385
+nsxiv,nsxiv 34-1,warm,next_t_image,ms,3,487.5,yes,X11 client under Xwayland; Imlib2; folder opened at index {index} (-n); dwell=1500; key=space; tap=20ms; probe_period_max=11ms

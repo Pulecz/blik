@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0102 | 2026-10-09 | The overnight bench: repeat check FAIL, blik bimodal on DP-1, parity confounded (T-054) | (this) | D-113, D-115 |
 | 0101 | 2026-10-09 | llm_vibecoding_standard 2.6.0 -> 2.8.1; check 11 replaces blik's kill guard | (this) | - |
 | 0100 | 2026-10-09 | The DP-1 calibrate before the night: three holes in the matrix (T-054) | (this) | D-113, D-114 |
 | 0099 | 2026-10-08 | The bench on bench_kit: headless rig, no network (T-054) | (this) | D-115 |

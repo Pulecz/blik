@@ -1,0 +1,236 @@
+{
+ "chunks": {
+  "formats-avif": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-formats-overnight-formats-avif.csv"
+   ],
+   "finished": "2026-10-09 02:54",
+   "minutes": 8.7,
+   "note": "rel-AvB FAILED (3 flagged (rel-A vs rel-B)): numbers after it are not trusted until the noise is found; rel-AvC FAILED (7 flagged (rel-A vs rel-C)): numbers after it are not trusted until the noise is found",
+   "result": "done"
+  },
+  "formats-gif": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-formats-overnight-formats-gif.csv"
+   ],
+   "finished": "2026-10-09 03:11",
+   "minutes": 2.1,
+   "note": "rel-AvB FAILED (3 flagged (rel-A vs rel-B)): numbers after it are not trusted until the noise is found; rel-AvC FAILED (7 flagged (rel-A vs rel-C)): numbers after it are not trusted until the noise is found",
+   "result": "done"
+  },
+  "formats-heic": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-formats-overnight-formats-heic.csv"
+   ],
+   "finished": "2026-10-09 03:01",
+   "minutes": 7.3,
+   "note": "rel-AvB FAILED (3 flagged (rel-A vs rel-B)): numbers after it are not trusted until the noise is found; rel-AvC FAILED (7 flagged (rel-A vs rel-C)): numbers after it are not trusted until the noise is found",
+   "result": "done"
+  },
+  "formats-jpeg": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-formats-overnight-formats-jpeg.csv"
+   ],
+   "finished": "2026-10-09 02:40",
+   "minutes": 3.4,
+   "note": "rel-AvB FAILED (3 flagged (rel-A vs rel-B)): numbers after it are not trusted until the noise is found; rel-AvC FAILED (7 flagged (rel-A vs rel-C)): numbers after it are not trusted until the noise is found",
+   "result": "done"
+  },
+  "formats-jxl": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-formats-overnight-formats-jxl.csv"
+   ],
+   "finished": "2026-10-09 03:08",
+   "minutes": 7.3,
+   "note": "rel-AvB FAILED (3 flagged (rel-A vs rel-B)): numbers after it are not trusted until the noise is found; rel-AvC FAILED (7 flagged (rel-A vs rel-C)): numbers after it are not trusted until the noise is found",
+   "result": "done"
+  },
+  "formats-png8": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-formats-overnight-formats-png8.csv"
+   ],
+   "finished": "2026-10-09 02:42",
+   "minutes": 1.9,
+   "note": "rel-AvB FAILED (3 flagged (rel-A vs rel-B)): numbers after it are not trusted until the noise is found; rel-AvC FAILED (7 flagged (rel-A vs rel-C)): numbers after it are not trusted until the noise is found",
+   "result": "done"
+  },
+  "formats-png96": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-formats-overnight-formats-png96.csv"
+   ],
+   "finished": "2026-10-09 03:21",
+   "minutes": 3.1,
+   "note": "rel-AvB FAILED (3 flagged (rel-A vs rel-B)): numbers after it are not trusted until the noise is found; rel-AvC FAILED (7 flagged (rel-A vs rel-C)): numbers after it are not trusted until the noise is found",
+   "result": "done"
+  },
+  "formats-svg": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-formats-overnight-formats-svg.csv"
+   ],
+   "finished": "2026-10-09 03:18",
+   "minutes": 7.2,
+   "note": "rel-AvB FAILED (3 flagged (rel-A vs rel-B)): numbers after it are not trusted until the noise is found; rel-AvC FAILED (7 flagged (rel-A vs rel-C)): numbers after it are not trusted until the noise is found",
+   "result": "done"
+  },
+  "formats-webp-lossless": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-formats-overnight-formats-webp-lossless.csv"
+   ],
+   "finished": "2026-10-09 02:45",
+   "minutes": 2.8,
+   "note": "rel-AvB FAILED (3 flagged (rel-A vs rel-B)): numbers after it are not trusted until the noise is found; rel-AvC FAILED (7 flagged (rel-A vs rel-C)): numbers after it are not trusted until the noise is found",
+   "result": "done"
+  },
+  "g80-cold-idle": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-overnight-g80-cold-idle.csv"
+   ],
+   "finished": "2026-10-09 02:03",
+   "minutes": 15.7,
+   "note": "rel-AvB FAILED (3 flagged (rel-A vs rel-B)): numbers after it are not trusted until the noise is found; rel-AvC FAILED (7 flagged (rel-A vs rel-C)): numbers after it are not trusted until the noise is found",
+   "result": "done"
+  },
+  "g80-warm": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-overnight-g80-warm.csv"
+   ],
+   "finished": "2026-10-09 01:47",
+   "minutes": 18.9,
+   "note": "rel-AvB FAILED (3 flagged (rel-A vs rel-B)): numbers after it are not trusted until the noise is found; rel-AvC FAILED (7 flagged (rel-A vs rel-C)): numbers after it are not trusted until the noise is found",
+   "result": "done"
+  },
+  "gallery": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-overnight-gallery.csv"
+   ],
+   "finished": "2026-10-09 03:23",
+   "minutes": 2.0,
+   "note": "rel-AvB FAILED (3 flagged (rel-A vs rel-B)): numbers after it are not trusted until the noise is found; rel-AvC FAILED (7 flagged (rel-A vs rel-C)): numbers after it are not trusted until the noise is found",
+   "result": "done"
+  },
+  "hl-g80-warm": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-headless-overnight-hl-g80-warm.csv"
+   ],
+   "finished": "2026-10-09 03:38",
+   "minutes": 10.6,
+   "note": "rel-AvB FAILED (3 flagged (rel-A vs rel-B)): numbers after it are not trusted until the noise is found; rel-AvC FAILED (7 flagged (rel-A vs rel-C)): numbers after it are not trusted until the noise is found",
+   "result": "done"
+  },
+  "hl-gallery": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-headless-overnight-hl-gallery.csv"
+   ],
+   "finished": "2026-10-09 03:40",
+   "minutes": 1.7,
+   "note": "rel-AvB FAILED (3 flagged (rel-A vs rel-B)): numbers after it are not trusted until the noise is found; rel-AvC FAILED (7 flagged (rel-A vs rel-C)): numbers after it are not trusted until the noise is found",
+   "result": "done"
+  },
+  "hl-rel-A": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-headless-overnight-hl-rel-A.csv"
+   ],
+   "finished": "2026-10-09 03:28",
+   "minutes": 4.7,
+   "note": "rel-AvB FAILED (3 flagged (rel-A vs rel-B)): numbers after it are not trusted until the noise is found; rel-AvC FAILED (7 flagged (rel-A vs rel-C)): numbers after it are not trusted until the noise is found",
+   "result": "done"
+  },
+  "jpeg-sizes": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-jpeg-sizes-overnight-jpeg-sizes.csv"
+   ],
+   "finished": "2026-10-09 02:28",
+   "minutes": 8.8,
+   "note": "rel-AvB FAILED (3 flagged (rel-A vs rel-B)): numbers after it are not trusted until the noise is found; rel-AvC FAILED (7 flagged (rel-A vs rel-C)): numbers after it are not trusted until the noise is found",
+   "result": "done"
+  },
+  "jpeg-sizes-50-60": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-jpeg-sizes-overnight-jpeg-sizes-50-60.csv"
+   ],
+   "finished": "2026-10-09 02:32",
+   "minutes": 4.1,
+   "note": "rel-AvB FAILED (3 flagged (rel-A vs rel-B)): numbers after it are not trusted until the noise is found; rel-AvC FAILED (7 flagged (rel-A vs rel-C)): numbers after it are not trusted until the noise is found",
+   "result": "done"
+  },
+  "jpeg-sizes-pano": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-jpeg-sizes-overnight-jpeg-sizes-pano.csv"
+   ],
+   "finished": "2026-10-09 02:37",
+   "minutes": 5.0,
+   "note": "rel-AvB FAILED (3 flagged (rel-A vs rel-B)): numbers after it are not trusted until the noise is found; rel-AvC FAILED (7 flagged (rel-A vs rel-C)): numbers after it are not trusted until the noise is found",
+   "result": "done"
+  },
+  "parity-g80": {
+   "finished": "2026-10-09 03:40",
+   "minutes": 0,
+   "note": "28 flagged (g80-warm vs hl-g80-warm)",
+   "result": "FAIL"
+  },
+  "parity-gallery": {
+   "finished": "2026-10-09 03:40",
+   "minutes": 0,
+   "note": "0 flagged (gallery vs hl-gallery)",
+   "result": "PASS"
+  },
+  "parity-rel": {
+   "finished": "2026-10-09 03:40",
+   "minutes": 0,
+   "note": "9 flagged (rel-A vs hl-rel-A)",
+   "result": "FAIL"
+  },
+  "pics2": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-pics2-overnight-pics2.csv"
+   ],
+   "finished": "2026-10-09 02:19",
+   "minutes": 16.6,
+   "note": "rel-AvB FAILED (3 flagged (rel-A vs rel-B)): numbers after it are not trusted until the noise is found; rel-AvC FAILED (7 flagged (rel-A vs rel-C)): numbers after it are not trusted until the noise is found",
+   "result": "done"
+  },
+  "rel-A": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-overnight-rel-A.csv"
+   ],
+   "finished": "2026-10-09 01:10",
+   "minutes": 3.7,
+   "note": "",
+   "result": "done"
+  },
+  "rel-AvB": {
+   "finished": "2026-10-09 01:28",
+   "minutes": 0,
+   "note": "3 flagged (rel-A vs rel-B)",
+   "result": "FAIL"
+  },
+  "rel-AvC": {
+   "finished": "2026-10-09 01:28",
+   "minutes": 0,
+   "note": "7 flagged (rel-A vs rel-C)",
+   "result": "FAIL"
+  },
+  "rel-B": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-overnight-rel-B.csv"
+   ],
+   "finished": "2026-10-09 01:14",
+   "minutes": 4.2,
+   "note": "",
+   "result": "done"
+  },
+  "rel-C": {
+   "csv": [
+    "bench/results/2026-10-09-desktop-overnight-rel-C.csv"
+   ],
+   "finished": "2026-10-09 01:28",
+   "minutes": 13.7,
+   "note": "",
+   "result": "done"
+  }
+ },
+ "marks": [
+  "rel-AvB FAILED (3 flagged (rel-A vs rel-B)): numbers after it are not trusted until the noise is found",
+  "rel-AvC FAILED (7 flagged (rel-A vs rel-C)): numbers after it are not trusted until the noise is found"
+ ]
+}
