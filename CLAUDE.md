@@ -236,7 +236,7 @@ first, then only the DESIGN sections the current step names.
 - `just hook` - pre-commit (docs-check) + commit-msg (tier 1 bound) hooks; the OWNER's to
   run (it chmods, TODO_human).
 - `just ascii-check` - non-ASCII in tracked *.rs / *.md / *.toml fails.
-- `just clean` - the workspace and every spike's own target/.
+- `just clean` - the workspace, every spike's own target/ (nested ones too) and bench/scratch.
 - `just dist` - the committed tree into dist/blik-<ver>.tar.gz (refuses dirty / drifted;
   `ALLOW_DIRTY=1 just dist`); the owner then runs `cd dist && makepkg -sircf`; `just build` /
   `just install` are the owner's too.

@@ -45,14 +45,17 @@ fmt:
 fmt-check:
     cargo fmt --all -- --check
 
-# cargo clean the workspace AND every spike's own target/ (they are separate workspaces)
+# cargo clean the workspace AND every spike's own target/ (they are separate workspaces, some nested one
+# level deeper: spikes/gui_hotpath/egui), then the bench's disposable scratch (rebuilt by bench.py)
 clean:
     #!/bin/sh
     set -e
     cargo clean
-    for d in spikes/*/Cargo.toml; do
+    for d in spikes/*/Cargo.toml spikes/*/*/Cargo.toml; do
+        [ -f "$d" ] || continue
         (cd "$(dirname "$d")" && cargo clean)
     done
+    rm -rf bench/scratch
 
 # fail if any non-ASCII byte is in tracked *.rs / *.md / *.toml
 ascii-check:
