@@ -51,7 +51,7 @@ turns into an invalid run.
 ```
 python -I bench/chunks.py --status overnight       # what is done / left
 python -I bench/chunks.py --run overnight --keep-going --max-wait-min 30   # unattended: record failures, go on
-python -I bench/compare.py A.csv -- B.csv          # medians side by side, FLAG over max(5 %, 3 ms)
+python -I bench/compare.py A.csv -- B.csv          # bench_kit's compare: FLAG over max(5 %, 3 ms) AND the IQR
 python -I bench/manifest.py                        # the rig as a run would record it
 ```
 `bench/matrix.toml` names the runs and their chunks; `bench/chunks.py` runs them through bench_kit's

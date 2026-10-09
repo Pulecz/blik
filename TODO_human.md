@@ -24,8 +24,9 @@ Report back "done", plus anything that looked wrong.
   Report back: "done".
 - **H-43** (2026-10-09, unblocks T-057's end, then T-054) The go for the reliability run on
   DP-1, about 40 minutes, hands off the screen: blik, swayimg and qView, three chunks plus
-  one unpinned blik chunk and two compares (`[reliability]` in bench/matrix.toml). Ready
-  once the kit's compare fixes (bench_kit T-006) land; the LLM says when. Before it, if H-36
+  one unpinned blik chunk and two compares (`[reliability]` in bench/matrix.toml). READY:
+  the kit's compare fixes landed (bench_kit 0.1.4, T-006: rel-A vs rel-B of the night now
+  reads PASS). Before it, if H-36
   already restored them:
   ```
   sudo cpupower frequency-set -g performance
@@ -33,7 +34,7 @@ Report back "done", plus anything that looked wrong.
   and swayidle not running (its pid from `pgrep -a swayidle`, then `kill <pid>`). The LLM
   then runs `python -I bench/chunks.py --run reliability --keep-going --max-wait-min 30` and
   stays idle until it ends.
-  Report back: "go" when you can leave the screen (after the LLM says T-006 is in).
+  Report back: "go" when you can leave the screen.
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
