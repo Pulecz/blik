@@ -99,8 +99,9 @@ after T-070 (D-139). https T-064 (D-134, journal 0128, `just url-test` 32 checks
 `blik-video` helper (D-142, journal 0131; the owner's H.264 clips confirmed it, H-55; T-078
 waits on its done-when); T-056 repaint causes (journal 0132); S19 PASS for wasmtime (D-143,
 journal 0133; the runtime stays post-1.0, D-016). 0.6.31 TAGGED (H-55). S17 frame sheets
-(journal 0131): HD colours need the stream's matrix, sparse-keyframe previews repeat; the
-owner's look is H-56, then T-078's done-when. T-067 parts 5 (IPC ms, blik vs mpv) and 2 (CLI
+(journal 0131): HD colours need the stream's matrix, sparse-keyframe previews repeat; H-56
+passed, then the video line CLOSED (D-142: a media library organizer routes videos to mpv; T-078 unbuilt). H-50
+parked. T-067 parts 5 (IPC ms, blik vs mpv) and 2 (CLI
 batch vs magick / vips / jpegoptim / oxipng / exiftool) done (journal 0134); parts 1, 3, 4 need
 DP-1 or the NAS (the owner's go). Next: T-062.
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0

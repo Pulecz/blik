@@ -49,6 +49,7 @@ Side results:
   freed it (46 GB free after, 98 %). Two documents the full disk had emptied were restored
   from git and rewritten.
 - The plugin itself is T-078. Its proposed done-when waits for your agreement after H-55.
+  (SUPERSEDED 2026-10-12: T-078 closed unbuilt, see the end of this entry.)
 
 ## The owner's clips (H-55, 2026-10-11)
 `survey.py` over `~/tmp/blik_test/VIDEOS`: 11 clips, all H.264 8-bit, 408 to 1280 pixels tall,
@@ -77,15 +78,30 @@ RESULTS.md, "Looking at the frames".
   a keyframe every 1-2 s, 2.1 s on that HEVC clip once the decoder uses all cores (9.8 s on one).
   The `ffmpeg` program needs 3.0 s there. The verdict's bar (the 3-minute 1080p clip) still
   holds.
-- **For the plugin (T-078):** take the colour formula from the stream; show the keyframes at
+- **For the plugin (T-078, closed unbuilt 2026-10-12):** take the colour formula from the stream; show the keyframes at
   once and fill in the exact frames in the background.
 
 The LLM looked at the generated sheets: 9 moments in order, colours right. H-56 shows the
 owner theirs and counts, per size class, how many of the keyframe previews repeat.
 
+## The owner's look (H-56, 2026-10-12) and the end of the video line
+The owner looked at a sheet for each of their 11 clips: "yes" - their clip, natural colours,
+the right way up, 9 moments in order. With the stream's own colour formula path B matches
+the `ffmpeg` program exactly on every clip (the default formula was up to 3.4 levels off on
+the HD ones). One clip's fast preview showed 3 different frames of 8; the exact preview took
+39-320 ms per clip.
+
+Then the owner ruled the line closed: "It's up to a media library organizer to decide if blik encounters video
+and lets user play the video. Blik's job is done." a media library organizer already keeps every list with a video
+on mpv (a media library organizer D-105), so blik never gets one. T-078, the `blik-video` helper, is closed
+unbuilt; D-142 says so. If a media library organizer ever wants blik to show videos, it asks by handoff, and this
+entry and the spike's RESULTS.md hold what such a helper must do.
+
+## Key files walked
 - `spikes/video_preview/src/main.rs`: the modes `first`, `preview`, `grid` (B) and
-  `hook-preview`, `hook-grid` (A).
-- `gen.sh` (the clips), `bench.py` (cmdbench), `survey.py` (your clips, aggregate only).
+  `hook-preview`, `hook-grid` (A); `preview-exact`, `sheet`, `diff` (2026-10-12).
+- `gen.sh` (the clips), `gen-look.sh` (colour-known clips), `bench.py` (cmdbench),
+  `survey.py` and `look.py` (your clips, aggregate only).
 - `RUN.md` (the bar, written before the run), `RESULTS.md`, `results/` (the CSVs and
   manifests).
 
