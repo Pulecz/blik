@@ -16,21 +16,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-53** (2026-10-11, closes T-064; then tag v0.6.29) Install 0.6.29 and open one real
-  https picture. 0.6.29 adds https pictures (`blik https://...`, and https lines a media library organizer or a
-  script sends; in memory, view-only, checked against your system's certificates; `[http]
-  max_mb = 200`, `[plugins] http = false` turns URLs off; journal 0128). The PKGBUILD now
-  builds with `!lto`: the TLS code compiles C, which makepkg's `-flto=auto` broke at the link
-  (D-140); this package build is the check that it builds for you. The script checks the
-  version, runs the https test against the installed blik in the bench kit's private headless
-  sway (never your screen, about 20 s), then opens one public picture over https (Wikimedia
-  Commons, "Gorges du Tarn" by Myrabella, CC BY-SA 3.0, 7.6 MB) with scratch config folders
-  in `~/tmp/blik_test/h53`: you see a river gorge, press Delete once (nothing happens, a URL
-  picture is view-only), quit with q, answer y / n. Everything goes to `h53.log`.
-  ```
-  cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf && cd .. && sh h53.sh
-  ```
-  Report back: "done" (the LLM reads h53.log), plus anything that looked wrong.
 - **H-36** (2026-10-09, after the overnight run) Undo the night's settings. Skip the governor line
   if another DP-1 bench night (H-45, T-061's runs, T-054) is close; they want `performance`
   too:

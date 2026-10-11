@@ -84,6 +84,11 @@ Without this check your next `makepkg -sircf` would have failed.
   read-ahead workers fetch 200 MB pictures at once; the cache budget counts decoded pixels,
   not these bytes.
 
+## The owner's package test (H-53, 2026-10-11)
+The 0.6.29 package built with `!lto` on the owner's makepkg. The installed blik passed the
+https test headless (32 of 32), and the public picture over https showed. Delete left it
+alone ("https picture: y"; "works great"). Tag v0.6.29 on 0e19097.
+
 ## How to verify
 `just url-test` (32), `just ipc-test` (108), `just compare-test` (36), `just test`, `just
 test-minimal`, clippy on both feature sets, `just fmt-check`. Yours: H-53 installs 0.6.29 and
