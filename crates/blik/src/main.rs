@@ -40,6 +40,8 @@ use blik_core::{
 
 mod cli;
 mod grid;
+#[cfg(feature = "ipc")]
+mod ipc;
 mod tree;
 
 use tree::Focus;
@@ -365,8 +367,25 @@ struct App {
     /// `[view] slideshow_loop`: wrap to the first image after the last (true) or stop there.
     slideshow_loop: bool,
     slideshow_last: Instant,
-    /// Which image id the window title currently reflects.
-    title_id: Option<ItemId>,
+    /// The window title last sent (sent again only when it changes; cleared = send again).
+    title_text: String,
+    /// IPC `force-media-title` (T-063): the window title instead of blik's own while set.
+    forced_title: Option<String>,
+    /// IPC `pause` (mpv's): holds the slideshow and the animation, across item changes.
+    paused: bool,
+    /// IPC `loop-file inf` (mpv's): the slideshow does not leave the current item (a media library organizer's GIFs: a media library organizer
+    /// decides when they move on).
+    loop_hold: bool,
+    /// The slideshow runs by mpv's `image-display-duration` (the flag or IPC): no badge, never wraps,
+    /// and it holds on the last picture instead of switching off (a later `append` moves on).
+    slideshow_quiet: bool,
+    /// IPC `show-text`: a text top-left until its deadline.
+    osd_text: Option<(String, Instant)>,
+    /// IPC `osd-overlay` panels by id (ASS reduced to plain text), drawn top-left in id order.
+    osd_overlays: BTreeMap<i64, String>,
+    /// The IPC socket, its controllers' observers and key binds (T-063); None without the flag.
+    #[cfg(feature = "ipc")]
+    ipc: Option<ipc::IpcState>,
     /// Toggleable on-canvas info overlay (key `i`).
     show_info: bool,
     /// Which fields the `i` overlay shows, in order (from `[info] fields`).
@@ -647,7 +666,15 @@ impl App {
             slideshow_secs,
             slideshow_loop,
             slideshow_last: Instant::now(),
-            title_id: None,
+            title_text: String::new(),
+            forced_title: None,
+            paused: false,
+            loop_hold: false,
+            slideshow_quiet: false,
+            osd_text: None,
+            osd_overlays: BTreeMap::new(),
+            #[cfg(feature = "ipc")]
+            ipc: None,
             show_info: false,
             info_fields,
             verbose,
@@ -887,7 +914,7 @@ impl App {
                     self.grid_tex.clear();
                     self.tex = None;
                     self.tex_key = None;
-                    self.title_id = None;
+                    self.title_text.clear();
                     self.history.detach_all();
                     self.grid_scroll_y = 0.0;
                     self.grid_scroll_to_cursor = true;
@@ -1104,7 +1131,7 @@ impl App {
         self.grid_tex.clear();
         self.tex = None;
         self.tex_key = None;
-        self.title_id = None;
+        self.title_text.clear();
         // The history stays (files can still go back on disk), detached from this new list.
         self.history.detach_all();
         self.grid_scroll_y = 0.0;
@@ -1218,8 +1245,40 @@ impl App {
         self.view.reset();
         self.anim_base = Instant::now();
         self.anim_offset_ms = 0;
-        self.playing = true;
+        self.playing = !self.paused;
+        // Each picture gets its full slideshow interval, however it was reached (mpv's
+        // image-display-duration counts per picture; a controller moves the cursor too).
+        self.slideshow_last = Instant::now();
         self.refocus();
+    }
+
+    /// IPC `pause` (mpv's): hold or release the slideshow and the animation together.
+    #[cfg_attr(not(feature = "ipc"), allow(dead_code))]
+    fn set_paused(&mut self, paused: bool) {
+        if paused == self.paused {
+            return;
+        }
+        self.paused = paused;
+        if paused == self.playing {
+            self.toggle_play();
+        }
+        if !paused {
+            self.slideshow_last = Instant::now();
+        }
+    }
+
+    /// mpv's `image-display-duration` (the flag or IPC): seconds per picture, or `None` = `inf` (hold).
+    fn set_display_duration(&mut self, secs: Option<f32>) {
+        self.slideshow_quiet = true;
+        match secs {
+            Some(s) => {
+                self.slideshow = true;
+                self.slideshow_secs = s;
+                self.slideshow_loop = false;
+                self.slideshow_last = Instant::now();
+            }
+            None => self.slideshow = false,
+        }
     }
 
     /// Apply a cull [`Outcome`](cull::Outcome): forget cached decodes for ids whose file came back (an undo
@@ -2074,6 +2133,7 @@ impl App {
             Command::FrameNext => self.frame_step(1),
             Command::ToggleInfo => self.show_info = !self.show_info,
             Command::ToggleSlideshow => {
+                self.slideshow_quiet = false;
                 self.slideshow = !self.slideshow;
                 self.slideshow_last = Instant::now();
                 self.status = Some(if self.slideshow {
@@ -2618,6 +2678,20 @@ impl eframe::App for App {
     /// The window is closing (q, Escape, the compositor's close): remember where the viewer was.
     fn on_exit(&mut self) {
         self.note_session();
+        // IPC (T-063): `shutdown` to every controller, then the socket file goes.
+        #[cfg(feature = "ipc")]
+        if let Some(st) = &self.ipc {
+            st.server.shutdown(Duration::from_millis(500));
+        }
+    }
+
+    /// Runs before `ui` each frame, and alone while the window is hidden (another workspace): the IPC
+    /// socket's commands run here so a controller never waits on a hidden window (T-063).
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        #[cfg(feature = "ipc")]
+        self.ipc_logic(ctx);
+        #[cfg(not(feature = "ipc"))]
+        let _ = ctx;
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -2894,6 +2968,14 @@ impl eframe::App for App {
             {
                 break;
             }
+            // A controller's `keybind` (T-063) owns its key while bound, over blik's own binding.
+            #[cfg(feature = "ipc")]
+            if self.ipc_key(&chord, repeat, &ctx) {
+                if self.quit_confirmed {
+                    return;
+                }
+                continue;
+            }
             if let Some(cmd) = self.keymap.lookup(key_mode, &chord) {
                 if repeat && !cmd.repeats() {
                     continue;
@@ -2916,12 +2998,17 @@ impl eframe::App for App {
 
         // Slideshow: while on, advance on each interval and schedule the next wake. Off => no repaint queued,
         // so idle CPU stays ~0 (the reactive model). Works in either mode.
-        if self.slideshow {
+        // IPC `pause` and `loop-file inf` hold it without switching it off.
+        if self.slideshow && !self.paused && !self.loop_hold {
             let interval = Duration::from_secs_f32(self.slideshow_secs.max(0.1));
             if self.slideshow_last.elapsed() >= interval {
                 let last = self.playlist.len().saturating_sub(1);
                 let at_end = self.playlist.cursor() >= last;
-                if at_end && !self.slideshow_loop {
+                if at_end && !self.slideshow_loop && self.slideshow_quiet {
+                    // mpv's image-display-duration: the last picture stays; look again in one
+                    // interval, so a picture appended meanwhile is reached.
+                    self.slideshow_last = Instant::now();
+                } else if at_end && !self.slideshow_loop {
                     // `[view] slideshow_loop = false`: stop on the last image instead of wrapping.
                     self.slideshow = false;
                     self.status = Some("slideshow finished".to_string());
@@ -2989,6 +3076,9 @@ impl eframe::App for App {
         self.poll_bulk();
         self.poll_cull(&ctx);
         self.poll_edit(&ctx);
+        // Keys and the slideshow may have moved what a controller observes (T-063).
+        #[cfg(feature = "ipc")]
+        self.ipc_sync(&ctx);
     }
 }
 
@@ -3292,6 +3382,7 @@ impl App {
         }
 
         // --- info overlay (toggle with `i`) ---
+        let mut info_bottom = rect.min.y;
         if self.show_info {
             if let Some(src) = &cur_source {
                 use blik_core::InfoField as F;
@@ -3365,6 +3456,7 @@ impl App {
                         egui::vec2(420.0, lines.len() as f32 * lh + pad * 2.0),
                     );
                     painter.rect_filled(panel, 4.0, egui::Color32::from_black_alpha(170));
+                    info_bottom = panel.max.y;
                     for (k, line) in lines.iter().enumerate() {
                         painter.text(
                             origin + egui::vec2(pad, pad + k as f32 * lh),
@@ -3376,6 +3468,38 @@ impl App {
                     }
                 }
             }
+        }
+
+        // --- IPC text (T-063): `show-text`, then the `osd-overlay` panels, top-left under the info ---
+        if self
+            .osd_text
+            .as_ref()
+            .is_some_and(|(_, until)| *until <= Instant::now())
+        {
+            self.osd_text = None;
+        }
+        let mut top = info_bottom + 10.0;
+        let shown = self.osd_text.iter().map(|(t, _)| t);
+        for text in shown.chain(self.osd_overlays.values()) {
+            if text.is_empty() {
+                continue;
+            }
+            let pad = 8.0;
+            let galley = painter.layout(
+                text.clone(),
+                egui::FontId::proportional(18.0),
+                egui::Color32::from_gray(240),
+                (rect.width() - 20.0 - pad * 2.0).max(100.0),
+            );
+            let at = egui::pos2(rect.min.x + 10.0, top);
+            let panel = egui::Rect::from_min_size(at, galley.size() + egui::vec2(pad, pad) * 2.0);
+            painter.rect_filled(panel, 4.0, egui::Color32::from_black_alpha(170));
+            painter.galley(
+                at + egui::vec2(pad, pad),
+                galley,
+                egui::Color32::from_gray(240),
+            );
+            top = panel.max.y + 8.0;
         }
 
         // --- cull status line (bottom-left): last op + undo hint, or a warning ---
@@ -3466,8 +3590,8 @@ impl App {
             );
         }
 
-        // --- slideshow badge (bottom-center) ---
-        if self.slideshow {
+        // --- slideshow badge (bottom-center; none for a controller's mpv-style slideshow) ---
+        if self.slideshow && !self.slideshow_quiet {
             let at = rect.center_bottom() + egui::vec2(0.0, -10.0);
             painter.text(
                 at + egui::vec2(1.0, 1.0),
@@ -3486,13 +3610,15 @@ impl App {
         }
 
         // --- window title reflects the current image ---
-        if self.title_id != cur_id {
-            let title = match &cur_source {
-                Some(src) => format!("blik - {} ({}/{})", src.label(), cursor + 1, len),
-                None => "blik - (empty)".to_string(),
-            };
-            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
-            self.title_id = cur_id;
+        // (a string compare: a rename or a cull changes it with the same id; IPC can force it)
+        let title = match (&self.forced_title, &cur_source) {
+            (Some(t), _) => t.clone(),
+            (None, Some(src)) => format!("blik - {} ({}/{})", src.label(), cursor + 1, len),
+            (None, None) => "blik - (empty)".to_string(),
+        };
+        if self.title_text != title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.title_text = title;
         }
     }
 }
@@ -4514,7 +4640,7 @@ fn absolute_dir(dir: &Path) -> PathBuf {
 }
 
 /// The command-line usage (`--help`, and the tail of every usage error).
-const USAGE: &str = "usage: blik [OPTIONS] <file...|dir>
+const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...>
        blik init            write the complete default config (never overwrites an existing one)
        blik shrink -o DIR [OPTIONS] INPUT...    smaller copies into DIR (`blik shrink --help`)
        blik convert -o DIR --to FMT INPUT...    other-format copies into DIR (sources never touched)
@@ -4539,10 +4665,57 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir>
   --no-gpu         draw on the CPU (Mesa lavapipe, package vulkan-swrast): no graphics-card memory,
                    zooming costs CPU ([perf] gpu = false does it always)
   --verbose, -v    print the resolved list, a first-paint timestamp, then each shown image, to stdout
+  http://URL       a picture over http, held in memory, view-only (several URLs and files = one list;
+                   https comes later)
+  --input-ipc-server=PATH  a control socket speaking mpv's JSON protocol (loadlist, playlist-next,
+                   observe_property, keybind, ...); with nothing named, blik starts empty and waits
+  --image-display-duration=SECS|inf  mpv's slideshow: next picture every SECS (inf = hold)
+  --http-header-fields='Name: value,...'  headers sent with every URL (a login token)
   --selftest <dir|file>          headless scan + prefetch benchmark (read-only)
   --selftest-thumbs <dir> [max]  headless thumbnail-pool benchmark (read-only)
   --selftest-decode <dir>        decode every image headless: ok / failed counts per format (read-only)
   --selftest-cull <sandbox>      headless cull round-trip (DESTRUCTIVE; needs a .blik-cull-sandbox file)";
+
+/// mpv's flags blik takes (T-063, T-074): what a controller that drives mpv for pictures passes.
+#[derive(Default)]
+struct MpvFlags {
+    /// `--input-ipc-server=PATH`.
+    ipc: Option<PathBuf>,
+    /// `--image-display-duration=SECS|inf`: `Some(None)` = inf.
+    duration: Option<Option<f32>>,
+    /// `--http-header-fields="Name: value,..."`, every URL's request headers.
+    headers: Vec<(String, String)>,
+}
+
+impl MpvFlags {
+    fn set(&mut self, name: &str, value: String) {
+        match name {
+            "--input-ipc-server" => {
+                if !cfg!(feature = "ipc") {
+                    usage_error("--input-ipc-server: IPC not compiled in (cargo feature `ipc`)");
+                }
+                if value.is_empty() {
+                    usage_error("--input-ipc-server needs a PATH");
+                }
+                self.ipc = Some(PathBuf::from(value));
+            }
+            "--image-display-duration" => {
+                self.duration = Some(match value.as_str() {
+                    "inf" => None,
+                    v => match v.parse::<f32>() {
+                        Ok(s) if s > 0.0 && s.is_finite() => Some(s),
+                        _ => usage_error("--image-display-duration needs seconds (> 0) or inf"),
+                    },
+                })
+            }
+            "--http-header-fields" => match blik_core::source::parse_header_fields(&value) {
+                Ok(h) => self.headers.extend(h),
+                Err(e) => usage_error(&e),
+            },
+            other => usage_error(&format!("unknown flag '{other}'")),
+        }
+    }
+}
 
 /// Print a usage error + the usage text to stderr and exit 2.
 fn usage_error(msg: &str) -> ! {
@@ -4580,8 +4753,14 @@ fn main() -> eframe::Result<()> {
     let mut no_gpu = false;
     let mut config_path: Option<PathBuf> = None;
     let mut paths: Vec<PathBuf> = Vec::new();
+    let mut mpv = MpvFlags::default();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
+        // mpv's `--name=value` spelling (T-063): what a controller that drives mpv passes.
+        if let Some((name, value)) = a.split_once('=').filter(|(n, _)| n.starts_with("--")) {
+            mpv.set(name, value.to_string());
+            continue;
+        }
         match a.as_str() {
             "--help" | "-h" => {
                 println!("{USAGE}");
@@ -4604,6 +4783,12 @@ fn main() -> eframe::Result<()> {
                 Some(p) => config_path = Some(PathBuf::from(p)),
                 None => usage_error("--config needs a PATH"),
             },
+            "--input-ipc-server" | "--image-display-duration" | "--http-header-fields" => {
+                match args.next() {
+                    Some(v) => mpv.set(&a, v),
+                    None => usage_error(&format!("{a} needs a value")),
+                }
+            }
             // `init` as the first non-flag argument is the subcommand (flags may precede it); a file
             // literally named init opens as `./init`.
             "init" if paths.is_empty() && !init => init = true,
@@ -4662,8 +4847,14 @@ fn main() -> eframe::Result<()> {
         }
         return Ok(());
     }
+    // An IPC socket with nothing named waits for its controller's `loadlist`, like mpv's --idle (T-063).
+    let idle = mpv.ipc.is_some() && paths.is_empty();
+    // URLs on the command line (T-074): one list in the given order, files among them as named.
+    let url_list = paths
+        .iter()
+        .any(|p| p.to_str().is_some_and(blik_core::source::is_url));
     // Bare `blik` resumes the last session (T-012, D-088); decided once the config is read.
-    let resume_bare = paths.is_empty();
+    let resume_bare = paths.is_empty() && !idle;
     if resume_bare && (selftest || selftest_cull || selftest_thumbs || selftest_decode) {
         usage_error("no file or directory given");
     }
@@ -4748,53 +4939,81 @@ fn main() -> eframe::Result<()> {
     }
 
     let recursive = recursive_flag || loaded.view_recursive;
-    let (mut files, start) =
-        resolve_sources(&paths, single, recursive).unwrap_or_else(|e| usage_error(&e));
-    // A DIRECTORY with no images is a legal start (v0.5: the tree is how the user leaves it); anything
-    // else that resolved to nothing is an error as before.
-    let started_on_dir = paths.len() == 1 && !single && paths[0].is_dir();
-    if files.is_empty() && !started_on_dir {
-        eprintln!("blik: no images in {}", paths[0].display());
-        std::process::exit(1);
-    }
-    let cur_dir = if started_on_dir {
-        absolute_dir(&paths[0])
-    } else {
-        files
-            .first()
-            .and_then(|f| f.parent())
-            .map(absolute_dir)
-            .unwrap_or_else(|| absolute_dir(Path::new(".")))
-    };
-    // Sort a SCANNED folder (a single dir, or a single file's folder) by the configured order. An explicit
-    // multi-file playlist keeps its given order; --single is a one-item list. Keep `start` on the opened file.
-    let start = if paths.len() == 1 && !single {
-        let anchor = files.get(start).cloned();
-        blik_core::sort_paths(&mut files, loaded.sort, loaded.sort_reverse);
-        anchor
-            .and_then(|a| files.iter().position(|f| *f == a))
-            .unwrap_or(0)
-    } else {
-        start
-    };
-    // A folder opened by itself returns to its remembered file (T-012): the bare resume's last
-    // file, else this folder's entry. A file named on the command line always wins (not a dir).
-    let start = if started_on_dir && loaded.session_resume {
-        let want =
-            resume_file.or_else(|| session.cursor_for(&cur_dir).map(|rel| paths[0].join(rel)));
-        want.and_then(|w| files.iter().position(|f| *f == w))
-            .unwrap_or(start)
-    } else {
-        start
-    };
-    if verbose {
-        println!("blik: {} images (start {}):", files.len(), start);
-        for (i, f) in files.iter().enumerate() {
-            let mark = if i == start { '>' } else { ' ' };
-            println!("{mark} {i}: {}", f.display());
+    let headers: std::sync::Arc<[(String, String)]> = std::mem::take(&mut mpv.headers).into();
+    let (sources, start, cur_dir, started_on_dir) = if idle || url_list {
+        if url_list && !cfg!(feature = "http") {
+            usage_error(blik_core::source::NOTE_NO_HTTP);
         }
-    }
-    let sources: Vec<Source> = files.into_iter().map(Source::File).collect();
+        let mut sources = Vec::new();
+        for p in &paths {
+            match p.to_str() {
+                Some(u) if blik_core::source::is_url(u) => {
+                    sources.push(Source::from_arg(u, &headers))
+                }
+                _ if p.is_dir() => usage_error(&format!(
+                    "{}: a folder cannot be listed with URLs - name its files",
+                    p.display()
+                )),
+                _ => sources.push(Source::File(p.clone())),
+            }
+        }
+        if verbose {
+            println!(
+                "blik: {} items (a URL list or an idle IPC start)",
+                sources.len()
+            );
+        }
+        (sources, 0, absolute_dir(Path::new(".")), false)
+    } else {
+        let (mut files, start) =
+            resolve_sources(&paths, single, recursive).unwrap_or_else(|e| usage_error(&e));
+        // A DIRECTORY with no images is a legal start (v0.5: the tree is how the user leaves it); anything
+        // else that resolved to nothing is an error as before.
+        let started_on_dir = paths.len() == 1 && !single && paths[0].is_dir();
+        if files.is_empty() && !started_on_dir {
+            eprintln!("blik: no images in {}", paths[0].display());
+            std::process::exit(1);
+        }
+        let cur_dir = if started_on_dir {
+            absolute_dir(&paths[0])
+        } else {
+            files
+                .first()
+                .and_then(|f| f.parent())
+                .map(absolute_dir)
+                .unwrap_or_else(|| absolute_dir(Path::new(".")))
+        };
+        // Sort a SCANNED folder (a single dir, or a single file's folder) by the configured order. An explicit
+        // multi-file playlist keeps its given order; --single is a one-item list. Keep `start` on the opened file.
+        let start = if paths.len() == 1 && !single {
+            let anchor = files.get(start).cloned();
+            blik_core::sort_paths(&mut files, loaded.sort, loaded.sort_reverse);
+            anchor
+                .and_then(|a| files.iter().position(|f| *f == a))
+                .unwrap_or(0)
+        } else {
+            start
+        };
+        // A folder opened by itself returns to its remembered file (T-012): the bare resume's last
+        // file, else this folder's entry. A file named on the command line always wins (not a dir).
+        let start = if started_on_dir && loaded.session_resume {
+            let want =
+                resume_file.or_else(|| session.cursor_for(&cur_dir).map(|rel| paths[0].join(rel)));
+            want.and_then(|w| files.iter().position(|f| *f == w))
+                .unwrap_or(start)
+        } else {
+            start
+        };
+        if verbose {
+            println!("blik: {} images (start {}):", files.len(), start);
+            for (i, f) in files.iter().enumerate() {
+                let mark = if i == start { '>' } else { ' ' };
+                println!("{mark} {i}: {}", f.display());
+            }
+        }
+        let sources: Vec<Source> = files.into_iter().map(Source::File).collect();
+        (sources, start, cur_dir, started_on_dir)
+    };
 
     if selftest {
         if sources.is_empty() {
@@ -4810,6 +5029,17 @@ fn main() -> eframe::Result<()> {
         run_race(Playlist::new(sources, start), cache_bytes);
         return Ok(());
     }
+
+    // The IPC socket (T-063) before the window: a controller polls for the file right after it
+    // starts blik. After every usage error above, so a bad command line leaves no socket behind.
+    #[cfg(feature = "ipc")]
+    let ipc_listener = mpv.ipc.as_ref().map(|path| match ipc::bind(path) {
+        Ok(l) => (l, path.clone()),
+        Err(e) => {
+            eprintln!("blik: {e}");
+            std::process::exit(1);
+        }
+    });
 
     // Config was already loaded above (needed for the sort); App::new pulls its settings from it.
     let gpu = loaded.perf_gpu;
@@ -4839,6 +5069,22 @@ fn main() -> eframe::Result<()> {
         Box::new(move |cc| {
             let mut app = App::new(cc, playlist, loaded, cur_dir, verbose, start_grid, started);
             app.cur_recursive = started_on_dir && recursive;
+            if idle || url_list {
+                // A controller's list or URLs: no folder to remember or show in the tree.
+                app.session_resume = false;
+                app.tree.open = false;
+            }
+            if let Some(secs) = mpv.duration {
+                app.set_display_duration(secs);
+            }
+            #[cfg(feature = "ipc")]
+            if let Some((listener, path)) = ipc_listener {
+                let ctx = cc.egui_ctx.clone();
+                let server = ipc::Server::start(listener, path, move || ctx.request_repaint());
+                app.ipc = Some(ipc::IpcState::new(server, headers));
+            }
+            #[cfg(not(feature = "ipc"))]
+            let _ = headers;
             Ok(Box::new(app))
         }),
     );

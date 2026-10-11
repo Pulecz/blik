@@ -86,8 +86,10 @@ way). Licence GPL-3.0-or-later (D-129, journal 0120). v1.0 is the end, not gates
 only then, history rewritten first (D-127, D-130, journal 0121); plugins = features +
 presets (D-128, DESIGN 14). T-061 offline (journal 0122): the DP-1 drift is the probe's own
 capture time (one `grim` run per sample, slower while viewers draw); trigger open (H-50).
-Next (D-131): IPC T-063 (D-132), `blik URL` T-064 (D-134), collage T-065 (D-133), spike S17;
-done-whens agreed (journal 0123). Owner items are self-contained (hard rule, 2026-10-11).
+Done-whens agreed (journal 0123). Owner items are self-contained (hard rule, 2026-10-11).
+a media library organizer drives blik (D-135, journal 0124): the mpv JSON socket T-063 and plain http:// pictures
+T-074 done (`just ipc-test`, 108 checks headless). Next (D-131): https T-064 (D-134), collage
+T-065 (D-133), spike S17.
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 

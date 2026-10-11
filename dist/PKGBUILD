@@ -35,8 +35,10 @@ options=('!debug')
 #   libwebp   lossy WebP output through the system libwebp (else WebP is written lossless)
 #   png-squeeze  `blik optimize` for PNG (oxipng on the system libdeflate, +0.3 MB)
 #   jxl       JPEG XL viewing + `blik recompress --restore` (jxl-oxide, pure Rust, +3.2 MB)
+#   ipc       `--input-ipc-server`: mpv's JSON socket, so a media library organizer (or a script) drives blik (serde_json)
+#   http      http:// pictures in memory, for a media library organizer's /blob URLs (ureq without TLS, pure Rust)
 # An empty list is the minimal pure-Rust build (then drop the matching depends too).
-_features=(turbo avif-out heif libwebp png-squeeze jxl)
+_features=(turbo avif-out heif libwebp png-squeeze jxl ipc http)
 source=("$pkgname-$pkgver.tar.gz")
 sha256sums=('SKIP')
 

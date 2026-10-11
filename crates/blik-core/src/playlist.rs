@@ -172,6 +172,16 @@ impl Playlist {
         id
     }
 
+    /// Append NEW images at the end (fresh ids). The shown image stays; on an empty list the cursor
+    /// (0) lands on the first of them. Used by IPC `loadlist ... append` / `loadfile ... append` (T-063).
+    pub fn append(&mut self, sources: impl IntoIterator<Item = Source>) {
+        for source in sources {
+            let id = self.next_id;
+            self.next_id += 1;
+            self.items.push(Item { id, source });
+        }
+    }
+
     /// Update an item's source in place (e.g. a move changed its path). No-op if the id is gone. Contract
     /// for callers: the id-keyed decode caches do not see this - `forget(id)` on them, then `set_want`, or a
     /// stale (or stale-FAILED) decode stays attached to the id.
@@ -253,6 +263,17 @@ mod tests {
         let id = p.insert_new(2, Source::File(PathBuf::from("img_1 (edit).png")));
         assert_eq!(id, 3, "ids continue, never reused");
         assert_eq!((p.len(), p.cursor(), p.current_id()), (4, 2, Some(3)));
+    }
+
+    #[test]
+    fn append_keeps_the_shown_image_and_mints_fresh_ids() {
+        let mut p = pl(3, 1);
+        p.append((0..2).map(|i| Source::File(PathBuf::from(format!("more_{i}.png")))));
+        assert_eq!((p.len(), p.cursor(), p.current_id()), (5, 1, Some(1)));
+        assert_eq!(p.items()[4].id, 4);
+        let mut e = Playlist::new(Vec::<Source>::new(), 0);
+        e.append([Source::File(PathBuf::from("a.png"))]);
+        assert_eq!((e.len(), e.cursor(), e.current_id()), (1, 0, Some(0)));
     }
 
     #[test]

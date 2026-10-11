@@ -20,6 +20,8 @@ pub mod exif;
 pub mod fileops;
 pub mod history;
 pub mod input;
+#[cfg(feature = "ipc")]
+pub mod ipc;
 pub(crate) mod jpeg_meta;
 pub mod jpeg_thumb;
 pub mod open_with;

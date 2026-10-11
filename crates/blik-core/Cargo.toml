@@ -55,13 +55,18 @@ moxcms = "=0.8.1"
 # T-040 (D-068, D-100): JPEG XL viewing, pure Rust (MIT OR Apache-2.0); its rayon feature shares the
 # pool image uses. libjxl's own Rust binding is GPL, so not that one.
 jxl-oxide = { version = "=0.12.6", optional = true }
+# T-063 (D-132, D-135): the IPC socket's JSON lines (mpv's protocol). Values only, no derive.
+serde_json = { version = "1", optional = true }
+# T-074 (D-135): plain http:// pictures (a media library organizer's /blob URLs). Default features off: no TLS, so no
+# rustls / ring and no C compiled in the build; https comes with T-064.
+ureq = { version = "3.4", default-features = false, optional = true }
 [build-dependencies]
 # Locates the system libwebp for the `libwebp` feature (build.rs); already in the lock file through
 # turbojpeg-sys.
 pkg-config = { version = "0.3", optional = true }
 
 [features]
-default = ["turbo", "avif-out", "png-squeeze", "jxl"]
+default = ["turbo", "avif-out", "png-squeeze", "jxl", "ipc", "http"]
 # AVIF OUTPUT (`blik convert --to avif`, the chooser's `a`): the rav1e encoder, 3.4 MB of the
 # binary (T-025, D-087). Off = "AVIF output not compiled in"; AVIF viewing (libheif) is separate.
 avif-out = ["image/avif"]
@@ -78,3 +83,8 @@ png-squeeze = ["dep:oxipng", "oxipng/system-libdeflate"]
 # JPEG XL viewing (T-040, D-100): the jxl-oxide decoder, pure Rust. Off = .jxl files refuse "JPEG
 # XL support not compiled in".
 jxl = ["dep:jxl-oxide"]
+# The IPC control socket (T-063, D-132): mpv's JSON protocol. Off = `--input-ipc-server` refuses
+# "IPC not compiled in".
+ipc = ["dep:serde_json"]
+# Plain http:// pictures (T-074, D-135). Off = a URL refuses "http not compiled in".
+http = ["dep:ureq"]

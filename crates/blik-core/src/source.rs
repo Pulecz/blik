@@ -1,33 +1,62 @@
 //! The decode INPUT abstraction (DESIGN.md section 4). blik must NOT assume a filesystem path: a media library organizer's
 //! packed images are `/blob/<blake3>` HTTP URLs needing an `Authorization: Bearer` header, and stdin /
-//! raw-bytes pipelines exist too. v0.1 implements only `File`; the other variants are the declared seam,
-//! wired with the a media library organizer backend (v0.5+). Designed in now because it shapes the decode input day 0.
+//! raw-bytes pipelines exist too. `File` and `Url` (T-074, D-135: plain `http://`, fetched into memory,
+//! never written to disk) are wired; bytes and stdin are the declared seam.
 
 use std::path::PathBuf;
+use std::sync::Arc;
+
+/// The largest picture a URL may send (D-135; `[http] max_mb` comes with T-064).
+pub const HTTP_MAX_BYTES: u64 = 200 * 1024 * 1024;
+
+/// What a URL picture says when blik was built without the `http` feature.
+pub const NOTE_NO_HTTP: &str = "http pictures not compiled in (cargo feature `http`)";
+
+/// What an `https://` picture says until T-064 adds TLS.
+pub const NOTE_NO_HTTPS: &str =
+    "https comes with T-064 (TLS); this blik reads http:// pictures only";
 
 /// Where the encoded bytes of an image come from.
 #[derive(Debug, Clone)]
 pub enum Source {
     /// A local filesystem path.
     File(PathBuf),
-    // Planned, not yet wired (a media library organizer backend / pipelines):
-    //   Url { url: String, headers: Vec<(String, String)> },
+    /// An `http://` picture (T-074): read into memory on each read, never written to disk. `headers` are
+    /// the `--http-header-fields` (an `Authorization` for a media library organizer's `/blob` URLs), shared by every URL.
+    Url {
+        url: String,
+        headers: Arc<[(String, String)]>,
+    },
+    // Planned, not yet wired (pipelines):
     //   Bytes(std::sync::Arc<[u8]>),
     //   Stdin,
 }
 
 impl Source {
-    /// Read the raw encoded bytes for this source. v0.1: the file contents.
-    ///
-    /// Reading fully into memory (rather than streaming from the path) keeps the future URL / bytes
-    /// variants on the same code path; the streaming/scaled-decode fast path is O-8, deferred.
-    pub fn read_bytes(&self) -> std::io::Result<Vec<u8>> {
-        match self {
-            Source::File(p) => std::fs::read(p),
+    /// A command-line or playlist entry: a URL when it starts with `http://` or `https://`, else a path.
+    pub fn from_arg(s: &str, headers: &Arc<[(String, String)]>) -> Source {
+        if is_url(s) {
+            Source::Url {
+                url: s.to_string(),
+                headers: Arc::clone(headers),
+            }
+        } else {
+            Source::File(PathBuf::from(s))
         }
     }
 
-    /// A short human label (the file name) for window titles and status.
+    /// Read the raw encoded bytes for this source: the file contents, or the URL's body.
+    ///
+    /// Reading fully into memory (rather than streaming from the path) keeps the URL / bytes variants on
+    /// the same code path; the streaming/scaled-decode fast path is O-8, deferred.
+    pub fn read_bytes(&self) -> std::io::Result<Vec<u8>> {
+        match self {
+            Source::File(p) => std::fs::read(p),
+            Source::Url { url, headers } => http_get(url, headers, HTTP_MAX_BYTES),
+        }
+    }
+
+    /// A short human label (the file name, a URL's last path segment) for window titles and status.
     pub fn label(&self) -> String {
         match self {
             Source::File(p) => p
@@ -35,31 +64,276 @@ impl Source {
                 .and_then(|s| s.to_str())
                 .unwrap_or("?")
                 .to_string(),
+            Source::Url { url, .. } => url_last_segment(url).to_string(),
         }
     }
 
-    /// A full human location for logs/verbose output: the file path (a URL for future non-file sources).
+    /// A full human location for logs/verbose output: the file path, or the URL.
     pub fn location(&self) -> String {
         match self {
             Source::File(p) => p.display().to_string(),
+            Source::Url { url, .. } => url.clone(),
         }
     }
 
     /// The filesystem path, if this is a `File` source - needed by cull file operations (move/trash).
-    /// `None` for the future URL/bytes/stdin variants (which cannot be file-op'd).
+    /// `None` for a URL (view-only, D-134: nothing to move, trash or write back).
     pub fn path(&self) -> Option<&std::path::Path> {
         match self {
             Source::File(p) => Some(p.as_path()),
+            Source::Url { .. } => None,
         }
     }
 
-    /// The lowercase file extension, if any - a hint for decode-backend dispatch.
+    /// The lowercase file extension, if any - a hint for decode-backend dispatch (decode sniffs the
+    /// bytes too, so an a media library organizer `/blob/<hash>` URL with none decodes all the same).
     pub fn ext(&self) -> Option<String> {
         match self {
             Source::File(p) => p
                 .extension()
                 .and_then(|e| e.to_str())
                 .map(|e| e.to_ascii_lowercase()),
+            Source::Url { url, .. } => {
+                let seg = url_last_segment(url);
+                seg.rsplit_once('.')
+                    .map(|(_, e)| e.to_ascii_lowercase())
+                    .filter(|e| !e.is_empty() && e.len() <= 5)
+            }
         }
+    }
+}
+
+/// Whether a command-line or playlist entry is a URL (http or https; https is refused when read).
+pub fn is_url(s: &str) -> bool {
+    let lower = s.get(..8).unwrap_or(s).to_ascii_lowercase();
+    lower.starts_with("http://") || lower.starts_with("https://")
+}
+
+/// mpv's `--http-header-fields`: `Name: value` fields separated by commas. A field without a colon or
+/// with an empty name is an error (fail loudly: a typo would otherwise send no login at all).
+pub fn parse_header_fields(s: &str) -> Result<Vec<(String, String)>, String> {
+    let mut out = Vec::new();
+    for field in s.split(',').map(str::trim).filter(|f| !f.is_empty()) {
+        let (name, value) = field
+            .split_once(':')
+            .ok_or_else(|| format!("--http-header-fields: '{field}' is not 'Name: value'"))?;
+        let name = name.trim();
+        if name.is_empty() || name.contains(char::is_whitespace) {
+            return Err(format!(
+                "--http-header-fields: '{field}' has no valid header name"
+            ));
+        }
+        out.push((name.to_string(), value.trim().to_string()));
+    }
+    Ok(out)
+}
+
+/// The last non-empty path segment of a URL (query and fragment dropped), else its host.
+fn url_last_segment(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    let rest = rest.split(['?', '#']).next().unwrap_or(rest);
+    let mut parts = rest.split('/');
+    let host = parts.next().unwrap_or(rest);
+    parts.rfind(|p| !p.is_empty()).unwrap_or(host)
+}
+
+/// The cap check on a declared `Content-Length`, before any byte of the body is read.
+#[cfg_attr(not(feature = "http"), allow(dead_code))]
+fn check_length(declared: Option<u64>, max: u64) -> std::io::Result<()> {
+    match declared {
+        Some(n) if n > max => Err(std::io::Error::other(format!(
+            "the picture is {} MB, more than the {} MB cap",
+            n.div_ceil(1024 * 1024),
+            max / (1024 * 1024)
+        ))),
+        _ => Ok(()),
+    }
+}
+
+#[cfg(feature = "http")]
+fn http_get(url: &str, headers: &[(String, String)], max: u64) -> std::io::Result<Vec<u8>> {
+    use std::sync::OnceLock;
+    use std::time::Duration;
+    if url
+        .get(..8)
+        .is_some_and(|s| s.eq_ignore_ascii_case("https://"))
+    {
+        return Err(std::io::Error::other(NOTE_NO_HTTPS));
+    }
+    // One agent for the process: its connection pool keeps loopback connections to a media library organizer open.
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    let agent = AGENT.get_or_init(|| {
+        ureq::Agent::config_builder()
+            .timeout_connect(Some(Duration::from_secs(10)))
+            .timeout_global(Some(Duration::from_secs(60)))
+            .max_redirects(5)
+            .user_agent(concat!("blik/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .into()
+    });
+    let mut req = agent.get(url);
+    for (name, value) in headers {
+        req = req.header(name, value);
+    }
+    let err = |e: ureq::Error| std::io::Error::other(e.to_string());
+    let mut resp = req.call().map_err(err)?;
+    let declared = resp
+        .headers()
+        .get("content-length")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.trim().parse::<u64>().ok());
+    check_length(declared, max)?;
+    resp.body_mut()
+        .with_config()
+        .limit(max)
+        .read_to_vec()
+        .map_err(|e| match e {
+            ureq::Error::BodyExceedsLimit(_) => check_length(Some(max + 1), max).unwrap_err(),
+            other => err(other),
+        })
+}
+
+#[cfg(not(feature = "http"))]
+fn http_get(_url: &str, _headers: &[(String, String)], _max: u64) -> std::io::Result<Vec<u8>> {
+    Err(std::io::Error::other(NOTE_NO_HTTP))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn no_headers() -> Arc<[(String, String)]> {
+        Arc::from(Vec::new())
+    }
+
+    #[test]
+    fn urls_are_told_from_paths() {
+        assert!(is_url("http://127.0.0.1:9997/blob/ab"));
+        assert!(is_url("HTTPS://example.org/a.jpg"));
+        assert!(!is_url("/home/user/http://x.jpg"));
+        assert!(!is_url("httpd.jpg"));
+        assert!(!is_url("ftp://h/a.jpg"));
+        assert!(!is_url(""));
+        assert!(matches!(
+            Source::from_arg("http://h/a.jpg", &no_headers()),
+            Source::Url { .. }
+        ));
+        assert!(matches!(
+            Source::from_arg("a.jpg", &no_headers()),
+            Source::File(_)
+        ));
+    }
+
+    #[test]
+    fn url_sources_label_and_hint_but_have_no_path() {
+        let s = Source::from_arg("http://h:1/blob/abc123?fit=1920", &no_headers());
+        assert_eq!(s.label(), "abc123");
+        assert_eq!(s.ext(), None);
+        assert!(s.path().is_none());
+        assert_eq!(s.location(), "http://h:1/blob/abc123?fit=1920");
+        let s = Source::from_arg("http://h/p/Photo.JPG#x", &no_headers());
+        assert_eq!(s.label(), "Photo.JPG");
+        assert_eq!(s.ext().as_deref(), Some("jpg"));
+        assert_eq!(
+            Source::from_arg("http://host.example/", &no_headers()).label(),
+            "host.example"
+        );
+    }
+
+    #[test]
+    fn header_fields_parse_mpv_style_and_refuse_typos() {
+        assert_eq!(
+            parse_header_fields("Authorization: Bearer abc"),
+            Ok(vec![("Authorization".into(), "Bearer abc".into())])
+        );
+        assert_eq!(
+            parse_header_fields("A: 1, B:2 ,"),
+            Ok(vec![("A".into(), "1".into()), ("B".into(), "2".into())])
+        );
+        assert_eq!(parse_header_fields(""), Ok(vec![]));
+        assert!(parse_header_fields("Authorization Bearer abc").is_err());
+        assert!(parse_header_fields(": x").is_err());
+        assert!(parse_header_fields("Bad Name: x").is_err());
+    }
+
+    #[test]
+    fn the_cap_refuses_a_declared_length_over_it() {
+        let max = HTTP_MAX_BYTES;
+        assert!(check_length(None, max).is_ok());
+        assert!(check_length(Some(max), max).is_ok());
+        let e = check_length(Some(max + 1), max).unwrap_err().to_string();
+        assert!(e.contains("201 MB, more than the 200 MB cap"), "{e}");
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn https_is_refused_before_any_connection() {
+        let s = Source::from_arg("https://127.0.0.1:1/a.jpg", &no_headers());
+        let e = s.read_bytes().unwrap_err().to_string();
+        assert_eq!(e, NOTE_NO_HTTPS);
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn a_loopback_server_is_read_with_the_headers_and_capped() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpListener;
+        // A one-shot server per request: answers "ok" bytes if the Authorization header came, else 401;
+        // the third request declares a body over the cap.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            for (n, conn) in listener.incoming().take(3).enumerate() {
+                let mut conn = conn.unwrap();
+                let mut auth = false;
+                let mut reader = BufReader::new(conn.try_clone().unwrap());
+                loop {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    if line
+                        .to_ascii_lowercase()
+                        .starts_with("authorization: bearer t0k")
+                    {
+                        auth = true;
+                    }
+                    if line == "\r\n" || line.is_empty() {
+                        break;
+                    }
+                }
+                let reply = match (n, auth) {
+                    (2, _) => format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        HTTP_MAX_BYTES + 1
+                    ),
+                    (_, true) => {
+                        "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
+                            .to_string()
+                    }
+                    (_, false) => {
+                        "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                            .to_string()
+                    }
+                };
+                conn.write_all(reply.as_bytes()).unwrap();
+            }
+        });
+        let url = format!("http://127.0.0.1:{port}/blob/ab");
+        let auth: Arc<[(String, String)]> =
+            Arc::from(parse_header_fields("Authorization: Bearer t0k").unwrap());
+        assert_eq!(
+            Source::from_arg(&url, &auth).read_bytes().unwrap(),
+            b"ok".to_vec()
+        );
+        let e = Source::from_arg(&url, &no_headers())
+            .read_bytes()
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("401"), "{e}");
+        let e = Source::from_arg(&url, &auth)
+            .read_bytes()
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("more than the 200 MB cap"), "{e}");
+        server.join().unwrap();
     }
 }

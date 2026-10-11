@@ -104,7 +104,7 @@ uninstall:
 
 # build target/release/blik with the package's features (heif, jxl, ...): the bench's blik contender
 bench-build:
-    cargo build --release -p blik --no-default-features --features turbo,avif-out,heif,libwebp,png-squeeze,jxl
+    cargo build --release -p blik --no-default-features --features turbo,avif-out,heif,libwebp,png-squeeze,jxl,ipc,http
 
 # decode every bench image set headless with target/release/blik (T-022; no window, read-only)
 bench-decode:
@@ -118,6 +118,10 @@ bench-test:
     python -I bench/manifest.py --selftest
     python -I bench/probetime.py --selftest
     python -I -m py_compile bench/bench.py bench/chunks.py bench/compare.py bench/manifest.py bench/fetch.py bench/make-sets.py bench/plot.py bench/probetime.py
+
+# T-063 / T-074: drive blik's IPC socket and http:// pictures in bench_kit's private headless sway (never DP-1)
+ipc-test: bench-build
+    python -I scripts/ipc-test.py
 
 # PRINT the cross-viewer benchmark commands (bench/README.md; never runs on its own)
 bench:

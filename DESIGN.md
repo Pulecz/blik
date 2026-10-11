@@ -1505,7 +1505,8 @@ Ruled: build-time plus runtime, one PKGBUILD with a preset switch.
 
 ## 15. IPC control protocol (T-063, T-064; D-015, D-131, O-3)
 
-RULED 2026-10-11 (D-132: the mpv subset, the socket only when asked, T-063's done-when;
+BUILT 2026-10-11 (T-063 + T-074, journal 0124; `just ipc-test`). RULED 2026-10-11 (D-132:
+the mpv subset, the socket only when asked, T-063's done-when;
 D-134: the HTTP source after it; D-135: plain `http://` ships with T-063 as T-074, because
 a media library organizer's pictures are loopback `/blob` URLs; `[ipc] server = "auto"` and `[plugins] ipc` wait
 for T-066). a media library organizer is the first controller: it drives mpv today over
@@ -1518,8 +1519,10 @@ passes (`--idle`, `--force-window`, `--keep-open`, `--load-unsafe-playlists`, `-
 refused like any unknown flag, so the controller drops them.
 
 - **Socket.** `blik --input-ipc-server=PATH` (mpv's flag name) creates a Unix socket at
-  PATH, mode 0600 (set by the umask at bind, never a chmod), removed on exit; a stale file
-  is replaced only when nothing answers on it. Without the flag there is no socket, unless
+  PATH, owner-only (the umask 077 at bind, never a chmod: 0700, the x bit means nothing on a
+  socket; 177 for 0600 would make a folder another thread creates in that moment unusable,
+  journal 0124), removed on exit; a stale file is replaced only when nothing answers on it,
+  a plain file is never touched. Without the flag there is no socket, unless
   `[ipc] server = "auto"` puts one at `$XDG_RUNTIME_DIR/blik/blik-<pid>.sock` (T-066,
   D-135). `[plugins] ipc = false` (T-066) and a build without the `ipc` feature refuse the
   flag loudly (D-128). Each instance has its own socket (D-015's multi-instance;

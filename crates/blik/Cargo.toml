@@ -24,9 +24,11 @@ libc = "0.2"
 # Wayland desktop with no X client running sway starts Xwayland for it: +36 ms per start (T-059,
 # D-118). With it arboard uses the wlr data-control protocol on Wayland and keeps X11 as fallback.
 arboard = { version = "3.6.1", default-features = false, features = ["wayland-data-control"] }
+# The IPC replies and events (T-063, D-135): the same serde_json blik-core parses with.
+serde_json = { version = "1", optional = true }
 
 [features]
-default = ["turbo", "avif-out", "png-squeeze", "jxl"]
+default = ["turbo", "avif-out", "png-squeeze", "jxl", "ipc", "http"]
 # Pass-throughs to blik-core (D-087): lossless JPEG edits via the system libjpeg-turbo, and AVIF
 # output (rav1e). `--no-default-features` drops both: the minimal / pure-Rust build.
 turbo = ["blik-core/turbo"]
@@ -39,3 +41,7 @@ libwebp = ["blik-core/libwebp"]
 png-squeeze = ["blik-core/png-squeeze"]
 # Pass-through: JPEG XL viewing (jxl-oxide, T-040, D-100).
 jxl = ["blik-core/jxl"]
+# Pass-through: the IPC control socket (T-063, D-132).
+ipc = ["blik-core/ipc", "dep:serde_json"]
+# Pass-through: plain http:// pictures (T-074, D-135).
+http = ["blik-core/http"]

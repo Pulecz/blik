@@ -34,9 +34,21 @@ next-image) - no sugar, raw CSV + charts in bench/.
   fast, zooming costs CPU. Unknown flags and bad arguments are usage errors. Bare `blik`
   reopens the last folder at the last image; a folder (on the command line or from the tree)
   returns to the image you last had there (`[session] resume = false` turns this off).
+- a media library organizer (or any script) drives blik like mpv: `blik --input-ipc-server=SOCK` opens a socket
+  that speaks mpv's JSON protocol (`loadlist`, `loadfile`, `playlist-next`, `set_property` /
+  `get_property` / `observe_property` on playlist-pos, pause, image-display-duration,
+  force-media-title, loop-file; `keybind` with `script-message` coming back as a
+  `client-message`; `show-text`, `osd-overlay`; `quit`; `blik COMMAND` for blik's own
+  commands). With nothing named, blik starts empty and waits. The socket is owner-only and
+  gone after quit. `--image-display-duration=SECS|inf` is mpv's slideshow. `blik
+  http://HOST/a.jpg` (several URLs and files form one list, `--http-header-fields='Name:
+  value'` sends a login header) shows pictures over plain http, held in memory and never
+  written to disk; they are view-only. https comes later (T-064). `just ipc-test` checks it
+  all in a private headless sway.
 - `cargo build --release --features heif,libwebp` adds HEIC/AVIF decoding (the system
   `libheif`) and lossy WebP output (the system `libwebp`); the default build has lossless
-  JPEG edits (libjpeg-turbo), AVIF output (`avif-out`) and JPEG XL viewing (`jxl`, pure Rust);
+  JPEG edits (libjpeg-turbo), AVIF output (`avif-out`), JPEG XL viewing (`jxl`, pure Rust),
+  the IPC socket (`ipc`) and http:// pictures (`http`);
   `--no-default-features` is the minimal pure-Rust build. `dist/PKGBUILD`'s `_features=` line
   lists the switches.
 - Batch (v0.7, headless, no window): `blik shrink -o DIR INPUT...` writes smaller copies

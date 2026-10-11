@@ -1,0 +1,745 @@
+//! The IPC control protocol (T-063, D-132, DESIGN 15): the subset of mpv's JSON socket protocol a
+//! controller (a media library organizer) drives blik with. One JSON object per line; a request is
+//! `{"command": [name, args...], "request_id": n}`, its reply `{"request_id": n, "error": "success" |
+//! "<reason>", "data": ...}`; events carry an `"event"` key. Names, shapes and error strings follow mpv,
+//! so a controller that drives mpv for pictures keeps its socket code.
+//!
+//! This module is the toolkit-agnostic half: parsing a line into an [`IpcCommand`], encoding replies and
+//! events, mpv's key names, ASS text, playlist files. The socket, the threads and running a command
+//! against the window live in the front-end.
+
+use std::str::FromStr;
+
+use serde_json::{json, Value};
+
+use crate::input::{Command, KeyChord};
+
+/// mpv's error strings (a controller compares against "success" only, but the words match mpv's).
+pub const OK: &str = "success";
+pub const ERR_PARAM: &str = "invalid parameter";
+pub const ERR_NOT_FOUND: &str = "property not found";
+pub const ERR_UNAVAILABLE: &str = "property unavailable";
+pub const ERR_COMMAND: &str = "error running command";
+
+/// How `loadlist` / `loadfile` place their items.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoadMode {
+    /// The list is replaced and the first new item is shown.
+    Replace,
+    /// Appended; the shown item stays.
+    Append,
+    /// Appended; shown at once if nothing was shown (an empty list).
+    AppendPlay,
+}
+
+impl LoadMode {
+    fn parse(v: Option<&Value>) -> Result<LoadMode, String> {
+        match v.map(word).transpose()?.as_deref() {
+            None | Some("replace") => Ok(LoadMode::Replace),
+            Some("append") => Ok(LoadMode::Append),
+            Some("append-play") => Ok(LoadMode::AppendPlay),
+            Some(other) => Err(format!("unknown load mode '{other}'")),
+        }
+    }
+}
+
+/// The properties blik knows. Any other name may be observed (it stays null, as an unavailable property
+/// does in mpv - a media library organizer observes `time-pos`) but not set or read.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Prop {
+    PlaylistPos,
+    PlaylistCount,
+    Path,
+    Pause,
+    Focused,
+    ImageDisplayDuration,
+    ForceMediaTitle,
+    LoopFile,
+    Other(String),
+}
+
+impl Prop {
+    pub fn parse(name: &str) -> Prop {
+        match name {
+            "playlist-pos" => Prop::PlaylistPos,
+            "playlist-count" => Prop::PlaylistCount,
+            "path" => Prop::Path,
+            "pause" => Prop::Pause,
+            "focused" => Prop::Focused,
+            "image-display-duration" => Prop::ImageDisplayDuration,
+            "force-media-title" => Prop::ForceMediaTitle,
+            "loop-file" => Prop::LoopFile,
+            other => Prop::Other(other.to_string()),
+        }
+    }
+
+    pub fn name(&self) -> &str {
+        match self {
+            Prop::PlaylistPos => "playlist-pos",
+            Prop::PlaylistCount => "playlist-count",
+            Prop::Path => "path",
+            Prop::Pause => "pause",
+            Prop::Focused => "focused",
+            Prop::ImageDisplayDuration => "image-display-duration",
+            Prop::ForceMediaTitle => "force-media-title",
+            Prop::LoopFile => "loop-file",
+            Prop::Other(n) => n,
+        }
+    }
+}
+
+/// A property write, its value checked.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SetProp {
+    PlaylistPos(i64),
+    Pause(bool),
+    /// Seconds per picture; `None` = `inf` (hold).
+    ImageDisplayDuration(Option<f32>),
+    ForceMediaTitle(String),
+    /// `inf` (true) holds the slideshow on the item; `no` (false) lets it advance.
+    LoopFile(bool),
+}
+
+impl SetProp {
+    /// Check a write: an unknown name is "property not found", a read-only one "property unavailable", a
+    /// value of the wrong kind "invalid parameter" (mpv's words).
+    pub fn parse(name: &str, value: &Value) -> Result<SetProp, &'static str> {
+        Ok(match Prop::parse(name) {
+            Prop::PlaylistPos => SetProp::PlaylistPos(as_i64(value).ok_or(ERR_PARAM)?),
+            Prop::Pause => SetProp::Pause(as_bool(value).ok_or(ERR_PARAM)?),
+            Prop::ImageDisplayDuration => {
+                SetProp::ImageDisplayDuration(parse_duration(value).ok_or(ERR_PARAM)?)
+            }
+            Prop::ForceMediaTitle => SetProp::ForceMediaTitle(match value {
+                Value::String(s) => s.clone(),
+                Value::Null => String::new(),
+                other => other.to_string(),
+            }),
+            Prop::LoopFile => SetProp::LoopFile(match value {
+                Value::Bool(b) => *b,
+                Value::Number(n) => n.as_i64().ok_or(ERR_PARAM)? != 0,
+                Value::String(s) => match s.as_str() {
+                    "inf" | "yes" | "force" => true,
+                    "no" => false,
+                    n => n.parse::<i64>().map_err(|_| ERR_PARAM)? != 0,
+                },
+                _ => return Err(ERR_PARAM),
+            }),
+            Prop::PlaylistCount | Prop::Path | Prop::Focused => return Err(ERR_UNAVAILABLE),
+            Prop::Other(_) => return Err(ERR_NOT_FOUND),
+        })
+    }
+}
+
+/// `--image-display-duration` / the property: seconds (> 0), or `inf`. `None` inside = hold.
+pub fn parse_duration(v: &Value) -> Option<Option<f32>> {
+    match v {
+        Value::Number(n) => n.as_f64().filter(|s| *s > 0.0).map(|s| Some(s as f32)),
+        Value::String(s) if s == "inf" => Some(None),
+        Value::String(s) => s
+            .parse::<f32>()
+            .ok()
+            .filter(|s| *s > 0.0 && s.is_finite())
+            .map(Some),
+        _ => None,
+    }
+}
+
+/// One command a controller (or a `keybind`) asks for.
+#[derive(Debug, Clone, PartialEq)]
+pub enum IpcCommand {
+    /// A playlist file: one path or URL per line.
+    LoadList {
+        path: String,
+        mode: LoadMode,
+    },
+    LoadFile {
+        target: String,
+        mode: LoadMode,
+    },
+    PlaylistNext,
+    PlaylistPrev,
+    Set(SetProp),
+    Get(Prop),
+    /// `cycle pause` (mpv's input.conf form; the only cycle blik has).
+    CyclePause,
+    Observe {
+        id: i64,
+        prop: Prop,
+    },
+    Unobserve {
+        id: i64,
+    },
+    /// `keybind KEY CMD`: while bound, the key runs CMD instead of blik's own binding; an empty CMD or
+    /// `ignore` makes the key do nothing, as in mpv.
+    KeyBind {
+        key: KeyChord,
+        cmd: String,
+    },
+    /// `script-message WORDS...`: a `client-message` event to every client.
+    ScriptMessage(Vec<String>),
+    ShowText {
+        text: String,
+        ms: u64,
+    },
+    /// `osd-overlay ID FORMAT DATA`: `None` removes the overlay (format `none`); ASS is reduced already.
+    OsdOverlay {
+        id: i64,
+        text: Option<String>,
+    },
+    Quit,
+    /// `blik NAME`: any named command of blik's keymap registry.
+    Blik(Command),
+}
+
+/// A parsed request line: its id (0 when the line had none, as mpv answers) and the command, or the
+/// error to reply with.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Request {
+    pub id: i64,
+    pub cmd: Result<IpcCommand, String>,
+}
+
+/// Parse one line from the socket. A line that is not a JSON object with a `command` array is an error
+/// reply (mpv also takes input.conf text lines; blik does not).
+pub fn parse_request(line: &str) -> Request {
+    let v: Value = match serde_json::from_str(line) {
+        Ok(v) => v,
+        Err(_) => {
+            return Request {
+                id: 0,
+                cmd: Err(ERR_PARAM.to_string()),
+            }
+        }
+    };
+    let id = v.get("request_id").and_then(as_i64).unwrap_or(0);
+    let cmd = match v.get("command") {
+        Some(Value::Array(args)) => parse_command(args),
+        _ => Err(ERR_PARAM.to_string()),
+    };
+    Request { id, cmd }
+}
+
+/// Parse a command from its words (a JSON array, or a `keybind` command split by [`split_words`]).
+pub fn parse_command(args: &[Value]) -> Result<IpcCommand, String> {
+    let name = args.first().map(word).transpose()?.unwrap_or_default();
+    let arg = |i: usize| -> Result<&Value, String> {
+        args.get(i)
+            .ok_or_else(|| format!("{name}: argument {i} missing"))
+    };
+    Ok(match name.as_str() {
+        "loadlist" => IpcCommand::LoadList {
+            path: word(arg(1)?)?,
+            mode: LoadMode::parse(args.get(2))?,
+        },
+        "loadfile" => IpcCommand::LoadFile {
+            target: word(arg(1)?)?,
+            mode: LoadMode::parse(args.get(2))?,
+        },
+        "playlist-next" => IpcCommand::PlaylistNext,
+        "playlist-prev" => IpcCommand::PlaylistPrev,
+        "set_property" | "set" => {
+            let prop = word(arg(1)?)?;
+            IpcCommand::Set(SetProp::parse(&prop, arg(2)?).map_err(str::to_string)?)
+        }
+        "get_property" | "get_property_string" => IpcCommand::Get(Prop::parse(&word(arg(1)?)?)),
+        "cycle" => match word(arg(1)?)?.as_str() {
+            "pause" => IpcCommand::CyclePause,
+            other => return Err(format!("cycle: '{other}' is not a property blik cycles")),
+        },
+        "observe_property" | "observe_property_string" => IpcCommand::Observe {
+            id: as_i64(arg(1)?).ok_or(ERR_PARAM)?,
+            prop: Prop::parse(&word(arg(2)?)?),
+        },
+        "unobserve_property" => IpcCommand::Unobserve {
+            id: as_i64(arg(1)?).ok_or(ERR_PARAM)?,
+        },
+        "keybind" => IpcCommand::KeyBind {
+            key: mpv_key(&word(arg(1)?)?)?,
+            cmd: match args.get(2) {
+                Some(v) => word(v)?,
+                None => String::new(),
+            },
+        },
+        "script-message" => {
+            IpcCommand::ScriptMessage(args[1..].iter().map(word).collect::<Result<_, _>>()?)
+        }
+        "show-text" => IpcCommand::ShowText {
+            text: word(arg(1)?)?,
+            ms: match args.get(2).and_then(as_i64) {
+                Some(ms) if ms >= 0 => ms as u64,
+                _ => 1000, // mpv's osd-duration default
+            },
+        },
+        "osd-overlay" => {
+            let id = as_i64(arg(1)?).ok_or(ERR_PARAM)?;
+            match word(arg(2)?)?.as_str() {
+                "none" => IpcCommand::OsdOverlay { id, text: None },
+                "ass-events" => IpcCommand::OsdOverlay {
+                    id,
+                    text: Some(ass_to_plain(&match args.get(3) {
+                        Some(v) => word(v)?,
+                        None => String::new(),
+                    })),
+                },
+                other => return Err(format!("osd-overlay: unknown format '{other}'")),
+            }
+        }
+        "quit" | "quit-watch-later" => IpcCommand::Quit,
+        "blik" => {
+            let cmd = word(arg(1)?)?;
+            IpcCommand::Blik(Command::from_str(&cmd)?)
+        }
+        "" => return Err(ERR_PARAM.to_string()),
+        other => return Err(format!("unknown command '{other}'")),
+    })
+}
+
+/// The reply line to a request (no trailing newline).
+pub fn reply(id: i64, result: Result<Value, String>) -> String {
+    match result {
+        Ok(data) => json!({"request_id": id, "error": OK, "data": data}).to_string(),
+        Err(e) => json!({"request_id": id, "error": e}).to_string(),
+    }
+}
+
+/// A `property-change` event line; `Value::Null` sends no `data` (mpv's form for an unavailable value).
+pub fn event_property(id: i64, name: &str, data: &Value) -> String {
+    if data.is_null() {
+        json!({"event": "property-change", "id": id, "name": name}).to_string()
+    } else {
+        json!({"event": "property-change", "id": id, "name": name, "data": data}).to_string()
+    }
+}
+
+/// A `client-message` event line (a bound key's `script-message`).
+pub fn event_client_message(args: &[String]) -> String {
+    json!({"event": "client-message", "args": args}).to_string()
+}
+
+/// The `shutdown` event line, sent to every client before blik exits.
+pub fn event_shutdown() -> String {
+    json!({"event": "shutdown"}).to_string()
+}
+
+/// mpv's key names onto blik's chords: `Tab`, `ENTER`, `BS`, `PGUP`, `Ctrl+x`, `1`; a single uppercase
+/// letter is shift + that letter, as in mpv's input.conf.
+pub fn mpv_key(name: &str) -> Result<KeyChord, String> {
+    let parts: Vec<&str> = name.split('+').collect();
+    // A lone "+" splits into two empty parts: that is the plus key.
+    let (key, mods) = match parts.split_last() {
+        Some((k, m)) if !k.is_empty() => (k.to_string(), m.to_vec()),
+        _ if name.ends_with('+') => ("plus".to_string(), {
+            let m: Vec<&str> = name[..name.len() - 1].split('+').collect();
+            m.into_iter().filter(|p| !p.is_empty()).collect()
+        }),
+        _ => return Err(format!("keybind: empty key '{name}'")),
+    };
+    let mut chord: Vec<String> = Vec::new();
+    for m in mods {
+        chord.push(match m.to_ascii_lowercase().as_str() {
+            "shift" => "shift".to_string(),
+            "ctrl" => "ctrl".to_string(),
+            "alt" | "meta" => "alt".to_string(),
+            other => return Err(format!("keybind: unknown modifier '{other}' in '{name}'")),
+        });
+    }
+    let mut chars = key.chars();
+    let tok = match (chars.next(), chars.next()) {
+        (Some(c), None) if c.is_ascii_uppercase() => {
+            chord.push("shift".to_string());
+            c.to_ascii_lowercase().to_string()
+        }
+        (Some(c), None) => c.to_string(),
+        _ => match key.to_ascii_lowercase().as_str() {
+            "bs" => "backspace".to_string(),
+            "del" => "delete".to_string(),
+            "pgup" => "pageup".to_string(),
+            "pgdwn" => "pagedown".to_string(),
+            "sharp" => "#".to_string(),
+            "kp_enter" => "enter".to_string(),
+            other => other.to_string(),
+        },
+    };
+    chord.push(tok);
+    chord.join("+").parse::<KeyChord>()
+}
+
+/// mpv ASS text as plain text: override blocks `{...}` dropped, `\N` / `\n` line breaks, `\h` a space.
+pub fn ass_to_plain(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars().peekable();
+    let mut depth = 0usize;
+    while let Some(c) = chars.next() {
+        match c {
+            '{' => depth += 1,
+            '}' if depth > 0 => depth -= 1,
+            _ if depth > 0 => {}
+            '\\' => match chars.peek() {
+                Some('N') | Some('n') => {
+                    chars.next();
+                    out.push('\n');
+                }
+                Some('h') => {
+                    chars.next();
+                    out.push(' ');
+                }
+                Some('{') | Some('}') | Some('\\') => out.push(chars.next().unwrap_or('\\')),
+                _ => out.push('\\'),
+            },
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// The entries of a playlist file: one per line, blank lines and `#` comments (`#EXTM3U`) skipped.
+pub fn playlist_lines(text: &str) -> Vec<String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(str::to_string)
+        .collect()
+}
+
+/// Split an input.conf command line (`script-message a media library organizer rate 1`, `show-text "a b" 500`) into words:
+/// whitespace separated, double quotes group, a backslash escapes inside quotes.
+pub fn split_words(s: &str) -> Vec<Value> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut in_word = false;
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => {
+                in_word = true;
+                while let Some(q) = chars.next() {
+                    match q {
+                        '"' => break,
+                        '\\' => {
+                            if let Some(e) = chars.next() {
+                                cur.push(match e {
+                                    'n' => '\n',
+                                    other => other,
+                                });
+                            }
+                        }
+                        other => cur.push(other),
+                    }
+                }
+            }
+            c if c.is_whitespace() => {
+                if in_word {
+                    out.push(Value::String(std::mem::take(&mut cur)));
+                    in_word = false;
+                }
+            }
+            other => {
+                in_word = true;
+                cur.push(other);
+            }
+        }
+    }
+    if in_word {
+        out.push(Value::String(cur));
+    }
+    out
+}
+
+/// A word argument: a string as is, a number or bool in its JSON spelling.
+fn word(v: &Value) -> Result<String, String> {
+    match v {
+        Value::String(s) => Ok(s.clone()),
+        Value::Number(n) => Ok(n.to_string()),
+        Value::Bool(b) => Ok(if *b { "yes" } else { "no" }.to_string()),
+        _ => Err(ERR_PARAM.to_string()),
+    }
+}
+
+/// An integer argument: a JSON number or a numeric string (input.conf words are strings).
+fn as_i64(v: &Value) -> Option<i64> {
+    match v {
+        Value::Number(n) => n.as_i64(),
+        Value::String(s) => s.trim().parse().ok(),
+        _ => None,
+    }
+}
+
+/// A flag argument: a JSON bool, or mpv's `yes` / `no` (and `true` / `false`).
+fn as_bool(v: &Value) -> Option<bool> {
+    match v {
+        Value::Bool(b) => Some(*b),
+        Value::String(s) => match s.as_str() {
+            "yes" | "true" => Some(true),
+            "no" | "false" => Some(false),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::input::{Key, Mods};
+
+    fn cmd(line: &str) -> Result<IpcCommand, String> {
+        parse_request(line).cmd
+    }
+
+    #[test]
+    fn requests_parse_with_their_ids_and_arus_shapes() {
+        let r =
+            parse_request(r#"{"command":["observe_property",2,"playlist-pos"],"request_id":7}"#);
+        assert_eq!(r.id, 7);
+        assert_eq!(
+            r.cmd,
+            Ok(IpcCommand::Observe {
+                id: 2,
+                prop: Prop::PlaylistPos
+            })
+        );
+        assert_eq!(
+            cmd(r#"{"command":["loadlist","/run/x.pl","replace"],"request_id":1}"#),
+            Ok(IpcCommand::LoadList {
+                path: "/run/x.pl".into(),
+                mode: LoadMode::Replace
+            })
+        );
+        assert_eq!(
+            cmd(r#"{"command":["loadfile","http://h/blob/ab","append-play"]}"#),
+            Ok(IpcCommand::LoadFile {
+                target: "http://h/blob/ab".into(),
+                mode: LoadMode::AppendPlay
+            })
+        );
+        assert_eq!(
+            cmd(r#"{"command":["set_property","playlist-pos",3]}"#),
+            Ok(IpcCommand::Set(SetProp::PlaylistPos(3)))
+        );
+        assert_eq!(
+            cmd(r#"{"command":["set_property","pause",true]}"#),
+            Ok(IpcCommand::Set(SetProp::Pause(true)))
+        );
+        assert_eq!(
+            cmd(r#"{"command":["set_property","loop-file","inf"]}"#),
+            Ok(IpcCommand::Set(SetProp::LoopFile(true)))
+        );
+        assert_eq!(
+            cmd(r#"{"command":["set_property","loop-file","no"]}"#),
+            Ok(IpcCommand::Set(SetProp::LoopFile(false)))
+        );
+        assert_eq!(
+            cmd(r#"{"command":["show-text","playing 3",4000]}"#),
+            Ok(IpcCommand::ShowText {
+                text: "playing 3".into(),
+                ms: 4000
+            })
+        );
+        assert_eq!(
+            cmd(r#"{"command":["osd-overlay",42,"ass-events","{\\b1}T{\\b0}\\Nline"]}"#),
+            Ok(IpcCommand::OsdOverlay {
+                id: 42,
+                text: Some("T\nline".into())
+            })
+        );
+        assert_eq!(
+            cmd(r#"{"command":["osd-overlay",42,"none",""]}"#),
+            Ok(IpcCommand::OsdOverlay { id: 42, text: None })
+        );
+        assert_eq!(
+            cmd(r#"{"command":["keybind","Tab","script-message a media library organizer info"]}"#),
+            Ok(IpcCommand::KeyBind {
+                key: KeyChord::plain(Key::Tab),
+                cmd: "script-message a media library organizer info".into()
+            })
+        );
+        assert_eq!(cmd(r#"{"command":["quit"]}"#), Ok(IpcCommand::Quit));
+        assert_eq!(
+            cmd(r#"{"command":["blik","move_to_3"]}"#),
+            Ok(IpcCommand::Blik(Command::MoveToTarget(3)))
+        );
+        // No request_id: mpv answers with 0.
+        assert_eq!(parse_request(r#"{"command":["playlist-next"]}"#).id, 0);
+    }
+
+    #[test]
+    fn bad_requests_are_errors_never_panics() {
+        for line in [
+            "",
+            "not json",
+            "[1,2]",
+            r#"{"command":"quit"}"#,
+            r#"{"command":[]}"#,
+            r#"{"command":["frobnicate"]}"#,
+            r#"{"command":["loadlist"]}"#,
+            r#"{"command":["loadlist","/x","sideways"]}"#,
+            r#"{"command":["set_property","playlist-pos","three"]}"#,
+            r#"{"command":["set_property","pause","maybe"]}"#,
+            r#"{"command":["observe_property","x","pause"]}"#,
+            r#"{"command":["keybind","Hyper+x","quit"]}"#,
+            r#"{"command":["osd-overlay",1,"svg","x"]}"#,
+            r#"{"command":["blik","no_such_command"]}"#,
+            r#"{"command":[{"a":1}]}"#,
+        ] {
+            assert!(cmd(line).is_err(), "{line}");
+        }
+    }
+
+    #[test]
+    fn property_writes_follow_mpv_error_words() {
+        assert_eq!(SetProp::parse("time-pos", &json!(1.0)), Err(ERR_NOT_FOUND));
+        assert_eq!(
+            SetProp::parse("playlist-count", &json!(3)),
+            Err(ERR_UNAVAILABLE)
+        );
+        assert_eq!(
+            SetProp::parse("image-display-duration", &json!("inf")),
+            Ok(SetProp::ImageDisplayDuration(None))
+        );
+        assert_eq!(
+            SetProp::parse("image-display-duration", &json!(5)),
+            Ok(SetProp::ImageDisplayDuration(Some(5.0)))
+        );
+        assert_eq!(
+            SetProp::parse("image-display-duration", &json!("2.5")),
+            Ok(SetProp::ImageDisplayDuration(Some(2.5)))
+        );
+        assert_eq!(
+            SetProp::parse("image-display-duration", &json!(0)),
+            Err(ERR_PARAM)
+        );
+        assert_eq!(
+            SetProp::parse("force-media-title", &json!("keep 3/40: a.jpg")),
+            Ok(SetProp::ForceMediaTitle("keep 3/40: a.jpg".into()))
+        );
+        // Observing an unknown name is fine (it stays null); time-pos is what a media library organizer observes.
+        assert_eq!(
+            cmd(r#"{"command":["observe_property",1,"time-pos"]}"#),
+            Ok(IpcCommand::Observe {
+                id: 1,
+                prop: Prop::Other("time-pos".into())
+            })
+        );
+    }
+
+    #[test]
+    fn replies_and_events_have_mpv_shapes() {
+        let r: Value = serde_json::from_str(&reply(5, Ok(json!(2)))).unwrap();
+        assert_eq!(r, json!({"request_id": 5, "error": "success", "data": 2}));
+        let r: Value = serde_json::from_str(&reply(6, Err("invalid parameter".into()))).unwrap();
+        assert_eq!(r, json!({"request_id": 6, "error": "invalid parameter"}));
+        let e: Value = serde_json::from_str(&event_property(2, "playlist-pos", &json!(0))).unwrap();
+        assert_eq!(
+            e,
+            json!({"event": "property-change", "id": 2, "name": "playlist-pos", "data": 0})
+        );
+        let e: Value = serde_json::from_str(&event_property(1, "time-pos", &Value::Null)).unwrap();
+        assert_eq!(
+            e,
+            json!({"event": "property-change", "id": 1, "name": "time-pos"})
+        );
+        let e: Value = serde_json::from_str(&event_client_message(&[
+            "a media library organizer".into(),
+            "rate".into(),
+            "3".into(),
+        ]))
+        .unwrap();
+        assert_eq!(
+            e,
+            json!({"event": "client-message", "args": ["a media library organizer", "rate", "3"]})
+        );
+        assert_eq!(event_shutdown(), r#"{"event":"shutdown"}"#);
+        // One line each: a newline inside would break the framing.
+        assert!(!reply(1, Ok(json!("a\nb"))).contains('\n'));
+    }
+
+    #[test]
+    fn mpv_key_names_map_onto_chords() {
+        let plain = |k| KeyChord::plain(k);
+        assert_eq!(mpv_key("1"), Ok(plain(Key::Char('1'))));
+        assert_eq!(mpv_key("c"), Ok(plain(Key::Char('c'))));
+        assert_eq!(mpv_key("Tab"), Ok(plain(Key::Tab)));
+        assert_eq!(mpv_key("TAB"), Ok(plain(Key::Tab)));
+        assert_eq!(mpv_key("ENTER"), Ok(plain(Key::Enter)));
+        assert_eq!(mpv_key("BS"), Ok(plain(Key::Backspace)));
+        assert_eq!(mpv_key("PGDWN"), Ok(plain(Key::PageDown)));
+        assert_eq!(mpv_key("F5"), Ok(plain(Key::F(5))));
+        let shift_b = KeyChord::new(
+            Key::Char('b'),
+            Mods {
+                shift: true,
+                ..Mods::NONE
+            },
+        );
+        assert_eq!(mpv_key("B"), Ok(shift_b));
+        assert_eq!(mpv_key("Shift+b"), Ok(shift_b));
+        let ctrl_x = KeyChord::new(
+            Key::Char('x'),
+            Mods {
+                ctrl: true,
+                ..Mods::NONE
+            },
+        );
+        assert_eq!(mpv_key("Ctrl+x"), Ok(ctrl_x));
+        assert_eq!(mpv_key("+"), Ok(plain(Key::Plus)));
+        assert!(mpv_key("").is_err());
+        assert!(mpv_key("NOSUCHKEY").is_err());
+    }
+
+    #[test]
+    fn ass_reduces_to_plain_text() {
+        assert_eq!(
+            ass_to_plain("{\\b1}Title{\\b0}\\N3 stars\\h{\\i1}x{\\i0}"),
+            "Title\n3 stars x"
+        );
+        assert_eq!(ass_to_plain("a\\nb"), "a\nb");
+        assert_eq!(
+            ass_to_plain("back\\\\slash \\{brace\\}"),
+            "back\\slash {brace}"
+        );
+        assert_eq!(ass_to_plain("{unclosed"), "");
+        assert_eq!(ass_to_plain("trailing\\"), "trailing\\");
+    }
+
+    #[test]
+    fn playlist_files_and_input_conf_words() {
+        assert_eq!(
+            playlist_lines("#EXTM3U\n\nhttp://h/blob/1\n  /p/a.jpg  \n# note\n"),
+            vec!["http://h/blob/1".to_string(), "/p/a.jpg".to_string()]
+        );
+        assert_eq!(
+            split_words(r#"script-message a media library organizer rate 1"#),
+            vec![
+                json!("script-message"),
+                json!("a media library organizer"),
+                json!("rate"),
+                json!("1")
+            ]
+        );
+        assert_eq!(
+            split_words(r#"show-text "a \"b\" c" 500"#),
+            vec![json!("show-text"), json!("a \"b\" c"), json!("500")]
+        );
+        assert_eq!(split_words("  "), Vec::<Value>::new());
+        // A keybind's command string parses through the same path as a JSON request.
+        assert_eq!(
+            parse_command(&split_words("set_property playlist-pos 2")),
+            Ok(IpcCommand::Set(SetProp::PlaylistPos(2)))
+        );
+        assert_eq!(
+            parse_command(&split_words("show-text hi")),
+            Ok(IpcCommand::ShowText {
+                text: "hi".into(),
+                ms: 1000
+            })
+        );
+        assert_eq!(
+            parse_command(&split_words("script-message a media library organizer info")),
+            Ok(IpcCommand::ScriptMessage(vec![
+                "a media library organizer".into(),
+                "info".into()
+            ]))
+        );
+    }
+}

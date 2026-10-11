@@ -1,0 +1,477 @@
+#!/usr/bin/env python
+"""T-063 / T-074 acceptance test: blik's mpv-style IPC socket and its http:// pictures.
+
+Runs blik (target/release/blik) in bench_kit's private headless sway - its own Wayland socket on
+the GPU, never the owner's screen - and drives it the way a media library organizer drives mpv:
+
+  python -I scripts/ipc-test.py            (or: just ipc-test)
+
+Checks (D-132, D-135 done-whens): every command gets the right reply; the events come in order
+(playlist-next -> a playlist-pos change, a bound key -> a client-message); two windows with two
+sockets never cross; after `quit` the socket is gone; a stale socket (blik killed) is replaced on
+the next start and a live one is refused; a loopback http server that demands an Authorization
+header serves a JPEG and a PNG (shown, each request carrying the header), a 404, a non-picture and
+a 201 MB reply (errors, blik keeps running); an https:// line is refused; nothing is written under
+the scratch HOME. Prints PASS / FAIL per check and exits non-zero on any FAIL.
+
+Every blik is started here and stopped by its recorded pid; the rig stops what it started.
+"""
+
+import http.server
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
+SCRATCH = ROOT / "bench" / "scratch" / "ipc"
+# BLIK=/usr/bin/blik tests the installed package instead (the owner's package test).
+BLIK = Path(os.environ.get("BLIK", ROOT / "target" / "release" / "blik"))
+TOKEN = "Bearer t0k-ipc-test"
+WAIT = 10.0
+
+RESULTS = []
+
+
+def check(name, ok, detail=""):
+    RESULTS.append((name, bool(ok)))
+    print(f"{'PASS' if ok else 'FAIL'}  {name}{('  -- ' + detail) if detail and not ok else ''}", flush=True)
+    return ok
+
+
+def wait_for(pred, timeout=WAIT, step=0.02):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        v = pred()
+        if v:
+            return v
+        time.sleep(step)
+    return pred()
+
+
+class Blik:
+    """One blik process: its socket, its stdout / stderr lines collected in threads."""
+
+    def __init__(self, env, sock, *extra, verbose=True):
+        self.sock = sock
+        argv = [str(BLIK)] + (["--verbose"] if verbose else [])
+        argv += [f"--input-ipc-server={sock}", *extra]
+        self.out, self.err = [], []
+        self.proc = subprocess.Popen(argv, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                     text=True, start_new_session=True)
+        for stream, sink in ((self.proc.stdout, self.out), (self.proc.stderr, self.err)):
+            threading.Thread(target=self._pump, args=(stream, sink), daemon=True).start()
+
+    @staticmethod
+    def _pump(stream, sink):
+        for line in stream:
+            sink.append(line.rstrip("\n"))
+
+    def showing(self, location):
+        return any(line.startswith(f"blik: showing {location} ") for line in self.out)
+
+    def failed(self, location):
+        return next((line for line in self.err if line.startswith(f"blik: cannot decode {location}:")), None)
+
+    def stop(self):
+        """By the recorded pid only (never by name): SIGTERM, then SIGKILL."""
+        if self.proc.poll() is None:
+            self.proc.send_signal(signal.SIGTERM)
+            try:
+                self.proc.wait(3)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait(3)
+
+
+class Client:
+    """A controller connection: replies matched by request_id, events kept in arrival order."""
+
+    def __init__(self, path):
+        # Retry while refused: a stale file is there before the new blik has replaced it.
+        end = time.monotonic() + WAIT
+        while True:
+            self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            try:
+                self.s.connect(str(path))
+                break
+            except (FileNotFoundError, ConnectionRefusedError):
+                self.s.close()
+                if time.monotonic() > end:
+                    raise
+                time.sleep(0.02)
+        self.rid = 0
+        self.replies, self.events = {}, []
+        self.lock = threading.Lock()
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        buf = b""
+        while True:
+            try:
+                chunk = self.s.recv(65536)
+            except OSError:
+                return
+            if not chunk:
+                return
+            buf += chunk
+            while b"\n" in buf:
+                line, buf = buf.split(b"\n", 1)
+                msg = json.loads(line)
+                with self.lock:
+                    if "event" in msg:
+                        self.events.append(msg)
+                    else:
+                        self.replies[msg.get("request_id")] = msg
+
+    def raw(self, line):
+        self.s.sendall(line.encode() + b"\n")
+
+    def cmd(self, *args):
+        self.rid += 1
+        rid = self.rid
+        self.raw(json.dumps({"command": list(args), "request_id": rid}))
+        got = wait_for(lambda: self.replies.get(rid))
+        return got or {"error": "no reply"}
+
+    def ok(self, name, *args):
+        r = self.cmd(*args)
+        return check(name, r.get("error") == "success", json.dumps(r)), r.get("data")
+
+    def mark(self):
+        with self.lock:
+            return len(self.events)
+
+    def event(self, pred, since=0, timeout=WAIT):
+        def find():
+            with self.lock:
+                return next((e for e in self.events[since:] if pred(e)), None)
+        return wait_for(find, timeout)
+
+    def prop(self, name, value, since=0, timeout=WAIT):
+        return self.event(lambda e: e.get("event") == "property-change" and e.get("name") == name
+                          and e.get("data") == value, since, timeout)
+
+    def close(self):
+        self.s.close()
+
+
+def make_pictures(d):
+    from PIL import Image  # noqa: PLC0415 (only the test needs it)
+    d.mkdir(parents=True, exist_ok=True)
+    out = []
+    for i, rgb in enumerate([(200, 40, 40), (40, 200, 40), (40, 40, 200), (200, 200, 40), (40, 200, 200)]):
+        p = d / f"pic{i}.jpg"
+        Image.new("RGB", (320 + 40 * i, 240), rgb).save(p, quality=90)
+        out.append(p)
+    png = d / "pic.png"
+    Image.new("RGBA", (300, 200), (255, 0, 255, 128)).save(png)
+    return out, png
+
+
+class Pictures(http.server.BaseHTTPRequestHandler):
+    """The loopback server (T-074): every route demands the Authorization header."""
+    files = {}
+    log = []
+
+    def do_GET(self):
+        auth = self.headers.get("Authorization") == TOKEN
+        Pictures.log.append((self.path, auth))
+        if not auth:
+            return self._send(401, b"", "text/plain")
+        if self.path in Pictures.files:
+            body, ctype = Pictures.files[self.path]
+            return self._send(200, body, ctype)
+        if self.path == "/text":
+            return self._send(200, b"this is not a picture\n", "text/plain")
+        if self.path == "/big":
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(201 * 1024 * 1024))
+            self.end_headers()
+            try:
+                self.wfile.write(b"\xff\xd8\xff" + b"\0" * 1021)
+            except OSError:
+                pass
+            return None
+        return self._send(404, b"no such blob\n", "text/plain")
+
+    def _send(self, code, body, ctype):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
+
+
+def files_under(home):
+    return sorted(str(p.relative_to(home)) for p in Path(home).rglob("*") if p.is_file())
+
+
+def sway_title(rig_env, app_id="blik"):
+    tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=rig_env, capture_output=True,
+                                     text=True, check=True).stdout)
+    found = []
+
+    def walk(n):
+        if n.get("app_id") == app_id:
+            found.append((n.get("name"), n.get("focused")))
+        for c in n.get("nodes", []) + n.get("floating_nodes", []):
+            walk(c)
+    walk(tree)
+    return found
+
+
+def run(rig, kb):
+    env = rig.env_for("blik", fresh=True)
+    drv = rig.driver_env()
+    rt = Path(env["XDG_RUNTIME_DIR"])
+    pics, png = make_pictures(SCRATCH / "pics")
+    started = []
+
+    def start(sock, *extra, verbose=True):
+        b = Blik(env, sock, *extra, verbose=verbose)
+        started.append(b)
+        return b
+
+    try:
+        # ---- window A: an idle start, driven like a media library organizer drives mpv ----
+        sock_a = rt / "blik-a.sock"
+        a = start(sock_a, "--image-display-duration=inf", f"--http-header-fields=Authorization: {TOKEN}")
+        check("A: the socket appears (idle start, nothing named)", wait_for(lambda: sock_a.exists()))
+        check("A: the socket is owner-only", sock_a.exists() and (sock_a.stat().st_mode & 0o077) == 0)
+        ca = Client(sock_a)
+        for i, name in enumerate(["time-pos", "playlist-pos", "playlist-count", "focused", "pause", "path"], 1):
+            ca.ok(f"A: observe_property {name}", "observe_property", i, name)
+        check("A: first events carry the idle values (playlist-pos -1, count 0, pause false)",
+              ca.prop("playlist-pos", -1) and ca.prop("playlist-count", 0) and ca.prop("pause", False))
+        check("A: time-pos is observed and stays null",
+              ca.event(lambda e: e.get("name") == "time-pos" and "data" not in e))
+        _, pos = ca.ok("A: get_property playlist-pos", "get_property", "playlist-pos")
+        check("A: playlist-pos is -1 while empty", pos == -1, str(pos))
+
+        pl = SCRATCH / "a.pl"
+        pl.write_text("#EXTM3U\n" + "\n".join(str(p) for p in pics[:3]) + "\n")
+        m = ca.mark()
+        ca.ok("A: loadlist replace", "loadlist", str(pl), "replace")
+        check("A: loadlist -> playlist-pos 0, count 3", ca.prop("playlist-pos", 0, m) and ca.prop("playlist-count", 3, m))
+        check("A: the first picture is shown", wait_for(lambda: a.showing(pics[0])))
+        check("A: the window is focused (guard before keys)", ca.prop("focused", True)
+              and wait_for(lambda: any(f for _, f in sway_title(drv))))
+
+        m = ca.mark()
+        ca.ok("A: playlist-next", "playlist-next")
+        check("A: next -> a playlist-pos 1 event", ca.prop("playlist-pos", 1, m))
+        check("A: the second picture is shown", wait_for(lambda: a.showing(pics[1])))
+        m = ca.mark()
+        ca.ok("A: playlist-prev", "playlist-prev")
+        check("A: prev -> playlist-pos 0", ca.prop("playlist-pos", 0, m))
+        m = ca.mark()
+        ca.ok("A: set_property playlist-pos 2", "set_property", "playlist-pos", 2)
+        check("A: set -> playlist-pos 2, path follows", ca.prop("playlist-pos", 2, m) and ca.prop("path", str(pics[2]), m))
+        r = ca.cmd("playlist-next")
+        check("A: playlist-next at the end is an error (no wrap)", r.get("error") not in (None, "success", "no reply"), json.dumps(r))
+        r = ca.cmd("set_property", "playlist-pos", 9)
+        check("A: playlist-pos out of range is an error", r.get("error") not in (None, "success", "no reply"), json.dumps(r))
+        _, n = ca.ok("A: get_property playlist-count", "get_property", "playlist-count")
+        check("A: playlist-count 3", n == 3, str(n))
+        _, path = ca.ok("A: get_property path", "get_property", "path")
+        check("A: path is the third picture", path == str(pics[2]), str(path))
+
+        m = ca.mark()
+        ca.ok("A: loadfile append", "loadfile", str(pics[3]), "append")
+        ca.ok("A: loadfile append-play", "loadfile", str(pics[4]), "append-play")
+        check("A: appends -> count 5, the shown picture stays", ca.prop("playlist-count", 5, m)
+              and ca.cmd("get_property", "playlist-pos").get("data") == 2)
+
+        m = ca.mark()
+        ca.ok("A: set_property pause true", "set_property", "pause", True)
+        check("A: pause -> event true", ca.prop("pause", True, m))
+        m = ca.mark()
+        ca.ok("A: set_property pause false", "set_property", "pause", False)
+        check("A: pause -> event false", ca.prop("pause", False, m))
+
+        # The slideshow: mpv's image-display-duration; loop-file inf holds it (a media library organizer's GIF rule).
+        m = ca.mark()
+        ca.ok("A: image-display-duration 1", "set_property", "image-display-duration", 1)
+        check("A: the slideshow moves on by itself (2 -> 3)", ca.prop("playlist-pos", 3, m, timeout=4))
+        ca.ok("A: loop-file inf", "set_property", "loop-file", "inf")
+        m = ca.mark()
+        time.sleep(2.5)
+        check("A: loop-file inf holds the picture", not ca.event(lambda e: e.get("name") == "playlist-pos", m, timeout=0.1))
+        ca.ok("A: loop-file no", "set_property", "loop-file", "no")
+        check("A: loop-file no lets it move on (3 -> 4)", ca.prop("playlist-pos", 4, m, timeout=4))
+        m = ca.mark()
+        time.sleep(2.5)
+        check("A: the last picture stays (no wrap, no stop)", not ca.event(lambda e: e.get("name") == "playlist-pos", m, timeout=0.1))
+        ca.ok("A: image-display-duration inf", "set_property", "image-display-duration", "inf")
+        _, d = ca.ok("A: get_property image-display-duration", "get_property", "image-display-duration")
+        check("A: image-display-duration reads inf", d == "inf", str(d))
+
+        ca.ok("A: force-media-title", "set_property", "force-media-title", "keep 3/40: a.jpg")
+        check("A: the window title is the forced one",
+              wait_for(lambda: any(t == "keep 3/40: a.jpg" for t, _ in sway_title(drv))), str(sway_title(drv)))
+        ca.ok("A: force-media-title cleared", "set_property", "force-media-title", "")
+        ca.ok("A: show-text", "show-text", "playing 3 of someone", 4000)
+        ca.ok("A: osd-overlay ass-events", "osd-overlay", 42, "ass-events", "{\\b1}Title{\\b0}\\N3 stars")
+        ca.ok("A: osd-overlay none", "osd-overlay", 42, "none", "")
+        ca.ok("A: blik toggle_info", "blik", "toggle_info")
+        ca.ok("A: blik toggle_info again", "blik", "toggle_info")
+        r = ca.cmd("blik", "no_such_command")
+        check("A: an unknown blik command is an error", r.get("error") not in (None, "success", "no reply"), json.dumps(r))
+        ca.raw("this is not json")
+        check("A: a bad line gets an error reply with request_id 0",
+              wait_for(lambda: ca.replies.get(0)) and ca.replies[0].get("error") != "success")
+        r = ca.cmd("set_property", "playlist-count", 3)
+        check("A: a read-only property refuses", r.get("error") == "property unavailable", json.dumps(r))
+
+        # Keys: a media library organizer's keybind -> script-message comes back as a client-message, in order after a next.
+        ca.ok("A: keybind j", "keybind", "j", "script-message a media library organizer ocount")
+        ca.ok("A: keybind Tab", "keybind", "Tab", "script-message a media library organizer info")
+        ca.ok("A: keybind B (shift+b)", "keybind", "B", "script-message a media library organizer shiftb")
+        ca.ok("A: keybind 1 (over blik's own cull key)", "keybind", "1", "script-message a media library organizer rate 1")
+        if not check("A: focus guard before keys", ca.cmd("get_property", "focused").get("data") is True):
+            raise RuntimeError("blik A is not focused - no key sent")
+        m = ca.mark()
+        ca.ok("A: playlist-prev before the keys", "playlist-prev")
+        kb.tap("j")
+        kb.tap("Tab")
+        kb.tap("shift+b")
+        kb.tap("1")
+        got = [ca.event(lambda e, w=w: e.get("event") == "client-message" and e.get("args") == w, m)
+               for w in (["a media library organizer", "ocount"], ["a media library organizer", "info"], ["a media library organizer", "shiftb"], ["a media library organizer", "rate", "1"])]
+        check("A: each bound key sent its client-message", all(got), str(ca.events[m:]))
+        with ca.lock:
+            seq = [e for e in ca.events[m:] if e.get("event") == "client-message"
+                   or (e.get("event") == "property-change" and e.get("name") == "playlist-pos")]
+        check("A: events in order: playlist-pos change, then the key messages",
+              len(seq) >= 5 and seq[0].get("name") == "playlist-pos"
+              and [e.get("args") for e in seq[1:5]] == [["a media library organizer", "ocount"], ["a media library organizer", "info"], ["a media library organizer", "shiftb"], ["a media library organizer", "rate", "1"]],
+              str(seq))
+        ca.ok("A: keybind n -> playlist-next (a non-message command)", "keybind", "n", "playlist-next")
+        m = ca.mark()
+        kb.tap("n")
+        check("A: the bound n moved the list", ca.prop("playlist-pos", 4, m))
+
+        # ---- window B: a second socket never crosses with A ----
+        sock_b = rt / "blik-b.sock"
+        b = start(sock_b, f"--http-header-fields=Authorization: {TOKEN}")
+        cb = Client(sock_b)
+        cb.ok("B: observe playlist-pos", "observe_property", 2, "playlist-pos")
+        cb.ok("B: observe focused", "observe_property", 4, "focused")
+        cb.ok("B: keybind j", "keybind", "j", "script-message b-only")
+        ma = ca.mark()
+        mb = cb.mark()
+        cb.ok("B: loadfile replace", "loadfile", str(pics[0]), "replace")
+        cb.ok("B: loadfile append", "loadfile", str(pics[1]), "append")
+        cb.ok("B: playlist-next", "playlist-next")
+        check("B: its own playlist-pos 1", cb.prop("playlist-pos", 1, mb))
+        if check("B: focus guard before its key", wait_for(lambda: cb.cmd("get_property", "focused").get("data") is True)):
+            kb.tap("j")
+            check("B: its key came to B", cb.event(lambda e: e.get("args") == ["b-only"], mb))
+        time.sleep(0.5)
+        with ca.lock:
+            leaked = [e for e in ca.events[ma:] if not (e.get("event") == "property-change" and e.get("name") == "focused")]
+        check("A <-> B: A saw nothing of B (only its own focus change)", not leaked, str(leaked))
+        check("A <-> B: A still at 4 with 5 items", ca.cmd("get_property", "playlist-pos").get("data") == 4
+              and ca.cmd("get_property", "playlist-count").get("data") == 5)
+        live = start(sock_b)
+        check("a live socket is refused (exit 1, B untouched)", wait_for(lambda: live.proc.poll() == 1)
+              and any("in use" in line for line in live.err) and cb.cmd("get_property", "playlist-count").get("data") == 2,
+              str(live.err))
+
+        # ---- T-074: http:// pictures from a loopback server that demands the header ----
+        Pictures.files = {"/blob/a": (pics[0].read_bytes(), "image/jpeg"), "/blob/b": (png.read_bytes(), "image/png")}
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Pictures)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        home_before = files_under(env["HOME"])
+        urls = [f"{base}/blob/a", f"{base}/blob/b", f"{base}/missing", f"{base}/text", f"{base}/big",
+                "https://127.0.0.1:1/blob/x"]
+        upl = SCRATCH / "urls.pl"
+        upl.write_text("\n".join(urls) + "\n")
+        mb = cb.mark()
+        cb.ok("B: loadlist of URLs", "loadlist", str(upl), "replace")
+        check("B: a JPEG over http is shown", wait_for(lambda: b.showing(urls[0])), str(b.err[-3:]))
+        for i, (u, want) in enumerate(zip(urls, [None, None, "404", "", "200 MB cap", "https comes with T-064"])):
+            if i == 0:
+                continue
+            cb.ok(f"B: go to URL {i}", "set_property", "playlist-pos", i)
+            if want is None:
+                check(f"B: URL {i} (a PNG) is shown", wait_for(lambda u=u: b.showing(u)), str(b.err[-3:]))
+            else:
+                line = wait_for(lambda u=u: b.failed(u))
+                check(f"B: URL {i} is an error on the canvas ({want or 'not a picture'})",
+                      line and want in line, str(line))
+        check("B: blik keeps running after the bad URLs", cb.cmd("get_property", "playlist-count").get("data") == 6)
+        pic_reqs = [(p, ok) for p, ok in Pictures.log if p.startswith("/blob/")]
+        check("every picture request carried the Authorization header",
+              pic_reqs and all(ok for _, ok in Pictures.log), str(Pictures.log))
+        check("nothing written under the scratch HOME by the URL pictures",
+              files_under(env["HOME"]) == home_before, str(set(files_under(env["HOME"])) - set(home_before)))
+
+        # URLs on the command line: `blik http://...`
+        sock_c = rt / "blik-c.sock"
+        c = start(sock_c, f"--http-header-fields=Authorization: {TOKEN}", urls[1], urls[0])
+        check("blik URL URL: the first one is shown", wait_for(lambda: c.showing(urls[1])), str(c.err[-3:]))
+        cc = Client(sock_c)
+        check("blik URL URL: a list of two", cc.cmd("get_property", "playlist-count").get("data") == 2)
+
+        # ---- quit: reply, shutdown event, exit, socket gone ----
+        for name, cl, proc, sock in (("A", ca, a, sock_a), ("C", cc, c, sock_c)):
+            m = cl.mark()
+            cl.ok(f"{name}: quit", "quit")
+            check(f"{name}: a shutdown event", cl.event(lambda e: e.get("event") == "shutdown", m))
+            check(f"{name}: blik exits", wait_for(lambda p=proc: p.proc.poll() is not None, timeout=5))
+            check(f"{name}: the socket is gone after quit", not sock.exists())
+
+        # ---- a stale socket (blik killed) is replaced on the next start ----
+        os.killpg(b.proc.pid, signal.SIGKILL)  # B's own process group, recorded at start
+        b.proc.wait(5)
+        check("B killed: its socket file stays behind (stale)", sock_b.exists())
+        d = start(sock_b)
+        cd = Client(sock_b)
+        check("a stale socket is replaced on the next start", cd.cmd("get_property", "playlist-count").get("data") == 0)
+        cd.ok("D: quit", "quit")
+        check("D: exits and removes the socket", wait_for(lambda: d.proc.poll() is not None, timeout=5) and not sock_b.exists())
+    finally:
+        for b in started:
+            b.stop()
+
+
+def main():
+    if not BLIK.exists():
+        print(f"no {BLIK}: run `cargo build --release` first", file=sys.stderr)
+        return 2
+    sys.path.insert(0, str(KIT))
+    from bench_kit import rig as kit_rig  # noqa: PLC0415
+    from bench_kit.vkbd import VirtualKeyboard  # noqa: PLC0415
+    SCRATCH.mkdir(parents=True, exist_ok=True)
+    rig = kit_rig.Rig("blik-ipc", SCRATCH / "rig")
+    rig.up(gui=True)
+    kb = None
+    try:
+        kb = VirtualKeyboard(rig.driver_env())
+        run(rig, kb)
+    except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
+        check("the test ran to the end", False, f"{type(e).__name__}: {e}")
+    finally:
+        if kb:
+            kb.close()
+        rig.down(quiet=True)
+    failed = [n for n, ok in RESULTS if not ok]
+    print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} checks PASS" + (f"; FAIL: {len(failed)}" if failed else ""))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
