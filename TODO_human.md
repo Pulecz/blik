@@ -16,21 +16,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-52** (2026-10-11, closes T-063, T-074 and T-051; then tag v0.6.28) Install 0.6.28 and use
-  blik from a media library organizer. Your 0.6.27 run: both headless tests passed; compare's hint covered the
-  ACTIVE strip, fixed in 0.6.28 (journal 0126); a media library organizer had not built its side then. a media library organizer has
-  built it now (its H-38): pictures-only lists go to blik when a media library organizer's config.toml has
-  `blik_bin = "blik"`. The script checks the version, runs the IPC and compare tests against
-  the installed blik in the bench kit's private headless sway (never your screen, about a
-  minute), opens a copy of `~/tmp/blik_test/PHOTOS` so you can glance at compare (press `d`:
-  the hint sits above the strips), then walks you through a media library organizer: add `blik_bin = "blik"`,
-  rebuild and restart a media library organizer serve, Settings > mpv reads `blik 0.6.28`, press play on the
-  images page, try 1-5, Tab twice, c, j, the slideshow and a GIF, quit with q, answer y / n.
-  Everything goes to `h52.log`.
-  ```
-  cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf && cd .. && sh h52.sh
-  ```
-  Report back: "done" (the LLM reads h52.log), plus anything that looked wrong.
 - **H-36** (2026-10-09, after the overnight run) Undo the night's settings. Skip the governor line
   if another DP-1 bench night (H-45, T-061's runs, T-054) is close; they want `performance`
   too:

@@ -89,8 +89,10 @@ capture time (one `grim` run per sample, slower while viewers draw); trigger ope
 Done-whens agreed (journal 0123). Owner items are self-contained (hard rule, 2026-10-11).
 a media library organizer drives blik (D-135, journal 0124): the mpv JSON socket T-063 and plain http:// pictures
 T-074 done (`just ipc-test`, 108 checks headless) = 0.6.26; the compare view T-051 (D-136,
-journal 0125, `just compare-test` 35 checks) = 0.6.27, the owner's package test H-52 (with
-a media library organizer and compare). Estimates per plan step (D-137). Next (D-131): https T-064 (D-134), collage T-065 (D-133), spike S17.
+journal 0125, `just compare-test` 35 checks) = 0.6.27; compare's hint above the strips (journal
+0126) = 0.6.28 TAGGED (H-52 with a media library organizer: "epicly fast", journal 0127). Estimates per plan step
+(D-137). a media library organizer's slideshow progress bar goes into T-065 (D-138); the WASM spike S19 is T-077,
+after T-070 (D-139). Next (D-131): https T-064 (D-134), collage T-065 (D-133), spike S17, S19.
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 
