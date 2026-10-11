@@ -1386,6 +1386,7 @@ missing here.
 | D-141 | 2026-10-11 | Collage and slideshow keys (T-065): `w` opens / closes the collage (Esc closes); `[keys.collage]` over the viewer's: left/h right/l cursor (the page turns at its edge), up/k down/j a row, space / backspace page, `+` / `-` count, `v` layout, `r` pages / rolling, Enter full size and back; in both views `[` / `]` slower / faster by `[view] slideshow_step = 0.5` s, shift+s shuffle, `p` pauses the slideshow and the animation (the IPC `pause`); fade off by default, in both views; every key rebindable | 16, T-065 | owner 2026-10-11 ("w", "As proposed", "mpv-like and configurable", "Off, both views") |
 | D-142 | 2026-10-11 | CLOSED 2026-10-12 (the owner, H-56: "It's up to a media library organizer to decide if blik encounters video ... Blik's job is done"): blik does not show videos; a media library organizer keeps lists with videos on mpv (a media library organizer D-105); T-078 closed unbuilt, reopened only by an a media library organizer handoff. The record, for that case: Video (T-070, spike S17 PASS for path B; the owner's H.264 clips confirmed it, H-55): a video's first frame and an 8-frame preview come from libav* through ffmpeg-next in a `blik-video` helper process blik starts on the first video and feeds over a pipe, behind the cargo feature `video` and `[plugins] video` (D-128); FFmpeg is a dependency of that feature only. Rejected: the ffmpeg programs per frame (4K 8-frame preview 1.1-2.7 s, the grid 10x slower, 3-6x the memory) and libav linked into blik (+23 ms on every start: 162 shared libraries). The owner's clips (H-55): 11 H.264 clips up to 1280 px, B 4-14 ms first frame, 20-172 ms preview; 4K and HEVC rest on generated clips. Frame sheets 2026-10-12: the helper takes the colour matrix and range from the stream (swscale's default BT.601 shifts HD colours 5-7 levels); a preview shows the keyframe frames at once and fills in exact frames on frame threads (a one-keyframe 4K HEVC clip: 2.1 s for 8 exact frames) | 14, T-078 | S17 RESULTS 2026-10-11 |
 | D-143 | 2026-10-11 | WASM plugins (T-077, spike S19 PASS for wasmtime): a pixel plugin under wasmtime runs a 24 MP blur in 1.84x the native time with its compile and copies, costs nothing at start, and adds 11.3 MB to the stripped binary; wasmi adds 2.4 MB but runs 19.7x slower. When WASM plugins come, they come on wasmtime behind an optional cargo feature (D-128), with the O-9 contract drafted in spikes/wasm_filter/RESULTS.md (frames copied in and out as RGBA8, no files / network / clock, writes through fileops). D-016 stands: post-1.0 unless the owner rules otherwise | 12, O-9 | S19 RESULTS 2026-10-11 |
+| D-144 | 2026-10-12 | PROPOSED (the owner rules H-58): T-062's icons are Phosphor, regular weight, through egui-phosphor 0.14 (egui ^0.36; MIT OR Apache-2.0, the icons MIT; 1531 icons, every one the toolbar needs; +489 KB, 1.4 % of the binary) behind the default cargo feature `chrome-icons`; the font joins egui's fonts only when a bar first shows (`minimal` and the bench pay nothing); without the feature the toolbar shows short labels. Rejected: Material Symbols (1.0 MB), Lucide (917 KB; its egui crate is new), Remix Icon (egui 0.34 only), egui's emoji font (no crop, flip, tree or collage glyph); bundled SVGs through resvg (+20 KB, no new crate) are the fallback if the owner wants no new crate | 13, T-062 | RESEARCH_icons.md 2026-10-12 |
 
 ## 12. Extensibility architecture
 
@@ -1471,8 +1472,38 @@ and toolbar grow from that."
   - Never shown and never written by: CLI subcommands, `--selftest*`, and bench runs (the
     bench seeds `[ui] chrome = "minimal"` in its private config: every published number
     stays minimal; a toolbar would shrink the picture as XnViewMP's does, D-123).
-- **Costs:** an icon set is a new dependency (its own D-row, after a short survey: an icon
-  font crate or bundled SVGs); egui has menu bars built in. The GUI house style holds
+- **The plan (2026-10-12, T-062 prep; PROPOSED until the owner rules H-58):**
+  - **Registry:** `Command` in blik-core (`crates/blik-core/src/input.rs`, 95 commands, its
+    `group()` already sorts them for `?`) gains `label()`, `menu()` (File / Edit / View / Go /
+    Help and an optional submenu), `icon()` (an icon NAME such as "trash", so blik-core stays
+    toolkit-free; the front-end maps names to glyphs) and `toolbar()`.
+  - **Menus:**
+    - File: Recent folders; Open with > 1-9; Shrink, Shrink to..., Convert...; Copy image,
+      Copy path; Quit.
+    - Edit: Undo, Redo; Move to > 1-9 and Copy to > 1-9, named by their target folders, an
+      unset slot greyed ("no target"); Trash, Delete permanently; Mark, Clear marks, Arm cull;
+      Rotate file / Flip file / Crop (they change the file).
+    - View: Zoom in / out, Fit, Scale > (fit, actual, fill, width, height); Rotate view; Full
+      screen, Info, Filter; Grid, Folder tree, Compare, Collage; Slideshow > (start / stop,
+      slower, faster, shuffle); Animation > (play, frame back / forward); Chrome > (minimal,
+      menus, toolbar, full).
+    - Go: Next, Previous, First, Last.
+    - Help: Keys (`?`).
+    - A mode's own keys (compare, collage, grid rows, pan, tree) stay keys and `?` only.
+  - **Toolbar** (17, left to right): Previous, Next | Zoom out, Zoom in, Fit, Full screen |
+    Rotate view left, right | Grid, Folder tree, Compare, Collage, Slideshow | Undo, Trash |
+    Info, Keys. Each shows its tooltip with the label and the live key.
+  - **New commands:** `chrome_minimal`, `chrome_menus`, `chrome_toolbar`, `chrome_full`
+    (switch for the session; the status line names the config key that keeps it, as blik
+    never rewrites config.toml after the first run) and `menu_bar` (F10: shows and hides the
+    menu bar in `toolbar` mode).
+  - **Icons:** D-144 (PROPOSED): Phosphor, regular weight, through egui-phosphor 0.14 (egui
+    ^0.36, MIT / Apache-2.0, +489 KB), behind the cargo feature `chrome-icons` (default on);
+    the font is added to egui's fonts only when a bar first shows, so `minimal` and the bench
+    pay nothing. Without the feature the toolbar shows short labels. The survey:
+    RESEARCH_icons.md.
+- **Costs:** an icon set is a new dependency (D-144 PROPOSED, after the survey in
+  RESEARCH_icons.md: an icon font crate or bundled SVGs); egui has menu bars built in. The GUI house style holds
   (`../gui_lessons_learned/house-style.md`): every mouse action has a key, context menus
   belong to the GUI.
 - Tier 2. T-062's `done when` is agreed before code. Placement: before 1.0 (D-127), in the
