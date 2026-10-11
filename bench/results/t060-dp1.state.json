@@ -1,0 +1,55 @@
+{
+ "chunks": {
+  "rel-A": {
+   "csv": [
+    "bench/results/2026-10-11-desktop-t060-dp1-rel-A.csv"
+   ],
+   "finished": "2026-10-11 11:14",
+   "minutes": 3.7,
+   "note": "",
+   "result": "done"
+  },
+  "rel-AvB": {
+   "finished": "2026-10-11 11:32",
+   "minutes": 0,
+   "note": "0 flagged, 31 rows comparable (rel-A vs rel-B)",
+   "result": "PASS"
+  },
+  "rel-AvC": {
+   "finished": "2026-10-11 11:32",
+   "minutes": 0,
+   "note": "1 flagged, 31 rows comparable (rel-A vs rel-C)",
+   "result": "FAIL"
+  },
+  "rel-B": {
+   "csv": [
+    "bench/results/2026-10-11-desktop-t060-dp1-rel-B.csv"
+   ],
+   "finished": "2026-10-11 11:18",
+   "minutes": 4.2,
+   "note": "",
+   "result": "done"
+  },
+  "rel-C": {
+   "csv": [
+    "bench/results/2026-10-11-desktop-t060-dp1-rel-C.csv"
+   ],
+   "finished": "2026-10-11 11:32",
+   "minutes": 13.7,
+   "note": "",
+   "result": "done"
+  },
+  "xnv-50-60": {
+   "csv": [
+    "bench/results/2026-10-11-desktop-jpeg-sizes-t060-dp1-xnv-50-60.csv"
+   ],
+   "finished": "2026-10-11 11:33",
+   "minutes": 0.9,
+   "note": "rel-AvC FAIL (1 flagged, 31 rows comparable (rel-A vs rel-C)): numbers after it are not trusted until the noise is found",
+   "result": "done"
+  }
+ },
+ "marks": [
+  "rel-AvC FAIL (1 flagged, 31 rows comparable (rel-A vs rel-C)): numbers after it are not trusted until the noise is found"
+ ]
+}

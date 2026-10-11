@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0117 | 2026-10-11 | T-060's DP-1 check: no titlebar (0 of 576), XnViewMP's next seen on both rigs (T-058 done); the repeat check FAILs A/C on the probe's own delay, which drifts 7-10 ms on DP-1 only (T-061, H-48) | (this) | - |
 | 0116 | 2026-10-11 | Probe squares that hold inside a viewer's chrome: only XnViewMP's 50 -> 60 MP pair moves (T-058, H-46 (b)) | (this) | D-123 |
 | 0115 | 2026-10-11 | No sway titlebar on the bench's DP-1 windows: default_border none for each batch, restored after (T-060, H-46 ruled yes) | (this) | D-122 |
 | 0114 | 2026-10-11 | H-43's night: repeat check FAIL = sway's titlebar on DP-1 (T-060), pics2 met on DP-1, XnViewMP's square flat in its chrome, parity day 1 preview, Unda's batch 2 exit 0 | (this) | - |

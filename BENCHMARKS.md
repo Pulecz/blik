@@ -366,6 +366,10 @@ at its 80% window scaling, Geeqie fullscreen; pqiv's proof is its file-cold run 
 run 1 lost the Xwayland window race).
 
 ## Caveats (what is NOT equal - read before quoting a number)
+- DP-1 probe delay (journal 0117, T-061): the time from blik's own first-frame stamp to the
+  probe seeing it was 21.9-26.9 ms on 2026-10-09 and 26.9-35.7 ms on 2026-10-11 (DP-1
+  only; headless 21-24.5). Most viewers' next image moved +2-9 ms with it. Do not compare
+  DP-1 times across days to better than about 10 ms until T-061 finds the cause.
 - Xwayland: feh, nsxiv, pqiv and oculante 0.9.2 ran as X11 clients (oculante aborts on
   native Wayland here: `unknown opcode 0 for wl_shm`, winit 0.28; pqiv's GTK3 picked X11
   under this environment). Their map time includes Xwayland; a "window never mapped" race
