@@ -22,6 +22,41 @@ session's unmarked load, the same for both). CSV: `bench/results/2026-10-12-t067
 - The own reports are not the same instant: blik's line comes in the frame its texture
   uploads, mpv's `playback-restart` once the frame is decoded and the output set up.
 
+## T-067: blik's batch commands against the usual tools (2026-10-12, blik 0.6.31)
+`bench/cli_batch.py` (method: bench/README, "T-067"), no display, 3 runs round-robin, medians.
+Inputs: copies of the owner's 10 camera JPEGs (16 MP), their 2048 px versions (AVIF) and 5 PNGs
+(two screenshots, 8-bit, 16-bit, alpha). Each tool keeps its own parallelism: blik works on 4
+files at once, the others one at a time (magick and vips thread inside). CSVs:
+`bench/results/2026-10-12-t067-cli-<task>.csv`; the first session of six tasks ran under an
+unmarked C++ build (13-31 foreign cores) and is kept as `...-disturbed.csv`, re-run quiet (1-5
+foreign cores of 32).
+
+| task | tool | wall s | CPU % | peak RSS MB | output MB |
+|---|---|---|---|---|---|
+| shrink to 2048 px, JPEG q85 | blik shrink | 0.40 | 325 | 615 | 4.49 |
+| | vipsthumbnail | 0.69 | 133 | 426 | 4.41 |
+| | magick mogrify | 1.22 | 834 | 330 | 4.82 |
+| WebP q80 | blik convert | 2.27 | 357 | 857 | 8.71 |
+| | magick mogrify | 8.12 | 100 | 334 | 8.71 |
+| AVIF q70 (2048 px) | blik convert (rav1e) | 3.50 | 1989 | 497 | 2.10 |
+| | magick mogrify (libheif) | 1.58 | 501 | 176 | 3.12 |
+| JPEG lossless optimise | blik optimize | 0.40 | 320 | 293 | 53.95 |
+| | jpegoptim | 1.23 | 100 | 79 | 53.95 |
+| PNG, oxipng level 2 | oxipng | 5.30 | 317 | 735 | 33.33 |
+| | blik optimize | 5.58 | 316 | 667 | 33.33 |
+| rename by date, dry run | blik rename | 0.003 | 95 | 28 | - |
+| | exiftool | 0.22 | 99 | 58 | - |
+| duplicates (20 files) | blik dupes | 0.21 | 531 | 610 | - |
+
+- blik is faster where it runs 4 files at once over a fast decoder (shrink, WebP, JPEG
+  optimise: 1.7-3.6x), and costs more memory for it (up to 857 MB against 334).
+- AVIF: blik is 2.2x slower and takes every core, but its files are a third smaller. "q70" means
+  different things to rav1e and libheif, so this row is not a like-for-like quality; judging it
+  needs a quality metric (not run).
+- PNG: the same oxipng code; blik 5 % slower.
+- exiftool's 0.22 s is mostly Perl starting; blik reads 10 EXIF headers in 3 ms.
+- dupes has no contender: czkawka_cli is AUR only, not installed.
+
 ## 2026-10-09 overnight (blik 0.6.24): recorded, NOT a baseline
 The repeat check failed, so the verdict below (2026-09-01) stays the current one. On DP-1
 blik's toolkit start is either ~105 or ~160 ms, and the median follows the mix; the headless

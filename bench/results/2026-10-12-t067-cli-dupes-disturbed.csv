@@ -1,0 +1,28 @@
+# date: 2026-10-12
+# corpus: dupes
+# corpus_bytes: 68541634
+# corpus_files: 20
+# runs: 3
+# first: no
+# contenders: blik-dupes
+# monitor: own l3 0-31; other l3 none
+# session: the first, 00:21; an unmarked C++ build (cc1plus) loaded 13-31 foreign cores. Superseded by 2026-10-12-t067-cli-dupes.csv (re-run 00:47, quiet); kept as the record
+contender,version,condition,metric,unit,run,value,valid,note
+blik-dupes,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),dupes,wall_s,s,1,0.705,yes,
+blik-dupes,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),dupes,cpu_pct,pct,1,221.4,yes,
+blik-dupes,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),dupes,peak_rss_kib,kB,1,623312,yes,
+blik-dupes,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),dupes,foreign_own_l3_mean,cores,1,29.689,yes,
+blik-dupes,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),dupes,foreign_own_l3_peak,cores,1,29.689,yes,
+blik-dupes,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),dupes,out_bytes,B,1,0,yes,
+blik-dupes,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),dupes,wall_s,s,2,0.581,yes,
+blik-dupes,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),dupes,cpu_pct,pct,2,271.4,yes,
+blik-dupes,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),dupes,peak_rss_kib,kB,2,519456,yes,
+blik-dupes,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),dupes,foreign_own_l3_mean,cores,2,29.41,yes,
+blik-dupes,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),dupes,foreign_own_l3_peak,cores,2,29.41,yes,
+blik-dupes,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),dupes,out_bytes,B,2,0,yes,
+blik-dupes,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),dupes,wall_s,s,3,0.734,yes,
+blik-dupes,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),dupes,cpu_pct,pct,3,210.4,yes,
+blik-dupes,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),dupes,peak_rss_kib,kB,3,484464,yes,
+blik-dupes,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),dupes,foreign_own_l3_mean,cores,3,29.888,yes,
+blik-dupes,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),dupes,foreign_own_l3_peak,cores,3,29.888,yes,
+blik-dupes,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),dupes,out_bytes,B,3,0,yes,

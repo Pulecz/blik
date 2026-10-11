@@ -157,7 +157,7 @@ need no hands-off window; each holds the timed mark and records bench_kit's dist
   `--keep-open`, `--load-unsafe-playlists` and the same duration) plus `--verbose` for blik and
   `--no-config` for mpv. A fresh process per round, the order alternating; a media library organizer's four
   `observe_property` calls, then `loadlist FILE replace` and 5 x `playlist-next` 0.4 s apart,
-  over the 10 public camera JPEGs of `images/g80-jpeg`. Two clocks, both from the moment the
+  over the owner's 10 camera JPEGs of `images/g80-jpeg` (only read). Two clocks, both from the moment the
   command left the driver (blik never times from a launch line, a media library organizer D-108):
   - `screen_ms`: the first grim sample of a 96 px region at the output's centre whose mean
     absolute gray difference to the sample before the command exceeds 8. It reads up to one
@@ -165,6 +165,18 @@ need no hands-off window; each holds the timed mark and records bench_kit's dist
   - `self_ms`: blik's `blik: showing` line (printed in the frame its texture uploads); mpv's
     `playback-restart` event. They are each program's own word, not the same instant.
   Results: `results/<date>-t067-ipc.csv` + `.manifest.json`.
+- **Part 2, CLI batch (`bench/cli_batch.py`, `--selftest` = 1 run of each task):** bench_kit's
+  `cmdbench`, 3 runs round-robin, wall / CPU / peak RSS of the process tree, plus `out_bytes`
+  from a verify hook that counts the outputs and decodes each (`magick identify`). Tasks:
+  shrink to 2048 px JPEG q85 (blik shrink / magick mogrify / vipsthumbnail), WebP q80 (blik
+  convert / magick), AVIF q70 from 2048 px copies (blik convert, rav1e / magick, libheif),
+  lossless JPEG optimisation (blik optimize / jpegoptim), PNG at oxipng level 2 (blik optimize
+  / oxipng), the rename dry run (blik rename / exiftool `-TestName<DateTimeOriginal`), dupes
+  (blik alone: czkawka_cli is AUR only). Each tool keeps its own parallelism (blik 4 files at
+  once; magick, vipsthumbnail, jpegoptim, exiftool one at a time). Every task works on copies
+  under `scratch/t067-cli`; the originals' names, sizes and times are compared before and after
+  and a change fails the run (2026-10-12: a wrong exiftool flag renamed g80-jpeg, journal 0134).
+  Results: `results/<date>-t067-cli-<task>.csv` + manifest + packages.
 
 ## Files
 `bench.py` driver + probe + injector; `viewers.toml` contenders; `plot.py` charts + tables; `seed/`

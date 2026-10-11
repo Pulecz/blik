@@ -1,0 +1,46 @@
+# date: 2026-10-12
+# corpus: jpegopt
+# corpus_bytes: 62432256
+# corpus_files: 10
+# runs: 3
+# first: no
+# contenders: blik-optimize,jpegoptim
+# monitor: own l3 0-31; other l3 none
+# session: the re-run, 00:47, after the load fell under 3
+contender,version,condition,metric,unit,run,value,valid,note
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),jpegopt,wall_s,s,1,0.395,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),jpegopt,cpu_pct,pct,1,320.1,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),jpegopt,peak_rss_kib,kB,1,298304,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),jpegopt,foreign_own_l3_mean,cores,1,1.567,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),jpegopt,foreign_own_l3_peak,cores,1,1.567,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),jpegopt,out_bytes,B,1,53951097,yes,
+jpegoptim,jpegoptim v1.5.6  x86_64-pc-linux-gnu (Sep 15 2025),jpegopt,wall_s,s,1,1.242,yes,
+jpegoptim,jpegoptim v1.5.6  x86_64-pc-linux-gnu (Sep 15 2025),jpegopt,cpu_pct,pct,1,99.6,yes,
+jpegoptim,jpegoptim v1.5.6  x86_64-pc-linux-gnu (Sep 15 2025),jpegopt,peak_rss_kib,kB,1,80764,yes,
+jpegoptim,jpegoptim v1.5.6  x86_64-pc-linux-gnu (Sep 15 2025),jpegopt,foreign_own_l3_mean,cores,1,1.666,yes,
+jpegoptim,jpegoptim v1.5.6  x86_64-pc-linux-gnu (Sep 15 2025),jpegopt,foreign_own_l3_peak,cores,1,1.666,yes,
+jpegoptim,jpegoptim v1.5.6  x86_64-pc-linux-gnu (Sep 15 2025),jpegopt,out_bytes,B,1,53950117,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),jpegopt,wall_s,s,2,0.395,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),jpegopt,cpu_pct,pct,2,321.9,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),jpegopt,peak_rss_kib,kB,2,299544,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),jpegopt,foreign_own_l3_mean,cores,2,1.215,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),jpegopt,foreign_own_l3_peak,cores,2,1.215,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),jpegopt,out_bytes,B,2,53951097,yes,
+jpegoptim,jpegoptim v1.5.6  x86_64-pc-linux-gnu (Sep 15 2025),jpegopt,wall_s,s,2,1.22,yes,
+jpegoptim,jpegoptim v1.5.6  x86_64-pc-linux-gnu (Sep 15 2025),jpegopt,cpu_pct,pct,2,99.8,yes,
+jpegoptim,jpegoptim v1.5.6  x86_64-pc-linux-gnu (Sep 15 2025),jpegopt,peak_rss_kib,kB,2,80744,yes,
+jpegoptim,jpegoptim v1.5.6  x86_64-pc-linux-gnu (Sep 15 2025),jpegopt,foreign_own_l3_mean,cores,2,0.917,yes,
+jpegoptim,jpegoptim v1.5.6  x86_64-pc-linux-gnu (Sep 15 2025),jpegopt,foreign_own_l3_peak,cores,2,0.917,yes,
+jpegoptim,jpegoptim v1.5.6  x86_64-pc-linux-gnu (Sep 15 2025),jpegopt,out_bytes,B,2,53950117,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),jpegopt,wall_s,s,3,0.563,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),jpegopt,cpu_pct,pct,3,220.8,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),jpegopt,peak_rss_kib,kB,3,300972,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),jpegopt,foreign_own_l3_mean,cores,3,0.763,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),jpegopt,foreign_own_l3_peak,cores,3,0.763,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),jpegopt,out_bytes,B,3,53951097,yes,
+jpegoptim,jpegoptim v1.5.6  x86_64-pc-linux-gnu (Sep 15 2025),jpegopt,wall_s,s,3,1.227,yes,
+jpegoptim,jpegoptim v1.5.6  x86_64-pc-linux-gnu (Sep 15 2025),jpegopt,cpu_pct,pct,3,99.7,yes,
+jpegoptim,jpegoptim v1.5.6  x86_64-pc-linux-gnu (Sep 15 2025),jpegopt,peak_rss_kib,kB,3,80524,yes,
+jpegoptim,jpegoptim v1.5.6  x86_64-pc-linux-gnu (Sep 15 2025),jpegopt,foreign_own_l3_mean,cores,3,0.921,yes,
+jpegoptim,jpegoptim v1.5.6  x86_64-pc-linux-gnu (Sep 15 2025),jpegopt,foreign_own_l3_peak,cores,3,0.921,yes,
+jpegoptim,jpegoptim v1.5.6  x86_64-pc-linux-gnu (Sep 15 2025),jpegopt,out_bytes,B,3,53950117,yes,

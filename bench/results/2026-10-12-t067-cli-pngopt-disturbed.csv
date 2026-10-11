@@ -1,0 +1,46 @@
+# date: 2026-10-12
+# corpus: pngopt
+# corpus_bytes: 41921648
+# corpus_files: 5
+# runs: 3
+# first: no
+# contenders: blik-optimize,oxipng
+# monitor: own l3 0-31; other l3 none
+# session: the first, 00:21; an unmarked C++ build (cc1plus) loaded 13-31 foreign cores. Superseded by 2026-10-12-t067-cli-pngopt.csv (re-run 00:47, quiet); kept as the record
+contender,version,condition,metric,unit,run,value,valid,note
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),pngopt,wall_s,s,1,7.216,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),pngopt,cpu_pct,pct,1,300.1,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),pngopt,peak_rss_kib,kB,1,662736,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),pngopt,foreign_own_l3_mean,cores,1,13.622,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),pngopt,foreign_own_l3_peak,cores,1,25.954,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),pngopt,out_bytes,B,1,33330507,yes,
+oxipng,oxipng 10.2.1,pngopt,wall_s,s,1,5.758,yes,
+oxipng,oxipng 10.2.1,pngopt,cpu_pct,pct,1,314.7,yes,
+oxipng,oxipng 10.2.1,pngopt,peak_rss_kib,kB,1,758316,yes,
+oxipng,oxipng 10.2.1,pngopt,foreign_own_l3_mean,cores,1,6.216,yes,
+oxipng,oxipng 10.2.1,pngopt,foreign_own_l3_peak,cores,1,10.601,yes,
+oxipng,oxipng 10.2.1,pngopt,out_bytes,B,1,33330507,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),pngopt,wall_s,s,2,6.418,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),pngopt,cpu_pct,pct,2,284.9,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),pngopt,peak_rss_kib,kB,2,675592,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),pngopt,foreign_own_l3_mean,cores,2,2.762,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),pngopt,foreign_own_l3_peak,cores,2,6.144,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),pngopt,out_bytes,B,2,33330507,yes,
+oxipng,oxipng 10.2.1,pngopt,wall_s,s,2,5.364,yes,
+oxipng,oxipng 10.2.1,pngopt,cpu_pct,pct,2,314.5,yes,
+oxipng,oxipng 10.2.1,pngopt,peak_rss_kib,kB,2,744568,yes,
+oxipng,oxipng 10.2.1,pngopt,foreign_own_l3_mean,cores,2,1.918,yes,
+oxipng,oxipng 10.2.1,pngopt,foreign_own_l3_peak,cores,2,2.918,yes,
+oxipng,oxipng 10.2.1,pngopt,out_bytes,B,2,33330507,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),pngopt,wall_s,s,3,8.425,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),pngopt,cpu_pct,pct,3,256.3,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),pngopt,peak_rss_kib,kB,3,679696,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),pngopt,foreign_own_l3_mean,cores,3,24.204,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),pngopt,foreign_own_l3_peak,cores,3,30.124,yes,
+blik-optimize,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),pngopt,out_bytes,B,3,33330507,yes,
+oxipng,oxipng 10.2.1,pngopt,wall_s,s,3,6.029,yes,
+oxipng,oxipng 10.2.1,pngopt,cpu_pct,pct,3,327.9,yes,
+oxipng,oxipng 10.2.1,pngopt,peak_rss_kib,kB,3,791820,yes,
+oxipng,oxipng 10.2.1,pngopt,foreign_own_l3_mean,cores,3,8.988,yes,
+oxipng,oxipng 10.2.1,pngopt,foreign_own_l3_peak,cores,3,24.183,yes,
+oxipng,oxipng 10.2.1,pngopt,out_bytes,B,3,33330507,yes,

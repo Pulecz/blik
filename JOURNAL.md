@@ -21,7 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
-| 0134 | 2026-10-12 | T-067 headless: IPC ms, blik vs mpv driven as a media library organizer does (first picture 95 vs 124 ms, next 11 vs 63 ms on screen) | (this) | D-131, D-139 |
+| 0134 | 2026-10-12 | T-067 headless: IPC ms, blik vs mpv driven as a media library organizer does (first picture 95 vs 124 ms, next 11 vs 63 ms on screen); CLI batch vs magick / vips / jpegoptim / oxipng / exiftool (faster but AVIF; a wrong exiftool flag renamed the owner's g80 JPEGs, restored) | ceac45c, (this) | D-131, D-139 |
 | 0133 | 2026-10-11 | spike S19 PASS for wasmtime: a 24 MP blur 350 ms vs 190 native (1.84x with compile and copies), no start cost, +11.3 MB; wasmi 20x; the O-9 plugin contract drafted (D-143; the runtime stays post-1.0) | (this) | D-143 |
 | 0132 | 2026-10-11 | `--verbose` prints egui's repaint causes per second (`blik: why: main.rs:N=30 ...`), none while idle (T-056); `just ipc-test` 117 checks | (this) | - |
 | 0131 | 2026-10-11 | spike S17 PASS for libav in process (4K first frame 34 ms, previews 21-412 ms, grid 0.07 s), FAIL for ffmpeg per frame; libav linked costs +23 ms every start, so a `blik-video` helper (D-142; the owner's H.264 clips confirmed it, H-55) | (this) | D-142 |

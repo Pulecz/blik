@@ -1,0 +1,46 @@
+# date: 2026-10-12
+# corpus: avif
+# corpus_bytes: 6109378
+# corpus_files: 10
+# runs: 3
+# first: no
+# contenders: blik-convert,magick-mogrify
+# monitor: own l3 0-31; other l3 none
+# session: the re-run, 00:47, after the load fell under 3
+contender,version,condition,metric,unit,run,value,valid,note
+blik-convert,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),avif,wall_s,s,1,3.511,yes,
+blik-convert,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),avif,cpu_pct,pct,1,1975.2,yes,
+blik-convert,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),avif,peak_rss_kib,kB,1,503984,yes,
+blik-convert,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),avif,foreign_own_l3_mean,cores,1,1.721,yes,
+blik-convert,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),avif,foreign_own_l3_peak,cores,1,1.802,yes,
+blik-convert,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),avif,out_bytes,B,1,2100443,yes,
+magick-mogrify,Version: ImageMagick 7.1.2-32 Q16-HDRI x86_64 68f8d115a:20260926,avif,wall_s,s,1,1.577,yes,
+magick-mogrify,Version: ImageMagick 7.1.2-32 Q16-HDRI x86_64 68f8d115a:20260926,avif,cpu_pct,pct,1,500.8,yes,
+magick-mogrify,Version: ImageMagick 7.1.2-32 Q16-HDRI x86_64 68f8d115a:20260926,avif,peak_rss_kib,kB,1,179512,yes,
+magick-mogrify,Version: ImageMagick 7.1.2-32 Q16-HDRI x86_64 68f8d115a:20260926,avif,foreign_own_l3_mean,cores,1,1.029,yes,
+magick-mogrify,Version: ImageMagick 7.1.2-32 Q16-HDRI x86_64 68f8d115a:20260926,avif,foreign_own_l3_peak,cores,1,1.029,yes,
+magick-mogrify,Version: ImageMagick 7.1.2-32 Q16-HDRI x86_64 68f8d115a:20260926,avif,out_bytes,B,1,3124768,yes,
+blik-convert,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),avif,wall_s,s,2,3.422,yes,
+blik-convert,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),avif,cpu_pct,pct,2,2071.6,yes,
+blik-convert,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),avif,peak_rss_kib,kB,2,508632,yes,
+blik-convert,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),avif,foreign_own_l3_mean,cores,2,3.671,yes,
+blik-convert,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),avif,foreign_own_l3_peak,cores,2,3.671,yes,
+blik-convert,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),avif,out_bytes,B,2,2100443,yes,
+magick-mogrify,Version: ImageMagick 7.1.2-32 Q16-HDRI x86_64 68f8d115a:20260926,avif,wall_s,s,2,1.586,yes,
+magick-mogrify,Version: ImageMagick 7.1.2-32 Q16-HDRI x86_64 68f8d115a:20260926,avif,cpu_pct,pct,2,498.9,yes,
+magick-mogrify,Version: ImageMagick 7.1.2-32 Q16-HDRI x86_64 68f8d115a:20260926,avif,peak_rss_kib,kB,2,180256,yes,
+magick-mogrify,Version: ImageMagick 7.1.2-32 Q16-HDRI x86_64 68f8d115a:20260926,avif,foreign_own_l3_mean,cores,2,4.645,yes,
+magick-mogrify,Version: ImageMagick 7.1.2-32 Q16-HDRI x86_64 68f8d115a:20260926,avif,foreign_own_l3_peak,cores,2,4.645,yes,
+magick-mogrify,Version: ImageMagick 7.1.2-32 Q16-HDRI x86_64 68f8d115a:20260926,avif,out_bytes,B,2,3124768,yes,
+blik-convert,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),avif,wall_s,s,3,3.498,yes,
+blik-convert,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),avif,cpu_pct,pct,3,1989.1,yes,
+blik-convert,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),avif,peak_rss_kib,kB,3,512092,yes,
+blik-convert,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),avif,foreign_own_l3_mean,cores,3,1.915,yes,
+blik-convert,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),avif,foreign_own_l3_peak,cores,3,1.915,yes,
+blik-convert,blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http),avif,out_bytes,B,3,2100443,yes,
+magick-mogrify,Version: ImageMagick 7.1.2-32 Q16-HDRI x86_64 68f8d115a:20260926,avif,wall_s,s,3,1.58,yes,
+magick-mogrify,Version: ImageMagick 7.1.2-32 Q16-HDRI x86_64 68f8d115a:20260926,avif,cpu_pct,pct,3,501.4,yes,
+magick-mogrify,Version: ImageMagick 7.1.2-32 Q16-HDRI x86_64 68f8d115a:20260926,avif,peak_rss_kib,kB,3,180276,yes,
+magick-mogrify,Version: ImageMagick 7.1.2-32 Q16-HDRI x86_64 68f8d115a:20260926,avif,foreign_own_l3_mean,cores,3,1.816,yes,
+magick-mogrify,Version: ImageMagick 7.1.2-32 Q16-HDRI x86_64 68f8d115a:20260926,avif,foreign_own_l3_peak,cores,3,1.816,yes,
+magick-mogrify,Version: ImageMagick 7.1.2-32 Q16-HDRI x86_64 68f8d115a:20260926,avif,out_bytes,B,3,3124768,yes,

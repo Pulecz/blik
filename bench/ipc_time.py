@@ -20,7 +20,8 @@ clock starts at `loadlist` received, never at a launch line: a media library org
     probe's capture time (`capture_ms`, recorded per step), so it reads up to one capture late;
   - self_ms: the viewer's own word - blik's `blik: showing` line (printed in the frame its texture
     uploads), mpv's `playback-restart` event (its first frame decoded and the output reconfigured).
-The pictures are the 10 public camera JPEGs of bench/images/g80-jpeg (16 MP, D-114). The timed
+The pictures are the owner's 10 camera JPEGs of bench/images/g80-jpeg (16 MP, gitignored; the viewers
+only read them, nothing is written beside them). The timed
 mark is held for the whole run; bench_kit's disturbance monitor records the foreign busy cores
 per viewer and round (`foreign_own_l3_mean` / `_peak`, D-026). CSV (cmdbench's long format) +
 manifest as bench/results/<date>-t067-ipc[-HHMM].csv (flat: result folders are ignored).

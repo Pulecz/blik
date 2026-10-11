@@ -1,0 +1,132 @@
+{
+ "manifest_version": 2,
+ "project": "blik",
+ "bench_kit": "0.2.9 (v0.2.9)",
+ "host": "desktop",
+ "cpu_model": "AMD Ryzen 9 9950X3D 16-Core Processor",
+ "kernel": {
+  "running": "7.2.9-arch1-1",
+  "installed": "linux 7.2.9.arch1-1",
+  "match": true,
+  "modules_installed": true,
+  "cmdline": "BOOT_IMAGE=/vmlinuz-linux root=<redacted> rw loglevel=3 split_lock_detect=off",
+  "microcode": "amd-ucode 20260916-1"
+ },
+ "graphics": "not recorded (kind = cli)",
+ "kind": "cli",
+ "tested": {
+  "describe": "v0.6.31-4-g18cf023-dirty",
+  "head": "ceac45c36dc21c2814a3c7d7f62a420d2b31fbe7",
+  "log": [
+   "ceac45c feat(bench): T-067 part 5 - IPC ms, blik vs mpv driven the way a media library organizer drives them (journal 0134)",
+   "1f9779a spike: S17 frame sheets - HD colours need the stream's matrix, sparse-keyframe previews repeat (H-56)",
+   "c831afe docs: H-55 done - 0.6.31 tagged, S17 confirmed on the owner's H.264 clips",
+   "d75d34b chore(spike): S17 bench requires bench_kit 0.2.9, monitor on every corpus (bench_kit handoff)",
+   "beaa08b chore(release): 0.6.31 - plugins + presets (T-066), repaint causes (T-056)"
+  ],
+  "status_short": [
+   "M bench/README.md",
+   " M bench/ipc_time.py"
+  ]
+ },
+ "files_sha256": {},
+ "command": [],
+ "driver": null,
+ "contender_versions": {
+  "blik-convert": "blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http)",
+  "magick-mogrify": "Version: ImageMagick 7.1.2-32 Q16-HDRI x86_64 68f8d115a:20260926"
+ },
+ "cpu_affinity": {
+  "driver": "0-31",
+  "spawn_contender": "0-7,16-23"
+ },
+ "probes": [],
+ "profile": null,
+ "packages_count": 3407,
+ "packages_sha256": "a0ed35d2bacab15dcf4ba2da67c4a296df8af4f2614699e172f6620fad2d2155",
+ "corpus": {
+  "label": "webp",
+  "bytes": 62432256,
+  "files": 10
+ },
+ "start": {
+  "phase": "start",
+  "time": "2026-10-12T00:21:39+0200",
+  "uptime_s": 285552,
+  "load": [
+   "19.40",
+   "9.70",
+   "6.55"
+  ],
+  "mem_mb": {
+   "MemTotal": 94104,
+   "MemAvailable": 53920,
+   "SwapTotal": 8191,
+   "SwapFree": 0
+  },
+  "cpu_temp_c": {
+   "Tctl": 78.625,
+   "Tccd1": 54.0,
+   "Tccd2": 77.375
+  },
+  "top_cpu_processes": [
+   "rustc 302.0%",
+   "rustc 101.0%",
+   "program-1 7.0%",
+   "program-2 6.0%",
+   "claude 5.0%",
+   "claude 5.0%",
+   "claude 5.0%",
+   "claude 4.0%",
+   "claude 4.0%",
+   "claude 4.0%"
+  ],
+  "cpu": {
+   "governor": "performance",
+   "epp": "performance",
+   "driver": "amd-pstate-epp",
+   "boost": "1",
+   "online_cpus": 32
+  }
+ },
+ "end": {
+  "phase": "end",
+  "time": "2026-10-12T00:22:16+0200",
+  "uptime_s": 285589,
+  "load": [
+   "12.85",
+   "9.25",
+   "6.54"
+  ],
+  "mem_mb": {
+   "MemTotal": 94104,
+   "MemAvailable": 57301,
+   "SwapTotal": 8191,
+   "SwapFree": 0
+  },
+  "cpu_temp_c": {
+   "Tctl": 76.375,
+   "Tccd1": 67.625,
+   "Tccd2": 68.125
+  },
+  "top_cpu_processes": [
+   "rustc 102.0%",
+   "program-3 81.0%",
+   "program-4 44.0%",
+   "sway 18.0%",
+   "wayvnc 8.0%",
+   "program-5 8.0%",
+   "program-1 7.0%",
+   "claude 7.0%",
+   "claude 5.0%",
+   "program-2 4.0%"
+  ],
+  "cpu": {
+   "governor": "performance",
+   "epp": "performance",
+   "driver": "amd-pstate-epp",
+   "boost": "1",
+   "online_cpus": 32
+  }
+ }
+}
