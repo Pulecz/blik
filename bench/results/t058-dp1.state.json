@@ -1,0 +1,23 @@
+{
+ "chunks": {
+  "pics2-calibrate": {
+   "csv": [
+    "bench/results/2026-10-11-desktop-pics2-t058-dp1-pics2-calibrate.csv"
+   ],
+   "finished": "2026-10-11 06:22",
+   "minutes": 0.9,
+   "note": "",
+   "result": "done"
+  },
+  "xnv-50-60": {
+   "csv": [
+    "bench/results/2026-10-11-desktop-jpeg-sizes-t058-dp1-xnv-50-60.csv"
+   ],
+   "finished": "2026-10-11 06:24",
+   "minutes": 1.3,
+   "note": "",
+   "result": "done"
+  }
+ },
+ "marks": []
+}

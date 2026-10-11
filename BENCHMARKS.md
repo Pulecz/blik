@@ -555,7 +555,8 @@ matched the card's sysfs delta in every run:
 
 Reading: the VRAM gap is wgpu's block size (small blocks beat GL too). Of GL's faster start,
 about 33 ms is the Vulkan loader opening all 14 installed drivers; the rest is Vulkan device
-setup. GL's window is 3440x1385 against 1416 (unexplained, as in S10).
+setup. GL's window is 3440x1385 against 1416 (unexplained, as in S10; 2026-10-11: 1385 is
+a window with sway's titlebar, journal 0114).
 
 ## Data
 `bench/results/2026-09-01-desktop.csv` (2204 rows incl. the calibrate rows of the day's

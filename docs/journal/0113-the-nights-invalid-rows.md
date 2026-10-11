@@ -118,7 +118,8 @@ detection works, not how fast anything is: none of these numbers is published.
   if:** a viewer draws its picture off-centre some other way. The fail screenshot shows it
   at once now.
 - **Assumed:** XnViewMP's 50 -> 60 MP failure on DP-1 is the same "still busy" key loss as
-  the SVG. **UNVERIFIED** until the DP-1 check.
+  the SVG. **UNVERIFIED** until the DP-1 check. **Refuted 2026-10-11 (journal 0114):** it
+  shows image 2; the probe square is flat in its smaller picture.
 - **Risk:** `skip_next` hides a viewer's next on that pair for good. The reason stays in
   every row, and BENCHMARKS lists it.
 

@@ -15,46 +15,21 @@ Report back "done", plus anything that looked wrong.
 
 ## Run now
 - **H-36** (2026-10-09, after the overnight run) Undo the night's settings. Skip the governor line
-  if H-43 or T-054's DP-1 run is the same day; they want `performance` too:
+  if another DP-1 bench night (H-45, T-060's check, T-054) is close; they want `performance`
+  too:
   ```
   sudo cpupower frequency-set -g powersave
   ```
   Start swayidle again as your sway config does (or `swaymsg reload` if it is an `exec_always`),
   and switch polybar's "always on" off.
   Report back: "done".
-- **H-43** (2026-10-09; 2026-10-11: tonight's series, H-45's day 1 folded in; unblocks
-  T-057's end, T-054, T-058's last two checks, bench_kit's O-1) One night, one go, about 6
-  hours. You do two things:
-  1. Close your own Unda and Unda GUI (Unda's `--strict` preflight refuses its batch while
-     they run), any image viewer and any game.
-  2. Say "go night" and leave the screen until morning.
-
-  It relies on what is set now: governor `performance`, swayidle not running (it only
-  powers the outputs off after 15 minutes idle; if you start it again, switch on waybar's
-  idle inhibitor instead), and the running kernel being the installed one (no system update
-  before the night; Unda's preflight checks it). The LLM then runs, in series, each one
-  going on even if the one before failed:
-  ```
-  python -I bench/chunks.py --run reliability --keep-going --max-wait-min 30
-  python -I bench/chunks.py --run t058-dp1 --keep-going --max-wait-min 30
-  python -I bench/chunks.py --run parity --keep-going --max-wait-min 30
-  cd ../music_player && python -I bench/bench.py --strict
-  ```
-  - reliability: the repeat check on DP-1, ~45 min;
-  - t058-dp1: the pics2 calibrate and XnViewMP on 50 -> 60 MP, ~5 min (journal 0113);
-  - parity: day 1 of two, DP-1 chunks each followed by its headless twin, ~2 h;
-  - Unda's batch 2: headless, 5 runs of 26 contenders, ~2.5 h, on the installed `unda`. It
-    starts once load1 is under 1.5 (polled every 30 s, given up after 15 min); a preflight
-    refusal is not retried. The LLM only launches it, stops it only through its process
-    group, and never touches ../music_player's files; Unda's own session folds the results
-    (unda handoff 2026-10-11).
-  Logs go to `~/tmp/bench-night-2026-10-11/`.
-  Report back: "go night".
-- **H-45** (2026-10-09, unblocks bench_kit's O-1 verdict; after H-43, which runs day 1) Two
+- **H-45** (2026-10-09, unblocks bench_kit's O-1 verdict) **On hold until the kit rules:**
+  day 1 ran on 2026-10-11 (journal 0114) and its window-level metrics already FAIL. The kit
+  is asked whether day 2 is still needed, and whether it waits for T-060. Two
   parity runs, on two different days, about 2 hours each; day 2 is left. The DP-1 chunks
   take the screen; each is followed at once by its headless twin (bench_kit handoff
-  2026-10-09; the kit's D-015 wants two days). Same settings as H-43: governor
-  `performance`, swayidle not running. The LLM runs, per day:
+  2026-10-09; the kit's D-015 wants two days). Same settings as the 2026-10-11 night:
+  governor `performance`, swayidle not running. The LLM runs, per day:
   ```
   python -I bench/chunks.py --run parity --keep-going --max-wait-min 30
   ```
@@ -69,6 +44,18 @@ Items the owner put off: moved here unchanged, steps and all; nothing waits on o
 session chases it until the owner moves it back to Run now or Decide.
 
 ## Decide
+- **H-46** (2026-10-11, unblocks T-060, T-054, T-058; journal 0114) Two rulings from the
+  night's results:
+  1. **T-060 (tier 2):** on DP-1 the bench sets `swaymsg default_border none` at start and
+     restores `normal` at exit, so its windows have no titlebar, like the headless rig. The
+     titlebar is the repeat check's FAIL. Side effect: a window you open during a DP-1 run
+     has no titlebar either; after a crashed run, `swaymsg default_border normal` restores
+     it. Yes / no?
+  2. **T-058, XnViewMP's next on 50 -> 60 MP:** it does show image 2, but the probe square
+     is flat in XnViewMP's smaller picture. (a) Record an exclusion (`skip_next`), or
+     (b) teach the square choice about viewer toolbars, if an offline check shows no other
+     pair's squares move (else (a)). The LLM recommends (b).
+  Report back: "1 yes / no, 2 a / b".
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
   Z20 (Core m5-6Y57, in the home network - exarch's S1 box, powered on only on demand). Tell the
   LLM when it is up; the LLM then writes the exact install + `blik --selftest` + timed-open

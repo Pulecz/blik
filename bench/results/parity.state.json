@@ -1,0 +1,77 @@
+{
+ "chunks": {
+  "hl-p-g80": {
+   "csv": [
+    "bench/results/2026-10-11-desktop-headless-parity-hl-p-g80.csv"
+   ],
+   "finished": "2026-10-11 07:03",
+   "minutes": 16.1,
+   "note": "",
+   "result": "done"
+  },
+  "hl-p-gallery": {
+   "csv": [
+    "bench/results/2026-10-11-desktop-headless-parity-hl-p-gallery.csv"
+   ],
+   "finished": "2026-10-11 07:04",
+   "minutes": 1.0,
+   "note": "",
+   "result": "done"
+  },
+  "hl-p-rel": {
+   "csv": [
+    "bench/results/2026-10-11-desktop-headless-parity-hl-p-rel.csv"
+   ],
+   "finished": "2026-10-11 06:34",
+   "minutes": 5.0,
+   "note": "",
+   "result": "done"
+  },
+  "p-g80": {
+   "csv": [
+    "bench/results/2026-10-11-desktop-parity-p-g80.csv"
+   ],
+   "finished": "2026-10-11 06:47",
+   "minutes": 13.2,
+   "note": "",
+   "result": "done"
+  },
+  "p-gallery": {
+   "csv": [
+    "bench/results/2026-10-11-desktop-parity-p-gallery.csv"
+   ],
+   "finished": "2026-10-11 07:03",
+   "minutes": 0.6,
+   "note": "",
+   "result": "done"
+  },
+  "p-rel": {
+   "csv": [
+    "bench/results/2026-10-11-desktop-parity-p-rel.csv"
+   ],
+   "finished": "2026-10-11 06:29",
+   "minutes": 5.0,
+   "note": "",
+   "result": "done"
+  },
+  "parity-g80": {
+   "finished": "2026-10-11 07:04",
+   "minutes": 0,
+   "note": "33 flagged, 60 rows comparable (p-g80 vs hl-p-g80)",
+   "result": "FAIL"
+  },
+  "parity-gallery": {
+   "finished": "2026-10-11 07:04",
+   "minutes": 0,
+   "note": "4 flagged, 19 rows comparable (p-gallery vs hl-p-gallery)",
+   "result": "FAIL"
+  },
+  "parity-rel": {
+   "finished": "2026-10-11 07:04",
+   "minutes": 0,
+   "note": "11 flagged, 37 rows comparable (p-rel vs hl-p-rel)",
+   "result": "FAIL"
+  }
+ },
+ "marks": []
+}

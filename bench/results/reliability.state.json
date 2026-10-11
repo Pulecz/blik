@@ -1,0 +1,55 @@
+{
+ "chunks": {
+  "rel-A": {
+   "csv": [
+    "bench/results/2026-10-11-desktop-reliability-rel-A.csv"
+   ],
+   "finished": "2026-10-11 06:02",
+   "minutes": 3.7,
+   "note": "",
+   "result": "done"
+  },
+  "rel-AvB": {
+   "finished": "2026-10-11 06:21",
+   "minutes": 0,
+   "note": "2 flagged, 31 rows comparable (rel-A vs rel-B)",
+   "result": "FAIL"
+  },
+  "rel-AvC": {
+   "finished": "2026-10-11 06:21",
+   "minutes": 0,
+   "note": "0 flagged, 31 rows comparable (rel-A vs rel-C)",
+   "result": "PASS"
+  },
+  "rel-B": {
+   "csv": [
+    "bench/results/2026-10-11-desktop-reliability-rel-B.csv"
+   ],
+   "finished": "2026-10-11 06:06",
+   "minutes": 4.2,
+   "note": "",
+   "result": "done"
+  },
+  "rel-C": {
+   "csv": [
+    "bench/results/2026-10-11-desktop-reliability-rel-C.csv"
+   ],
+   "finished": "2026-10-11 06:20",
+   "minutes": 13.7,
+   "note": "",
+   "result": "done"
+  },
+  "rel-blik-unpinned": {
+   "csv": [
+    "bench/results/2026-10-11-desktop-reliability-rel-blik-unpinned.csv"
+   ],
+   "finished": "2026-10-11 06:21",
+   "minutes": 1.9,
+   "note": "",
+   "result": "done"
+  }
+ },
+ "marks": [
+  "rel-AvB FAIL (2 flagged, 31 rows comparable (rel-A vs rel-B)): numbers after it are not trusted until the noise is found"
+ ]
+}

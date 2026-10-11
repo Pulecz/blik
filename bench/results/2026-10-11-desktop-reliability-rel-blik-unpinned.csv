@@ -1,0 +1,323 @@
+# date: 2026-10-11
+# host: desktop
+# kernel: 7.2.9-arch1-1
+# cpu: AMD Ryzen 9 9950X3D 16-Core Processor
+# governor: performance
+# sway: sway 1:1.12-4
+# mesa: mesa 1:26.2.4-1
+# grim: grim 1.5.0-2
+# wtype: wtype 0.4-2
+# output: DP-1 3440x1440@175Hz scale 1.0
+# contender_cpus: all (unpinned)
+# rig: display (the owner's sway)
+# no_net: yes (bench_kit NO_NET)
+# probe: grim region probe, PAUSED from each launch until its window maps (D-117) and during idle / occluded / panel windows (journal 0099)
+# set: g80-jpeg
+# metric units: ms | pct | kB | ratio; valid=no rows are kept for the record and excluded from the charts
+viewer,version,condition,metric,unit,run,value,valid,note
+blik,blik 0.6.25,first-run,open_t_map,ms,0,53.8,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,first-run,open_t_change,ms,0,68.0,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,first-run,open_t_image,ms,0,153.7,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=28ms"
+blik,blik 0.6.25,first-run,open_ncc_fit,ratio,0,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,first-run,probe_delta_internal,ms,0,28.1,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.25,first-run,blik_t_run_native,ms,0,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.25,first-run,blik_t_event_loop,ms,0,1.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.25,first-run,blik_t_window,ms,0,2.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.25,first-run,blik_t_wgpu_instance,ms,0,28.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.25,first-run,blik_t_wgpu_device,ms,0,40.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.25,first-run,blik_t_integration,ms,0,40.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.25,first-run,blik_t_egui_winit,ms,0,40.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.25,first-run,blik_t_app_new,ms,0,40.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.25,first-run,blik_t_first_frame,ms,0,42.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.25,first-run,blik_decode_ms,ms,0,71.8,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.25,first-run,blik_scale_ms,ms,0,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.25,first-run,blik_upload_ms,ms,0,8.1,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.25,first-run,next_t_image,ms,0,36.3,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=20ms
+blik,blik 0.6.25,warm,open_t_map,ms,1,56.2,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,open_t_change,ms,1,66.2,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,open_t_image,ms,1,155.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=20ms"
+blik,blik 0.6.25,warm,open_ncc_fit,ratio,1,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,probe_delta_internal,ms,1,26.8,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.25,warm,blik_t_run_native,ms,1,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.25,warm,blik_t_event_loop,ms,1,1.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.25,warm,blik_t_window,ms,1,2.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.25,warm,blik_t_wgpu_instance,ms,1,27.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.25,warm,blik_t_wgpu_device,ms,1,38.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.25,warm,blik_t_integration,ms,1,38.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.25,warm,blik_t_egui_winit,ms,1,39.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.25,warm,blik_t_app_new,ms,1,39.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.25,warm,blik_t_first_frame,ms,1,41.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.25,warm,blik_decode_ms,ms,1,74.2,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_scale_ms,ms,1,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_upload_ms,ms,1,8.7,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.25,warm,next_t_image,ms,1,28.2,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=15ms
+blik,blik 0.6.25,warm,idle_cpu,pct,1,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); 5.0s after a 3s settle
+blik,blik 0.6.25,warm,idle_rss,kB,1,274124,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); VmRSS after the idle window
+blik,blik 0.6.25,warm,idle_vram,kB,1,140716.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident VRAM over the process's DRM clients (fdinfo)
+blik,blik 0.6.25,warm,idle_gtt,kB,1,4104.0,yes,"max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident GTT (system RAM mapped for the GPU), same source"
+blik,blik 0.6.25,warm,idle_vram_dev_delta,kB,1,140756.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.25,warm,idle_vram_dev_delta,kB,1,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.25,warm,open_t_map,ms,2,55.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,open_t_change,ms,2,64.1,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,open_t_image,ms,2,172.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=22ms"
+blik,blik 0.6.25,warm,open_ncc_fit,ratio,2,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,probe_delta_internal,ms,2,41.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.25,warm,blik_t_run_native,ms,2,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.25,warm,blik_t_event_loop,ms,2,1.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.25,warm,blik_t_window,ms,2,2.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.25,warm,blik_t_wgpu_instance,ms,2,30.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.25,warm,blik_t_wgpu_device,ms,2,42.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.25,warm,blik_t_integration,ms,2,42.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.25,warm,blik_t_egui_winit,ms,2,42.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.25,warm,blik_t_app_new,ms,2,42.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.25,warm,blik_t_first_frame,ms,2,43.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.25,warm,blik_decode_ms,ms,2,74.4,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_scale_ms,ms,2,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_upload_ms,ms,2,9.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.25,warm,next_t_image,ms,2,41.6,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=22ms
+blik,blik 0.6.25,warm,idle_cpu,pct,2,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); 5.0s after a 3s settle
+blik,blik 0.6.25,warm,idle_rss,kB,2,273512,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); VmRSS after the idle window
+blik,blik 0.6.25,warm,idle_vram,kB,2,140716.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident VRAM over the process's DRM clients (fdinfo)
+blik,blik 0.6.25,warm,idle_gtt,kB,2,4104.0,yes,"max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident GTT (system RAM mapped for the GPU), same source"
+blik,blik 0.6.25,warm,idle_vram_dev_delta,kB,2,140756.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.25,warm,idle_vram_dev_delta,kB,2,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.25,warm,open_t_map,ms,3,67.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,open_t_change,ms,3,73.2,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,open_t_image,ms,3,162.3,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=19ms"
+blik,blik 0.6.25,warm,open_ncc_fit,ratio,3,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,probe_delta_internal,ms,3,33.6,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.25,warm,blik_t_run_native,ms,3,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.25,warm,blik_t_event_loop,ms,3,1.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.25,warm,blik_t_window,ms,3,2.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.25,warm,blik_t_wgpu_instance,ms,3,27.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.25,warm,blik_t_wgpu_device,ms,3,39.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.25,warm,blik_t_integration,ms,3,40.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.25,warm,blik_t_egui_winit,ms,3,40.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.25,warm,blik_t_app_new,ms,3,40.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.25,warm,blik_t_first_frame,ms,3,41.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.25,warm,blik_decode_ms,ms,3,74.5,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_scale_ms,ms,3,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_upload_ms,ms,3,8.6,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.25,warm,next_t_image,ms,3,32.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=20ms
+blik,blik 0.6.25,warm,idle_cpu,pct,3,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); 5.0s after a 3s settle
+blik,blik 0.6.25,warm,idle_rss,kB,3,272324,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); VmRSS after the idle window
+blik,blik 0.6.25,warm,idle_vram,kB,3,136772.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident VRAM over the process's DRM clients (fdinfo)
+blik,blik 0.6.25,warm,idle_gtt,kB,3,4104.0,yes,"max_tex downscale + ColorImage + load_texture of the first image (UI thread); resident GTT (system RAM mapped for the GPU), same source"
+blik,blik 0.6.25,warm,idle_vram_dev_delta,kB,3,136812.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:03:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.25,warm,idle_vram_dev_delta,kB,3,0.0,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); device 0000:7d:00.0: VRAM used now minus before the launch (sysfs)
+blik,blik 0.6.25,warm,open_t_map,ms,4,54.0,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,open_t_change,ms,4,63.2,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,open_t_image,ms,4,160.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=18ms"
+blik,blik 0.6.25,warm,open_ncc_fit,ratio,4,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,probe_delta_internal,ms,4,32.3,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.25,warm,blik_t_run_native,ms,4,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.25,warm,blik_t_event_loop,ms,4,1.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.25,warm,blik_t_window,ms,4,2.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.25,warm,blik_t_wgpu_instance,ms,4,28.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.25,warm,blik_t_wgpu_device,ms,4,40.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.25,warm,blik_t_integration,ms,4,41.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.25,warm,blik_t_egui_winit,ms,4,41.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.25,warm,blik_t_app_new,ms,4,41.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.25,warm,blik_t_first_frame,ms,4,42.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.25,warm,blik_decode_ms,ms,4,72.1,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_scale_ms,ms,4,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_upload_ms,ms,4,10.7,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.25,warm,next_t_image,ms,4,30.7,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=18ms
+blik,blik 0.6.25,warm,open_t_map,ms,5,62.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik,blik 0.6.25,warm,open_t_change,ms,5,69.3,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik,blik 0.6.25,warm,open_t_image,ms,5,156.2,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1385; probe_period_max=16ms"
+blik,blik 0.6.25,warm,open_ncc_fit,ratio,5,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik,blik 0.6.25,warm,probe_delta_internal,ms,5,25.0,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.25,warm,blik_t_run_native,ms,5,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.25,warm,blik_t_event_loop,ms,5,1.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.25,warm,blik_t_window,ms,5,2.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.25,warm,blik_t_wgpu_instance,ms,5,28.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.25,warm,blik_t_wgpu_device,ms,5,41.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.25,warm,blik_t_integration,ms,5,42.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.25,warm,blik_t_egui_winit,ms,5,42.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.25,warm,blik_t_app_new,ms,5,42.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.25,warm,blik_t_first_frame,ms,5,44.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.25,warm,blik_decode_ms,ms,5,74.8,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_scale_ms,ms,5,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_upload_ms,ms,5,8.4,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.25,warm,next_t_image,ms,5,28.3,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=18ms
+blik,blik 0.6.25,warm,open_t_map,ms,6,52.8,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,open_t_change,ms,6,61.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,open_t_image,ms,6,149.6,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=18ms"
+blik,blik 0.6.25,warm,open_ncc_fit,ratio,6,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,probe_delta_internal,ms,6,23.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.25,warm,blik_t_run_native,ms,6,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.25,warm,blik_t_event_loop,ms,6,1.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.25,warm,blik_t_window,ms,6,2.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.25,warm,blik_t_wgpu_instance,ms,6,27.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.25,warm,blik_t_wgpu_device,ms,6,39.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.25,warm,blik_t_integration,ms,6,40.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.25,warm,blik_t_egui_winit,ms,6,40.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.25,warm,blik_t_app_new,ms,6,40.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.25,warm,blik_t_first_frame,ms,6,41.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.25,warm,blik_decode_ms,ms,6,72.0,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_scale_ms,ms,6,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_upload_ms,ms,6,8.6,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.25,warm,next_t_image,ms,6,39.5,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=21ms
+blik,blik 0.6.25,warm,open_t_map,ms,7,62.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik,blik 0.6.25,warm,open_t_change,ms,7,69.1,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik,blik 0.6.25,warm,open_t_image,ms,7,158.8,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1385; probe_period_max=15ms"
+blik,blik 0.6.25,warm,open_ncc_fit,ratio,7,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik,blik 0.6.25,warm,probe_delta_internal,ms,7,30.6,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.25,warm,blik_t_run_native,ms,7,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.25,warm,blik_t_event_loop,ms,7,1.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.25,warm,blik_t_window,ms,7,2.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.25,warm,blik_t_wgpu_instance,ms,7,28.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.25,warm,blik_t_wgpu_device,ms,7,40.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.25,warm,blik_t_integration,ms,7,41.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.25,warm,blik_t_egui_winit,ms,7,41.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.25,warm,blik_t_app_new,ms,7,41.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.25,warm,blik_t_first_frame,ms,7,43.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.25,warm,blik_decode_ms,ms,7,72.4,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_scale_ms,ms,7,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_upload_ms,ms,7,8.8,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.25,warm,next_t_image,ms,7,39.6,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=21ms
+blik,blik 0.6.25,warm,open_t_map,ms,8,53.3,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,open_t_change,ms,8,64.1,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,open_t_image,ms,8,147.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=22ms"
+blik,blik 0.6.25,warm,open_ncc_fit,ratio,8,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,probe_delta_internal,ms,8,20.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.25,warm,blik_t_run_native,ms,8,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.25,warm,blik_t_event_loop,ms,8,1.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.25,warm,blik_t_window,ms,8,2.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.25,warm,blik_t_wgpu_instance,ms,8,28.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.25,warm,blik_t_wgpu_device,ms,8,40.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.25,warm,blik_t_integration,ms,8,40.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.25,warm,blik_t_egui_winit,ms,8,40.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.25,warm,blik_t_app_new,ms,8,40.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.25,warm,blik_t_first_frame,ms,8,42.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.25,warm,blik_decode_ms,ms,8,72.5,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_scale_ms,ms,8,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_upload_ms,ms,8,8.3,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.25,warm,next_t_image,ms,8,37.5,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=18ms
+blik,blik 0.6.25,warm,open_t_map,ms,9,53.7,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,open_t_change,ms,9,62.7,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,open_t_image,ms,9,164.6,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=18ms"
+blik,blik 0.6.25,warm,open_ncc_fit,ratio,9,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,probe_delta_internal,ms,9,33.6,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.25,warm,blik_t_run_native,ms,9,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.25,warm,blik_t_event_loop,ms,9,1.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.25,warm,blik_t_window,ms,9,2.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.25,warm,blik_t_wgpu_instance,ms,9,27.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.25,warm,blik_t_wgpu_device,ms,9,38.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.25,warm,blik_t_integration,ms,9,38.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.25,warm,blik_t_egui_winit,ms,9,39.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.25,warm,blik_t_app_new,ms,9,39.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.25,warm,blik_t_first_frame,ms,9,40.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.25,warm,blik_decode_ms,ms,9,74.4,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_scale_ms,ms,9,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_upload_ms,ms,9,11.5,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.25,warm,next_t_image,ms,9,40.5,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=20ms
+blik,blik 0.6.25,warm,open_t_map,ms,10,73.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,open_t_change,ms,10,82.7,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,open_t_image,ms,10,174.5,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=19ms"
+blik,blik 0.6.25,warm,open_ncc_fit,ratio,10,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,probe_delta_internal,ms,10,26.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.25,warm,blik_t_run_native,ms,10,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.25,warm,blik_t_event_loop,ms,10,1.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.25,warm,blik_t_window,ms,10,2.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.25,warm,blik_t_wgpu_instance,ms,10,27.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.25,warm,blik_t_wgpu_device,ms,10,59.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.25,warm,blik_t_integration,ms,10,59.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.25,warm,blik_t_egui_winit,ms,10,59.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.25,warm,blik_t_app_new,ms,10,59.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.25,warm,blik_t_first_frame,ms,10,61.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.25,warm,blik_decode_ms,ms,10,72.9,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_scale_ms,ms,10,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_upload_ms,ms,10,9.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.25,warm,next_t_image,ms,10,32.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=21ms
+blik,blik 0.6.25,warm,open_t_map,ms,11,65.0,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik,blik 0.6.25,warm,open_t_change,ms,11,70.7,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik,blik 0.6.25,warm,open_t_image,ms,11,157.3,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1385; probe_period_max=11ms"
+blik,blik 0.6.25,warm,open_ncc_fit,ratio,11,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik,blik 0.6.25,warm,probe_delta_internal,ms,11,24.8,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.25,warm,blik_t_run_native,ms,11,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.25,warm,blik_t_event_loop,ms,11,1.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.25,warm,blik_t_window,ms,11,2.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.25,warm,blik_t_wgpu_instance,ms,11,29.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.25,warm,blik_t_wgpu_device,ms,11,45.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.25,warm,blik_t_integration,ms,11,45.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.25,warm,blik_t_egui_winit,ms,11,45.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.25,warm,blik_t_app_new,ms,11,45.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.25,warm,blik_t_first_frame,ms,11,47.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.25,warm,blik_decode_ms,ms,11,73.7,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_scale_ms,ms,11,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_upload_ms,ms,11,8.5,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.25,warm,next_t_image,ms,11,38.2,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=19ms
+blik,blik 0.6.25,warm,open_t_map,ms,12,55.1,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,open_t_change,ms,12,61.3,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,open_t_image,ms,12,156.5,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=17ms"
+blik,blik 0.6.25,warm,open_ncc_fit,ratio,12,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,probe_delta_internal,ms,12,27.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.25,warm,blik_t_run_native,ms,12,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.25,warm,blik_t_event_loop,ms,12,1.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.25,warm,blik_t_window,ms,12,2.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.25,warm,blik_t_wgpu_instance,ms,12,31.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.25,warm,blik_t_wgpu_device,ms,12,41.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.25,warm,blik_t_integration,ms,12,42.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.25,warm,blik_t_egui_winit,ms,12,42.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.25,warm,blik_t_app_new,ms,12,42.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.25,warm,blik_t_first_frame,ms,12,44.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.25,warm,blik_decode_ms,ms,12,73.7,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_scale_ms,ms,12,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_upload_ms,ms,12,8.8,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.25,warm,next_t_image,ms,12,35.8,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=18ms
+blik,blik 0.6.25,warm,open_t_map,ms,13,53.2,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,open_t_change,ms,13,62.0,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,open_t_image,ms,13,149.7,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=18ms"
+blik,blik 0.6.25,warm,open_ncc_fit,ratio,13,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,probe_delta_internal,ms,13,23.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.25,warm,blik_t_run_native,ms,13,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.25,warm,blik_t_event_loop,ms,13,1.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.25,warm,blik_t_window,ms,13,2.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.25,warm,blik_t_wgpu_instance,ms,13,28.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.25,warm,blik_t_wgpu_device,ms,13,40.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.25,warm,blik_t_integration,ms,13,41.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.25,warm,blik_t_egui_winit,ms,13,41.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.25,warm,blik_t_app_new,ms,13,41.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.25,warm,blik_t_first_frame,ms,13,43.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.25,warm,blik_decode_ms,ms,13,72.4,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_scale_ms,ms,13,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_upload_ms,ms,13,8.3,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.25,warm,next_t_image,ms,13,38.3,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=20ms
+blik,blik 0.6.25,warm,open_t_map,ms,14,62.6,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik,blik 0.6.25,warm,open_t_change,ms,14,69.5,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik,blik 0.6.25,warm,open_t_image,ms,14,160.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1385; probe_period_max=15ms"
+blik,blik 0.6.25,warm,open_ncc_fit,ratio,14,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1385"
+blik,blik 0.6.25,warm,probe_delta_internal,ms,14,28.6,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.25,warm,blik_t_run_native,ms,14,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.25,warm,blik_t_event_loop,ms,14,1.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.25,warm,blik_t_window,ms,14,2.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.25,warm,blik_t_wgpu_instance,ms,14,29.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.25,warm,blik_t_wgpu_device,ms,14,41.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.25,warm,blik_t_integration,ms,14,41.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.25,warm,blik_t_egui_winit,ms,14,42.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.25,warm,blik_t_app_new,ms,14,42.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.25,warm,blik_t_first_frame,ms,14,43.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.25,warm,blik_decode_ms,ms,14,75.4,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_scale_ms,ms,14,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_upload_ms,ms,14,9.1,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.25,warm,next_t_image,ms,14,38.5,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=19ms
+blik,blik 0.6.25,warm,open_t_map,ms,15,55.2,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,open_t_change,ms,15,61.2,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,open_t_image,ms,15,156.2,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416; probe_period_max=17ms"
+blik,blik 0.6.25,warm,open_ncc_fit,ratio,15,0.9,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; app_id=blik class=None shell=xdg_shell rect=3440x1416"
+blik,blik 0.6.25,warm,probe_delta_internal,ms,15,24.4,yes,"default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived); prints an internal first-paint stamp the probe is validated against; external t_image minus blik's own first-paint stamp"
+blik,blik 0.6.25,warm,blik_t_run_native,ms,15,0.0,yes,"ms from main() to eframe::run_native (blik's own start: config, file list); ms from main() to eframe::run_native (blik's own start: config, file list)"
+blik,blik 0.6.25,warm,blik_t_event_loop,ms,15,1.0,yes,ms from main() to the winit event loop (Wayland connection); ms from main() to the winit event loop (Wayland connection)
+blik,blik 0.6.25,warm,blik_t_window,ms,15,2.0,yes,ms from main() to the window created (its first configure); ms from main() to the window created (its first configure)
+blik,blik 0.6.25,warm,blik_t_wgpu_instance,ms,15,28.0,yes,"ms from main() to the wgpu instance (Vulkan loader, ICDs, layers); ms from main() to the wgpu instance (Vulkan loader, ICDs, layers)"
+blik,blik 0.6.25,warm,blik_t_wgpu_device,ms,15,40.0,yes,ms from main() to surface + adapter + device + surface configured; ms from main() to surface + adapter + device + surface configured
+blik,blik 0.6.25,warm,blik_t_integration,ms,15,40.0,yes,ms from main() to eframe's EpiIntegration::new done; ms from main() to eframe's EpiIntegration::new done
+blik,blik 0.6.25,warm,blik_t_egui_winit,ms,15,40.0,yes,"ms from main() to egui_winit::State::new done (clipboard, input state); ms from main() to egui_winit::State::new done (clipboard, input state)"
+blik,blik 0.6.25,warm,blik_t_app_new,ms,15,40.0,yes,ms from main() to App::new (eframe + wgpu init done); ms from main() to App::new (eframe + wgpu init done)
+blik,blik 0.6.25,warm,blik_t_first_frame,ms,15,42.0,yes,ms from main() to the first ui() frame; ms from main() to the first ui() frame
+blik,blik 0.6.25,warm,blik_decode_ms,ms,15,72.7,yes,decode() wall time of the first image (worker thread); decode() wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_scale_ms,ms,15,0.0,yes,fit-scale wall time of the first image (worker thread); fit-scale wall time of the first image (worker thread)
+blik,blik 0.6.25,warm,blik_upload_ms,ms,15,12.1,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); max_tex downscale + ColorImage + load_texture of the first image (UI thread)
+blik,blik 0.6.25,warm,next_t_image,ms,15,36.9,yes,max_tex downscale + ColorImage + load_texture of the first image (UI thread); dwell=1500; key=Right; tap=20ms; probe_period_max=19ms
