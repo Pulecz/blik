@@ -16,6 +16,19 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-52** (2026-10-11, closes T-063 + T-074; then tag v0.6.26) Install 0.6.26 and use it from
+  a media library organizer. The release: a media library organizer can drive blik like mpv (`--input-ipc-server`, the same commands,
+  keys and events a media library organizer sends mpv) and blik opens a media library organizer's `http://.../blob/...` pictures with
+  a media library organizer's login header (journal 0124). Your a media library organizer session first applies
+  `~/playground/claude/a media library organizer/image_viewer_organizator_handoff.md` (it routes
+  picture-only lists to blik; videos stay on mpv). The script checks the version, runs the IPC
+  test against the installed blik in the bench kit's private headless sway (never your
+  screen, about 30 s), then asks you to open a picture list from a media library organizer, riffle, rate one with
+  1-5, press Tab twice, quit, and answer y / n. Everything goes to `h52.log`.
+  ```
+  cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf && cd .. && sh h52.sh
+  ```
+  Report back: "done" (the LLM reads h52.log), plus anything that looked wrong.
 - **H-36** (2026-10-09, after the overnight run) Undo the night's settings. Skip the governor line
   if another DP-1 bench night (H-45, T-061's runs, T-054) is close; they want `performance`
   too:
