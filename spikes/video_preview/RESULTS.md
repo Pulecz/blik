@@ -11,7 +11,7 @@ headless, cmdbench n = 5 round-robin (2 on the truncated clips), box free (marke
 | clip | path A first frame (fit / 256 px) | path B first frame, in process (fit / 256 px) | A preview 8 | B preview 8 |
 |---|---|---|---|---|
 | drone 4K60 H.264 | 99 / 84 ms | 34 / 17 ms (wall 60 / 41) | 1116 ms | 69 ms |
-| phone 4K HEVC 10-bit | 159 / 140 ms | 70 / 52 ms (wall 93 / 75) | 2737 ms | 412 ms |
+| phone 4K HEVC 10-bit | 159 / 140 ms | 70 / 52 ms (wall 93 / 75) | 2737 ms | 412 ms (1 distinct frame: below) |
 | phone 1080p60 H.264 | 67 / 48 ms | 6 / 5 ms (wall 31 / 31) | 555 ms | 20 ms |
 | 3 min 1080p30 (the seeks) | 100 / 69 ms | 10 / 8 ms (wall 48 / 46) | 825 ms | 21 ms |
 
@@ -71,11 +71,64 @@ H.264 8-bit, 408-1280 px tall, none rotated (the owner: representative).
 
 Medians (max where it differs). Every clip inside the bars on both paths; B is 4-10x faster.
 
+## Looking at the frames (2026-10-12)
+The owner's question after H-55, "I should rather see the clips no?", found two things the
+timings could not. Run by the LLM, headless, marker free; the box carried 1.5-3 foreign cores
+(median, own L3) from another session's unmarked load, so absolute times are high, the ranks
+stand.
+
+**Colour: swscale's default matrix shifts HD colours.** ffmpeg-next's scaler converts YUV with
+BT.601 coefficients unless told otherwise; HD video is BT.709. On the generated clips, B's first
+frame against the `ffmpeg` program's, mean absolute difference per channel (0-255):
+
+| clip | tags | swscale default | the stream's matrix and range |
+|---|---|---|---|
+| solid, BT.709 limited | BT709 MPEG | 5.0 | 0.0 |
+| solid, BT.709 full | BT709 JPEG | 5.3 | 0.0 |
+| solid, BT.601 limited | SMPTE170M MPEG | 0.0 | 0.0 |
+| testsrc 720p | BT709 MPEG | 5.9 | 0.0 |
+| testsrc2 4K HEVC 10-bit | BT709 MPEG | 7.1 | 0.0 |
+
+- The solid 0x3080C0 = (48, 128, 192) BT.709 clip came back as (52, 128, 185) with the default and
+  (44, 125, 189) with the stream's matrix, the same as the `ffmpeg` program. The YUV in the file
+  is right (114, 164, 90 against 115, 164, 90 computed); the last 1-3 levels are swscale's fast
+  rounding in both paths (not tried: SWS_ACCURATE_RND).
+- The fix is `sws_setColorspaceDetails` with the frame's colour space and range. The "untagged"
+  clip came out tagged BT709 anyway (ffmpeg carried the tag through), so the rule for a truly
+  untagged frame (BT.709 from 720 lines up, as players do) is untested.
+
+**Previews: the keyframe before each point repeats frames on a sparse-keyframe clip.** B's
+preview decoded the keyframe at or before each of the 8 points. The 4K HEVC clip has one
+keyframe in 6 s (x265's default interval), so all 8 frames were frame 0: its 412 ms above is not
+a preview. A's `-ss` decodes on to each point, so the A / B preview comparison was unequal work.
+`B-preview8-exact` decodes on too. n = 5 medians, ms (`distinct` of 8 in brackets):
+
+| clip (keyframe interval) | A (exact) | B keyframe | B exact, 1 thread | B exact, frame threads |
+|---|---|---|---|---|
+| drone 4K60 H.264 (1 s) | 1133 | 72 (8) | 926 | 458 (8) |
+| phone 4K HEVC 10-bit (6 s, one) | 3002 | 432 (1) | 9803 | 2146 (8) |
+| phone 1080p60 H.264 (1 s) | 501 | 18 (8) | 239 | 155 (8) |
+| 3 min 1080p30 (2 s) | 531 | 18 (8) | 209 | 157 (8) |
+
+- The verdict's preview bar (8 frames of `long-1080p30-3min` in <= 1 s) still holds: 18 ms with
+  8 distinct frames, 157 ms exact.
+- On a sparse-keyframe 4K HEVC clip no path makes 1 s with 8 different frames (B threaded 2.1 s,
+  A 3.0 s); the keyframe preview is fast but shows one frame.
+- B's decoder ran on one thread (CPU 100 %) until the exact mode got frame threads; a single
+  keyframe gains nothing from them.
+
+**The frame sheets** (`sheet ... exact`, looked at by the LLM on the generated clips): testsrc's
+counter reads 0, 0, 1, 3, 4, 5, 6, 8, 9 across the 9 cells; the 4K HEVC sheet shows 9 different
+moments; the colour bars look right. The owner's clips: H-56.
+
 ## What the plugin still has to answer (not measured here)
 - **Rotation:** phone clips carry a rotation (a display matrix); the frame must be turned like
   a JPEG's EXIF orientation.
 - **HDR:** 10-bit HDR (HLG / PQ) shown on an SDR screen needs tone mapping; the spike only
   scaled to 8-bit RGBA.
+- **Colour (answered 2026-10-12, above):** take the matrix and range from the stream.
+- **Sparse keyframes (found 2026-10-12, above):** show the keyframe frames at once, then fill in
+  exact frames on frame threads; how many of the owner's clips need it: H-56.
 - **Real footage:** H-55 confirmed H.264 up to 1280 px (above); 4K and HEVC camera footage is
   still unmeasured.
 - **Grid order:** a slow first frame must not block the pictures beside it; thumbnails go

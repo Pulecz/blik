@@ -31,6 +31,20 @@ Agent, no display, generated clips only. The owner's clips run later (H-55, aggr
    B also reports `internal_ms`, its time without the process start (in blik, B runs inside
    the already running app).
 3. Weight: B's stripped binary against a stub, and the libav* libraries it loads (`ldd`).
+4. Added 2026-10-12, after the verdict (the owner: "I should rather see the clips no?"):
+   - `sh spikes/video_preview/gen-look.sh` writes `bench/scratch/s17/look/`: solid
+     0x3080C0 clips turned into YUV by a stated matrix and range (BT.709 limited and full,
+     BT.601, one without tags), testsrc 720p (its frame counter) and a 4K HEVC 10-bit testsrc2;
+   - `video-preview diff CLIP`: B's first frame with swscale's default matrix and with the
+     stream's, each against the `ffmpeg` program's (mean absolute difference per channel);
+   - `video-preview sheet CLIP OUT.png [exact] [default]`: the first frame and 8 preview frames
+     as one 3 x 3 PNG;
+   - `python -I spikes/video_preview/bench.py CORPUS NAMES... --previews`: `A-preview8`,
+     `B-preview8` (the keyframe before each point) and `B-preview8-exact` (decoding on to each
+     point, frame threads), with `distinct` (how many of the 8 frames differ), into
+     `results/previews/` (`results/previews-1thread/`: the exact mode before its threads);
+   - `python -I spikes/video_preview/look.py FOLDER OUTDIR`: the sheets and the numbers on the
+     owner's clips (H-56), aggregate output only.
 
 ## PASS criterion (written before the run)
 One path, on the generated clips, gives all four:

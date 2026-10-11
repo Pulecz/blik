@@ -1,0 +1,135 @@
+{
+ "manifest_version": 2,
+ "project": "blik",
+ "bench_kit": "0.2.9 (v0.2.9)",
+ "host": "desktop",
+ "cpu_model": "AMD Ryzen 9 9950X3D 16-Core Processor",
+ "kernel": {
+  "running": "7.2.9-arch1-1",
+  "installed": "linux 7.2.9.arch1-1",
+  "match": true,
+  "modules_installed": true,
+  "cmdline": "BOOT_IMAGE=/vmlinuz-linux root=<redacted> rw loglevel=3 split_lock_detect=off",
+  "microcode": "amd-ucode 20260916-1"
+ },
+ "graphics": "not recorded (kind = cli)",
+ "kind": "cli",
+ "tested": {
+  "describe": "v0.6.31-2-g91fac3f-dirty",
+  "head": "c831afe961007e6c23e185aaee32b52cdb9f562d",
+  "log": [
+   "c831afe docs: H-55 done - 0.6.31 tagged, S17 confirmed on the owner's H.264 clips",
+   "d75d34b chore(spike): S17 bench requires bench_kit 0.2.9, monitor on every corpus (bench_kit handoff)",
+   "beaa08b chore(release): 0.6.31 - plugins + presets (T-066), repaint causes (T-056)",
+   "1e3dfe9 spike: S19 wasm_filter - PASS for wasmtime: a 24 MP blur in 1.84x native, no start cost (T-077, D-143, journal 0133)",
+   "4803d81 feat(verbose): name the repaint causes per second, none while idle (T-056, journal 0132)"
+  ],
+  "status_short": [
+   "M spikes/video_preview/Cargo.lock",
+   " M spikes/video_preview/Cargo.toml",
+   " M spikes/video_preview/bench.py",
+   " M spikes/video_preview/src/main.rs"
+  ]
+ },
+ "files_sha256": {},
+ "command": [],
+ "driver": null,
+ "contender_versions": {
+  "A-preview8": "ffmpeg 9.0.2",
+  "B-preview8": "ffmpeg-next 9.0.0",
+  "B-preview8-exact": "ffmpeg-next 9.0.0"
+ },
+ "cpu_affinity": {
+  "driver": "0-31",
+  "spawn_contender": "0-7,16-23"
+ },
+ "probes": [],
+ "profile": null,
+ "packages_count": 3406,
+ "packages_sha256": "81db4e855a587877c2c8ada25fe1f761aa87928f9585d091e768378971421e95",
+ "corpus": {
+  "label": "drone-4k60-h264",
+  "bytes": 81458278,
+  "files": 1
+ },
+ "start": {
+  "phase": "start",
+  "time": "2026-10-12T00:01:02+0200",
+  "uptime_s": 284315,
+  "load": [
+   "2.74",
+   "3.18",
+   "5.91"
+  ],
+  "mem_mb": {
+   "MemTotal": 94104,
+   "MemAvailable": 67760,
+   "SwapTotal": 8191,
+   "SwapFree": 6
+  },
+  "cpu_temp_c": {
+   "Tctl": 67.875,
+   "Tccd1": 52.625,
+   "Tccd2": 64.25
+  },
+  "top_cpu_processes": [
+   "program-1 4.0%",
+   "claude 3.0%",
+   "claude 3.0%",
+   "ssh 2.0%",
+   "python 2.0%",
+   "python 2.0%",
+   "pipewire 1.0%",
+   "nvtop 1.0%",
+   "kworker/u130:6-events_unbound 1.0%",
+   "claude 1.0%"
+  ],
+  "cpu": {
+   "governor": "performance",
+   "epp": "performance",
+   "driver": "amd-pstate-epp",
+   "boost": "1",
+   "online_cpus": 32
+  }
+ },
+ "end": {
+  "phase": "end",
+  "time": "2026-10-12T00:01:14+0200",
+  "uptime_s": 284327,
+  "load": [
+   "2.70",
+   "3.16",
+   "5.86"
+  ],
+  "mem_mb": {
+   "MemTotal": 94104,
+   "MemAvailable": 66889,
+   "SwapTotal": 8191,
+   "SwapFree": 6
+  },
+  "cpu_temp_c": {
+   "Tctl": 70.25,
+   "Tccd1": 50.625,
+   "Tccd2": 61.375
+  },
+  "top_cpu_processes": [
+   "pacman 6.0%",
+   "claude 5.0%",
+   "claude 5.0%",
+   "program-1 4.0%",
+   "claude 4.0%",
+   "sway 2.0%",
+   "kworker/u130:6-ext4-rsv-conversion 2.0%",
+   "claude 2.0%",
+   "btop 2.0%",
+   "bash 2.0%"
+  ],
+  "cpu": {
+   "governor": "performance",
+   "epp": "performance",
+   "driver": "amd-pstate-epp",
+   "boost": "1",
+   "online_cpus": 32
+  }
+ }
+}

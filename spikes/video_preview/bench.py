@@ -3,7 +3,7 @@
 process), n = 5 round-robin per clip. B's own time (its process start excluded) is the extra metric
 `internal_ms`. Results: spikes/video_preview/results/*.csv + manifests.
 
-  python -I spikes/video_preview/bench.py [corpus]
+  python -I spikes/video_preview/bench.py [corpus] [names...] [--previews]
 """
 import json
 import sys
@@ -33,6 +33,8 @@ def internal(c, work, corpus):
     extra = {"internal_ms": (round(d["internal_ms"], 2), "ms")}
     if "decode_ms" in d:
         extra["decode_ms"] = (round(d["decode_ms"], 2), "ms")
+    if "distinct" in d:
+        extra["distinct"] = (d["distinct"], "frames")
     if d.get("failed"):
         return False, f"{d['failed']} clips failed", extra
     return True, "", extra
@@ -62,15 +64,28 @@ def clip_contenders():
     ]
 
 
+def preview_contenders():
+    """`--previews` (the frame sheets, H-56): B's keyframe preview repeats frames on a long-GOP clip;
+    B exact decodes on to each point, as A's `-ss` does. The CSVs go to results/previews/."""
+    return [
+        cmdbench.Contender("A-preview8", b("hook-preview", clip, 8, 256), "ffmpeg 9.0.2", internal),
+        cmdbench.Contender("B-preview8", b("preview", clip, 8, 256), "ffmpeg-next 9.0.0", internal),
+        cmdbench.Contender("B-preview8-exact", b("preview-exact", clip, 8, 256), "ffmpeg-next 9.0.0", internal),
+    ]
+
+
 def main():
-    OUT.mkdir(exist_ok=True)
-    only = set(sys.argv[2:])  # optional: the corpus names to (re)run
+    previews = "--previews" in sys.argv
+    out = OUT / "previews" if previews else OUT
+    out.mkdir(parents=True, exist_ok=True)
+    only = {a for a in sys.argv[2:] if not a.startswith("--")}  # optional: the corpus names to (re)run
     for d in sorted(p for p in CORPUS.iterdir() if p.is_dir() and p.name != "grid"):
         if only and d.name not in only:
             continue
         runs = 2 if d.name.startswith("trunc") else RUNS
-        cmdbench.run(clip_contenders(), d, d.name, runs, OUT / f"{d.name}.csv", ROOT, project="blik")
-    if only and "grid-50" not in only:
+        contenders = preview_contenders() if previews else clip_contenders()
+        cmdbench.run(contenders, d, d.name, runs, out / f"{d.name}.csv", ROOT, project="blik")
+    if previews or (only and "grid-50" not in only):
         return
     grid = [cmdbench.Contender("A-grid-6", b("hook-grid", lambda c: c, 6, 256), "ffmpeg 9.0.2", internal),
             cmdbench.Contender("B-grid-6", b("grid", lambda c: c, 6, 256), "ffmpeg-next 9.0.0", internal)]

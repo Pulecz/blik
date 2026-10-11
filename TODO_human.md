@@ -16,6 +16,25 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-56** (2026-10-12, before T-078's done-when; spike S17) Look at your clips' decoded
+  frames. H-55 timed the decodes without showing them; this shows them. For each clip in
+  `~/tmp/blik_test/VIDEOS` the spike writes one sheet: 9 frames in 3 rows, the first frame top
+  left, then 8 moments spread over the clip in order. The clips are only read; the sheets go to
+  `~/tmp/blik_test/h56/sheets` and are removed at the end. The script:
+  1. builds the spike (about a minute the first time);
+  2. writes the sheets and logs, per codec and size class only (never a file name), the colour
+     difference to the `ffmpeg` program, how many of the fast preview's 8 frames repeat, and
+     the exact preview's time; about 10 s a clip, and it waits for Enter if another session's
+     check holds the machine;
+  3. opens the sheets in blik (scratch config folders). Right arrow or space: the next sheet;
+     left arrow: back; q: quit.
+
+  Then you answer y / n: did every sheet show your clip, natural colours (skin, sky, grass),
+  the right way up, 9 different moments in order? Everything goes to `h56.log`.
+  ```
+  cd ~/playground/claude/image_viewer_organizator && sh h56.sh
+  ```
+  Report back: "done" (the LLM reads h56.log), plus anything that looked wrong.
 - **H-36** (2026-10-09, after the overnight run) Undo the night's settings. Skip the governor line
   if another DP-1 bench night (H-45, T-061's runs, T-054) is close; they want `performance`
   too:

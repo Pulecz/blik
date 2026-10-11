@@ -63,7 +63,26 @@ The owner asked the right question: "I should rather see the clips no?" The surv
 decodes, but nobody had looked at one decoded frame, the generated ones included. A black or
 off-colour frame times the same. The frame sheets (below, H-56) close that.
 
-## Key files walked
+## The frame sheets (2026-10-12)
+The owner's question found two faults the timings hid. Details and tables: the spike's
+RESULTS.md, "Looking at the frames".
+- **Colours:** the spike converted every video with the colour formula for old standard-
+  definition video (BT.601, swscale's default). HD video uses BT.709, so colours came out 5-7
+  levels off on a 0-255 scale: a blue-ish test colour (48, 128, 192) came back as (52, 128,
+  185). Telling the converter the stream's own formula and range makes path B match the
+  `ffmpeg` program exactly.
+- **Previews:** path B took the keyframe before each of the 8 points. A clip with one keyframe
+  in 6 s (x265's default) gave the same frame 8 times, so the 412 ms 4K HEVC "preview" above
+  showed one frame. Decoding on to each point gives 8 different frames: 155-458 ms on clips with
+  a keyframe every 1-2 s, 2.1 s on that HEVC clip once the decoder uses all cores (9.8 s on one).
+  The `ffmpeg` program needs 3.0 s there. The verdict's bar (the 3-minute 1080p clip) still
+  holds.
+- **For the plugin (T-078):** take the colour formula from the stream; show the keyframes at
+  once and fill in the exact frames in the background.
+
+The LLM looked at the generated sheets: 9 moments in order, colours right. H-56 shows the
+owner theirs and counts, per size class, how many of the keyframe previews repeat.
+
 - `spikes/video_preview/src/main.rs`: the modes `first`, `preview`, `grid` (B) and
   `hook-preview`, `hook-grid` (A).
 - `gen.sh` (the clips), `bench.py` (cmdbench), `survey.py` (your clips, aggregate only).
