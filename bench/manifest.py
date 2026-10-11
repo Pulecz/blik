@@ -9,6 +9,9 @@ in the JSON, so two rigs compare in one line). Process names only, never their a
 argument can be a private path); the kernel command line has its root= UUID redacted.
 
 usage: python -I bench/manifest.py            print a manifest of the rig now (no run)
+       python -I bench/manifest.py --diff A.manifest.json B.manifest.json
+                                               what differs between two runs' rigs (and their .packages.txt)
+       python -I bench/manifest.py --selftest  the diff on two synthetic manifests
 """
 
 import hashlib
@@ -133,9 +136,19 @@ def kernel():
     }
 
 
+# Packages named in the manifest itself (every package is in .packages.txt): the GPU and display stack, then
+# the decoders and toolkits the contenders draw with (owner, 2026-10-11: "keep noting every package that
+# could affect gpu, so not just kernel, mesa, radeon drivers and such"). Only installed ones are recorded.
+GPU_PACKAGES = ["mesa", "vulkan-radeon", "vulkan-icd-loader", "libdrm", "libglvnd", "llvm-libs", "spirv-tools",
+                "wayland", "pixman", "sway", "wlroots0.19", "xorg-xwayland", "grim"]
+DECODE_PACKAGES = ["libjpeg-turbo", "libpng", "libwebp", "libavif", "dav1d", "aom", "libheif", "libjxl", "giflib",
+                   "librsvg", "libtiff", "gdk-pixbuf2", "imlib2", "glycin", "gtk3", "gtk4", "qt5-base", "qt6-base"]
+
+
 def graphics():
-    pkgs = ["mesa", "vulkan-radeon", "vulkan-icd-loader", "libdrm", "sway", "wlroots0.19", "xorg-xwayland"]
-    pkgs += [p for p in _run(["pacman", "-Qq"]).split() if p.startswith("linux-firmware")]
+    installed = set(_run(["pacman", "-Qq"]).split())
+    pkgs = [p for p in GPU_PACKAGES + DECODE_PACKAGES if p in installed]
+    pkgs += sorted(p for p in installed if p.startswith("linux-firmware"))
     gpus = []
     for card in sorted(Path("/sys/class/drm").glob("card[0-9]")):
         dev = card / "device"
@@ -144,6 +157,7 @@ def graphics():
             "pci": _read(dev / "uevent", "").split("PCI_SLOT_NAME=")[-1].split()[0] if "PCI_SLOT_NAME" in _read(dev / "uevent", "") else "?",
             "vram_total_mb": int(_read(dev / "mem_info_vram_total", "0")) // 1048576,
             "boot_vga": _read(dev / "boot_vga", "?"),
+            "vbios": _read(dev / "vbios_version", "?"),
         })
     windows = []
     try:
@@ -249,6 +263,74 @@ def write(csv_path, static_part, pk, start, end):
     return Path(f"{stem}.manifest.json")
 
 
+def _packages_txt(manifest_path):
+    f = Path(str(manifest_path).removesuffix(".manifest.json") + ".packages.txt")
+    if not f.exists():
+        return None
+    return dict(l.split(" ", 1) for l in f.read_text().splitlines() if " " in l)
+
+
+def diff(a_path, b_path):
+    """What differs between the rigs of two runs, one line each: kernel, the named packages, GPUs,
+    outputs, open windows by app, the GPU's DPM level, then every other changed package."""
+    a, b = (json.loads(Path(p).read_text()) for p in (a_path, b_path))
+    out = []
+
+    def cmp(label, x, y):
+        if x != y:
+            out.append(f"{label}: {x} -> {y}")
+
+    for k in ("running", "cmdline", "microcode"):
+        cmp(f"kernel {k}", a.get("kernel", {}).get(k), b.get("kernel", {}).get(k))
+    ga, gb = a.get("graphics", {}), b.get("graphics", {})
+    pa, pb = ga.get("packages", {}), gb.get("packages", {})
+    for k in sorted(set(pa) | set(pb)):
+        cmp(f"package {k}", pa.get(k, "-"), pb.get(k, "-"))
+    for k in ("gpus", "outputs"):
+        cmp(k, ga.get(k), gb.get(k))
+    wa, wb = ga.get("open_windows", {}), gb.get("open_windows", {})
+    cmp("open windows", wa.get("count"), wb.get("count"))
+    ba, bb = wa.get("by_app_id", {}), wb.get("by_app_id", {})
+    for k in sorted(set(ba) | set(bb)):
+        cmp(f"  open windows {k}", ba.get(k, 0), bb.get(k, 0))
+    for card in sorted(set(a.get("start", {}).get("gpu", {})) | set(b.get("start", {}).get("gpu", {}))):
+        cmp(f"{card} dpm_level at start", a.get("start", {}).get("gpu", {}).get(card, {}).get("dpm_level"),
+            b.get("start", {}).get("gpu", {}).get(card, {}).get("dpm_level"))
+    ka, kb = _packages_txt(a_path), _packages_txt(b_path)
+    if ka is None or kb is None:
+        out.append("other packages: a .packages.txt is missing")
+    else:
+        other = sorted(n for n in set(ka) | set(kb) if ka.get(n) != kb.get(n) and n not in set(pa) | set(pb))
+        out.append(f"other packages changed: {len(other)}")
+        out += [f"  {n}: {ka.get(n, '-')} -> {kb.get(n, '-')}" for n in other]
+    return out
+
+
+def selftest():
+    """The diff on two synthetic manifests: one named package, one window count, one other package."""
+    import tempfile  # noqa: PLC0415
+
+    with tempfile.TemporaryDirectory() as tmp:
+        docs = []
+        for i, (mesa, foot, aom) in enumerate((("26.2.4", 25, "3.15.1"), ("26.2.4", 61, "3.15.2"))):
+            m = {"kernel": {"running": "7.2.9"}, "graphics": {"packages": {"mesa": f"mesa {mesa}"}, "gpus": [],
+                 "outputs": [], "open_windows": {"count": foot + 1, "by_app_id": {"foot": foot, "editor": i}}}}
+            p = Path(tmp) / f"r{i}.manifest.json"
+            p.write_text(json.dumps(m))
+            Path(tmp, f"r{i}.packages.txt").write_text(f"mesa {mesa}\naom {aom}\nfoot 1.20\n")
+            docs.append(p)
+        got = diff(*docs)
+    want = ["open windows: 26 -> 62", "  open windows editor: 0 -> 1", "  open windows foot: 25 -> 61",
+            "other packages changed: 1", "  aom: 3.15.1 -> 3.15.2"]
+    print(f"manifest selftest: {'ok' if got == want else f'FAIL {got}'}")
+    return 0 if got == want else 1
+
+
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--selftest"]:
+        sys.exit(selftest())
+    if sys.argv[1:2] == ["--diff"] and len(sys.argv) == 4:
+        print("\n".join(diff(sys.argv[2], sys.argv[3])) or "no difference")
+        sys.exit(0)
     s, _ = static(REPO / "target" / "release" / "blik", HERE / "images" / "g80-jpeg", HERE / "viewers.toml", sys.argv, {})
     print(json.dumps({**s, "now": capture("now")}, indent=1))
