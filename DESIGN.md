@@ -1607,6 +1607,14 @@ IPC, or an image set. Cull keys inside a collage wait until the owner has used i
 - **Shared with compare (T-051):** both draw N rectangles at once. One layout and cell
   renderer serves both; compare adds linked zoom / pan and the cull keys for its two cells.
 - **Bench:** a collage page time (key -> every cell shown) is a candidate T-067 measurement.
+- **a media library organizer over IPC** (a media library organizer's answers, its handoff 2026-10-11, the owner in a media library organizer: "a cursor
+  cell"): a collage has a CURSOR CELL, one highlighted picture moved by the arrow keys; keys
+  a controller binds (a media library organizer's 1-5, c, j, Tab, a, n) act on it; `playlist-pos` is the cursor's
+  picture, with an event on every cursor move as on every picture change today; `time-pos`
+  stays null; a media library organizer needs no command for the layout or the count (blik's own keys); a page
+  change in a slideshow of pages moves the cursor to the page's first picture (a media library organizer counts a
+  view per picture by its dwell rule, the pictures beside the cursor are not counted).
+  Whether blik's own cull keys act on that cell stays T-072 (after the owner has used it).
 
 ## 17. Compare view (T-051; D-136)
 
@@ -1650,6 +1658,8 @@ and pan), darktable's culling sync (RESEARCH_culling-tools.md 2.1, 2.2, 2.5).
   side on a wide screen, stacked for two panoramas); `v` overrides it until compare closes.
 - **Strip** under each pane, one line: ACTIVE / REF, name, WxH, file size, date taken; the
   larger WxH and the larger file in the accent colour.
+  The status line and the other bottom overlays sit above the strips, the marked dot in the
+  active pane's corner (0.6.28: the hint covered the ACTIVE strip, the owner's H-52).
 - **Memory:** the reference joins the prefetch want list, so it stays decoded while the
   active pane riffles; each pane decodes at its own size (T-050's fit copies).
 - **Refused while comparing** (a status line says so): crop, the slideshow, the grid view.

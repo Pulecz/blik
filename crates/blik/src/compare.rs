@@ -10,7 +10,7 @@ use blik_core::{base_scale, Command, ItemId, Mode};
 use crate::{color, draw_image_quad, human_bytes, texture_of, App};
 
 /// Points of the one-line strip under each pane.
-const STRIP_H: f32 = 22.0;
+pub(crate) const STRIP_H: f32 = 22.0;
 
 fn to_rect(p: Pane) -> egui::Rect {
     egui::Rect::from_min_size(egui::pos2(p.x, p.y), egui::vec2(p.w, p.h))

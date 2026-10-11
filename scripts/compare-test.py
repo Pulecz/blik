@@ -242,6 +242,12 @@ def run(rig, kb):
         check("d: compare on", wait_for(lambda: "blik: compare on" in b.out))
         check("d: the active picture is the next one (2-green)", wait_for(lambda: name() == "2-green.png"))
         expect(screen, "d: active green left, reference red right", [(0, 0.3, GREEN), (1, 0.3, RED)])
+        # the hint ("compare: d / Esc closes, ...") sits just above the strips, not on the ACTIVE one
+        cells = screen.cells()
+        x0, top = int(cells[0][0]) + 10, int(cells[0][1] + cells[0][3])
+        bright = sum(1 for x in range(x0, x0 + 400) for y in range(top - 24, top - 8)
+                     if min(screen.img.getpixel((x, y))) > 215)
+        check("d: the hint sits above the strips", bright > 40, f"{bright} light pixels in the band above")
         key("l")
         check("l: the active pane moves to 3-blue", wait_for(lambda: name() == "3-blue.png"))
         expect(screen, "l: active blue, the reference stays red", [(0, 0.3, BLUE), (1, 0.3, RED)])

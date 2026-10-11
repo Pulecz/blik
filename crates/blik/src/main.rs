@@ -3578,9 +3578,15 @@ impl App {
             top = panel.max.y + 8.0;
         }
 
+        // Bottom overlays sit above the compare view's strips (the hint covered the ACTIVE strip).
+        let overlay = if cells.is_some() {
+            rect.with_max_y(rect.max.y - compare::STRIP_H)
+        } else {
+            rect
+        };
         // --- cull status line (bottom-left): last op + undo hint, or a warning ---
         if let Some(msg) = &self.status {
-            let at = rect.left_bottom() + egui::vec2(10.0, -10.0);
+            let at = overlay.left_bottom() + egui::vec2(10.0, -10.0);
             // A shadow for legibility over any image.
             painter.text(
                 at + egui::vec2(1.0, 1.0),
@@ -3602,7 +3608,7 @@ impl App {
         // decoder fills a cut-off JPEG's missing part with grey and reports nothing (spike S12) ---
         if let Some(why) = frames.as_ref().and_then(|f| f.damage.as_deref()) {
             let lift = if self.status.is_some() { 20.0 } else { 0.0 };
-            let at = rect.left_bottom() + egui::vec2(10.0, -10.0 - lift);
+            let at = overlay.left_bottom() + egui::vec2(10.0, -10.0 - lift);
             let msg = format!("damaged JPEG: {why} - the missing part shows grey");
             painter.text(
                 at + egui::vec2(1.0, 1.0),
@@ -3622,14 +3628,15 @@ impl App {
 
         // --- marks: a dot top-right when the current image is marked, a count bottom-right ---
         if cur_marked {
+            // on the active picture's pane while comparing (the window's corner is the reference's)
             painter.circle_filled(
-                rect.right_top() + egui::vec2(-16.0, 16.0),
+                view_rect.right_top() + egui::vec2(-16.0, 16.0),
                 6.0,
                 color(self.palette.mark),
             );
         }
         if marked_count > 0 {
-            let at = rect.right_bottom() + egui::vec2(-10.0, -10.0);
+            let at = overlay.right_bottom() + egui::vec2(-10.0, -10.0);
             let msg = format!("{marked_count} marked");
             painter.text(
                 at + egui::vec2(1.0, 1.0),
@@ -3668,7 +3675,7 @@ impl App {
 
         // --- slideshow badge (bottom-center; none for a controller's mpv-style slideshow) ---
         if self.slideshow && !self.slideshow_quiet {
-            let at = rect.center_bottom() + egui::vec2(0.0, -10.0);
+            let at = overlay.center_bottom() + egui::vec2(0.0, -10.0);
             painter.text(
                 at + egui::vec2(1.0, 1.0),
                 egui::Align2::CENTER_BOTTOM,
