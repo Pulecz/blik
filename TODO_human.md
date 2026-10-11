@@ -43,6 +43,17 @@ Items the owner put off: moved here unchanged, steps and all; nothing waits on o
 session chases it until the owner moves it back to Run now or Decide.
 
 ## Decide
+- **H-49** (2026-10-11, unblocks T-062; DESIGN section 13, D-124, D-125) Three rulings for
+  the chrome modes:
+  1. **Where the first-run choice is stored.** blik creates a config only by an explicit
+     `blik init`, never as a side effect of a first start (your arch packaging standard's
+     xdg-config rule), so most users have no config file at all. (a) The state dir
+     (`~/.local/state/blik/ui.toml`, beside `targets.toml`); the config key overrides it.
+     (b) The screen writes a config file: an exception to the `init`-only rule. The LLM
+     recommends (a).
+  2. **The fourth mode's name** (toolbar and menu bar both always shown): `full`?
+  3. **When:** before blik goes public (a v1.0 gate), or v1.x.
+  Report back: "1 a / b, 2 <name>, 3 gate / v1.x".
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
   Z20 (Core m5-6Y57, in the home network - exarch's S1 box, powered on only on demand). Tell the
   LLM when it is up; the LLM then writes the exact install + `blik --selftest` + timed-open

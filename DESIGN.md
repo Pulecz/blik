@@ -292,7 +292,8 @@ Viewer
 - Per-image restore of zoom/rotation/position - idea from shufti - MAYBE
 - Text info overlay (name/index/dims/format/scale/zoom) - toggle key `i` - BUILT (v0.1.x;
   templated {token} + EXIF fields later; journal 0016)
-- Minimal-but-discoverable UX: no persistent chrome, full keyboard always live, info in
+- Minimal-but-discoverable UX (the `minimal` chrome mode; menus and a toolbar are D-124, section
+  13): no persistent chrome, full keyboard always live, info in
   title/overlay, errors on canvas, one context menu [qView] - the `i` info OVERLAY is
   BUILT + field-configurable (`[info] fields`:
   name/index/path/dims/format/size/mtime/zoom/rotation/frame; v0.4, journal 0020; v0.4.1:
@@ -1363,6 +1364,8 @@ missing here.
 | D-121 | 2026-10-09 | A viewer behaviour the bench cannot measure fairly is a recorded exclusion in bench/viewers.toml, never a silent invalid row: `skip_next = { "<first image>" = "why" }` writes the next row as `valid=no` with that reason and sends no key (first use: XnViewMP after the 7207x7002 SVG, which it is still rendering when the key comes 1.5 s after the picture shows). A viewer setting that only undoes a start-up artefact is a seed, like qView's `windowresizemode=0`: oculante gets `fit_image_on_window_resize=true` (`seed_into = "data"`: its config.json lives under XDG_DATA_HOME) | bench, T-058 | journal 0113 |
 | D-122 | 2026-10-11 | On the owner's display the bench runs with sway's `default_border none`, like the headless rig (the kit's sway-bench.conf): bench.py sets it after the preflight and puts back what the owner's config sets (the last `default_border` line of `swaymsg -t get_config`, else sway's default `normal`) in main()'s finally; SIGTERM also ends there. The CSV header and the manifest carry a `titlebar` line. Owner's ruling (H-46): the change to the live sway for the length of a batch (a window the owner opens meanwhile has no titlebar; after a SIGKILL, `swaymsg default_border normal`) is accepted. DP-1 window times before it carry the titlebar in some runs | bench, T-060 | journal 0115 (journal 0114: the 2026-10-11 repeat check FAIL, 3440x1385 windows map 5-14 ms later) |
 | D-123 | 2026-10-11 | D-120's probe squares must also hold content in a picture drawn inside a viewer's own chrome: bench.py's `renderings` adds a frame `CHROME = (122, 28)` px off the top and bottom of the window (XnViewMP on DP-1: menu, toolbar, tabs, status bar; picture about 3440x1266 at y 122). That frame only filters: it is not moved by D-120's bar shifts (it is the bars), image 1 and 2 are compared within one frame, and squares that must move are still ranked on the whole window, so a set moved before keeps its squares while they hold in the chrome frame. Offline over every matrix pair, only d-50mp -> e-60mp moves; its new squares keep stddev 14.6 or more for a chrome top of 97-147 px. Owner's ruling H-46 (b), on the condition that no other pair moves, else a `skip_next` (D-121) | bench, T-058 | journal 0116 (journal 0114: XnViewMP showed image 2, the old square read stddev 6.4-10.6 there against STDDEV_TH 8) |
+| D-124 | 2026-10-11 | Chrome modes: `[ui] chrome` is `minimal`, `menus`, `toolbar` or `full` (the fourth name proposed): `toolbar` shows the toolbar and brings the menu bar up on a key, `full` shows both always. The menu bar and the toolbar are generated from the one command registry (per command: label, menu path, icon, toolbar flag), every entry showing its live key; icons chosen once per existing command. `minimal` is today's UI and every bench run. Supersedes section 5's "no persistent chrome" for the other modes | ui, T-062 | owner 2026-10-11 (DESIGN section 13) |
+| D-125 | 2026-10-11 | A first-run choice of the chrome mode: one screen on the first GUI start when the config sets no `[ui] chrome` and no choice is stored; never again; changeable through the config key, a menu entry and a palette command. Not shown by CLI subcommands, selftests or the bench (it seeds `minimal`). Where the choice is stored is open (H-49): the state dir proposed, since blik writes a config only by explicit `init` | ui, T-062 | owner 2026-10-11 (DESIGN section 13) |
 
 ## 12. Extensibility architecture
 
@@ -1405,3 +1408,43 @@ content-work) - the plugin API is where that discipline is most at risk.
 - Trust: external scripts + Tier-2 modules run with full user privilege (fine for a personal
   tool - your own code); WASM is the sandboxed path for running OTHERS' plugins safely. Do
   not pretend un-sandboxed hooks are safe to share.
+
+## 13. Chrome modes and the first-run choice (T-062; D-124, D-125)
+
+The owner, 2026-10-11: blik shows only the picture, so a mouse user sees no way in. "I
+agree with [ui] chrome = "minimal" | "menus" | "toolbar". where toolbar allows menu to apear
+on key press and another mode that has toolbar and menus visible all the time. Wizzard
+happens only on the very first start with no config created, then it's gone. ... we only
+select the icons for existing features once ... the one command list to maintain and menu
+and toolbar grow from that."
+
+- **`[ui] chrome`**, four modes (D-124):
+  - `minimal`: today. No bars; the keys, `?` help, the one context menu.
+  - `menus`: a menu bar, always shown.
+  - `toolbar`: an icon toolbar, always shown; the menu bar appears on a key (Alt or F10, as
+    in Firefox) and hides again.
+  - `full` (name proposed): toolbar and menu bar, both always shown.
+- **One source.** The command registry (key -> named command, section 4, O-1) gains, per
+  command: a label, a menu path (File / Edit / View / Go / Organize ...), an icon and a
+  toolbar flag. The menu bar and the toolbar are generated from it, and every entry shows
+  the command's current key from the live keymap, so a rebinding shows there too. Icons are
+  chosen once for the existing commands; a new command brings its own row. A command with no
+  icon is never on the toolbar.
+- **The first-run choice** (D-125): one screen on the first GUI start, when the config
+  sets no `[ui] chrome` and no choice is stored. It shows the modes with a preview. It never
+  comes back; the mode stays changeable through the config key, a menu entry and a palette
+  command.
+  - Existing users with a config file: no screen, `minimal` (unchanged). Existing users
+    without one (blik writes none unasked) see it once after the upgrade.
+  - **Where the choice is stored is open (H-49).** blik creates a config only by an explicit
+    `init`, never as a first-run side effect (`crates/blik-core/src/config.rs`, after
+    a packaging standard' xdg-config-defaults). Proposed: the state dir
+    (`<state>/ui.toml`, beside `targets.toml`), overridden by the config key when set.
+  - Never shown by: CLI subcommands, `--selftest*`, and bench runs (the bench seeds
+    `[ui] chrome = "minimal"` in its private config: every published number stays minimal; a
+    toolbar would shrink the picture as XnViewMP's does, D-123).
+- **Costs:** an icon set is a new dependency (its own D-row, after a short survey: an icon
+  font crate or bundled SVGs); egui has menu bars built in. The GUI house style holds
+  (`../gui_lessons_learned/house-style.md`): every mouse action has a key, context menus
+  belong to the GUI.
+- Tier 2. T-062's `done when` is agreed before code.
