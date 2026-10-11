@@ -22,35 +22,41 @@ Report back "done", plus anything that looked wrong.
   Start swayidle again as your sway config does (or `swaymsg reload` if it is an `exec_always`),
   and switch polybar's "always on" off.
   Report back: "done".
-- **H-43** (2026-10-09, unblocks T-057's end, then T-054) The go for the reliability run on
-  DP-1, about 40 minutes, hands off the screen: blik, swayimg and qView, three chunks plus
-  one unpinned blik chunk and two compares (`[reliability]` in bench/matrix.toml). READY:
-  the kit's compare fixes landed (bench_kit 0.1.4, T-006: rel-A vs rel-B of the night now
-  reads PASS). Before it, if H-36
-  already restored them:
+- **H-43** (2026-10-09; 2026-10-11: tonight's series, H-45's day 1 folded in; unblocks
+  T-057's end, T-054, T-058's last two checks, bench_kit's O-1) One night, one go, about 5-6
+  hours. You do two things:
+  1. Close your own Unda and Unda GUI (Unda's `--strict` preflight refuses its batch while
+     they run) and any image viewer.
+  2. Say "go night" and leave the screen until morning.
+
+  It relies on what is set now: governor `performance`, and swayidle not running (it only
+  powers the outputs off after 15 minutes idle; if you start it again, switch on waybar's
+  idle inhibitor instead). The LLM then runs, in series, each one going on even if the one
+  before failed:
   ```
-  sudo cpupower frequency-set -g performance
+  python -I bench/chunks.py --run reliability --keep-going --max-wait-min 30
+  python -I bench/chunks.py --run t058-dp1 --keep-going --max-wait-min 30
+  python -I bench/chunks.py --run parity --keep-going --max-wait-min 30
+  cd ../music_player && python -I bench/bench.py --strict
   ```
-  and swayidle not running (its pid from `pgrep -a swayidle`, then `kill <pid>`). The LLM
-  then runs `python -I bench/chunks.py --run reliability --keep-going --max-wait-min 30` and
-  stays idle until it ends. Right after it, on the same go, about 3 more minutes for T-058's
-  two DP-1 checks (journal 0113):
-  ```
-  python -I bench/bench.py --no-net --set pics2 --calibrate
-  python -I bench/bench.py --no-net --set jpeg-sizes --first d-50mp.jpg --second e-60mp.jpg --viewers xnviewmp --runs 2 --next
-  ```
-  Report back: "go" when you can leave the screen.
-- **H-45** (2026-10-09, unblocks bench_kit's O-1 verdict; after H-43) Two parity runs, on two
-  different days, about 2 hours each. The DP-1 chunks take the screen; each is followed at once
-  by its headless twin (bench_kit handoff 2026-10-09; the kit's D-015 wants two days). Same
-  settings as H-43: governor `performance`, swayidle not running. The LLM runs, per day:
+  - reliability: the repeat check on DP-1, ~45 min;
+  - t058-dp1: the pics2 calibrate and XnViewMP on 50 -> 60 MP, ~5 min (journal 0113);
+  - parity: day 1 of two, DP-1 chunks each followed by its headless twin, ~2 h;
+  - Unda's batch 2: headless, ~2 h. The LLM only launches it; Unda's own session folds it.
+  Logs go to `~/tmp/bench-night-2026-10-11/`.
+  Report back: "go night".
+- **H-45** (2026-10-09, unblocks bench_kit's O-1 verdict; after H-43, which runs day 1) Two
+  parity runs, on two different days, about 2 hours each; day 2 is left. The DP-1 chunks
+  take the screen; each is followed at once by its headless twin (bench_kit handoff
+  2026-10-09; the kit's D-015 wants two days). Same settings as H-43: governor
+  `performance`, swayidle not running. The LLM runs, per day:
   ```
   python -I bench/chunks.py --run parity --keep-going --max-wait-min 30
   ```
-  Before the second day it moves the first day's parity files into `bench/results/parity-run1/`
-  and adds `--redo`; after each day it sends the kit the twins' CSV paths to judge, and runs the
-  kit's `tools/parity.py` on them for a preview (one day is a preview, two days the ruling;
-  bench_kit handoff 2026-10-10, kit 0.2.5).
+  Before the second day it moves the first day's parity files into
+  `bench/results/parity-run1/` and adds `--redo`; after each day it sends the kit the twins'
+  CSV paths to judge, and runs the kit's `tools/parity.py` on them for a preview (one day is
+  a preview, two days the ruling; bench_kit handoff 2026-10-10, kit 0.2.5).
   Report back: "go parity" on each day you can leave the screen for 2 hours.
 
 ## Parked

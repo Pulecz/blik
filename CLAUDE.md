@@ -72,7 +72,9 @@ T-059 done (D-118, journal 0111: no X11 clipboard on Wayland, -36 ms per start) 
 TAGGED (H-44). S15 FAIL for its lead (journal 0112): the X11 viewers' lost windows came
 from the probe's load, which D-117 already removed. T-058 met headless (D-120 probe squares
 hold image 2, D-121 exclusions + oculante seed, journal 0113); two DP-1 checks ride with
-H-43. bench_kit's parity handoff applied (twins in a row, H-45). Next: H-43, T-055.
+H-43. bench_kit's parity handoff applied (twins in a row, H-45). H-43 is now one night
+(2026-10-11): reliability + T-058's DP-1 checks + parity day 1, then Unda's batch 2. Next:
+H-43, T-055.
 T-011 post-1.0; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-024 as amended by D-111, D-113 and D-119.
 

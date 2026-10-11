@@ -46,6 +46,24 @@ id = "rel-AvC"
 compare = { a = ["rel-A"], b = ["rel-C"], controls = ["swayimg", "qview"] }
 on_fail = "mark"
 
+# --- T-058's two DP-1 checks (~5 min, journal 0113): the pics2 calibrate (every viewer's open and next on the
+# real display; pqiv's next only works there) and XnViewMP's next on 50 -> 60 MP (failed 4 of 4 on DP-1, passed
+# 3 of 3 headless) ---
+[t058-dp1]
+note = "T-058 on DP-1: pics2 calibrate (open + next per viewer, D-120 squares, oculante's seed) and XnViewMP's next on the 50 -> 60 MP pair"
+command = ["python", "-I", "bench/bench.py", "--no-net"]
+checks = { display = "DP-1", mode = "3440x1440@175Hz", disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+
+[[t058-dp1.chunk]]
+id = "pics2-calibrate"
+args = ["--set", "pics2", "--calibrate"]
+estimate_min = 3
+
+[[t058-dp1.chunk]]
+id = "xnv-50-60"
+args = ["--set", "jpeg-sizes", "--first", "d-50mp.jpg", "--second", "e-60mp.jpg", "--viewers", "xnviewmp", "--runs", "2", "--next"]
+estimate_min = 2
+
 # --- the night of 2026-10-08 (~4.5 h): reliability, the 0.6.x baseline on DP-1 (D-113), then the same on
 # the headless rig for parity (bench_kit O-1). One command, the owner asleep: run with --keep-going.
 [overnight]
