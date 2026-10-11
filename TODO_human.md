@@ -16,24 +16,20 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-52** (2026-10-11, closes T-063, T-074 and T-051; then tag v0.6.27) Install 0.6.27, try
-  compare on your test photos and use blik from a media library organizer. The release: a media library organizer can drive blik like
-  mpv (`--input-ipc-server`, the same commands, keys and events a media library organizer sends mpv) and blik opens
-  a media library organizer's `http://.../blob/...` pictures with a media library organizer's login header (journal 0124); and the
-  compare view (journal 0125): `d` pins the shown photo as the reference, the left pane
-  riffles, zoom / pan linked, Delete culls the left one. Your a media library organizer session first applies
-  `~/playground/claude/a media library organizer/image_viewer_organizator_handoff.md` (it routes
-  picture-only lists to blik; videos stay on mpv). The script checks the version, runs the IPC
-  and compare tests against the installed blik in the bench kit's private headless sway (never
-  your screen, about a minute), opens a copy of `~/tmp/blik_test/PHOTOS` for you to try
-  compare (it prints the keys to press, then asks y / n), then asks you to open a picture list
-  from a media library organizer, riffle, rate one with 1-5, press Tab twice, quit, and answer y / n. Everything
-  goes to `h52.log`.
+- **H-52** (2026-10-11, closes T-063, T-074 and T-051; then tag v0.6.28) Install 0.6.28 and use
+  blik from a media library organizer. Your 0.6.27 run: both headless tests passed; compare's hint covered the
+  ACTIVE strip, fixed in 0.6.28 (journal 0126); a media library organizer had not built its side then. a media library organizer has
+  built it now (its H-38): pictures-only lists go to blik when a media library organizer's config.toml has
+  `blik_bin = "blik"`. The script checks the version, runs the IPC and compare tests against
+  the installed blik in the bench kit's private headless sway (never your screen, about a
+  minute), opens a copy of `~/tmp/blik_test/PHOTOS` so you can glance at compare (press `d`:
+  the hint sits above the strips), then walks you through a media library organizer: add `blik_bin = "blik"`,
+  rebuild and restart a media library organizer serve, Settings > mpv reads `blik 0.6.28`, press play on the
+  images page, try 1-5, Tab twice, c, j, the slideshow and a GIF, quit with q, answer y / n.
+  Everything goes to `h52.log`.
   ```
   cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf && cd .. && sh h52.sh
   ```
-  Your next blik start writes `~/.config/blik/config.toml.new` (the template gained
-  `[keys.compare]`); merge it when you like.
   Report back: "done" (the LLM reads h52.log), plus anything that looked wrong.
 - **H-36** (2026-10-09, after the overnight run) Undo the night's settings. Skip the governor line
   if another DP-1 bench night (H-45, T-061's runs, T-054) is close; they want `performance`
