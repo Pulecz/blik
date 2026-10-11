@@ -1475,8 +1475,8 @@ Ruled: build-time plus runtime, one PKGBUILD with a preset switch.
   `avif-out` do today, D-087).
 - **A runtime off-switch** in a `[plugins]` config section for a feature that acts on its
   own: opens a socket, makes network calls, or lists new kinds of files. On when compiled
-  in. Formats and encoders get none: a decoder that is present costs nothing until a file
-  of its kind is opened. Proposed, UNVALIDATED until T-066:
+  in. Formats and encoders get none: a decoder that is present costs nothing until a file of
+  its kind is opened. Proposed, UNVALIDATED until T-066:
 
 | feature | what | weight / dependency | default build | `[plugins]` switch |
 |---|---|---|---|---|
@@ -1498,3 +1498,92 @@ Ruled: build-time plus runtime, one PKGBUILD with a preset switch.
 - **What a build has:** `blik --version` lists the features compiled in, so a bug report
   names its build (proposed).
 - D-016's WASM runtime plugins stay post-v1; nothing here needs them.
+
+## 15. IPC control protocol (T-063, T-064; D-015, D-131, O-3)
+
+PROPOSED 2026-10-11, the owner agrees T-063's done-when before code (H-51). a media library organizer is the
+first controller: it drives mpv today over mpv's JSON socket (`--input-ipc-server`, one
+socket per instance) and wants blik to be its image player "with minimal change" (its
+handoff of 2026-08-27). So blik speaks a subset of mpv's protocol, names and shapes
+included: a controller that drives mpv for pictures changes its launch line (binary, flags)
+and keeps its socket code. blik accepts `--image-display-duration` and, with T-064,
+`--http-header-fields`; the mpv-only flags a media library organizer passes (`--idle`, `--force-window`,
+`--keep-open`, `--load-unsafe-playlists`, `--hwdec`) are refused like any unknown flag, so
+the controller drops them.
+
+- **Socket.** `blik --input-ipc-server=PATH` (mpv's flag name) creates a Unix socket at
+  PATH, mode 0600 (set by the umask at bind, never a chmod), removed on exit; a stale file
+  is replaced only when nothing answers on it. Without the flag there is no socket, unless
+  `[ipc] server = "auto"` puts one at `$XDG_RUNTIME_DIR/blik/blik-<pid>.sock`. `[plugins]
+  ipc = false` and a build without the `ipc` feature refuse the flag loudly (D-128). Each
+  instance has its own socket (D-015's multi-instance; single-instance stays optional and
+  later).
+- **Framing.** One JSON object per line. A request is `{"command": [name, args...],
+  "request_id": n}`; the reply is `{"request_id": n, "error": "success" | "<reason>",
+  "data": ...}`. Events are lines with an `"event"` key and no `request_id`.
+- **Commands (mpv names):**
+
+| command | what blik does |
+|---|---|
+| `loadlist PATH replace\|append` | a playlist file, one path or URL per line, becomes the nav set |
+| `loadfile PATH replace\|append\|append-play` | one item |
+| `playlist-next`, `playlist-prev` | next / previous |
+| `set_property playlist-pos N`, `get_property playlist-pos\|playlist-count\|path` | go to / read the position |
+| `observe_property ID NAME` | `playlist-pos`, `path`, `pause`, `focused`: a `property-change` event on each change |
+| `keybind KEY CMD` | a key sends `CMD`; `script-message WORDS...` comes back as a `client-message` event |
+| `show-text TEXT MS`, `osd-overlay ID none\|ass-events TEXT` | a text overlay; ASS markup is reduced to plain text and line breaks |
+| `set_property image-display-duration SECS\|inf`, `set_property pause BOOL` | the slideshow (mpv's own image option) |
+| `set_property force-media-title TEXT` | the title |
+| `quit` | close |
+| `blik COMMAND ARGS...` | any named command of blik's registry (O-1), e.g. a cull target or a collage layout |
+
+- **Events:** `property-change {id, name, data}`, `client-message {args}`, `shutdown`.
+  a media library organizer's two must-haves map onto these: its `current_item` is the `playlist-pos` change, its
+  `action_key` a `keybind` to `script-message`.
+- **Inside blik.** A listener thread parses lines into the same named commands the keys use
+  (the registry is the one dispatch; IPC is a second driver into it), sends them over a
+  channel to the window thread and wakes it; replies go out after the command ran. The
+  parser, the reply and event encoding live in blik-core with unit tests; the GUI side stays
+  thin.
+- **Not in T-063:** URLs. A playlist line that is a URL is refused ("http source not
+  compiled in / not enabled") until T-064 adds the HTTP(S) `Source` (its own D-row: a
+  network call; `--http-header-fields`, Range, `Accept: image/jxl` per D-101; only URLs a
+  controller or the command line sends).
+- **Trust.** Whoever can open the socket drives blik, as with mpv: the socket is the user's
+  own (0600, in the user's runtime dir or the path the controller chose). No network
+  listener.
+
+## 16. Collage and slideshow (T-065; D-131)
+
+PROPOSED 2026-10-11; the owner's answers: several layouts, a key cycles them, more than
+three welcome; the slideshow gains collage pages, a rolling collage, transitions, order and
+timing control; pictures from the folder or the marks, a set over IPC, or an image set. Open
+questions go to H-51; T-065's done-when is agreed before code.
+
+- **Layouts** (a key cycles, `[collage] layouts` lists and orders them):
+  - `justified`: rows of equal height, each picture at its own aspect, no cropping (Flickr /
+    Google Photos);
+  - `grid`: equal cells, each picture fit inside its cell;
+  - `masonry`: equal-width columns, pictures at their own heights (Pinterest);
+  - `featured`: one large picture plus a strip of the next ones;
+  - more later; each layout is a function from (screen size, the pictures' aspect ratios, N)
+    to rectangles, so a new one is one function and its test.
+- **How many:** `[collage] count` (default proposed: 6), changed by keys; a layout may fit
+  fewer when pictures are very wide or tall.
+- **Slideshow** (today: one picture, a fixed time):
+  - `single` (today), `pages` (N at once, all change together), `rolling` (one cell changes
+    at a time, oldest first);
+  - transitions: `none`, `fade` (cross-fade), `pan` (a slow pan / zoom across the picture,
+    Ken Burns); per picture or per page;
+  - order: in order, shuffle (each picture once per round), loop on / off;
+  - timing: seconds per picture or page, pause, faster / slower keys, pause while the
+    pointer is over the window (optional).
+- **Sources:** the folder in view, or the marked pictures when there are marks (blik's usual
+  "marked if any, else all"); a set sent over IPC (`loadlist`, section 15); an image set
+  file in T-022's SET.toml shape.
+- **Memory:** each cell decodes at cell size through the scaled decode path (T-050), not at
+  full resolution, so N pictures cost about one screen of pixels plus the cache; the next
+  page is prefetched like the next picture today.
+- **Shared with compare (T-051):** both draw N rectangles at once. One layout and cell
+  renderer serves both; compare adds linked zoom / pan and the cull keys for its two cells.
+- **Bench:** a collage page time (key -> every cell shown) is a candidate T-067 measurement.
