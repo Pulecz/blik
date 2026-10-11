@@ -114,6 +114,7 @@ bench-decode:
 bench-test:
     python -I bench/compare.py --selftest
     python -I bench/bench.py --selftest-squares
+    python -I bench/bench.py --selftest-border
     python -I -m py_compile bench/bench.py bench/chunks.py bench/compare.py bench/manifest.py bench/fetch.py bench/make-sets.py bench/plot.py
 
 # PRINT the cross-viewer benchmark commands (bench/README.md; never runs on its own)

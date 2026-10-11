@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0115 | 2026-10-11 | No sway titlebar on the bench's DP-1 windows: default_border none for each batch, restored after (T-060, H-46 ruled yes) | (this) | D-122 |
 | 0114 | 2026-10-11 | H-43's night: repeat check FAIL = sway's titlebar on DP-1 (T-060), pics2 met on DP-1, XnViewMP's square flat in its chrome, parity day 1 preview, Unda's batch 2 exit 0 | (this) | - |
 | 0113 | 2026-10-09 | The night's invalid rows (T-058): X11 hangs = the probe's load (D-117 fixes), oculante seeded, probe squares hold image 2, XnViewMP's SVG next skipped | (this) | D-120, D-121 |
 | 0112 | 2026-10-09 | Spike S15 FAIL for its lead: the X11 viewers' lost windows follow the probe's load (4 of 124), not Xwayland's lazy start (0 of 114) | (this) | - |

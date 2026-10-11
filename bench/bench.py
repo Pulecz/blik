@@ -93,6 +93,17 @@ def sway_json(kind):
     return json.loads(sh(["swaymsg", "-r", "-t", kind]).stdout)
 
 
+def prev_border(config):
+    """The `default_border` a sway config sets (the last line wins), else sway's own default, `normal`
+    (sway(5)). D-122 puts it back after a batch on the owner's sway."""
+    val = "normal"
+    for line in config.splitlines():
+        words = line.split("#", 1)[0].split()
+        if words[:1] == ["default_border"] and len(words) > 1:
+            val = " ".join(words[1:])
+    return val
+
+
 def find_node(tree, pid):
     """Depth-first search of the sway tree for the first window node owned by `pid`."""
     stack = [tree]
@@ -427,6 +438,9 @@ class Bench:
                + ("-headless" if self.kit_rig else "") + (f"-{args.tag}" if args.tag else ""))
         self.rig["rig"] = "headless " + json.dumps(self.kit_rig.state()["gui"]) if self.kit_rig else "display (the owner's sway)"
         self.rig["no_net"] = "yes (bench_kit NO_NET)" if args.no_net else "no"
+        self.rig["titlebar"] = ("none (the kit's sway-bench.conf)" if self.kit_rig
+                                else "none (sway default_border none for the batch, D-122)")
+        self.border_prev = None
         self.rig["probe"] = ("grim region probe, PAUSED from each launch until its window maps (D-117) and during idle / "
                              "occluded / panel windows (journal 0099)")
         self.rig["set"] = args.set
@@ -697,6 +711,30 @@ class Bench:
         swaymsg("workspace", self.args.workspace)
         if self.ws_prev:
             swaymsg("workspace", self.ws_prev)
+
+    def titlebar_off(self):
+        """D-122 (T-060): no sway titlebar on the bench's windows on the owner's sway, as on the headless
+        rig. The owner's config sets no default_border (= normal), and sway drew its 31 px titlebar on
+        some windows in some runs; those mapped 5-14 ms later (journal 0114). Only windows made from now
+        on change: a window the owner opens during the batch has none either. main()'s finally restores
+        it; after a SIGKILL, `swaymsg default_border normal` does."""
+        prev = prev_border(sway_json("get_config")["config"])
+        r = sh(["swaymsg", "default_border", "none"])
+        if r.returncode != 0:
+            raise SystemExit(f"swaymsg default_border none failed: {(r.stdout + r.stderr).strip()}")
+        self.border_prev = prev
+        log(f"sway default_border none for the batch (D-122); '{prev}' again at the end")
+
+    def titlebar_restore(self):
+        if not self.border_prev:
+            return
+        r = sh(["swaymsg", "default_border", *self.border_prev.split()])
+        if r.returncode != 0:
+            log(f"WARNING: restoring sway default_border failed ({(r.stdout + r.stderr).strip()}); "
+                f"run: swaymsg default_border {self.border_prev}")
+        else:
+            log(f"sway default_border {self.border_prev} restored")
+        self.border_prev = None
 
     # ---------- process control ----------
     def contenders_running(self):
@@ -1327,6 +1365,9 @@ class Bench:
     def main(self):
         self.prepare_images()
         self.results_dir.mkdir(exist_ok=True)
+        # A group kill (the night script's `kill -- -PGID`) ends in the finally below too: the sweep, the
+        # workspace and sway's default_border (D-122) are put back.
+        signal.signal(signal.SIGTERM, lambda sig, frame: sys.exit(128 + sig))
         self.workspace_setup()
         try:
             if not self.preflight():
@@ -1335,6 +1376,8 @@ class Bench:
                     return 1
             if self.args.preflight:
                 return 0
+            if not self.kit_rig:
+                self.titlebar_off()
             names = self.args.viewers.split(",") if self.args.viewers else list(self.viewers)
             vs = []
             for n in names:
@@ -1408,6 +1451,7 @@ class Bench:
             m_static["probe"] = self.rig["probe"]
             m_static["rig"] = ({"kind": "headless", "bench_kit": self.kit.describe(), **self.kit_rig.state()["gui"]}
                                if self.kit_rig else {"kind": "display"})
+            m_static["rig"]["titlebar"] = self.rig["titlebar"]
             dead = sorted(f"{c} {p}" for p, c in canaries.items() if proc_comm(p) != c)
             m_static["owner_canaries"] = {"recorded": len(canaries), "by_comm": {c: sum(1 for v in canaries.values() if v == c) for c in CANARY_COMMS}, "dead_after": dead}
             log(f"owner canaries: {len(canaries)} recorded ({', '.join(f'{c} {n}' for c, n in m_static['owner_canaries']['by_comm'].items())}), " + (f"{len(dead)} GONE: {dead}" if dead else "all alive"))
@@ -1420,6 +1464,7 @@ class Bench:
         finally:
             self.sweep("end of batch")
             self.workspace_restore()
+            self.titlebar_restore()
             if self.kit_rig:
                 left = self.kit_rig.down(quiet=True)
                 log(f"headless rig down ({left} processes left)")
@@ -1550,7 +1595,20 @@ def selftest_squares():
         return 0 if ok else 1
 
 
+def selftest_border():
+    """D-122's restore value, no sway needed: none set = normal, the last line wins, comments ignored."""
+    cases = [("", "normal"), ("font pango:monospace 12\n", "normal"),
+             ("default_border pixel 2\n# default_border none\n", "pixel 2"),
+             ("default_border none\ndefault_border normal  # back\n", "normal"),
+             ("  default_border none\n", "none"), ("default_floating_border none\n", "normal")]
+    bad = [(c, want, prev_border(c)) for c, want in cases if prev_border(c) != want]
+    print(f"border selftest: {'ok' if not bad else f'FAIL {bad}'} ({len(cases)} cases)")
+    return 1 if bad else 0
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["--selftest-squares"]:
         sys.exit(selftest_squares())
+    if sys.argv[1:] == ["--selftest-border"]:
+        sys.exit(selftest_border())
     sys.exit(Bench(parse()).main())

@@ -64,6 +64,45 @@ id = "xnv-50-60"
 args = ["--set", "jpeg-sizes", "--first", "d-50mp.jpg", "--second", "e-60mp.jpg", "--viewers", "xnviewmp", "--runs", "2", "--next"]
 estimate_min = 2
 
+# --- T-060's check (DP-1, ~25 min, journal 0115): the repeat check again with no sway titlebar (D-122), and
+# XnViewMP's 50 -> 60 MP next with T-058's chrome-aware squares. Its own run, so [reliability]'s 2026-10-11
+# state and verdict (journal 0114) stay as they are ---
+[t060-dp1]
+note = "T-060 on DP-1: the same 3-viewer run three times with default_border none (A, B right after, C after a 10 min pause; A vs B and A vs C must PASS, no 3440x1385 window), then XnViewMP's next on 50 -> 60 MP (T-058)"
+command = ["python", "-I", "bench/bench.py", "--no-net"]
+checks = { display = "DP-1", mode = "3440x1440@175Hz", disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+
+[[t060-dp1.chunk]]
+id = "rel-A"
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
+estimate_min = 5
+
+[[t060-dp1.chunk]]
+id = "rel-B"
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
+estimate_min = 5
+
+[[t060-dp1.chunk]]
+id = "rel-C"
+pause_before_min = 10
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
+estimate_min = 5
+
+[[t060-dp1.chunk]]
+id = "rel-AvB"
+compare = { a = ["rel-A"], b = ["rel-B"], controls = ["swayimg", "qview"] }
+on_fail = "mark"
+
+[[t060-dp1.chunk]]
+id = "rel-AvC"
+compare = { a = ["rel-A"], b = ["rel-C"], controls = ["swayimg", "qview"] }
+on_fail = "mark"
+
+[[t060-dp1.chunk]]
+id = "xnv-50-60"
+args = ["--set", "jpeg-sizes", "--first", "d-50mp.jpg", "--second", "e-60mp.jpg", "--viewers", "xnviewmp", "--runs", "2", "--next"]
+estimate_min = 2
+
 # --- the night of 2026-10-08 (~4.5 h): reliability, the 0.6.x baseline on DP-1 (D-113), then the same on
 # the headless rig for parity (bench_kit O-1). One command, the owner asleep: run with --keep-going.
 [overnight]

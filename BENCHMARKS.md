@@ -53,6 +53,10 @@ are in `bench/results/`. Read with those caveats: blik next 42 -> 29 ms and resi
   with a private XDG config / cache / data / state (XnViewMP: a private HOME, it ignores
   XDG) on an empty workspace, the lone window tiled to the whole workspace (3440x1416 under
   the bar).
+- No sway titlebar (D-122, journal 0115): from 2026-10-11 each DP-1 batch sets sway's
+  `default_border none` and puts the owner's back at the end, as the headless rig always
+  had. With the owner's `normal`, some windows got a 31 px titlebar (3440x1385) in some
+  runs and mapped 5-14 ms later (journal 0114). DP-1 window times before it carry that.
 - Three stamps per run, all from OUTSIDE the process: `window-mapped` = the viewer's node
   appears in `swaymsg -t get_tree`; `open-to-pixels` = a 96x96 probe region inside the
   fitted image rect becomes non-uniform (stddev > 8 and differs from the empty-workspace
@@ -556,7 +560,8 @@ matched the card's sysfs delta in every run:
 Reading: the VRAM gap is wgpu's block size (small blocks beat GL too). Of GL's faster start,
 about 33 ms is the Vulkan loader opening all 14 installed drivers; the rest is Vulkan device
 setup. GL's window is 3440x1385 against 1416 (unexplained, as in S10; 2026-10-11: 1385 is
-a window with sway's titlebar, journal 0114).
+a window with sway's titlebar, journal 0114; from journal 0115 every DP-1 batch runs with
+`default_border none`, D-122).
 
 ## Data
 `bench/results/2026-09-01-desktop.csv` (2204 rows incl. the calibrate rows of the day's

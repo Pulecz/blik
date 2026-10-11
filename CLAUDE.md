@@ -75,8 +75,9 @@ hold image 2, D-121 exclusions + oculante seed, journal 0113); two DP-1 checks r
 H-43. bench_kit's parity handoff applied (twins in a row, H-45). H-43's night ran
 2026-10-11 (journal 0114): the repeat check FAILs on sway's titlebar, DP-1 only (T-060);
 D-117 holds; pics2 met on DP-1; XnViewMP's 50 -> 60 square is flat in its chrome; parity
-day 1 FAILs the window metrics, blik's own timers PASS (H-45 on hold for the kit). Next:
-H-46 rulings, T-060, T-055.
+day 1 FAILs the window metrics, blik's own timers PASS (H-45 on hold for the kit).
+H-46 ruled 2026-10-11: no titlebar on DP-1 batches (D-122, journal 0115). Next: H-47
+(T-060's check), T-055.
 T-011 post-1.0; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-024 as amended by D-111, D-113 and D-119.
 
