@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0119 | 2026-10-11 | Spike S16 FAIL for its lead: 60 hidden busy clients barely move the probe (+0.8 ms); times fall into two groups one 175 Hz refresh apart, and a median of 15 jumps between them (T-061) | (this) | - |
 | 0118 | 2026-10-11 | The manifest names the GPU and decoder packages; `manifest.py --diff` says what changed between two runs (open windows 26 -> 62, Geeqie 3.2 -> 3.3) | (this) | - |
 | 0117 | 2026-10-11 | T-060's DP-1 check: no titlebar (0 of 576), XnViewMP's next seen on both rigs (T-058 done); the repeat check FAILs A/C on the probe's own delay, which drifts 7-10 ms on DP-1 only (T-061, H-48) | (this) | - |
 | 0116 | 2026-10-11 | Probe squares that hold inside a viewer's chrome: only XnViewMP's 50 -> 60 MP pair moves (T-058, H-46 (b)) | (this) | D-123 |

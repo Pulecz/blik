@@ -79,8 +79,9 @@ day 1 FAILs the window metrics, blik's own timers PASS (H-45 on hold for the kit
 H-46 ruled 2026-10-11: no titlebar on DP-1 batches (D-122, journal 0115); probe squares
 hold inside a viewer's chrome (D-123, journal 0116). T-060's DP-1 check (journal 0117): no
 titlebar, T-058 done; the repeat check FAILs A/C on the probe's own delay, which drifts 7-10
-ms on DP-1 (T-061; owner ruled: cause first, DP-1 runs later). Next: T-061 headless (spike
-S16), T-055.
+ms on DP-1 (T-061; owner ruled: cause first, DP-1 runs later). S16 (journal 0119): not the
+desktop's clients; screen times fall into two groups one refresh apart and the median jumps.
+Chrome modes ruled (DESIGN 13, D-124, D-125, T-062, H-49). Next: T-061 offline, H-49, T-055.
 T-011 post-1.0; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-024 as amended by D-111, D-113 and D-119.
 
