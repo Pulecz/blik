@@ -23,16 +23,17 @@ Report back "done", plus anything that looked wrong.
   and switch polybar's "always on" off.
   Report back: "done".
 - **H-43** (2026-10-09; 2026-10-11: tonight's series, H-45's day 1 folded in; unblocks
-  T-057's end, T-054, T-058's last two checks, bench_kit's O-1) One night, one go, about 5-6
+  T-057's end, T-054, T-058's last two checks, bench_kit's O-1) One night, one go, about 6
   hours. You do two things:
   1. Close your own Unda and Unda GUI (Unda's `--strict` preflight refuses its batch while
-     they run) and any image viewer.
+     they run), any image viewer and any game.
   2. Say "go night" and leave the screen until morning.
 
-  It relies on what is set now: governor `performance`, and swayidle not running (it only
+  It relies on what is set now: governor `performance`, swayidle not running (it only
   powers the outputs off after 15 minutes idle; if you start it again, switch on waybar's
-  idle inhibitor instead). The LLM then runs, in series, each one going on even if the one
-  before failed:
+  idle inhibitor instead), and the running kernel being the installed one (no system update
+  before the night; Unda's preflight checks it). The LLM then runs, in series, each one
+  going on even if the one before failed:
   ```
   python -I bench/chunks.py --run reliability --keep-going --max-wait-min 30
   python -I bench/chunks.py --run t058-dp1 --keep-going --max-wait-min 30
@@ -42,7 +43,11 @@ Report back "done", plus anything that looked wrong.
   - reliability: the repeat check on DP-1, ~45 min;
   - t058-dp1: the pics2 calibrate and XnViewMP on 50 -> 60 MP, ~5 min (journal 0113);
   - parity: day 1 of two, DP-1 chunks each followed by its headless twin, ~2 h;
-  - Unda's batch 2: headless, ~2 h. The LLM only launches it; Unda's own session folds it.
+  - Unda's batch 2: headless, 5 runs of 26 contenders, ~2.5 h, on the installed `unda`. It
+    starts once load1 is under 1.5 (polled every 30 s, given up after 15 min); a preflight
+    refusal is not retried. The LLM only launches it, stops it only through its process
+    group, and never touches ../music_player's files; Unda's own session folds the results
+    (unda handoff 2026-10-11).
   Logs go to `~/tmp/bench-night-2026-10-11/`.
   Report back: "go night".
 - **H-45** (2026-10-09, unblocks bench_kit's O-1 verdict; after H-43, which runs day 1) Two
