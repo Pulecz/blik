@@ -116,7 +116,8 @@ bench-test:
     python -I bench/bench.py --selftest-squares
     python -I bench/bench.py --selftest-border
     python -I bench/manifest.py --selftest
-    python -I -m py_compile bench/bench.py bench/chunks.py bench/compare.py bench/manifest.py bench/fetch.py bench/make-sets.py bench/plot.py
+    python -I bench/probetime.py --selftest
+    python -I -m py_compile bench/bench.py bench/chunks.py bench/compare.py bench/manifest.py bench/fetch.py bench/make-sets.py bench/plot.py bench/probetime.py
 
 # PRINT the cross-viewer benchmark commands (bench/README.md; never runs on its own)
 bench:

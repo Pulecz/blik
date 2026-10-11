@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0122 | 2026-10-11 | T-061 offline: the DP-1 drift is the probe's own capture time (one `grim` run per sample; 12-14 ms -> 17-18 ms while viewers draw, headless flat); a run's time rises with it; `bench/probetime.py` | (this) | - |
 | 0121 | 2026-10-11 | Rulings: v1.0 is the end (out of ideas, plugins, presets), public only then after a history rewrite; the first GUI start writes config.toml ds's way; plugins = features + `[plugins]` switches; next: T-061, IPC, collage, video spike | (this) | D-126, D-127, D-128, D-130, D-131 |
 | 0120 | 2026-10-11 | Licence GPL-3.0-or-later: closed-source programs may not take blik's code (the owner: "closed-source projects taking things"); the vendored eframe keeps MIT / Apache | (this) | D-129 |
 | 0119 | 2026-10-11 | Spike S16 FAIL for its lead: 60 hidden busy clients barely move the probe (+0.8 ms); times fall into two groups one 175 Hz refresh apart, and a median of 15 jumps between them (T-061) | (this) | - |

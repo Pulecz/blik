@@ -46,6 +46,11 @@ The DP-1 probe delay of journal 0117 has the same shape. In t060-dp1 rel-B its v
 is the A vs C FAIL.
 
 ## What it means for T-061
+AMENDED 2026-10-11 (journal 0122): on DP-1 the two groups are better read as runs with
+short and long probe captures (each sample is a whole `grim` run, and captures slowed on
+2026-10-11 while viewers drew); the headless control below is not explained that way, and
+the refresh reading stands there.
+
 - The busy-client lead is weak. Hidden clients barely touch sway's frame timing here.
 - The strong lead is quantization. Every screen time the bench takes lands on a refresh.
   With n = 15 and a share near half, a median jumps by one refresh between two identical

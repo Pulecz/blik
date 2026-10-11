@@ -46,6 +46,8 @@ with and without them, twice each. All four runs exited 0 and left no client beh
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** the two groups are one refresh apart, because the output runs at 175 Hz.
   **Would break if:** a 60 Hz run shows groups about 5 ms apart instead of about 17.
+  PARTLY BROKEN 2026-10-11 (journal 0122): on DP-1 the groups follow the probe's capture
+  time; headless the refresh reading still stands.
 - **Risk:** hidden headless clients are not your terminals. Their titles, sizes and output
   differ, and the direct DP-1 test stays T-061's (later, when you lend DP-1).
 - **Risk:** bench_kit's compare judges medians. Every project timing frames on screen

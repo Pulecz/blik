@@ -372,7 +372,11 @@ run 1 lost the Xwayland window race).
   DP-1 times across days to better than about 10 ms until T-061 finds the cause. Spike S16
   (journal 0119): not the desktop's open windows. Screen times fall into two groups one
   refresh (5.7 ms at 175 Hz) apart, and a median of 15 jumps between them when the share
-  of the later group crosses half, on both rigs.
+  of the later group crosses half, on both rigs. Journal 0122: on DP-1 the drift is the
+  probe's own capture time (each sample is a whole `grim` run; the longest of the last 50,
+  `probe_period_max` in each row's note, was 12-14 ms on 2026-10-09 and 17-18 ms on
+  2026-10-11 while viewers drew; headless 11-13 ms both days). Compare DP-1 times only
+  between runs whose capture times match: `python -I bench/probetime.py CSV ...`.
 - Xwayland: feh, nsxiv, pqiv and oculante 0.9.2 ran as X11 clients (oculante aborts on
   native Wayland here: `unknown opcode 0 for wl_shm`, winit 0.28; pqiv's GTK3 picked X11
   under this environment). Their map time includes Xwayland; a "window never mapped" race

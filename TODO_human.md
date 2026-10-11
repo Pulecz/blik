@@ -38,6 +38,19 @@ Report back "done", plus anything that looked wrong.
   CSV paths to judge, and runs the kit's `tools/parity.py` on them for a preview (one day is
   a preview, two days the ruling; bench_kit handoff 2026-10-10, kit 0.2.5).
   Report back: "go parity" on each day you can leave the screen for 2 hours.
+- **H-50** (2026-10-11, unblocks T-061; journal 0122) When you can lend DP-1 for about 15
+  minutes: is the probe's slower capture caused by what else runs on your desktop? The
+  LLM runs the same 3-viewer chunk twice (blik, swayimg, qView; about 5 minutes each),
+  first with your desktop as it is, then after you close the extra terminals and any
+  player, browser or game, and compares the probe's capture times. Same settings as before a DP-1 run: governor
+  `performance`, swayidle stopped.
+  ```
+  python -I bench/chunks.py --run t060-dp1 --only rel-A --results bench/results/t061-as-is --keep-going --max-wait-min 30
+  python -I bench/chunks.py --run t060-dp1 --only rel-A --results bench/results/t061-bare --keep-going --max-wait-min 30
+  python -I bench/probetime.py bench/results/t061-as-is/*.csv bench/results/t061-bare/*.csv
+  ```
+  Report back: "go h50" when the screen is free; "closed" once the desktop is bare for the
+  second run.
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
 session chases it until the owner moves it back to Run now or Decide.
