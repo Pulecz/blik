@@ -81,9 +81,13 @@ hold inside a viewer's chrome (D-123, journal 0116). T-060's DP-1 check (journal
 titlebar, T-058 done; the repeat check FAILs A/C on the probe's own delay, which drifts 7-10
 ms on DP-1 (T-061; owner ruled: cause first, DP-1 runs later). S16 (journal 0119): not the
 desktop's clients; screen times fall into two groups one refresh apart and the median jumps.
-Chrome modes ruled (DESIGN 13, D-124, D-125, T-062, H-49). Next: T-061 offline, H-49, T-055.
-T-011 post-1.0; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
-is D-024 as amended by D-111, D-113 and D-119.
+Chrome modes ruled (DESIGN 13, D-124..D-126: the first GUI start writes config.toml, ds's
+way). Licence GPL-3.0-or-later (D-129, journal 0120). v1.0 is the end, not gates; public
+only then, history rewritten first (D-127, D-130, journal 0121); plugins = features +
+presets (D-128, DESIGN 14). Next (D-131): T-061 offline, IPC T-063 / T-064, collage T-065,
+spike S17.
+T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
+is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

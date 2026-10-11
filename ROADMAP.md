@@ -10,6 +10,12 @@ The dated status log this section held until 2026-10-06 is in the journal (0009-
 milestones below keep their DONE markers; v1.0 is D-024 in the DESIGN decisions ledger.
 
 ## v1.0 definition
+AMENDED 2026-10-11 (D-127): v1.0 is an end, not a set of gates. 1.0.0 is tagged only when
+the owner runs out of ideas, and ships with plugins that turn on / off plus a PKGBUILD that
+builds minimal, all or in between (D-128, DESIGN 14). blik goes public only at 1.0, with a
+prepared presentation and convincing benchmark numbers on a public picture set (T-068,
+T-069; privacy D-130). The gates below (D-024, D-111, D-113, D-119) stay as wanted pre-1.0
+work, no longer gates. The order of the next work is D-131 ("### Next" below).
 AMENDED 2026-10-09 (D-119): compare view (T-051) is a v1.0 gate again, before the full bench;
 color management (T-052) and RAW preview (T-053) stay post-1.0.
 AMENDED 2026-10-08 (D-111): v1.0 = O-7 (egui 0.37) + R-7 + a delta audit + T-022 + the full
@@ -194,7 +200,20 @@ open a RAW by its embedded JPEG (what 3 of 4 pro cullers do by default; size gat
 orientation), behind the decoder trait; spike S7 picks the crate and gates it; full decode
 stays post-1.0. JXL + RAW preview are also the first S3 format spikes.
 
+### Next (D-131, owner 2026-10-11)
+1. T-061: the probe's refresh groups, offline over the existing results.
+2. IPC for a media library organizer: the control socket (T-063), then the HTTP(S) source (T-064).
+3. Collage and slideshow (T-065): several layouts a key cycles; collage pages, a rolling
+   collage, transitions, order and timing control; from the folder or marks, a set over IPC,
+   or an image set.
+4. Spike S17 (T-070): a video's first frame as a plugin; an animated preview if cheap.
+5. Then unordered, the owner picks: chrome modes (T-062), compare (T-051), plugins + presets
+   (T-066), new measurements (T-067), the public picture set (T-068), a Windows try-build
+   (T-071, S18). The public 1.0 prep (T-069) comes last.
+
 ### v1.0
+SUPERSEDED 2026-10-11 as gates (D-127): the items below are wanted pre-1.0 work; 1.0 itself
+is "out of ideas" plus plugins and presets, public only then.
 AMENDED 2026-10-08 (D-113): T-011 drag-and-drop is post-1.0; the long bench runs after T-022 as a
 0.6.x baseline, and v1.0 reruns only the rows the eframe swap and the delta audit change.
 Gate order (D-063, D-111, D-119): the deep audit (T-030, done) first, then O-7 (egui 0.37), R-7,
@@ -207,6 +226,9 @@ so the v1.0 numbers replace the 0.4.1 ones, plus a many-thousand-file folder set
 blik is expected to win) and a decode-isolating metric. Tag on the owner's confirm.
 
 ### post-1.0 - polish + extend
+AMENDED 2026-10-11 (D-127, D-131): the IPC remote-control protocol and the a media library organizer integration
+moved up to "### Next"; "post-1.0" in this file now means later and unordered, since 1.0 is
+the end (D-127).
 Live filter box; collections (central opt-in DB, cross-folder, become the nav set; O-5
 SQLite); flag- buckets; mark range/invert; ratings (0-5, separate from marks); per-image
 view state (O-5); info-overlay `{token}` templates; the ':' + Ctrl+P command palette; Tier-1

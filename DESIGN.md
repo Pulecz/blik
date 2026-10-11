@@ -1264,7 +1264,7 @@ missing here.
 | D-021 | 2026-08-28 | Key auto-repeat for movement only; cull keys never repeat | 5 | owner, journal 0021 |
 | D-022 | 2026-08-28 | Folder tree: navigate / set target / new folder / drag-drop; whole-filesystem lazy roots; toggle in both modes; load on Enter/click; runtime targets file with save-or-forget exit prompt; own `[keys.tree]`; counts on | 5 | owner, S6, journals 0022 / 0025 |
 | D-023 | 2026-08-28 | v1.0 definition (first cut); superseded by D-024 | ROADMAP | owner |
-| D-024 | 2026-08-29 | v1.0 = v0.5-v0.9: v0.8 table stakes + perf debts (O-13, O-14, O-8, O-4), v0.9 compare + color management + JXL + RAW embedded preview (S7), then O-7 + R-7 + bench re-run; marks persistence / collections / flags post-1.0 (AMENDED 2026-10-08 by D-111: compare, color management and RAW preview leave the gates) | ROADMAP | owner, journal 0023 |
+| D-024 | 2026-08-29 | v1.0 = v0.5-v0.9: v0.8 table stakes + perf debts (O-13, O-14, O-8, O-4), v0.9 compare + color management + JXL + RAW embedded preview (S7), then O-7 + R-7 + bench re-run; marks persistence / collections / flags post-1.0 (AMENDED 2026-10-08 by D-111: compare, color management and RAW preview leave the gates) (gates SUPERSEDED 2026-10-11 by D-127: v1.0 is no longer a set of gates) | ROADMAP | owner, journal 0023 |
 | D-025 | 2026-08-29 | Positioning: blik's one unique leg is the numbered-target cull loop + grid + tree in one binary; fast / light are measured debts, re-measured every release | 2 | RESEARCH_landscape-2026, BENCHMARKS.md |
 | D-026 | 2026-08-29 | S4 re-scoped: no full TUI viewer; a cull strip over the kitty protocol + one `--print` verb, post-1.0 | 5 | RESEARCH_terminal-viewers |
 | D-027 | 2026-08-29 | Companion files travel with move / trash; natural sort is the named default sort | 5 | owner, journal 0026 |
@@ -1351,22 +1351,27 @@ missing here.
 | D-108 | 2026-10-08 | Edit undo is byte-exact for every edit (owner, H-30): a lossless rotate / flip keeps its original in the `[edit] undo` store like a crop (trash = a same-drive rename, memory = the bytes in RAM) instead of D-048's inverse transform, which gave the same picture with rewritten bytes and EXIF orientation 1; old persisted `inverse` records still undo by turning back; a bulk run in memory mode caps its originals in total at `[edit] undo_memory_mb` (the files past it are refused, untouched). Amends D-048 | 5 | owner 2026-10-08, journal 0092 |
 | D-109 | 2026-10-08 | Thumbnails: a scaled JPEG decode first (T-050), the on-disk cache (T-015) only if its numbers ask for it. Today every thumbnail is a full decode (53 thumbs/s, 1.9 GB peak RSS on the owner's 153k folder); a scaled decode fixes the RSS peak and most of the speed with no disk writes. A cache still wins where the file read dominates (USB HDD, SD card, NAS) and for formats without a scaled decode; its default is ruled on T-050's numbers. Amends D-013 / O-4 (the cache is no longer the planned RSS fix, nor on by default) | 6, 11 O-4 | owner 2026-10-08 |
 | D-110 | 2026-10-08 | Renderer (T-048, journal 0093): `[perf] renderer` = "vulkan" (default: egui-wgpu's adapter choice with `MemoryHints::MemoryUsage`, 121 MB of VRAM on the RX 9070) / "vulkan-performance" (wgpu's default 128-256 MB blocks, the 0.6.23 behaviour, 285 MB) / "gl" (OpenGL only: 179 MB, opens about 85 ms sooner); next image and zoom equal in all three; the config comment says the difference is small and that big blocks may help a case that needs more VRAM at once; `--no-gpu` / `[perf] gpu = false` still wins (lavapipe, D-106) | 3, 8 R-9 | owner 2026-10-08 |
-| D-111 | 2026-10-08 | v1.0 scope: v1.0 = O-7 (crates.io eframe; egui PR #8398 merged 2026-08-11, not in 0.36.2, so egui 0.37) + R-7 (H-4) + a delta audit of the code since T-030 (0.6.21) + T-022 + the full bench. blik goes public only after O-7. Compare view (T-051), viewer color management (T-052) and RAW embedded preview (T-053) are wanted but leave the v1.0 gates. Amends D-024 (AMENDED 2026-10-09 by D-119: compare view is a gate again) | ROADMAP v1.0 | owner 2026-10-08 |
-| D-113 | 2026-10-08 | Gates, second cut: T-011 (Wayland file drop, blocked on winit) is not a v1.0 must-have and moves post-1.0. The long bench runs right after T-022 as a 0.6.x baseline; after egui 0.37 (O-7) and the delta audit, v1.0 reruns the rows those change (idle / occluded CPU, startup), so the published v1.0 numbers are still of the shipped code (D-063's reason). The baseline is its own session, after a ~10 minute check of the T-022 sets. Amends D-063, D-111 | ROADMAP v1.0, TASKS | owner 2026-10-08 |
+| D-111 | 2026-10-08 | v1.0 scope: v1.0 = O-7 (crates.io eframe; egui PR #8398 merged 2026-08-11, not in 0.36.2, so egui 0.37) + R-7 (H-4) + a delta audit of the code since T-030 (0.6.21) + T-022 + the full bench. blik goes public only after O-7. Compare view (T-051), viewer color management (T-052) and RAW embedded preview (T-053) are wanted but leave the v1.0 gates. Amends D-024 (AMENDED 2026-10-09 by D-119: compare view is a gate again) (gates and "public only after O-7" SUPERSEDED 2026-10-11 by D-127: public only at 1.0) | ROADMAP v1.0 | owner 2026-10-08 |
+| D-113 | 2026-10-08 | Gates, second cut: T-011 (Wayland file drop, blocked on winit) is not a v1.0 must-have and moves post-1.0. The long bench runs right after T-022 as a 0.6.x baseline; after egui 0.37 (O-7) and the delta audit, v1.0 reruns the rows those change (idle / occluded CPU, startup), so the published v1.0 numbers are still of the shipped code (D-063's reason). The baseline is its own session, after a ~10 minute check of the T-022 sets. Amends D-063, D-111 (gates SUPERSEDED 2026-10-11 by D-127) | ROADMAP v1.0, TASKS | owner 2026-10-08 |
 | D-114 | 2026-10-08 | T-022 bench images are downloaded public images plus local re-encodes: a tracked `bench/images/SOURCES.toml` pins each URL with its sha256, license and author; `bench/fetch.py` downloads only those (hosts upload.wikimedia.org and raw.githubusercontent.com), checks the hash, never overwrites; the files stay under the gitignored `bench/images/<set>/` (not redistributed). Generated sets come from `bench/make-sets.py` with the local encoders (avifenc, heif-enc, cjxl, vips, magick) | bench, T-022 | owner 2026-10-08 ("feel free to download") |
 | D-115 | 2026-10-08 | The bench rides on `../bench_kit` (bench_kit:D-001..D-008): `--rig headless` = the kit's private sway on the display GPU, the owner's mode minus their bar (3440x1416 windows), vkbd keys, nothing on DP-1; `--no-net` = every contender without network (XnViewMP's update dialog); headless numbers are not published until a DP-1 vs headless compare passes per metric (bench_kit O-1). The owner-display path keeps blik's own code until T-055 moves it onto the kit | bench, T-054 | owner 2026-10-08 (kit; "verify that headless benchmark is usable compared to DP-1 ones"), unda handoff |
 | D-112 | 2026-10-08 | T-015 disk thumbnail cache is built, off by default (`[perf] thumb_cache = false`): H-32 found the grid read-bound on the owner's sshfs folder (84 % of a thumbnail is the file read). The freedesktop shared cache per D-013 / O-4, the 256 px "large" bucket, Thumb::URI + MTime + Size validated, written by temp file + rename, file 0600 / dir 0700 set at create. Trash, move, rename and an edit write-back drop the entry whether the cache is on or not. New dependency `md-5` (RustCrypto, pure Rust; the cache key is the md5 of the file URI), `png` direct (already in the lock through `image`, for the tEXt chunks); files written and deleted under `$XDG_CACHE_HOME/thumbnails/` | 6, 11 O-4 | owner 2026-10-08 |
 | D-116 | 2026-10-09 | CPU placement in the bench, on both rigs: every compare and the baseline pin each contender to the CCD with the larger L3 (CPUs 0-7, 16-23 on this 9950X3D; `bench.py --cpus big`, the default), and every batch adds one unpinned blik chunk (`--cpus all`) that records the spread a user sees. The manifest records the setting; the driver and its probes stay unpinned. Ruled on a wrong premise, then confirmed after the correction: journal 0102 said the headless rig pinned and DP-1 did not, but `Bench.launch` starts every contender with a plain Popen on both rigs (bench_kit's `spawn_contender` is never called), so the 2026-10-09 night ran unpinned everywhere, and placement does not explain why blik's toolkit start is bimodal on DP-1 only | bench, T-057 | owner 2026-10-09 ("c"; after the correction: "(c) stands") |
 | D-117 | 2026-10-09 | The bench's screen probe pauses from each launch until the window maps (`window_of` sees it in the sway tree), then samples as before; the same for every viewer. Spike S14 (journal 0107): its back-to-back `grim` copies kept sway busy while wgpu's surface-support check and swapchain configure waited on it, blik's `set_window` 28-73 ms against 10-12 ms without. A window shows no pixels before it maps, so nothing is lost but up to one window-search poll. Open times measured before this change do not compare with later ones; next-image, zoom and idle measurement are unchanged | bench, T-057, T-054 | owner 2026-10-09 (H-41: "a") |
-| D-119 | 2026-10-09 | Compare view (T-051, 2-up, linked zoom / pan, the cull keys inside it) is a v1.0 gate again, after O-7 and R-7 and before the delta audit and the full bench; viewer color management (T-052) and RAW embedded preview (T-053) stay post-1.0. Amends D-111 | ROADMAP v1.0, TASKS | owner 2026-10-09 ("T-051 compare view, move it before v1.0, T-052 color management and T-053 RAW preview can wait post 1-0") |
+| D-119 | 2026-10-09 | Compare view (T-051, 2-up, linked zoom / pan, the cull keys inside it) is a v1.0 gate again, after O-7 and R-7 and before the delta audit and the full bench; viewer color management (T-052) and RAW embedded preview (T-053) stay post-1.0. Amends D-111 (gate SUPERSEDED 2026-10-11 by D-127: compare is unordered pre-1.0 work, D-131) | ROADMAP v1.0, TASKS | owner 2026-10-09 ("T-051 compare view, move it before v1.0, T-052 color management and T-053 RAW preview can wait post 1-0") |
 | D-118 | 2026-10-09 | blik turns on arboard's `wayland-data-control` feature (a direct `arboard` dependency that blik never calls; Cargo unifies the feature into egui-winit's arboard): on Wayland the clipboard uses the wlr data-control protocol and X11 stays the fallback. Without it egui-winit's arboard opened an X11 connection at every start and sway started Xwayland for it on a desktop with no X client: +36 ms per start (T-059, journal 0111). New crates in the lock (all from the local cargo cache, no network): wl-clipboard-rs 0.9.2, tree_magic_mini, petgraph, nom, os_pipe, tempfile, fixedbitset, fnv, fastrand, minimal-lexical | 6, T-059, O-13 | owner 2026-10-09 ("arboard Wayland-first as you recommend") |
 | D-120 | 2026-10-09 | The bench's probe squares must hold content in image 2 too, however a viewer draws it: fitted or scaled down only (small images 1:1), as stored or EXIF-turned. `pick_regions` keeps today's two squares when both images have content there (stddev above 10, image 1 vs 2 differing by more than 12) at the window centre; otherwise it searches a finer grid over the shared rect and ranks by the lowest stddev over both images, every rendering and the picture moved down by 0 / 16 / 32 px (a viewer's own bars: an X11 title bar is 31 px, oculante's toolbar 36); the confirm square is the far one, else at least two squares away. A pair of one picture in two formats never moves (its next cannot be seen). Of every matrix pair only pics2 moves, so earlier batches stay comparable. `--selftest-squares` checks it on synthetic images | bench, T-058 | journal 0113 (pics2: next never seen for imv, qView, feh; oculante's toolbar put the confirm square on flat page) |
 | D-121 | 2026-10-09 | A viewer behaviour the bench cannot measure fairly is a recorded exclusion in bench/viewers.toml, never a silent invalid row: `skip_next = { "<first image>" = "why" }` writes the next row as `valid=no` with that reason and sends no key (first use: XnViewMP after the 7207x7002 SVG, which it is still rendering when the key comes 1.5 s after the picture shows). A viewer setting that only undoes a start-up artefact is a seed, like qView's `windowresizemode=0`: oculante gets `fit_image_on_window_resize=true` (`seed_into = "data"`: its config.json lives under XDG_DATA_HOME) | bench, T-058 | journal 0113 |
 | D-122 | 2026-10-11 | On the owner's display the bench runs with sway's `default_border none`, like the headless rig (the kit's sway-bench.conf): bench.py sets it after the preflight and puts back what the owner's config sets (the last `default_border` line of `swaymsg -t get_config`, else sway's default `normal`) in main()'s finally; SIGTERM also ends there. The CSV header and the manifest carry a `titlebar` line. Owner's ruling (H-46): the change to the live sway for the length of a batch (a window the owner opens meanwhile has no titlebar; after a SIGKILL, `swaymsg default_border normal`) is accepted. DP-1 window times before it carry the titlebar in some runs | bench, T-060 | journal 0115 (journal 0114: the 2026-10-11 repeat check FAIL, 3440x1385 windows map 5-14 ms later) |
 | D-123 | 2026-10-11 | D-120's probe squares must also hold content in a picture drawn inside a viewer's own chrome: bench.py's `renderings` adds a frame `CHROME = (122, 28)` px off the top and bottom of the window (XnViewMP on DP-1: menu, toolbar, tabs, status bar; picture about 3440x1266 at y 122). That frame only filters: it is not moved by D-120's bar shifts (it is the bars), image 1 and 2 are compared within one frame, and squares that must move are still ranked on the whole window, so a set moved before keeps its squares while they hold in the chrome frame. Offline over every matrix pair, only d-50mp -> e-60mp moves; its new squares keep stddev 14.6 or more for a chrome top of 97-147 px. Owner's ruling H-46 (b), on the condition that no other pair moves, else a `skip_next` (D-121) | bench, T-058 | journal 0116 (journal 0114: XnViewMP showed image 2, the old square read stddev 6.4-10.6 there against STDDEV_TH 8) |
-| D-124 | 2026-10-11 | Chrome modes: `[ui] chrome` is `minimal`, `menus`, `toolbar` or `full` (the fourth name proposed): `toolbar` shows the toolbar and brings the menu bar up on a key, `full` shows both always. The menu bar and the toolbar are generated from the one command registry (per command: label, menu path, icon, toolbar flag), every entry showing its live key; icons chosen once per existing command. `minimal` is today's UI and every bench run. Supersedes section 5's "no persistent chrome" for the other modes | ui, T-062 | owner 2026-10-11 (DESIGN section 13) |
-| D-125 | 2026-10-11 | A first-run choice of the chrome mode: one screen on the first GUI start when the config sets no `[ui] chrome` and no choice is stored; never again; changeable through the config key, a menu entry and a palette command. Not shown by CLI subcommands, selftests or the bench (it seeds `minimal`). Where the choice is stored is open (H-49): the state dir proposed, since blik writes a config only by explicit `init` | ui, T-062 | owner 2026-10-11 (DESIGN section 13) |
+| D-124 | 2026-10-11 | Chrome modes: `[ui] chrome` is `minimal`, `menus`, `toolbar` or `full` (the fourth name; confirmed 2026-10-11, H-49): `toolbar` shows the toolbar and brings the menu bar up on a key, `full` shows both always. The menu bar and the toolbar are generated from the one command registry (per command: label, menu path, icon, toolbar flag), every entry showing its live key; icons chosen once per existing command. `minimal` is today's UI and every bench run. Supersedes section 5's "no persistent chrome" for the other modes | ui, T-062 | owner 2026-10-11 (DESIGN section 13) |
+| D-125 | 2026-10-11 | A first-run choice of the chrome mode: one screen on the first GUI start when the config sets no `[ui] chrome` and no choice is stored; never again; changeable through the config key, a menu entry and a palette command. Not shown by CLI subcommands, selftests or the bench (it seeds `minimal`). Where the choice is stored is open (H-49): the state dir proposed, since blik writes a config only by explicit `init` (AMENDED 2026-10-11 by D-126: the answer is written into config.toml; the picture opens first and the choice is an overlay over it) | ui, T-062 | owner 2026-10-11 (DESIGN section 13) |
+| D-126 | 2026-10-11 | First-run config follows ds (its wizard, `src/app/wizard.rs`): the GUI's first start with no `config.toml` opens the picture at full speed and shows the chrome choice (D-125) as an overlay over it; the answer writes `config.toml` once: the full commented template with `[ui] chrome` uncommented to the answer, create_new (never overwrites), the template marker advanced as `init` does. Esc or closing the overlay answers `minimal`. A failed write never stops the start: the status line says the file could not be written, the answer holds for the session and the overlay comes back next start. A user with a config file never sees it (no `[ui] chrome` = `minimal`). CLI subcommands and `--selftest*` never write a config; `blik init` stays. Supersedes blik's init-only rule (config.rs module doc, from a packaging standard' xdg-config-defaults sec 2; that standard is asked to adopt ds's rule by handoff) and option (a) of H-49 (a `ui.toml` in the state dir: one setting in two files) | 13, config, T-062 | owner 2026-10-11 (H-49: "I don't think it's wise, ../ds has a wizzard let's try to follow that rule instead"; GUI first start only; picture first, the choice as an overlay) |
+| D-127 | 2026-10-11 | v1.0 is an end, not a set of gates: 1.0.0 is tagged only when the owner runs out of ideas, and ships with plugins that turn on / off (D-128) and a PKGBUILD that builds minimal, all or in between. blik goes public only at 1.0, with a prepared presentation and convincing benchmark numbers on a public picture set (T-068, T-069). Supersedes the gates of D-024, D-111, D-113 and D-119: O-7, R-7, compare view, the delta audit and the full bench stay wanted pre-1.0 work; 0.x releases go on as today | ROADMAP, TASKS | owner 2026-10-11 ("We should have blik 1.0.0 only when we run out of ideas and we release with set of plugins that can be turned on/off along with the PKGBUILD"; public "Only at 1.0 no need to rush, we need to prepare proper presentation and convincing benchmark numbers") |
+| D-128 | 2026-10-11 | Plugins: an optional part of blik is a cargo feature (compiled in or not: D-016's tier 2, no runtime ABI) and, when it acts on its own (opens a socket, makes network calls, lists new file kinds), also a runtime off-switch in a `[plugins]` config section, on when compiled in. dist/PKGBUILD gets a `_preset` switch at the top (`minimal` = no optional features, `default` = cargo's default set, `all` = every feature) and `_features=()` as the in-between override; one AUR package. Today's six features are the first; IPC, the HTTP source, video and the chrome icons come as features too (section 14). D-016's WASM path stays post-v1 | 12, 14, T-066 | owner 2026-10-11 (build-time + runtime; one PKGBUILD with a preset switch) |
 | D-129 | 2026-10-11 | Licence: GPL-3.0-or-later (was MIT OR Apache-2.0), so a closed-source program may not include blik's code. `COPYING` (the FSF text) replaces LICENSE-MIT + LICENSE-APACHE; Cargo.toml and dist/PKGBUILD say `GPL-3.0-or-later` (a common SPDX id: the package ships no licence file, make-dist.md 6c); vendor/eframe keeps its own MIT OR Apache-2.0 notices. Every dependency fits GPL-3 (egui, wgpu, image: MIT / Apache; libheif: LGPL; libjpeg-turbo: BSD-style; rav1e, oxipng, jxl-oxide: permissive). Copyright covers code, not ideas: a published DESIGN can still be re-implemented. public_release_standard's default (public_release_standard:D-006) | 9, packaging | owner 2026-10-11 ("I don't want closed-source projects taking things from blik and putting it in their closed source mess") |
+| D-130 | 2026-10-11 | Public-release privacy: before the first public push (at 1.0, D-127) the history is rewritten to remove private data: the owner's photos inside images (the 24 tracked `bench/charts/proof-*.jpg`), home paths, host names, LAN addresses, and the names of projects not yet public (a media library organizer, exarch). Names that may appear: unda, music_player, ds, gui_lessons_learned, the standards, bench_kit. The rewrite (T-069) maps old commit hashes to new ones for the journals' citations | T-069 | owner 2026-10-11 ("Plan a history rewrite ... any private images have to be cleaned"; "If we are doing history rewrite we may clean these private data as well"; "bench_kit as well, not yet exarch or a media library organizer") |
+| D-131 | 2026-10-11 | Order: T-061's offline analysis; IPC for a media library organizer, the control socket (T-063) then the HTTP(S) source (T-064); the collage and slideshow (T-065); spike S17, a video's first frame as a plugin and an animated preview if cheap (T-070). Then unordered, the owner picks: chrome modes (T-062), compare (T-051), plugins + presets (T-066), new measurements (T-067: riffle with the key held, CLI batch against other tools, the cull loop, open from a NAS folder), the public picture set (T-068), a Windows try-build (T-071, spike S18; a port is decided after it). T-069, the public 1.0 prep, comes last. R-7's slow machines are Linux, prepared by exarch | TASKS, ROADMAP | owner 2026-10-11 |
 
 ## 12. Extensibility architecture
 
@@ -1387,7 +1392,9 @@ content-work) - the plugin API is where that discipline is most at risk.
 - Tier 2 - in-process image ops (v1): compiled Rust behind CARGO FEATURES / built-in modules
   (not a runtime ABI). Full pixel/GPU access, safe, fast; cost = recompile to add one. A
   module that proves good enough GRADUATES into blik-core. This is where "Rust submodules
-  that do complex image operations" live.
+  that do complex image operations" live. The plugins blik 1.0 ships with are these
+  (2026-10-11, D-128): cargo features plus runtime off-switches and PKGBUILD presets,
+  section 14.
 - Post-v1 - WASM as the ONLY runtime in-process plugin path: blik embeds a WASM runtime
   (wasmtime); a plugin is a single `.wasm` (compiled from any language) dropped in a plugins
   dir, run SANDBOXED via host functions (it can only do what blik grants). Pixel-capable at
@@ -1410,7 +1417,7 @@ content-work) - the plugin API is where that discipline is most at risk.
   tool - your own code); WASM is the sandboxed path for running OTHERS' plugins safely. Do
   not pretend un-sandboxed hooks are safe to share.
 
-## 13. Chrome modes and the first-run choice (T-062; D-124, D-125)
+## 13. Chrome modes and the first-run choice (T-062; D-124, D-125, D-126)
 
 The owner, 2026-10-11: blik shows only the picture, so a mouse user sees no way in. "I
 agree with [ui] chrome = "minimal" | "menus" | "toolbar". where toolbar allows menu to apear
@@ -1424,28 +1431,70 @@ and toolbar grow from that."
   - `menus`: a menu bar, always shown.
   - `toolbar`: an icon toolbar, always shown; the menu bar appears on a key (Alt or F10, as
     in Firefox) and hides again.
-  - `full` (name proposed): toolbar and menu bar, both always shown.
+  - `full`: toolbar and menu bar, both always shown (name confirmed 2026-10-11).
 - **One source.** The command registry (key -> named command, section 4, O-1) gains, per
   command: a label, a menu path (File / Edit / View / Go / Organize ...), an icon and a
   toolbar flag. The menu bar and the toolbar are generated from it, and every entry shows
   the command's current key from the live keymap, so a rebinding shows there too. Icons are
   chosen once for the existing commands; a new command brings its own row. A command with no
   icon is never on the toolbar.
-- **The first-run choice** (D-125): one screen on the first GUI start, when the config
-  sets no `[ui] chrome` and no choice is stored. It shows the modes with a preview. It never
-  comes back; the mode stays changeable through the config key, a menu entry and a palette
-  command.
-  - Existing users with a config file: no screen, `minimal` (unchanged). Existing users
-    without one (blik writes none unasked) see it once after the upgrade.
-  - **Where the choice is stored is open (H-49).** blik creates a config only by an explicit
-    `init`, never as a first-run side effect (`crates/blik-core/src/config.rs`, after
-    a packaging standard' xdg-config-defaults). Proposed: the state dir
-    (`<state>/ui.toml`, beside `targets.toml`), overridden by the config key when set.
-  - Never shown by: CLI subcommands, `--selftest*`, and bench runs (the bench seeds
-    `[ui] chrome = "minimal"` in its private config: every published number stays minimal; a
-    toolbar would shrink the picture as XnViewMP's does, D-123).
+- **The first-run choice** (D-125, D-126): on the first GUI start with no `config.toml`,
+  the picture opens at full speed and the choice is an overlay over it: the four modes with
+  a preview each, picked by keys 1-4 or a click; Esc or closing it answers `minimal`. The
+  answer writes `config.toml` once, ds's way: the full commented template with `[ui] chrome`
+  uncommented to the answer, create_new (never overwrites), the template marker advanced as
+  `init` does. It never comes back; the mode stays changeable through the config key, a menu
+  entry and a palette command.
+  - Existing users with a config file: no overlay, `minimal` (a config without the key).
+    Existing users without one see it once after the upgrade, and then have a config.
+  - A failed write never stops the start: the status line says the file could not be
+    written, the answer holds for the session and the overlay comes back next start.
+  - SUPERSEDED 2026-10-11 (D-126): the open storage question (H-49) and its proposal, a
+    `<state>/ui.toml` overridden by the config key, which put one setting in two files.
+    blik's init-only rule (the `crates/blik-core/src/config.rs` module doc, after
+    a packaging standard' xdg-config-defaults sec 2) gives way to ds's rule; the module
+    doc changes with T-062's code, and that standard is asked to adopt ds's rule by handoff.
+  - Never shown and never written by: CLI subcommands, `--selftest*`, and bench runs (the
+    bench seeds `[ui] chrome = "minimal"` in its private config: every published number
+    stays minimal; a toolbar would shrink the picture as XnViewMP's does, D-123).
 - **Costs:** an icon set is a new dependency (its own D-row, after a short survey: an icon
   font crate or bundled SVGs); egui has menu bars built in. The GUI house style holds
   (`../gui_lessons_learned/house-style.md`): every mouse action has a key, context menus
   belong to the GUI.
-- Tier 2. T-062's `done when` is agreed before code.
+- Tier 2. T-062's `done when` is agreed before code. Placement: before 1.0 (D-127), in the
+  unordered group after IPC, the collage and S17 (D-131).
+
+## 14. Plugins and build presets (T-066; D-128, D-016, D-087)
+
+The owner, 2026-10-11: blik 1.0.0 ships "with set of plugins that can be turned on/off along
+with the PKGBUILD to allow building with minimal or all or something in between features".
+Ruled: build-time plus runtime, one PKGBUILD with a preset switch.
+
+- **A plugin is a cargo feature** (D-016's tier 2: compiled Rust, no runtime ABI, no
+  dylibs). Not compiled in = the feature's surface says "not compiled in" (as `jxl` and
+  `avif-out` do today, D-087).
+- **A runtime off-switch** in a `[plugins]` config section for a feature that acts on its
+  own: opens a socket, makes network calls, or lists new kinds of files. On when compiled
+  in. Formats and encoders get none: a decoder that is present costs nothing until a file
+  of its kind is opened. Proposed, UNVALIDATED until T-066:
+
+| feature | what | weight / dependency | default build | `[plugins]` switch |
+|---|---|---|---|---|
+| `turbo` | lossless JPEG edits, faster JPEG decode | system libjpeg-turbo | yes | no |
+| `avif-out` | AVIF output | rav1e, 3.4 MB | yes | no |
+| `heif` | HEIF / AVIF view | system libheif | no (PKGBUILD: yes) | no |
+| `libwebp` | lossy WebP output | system libwebp | no (PKGBUILD: yes) | no |
+| `png-squeeze` | `blik optimize` PNGs | oxipng + system libdeflate, 0.4 MB | yes | no |
+| `jxl` | JPEG XL view | jxl-oxide | yes | no |
+| `ipc` (T-063) | control socket | NEW | yes (proposed) | `ipc` |
+| `http-source` (T-064) | open URLs a controller sends | NEW (its D-row: a network call) | no (proposed) | `http` |
+| `video` (T-070, S17) | video first frame / preview | NEW, after S17 | no (proposed) | `video` |
+| `chrome-icons` (T-062) | toolbar icons | NEW (the icon set's D-row) | yes (proposed) | no (the chrome mode is the switch) |
+
+- **PKGBUILD presets:** `_preset=all` at the top (today's package already builds every
+  feature), `minimal` = `--no-default-features`, `default` = cargo's default set;
+  `_features=()` non-empty overrides the preset for an in-between build. `check()` tests the
+  same set (D-051). One AUR package.
+- **What a build has:** `blik --version` lists the features compiled in, so a bug report
+  names its build (proposed).
+- D-016's WASM runtime plugins stay post-v1; nothing here needs them.
