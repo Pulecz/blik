@@ -13,7 +13,8 @@ uses 11 + 12 built (journal 0067);
 use 14 built (journal 0077);
 uses 13 + 21 built as `blik optimize` (journal 0079);
 uses 15 + 18 built as `blik pack` (journal 0080);
-use 16 built as `blik sheet` (journal 0081).
+use 16 built as `blik sheet` (journal 0081); 2026-10-11 the licence filter (point 5)
+updated for GPL-3.0-or-later (D-129).
 
 The owner picked nearly every batch use offered (journal 0042) and asked to "implement only
 the truly useful". This file looks at each use: how the established tools do it, what blik
@@ -67,10 +68,11 @@ DESIGN; nothing here is a decision.
    orientation. turbojpeg's `copy_none` is all-or-nothing and also drops the ICC profile,
    which shifts colours on wide-gamut photos (UNVERIFIED for the owner's cameras). A strip
    that keeps ICC needs a marker filter of our own (or img-parts), not `copy_none`.
-5. **Licence filter.** blik is MIT OR Apache-2.0 (Cargo.toml, dist/PKGBUILD). Two of the
-   best encoders are copyleft as Rust crates: jpegli-rs 0.12.0 is AGPL-3.0-or-later and
-   jpegxl-rs 0.16.0 (libjxl bindings) is GPL-3.0-or-later (`cargo info`). Linking either
-   would change blik's licence. D-014's long tail - an argv shell-out to an installed tool -
+5. **Licence filter.** blik was MIT OR Apache-2.0 when this was written; it is
+   GPL-3.0-or-later since 2026-10-11 (D-129). Two of the best encoders are copyleft as Rust
+   crates: jpegli-rs 0.12.0 is AGPL-3.0-or-later and jpegxl-rs 0.16.0 (libjxl bindings) is
+   GPL-3.0-or-later (`cargo info`). jpegxl-rs now fits blik's licence; jpegli-rs (AGPL)
+   still would change it. D-014's long tail - an argv shell-out to an installed tool -
    is the clean route for them (libjxl 0.12.0 with `cjxl` is installed here).
 6. **C libraries by build.** Already linked: libjpeg-turbo (`turbo`), libheif (`heif`). New
    C code would come from: oxipng (non-optional libdeflater -> libdeflate-sys, compiled from

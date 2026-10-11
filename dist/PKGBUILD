@@ -9,7 +9,7 @@ pkgdesc="Fast keyboard-driven Wayland-native image viewer and light organizer"
 arch=('x86_64')
 # No url: local-only project, no public repository (namcap "Missing url" is answered here;
 # 0.6.0 and earlier carried an invented github.com URL).
-license=('MIT' 'Apache-2.0')
+license=('GPL-3.0-or-later')
 # Linked (namcap): libturbojpeg (`turbo` feature, pkg-config), libheif (`heif` feature),
 # libdeflate (`png-squeeze`: oxipng's system-libdeflate, pkg-config).
 # dlopen'd at run time, so namcap reports them "may not be needed" - they ARE needed (the
@@ -80,8 +80,6 @@ check() {
 package() {
 	cd "$pkgname-$pkgver"
 	install -Dm755 "target/release/$pkgname" "$pkgdir/usr/bin/$pkgname"
-	install -Dm644 LICENSE-MIT "$pkgdir/usr/share/licenses/$pkgname/LICENSE-MIT"
-	install -Dm644 LICENSE-APACHE "$pkgdir/usr/share/licenses/$pkgname/LICENSE-APACHE"
 	install -Dm644 crates/blik-core/default-config.toml \
 		"$pkgdir/usr/share/doc/$pkgname/config.toml.example"
 	install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
