@@ -1382,6 +1382,7 @@ missing here.
 | D-138 | 2026-10-11 | A slideshow progress bar (a media library organizer's handoff): a thin line at the bottom edge fills over the picture's or page's time, stands still on pause and resumes where it stopped, restarts on a manual next / previous, hidden without a slideshow, at `inf` and under `loop-file inf`; `[view] slideshow_progress` (windowed default / fullscreen / always / never), `slideshow_progress_px = 2`, `slideshow_progress_color`; at most 30 repaints a second while it shows. Built inside T-065, which gains it in its done-when | 16, T-065 | owner 2026-10-11 ("Inside T-065"), a media library organizer handoff 2026-10-11 |
 | D-139 | 2026-10-11 | The order after D-131: old rows first, then new ones (the owner: "I want old tasks first, then make new one"): T-064 -> T-065 -> T-070 -> spike S19 (T-077): a Rust pixel filter built to wasm32, run under wasmtime and wasmi on a 24 MP frame against the same filter native; copy in / out, binary weight, start cost with no plugin (must be 0), a first host-function list (O-9). D-016 / D-128 stand: the WASM runtime stays after 1.0 unless the owner rules otherwise on S19's result. T-067 gains blik's IPC timings (loadlist -> first picture, playlist-next -> next, blik against mpv); a media library organizer's own ms plan joins through its handoff | 12, T-077, T-067 | owner 2026-10-11 ("D-131 queue, then new", "Pixel filter + cost", ms hunt "Both") |
 | D-140 | 2026-10-11 | dist/PKGBUILD builds with `options=('!debug' '!lto')`: the `http` feature's TLS uses ring, which compiles C; makepkg's `-flto=auto` turns those objects into GCC LTO bytecode that rustc's linker (lld) cannot read ("undefined symbol: ring_core_0_17_14__...", checked with makepkg's exact flags). blik's other C is system libraries via pkg-config, so nothing loses link-time optimisation; Rust's own optimisation is unchanged. Supersedes the PKGBUILD's "lto stays" note (D-052 packaging) | 14 | T-064 check, journal 0128 |
+| D-141 | 2026-10-11 | Collage and slideshow keys (T-065): `w` opens / closes the collage (Esc closes); `[keys.collage]` over the viewer's: left/h right/l cursor (the page turns at its edge), up/k down/j a row, space / backspace page, `+` / `-` count, `v` layout, `r` pages / rolling, Enter full size and back; in both views `[` / `]` slower / faster by `[view] slideshow_step = 0.5` s, shift+s shuffle, `p` pauses the slideshow and the animation (the IPC `pause`); fade off by default, in both views; every key rebindable | 16, T-065 | owner 2026-10-11 ("w", "As proposed", "mpv-like and configurable", "Off, both views") |
 
 ## 12. Extensibility architecture
 
@@ -1632,6 +1633,34 @@ IPC, or an image set. Cull keys inside a collage wait until the owner has used i
   change in a slideshow of pages moves the cursor to the page's first picture (a media library organizer counts a
   view per picture by its dwell rule, the pictures beside the cursor are not counted).
   Whether blik's own cull keys act on that cell stays T-072 (after the owner has used it).
+
+- **Keys and settings** (D-141, the owner 2026-10-11; every key rebindable in `[keys.*]`):
+  - `w` opens and closes the collage, Esc closes it; inside, a `[keys.collage]` table sits
+    over the viewer's (as compare's does): left / h and right / l move the cursor to the
+    previous / next picture and turn the page when it leaves the page (a controller's
+    `playlist-next` does the same), up / k and down / j move it a row, space / backspace turn
+    the page, `+` / `-` change the count, `v` the layout, `r` the slideshow between pages and
+    rolling, Enter shows the cursor's picture full size and back;
+  - the slideshow keys, in both views: `[` slower, `]` faster by `[view] slideshow_step =
+    0.5` seconds; shift+s shuffle on / off; `p` pauses the slideshow and the animation
+    together, the same state as a controller's `pause` (so a media library organizer sees it change);
+  - settings: `[collage] count = 6` (1-24), `layouts` (the cycle order), `slideshow =
+    "pages"` or `"rolling"`; `[view] slideshow_order = "in-order"` or `"shuffle"`,
+    `slideshow_transition = "none"` or `"fade"`, `slideshow_fade_ms = 500`,
+    `slideshow_hover_pause = false` (pause while the pointer is over the window), and the
+    progress bar's three.
+- **How it behaves** (the LLM's calls, 2026-10-11):
+  - the cursor IS the playlist cursor: the read-ahead centres on it, and `playlist-pos`
+    events come as they do for the single viewer;
+  - manual paging shows contiguous pages of the list; a slideshow page takes the next
+    `count` pictures of the slideshow's order, shuffled or not; rolling gives the oldest cell
+    the next picture and moves the cursor to it;
+  - the layout uses each picture's decoded size, 3:2 until it is known (the next page is
+    read ahead, so a jump is rare); cells decode at the largest cell's size, not the
+    screen's;
+  - cull and edit keys, crop, compare and the grid are refused inside the collage, with a
+    status line, until the owner has used it (T-072);
+  - a pause keeps the elapsed time of the picture or page, and resume continues from there.
 
 ## 17. Compare view (T-051; D-136)
 
