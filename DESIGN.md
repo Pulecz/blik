@@ -285,7 +285,7 @@ Viewer
 - COMPARE view: 2-up, linked zoom/pan, one ACTIVE + one REFERENCE pane, cull keys live
   inside; N<=4 tiles + per-tile offsets post-1.0 [Photo Mechanic L/G, FastRawViewer padlock,
   darktable culling, digiKam light table Sync, XnViewMP compare] - PLANNED (v0.9; the widest
-  gap against every culler, RESEARCH_culling-tools.md)
+  gap against every culler, RESEARCH_culling-tools.md; RULED 2026-10-11 as D-136, section 17)
 - Lossless JPEG rotate/flip write-back through turbojpeg's transform [oculante] - BUILT v0.6
   (2026-09-16, spike S8 + journal 0029; see sec 5 Structural edit)
 - Refresh-on-focus (re-stat the folder when the window regains focus) [XnViewMP] - MAYBE
@@ -1376,6 +1376,8 @@ missing here.
 | D-133 | 2026-10-11 | Collage (T-065): layouts justified, grid, masonry, featured to start (more later), cycled by a key; `[collage] count = 6`, changed by keys, provisional until the owner has used it; slideshow `single` / `pages` / `rolling`; `transition = "none"` by default, `"fade"` with `fade_ms = 500` (configurable, e.g. 1000); order in order / shuffle, loop, seconds per picture or page, pause, faster / slower keys; sources folder or marks, an image-set file, `loadlist` over IPC. Cull keys inside a collage are decided after the owner uses it (T-072). Done when: each layout has a test (inside the screen, no overlap, aspect kept); the settings above work; six cells decode at cell size inside `[perf] cache_mb` (a selftest checks memory); a headless screenshot proof of each layout and the fade | 16, T-065 | owner 2026-10-11 (H-51: "MAYBE add it as a task, I need to run collage first"; 6 "have to test, not settled"; "these 4 are good start"; "default should be off, with configurable short fade, like 500ms or 1000ms"; done-when agreed) |
 | D-134 | 2026-10-11 | HTTP(S) source (T-064), after IPC: `blik URL` (and URLs in a list, mixed with files) opens pictures over HTTPS / HTTP. New dependency and network call: `ureq` 3 with `rustls` and the system's certificates (all in the local cargo cache; reqwest rejected: it pulls the tokio runtime). Up to 5 redirects, 10 s connect / 60 s total, `[http] max_mb = 200`; bytes in memory only, never on disk, no cache; format from the content; view-only (cull, move, trash, rename, edit write-back refuse with a status line); errors on the canvas; `--http-header-fields` (mpv's flag) for login headers; feature `http` + `[plugins] http`; blik fetches only URLs the user or a controller gives, nothing else (no update checks, no telemetry). Saving a copy of a URL picture needs its own design (T-073). (AMENDED 2026-10-11 by D-135: plain `http://` first as T-074, ureq without TLS, a fixed 200 MB cap; https, `[http] max_mb` and `[plugins] http` stay in T-064) Done when: a local test server with a throwaway TLS certificate serves pictures, a redirect, a 404, a slow reply, an oversized file and a non-picture, each opened from the command line in the headless sway; riffle across URLs and a file; cull / edit refuse; the plugin switch and a build without the feature refuse; unit tests, `just test`, `just test-minimal`; a local-file start is no slower (TLS only set up for a URL); one real public URL run by the owner | 4 (the `Source` seam), 15, T-064 | owner 2026-10-11 ("I want to be able to run commands like `blik "https://..."` HTTPS support like MPV"; after IPC as ruled; save a copy "Later, it's own task ... Needs proper design"; done-when agreed; 200 MB) |
 | D-135 | 2026-10-11 | a media library organizer drives blik today (owner: "I want to use a media library organizer with blik in 6 hours"). a media library organizer hands mpv its pictures as `http://127.0.0.1:<port>/blob/<blake3>` URLs with an `Authorization: Bearer` header (a media library organizer `internal/web/mpv.go` resolveImagePaths; the blobs sit in pack files, no local path exists), so T-063 ships with T-074: plain `http://` pictures. New dependencies: `serde_json` (the IPC's JSON, feature `ipc`) and `ureq` 3 with default features off (no TLS, no C compiled; feature `http`); both features in the default and package sets. T-074: `http://` URLs from the command line, `loadlist` and `loadfile`, `--http-header-fields` (mpv's syntax, comma separated), 5 redirects, 10 s connect / 60 s total, a fixed 200 MB cap, in memory only, view-only; `https://` is refused until T-064, which keeps rustls + the system's certificates (ring compiles C: checked against makepkg's lto first), `[http] max_mb`, `[plugins] http` and the rest of D-134's done-when. `[ipc] server = "auto"` and `[plugins] ipc` move to T-066 (a media library organizer needs neither; each changes the config template). Done when (T-074): the IPC test's http part passes (a loopback server that demands the header serves a JPEG and a PNG, shown, each request with the header; a 404, a non-picture and a 201 MB reply are errors on the canvas and blik keeps running; an `https://` line is refused; nothing written under the scratch HOME); unit tests for URL detection, header parsing and the cap; `just test`, `just test-minimal` | 4, 15, T-063, T-064, T-066, T-074 | owner 2026-10-11 (plan approved) |
+| D-136 | 2026-10-11 | Compare view (T-051), 2-up. `d` (as `vim -d`) pins the shown picture as the REFERENCE; the ACTIVE pane shows the next picture and next / prev move only it; exactly 2 marked = those two open instead; `d` or Esc closes (Esc does not quit while comparing). Link: same region by default (zoom relative to each pane's fit, the same picture-fraction centre), `z` same pixel scale, `shift+d` unlinks / relinks; zoom, pan, `f`, `0`, wheel and drag act on the active pane, mirrored while linked. Cull keys act on the active pane only (marks ignored), the reference stays; `x` swaps the panes, `shift+x` makes the active the new reference. Split automatic (the one that gives both pictures the bigger area), `v` flips it. A strip under each pane: name, WxH, size, date taken, ACTIVE / REF, the bigger WxH and bytes in the accent colour. Hold `b`: the reference drawn in the active pane's place at the same view. A keymap mode `compare` (`[keys.compare]`). Not now: N > 2 panes (post-1.0, 2026-08-29), compare from the grid view, crop and slideshow inside compare; a media library organizer driving compare over the socket waits for a media library organizer's dupe mode (a media library organizer T-007). No new dependency, no network call | 17, T-051 | owner 2026-10-11 (chat answers, plan approved) |
+| D-137 | 2026-10-11 | Every plan step and every task the owner calls small gets a minutes estimate before it starts, in its plan line (`(~N min)`); a step past twice its estimate or 15 minutes over is said at once in the progress line (what grew, the new estimate) and the work goes on; the progress line reads `done N of M, now: <step> (~X min, Y in)`; the session-close block adds `Estimates:` (estimate against actual per step). A complaint about time asks for estimates and reports, never a stop. Adopted from unda's handoff to the standard before the standard's own wording arrives | CLAUDE.md | owner 2026-10-11 ("you said it's going to take hours, you took 33m 24s, read how ../music_tagger/ should estimate the tasks"; "Adopt now") |
 
 ## 12. Extensibility architecture
 
@@ -1604,3 +1606,48 @@ IPC, or an image set. Cull keys inside a collage wait until the owner has used i
 - **Shared with compare (T-051):** both draw N rectangles at once. One layout and cell
   renderer serves both; compare adds linked zoom / pan and the cull keys for its two cells.
 - **Bench:** a collage page time (key -> every cell shown) is a candidate T-067 measurement.
+
+## 17. Compare view (T-051; D-136)
+
+RULED 2026-10-11 (D-136, T-051's done-when agreed). Two pictures side by side: Photo
+Mechanic's 2-up (an active pane and a fixed reference), FastRawViewer's padlock (linked zoom
+and pan), darktable's culling sync (RESEARCH_culling-tools.md 2.1, 2.2, 2.5).
+
+- **Open / close:** `d` (as `vim -d`). The picture on screen becomes the REFERENCE (right,
+  or bottom when stacked); the ACTIVE pane shows the next picture. Exactly two marked
+  pictures open as the pair instead (the first in list order is active). `d` or Esc closes
+  and the viewer shows the active picture; Esc does not quit blik while comparing.
+- **Riffle:** next / prev (and every navigation key) move the active pane only; the
+  reference stays until it is swapped or replaced.
+- **Keys** (a keymap mode `compare` = the viewer's keys plus these; `[keys.compare]`
+  rebinds):
+  - `x` swaps active and reference; `shift+x` makes the active picture the new reference
+    (the active pane then shows the next one);
+  - hold `b` to blink: the reference is drawn in the active pane's place at the same view,
+    released it goes back (finds a 1-pixel shift or a re-encode);
+  - `v` flips the split (side by side / stacked);
+  - `shift+d` unlinks / relinks zoom and pan; `z` switches the link between same region and
+    same pixel scale.
+- **Link:** zoom, pan, `f`, `0`, the wheel and a drag act on the active pane; while linked
+  the reference follows:
+  - same region (the default): the zoom relative to each pane's fit is equal and the same
+    fraction of each picture sits at its pane's centre, so a 6000 px original and its
+    1500 px copy show the same crop; for two files of one size this is pixel-linking;
+  - same pixel: one picture pixel covers the same screen pixels in both panes, centred on
+    the same fraction;
+  - unlinked: the reference keeps its view; `x` makes it the active one to move it.
+  - view rotation (`r`) follows the link too.
+- **Cull:** 1-9, shift+1-9, Delete and shift+Delete act on the active picture only, marks
+  ignored; after a move or trash the active pane shows the next picture and the reference
+  stays; `u` undoes as usual. When the reference leaves the list (trashed after a swap, a
+  new list over IPC) compare closes with a status line.
+- **Split:** automatic, the one that gives the two pictures the larger shown area (side by
+  side on a wide screen, stacked for two panoramas); `v` overrides it until compare closes.
+- **Strip** under each pane, one line: ACTIVE / REF, name, WxH, file size, date taken; the
+  larger WxH and the larger file in the accent colour.
+- **Memory:** the reference joins the prefetch want list, so it stays decoded while the
+  active pane riffles; each pane decodes at its own size (T-050's fit copies).
+- **Refused while comparing** (a status line says so): crop, the slideshow, the grid view.
+- **Not now:** more than two panes (post-1.0, 2026-08-29), compare from the grid view, a media library organizer
+  sending a pair over the socket (with a media library organizer's dupe mode, its T-007). Collage (section 16)
+  reuses the pane layout and the per-pane texture code.

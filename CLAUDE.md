@@ -122,6 +122,16 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   reports it). Tick with the Edit tool, never a shell edit the harness's file tracking
   cannot see; the plan-approval call goes after a confirmed successful plan write, never in
   the same parallel batch.
+- Estimates (D-137): every plan step and every task the owner calls small gets a minutes
+  estimate before it starts, in its plan line (`- [ ] 3. ... (~10 min)`); calibrate against the
+  last close block's `Estimates:` line. A step past twice its estimate, or 15 minutes over, is
+  said at once in the progress line (what grew, the new estimate) and the work goes on: the
+  owner stops a plan, the session does not, and a complaint about time asks for estimates and
+  reports, never a stop. Scope that grows (a check that turns into a fix and a release) is a
+  new step with its own estimate, said the same way. The progress line reads `done N of M,
+  now: <step> (~X min, Y in)`. Reason: 2026-10-11, the IPC plan said "about 4 h" and took 33
+  minutes; the owner: "you said it's going to take hours, you took 33m 24s"; unda's session
+  ran 2 h unestimated the same day (its handoff to the standard).
 - EXECUTION MODEL: heavy / long-running / interactive runs on the owner's REAL image folders
   are the owner's. The agent writes code + exact commands (RUN.md, justfile) and hands them
   over as an `H-n` item in `TODO_human.md`; the owner runs them and reports numbers. The
@@ -265,6 +275,7 @@ TODO_human delta: added H-n ..., parked H-n ..., removed H-n ... (or: none)
 Docs touched: DESIGN X.Y (D-nnn), ...
 Next blocking spike: Sn <name> / none
 Commits: <hash> tier N <subject> ...
+Estimates: step N ~X min / took Y, ...
 ```
 
 # Compact instructions
