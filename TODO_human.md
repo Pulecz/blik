@@ -48,7 +48,9 @@ Report back "done", plus anything that looked wrong.
   python -I bench/chunks.py --run parity --keep-going --max-wait-min 30
   ```
   Before the second day it moves the first day's parity files into `bench/results/parity-run1/`
-  and adds `--redo`; after each day it sends the kit the CSV paths to judge.
+  and adds `--redo`; after each day it sends the kit the twins' CSV paths to judge, and runs the
+  kit's `tools/parity.py` on them for a preview (one day is a preview, two days the ruling;
+  bench_kit handoff 2026-10-10, kit 0.2.5).
   Report back: "go parity" on each day you can leave the screen for 2 hours.
 
 ## Parked
