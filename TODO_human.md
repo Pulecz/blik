@@ -43,18 +43,6 @@ Items the owner put off: moved here unchanged, steps and all; nothing waits on o
 session chases it until the owner moves it back to Run now or Decide.
 
 ## Decide
-- **H-48** (2026-10-11, unblocks T-054, T-060, T-061; journal 0117) T-060's DP-1 check: the
-  titlebar is gone (0 of 576 windows) and every viewer timing passes A/B and A/C. A/C still
-  FAILs on one row: how long after blik's own first-frame stamp the bench's probe sees the
-  picture (35.7 ms in A, 27 ms in B and C). The same delay moved most viewers' next image by
-  2-9 ms between 2026-10-09 and 2026-10-11, on DP-1 only. Pick one:
-  (a) find the cause first (T-061: the manifest records every output and the probe period,
-      then DP-1 runs of about 25 min, each with your go); the baseline (T-054) waits;
-  (b) leave the probe's own delay out of the repeat check's verdict, close T-060, run the
-      baseline (about 2 h), and state the 7-10 ms DP-1 drift as a caveat on its numbers.
-  The LLM recommends (a): with (b), the next release's compare against that baseline would
-  flag regressions in next-image times that no viewer made.
-  Report back: "a" or "b".
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
   Z20 (Core m5-6Y57, in the home network - exarch's S1 box, powered on only on demand). Tell the
   LLM when it is up; the LLM then writes the exact install + `blik --selftest` + timed-open
