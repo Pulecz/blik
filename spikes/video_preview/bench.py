@@ -11,7 +11,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT.parent / "bench_kit"))
+import bench_kit  # noqa: E402
 from bench_kit import cmdbench  # noqa: E402
+
+# 0.2.9: the disturbance monitor survives processes that fail within milliseconds (trunc-nomoov).
+bench_kit.require("0.2.9")
 
 SPIKE = Path(__file__).resolve().parent
 BIN = SPIKE / "target" / "release" / "video-preview"
@@ -65,10 +69,7 @@ def main():
         if only and d.name not in only:
             continue
         runs = 2 if d.name.startswith("trunc") else RUNS
-        # bench_kit 0.2.8's disturbance monitor divides by zero on processes that fail within
-        # milliseconds (trunc-nomoov; handed to the kit 2026-10-11): no monitor there.
-        cmdbench.run(clip_contenders(), d, d.name, runs, OUT / f"{d.name}.csv", ROOT, project="blik",
-                     monitor=not d.name.startswith("trunc"))
+        cmdbench.run(clip_contenders(), d, d.name, runs, OUT / f"{d.name}.csv", ROOT, project="blik")
     if only and "grid-50" not in only:
         return
     grid = [cmdbench.Contender("A-grid-6", b("hook-grid", lambda c: c, 6, 256), "ffmpeg 9.0.2", internal),
