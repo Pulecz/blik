@@ -73,5 +73,5 @@ this table: a started spike (any status but `not started`) needs a `spikes/*/RUN
 | S14 | PASS 2026-10-09 (blik's ~50 ms start swing is the bench's grim probe loading sway during set_window: 10-12 ms without it, 28-73 with it, headless; the sway IPC poll is harmless) | T-057 | wgpu_start/ |
 | S15 | FAIL 2026-10-09 for its lead (X11 viewers' lost windows: 0 of 114 launches without the night's probe load, all lazy Xwayland starts; 4 of 124 with it; a window-less keeper does not hold Xwayland) | T-058 | xwayland_race/ |
 | S16 | FAIL 2026-10-11 for its lead (60 hidden busy clients move blik's probe delay +0.8 ms, a tenth of the DP-1 drift; the control failed too: next-image times fall into two groups one 175 Hz refresh apart, and a median of 15 jumps between them) | T-061 | busy_clients/ |
-| S17 | not started (a video's first frame + an animated preview as a `video` plugin; T-070) | T-070 | |
+| S17 | PASS 2026-10-11 for path B (libav* in process: 4K first frame 34 ms, 8-frame preview 21-412 ms, 50-clip grid 0.07 s), FAIL for path A (ffmpeg per frame: 4K preview 1.1-2.7 s); linked into blik libav costs +23 ms every start, so a helper process; provisional until the owner's clips (H-55) | T-070 | video_preview/ |
 | S18 | not started (a Windows try-build; T-071) | T-071 | |

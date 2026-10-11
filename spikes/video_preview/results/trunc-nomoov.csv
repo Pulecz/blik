@@ -1,0 +1,44 @@
+# date: 2026-10-11
+# corpus: trunc-nomoov
+# corpus_bytes: 32583311
+# corpus_files: 1
+# runs: 2
+# first: no
+# contenders: A-first-fit,B-first-fit,A-first-256,B-first-256,A-preview8,B-preview8
+contender,version,condition,metric,unit,run,value,valid,note
+A-first-fit,ffmpeg 9.0.2,trunc-nomoov,wall_s,s,1,0.028,no,exit 183: [in#0 @ 0x5652ad61ec80] moov atom not found
+A-first-fit,ffmpeg 9.0.2,trunc-nomoov,cpu_pct,pct,1,97.9,no,exit 183: [in#0 @ 0x5652ad61ec80] moov atom not found
+A-first-fit,ffmpeg 9.0.2,trunc-nomoov,peak_rss_kib,kB,1,55596,no,exit 183: [in#0 @ 0x5652ad61ec80] moov atom not found
+B-first-fit,ffmpeg-next 9.0.0,trunc-nomoov,wall_s,s,1,0.028,no,"exit 1: [mov,mp4,m4a,3gp,3g2,mj2 @ 0x55cecaca8500] moov atom not found"
+B-first-fit,ffmpeg-next 9.0.0,trunc-nomoov,cpu_pct,pct,1,98.3,no,"exit 1: [mov,mp4,m4a,3gp,3g2,mj2 @ 0x55cecaca8500] moov atom not found"
+B-first-fit,ffmpeg-next 9.0.0,trunc-nomoov,peak_rss_kib,kB,1,54548,no,"exit 1: [mov,mp4,m4a,3gp,3g2,mj2 @ 0x55cecaca8500] moov atom not found"
+A-first-256,ffmpeg 9.0.2,trunc-nomoov,wall_s,s,1,0.027,no,exit 183: [in#0 @ 0x5626b613fc80] moov atom not found
+A-first-256,ffmpeg 9.0.2,trunc-nomoov,cpu_pct,pct,1,98.4,no,exit 183: [in#0 @ 0x5626b613fc80] moov atom not found
+A-first-256,ffmpeg 9.0.2,trunc-nomoov,peak_rss_kib,kB,1,55832,no,exit 183: [in#0 @ 0x5626b613fc80] moov atom not found
+B-first-256,ffmpeg-next 9.0.0,trunc-nomoov,wall_s,s,1,0.028,no,"exit 1: [mov,mp4,m4a,3gp,3g2,mj2 @ 0x5585dbe68500] moov atom not found"
+B-first-256,ffmpeg-next 9.0.0,trunc-nomoov,cpu_pct,pct,1,98.0,no,"exit 1: [mov,mp4,m4a,3gp,3g2,mj2 @ 0x5585dbe68500] moov atom not found"
+B-first-256,ffmpeg-next 9.0.0,trunc-nomoov,peak_rss_kib,kB,1,54768,no,"exit 1: [mov,mp4,m4a,3gp,3g2,mj2 @ 0x5585dbe68500] moov atom not found"
+A-preview8,ffmpeg 9.0.2,trunc-nomoov,wall_s,s,1,0.048,no,exit 1: video-preview: ffprobe: no duration
+A-preview8,ffmpeg 9.0.2,trunc-nomoov,cpu_pct,pct,1,98.9,no,exit 1: video-preview: ffprobe: no duration
+A-preview8,ffmpeg 9.0.2,trunc-nomoov,peak_rss_kib,kB,1,54452,no,exit 1: video-preview: ffprobe: no duration
+B-preview8,ffmpeg-next 9.0.0,trunc-nomoov,wall_s,s,1,0.025,no,"exit 1: [mov,mp4,m4a,3gp,3g2,mj2 @ 0x565499b88500] moov atom not found"
+B-preview8,ffmpeg-next 9.0.0,trunc-nomoov,cpu_pct,pct,1,98.6,no,"exit 1: [mov,mp4,m4a,3gp,3g2,mj2 @ 0x565499b88500] moov atom not found"
+B-preview8,ffmpeg-next 9.0.0,trunc-nomoov,peak_rss_kib,kB,1,54832,no,"exit 1: [mov,mp4,m4a,3gp,3g2,mj2 @ 0x565499b88500] moov atom not found"
+A-first-fit,ffmpeg 9.0.2,trunc-nomoov,wall_s,s,2,0.025,no,exit 183: [in#0 @ 0x558c984f0c80] moov atom not found
+A-first-fit,ffmpeg 9.0.2,trunc-nomoov,cpu_pct,pct,2,98.5,no,exit 183: [in#0 @ 0x558c984f0c80] moov atom not found
+A-first-fit,ffmpeg 9.0.2,trunc-nomoov,peak_rss_kib,kB,2,55176,no,exit 183: [in#0 @ 0x558c984f0c80] moov atom not found
+B-first-fit,ffmpeg-next 9.0.0,trunc-nomoov,wall_s,s,2,0.027,no,"exit 1: [mov,mp4,m4a,3gp,3g2,mj2 @ 0x556ed7d24500] moov atom not found"
+B-first-fit,ffmpeg-next 9.0.0,trunc-nomoov,cpu_pct,pct,2,96.1,no,"exit 1: [mov,mp4,m4a,3gp,3g2,mj2 @ 0x556ed7d24500] moov atom not found"
+B-first-fit,ffmpeg-next 9.0.0,trunc-nomoov,peak_rss_kib,kB,2,55324,no,"exit 1: [mov,mp4,m4a,3gp,3g2,mj2 @ 0x556ed7d24500] moov atom not found"
+A-first-256,ffmpeg 9.0.2,trunc-nomoov,wall_s,s,2,0.027,no,exit 183: [in#0 @ 0x5571d4641c80] moov atom not found
+A-first-256,ffmpeg 9.0.2,trunc-nomoov,cpu_pct,pct,2,98.5,no,exit 183: [in#0 @ 0x5571d4641c80] moov atom not found
+A-first-256,ffmpeg 9.0.2,trunc-nomoov,peak_rss_kib,kB,2,55508,no,exit 183: [in#0 @ 0x5571d4641c80] moov atom not found
+B-first-256,ffmpeg-next 9.0.0,trunc-nomoov,wall_s,s,2,0.028,no,"exit 1: [mov,mp4,m4a,3gp,3g2,mj2 @ 0x56043f81c500] moov atom not found"
+B-first-256,ffmpeg-next 9.0.0,trunc-nomoov,cpu_pct,pct,2,98.8,no,"exit 1: [mov,mp4,m4a,3gp,3g2,mj2 @ 0x56043f81c500] moov atom not found"
+B-first-256,ffmpeg-next 9.0.0,trunc-nomoov,peak_rss_kib,kB,2,55432,no,"exit 1: [mov,mp4,m4a,3gp,3g2,mj2 @ 0x56043f81c500] moov atom not found"
+A-preview8,ffmpeg 9.0.2,trunc-nomoov,wall_s,s,2,0.051,no,exit 1: video-preview: ffprobe: no duration
+A-preview8,ffmpeg 9.0.2,trunc-nomoov,cpu_pct,pct,2,99.2,no,exit 1: video-preview: ffprobe: no duration
+A-preview8,ffmpeg 9.0.2,trunc-nomoov,peak_rss_kib,kB,2,55552,no,exit 1: video-preview: ffprobe: no duration
+B-preview8,ffmpeg-next 9.0.0,trunc-nomoov,wall_s,s,2,0.027,no,"exit 1: [mov,mp4,m4a,3gp,3g2,mj2 @ 0x55c6c95f7500] moov atom not found"
+B-preview8,ffmpeg-next 9.0.0,trunc-nomoov,cpu_pct,pct,2,99.1,no,"exit 1: [mov,mp4,m4a,3gp,3g2,mj2 @ 0x55c6c95f7500] moov atom not found"
+B-preview8,ffmpeg-next 9.0.0,trunc-nomoov,peak_rss_kib,kB,2,54824,no,"exit 1: [mov,mp4,m4a,3gp,3g2,mj2 @ 0x55c6c95f7500] moov atom not found"

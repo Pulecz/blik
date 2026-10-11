@@ -1,0 +1,19 @@
+[package]
+name = "blik-spike-s17-video-preview"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "video-preview"
+path = "src/main.rs"
+
+# Standalone spike: its own workspace so it never joins the blik app workspace.
+[workspace]
+
+[dependencies]
+# Path B: libav* in process, linked to the system FFmpeg 9 (Arch `ffmpeg`, LGPL / GPL build).
+ffmpeg-next = "=9.0.0"
+
+[profile.release]
+opt-level = 3

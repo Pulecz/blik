@@ -1,0 +1,67 @@
+# date: 2026-10-11
+# corpus: trunc-faststart
+# corpus_bytes: 32583311
+# corpus_files: 1
+# runs: 2
+# first: no
+# contenders: A-first-fit,B-first-fit,A-first-256,B-first-256,A-preview8,B-preview8
+# monitor: own l3 0-31; other l3 none
+contender,version,condition,metric,unit,run,value,valid,note
+A-first-fit,ffmpeg 9.0.2,trunc-faststart,wall_s,s,1,0.103,yes,
+A-first-fit,ffmpeg 9.0.2,trunc-faststart,cpu_pct,pct,1,264.0,yes,
+A-first-fit,ffmpeg 9.0.2,trunc-faststart,peak_rss_kib,kB,1,374548,yes,
+A-first-fit,ffmpeg 9.0.2,trunc-faststart,foreign_own_l3_mean,cores,1,2.887,yes,
+A-first-fit,ffmpeg 9.0.2,trunc-faststart,foreign_own_l3_peak,cores,1,2.887,yes,
+B-first-fit,ffmpeg-next 9.0.0,trunc-faststart,wall_s,s,1,0.059,yes,
+B-first-fit,ffmpeg-next 9.0.0,trunc-faststart,cpu_pct,pct,1,99.4,yes,
+B-first-fit,ffmpeg-next 9.0.0,trunc-faststart,peak_rss_kib,kB,1,94208,yes,
+B-first-fit,ffmpeg-next 9.0.0,trunc-faststart,foreign_own_l3_mean,cores,1,3.723,yes,
+B-first-fit,ffmpeg-next 9.0.0,trunc-faststart,foreign_own_l3_peak,cores,1,3.723,yes,
+B-first-fit,ffmpeg-next 9.0.0,trunc-faststart,internal_ms,ms,1,33.92,yes,
+B-first-fit,ffmpeg-next 9.0.0,trunc-faststart,decode_ms,ms,1,5.94,yes,
+A-first-256,ffmpeg 9.0.2,trunc-faststart,wall_s,s,1,0.085,yes,
+A-first-256,ffmpeg 9.0.2,trunc-faststart,cpu_pct,pct,1,176.8,yes,
+A-first-256,ffmpeg 9.0.2,trunc-faststart,peak_rss_kib,kB,1,304572,yes,
+A-first-256,ffmpeg 9.0.2,trunc-faststart,foreign_own_l3_mean,cores,1,2.696,yes,
+A-first-256,ffmpeg 9.0.2,trunc-faststart,foreign_own_l3_peak,cores,1,2.696,yes,
+B-first-256,ffmpeg-next 9.0.0,trunc-faststart,wall_s,s,1,0.039,yes,
+B-first-256,ffmpeg-next 9.0.0,trunc-faststart,cpu_pct,pct,1,99.2,yes,
+B-first-256,ffmpeg-next 9.0.0,trunc-faststart,peak_rss_kib,kB,1,82176,yes,
+B-first-256,ffmpeg-next 9.0.0,trunc-faststart,foreign_own_l3_mean,cores,1,3.041,yes,
+B-first-256,ffmpeg-next 9.0.0,trunc-faststart,foreign_own_l3_peak,cores,1,3.041,yes,
+B-first-256,ffmpeg-next 9.0.0,trunc-faststart,internal_ms,ms,1,15.8,yes,
+B-first-256,ffmpeg-next 9.0.0,trunc-faststart,decode_ms,ms,1,6.03,yes,
+A-preview8,ffmpeg 9.0.2,trunc-faststart,wall_s,s,1,0.364,no,exit 1: video-preview:
+A-preview8,ffmpeg 9.0.2,trunc-faststart,cpu_pct,pct,1,363.1,no,exit 1: video-preview:
+A-preview8,ffmpeg 9.0.2,trunc-faststart,peak_rss_kib,kB,1,508160,no,exit 1: video-preview:
+A-preview8,ffmpeg 9.0.2,trunc-faststart,foreign_own_l3_mean,cores,1,3.565,no,exit 1: video-preview:
+A-preview8,ffmpeg 9.0.2,trunc-faststart,foreign_own_l3_peak,cores,1,3.565,no,exit 1: video-preview:
+B-preview8,ffmpeg-next 9.0.0,trunc-faststart,wall_s,s,1,0.048,no,exit 1: video-preview: no frame decoded
+B-preview8,ffmpeg-next 9.0.0,trunc-faststart,cpu_pct,pct,1,99.0,no,exit 1: video-preview: no frame decoded
+B-preview8,ffmpeg-next 9.0.0,trunc-faststart,peak_rss_kib,kB,1,79404,no,exit 1: video-preview: no frame decoded
+B-preview8,ffmpeg-next 9.0.0,trunc-faststart,foreign_own_l3_mean,cores,1,2.893,no,exit 1: video-preview: no frame decoded
+B-preview8,ffmpeg-next 9.0.0,trunc-faststart,foreign_own_l3_peak,cores,1,2.893,no,exit 1: video-preview: no frame decoded
+A-first-fit,ffmpeg 9.0.2,trunc-faststart,wall_s,s,2,0.104,yes,
+A-first-fit,ffmpeg 9.0.2,trunc-faststart,cpu_pct,pct,2,278.7,yes,
+A-first-fit,ffmpeg 9.0.2,trunc-faststart,peak_rss_kib,kB,2,374096,yes,
+A-first-fit,ffmpeg 9.0.2,trunc-faststart,foreign_own_l3_mean,cores,2,3.456,yes,
+A-first-fit,ffmpeg 9.0.2,trunc-faststart,foreign_own_l3_peak,cores,2,3.456,yes,
+B-first-fit,ffmpeg-next 9.0.0,trunc-faststart,wall_s,s,2,0.058,yes,
+B-first-fit,ffmpeg-next 9.0.0,trunc-faststart,cpu_pct,pct,2,99.3,yes,
+B-first-fit,ffmpeg-next 9.0.0,trunc-faststart,peak_rss_kib,kB,2,93404,yes,
+B-first-fit,ffmpeg-next 9.0.0,trunc-faststart,foreign_own_l3_mean,cores,2,2.242,yes,
+B-first-fit,ffmpeg-next 9.0.0,trunc-faststart,foreign_own_l3_peak,cores,2,2.242,yes,
+B-first-fit,ffmpeg-next 9.0.0,trunc-faststart,internal_ms,ms,2,33.21,yes,
+B-first-fit,ffmpeg-next 9.0.0,trunc-faststart,decode_ms,ms,2,5.62,yes,
+A-first-256,ffmpeg 9.0.2,trunc-faststart,wall_s,s,2,0.081,yes,
+A-first-256,ffmpeg 9.0.2,trunc-faststart,cpu_pct,pct,2,195.9,yes,
+A-first-256,ffmpeg 9.0.2,trunc-faststart,peak_rss_kib,kB,2,283900,yes,
+A-first-256,ffmpeg 9.0.2,trunc-faststart,foreign_own_l3_mean,cores,2,2.21,yes,
+A-first-256,ffmpeg 9.0.2,trunc-faststart,foreign_own_l3_peak,cores,2,2.21,yes,
+B-first-256,ffmpeg-next 9.0.0,trunc-faststart,wall_s,s,2,0.038,yes,
+B-first-256,ffmpeg-next 9.0.0,trunc-faststart,cpu_pct,pct,2,99.4,yes,
+B-first-256,ffmpeg-next 9.0.0,trunc-faststart,peak_rss_kib,kB,2,81884,yes,
+B-first-256,ffmpeg-next 9.0.0,trunc-faststart,foreign_own_l3_mean,cores,2,3.107,yes,
+B-first-256,ffmpeg-next 9.0.0,trunc-faststart,foreign_own_l3_peak,cores,2,3.107,yes,
+B-first-256,ffmpeg-next 9.0.0,trunc-faststart,internal_ms,ms,2,15.16,yes,
+B-first-256,ffmpeg-next 9.0.0,trunc-faststart,decode_ms,ms,2,5.83,yes,

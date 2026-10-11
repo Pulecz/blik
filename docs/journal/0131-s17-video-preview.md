@@ -1,0 +1,70 @@
+# 0131 - spike S17: a video's first frame and preview (PASS for libav in a helper)
+
+- **Date:** 2026-10-11
+- **Commits:** this commit (spikes/video_preview)
+- **Tier:** 3 (spike S17)
+- **Decisions:** D-142 (video through libav in a helper process, provisional until H-55)
+
+> Plain English for an owner who does not read Rust fluently.
+
+## What + why
+T-070 asked whether blik can show a video's first frame, and a few frames looped like a GIF,
+as a plugin. Two ways were measured on generated clips (4K drone-like H.264, 4K 10-bit HEVC,
+1080p, a 3-minute clip, two truncated files, 50 short clips for the grid):
+- **A:** run the `ffmpeg` program for each frame.
+- **B:** call FFmpeg's libraries (libav*) inside the program.
+
+The timing went through bench_kit's `cmdbench` as you asked: 5 rounds, contenders taking
+turns, a timed mark held.
+
+**B wins everywhere:**
+
+| measurement | A | B |
+|---|---|---|
+| first frame of the 4K clip at screen size | 99 ms | 34 ms |
+| eight-frame preview, 4K H.264 | 1.1 s | 69 ms |
+| eight-frame preview, 4K HEVC | 2.7 s | 0.4 s |
+| 50 thumbnails on 6 workers | 0.7 s | 0.07 s |
+| memory | 300-600 MB per frame | under 170 MB |
+
+A misses the 1 s preview bar on both 4K clips. Both fail cleanly on a file cut before its
+index.
+
+**The surprise:** linking FFmpeg into blik loads 162 libraries at every start. A program that
+does nothing then takes 25 ms instead of 2, so every blik start would pay about 23 ms, videos
+or not. Hence D-142: B runs in a small helper program, `blik-video`, which blik starts only
+when the first video shows. blik's own start stays as it is.
+
+**Provisional:** the test clips are synthetic and decode much faster than camera footage. Your
+H-55 runs the same two paths over `~/tmp/blik_test/VIDEOS`. It prints only counts and times
+per codec and size class, never a name.
+
+Side results:
+- bench_kit's disturbance monitor crashes on processes that fail within milliseconds (a
+  division by zero). The kit has a handoff; this spike ran its truncated-file rounds without
+  the monitor.
+- The disk filled up during this entry. The root filesystem hit 100 %; blik's build folder had
+  grown to 51 GB, mostly from `just test-features` building each feature alone. `just clean`
+  freed it (46 GB free after, 98 %). Two documents the full disk had emptied were restored
+  from git and rewritten.
+- The plugin itself is T-078. Its proposed done-when waits for your agreement after H-55.
+
+## Key files walked
+- `spikes/video_preview/src/main.rs`: the modes `first`, `preview`, `grid` (B) and
+  `hook-preview`, `hook-grid` (A).
+- `gen.sh` (the clips), `bench.py` (cmdbench), `survey.py` (your clips, aggregate only).
+- `RUN.md` (the bar, written before the run), `RESULTS.md`, `results/` (the CSVs and
+  manifests).
+
+## Assumptions + risks (the postmortem ledger)
+- **Assumed:** testsrc2's timings rank the two paths the way camera footage would. **Would
+  break if:** real clips spend most of their time in decoding, where A and B are equal; B
+  still saves the process start and the memory. **DESIGN bet:** D-142.
+- **Assumed:** a pipe to a helper is cheap next to the decode. **Would break if:** fit-size
+  frames (14 MB) cost more to copy than to decode; shared memory is the fallback.
+- **Assumed:** FFmpeg as a dependency of the `video` feature only is acceptable for the AUR
+  package (D-128 presets).
+
+## How to verify
+`sh spikes/video_preview/gen.sh`, `cargo build --release --manifest-path
+spikes/video_preview/Cargo.toml`, `python -I spikes/video_preview/bench.py`; yours: H-55.
