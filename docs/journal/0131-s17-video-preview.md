@@ -42,12 +42,26 @@ per codec and size class, never a name.
 Side results:
 - bench_kit's disturbance monitor crashes on processes that fail within milliseconds (a
   division by zero). The kit has a handoff; this spike ran its truncated-file rounds without
-  the monitor.
+  the monitor. Fixed in bench_kit 0.2.9 (its handoff, 2026-10-11); `bench.py` now requires it
+  and runs the monitor on every corpus.
 - The disk filled up during this entry. The root filesystem hit 100 %; blik's build folder had
   grown to 51 GB, mostly from `just test-features` building each feature alone. `just clean`
   freed it (46 GB free after, 98 %). Two documents the full disk had emptied were restored
   from git and rewritten.
 - The plugin itself is T-078. Its proposed done-when waits for your agreement after H-55.
+
+## The owner's clips (H-55, 2026-10-11)
+`survey.py` over `~/tmp/blik_test/VIDEOS`: 11 clips, all H.264 8-bit, 408 to 1280 pixels tall,
+none rotated; the owner: like the usual footage, "y". Medians per size class:
+- B (libav in process): first frame at fit 4-14 ms, 8-frame preview 20-132 ms (max 172).
+- A (ffmpeg per frame): 40-64 ms and 327-751 ms (max 823).
+
+Both meet the bars; B is 4-10x faster. D-142 holds for H.264 up to 1280 pixels. 4K and HEVC
+rest on the generated clips alone: the owner's set has none.
+
+The owner asked the right question: "I should rather see the clips no?" The survey timed the
+decodes, but nobody had looked at one decoded frame, the generated ones included. A black or
+off-colour frame times the same. The frame sheets (below, H-56) close that.
 
 ## Key files walked
 - `spikes/video_preview/src/main.rs`: the modes `first`, `preview`, `grid` (B) and

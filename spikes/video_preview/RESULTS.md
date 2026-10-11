@@ -4,8 +4,8 @@
 the criterion written in RUN.md before the run. **FAIL for path A** (the ffmpeg programs as argv
 hooks): its 8-frame preview misses the 1 s bar on both 4K clips. Run 2026-10-11 by the LLM,
 headless, cmdbench n = 5 round-robin (2 on the truncated clips), box free (marker 0), results in
-`results/*.csv` with manifests. **Provisional:** testsrc2 decodes far faster than camera
-footage; the owner's clips (H-55) confirm or overturn it before any plugin code.
+`results/*.csv` with manifests. **Confirmed on the owner's clips for H.264** (H-55, below);
+4K and HEVC rest on the generated clips only.
 
 ## Numbers (medians)
 | clip | path A first frame (fit / 256 px) | path B first frame, in process (fit / 256 px) | A preview 8 | B preview 8 |
@@ -55,12 +55,28 @@ Rejected:
   previews, 10x the grid time and 3-6x the memory.
 - B linked straight into blik: +23 ms on every start, videos or not.
 
+## The owner's clips (H-55, 2026-10-11)
+`survey.py` over `~/tmp/blik_test/VIDEOS`, 3 runs a clip, aggregate output only: 11 clips, all
+H.264 8-bit, 408-1280 px tall, none rotated (the owner: representative).
+
+| size class (clips) | B first fit | B preview 8 | A first fit | A preview 8 |
+|---|---|---|---|---|
+| 408p (1) | 5 ms | 20 ms | 40 ms | 327 ms |
+| 480p (2) | 4 | 23 (max 28) | 43 | 351 (354) |
+| 640p (2) | 7 (9) | 34 (42) | 42 | 356 (376) |
+| 720p (1) | 13 | 67 | 45 | 424 |
+| 960p (1) | 7 | 46 | 42 | 401 |
+| 1080p (2) | 14 | 132 (172) | 64 (65) | 751 (823) |
+| 1280p (2) | 11 | 52 (60) | 49 (51) | 470 (513) |
+
+Medians (max where it differs). Every clip inside the bars on both paths; B is 4-10x faster.
+
 ## What the plugin still has to answer (not measured here)
 - **Rotation:** phone clips carry a rotation (a display matrix); the frame must be turned like
   a JPEG's EXIF orientation.
 - **HDR:** 10-bit HDR (HLG / PQ) shown on an SDR screen needs tone mapping; the spike only
   scaled to 8-bit RGBA.
-- **Real footage:** camera clips decode much slower than testsrc2. H-55 measures the owner's
-  drone and phone clips: per codec and size class, counts and times only.
+- **Real footage:** H-55 confirmed H.264 up to 1280 px (above); 4K and HEVC camera footage is
+  still unmeasured.
 - **Grid order:** a slow first frame must not block the pictures beside it; thumbnails go
   through the pool as JPEGs do.

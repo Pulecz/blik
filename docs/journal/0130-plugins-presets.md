@@ -56,6 +56,12 @@ open. Details:
   if:** someone builds `minimal` and keeps the depends; it still works and installs libraries
   it does not use.
 
+## The owner's package test (H-55, 2026-10-11)
+The owner built 0.6.31 with the new `_preset=all` switch and installed it. `blik --version`
+printed 0.6.31 and `(features: turbo avif-out heif libwebp png-squeeze jxl ipc http)`; the
+IPC test against the installed blik passed 117 of 117 (the plugin switch, the auto socket).
+namcap on the package: the four known `W:` lines only. Tag v0.6.31 on beaa08b.
+
 ## How to verify
 `just ipc-test` (115), `just test`, `just test-minimal`, `just test-features`, clippy on both
 feature sets, `just fmt-check`; `blik --version`. Yours: H-55 (with 0.6.31).

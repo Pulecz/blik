@@ -36,5 +36,8 @@ printed. `just ipc-test` checks both sides, now 117 checks:
 - **Assumed:** a second's counts printed with the next frame are enough. **Would break if:**
   the last burst before an idle stretch matters; it prints when the next frame comes.
 
+## The owner's package test (H-55, 2026-10-11)
+The installed 0.6.31 passed the IPC test's idle and busy checks (117 of 117 in all).
+
 ## How to verify
 `just ipc-test` (117), `just test`; `blik --verbose PICTURE` and watch for `blik: why:` lines.

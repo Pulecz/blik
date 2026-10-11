@@ -16,27 +16,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-55** (2026-10-11, closes T-066 and T-056, confirms spike S17; then tag v0.6.31) Install
-  0.6.31 and time spike S17 on your clips. 0.6.31 adds `[plugins] ipc` and `[ipc] server =
-  "auto"`, `blik --version` naming the build's features, the PKGBUILD preset switch
-  (`_preset=all` at the top; `default` or `minimal` build smaller packages), and `--verbose`
-  lines naming what asked for each frame (journals 0130, 0132). This package build also checks
-  the new preset logic on your makepkg. The script:
-  1. checks the version and prints the features line;
-  2. runs the IPC test against the installed blik in the bench kit's private headless sway
-     (never your screen, about 40 s; 117 checks with the new ones);
-  3. builds the S17 spike (about a minute) and times its two video paths over
-     `~/tmp/blik_test/VIDEOS`: the files are only read, and the output is counts and times per
-     codec and size class, never a file name. It waits for Enter if another session's check
-     holds the machine.
-
-  Then you answer y / n: are these clips like your usual drone and phone footage? Everything
-  goes to `h55.log`.
-  ```
-  cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf && cd .. && sh h55.sh
-  ```
-  Report back: "done" (the LLM reads h55.log and, since the packaging changed, runs namcap on
-  the built package), plus anything that looked wrong.
 - **H-36** (2026-10-09, after the overnight run) Undo the night's settings. Skip the governor line
   if another DP-1 bench night (H-45, T-061's runs, T-054) is close; they want `performance`
   too:
