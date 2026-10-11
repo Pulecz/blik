@@ -49,10 +49,11 @@ next-image) - no sugar, raw CSV + charts in bench/.
   `client-message`; `show-text`, `osd-overlay`; `quit`; `blik COMMAND` for blik's own
   commands). With nothing named, blik starts empty and waits. The socket is owner-only and
   gone after quit. `--image-display-duration=SECS|inf` is mpv's slideshow. `blik
-  http://HOST/a.jpg` (several URLs and files form one list, `--http-header-fields='Name:
-  value'` sends a login header) shows pictures over plain http, held in memory and never
-  written to disk; they are view-only. https comes later (T-064). `just ipc-test` checks it
-  all in a private headless sway.
+  https://HOST/a.jpg` (or `http://`; several URLs and files form one list,
+  `--http-header-fields='Name: value'` sends a login header) shows pictures held in memory and
+  never written to disk; they are view-only. https checks the server against the system's
+  certificates; `[http] max_mb` (200) caps a picture and `[plugins] http = false` turns URLs
+  off. `just ipc-test` and `just url-test` check it all in a private headless sway.
 - `cargo build --release --features heif,libwebp` adds HEIC/AVIF decoding (the system
   `libheif`) and lossy WebP output (the system `libwebp`); the default build has lossless
   JPEG edits (libjpeg-turbo), AVIF output (`avif-out`), JPEG XL viewing (`jxl`, pure Rust),

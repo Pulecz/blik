@@ -127,6 +127,10 @@ ipc-test: bench-build
 compare-test: bench-build
     python -I scripts/compare-test.py
 
+# T-064: https pictures from a loopback server with a throwaway test CA, in the kit's private headless sway
+url-test: bench-build
+    python -I scripts/url-test.py
+
 # PRINT the cross-viewer benchmark commands (bench/README.md; never runs on its own)
 bench:
     @echo "regression preset (blik + swayimg + qview, ~3 min, before a feature lands; the display is taken):"

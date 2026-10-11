@@ -1381,6 +1381,7 @@ missing here.
 | D-137 | 2026-10-11 | Every plan step and every task the owner calls small gets a minutes estimate before it starts, in its plan line (`(~N min)`); a step past twice its estimate or 15 minutes over is said at once in the progress line (what grew, the new estimate) and the work goes on; the progress line reads `done N of M, now: <step> (~X min, Y in)`; the session-close block adds `Estimates:` (estimate against actual per step). A complaint about time asks for estimates and reports, never a stop. Adopted from unda's handoff to the standard before the standard's own wording arrives | CLAUDE.md | owner 2026-10-11 ("you said it's going to take hours, you took 33m 24s, read how ../music_tagger/ should estimate the tasks"; "Adopt now") |
 | D-138 | 2026-10-11 | A slideshow progress bar (a media library organizer's handoff): a thin line at the bottom edge fills over the picture's or page's time, stands still on pause and resumes where it stopped, restarts on a manual next / previous, hidden without a slideshow, at `inf` and under `loop-file inf`; `[view] slideshow_progress` (windowed default / fullscreen / always / never), `slideshow_progress_px = 2`, `slideshow_progress_color`; at most 30 repaints a second while it shows. Built inside T-065, which gains it in its done-when | 16, T-065 | owner 2026-10-11 ("Inside T-065"), a media library organizer handoff 2026-10-11 |
 | D-139 | 2026-10-11 | The order after D-131: old rows first, then new ones (the owner: "I want old tasks first, then make new one"): T-064 -> T-065 -> T-070 -> spike S19 (T-077): a Rust pixel filter built to wasm32, run under wasmtime and wasmi on a 24 MP frame against the same filter native; copy in / out, binary weight, start cost with no plugin (must be 0), a first host-function list (O-9). D-016 / D-128 stand: the WASM runtime stays after 1.0 unless the owner rules otherwise on S19's result. T-067 gains blik's IPC timings (loadlist -> first picture, playlist-next -> next, blik against mpv); a media library organizer's own ms plan joins through its handoff | 12, T-077, T-067 | owner 2026-10-11 ("D-131 queue, then new", "Pixel filter + cost", ms hunt "Both") |
+| D-140 | 2026-10-11 | dist/PKGBUILD builds with `options=('!debug' '!lto')`: the `http` feature's TLS uses ring, which compiles C; makepkg's `-flto=auto` turns those objects into GCC LTO bytecode that rustc's linker (lld) cannot read ("undefined symbol: ring_core_0_17_14__...", checked with makepkg's exact flags). blik's other C is system libraries via pkg-config, so nothing loses link-time optimisation; Rust's own optimisation is unchanged. Supersedes the PKGBUILD's "lto stays" note (D-052 packaging) | 14 | T-064 check, journal 0128 |
 
 ## 12. Extensibility architecture
 
@@ -1496,7 +1497,7 @@ Ruled: build-time plus runtime, one PKGBUILD with a preset switch.
 | `png-squeeze` | `blik optimize` PNGs | oxipng + system libdeflate, 0.4 MB | yes | no |
 | `jxl` | JPEG XL view | jxl-oxide | yes | no |
 | `ipc` (T-063) | control socket | NEW | yes (proposed) | `ipc` |
-| `http-source` (T-064) | open URLs a controller sends | NEW (its D-row: a network call) | no (proposed) | `http` |
+| `http` (T-074, T-064) | http:// and https:// pictures (the command line, a controller's list) | ureq + rustls with ring (C, so dist/PKGBUILD has `!lto`, D-140), system certificates (D-134) | yes (built, journal 0128) | `http` (built, journal 0128) |
 | `video` (T-070, S17) | video first frame / preview | NEW, after S17 | no (proposed) | `video` |
 | `chrome-icons` (T-062) | toolbar icons | NEW (the icon set's D-row) | yes (proposed) | no (the chrome mode is the switch) |
 
@@ -1565,9 +1566,11 @@ refused like any unknown flag, so the controller drops them.
   thin.
 - **URLs (T-074, D-135).** `http://` lines (and `blik http://...`) become a URL `Source`:
   fetched in memory by the prefetch worker with `--http-header-fields`, 5 redirects, 10 s
-  connect / 60 s total, a fixed 200 MB cap; view-only. `https://` is refused until T-064 adds
-  TLS (D-134: `rustls` + the system's certificates, `[http] max_mb`; later Range and
-  `Accept: image/jxl` per D-101; only URLs a controller or the command line sends).
+  connect / 60 s total, `[http] max_mb = 200`; view-only. `https://` since T-064 (journal
+  0128, D-134): `rustls` with the ring provider, the system's certificates through
+  rustls-platform-verifier (`SSL_CERT_FILE` / `SSL_CERT_DIR` override them), the TLS setup
+  made on the first URL only; `[plugins] http = false` refuses URLs. Later: Range and
+  `Accept: image/jxl` per D-101; only URLs a controller or the command line sends.
 - **Trust.** Whoever can open the socket drives blik, as with mpv: the socket is the user's
   own (0600, in the user's runtime dir or the path the controller chose). No network
   listener.

@@ -1,27 +1,39 @@
 //! The decode INPUT abstraction (DESIGN.md section 4). blik must NOT assume a filesystem path: a media library organizer's
 //! packed images are `/blob/<blake3>` HTTP URLs needing an `Authorization: Bearer` header, and stdin /
-//! raw-bytes pipelines exist too. `File` and `Url` (T-074, D-135: plain `http://`, fetched into memory,
-//! never written to disk) are wired; bytes and stdin are the declared seam.
+//! raw-bytes pipelines exist too. `File` and `Url` (T-074, D-135: `http://`; T-064, D-134: `https://`;
+//! fetched into memory, never written to disk) are wired; bytes and stdin are the declared seam.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
-/// The largest picture a URL may send (D-135; `[http] max_mb` comes with T-064).
-pub const HTTP_MAX_BYTES: u64 = 200 * 1024 * 1024;
+/// The default cap on a URL picture, `[http] max_mb = 200` (D-134).
+pub const HTTP_MAX_MB_DEFAULT: u64 = 200;
 
 /// What a URL picture says when blik was built without the `http` feature.
 pub const NOTE_NO_HTTP: &str = "http pictures not compiled in (cargo feature `http`)";
 
-/// What an `https://` picture says until T-064 adds TLS.
-pub const NOTE_NO_HTTPS: &str =
-    "https comes with T-064 (TLS); this blik reads http:// pictures only";
+/// What a URL picture says with `[plugins] http = false` (D-128).
+pub const NOTE_HTTP_OFF: &str = "http pictures are off ([plugins] http = false)";
+
+/// `[plugins] http` and `[http] max_mb`, set once from the config before the first URL is read.
+static HTTP_ON: AtomicBool = AtomicBool::new(true);
+static HTTP_MAX_BYTES: AtomicU64 = AtomicU64::new(HTTP_MAX_MB_DEFAULT * 1024 * 1024);
+
+/// Apply the config's `[plugins] http` and `[http] max_mb` (process-wide: the prefetch workers read
+/// URLs, not the window).
+pub fn configure_http(on: bool, max_mb: u64) {
+    HTTP_ON.store(on, Ordering::Relaxed);
+    HTTP_MAX_BYTES.store(max_mb.saturating_mul(1024 * 1024), Ordering::Relaxed);
+}
 
 /// Where the encoded bytes of an image come from.
 #[derive(Debug, Clone)]
 pub enum Source {
     /// A local filesystem path.
     File(PathBuf),
-    /// An `http://` picture (T-074): read into memory on each read, never written to disk. `headers` are
+    /// An `http://` or `https://` picture (T-074, T-064): read into memory on each read, never written to
+    /// disk. `headers` are
     /// the `--http-header-fields` (an `Authorization` for a media library organizer's `/blob` URLs), shared by every URL.
     Url {
         url: String,
@@ -52,7 +64,12 @@ impl Source {
     pub fn read_bytes(&self) -> std::io::Result<Vec<u8>> {
         match self {
             Source::File(p) => std::fs::read(p),
-            Source::Url { url, headers } => http_get(url, headers, HTTP_MAX_BYTES),
+            Source::Url { url, headers } => {
+                if !HTTP_ON.load(Ordering::Relaxed) {
+                    return Err(std::io::Error::other(NOTE_HTTP_OFF));
+                }
+                http_get(url, headers, HTTP_MAX_BYTES.load(Ordering::Relaxed))
+            }
         }
     }
 
@@ -103,7 +120,7 @@ impl Source {
     }
 }
 
-/// Whether a command-line or playlist entry is a URL (http or https; https is refused when read).
+/// Whether a command-line or playlist entry is a URL (http or https).
 pub fn is_url(s: &str) -> bool {
     let lower = s.get(..8).unwrap_or(s).to_ascii_lowercase();
     lower.starts_with("http://") || lower.starts_with("https://")
@@ -154,16 +171,19 @@ fn check_length(declared: Option<u64>, max: u64) -> std::io::Result<()> {
 fn http_get(url: &str, headers: &[(String, String)], max: u64) -> std::io::Result<Vec<u8>> {
     use std::sync::OnceLock;
     use std::time::Duration;
-    if url
-        .get(..8)
-        .is_some_and(|s| s.eq_ignore_ascii_case("https://"))
-    {
-        return Err(std::io::Error::other(NOTE_NO_HTTPS));
-    }
-    // One agent for the process: its connection pool keeps loopback connections to a media library organizer open.
+    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+    // One agent for the process, made on the first URL (a local-file start never sets up TLS): its
+    // connection pool keeps loopback connections to a media library organizer open. https verifies against the system's
+    // certificates (rustls-platform-verifier; `SSL_CERT_FILE` / `SSL_CERT_DIR` override them).
     static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
     let agent = AGENT.get_or_init(|| {
+        let tls = TlsConfig::builder()
+            .provider(TlsProvider::Rustls)
+            .root_certs(RootCerts::PlatformVerifier)
+            .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            .build();
         ureq::Agent::config_builder()
+            .tls_config(tls)
             .timeout_connect(Some(Duration::from_secs(10)))
             .timeout_global(Some(Duration::from_secs(60)))
             .max_redirects(5)
@@ -258,7 +278,7 @@ mod tests {
 
     #[test]
     fn the_cap_refuses_a_declared_length_over_it() {
-        let max = HTTP_MAX_BYTES;
+        let max = HTTP_MAX_MB_DEFAULT * 1024 * 1024;
         assert!(check_length(None, max).is_ok());
         assert!(check_length(Some(max), max).is_ok());
         let e = check_length(Some(max + 1), max).unwrap_err().to_string();
@@ -267,10 +287,14 @@ mod tests {
 
     #[cfg(feature = "http")]
     #[test]
-    fn https_is_refused_before_any_connection() {
+    fn https_reaches_tls_instead_of_a_refusal() {
+        // Port 1 on loopback refuses the connection: the error is the connection's, not a note.
         let s = Source::from_arg("https://127.0.0.1:1/a.jpg", &no_headers());
         let e = s.read_bytes().unwrap_err().to_string();
-        assert_eq!(e, NOTE_NO_HTTPS);
+        assert!(
+            !e.contains("not compiled in") && !e.contains("[plugins]"),
+            "{e}"
+        );
     }
 
     #[cfg(feature = "http")]
@@ -303,7 +327,7 @@ mod tests {
                 let reply = match (n, auth) {
                     (2, _) => format!(
                         "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                        HTTP_MAX_BYTES + 1
+                        HTTP_MAX_MB_DEFAULT * 1024 * 1024 + 1
                     ),
                     (_, true) => {
                         "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"

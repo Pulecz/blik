@@ -451,6 +451,18 @@ q = "quit"
 # image_command = ["wl-copy", "--type", "{mime}"]
 # text_command = ["wl-copy"]
 
+# Plugins (D-128): the parts of blik that act on their own, switched off here when compiled in.
+#   http = false refuses every http:// and https:// picture (from the command line or a list a
+#   controller such as a media library organizer sends over the IPC socket) with a line saying so.
+# [plugins]
+# http = true
+
+# Pictures from URLs (T-064): held in memory, never written to disk, view-only. max_mb is the
+#   largest picture a URL may send (1-4096); a bigger one is an error on the canvas. https checks
+#   the server against the system's certificates (SSL_CERT_FILE / SSL_CERT_DIR override them).
+# [http]
+# max_mb = 200
+
 # Open with (v0.8): your programs for the shown image, in this order - `e` runs the first, `o` lists
 #   them, then every desktop app that opens images, then the desktop's default (xdg-open). Each is
 #   `name = [program, args...]`, run directly (no shell); `{path}` becomes the image's path (added at

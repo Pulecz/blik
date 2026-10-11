@@ -4779,8 +4779,8 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...>
   --no-gpu         draw on the CPU (Mesa lavapipe, package vulkan-swrast): no graphics-card memory,
                    zooming costs CPU ([perf] gpu = false does it always)
   --verbose, -v    print the resolved list, a first-paint timestamp, then each shown image, to stdout
-  http://URL       a picture over http, held in memory, view-only (several URLs and files = one list;
-                   https comes later)
+  http(s)://URL    a picture over http or https, held in memory, view-only (several URLs and files =
+                   one list; [plugins] http = false turns URLs off, [http] max_mb caps them)
   --input-ipc-server=PATH  a control socket speaking mpv's JSON protocol (loadlist, playlist-next,
                    observe_property, keybind, ...); with nothing named, blik starts empty and waits
   --image-display-duration=SECS|inf  mpv's slideshow: next picture every SECS (inf = hold)
@@ -5022,6 +5022,8 @@ fn main() -> eframe::Result<()> {
     if no_gpu {
         loaded.perf_gpu = false;
     }
+    // URL pictures (T-064, D-134, D-128): `[plugins] http` and `[http] max_mb`, before any list is read.
+    blik_core::source::configure_http(loaded.plugins_http, loaded.http_max_mb as u64);
     // Runtime targets saved from the tree (v0.5) sit OVER the config [targets], slot by slot.
     blik_core::config::overlay_targets_state(&mut loaded.targets, &mut loaded.warnings);
     for w in &loaded.warnings {

@@ -11,7 +11,8 @@ Checks (D-132, D-135 done-whens): every command gets the right reply; the events
 sockets never cross; after `quit` the socket is gone; a stale socket (blik killed) is replaced on
 the next start and a live one is refused; a loopback http server that demands an Authorization
 header serves a JPEG and a PNG (shown, each request carrying the header), a 404, a non-picture and
-a 201 MB reply (errors, blik keeps running); an https:// line is refused; nothing is written under
+a 201 MB reply (errors, blik keeps running); an https:// line to a closed port is a connection
+error (https itself: scripts/url-test.py, T-064); nothing is written under
 the scratch HOME. Prints PASS / FAIL per check and exits non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
@@ -402,7 +403,7 @@ def run(rig, kb):
         mb = cb.mark()
         cb.ok("B: loadlist of URLs", "loadlist", str(upl), "replace")
         check("B: a JPEG over http is shown", wait_for(lambda: b.showing(urls[0])), str(b.err[-3:]))
-        for i, (u, want) in enumerate(zip(urls, [None, None, "404", "", "200 MB cap", "https comes with T-064"])):
+        for i, (u, want) in enumerate(zip(urls, [None, None, "404", "", "200 MB cap", "refused"])):
             if i == 0:
                 continue
             cb.ok(f"B: go to URL {i}", "set_property", "playlist-pos", i)

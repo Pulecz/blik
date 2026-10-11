@@ -286,6 +286,10 @@ pub struct LoadedConfig {
     pub edit_undo_memory_mb: usize,
     /// `[undo] depth` (1-1000, default 100): how many actions `u` can walk back (D-061).
     pub undo_depth: usize,
+    /// `[plugins] http` (default true when compiled in; D-128, T-064): false = URL pictures refuse.
+    pub plugins_http: bool,
+    /// `[http] max_mb` (1-4096, default 200; D-134): the largest picture a URL may send.
+    pub http_max_mb: usize,
     /// `[batch]` (v0.7, D-069): defaults of `blik shrink` / `blik convert`.
     pub batch: BatchConfig,
     /// `[sheet]` (T-047, D-099): `blik sheet`'s theme and colours.
@@ -350,6 +354,8 @@ impl LoadedConfig {
             edit_undo: crate::edit_undo::UndoMode::Trash,
             edit_undo_memory_mb: crate::edit_undo::DEFAULT_UNDO_MEMORY_MB,
             undo_depth: crate::history::DEFAULT_UNDO_DEPTH,
+            plugins_http: true,
+            http_max_mb: crate::source::HTTP_MAX_MB_DEFAULT as usize,
             batch: BatchConfig::default(),
             sheet: SheetConfig::default(),
             organize_rename_pattern: crate::organize::DEFAULT_RENAME_PATTERN.to_string(),
@@ -513,6 +519,8 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
         ],
     ),
     ("undo", &["depth"]),
+    ("plugins", &["http"]),
+    ("http", &["max_mb"]),
     ("clipboard", &["image_command", "text_command"]),
     ("organize", &["rename_pattern", "folder_pattern"]),
     (
@@ -693,6 +701,16 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         "depth",
         &(1..=1000),
         crate::history::DEFAULT_UNDO_DEPTH,
+        label,
+        w,
+    );
+    cfg.plugins_http = section_bool(&table, "plugins", "http", true, label, w);
+    cfg.http_max_mb = section_integer(
+        &table,
+        "http",
+        "max_mb",
+        &(1..=4096),
+        crate::source::HTTP_MAX_MB_DEFAULT as usize,
         label,
         w,
     );
@@ -1737,6 +1755,21 @@ mod tests {
         let cfg = parse("[undo]\ndepth = 0\n", "t");
         assert_eq!(cfg.undo_depth, 100);
         assert_eq!(cfg.warnings.len(), 1, "{:?}", cfg.warnings);
+    }
+
+    #[test]
+    fn plugins_http_and_the_url_cap_parse_and_warn() {
+        let cfg = parse("", "t");
+        assert!(cfg.plugins_http);
+        assert_eq!(cfg.http_max_mb, 200);
+        let cfg = parse("[plugins]\nhttp = false\n[http]\nmax_mb = 50\n", "t");
+        assert!(!cfg.plugins_http);
+        assert_eq!(cfg.http_max_mb, 50);
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        let cfg = parse("[plugins]\nhttps = false\n[http]\nmax_mb = 0\n", "t");
+        assert!(cfg.plugins_http);
+        assert_eq!(cfg.http_max_mb, 200);
+        assert_eq!(cfg.warnings.len(), 2, "{:?}", cfg.warnings);
     }
 
     #[test]

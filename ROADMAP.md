@@ -203,7 +203,7 @@ stays post-1.0. JXL + RAW preview are also the first S3 format spikes.
 ### Next (D-131, owner 2026-10-11)
 1. T-061: the probe's refresh groups, offline over the existing results.
 2. IPC for a media library organizer: the control socket (T-063) and plain http:// pictures (T-074) DONE
-   2026-10-11 (journal 0124, D-135); then https (T-064).
+   2026-10-11 (journal 0124, D-135); https (T-064) DONE 2026-10-11 (journal 0128).
 3. Collage and slideshow (T-065): several layouts a key cycles; collage pages, a rolling
    collage, transitions, order and timing control; from the folder or marks, a set over IPC,
    or an image set; a media library organizer's slideshow progress bar (D-138).

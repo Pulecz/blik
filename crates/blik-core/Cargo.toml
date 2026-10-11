@@ -57,9 +57,11 @@ moxcms = "=0.8.1"
 jxl-oxide = { version = "=0.12.6", optional = true }
 # T-063 (D-132, D-135): the IPC socket's JSON lines (mpv's protocol). Values only, no derive.
 serde_json = { version = "1", optional = true }
-# T-074 (D-135): plain http:// pictures (a media library organizer's /blob URLs). Default features off: no TLS, so no
-# rustls / ring and no C compiled in the build; https comes with T-064.
-ureq = { version = "3.4", default-features = false, optional = true }
+# T-074 (D-135) plain http:// pictures (a media library organizer's /blob URLs), T-064 (D-134) https: rustls with the
+# ring provider (ring compiles C and assembly; checked under makepkg's lto, journal 0128) and the
+# system's certificates through rustls-platform-verifier (no bundled root list).
+ureq = { version = "3.4", default-features = false, features = ["rustls-no-provider", "platform-verifier"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"], optional = true }
 [build-dependencies]
 # Locates the system libwebp for the `libwebp` feature (build.rs); already in the lock file through
 # turbojpeg-sys.
@@ -86,5 +88,6 @@ jxl = ["dep:jxl-oxide"]
 # The IPC control socket (T-063, D-132): mpv's JSON protocol. Off = `--input-ipc-server` refuses
 # "IPC not compiled in".
 ipc = ["dep:serde_json"]
-# Plain http:// pictures (T-074, D-135). Off = a URL refuses "http not compiled in".
-http = ["dep:ureq"]
+# http:// and https:// pictures (T-074, D-135; T-064, D-134). Off = a URL refuses "http not
+# compiled in"; `[plugins] http = false` turns it off at run time.
+http = ["dep:ureq", "dep:rustls"]

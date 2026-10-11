@@ -23,10 +23,11 @@ optdepends=('vulkan-driver: GPU rendering backend for wgpu (e.g. vulkan-radeon, 
             'wl-clipboard: ctrl+c / ctrl+shift+c copy to the clipboard ([clipboard] in the config)'
             'libjxl: blik recompress (JPEG -> JPEG XL through cjxl; viewing .jxl needs nothing)'
             'vulkan-swrast: blik --no-gpu / [perf] gpu = false (draws on the CPU, no VRAM)')
-# lto stays: no -sys crate in the build compiles C (turbojpeg-sys, libheif-sys and libdeflate-sys
-# link the system libraries via pkg-config; libwebp is linked through blik-core's own FFI, D-072). A vendored /
-# cmake -sys feature would need !lto.
-options=('!debug')
+# !lto (T-064, journal 0128): the http feature's TLS uses ring, which compiles C. makepkg's
+# -flto=auto makes those objects GCC LTO bytecode, and rustc's linker (lld) cannot read it: the link
+# fails with "undefined symbol: ring_core_0_17_14__..." (checked with makepkg's exact flags). The
+# other -sys crates link system libraries via pkg-config; Rust's own optimisation is unaffected.
+options=('!debug' '!lto')
 # Build features (D-087; RESEARCH_leaner-builds.md has what each weighs). Remove one to build
 # without it:
 #   turbo     lossless JPEG rotate / flip / crop through the system libjpeg-turbo
@@ -36,7 +37,7 @@ options=('!debug')
 #   png-squeeze  `blik optimize` for PNG (oxipng on the system libdeflate, +0.3 MB)
 #   jxl       JPEG XL viewing + `blik recompress --restore` (jxl-oxide, pure Rust, +3.2 MB)
 #   ipc       `--input-ipc-server`: mpv's JSON socket, so a media library organizer (or a script) drives blik (serde_json)
-#   http      http:// pictures in memory, for a media library organizer's /blob URLs (ureq without TLS, pure Rust)
+#   http      http:// and https:// pictures in memory (a media library organizer's /blob URLs; ureq + rustls with ring, C)
 # An empty list is the minimal pure-Rust build (then drop the matching depends too).
 _features=(turbo avif-out heif libwebp png-squeeze jxl ipc http)
 source=("$pkgname-$pkgver.tar.gz")
