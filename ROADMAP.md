@@ -212,7 +212,7 @@ stays post-1.0. JXL + RAW preview are also the first S3 format spikes.
    ones (the owner, 2026-10-11).
 6. Then unordered, the owner picks: chrome modes (T-062), compare (T-051, DONE 2026-10-11,
    journal 0125, D-136), plugins + presets
-   (T-066), new measurements (T-067), the public picture set (T-068), a Windows try-build
+   (T-066, DONE 2026-10-11, journal 0130), new measurements (T-067), the public picture set (T-068), a Windows try-build
    (T-071, S18). The public 1.0 prep (T-069) comes last.
 
 ### v1.0

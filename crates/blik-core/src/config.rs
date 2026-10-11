@@ -288,6 +288,12 @@ pub struct LoadedConfig {
     pub undo_depth: usize,
     /// `[plugins] http` (default true when compiled in; D-128, T-064): false = URL pictures refuse.
     pub plugins_http: bool,
+    /// `[plugins] ipc` (default true when compiled in; D-128, T-066): false = `--input-ipc-server` and
+    /// `[ipc] server` refuse.
+    pub plugins_ipc: bool,
+    /// `[ipc] server = "auto"` (T-066, D-132; default "off"): every start opens a socket at
+    /// `$XDG_RUNTIME_DIR/blik/blik-<pid>.sock` without the flag.
+    pub ipc_server_auto: bool,
     /// `[http] max_mb` (1-4096, default 200; D-134): the largest picture a URL may send.
     pub http_max_mb: usize,
     /// `[batch]` (v0.7, D-069): defaults of `blik shrink` / `blik convert`.
@@ -359,6 +365,8 @@ impl LoadedConfig {
             edit_undo_memory_mb: crate::edit_undo::DEFAULT_UNDO_MEMORY_MB,
             undo_depth: crate::history::DEFAULT_UNDO_DEPTH,
             plugins_http: true,
+            plugins_ipc: true,
+            ipc_server_auto: false,
             http_max_mb: crate::source::HTTP_MAX_MB_DEFAULT as usize,
             batch: BatchConfig::default(),
             sheet: SheetConfig::default(),
@@ -533,7 +541,8 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
         ],
     ),
     ("undo", &["depth"]),
-    ("plugins", &["http"]),
+    ("plugins", &["http", "ipc"]),
+    ("ipc", &["server"]),
     ("http", &["max_mb"]),
     ("clipboard", &["image_command", "text_command"]),
     ("organize", &["rename_pattern", "folder_pattern"]),
@@ -722,6 +731,9 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         w,
     );
     cfg.plugins_http = section_bool(&table, "plugins", "http", true, label, w);
+    cfg.plugins_ipc = section_bool(&table, "plugins", "ipc", true, label, w);
+    cfg.ipc_server_auto =
+        section_choice(&table, "ipc", "server", &["off", "auto"], "off", label, w) == "auto";
     cfg.http_max_mb = section_integer(
         &table,
         "http",
@@ -2024,6 +2036,18 @@ mod tests {
         assert_eq!(cfg.collage, CollageConfig::default());
         assert_eq!(cfg.slideshow, SlideshowConfig::default());
         assert_eq!(cfg.warnings.len(), 6, "{:?}", cfg.warnings);
+    }
+
+    #[test]
+    fn plugins_ipc_and_the_auto_socket_parse_and_warn() {
+        let cfg = parse("", "t");
+        assert!(cfg.plugins_ipc && !cfg.ipc_server_auto);
+        let cfg = parse("[plugins]\nipc = false\n[ipc]\nserver = \"auto\"\n", "t");
+        assert!(!cfg.plugins_ipc && cfg.ipc_server_auto);
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        let cfg = parse("[ipc]\nserver = \"on\"\nsocket = \"x\"\n", "t");
+        assert!(!cfg.ipc_server_auto);
+        assert_eq!(cfg.warnings.len(), 2, "{:?}", cfg.warnings);
     }
 
     #[test]

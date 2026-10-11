@@ -1480,7 +1480,10 @@ and toolbar grow from that."
 
 The owner, 2026-10-11: blik 1.0.0 ships "with set of plugins that can be turned on/off along
 with the PKGBUILD to allow building with minimal or all or something in between features".
-Ruled: build-time plus runtime, one PKGBUILD with a preset switch.
+Ruled: build-time plus runtime, one PKGBUILD with a preset switch. BUILT 0.6.31 (T-066,
+journal 0130): `[plugins] http` and `ipc`, `[ipc] server = "auto"`, `blik --version` naming
+the features, dist/PKGBUILD `_preset=all|default|minimal` with the `_features=()` override;
+`video` (S17) and WASM (S19) join when their spikes rule.
 
 - **A plugin is a cargo feature** (D-016's tier 2: compiled Rust, no runtime ABI, no
   dylibs). Not compiled in = the feature's surface says "not compiled in" (as `jxl` and

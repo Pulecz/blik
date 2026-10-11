@@ -12,7 +12,8 @@ sockets never cross; after `quit` the socket is gone; a stale socket (blik kille
 the next start and a live one is refused; a loopback http server that demands an Authorization
 header serves a JPEG and a PNG (shown, each request carrying the header), a 404, a non-picture and
 a 201 MB reply (errors, blik keeps running); an https:// line to a closed port is a connection
-error (https itself: scripts/url-test.py, T-064); nothing is written under
+error (https itself: scripts/url-test.py, T-064); `--version` names the features, `[plugins] ipc =
+false` refuses the flag and `[ipc] server = "auto"` opens a socket per pid (T-066); nothing is written under
 the scratch HOME. Prints PASS / FAIL per check and exits non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
@@ -444,6 +445,36 @@ def run(rig, kb):
         check("a stale socket is replaced on the next start", cd.cmd("get_property", "playlist-count").get("data") == 0)
         cd.ok("D: quit", "quit")
         check("D: exits and removes the socket", wait_for(lambda: d.proc.poll() is not None, timeout=5) and not sock_b.exists())
+
+        # ---- T-066: --version names the features; [plugins] ipc = false; [ipc] server = "auto" ----
+        ver = subprocess.run([str(BLIK), "--version"], env=env, capture_output=True, text=True, timeout=10).stdout
+        check("--version names the build's features", "features:" in ver and " ipc" in ver, ver.strip())
+        off = SCRATCH / "ipc-off.toml"
+        off.write_text("[plugins]\nipc = false\n")
+        sock_off = rt / "blik-off.sock"
+        r = subprocess.run([str(BLIK), "--config", str(off), f"--input-ipc-server={sock_off}"], env=env,
+                           capture_output=True, text=True, timeout=10)
+        check("[plugins] ipc = false: the flag is refused (exit 2, the line), no socket",
+              r.returncode == 2 and "[plugins] ipc = false" in r.stderr and not sock_off.exists(), r.stderr.strip())
+        auto = SCRATCH / "ipc-auto.toml"
+        auto.write_text('[ipc]\nserver = "auto"\n')
+        e = subprocess.Popen([str(BLIK), "--verbose", "--single", "--config", str(auto), str(pics[0])], env=env,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+        try:
+            auto_sock = rt / "blik" / f"blik-{e.pid}.sock"
+            check('[ipc] server = "auto": a socket at $XDG_RUNTIME_DIR/blik/blik-<pid>.sock',
+                  wait_for(lambda: auto_sock.exists()))
+            check("auto: the socket folder is owner-only", (auto_sock.parent.stat().st_mode & 0o077) == 0)
+            ce = Client(auto_sock)
+            check("auto: it answers (one picture, not an idle start)",
+                  ce.cmd("get_property", "playlist-count").get("data") == 1)
+            ce.ok("auto: quit", "quit")
+            check("auto: blik exits and the socket is gone",
+                  wait_for(lambda: e.poll() is not None, timeout=5) and not auto_sock.exists())
+        finally:
+            if e.poll() is None:
+                e.terminate()
+                e.wait(5)
     finally:
         for b in started:
             b.stop()

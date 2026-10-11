@@ -5092,6 +5092,44 @@ impl MpvFlags {
     }
 }
 
+/// The optional features this build has (D-128, T-066), for `--version`: a bug report names its build.
+fn features_line() -> String {
+    let all = [
+        ("turbo", cfg!(feature = "turbo")),
+        ("avif-out", cfg!(feature = "avif-out")),
+        ("heif", cfg!(feature = "heif")),
+        ("libwebp", cfg!(feature = "libwebp")),
+        ("png-squeeze", cfg!(feature = "png-squeeze")),
+        ("jxl", cfg!(feature = "jxl")),
+        ("ipc", cfg!(feature = "ipc")),
+        ("http", cfg!(feature = "http")),
+    ];
+    let on: Vec<&str> = all.iter().filter(|(_, on)| *on).map(|(n, _)| *n).collect();
+    if on.is_empty() {
+        "no optional features".to_string()
+    } else {
+        format!("features: {}", on.join(" "))
+    }
+}
+
+/// `[ipc] server = "auto"` (T-066, D-132): `$XDG_RUNTIME_DIR/blik/blik-<pid>.sock`, its folder made
+/// owner-only at creation (a creation mode, never a chmod of an existing folder).
+#[cfg(feature = "ipc")]
+fn auto_socket_path() -> Result<PathBuf, String> {
+    use std::os::unix::fs::DirBuilderExt;
+    let run = std::env::var_os("XDG_RUNTIME_DIR")
+        .filter(|v| !v.is_empty())
+        .ok_or("[ipc] server = \"auto\": no $XDG_RUNTIME_DIR, no socket")?;
+    let dir = PathBuf::from(run).join("blik");
+    if !dir.is_dir() {
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&dir)
+            .map_err(|e| format!("[ipc] server = \"auto\": {}: {e}", dir.display()))?;
+    }
+    Ok(dir.join(format!("blik-{}.sock", std::process::id())))
+}
+
 /// Print a usage error + the usage text to stderr and exit 2.
 fn usage_error(msg: &str) -> ! {
     eprintln!("blik: {msg}\n{USAGE}");
@@ -5143,7 +5181,7 @@ fn main() -> eframe::Result<()> {
                 return Ok(());
             }
             "--version" | "-V" => {
-                println!("blik {}", env!("CARGO_PKG_VERSION"));
+                println!("blik {} ({})", env!("CARGO_PKG_VERSION"), features_line());
                 return Ok(());
             }
             "--selftest" => selftest = true,
@@ -5425,6 +5463,13 @@ fn main() -> eframe::Result<()> {
         return Ok(());
     }
 
+    // `[plugins] ipc = false` (T-066, D-128) refuses the flag loudly, as a build without it does.
+    if mpv.ipc.is_some() && !loaded.plugins_ipc {
+        eprintln!(
+            "blik: --input-ipc-server: the socket is off in the config ([plugins] ipc = false)"
+        );
+        std::process::exit(2);
+    }
     // The IPC socket (T-063) before the window: a controller polls for the file right after it
     // starts blik. After every usage error above, so a bad command line leaves no socket behind.
     #[cfg(feature = "ipc")]
@@ -5433,6 +5478,26 @@ fn main() -> eframe::Result<()> {
         Err(e) => {
             eprintln!("blik: {e}");
             std::process::exit(1);
+        }
+    });
+    // `[ipc] server = "auto"` (T-066): a socket on every start, no flag needed; a failure warns and
+    // blik starts without one (a convenience, not a controller waiting on it).
+    #[cfg(feature = "ipc")]
+    let ipc_listener = ipc_listener.or_else(|| {
+        if !loaded.ipc_server_auto || !loaded.plugins_ipc {
+            return None;
+        }
+        match auto_socket_path().and_then(|p| ipc::bind(&p).map(|l| (l, p))) {
+            Ok((l, p)) => {
+                if verbose {
+                    println!("blik: ipc socket {}", p.display());
+                }
+                Some((l, p))
+            }
+            Err(e) => {
+                eprintln!("blik: {e}");
+                None
+            }
         }
     });
 

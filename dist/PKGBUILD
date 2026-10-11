@@ -28,8 +28,13 @@ optdepends=('vulkan-driver: GPU rendering backend for wgpu (e.g. vulkan-radeon, 
 # fails with "undefined symbol: ring_core_0_17_14__..." (checked with makepkg's exact flags). The
 # other -sys crates link system libraries via pkg-config; Rust's own optimisation is unaffected.
 options=('!debug' '!lto')
-# Build features (D-087; RESEARCH_leaner-builds.md has what each weighs). Remove one to build
-# without it:
+# Build features (D-087, D-128; RESEARCH_leaner-builds.md has what each weighs). Pick a preset:
+#   all      every feature below (the default; needs every depends above)
+#   default  cargo's default set: all but heif and libwebp (libheif, libwebp may then be dropped
+#            from depends)
+#   minimal  no optional feature: the pure-Rust viewer (libjpeg-turbo, libheif, libwebp and
+#            libdeflate may then be dropped from depends)
+# or list features in _features=( ) to build exactly those (it overrides the preset). The features:
 #   turbo     lossless JPEG rotate / flip / crop through the system libjpeg-turbo
 #   avif-out  AVIF output (convert --to avif; the rav1e encoder, 3.4 MB of the binary)
 #   heif      HEIC / AVIF viewing through the system libheif
@@ -38,8 +43,19 @@ options=('!debug' '!lto')
 #   jxl       JPEG XL viewing + `blik recompress --restore` (jxl-oxide, pure Rust, +3.2 MB)
 #   ipc       `--input-ipc-server`: mpv's JSON socket, so a media library organizer (or a script) drives blik (serde_json)
 #   http      http:// and https:// pictures in memory (a media library organizer's /blob URLs; ureq + rustls with ring, C)
-# An empty list is the minimal pure-Rust build (then drop the matching depends too).
-_features=(turbo avif-out heif libwebp png-squeeze jxl ipc http)
+# `blik --version` names the features a build has.
+_preset=all
+_features=()
+_all=(turbo avif-out heif libwebp png-squeeze jxl ipc http)
+_default=(turbo avif-out png-squeeze jxl ipc http)
+if (( ! ${#_features[@]} )); then
+	case $_preset in
+		all) _features=("${_all[@]}") ;;
+		default) _features=("${_default[@]}") ;;
+		minimal) _features=() ;;
+		*) echo "PKGBUILD: _preset must be all, default or minimal (got '$_preset')" >&2; exit 1 ;;
+	esac
+fi
 source=("$pkgname-$pkgver.tar.gz")
 sha256sums=('SKIP')
 

@@ -509,11 +509,21 @@ q = "quit"
 # image_command = ["wl-copy", "--type", "{mime}"]
 # text_command = ["wl-copy"]
 
-# Plugins (D-128): the parts of blik that act on their own, switched off here when compiled in.
+# Plugins (D-128): the parts of blik that act on their own, switched off here when compiled in
+#   (`blik --version` lists what this build has).
 #   http = false refuses every http:// and https:// picture (from the command line or a list a
 #   controller such as a media library organizer sends over the IPC socket) with a line saying so.
+#   ipc = false refuses the control socket: `--input-ipc-server` exits with a line saying so, and
+#   [ipc] server below opens nothing.
 # [plugins]
 # http = true
+# ipc = true
+
+# The control socket (mpv's JSON protocol: a media library organizer or a script drives blik). `server = "auto"` opens one
+#   on every start at $XDG_RUNTIME_DIR/blik/blik-<pid>.sock, owner-only, removed on exit; "off" (the
+#   default) opens one only when `--input-ipc-server=PATH` asks.
+# [ipc]
+# server = "off"
 
 # Pictures from URLs (T-064): held in memory, never written to disk, view-only. max_mb is the
 #   largest picture a URL may send (1-4096); a bigger one is an error on the canvas. https checks

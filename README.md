@@ -59,8 +59,18 @@ next-image) - no sugar, raw CSV + charts in bench/.
   `libheif`) and lossy WebP output (the system `libwebp`); the default build has lossless
   JPEG edits (libjpeg-turbo), AVIF output (`avif-out`), JPEG XL viewing (`jxl`, pure Rust),
   the IPC socket (`ipc`) and http:// pictures (`http`);
-  `--no-default-features` is the minimal pure-Rust build. `dist/PKGBUILD`'s `_features=` line
-  lists the switches.
+  `--no-default-features` is the minimal pure-Rust build. `blik --version` names the
+  features a build has. Plugins that act on their own switch off in the config: `[plugins]
+  http = false`, `[plugins] ipc = false`; `[ipc] server = "auto"` opens a control socket on
+  every start (`$XDG_RUNTIME_DIR/blik/blik-<pid>.sock`).
+
+  | `dist/PKGBUILD` `_preset=` | features | needs besides the toolkit |
+  |---|---|---|
+  | `all` (the default) | turbo avif-out heif libwebp png-squeeze jxl ipc http | libjpeg-turbo, libheif, libwebp, libdeflate |
+  | `default` | cargo's default: all but heif and libwebp | libjpeg-turbo, libdeflate |
+  | `minimal` | none: the pure-Rust viewer | nothing |
+
+  `_features=(...)` lists features exactly and overrides the preset.
 - Batch (v0.7, headless, no window): `blik shrink -o DIR INPUT...` writes smaller copies
   (long edge 2048 px, JPEG quality 85 by default; `--size`, `--fill WxH`, `--max-size 500K`,
   `--quality`, `--to jpeg|png|webp|avif`; webp is lossy at quality 80, `--lossless` for
