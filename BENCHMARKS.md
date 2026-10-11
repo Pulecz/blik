@@ -4,6 +4,24 @@ Measured, not claimed. Every number here comes from `bench/` (an external screen
 times all viewers the same way), the raw CSV is committed, and `plot.py` regenerates the
 tables and charts from it. Re-run on every release; the history stays in `bench/results/`.
 
+## T-067: a media library organizer's commands to a picture on screen (2026-10-12, blik 0.6.31, mpv 0.41)
+`bench/ipc_time.py` (method: bench/README, "T-067"), headless, 10 rounds, the 10 G80 JPEGs (16
+MP), from the command sent to the picture shown. About 2 foreign cores busy throughout (another
+session's unmarked load, the same for both). CSV: `bench/results/2026-10-12-t067-ipc.csv`.
+
+| viewer | step | screen ms: median (min - max) | own report ms: median (min - max) | n |
+|---|---|---|---|---|
+| blik | `loadlist` -> first picture | 95 (87 - 112) | 87 (83 - 98) | 10 |
+| mpv | `loadlist` -> first picture | 124 (115 - 131) | 108 (99 - 113) | 10 |
+| blik | `playlist-next` -> next picture | 11 (6 - 24) | 2.1 (1.5 - 6.8) | 50 |
+| mpv | `playlist-next` -> next picture | 63 (49 - 91) | 59 (46 - 83) | 50 |
+
+- blik's next is its prefetch at work: the picture is decoded before the command comes; mpv
+  decodes on demand. The screen column reads up to one grim capture (~10 ms) late.
+- The first picture is a cold decode in both: blik 23 % faster on screen.
+- The own reports are not the same instant: blik's line comes in the frame its texture
+  uploads, mpv's `playback-restart` once the frame is decoded and the output set up.
+
 ## 2026-10-09 overnight (blik 0.6.24): recorded, NOT a baseline
 The repeat check failed, so the verdict below (2026-09-01) stays the current one. On DP-1
 blik's toolkit start is either ~105 or ~160 ms, and the median follows the mix; the headless

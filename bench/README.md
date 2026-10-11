@@ -148,6 +148,24 @@ hash, the bench files' hashes, every package. `compare.py` diffs two manifests t
   2026-10-11 also inside a viewer's own chrome, 122 px above and 28 px below the picture (D-123, journal
   0116; XnViewMP's next on 50 -> 60 MP had a probe square on a flat patch there).
 
+## T-067: headless measurements (journal 0134)
+Drivers beside `bench.py`, each in bench_kit's headless sway or with no display at all, so they
+need no hands-off window; each holds the timed mark and records bench_kit's disturbance monitor.
+- **Part 5, IPC (`bench/ipc_time.py`, `--selftest` = 1 round):** blik against mpv, each started
+  the way a media library organizer starts it (../a media library organizer `internal/mpv/mpv.go`: blik with the socket and
+  `--image-display-duration=inf`; mpv with the socket, `--idle`, `--force-window`,
+  `--keep-open`, `--load-unsafe-playlists` and the same duration) plus `--verbose` for blik and
+  `--no-config` for mpv. A fresh process per round, the order alternating; a media library organizer's four
+  `observe_property` calls, then `loadlist FILE replace` and 5 x `playlist-next` 0.4 s apart,
+  over the 10 public camera JPEGs of `images/g80-jpeg`. Two clocks, both from the moment the
+  command left the driver (blik never times from a launch line, a media library organizer D-108):
+  - `screen_ms`: the first grim sample of a 96 px region at the output's centre whose mean
+    absolute gray difference to the sample before the command exceeds 8. It reads up to one
+    capture late; `capture_ms` (about 10 ms headless) is recorded per step;
+  - `self_ms`: blik's `blik: showing` line (printed in the frame its texture uploads); mpv's
+    `playback-restart` event. They are each program's own word, not the same instant.
+  Results: `results/<date>-t067-ipc.csv` + `.manifest.json`.
+
 ## Files
 `bench.py` driver + probe + injector; `viewers.toml` contenders; `plot.py` charts + tables; `seed/`
 private configs; `results/<date>-<host>.csv` (committed) + `results/<date>-<host>/proof/*.jpg` and

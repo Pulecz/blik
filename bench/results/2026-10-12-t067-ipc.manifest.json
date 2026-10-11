@@ -1,0 +1,14 @@
+{
+ "date": "2026-10-12",
+ "measure": "T-067 part 5, IPC: loadlist / playlist-next -> shown",
+ "blik": "blik 0.6.31 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http)",
+ "mpv": "mpv v0.41.0",
+ "pictures": "bench/images/g80-jpeg x10",
+ "rounds": 10,
+ "nexts": 5,
+ "rig": "bench_kit headless sway (output copies DP-1's mode)",
+ "region": "96 px at the centre",
+ "change": "mean abs gray diff > 8.0",
+ "output": "3440x1440",
+ "monitor": "own l3 0-31; other l3 none"
+}
