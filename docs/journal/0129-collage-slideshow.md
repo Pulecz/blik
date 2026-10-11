@@ -112,6 +112,13 @@
 - **Assumed:** a GIF in a cell shows its first frame. Only the cursor's picture animates once
   it is shown full size.
 
+## The owner's package test (H-54, 2026-10-11)
+The installed 0.6.30 passed the collage test headless (47 of 47). The collage, its keys, the
+slideshow and the line on the owner's photo copy: "y everything is perfect!". a media library organizer's picture
+slideshow showed the line and a media library organizer's keys still worked: "y". One bug, on a media library organizer's side: `n`
+(play this picture's actors) opens mpv, not blik; it went to a media library organizer as a handoff. Tag
+v0.6.30 on dd4e3ce.
+
 ## How to verify
 `just collage-test` (47), `just ipc-test` (108), `just compare-test` (36), `just url-test` (32),
 `just test`, `just test-minimal`, clippy on both feature sets, `just fmt-check`;

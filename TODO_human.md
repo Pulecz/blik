@@ -16,23 +16,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-54** (2026-10-11, closes T-065; then tag v0.6.30) Install 0.6.30 and try the collage and
-  the slideshow's progress line. 0.6.30 adds the collage (`w`: six photos a page in four
-  layouts, a frame you move with the arrows that a media library organizer's keys act on), the slideshow's pages and
-  rolling cells, shuffle, `[` / `]`, `p` that pauses and resumes where it stood, an optional
-  fade, and a media library organizer's progress line along the bottom edge (journal 0129). The script checks the
-  version, runs the collage test against the installed blik in the bench kit's private headless
-  sway (never your screen, about 40 s), then opens a copy of `~/tmp/blik_test/PHOTOS` with
-  scratch config folders in `~/tmp/blik_test/h54` and lists each key with what it should do:
-  w, v three times, the arrows, space / backspace, + / -, Enter twice, s (a page every 4 s, the
-  line fills over 4 s), p twice (the line stops, then goes on from there), ] and [, r (one
-  photo at a time), w, q; you answer y / n. Then a media library organizer: press play on the images page, the line
-  fills over each picture's 5 s, and 1-5 / Tab / j / n still land in a media library organizer; y / n.
-  Everything goes to `h54.log`.
-  ```
-  cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf && cd .. && sh h54.sh
-  ```
-  Report back: "done" (the LLM reads h54.log), plus anything that looked wrong.
 - **H-36** (2026-10-09, after the overnight run) Undo the night's settings. Skip the governor line
   if another DP-1 bench night (H-45, T-061's runs, T-054) is close; they want `performance`
   too:
