@@ -61,6 +61,10 @@ KEEP_STD = STDDEV_TH + 2.0
 # D-120: px a viewer's own bars move its picture down from the window centre (an X11 title bar is 31 px,
 # oculante's toolbar 36, both on top). Squares that have to move are ranked over these offsets too.
 SHIFTS = (0, 16, 32)
+# D-123: px of a viewer's own chrome above and below its picture (XnViewMP on DP-1: menu, toolbar and tabs
+# on top, a status bar below; its picture was about 3440x1266 at y 122 in a 3440x1416 window, journal
+# 0114). The probe squares must hold content in the picture drawn inside that frame too.
+CHROME = (122, 28)
 KEEP_DIFF = 2 * CHANGE_TH
 # Every contender's environment carries this variable with the batch's own token. A process is
 # stopped only when it was started here (its recorded pid group) or its /proc environ carries the
@@ -653,8 +657,11 @@ class Bench:
             fine = [c for c in (square(int(x), int(y)) for x in np.arange(dx, dx + dw - region_px + 1, 16)
                                 for y in np.arange(dy, dy + dh - region_px + 1, 32)) if c]
             score = self.square_scores([c[1] for c in cands + fine], SHIFTS)
+            # D-123: the chrome frame only filters; the ranking stays the window's, so a set whose squares
+            # were already moved (pics2) keeps them while they hold content in the chrome frame too.
+            rank = self.square_scores([c[1] for c in cands + fine], SHIFTS, chrome=False)
             pool = [c for c in cands + fine if good(c[1])] or cands + fine
-            pool.sort(key=lambda c: -score[c[1]][0])
+            pool.sort(key=lambda c: -rank[c[1]][0])
             region = pool[0]
             confirm = (far_from(region[1], pool, far) or far_from(region[1], pool, (2 * region_px,) * 2) or pool[1:])[0]
             log(f"probe squares moved (D-120): {old} -> {(region[1], confirm[1])}; lowest stddev over both images "
@@ -666,30 +673,33 @@ class Bench:
         self.fit_rect = (fx, fy, fw, fh)
         log(f"probe region {self.region} (ref stddev {region[0]:.1f}), confirm {self.confirm_region}; fit rect {tuple(round(v) for v in self.fit_rect)}; shared rect {round(dw)}x{round(dh)}")
 
-    def renderings(self, path):
-        """`path` as a viewer may draw it in the workspace: (screen x, screen y, grayscale array) when
-        fitted (scaled up or down) and when only scaled down (small images 1:1), as stored and, with an
-        EXIF orientation other than 1, turned (D-120)."""
+    def renderings(self, path, chrome=True):
+        """`path` as a viewer may draw it in the workspace: (screen x, screen y, grayscale array, frame)
+        when fitted (scaled up or down) and when only scaled down (small images 1:1), as stored and, with
+        an EXIF orientation other than 1, turned (D-120); in the whole window (frame "window") and, with
+        `chrome`, inside a viewer's own bars (frame "chrome", CHROME px off the top and bottom, D-123)."""
         wx, wy, ww, wh = self.ws_rect
+        frames = [("window", wy, wh)] + ([("chrome", wy + CHROME[0], wh - CHROME[0] - CHROME[1])] if chrome else [])
         im = self.ref_image(path)
         ims = [im] + ([ImageOps.exif_transpose(im)] if im.getexif().get(0x112, 1) != 1 else [])
         out = []
-        for m in ims:
-            iw, ih = m.size
-            fit = min(ww / iw, wh / ih)
-            for w, h in dict.fromkeys((max(1, int(iw * s)), max(1, int(ih * s))) for s in (fit, min(1.0, fit))):
-                g = np.asarray(m.convert("L").resize((w, h), Image.BILINEAR), dtype=np.float32)
-                out.append((wx + (ww - w) / 2, wy + (wh - h) / 2, g))
+        for frame, fy, fh in frames:
+            for m in ims:
+                iw, ih = m.size
+                fit = min(ww / iw, fh / ih)
+                for w, h in dict.fromkeys((max(1, int(iw * s)), max(1, int(ih * s))) for s in (fit, min(1.0, fit))):
+                    g = np.asarray(m.convert("L").resize((w, h), Image.BILINEAR), dtype=np.float32)
+                    out.append((wx + (ww - w) / 2, fy + (fh - h) / 2, g, frame))
         return out
 
-    def square_scores(self, squares, shifts=(0,)):
+    def square_scores(self, squares, shifts=(0,), chrome=True):
         """{square: (the lowest stddev over every rendering of images 1 and 2, the lowest mean difference
-        between an image-1 and an image-2 rendering)}, each rendering also moved down by `shifts` px (a
-        viewer's own bars move its picture). A square outside a rendering scores 0."""
-        one, two = self.renderings(self.file1), self.renderings(self.file2)
+        between an image-1 and an image-2 rendering in the same frame)}, each whole-window rendering also moved
+        down by `shifts` px (a viewer's own bars move its picture). A square outside a rendering scores 0."""
+        one, two = self.renderings(self.file1, chrome), self.renderings(self.file2, chrome)
 
         def crop(r, sq, dy):
-            x0, y0, g = r
+            x0, y0, g, _ = r
             x, y, w, h = sq
             lx, ly = int(x - x0), int(y - y0 - dy)
             if lx < 0 or ly < 0 or lx + w > g.shape[1] or ly + h > g.shape[0]:
@@ -700,10 +710,12 @@ class Bench:
         for sq in squares:
             stds, diffs = [], []
             for dy in shifts:
-                c1 = [crop(r, sq, dy) for r in one]
-                c2 = [crop(r, sq, dy) for r in two]
-                stds += [float(c.std()) if c is not None else 0.0 for c in c1 + c2]
-                diffs += [float(np.abs(a - b).mean()) if a is not None and b is not None else 0.0 for a in c1 for b in c2]
+                # The chrome frame already is a viewer's bars: it is not moved again.
+                p1 = [(r, crop(r, sq, dy)) for r in one if dy == 0 or r[3] == "window"]
+                p2 = [(r, crop(r, sq, dy)) for r in two if dy == 0 or r[3] == "window"]
+                stds += [float(c.std()) if c is not None else 0.0 for _, c in p1 + p2]
+                diffs += [float(np.abs(a - b).mean()) if a is not None and b is not None else 0.0
+                          for r1, a in p1 for r2, b in p2 if r1[3] == r2[3]]
             out[sq] = (min(stds), min(diffs))
         return out
 
@@ -1562,37 +1574,45 @@ def parse():
 
 
 def selftest_squares():
-    """D-120 on synthetic images, no display: image 1 has its strongest texture on the left; image 2 is
-    small (drawn 1:1 by viewers that do not upscale) and flat on its left half. Today's choice would sit on
-    the left; both squares must end up where image 2 has content in every rendering."""
+    """D-120 and D-123 on synthetic images, no display.
+    - D-120: image 1 has its strongest texture on the left; image 2 is small (drawn 1:1 by viewers that do
+      not upscale) and flat on its left half. Today's choice would sit on the left.
+    - D-123: two full-window images with their strongest texture in the top rows. Today's choice would sit
+      there, above the picture a viewer with chrome draws (it starts CHROME[0] px down).
+    In both, the squares must move to where both images have content in every rendering."""
     import tempfile  # noqa: PLC0415
 
+    global log
     rng = np.random.default_rng(1)
-    with tempfile.TemporaryDirectory() as tmp:
-        one = rng.normal(128, 20, (2000, 3000))
-        one[:, :1500] = rng.normal(128, 60, (2000, 1500))
-        two = rng.normal(128, 40, (400, 600))
-        two[:, :300] = 128
-        b = Bench.__new__(Bench)
-        b.args = argparse.Namespace(workspace="bench")
-        b.scratch = Path(tmp)
-        b.ws_rect = (0, 0, 1200, 800)
-        b.file1, b.file2 = Path(tmp) / "a.png", Path(tmp) / "b.png"
-        for f, a in ((b.file1, one), (b.file2, two)):
-            Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(f)
-        b.image_size = (3000, 2000)
-        said = []
-        global log
-        log, saved = said.append, log
-        try:
-            b.pick_regions()
-        finally:
-            log = saved
-        score = b.square_scores([b.region, b.confirm_region])
-        ok = any("moved (D-120)" in m for m in said) and all(score[sq][0] > KEEP_STD for sq in score)
-        print(f"squares selftest: {'ok' if ok else 'FAIL'} (region {b.region}, confirm {b.confirm_region}, "
-              f"lowest stddev {min(v[0] for v in score.values()):.1f})")
-        return 0 if ok else 1
+    top = rng.normal(128, 25, (800, 1200))
+    top[:200] = rng.normal(128, 70, (200, 1200))
+    cases = [("D-120", rng.normal(128, 20, (2000, 3000)), rng.normal(128, 40, (400, 600))),
+             ("D-123", top, rng.normal(128, 25, (800, 1200)))]
+    cases[0][1][:, :1500] = rng.normal(128, 60, (2000, 1500))
+    cases[0][2][:, :300] = 128
+    bad = 0
+    for name, one, two in cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            b = Bench.__new__(Bench)
+            b.args = argparse.Namespace(workspace="bench")
+            b.scratch = Path(tmp)
+            b.ws_rect = (0, 0, 1200, 800)
+            b.file1, b.file2 = Path(tmp) / "a.png", Path(tmp) / "b.png"
+            for f, a in ((b.file1, one), (b.file2, two)):
+                Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(f)
+            b.image_size = (one.shape[1], one.shape[0])
+            said = []
+            log, saved = said.append, log
+            try:
+                b.pick_regions()
+            finally:
+                log = saved
+            score = b.square_scores([b.region, b.confirm_region])
+            ok = any("moved (D-120)" in m for m in said) and all(score[sq][0] > KEEP_STD for sq in score)
+            bad += not ok
+            print(f"squares selftest {name}: {'ok' if ok else 'FAIL'} (region {b.region}, confirm {b.confirm_region}, "
+                  f"lowest stddev {min(v[0] for v in score.values()):.1f})")
+    return 1 if bad else 0
 
 
 def selftest_border():

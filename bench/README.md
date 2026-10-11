@@ -144,7 +144,9 @@ hash, the bench files' hashes, every package. `compare.py` diffs two manifests t
   seeing it when the next image is smaller than the window: the region chosen for the first image can
   land on a flat patch of the second at 1:1 (pics2: stddev 6-8 under a threshold of 8). SUPERSEDED
   2026-10-09 (D-120, journal 0113): the squares are now scored on image 2 too (fitted and 1:1, the
-  picture moved down by a viewer's bars); a failed detection saves `proof/fail-*.jpg` to read.
+  picture moved down by a viewer's bars); a failed detection saves `proof/fail-*.jpg` to read. From
+  2026-10-11 also inside a viewer's own chrome, 122 px above and 28 px below the picture (D-123, journal
+  0116; XnViewMP's next on 50 -> 60 MP had a probe square on a flat patch there).
 
 ## Files
 `bench.py` driver + probe + injector; `viewers.toml` contenders; `plot.py` charts + tables; `seed/`

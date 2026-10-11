@@ -75,7 +75,9 @@ are in `bench/results/`. Read with those caveats: blik next 42 -> 29 ms and resi
 - The probe squares are chosen so that both images have content there, however a viewer
   draws them: fitted or 1:1, as stored or EXIF-turned, and moved down by the viewer's own
   bars (D-120, journal 0113). Only pics2's squares changed; every other set keeps the
-  squares of earlier batches.
+  squares of earlier batches. From 2026-10-11 they must also hold content in a picture drawn
+  inside a viewer's own menu, toolbar and status bar (D-123, journal 0116: XnViewMP's
+  picture is about 3440x1266 at y 122). Only the 50 -> 60 MP pair's squares changed.
 - Probe latency was MEASURED against blik's own stamp: blik prints `first-paint unix_ms=`
   when the texture is uploaded; external minus internal = 24 ms median, 30 ms p95 (N=20). It
   is the same for every viewer, so it is left inside the numbers rather than subtracted.

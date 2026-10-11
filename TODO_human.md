@@ -38,7 +38,7 @@ Report back "done", plus anything that looked wrong.
   CSV paths to judge, and runs the kit's `tools/parity.py` on them for a preview (one day is
   a preview, two days the ruling; bench_kit handoff 2026-10-10, kit 0.2.5).
   Report back: "go parity" on each day you can leave the screen for 2 hours.
-- **H-47** (2026-10-11, unblocks T-060, T-058, then T-054; journal 0115) T-060's check on
+- **H-47** (2026-10-11, unblocks T-060, T-058, then T-054; journals 0115, 0116) T-060's check on
   DP-1, about 25 minutes: the repeat check with no titlebar (A, B, a 10 min pause, C) and
   XnViewMP's 50 -> 60 MP next. It takes the screen; leave the PC alone for its length.
   Before it: governor `performance` (if H-36 ran: `sudo cpupower frequency-set -g
@@ -54,8 +54,6 @@ Items the owner put off: moved here unchanged, steps and all; nothing waits on o
 session chases it until the owner moves it back to Run now or Decide.
 
 ## Decide
-- **H-46** (2026-10-11, unblocks T-060, T-054, T-058; journal 0114) Ruled 2026-10-11 "1 yes,
-  2 b": 1 is in (D-122, journal 0115); 2, the chrome-aware squares, is being folded.
 - **H-4** (2026-10-06, unblocks R-7, a v1.0 gate) Slow-CPU check on the Toshiba Portege
   Z20 (Core m5-6Y57, in the home network - exarch's S1 box, powered on only on demand). Tell the
   LLM when it is up; the LLM then writes the exact install + `blik --selftest` + timed-open
