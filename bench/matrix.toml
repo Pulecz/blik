@@ -9,6 +9,9 @@
 # batch adds one unpinned blik chunk (--cpus all). Runs before 2026-10-09 ran unpinned on both rigs,
 # [overnight] included (its rerun would be pinned).
 
+# The run's mark names this project (bench_kit:D-022), so other sessions read "blik".
+project = "blik"
+
 # --- the repeat check alone (DP-1, ~35 min): the same 3-viewer run three times ---
 [reliability]
 note = "the same run three times on DP-1 (A, B right after, C after a 10 min pause); compare A vs B and A vs C must PASS before numbers are trusted"

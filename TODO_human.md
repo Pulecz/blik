@@ -38,9 +38,10 @@ Report back "done", plus anything that looked wrong.
   Start swayidle again as your sway config does (or `swaymsg reload` if it is an `exec_always`),
   and switch polybar's "always on" off.
   Report back: "done".
-- **H-45** (2026-10-09, unblocks bench_kit's O-1 verdict) **On hold until the kit rules:**
-  day 1 ran on 2026-10-11 (journal 0114) and its window-level metrics already FAIL. The kit
-  is asked whether day 2 is still needed, and whether it waits for T-060. Two
+- **H-45** (2026-10-09, unblocks bench_kit's O-1 verdict) **On hold until T-061 is
+  answered (your H-50) and T-076 is built:** day 1 ran on 2026-10-11 (journal 0114); the kit
+  ruled day 2 runs after T-061, with each run's screen-capture time recorded on both rigs
+  (bench_kit:D-024, D-025, kit 0.2.6). Two
   parity runs, on two different days, about 2 hours each; day 2 is left. The DP-1 chunks
   take the screen; each is followed at once by its headless twin (bench_kit handoff
   2026-10-09; the kit's D-015 wants two days). Same settings as the 2026-10-11 night:

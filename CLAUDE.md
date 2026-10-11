@@ -186,6 +186,13 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   a pid recorded at start, or its process group. Reason: 2026-10-08, `pkill -x foot` closed
   every terminal of the owner and the session with them (journal 0098); `docs-check` fails on
   these forms.
+- Sharing the box (bench_kit:D-022): before any check that loads the machine (a build, a test
+  suite, a selftest, a rig check, a batch) run `python -I ../bench_kit/tools/marker.py` (0
+  free, 3 a timed run is live: start nothing heavy, wait or ask the owner, 4 busy checks
+  only); builds and tests run under `python -I ../bench_kit/tools/busy.py -- CMD` (e.g.
+  `-- just test`), which refuses while another session's timed run holds the box. Reason:
+  owner 2026-10-11, "bench_kit needs to know about this if two sessions are running any kind
+  of checks at the same time"; a build at 10:40 that day could have landed inside a timed run.
 
 ## Python experience KB
 Before writing Python, shebangs, Makefile recipes or command lines that run Python, grep the
@@ -194,6 +201,21 @@ The interpreter is `python`, never the 3-suffixed name (bench/, scripts/, docs, 
 grep -n 'python[3]'` prints nothing). After fixing a bug here that shipped or cost real
 debugging time, propose a KB lesson in one line; on the user's yes, add it per that README's
 "Adding lessons" and commit it in the KB repo, separately from this repo's commits.
+
+## GUI experience KB
+Before writing code that builds or styles widgets, paints custom pixels or video, opens,
+closes or tears down a window, follows the desktop theme or scaling, uses the clipboard or
+drag and drop, or tests any of it, grep the index in
+~/playground/claude/gui_lessons_learned/README.md and follow the matching lesson.
+Before changing how the GUI looks or behaves (keys, layout, colours, dialogs, errors, saving),
+read ~/playground/claude/gui_lessons_learned/house-style.md: its lines hold here unless this
+repo's DESIGN has a decision row that departs from one.
+After fixing a GUI bug here that shipped or cost real debugging time, or after the owner
+corrects how the GUI looks or behaves, add a KB lesson per that README's "Adding lessons" and
+commit it in the KB repo, separately from this repo's commits; a lesson that meets the bar
+needs no separate yes. Anything else for the KB (a status change, a correction, a house-style
+point) goes into a `## GUI KB feedback` section of this repo's journal entry, never a handoff
+file in the KB's root: the KB pulls it with `make intake`.
 
 ## Git
 - Commit each self-contained change unasked; Conventional Commits (feat / fix / docs /
