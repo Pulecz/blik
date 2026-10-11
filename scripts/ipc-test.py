@@ -460,6 +460,8 @@ def run(rig, kb):
         auto.write_text('[ipc]\nserver = "auto"\n')
         e = subprocess.Popen([str(BLIK), "--verbose", "--single", "--config", str(auto), str(pics[0])], env=env,
                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+        e_out = []
+        threading.Thread(target=Blik._pump, args=(e.stdout, e_out), daemon=True).start()
         try:
             auto_sock = rt / "blik" / f"blik-{e.pid}.sock"
             check('[ipc] server = "auto": a socket at $XDG_RUNTIME_DIR/blik/blik-<pid>.sock',
@@ -468,6 +470,17 @@ def run(rig, kb):
             ce = Client(auto_sock)
             check("auto: it answers (one picture, not an idle start)",
                   ce.cmd("get_property", "playlist-count").get("data") == 1)
+            # T-056: an idle window draws no frame, so --verbose prints no `blik: why:` line
+            time.sleep(2.0)
+            before = list(e_out)
+            time.sleep(3.0)
+            new = [x for x in e_out[len(before):] if x.startswith("blik: why:")]
+            check("idle: no repaint causes in 3 s (T-056)", not new, str(new[:3]))
+            for _ in range(15):  # 1.5 s of IPC requests: each wakes a frame
+                ce.cmd("get_property", "playlist-count")
+                time.sleep(0.1)
+            check("--verbose names repaint causes while frames come (T-056)",
+                  wait_for(lambda: any(x.startswith("blik: why:") for x in e_out), timeout=3), str(e_out[-3:]))
             ce.ok("auto: quit", "quit")
             check("auto: blik exits and the socket is gone",
                   wait_for(lambda: e.poll() is not None, timeout=5) and not auto_sock.exists())

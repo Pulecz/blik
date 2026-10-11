@@ -416,6 +416,8 @@ struct App {
     cell_tex: HashMap<ItemId, (egui::TextureHandle, bool)>,
     /// The last `--verbose` collage line (printed again only when it changes).
     collage_printed: String,
+    /// `--verbose`: egui's repaint causes counted per second (T-056, unda's `why:` line).
+    repaint_tally: RepaintTally,
     /// Toggleable on-canvas info overlay (key `i`).
     show_info: bool,
     /// Which fields the `i` overlay shows, in order (from `[info] fields`).
@@ -728,6 +730,7 @@ impl App {
             collage_cfg,
             cell_tex: HashMap::new(),
             collage_printed: String::new(),
+            repaint_tally: RepaintTally::new(Instant::now()),
             show_info: false,
             info_fields,
             verbose,
@@ -2852,6 +2855,17 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.frame_start = Instant::now();
         let ctx = ui.ctx().clone();
+        // T-056: what asked for this frame, per second (`blik: why: main.rs:3100=30 ...`); an idle window
+        // draws no frame, so it prints nothing.
+        if self.verbose {
+            for c in ctx.repaint_causes() {
+                let file = c.file.rsplit('/').next().unwrap_or(c.file);
+                self.repaint_tally.add(format!("{file}:{}", c.line));
+            }
+            if let Some(line) = self.repaint_tally.flush(Instant::now()) {
+                println!("blik: why: {line}");
+            }
+        }
         // A clipboard copy finished: say how it went (T-008).
         if let Some(rx) = &self.clipboard_rx {
             match rx.try_recv() {
@@ -3843,6 +3857,44 @@ impl App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.title_text = title;
         }
+    }
+}
+
+/// Repaint causes counted per second (T-056): `add` each cause of a frame, `flush` once a second has
+/// passed gives `file:line=count ...` (most frequent first) or nothing when no cause came in.
+struct RepaintTally {
+    since: Instant,
+    counts: BTreeMap<String, u32>,
+}
+
+impl RepaintTally {
+    fn new(now: Instant) -> Self {
+        RepaintTally {
+            since: now,
+            counts: BTreeMap::new(),
+        }
+    }
+
+    fn add(&mut self, cause: String) {
+        *self.counts.entry(cause).or_insert(0) += 1;
+    }
+
+    fn flush(&mut self, now: Instant) -> Option<String> {
+        if now.saturating_duration_since(self.since) < Duration::from_secs(1) {
+            return None;
+        }
+        self.since = now;
+        if self.counts.is_empty() {
+            return None;
+        }
+        let mut v: Vec<(String, u32)> = std::mem::take(&mut self.counts).into_iter().collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        Some(
+            v.iter()
+                .map(|(k, n)| format!("{k}={n}"))
+                .collect::<Vec<_>>()
+                .join(" "),
+        )
     }
 }
 
@@ -5794,6 +5846,29 @@ mod tests {
         let (files, _) = resolve_sources(&[d.join("top.png")], false, true).unwrap();
         assert_eq!(files, vec![d.join("top.png")]);
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn repaint_causes_are_counted_per_second_and_quiet_when_none_came() {
+        let t0 = Instant::now();
+        let mut t = RepaintTally::new(t0);
+        t.add("main.rs:10".into());
+        t.add("main.rs:10".into());
+        t.add("ipc.rs:5".into());
+        assert_eq!(
+            t.flush(t0 + Duration::from_millis(500)),
+            None,
+            "not a second yet"
+        );
+        assert_eq!(
+            t.flush(t0 + Duration::from_secs(1)).as_deref(),
+            Some("main.rs:10=2 ipc.rs:5=1")
+        );
+        assert_eq!(
+            t.flush(t0 + Duration::from_secs(3)),
+            None,
+            "an idle second prints nothing"
+        );
     }
 
     #[test]
