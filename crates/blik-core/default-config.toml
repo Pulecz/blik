@@ -23,7 +23,8 @@
 #   row by default) | rotate_cw rotate_ccw | write_rotate_cw write_rotate_ccw write_flip_horizontal
 #   write_flip_vertical crop (change the FILE on disk - see [edit] below) | shrink shrink_prompt convert (copies
 #   into [batch] export_dir; convert first asks the format: j jpeg, p png, w webp, a avif) | toggle_play | frame_prev frame_next | toggle_info |
-#   toggle_slideshow | toggle_grid |
+#   toggle_slideshow | toggle_grid | compare (and under [keys.compare]: compare_swap compare_promote
+#   compare_blink compare_flip compare_link compare_link_mode) |
 #   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
 #   pan_left pan_right pan_up pan_down | trash delete_permanent undo redo | mark_toggle mark_clear |
 #   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | copy_image copy_path |
@@ -87,6 +88,9 @@ i = "toggle_info"
 
 # slideshow (auto-advance; interval is [view] slideshow_secs below)
 s = "toggle_slideshow"
+
+# compare view (as `vim -d`): the shown picture becomes the reference; its keys are under [keys.compare]
+d = "compare"
 
 # texture filter: auto (smooth up to 200%, sharp pixels above) -> nearest -> linear
 n = "toggle_filter"
@@ -228,6 +232,21 @@ e = "open_with_1"
 f1 = "help"
 q = "quit"
 escape = "quit"
+
+# Compare view keymap (T-051, D-136), active while two pictures are compared: these keys sit over the
+# [keys.viewer] keys, which keep working (riffle, zoom, pan and the cull keys act on the ACTIVE pane; zoom
+# and pan are mirrored to the reference while linked). d or escape closes compare (escape does not quit
+# here); x swaps the panes, shift+x makes the active picture the reference, hold b to see the reference in
+# the active pane's place, v flips the split, shift+d unlinks / relinks, z switches same region / same pixel.
+[keys.compare]
+d = "compare"
+escape = "compare"
+x = "compare_swap"
+"shift+x" = "compare_promote"
+b = "compare_blink"
+v = "compare_flip"
+"shift+d" = "compare_link"
+z = "compare_link_mode"
 
 # Folder-tree keymap (active while the tree panel has the focus; the viewer or grid keeps showing the
 # content underneath). The tree is the whole filesystem, read one folder at a time as you expand it.

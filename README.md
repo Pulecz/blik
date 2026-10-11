@@ -34,6 +34,14 @@ next-image) - no sugar, raw CSV + charts in bench/.
   fast, zooming costs CPU. Unknown flags and bad arguments are usage errors. Bare `blik`
   reopens the last folder at the last image; a folder (on the command line or from the tree)
   returns to the image you last had there (`[session] resume = false` turns this off).
+- Compare two pictures (`d`, as `vim -d`): the shown picture becomes the reference (right,
+  or below), the active pane shows the next one and riffles past it. Zoom and pan are
+  linked (same region; `z` same pixel scale; `shift+d` unlinks), the cull keys act on the
+  active picture only (Delete the loser, the next one slides in), `x` swaps the panes,
+  `shift+x` makes the active one the reference, hold `b` to flash the reference in its
+  place, `v` flips side by side / stacked, `d` or Esc closes. A strip under each pane shows
+  name, pixels, bytes and the date taken, the larger copy lit. Two marked pictures open as
+  the pair. Keys under `[keys.compare]`; `just compare-test` checks it headless.
 - a media library organizer (or any script) drives blik like mpv: `blik --input-ipc-server=SOCK` opens a socket
   that speaks mpv's JSON protocol (`loadlist`, `loadfile`, `playlist-next`, `set_property` /
   `get_property` / `observe_property` on playlist-pos, pause, image-display-duration,

@@ -39,6 +39,7 @@ use blik_core::{
 };
 
 mod cli;
+mod compare;
 mod grid;
 #[cfg(feature = "ipc")]
 mod ipc;
@@ -386,6 +387,17 @@ struct App {
     /// The IPC socket, its controllers' observers and key binds (T-063); None without the flag.
     #[cfg(feature = "ipc")]
     ipc: Option<ipc::IpcState>,
+    /// The compare view (T-051, D-136): the reference picture, its view and the link; None = one pane.
+    compare: Option<blik_core::compare::Compare>,
+    /// The split the compare view last drew (`v` flips it).
+    compare_split: blik_core::compare::Split,
+    /// The reference pane's texture and the (item, frame, full) it holds.
+    ref_tex: Option<egui::TextureHandle>,
+    ref_tex_key: Option<(ItemId, usize, bool)>,
+    /// While the blink key is held: that key (released = the active picture again).
+    compare_blink: Option<Key>,
+    /// File size and date taken of the compared pictures, read once each (the strips).
+    compare_facts: Vec<compare::Facts>,
     /// Toggleable on-canvas info overlay (key `i`).
     show_info: bool,
     /// Which fields the `i` overlay shows, in order (from `[info] fields`).
@@ -675,6 +687,12 @@ impl App {
             osd_overlays: BTreeMap::new(),
             #[cfg(feature = "ipc")]
             ipc: None,
+            compare: None,
+            compare_split: blik_core::compare::Split::SideBySide,
+            ref_tex: None,
+            ref_tex_key: None,
+            compare_blink: None,
+            compare_facts: Vec::new(),
             show_info: false,
             info_fields,
             verbose,
@@ -1213,12 +1231,21 @@ impl App {
                 );
             }
         }
-        let items = window_items(&self.playlist, radius);
+        let mut items = window_items(&self.playlist, radius);
+        // The compare view's reference stays decoded while the active pane riffles (D-136).
+        if let Some(c) = &self.compare {
+            if !items.iter().any(|(id, _)| *id == c.reference) {
+                if let Some(it) = self.playlist.get(c.reference) {
+                    items.push((it.id, it.source.clone()));
+                }
+            }
+        }
         self.prefetch.set_want(items);
     }
 
     /// Move the cursor to `next`, resetting the view + re-centering prefetch if it actually changed.
     fn go(&mut self, next: usize) {
+        let next = self.compare_skip(next);
         if next != self.playlist.cursor() {
             self.playlist.go(next);
             // Mouse navigation bypasses execute(): neither a lossy-confirm nor a half-framed crop
@@ -1242,7 +1269,10 @@ impl App {
     /// The current image changed (nav OR a cull auto-advance): reset the view to fit, restart the animation
     /// clock, and re-center the prefetch window.
     fn on_current_changed(&mut self) {
-        self.view.reset();
+        // Comparing, the view stays across pictures: riffle candidates at the zoom you check (D-136).
+        if self.compare.is_none() {
+            self.view.reset();
+        }
         self.anim_base = Instant::now();
         self.anim_offset_ms = 0;
         self.playing = !self.paused;
@@ -2028,6 +2058,16 @@ impl App {
         ) {
             self.pending_lossy = None;
         }
+        // Compare view (D-136): crop, the slideshow and the grid wait until it closes.
+        if self.compare.is_some()
+            && matches!(
+                cmd,
+                Command::Crop | Command::ToggleSlideshow | Command::ToggleGrid
+            )
+        {
+            self.status = Some(format!("{}: close compare first (d)", cmd.name()));
+            return;
+        }
         let last = self.playlist.len().saturating_sub(1);
         match cmd {
             Command::Next => self.go((self.playlist.cursor() + 1).min(last)),
@@ -2049,6 +2089,13 @@ impl App {
             Command::WriteFlipHorizontal => self.write_edit(EditOp::FlipHorizontal, ctx),
             Command::WriteFlipVertical => self.write_edit(EditOp::FlipVertical, ctx),
             Command::Crop => self.enter_crop(),
+            Command::CompareToggle
+            | Command::CompareSwap
+            | Command::ComparePromote
+            | Command::CompareBlink
+            | Command::CompareFlip
+            | Command::CompareLink
+            | Command::CompareLinkMode => self.compare_command(cmd),
             Command::Shrink => {
                 let n = self.batch_cfg.shrink_size;
                 let op = batch::Op::Shrink {
@@ -2104,6 +2151,8 @@ impl App {
             Command::Help => {
                 self.help = Some(if self.tree.focused() {
                     Mode::Tree
+                } else if self.compare.is_some() {
+                    Mode::Compare
                 } else {
                     self.mode
                 })
@@ -2160,7 +2209,7 @@ impl App {
             }
             Command::Trash | Command::DeletePermanent => {
                 if !self.disk_busy() && !self.batch_busy() {
-                    let ids = self.playlist.action_targets();
+                    let ids = self.cull_ids();
                     let permanent = cmd == Command::DeletePermanent;
                     let job = cull::plan_trash(&self.playlist, &ids, permanent, &self.companions);
                     self.run_cull(job, CullAfter::Act, ctx);
@@ -2177,6 +2226,7 @@ impl App {
                     let copy = matches!(cmd, Command::CopyToTarget(_));
                     let job = cull::plan_targets(
                         &self.playlist,
+                        &self.cull_ids(),
                         &self.targets,
                         n,
                         copy,
@@ -2948,6 +2998,8 @@ impl eframe::App for App {
         // The tree's own table while the panel has the focus; the content's table otherwise.
         let key_mode = if self.tree.focused() {
             Mode::Tree
+        } else if self.compare.is_some() && self.mode == Mode::Viewer {
+            Mode::Compare
         } else {
             self.mode
         };
@@ -2979,6 +3031,9 @@ impl eframe::App for App {
             if let Some(cmd) = self.keymap.lookup(key_mode, &chord) {
                 if repeat && !cmd.repeats() {
                     continue;
+                }
+                if cmd == Command::CompareBlink {
+                    self.compare_blink = self.compare.as_ref().map(|_| chord.key);
                 }
                 let before = self.playlist.cursor();
                 self.execute(cmd, &ctx);
@@ -3106,6 +3161,15 @@ impl App {
             max_dim: self.max_tex,
         });
         let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
+        // Compare view (D-136): the active picture draws in the first cell, the reference in the second.
+        self.compare_fix();
+        let cells = self.compare_cells(rect);
+        let view_rect = cells.map_or(rect, |c| {
+            egui::Rect::from_min_size(
+                egui::pos2(c[0].picture.x, c[0].picture.y),
+                egui::vec2(c[0].picture.w, c[0].picture.h),
+            )
+        });
         if self.crop.is_some() {
             // Crop mode: the drag frames instead of panning, clicks never navigate; wheel zoom and
             // middle-click fit stay so the user can zoom while framing.
@@ -3122,7 +3186,15 @@ impl App {
             // offset from the viewport center; fall back to center-zoom if the pointer is unavailable.
             match resp.hover_pos() {
                 Some(cursor) => {
-                    let a = cursor - rect.center();
+                    // comparing, the anchor is taken in the pane under the pointer
+                    let pane = match cells {
+                        Some(c) if !view_rect.contains(cursor) => egui::Rect::from_min_size(
+                            egui::pos2(c[1].picture.x, c[1].picture.y),
+                            egui::vec2(c[1].picture.w, c[1].picture.h),
+                        ),
+                        _ => view_rect,
+                    };
+                    let a = cursor - pane.center();
                     self.view.zoom_at(factor, (a.x, a.y));
                 }
                 None => self.view.zoom_by(factor),
@@ -3176,24 +3248,9 @@ impl App {
                 // `upload_ms` covers everything between the decoded frame and the texture handle: the
                 // max_tex downscale below (a 1342x11035 PNG pays it), the ColorImage copy, and the upload.
                 let t_upload = Instant::now();
-                // Stay under the GPU texture limit: downscale a too-large image (keep real dims for fit).
-                let downscaled;
-                let tex_src = if img.width > self.max_tex || img.height > self.max_tex {
-                    downscaled = blik_core::downscale_to_fit(img, self.max_tex);
-                    &downscaled
-                } else {
-                    img
-                };
-                let color = egui::ColorImage::from_rgba_unmultiplied(
-                    [tex_src.width as usize, tex_src.height as usize],
-                    &tex_src.rgba,
-                );
-                let options = if self.want_nearest {
-                    egui::TextureOptions::NEAREST
-                } else {
-                    egui::TextureOptions::LINEAR
-                };
-                self.tex = Some(ctx.load_texture("current", color, options));
+                let (tex, tex_px) =
+                    texture_of(&ctx, "current", img, self.max_tex, self.want_nearest);
+                self.tex = Some(tex);
                 self.tex_nearest = self.want_nearest;
                 let upload_ms = t_upload.elapsed().as_secs_f32() * 1000.0;
                 self.tex_key = Some((id, fidx, is_full));
@@ -3201,7 +3258,7 @@ impl App {
                     .as_ref()
                     .map(|r| r.full_dims)
                     .unwrap_or((img.width, img.height));
-                self.tex_px = (tex_src.width, tex_src.height);
+                self.tex_px = tex_px;
                 let (decode_ms, scale_ms) = ready
                     .as_ref()
                     .map(|r| (r.decode_ms, r.scale_ms))
@@ -3216,8 +3273,8 @@ impl App {
                         len,
                         self.tex_dims.0,
                         self.tex_dims.1,
-                        tex_src.width,
-                        tex_src.height,
+                        tex_px.0,
+                        tex_px.1,
                         if is_full { " full" } else { " fit" },
                     );
                     self.verbose_id = Some(id);
@@ -3242,6 +3299,8 @@ impl App {
         let painter = ui.painter();
         painter.rect_filled(rect, 0.0, color(self.palette.background));
 
+        // the active picture stays inside its pane while comparing
+        let clipped = painter.with_clip_rect(view_rect);
         if have_tex {
             let tex = self.tex.as_ref().unwrap();
             let (w, h) = self.tex_dims;
@@ -3251,8 +3310,13 @@ impl App {
             } else {
                 (w, h)
             };
-            let scale =
-                base_scale(self.view.mode, fw, fh, rect.width(), rect.height()) * self.view.zoom;
+            let scale = base_scale(
+                self.view.mode,
+                fw,
+                fh,
+                view_rect.width(),
+                view_rect.height(),
+            ) * self.view.zoom;
             // Zoomed past the fit copy: the view draws more device pixels than the texture holds. Ask for
             // the full decode (a no-op once requested); it lands ~one decode later and re-uploads.
             let tex_full = self.tex_key.map(|(_, _, f)| f).unwrap_or(true);
@@ -3265,7 +3329,7 @@ impl App {
                 }
             }
             let half = egui::vec2(w as f32, h as f32) * (scale * 0.5);
-            let center = rect.center() + egui::vec2(self.view.pan.0, self.view.pan.1);
+            let center = view_rect.center() + egui::vec2(self.view.pan.0, self.view.pan.1);
             let angle = self.view.rotation_quarters as f32 * std::f32::consts::FRAC_PI_2;
             // T-013: the filter the next upload uses (a change re-uploads from the cached frame).
             let want = self.filter.nearest_at(scale * ppp);
@@ -3276,9 +3340,16 @@ impl App {
             if let Some(checker) = self.checker_tex.as_ref().filter(|_| self.checker) {
                 // tiles of 16 points: the uv runs past 1.0 and the texture repeats
                 let uv = egui::pos2(half.x / 8.0, half.y / 8.0);
-                draw_image_quad(painter, checker.id(), center, half, angle, uv);
+                draw_image_quad(&clipped, checker.id(), center, half, angle, uv);
             }
-            draw_image_quad(painter, tex.id(), center, half, angle, egui::pos2(1.0, 1.0));
+            draw_image_quad(
+                &clipped,
+                tex.id(),
+                center,
+                half,
+                angle,
+                egui::pos2(1.0, 1.0),
+            );
             // Crop overlay: dim everything outside the framed region, accent border + 8 handles +
             // a live size label. Same geometry as crop_pointer (view_transform).
             if let Some(cs) = &self.crop {
@@ -3364,7 +3435,7 @@ impl App {
                 None => format!("decoding {}/{} ...", cursor + 1, len),
             };
             painter.text(
-                rect.center(),
+                view_rect.center(),
                 egui::Align2::CENTER_CENTER,
                 msg,
                 egui::FontId::proportional(18.0),
@@ -3379,6 +3450,11 @@ impl App {
                 egui::FontId::proportional(18.0),
                 egui::Color32::from_gray(180),
             );
+        }
+
+        if let Some(cells) = cells {
+            let act = have_tex.then_some(self.tex_dims);
+            self.draw_compare(painter, cells, act, &ctx);
         }
 
         // --- info overlay (toggle with `i`) ---
@@ -3758,6 +3834,37 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
 /// Draw a textured quad centered at `center` with half-extents `half`, rotated by `angle` radians. A mesh
 /// (not `Painter::image`) so 90-degree view rotation is a transform on the once-uploaded texture (D-010),
 /// never a re-decode.
+/// A decoded frame as a GPU texture, downscaled first when it is over the GPU's `max_tex` limit (the
+/// real dims stay with the caller for the fit); returns the handle and the texture's pixels.
+fn texture_of(
+    ctx: &egui::Context,
+    name: &str,
+    img: &blik_core::DecodedImage,
+    max_tex: u32,
+    nearest: bool,
+) -> (egui::TextureHandle, (u32, u32)) {
+    let downscaled;
+    let src = if img.width > max_tex || img.height > max_tex {
+        downscaled = blik_core::downscale_to_fit(img, max_tex);
+        &downscaled
+    } else {
+        img
+    };
+    let color = egui::ColorImage::from_rgba_unmultiplied(
+        [src.width as usize, src.height as usize],
+        &src.rgba,
+    );
+    let options = if nearest {
+        egui::TextureOptions::NEAREST
+    } else {
+        egui::TextureOptions::LINEAR
+    };
+    (
+        ctx.load_texture(name, color, options),
+        (src.width, src.height),
+    )
+}
+
 fn draw_image_quad(
     painter: &egui::Painter,
     tex: egui::TextureId,

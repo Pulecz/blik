@@ -1,0 +1,359 @@
+#!/usr/bin/env python
+"""T-051 acceptance test: blik's compare view (D-136, DESIGN 17).
+
+Runs blik (target/release/blik) in bench_kit's private headless sway - its own Wayland socket on
+the GPU, never the owner's screen - presses keys through the kit's virtual keyboard and reads the
+window back with grim, probing pixels:
+
+  python -I scripts/compare-test.py            (or: just compare-test)
+
+Checks (T-051's done-when): `d` opens (active left, reference right); `l` moves only the active pane;
+zoom while linked zooms both, after `shift+d` only the active one; `z` on a different-size pair gives
+equal stripe widths; `v` flips the split; `x` swaps; `shift+x` makes a new reference; `b` held shows
+the reference in the active pane, released goes back; Delete trashes only the active picture (a marked
+third one stays, one file in the trash), the reference stays; `u` brings it back; Esc closes compare
+and blik keeps running. blik's own IPC socket answers which picture is active and guards focus before
+every key. Prints PASS / FAIL per check and exits non-zero on any FAIL.
+
+Every blik is started here and stopped by its recorded pid; the rig stops what it started.
+"""
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
+SCRATCH = ROOT / "bench" / "scratch" / "compare"
+# BLIK=/usr/bin/blik tests the installed package instead (the owner's package test).
+BLIK = Path(os.environ.get("BLIK", ROOT / "target" / "release" / "blik"))
+WAIT = 10.0
+STRIP_H = 22  # crates/blik/src/compare.rs
+
+RED, GREEN, BLUE, GRAY, WHITE = (200, 40, 40), (40, 200, 40), (40, 40, 200), (128, 128, 128), (255, 255, 255)
+RESULTS = []
+
+
+def check(name, ok, detail=""):
+    RESULTS.append((name, bool(ok)))
+    print(f"{'PASS' if ok else 'FAIL'}  {name}{('  -- ' + detail) if detail and not ok else ''}", flush=True)
+    return ok
+
+
+def wait_for(pred, timeout=WAIT, step=0.05):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        v = pred()
+        if v:
+            return v
+        time.sleep(step)
+    return pred()
+
+
+def make_pictures(d):
+    """Six pictures, sorted by name: four 600x400 colours with a white centre square (20% of each side),
+    then two vertical 10 px stripe pictures, 600x400 and 1200x800 (the `z` pair)."""
+    from PIL import Image, ImageDraw  # noqa: PLC0415 (only the test needs it)
+    d.mkdir(parents=True, exist_ok=True)
+    for i, (name, rgb) in enumerate((("red", RED), ("green", GREEN), ("blue", BLUE), ("gray", GRAY)), 1):
+        im = Image.new("RGB", (600, 400), rgb)
+        ImageDraw.Draw(im).rectangle((240, 160, 359, 239), fill=WHITE)
+        im.save(d / f"{i}-{name}.png")
+    for i, (w, h) in ((5, (600, 400)), (6, (1200, 800))):
+        im = Image.new("RGB", (w, h), (0, 0, 0))
+        draw = ImageDraw.Draw(im)
+        for x in range(0, w, 20):
+            draw.rectangle((x, 0, x + 9, h - 1), fill=WHITE)
+        im.save(d / f"{i}-stripes.png")
+
+
+class Blik:
+    """The blik under test: stdout / stderr lines collected in threads."""
+
+    def __init__(self, env, *args):
+        self.out, self.err = [], []
+        self.proc = subprocess.Popen([str(BLIK), "--verbose", *args], env=env, stdout=subprocess.PIPE,
+                                     stderr=subprocess.PIPE, text=True, start_new_session=True)
+        for stream, sink in ((self.proc.stdout, self.out), (self.proc.stderr, self.err)):
+            threading.Thread(target=self._pump, args=(stream, sink), daemon=True).start()
+
+    @staticmethod
+    def _pump(stream, sink):
+        for line in stream:
+            sink.append(line.rstrip("\n"))
+
+    def stop(self):
+        """By the recorded pid only (never by name): SIGTERM, then SIGKILL."""
+        if self.proc.poll() is None:
+            self.proc.send_signal(signal.SIGTERM)
+            try:
+                self.proc.wait(3)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait(3)
+
+
+class Ipc:
+    """blik's socket, for questions only (which picture is active, focus, the count)."""
+
+    def __init__(self, path):
+        self.s = wait_for(lambda: self._connect(path))
+        self.rid, self.buf = 0, b""
+
+    @staticmethod
+    def _connect(path):
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            s.connect(str(path))
+            return s
+        except OSError:
+            s.close()
+            return None
+
+    def get(self, prop):
+        self.rid += 1
+        self.s.sendall(json.dumps({"command": ["get_property", prop], "request_id": self.rid}).encode() + b"\n")
+        self.s.settimeout(WAIT)
+        while True:
+            while b"\n" in self.buf:
+                line, self.buf = self.buf.split(b"\n", 1)
+                msg = json.loads(line)
+                if msg.get("request_id") == self.rid:
+                    return msg.get("data")
+            self.buf += self.s.recv(65536)
+
+
+class Screen:
+    """The blik window inside the rig's output, read back with grim."""
+
+    def __init__(self, drv):
+        self.drv = drv
+        self.shot_path = SCRATCH / "shot.png"
+        tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=drv, capture_output=True,
+                                         text=True, check=True).stdout)
+        found = []
+
+        def walk(n):
+            if n.get("app_id") == "blik":
+                found.append(n)
+            for c in n.get("nodes", []) + n.get("floating_nodes", []):
+                walk(c)
+        walk(tree)
+        n = found[0]
+        r, wr = n["rect"], n["window_rect"]
+        self.x, self.y, self.w, self.h = r["x"] + wr["x"], r["y"] + wr["y"], wr["width"], wr["height"]
+        self.focused = n.get("focused")
+        self.img = None
+
+    def grab(self):
+        from PIL import Image  # noqa: PLC0415
+        subprocess.run(["grim", str(self.shot_path)], env=self.drv, check=True)
+        self.img = Image.open(self.shot_path).convert("RGB")
+        self.shot_path.unlink()
+
+    def cells(self, stacked=False):
+        """(x, y, w, h) of the active and reference picture areas, as blik's compare.rs cuts them."""
+        x, y, w, h, gap = self.x, self.y, self.w, self.h, 4
+        if stacked:
+            ch = (h - gap) / 2
+            return [(x, y, w, ch - STRIP_H), (x, y + ch + gap, w, ch - STRIP_H)]
+        cw = (w - gap) / 2
+        return [(x, y, cw, h - STRIP_H), (x + cw + gap, y, cw, h - STRIP_H)]
+
+    def at(self, px, py):
+        """The mean colour of a 5x5 patch."""
+        px, py = int(px), int(py)
+        pix = [self.img.getpixel((px + dx, py + dy)) for dx in range(-2, 3) for dy in range(-2, 3)]
+        return tuple(sum(c[i] for c in pix) // len(pix) for i in range(3))
+
+
+def near(c, want, tol=45):
+    return all(abs(a - b) <= tol for a, b in zip(c, want))
+
+
+def probe(cell, dx_frac=0.0):
+    """A point in a cell: its centre, moved right by `dx_frac` of the fit width of a 3:2 picture."""
+    x, y, w, h = cell
+    fit_w = min(w, h * 1.5)
+    return x + w / 2 + dx_frac * fit_w, y + h / 2
+
+
+def expect(screen, name, wants, stacked=False, timeout=4.0):
+    """Grab until every (cell index, dx_frac, colour) probe matches, or report the last colours seen."""
+    seen = []
+
+    def ok():
+        screen.grab()
+        cells = screen.cells(stacked)
+        seen[:] = [screen.at(*probe(cells[i], dx)) for i, dx, _ in wants]
+        return all(near(c, want) for c, (_, _, want) in zip(seen, wants))
+    return check(name, wait_for(ok, timeout, step=0.1), f"saw {seen}")
+
+
+def stripe_width(screen, cell):
+    """The mean width of the complete light / dark runs across the middle 400 px of a cell's centre row."""
+    x, y, w, h = cell
+    cy, x0 = int(y + h / 2), int(x + w / 2 - 200)
+    light = [sum(screen.img.getpixel((x0 + i, cy))) > 384 for i in range(400)]
+    runs, n = [], 1
+    for a, b in zip(light, light[1:]):
+        if a == b:
+            n += 1
+        else:
+            runs.append(n)
+            n = 1
+    inner = runs[1:]  # the first run is cut by the window
+    return sum(inner) / len(inner) if inner else 0.0
+
+
+def trashed(home):
+    return [p for p in Path(home).rglob("Trash/files/*")]
+
+
+def run(rig, kb):
+    env = rig.env_for("blik-compare", fresh=True)
+    drv = rig.driver_env()
+    pics = SCRATCH / "rig" / "pics"  # inside the rig's marked scratch, so it may remove it
+    if pics.exists():
+        rig.scratch_rmtree(pics)
+    make_pictures(pics)
+    sock = Path(env["XDG_RUNTIME_DIR"]) / "blik-compare.sock"
+    b = Blik(env, f"--input-ipc-server={sock}", str(pics))
+    try:
+        ipc = Ipc(sock)
+        name = lambda: Path(ipc.get("path") or "").name  # noqa: E731
+        check("blik opens the folder at 1-red", wait_for(lambda: name() == "1-red.png"))
+        if not check("focus guard before keys", wait_for(lambda: ipc.get("focused") is True)):
+            raise RuntimeError("blik is not focused - no key sent")
+        screen = Screen(drv)
+
+        def key(k, **kw):
+            if ipc.get("focused") is not True:
+                raise RuntimeError(f"focus lost before {k}")
+            kb.tap(k, **kw)
+
+        expect(screen, "one pane: red at the centre", [(0, 0.0, RED)], timeout=6.0)
+        key("d")
+        check("d: compare on", wait_for(lambda: "blik: compare on" in b.out))
+        check("d: the active picture is the next one (2-green)", wait_for(lambda: name() == "2-green.png"))
+        expect(screen, "d: active green left, reference red right", [(0, 0.3, GREEN), (1, 0.3, RED)])
+        key("l")
+        check("l: the active pane moves to 3-blue", wait_for(lambda: name() == "3-blue.png"))
+        expect(screen, "l: active blue, the reference stays red", [(0, 0.3, BLUE), (1, 0.3, RED)])
+
+        for _ in range(15):  # 1.1 ** 15 = 4.2x
+            key("equal")
+        expect(screen, "zoom linked: both panes zoom (the white centre reaches the probe)",
+               [(0, 0.15, WHITE), (1, 0.15, WHITE)])
+        key("f")
+        expect(screen, "f: both back at fit", [(0, 0.15, BLUE), (1, 0.15, RED)])
+        key("shift+d")
+        for _ in range(15):
+            key("equal")
+        expect(screen, "shift+d unlinked: only the active pane zooms", [(0, 0.15, WHITE), (1, 0.15, RED)])
+        key("shift+d")
+        expect(screen, "shift+d relinked: the reference follows", [(0, 0.15, WHITE), (1, 0.15, WHITE)])
+        key("f")
+
+        key("x")
+        check("x: the reference (1-red) becomes active", wait_for(lambda: name() == "1-red.png"))
+        expect(screen, "x: active red left, reference blue right", [(0, 0.3, RED), (1, 0.3, BLUE)])
+        key("shift+x")
+        check("shift+x: red is the reference, the active moves on to 2-green",
+              wait_for(lambda: name() == "2-green.png"))
+        expect(screen, "shift+x: active green, reference red", [(0, 0.3, GREEN), (1, 0.3, RED)])
+        key("v")
+        expect(screen, "v: stacked, active green on top, reference red below",
+               [(0, 0.3, GREEN), (1, 0.3, RED)], stacked=True)
+        key("v")
+        expect(screen, "v again: side by side", [(0, 0.3, GREEN), (1, 0.3, RED)])
+
+        held = threading.Thread(target=key, args=("b",), kwargs={"hold": 2.0})
+        held.start()
+        time.sleep(0.4)
+        expect(screen, "b held: the reference (red) in the active pane's place", [(0, 0.3, RED), (1, 0.3, RED)],
+               timeout=1.4)
+        held.join()
+        expect(screen, "b released: the active (green) again", [(0, 0.3, GREEN), (1, 0.3, RED)])
+
+        # a marked third picture must stay when the active one is trashed
+        key("l")
+        key("l")
+        check("l l: the active pane at 4-gray", wait_for(lambda: name() == "4-gray.png"))
+        key("m")
+        key("h")
+        key("h")
+        check("h h: back at 2-green (gray marked)", wait_for(lambda: name() == "2-green.png"))
+        count = ipc.get("playlist-count")
+        key("Delete")
+        check("Delete: one picture left the list", wait_for(lambda: ipc.get("playlist-count") == count - 1),
+              f"count {ipc.get('playlist-count')} (was {count})")
+        files = [p.name for p in trashed(env["HOME"])]
+        check("Delete: only the active picture is in the trash", files == ["2-green.png"], str(files))
+        check("Delete: the marked 4-gray stays", (pics / "4-gray.png").exists())
+        check("Delete: the active pane shows the next picture (3-blue)", wait_for(lambda: name() == "3-blue.png"))
+        expect(screen, "Delete: the reference stays red", [(0, 0.3, BLUE), (1, 0.3, RED)])
+        key("u")
+        check("u: the trashed picture is back", wait_for(lambda: (pics / "2-green.png").exists()
+                                                          and ipc.get("playlist-count") == count))
+
+        key("shift+g")
+        check("shift+g: the active pane at 6-stripes (1200x800)", wait_for(lambda: name() == "6-stripes.png"))
+        key("shift+x")
+        check("shift+x at the end: the active moves back to 5-stripes (600x400)",
+              wait_for(lambda: name() == "5-stripes.png"))
+        time.sleep(0.6)
+        screen.grab()
+        cells = screen.cells()
+        a, r = stripe_width(screen, cells[0]), stripe_width(screen, cells[1])
+        check("same region: the half-size picture's stripes are about twice as wide", 1.6 < a / max(r, 0.1) < 2.4,
+              f"active {a:.1f} px, reference {r:.1f} px")
+        key("z")
+        time.sleep(0.6)
+        screen.grab()
+        a, r = stripe_width(screen, cells[0]), stripe_width(screen, cells[1])
+        check("z same pixel: equal stripe widths", 0.85 < a / max(r, 0.1) < 1.18,
+              f"active {a:.1f} px, reference {r:.1f} px")
+
+        key("Escape")
+        check("Esc: compare off", wait_for(lambda: "blik: compare off" in b.out))
+        time.sleep(0.3)
+        check("Esc: blik keeps running", b.proc.poll() is None and ipc.get("playlist-count") == count)
+    finally:
+        b.stop()
+        errors = [line for line in b.err if "panicked" in line]
+        check("no panic on stderr", not errors, "; ".join(errors))
+
+
+def main():
+    if not BLIK.exists():
+        print(f"no {BLIK}: run `cargo build --release` first", file=sys.stderr)
+        return 2
+    sys.path.insert(0, str(KIT))
+    from bench_kit import rig as kit_rig  # noqa: PLC0415
+    from bench_kit.vkbd import VirtualKeyboard  # noqa: PLC0415
+    SCRATCH.mkdir(parents=True, exist_ok=True)
+    rig = kit_rig.Rig("blik-compare", SCRATCH / "rig")
+    rig.up(gui=True)
+    kb = None
+    try:
+        kb = VirtualKeyboard(rig.driver_env())
+        run(rig, kb)
+    except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
+        check("the test ran to the end", False, f"{type(e).__name__}: {e}")
+    finally:
+        if kb:
+            kb.close()
+        rig.down(quiet=True)
+    failed = [n for n, ok in RESULTS if not ok]
+    print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} checks PASS" + (f"; FAIL: {len(failed)}" if failed else ""))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

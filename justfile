@@ -123,6 +123,10 @@ bench-test:
 ipc-test: bench-build
     python -I scripts/ipc-test.py
 
+# T-051: drive the compare view by keys and read it back by pixels in the kit's private headless sway
+compare-test: bench-build
+    python -I scripts/compare-test.py
+
 # PRINT the cross-viewer benchmark commands (bench/README.md; never runs on its own)
 bench:
     @echo "regression preset (blik + swayimg + qview, ~3 min, before a feature lands; the display is taken):"

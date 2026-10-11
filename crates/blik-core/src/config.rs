@@ -1386,6 +1386,7 @@ fn apply_keys(keymap: &mut Keymap, table: &toml::Table, label: &str) -> Vec<Stri
                 "viewer" => Mode::Viewer,
                 "grid" => Mode::Grid,
                 "tree" => Mode::Tree,
+                "compare" => Mode::Compare,
                 other => {
                     warnings.push(format!(
                         "config: {label} unknown mode '[keys.{other}]' ignored"

@@ -445,15 +445,17 @@ pub fn send_targets(
     copy: bool,
     companions: &CompanionRule,
 ) -> Outcome {
-    match plan_targets(pl, targets, slot, copy, companions) {
+    match plan_targets(pl, &pl.action_targets(), targets, slot, copy, companions) {
         Ok(job) => apply(pl, undo, job.run(&|| {})).0,
         Err(o) => o,
     }
 }
 
-/// The planning half of [`send_targets`]: the slot's folder resolved, the target set planned.
+/// The planning half of [`send_targets`]: the slot's folder resolved, `ids` planned (the viewer passes
+/// [`Playlist::action_targets`]; the compare view only its active picture, D-136).
 pub fn plan_targets(
     pl: &Playlist,
+    ids: &[ItemId],
     targets: &[Option<PathBuf>; 9],
     slot: u8,
     copy: bool,
@@ -464,10 +466,9 @@ pub fn plan_targets(
             "target {slot} not set (bind it under [targets] in config)"
         )));
     };
-    let ids = pl.action_targets();
     plan_send(
         pl,
-        &ids,
+        ids,
         &dir,
         copy,
         &format!("slot {slot}, u to undo"),
@@ -1612,7 +1613,15 @@ mod tests {
         // T-049: plan on the UI thread, run on a worker, the cursor moves meanwhile, then apply
         let (inbox, bin, mut pl, targets) = setup(5, 1);
         let mut undo = None;
-        let job = plan_targets(&pl, &targets, 1, false, &CompanionRule::builtin()).unwrap();
+        let job = plan_targets(
+            &pl,
+            &pl.action_targets(),
+            &targets,
+            1,
+            false,
+            &CompanionRule::builtin(),
+        )
+        .unwrap();
         assert_eq!((job.len(), job.verb()), (1, "moving"));
         let worker = std::thread::spawn(move || job.run(&|| {}));
         pl.go(3); // riffled on while the move ran

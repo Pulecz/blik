@@ -285,7 +285,8 @@ Viewer
 - COMPARE view: 2-up, linked zoom/pan, one ACTIVE + one REFERENCE pane, cull keys live
   inside; N<=4 tiles + per-tile offsets post-1.0 [Photo Mechanic L/G, FastRawViewer padlock,
   darktable culling, digiKam light table Sync, XnViewMP compare] - PLANNED (v0.9; the widest
-  gap against every culler, RESEARCH_culling-tools.md; RULED 2026-10-11 as D-136, section 17)
+  gap against every culler, RESEARCH_culling-tools.md; RULED 2026-10-11 as D-136, section 17;
+  BUILT 0.6.27, journal 0125)
 - Lossless JPEG rotate/flip write-back through turbojpeg's transform [oculante] - BUILT v0.6
   (2026-09-16, spike S8 + journal 0029; see sec 5 Structural edit)
 - Refresh-on-focus (re-stat the folder when the window regains focus) [XnViewMP] - MAYBE
@@ -1609,7 +1610,8 @@ IPC, or an image set. Cull keys inside a collage wait until the owner has used i
 
 ## 17. Compare view (T-051; D-136)
 
-RULED 2026-10-11 (D-136, T-051's done-when agreed). Two pictures side by side: Photo
+RULED 2026-10-11 (D-136, T-051's done-when agreed); BUILT the same day (journal 0125,
+0.6.27; `just compare-test`). Two pictures side by side: Photo
 Mechanic's 2-up (an active pane and a fixed reference), FastRawViewer's padlock (linked zoom
 and pan), darktable's culling sync (RESEARCH_culling-tools.md 2.1, 2.2, 2.5).
 
@@ -1636,7 +1638,10 @@ and pan), darktable's culling sync (RESEARCH_culling-tools.md 2.1, 2.2, 2.5).
   - same pixel: one picture pixel covers the same screen pixels in both panes, centred on
     the same fraction;
   - unlinked: the reference keeps its view; `x` makes it the active one to move it.
-  - view rotation (`r`) follows the link too.
+  - view rotation (`r`) follows the link too;
+  - the active pane keeps its zoom and pan from picture to picture while comparing (the
+    single viewer opens each picture at fit): the same eye checked across a burst; `f` goes
+    back to fit (journal 0125).
 - **Cull:** 1-9, shift+1-9, Delete and shift+Delete act on the active picture only, marks
   ignored; after a move or trash the active pane shows the next picture and the reference
   stays; `u` undoes as usual. When the reference leaves the list (trashed after a swap, a

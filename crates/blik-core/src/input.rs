@@ -56,6 +56,20 @@ pub enum Command {
     /// Toggle between the single-image viewer and the thumbnail grid overview (Enter). From the grid it
     /// opens the selected cell in the viewer.
     ToggleGrid,
+    /// Compare view (T-051, D-136): open with the shown picture as the reference, or close.
+    CompareToggle,
+    /// Swap the active and the reference pane.
+    CompareSwap,
+    /// The active picture becomes the reference; the active pane moves on to the next one.
+    ComparePromote,
+    /// While held: the reference drawn in the active pane's place at the same view.
+    CompareBlink,
+    /// Flip the split (side by side / stacked).
+    CompareFlip,
+    /// Unlink / relink the two panes' zoom and pan.
+    CompareLink,
+    /// Switch the link between same region and same pixel scale.
+    CompareLinkMode,
     PanLeft,
     PanRight,
     PanUp,
@@ -238,6 +252,13 @@ impl Command {
             Command::FrameNext => "frame_next",
             Command::ToggleInfo => "toggle_info",
             Command::ToggleSlideshow => "toggle_slideshow",
+            Command::CompareToggle => "compare",
+            Command::CompareSwap => "compare_swap",
+            Command::ComparePromote => "compare_promote",
+            Command::CompareBlink => "compare_blink",
+            Command::CompareFlip => "compare_flip",
+            Command::CompareLink => "compare_link",
+            Command::CompareLinkMode => "compare_link_mode",
             Command::ToggleGrid => "toggle_grid",
             Command::PanLeft => "pan_left",
             Command::PanRight => "pan_right",
@@ -298,6 +319,8 @@ impl Command {
             | ScaleHeight | ScaleCycleNext | ScaleCyclePrev | RotateCW | RotateCCW | TogglePlay
             | FramePrev | FrameNext | ToggleInfo | ToggleSlideshow | ToggleGrid | ToggleFilter
             | ToggleFullscreen => "view",
+            CompareToggle | CompareSwap | ComparePromote | CompareBlink | CompareFlip
+            | CompareLink | CompareLinkMode => "compare",
             Trash | DeletePermanent | MarkToggle | MarkClear | ToggleCullArm | MoveToTarget(_)
             | CopyToTarget(_) | Undo | Redo => "cull",
             WriteRotateCW | WriteRotateCCW | WriteFlipHorizontal | WriteFlipVertical | Crop => {
@@ -314,9 +337,10 @@ impl Command {
     }
 
     /// The help overlay's sections, in display order.
-    pub const GROUPS: [&'static str; 8] = [
+    pub const GROUPS: [&'static str; 9] = [
         "navigate",
         "view",
+        "compare",
         "cull",
         "edit the file",
         "export copies",
@@ -384,6 +408,13 @@ impl FromStr for Command {
             "frame_next" => Command::FrameNext,
             "toggle_info" => Command::ToggleInfo,
             "toggle_slideshow" => Command::ToggleSlideshow,
+            "compare" => Command::CompareToggle,
+            "compare_swap" => Command::CompareSwap,
+            "compare_promote" => Command::ComparePromote,
+            "compare_blink" => Command::CompareBlink,
+            "compare_flip" => Command::CompareFlip,
+            "compare_link" => Command::CompareLink,
+            "compare_link_mode" => Command::CompareLinkMode,
             "toggle_grid" => Command::ToggleGrid,
             "pan_left" => Command::PanLeft,
             "pan_right" => Command::PanRight,
@@ -636,6 +667,8 @@ pub enum Mode {
     /// The folder-tree panel has the keyboard focus (v0.5). Not a view mode: the content stays in Viewer
     /// or Grid underneath; the front-end consults this table while the panel is focused.
     Tree,
+    /// The compare view (T-051, D-136): its own keys first, then the viewer's.
+    Compare,
     // Command (palette) - reserved for later.
 }
 
@@ -646,6 +679,7 @@ impl Mode {
             Mode::Viewer => "viewer",
             Mode::Grid => "grid",
             Mode::Tree => "tree",
+            Mode::Compare => "compare",
         }
     }
 }
@@ -656,6 +690,8 @@ pub struct Keymap {
     viewer: HashMap<KeyChord, Command>,
     grid: HashMap<KeyChord, Command>,
     tree: HashMap<KeyChord, Command>,
+    /// Only the compare view's own keys; every other key falls through to `viewer` (D-136).
+    compare: HashMap<KeyChord, Command>,
 }
 
 impl Keymap {
@@ -746,6 +782,8 @@ impl Keymap {
             (p(Char('.')), FrameNext),
             (p(Char('i')), ToggleInfo),
             (p(Char('s')), ToggleSlideshow),
+            // compare view (T-051, D-136): d as in `vim -d`; its own keys are in the compare table below
+            (p(Char('d')), CompareToggle),
             (p(Char('n')), ToggleFilter),
             (p(F(11)), ToggleFullscreen),
             (c(Char('c')), CopyImage),
@@ -941,7 +979,24 @@ impl Keymap {
             let c = char::from_digit(n as u32, 10).expect("1..=9 is a decimal digit");
             tree.insert(KeyChord::plain(Key::Char(c)), Command::SetTarget(n));
         }
-        Keymap { viewer, grid, tree }
+        // Compare view (T-051, D-136): these over the viewer's keys; Esc closes compare instead of quitting.
+        let compare_binds: &[(KeyChord, Command)] = &[
+            (p(Char('d')), CompareToggle),
+            (p(Esc), CompareToggle),
+            (p(Char('x')), CompareSwap),
+            (s(Char('x')), ComparePromote),
+            (p(Char('b')), CompareBlink),
+            (p(Char('v')), CompareFlip),
+            (s(Char('d')), CompareLink),
+            (p(Char('z')), CompareLinkMode),
+        ];
+        let compare = compare_binds.iter().copied().collect();
+        Keymap {
+            viewer,
+            grid,
+            tree,
+            compare,
+        }
     }
 
     fn table_mut(&mut self, mode: Mode) -> &mut HashMap<KeyChord, Command> {
@@ -949,6 +1004,7 @@ impl Keymap {
             Mode::Viewer => &mut self.viewer,
             Mode::Grid => &mut self.grid,
             Mode::Tree => &mut self.tree,
+            Mode::Compare => &mut self.compare,
         }
     }
 
@@ -958,6 +1014,11 @@ impl Keymap {
             Mode::Viewer => self.viewer.get(chord).copied(),
             Mode::Grid => self.grid.get(chord).copied(),
             Mode::Tree => self.tree.get(chord).copied(),
+            Mode::Compare => self
+                .compare
+                .get(chord)
+                .or_else(|| self.viewer.get(chord))
+                .copied(),
         }
     }
 
@@ -966,14 +1027,22 @@ impl Keymap {
     /// rows (T-028).
     pub fn bindings(&self, mode: Mode) -> Vec<(String, Command)> {
         let table = match mode {
-            Mode::Viewer => &self.viewer,
+            Mode::Viewer | Mode::Compare => &self.viewer,
             Mode::Grid => &self.grid,
             Mode::Tree => &self.tree,
         };
         let mut out: Vec<(String, Command)> = table
             .iter()
+            .filter(|(chord, _)| mode != Mode::Compare || !self.compare.contains_key(chord))
             .map(|(chord, cmd)| (chord.config_name(), *cmd))
             .collect();
+        if mode == Mode::Compare {
+            out.extend(
+                self.compare
+                    .iter()
+                    .map(|(chord, cmd)| (chord.config_name(), *cmd)),
+            );
+        }
         let rank = |c: Command| Command::GROUPS.iter().position(|g| *g == c.group());
         out.sort_by(|a, b| {
             (rank(a.1), a.1.name(), a.0.len(), &a.0).cmp(&(rank(b.1), b.1.name(), b.0.len(), &b.0))
@@ -1077,6 +1146,9 @@ mod tests {
             Command::CopyToTarget(9),
             Command::ToggleGrid,
             Command::ToggleSlideshow,
+            Command::CompareToggle,
+            Command::CompareSwap,
+            Command::CompareBlink,
             Command::RotateCW,
             Command::WriteRotateCW,
             Command::WriteFlipHorizontal,
@@ -1152,8 +1224,35 @@ mod tests {
     }
 
     #[test]
+    fn compare_keys_sit_over_the_viewer_keys() {
+        let km = Keymap::defaults();
+        let look = |m, c| km.lookup(m, &KeyChord::plain(Key::Char(c)));
+        assert_eq!(look(Mode::Viewer, 'd'), Some(Command::CompareToggle));
+        assert_eq!(look(Mode::Compare, 'x'), Some(Command::CompareSwap));
+        assert_eq!(look(Mode::Viewer, 'x'), None);
+        // the viewer's keys still work inside compare, Esc closes compare instead of quitting
+        assert_eq!(look(Mode::Compare, 'l'), Some(Command::Next));
+        assert_eq!(
+            km.lookup(Mode::Compare, &KeyChord::plain(Key::Esc)),
+            Some(Command::CompareToggle)
+        );
+        let rows = km.bindings(Mode::Compare);
+        assert!(rows.contains(&("esc".to_string(), Command::CompareToggle)));
+        assert!(!rows
+            .iter()
+            .any(|r| r == &("esc".to_string(), Command::Quit)));
+    }
+
+    #[test]
     fn command_name_roundtrips() {
         for c in [
+            Command::CompareToggle,
+            Command::CompareSwap,
+            Command::ComparePromote,
+            Command::CompareBlink,
+            Command::CompareFlip,
+            Command::CompareLink,
+            Command::CompareLinkMode,
             Command::Next,
             Command::Quit,
             Command::PanLeft,
