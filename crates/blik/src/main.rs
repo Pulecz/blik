@@ -39,6 +39,7 @@ use blik_core::{
 };
 
 mod cli;
+mod collage;
 mod compare;
 mod grid;
 #[cfg(feature = "ipc")]
@@ -361,13 +362,22 @@ struct App {
     anim_base: Instant,
     anim_offset_ms: u32,
     playing: bool,
-    /// Slideshow auto-advance: `s` toggles it; `slideshow_secs` (from `[view]`) is the interval; `slideshow_
-    /// last` marks the last advance. Off = no repaint scheduled (idle stays 0%).
+    /// Slideshow auto-advance: `s` toggles it; `slideshow_secs` (from `[view]`) is the interval;
+    /// `slide_timer` the time of the current picture or page. Off = no repaint scheduled (idle stays 0%).
     slideshow: bool,
     slideshow_secs: f32,
     /// `[view] slideshow_loop`: wrap to the first image after the last (true) or stop there.
     slideshow_loop: bool,
-    slideshow_last: Instant,
+    /// `[view] slideshow_*` (T-065): order, fade, step, progress bar, hover pause.
+    slideshow_cfg: blik_core::config::SlideshowConfig,
+    slide_order: blik_core::slideshow::Order,
+    /// The time of the current picture or page: a pause keeps it, resume continues (D-138).
+    slide_timer: blik_core::slideshow::Timer,
+    /// The slideshow is held because the pointer is over the window (`slideshow_hover_pause`).
+    hover_held: bool,
+    /// A cross-fade in progress, and what the last frame drew (the next fade starts from it).
+    fade: Option<collage::Fade>,
+    last_draw: Vec<(egui::Rect, egui::TextureHandle)>,
     /// The window title last sent (sent again only when it changes; cleared = send again).
     title_text: String,
     /// IPC `force-media-title` (T-063): the window title instead of blik's own while set.
@@ -398,6 +408,14 @@ struct App {
     compare_blink: Option<Key>,
     /// File size and date taken of the compared pictures, read once each (the strips).
     compare_facts: Vec<compare::Facts>,
+    /// The collage (T-065, D-141): its cells and layout; None = not open.
+    collage: Option<collage::State>,
+    /// `[collage]`: the count (+ / - change it), the layout cycle, pages or rolling (`r`).
+    collage_cfg: blik_core::config::CollageConfig,
+    /// The cells' textures and whether each holds the full decode.
+    cell_tex: HashMap<ItemId, (egui::TextureHandle, bool)>,
+    /// The last `--verbose` collage line (printed again only when it changes).
+    collage_printed: String,
     /// Toggleable on-canvas info overlay (key `i`).
     show_info: bool,
     /// Which fields the `i` overlay shows, in order (from `[info] fields`).
@@ -589,6 +607,14 @@ impl App {
         let clipboard_image = loaded.clipboard_image.clone();
         let clipboard_text = loaded.clipboard_text.clone();
         let slideshow_loop = loaded.slideshow_loop;
+        let collage_cfg = loaded.collage.clone();
+        let slideshow_cfg = loaded.slideshow.clone();
+        let slide_order = blik_core::slideshow::Order::new(
+            slideshow_cfg.shuffle,
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(1, |d| d.as_nanos() as u64),
+        );
         let info_fields = loaded.info_fields;
         let mouse_click_navigates = loaded.mouse_click_navigates;
         let (sort, sort_reverse) = (loaded.sort, loaded.sort_reverse);
@@ -677,7 +703,12 @@ impl App {
             slideshow: false,
             slideshow_secs,
             slideshow_loop,
-            slideshow_last: Instant::now(),
+            slideshow_cfg,
+            slide_order,
+            slide_timer: blik_core::slideshow::Timer::new(Instant::now()),
+            hover_held: false,
+            fade: None,
+            last_draw: Vec::new(),
             title_text: String::new(),
             forced_title: None,
             paused: false,
@@ -693,6 +724,10 @@ impl App {
             ref_tex_key: None,
             compare_blink: None,
             compare_facts: Vec::new(),
+            collage: None,
+            collage_cfg,
+            cell_tex: HashMap::new(),
+            collage_printed: String::new(),
             show_info: false,
             info_fields,
             verbose,
@@ -1231,6 +1266,15 @@ impl App {
                 );
             }
         }
+        // The collage's page (T-065): the cursor, the other cells, the next page.
+        if let Some(ids) = self.collage_want() {
+            let items = ids
+                .into_iter()
+                .filter_map(|id| self.playlist.get(id).map(|it| (id, it.source.clone())))
+                .collect();
+            self.prefetch.set_want(items);
+            return;
+        }
         let mut items = window_items(&self.playlist, radius);
         // The compare view's reference stays decoded while the active pane riffles (D-136).
         if let Some(c) = &self.compare {
@@ -1278,12 +1322,12 @@ impl App {
         self.playing = !self.paused;
         // Each picture gets its full slideshow interval, however it was reached (mpv's
         // image-display-duration counts per picture; a controller moves the cursor too).
-        self.slideshow_last = Instant::now();
+        self.slide_timer.restart(Instant::now());
         self.refocus();
     }
 
-    /// IPC `pause` (mpv's): hold or release the slideshow and the animation together.
-    #[cfg_attr(not(feature = "ipc"), allow(dead_code))]
+    /// `p` and IPC `pause` (mpv's): hold or release the slideshow and the animation together. The
+    /// picture's time stands still and resume continues from it (D-138).
     fn set_paused(&mut self, paused: bool) {
         if paused == self.paused {
             return;
@@ -1292,8 +1336,10 @@ impl App {
         if paused == self.playing {
             self.toggle_play();
         }
-        if !paused {
-            self.slideshow_last = Instant::now();
+        if paused {
+            self.slide_timer.pause(Instant::now());
+        } else if !self.hover_held {
+            self.slide_timer.resume(Instant::now());
         }
     }
 
@@ -1305,7 +1351,7 @@ impl App {
                 self.slideshow = true;
                 self.slideshow_secs = s;
                 self.slideshow_loop = false;
-                self.slideshow_last = Instant::now();
+                self.slide_timer.restart(Instant::now());
             }
             None => self.slideshow = false,
         }
@@ -2068,6 +2114,30 @@ impl App {
             self.status = Some(format!("{}: close compare first (d)", cmd.name()));
             return;
         }
+        // Collage (D-141): cull and edit keys, crop, compare and the grid wait until the owner has
+        // used it (T-072).
+        if self.collage.is_some()
+            && matches!(
+                cmd,
+                Command::Crop
+                    | Command::CompareToggle
+                    | Command::ToggleGrid
+                    | Command::Trash
+                    | Command::DeletePermanent
+                    | Command::MoveToTarget(_)
+                    | Command::CopyToTarget(_)
+                    | Command::WriteRotateCW
+                    | Command::WriteRotateCCW
+                    | Command::WriteFlipHorizontal
+                    | Command::WriteFlipVertical
+            )
+        {
+            self.status = Some(format!(
+                "{}: not in the collage yet - close it first (w)",
+                cmd.name()
+            ));
+            return;
+        }
         let last = self.playlist.len().saturating_sub(1);
         match cmd {
             Command::Next => self.go((self.playlist.cursor() + 1).min(last)),
@@ -2096,6 +2166,39 @@ impl App {
             | Command::CompareFlip
             | Command::CompareLink
             | Command::CompareLinkMode => self.compare_command(cmd),
+            Command::CollageToggle
+            | Command::CollageLayout
+            | Command::CollageMore
+            | Command::CollageFewer
+            | Command::CollageLeft
+            | Command::CollageRight
+            | Command::CollageUp
+            | Command::CollageDown
+            | Command::CollagePageNext
+            | Command::CollagePagePrev
+            | Command::CollageSlideshowMode
+            | Command::CollageOpen => self.collage_command(cmd),
+            Command::SlideshowSlower | Command::SlideshowFaster => {
+                let faster = cmd == Command::SlideshowFaster;
+                self.slideshow_secs = blik_core::slideshow::stepped(
+                    self.slideshow_secs,
+                    self.slideshow_cfg.step,
+                    faster,
+                );
+                self.status = Some(format!("slideshow {:.1} s", self.slideshow_secs));
+                if self.verbose {
+                    println!("blik: slideshow_secs={:.1}", self.slideshow_secs);
+                }
+            }
+            Command::SlideshowShuffle => {
+                let on = !self.slide_order.shuffle;
+                self.slide_order.set_shuffle(on);
+                self.status = Some(if on {
+                    "slideshow shuffled (each picture once a round)".to_string()
+                } else {
+                    "slideshow in order".to_string()
+                });
+            }
             Command::Shrink => {
                 let n = self.batch_cfg.shrink_size;
                 let op = batch::Op::Shrink {
@@ -2153,6 +2256,8 @@ impl App {
                     Mode::Tree
                 } else if self.compare.is_some() {
                     Mode::Compare
+                } else if self.collage.is_some() && self.mode == Mode::Viewer {
+                    Mode::Collage
                 } else {
                     self.mode
                 })
@@ -2177,14 +2282,14 @@ impl App {
                     self.status = Some(blik_core::encode::CHOOSER_HINT.to_string());
                 }
             }
-            Command::TogglePlay => self.toggle_play(),
+            Command::TogglePlay => self.set_paused(!self.paused),
             Command::FramePrev => self.frame_step(-1),
             Command::FrameNext => self.frame_step(1),
             Command::ToggleInfo => self.show_info = !self.show_info,
             Command::ToggleSlideshow => {
                 self.slideshow_quiet = false;
                 self.slideshow = !self.slideshow;
-                self.slideshow_last = Instant::now();
+                self.slide_timer.restart(Instant::now());
                 self.status = Some(if self.slideshow {
                     format!("slideshow on ({:.1}s)", self.slideshow_secs)
                 } else {
@@ -3000,6 +3105,8 @@ impl eframe::App for App {
             Mode::Tree
         } else if self.compare.is_some() && self.mode == Mode::Viewer {
             Mode::Compare
+        } else if self.collage.is_some() && self.mode == Mode::Viewer {
+            Mode::Collage
         } else {
             self.mode
         };
@@ -3054,34 +3161,32 @@ impl eframe::App for App {
         // Slideshow: while on, advance on each interval and schedule the next wake. Off => no repaint queued,
         // so idle CPU stays ~0 (the reactive model). Works in either mode.
         // IPC `pause` and `loop-file inf` hold it without switching it off.
-        if self.slideshow && !self.paused && !self.loop_hold {
-            let interval = Duration::from_secs_f32(self.slideshow_secs.max(0.1));
-            if self.slideshow_last.elapsed() >= interval {
-                let last = self.playlist.len().saturating_sub(1);
-                let at_end = self.playlist.cursor() >= last;
-                if at_end && !self.slideshow_loop && self.slideshow_quiet {
-                    // mpv's image-display-duration: the last picture stays; look again in one
-                    // interval, so a picture appended meanwhile is reached.
-                    self.slideshow_last = Instant::now();
-                } else if at_end && !self.slideshow_loop {
-                    // `[view] slideshow_loop = false`: stop on the last image instead of wrapping.
-                    self.slideshow = false;
-                    self.status = Some("slideshow finished".to_string());
-                } else {
-                    let next = if at_end {
-                        0
-                    } else {
-                        self.playlist.cursor() + 1
-                    };
-                    self.go(next);
-                    if self.mode == Mode::Grid {
-                        self.grid_scroll_to_cursor = true;
-                    }
-                    self.slideshow_last = Instant::now();
+        let now = Instant::now();
+        // `[view] slideshow_hover_pause`: the pointer over the window holds the time like a pause.
+        if self.slideshow && self.slideshow_cfg.hover_pause {
+            let over = ctx.input(|i| i.pointer.has_pointer());
+            if over && !self.hover_held {
+                self.hover_held = true;
+                self.slide_timer.pause(now);
+            } else if !over && self.hover_held {
+                self.hover_held = false;
+                if !self.paused {
+                    self.slide_timer.resume(now);
                 }
             }
-            if self.slideshow {
-                ctx.request_repaint_after(interval.saturating_sub(self.slideshow_last.elapsed()));
+        }
+        if self.slideshow && !self.loop_hold {
+            let interval = self.slide_interval();
+            if self.slide_timer.due(now, interval) {
+                self.slideshow_advance();
+            }
+            if self.slideshow && !self.slide_timer.paused() {
+                let mut wake = self.slide_timer.left(Instant::now(), interval);
+                // The progress bar moves: at most 30 repaints a second while it shows (D-138).
+                if self.progress_shows(&ctx) {
+                    wake = wake.min(Duration::from_millis(33));
+                }
+                ctx.request_repaint_after(wake);
             }
         }
 
@@ -3150,15 +3255,30 @@ impl App {
 
         // --- draw region: reserve it so drag = pan and scroll = zoom ---
         let rect = ui.max_rect();
-        // Decode-to-fit: neighbours are cached at this region's size in physical pixels (O-8). Cheap every
-        // frame; the worker only reacts when the region grows.
+        // Collage (T-065): its page instead of one picture.
+        self.collage_fix();
+        let collage_rects = if self.collage_on() {
+            Some(self.collage_rects(rect))
+        } else {
+            None
+        };
+        // Decode-to-fit: neighbours are cached at this region's size in physical pixels (O-8); in the
+        // collage at the largest cell's (DESIGN 16). Cheap every frame; the worker only reacts when the
+        // region grows.
         let ppp = ctx.pixels_per_point();
+        let (fit_w, fit_h) = match &collage_rects {
+            Some(r) => r
+                .iter()
+                .fold((1.0f32, 1.0f32), |(w, h), p| (w.max(p.w), h.max(p.h))),
+            None => (rect.width(), rect.height()),
+        };
         self.prefetch.set_limits(Limits {
             fit: (
-                (rect.width() * ppp).round().max(1.0) as u32,
-                (rect.height() * ppp).round().max(1.0) as u32,
+                (fit_w * ppp).round().max(1.0) as u32,
+                (fit_h * ppp).round().max(1.0) as u32,
             ),
             max_dim: self.max_tex,
+            scaled_jpeg: collage_rects.is_some(),
         });
         let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
         // Compare view (D-136): the active picture draws in the first cell, the reference in the second.
@@ -3170,7 +3290,14 @@ impl App {
                 egui::vec2(c[0].picture.w, c[0].picture.h),
             )
         });
-        if self.crop.is_some() {
+        if collage_rects.is_some() {
+            // The collage: a click puts the cursor on a cell, a double click opens it full size.
+            if resp.clicked() || resp.double_clicked() {
+                if let Some(at) = resp.interact_pointer_pos() {
+                    self.collage_click(at, resp.double_clicked());
+                }
+            }
+        } else if self.crop.is_some() {
             // Crop mode: the drag frames instead of panning, clicks never navigate; wheel zoom and
             // middle-click fit stay so the user can zoom while framing.
             let mods = ctx.input(|i| i.modifiers);
@@ -3180,7 +3307,7 @@ impl App {
             self.view.pan_by(d.x, d.y);
         }
         let scroll = ui.input(|i| i.smooth_scroll_delta.y);
-        if scroll != 0.0 && resp.hovered() {
+        if scroll != 0.0 && resp.hovered() && collage_rects.is_none() {
             let factor = 1.0 + scroll * 0.0015;
             // Zoom toward the cursor: the image pixel under the mouse stays put. Anchor is the pointer
             // offset from the viewport center; fall back to center-zoom if the pointer is unavailable.
@@ -3202,10 +3329,10 @@ impl App {
         }
         // Mouse clicks (egui reports no click for a press that became a drag, so panning never steps):
         // middle = fit; with `[mouse] click_navigates`, left = next and right = prev.
-        if resp.middle_clicked() {
+        if resp.middle_clicked() && collage_rects.is_none() {
             self.execute(Command::Fit, &ctx);
         }
-        if self.mouse_click_navigates && self.crop.is_none() {
+        if self.mouse_click_navigates && self.crop.is_none() && collage_rects.is_none() {
             if resp.clicked() {
                 self.execute(Command::Next, &ctx);
             } else if resp.secondary_clicked() {
@@ -3301,7 +3428,9 @@ impl App {
 
         // the active picture stays inside its pane while comparing
         let clipped = painter.with_clip_rect(view_rect);
-        if have_tex {
+        if let Some(r) = &collage_rects {
+            self.draw_collage(painter, r, &ctx);
+        } else if have_tex {
             let tex = self.tex.as_ref().unwrap();
             let (w, h) = self.tex_dims;
             // Base scale uses rotation-adjusted dims so a rotated portrait still fits the viewport.
@@ -3350,6 +3479,11 @@ impl App {
                 angle,
                 egui::pos2(1.0, 1.0),
             );
+            // what a slideshow fade starts from
+            self.last_draw = vec![(
+                egui::Rect::from_center_size(center, half * 2.0),
+                tex.clone(),
+            )];
             // Crop overlay: dim everything outside the framed region, accent border + 8 handles +
             // a live size label. Same geometry as crop_pointer (view_transform).
             if let Some(cs) = &self.crop {
@@ -3456,6 +3590,7 @@ impl App {
             let act = have_tex.then_some(self.tex_dims);
             self.draw_compare(painter, cells, act, &ctx);
         }
+        self.draw_fade(painter, &ctx);
 
         // --- info overlay (toggle with `i`) ---
         let mut info_bottom = rect.min.y;
@@ -3692,6 +3827,11 @@ impl App {
             );
         }
 
+        // --- the slideshow's progress bar (D-138): a thin line along the bottom edge ---
+        if self.progress_shows(&ctx) {
+            self.draw_progress(painter, rect);
+        }
+
         // --- window title reflects the current image ---
         // (a string compare: a rename or a cull changes it with the same id; IPC can force it)
         let title = match (&self.forced_title, &cur_source) {
@@ -3732,6 +3872,8 @@ fn to_core_key(k: egui::Key) -> Option<Key> {
         E::Questionmark => Key::Char('?'),
         E::Slash => Key::Char('/'),
         E::Period => Key::Char('.'),
+        E::OpenBracket => Key::Char('['),
+        E::CloseBracket => Key::Char(']'),
         E::Num0 => Key::Char('0'),
         E::Num1 => Key::Char('1'),
         E::Num2 => Key::Char('2'),
@@ -3880,6 +4022,27 @@ fn draw_image_quad(
     angle: f32,
     uv_max: egui::Pos2,
 ) {
+    draw_image_quad_tinted(
+        painter,
+        tex,
+        center,
+        half,
+        angle,
+        uv_max,
+        egui::Color32::WHITE,
+    );
+}
+
+/// [`draw_image_quad`] with every vertex tinted: `from_white_alpha(a)` draws it `a / 255` opaque (a fade).
+fn draw_image_quad_tinted(
+    painter: &egui::Painter,
+    tex: egui::TextureId,
+    center: egui::Pos2,
+    half: egui::Vec2,
+    angle: f32,
+    uv_max: egui::Pos2,
+    tint: egui::Color32,
+) {
     let (sin, cos) = angle.sin_cos();
     let corner = |dx: f32, dy: f32| {
         egui::pos2(
@@ -3887,11 +4050,10 @@ fn draw_image_quad(
             center.y + dx * sin + dy * cos,
         )
     };
-    let white = egui::Color32::WHITE;
     let vert = |pos: egui::Pos2, uv: egui::Pos2| egui::epaint::Vertex {
         pos,
         uv,
-        color: white,
+        color: tint,
     };
     let mut mesh = egui::Mesh::with_texture(tex);
     mesh.vertices
@@ -3917,6 +4079,7 @@ fn run_selftest(mut playlist: Playlist, n: usize, dwell_ms: u64, cache_bytes: us
     let limits = Limits {
         fit: (3440, 1416),
         max_dim: 8192,
+        scaled_jpeg: false,
     };
     pf.set_limits(limits);
     println!(
@@ -3984,6 +4147,95 @@ fn run_selftest(mut playlist: Playlist, n: usize, dwell_ms: u64, cache_bytes: us
         "selftest ({mode}): {n} images, worst {worst:.1} ms, rss {} MB",
         rss_kb() / 1024
     );
+}
+
+/// `--selftest-collage DIR [count]` (T-065, DESIGN 16): two collage pages of `count` pictures through the
+/// read-ahead worker at the justified layout's largest cell on the bench's 3440x1416 region, as the app
+/// asks for them. Prints each page's time and the decoded bytes against `[perf] cache_mb`; fails when a
+/// page does not fit the budget.
+fn run_selftest_collage(dir: &Path, count: usize, config_path: Option<&Path>) -> i32 {
+    use blik_core::collage::{self, Layout};
+    use blik_core::compare::Pane;
+    let loaded = blik_core::config::load(config_path);
+    let cache_bytes = loaded.cache_mb * 1024 * 1024;
+    let files = scan_dir(dir);
+    if files.len() < count {
+        eprintln!(
+            "blik: --selftest-collage: {} needs at least {count} images",
+            dir.display()
+        );
+        return 2;
+    }
+    let pl = Playlist::new(files.into_iter().map(Source::File), 0);
+    let pf = Prefetcher::new(|| {}, cache_bytes);
+    let area = Pane::new(0.0, 0.0, 3440.0, 1416.0);
+    let mut worst_bytes = 0usize;
+    let mut fit = (0u32, 0u32);
+    for page in 0..2usize.min(pl.len() / count) {
+        let ids: Vec<ItemId> = pl.items()[page * count..(page + 1) * count]
+            .iter()
+            .map(|it| it.id)
+            .collect();
+        // The cell size comes from the pictures' shapes: 3:2 first, then the decoded sizes (as the app
+        // lays out a page while it decodes).
+        let aspects = vec![collage::UNKNOWN_ASPECT; count];
+        let rects = collage::layout(Layout::Justified, area, &aspects, collage::GAP);
+        let big = rects
+            .iter()
+            .fold((1.0f32, 1.0f32), |(w, h), r| (w.max(r.w), h.max(r.h)));
+        fit = (big.0.round() as u32, big.1.round() as u32);
+        pf.set_limits(Limits {
+            fit,
+            max_dim: 8192,
+            scaled_jpeg: true,
+        });
+        let t = Instant::now();
+        pf.set_want(
+            ids.iter()
+                .filter_map(|id| pl.get(*id).map(|it| (*id, it.source.clone())))
+                .collect(),
+        );
+        while !ids
+            .iter()
+            .all(|id| pf.get(*id).is_some() || pf.error(*id).is_some())
+        {
+            if t.elapsed() > Duration::from_secs(60) {
+                println!("  page {}: TIMEOUT", page + 1);
+                return 1;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let ms = t.elapsed().as_secs_f64() * 1000.0;
+        let bytes: usize = ids
+            .iter()
+            .filter_map(|id| pf.get(*id))
+            .map(|r| r.frames.bytes())
+            .sum();
+        worst_bytes = worst_bytes.max(bytes);
+        let failed = ids.iter().filter(|id| pf.error(**id).is_some()).count();
+        println!(
+            "  page {}: {count} cells ready in {ms:.1} ms, cell fit {}x{}, decoded {} MB, {failed} failed",
+            page + 1,
+            fit.0,
+            fit.1,
+            bytes / (1024 * 1024)
+        );
+    }
+    let ok = worst_bytes <= cache_bytes;
+    println!(
+        "selftest-collage: {count} a page, cell fit {}x{}, decoded {} MB of cache_mb {} ({}), rss {} MB",
+        fit.0,
+        fit.1,
+        worst_bytes / (1024 * 1024),
+        cache_bytes / (1024 * 1024),
+        if ok { "inside" } else { "OVER" },
+        rss_kb() / 1024
+    );
+    if ok {
+        0
+    } else {
+        1
+    }
 }
 
 /// Validate the in-flight handoff: fire several focus jumps WITHOUT waiting, then time until the newest is
@@ -4680,12 +4932,20 @@ fn resolve_sources(
     single: bool,
     recursive: bool,
 ) -> Result<(Vec<PathBuf>, usize), String> {
+    // An image set file (`SET.toml`, T-065): its listed pictures, in its order.
+    if paths.len() == 1 {
+        if let Some(set) = blik_core::scan::image_set(&paths[0]) {
+            return set.map(|files| (files, 0));
+        }
+    }
     if paths.len() > 1 {
         // An explicit playlist in the given order; a DIRECTORY among the arguments (`blik *`) expands to
         // its images in place (with `recursive`, its subfolders too) - v0.5.1: they used to be dropped.
         let mut imgs: Vec<PathBuf> = Vec::new();
         for p in paths {
-            if p.is_dir() {
+            if let Some(set) = blik_core::scan::image_set(p) {
+                imgs.extend(set?);
+            } else if p.is_dir() {
                 imgs.extend(scan_dir_with(p, recursive));
             } else if blik_core::scan::is_image(p) {
                 imgs.push(p.clone());
@@ -4787,6 +5047,7 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...>
   --http-header-fields='Name: value,...'  headers sent with every URL (a login token)
   --selftest <dir|file>          headless scan + prefetch benchmark (read-only)
   --selftest-thumbs <dir> [max]  headless thumbnail-pool benchmark (read-only)
+  --selftest-collage <dir> [count]  two collage pages decoded at cell size: time, memory (read-only)
   --selftest-decode <dir>        decode every image headless: ok / failed counts per format (read-only)
   --selftest-cull <sandbox>      headless cull round-trip (DESTRUCTIVE; needs a .blik-cull-sandbox file)";
 
@@ -4859,6 +5120,7 @@ fn main() -> eframe::Result<()> {
     let mut selftest = false;
     let mut selftest_cull = false;
     let mut selftest_thumbs = false;
+    let mut selftest_collage = false;
     let mut selftest_decode = false;
     let mut single = false;
     let mut recursive_flag = false;
@@ -4887,6 +5149,7 @@ fn main() -> eframe::Result<()> {
             "--selftest" => selftest = true,
             "--selftest-cull" => selftest_cull = true,
             "--selftest-thumbs" => selftest_thumbs = true,
+            "--selftest-collage" => selftest_collage = true,
             "--selftest-decode" => selftest_decode = true,
             "--single" => single = true,
             "--recursive" | "-r" => recursive_flag = true,
@@ -4998,6 +5261,22 @@ fn main() -> eframe::Result<()> {
             usage_error("--selftest-decode needs a directory");
         }
         std::process::exit(run_selftest_decode(dir));
+    }
+
+    // Headless collage check (READ ONLY, no window, T-065): two pages decode at cell size inside cache_mb.
+    if selftest_collage {
+        let dir = &paths[0];
+        if !dir.is_dir() {
+            usage_error("--selftest-collage needs a directory [count]");
+        }
+        let count = match paths.get(1) {
+            None => 6,
+            Some(p) => match p.to_str().and_then(|s| s.parse::<usize>().ok()) {
+                Some(n) if (1..=24).contains(&n) => n,
+                _ => usage_error("--selftest-collage [count] must be 1 to 24"),
+            },
+        };
+        std::process::exit(run_selftest_collage(dir, count, config_path.as_deref()));
     }
 
     // Headless thumbnail bench (READ ONLY, no window): scan + decode throughput + flat RSS on a big folder.

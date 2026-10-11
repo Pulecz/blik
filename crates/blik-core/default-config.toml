@@ -23,8 +23,11 @@
 #   row by default) | rotate_cw rotate_ccw | write_rotate_cw write_rotate_ccw write_flip_horizontal
 #   write_flip_vertical crop (change the FILE on disk - see [edit] below) | shrink shrink_prompt convert (copies
 #   into [batch] export_dir; convert first asks the format: j jpeg, p png, w webp, a avif) | toggle_play | frame_prev frame_next | toggle_info |
-#   toggle_slideshow | toggle_grid | compare (and under [keys.compare]: compare_swap compare_promote
-#   compare_blink compare_flip compare_link compare_link_mode) |
+#   toggle_slideshow slideshow_slower slideshow_faster slideshow_shuffle | toggle_grid | compare (and
+#   under [keys.compare]: compare_swap compare_promote compare_blink compare_flip compare_link
+#   compare_link_mode) | collage (and under [keys.collage]: collage_left collage_right collage_up
+#   collage_down collage_page_next collage_page_prev collage_more collage_fewer collage_layout
+#   collage_slideshow_mode collage_open) |
 #   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
 #   pan_left pan_right pan_up pan_down | trash delete_permanent undo redo | mark_toggle mark_clear |
 #   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | copy_image copy_path |
@@ -86,8 +89,15 @@ p = "toggle_play"
 # info overlay
 i = "toggle_info"
 
-# slideshow (auto-advance; interval is [view] slideshow_secs below)
+# slideshow (auto-advance; interval is [view] slideshow_secs below): [ slower, ] faster by
+# [view] slideshow_step, shift+s shuffles; p pauses it together with an animation
 s = "toggle_slideshow"
+"[" = "slideshow_slower"
+"]" = "slideshow_faster"
+"shift+s" = "slideshow_shuffle"
+
+# collage: the folder (or the marked pictures) several to a page; its keys are under [keys.collage]
+w = "collage"
 
 # compare view (as `vim -d`): the shown picture becomes the reference; its keys are under [keys.compare]
 d = "compare"
@@ -248,6 +258,30 @@ v = "compare_flip"
 "shift+d" = "compare_link"
 z = "compare_link_mode"
 
+# Collage keymap (T-065): these sit over the viewer's keys, so a key not named here does what it does in
+# the viewer. The cursor (a highlighted picture) is the picture blik's other keys and a controller such
+# as a media library organizer act on; left / right turn the page at its edge. Enter shows the cursor's picture full size
+# (+ / - zoom it there), Enter again returns. Cull and edit keys are refused inside the collage for now.
+[keys.collage]
+w = "collage"
+escape = "collage"
+left = "collage_left"
+h = "collage_left"
+right = "collage_right"
+l = "collage_right"
+up = "collage_up"
+k = "collage_up"
+down = "collage_down"
+j = "collage_down"
+space = "collage_page_next"
+backspace = "collage_page_prev"
+plus = "collage_more"
+equals = "collage_more"
+minus = "collage_fewer"
+v = "collage_layout"
+r = "collage_slideshow_mode"
+enter = "collage_open"
+
 # Folder-tree keymap (active while the tree panel has the focus; the viewer or grid keeps showing the
 # content underneath). The tree is the whole filesystem, read one folder at a time as you expand it.
 # j/k (arrows) move, l/right expands a folder or steps into it, h/left collapses or steps to the parent,
@@ -324,14 +358,38 @@ q = "quit"
 # `slideshow_secs` is the auto-advance interval (seconds) for the slideshow (`s`); default 4, accepted
 #   0.1 .. 86400. `slideshow_loop` = true (default) wraps from the last image back to the first; false stops
 #   the slideshow on the last image ("slideshow finished" in the status line).
+# `slideshow_order`: "in-order" or "shuffle" (each picture once a round; shift+s switches).
+#   `slideshow_transition`: "none" or "fade" (a cross-fade of `slideshow_fade_ms`, 50 .. 10000).
+#   `slideshow_step`: the seconds `[` and `]` add or take away (0.1 .. 60).
+#   `slideshow_progress`: when the thin progress line along the bottom edge shows - "windowed",
+#   "fullscreen", "always" or "never"; it fills over each picture's (or page's) time, stands still
+#   while paused. `slideshow_progress_px` is its thickness (1 .. 20), `slideshow_progress_color` its
+#   colour ("R,G,B" or "#rrggbb"; unset = the accent colour). `slideshow_hover_pause` = true waits
+#   while the pointer is over the window.
 # [view]
 # sort = "natural"
 # sort_reverse = false
 # recursive = false
 # slideshow_secs = 4
 # slideshow_loop = true
+# slideshow_order = "in-order"
+# slideshow_transition = "none"
+# slideshow_fade_ms = 500
+# slideshow_step = 0.5
+# slideshow_progress = "windowed"
+# slideshow_progress_px = 2
+# slideshow_hover_pause = false
 # transparency = "checker"   # a checkerboard behind transparent images; "background" = plain
 # fullscreen_fit = "fit"      # the scale mode F11 switches to: fit | actual | width | height | fill
+
+# Collage (`w`, T-065): `count` pictures on a page (1 .. 24; + / - change it), `layouts` the order `v`
+#   cycles them in: "justified" (rows of equal height), "grid" (equal cells), "masonry" (equal-width
+#   columns), "featured" (one large plus a strip). `slideshow` is what `s` does in the collage: "pages"
+#   (every picture changes) or "rolling" (one at a time, the oldest first); `r` switches.
+# [collage]
+# count = 6
+# layouts = ["justified", "grid", "masonry", "featured"]
+# slideshow = "pages"
 
 # Info overlay (`i`). `fields` chooses which lines show, in order. Available field names:
 #   name index path dims format size mtime zoom rotation frame

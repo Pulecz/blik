@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0129 | 2026-10-11 | the collage (T-065): `w`, four layouts, a cursor a media library organizer acts on, pages; the slideshow's pages / rolling, shuffle, `[` / `]`, `p` pause that resumes, fade, a media library organizer's progress bar; JPEG cells decode scaled (194 -> 48 ms a page); `just collage-test` 47 checks PASS headless | (this) | D-133, D-138, D-141 |
 | 0128 | 2026-10-11 | https pictures (T-064): rustls with ring, the system's certificates, `[http] max_mb`, `[plugins] http`; `just url-test` 32 checks PASS headless; makepkg's lto broke ring's link, so the PKGBUILD has `!lto` | (this) | D-134, D-128, D-140 |
 | 0127 | 2026-10-11 | 0.6.28 tagged after H-52 (a media library organizer with blik: "epicly fast"); the `c` slip owned, a media library organizer no longer binds it; a media library organizer's slideshow progress bar into T-065; old rows first, then spike S19 WASM (T-077); T-067 gains IPC timings | (this) | D-138, D-139 |
 | 0126 | 2026-10-11 | compare's hint and the bottom lines sit above the strips (the owner's H-52); a media library organizer's answers (`blik_bin`, `osd-overlay none` already accepted, a collage cursor cell into DESIGN 16); bench_kit 0.2.7 noted (T-076) | (this) | D-136, D-133 |

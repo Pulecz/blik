@@ -1,0 +1,354 @@
+#!/usr/bin/env python
+"""T-065 acceptance test: blik's collage, its slideshow and the progress bar (D-133, D-138, D-141).
+
+Runs blik (target/release/blik) in bench_kit's private headless sway - its own Wayland socket on
+the GPU, never the owner's screen - presses keys through the kit's virtual keyboard and reads the
+window back with grim, probing pixels at the cell rectangles blik prints under --verbose:
+
+  python -I scripts/collage-test.py            (or: just collage-test)
+
+Checks (T-065's done-when): `w` opens; each of the four layouts shows every cell's picture at its
+rectangle; the cursor moves with l / j / k (playlist-pos follows); + / - change the count; space /
+backspace turn the page; Enter shows the cursor's picture full size and back; Delete is refused in the
+collage; the slideshow turns pages (the cursor on the page's first picture) and `r` makes it roll one
+cell at a time; the progress bar grows, stands still under `p` and resumes from there; `[` / `]` step
+the interval; shuffle visits every picture once a round; a fade frame is a blend of two pictures; no bar
+at `inf` or with `slideshow_progress = "never"`; the CPU of a slideshow with and without the bar; an
+image set file (SET.toml) opens its list; `--selftest-collage` stays inside cache_mb; Esc closes.
+blik's own IPC socket answers which picture is current and guards focus before every key. Prints PASS
+/ FAIL per check and exits non-zero on any FAIL.
+
+Every blik is started here and stopped by its recorded pid; the rig stops what it started.
+"""
+import importlib.util
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # importing compare-test's helpers leaves no __pycache__ in scripts/
+_spec = importlib.util.spec_from_file_location("compare_test", Path(__file__).with_name("compare-test.py"))
+ct = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(ct)
+check, wait_for, Blik, Ipc, Screen, near = ct.check, ct.wait_for, ct.Blik, ct.Ipc, ct.Screen, ct.near
+
+ROOT, KIT, BLIK = ct.ROOT, ct.KIT, ct.BLIK
+SCRATCH = ROOT / "bench" / "scratch" / "collage"
+ct.SCRATCH = SCRATCH  # Screen writes its shots here
+
+COLOURS = [(220, 40, 40), (40, 200, 40), (40, 40, 220), (220, 220, 40), (40, 220, 220), (220, 40, 220),
+           (240, 140, 20), (120, 60, 200), (20, 120, 60), (200, 120, 160), (100, 100, 100),
+           (160, 200, 100), (60, 140, 240), (140, 70, 30)]
+SIZES = [(600, 400), (400, 600), (800, 400), (500, 500), (640, 360), (450, 600)]
+BAR = (255, 255, 255)
+LINE = re.compile(r"blik: collage (\w+) (\d+) cells cursor (\d+): (.*)")
+
+
+def make_pictures(d):
+    from PIL import Image  # noqa: PLC0415 (only the test needs it)
+    d.mkdir(parents=True, exist_ok=True)
+    for i, rgb in enumerate(COLOURS):
+        Image.new("RGB", SIZES[i % len(SIZES)], rgb).save(d / f"{i + 1:02}.png")
+
+
+def layout_line(b, since=0):
+    """The newest `blik: collage <layout> <n> cells cursor <i>: x,y,w,h ...` line after `since`."""
+    for line in reversed(b.out[since:]):
+        m = LINE.match(line)
+        if m:
+            rects = [tuple(float(v) for v in r.split(",")) for r in m.group(4).split()]
+            return m.group(1), int(m.group(2)), int(m.group(3)), rects
+    return None
+
+
+def cell_colours(screen, rects):
+    screen.grab()
+    return [screen.at(screen.x + x + w / 2, screen.y + y + h / 2) for x, y, w, h in rects]
+
+
+def shows(screen, rects, first):
+    """Every cell shows its picture: cell i is picture first + i."""
+    seen = cell_colours(screen, rects)
+    return all(near(c, COLOURS[first + i]) for i, c in enumerate(seen)), seen
+
+
+def bar_length(screen):
+    """Pixels of the progress bar's colour along the window's bottom row (the bar is 6 px here)."""
+    y = screen.y + screen.h - 3
+    return sum(near(screen.img.getpixel((x, y)), BAR, 30) for x in range(screen.x, screen.x + screen.w))
+
+
+def cpu_ticks(pid):
+    fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+    return int(fields[11]) + int(fields[12])  # utime + stime
+
+
+def run(rig, kb):
+    env = rig.env_for("blik-collage", fresh=True)
+    drv = rig.driver_env()
+    rt = Path(env["XDG_RUNTIME_DIR"])
+    pics = SCRATCH / "rig" / "pics"  # inside the rig's marked scratch, so it may remove it
+    if pics.exists():
+        rig.scratch_rmtree(pics)
+    make_pictures(pics)
+    cfg = SCRATCH / "collage.toml"
+    cfg.write_text('[view]\nslideshow_secs = 2\nslideshow_progress_px = 6\n'
+                   'slideshow_progress_color = "255,255,255"\n[collage]\ncount = 6\n')
+    sock = rt / "blik-collage.sock"
+    b = Blik(env, f"--input-ipc-server={sock}", "--config", str(cfg), str(pics))
+    started = [b]
+    try:
+        ipc = Ipc(sock)
+        pos = lambda: ipc.get("playlist-pos")  # noqa: E731
+        check("blik opens the folder at 01", wait_for(lambda: pos() == 0 and ipc.get("playlist-count") == 14))
+        if not check("focus guard before keys", wait_for(lambda: ipc.get("focused") is True)):
+            raise RuntimeError("blik is not focused - no key sent")
+        screen = Screen(drv)
+
+        def key(k):
+            if ipc.get("focused") is not True:
+                raise RuntimeError(f"focus lost before {k}")
+            kb.tap(k)
+
+        # ---- open, the four layouts ----
+        key("w")
+        check("w: collage on", wait_for(lambda: "blik: collage on" in b.out))
+        for want in ("justified", "grid", "masonry", "featured"):
+            if want != "justified":
+                key("v")
+            got = wait_for(lambda w=want: (lambda l: l if l and l[0] == w else None)(layout_line(b)))
+            if not check(f"{want}: six cells laid out", got and got[1] == 6, str(got)):
+                continue
+            ok = wait_for(lambda g=got: shows(screen, g[3], 0)[0], 4.0, step=0.1)
+            check(f"{want}: every cell shows its picture", ok, str(shows(screen, got[3], 0)[1]))
+        key("v")
+        wait_for(lambda: (layout_line(b) or ("",))[0] == "justified")
+
+        # ---- the cursor, the count, pages, full size ----
+        key("l")
+        check("l: the cursor moves to the next picture (playlist-pos 1)", wait_for(lambda: pos() == 1))
+        key("j")
+        check("j: the cursor moves a row down", wait_for(lambda: pos() not in (None, 1)), str(pos()))
+        key("k")
+        check("k: and back up", wait_for(lambda: pos() == 1), str(pos()))
+        key("equal")
+        check("+: seven a page", wait_for(lambda: (layout_line(b) or (0, 0))[1] == 7))
+        key("minus")
+        check("-: six a page", wait_for(lambda: (layout_line(b) or (0, 0))[1] == 6))
+        key("space")
+        check("space: the next page (the cursor on picture 7)", wait_for(lambda: pos() == 6), str(pos()))
+        got = wait_for(lambda: (lambda l: l if l and l[2] == 0 and l[1] == 6 else None)(layout_line(b)))
+        ok = got and wait_for(lambda: shows(screen, got[3], 6)[0], 4.0, step=0.1)
+        check("space: the page shows pictures 7-12", ok, str(got and shows(screen, got[3], 6)[1]))
+        key("BackSpace")
+        check("backspace: the previous page", wait_for(lambda: pos() == 0), str(pos()))
+        key("Return")
+        check("Enter: the cursor's picture full size", wait_for(lambda: "blik: collage full size" in b.out))
+
+        def centre_is(rgb):
+            screen.grab()
+            return near(screen.at(screen.x + screen.w / 2, screen.y + screen.h / 2), rgb)
+        check("full size: the picture fills the window centre", wait_for(lambda: centre_is(COLOURS[0]), 4.0, 0.1))
+        key("Return")
+        check("Enter again: back to the page", wait_for(lambda: "blik: collage page" in b.out))
+        trash_before = ct.trashed(env["HOME"])
+        key("Delete")
+        time.sleep(0.5)
+        check("Delete is refused in the collage (nothing in the trash, 14 pictures)",
+              ct.trashed(env["HOME"]) == trash_before and ipc.get("playlist-count") == 14)
+
+        # ---- the slideshow: pages ----
+        n_steps = lambda: b.out.count("blik: collage slideshow step")  # noqa: E731
+        key("s")
+        check("s: a page turns after the interval", wait_for(lambda: n_steps() >= 1, 5.0))
+        check("pages: the cursor on the new page's first picture (7)", wait_for(lambda: pos() == 6), str(pos()))
+        got = wait_for(lambda: (lambda l: l if l and l[2] == 0 else None)(layout_line(b)))
+        ok = got and wait_for(lambda: shows(screen, got[3], 6)[0], 4.0, step=0.1)
+        check("pages: the new page shows pictures 7-12", ok)
+
+        # ---- the progress bar: grows, stands still under p, resumes from there ----
+        def grab_len():
+            screen.grab()
+            return bar_length(screen)
+        steps = n_steps()
+        wait_for(lambda: n_steps() > steps, 5.0)
+        time.sleep(0.4)
+        a1 = grab_len()
+        time.sleep(0.6)
+        a2 = grab_len()
+        check("the bar grows over the picture's time", 0 < a1 < a2, f"{a1} then {a2}")
+        mid = wait_for(lambda: (lambda n: n if 0.45 * screen.w <= n <= 0.75 * screen.w else None)(grab_len()), 3.0, 0.05)
+        key("p")
+        time.sleep(0.3)
+        p1 = grab_len()
+        time.sleep(0.8)
+        p2 = grab_len()
+        check("p: the bar stands still while paused", mid and abs(p1 - p2) <= 3, f"{p1} then {p2}")
+        check("p: a controller sees pause = true", ipc.get("pause") is True)
+        key("p")
+        time.sleep(0.25)
+        r1 = grab_len()
+        check("p again: the bar continues from where it stood (not from 0)", r1 >= p2 - 3, f"{p2} then {r1}")
+
+        # ---- [ / ] ----
+        key("bracketleft")
+        check("[: the interval 0.5 s longer", wait_for(lambda: "blik: slideshow_secs=2.5" in b.out))
+        key("bracketright")
+        check("]: and back", wait_for(lambda: b.out.count("blik: slideshow_secs=2.0") >= 1))
+
+        # ---- rolling: one cell at a time ----
+        key("r")
+        steps = n_steps()
+        wait_for(lambda: n_steps() > steps, 5.0)
+        time.sleep(0.5)
+        l1 = layout_line(b)
+        c1 = cell_colours(screen, l1[3])
+        steps = n_steps()
+        check("rolling: a step comes", wait_for(lambda: n_steps() > steps, 5.0))
+        time.sleep(0.5)
+        l2 = layout_line(b)
+        c2 = cell_colours(screen, l2[3])
+
+        def ids(cs):
+            return sorted(next((i for i, k in enumerate(COLOURS) if near(c, k)), -1) for c in cs)
+        s1, s2 = ids(c1), ids(c2)
+        changed = len(set(s1) - set(s2))
+        check("rolling: exactly one cell changed its picture", changed == 1 and len(s2) == 6, f"{s1} -> {s2}")
+        key("s")
+        key("Escape")
+        check("Esc: collage off", wait_for(lambda: "blik: collage off" in b.out))
+
+        # ---- shuffle (single view): each picture once a round ----
+        key("shift+s")
+        for _ in range(3):
+            key("bracketright")
+        check("] x3: 0.5 s a picture", wait_for(lambda: "blik: slideshow_secs=0.5" in b.out))
+        key("s")
+        seq = [pos()]
+        end = time.monotonic() + 9.0
+        while len(seq) < 14 and time.monotonic() < end:
+            p = pos()
+            if p is not None and p != seq[-1]:
+                seq.append(p)
+            time.sleep(0.03)
+        check("shuffle: the first round shows each of the 14 pictures once",
+              len(seq) == 14 and len(set(seq)) == 14, str(seq))
+        check("shuffle: not the list order", seq != sorted(seq), str(seq))
+        key("s")
+
+        # ---- inf: no slideshow, no bar ----
+        key("s")
+        time.sleep(0.4)
+        ipc.s.sendall(b'{"command":["set_property","image-display-duration","inf"],"request_id":900}\n')
+        time.sleep(0.5)
+        check("image-display-duration inf: no bar", grab_len() == 0)
+        ipc.s.sendall(b'{"command":["quit"],"request_id":901}\n')
+        check("quit: blik exits", wait_for(lambda: b.proc.poll() is not None, 5.0))
+
+        # ---- the fade, `never`, an image set ----
+        fade = SCRATCH / "fade.toml"
+        fade.write_text('[view]\nslideshow_secs = 1\nslideshow_transition = "fade"\nslideshow_fade_ms = 1500\n'
+                        'slideshow_progress = "never"\n')
+        two = SCRATCH / "rig" / "two"
+        if two.exists():
+            rig.scratch_rmtree(two)
+        two.mkdir(parents=True)
+        from PIL import Image  # noqa: PLC0415
+        Image.new("RGB", (600, 400), (230, 30, 30)).save(two / "a.png")
+        Image.new("RGB", (600, 400), (30, 30, 230)).save(two / "b.png")
+        sock2 = rt / "blik-fade.sock"
+        f = Blik(env, f"--input-ipc-server={sock2}", "--config", str(fade), str(two))
+        started.append(f)
+        ipc2 = Ipc(sock2)
+        wait_for(lambda: ipc2.get("focused") is True)
+        screen2 = Screen(drv)
+        if ipc2.get("focused") is not True:
+            raise RuntimeError("fade window not focused - no key sent")
+        kb.tap("s")
+        check("fade: the slideshow moves on", wait_for(lambda: ipc2.get("playlist-pos") == 1, 4.0))
+        time.sleep(0.5)
+        screen2.grab()
+        c = screen2.at(screen2.x + screen2.w / 2, screen2.y + screen2.h / 2)
+        check("fade: half way, the centre is a blend of red and blue", c[0] > 60 and c[2] > 60, str(c))
+        check('slideshow_progress = "never": no bar while the slideshow runs', bar_length(screen2) == 0)
+        cpu_never = (cpu_ticks(f.proc.pid), time.monotonic())
+        time.sleep(4.0)
+        never_pct = (cpu_ticks(f.proc.pid) - cpu_never[0]) / os.sysconf("SC_CLK_TCK") / (time.monotonic() - cpu_never[1]) * 100
+        ipc2.s.sendall(b'{"command":["quit"],"request_id":902}\n')
+        wait_for(lambda: f.proc.poll() is not None, 5.0)
+
+        # the CPU of a slideshow with the bar (no fade), against the fade run's without it
+        bar = SCRATCH / "bar.toml"
+        bar.write_text('[view]\nslideshow_secs = 1\nslideshow_progress = "always"\n')
+        sock3 = rt / "blik-bar.sock"
+        g = Blik(env, f"--input-ipc-server={sock3}", "--config", str(bar), str(two))
+        started.append(g)
+        ipc3 = Ipc(sock3)
+        wait_for(lambda: ipc3.get("focused") is True)
+        if ipc3.get("focused") is not True:
+            raise RuntimeError("bar window not focused - no key sent")
+        kb.tap("s")
+        time.sleep(0.5)
+        t0 = (cpu_ticks(g.proc.pid), time.monotonic())
+        time.sleep(4.0)
+        bar_pct = (cpu_ticks(g.proc.pid) - t0[0]) / os.sysconf("SC_CLK_TCK") / (time.monotonic() - t0[1]) * 100
+        check(f"CPU of a slideshow: {bar_pct:.1f} % with the bar, {never_pct:.1f} % without (fade on)",
+              bar_pct < 25.0, f"{bar_pct:.1f} %")
+        ipc3.s.sendall(b'{"command":["quit"],"request_id":903}\n')
+        wait_for(lambda: g.proc.poll() is not None, 5.0)
+
+        # an image set file: its list, in its order
+        st = SCRATCH / "rig" / "pics" / "SET.toml"
+        st.write_text('files = ["03.png", "01.png", "02.png"]\n')
+        sock4 = rt / "blik-set.sock"
+        h = Blik(env, f"--input-ipc-server={sock4}", str(st))
+        started.append(h)
+        ipc4 = Ipc(sock4)
+        check("SET.toml: its three pictures, in its order",
+              wait_for(lambda: ipc4.get("playlist-count") == 3 and str(ipc4.get("path") or "").endswith("03.png")))
+        ipc4.s.sendall(b'{"command":["quit"],"request_id":904}\n')
+        wait_for(lambda: h.proc.poll() is not None, 5.0)
+        st.unlink()
+
+        # --selftest-collage: two pages decoded at cell size inside cache_mb
+        r = subprocess.run([str(BLIK), "--selftest-collage", str(pics), "6"], env=env, capture_output=True,
+                           text=True, timeout=120)
+        last = (r.stdout.strip().splitlines() or [""])[-1]
+        check("--selftest-collage: inside cache_mb", r.returncode == 0 and "(inside)" in last, last)
+    finally:
+        for p in started:
+            p.stop()
+        errors = [line for p in started for line in p.err if "panicked" in line]
+        check("no panic on stderr", not errors, "; ".join(errors))
+
+
+def main():
+    if not BLIK.exists():
+        print(f"no {BLIK}: run `cargo build --release` first", file=sys.stderr)
+        return 2
+    sys.path.insert(0, str(KIT))
+    from bench_kit import rig as kit_rig  # noqa: PLC0415
+    from bench_kit.vkbd import VirtualKeyboard  # noqa: PLC0415
+    SCRATCH.mkdir(parents=True, exist_ok=True)
+    rig = kit_rig.Rig("blik-collage", SCRATCH / "rig")
+    rig.up(gui=True)
+    kb = None
+    try:
+        kb = VirtualKeyboard(rig.driver_env())
+        run(rig, kb)
+    except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
+        check("the test ran to the end", False, f"{type(e).__name__}: {e}")
+    finally:
+        if kb:
+            kb.close()
+        rig.down(quiet=True)
+    failed = [n for n, ok in ct.RESULTS if not ok]
+    print(f"\n{len(ct.RESULTS) - len(failed)}/{len(ct.RESULTS)} checks PASS"
+          + (f"; FAIL: {len(failed)}" if failed else ""))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

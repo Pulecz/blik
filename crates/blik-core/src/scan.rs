@@ -181,8 +181,64 @@ fn strip_leading_zeros(digits: &[u8]) -> &[u8] {
     }
 }
 
+/// An image set file (T-022's `SET.toml` shape: `files = [...]`, names relative to the file's folder;
+/// T-065, D-133): its pictures in the listed order. `None` when `path` is not a `.toml` file; an error
+/// when it is one without a readable `files` list. Listed files that are missing are kept: the viewer
+/// says so on the canvas, as for any unreadable file.
+pub fn image_set(path: &Path) -> Option<Result<Vec<PathBuf>, String>> {
+    let is_toml = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("toml"));
+    if !is_toml || !path.is_file() {
+        return None;
+    }
+    let read = || -> Result<Vec<PathBuf>, String> {
+        let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+        let table: toml::Table = toml::from_str(&text).map_err(|e| e.to_string())?;
+        let files = table
+            .get("files")
+            .and_then(|v| v.as_array())
+            .ok_or("no `files = [...]` list")?;
+        let dir = path.parent().unwrap_or(Path::new("."));
+        let out: Vec<PathBuf> = files
+            .iter()
+            .filter_map(|v| v.as_str())
+            .map(|f| dir.join(f))
+            .collect();
+        if out.is_empty() {
+            return Err("its `files` list is empty".to_string());
+        }
+        Ok(out)
+    };
+    Some(read().map_err(|e| format!("image set {}: {e}", path.display())))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_image_set_lists_its_files_relative_to_itself() {
+        let d = std::env::temp_dir().join(format!("blik-set-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let set = d.join("SET.toml");
+        std::fs::write(
+            &set,
+            "first = \"b.jpg\"\nfiles = [\"b.jpg\", \"sub/a.png\"]\n",
+        )
+        .unwrap();
+        let got = super::image_set(&set).unwrap().unwrap();
+        assert_eq!(got, vec![d.join("b.jpg"), d.join("sub/a.png")]);
+        std::fs::write(&set, "files = []\n").unwrap();
+        assert!(super::image_set(&set).unwrap().is_err());
+        std::fs::write(&set, "count = 3\n").unwrap();
+        assert!(super::image_set(&set)
+            .unwrap()
+            .unwrap_err()
+            .contains("files"));
+        assert!(super::image_set(&d.join("a.jpg")).is_none());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
     use super::*;
 
     #[test]

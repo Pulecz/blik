@@ -218,6 +218,16 @@ fn scaled(bytes: &[u8], px: u32) -> Option<DecodedImage> {
     let mut d = turbojpeg::Decompressor::new().ok()?;
     let header = d.read_header(bytes).ok()?;
     let (num, denom) = scale_for(header.width.max(header.height), px)?;
+    decompress_at(d, header, bytes, (num, denom))
+}
+
+#[cfg(feature = "turbo")]
+fn decompress_at(
+    mut d: turbojpeg::Decompressor,
+    header: turbojpeg::DecompressHeader,
+    bytes: &[u8],
+    (num, denom): (usize, usize),
+) -> Option<DecodedImage> {
     let factor = turbojpeg::ScalingFactor::new(num, denom);
     d.set_scaling_factor(factor).ok()?;
     let out = header.scaled(factor);
@@ -246,8 +256,66 @@ fn scaled(_: &[u8], _: u32) -> Option<DecodedImage> {
     None
 }
 
+/// A JPEG for a view that shows it no larger than `fit` (the collage's cells, T-065): decoded at the
+/// smallest of libjpeg-turbo's 1/8, 1/4 and 1/2 scales that still covers its fit copy, turned upright,
+/// with its upright full size. `None` when no scale saves anything, or the bytes are not a JPEG
+/// libjpeg-turbo reads (the caller decodes in full).
+pub fn scaled_cover(bytes: &[u8], fit: (u32, u32)) -> Option<(DecodedImage, (u32, u32))> {
+    if !bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return None;
+    }
+    let orient = exif::read_orientation_bytes(bytes).unwrap_or(1);
+    let swaps = (5..=8).contains(&orient);
+    let (img, full) = cover(bytes, fit, swaps)?;
+    let img = if orient != 1 {
+        exif::apply_orientation(img, orient)
+    } else {
+        img
+    };
+    Some((img, full))
+}
+
+/// The scale whose stored size still covers `need` (stored-orientation pixels) on both sides.
+#[cfg(any(feature = "turbo", test))]
+fn scale_covering((w, h): (usize, usize), (nw, nh): (usize, usize)) -> Option<(usize, usize)> {
+    [(1, 8), (1, 4), (1, 2)]
+        .into_iter()
+        .find(|(n, d)| (w * n).div_ceil(*d) >= nw && (h * n).div_ceil(*d) >= nh)
+}
+
+#[cfg(feature = "turbo")]
+fn cover(bytes: &[u8], fit: (u32, u32), swaps: bool) -> Option<(DecodedImage, (u32, u32))> {
+    let mut d = turbojpeg::Decompressor::new().ok()?;
+    let header = d.read_header(bytes).ok()?;
+    let (w, h) = (header.width as u32, header.height as u32);
+    let upright = if swaps { (h, w) } else { (w, h) };
+    let (uw, uh) = crate::fit_dims(upright.0, upright.1, fit.0, fit.1);
+    let need = if swaps { (uh, uw) } else { (uw, uh) };
+    let scale = scale_covering(
+        (header.width, header.height),
+        (need.0 as usize, need.1 as usize),
+    )?;
+    Some((decompress_at(d, header, bytes, scale)?, upright))
+}
+
+#[cfg(not(feature = "turbo"))]
+fn cover(_: &[u8], _: (u32, u32), _: bool) -> Option<(DecodedImage, (u32, u32))> {
+    None
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_cover_scale_is_the_smallest_that_still_covers_both_sides() {
+        use super::scale_covering;
+        assert_eq!(scale_covering((6000, 4000), (1059, 706)), Some((1, 4)));
+        assert_eq!(scale_covering((6000, 4000), (700, 400)), Some((1, 8)));
+        assert_eq!(scale_covering((6000, 4000), (2124, 1416)), Some((1, 2)));
+        assert_eq!(scale_covering((6000, 4000), (3440, 2293)), None);
+        // a portrait's height decides
+        assert_eq!(scale_covering((4000, 6000), (471, 706)), Some((1, 8)));
+    }
+
     use super::*;
     use crate::encode::{encode, Format, Settings};
 

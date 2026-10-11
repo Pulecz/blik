@@ -93,8 +93,9 @@ journal 0125, `just compare-test` 35 checks) = 0.6.27; compare's hint above the 
 0126) = 0.6.28 TAGGED (H-52 with a media library organizer: "epicly fast", journal 0127). Estimates per plan step
 (D-137). a media library organizer's slideshow progress bar goes into T-065 (D-138); the WASM spike S19 is T-077,
 after T-070 (D-139). https T-064 (D-134, journal 0128, `just url-test` 32 checks; PKGBUILD
-`!lto` for ring, D-140) = 0.6.29, the owner's H-53. Next (D-131): collage T-065 (D-133), spike
-S17, S19.
+`!lto` for ring, D-140) = 0.6.29 TAGGED (H-53). Collage + slideshow + progress bar T-065
+(D-133, D-138, D-141, journal 0129, `just collage-test` 47 checks) = 0.6.30, the owner's H-54.
+Next (D-139): spike S17 T-070, then S19 T-077.
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 

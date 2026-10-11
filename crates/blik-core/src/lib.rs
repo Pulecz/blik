@@ -8,6 +8,7 @@
 pub mod batch;
 pub mod check;
 pub mod clipboard;
+pub mod collage;
 pub mod compare;
 pub mod config;
 pub mod counts;
@@ -35,6 +36,7 @@ pub mod recompress;
 pub mod scan;
 pub mod session;
 pub mod sheet;
+pub mod slideshow;
 pub mod source;
 pub mod srgb;
 pub mod stats;

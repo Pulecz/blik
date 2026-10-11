@@ -70,6 +70,30 @@ pub enum Command {
     CompareLink,
     /// Switch the link between same region and same pixel scale.
     CompareLinkMode,
+    /// Collage (T-065, D-133, D-141): open over the folder or the marks, or close.
+    CollageToggle,
+    /// The next layout of `[collage] layouts`.
+    CollageLayout,
+    /// One picture more / fewer on a page (`[collage] count`; zoom while a picture is open full size).
+    CollageMore,
+    CollageFewer,
+    /// The cursor to the neighbouring picture on the screen; left / right turn the page at its edge.
+    CollageLeft,
+    CollageRight,
+    CollageUp,
+    CollageDown,
+    /// The next / previous page.
+    CollagePageNext,
+    CollagePagePrev,
+    /// The collage slideshow between pages (all cells change) and rolling (one cell at a time).
+    CollageSlideshowMode,
+    /// The cursor's picture full size, and back to the collage.
+    CollageOpen,
+    /// The slideshow interval `[view] slideshow_step` seconds longer / shorter (mpv's `[` / `]`).
+    SlideshowSlower,
+    SlideshowFaster,
+    /// The slideshow order between in order and shuffled.
+    SlideshowShuffle,
     PanLeft,
     PanRight,
     PanUp,
@@ -259,6 +283,21 @@ impl Command {
             Command::CompareFlip => "compare_flip",
             Command::CompareLink => "compare_link",
             Command::CompareLinkMode => "compare_link_mode",
+            Command::CollageToggle => "collage",
+            Command::CollageLayout => "collage_layout",
+            Command::CollageMore => "collage_more",
+            Command::CollageFewer => "collage_fewer",
+            Command::CollageLeft => "collage_left",
+            Command::CollageRight => "collage_right",
+            Command::CollageUp => "collage_up",
+            Command::CollageDown => "collage_down",
+            Command::CollagePageNext => "collage_page_next",
+            Command::CollagePagePrev => "collage_page_prev",
+            Command::CollageSlideshowMode => "collage_slideshow_mode",
+            Command::CollageOpen => "collage_open",
+            Command::SlideshowSlower => "slideshow_slower",
+            Command::SlideshowFaster => "slideshow_faster",
+            Command::SlideshowShuffle => "slideshow_shuffle",
             Command::ToggleGrid => "toggle_grid",
             Command::PanLeft => "pan_left",
             Command::PanRight => "pan_right",
@@ -318,9 +357,12 @@ impl Command {
             ZoomIn | ZoomOut | Fit | ScaleFit | ScaleFill | ScaleActual | ScaleWidth
             | ScaleHeight | ScaleCycleNext | ScaleCyclePrev | RotateCW | RotateCCW | TogglePlay
             | FramePrev | FrameNext | ToggleInfo | ToggleSlideshow | ToggleGrid | ToggleFilter
-            | ToggleFullscreen => "view",
+            | ToggleFullscreen | SlideshowSlower | SlideshowFaster | SlideshowShuffle => "view",
             CompareToggle | CompareSwap | ComparePromote | CompareBlink | CompareFlip
             | CompareLink | CompareLinkMode => "compare",
+            CollageToggle | CollageLayout | CollageMore | CollageFewer | CollageLeft
+            | CollageRight | CollageUp | CollageDown | CollagePageNext | CollagePagePrev
+            | CollageSlideshowMode | CollageOpen => "collage",
             Trash | DeletePermanent | MarkToggle | MarkClear | ToggleCullArm | MoveToTarget(_)
             | CopyToTarget(_) | Undo | Redo => "cull",
             WriteRotateCW | WriteRotateCCW | WriteFlipHorizontal | WriteFlipVertical | Crop => {
@@ -337,10 +379,11 @@ impl Command {
     }
 
     /// The help overlay's sections, in display order.
-    pub const GROUPS: [&'static str; 9] = [
+    pub const GROUPS: [&'static str; 10] = [
         "navigate",
         "view",
         "compare",
+        "collage",
         "cull",
         "edit the file",
         "export copies",
@@ -373,6 +416,12 @@ impl Command {
                 | Command::TreeDown
                 | Command::TreePageUp
                 | Command::TreePageDown
+                | Command::CollageLeft
+                | Command::CollageRight
+                | Command::CollageUp
+                | Command::CollageDown
+                | Command::CollagePageNext
+                | Command::CollagePagePrev
         )
     }
 }
@@ -415,6 +464,21 @@ impl FromStr for Command {
             "compare_flip" => Command::CompareFlip,
             "compare_link" => Command::CompareLink,
             "compare_link_mode" => Command::CompareLinkMode,
+            "collage" => Command::CollageToggle,
+            "collage_layout" => Command::CollageLayout,
+            "collage_more" => Command::CollageMore,
+            "collage_fewer" => Command::CollageFewer,
+            "collage_left" => Command::CollageLeft,
+            "collage_right" => Command::CollageRight,
+            "collage_up" => Command::CollageUp,
+            "collage_down" => Command::CollageDown,
+            "collage_page_next" => Command::CollagePageNext,
+            "collage_page_prev" => Command::CollagePagePrev,
+            "collage_slideshow_mode" => Command::CollageSlideshowMode,
+            "collage_open" => Command::CollageOpen,
+            "slideshow_slower" => Command::SlideshowSlower,
+            "slideshow_faster" => Command::SlideshowFaster,
+            "slideshow_shuffle" => Command::SlideshowShuffle,
             "toggle_grid" => Command::ToggleGrid,
             "pan_left" => Command::PanLeft,
             "pan_right" => Command::PanRight,
@@ -669,6 +733,8 @@ pub enum Mode {
     Tree,
     /// The compare view (T-051, D-136): its own keys first, then the viewer's.
     Compare,
+    /// The collage (T-065, D-141): its own keys first, then the viewer's.
+    Collage,
     // Command (palette) - reserved for later.
 }
 
@@ -680,6 +746,7 @@ impl Mode {
             Mode::Grid => "grid",
             Mode::Tree => "tree",
             Mode::Compare => "compare",
+            Mode::Collage => "collage",
         }
     }
 }
@@ -692,6 +759,8 @@ pub struct Keymap {
     tree: HashMap<KeyChord, Command>,
     /// Only the compare view's own keys; every other key falls through to `viewer` (D-136).
     compare: HashMap<KeyChord, Command>,
+    /// Only the collage's own keys; every other key falls through to `viewer` (D-141).
+    collage: HashMap<KeyChord, Command>,
 }
 
 impl Keymap {
@@ -782,6 +851,12 @@ impl Keymap {
             (p(Char('.')), FrameNext),
             (p(Char('i')), ToggleInfo),
             (p(Char('s')), ToggleSlideshow),
+            // slideshow speed and order (D-141): mpv's `[` / `]`
+            (p(Char('[')), SlideshowSlower),
+            (p(Char(']')), SlideshowFaster),
+            (s(Char('s')), SlideshowShuffle),
+            // collage (T-065, D-141): w for wall; its own keys are in the collage table below
+            (p(Char('w')), CollageToggle),
             // compare view (T-051, D-136): d as in `vim -d`; its own keys are in the compare table below
             (p(Char('d')), CompareToggle),
             (p(Char('n')), ToggleFilter),
@@ -991,11 +1066,34 @@ impl Keymap {
             (p(Char('z')), CompareLinkMode),
         ];
         let compare = compare_binds.iter().copied().collect();
+        // Collage (T-065, D-141): these over the viewer's keys; Esc closes the collage.
+        let collage_binds: &[(KeyChord, Command)] = &[
+            (p(Char('w')), CollageToggle),
+            (p(Esc), CollageToggle),
+            (p(Left), CollageLeft),
+            (p(Char('h')), CollageLeft),
+            (p(Right), CollageRight),
+            (p(Char('l')), CollageRight),
+            (p(Up), CollageUp),
+            (p(Char('k')), CollageUp),
+            (p(Down), CollageDown),
+            (p(Char('j')), CollageDown),
+            (p(Space), CollagePageNext),
+            (p(Backspace), CollagePagePrev),
+            (p(Plus), CollageMore),
+            (p(Equals), CollageMore),
+            (p(Minus), CollageFewer),
+            (p(Char('v')), CollageLayout),
+            (p(Char('r')), CollageSlideshowMode),
+            (p(Enter), CollageOpen),
+        ];
+        let collage = collage_binds.iter().copied().collect();
         Keymap {
             viewer,
             grid,
             tree,
             compare,
+            collage,
         }
     }
 
@@ -1005,6 +1103,7 @@ impl Keymap {
             Mode::Grid => &mut self.grid,
             Mode::Tree => &mut self.tree,
             Mode::Compare => &mut self.compare,
+            Mode::Collage => &mut self.collage,
         }
     }
 
@@ -1019,6 +1118,11 @@ impl Keymap {
                 .get(chord)
                 .or_else(|| self.viewer.get(chord))
                 .copied(),
+            Mode::Collage => self
+                .collage
+                .get(chord)
+                .or_else(|| self.viewer.get(chord))
+                .copied(),
         }
     }
 
@@ -1027,21 +1131,23 @@ impl Keymap {
     /// rows (T-028).
     pub fn bindings(&self, mode: Mode) -> Vec<(String, Command)> {
         let table = match mode {
-            Mode::Viewer | Mode::Compare => &self.viewer,
+            Mode::Viewer | Mode::Compare | Mode::Collage => &self.viewer,
             Mode::Grid => &self.grid,
             Mode::Tree => &self.tree,
         };
+        // Compare and the collage: their own keys, then the viewer's they do not cover.
+        let own = match mode {
+            Mode::Compare => Some(&self.compare),
+            Mode::Collage => Some(&self.collage),
+            _ => None,
+        };
         let mut out: Vec<(String, Command)> = table
             .iter()
-            .filter(|(chord, _)| mode != Mode::Compare || !self.compare.contains_key(chord))
+            .filter(|(chord, _)| own.is_none_or(|o| !o.contains_key(chord)))
             .map(|(chord, cmd)| (chord.config_name(), *cmd))
             .collect();
-        if mode == Mode::Compare {
-            out.extend(
-                self.compare
-                    .iter()
-                    .map(|(chord, cmd)| (chord.config_name(), *cmd)),
-            );
+        if let Some(o) = own {
+            out.extend(o.iter().map(|(chord, cmd)| (chord.config_name(), *cmd)));
         }
         let rank = |c: Command| Command::GROUPS.iter().position(|g| *g == c.group());
         out.sort_by(|a, b| {
@@ -1244,8 +1350,66 @@ mod tests {
     }
 
     #[test]
+    fn collage_keys_sit_over_the_viewer_keys() {
+        let km = Keymap::defaults();
+        let look = |m, k| km.lookup(m, &KeyChord::plain(k));
+        assert_eq!(
+            look(Mode::Viewer, Key::Char('w')),
+            Some(Command::CollageToggle)
+        );
+        assert_eq!(
+            look(Mode::Viewer, Key::Char('[')),
+            Some(Command::SlideshowSlower)
+        );
+        assert_eq!(
+            look(Mode::Viewer, Key::Char(']')),
+            Some(Command::SlideshowFaster)
+        );
+        assert_eq!(
+            look(Mode::Collage, Key::Char('l')),
+            Some(Command::CollageRight)
+        );
+        assert_eq!(
+            look(Mode::Collage, Key::Char('j')),
+            Some(Command::CollageDown)
+        );
+        assert_eq!(
+            look(Mode::Collage, Key::Space),
+            Some(Command::CollagePageNext)
+        );
+        assert_eq!(look(Mode::Collage, Key::Plus), Some(Command::CollageMore));
+        assert_eq!(look(Mode::Collage, Key::Enter), Some(Command::CollageOpen));
+        assert_eq!(look(Mode::Collage, Key::Esc), Some(Command::CollageToggle));
+        // the viewer's keys still work inside the collage
+        assert_eq!(
+            look(Mode::Collage, Key::Char('s')),
+            Some(Command::ToggleSlideshow)
+        );
+        assert_eq!(look(Mode::Collage, Key::Char('q')), Some(Command::Quit));
+        let rows = km.bindings(Mode::Collage);
+        assert!(rows.contains(&("esc".to_string(), Command::CollageToggle)));
+        assert!(!rows.iter().any(|r| r == &("l".to_string(), Command::Next)));
+        assert!(Command::CollageRight.repeats() && !Command::CollageToggle.repeats());
+    }
+
+    #[test]
     fn command_name_roundtrips() {
         for c in [
+            Command::CollageToggle,
+            Command::CollageLayout,
+            Command::CollageMore,
+            Command::CollageFewer,
+            Command::CollageLeft,
+            Command::CollageRight,
+            Command::CollageUp,
+            Command::CollageDown,
+            Command::CollagePageNext,
+            Command::CollagePagePrev,
+            Command::CollageSlideshowMode,
+            Command::CollageOpen,
+            Command::SlideshowSlower,
+            Command::SlideshowFaster,
+            Command::SlideshowShuffle,
             Command::CompareToggle,
             Command::CompareSwap,
             Command::ComparePromote,

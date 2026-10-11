@@ -14,7 +14,8 @@ batch) next. A fast viewer exists - background-prefetch riffle, zoom (cursor-anc
 (plus optional HEIF/AVIF) - alongside keystroke CULL (trash / move / copy into target bins,
 marks + batch + a session undo / redo history that never overwrites a file, with a lock
 against accidental moves) and a virtualized thumbnail GRID overview (Enter toggles it;
-keyboard + mouse cursor nav, cull from the grid), plus a folder tree, a slideshow, folder
+keyboard + mouse cursor nav, cull from the grid), plus a folder tree, a collage (several
+pictures to a page, four layouts), a slideshow (pages, shuffle, fade, a progress line), folder
 sort options, and a configurable info overlay. All keys are a TOML-configurable command map;
 the mouse is optional. See DESIGN.md for scope and decisions, ROADMAP.md for order, TASKS.md
 for open work, HANDOFF.md to get oriented. BENCHMARKS.md has the measured numbers against
@@ -140,8 +141,11 @@ next-image) - no sugar, raw CSV + charts in bench/.
   rubber-band - handles resize, Alt centered, Shift aspect-snap, Ctrl square; Enter writes
   it to disk losslessly - the origin snaps to the JPEG compression grid - Esc cancels; the
   mtime always updates; `u` undoes a crop, rotate or re-encode byte for byte - the original waits in
-  the trash, `[edit] undo`), p play/pause, `,` / `.` step gif frames, s slideshow, i info
-  overlay, Enter grid overview (there: up/down rows, PageUp/PageDown pages), q / Esc quit.
+  the trash, `[edit] undo`), p pauses (an animation and the slideshow), `,` / `.` step gif
+  frames, s slideshow (`[` / `]` slower / faster, shift+s shuffle), w collage (arrows move the
+  cursor, space / backspace pages, + / - pictures a page, v layout, r pages / rolling slideshow,
+  Enter the picture full size), i info overlay, Enter grid overview (there: up/down rows,
+  PageUp/PageDown pages), q / Esc quit. `blik SET.toml` opens an image set's `files` list.
   Cull: Delete = trash; u undoes, newest first, through the session's last `[undo] depth`
   (100) actions - trash, moves, copies, edits - and shift+u redoes; **shift+Delete =
   permanent delete, the one key with no undo**; c arms the 1-9 move keys (locked by

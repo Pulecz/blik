@@ -113,6 +113,9 @@ impl Ready {
 pub struct Limits {
     pub fit: (u32, u32),
     pub max_dim: u32,
+    /// JPEGs decode through libjpeg-turbo's DCT scaling when their fit copy is at most half their
+    /// size (the collage's cells, T-065); the single viewer leaves it off.
+    pub scaled_jpeg: bool,
 }
 
 impl Limits {
@@ -338,6 +341,7 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
                     let full_only = Limits {
                         fit: (0, 0),
                         max_dim: limits.max_dim,
+                        scaled_jpeg: false,
                     };
                     let (entry, _) = decode_entry(source, full_only, false);
                     publish(&shared, fid, entry, &want_ids, center);
@@ -401,10 +405,49 @@ fn decode_entry(
     full_first: bool,
 ) -> (Result<Ready, DecodeError>, Option<Ready>) {
     let t_decode = std::time::Instant::now();
+    if limits.scaled_jpeg && limits.fit != (0, 0) {
+        // One read: the scaled decode, or the full decode of the same bytes when it cannot help.
+        let bytes = match source.read_bytes() {
+            Ok(b) => b,
+            Err(e) => return (Err(DecodeError::Io(e.to_string())), None),
+        };
+        if let Some((img, full_dims)) = crate::jpeg_thumb::scaled_cover(&bytes, limits.fit) {
+            let decode_ms = t_decode.elapsed().as_secs_f32() * 1000.0;
+            let t_scale = std::time::Instant::now();
+            let wanted = limits.wanted(full_dims.0, full_dims.1);
+            let img = scale_to(&img, wanted.0, wanted.1);
+            let entry = Ready {
+                frames: Arc::new(Frames {
+                    damage: crate::check::jpeg_damage(&bytes),
+                    ..Frames::still(img)
+                }),
+                full_dims,
+                is_full: false,
+                decode_ms,
+                scale_ms: t_scale.elapsed().as_secs_f32() * 1000.0,
+            };
+            return (Ok(entry), None);
+        }
+        let frames = match crate::decode::decode_bytes(source.ext().as_deref(), &bytes) {
+            Ok(f) => f,
+            Err(e) => return (Err(e), None),
+        };
+        return sized_entry(frames, limits, full_first, t_decode);
+    }
     let frames = match decode(source) {
         Ok(f) => f,
         Err(e) => return (Err(e), None),
     };
+    sized_entry(frames, limits, full_first, t_decode)
+}
+
+/// A decoded image sized for `limits` (the rest of [`decode_entry`]).
+fn sized_entry(
+    frames: Frames,
+    limits: Limits,
+    full_first: bool,
+    t_decode: std::time::Instant,
+) -> (Result<Ready, DecodeError>, Option<Ready>) {
     let decode_ms = t_decode.elapsed().as_secs_f32() * 1000.0;
     let full_dims = frames
         .frames
@@ -600,12 +643,14 @@ mod tests {
         let fit = Limits {
             fit: (3440, 1416),
             max_dim: 8192,
+            scaled_jpeg: false,
         };
         assert_eq!(fit.wanted(4592, 3448), (1886, 1416));
         assert_eq!(fit.wanted(1000, 800), (1000, 800), "never enlarged");
         let clamp = Limits {
             fit: (0, 0),
             max_dim: 8192,
+            scaled_jpeg: false,
         };
         assert_eq!(clamp.wanted(1342, 11035), (996, 8192));
         assert_eq!(Limits::default().wanted(1342, 11035), (1342, 11035));
@@ -621,18 +666,21 @@ mod tests {
         assert!(fit.satisfied_by(&entry));
         assert!(Limits {
             fit: (1920, 1080),
-            max_dim: 8192
+            max_dim: 8192,
+            scaled_jpeg: false,
         }
         .satisfied_by(&entry));
         assert!(!Limits {
             fit: (3840, 2160),
-            max_dim: 8192
+            max_dim: 8192,
+            scaled_jpeg: false,
         }
         .satisfied_by(&entry));
         entry.is_full = true;
         assert!(Limits {
             fit: (3840, 2160),
-            max_dim: 8192
+            max_dim: 8192,
+            scaled_jpeg: false,
         }
         .satisfied_by(&entry));
     }
@@ -646,6 +694,7 @@ mod tests {
         pf.set_limits(Limits {
             fit: (1920, 1080),
             max_dim: 8192,
+            scaled_jpeg: false,
         });
         pf.set_want(vec![src(1)]);
         assert_eq!(
@@ -656,12 +705,14 @@ mod tests {
         pf.set_limits(Limits {
             fit: (1280, 720),
             max_dim: 8192,
+            scaled_jpeg: false,
         });
         pf.set_want(vec![src(1)]);
         assert_eq!(pf.generation(), g + 1, "shrinking never wakes");
         pf.set_limits(Limits {
             fit: (3440, 1416),
             max_dim: 8192,
+            scaled_jpeg: false,
         });
         pf.set_want(vec![src(1)]);
         assert_eq!(
@@ -678,6 +729,7 @@ mod tests {
         let fit = Limits {
             fit: (3440, 1416),
             max_dim: 8192,
+            scaled_jpeg: false,
         };
         let mut full = frames_of(4);
         full.frames = Arc::new(Frames::still(DecodedImage {

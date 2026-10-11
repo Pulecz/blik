@@ -127,6 +127,10 @@ ipc-test: bench-build
 compare-test: bench-build
     python -I scripts/compare-test.py
 
+# T-065: drive the collage, its slideshow and progress bar by keys, read back by pixels in the kit's headless sway
+collage-test: bench-build
+    python -I scripts/collage-test.py
+
 # T-064: https pictures from a loopback server with a throwaway test CA, in the kit's private headless sway
 url-test: bench-build
     python -I scripts/url-test.py

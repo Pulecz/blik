@@ -488,7 +488,7 @@ impl App {
             SetProp::LoopFile(hold) => {
                 self.loop_hold = hold;
                 if !hold {
-                    self.slideshow_last = Instant::now();
+                    self.slide_timer.restart(Instant::now());
                 }
             }
         }

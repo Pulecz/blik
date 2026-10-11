@@ -224,7 +224,8 @@ Viewer
   STEP `,`/`.` with a "frame X/N" counter added v0.4 (journal 0020)
 - Mode switch viewer<->grid (one key = Enter) + slideshow [swayimg] - viewer<->grid BUILT
   (v0.3, journal 0019); slideshow BUILT (v0.4: `s` auto-advance, `[view] slideshow_secs`,
-  reactive so idle stays 0%; journal 0020)
+  reactive so idle stays 0%; journal 0020); collage, collage pages / rolling, shuffle, `[` / `]`,
+  fade and the progress bar BUILT 0.6.30 (T-065, D-138, D-141, journal 0129)
 - Chessboard background for transparency [swayimg] - BUILT for 0.6.13 (D-083, T-010, journal
   0068): viewer + grid, `[view] transparency`
 - Colors `[colors]` (background, grid_background, panel_background, accent, mark as
@@ -1578,7 +1579,9 @@ refused like any unknown flag, so the controller drops them.
 
 ## 16. Collage and slideshow (T-065; D-131)
 
-RULED 2026-10-11 (D-133, T-065's done-when agreed). The owner's answers: several layouts, a
+RULED 2026-10-11 (D-133, T-065's done-when agreed); BUILT 0.6.30 (journal 0129: blik-core
+`collage` and `slideshow`, `crates/blik/src/collage.rs`, `just collage-test`). The owner's
+answers: several layouts, a
 key cycles them, more later; the slideshow gains collage pages, a rolling collage,
 transitions, order and timing control; pictures from the folder or the marks, a set over
 IPC, or an image set. Cull keys inside a collage wait until the owner has used it (T-072).
@@ -1657,7 +1660,8 @@ IPC, or an image set. Cull keys inside a collage wait until the owner has used i
     the next picture and moves the cursor to it;
   - the layout uses each picture's decoded size, 3:2 until it is known (the next page is
     read ahead, so a jump is rare); cells decode at the largest cell's size, not the
-    screen's;
+    screen's, and a JPEG through libjpeg-turbo's 1/8-1/2 scaling when that covers its cell
+    (six 24 MP JPEGs: a page in 48 ms instead of 194, 13 MB; `--selftest-collage`);
   - cull and edit keys, crop, compare and the grid are refused inside the collage, with a
     status line, until the owner has used it (T-072);
   - a pause keeps the elapsed time of the picture or page, and resume continues from there.

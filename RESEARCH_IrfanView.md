@@ -1,7 +1,8 @@
 # RESEARCH: IrfanView
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-09-01 runtime set-target + recent dirs flipped to HAVE
+verified: 2026-09-01. Changelog: 2026-10-11 the slideshow line gains T-065 (shuffle, fade, progress line, collage
+pages; journal 0129); 2026-09-01 runtime set-target + recent dirs flipped to HAVE
 (v0.5), three proposals closed; 2026-08-29 written; 2026-08-29 unfrozen (rule change);
 2026-08-29 verified pass (all 9 open labels resolved, FAQ anchors + changelog versions
 corrected, blik/PROPOSED lines re-based on the 2026-08-29 rulings, deepened: cadence,
@@ -252,7 +253,9 @@ as self running EXE or SCR file" [https://www.irfanview.net/help/guida/hlp_slide
 accessed 2026-08-29]. Slideshow exports: EXE / SCR need the SLIDESHOW plugin, MP4 export the
 VIDEO plugin [https://www.irfanview.com/plugins.htm, accessed 2026-08-29]; 4.75 "Many new
 transition effects" [main_history.htm, accessed 2026-08-29]. blik: HAVE slideshow (`s`,
-`[view] slideshow_secs`, `slideshow_loop`, reactive - no timer wakeups while paused);
+`[view] slideshow_secs`, `slideshow_loop`, reactive - no timer wakeups while paused; since
+0.6.30, T-065: shuffle, `[` / `]`, a fade, a progress line, collage pages - the owner ruled a
+fade transition, D-133, so the REJECT below holds for the other effects only);
 MISSING batch (v0.6 single convert / resize, v0.7 CLI batch convert / resize / compress;
 pattern rename POST-1.0). PROPOSED: KEEP the slideshow minimal; ADD v0.7 batch as CLI verbs
 only; REJECT transitions and EXE / SCR / MP4 export.

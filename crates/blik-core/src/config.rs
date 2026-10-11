@@ -294,6 +294,10 @@ pub struct LoadedConfig {
     pub batch: BatchConfig,
     /// `[sheet]` (T-047, D-099): `blik sheet`'s theme and colours.
     pub sheet: SheetConfig,
+    /// `[collage]` (T-065, D-133, D-141): pictures per page, the layout cycle, the slideshow mode.
+    pub collage: CollageConfig,
+    /// `[view] slideshow_*` beyond the interval and the loop (T-065, D-138, D-141).
+    pub slideshow: SlideshowConfig,
     /// `[organize] rename_pattern` (D-074): `blik rename`'s name pattern.
     pub organize_rename_pattern: String,
     /// `[organize] folder_pattern` (D-074): `blik datefolders`' folder pattern.
@@ -358,6 +362,8 @@ impl LoadedConfig {
             http_max_mb: crate::source::HTTP_MAX_MB_DEFAULT as usize,
             batch: BatchConfig::default(),
             sheet: SheetConfig::default(),
+            collage: CollageConfig::default(),
+            slideshow: SlideshowConfig::default(),
             organize_rename_pattern: crate::organize::DEFAULT_RENAME_PATTERN.to_string(),
             organize_folder_pattern: crate::organize::DEFAULT_FOLDER_PATTERN.to_string(),
             palette: Palette::default(),
@@ -485,6 +491,14 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "recursive",
             "slideshow_secs",
             "slideshow_loop",
+            "slideshow_order",
+            "slideshow_transition",
+            "slideshow_fade_ms",
+            "slideshow_step",
+            "slideshow_progress",
+            "slideshow_progress_px",
+            "slideshow_progress_color",
+            "slideshow_hover_pause",
             "transparency",
             "fullscreen_fit",
         ],
@@ -537,6 +551,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
         ],
     ),
     ("sheet", &["theme", "background", "ink"]),
+    ("collage", &["count", "layouts", "slideshow"]),
     (
         "colors",
         &[
@@ -591,6 +606,8 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     cfg.sort_reverse = sort_reverse;
     cfg.view_recursive = section_bool(&table, "view", "recursive", false, label, w);
     cfg.slideshow_secs = view_slideshow_secs(&table, label, w);
+    cfg.collage = collage_from_toml(&table, label, w);
+    cfg.slideshow = slideshow_from_toml(&table, label, w);
     cfg.view_checker = section_choice(
         &table,
         "view",
@@ -865,6 +882,214 @@ pub struct SheetConfig {
     /// `background` / `ink`: "R,G,B" or "#rrggbb"; unset = the theme's own.
     pub background: Option<[u8; 3]>,
     pub ink: Option<[u8; 3]>,
+}
+
+/// `[collage]` (T-065, D-133, D-141).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CollageConfig {
+    /// `count` (1-24, default 6): pictures on a page.
+    pub count: usize,
+    /// `layouts`: the order `v` cycles them in (default all four).
+    pub layouts: Vec<crate::collage::Layout>,
+    /// `slideshow = "rolling"` (one cell changes at a time) instead of `"pages"` (the default).
+    pub rolling: bool,
+}
+
+impl Default for CollageConfig {
+    fn default() -> Self {
+        CollageConfig {
+            count: 6,
+            layouts: crate::collage::Layout::ALL.to_vec(),
+            rolling: false,
+        }
+    }
+}
+
+/// The slideshow's order, transition, speed step and progress bar (`[view]`, T-065, D-138, D-141).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SlideshowConfig {
+    /// `slideshow_order = "shuffle"` (default "in-order").
+    pub shuffle: bool,
+    /// `slideshow_transition = "fade"` with `slideshow_fade_ms` (50-10000, default 500); `None` =
+    /// "none", the default.
+    pub fade_ms: Option<u32>,
+    /// `slideshow_step` (0.1-60 seconds, default 0.5): what `[` / `]` add or take away.
+    pub step: f32,
+    /// `slideshow_progress` (default windowed), `slideshow_progress_px` (1-20, default 2),
+    /// `slideshow_progress_color` ("R,G,B" or "#rrggbb"; unset = the accent colour).
+    pub progress: crate::slideshow::Progress,
+    pub progress_px: f32,
+    pub progress_color: Option<[u8; 3]>,
+    /// `slideshow_hover_pause` (default false): the slideshow waits while the pointer is over the window.
+    pub hover_pause: bool,
+}
+
+impl Default for SlideshowConfig {
+    fn default() -> Self {
+        SlideshowConfig {
+            shuffle: false,
+            fade_ms: None,
+            step: 0.5,
+            progress: crate::slideshow::Progress::Windowed,
+            progress_px: 2.0,
+            progress_color: None,
+            hover_pause: false,
+        }
+    }
+}
+
+fn collage_from_toml(table: &toml::Table, label: &str, w: &mut Vec<String>) -> CollageConfig {
+    use crate::collage::Layout;
+    let mut c = CollageConfig {
+        count: section_integer(table, "collage", "count", &(1..=24), 6, label, w),
+        rolling: section_choice(
+            table,
+            "collage",
+            "slideshow",
+            &["pages", "rolling"],
+            "pages",
+            label,
+            w,
+        ) == "rolling",
+        ..CollageConfig::default()
+    };
+    let Some(v) = table
+        .get("collage")
+        .and_then(|t| t.as_table())
+        .and_then(|t| t.get("layouts"))
+    else {
+        return c;
+    };
+    let names: Vec<&str> = Layout::ALL.iter().map(|l| l.name()).collect();
+    let mut layouts = Vec::new();
+    for item in v.as_array().map(Vec::as_slice).unwrap_or_default() {
+        match item.as_str().and_then(Layout::from_name) {
+            Some(l) if !layouts.contains(&l) => layouts.push(l),
+            Some(_) => {}
+            None => w.push(format!(
+                "config: {label} [collage] layouts: {item} is not one of {}",
+                names.join(" | ")
+            )),
+        }
+    }
+    if layouts.is_empty() {
+        w.push(format!(
+            "config: {label} [collage] layouts must list at least one of {}, using all",
+            names.join(" | ")
+        ));
+    } else {
+        c.layouts = layouts;
+    }
+    c
+}
+
+fn slideshow_from_toml(table: &toml::Table, label: &str, w: &mut Vec<String>) -> SlideshowConfig {
+    use crate::slideshow::Progress;
+    let d = SlideshowConfig::default();
+    let fade = section_choice(
+        table,
+        "view",
+        "slideshow_transition",
+        &["none", "fade"],
+        "none",
+        label,
+        w,
+    ) == "fade";
+    let fade_ms = section_integer(
+        table,
+        "view",
+        "slideshow_fade_ms",
+        &(50..=10000),
+        500,
+        label,
+        w,
+    );
+    let progress = section_choice(
+        table,
+        "view",
+        "slideshow_progress",
+        &Progress::NAMES,
+        "windowed",
+        label,
+        w,
+    );
+    let view = table.get("view").and_then(|v| v.as_table());
+    let progress_color = view.and_then(|v| v.get("slideshow_progress_color")).and_then(|v| {
+        let rgb = v.as_str().and_then(crate::sheet::parse_rgb);
+        if rgb.is_none() {
+            w.push(format!(
+                "config: {label} [view] slideshow_progress_color must be a \"R,G,B\" or \"#rrggbb\" string, using the accent"
+            ));
+        }
+        rgb
+    });
+    SlideshowConfig {
+        shuffle: section_choice(
+            table,
+            "view",
+            "slideshow_order",
+            &["in-order", "shuffle"],
+            "in-order",
+            label,
+            w,
+        ) == "shuffle",
+        fade_ms: fade.then_some(fade_ms as u32),
+        step: section_float(
+            table,
+            "view",
+            "slideshow_step",
+            0.1..=60.0,
+            d.step,
+            label,
+            w,
+        ),
+        progress: Progress::from_name(progress).unwrap_or(d.progress),
+        progress_px: section_integer(
+            table,
+            "view",
+            "slideshow_progress_px",
+            &(1..=20),
+            2,
+            label,
+            w,
+        ) as f32,
+        progress_color,
+        hover_pause: section_bool(table, "view", "slideshow_hover_pause", false, label, w),
+    }
+}
+
+/// A number `[section] key` inside `range`; a missing key yields `default`, a wrong one warns.
+fn section_float(
+    table: &toml::Table,
+    section: &str,
+    key: &str,
+    range: std::ops::RangeInclusive<f32>,
+    default: f32,
+    label: &str,
+    warnings: &mut Vec<String>,
+) -> f32 {
+    let Some(val) = table
+        .get(section)
+        .and_then(|v| v.as_table())
+        .and_then(|s| s.get(key))
+    else {
+        return default;
+    };
+    let n = val
+        .as_float()
+        .or_else(|| val.as_integer().map(|i| i as f64))
+        .map(|f| f as f32);
+    match n {
+        Some(f) if f.is_finite() && range.contains(&f) => f,
+        _ => {
+            warnings.push(format!(
+                "config: {label} [{section}] {key} must be a number from {} to {}, using {default}",
+                range.start(),
+                range.end()
+            ));
+            default
+        }
+    }
 }
 
 fn sheet_from_toml(table: &toml::Table, label: &str, w: &mut Vec<String>) -> SheetConfig {
@@ -1405,6 +1630,7 @@ fn apply_keys(keymap: &mut Keymap, table: &toml::Table, label: &str) -> Vec<Stri
                 "grid" => Mode::Grid,
                 "tree" => Mode::Tree,
                 "compare" => Mode::Compare,
+                "collage" => Mode::Collage,
                 other => {
                     warnings.push(format!(
                         "config: {label} unknown mode '[keys.{other}]' ignored"
@@ -1755,6 +1981,49 @@ mod tests {
         let cfg = parse("[undo]\ndepth = 0\n", "t");
         assert_eq!(cfg.undo_depth, 100);
         assert_eq!(cfg.warnings.len(), 1, "{:?}", cfg.warnings);
+    }
+
+    #[test]
+    fn collage_and_slideshow_settings_parse_and_warn() {
+        use crate::collage::Layout;
+        use crate::slideshow::Progress;
+        let cfg = parse("", "t");
+        assert_eq!(cfg.collage, CollageConfig::default());
+        assert_eq!(cfg.slideshow, SlideshowConfig::default());
+        let cfg = parse(
+            "[collage]\ncount = 9\nlayouts = [\"masonry\", \"grid\"]\nslideshow = \"rolling\"\n\
+             [view]\nslideshow_order = \"shuffle\"\nslideshow_transition = \"fade\"\n\
+             slideshow_fade_ms = 1000\nslideshow_step = 1\nslideshow_progress = \"always\"\n\
+             slideshow_progress_px = 4\nslideshow_progress_color = \"255,0,0\"\n\
+             slideshow_hover_pause = true\n",
+            "t",
+        );
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        assert_eq!(cfg.collage.count, 9);
+        assert_eq!(cfg.collage.layouts, vec![Layout::Masonry, Layout::Grid]);
+        assert!(cfg.collage.rolling);
+        let s = &cfg.slideshow;
+        assert!(s.shuffle && s.hover_pause);
+        assert_eq!(s.fade_ms, Some(1000));
+        assert_eq!(s.step, 1.0);
+        assert_eq!(s.progress, Progress::Always);
+        assert_eq!(s.progress_px, 4.0);
+        assert_eq!(s.progress_color, Some([255, 0, 0]));
+        // fade_ms alone does not turn the fade on
+        assert_eq!(
+            parse("[view]\nslideshow_fade_ms = 900\n", "t")
+                .slideshow
+                .fade_ms,
+            None
+        );
+        let cfg = parse(
+            "[collage]\ncount = 0\nlayouts = [\"mosaic\"]\n[view]\nslideshow_progress = \"often\"\n\
+             slideshow_step = 0\nslideshow_progress_color = \"red\"\n",
+            "t",
+        );
+        assert_eq!(cfg.collage, CollageConfig::default());
+        assert_eq!(cfg.slideshow, SlideshowConfig::default());
+        assert_eq!(cfg.warnings.len(), 6, "{:?}", cfg.warnings);
     }
 
     #[test]
