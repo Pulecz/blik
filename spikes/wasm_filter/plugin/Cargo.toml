@@ -1,0 +1,17 @@
+[package]
+name = "blik-spike-s19-plugin"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+# Standalone: built only for wasm32-unknown-unknown (cargo build --target wasm32-unknown-unknown).
+[workspace]
+
+[profile.release]
+opt-level = 3
+lto = true
+panic = "abort"

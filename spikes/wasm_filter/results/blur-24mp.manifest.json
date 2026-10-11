@@ -1,0 +1,137 @@
+{
+ "manifest_version": 2,
+ "project": "blik",
+ "bench_kit": "0.2.8 (v0.2.8)",
+ "host": "desktop",
+ "cpu_model": "AMD Ryzen 9 9950X3D 16-Core Processor",
+ "kernel": {
+  "running": "7.2.9-arch1-1",
+  "installed": "linux 7.2.9.arch1-1",
+  "match": true,
+  "modules_installed": true,
+  "cmdline": "BOOT_IMAGE=/vmlinuz-linux root=<redacted> rw loglevel=3 split_lock_detect=off",
+  "microcode": "amd-ucode 20260916-1"
+ },
+ "graphics": "not recorded (kind = cli)",
+ "kind": "cli",
+ "tested": {
+  "describe": "v0.6.30-3-g93b997c-dirty",
+  "head": "83714ceeffce6624707c048e340d0b1e9d54687d",
+  "log": [
+   "83714ce spike: S17 video_preview - PASS for libav in a helper process, FAIL for ffmpeg per frame (T-070, D-142, journal 0131)",
+   "f144833 feat(plugins): [plugins] ipc, [ipc] server = \"auto\", --version names the features, PKGBUILD presets (T-066, journal 0130)",
+   "46f3ad0 docs: 0.6.30 tagged (H-54 passed); a media library organizer's `n` opens mpv, handed to a media library organizer",
+   "dd4e3ce chore(release): 0.6.30 - the collage, its slideshow and the progress bar (T-065, journal 0129)",
+   "00b6560 feat(collage): the collage, its slideshow and a media library organizer's progress bar (T-065, journal 0129)"
+  ],
+  "status_short": [
+   "M  CLAUDE.md",
+   "M  JOURNAL.md",
+   "M  TASKS.md",
+   "M  crates/blik/src/main.rs",
+   "A  docs/journal/0132-repaint-causes.md",
+   "M  scripts/ipc-test.py"
+  ]
+ },
+ "files_sha256": {},
+ "command": [],
+ "driver": null,
+ "contender_versions": {
+  "native": "rustc 1.99",
+  "wasmtime": "wasmtime 49",
+  "wasmi": "wasmi 2"
+ },
+ "cpu_affinity": {
+  "driver": "0-31",
+  "spawn_contender": "0-7,16-23"
+ },
+ "probes": [],
+ "profile": null,
+ "packages_count": 3406,
+ "packages_sha256": "f33df505635e563b67669fb6722f94c4e8becf44cd8820d90520c0e9efeacc01",
+ "corpus": {
+  "label": "blur-24mp",
+  "bytes": 35,
+  "files": 1
+ },
+ "start": {
+  "phase": "start",
+  "time": "2026-10-11T22:23:56+0200",
+  "uptime_s": 278489,
+  "load": [
+   "14.93",
+   "15.78",
+   "13.97"
+  ],
+  "mem_mb": {
+   "MemTotal": 94104,
+   "MemAvailable": 55163,
+   "SwapTotal": 8191,
+   "SwapFree": 0
+  },
+  "cpu_temp_c": {
+   "Tctl": 73.125,
+   "Tccd1": 56.625,
+   "Tccd2": 69.0
+  },
+  "top_cpu_processes": [
+   "program-1 25.0%",
+   "claude 8.0%",
+   "passt.avx2 6.0%",
+   "program-2 5.0%",
+   "program-3 4.0%",
+   "claude 4.0%",
+   "claude 4.0%",
+   "claude 3.0%",
+   "nvtop 2.0%",
+   "claude 2.0%"
+  ],
+  "cpu": {
+   "governor": "performance",
+   "epp": "performance",
+   "driver": "amd-pstate-epp",
+   "boost": "1",
+   "online_cpus": 32
+  }
+ },
+ "end": {
+  "phase": "end",
+  "time": "2026-10-11T22:24:23+0200",
+  "uptime_s": 278516,
+  "load": [
+   "10.15",
+   "14.54",
+   "13.61"
+  ],
+  "mem_mb": {
+   "MemTotal": 94104,
+   "MemAvailable": 53611,
+   "SwapTotal": 8191,
+   "SwapFree": 0
+  },
+  "cpu_temp_c": {
+   "Tctl": 77.625,
+   "Tccd1": 57.25,
+   "Tccd2": 72.875
+  },
+  "top_cpu_processes": [
+   "program-1 21.0%",
+   "passt.avx2 7.0%",
+   "program-2 6.0%",
+   "program-4 5.0%",
+   "claude 4.0%",
+   "claude 4.0%",
+   "claude 4.0%",
+   "claude 4.0%",
+   "program-3 3.0%",
+   "foot 3.0%"
+  ],
+  "cpu": {
+   "governor": "performance",
+   "epp": "performance",
+   "driver": "amd-pstate-epp",
+   "boost": "1",
+   "online_cpus": 32
+  }
+ }
+}

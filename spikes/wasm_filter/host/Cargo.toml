@@ -1,0 +1,25 @@
+[package]
+name = "blik-spike-s19-host"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "wasm-host"
+path = "src/main.rs"
+
+# Standalone spike: its own workspace so it never joins the blik app workspace.
+[workspace]
+
+[features]
+default = ["wt", "wi"]
+# Each runtime alone, for the binary weight (none / wt / wi).
+wt = ["dep:wasmtime"]
+wi = ["dep:wasmi"]
+
+[dependencies]
+wasmtime = { version = "49", optional = true, default-features = false, features = ["cranelift", "runtime", "std"] }
+wasmi = { version = "2", optional = true }
+
+[profile.release]
+opt-level = 3

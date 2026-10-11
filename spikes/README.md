@@ -75,4 +75,4 @@ this table: a started spike (any status but `not started`) needs a `spikes/*/RUN
 | S16 | FAIL 2026-10-11 for its lead (60 hidden busy clients move blik's probe delay +0.8 ms, a tenth of the DP-1 drift; the control failed too: next-image times fall into two groups one 175 Hz refresh apart, and a median of 15 jumps between them) | T-061 | busy_clients/ |
 | S17 | PASS 2026-10-11 for path B (libav* in process: 4K first frame 34 ms, 8-frame preview 21-412 ms, 50-clip grid 0.07 s), FAIL for path A (ffmpeg per frame: 4K preview 1.1-2.7 s); linked into blik libav costs +23 ms every start, so a helper process; provisional until the owner's clips (H-55) | T-070 | video_preview/ |
 | S18 | not started (a Windows try-build; T-071) | T-071 | |
-| S19 | ready (a WASM pixel filter and its cost; RUN.md written, the timed run waits for a free box) | T-077 | wasm_filter/ |
+| S19 | PASS 2026-10-11 for wasmtime (24 MP blur 350 ms vs 190 native, 1.84x with compile and copies; no start cost; +11.3 MB stripped); wasmi 19.7x (+2.4 MB) | T-077 | wasm_filter/ |

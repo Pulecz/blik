@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0133 | 2026-10-11 | spike S19 PASS for wasmtime: a 24 MP blur 350 ms vs 190 native (1.84x with compile and copies), no start cost, +11.3 MB; wasmi 20x; the O-9 plugin contract drafted (D-143; the runtime stays post-1.0) | (this) | D-143 |
 | 0132 | 2026-10-11 | `--verbose` prints egui's repaint causes per second (`blik: why: main.rs:N=30 ...`), none while idle (T-056); `just ipc-test` 117 checks | (this) | - |
 | 0131 | 2026-10-11 | spike S17 PASS for libav in process (4K first frame 34 ms, previews 21-412 ms, grid 0.07 s), FAIL for ffmpeg per frame; libav linked costs +23 ms every start, so a `blik-video` helper (D-142, provisional until H-55) | (this) | D-142 |
 | 0130 | 2026-10-11 | plugins and presets (T-066): `[plugins] ipc`, `[ipc] server = "auto"`, `blik --version` names the features, dist/PKGBUILD `_preset=all|default|minimal`; `just ipc-test` 115 checks | (this) | D-128, D-132 |

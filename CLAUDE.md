@@ -97,7 +97,8 @@ after T-070 (D-139). https T-064 (D-134, journal 0128, `just url-test` 32 checks
 (D-133, D-138, D-141, journal 0129, `just collage-test` 47 checks) = 0.6.30, the owner's H-54.
 0.6.30 TAGGED (H-54). T-066 plugins + presets (journal 0130); S17 PASS for libav in a
 `blik-video` helper (D-142, journal 0131, provisional until H-55; T-078 waits on its done-when);
-T-056 repaint causes (journal 0132). Next: S19 T-077, then T-067, T-062.
+T-056 repaint causes (journal 0132); S19 PASS for wasmtime (D-143, journal 0133; the runtime
+stays post-1.0, D-016). Next: 0.6.31 + H-55, then T-067, T-062.
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 
