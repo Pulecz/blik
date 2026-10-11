@@ -86,7 +86,8 @@ way). Licence GPL-3.0-or-later (D-129, journal 0120). v1.0 is the end, not gates
 only then, history rewritten first (D-127, D-130, journal 0121); plugins = features +
 presets (D-128, DESIGN 14). T-061 offline (journal 0122): the DP-1 drift is the probe's own
 capture time (one `grim` run per sample, slower while viewers draw); trigger open (H-50).
-Next (D-131): IPC T-063 / T-064, collage T-065 (DESIGN 15, 16 proposed, H-51), spike S17.
+Next (D-131): IPC T-063 (D-132), `blik URL` T-064 (D-134), collage T-065 (D-133), spike S17;
+done-whens agreed (journal 0123). Owner items are self-contained (hard rule, 2026-10-11).
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 
@@ -139,6 +140,12 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   in the commit that folds its result into the journal or DESIGN; an `H-n` the owner puts off
   moves to `## Parked` unchanged. Reason: ds's 512-line
   TODO_human turned into a log nobody could scan (standard rule 21).
+- Owner items are self-contained: an `H-n`, a chat question or a final report carries in
+  its own text everything the owner needs to run or decide - commands in full, and for a
+  decision the proposal, each option and the done-when written out. Never "see DESIGN N /
+  TASKS / TODO_human" in place of content. Reason: 2026-10-11, H-51 asked to agree T-063's
+  done-when while its command table was only in DESIGN 15: "I never want to open multiple
+  terminals for project just to read what you already wrote, that is EXTREMELY INEFFECTIVE".
 - NEVER chmod / chown anything - the owner's files or the harness's copies. Sandboxes are
   disposable copies with an integrity check (bench/README.md). Reason: 0444/0555 bench
   copies broke the owner's own `--calibrate` (2026-09-01, D-033).

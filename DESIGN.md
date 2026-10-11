@@ -1372,6 +1372,9 @@ missing here.
 | D-129 | 2026-10-11 | Licence: GPL-3.0-or-later (was MIT OR Apache-2.0), so a closed-source program may not include blik's code. `COPYING` (the FSF text) replaces LICENSE-MIT + LICENSE-APACHE; Cargo.toml and dist/PKGBUILD say `GPL-3.0-or-later` (a common SPDX id: the package ships no licence file, make-dist.md 6c); vendor/eframe keeps its own MIT OR Apache-2.0 notices. Every dependency fits GPL-3 (egui, wgpu, image: MIT / Apache; libheif: LGPL; libjpeg-turbo: BSD-style; rav1e, oxipng, jxl-oxide: permissive). Copyright covers code, not ideas: a published DESIGN can still be re-implemented. public_release_standard's default (public_release_standard:D-006) | 9, packaging | owner 2026-10-11 ("I don't want closed-source projects taking things from blik and putting it in their closed source mess") |
 | D-130 | 2026-10-11 | Public-release privacy: before the first public push (at 1.0, D-127) the history is rewritten to remove private data: the owner's photos inside images (the 24 tracked `bench/charts/proof-*.jpg`), home paths, host names, LAN addresses, and the names of projects not yet public (a media library organizer, exarch). Names that may appear: unda, music_player, ds, gui_lessons_learned, the standards, bench_kit. The rewrite (T-069) maps old commit hashes to new ones for the journals' citations | T-069 | owner 2026-10-11 ("Plan a history rewrite ... any private images have to be cleaned"; "If we are doing history rewrite we may clean these private data as well"; "bench_kit as well, not yet exarch or a media library organizer") |
 | D-131 | 2026-10-11 | Order: T-061's offline analysis; IPC for a media library organizer, the control socket (T-063) then the HTTP(S) source (T-064); the collage and slideshow (T-065); spike S17, a video's first frame as a plugin and an animated preview if cheap (T-070). Then unordered, the owner picks: chrome modes (T-062), compare (T-051), plugins + presets (T-066), new measurements (T-067: riffle with the key held, CLI batch against other tools, the cull loop, open from a NAS folder), the public picture set (T-068), a Windows try-build (T-071, spike S18; a port is decided after it). T-069, the public 1.0 prep, comes last. R-7's slow machines are Linux, prepared by exarch | TASKS, ROADMAP | owner 2026-10-11 |
+| D-132 | 2026-10-11 | IPC (T-063): blik speaks a subset of mpv's JSON socket protocol, so a controller that drives mpv (a media library organizer) keeps its socket code and changes only its launch line: `--input-ipc-server=PATH`, one JSON line per message, `request_id` replies, commands loadlist / loadfile / playlist-next / playlist-prev / set_property / get_property / observe_property / keybind (`script-message` back as `client-message`) / show-text / osd-overlay / image-display-duration / pause / force-media-title / quit / `blik COMMAND`, events property-change / client-message / shutdown. The socket exists only when asked (the flag, or `[ipc] server = "auto"` = `$XDG_RUNTIME_DIR/blik/blik-<pid>.sock`), 0600, one per window, removed on exit; no network listener. Done when: a Python script drives every command against blik in the kit's headless sway, checks every reply and sees the events in order; two windows never cross; the socket is gone after quit and a stale one is replaced; blik-core unit tests, `just test` | 15, T-063 | owner 2026-10-11 (H-51 A: mpv subset, B: only when asked, C: done-when agreed) |
+| D-133 | 2026-10-11 | Collage (T-065): layouts justified, grid, masonry, featured to start (more later), cycled by a key; `[collage] count = 6`, changed by keys, provisional until the owner has used it; slideshow `single` / `pages` / `rolling`; `transition = "none"` by default, `"fade"` with `fade_ms = 500` (configurable, e.g. 1000); order in order / shuffle, loop, seconds per picture or page, pause, faster / slower keys; sources folder or marks, an image-set file, `loadlist` over IPC. Cull keys inside a collage are decided after the owner uses it (T-072). Done when: each layout has a test (inside the screen, no overlap, aspect kept); the settings above work; six cells decode at cell size inside `[perf] cache_mb` (a selftest checks memory); a headless screenshot proof of each layout and the fade | 16, T-065 | owner 2026-10-11 (H-51: "MAYBE add it as a task, I need to run collage first"; 6 "have to test, not settled"; "these 4 are good start"; "default should be off, with configurable short fade, like 500ms or 1000ms"; done-when agreed) |
+| D-134 | 2026-10-11 | HTTP(S) source (T-064), after IPC: `blik URL` (and URLs in a list, mixed with files) opens pictures over HTTPS / HTTP. New dependency and network call: `ureq` 3 with `rustls` and the system's certificates (all in the local cargo cache; reqwest rejected: it pulls the tokio runtime). Up to 5 redirects, 10 s connect / 60 s total, `[http] max_mb = 200`; bytes in memory only, never on disk, no cache; format from the content; view-only (cull, move, trash, rename, edit write-back refuse with a status line); errors on the canvas; `--http-header-fields` (mpv's flag) for login headers; feature `http` + `[plugins] http`; blik fetches only URLs the user or a controller gives, nothing else (no update checks, no telemetry). Saving a copy of a URL picture needs its own design (T-073). Done when: a local test server with a throwaway TLS certificate serves pictures, a redirect, a 404, a slow reply, an oversized file and a non-picture, each opened from the command line in the headless sway; riffle across URLs and a file; cull / edit refuse; the plugin switch and a build without the feature refuse; unit tests, `just test`, `just test-minimal`; a local-file start is no slower (TLS only set up for a URL); one real public URL run by the owner | 4 (the `Source` seam), 15, T-064 | owner 2026-10-11 ("I want to be able to run commands like `blik "https://..."` HTTPS support like MPV"; after IPC as ruled; save a copy "Later, it's own task ... Needs proper design"; done-when agreed; 200 MB) |
 
 ## 12. Extensibility architecture
 
@@ -1501,15 +1504,15 @@ Ruled: build-time plus runtime, one PKGBUILD with a preset switch.
 
 ## 15. IPC control protocol (T-063, T-064; D-015, D-131, O-3)
 
-PROPOSED 2026-10-11, the owner agrees T-063's done-when before code (H-51). a media library organizer is the
-first controller: it drives mpv today over mpv's JSON socket (`--input-ipc-server`, one
-socket per instance) and wants blik to be its image player "with minimal change" (its
-handoff of 2026-08-27). So blik speaks a subset of mpv's protocol, names and shapes
-included: a controller that drives mpv for pictures changes its launch line (binary, flags)
-and keeps its socket code. blik accepts `--image-display-duration` and, with T-064,
-`--http-header-fields`; the mpv-only flags a media library organizer passes (`--idle`, `--force-window`,
-`--keep-open`, `--load-unsafe-playlists`, `--hwdec`) are refused like any unknown flag, so
-the controller drops them.
+RULED 2026-10-11 (D-132: the mpv subset, the socket only when asked, T-063's done-when;
+D-134: the HTTP source after it). a media library organizer is the first controller: it drives mpv today over
+mpv's JSON socket (`--input-ipc-server`, one socket per instance) and wants blik to be its
+image player "with minimal change" (its handoff of 2026-08-27). So blik speaks a subset of
+mpv's protocol, names and shapes included: a controller that drives mpv for pictures changes
+its launch line (binary, flags) and keeps its socket code. blik accepts
+`--image-display-duration` and, with T-064, `--http-header-fields`; the mpv-only flags a media library organizer
+passes (`--idle`, `--force-window`, `--keep-open`, `--load-unsafe-playlists`, `--hwdec`) are
+refused like any unknown flag, so the controller drops them.
 
 - **Socket.** `blik --input-ipc-server=PATH` (mpv's flag name) creates a Unix socket at
   PATH, mode 0600 (set by the umask at bind, never a chmod), removed on exit; a stale file
@@ -1546,19 +1549,20 @@ the controller drops them.
   parser, the reply and event encoding live in blik-core with unit tests; the GUI side stays
   thin.
 - **Not in T-063:** URLs. A playlist line that is a URL is refused ("http source not
-  compiled in / not enabled") until T-064 adds the HTTP(S) `Source` (its own D-row: a
-  network call; `--http-header-fields`, Range, `Accept: image/jxl` per D-101; only URLs a
-  controller or the command line sends).
+  compiled in / not enabled") until T-064 adds the HTTP(S) `Source` (D-134: `ureq` 3 +
+  `rustls`, `--http-header-fields`, `[http] max_mb = 200`, in memory only, view-only; later
+  Range and `Accept: image/jxl` per D-101; only URLs a controller or the command line
+  sends). `blik URL` on the command line comes with it.
 - **Trust.** Whoever can open the socket drives blik, as with mpv: the socket is the user's
   own (0600, in the user's runtime dir or the path the controller chose). No network
   listener.
 
 ## 16. Collage and slideshow (T-065; D-131)
 
-PROPOSED 2026-10-11; the owner's answers: several layouts, a key cycles them, more than
-three welcome; the slideshow gains collage pages, a rolling collage, transitions, order and
-timing control; pictures from the folder or the marks, a set over IPC, or an image set. Open
-questions go to H-51; T-065's done-when is agreed before code.
+RULED 2026-10-11 (D-133, T-065's done-when agreed). The owner's answers: several layouts, a
+key cycles them, more later; the slideshow gains collage pages, a rolling collage,
+transitions, order and timing control; pictures from the folder or the marks, a set over
+IPC, or an image set. Cull keys inside a collage wait until the owner has used it (T-072).
 
 - **Layouts** (a key cycles, `[collage] layouts` lists and orders them):
   - `justified`: rows of equal height, each picture at its own aspect, no cropping (Flickr /
@@ -1566,15 +1570,18 @@ questions go to H-51; T-065's done-when is agreed before code.
   - `grid`: equal cells, each picture fit inside its cell;
   - `masonry`: equal-width columns, pictures at their own heights (Pinterest);
   - `featured`: one large picture plus a strip of the next ones;
-  - more later; each layout is a function from (screen size, the pictures' aspect ratios, N)
-    to rectangles, so a new one is one function and its test.
-- **How many:** `[collage] count` (default proposed: 6), changed by keys; a layout may fit
-  fewer when pictures are very wide or tall.
+  - these four to start (owner: "good start, possibly add more later"); each layout is a
+    function from (screen size, the pictures' aspect ratios, N) to rectangles, so a new one
+    is one function and its test.
+- **How many:** `[collage] count = 6`, changed by keys; provisional until the owner has
+  tested it ("have to test, not settled"); a layout may fit fewer when pictures are very
+  wide or tall.
 - **Slideshow** (today: one picture, a fixed time):
   - `single` (today), `pages` (N at once, all change together), `rolling` (one cell changes
     at a time, oldest first);
-  - transitions: `none`, `fade` (cross-fade), `pan` (a slow pan / zoom across the picture,
-    Ken Burns); per picture or per page;
+  - transitions: `none` (the default), `fade` (cross-fade, `fade_ms = 500`, configurable,
+    e.g. 1000); `pan` (a slow pan / zoom, Ken Burns) later, not in T-065; per picture or per
+    page;
   - order: in order, shuffle (each picture once per round), loop on / off;
   - timing: seconds per picture or page, pause, faster / slower keys, pause while the
     pointer is over the window (optional).

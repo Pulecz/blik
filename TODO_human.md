@@ -7,7 +7,9 @@ with exact commands; the owner deletes an item once it is done. Results go to th
 or DESIGN, never back into this file; `git log` is the history.
 
 Item shape: id `H-n` | date added | what it unblocks (`T-nnn`, `Q-n`, `O-n`, `Sn`) | one
-line of what and why | the exact command or the question | what to report back.
+line of what and why | the exact command or the question | what to report back. A decision
+item carries the proposal, each option and the done-when in its own text, never a pointer to
+DESIGN or TASKS (CLAUDE.md, 2026-10-11).
 
 A package test is a script (D-096): `sh hNN.sh` in the repo root. It says what each step does,
 waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LLM reads itself.
@@ -56,17 +58,6 @@ Items the owner put off: moved here unchanged, steps and all; nothing waits on o
 session chases it until the owner moves it back to Run now or Decide.
 
 ## Decide
-- **H-51** (2026-10-11, unblocks T-063 and T-065; DESIGN 15, 16) Two design reviews before
-  code (tier 2: the done-when is agreed first).
-  1. **IPC (T-063, DESIGN 15):** blik speaks a subset of mpv's socket protocol, so a media library organizer
-     keeps its socket code and changes only its launch line. The done-when: a controller
-     script drives a running blik through every command of DESIGN 15's table; every event
-     arrives in order; two instances keep separate sockets; the socket is removed on exit;
-     the protocol code in blik-core has unit tests. Agree, or say what to change.
-  2. **Collage (T-065, DESIGN 16):** (a) do the cull keys work inside a collage, on a
-     cursor cell? (b) the default count, 6? (c) layouts to start with: justified, grid,
-     masonry, featured; any other you want? (d) transitions off or fade by default?
-  Report back: "1 ok" (or changes), "2 a yes / no, b N, c ..., d none / fade".
 - **H-4** (2026-10-06, unblocks R-7, the slow-machine check; pre-1.0 work since D-127) The
   Toshiba Portege Z20 (Core m5-6Y57, exarch's S1 box, powered on only on demand). Ruled
   2026-10-11: blik sessions reach it through exarch, which prepares the box from blik's
