@@ -16,6 +16,30 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-57** (2026-10-12, rules T-072) Should the cull keys work inside the collage? Today
+  the collage refuses them ("1: not in the collage yet - close it first (w)"), so you leave
+  the collage to cull. The script works on a copy of `~/tmp/blik_test/PHOTOS` in
+  `~/tmp/blik_test/h57` (removed at the end) with scratch config folders and two targets set
+  for the run, 1 = keep and 2 = reject. In blik:
+  1. w: the collage; arrows move the accent frame between the photos;
+  2. on a photo you would cull, 1: the refusal line, nothing moves;
+  3. today's way: w (back to the framed photo), 1 or 2 (moves it), w (the collage again);
+  4. u: undo the last move (u is not refused inside the collage);
+  5. Enter / Enter: the framed photo full size and back (no culling there either);
+  6. cull a handful as on a real card, then q.
+
+  The script checks every photo is accounted for, then asks for one word:
+  - **yes:** 1-9, Delete and u act on the framed photo and the page refills without it;
+    rotate / flip / crop stay refused. A design note and a done-when come to you first.
+  - **no:** the collage stays a viewing mode; the line becomes "1: not in the collage - close
+    it first (w)"; T-072 is closed.
+  - **unsure:** T-072 stays open.
+
+  Plus one line why. Everything goes to `h57.log`.
+  ```
+  cd ~/playground/claude/image_viewer_organizator && sh h57.sh
+  ```
+  Report back: "done" (the LLM reads h57.log).
 - **H-36** (2026-10-09, after the overnight run) Undo the night's settings. Skip the governor line
   if another DP-1 bench night (H-45, T-061's runs, T-054) is close; they want `performance`
   too:
