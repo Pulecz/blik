@@ -87,6 +87,20 @@ by absolute position. bench_kit has a handoff to offer it in the kit.
 - **Assumed:** a controller never wants the question. **Would break if:** a controller user
   has no config and expects bars; `[ui] chrome` in a config is their way.
 
+## The owner's package test (H-59, 2026-10-12)
+The installed 0.6.32 named `chrome-icons` among its features and passed the chrome test
+headless (26 of 26; the start comparison skipped, the package being the blik under test).
+namcap on the package: the four known `W:` lines only. Tag v0.6.32 on d85f80a.
+- The first start: "yes, 4 bring both bars, we should have a preview and confirmation before
+  accepting it though, it's writing the first config. And then the message about that it was
+  written needs timeout, it stayed on for too long".
+- The menus and F10: "yes, it is strange that menu renders over the toolbar though, but if
+  toolbar is not clickable during f10 show menu then it's fine".
+- The look: "fine".
+
+The three notes became journal 0136: 1-4 preview the bars behind the question and OK writes;
+information lines fade after 5 s while failures stay; F10's bar floats below the toolbar.
+
 ## How to verify
 `just chrome-test`, `just test`; by hand: `blik --config /dev/null PICTURE` with `[ui] chrome`
 set in a file, F10, the toolbar's tooltips; yours: H-59.
