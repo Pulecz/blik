@@ -1387,6 +1387,7 @@ missing here.
 | D-142 | 2026-10-11 | CLOSED 2026-10-12 (the owner, H-56: "It's up to a media library organizer to decide if blik encounters video ... Blik's job is done"): blik does not show videos; a media library organizer keeps lists with videos on mpv (a media library organizer D-105); T-078 closed unbuilt, reopened only by an a media library organizer handoff. The record, for that case: Video (T-070, spike S17 PASS for path B; the owner's H.264 clips confirmed it, H-55): a video's first frame and an 8-frame preview come from libav* through ffmpeg-next in a `blik-video` helper process blik starts on the first video and feeds over a pipe, behind the cargo feature `video` and `[plugins] video` (D-128); FFmpeg is a dependency of that feature only. Rejected: the ffmpeg programs per frame (4K 8-frame preview 1.1-2.7 s, the grid 10x slower, 3-6x the memory) and libav linked into blik (+23 ms on every start: 162 shared libraries). The owner's clips (H-55): 11 H.264 clips up to 1280 px, B 4-14 ms first frame, 20-172 ms preview; 4K and HEVC rest on generated clips. Frame sheets 2026-10-12: the helper takes the colour matrix and range from the stream (swscale's default BT.601 shifts HD colours 5-7 levels); a preview shows the keyframe frames at once and fills in exact frames on frame threads (a one-keyframe 4K HEVC clip: 2.1 s for 8 exact frames) | 14, T-078 | S17 RESULTS 2026-10-11 |
 | D-143 | 2026-10-11 | WASM plugins (T-077, spike S19 PASS for wasmtime): a pixel plugin under wasmtime runs a 24 MP blur in 1.84x the native time with its compile and copies, costs nothing at start, and adds 11.3 MB to the stripped binary; wasmi adds 2.4 MB but runs 19.7x slower. When WASM plugins come, they come on wasmtime behind an optional cargo feature (D-128), with the O-9 contract drafted in spikes/wasm_filter/RESULTS.md (frames copied in and out as RGBA8, no files / network / clock, writes through fileops). D-016 stands: post-1.0 unless the owner rules otherwise | 12, O-9 | S19 RESULTS 2026-10-11 |
 | D-144 | 2026-10-12 | Ruled 2026-10-12 (H-58, "Phosphor"; built 0.6.32, journal 0135): T-062's icons are Phosphor, regular weight, through egui-phosphor 0.14 (egui ^0.36; MIT OR Apache-2.0, the icons MIT; 1531 icons, every one the toolbar needs; +489 KB, 1.4 % of the binary) behind the default cargo feature `chrome-icons`; the font joins egui's fonts only when a bar first shows (`minimal` and the bench pay nothing); without the feature the toolbar shows short labels. Rejected: Material Symbols (1.0 MB), Lucide (917 KB; its egui crate is new), Remix Icon (egui 0.34 only), egui's emoji font (no crop, flip, tree or collage glyph); bundled SVGs through resvg (+20 KB, no new crate) were the no-new-crate fallback | 13, T-062 | RESEARCH_icons.md 2026-10-12; the owner, H-58 |
+| D-145 | 2026-10-12 | File dialogs (T-079, section 18): the in-app picker egui-file-dialog =0.15.0 (MIT; egui ^0.36, the one eframe re-exports; default features off; deps directories, dunce, sysinfo with `disk` only), over the desktop's portal dialog (rfd: D-Bus, the owner's portal config names an uninstalled xapp FileChooser, not testable headless) and a bare path prompt (no browsing). Open / Open folder / Save a copy as; never overwriting (D-019), off the window thread (D-107) | 18, T-079, T-073 | the owner, 2026-10-12 ("In-app egui picker", "Open + Save a copy as") |
 
 ## 12. Extensibility architecture
 
@@ -1766,3 +1767,30 @@ and pan), darktable's culling sync (RESEARCH_culling-tools.md 2.1, 2.2, 2.5).
 - **Not now:** more than two panes (post-1.0, 2026-08-29), compare from the grid view, a media library organizer
   sending a pair over the socket (with a media library organizer's dupe mode, its T-007). Collage (section 16)
   reuses the pane layout and the per-pane texture code.
+
+## 18. File dialogs: Open and Save a copy as (T-079; D-145)
+
+The owner, 2026-10-12: "I think we will also need file dialog picker, open and save path,
+right? because if you want to save current image to e.g. ~/Desktop how would you do it?" The
+tree can do it today only through a target slot (walk to the folder, a digit sets target N,
+shift+N copies), without a name of your own, and a URL picture cannot be saved at all (T-073).
+
+- **The picker** (D-145): egui-file-dialog, drawn inside blik in its dark look, keyboard first
+  (`/` types a path, `~` goes home, arrows walk, Enter opens, Esc cancels; alt+up the parent)
+  and mouse. Not the desktop's portal dialog: blik's look on sway, a headless test, no D-Bus,
+  and it would build on Windows (T-071). While it is up it owns the keyboard.
+- **File > Open...** (ctrl+o): a picture opens within its folder at that picture (as a dropped
+  file does); **File > Open folder...** (ctrl+shift+o): the folder becomes the list.
+- **File > Save a copy as...** (ctrl+s): the shown picture's bytes, unchanged (no re-encode,
+  metadata kept), to any folder and name:
+  - prefilled with the picture's name (a URL picture: its URL's last segment), in the last
+    folder used this session (first: the shown picture's folder; a URL picture: XDG Pictures,
+    else home);
+  - never replaces a file (D-019): a taken name is refused with a line and the picker comes
+    back; a name without an extension gets the one its bytes say (a media library organizer's `/blob/<hash>`);
+  - written off the window thread (D-107); the list and the shown picture do not change;
+  - `u` trashes the copy if it is unchanged since, `U` brings it back from the trash.
+  - A URL picture saves the bytes fetched again with the list's headers (closes T-073).
+- **Not now:** Save as with a re-encode (that is `convert`, alt+x), the picker for export and
+  target folders (later rows), a multi-file Open.
+
