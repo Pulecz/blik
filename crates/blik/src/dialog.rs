@@ -156,7 +156,12 @@ impl App {
             }
             Purpose::OpenFolder => {
                 self.last_open_dir = Some(path.clone());
-                self.open_dropped(vec![path]);
+                if path.is_dir() {
+                    // D-146: with its subfolders unless `[view] open_folder_recursive = false`.
+                    self.open_folder(path, self.open_folder_recursive);
+                } else {
+                    self.alert(format!("not a folder: {}", path.display()));
+                }
             }
             Purpose::Save(source) => self.start_save(source, path, ctx),
         }

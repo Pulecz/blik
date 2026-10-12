@@ -368,6 +368,9 @@ q = "quit"
 #   its subfolders too, a folder's own images first, then each subfolder in turn; dot-folders are skipped
 #   and another filesystem is never entered. `-r` / `--recursive` does the same for one run. In the tree,
 #   Enter always loads just the folder and shift+Enter (or the menu) loads it recursively.
+# `open_folder_recursive` (default true): File > Open folder... (ctrl+shift+o) loads the picked folder with
+#   its subfolders, the same walk as `recursive`; false loads only that folder. File > Open... (ctrl+o)
+#   always shows a picture within its own folder.
 # `slideshow_secs` is the auto-advance interval (seconds) for the slideshow (`s`); default 4, accepted
 #   0.1 .. 86400. `slideshow_loop` = true (default) wraps from the last image back to the first; false stops
 #   the slideshow on the last image ("slideshow finished" in the status line).
@@ -383,6 +386,7 @@ q = "quit"
 # sort = "natural"
 # sort_reverse = false
 # recursive = false
+# open_folder_recursive = true
 # slideshow_secs = 4
 # slideshow_loop = true
 # slideshow_order = "in-order"

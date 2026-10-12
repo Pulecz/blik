@@ -8,7 +8,8 @@ with keys from the kit's virtual keyboard:
 
 Checks (T-079's done-when): ctrl+o opens the picker; a typed folder and the arrows pick a picture,
 which opens within its folder at that picture; Esc cancels and changes nothing; ctrl+shift+o opens a
-folder as the list; ctrl+s saves the shown picture's bytes unchanged under its own name into a typed
+folder as the list, with its subfolders by default and only the folder with `[view]
+open_folder_recursive = false` (D-146); ctrl+s saves the shown picture's bytes unchanged under its own name into a typed
 folder, the list and the shown picture unchanged; the same name again is refused by the picker (it
 comes back) and nothing is overwritten; `u` sends the copy to the trash and `U` brings it back; a
 URL picture behind a login header (an a media library organizer-like `/blob/<hash>`, no extension) saves its bytes as
@@ -76,12 +77,14 @@ def run(rig, kb):
     rt = Path(env["XDG_RUNTIME_DIR"])
     home = Path(env["HOME"])
     base = SCRATCH / "rig"
-    a, other, out = base / "a", base / "other", base / "out"
-    for d in (a, other, out):
+    a, other, out, nest = base / "a", base / "other", base / "out", base / "nest"
+    for d in (a, other, out, nest):
         if d.exists():
             rig.scratch_rmtree(d)
     make_pictures(a, [(200, 40, 40), (40, 200, 40), (40, 40, 200)])
     make_pictures(other, [(200, 200, 40), (40, 200, 200), (200, 40, 200)])
+    make_pictures(nest, [(90, 90, 90)])
+    make_pictures(nest / "sub", [(160, 160, 160)])
     out.mkdir(parents=True)
     cfg = SCRATCH / "dialog.toml"
     cfg.write_text("# T-079 test: every default\n")
@@ -136,7 +139,16 @@ def run(rig, kb):
               wait_for(lambda: "blik: dialog cancelled" in b.out[n:]) and path().endswith("/other/2.png")
               and b.proc.poll() is None)
 
-        # ---- Open folder ----
+        # ---- Open folder: with its subfolders by default (D-146) ----
+        n = len(b.out)
+        key("ctrl+shift+o")
+        wait_for(lambda: any(l.startswith("blik: dialog open_folder") for l in b.out[n:]))
+        go_to(nest)
+        key("Return")
+        check("ctrl+shift+o loads the folder with its subfolders by default (nest: 2 pictures)",
+              wait_for(lambda: path().endswith("/nest/1.png") and ipc.get("playlist-count") == 2),
+              f"{path()} {ipc.get('playlist-count')}")
+
         n = len(b.out)
         key("ctrl+shift+o")
         wait_for(lambda: any(l.startswith("blik: dialog open_folder") for l in b.out[n:]))
@@ -184,6 +196,28 @@ def run(rig, kb):
         check("it is in the trash", len(trashed) == 1, str(trashed))
         key("shift+u")
         check("U brings it back", wait_for(lambda: first.exists()) and first.exists() and sha(first) == sha(a / "2.png"))
+
+        # ---- `[view] open_folder_recursive = false`: only the folder ----
+        b.stop()
+        started.remove(b)
+        flat = SCRATCH / "dialog-flat.toml"
+        flat.write_text("[view]\nopen_folder_recursive = false\n")
+        sock_flat = rt / "dialog-flat.sock"
+        b = Blik(env, f"--input-ipc-server={sock_flat}", "--config", str(flat), str(a))
+        started.append(b)
+        ipc = Ipc(sock_flat)
+        wait_for(lambda: path().endswith("/a/1.png"))
+        wait_for(lambda: ipc.get("focused") is True)
+        n = len(b.out)
+        key("ctrl+shift+o")
+        wait_for(lambda: any(l.startswith("blik: dialog open_folder") for l in b.out[n:]))
+        go_to(nest)
+        key("Return")
+        check("with open_folder_recursive = false it loads only that folder (nest: 1 picture)",
+              wait_for(lambda: path().endswith("/nest/1.png")) and wait_for(lambda: ipc.get("playlist-count") == 1),
+              f"{path()} {ipc.get('playlist-count')}")
+        check("no config warning for the key", not any("open_folder_recursive" in l for l in b.out + b.err),
+              str([l for l in b.err if "config" in l]))
 
         # ---- a URL picture behind a login header, no extension ----
         Blob.body = (other / "3.png").read_bytes()

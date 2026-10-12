@@ -233,6 +233,9 @@ pub struct LoadedConfig {
     /// `[view] recursive`: a DIRECTORY argument on the command line loads its subfolders too (the `-r`
     /// flag sets it for one run). The tree's Enter stays immediate; shift+Enter loads a subtree.
     pub view_recursive: bool,
+    /// `[view] open_folder_recursive` (D-146, default true): File > Open folder... (ctrl+shift+o)
+    /// loads the picked folder with its subfolders; false loads only that folder.
+    pub open_folder_recursive: bool,
     /// `[view] transparency` (D-083): "checker" (default) paints a checkerboard behind images, so
     /// transparent parts show as transparent; "background" keeps the plain `[colors]` background.
     pub view_checker: bool,
@@ -340,6 +343,7 @@ impl LoadedConfig {
             sort: SortKey::Natural,
             sort_reverse: false,
             view_recursive: false,
+            open_folder_recursive: true,
             view_checker: true,
             clipboard_image: crate::clipboard::DEFAULT_IMAGE_COMMAND
                 .iter()
@@ -503,6 +507,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "sort",
             "sort_reverse",
             "recursive",
+            "open_folder_recursive",
             "slideshow_secs",
             "slideshow_loop",
             "slideshow_order",
@@ -621,6 +626,8 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     cfg.sort = sort;
     cfg.sort_reverse = sort_reverse;
     cfg.view_recursive = section_bool(&table, "view", "recursive", false, label, w);
+    cfg.open_folder_recursive =
+        section_bool(&table, "view", "open_folder_recursive", true, label, w);
     cfg.slideshow_secs = view_slideshow_secs(&table, label, w);
     cfg.collage = collage_from_toml(&table, label, w);
     cfg.slideshow = slideshow_from_toml(&table, label, w);
@@ -1894,6 +1901,11 @@ mod tests {
         assert_eq!((cfg.sort, cfg.sort_reverse), (SortKey::Natural, false));
         assert!(!cfg.view_recursive);
         assert!(parse("[view]\nrecursive = true\n", "t").view_recursive);
+        // D-146: Open folder walks subfolders unless the config says no; the command line's key
+        // stays apart.
+        assert!(cfg.open_folder_recursive);
+        let off = parse("[view]\nopen_folder_recursive = false\n", "t");
+        assert!(!off.open_folder_recursive && !off.view_recursive);
         assert!((cfg.slideshow_secs - DEFAULT_SLIDESHOW_SECS).abs() < 1e-6);
         assert!(cfg.slideshow_loop);
         assert_eq!(cfg.info_fields, default_info_fields());

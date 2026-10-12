@@ -356,6 +356,8 @@ struct App {
     pre_fullscreen_mode: Option<ScaleMode>,
     /// `[view] recursive`: a dropped folder loads its subfolders too, like the command line (T-011).
     view_recursive: bool,
+    /// `[view] open_folder_recursive` (D-146): File > Open folder... loads subfolders too.
+    open_folder_recursive: bool,
     /// `[clipboard]` argv templates and the copy in flight (its success message, or why it failed).
     clipboard_image: Vec<String>,
     clipboard_text: Vec<String>,
@@ -657,6 +659,7 @@ impl App {
         let checker = loaded.view_checker;
         let fullscreen_fit = loaded.view_fullscreen_fit;
         let view_recursive = loaded.view_recursive;
+        let open_folder_recursive = loaded.open_folder_recursive;
         let open_with = loaded.open_with.clone();
         let session_resume = loaded.session_resume;
         let session_remember = loaded.session_remember;
@@ -748,6 +751,7 @@ impl App {
             fullscreen_fit,
             pre_fullscreen_mode: None,
             view_recursive,
+            open_folder_recursive,
             session,
             session_resume,
             session_remember,

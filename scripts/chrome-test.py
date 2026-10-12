@@ -9,7 +9,8 @@ with keys from the kit's virtual keyboard and clicks from wlrctl's virtual point
 
 Checks (T-062's done-when, H-58): each of the four `[ui] chrome` modes shows its bars (menus / full:
 the five menus, toolbar / full: 17 buttons, minimal: neither); an unknown mode warns and runs minimal;
-in `toolbar` F10 shows the menu bar and F10 and Esc hide it (Esc does not quit); a click on the
+in `toolbar` F10 shows the menu bar on the very top with the toolbar below it (D-147), F10 and Esc
+hide it and the toolbar moves back (Esc does not quit); in `minimal` it floats at y=0; a click on the
 toolbar's Next runs the same command as the key; View > Chrome's command switches for the session;
 the first interactive start with no config asks, 1-4 picks, writes the config once (create_new) and
 the next start does not ask; Esc answers minimal; a config that cannot be written leaves a status line
@@ -60,9 +61,9 @@ def chrome_line(b, since=0):
     return None
 
 
-def buttons(b):
+def buttons(b, since=0):
     out = {}
-    for line in b.out:
+    for line in b.out[since:]:
         m = BUTTON.match(line)
         if m:
             out[m.group(1)] = tuple(int(v) for v in m.groups()[1:])
@@ -85,63 +86,6 @@ def blik_focused(drv):
             walk(c)
     walk(tree)
     return bool(found)
-
-
-def virtual_pointer(drv):
-    """A pointer that lives for the whole test (zwlr_virtual_pointer_v1), on the wire code of the kit's
-    virtual keyboard. `wlrctl pointer` makes a new device per call and drops it on exit, so the client
-    binds the pointer after the click is gone (seat0 showed no device): every click was lost."""
-    from bench_kit import vkbd  # noqa: PLC0415
-
-    class VirtualPointer(vkbd.VirtualKeyboard):
-        def __init__(self, env, width, height):  # noqa: PLW0231 - its own setup, the wire methods reused
-            path = os.path.join(env["XDG_RUNTIME_DIR"], env["WAYLAND_DISPLAY"])
-            self.sock = vkbd.socket.socket(vkbd.socket.AF_UNIX, vkbd.socket.SOCK_STREAM)
-            self.sock.connect(path)
-            self.sock.settimeout(5)
-            self.next_id, self.rbuf, self.globals = 2, b"", {}
-            self.size = (width, height)
-            registry = self._new()
-            self._send(1, 1, vkbd._u32(registry))
-            self.roundtrip(registry=registry)
-
-            def bind(iface, version):
-                name = next((n for n, (i, _) in self.globals.items() if i == iface), None)
-                if name is None:
-                    raise vkbd.WaylandError(f"the compositor offers no {iface}")
-                oid = self._new()
-                self._send(registry, 0, vkbd._u32(name) + vkbd._str(iface) + vkbd._u32(version, oid))
-                return oid
-            seat = bind("wl_seat", 1)
-            manager = bind("zwlr_virtual_pointer_manager_v1", 1)
-            self.ptr = self._new()
-            self._send(manager, 0, vkbd._u32(seat, self.ptr))  # create_virtual_pointer(seat, id)
-            self.roundtrip()
-            time.sleep(0.3)  # the client binds the new pointer
-
-        def _now(self):
-            return int(time.monotonic() * 1000) & 0xFFFFFFFF
-
-        def move_to(self, x, y):
-            w, h = self.size
-            self._send(self.ptr, 1, vkbd._u32(self._now(), int(x), int(y), w, h))  # motion_absolute
-            self._send(self.ptr, 4)  # frame
-            self.roundtrip()
-
-        def click(self, button=0x110):  # BTN_LEFT
-            for state in (1, 0):
-                self._send(self.ptr, 2, vkbd._u32(self._now(), button, state))  # button
-                self._send(self.ptr, 4)
-                self.roundtrip()
-                time.sleep(0.05)
-
-        def close(self):
-            self._send(self.ptr, 8)  # destroy
-            self.sock.close()
-
-    out = json.loads(subprocess.run(["swaymsg", "-t", "get_outputs"], env=drv, capture_output=True,
-                                    text=True).stdout)[0]["rect"]
-    return VirtualPointer(drv, out["width"], out["height"])
 
 
 def click(pointer, x, y):
@@ -210,15 +154,22 @@ def run(rig, kb):
         check("toolbar: blik opens at picture 1, focused",
               wait_for(lambda: ipc.get("playlist-pos") == 0) and wait_for(guard))
         wait_for(lambda: chrome_line(b))
+        top = (wait_for(lambda: buttons(b).get("next")) or (0, -1))[1]
+        since = len(b.out)
         key("F10", guard)
-        check("F10 shows the menu bar over the picture",
+        check("F10 shows the menu bar",
               wait_for(lambda: "blik: menu bar shown" in b.out and (chrome_line(b) or ("",))[1] == MENUS))
-        floats = wait_for(lambda: next((int(float(l.split("=")[1])) for l in reversed(b.out)
-                                        if l.startswith("blik: menu bar floats at y=")), None))
-        check("in toolbar mode it floats below the toolbar, not over it (H-59)", floats and floats >= 20, str(floats))
+        below = wait_for(lambda: (lambda r: r if r and r[1] > top else None)(buttons(b, since).get("next")))
+        check("in toolbar mode the menu bar takes the very top and the toolbar moves below it (H-60, D-147)",
+              below is not None and top >= 0
+              and not any(l.startswith("blik: menu bar floats") for l in b.out[since:]),
+              f"next at y={top}, then {below}")
+        since = len(b.out)
         key("Escape", guard)
         check("Esc hides it again, and blik keeps running",
               wait_for(lambda: "blik: menu bar hidden" in b.out) and b.proc.poll() is None)
+        back = wait_for(lambda: (lambda r: r if r and r[1] == top else None)(buttons(b, since).get("next")))
+        check("the toolbar moves back up when the menu bar hides", back is not None, str(buttons(b, since).get("next")))
         key("F10", guard)
         key("F10", guard)
         check("F10 twice: shown, then hidden", wait_for(lambda: b.out.count("blik: menu bar hidden") == 2))
@@ -226,7 +177,8 @@ def run(rig, kb):
         if check("the toolbar logs its 17 buttons", rects and len(rects) == 17, str(rects)):
             screen = Screen(drv)
             x, y, w, h = rects["next"]
-            pointer = virtual_pointer(drv)
+            from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
+            pointer = VirtualPointer(drv)  # one device for the whole click (kit 0.2.10, journal 0135)
             try:
                 click(pointer, screen.x + x + w // 2, screen.y + y + h // 2)
             finally:
@@ -245,6 +197,12 @@ def run(rig, kb):
         faded = len(b.out)
         check("its information line fades after 5 s (H-59)",
               wait_for(lambda: "blik: status faded" in b.out[faded:], 8.0))
+        since = len(b.out)
+        key("F10", guard)
+        check("in minimal F10's menu bar floats at the very top (y=0), moving nothing",
+              wait_for(lambda: "blik: menu bar floats at y=0" in b.out[since:]), str(b.out[since:][-4:]))
+        key("Escape", guard)
+        wait_for(lambda: "blik: menu bar hidden" in b.out[since:])
         held = len(b.out)
         ipc_cmd(ipc, "blik", "undo")
         time.sleep(6.5)
@@ -350,6 +308,8 @@ def main():
         print(f"no {BLIK}: run `cargo build --release` first", file=sys.stderr)
         return 2
     sys.path.insert(0, str(KIT))
+    import bench_kit  # noqa: PLC0415
+    bench_kit.require("0.2.10")  # vkbd.VirtualPointer
     from bench_kit import rig as kit_rig  # noqa: PLC0415
     from bench_kit.vkbd import VirtualKeyboard  # noqa: PLC0415
     SCRATCH.mkdir(parents=True, exist_ok=True)

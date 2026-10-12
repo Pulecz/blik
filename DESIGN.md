@@ -1388,6 +1388,8 @@ missing here.
 | D-143 | 2026-10-11 | WASM plugins (T-077, spike S19 PASS for wasmtime): a pixel plugin under wasmtime runs a 24 MP blur in 1.84x the native time with its compile and copies, costs nothing at start, and adds 11.3 MB to the stripped binary; wasmi adds 2.4 MB but runs 19.7x slower. When WASM plugins come, they come on wasmtime behind an optional cargo feature (D-128), with the O-9 contract drafted in spikes/wasm_filter/RESULTS.md (frames copied in and out as RGBA8, no files / network / clock, writes through fileops). D-016 stands: post-1.0 unless the owner rules otherwise | 12, O-9 | S19 RESULTS 2026-10-11 |
 | D-144 | 2026-10-12 | Ruled 2026-10-12 (H-58, "Phosphor"; built 0.6.32, journal 0135): T-062's icons are Phosphor, regular weight, through egui-phosphor 0.14 (egui ^0.36; MIT OR Apache-2.0, the icons MIT; 1531 icons, every one the toolbar needs; +489 KB, 1.4 % of the binary) behind the default cargo feature `chrome-icons`; the font joins egui's fonts only when a bar first shows (`minimal` and the bench pay nothing); without the feature the toolbar shows short labels. Rejected: Material Symbols (1.0 MB), Lucide (917 KB; its egui crate is new), Remix Icon (egui 0.34 only), egui's emoji font (no crop, flip, tree or collage glyph); bundled SVGs through resvg (+20 KB, no new crate) were the no-new-crate fallback | 13, T-062 | RESEARCH_icons.md 2026-10-12; the owner, H-58 |
 | D-145 | 2026-10-12 | File dialogs (T-079, section 18): the in-app picker egui-file-dialog =0.15.0 (MIT; egui ^0.36, the one eframe re-exports; default features off; deps directories, dunce, sysinfo with `disk` only), over the desktop's portal dialog (rfd: D-Bus, the owner's portal config names an uninstalled xapp FileChooser, not testable headless) and a bare path prompt (no browsing). Open / Open folder / Save a copy as; never overwriting (D-019), off the window thread (D-107) | 18, T-079, T-073 | the owner, 2026-10-12 ("In-app egui picker", "Open + Save a copy as") |
+| D-146 | 2026-10-12 | File > Open folder... (ctrl+shift+o) loads the picked folder with its subfolders, the walk of `--recursive` (dot-folders skipped, another filesystem never entered); `[view] open_folder_recursive = false` loads only that folder. `[view] recursive` keeps ruling the command line and drops (default false) | 18, T-079 | the owner, H-60 2026-10-12 ("ctrl+shift+o needs to open files with --recursive", "make it a config, default on") |
+| D-147 | 2026-10-12 | F10's menu bar in `toolbar` mode is the top panel and the toolbar moves below it while it shows; departs from the GUI KB's "Chrome does not move under the pointer" for a bar shown by a key (the owner's ruling after two floating placements, H-59 and H-60). `minimal` and full screen keep the floating bar at the top | 13, T-062 | the owner, H-60 2026-10-12 ("The menu has to appear on very top, the toolbar has to shift bellow it.") |
 
 ## 12. Extensibility architecture
 
@@ -1516,6 +1518,10 @@ and toolbar grow from that."
   - **After the owner's H-59 (journal 0136):** 1-4 show the choice behind the question and OK /
     Enter writes it (Esc writes `minimal`); F10's bar floats below the toolbar; information
     lines on the status line fade after 5 s while failures stay until the next command.
+  - **After the owner's H-60 (journal 0140, D-147):** in `toolbar`, F10's menu bar is the top
+    panel and the toolbar moves below it while it shows ("The menu has to appear on very top,
+    the toolbar has to shift bellow it"); in `minimal` and full screen it still floats at the
+    top. Supersedes the two F10 placements above for `toolbar`.
 - **Costs:** an icon set is a new dependency (D-144 PROPOSED, after the survey in
   RESEARCH_icons.md: an icon font crate or bundled SVGs); egui has menu bars built in. The GUI house style holds
   (`../gui_lessons_learned/house-style.md`): every mouse action has a key, context menus
@@ -1785,7 +1791,9 @@ shift+N copies), without a name of your own, and a URL picture cannot be saved a
   and mouse. Not the desktop's portal dialog: blik's look on sway, a headless test, no D-Bus,
   and it would build on Windows (T-071). While it is up it owns the keyboard.
 - **File > Open...** (ctrl+o): a picture opens within its folder at that picture (as a dropped
-  file does); **File > Open folder...** (ctrl+shift+o): the folder becomes the list.
+  file does); **File > Open folder...** (ctrl+shift+o): the folder becomes the list, with its
+  subfolders (D-146, the same walk as `--recursive`); `[view] open_folder_recursive = false`
+  loads only that folder.
 - **File > Save a copy as...** (ctrl+s): the shown picture's bytes, unchanged (no re-encode,
   metadata kept), to any folder and name:
   - prefilled with the picture's name (a URL picture: its URL's last segment), in the last

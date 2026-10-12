@@ -53,12 +53,15 @@ pub(crate) struct Shown {
 }
 
 impl App {
-    /// The bars for this frame, as panels above the tree and the content, or (F10) the menu bar
-    /// floating over the picture, which moves nothing (chrome does not move under the pointer).
+    /// The bars for this frame, as panels above the tree and the content. F10's menu bar is the top
+    /// panel when the toolbar is up (the toolbar moves below it, D-147); with no toolbar it floats
+    /// over the picture, which moves nothing.
     pub(crate) fn draw_chrome(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let fullscreen = ctx.input(|i| i.viewport().fullscreen).unwrap_or(false);
-        let menu_bar = !fullscreen && self.chrome.menu_bar();
         let toolbar = !fullscreen && self.chrome.toolbar();
+        // F10 with the toolbar up: the menu bar takes the very top and the toolbar moves below it
+        // (the owner, H-60, D-147). With no toolbar (minimal, fullscreen) it floats at the top.
+        let menu_bar = !fullscreen && (self.chrome.menu_bar() || (self.menu_bar_shown && toolbar));
         let floating = self.menu_bar_shown && !menu_bar;
         // The icon font is live one pass after it is added: words until then, and no log yet (the
         // buttons change size when the icons arrive).
@@ -77,21 +80,18 @@ impl App {
                 });
         }
         let mut buttons = Vec::new();
-        // F10's bar floats below the toolbar, never over it (H-59).
-        let mut below = 0.0;
         if toolbar {
-            let shown = egui::Panel::top(egui::Id::new("toolbar"))
+            egui::Panel::top(egui::Id::new("toolbar"))
                 .frame(bar_frame)
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         buttons = self.toolbar(ui, fullscreen, icons, &mut picked);
                     });
                 });
-            below = shown.response.rect.bottom();
         }
         if floating {
             egui::Area::new(egui::Id::new("menu_bar_floating"))
-                .anchor(egui::Align2::LEFT_TOP, egui::vec2(0.0, below))
+                .anchor(egui::Align2::LEFT_TOP, egui::vec2(0.0, 0.0))
                 .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
                     bar_frame.show(ui, |ui| {
@@ -100,7 +100,7 @@ impl App {
                 });
         }
         if settled {
-            let float_y = floating.then_some(below);
+            let float_y = floating.then_some(0.0);
             self.log_chrome(ctx, menu_bar || floating, toolbar, float_y, &buttons);
         }
         if let Some(cmd) = picked {
