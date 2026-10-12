@@ -1,0 +1,41 @@
+{
+ "chunks": {
+  "hl-a": {
+   "csv": [
+    "bench/results/2026-10-12-desktop-headless-t076-check-hl-a.csv"
+   ],
+   "finished": "2026-10-12 10:33",
+   "foreign": {
+    "foreign_other_l3_mean": 0.735,
+    "foreign_other_l3_peak": 0.959,
+    "foreign_own_l3_mean": 0.033,
+    "foreign_own_l3_peak": 0.13
+   },
+   "minutes": 0.8,
+   "note": "foreign cores own 0.03 mean, 0.13 peak; other 0.73 mean, 0.96 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "hl-ab": {
+   "finished": "2026-10-12 10:34",
+   "minutes": 0,
+   "note": "0 flagged, 23 rows comparable (hl-a vs hl-b)",
+   "result": "PASS"
+  },
+  "hl-b": {
+   "csv": [
+    "bench/results/2026-10-12-desktop-headless-t076-check-hl-b.csv"
+   ],
+   "finished": "2026-10-12 10:34",
+   "foreign": {
+    "foreign_other_l3_mean": 0.743,
+    "foreign_other_l3_peak": 0.98,
+    "foreign_own_l3_mean": 0.037,
+    "foreign_own_l3_peak": 0.18
+   },
+   "minutes": 0.8,
+   "note": "foreign cores own 0.04 mean, 0.18 peak; other 0.74 mean, 0.98 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  }
+ },
+ "marks": []
+}

@@ -401,3 +401,90 @@ estimate_min = 3
 [[t076-check.chunk]]
 id = "hl-ab"
 compare = { a = ["hl-a"], b = ["hl-b"], controls = ["swayimg"] }
+
+# --- T-061's repeat check on a fresh boot (DP-1, ~27 min, journal 0142): t060-dp1's three reliability chunks
+# under their own run name, so the compare does not pool 2026-10-11's t060-dp1 CSVs ---
+[t061-repeat]
+note = "T-061 done-when on a fresh boot (journal 0142): the same 3-viewer run three times (A, B right after, C after a 10 min pause); A vs B and A vs C must PASS; the CSVs carry probe_capture_ms (T-076)"
+command = ["python", "-I", "bench/bench.py", "--no-net"]
+checks = { display = "DP-1", mode = "3440x1440@175Hz", disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+
+[[t061-repeat.chunk]]
+id = "rel-A"
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
+estimate_min = 5
+
+[[t061-repeat.chunk]]
+id = "rel-B"
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
+estimate_min = 5
+
+[[t061-repeat.chunk]]
+id = "rel-C"
+pause_before_min = 10
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
+estimate_min = 5
+
+[[t061-repeat.chunk]]
+id = "rel-AvB"
+compare = { a = ["rel-A"], b = ["rel-B"], controls = ["swayimg", "qview"] }
+on_fail = "mark"
+
+[[t061-repeat.chunk]]
+id = "rel-AvC"
+compare = { a = ["rel-A"], b = ["rel-C"], controls = ["swayimg", "qview"] }
+on_fail = "mark"
+
+# --- H-45 parity day 2 (DP-1 + headless twins, ~2 h, fresh boot): parity's chunks as their own run; day 1's
+# CSVs keep the run name parity (moving them into a results subfolder would drop them from git) ---
+[parity2]
+note = "H-45 parity day 2 on a fresh boot (journal 0142), the CSVs with probe_capture_ms (T-076); day 1 stays as run parity. bench_kit O-1: each DP-1 chunk and its headless twin take the same args; open_ncc_fit (the headless capture is cleaner) and idle_vram_dev_delta (DP-1's VRAM holds the display's buffers) are shown, never flagged"
+command = ["python", "-I", "bench/bench.py", "--no-net"]
+checks = { display = "DP-1", mode = "3440x1440@175Hz", disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+
+# Twins in a row (bench_kit handoff 2026-10-09): each DP-1 chunk is followed at once by its headless twin,
+# so drift over the run is shared; idle at n = 5 on both sides (the kit's bar needs n >= 5 to judge).
+[[parity2.chunk]]
+id = "p-rel"
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "5"]
+estimate_min = 10
+
+[[parity2.chunk]]
+id = "hl-p-rel"
+args = ["--rig", "headless", "--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "5"]
+checks = { disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+estimate_min = 10
+
+[[parity2.chunk]]
+id = "p-g80"
+args = ["--set", "g80-jpeg", "--runs", "20", "--next"]
+estimate_min = 35
+
+[[parity2.chunk]]
+id = "hl-p-g80"
+args = ["--rig", "headless", "--set", "g80-jpeg", "--runs", "20", "--next"]
+checks = { disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+estimate_min = 35
+
+[[parity2.chunk]]
+id = "p-gallery"
+args = ["--set", "g80-jpeg", "--runs", "1", "--gallery", "--gallery-runs", "5"]
+estimate_min = 15
+
+[[parity2.chunk]]
+id = "hl-p-gallery"
+args = ["--rig", "headless", "--set", "g80-jpeg", "--runs", "1", "--gallery", "--gallery-runs", "5"]
+checks = { disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+estimate_min = 15
+
+[[parity2.chunk]]
+id = "parity-rel"
+compare = { a = ["p-rel"], b = ["hl-p-rel"], controls = ["swayimg", "qview"], skip = ["open_ncc_fit", "idle_vram_dev_delta"] }
+
+[[parity2.chunk]]
+id = "parity-g80"
+compare = { a = ["p-g80"], b = ["hl-p-g80"], controls = ["swayimg", "qview"], skip = ["open_ncc_fit", "idle_vram_dev_delta"] }
+
+[[parity2.chunk]]
+id = "parity-gallery"
+compare = { a = ["p-gallery"], b = ["hl-p-gallery"], controls = ["swayimg"], skip = ["open_ncc_fit", "idle_vram_dev_delta"] }
