@@ -14,7 +14,8 @@ toolbar's Next runs the same command as the key; View > Chrome's command switche
 the first interactive start with no config asks, 1-4 picks, writes the config once (create_new) and
 the next start does not ask; Esc answers minimal; a config that cannot be written leaves a status line
 and the question comes back; a controller-driven start (`--input-ipc-server`) never asks; 10 headless
-minimal starts are no slower than the installed blik's (BLIK_OLD, default /usr/bin/blik). Prints PASS
+minimal starts are no slower than the installed blik's (BLIK_OLD, default /usr/bin/blik;
+`none` skips it). Prints PASS
 / FAIL per check and exits non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
@@ -302,7 +303,9 @@ def run(rig, kb):
             stop(b, started)
 
         # ---- minimal costs nothing: 10 headless starts against the installed blik ----
-        if BLIK_OLD.exists():
+        if os.environ.get("BLIK_OLD") == "none":
+            print("start check skipped (BLIK_OLD=none: the package test, where the installed blik is the one tested)")
+        elif BLIK_OLD.exists():
             empty = config("empty", "# T-062 start check: every default\n")
             times = {"new": [], "old": []}
             for i in range(10):

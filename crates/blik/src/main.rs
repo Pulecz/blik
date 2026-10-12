@@ -551,12 +551,23 @@ struct Watch {
     next_check: Instant,
 }
 
-/// Each command's shortest key in the viewer table (`Keymap::bindings` orders a command's keys by
-/// length), for the menu rows and the toolbar's tooltips (T-062).
+/// Each command's key in the viewer table for the menu rows and the toolbar's tooltips (T-062): a
+/// plain named key first (right, delete, f11 - what a mouse user finds on the keyboard), then a plain
+/// letter, then a chord with modifiers; the shorter wins within each.
 fn key_texts(keymap: &Keymap) -> HashMap<&'static str, String> {
-    let mut out = HashMap::new();
+    let rank = |chord: &str| match (chord.contains('+'), chord.chars().count() > 1) {
+        (false, true) => 0,
+        (false, false) => 1,
+        (true, _) => 2,
+    };
+    let mut out: HashMap<&'static str, String> = HashMap::new();
     for (chord, cmd) in keymap.bindings(Mode::Viewer) {
-        out.entry(cmd.name()).or_insert(chord);
+        let better = out
+            .get(cmd.name())
+            .is_none_or(|have| (rank(&chord), chord.len()) < (rank(have), have.len()));
+        if better {
+            out.insert(cmd.name(), chord);
+        }
     }
     out
 }
@@ -5921,7 +5932,7 @@ mod tests {
     }
 
     #[test]
-    fn menu_rows_show_the_shortest_live_key_and_a_rebind() {
+    fn menu_rows_show_a_named_live_key_and_a_rebind() {
         let mut km = Keymap::defaults();
         let keys = key_texts(&km);
         assert_eq!(keys.get("menu_bar").map(String::as_str), Some("f10"));
@@ -5929,6 +5940,9 @@ mod tests {
             keys.get("toggle_fullscreen").map(String::as_str),
             Some("f11")
         );
+        assert_eq!(keys.get("next").map(String::as_str), Some("right"));
+        assert_eq!(keys.get("trash").map(String::as_str), Some("delete"));
+        assert_eq!(keys.get("copy_image").map(String::as_str), Some("ctrl+c"));
         assert!(!keys.contains_key("chrome_full"));
         // a binding from the config shows beside its row
         let warnings = km.apply_table(
