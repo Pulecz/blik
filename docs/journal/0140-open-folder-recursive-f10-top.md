@@ -90,3 +90,24 @@ then the same with `[view] open_folder_recursive = false`; `[ui] chrome = "toolb
   (7941b7e); an in-app picker owns Esc and expands `~` (3538c2e); information lines fade,
   failures stay (a4da01e); a first-run write previews and confirms (b6b82e3); F10's menu bar
   on top, a Battlefield widening "Chrome does not move under the pointer" (f030f67).
+
+## The owner's package test (H-62, 2026-10-12)
+The installed 0.6.34 passed chrome-test 32/32 (the start comparison skipped, the package being
+the blik under test) and dialog-test 22/22 headless, the two Open folder checks included (a
+subfolder's picture listed by default, only the folder with the key false). F10: "Yes" (the menu
+bar on the very top, the toolbar below, Esc moves it back). Packaging unchanged, so no namcap on
+the package (D-062). Tag v0.6.34 on 725cf6c.
+
+**The script's Open folder step tested the wrong folder.** Both count checks came back empty.
+h62.sh told the owner: `~`, type `tmp/blik_test/h62/nest`, Enter, Enter. Replayed headless
+(bench_kit's rig, the installed blik): in egui-file-dialog 0.15 `~` jumps to home and the typed
+letters do not open the path editor, so Enter picked home itself, and blik loaded home with its
+subfolders. The route that works: `~`, then `/` (the path editor, prefilled with home), the path
+relative to home, Enter, Enter. The owner's "yes" for Open folder most likely saw a home walk:
+about 95,700 pictures under the owner's home (hidden folders skipped, counted read-only), scanned
+on the window thread. H-60's ctrl+o step gave the same wrong route. The evidence for D-146 is the
+headless dialog-test on the installed package, which types the path through `/`.
+
+The lesson for the owner tests: every key route an `hNN.sh` prescribes is replayed headless
+before it is handed over (a GUI KB lesson, testing page). A guard for a pick of home or `/` is the
+owner's call (H-63).
