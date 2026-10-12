@@ -19,6 +19,21 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-62** (2026-10-12, closes your two H-60 notes, journal 0140; then tag v0.6.34) Try Open
+  folder with subfolders and F10's menu bar on top in the 0.6.34 package.
+  1. Install it:
+     `cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf && cd ..`
+  2. Run the test from the repo root: `sh h62.sh`. It checks the version, runs the chrome and
+     dialog tests against the installed blik headless (about 1 minute, nothing on your screen),
+     then opens copies of `~/tmp/blik_test/PHOTOS` in `~/tmp/blik_test/h62` (removed at the end)
+     twice with the toolbar:
+     - first: F10 puts the menu bar on the very top and the toolbar below it; Esc moves it back;
+       ctrl+shift+o, `~`, type `tmp/blik_test/h62/nest`, Enter, Enter: the bottom line says
+       5 images (recursive); q quits;
+     - second, with `open_folder_recursive = false` in its config: the same pick says 3 images;
+       q quits.
+     After each run you answer y or n, and one line at the end; everything goes to `h62.log`.
+  Report back: "done".
 - **H-57** (2026-10-12, rules T-072) Should the cull keys work inside the collage? Today
   the collage refuses them ("1: not in the collage yet - close it first (w)"), so you leave
   the collage to cull. The script works on a copy of `~/tmp/blik_test/PHOTOS` in
