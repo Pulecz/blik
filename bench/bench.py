@@ -368,6 +368,10 @@ class GpuLoad:
         return {"device": self.mon.device, "batch": vals, "tick_ms": self.mon.cost_ms()}
 
 
+# What `just bench-build` compiles in (justfile); the preflight refuses a blik without them.
+BENCH_FEATURES = ("turbo", "heif", "libwebp", "jxl")
+
+
 def owner_canaries():
     """{pid: comm} of the owner's terminals and Claude sessions (our uid): recorded before a batch, all
     must be alive after it - the proof the bench killed nothing of theirs (unda's batch 1 did the same)."""
@@ -1428,8 +1432,16 @@ class Bench:
             log(f"FAIL: contenders already running: {running} (single-instance handoff would time a no-op)")
             ok = False
         if not self.blik_bin.exists():
-            log(f"FAIL: {self.blik_bin} missing (cargo build --release -p blik)")
+            log(f"FAIL: {self.blik_bin} missing (just bench-build)")
             ok = False
+        else:
+            # The bench build has every decoder (`just bench-build`); a plain `cargo build` lacks heif and
+            # libwebp, and blik then shows nothing for an AVIF / HEIC (2026-10-12, t068-check).
+            ver = sh([str(self.blik_bin), "--version"]).stdout
+            missing = [f for f in BENCH_FEATURES if f" {f}" not in ver.split("features:", 1)[-1].replace(")", " ")]
+            if missing:
+                log(f"FAIL: {self.blik_bin} lacks {', '.join(missing)} ({ver.strip()}): run `just bench-build`")
+                ok = False
         for v in self.viewers.values():
             log(f"  {v.name:10} {'ok ' if v.installed() else 'ABSENT'} {v.version()}")
         # False-positive check: 5 s of probe on the empty workspace must show no change.

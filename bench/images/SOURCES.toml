@@ -370,6 +370,7 @@ page = "https://commons.wikimedia.org/wiki/File:North_Brofjorden_at_Sandvik_-_ju
 license = "CC0"
 author = "W.carter"
 sha1 = "dd7fbbe7490aff5d732488475e4066b8b3819c8f"
+sha256 = "caa2c1537b19f93db52f12fbcc86a27d29813c42cdd0b536bb0114c1a8764c61"
 
 [[file]]
 name = "cc0-camera-02.jpg"
@@ -380,6 +381,7 @@ page = "https://commons.wikimedia.org/wiki/File:North_Brofjorden_at_Sandvik_-_po
 license = "CC0"
 author = "W.carter"
 sha1 = "e863fcd9229315cee14ba76589790c5ce342d50e"
+sha256 = "4dec05d5146e0e004aa9c06a9a73f21ef932dcb0501aff001d1d549616b0afb8"
 
 [[file]]
 name = "cc0-camera-03.jpg"
@@ -390,6 +392,7 @@ page = "https://commons.wikimedia.org/wiki/File:Bent_part_of_a_heat_exchanger_in
 license = "CC0"
 author = "W.carter"
 sha1 = "a48f59e994f95cdf2b8d8eaddbfc1767eb04bff6"
+sha256 = "c85348c7fd71d1b4215547cabb3c7e918b15bb6c47fdd2885c163e8675682d08"
 
 [[file]]
 name = "cc0-camera-04.jpg"
@@ -400,6 +403,7 @@ page = "https://commons.wikimedia.org/wiki/File:Quill-shaped_cirrus_cloud.jpg"
 license = "CC0"
 author = "W.carter"
 sha1 = "05cd797b9e461f2e6ff76fa7bb7581ae7b3c19b8"
+sha256 = "ddff7a45be2e828b77da06ffe621fdd9c998a13334e86bf995327a286e997084"
 
 [[file]]
 name = "cc0-camera-05.jpg"
@@ -410,6 +414,7 @@ page = "https://commons.wikimedia.org/wiki/File:Snow_crystals_glittering_in_stro
 license = "CC0"
 author = "W.carter"
 sha1 = "d991286ed8ac33c990100b7c8578cc2b9d88baf3"
+sha256 = "76768c4298be1d4e2d32309792f5bfa4e5c0caf5d01b07cdda3ea392935d5618"
 
 [[file]]
 name = "cc0-camera-06.jpg"
@@ -420,6 +425,7 @@ page = "https://commons.wikimedia.org/wiki/File:Spruce_forest_at_Holma.jpg"
 license = "CC0"
 author = "W.carter"
 sha1 = "b1fabcd9ee1485df7ac86b5e19463222072307a2"
+sha256 = "378db84c70a3abcb9476fd20ba325c30be377cc0a51af7b72cb3deaedf3975ee"
 
 [[file]]
 name = "cc0-camera-07.jpg"
@@ -430,6 +436,7 @@ page = "https://commons.wikimedia.org/wiki/File:St%C3%A5ngehuvud_red_granite_cli
 license = "CC0"
 author = "W.carter"
 sha1 = "f0d1ac7d9569428714b91292bf52cddae9a0f607"
+sha256 = "0656a457b3f7121f3d5c4c5ec77a050a7a1d27e7793046d9dfa66359f4a4f9c7"
 
 [[file]]
 name = "cc0-camera-08.jpg"
@@ -440,6 +447,7 @@ page = "https://commons.wikimedia.org/wiki/File:Tinder_fungus_on_a_dead_pine_in_
 license = "CC0"
 author = "W.carter"
 sha1 = "9790418d1b73fe8d247c5e5327c80343cf965b8f"
+sha256 = "6d5670e6163f4547a89511df330bc2acdfc006655d7f523ac777f1680e4d96bb"
 
 [[file]]
 name = "cc0-camera-09.jpg"
@@ -450,6 +458,7 @@ page = "https://commons.wikimedia.org/wiki/File:Tugboats_Boss_and_Svitzer_Hymer_
 license = "CC0"
 author = "W.carter"
 sha1 = "2e2fe6adb2fcca57bb351440bcb0646c567bce8c"
+sha256 = "85b3d998523ad9947f8d011d648d3d37c9b1c7984536d7a1a702478996c7f6ef"
 
 [[file]]
 name = "cc0-camera-10.jpg"
@@ -460,6 +469,7 @@ page = "https://commons.wikimedia.org/wiki/File:Snow_crystals_glittering_in_stro
 license = "CC0"
 author = "W.carter"
 sha1 = "46e3cf5be010c8baa363e0353a92ad2beff1e9c7"
+sha256 = "6bb54cf8db44aebcb85782227f7525e2344a6a969309cab4c038544382170cbf"
 
 [[file]]
 name = "cc0-12mp.jpg"
@@ -470,6 +480,7 @@ page = "https://commons.wikimedia.org/wiki/File:Mt_Hiei_Winter.JPG"
 license = "CC0"
 author = "Hahifuheho"
 sha1 = "eab7f31fd612ea7e1fe4704f1d2d19fc1b26b88f"
+sha256 = "1ec0fc8c1c23aad6ccde533ff986ed5d964bcab1fb6e9b32e746eaa4985aacde"
 
 [[file]]
 name = "cc0-24mp.jpg"
@@ -480,6 +491,7 @@ page = "https://commons.wikimedia.org/wiki/File:Man_playing_an_acoustic_brazilia
 license = "CC0"
 author = "Wilfredor"
 sha1 = "b2727abb64fc070092d76f3d2bffc2238dde64c2"
+sha256 = "ce2b3e6789affe99349e2b4b69badc667a8b045aaa60a9d8dac07437f8772ac9"
 
 [[file]]
 name = "cc0-50mp.jpg"
@@ -490,6 +502,7 @@ page = "https://commons.wikimedia.org/wiki/File:York_Minster_Chapter_House_Ceili
 license = "CC0"
 author = "Michael D Beckwith"
 sha1 = "33cc67d1d05bb16fd7fc7f6076b3e8337fa3ee64"
+sha256 = "173bb4cc67382fcffe78e66b200178d501fa91dfe97de91eb4df3f8792ec41d8"
 
 [[file]]
 name = "cc0-58mp.jpg"
@@ -500,6 +513,7 @@ page = "https://commons.wikimedia.org/wiki/File:Cathedral_of_the_Holy_Trinity,_Q
 license = "CC0"
 author = "Wilfredor"
 sha1 = "21420f8e8563b48e9ff5eada1eed568428e5232d"
+sha256 = "439d1318a18ab82120669517a92d5bf90a14765556a320a614f7a75007e46457"
 
 [[file]]
 name = "cc0-pano-79mp.jpg"
@@ -510,6 +524,7 @@ page = "https://commons.wikimedia.org/wiki/File:Krigsgiljan_at_Loddebo.jpg"
 license = "CC0"
 author = "W.carter"
 sha1 = "e32d61ec27e9624fbad5b84706b7f4b65bc8eea0"
+sha256 = "bb203a1c083ed68d91f9886dea08ac82c8ebff231cd02c20378ec2c7e0965ece"
 
 [[file]]
 name = "cc0-pano-155mp.jpg"
@@ -520,6 +535,7 @@ page = "https://commons.wikimedia.org/wiki/File:Neuschwanstein_Castle_2024-02.jp
 license = "CC0"
 author = "Wilfredor"
 sha1 = "2c84ad5232328bd5c87800b9e0cbd94c8f662aa8"
+sha256 = "98844a6bbb204f5c43f6b5fba0e162c4f31ff06190ab699a4b5f3e8f7e8122ed"
 
 [[file]]
 name = "cc0-gif-anim-big.gif"
@@ -530,3 +546,4 @@ page = "https://commons.wikimedia.org/wiki/File:Venus_von_Willendorf_rotating.gi
 license = "CC0"
 author = "photographer User:Thirunavukkarasye-Raveendran"
 sha1 = "5578fb4ae62ea4619a8af687900ac207f38eebe8"
+sha256 = "0eba23afd0cfb20dc80e9e6970dd64d725aa47ab683e2e4cf38d81a2891e3529"

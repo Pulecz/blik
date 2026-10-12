@@ -652,3 +652,35 @@ compare = { a = ["p-g80"], b = ["hl-p-g80"], controls = ["swayimg", "qview"], sk
 [[parity3.chunk]]
 id = "parity-gallery"
 compare = { a = ["p-gallery"], b = ["hl-p-gallery"], controls = ["swayimg"], skip = ["open_ncc_fit", "idle_vram_dev_delta"] }
+
+# --- T-068's check (headless, ~10 min, no display): every bench mode once on the CC0 sets (D-153) ---
+[t068-check]
+note = "T-068: open / next / idle / zoom / gallery and the formats once on the public-* CC0 sets, headless, blik + controls"
+command = ["python", "-I", "bench/bench.py", "--no-net"]
+checks = { disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+
+[[t068-check.chunk]]
+id = "hl-camera"
+args = ["--rig", "headless", "--set", "public-camera", "--viewers", "blik,swayimg,qview", "--runs", "3", "--next", "--idle", "--idle-runs", "2", "--zoom"]
+estimate_min = 2
+
+[[t068-check.chunk]]
+id = "hl-sizes"
+args = ["--rig", "headless", "--set", "public-sizes", "--viewers", "blik,swayimg,qview", "--runs", "2", "--next", "--first", "d-50mp.jpg", "--second", "e-58mp.jpg"]
+estimate_min = 2
+
+[[t068-check.chunk]]
+id = "hl-pano"
+args = ["--rig", "headless", "--set", "public-sizes", "--viewers", "blik,swayimg,qview", "--runs", "2", "--next", "--first", "f-pano-79mp.jpg", "--second", "g-pano-155mp.jpg"]
+estimate_min = 2
+
+[[t068-check.chunk]]
+id = "hl-formats"
+# no --next: every public-formats file is the same photo, a next shows no change (2026-10-12)
+args = ["--rig", "headless", "--set", "public-formats", "--viewers", "blik,swayimg,qview", "--runs", "2", "--first", "06-avif.avif", "--second", "07-heic.heic"]
+estimate_min = 2
+
+[[t068-check.chunk]]
+id = "hl-gallery"
+args = ["--rig", "headless", "--set", "public-camera", "--viewers", "blik", "--runs", "1", "--gallery", "--gallery-runs", "2"]
+estimate_min = 2

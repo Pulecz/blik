@@ -1,0 +1,80 @@
+{
+ "chunks": {
+  "hl-camera": {
+   "csv": [
+    "bench/results/2026-10-12-desktop-public-camera-headless-t068-check-hl-camera.csv"
+   ],
+   "finished": "2026-10-12 13:25",
+   "foreign": {
+    "foreign_other_l3_mean": 0.208,
+    "foreign_other_l3_peak": 0.949,
+    "foreign_own_l3_mean": 0.193,
+    "foreign_own_l3_peak": 0.799
+   },
+   "minutes": 1.6,
+   "note": "foreign cores own 0.19 mean, 0.80 peak; other 0.21 mean, 0.95 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "hl-formats": {
+   "csv": [
+    "bench/results/2026-10-12-desktop-public-formats-headless-t068-check-hl-formats.csv"
+   ],
+   "finished": "2026-10-12 13:38",
+   "foreign": {
+    "foreign_other_l3_mean": 0.42,
+    "foreign_other_l3_peak": 1.668,
+    "foreign_own_l3_mean": 0.423,
+    "foreign_own_l3_peak": 0.879
+   },
+   "minutes": 5.1,
+   "note": "foreign cores own 0.42 mean, 0.88 peak; other 0.42 mean, 1.67 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "hl-gallery": {
+   "csv": [
+    "bench/results/2026-10-12-desktop-public-camera-headless-t068-check-hl-gallery.csv"
+   ],
+   "finished": "2026-10-12 13:31",
+   "foreign": {
+    "foreign_other_l3_mean": 0.354,
+    "foreign_other_l3_peak": 0.72,
+    "foreign_own_l3_mean": 0.051,
+    "foreign_own_l3_peak": 0.15
+   },
+   "minutes": 0.3,
+   "note": "foreign cores own 0.05 mean, 0.15 peak; other 0.35 mean, 0.72 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "hl-pano": {
+   "csv": [
+    "bench/results/2026-10-12-desktop-public-sizes-headless-t068-check-hl-pano.csv"
+   ],
+   "finished": "2026-10-12 13:27",
+   "foreign": {
+    "foreign_other_l3_mean": 0.419,
+    "foreign_other_l3_peak": 0.949,
+    "foreign_own_l3_mean": 0.203,
+    "foreign_own_l3_peak": 0.78
+   },
+   "minutes": 0.8,
+   "note": "foreign cores own 0.20 mean, 0.78 peak; other 0.42 mean, 0.95 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "hl-sizes": {
+   "csv": [
+    "bench/results/2026-10-12-desktop-public-sizes-headless-t068-check-hl-sizes.csv"
+   ],
+   "finished": "2026-10-12 13:26",
+   "foreign": {
+    "foreign_other_l3_mean": 0.252,
+    "foreign_other_l3_peak": 0.919,
+    "foreign_own_l3_mean": 0.39,
+    "foreign_own_l3_peak": 0.749
+   },
+   "minutes": 0.7,
+   "note": "foreign cores own 0.39 mean, 0.75 peak; other 0.25 mean, 0.92 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  }
+ },
+ "marks": []
+}

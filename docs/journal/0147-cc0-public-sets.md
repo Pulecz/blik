@@ -37,6 +37,24 @@ About 339 MB to download. `bench/make-sets.py --set
 public-camera,public-sizes,public-formats` builds the folders and their SET.toml;
 `bench/fetch.py` pins each file's sha256 at the first fetch.
 
+## Results (after bench_kit's runs, 13:00-13:40)
+- **Fetched:** all 17 files from Wikimedia, each checked against its SHA-1, their sha256 now
+  pinned in SOURCES.toml. Wikimedia's rate limit stopped the download for 10 minutes after
+  eight quick files (a `429` with `Retry-After: 600`; `--pause 1` asked for it).
+- **Built:** public-camera 10 files (103 MB), public-sizes 9 (224 MB), public-formats 19
+  (257 MB); their SET.toml files are tracked.
+- **Every bench mode on them, headless** (run `t068-check`, blik + swayimg + qView): camera
+  open 150 ms, next 24 ms, idle and zoom; 50 / 58 MP open 498 ms; the 79 / 155 MP panoramas
+  open 587 ms; the AVIF opens in 145 ms; the gallery. Each run's capture time 5-7 ms.
+- **Two wasted runs, both the session's:** the first formats chunk ran on a `cargo build`
+  without `heif`, so blik's AVIF opens each sat out their timeout (qView has no AVIF reader
+  at all); the second asked for `next` on a set whose files are one photo, so each next
+  waited 10 s for a change. bench.py's preflight now refuses a blik that lacks `turbo`,
+  `heif`, `libwebp` or `jxl` and names `just bench-build`; the formats chunk has no
+  `--next`. The owner: "all other benchmarks had to wait for your failure".
+- **T-068 is done:** proof shots for published numbers come from these sets (the night's
+  `baseline-public`, journal 0148).
+
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** Commons' licence field is right for each file. **Would break if:** a file is
   relicensed or deleted; the pinned SHA-1 then fails the fetch loudly.
