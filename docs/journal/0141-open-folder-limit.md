@@ -72,3 +72,17 @@ dialog-test 25/25; chrome-test 33, ipc-test 117, compare-test 36, collage-test 4
 ## How to verify
 `just dialog-test`; by hand: `[advanced] open_folder_limit = 5`, ctrl+shift+o on a folder
 with more than 5 pictures.
+
+## The owner's package test (H-64, 2026-10-12)
+The installed 0.6.35 passed chrome-test 32/32 and dialog-test 25/25 headless (the limit's
+three checks included). The guard: "Yes" (refused with a line, the list kept; the nest
+opened with 5). The script's refusal count came back empty: the owner browsed by clicking,
+so the refused pick was not the `photos` folder the check looked for. Packaging unchanged.
+Tag v0.6.35 on 16875c2.
+
+Three notes, for 0.6.36 (journal 0146):
+- the wording: "No, too polite, don't say sorry, simply say 'cannot open'";
+- the colour: "not in white letters. Not enough contrast." (then: amber on a dark plate);
+- the picker: "there is no 'type $path' it's only clicking" (the path line hid behind `/`
+  and a small icon); then "Make it configurable, blik is keyboard heavy first, so path line
+  always visible and config brings back the clicking the tiny icon."

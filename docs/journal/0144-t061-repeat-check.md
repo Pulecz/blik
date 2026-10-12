@@ -39,6 +39,13 @@ day 1 into `bench/results/parity-run1/`, would have dropped day 1 from git
 - **T-061 is done:** the cause is recorded (journal 0142: the probe's capture slows as the
   machine stays up), and on one uptime band the DP-1 rig repeats.
 
+## Two more tasks closed by the same run (2026-10-12, after the owner's H-64)
+- **T-060** (done when: a DP-1 reliability run logs no 3440x1385 window, and A/B, A/C PASS):
+  no titlebar window in any of the three CSVs (`grep -c 3440x1385` = 0), both PASS.
+- **T-057** (done when: the placement run names the step that holds the 55 ms, then a pinned
+  reliability run PASSes): the placement run named wgpu's `set_window` (journals 0105,
+  0107); this run is pinned (D-116, the default `--cpus big`) and PASSes.
+
 ## What stays open
 - DP-1 runs compare only within one uptime band; the bench now warns at over a day up or
   swap in use (journal 0143). The kit's preflight and compare do not know about it yet: a
