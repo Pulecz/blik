@@ -380,3 +380,24 @@ checks = { display = "DP-1", mode = "3440x1440@175Hz", disk = "bench", contender
 id = "pc"
 args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "30", "--next", "--idle", "--idle-runs", "3", "--cpus", "big"]
 estimate_min = 6
+
+# --- T-076's check (headless, ~8 min, no display): each run carries probe_capture_ms and the CSV its `# capture:`
+# header, so the kit's compare shows (and gates) the capture medians without --capture (bench_kit:D-025) ---
+[t076-check]
+note = "T-076: probe_capture_ms per run + the # capture: header, read by bench_kit's compare from the CSV alone"
+command = ["python", "-I", "bench/bench.py", "--no-net"]
+checks = { disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+
+[[t076-check.chunk]]
+id = "hl-a"
+args = ["--rig", "headless", "--set", "g80-jpeg", "--viewers", "blik,swayimg", "--runs", "5", "--next"]
+estimate_min = 3
+
+[[t076-check.chunk]]
+id = "hl-b"
+args = ["--rig", "headless", "--set", "g80-jpeg", "--viewers", "blik,swayimg", "--runs", "5", "--next"]
+estimate_min = 3
+
+[[t076-check.chunk]]
+id = "hl-ab"
+compare = { a = ["hl-a"], b = ["hl-b"], controls = ["swayimg"] }

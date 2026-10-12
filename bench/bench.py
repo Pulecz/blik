@@ -216,6 +216,9 @@ class Probe(threading.Thread):
         # Set by the loop once it is paused and no capture is in flight (see hold()).
         self.held = threading.Event()
         self.error = None
+        # Every capture's duration (s), never cleared: a run's probe_capture_ms is their median since the
+        # run's mark (T-076, bench_kit:D-025). dur_base is the index of dur_log[0] once old ones are dropped.
+        self.dur_log, self.dur_base = [], 0
 
     def hold(self, timeout=0.5):
         """Pause, and return once the capture in flight (if any) has finished."""
@@ -239,6 +242,10 @@ class Probe(threading.Thread):
                 self.samples.append(((t0 + t1) / 2, t1 - t0, m, s, gray))
                 if len(self.samples) > 20000:
                     del self.samples[:10000]
+                self.dur_log.append(t1 - t0)
+                if len(self.dur_log) > 200000:
+                    del self.dur_log[:100000]
+                    self.dur_base += 100000
 
     def clear(self):
         with self.lock:
@@ -247,6 +254,16 @@ class Probe(threading.Thread):
     def snapshot(self):
         with self.lock:
             return list(self.samples)
+
+    def dur_mark(self):
+        """A mark for durs_since: the number of captures so far."""
+        with self.lock:
+            return self.dur_base + len(self.dur_log)
+
+    def durs_since(self, mark):
+        """The capture durations (s) since `mark`."""
+        with self.lock:
+            return self.dur_log[max(0, mark - self.dur_base):]
 
 
 def gpu_mem(pid):
@@ -485,6 +502,9 @@ class Bench:
         self.border_prev = None
         self.rig["probe"] = ("grim region probe, PAUSED from each launch until its window maps (D-117) and during idle / "
                              "occluded / panel windows (journal 0099)")
+        # T-076 (bench_kit:D-025): a screen time is only as steady as the probe's capture; the kit's compare marks a
+        # row `cap ` (not judged) when the run's median capture moved over 3 ms between the sides.
+        self.rig["capture"] = "probe_capture_ms: open_t_image, open_t_map, open_t_change, next_t_image, probe_delta_internal"
         self.rig["set"] = args.set
         # T-062 (D-124): the seeds under bench/seed/blik*/ set `[ui] chrome = "minimal"`.
         self.rig["blik_chrome"] = "minimal (bench/seed/blik*/blik/config.toml)"
@@ -1042,6 +1062,7 @@ class Bench:
         timeout = 15 if calibrate else (60 if cond in ("file-cold", "full-cold") or run == 0 else 20)
         valid = not stray
         rows = []
+        cap_mark = self.probe.dur_mark()
 
         def add(metric, unit, value, extra=""):
             rows.append([viewer.name, viewer.version(), cond, metric, unit, run, f"{value:.1f}" if isinstance(value, float) else value, "yes" if valid else "no", (note + "; " + extra).strip("; ")])
@@ -1130,7 +1151,8 @@ class Bench:
                 # The O-13 split of that open (all from blik's --verbose stamps, ms since its main()):
                 # blik's own start, the toolkit's steps (journal 0104) up to App::new, the first ui() frame,
                 # then decode / scale / upload of image 1.
-                for key, metric, note in (
+                # `desc`, not `note`: the loop variable used to overwrite the run's note for every later row
+                for key, metric, desc in (
                     ("t_run_native", "blik_t_run_native", "ms from main() to eframe::run_native (blik's own start: config, file list)"),
                     ("t_event_loop", "blik_t_event_loop", "ms from main() to the winit event loop (Wayland connection)"),
                     ("t_window", "blik_t_window", "ms from main() to the window created (its first configure)"),
@@ -1145,7 +1167,7 @@ class Bench:
                     ("upload_ms", "blik_upload_ms", "max_tex downscale + ColorImage + load_texture of the first image (UI thread)"),
                 ):
                     if key in stamps:
-                        add(metric, "ms", stamps[key], note)
+                        add(metric, "ms", stamps[key], desc)
                 if "decode_ms" in stamps:
                     log("blik stamps: " + " ".join(f"{k}={stamps[k]:.0f}" for k in ("t_run_native", "t_event_loop", "t_window", "t_wgpu_instance", "t_wgpu_device", "t_integration", "t_egui_winit", "t_app_new", "t_first_frame", "mono_ms", "decode_ms", "scale_ms", "upload_ms") if k in stamps))
         if run == 1 and not grid:
@@ -1163,6 +1185,10 @@ class Bench:
             self.run_idle(viewer, cond, run, proc, add, occluded)
         if zoom and not grid and viewer.zoom_key:
             self.run_zoom(viewer, run, proc, add)
+        durs = self.probe.durs_since(cap_mark)
+        if durs:
+            # T-076: the median grim duration of this run's samples (the last-50 max stays in the notes)
+            add("probe_capture_ms", "ms", statistics.median(durs) * 1000, f"n={len(durs)}")
         self.terminate(proc, viewer)
         drift = self.check_sandbox()
         if drift:
@@ -1381,6 +1407,13 @@ class Bench:
         running = self.contenders_running()
         fs = sh(["stat", "-f", "-c", "%T", str(self.scratch)]).stdout.strip()
         log(f"scratch {self.scratch} fs={fs} free={free:.1f}G load1={load:.2f} governor={self.rig['governor']}")
+        up_d = float(Path("/proc/uptime").read_text().split()[0]) / 86400
+        mem = dict(l.split(":", 1) for l in Path("/proc/meminfo").read_text().splitlines() if ":" in l)
+        swap_mb = (int(mem["SwapTotal"].split()[0]) - int(mem["SwapFree"].split()[0])) // 1024
+        if up_d > 1 or swap_mb > 0:
+            # journal 0142: on DP-1 every viewer's screen time grows with uptime (13 ms capture fresh, 25 at 3.5 days)
+            log(f"WARNING: up {up_d:.1f} days, {swap_mb} MB swapped: DP-1 screen times drift with uptime (journal 0142); "
+                "compare only runs of one uptime band, or reboot first")
         ok = True
         if free < 10:
             log("FAIL: need >= 10 GB free on the scratch filesystem")
