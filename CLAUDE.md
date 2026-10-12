@@ -150,7 +150,8 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   the same parallel batch.
 - Estimates (D-137): every plan step and every task the owner calls small gets a minutes
   estimate before it starts, in its plan line (`- [ ] 3. ... (~10 min)`); calibrate against the
-  last close block's `Estimates:` line. A step past twice its estimate, or 15 minutes over, is
+  last close block's `Estimates:` line, and divide the raw guess by 2.5 (owner 2026-10-12: "17m45s
+  not 44 minutes"); a bench run's minutes are its measured duration. A step past twice its estimate, or 15 minutes over, is
   said at once in the progress line (what grew, the new estimate) and the work goes on: the
   owner stops a plan, the session does not, and a complaint about time asks for estimates and
   reports, never a stop. Scope that grows (a check that turns into a fix and a release) is a

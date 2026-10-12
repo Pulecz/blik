@@ -16,8 +16,14 @@ builds minimal, all or in between (D-128, DESIGN 14). blik goes public only at 1
 prepared presentation and convincing benchmark numbers on a public picture set (T-068,
 T-069; privacy D-130). The gates below (D-024, D-111, D-113, D-119) stay as wanted pre-1.0
 work, no longer gates. The order of the next work is D-131 ("### Next" below).
+AMENDED 2026-10-12 (D-151): no task waits for after 1.0. Color management (T-052), RAW preview
+(T-053) and WASM plugins (D-143, RESEARCH_plugins.md) come before it; every "post-1.0" and
+"post-v1" below means "later, still before 1.0". Benchmarks until the release measure blik with
+swayimg and qView as unpublished controls; the comparison with every viewer runs once, overnight,
+before the public release (D-152, T-069), on CC0 / public-domain pictures (D-153, T-068).
 AMENDED 2026-10-09 (D-119): compare view (T-051) is a v1.0 gate again, before the full bench;
-color management (T-052) and RAW preview (T-053) stay post-1.0.
+color management (T-052) and RAW preview (T-053) stay post-1.0 (SUPERSEDED 2026-10-12, D-151:
+before 1.0).
 AMENDED 2026-10-08 (D-111): v1.0 = O-7 (egui 0.37) + R-7 + a delta audit + T-022 + the full
 bench; blik goes public only after O-7. Compare view (T-051), viewer color management (T-052)
 and RAW embedded preview (T-053) stay wanted but are no longer v1.0 gates. The paragraph below
@@ -232,7 +238,7 @@ blik is expected to win) and a decode-isolating metric. Tag on the owner's confi
 ### post-1.0 - polish + extend
 AMENDED 2026-10-11 (D-127, D-131): the IPC remote-control protocol and the a media library organizer integration
 moved up to "### Next"; "post-1.0" in this file now means later and unordered, since 1.0 is
-the end (D-127).
+the end (D-127). AMENDED 2026-10-12 (D-151): later, and still before 1.0.
 Live filter box; collections (central opt-in DB, cross-folder, become the nav set; O-5
 SQLite); flag- buckets; mark range/invert; ratings (0-5, separate from marks); per-image
 view state (O-5); info-overlay `{token}` templates; the ':' + Ctrl+P command palette; Tier-1
@@ -247,6 +253,8 @@ pane-aware benchmark detector + the five calibrate-only viewers published; the g
 metric on the 150k folder (owner-run).
 
 ### post-v1 - the big/aspirational
+AMENDED 2026-10-12 (D-151): before 1.0 too, when the owner orders it; WASM plugins first
+(three proposals in RESEARCH_plugins.md).
 WASM plugins (Tier-2 runtime, DESIGN section 12) + the web build; perceptual near-duplicate
 grouping (burst culling); TUI re-scoped 2026-08-29 to a cull STRIP + one `--print` /
 thumb-to-file CLI verb (kitty graphics protocol, sixel only where foot is the terminal - S4
