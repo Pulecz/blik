@@ -19,6 +19,22 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-65** (2026-10-12, closes your three H-64 notes, journal 0146; then tag v0.6.36) Try the
+  picker's ready path line and the amber refusal in the 0.6.36 package. The key route below was
+  replayed headless first.
+  1. Install it:
+     `cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf && cd ..`
+  2. Run the test from the repo root: `sh h65.sh`. It checks the version, runs the chrome and
+     dialog tests against the installed blik headless (about 1 minute, nothing on your screen),
+     then opens copies of `~/tmp/blik_test/PHOTOS` in `~/tmp/blik_test/h65` (removed at the end;
+     three copies named first, second, third) with `open_folder_limit = 5`:
+     - ctrl+o: the path line is already open; type `/third.JPG`, Enter: third shows;
+     - ctrl+shift+o: type `/../nest`, Enter, Enter: 5 images (recursive);
+     - ctrl+shift+o: type `/../photos`, Enter, Enter: "cannot open: ..." in amber on a dark
+       plate; q quits.
+     You answer y or n, and one line on the amber, the plate or the wording; everything goes to
+     `h65.log`.
+  Report back: "done".
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
 session chases it until the owner moves it back to Run now or Decide.

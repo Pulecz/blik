@@ -109,10 +109,12 @@ chrome-test` 27 checks) = 0.6.32 TAGGED (H-59). H-59's follow-ups (journal 0136)
 (journal 0139): the desktop is not T-061's trigger; the probe's capture time follows uptime (H-61,
 a run after a reboot). H-60's notes (journal 0140, D-146 Open folder with subfolders, D-147 F10's
 bar on top) = 0.6.34 TAGGED (H-62). The bench records foreign GPU load (bench_kit 0.2.10 gpuload).
-Open folder's limit (H-63, D-148, journal 0141) = 0.6.35, the owner's H-64.
+Open folder's limit (H-63, D-148, journal 0141) = 0.6.35.
 H-61 (journal 0142): after a reboot the probe is fast again; T-061's drift builds up with uptime.
 T-076 capture per run (journal 0143); T-061 DONE, the repeat check PASSes on a fresh boot (journal 0144).
 H-45 parity day 2 (journal 0145): the paths and the kit's preview are with bench_kit (O-1).
+0.6.35 TAGGED (H-64). H-64's notes (journal 0146, D-149 the picker's path line ready, D-150 amber alerts on
+a plate, "cannot open") = 0.6.36, the owner's H-65.
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 
