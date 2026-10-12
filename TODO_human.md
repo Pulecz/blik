@@ -19,28 +19,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-60** (2026-10-12, closes T-079 and your H-59 notes; then tag v0.6.33) Install 0.6.33 and try
-  the first-run preview and the file dialogs (journals 0136, 0137). The script:
-  1. checks the version;
-  2. runs the chrome and dialog tests against the installed blik in the bench kit's private
-     headless sway (never your screen, about 1 minute);
-  3. opens a copy of `~/tmp/blik_test/PHOTOS` in `~/tmp/blik_test/h60` with an empty scratch
-     config: the question comes; 2, 3, 4 change the bars behind it; 3 and Enter write toolbar;
-     the "written" line fades after about 5 s; F10's menu bar sits below the toolbar; Esc; q;
-  4. opens it again: ctrl+s, Home, type `~/tmp/blik_test/h60/saved/` in front of the name,
-     Enter saves a copy; the same again is refused and the picker comes back, Esc closes it in
-     one press; u trashes the copy, U brings it back; ctrl+o, `~`, type
-     `tmp/blik_test/h60/photos`, Enter, the down arrow to the third photo, Enter opens it;
-     ctrl+shift+o opens a folder; q.
-
-  The script checks the copy is the photo byte for byte under its own name. After each GUI step
-  you answer y / n, and at the end one line on the picker. Your config and photos are never
-  touched; the copy is removed at the end. Everything goes to `h60.log`.
-  ```
-  cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf && cd .. && sh h60.sh
-  ```
-  Report back: "done" (the LLM reads h60.log; the packaging changed - a new dependency - so it
-  runs namcap on the built package).
 - **H-57** (2026-10-12, rules T-072) Should the cull keys work inside the collage? Today
   the collage refuses them ("1: not in the collage yet - close it first (w)"), so you leave
   the collage to cull. The script works on a copy of `~/tmp/blik_test/PHOTOS` in

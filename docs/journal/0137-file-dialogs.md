@@ -65,3 +65,16 @@ from this commit). No frame is drawn while the picker sits open and idle.
 
 ## How to verify
 `just dialog-test`; by hand: ctrl+s, Home, `~/Desktop/`, Enter; then `u`.
+
+## The owner's package test (H-60, 2026-10-12)
+The installed 0.6.33 passed chrome-test 30/30 and dialog-test 19/19 headless; the config was
+written with `chrome = "toolbar"`; Save a copy as wrote one copy, byte for byte, under the
+photo's own name. namcap on the package: the four known `W:` lines only. Tag v0.6.33 on 3d832de.
+- The first start (journal 0136): "yes ok", and "The menu has to appear on very top, the
+  toolbar has to shift bellow it."
+- The file dialogs: "yes"; the picker: "ctrl+shift+o needs to open files with --recursive",
+  then in chat: "make it a config, default on ... disable it in config if you don't like that
+  ... I love the gui picker, no silly xdg_desktop_portal".
+
+Both notes became journal 0140: Open folder loads subfolders by default (`[view]
+open_folder_recursive`), and F10's menu bar sits on the very top with the toolbar below it.
