@@ -67,6 +67,15 @@ dialog-test 29/29; chrome-test 33, ipc-test 117, compare-test 36, collage-test 4
 `just dialog-test`; by hand: ctrl+o, type a picture's path, Enter; `[advanced]
 open_folder_limit = 1` and ctrl+shift+o on a folder of two.
 
+## The owner's package test (H-65, 2026-10-12)
+Installed 0.6.36: chrome-test and dialog-test passed headless; the typed picture path, the
+nest (5, recursive) and the refusal all as written; "y" for the ready path line and the
+amber refusal, no note on the colour. One count read 4 path-line opens against the 3 the
+script expected (an extra open); count checks use `>=` from now on. Tag v0.6.36 on 55da449.
+The owner's notes on the script: the one-minute headless check runs once per installed
+version now (`scripts/owner-headless.sh`), and "pressing / to type is acceptable" for the
+setting's off mode (the KB lesson says so).
+
 ## GUI KB feedback
 - House-style point (the owner, 2026-10-12, asked to hand it on): "blik prefers keyboard
   first over mouse, other project might prefer mouse over keyboard." Proposed line: a

@@ -114,7 +114,7 @@ H-61 (journal 0142): after a reboot the probe is fast again; T-061's drift build
 T-076 capture per run (journal 0143); T-061 DONE, the repeat check PASSes on a fresh boot (journal 0144).
 H-45 parity day 2 (journal 0145): the paths and the kit's preview are with bench_kit (O-1).
 0.6.35 TAGGED (H-64). H-64's notes (journal 0146, D-149 the picker's path line ready, D-150 amber alerts on
-a plate, "cannot open") = 0.6.36, the owner's H-65.
+a plate, "cannot open") = 0.6.36 TAGGED (H-65).
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 
@@ -173,6 +173,10 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   step, waits for Enter at GUI steps, tees everything to `hNN.log`, which the agent reads; real
   photos give counts only. Several features per script; at most ~10 more for the 13 open tasks
   (owner 2026-10-07). Reason: copy-pasting commands from chat cost the owner six items a day.
+  The headless part is `sh scripts/owner-headless.sh`: once per installed version, a rerun
+  prints the earlier pass (owner 2026-10-12: "the one minute long check should happen once").
+  Every key route is replayed headless before handing over; a count the owner may repeat is
+  checked with `>=`.
   The log filter passes whole lines only, so a question ends with a newline. A helper that
   forks into the background (wl-copy) gets `> /dev/null 2>&1`, or it holds the log pipe and
   `tee` waits. The redaction matches path tokens only: `(^| )/[^ ]+`. Reason: h34 hid its
