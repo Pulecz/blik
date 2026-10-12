@@ -1572,7 +1572,8 @@ WASM (S19) joins when the owner rules on D-143; `video` (S17) is not built (D-14
   same set (D-051). One AUR package.
 - **What a build has:** `blik --version` lists the features compiled in, so a bug report
   names its build (proposed).
-- D-016's WASM runtime plugins stay post-v1; nothing here needs them.
+- D-016's WASM runtime plugins stay post-v1; nothing here needs them. SUPERSEDED 2026-10-12
+  (D-151): before 1.0; three proposals and a survey in RESEARCH_plugins.md, the owner picks (H-66).
 
 ## 15. IPC control protocol (T-063, T-064; D-015, D-131, O-3)
 

@@ -48,6 +48,24 @@ session chases it until the owner moves it back to Run now or Decide.
   Report back: "done" (the LLM reads h57.log).
 
 ## Decide
+- **H-66** (2026-10-12, unblocks the WASM plugins, D-151, RESEARCH_plugins.md) Which three
+  WASM plugins first? A plugin runs sandboxed: it sees a picture's pixels or its EXIF and returns a
+  picture, a number or a name; no files, network or clock (S19 measured wasmtime at 1.84x native,
+  +11.3 MB to the binary behind an optional `wasm` feature; wasmi +2.4 MB, 20x slower). blik never
+  edits pixels on disk (D-003), so the candidates look, measure or name:
+  - **A. Sharpness score:** a focus number per picture; sort a burst sharpest first, mark the
+    blurry ones for the cull. Done when: a sort / mark-below key, the score in the info overlay, a
+    headless test on a sharp and a blurred copy.
+  - **B. Focus peaking and clipping:** in-focus edges and blown / crushed areas drawn over the
+    picture while viewing, a key toggles it, never saved. Done when: the key, the overlay, a
+    headless pixel probe sees the peaking colour on a sharp edge.
+  - **C. Rename rule:** your own naming scheme from EXIF (date, camera, lens, a counter) for `blik
+    rename` and the GUI's rename. Done when: `blik rename --plugin X` dry-runs and applies through
+    blik's never-overwrite file layer, a test on generated files.
+  - alternates: **D. LUT preview** (a .cube film look while viewing, never saved) for B; **E.
+    Exposure hints** (clipping and mean exposure as numbers, a too-dark / too-bright filter) for A.
+  Proposed: A, B, C (the cull, the view, the organizer: one each).
+  Report back: three letters, e.g. "A B C".
 - **H-4** (2026-10-06, unblocks R-7, the slow-machine check; pre-1.0 work since D-127) The
   Toshiba Portege Z20 (Core m5-6Y57, exarch's S1 box, powered on only on demand). Ruled
   2026-10-11: blik sessions reach it through exarch, which prepares the box from blik's
