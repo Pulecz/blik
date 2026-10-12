@@ -22,6 +22,8 @@ pub enum Action {
     Edits(Vec<EditUndo>),
     /// A GUI export (alt+s / alt+x, D-070): undo deletes the copies it made, while unchanged.
     Export(crate::batch::Export),
+    /// Save a copy as (T-079): undo trashes the copy while unchanged.
+    Saved(crate::save::Saved),
 }
 
 /// One redoable action: what an undo brought back.
@@ -31,6 +33,8 @@ pub enum Redo {
     Edits(Vec<EditUndo>),
     /// Run an undone export again (new files; the old names may be free or get ` (n)`).
     Export(crate::batch::Export),
+    /// Bring a saved copy back from the trash (T-079).
+    Saved(crate::save::Saved),
 }
 
 struct Entry {
@@ -140,7 +144,7 @@ fn action_memory(a: &Action) -> u64 {
     match a {
         Action::Edit(r) => memory_bytes(r),
         Action::Edits(rs) => rs.iter().map(memory_bytes).sum(),
-        Action::Cull(_) | Action::Export(_) => 0,
+        Action::Cull(_) | Action::Export(_) | Action::Saved(_) => 0,
     }
 }
 
@@ -148,7 +152,7 @@ fn redo_memory(r: &Redo) -> u64 {
     match r {
         Redo::Edit(e) => memory_bytes(e),
         Redo::Edits(es) => es.iter().map(memory_bytes).sum(),
-        Redo::Cull(_) | Redo::Export(_) => 0,
+        Redo::Cull(_) | Redo::Export(_) | Redo::Saved(_) => 0,
     }
 }
 

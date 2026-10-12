@@ -105,7 +105,11 @@ const fn sub(name: &'static str, c: Command) -> Item {
 }
 
 const FILE: &[Item] = &[
+    top(C::OpenFile),
+    top(C::OpenFolder),
     top(C::Recent),
+    Separator,
+    top(C::SaveCopy),
     top(C::OpenWithMenu),
     Separator,
     top(C::Shrink),
@@ -271,6 +275,9 @@ impl Command {
             C::OpenWithMenu => "Open with...",
             C::CopyImage => "Copy the picture",
             C::CopyPath => "Copy the path",
+            C::OpenFile => "Open...",
+            C::OpenFolder => "Open folder...",
+            C::SaveCopy => "Save a copy as...",
             C::Help => "Keys",
             C::Quit => "Quit",
             C::MoveToTarget(n) | C::CopyToTarget(n) | C::OpenWith(n) | C::SetTarget(n) => {

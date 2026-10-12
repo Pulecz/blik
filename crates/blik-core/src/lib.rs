@@ -34,6 +34,7 @@ pub mod playlist;
 pub mod prefetch;
 pub mod recent;
 pub mod recompress;
+pub mod save;
 pub mod scan;
 pub mod session;
 pub mod sheet;

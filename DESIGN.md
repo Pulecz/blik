@@ -1770,6 +1770,11 @@ and pan), darktable's culling sync (RESEARCH_culling-tools.md 2.1, 2.2, 2.5).
 
 ## 18. File dialogs: Open and Save a copy as (T-079; D-145)
 
+BUILT 0.6.33 (journal 0137). As built, beyond the plan: Esc closes the picker in one press (blik
+catches it); a `~` in the picked path means home (ctrl+s, Home, `~/Desktop/`, Enter saves there);
+a name taken at save time reopens the picker in that folder; Open is refused while compare or the
+collage is up.
+
 The owner, 2026-10-12: "I think we will also need file dialog picker, open and save path,
 right? because if you want to save current image to e.g. ~/Desktop how would you do it?" The
 tree can do it today only through a target slot (walk to the folder, a digit sets target N,

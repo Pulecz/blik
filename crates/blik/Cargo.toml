@@ -26,6 +26,9 @@ libc = "0.2"
 arboard = { version = "3.6.1", default-features = false, features = ["wayland-data-control"] }
 # The IPC replies and events (T-063, D-135): the same serde_json blik-core parses with.
 serde_json = { version = "1", optional = true }
+# File > Open / Save a copy as (T-079, D-145): the in-app picker. Default features off (serde,
+# default_fonts: eframe brings the fonts); its egui ^0.36 is the one eframe re-exports.
+egui-file-dialog = { version = "=0.15.0", default-features = false }
 # Toolbar icons (T-062, D-144): the Phosphor icon font, regular weight only (+489 KB), added to egui's
 # fonts only when a bar first shows. Its egui ^0.36 is the one eframe re-exports (one egui in Cargo.lock).
 egui-phosphor = { version = "=0.14.0", default-features = false, features = ["regular"], optional = true }

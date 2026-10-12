@@ -31,8 +31,8 @@
 #   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
 #   pan_left pan_right pan_up pan_down | trash delete_permanent undo redo | mark_toggle mark_clear |
 #   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | copy_image copy_path |
-#   open_with open_with_1..open_with_9 | help (the key list) | menu_bar chrome_minimal chrome_menus
-#   chrome_toolbar chrome_full ([ui] below) | quit
+#   open_with open_with_1..open_with_9 | open_file open_folder save_copy | help (the key list) |
+#   menu_bar chrome_minimal chrome_menus chrome_toolbar chrome_full ([ui] below) | quit
 # Held keys auto-repeat only for movement (next/prev, grid moves, zoom, pan, frame steps) - never for cull.
 
 [keys.viewer]
@@ -114,6 +114,11 @@ f10 = "menu_bar"
 # clipboard: the file itself / its path ([clipboard] below)
 "ctrl+c" = "copy_image"
 "ctrl+shift+c" = "copy_path"
+
+# the file dialogs (T-079): Open... (a picture opens within its folder), Open folder..., Save a copy as...
+"ctrl+o" = "open_file"
+"ctrl+shift+o" = "open_folder"
+"ctrl+s" = "save_copy"
 
 # open with ([open_with] below): o = the chooser (your entries, the desktop's image apps, the
 # default app); e = your first entry, e.g. an editor (open_with_2..open_with_9 are bindable)
@@ -239,6 +244,9 @@ f11 = "toggle_fullscreen"
 f10 = "menu_bar"
 "ctrl+c" = "copy_image"
 "ctrl+shift+c" = "copy_path"
+"ctrl+o" = "open_file"
+"ctrl+shift+o" = "open_folder"
+"ctrl+s" = "save_copy"
 o = "open_with"
 e = "open_with_1"
 "?" = "help"

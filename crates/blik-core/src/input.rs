@@ -178,6 +178,10 @@ pub enum Command {
     OpenWithMenu,
     /// Open the shown image with `[open_with]` entry `n` (1..=9) directly.
     OpenWith(u8),
+    /// File > Open... / Open folder... / Save a copy as... (T-079, D-145): the in-app picker.
+    OpenFile,
+    OpenFolder,
+    SaveCopy,
     /// The key help overlay: every live binding of the current mode, grouped (T-028).
     Help,
     /// Switch the chrome mode for the session (T-062, D-124); `[ui] chrome` keeps it.
@@ -354,6 +358,9 @@ impl Command {
                 crate::chrome::Chrome::Full => "chrome_full",
             },
             Command::MenuBar => "menu_bar",
+            Command::OpenFile => "open_file",
+            Command::OpenFolder => "open_folder",
+            Command::SaveCopy => "save_copy",
             Command::Quit => "quit",
         }
     }
@@ -380,12 +387,12 @@ impl Command {
             WriteRotateCW | WriteRotateCCW | WriteFlipHorizontal | WriteFlipVertical | Crop => {
                 "edit the file"
             }
-            Shrink | ShrinkPrompt | Convert | CopyImage | CopyPath => "export copies",
+            Shrink | ShrinkPrompt | Convert | CopyImage | CopyPath | SaveCopy => "export copies",
             OpenWithMenu | OpenWith(_) => "open with",
             ToggleTree | TreeHop | TreeUp | TreeDown | TreePageUp | TreePageDown | TreeHome
             | TreeEnd | TreeExpand | TreeCollapse | TreeToggleExpand | TreeOpen
             | TreeOpenRecursive | SetTarget(_) | TreeNewFolder | TreeToggleHidden
-            | TreeToggleCounts | Recent => "folders",
+            | TreeToggleCounts | Recent | OpenFile | OpenFolder => "folders",
             Help | Quit => "app",
         }
     }
@@ -533,6 +540,9 @@ impl FromStr for Command {
             "open_with" => Command::OpenWithMenu,
             "help" => Command::Help,
             "menu_bar" => Command::MenuBar,
+            "open_file" => Command::OpenFile,
+            "open_folder" => Command::OpenFolder,
+            "save_copy" => Command::SaveCopy,
             "quit" => Command::Quit,
             other => {
                 if let Some(c) = other
@@ -807,6 +817,16 @@ impl Keymap {
                 },
             )
         };
+        let cs = |k: Key| {
+            KeyChord::new(
+                k,
+                Mods {
+                    ctrl: true,
+                    shift: true,
+                    ..Mods::NONE
+                },
+            )
+        };
         let a = |k: Key| {
             KeyChord::new(
                 k,
@@ -883,6 +903,10 @@ impl Keymap {
             // the menu bar in the `toolbar` chrome mode (T-062, D-124)
             (p(F(10)), MenuBar),
             (c(Char('c')), CopyImage),
+            // the file dialogs (T-079, D-145)
+            (c(Char('o')), OpenFile),
+            (cs(Char('o')), OpenFolder),
+            (c(Char('s')), SaveCopy),
             (
                 KeyChord::new(
                     Char('c'),
@@ -971,6 +995,10 @@ impl Keymap {
             // the menu bar in the `toolbar` chrome mode (T-062, D-124)
             (p(F(10)), MenuBar),
             (c(Char('c')), CopyImage),
+            // the file dialogs (T-079, D-145)
+            (c(Char('o')), OpenFile),
+            (cs(Char('o')), OpenFolder),
+            (c(Char('s')), SaveCopy),
             (
                 KeyChord::new(
                     Char('c'),

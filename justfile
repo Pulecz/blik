@@ -135,6 +135,10 @@ collage-test: bench-build
 chrome-test: bench-build
     python -I scripts/chrome-test.py
 
+# T-079: Open, Open folder and Save a copy as through the picker, in the kit's private headless sway
+dialog-test: bench-build
+    python -I scripts/dialog-test.py
+
 # T-064: https pictures from a loopback server with a throwaway test CA, in the kit's private headless sway
 url-test: bench-build
     python -I scripts/url-test.py

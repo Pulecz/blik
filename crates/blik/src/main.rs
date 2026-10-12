@@ -42,6 +42,7 @@ mod chrome;
 mod cli;
 mod collage;
 mod compare;
+mod dialog;
 mod grid;
 #[cfg(feature = "ipc")]
 mod ipc;
@@ -549,6 +550,12 @@ struct App {
     status_sticky: bool,
     status_shown: Option<String>,
     status_since: Instant,
+    /// File > Open / Open folder / Save a copy as (T-079): the picker while it is up (it owns the
+    /// keyboard), a save on its way, and the folders used last this session.
+    dialog: Option<dialog::Dialog>,
+    save_rx: Option<dialog::SaveRx>,
+    last_open_dir: Option<PathBuf>,
+    last_save_dir: Option<PathBuf>,
 }
 
 /// How long an information line stays on the status line (H-59: "it stayed on for too long").
@@ -845,6 +852,10 @@ impl App {
             status_sticky: false,
             status_shown: None,
             status_since: Instant::now(),
+            dialog: None,
+            save_rx: None,
+            last_open_dir: None,
+            last_save_dir: None,
         };
         app.refocus();
         app
@@ -1788,6 +1799,21 @@ impl App {
                 let job = cull::plan_undo(&mut Some(op), attached);
                 self.run_cull(job, CullAfter::Undo { attached }, ctx);
             }
+            Action::Saved(saved) => match blik_core::save::undo(&saved) {
+                Ok((msg, trashed)) => {
+                    if self.verbose {
+                        println!("blik: {msg}");
+                    }
+                    self.history.push_redo(Redo::Saved(trashed));
+                    self.status = Some(msg);
+                }
+                Err(e) => {
+                    if self.verbose {
+                        println!("blik: undo save failed: {e}");
+                    }
+                    self.alert(e);
+                }
+            },
             Action::Export(ex) => {
                 let (msg, _kept) = batch::undo_export(&ex.made);
                 // Kept files changed since the export: they are the user's now, never retried.
@@ -1844,6 +1870,19 @@ impl App {
                 let job = cull::plan_redo(&self.playlist, &r, &self.companions);
                 self.run_cull(job, CullAfter::Redo, ctx);
             }
+            Redo::Saved(saved) => match blik_core::save::redo(&saved) {
+                Ok((msg, back)) => {
+                    if self.verbose {
+                        println!("blik: {msg}");
+                    }
+                    let note = self.history.push_keep_redo(Action::Saved(back));
+                    self.status = Some(match note {
+                        Some(n) => format!("{msg}  ({n})"),
+                        None => msg,
+                    });
+                }
+                Err(e) => self.alert(e),
+            },
             Redo::Export(ex) => {
                 if self.export.is_some() {
                     self.history.push_redo(Redo::Export(ex));
@@ -2208,11 +2247,16 @@ impl App {
         ) {
             self.pending_lossy = None;
         }
-        // Compare view (D-136): crop, the slideshow and the grid wait until it closes.
+        // Compare view (D-136): crop, the slideshow, the grid and opening another folder (T-079) wait
+        // until it closes.
         if self.compare.is_some()
             && matches!(
                 cmd,
-                Command::Crop | Command::ToggleSlideshow | Command::ToggleGrid
+                Command::Crop
+                    | Command::ToggleSlideshow
+                    | Command::ToggleGrid
+                    | Command::OpenFile
+                    | Command::OpenFolder
             )
         {
             self.alert(format!("{}: close compare first (d)", cmd.name()));
@@ -2226,6 +2270,8 @@ impl App {
                 Command::Crop
                     | Command::CompareToggle
                     | Command::ToggleGrid
+                    | Command::OpenFile
+                    | Command::OpenFolder
                     | Command::Trash
                     | Command::DeletePermanent
                     | Command::MoveToTarget(_)
@@ -2353,6 +2399,7 @@ impl App {
                     .to_string(),
                 );
             }
+            Command::OpenFile | Command::OpenFolder | Command::SaveCopy => self.open_dialog(cmd),
             Command::SetChrome(c) => self.set_chrome(c),
             Command::MenuBar => self.toggle_menu_bar(ctx),
             Command::Help => {
@@ -3041,7 +3088,8 @@ impl eframe::App for App {
         // Nothing may hold egui's own widget focus (a menu button from last frame, a scrollbar): its focus
         // traversal would swallow Tab / arrows / Escape before the app saw them (spike S6 gotcha 3). The
         // one exception is the "new folder" text field while its prompt is up.
-        let prompt_open = self.tree.prompt_open() || self.shrink_prompt.is_some();
+        let prompt_open =
+            self.tree.prompt_open() || self.shrink_prompt.is_some() || self.dialog.is_some();
         if !prompt_open {
             if let Some(id) = ctx.memory(|m| m.focused()) {
                 ctx.memory_mut(|m| m.surrender_focus(id));
@@ -3234,6 +3282,18 @@ impl eframe::App for App {
                 }
             }
         }
+        // The file picker (T-079) takes every key but Esc, which closes it in one press (egui's text
+        // field would take the first Esc to leave the name field).
+        if self.dialog.is_some()
+            && chords
+                .iter()
+                .any(|(c, repeat)| !repeat && c.key == Key::Esc && c.mods == Mods::NONE)
+        {
+            self.dialog = None;
+            if self.verbose {
+                println!("blik: dialog cancelled");
+            }
+        }
         // The tree's own table while the panel has the focus; the content's table otherwise.
         let key_mode = if self.tree.focused() {
             Mode::Tree
@@ -3260,6 +3320,7 @@ impl eframe::App for App {
                 || self.help.is_some()
                 || first_run_owned_keys
                 || self.first_run
+                || self.dialog.is_some()
             {
                 break;
             }
@@ -3376,6 +3437,8 @@ impl eframe::App for App {
         self.show_shrink_prompt(&ctx);
         self.show_help(&ctx);
         self.show_first_run(&ctx);
+        self.show_dialog(&ctx);
+        self.poll_save();
         self.poll_export();
         self.poll_bulk();
         self.poll_cull(&ctx);

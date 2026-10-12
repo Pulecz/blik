@@ -1,0 +1,180 @@
+//! Save a copy as (T-079, D-145, DESIGN 18): the shown picture's bytes, unchanged, at a path the
+//! user picks - never replacing a file (D-019) - and its undo / redo through the trash.
+
+use std::path::{Path, PathBuf};
+
+use crate::edit_undo::Stamp;
+use crate::fileops;
+
+/// A copy blik wrote: undo trashes it while it is unchanged, redo brings it back from the trash.
+#[derive(Debug, Clone)]
+pub struct Saved {
+    pub path: PathBuf,
+    pub stamp: Stamp,
+    /// The trash item undo made (`fileops::trash_with_id`), for redo.
+    pub trash_id: Option<String>,
+}
+
+/// The name the picker starts with: the picture's own name, or a URL's last segment.
+pub fn default_name(label: &str) -> String {
+    let name = label.trim();
+    if name.is_empty() || name == "?" || name.contains('/') {
+        "picture".to_string()
+    } else {
+        name.to_string()
+    }
+}
+
+/// `dest` as given when it has an extension; else with the one the bytes say (an a media library organizer `/blob/<hash>`
+/// URL has none). Unknown bytes leave the name as typed.
+pub fn with_extension(dest: &Path, bytes: &[u8]) -> PathBuf {
+    if dest.extension().is_some() {
+        return dest.to_path_buf();
+    }
+    match image::guess_format(bytes)
+        .ok()
+        .and_then(|f| f.extensions_str().first().copied())
+    {
+        Some(ext) => dest.with_extension(ext),
+        None => dest.to_path_buf(),
+    }
+}
+
+fn name_of(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
+}
+
+/// Write `bytes` at `dest` only if nothing is there (create_new, D-019).
+pub fn write_new(dest: &Path, bytes: &[u8]) -> Result<Saved, String> {
+    use std::io::Write;
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(dest)
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::AlreadyExists {
+                format!("{} exists - pick another name", name_of(dest))
+            } else {
+                format!("{}: {e}", dest.display())
+            }
+        })?;
+    f.write_all(bytes)
+        .and_then(|()| f.flush())
+        .map_err(|e| format!("{}: {e}", dest.display()))?;
+    drop(f);
+    Ok(Saved {
+        path: dest.to_path_buf(),
+        stamp: Stamp::of(dest)?,
+        trash_id: None,
+    })
+}
+
+/// Undo a save: the copy to the trash while it is as written; a copy changed since is kept.
+pub fn undo(s: &Saved) -> Result<(String, Saved), String> {
+    let name = name_of(&s.path);
+    if !fileops::occupied(&s.path) {
+        return Err(format!("{name} is gone already"));
+    }
+    match Stamp::of(&s.path) {
+        Ok(now) if now == s.stamp => {
+            let id = fileops::trash_with_id(&s.path)?;
+            Ok((
+                format!("undo: the copy {name} is in the trash (U brings it back)"),
+                Saved {
+                    trash_id: id,
+                    ..s.clone()
+                },
+            ))
+        }
+        Ok(_) => Err(format!("{name} changed since it was saved - kept")),
+        Err(e) => Err(e),
+    }
+}
+
+/// Redo a save: the copy back from the trash.
+pub fn redo(s: &Saved) -> Result<(String, Saved), String> {
+    let name = name_of(&s.path);
+    let id = s
+        .trash_id
+        .as_deref()
+        .ok_or_else(|| format!("{name}: not found in the trash"))?;
+    fileops::restore_trashed(id, &s.path)?;
+    Ok((
+        format!("redo: the copy {name} is back"),
+        Saved {
+            path: s.path.clone(),
+            stamp: Stamp::of(&s.path)?,
+            trash_id: None,
+        },
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("blik-save-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn the_default_name_is_the_picture_s_own_or_a_url_s_last_segment() {
+        assert_eq!(default_name("P1260112.JPG"), "P1260112.JPG");
+        assert_eq!(default_name("abc123"), "abc123");
+        assert_eq!(default_name(""), "picture");
+        assert_eq!(default_name("?"), "picture");
+    }
+
+    #[test]
+    fn a_name_without_an_extension_gets_the_one_the_bytes_say() {
+        let png = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0];
+        let jpeg = [0xff, 0xd8, 0xff, 0xe0, 0, 0x10, b'J', b'F', b'I', b'F', 0];
+        assert_eq!(
+            with_extension(Path::new("/x/abc123"), &png),
+            PathBuf::from("/x/abc123.png")
+        );
+        assert_eq!(
+            with_extension(Path::new("/x/abc123"), &jpeg),
+            PathBuf::from("/x/abc123.jpg")
+        );
+        // a typed extension stays, even when the bytes say otherwise; unknown bytes add none
+        assert_eq!(
+            with_extension(Path::new("/x/a.jpeg"), &png),
+            PathBuf::from("/x/a.jpeg")
+        );
+        assert_eq!(
+            with_extension(Path::new("/x/a"), b"hello"),
+            PathBuf::from("/x/a")
+        );
+    }
+
+    #[test]
+    fn a_save_never_replaces_a_file() {
+        let d = scratch("taken");
+        let dest = d.join("a.png");
+        let saved = write_new(&dest, b"first").unwrap();
+        assert_eq!(saved.path, dest);
+        let err = write_new(&dest, b"second").unwrap_err();
+        assert!(err.contains("exists - pick another name"), "{err}");
+        assert_eq!(std::fs::read(&dest).unwrap(), b"first");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn undo_keeps_a_copy_changed_since() {
+        let d = scratch("changed");
+        let dest = d.join("a.png");
+        let saved = write_new(&dest, b"first").unwrap();
+        std::fs::write(&dest, b"edited by someone, longer").unwrap();
+        let err = undo(&saved).unwrap_err();
+        assert!(err.contains("changed since it was saved - kept"), "{err}");
+        assert!(dest.exists());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+}

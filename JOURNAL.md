@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0137 | 2026-10-12 | file dialogs T-079: Open, Open folder, Save a copy as with the in-app picker (D-145); a URL picture saved too (T-073); dialog-test 19, +624 KB | (this) | D-145 |
 | 0136 | 2026-10-12 | H-59's notes: the first-run question previews 1-4 behind it and OK writes; information lines fade after 5 s, failures stay; F10's bar below the toolbar (chrome-test 31) | (this) | D-125, D-126 |
 | 0135 | 2026-10-12 | chrome modes T-062: `[ui] chrome` minimal / menus / toolbar / full, menus and a 17-button Phosphor toolbar from the command registry, F10, the one-time first-run question writing the config (chrome-test 27 headless; a persistent virtual pointer replaced wlrctl) | (this) | D-124, D-125, D-126, D-144 |
 | 0134 | 2026-10-12 | T-067 headless: IPC ms, blik vs mpv driven as a media library organizer does (first picture 95 vs 124 ms, next 11 vs 63 ms on screen); CLI batch vs magick / vips / jpegoptim / oxipng / exiftool (faster but AVIF; a wrong exiftool flag renamed the owner's g80 JPEGs, restored) | ceac45c, (this) | D-131, D-139 |
