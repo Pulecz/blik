@@ -360,6 +360,8 @@ struct App {
     open_folder_recursive: bool,
     /// `[advanced] open_folder_limit` (D-148): Open folder refuses more pictures than this; 0 = no limit.
     open_folder_limit: usize,
+    /// `[ui] picker_path_line` (D-149): Open / Open folder start with the picker's path line ready.
+    picker_path_line: bool,
     /// `[clipboard]` argv templates and the copy in flight (its success message, or why it failed).
     clipboard_image: Vec<String>,
     clipboard_text: Vec<String>,
@@ -551,6 +553,8 @@ struct App {
     /// The status line's fade (H-59): `alert` marks a line that stays until the next command; a
     /// progress line (" ...") stays until replaced; every other line fades after `STATUS_FADE`.
     status_alert: bool,
+    /// The line on screen is an alert (D-150: drawn amber); set when the line settles.
+    status_alert_shown: bool,
     status_sticky: bool,
     status_shown: Option<String>,
     status_since: Instant,
@@ -663,6 +667,7 @@ impl App {
         let view_recursive = loaded.view_recursive;
         let open_folder_recursive = loaded.open_folder_recursive;
         let open_folder_limit = loaded.open_folder_limit;
+        let picker_path_line = loaded.ui_picker_path_line;
         let open_with = loaded.open_with.clone();
         let session_resume = loaded.session_resume;
         let session_remember = loaded.session_remember;
@@ -756,6 +761,7 @@ impl App {
             view_recursive,
             open_folder_recursive,
             open_folder_limit,
+            picker_path_line,
             session,
             session_resume,
             session_remember,
@@ -857,6 +863,7 @@ impl App {
             first_run: false,
             first_run_pick: blik_core::chrome::Chrome::Minimal,
             status_alert: false,
+            status_alert_shown: false,
             status_sticky: false,
             status_shown: None,
             status_since: Instant::now(),
@@ -2217,7 +2224,8 @@ impl App {
         if self.status_alert || self.status != self.status_shown {
             self.status_shown = self.status.clone();
             self.status_since = now;
-            self.status_sticky = std::mem::take(&mut self.status_alert)
+            self.status_alert_shown = std::mem::take(&mut self.status_alert);
+            self.status_sticky = self.status_alert_shown
                 || self.status.as_deref().is_some_and(|s| s.contains(" ..."));
         }
         if self.status.is_none() || self.status_sticky {
@@ -2243,6 +2251,7 @@ impl App {
             self.status = None;
             self.status_shown = None;
             self.status_sticky = false;
+            self.status_alert_shown = false;
         }
         // Anything but an immediate write-back press drops a pending lossy confirm (write_edit itself
         // re-checks the image + op, so a different write key simply raises a fresh warning).
@@ -3937,22 +3946,25 @@ impl App {
         };
         // --- cull status line (bottom-left): last op + undo hint, or a warning ---
         if let Some(msg) = &self.status {
+            // D-150: on a dark plate, readable over any picture; a failure or refusal in amber. A line
+            // set this frame has not settled yet, so its own flag decides until it has.
+            let alert = self.status_alert
+                || (self.status_alert_shown && self.status.as_ref() == self.status_shown.as_ref());
+            let color = if alert {
+                color(self.palette.alert)
+            } else {
+                egui::Color32::from_gray(235)
+            };
+            let galley = painter.layout_no_wrap(msg.clone(), egui::FontId::monospace(13.0), color);
             let at = overlay.left_bottom() + egui::vec2(10.0, -10.0);
-            // A shadow for legibility over any image.
-            painter.text(
-                at + egui::vec2(1.0, 1.0),
-                egui::Align2::LEFT_BOTTOM,
-                msg,
-                egui::FontId::monospace(13.0),
-                egui::Color32::from_black_alpha(200),
+            let rect = egui::Align2::LEFT_BOTTOM.anchor_size(at, galley.size());
+            let [r, g, b] = self.palette.panel_background;
+            painter.rect_filled(
+                rect.expand2(egui::vec2(6.0, 3.0)),
+                3.0,
+                egui::Color32::from_rgba_unmultiplied(r, g, b, 235),
             );
-            painter.text(
-                at,
-                egui::Align2::LEFT_BOTTOM,
-                msg,
-                egui::FontId::monospace(13.0),
-                egui::Color32::from_gray(235),
-            );
+            painter.galley(rect.min, galley, color);
         }
 
         // --- a damaged file that still decoded (T-045): say so above the status line - the view

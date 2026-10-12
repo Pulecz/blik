@@ -155,6 +155,8 @@ pub struct Palette {
     pub accent: [u8; 3],
     /// Marks (mark rings, the marked count, the targets line).
     pub mark: [u8; 3],
+    /// A failure or refusal on the status line (D-150): amber, on the status plate.
+    pub alert: [u8; 3],
 }
 
 impl Default for Palette {
@@ -165,6 +167,7 @@ impl Default for Palette {
             panel_background: [0x1c, 0x1c, 0x20],
             accent: [0x54, 0xa0, 0xf0],
             mark: [0xf0, 0xc0, 0x40],
+            alert: [0xff, 0xb0, 0x00],
         }
     }
 }
@@ -202,6 +205,7 @@ fn colors_from_toml(table: &toml::Table, label: &str, warnings: &mut Vec<String>
     read("panel_background", &mut palette.panel_background);
     read("accent", &mut palette.accent);
     read("mark", &mut palette.mark);
+    read("alert", &mut palette.alert);
     palette
 }
 
@@ -300,6 +304,9 @@ pub struct LoadedConfig {
     pub undo_depth: usize,
     /// `[ui] chrome` (T-062, D-124; default minimal): the menu bar and the toolbar.
     pub ui_chrome: crate::chrome::Chrome,
+    /// `[ui] picker_path_line` (D-149, default true): File > Open... and Open folder... open the picker
+    /// with its path line ready to type; false = the picker's own look (a small edit button, `/`).
+    pub ui_picker_path_line: bool,
     /// `[plugins] http` (default true when compiled in; D-128, T-064): false = URL pictures refuse.
     pub plugins_http: bool,
     /// `[plugins] ipc` (default true when compiled in; D-128, T-066): false = `--input-ipc-server` and
@@ -384,6 +391,7 @@ impl LoadedConfig {
             plugins_ipc: true,
             ipc_server_auto: false,
             ui_chrome: crate::chrome::Chrome::Minimal,
+            ui_picker_path_line: true,
             http_max_mb: crate::source::HTTP_MAX_MB_DEFAULT as usize,
             batch: BatchConfig::default(),
             sheet: SheetConfig::default(),
@@ -560,7 +568,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
         ],
     ),
     ("undo", &["depth"]),
-    ("ui", &["chrome"]),
+    ("ui", &["chrome", "picker_path_line"]),
     ("plugins", &["http", "ipc"]),
     ("ipc", &["server"]),
     ("http", &["max_mb"]),
@@ -589,6 +597,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "panel_background",
             "accent",
             "mark",
+            "alert",
         ],
     ),
 ];
@@ -771,6 +780,7 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         w,
     ))
     .unwrap_or_default();
+    cfg.ui_picker_path_line = section_bool(&table, "ui", "picker_path_line", true, label, w);
     cfg.plugins_http = section_bool(&table, "plugins", "http", true, label, w);
     cfg.plugins_ipc = section_bool(&table, "plugins", "ipc", true, label, w);
     cfg.ipc_server_auto =
@@ -2133,6 +2143,15 @@ mod tests {
 
     #[test]
     fn ui_chrome_parses_strictly() {
+        // D-149: keyboard first - the picker's path line is ready unless the config says no.
+        assert!(parse("", "t").ui_picker_path_line);
+        assert!(!parse("[ui]\npicker_path_line = false\n", "t").ui_picker_path_line);
+        // D-150: alerts are amber unless `[colors] alert` says otherwise.
+        assert_eq!(parse("", "t").palette.alert, [0xff, 0xb0, 0x00]);
+        assert_eq!(
+            parse("[colors]\nalert = \"#ff5c5c\"\n", "t").palette.alert,
+            [0xff, 0x5c, 0x5c]
+        );
         assert_eq!(parse("", "t").ui_chrome, crate::chrome::Chrome::Minimal);
         let cfg = parse("[ui]\nchrome = \"toolbar\"\n", "t");
         assert_eq!(cfg.ui_chrome, crate::chrome::Chrome::Toolbar);

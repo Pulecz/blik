@@ -465,12 +465,15 @@ q = "quit"
 #   background: the viewer canvas behind the image.   grid_background: the thumbnail grid.
 #   panel_background: the folder-tree panel.   accent: cursor + focus (grid cursor ring, tree cursor).
 #   mark: marked images (rings, the marked count) and the tree's targets line.
+#   alert: a failure or refusal on the status line (it stays until your next key); information lines
+#     are light grey. Both sit on a dark plate, so they read over any picture.
 # [colors]
 # background = "#202024"
 # grid_background = "#16161a"
 # panel_background = "#1c1c20"
 # accent = "#54a0f0"
 # mark = "#f0c040"
+# alert = "#ffb000"
 
 # Structural edit write-back (v0.6): alt+r / alt+shift+r rotate the FILE, alt+h / alt+v flip it.
 #   JPEG is rotated losslessly (the compressed blocks are reordered, pixels never re-encoded; a JPEG
@@ -534,8 +537,12 @@ q = "quit"
 #   The bars hide in full screen. View > Chrome (or chrome_minimal / chrome_menus / chrome_toolbar /
 #   chrome_full) switches for the session; this key keeps it. The first start without a config file
 #   asks once and writes this file with the answer.
+# picker_path_line (default true): File > Open... and Open folder... open the file picker with its path
+#   line ready: type or paste a folder or a picture's path and press Enter (blik is keyboard first).
+#   false = the picker's own look: the path shows as buttons, a small edit icon (or `/`) opens the line.
 # [ui]
 # chrome = "minimal"
+# picker_path_line = true
 
 # Plugins (D-128): the parts of blik that act on their own, switched off here when compiled in
 #   (`blik --version` lists what this build has).

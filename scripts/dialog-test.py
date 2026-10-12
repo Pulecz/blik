@@ -6,7 +6,9 @@ with keys from the kit's virtual keyboard:
 
   python -I scripts/dialog-test.py            (or: just dialog-test)
 
-Checks (T-079's done-when): ctrl+o opens the picker; a typed folder and the arrows pick a picture,
+Checks (T-079's done-when): ctrl+o opens the picker with its path line ready (D-149; a picture's
+full path typed there opens it, `[ui] picker_path_line = false` waits for `/`); a typed folder and the
+arrows pick a picture,
 which opens within its folder at that picture; Esc cancels and changes nothing; ctrl+shift+o opens a
 folder as the list, with its subfolders by default and only the folder with `[view]
 open_folder_recursive = false` (D-146), and a folder over `[advanced] open_folder_limit` refused with
@@ -121,6 +123,7 @@ def run(rig, kb):
         n = len(b.out)
         key("ctrl+o")
         check("ctrl+o opens the picker", wait_for(lambda: any(l.startswith("blik: dialog open_file") for l in b.out[n:])))
+        check("its path line is ready to type (D-149)", wait_for(lambda: "blik: dialog path line ready" in b.out[n:]))
         key("Right")
         time.sleep(0.3)
         check("blik's keys do nothing while the picker is up (Right did not move)", path().endswith("/a/1.png"), path())
@@ -139,6 +142,19 @@ def run(rig, kb):
         check("Esc cancels and changes nothing",
               wait_for(lambda: "blik: dialog cancelled" in b.out[n:]) and path().endswith("/other/2.png")
               and b.proc.poll() is None)
+
+        # ---- Open: a picture's full path typed into the ready path line (D-149) ----
+        n = len(b.out)
+        key("ctrl+o")
+        wait_for(lambda: "blik: dialog path line ready" in b.out[n:])
+        time.sleep(0.4)
+        key("ctrl+a")
+        # other/, not a/: blik reopens a folder at the last picture seen there (resume), and the save
+        # checks below start from a/1.png
+        type_text(str(other / "3.png"))
+        key("Return")
+        check("a picture's path typed into the path line opens it within its folder (other/3.png)",
+              wait_for(lambda: path().endswith("/other/3.png")) and ipc.get("playlist-count") == 3, path())
 
         # ---- Open folder: with its subfolders by default (D-146) ----
         n = len(b.out)
@@ -202,7 +218,7 @@ def run(rig, kb):
         b.stop()
         started.remove(b)
         flat = SCRATCH / "dialog-flat.toml"
-        flat.write_text("[view]\nopen_folder_recursive = false\n")
+        flat.write_text("[view]\nopen_folder_recursive = false\n\n[ui]\npicker_path_line = false\n")
         sock_flat = rt / "dialog-flat.sock"
         b = Blik(env, f"--input-ipc-server={sock_flat}", "--config", str(flat), str(a))
         started.append(b)
@@ -219,6 +235,9 @@ def run(rig, kb):
               f"{path()} {ipc.get('playlist-count')}")
         check("no config warning for the key", not any("open_folder_recursive" in l for l in b.out + b.err),
               str([l for l in b.err if "config" in l]))
+        check("with picker_path_line = false the line waits for `/` (the picker's own look)",
+              not any(l == "blik: dialog path line ready" for l in b.out)
+              and not any("picker_path_line" in l for l in b.err))
 
         # ---- `[advanced] open_folder_limit`: a folder over it is refused, the list stays (D-148) ----
         b.stop()
@@ -242,6 +261,19 @@ def run(rig, kb):
                                    for l in b.out[n:])), str(b.out[n:][-4:]))
         check("the refused pick leaves the list as it was", (path(), ipc.get("playlist-count")) == before,
               f"{before} -> {(path(), ipc.get('playlist-count'))}")
+        # D-150: the refusal is amber on a dark plate (the owner, H-64: "not in white letters. Not enough
+        # contrast"). The status line sits at the window's bottom-left, over nest/1.png's grey (90, 90, 90).
+        time.sleep(0.4)
+        scr = ct.Screen(rig.driver_env())
+        scr.grab()
+        amber = plate = 0
+        for px in range(scr.x, scr.x + 900, 2):
+            for py in range(scr.y + scr.h - 40, scr.y + scr.h, 2):
+                r, g, b_ = scr.img.getpixel((px, py))
+                amber += r > 200 and 120 < g < 200 and b_ < 90
+                plate += r < 50 and g < 50 and b_ < 55
+        check("the refusal is amber text on a dark plate (D-150)", amber > 20 and plate > 200,
+              f"amber px {amber}, plate px {plate}")
         n = len(b.out)
         key("ctrl+shift+o")
         wait_for(lambda: any(l.startswith("blik: dialog open_folder") for l in b.out[n:]))

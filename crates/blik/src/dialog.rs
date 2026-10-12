@@ -24,6 +24,8 @@ pub(crate) enum Purpose {
 pub(crate) struct Dialog {
     picker: FileDialog,
     purpose: Purpose,
+    /// D-149: open the picker's path line on its first frame (keyboard first).
+    path_line_pending: bool,
 }
 
 /// A save on its way to the disk: the worker's answer.
@@ -56,6 +58,20 @@ fn expand_home(p: &Path) -> PathBuf {
         }
         None => p.to_path_buf(),
     }
+}
+
+/// Open folder's refusal (D-148, D-150): plain, no apology (the owner, H-64).
+fn refusal(dir: &Path, limit: usize, recursive: bool) -> String {
+    format!(
+        "cannot open: {} holds more than {limit} pictures{} - pick a smaller folder or raise \
+         [advanced] open_folder_limit (0 = no limit)",
+        dir.display(),
+        if recursive {
+            " with its subfolders"
+        } else {
+            ""
+        }
+    )
 }
 
 fn parent_of(p: &Path) -> Option<PathBuf> {
@@ -123,7 +139,13 @@ impl App {
         if self.verbose {
             println!("blik: dialog {} in {}", cmd.name(), dir.display());
         }
-        self.dialog = Some(Dialog { picker, purpose });
+        let path_line_pending =
+            self.picker_path_line && matches!(purpose, Purpose::Open | Purpose::OpenFolder);
+        self.dialog = Some(Dialog {
+            picker,
+            purpose,
+            path_line_pending,
+        });
     }
 
     /// The picker for this frame; a pick or a cancel closes it.
@@ -131,6 +153,22 @@ impl App {
         let Some(d) = self.dialog.as_mut() else {
             return;
         };
+        if std::mem::take(&mut d.path_line_pending) {
+            // egui-file-dialog 0.15 keeps `open_path_edit` private; its own `/` binding opens the path
+            // line with the cursor in it, so the picker gets that key once, on its first frame.
+            ctx.input_mut(|i| {
+                i.events.push(egui::Event::Key {
+                    key: egui::Key::Slash,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            });
+            if self.verbose {
+                println!("blik: dialog path line ready");
+            }
+        }
         d.picker.update(ctx);
         let picked = match d.picker.state() {
             DialogState::Open => return,
@@ -168,13 +206,7 @@ impl App {
                             path.display()
                         );
                     }
-                    self.alert(format!(
-                        "sorry, not opened: {} holds more than {limit} pictures{} - too many to load \
-                         at once. Pick a smaller folder, or raise [advanced] open_folder_limit (0 = no \
-                         limit)",
-                        path.display(),
-                        if recursive { " with its subfolders" } else { "" }
-                    ));
+                    self.alert(refusal(&path, limit, recursive));
                 } else {
                     // D-146: with its subfolders unless `[view] open_folder_recursive = false`.
                     self.open_folder(path, recursive);
@@ -253,6 +285,17 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_refusal_is_plain() {
+        let r = refusal(Path::new("/home/user"), 20000, true);
+        assert!(r.starts_with(
+            "cannot open: /home/user holds more than 20000 pictures with its subfolders"
+        ));
+        assert!(r.contains("[advanced] open_folder_limit (0 = no limit)"));
+        assert!(!r.to_lowercase().contains("sorry"), "{r}");
+        assert!(!refusal(Path::new("/a"), 5, false).contains("subfolders"));
+    }
 
     #[test]
     fn a_tilde_in_the_picked_path_means_home() {

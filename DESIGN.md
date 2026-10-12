@@ -1391,6 +1391,8 @@ missing here.
 | D-146 | 2026-10-12 | File > Open folder... (ctrl+shift+o) loads the picked folder with its subfolders, the walk of `--recursive` (dot-folders skipped, another filesystem never entered); `[view] open_folder_recursive = false` loads only that folder. `[view] recursive` keeps ruling the command line and drops (default false) | 18, T-079 | the owner, H-60 2026-10-12 ("ctrl+shift+o needs to open files with --recursive", "make it a config, default on") |
 | D-147 | 2026-10-12 | F10's menu bar in `toolbar` mode is the top panel and the toolbar moves below it while it shows; departs from the GUI KB's "Chrome does not move under the pointer" for a bar shown by a key (the owner's ruling after two floating placements, H-59 and H-60). `minimal` and full screen keep the floating bar at the top | 13, T-062 | the owner, H-60 2026-10-12 ("The menu has to appear on very top, the toolbar has to shift bellow it.") |
 | D-148 | 2026-10-12 | File > Open folder... counts the pictures it would load (the same walk, stopping one past the limit) and refuses a folder holding more than `[advanced] open_folder_limit` (default 20000; 0 = no limit), with a polite line saying why and how to get past it; the list stays. The command line, drops and the tree are never limited (the folder is named there). A new `[advanced]` table for limits like it | 18, H-63 | the owner, H-63 2026-10-12 ("Guard, before opening too many pictures write polite warning and why blik refused. Add option to disable it guard, some kind of [advanced] setting?") |
+| D-149 | 2026-10-12 | Keyboard first in the file picker: File > Open... and Open folder... open with the path line ready (prefilled, cursor at the end; a picture's path opens it, a folder's path opens the folder); `[ui] picker_path_line = false` gives the picker's own look (the path as buttons, a small edit icon or `/`). Save a copy as keeps its name field. egui-file-dialog 0.15 keeps `open_path_edit` private, so blik sends the picker its own `/` once on its first frame | 18, H-64 | the owner, 2026-10-12 ("Oh you have to click on tiny icon! Make it configurable, blik is keyboard heavy first, so path line always visible and config brings back the clicking the tiny icon") |
+| D-150 | 2026-10-12 | Status lines on a dark plate (the panel colour at 92 % over the picture), so they read over any photo; a failure or refusal in amber (`[colors] alert`, default #ffb000), information lines light grey; plain words ("cannot open: ...", never "sorry") | 13, 18, H-64 | the owner, 2026-10-12 ("No, too polite, don't say sorry, simply say 'cannot open' and not in white letters. Not enough contrast."; "Amber on a dark plate") |
 
 ## 12. Extensibility architecture
 
@@ -1797,6 +1799,9 @@ shift+N copies), without a name of your own, and a URL picture cannot be saved a
   loads only that folder. A folder holding more than `[advanced] open_folder_limit` pictures
   (default 20000, 0 = off) is refused with a line saying why, the list kept (D-148): a pick of
   home walked about 95,700 pictures in H-62.
+  After H-64 (journal 0146): Open and Open folder open with the picker's path line ready
+  (D-149, `[ui] picker_path_line`); the refusal reads "cannot open: ..." in amber on a dark
+  plate (D-150).
 - **File > Save a copy as...** (ctrl+s): the shown picture's bytes, unchanged (no re-encode,
   metadata kept), to any folder and name:
   - prefilled with the picture's name (a URL picture: its URL's last segment), in the last

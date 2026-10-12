@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0146 | 2026-10-12 | H-64's notes: Open / Open folder open the picker with its path line ready (D-149, `[ui] picker_path_line`); status lines on a dark plate, alerts amber (D-150, `[colors] alert`); "cannot open", no apology (dialog-test 29) | (this) | D-149, D-150 |
 | 0145 | 2026-10-12 | H-45 parity day 2 on a fresh boot (run parity2): blik's timers, idle CPU / GTT / VRAM and the probe delay PASS; other viewers' screen times and idle RSS FAIL (imv's first change 2x headless both days); day 1 is uptime-confounded; paths to bench_kit | (this) | - |
 | 0144 | 2026-10-12 | T-061 done: the DP-1 repeat check PASSes on a fresh boot (A vs B, A vs C: 0 flagged, 31 rows; capture 6.2-6.3 ms per run); runs t061-repeat and parity2 in the matrix | (this) | - |
 | 0143 | 2026-10-12 | T-076: `probe_capture_ms` per run (the median grim duration) and the `# capture:` header, read by bench_kit's compare without `--capture`; an uptime WARNING; blik's rows keep their run note again (a shadowed variable since c50e37d) | (this) | - |
