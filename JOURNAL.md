@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0148 | 2026-10-12 | T-054 `baseline-public` (blik + 2 controls on the CC0 sets) and O-1 run 3 `parity3` handed to bench_kit's night queue; T-067 parts 1 and 3 need bench modes first | (this) | D-152 |
 | 0147 | 2026-10-12 | T-068: 17 CC0 files picked and pinned (ten 17.7 MP FZ1000 camera frames, 12-155 MP sizes, a CC0 animated GIF); make-sets builds public-camera / public-sizes / public-formats (D-153); fetch and build after bench_kit's runs | (this) | D-153 |
 | 0146 | 2026-10-12 | H-64's notes: Open / Open folder open the picker with its path line ready (D-149, `[ui] picker_path_line`); status lines on a dark plate, alerts amber (D-150, `[colors] alert`); "cannot open", no apology (dialog-test 29) | (this) | D-149, D-150 |
 | 0145 | 2026-10-12 | H-45 parity day 2 on a fresh boot (run parity2): blik's timers, idle CPU / GTT / VRAM and the probe delay PASS; other viewers' screen times and idle RSS FAIL (imv's first change 2x headless both days); day 1 is uptime-confounded; paths to bench_kit | (this) | - |

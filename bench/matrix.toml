@@ -488,3 +488,167 @@ compare = { a = ["p-g80"], b = ["hl-p-g80"], controls = ["swayimg", "qview"], sk
 [[parity2.chunk]]
 id = "parity-gallery"
 compare = { a = ["p-gallery"], b = ["hl-p-gallery"], controls = ["swayimg"], skip = ["open_ncc_fit", "idle_vram_dev_delta"] }
+
+# --- T-054 baseline on the CC0 sets (D-152, D-153): blik with swayimg and qView as unpublished controls; for
+# bench_kit's night queue (the owner, 2026-10-12: bench_kit runs the overnight benchmarks of several projects).
+# On a fresh boot (journal 0142); the repeat check first; every other chunk is the 2026-10-08 overnight's,
+# on the public sets. ---
+[baseline-public]
+note = "T-054 on the CC0 sets: the repeat check (A, B, C after 10 min), then blik + swayimg + qview over public-camera, public-sizes, public-formats and the gallery; fresh boot, governor performance, swayidle stopped (journal 0142). A FAILED repeat check marks every later number untrusted."
+command = ["python", "-I", "bench/bench.py", "--no-net"]
+checks = { display = "DP-1", mode = "3440x1440@175Hz", disk = "bench", contenders = ["blik", "swayimg", "qview"] }
+
+[[baseline-public.chunk]]
+id = "rel-A"
+args = ["--set", "public-camera", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
+estimate_min = 4
+
+[[baseline-public.chunk]]
+id = "rel-B"
+args = ["--set", "public-camera", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
+estimate_min = 4
+
+[[baseline-public.chunk]]
+id = "rel-C"
+pause_before_min = 10
+args = ["--set", "public-camera", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "3"]
+estimate_min = 4
+
+[[baseline-public.chunk]]
+id = "rel-AvB"
+compare = { a = ["rel-A"], b = ["rel-B"], controls = ["swayimg", "qview"] }
+on_fail = "mark"
+
+[[baseline-public.chunk]]
+id = "rel-AvC"
+compare = { a = ["rel-A"], b = ["rel-C"], controls = ["swayimg", "qview"] }
+on_fail = "mark"
+
+[[baseline-public.chunk]]
+id = "camera-warm"
+args = ["--set", "public-camera", "--runs", "20", "--next", "--viewers", "blik,swayimg,qview"]
+estimate_min = 12
+
+[[baseline-public.chunk]]
+id = "camera-cold-idle"
+args = ["--set", "public-camera", "--runs", "3", "--cold", "--cold-runs", "10", "--idle", "--occluded", "--idle-runs", "3", "--panel-idle", "--viewers", "blik,swayimg,qview"]
+estimate_min = 12
+
+[[baseline-public.chunk]]
+id = "sizes-12-24"
+args = ["--set", "public-sizes", "--runs", "5", "--next", "--idle", "--idle-runs", "2", "--first", "b-12mp.jpg", "--second", "c-24mp.jpg", "--viewers", "blik,swayimg,qview"]
+estimate_min = 7
+
+[[baseline-public.chunk]]
+id = "sizes-50-58"
+args = ["--set", "public-sizes", "--runs", "3", "--next", "--first", "d-50mp.jpg", "--second", "e-58mp.jpg", "--viewers", "blik,swayimg,qview"]
+estimate_min = 4
+
+[[baseline-public.chunk]]
+id = "sizes-pano"
+args = ["--set", "public-sizes", "--runs", "3", "--next", "--first", "f-pano-79mp.jpg", "--second", "g-pano-155mp.jpg", "--viewers", "blik,swayimg,qview"]
+estimate_min = 4
+
+[[baseline-public.chunk]]
+id = "formats-jpeg"
+args = ["--set", "public-formats", "--runs", "5", "--first", "01-jpeg.jpg", "--second", "02-png8.png", "--viewers", "blik,swayimg,qview"]
+estimate_min = 2
+
+[[baseline-public.chunk]]
+id = "formats-png8"
+args = ["--set", "public-formats", "--runs", "5", "--first", "02-png8.png", "--second", "03-png16.png", "--viewers", "blik,swayimg,qview"]
+estimate_min = 2
+
+[[baseline-public.chunk]]
+id = "formats-webp-lossless"
+args = ["--set", "public-formats", "--runs", "5", "--first", "05-webp-lossless.webp", "--second", "06-avif.avif", "--viewers", "blik,swayimg,qview"]
+estimate_min = 2
+
+[[baseline-public.chunk]]
+id = "formats-avif"
+args = ["--set", "public-formats", "--runs", "5", "--first", "06-avif.avif", "--second", "07-heic.heic", "--viewers", "blik,swayimg,qview"]
+estimate_min = 2
+
+[[baseline-public.chunk]]
+id = "formats-heic"
+args = ["--set", "public-formats", "--runs", "5", "--first", "07-heic.heic", "--second", "08-jxl.jxl", "--viewers", "blik,swayimg,qview"]
+estimate_min = 2
+
+[[baseline-public.chunk]]
+id = "formats-jxl"
+args = ["--set", "public-formats", "--runs", "5", "--first", "08-jxl.jxl", "--second", "09-jxl-from-jpeg.jxl", "--viewers", "blik,swayimg,qview"]
+estimate_min = 2
+
+[[baseline-public.chunk]]
+id = "formats-gif"
+args = ["--set", "public-formats", "--runs", "5", "--first", "13-gif-anim.gif", "--second", "14-gif-anim-big.gif", "--viewers", "blik,swayimg,qview"]
+estimate_min = 2
+
+[[baseline-public.chunk]]
+id = "formats-svg"
+args = ["--set", "public-formats", "--runs", "5", "--next", "--first", "16-svg-big.svg", "--second", "17-svg.svg", "--viewers", "blik,swayimg,qview"]
+estimate_min = 3
+
+[[baseline-public.chunk]]
+id = "formats-png96"
+args = ["--set", "public-formats", "--runs", "5", "--first", "18-png-96mp.png", "--second", "19-png-31mp.png", "--viewers", "blik,swayimg,qview"]
+estimate_min = 2
+
+[[baseline-public.chunk]]
+id = "gallery"
+args = ["--set", "public-camera", "--runs", "1", "--gallery", "--gallery-runs", "5", "--viewers", "blik,swayimg,qview"]
+estimate_min = 5
+
+# --- bench_kit O-1 run 3 (bench_kit:D-031): parity's chunks a third time, on a fresh boot, as their own run; for the
+# kit's night queue together with baseline-public ---
+[parity3]
+note = "bench_kit O-1 run 3 (bench_kit:D-031): parity day 1 again on a fresh boot, the second clean day for probe_delta_internal; for the kit's night queue. bench_kit O-1: each DP-1 chunk and its headless twin take the same args; open_ncc_fit (the headless capture is cleaner) and idle_vram_dev_delta (DP-1's VRAM holds the display's buffers) are shown, never flagged"
+command = ["python", "-I", "bench/bench.py", "--no-net"]
+checks = { display = "DP-1", mode = "3440x1440@175Hz", disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+
+# Twins in a row (bench_kit handoff 2026-10-09): each DP-1 chunk is followed at once by its headless twin,
+# so drift over the run is shared; idle at n = 5 on both sides (the kit's bar needs n >= 5 to judge).
+[[parity3.chunk]]
+id = "p-rel"
+args = ["--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "5"]
+estimate_min = 10
+
+[[parity3.chunk]]
+id = "hl-p-rel"
+args = ["--rig", "headless", "--set", "g80-jpeg", "--viewers", "blik,swayimg,qview", "--runs", "15", "--next", "--idle", "--idle-runs", "5"]
+checks = { disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+estimate_min = 10
+
+[[parity3.chunk]]
+id = "p-g80"
+args = ["--set", "g80-jpeg", "--runs", "20", "--next"]
+estimate_min = 35
+
+[[parity3.chunk]]
+id = "hl-p-g80"
+args = ["--rig", "headless", "--set", "g80-jpeg", "--runs", "20", "--next"]
+checks = { disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+estimate_min = 35
+
+[[parity3.chunk]]
+id = "p-gallery"
+args = ["--set", "g80-jpeg", "--runs", "1", "--gallery", "--gallery-runs", "5"]
+estimate_min = 15
+
+[[parity3.chunk]]
+id = "hl-p-gallery"
+args = ["--rig", "headless", "--set", "g80-jpeg", "--runs", "1", "--gallery", "--gallery-runs", "5"]
+checks = { disk = "bench", contenders = ["blik", "swayimg", "oculante", "nomacs", "feh", "XnView", "imv", "loupe", "qview", "geeqie", "pqiv", "nsxiv"] }
+estimate_min = 15
+
+[[parity3.chunk]]
+id = "parity-rel"
+compare = { a = ["p-rel"], b = ["hl-p-rel"], controls = ["swayimg", "qview"], skip = ["open_ncc_fit", "idle_vram_dev_delta"] }
+
+[[parity3.chunk]]
+id = "parity-g80"
+compare = { a = ["p-g80"], b = ["hl-p-g80"], controls = ["swayimg", "qview"], skip = ["open_ncc_fit", "idle_vram_dev_delta"] }
+
+[[parity3.chunk]]
+id = "parity-gallery"
+compare = { a = ["p-gallery"], b = ["hl-p-gallery"], controls = ["swayimg"], skip = ["open_ncc_fit", "idle_vram_dev_delta"] }
