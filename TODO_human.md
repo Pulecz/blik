@@ -77,9 +77,8 @@ session chases it until the owner moves it back to Run now or Decide.
 - **H-63** (2026-10-12, journal 0140) Guard Open folder against your home and `/`? With
   subfolders on (D-146), a pick of your home loads every picture under it: about 95,700
   (hidden folders skipped; `fd` lists them in 0.8 s), into one list, walked on the window
-  thread. In a
-  picker, an Enter whose typed path did not take picks the folder shown, which is how your
-  H-62 run picked home. Options:
+  thread. In a picker, an Enter whose typed path did not take picks the folder shown, which
+  is how your H-62 run picked home. Options:
   - **guard (proposed):** a pick of exactly your home or `/` loads only that folder, and the
     status line says "home: loaded without subfolders - [view] open_folder_recursive or the
     tree's shift+Enter for all"; every other folder walks as now. Done when: a dialog-test check
