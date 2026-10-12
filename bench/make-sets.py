@@ -16,6 +16,9 @@ Sets (each folder gets its files; its SET.toml is tracked and says which file op
   many-10k    10,000 DISTINCT JPEGs of 1-4 MP (crops and scales of the 20 masters, quality 70-95,
               half with metadata kept) - the many-file folder for scan / grid / thumbnails, about
               7 GB. The old --gallery made 10,000 hard links to 10 files: 10 inodes, all cached.
+  public-camera, public-sizes, public-formats  (T-068, D-153) the same roles as g80-jpeg,
+              jpeg-sizes and formats from CC0 / public-domain sources only (the cc0-* entries and
+              the PD / CC0 extras of SOURCES.toml), for published numbers and proof shots
 A set folder that already holds its files is left alone; --rebuild deletes the generated files of
 the named sets first (never anything in _sources/, never SET.toml).
 """
@@ -127,7 +130,58 @@ def many(d, jobs, count=10000):
     return "img-00000.jpg", "img-00001.jpg", "10,000 distinct JPEGs, 1-4 MP, quality 70-95"
 
 
-SETS = {"jpeg-sizes": jpeg_sizes, "formats": formats, "many-10k": many}
+def public_camera(d):
+    """g80-jpeg's role: ten 17.7 MP camera JPEGs from one camera, 01 and 02 consecutive shots."""
+    for i in range(1, 11):
+        copy(f"cc0-camera-{i:02d}.jpg", d / f"cc0-camera-{i:02d}.jpg")
+    return "cc0-camera-01.jpg", "cc0-camera-02.jpg", "ten 17.7 MP camera JPEGs (CC0, one camera), name order; second directly follows first"
+
+
+def public_sizes(d):
+    """jpeg-sizes' role from CC0 sources: 1 MP to a 155 MP panorama, progressive, EXIF orientation 6."""
+    sh("vips", "thumbnail", src("cc0-12mp.jpg"), f"{d / 'a-1mp.jpg'}[Q=90]", 1224)
+    copy("cc0-12mp.jpg", d / "b-12mp.jpg")
+    copy("cc0-24mp.jpg", d / "c-24mp.jpg")
+    copy("cc0-50mp.jpg", d / "d-50mp.jpg")
+    copy("cc0-58mp.jpg", d / "e-58mp.jpg")
+    copy("cc0-pano-79mp.jpg", d / "f-pano-79mp.jpg")
+    copy("cc0-pano-155mp.jpg", d / "g-pano-155mp.jpg")
+    sh("vips", "jpegsave", src("cc0-12mp.jpg"), d / "h-progressive-12mp.jpg", "--Q", 90, "--interlace")
+    copy("cc0-camera-03.jpg", d / "i-exif-orientation-6.jpg")
+    sh("exiftool", "-q", "-overwrite_original", "-n", "-Orientation=6", d / "i-exif-orientation-6.jpg")
+    return "a-1mp.jpg", "b-12mp.jpg", "1 MP to a 155 MP panorama (CC0); progressive; EXIF orientation 6"
+
+
+def public_formats(d):
+    """formats' role: the CC0 12 MP master in every format, plus PD / CC0 animations, SVGs and PNGs."""
+    master = src("cc0-12mp.jpg")  # 4000x3000, 12 MP
+    png = d / "02-png8.png"
+    sh("vips", "copy", master, f"{png}[compression=6,strip]")
+    sh("vips", "jpegsave", png, d / "01-jpeg.jpg", "--Q", 90, "--keep", "none")
+    sh("magick", png, "-depth", 16, "-define", "png:compression-level=6", "-define", "png:exclude-chunks=date,time",
+       d / "03-png16.png")
+    sh("vips", "webpsave", png, d / "04-webp-lossy.webp", "--Q", 90)
+    sh("vips", "webpsave", png, d / "05-webp-lossless.webp", "--lossless")
+    sh("avifenc", "-q", 70, "-s", 6, "-j", 8, png, d / "06-avif.avif")
+    sh("heif-enc", "-q", 70, png, "-o", d / "07-heic.heic")
+    sh("cjxl", "-d", "1.0", "-e", 7, png, d / "08-jxl.jxl")
+    sh("cjxl", "--lossless_jpeg=1", d / "01-jpeg.jpg", d / "09-jxl-from-jpeg.jxl")
+    sh("vips", "tiffsave", png, d / "10-tiff.tif", "--compression", "deflate")
+    sh("magick", png, "BMP3:" + str(d / "11-bmp.bmp"))
+    copy("png-02.png", d / "12-png-alpha.png")  # public domain
+    copy("gif-03.gif", d / "13-gif-anim.gif")  # public domain
+    copy("cc0-gif-anim-big.gif", d / "14-gif-anim-big.gif")  # CC0
+    sh("magick", src("gif-03.gif"), "-coalesce", "-quality", 80, d / "15-webp-anim.webp")
+    copy("svg-01.svg", d / "16-svg-big.svg")  # CC0
+    copy("svg-02.svg", d / "17-svg.svg")  # public domain
+    copy("png-01.png", d / "18-png-96mp.png")  # public domain (NASA)
+    # 31 MP PNG made from a CC0 photo (formats' 19 came from a CC BY-SA one)
+    sh("vips", "thumbnail", src("cc0-58mp.jpg"), f"{d / '19-png-31mp.png'}[compression=6,strip]", 6680)
+    return "01-jpeg.jpg", "02-png8.png", "the CC0 12 MP photo in every format + PD / CC0 animations, SVG, alpha, a 96 MP PNG"
+
+
+SETS = {"jpeg-sizes": jpeg_sizes, "formats": formats, "many-10k": many,
+        "public-camera": public_camera, "public-sizes": public_sizes, "public-formats": public_formats}
 
 
 def write_set_toml(d, name, first, second, note):

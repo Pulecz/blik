@@ -355,3 +355,178 @@ license = "Public domain"
 author = "derivative work: Mouagip AntigenicShift HiRes.png: National Institute of Allergy and Infectious Diseases (NIAID)."
 sha1 = "c36dde9dca13234033bab70635282a0d3ac41a1d"
 sha256 = "9b06e02e21fd1267be3c09443f8dbec904083f984d1ff6bf4303022130e8df85"
+
+# --- T-068 (D-153): CC0 / public domain only, for the public-* sets and the published numbers. Picked
+# 2026-10-12 through the Commons API (licence, size and camera read from each file's metadata). The ten
+# cc0-camera files are one photographer's Panasonic DMC-FZ1000 frames at 4864x3648 (17.7 MP, the g80-jpeg
+# role); 01 and 02 are consecutive shots of one scene. sha256 is pinned at the first fetch. ---
+
+[[file]]
+name = "cc0-camera-01.jpg"
+role = "public-camera"
+size = "4864x3648, 7.5 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/c/c9/North_Brofjorden_at_Sandvik_-_just_lens.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:North_Brofjorden_at_Sandvik_-_just_lens.jpg"
+license = "CC0"
+author = "W.carter"
+sha1 = "dd7fbbe7490aff5d732488475e4066b8b3819c8f"
+
+[[file]]
+name = "cc0-camera-02.jpg"
+role = "public-camera"
+size = "4864x3648, 7.8 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/c/c1/North_Brofjorden_at_Sandvik_-_polarizing_filter.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:North_Brofjorden_at_Sandvik_-_polarizing_filter.jpg"
+license = "CC0"
+author = "W.carter"
+sha1 = "e863fcd9229315cee14ba76589790c5ce342d50e"
+
+[[file]]
+name = "cc0-camera-03.jpg"
+role = "public-camera"
+size = "4864x3648, 11.1 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/f/f4/Bent_part_of_a_heat_exchanger_in_a_cracking_tower.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:Bent_part_of_a_heat_exchanger_in_a_cracking_tower.jpg"
+license = "CC0"
+author = "W.carter"
+sha1 = "a48f59e994f95cdf2b8d8eaddbfc1767eb04bff6"
+
+[[file]]
+name = "cc0-camera-04.jpg"
+role = "public-camera"
+size = "4864x3648, 5.4 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/f/fc/Quill-shaped_cirrus_cloud.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:Quill-shaped_cirrus_cloud.jpg"
+license = "CC0"
+author = "W.carter"
+sha1 = "05cd797b9e461f2e6ff76fa7bb7581ae7b3c19b8"
+
+[[file]]
+name = "cc0-camera-05.jpg"
+role = "public-camera"
+size = "4864x3648, 9.4 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/d/df/Snow_crystals_glittering_in_strong_direct_sunlight_03.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:Snow_crystals_glittering_in_strong_direct_sunlight_03.jpg"
+license = "CC0"
+author = "W.carter"
+sha1 = "d991286ed8ac33c990100b7c8578cc2b9d88baf3"
+
+[[file]]
+name = "cc0-camera-06.jpg"
+role = "public-camera"
+size = "4864x3648, 15.5 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/3/34/Spruce_forest_at_Holma.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:Spruce_forest_at_Holma.jpg"
+license = "CC0"
+author = "W.carter"
+sha1 = "b1fabcd9ee1485df7ac86b5e19463222072307a2"
+
+[[file]]
+name = "cc0-camera-07.jpg"
+role = "public-camera"
+size = "4864x3648, 11.9 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/8/8f/St%C3%A5ngehuvud_red_granite_cliffs_06.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:St%C3%A5ngehuvud_red_granite_cliffs_06.jpg"
+license = "CC0"
+author = "W.carter"
+sha1 = "f0d1ac7d9569428714b91292bf52cddae9a0f607"
+
+[[file]]
+name = "cc0-camera-08.jpg"
+role = "public-camera"
+size = "4864x3648, 14.9 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/0/0f/Tinder_fungus_on_a_dead_pine_in_Gullmarsskogen_2.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:Tinder_fungus_on_a_dead_pine_in_Gullmarsskogen_2.jpg"
+license = "CC0"
+author = "W.carter"
+sha1 = "9790418d1b73fe8d247c5e5327c80343cf965b8f"
+
+[[file]]
+name = "cc0-camera-09.jpg"
+role = "public-camera"
+size = "4864x3648, 11.1 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/9/92/Tugboats_Boss_and_Svitzer_Hymer_leaving_Lah%C3%A4lla_4.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:Tugboats_Boss_and_Svitzer_Hymer_leaving_Lah%C3%A4lla_4.jpg"
+license = "CC0"
+author = "W.carter"
+sha1 = "2e2fe6adb2fcca57bb351440bcb0646c567bce8c"
+
+[[file]]
+name = "cc0-camera-10.jpg"
+role = "public-camera"
+size = "4864x3648, 8.8 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/b/bc/Snow_crystals_glittering_in_strong_direct_sunlight_22.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:Snow_crystals_glittering_in_strong_direct_sunlight_22.jpg"
+license = "CC0"
+author = "W.carter"
+sha1 = "46e3cf5be010c8baa363e0353a92ad2beff1e9c7"
+
+[[file]]
+name = "cc0-12mp.jpg"
+role = "public-master"
+size = "4000x3000, 4.9 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/5/5c/Mt_Hiei_Winter.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:Mt_Hiei_Winter.JPG"
+license = "CC0"
+author = "Hahifuheho"
+sha1 = "eab7f31fd612ea7e1fe4704f1d2d19fc1b26b88f"
+
+[[file]]
+name = "cc0-24mp.jpg"
+role = "public-size"
+size = "6000x4000, 12.1 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/e/e0/Man_playing_an_acoustic_brazilian_guitar_%28Viol%C3%A3o%29_on_Marco_Zero_Square%2C_Refice%2C_Pernambuco%2C_Brazil.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:Man_playing_an_acoustic_brazilian_guitar_(Viol%C3%A3o)_on_Marco_Zero_Square,_Refice,_Pernambuco,_Brazil.jpg"
+license = "CC0"
+author = "Wilfredor"
+sha1 = "b2727abb64fc070092d76f3d2bffc2238dde64c2"
+
+[[file]]
+name = "cc0-50mp.jpg"
+role = "public-size"
+size = "8688x5792, 41.2 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/9/9c/York_Minster_Chapter_House_Ceiling.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:York_Minster_Chapter_House_Ceiling.jpg"
+license = "CC0"
+author = "Michael D Beckwith"
+sha1 = "33cc67d1d05bb16fd7fc7f6076b3e8337fa3ee64"
+
+[[file]]
+name = "cc0-58mp.jpg"
+role = "public-size"
+size = "9035x6426, 32.9 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/5/5b/Cathedral_of_the_Holy_Trinity%2C_Quebec_city%2C_Canada_001.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:Cathedral_of_the_Holy_Trinity,_Quebec_city,_Canada_001.jpg"
+license = "CC0"
+author = "Wilfredor"
+sha1 = "21420f8e8563b48e9ff5eada1eed568428e5232d"
+
+[[file]]
+name = "cc0-pano-79mp.jpg"
+role = "public-size"
+size = "15091x5220, 56.1 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/9/98/Krigsgiljan_at_Loddebo.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:Krigsgiljan_at_Loddebo.jpg"
+license = "CC0"
+author = "W.carter"
+sha1 = "e32d61ec27e9624fbad5b84706b7f4b65bc8eea0"
+
+[[file]]
+name = "cc0-pano-155mp.jpg"
+role = "public-size"
+size = "15083x10270, 62.6 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/3/3c/Neuschwanstein_Castle_2024-02.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:Neuschwanstein_Castle_2024-02.jpg"
+license = "CC0"
+author = "Wilfredor"
+sha1 = "2c84ad5232328bd5c87800b9e0cbd94c8f662aa8"
+
+[[file]]
+name = "cc0-gif-anim-big.gif"
+role = "public-format"
+size = "1203x1770, 25.4 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/a/ac/Venus_von_Willendorf_rotating.gif?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:Venus_von_Willendorf_rotating.gif"
+license = "CC0"
+author = "photographer User:Thirunavukkarasye-Raveendran"
+sha1 = "5578fb4ae62ea4619a8af687900ac207f38eebe8"
