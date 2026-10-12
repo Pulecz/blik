@@ -130,6 +130,9 @@ pub const DEFAULT_TREE_WIDTH: usize = 300;
 const TREE_WIDTH_RANGE: std::ops::RangeInclusive<i64> = 160..=2000;
 /// Default number of remembered recent folders (`[tree] recent`; 0 = off) and its accepted range.
 pub const DEFAULT_TREE_RECENT: usize = 20;
+/// `[advanced] open_folder_limit` default (H-63, D-148): more pictures than this and File > Open folder...
+/// refuses; 0 = no limit. The owner's home held about 95,700 (2026-10-12).
+pub const DEFAULT_OPEN_FOLDER_LIMIT: usize = 20_000;
 /// `[session] remember` default (T-012, D-088): folders whose last file is kept.
 pub const DEFAULT_SESSION_REMEMBER: usize = 50;
 const SESSION_REMEMBER_RANGE: std::ops::RangeInclusive<i64> = 1..=1000;
@@ -236,6 +239,9 @@ pub struct LoadedConfig {
     /// `[view] open_folder_recursive` (D-146, default true): File > Open folder... (ctrl+shift+o)
     /// loads the picked folder with its subfolders; false loads only that folder.
     pub open_folder_recursive: bool,
+    /// `[advanced] open_folder_limit` (H-63, D-148, default 20000): File > Open folder... refuses a folder
+    /// holding more pictures than this, with a line saying why; 0 = no limit.
+    pub open_folder_limit: usize,
     /// `[view] transparency` (D-083): "checker" (default) paints a checkerboard behind images, so
     /// transparent parts show as transparent; "background" keeps the plain `[colors]` background.
     pub view_checker: bool,
@@ -344,6 +350,7 @@ impl LoadedConfig {
             sort_reverse: false,
             view_recursive: false,
             open_folder_recursive: true,
+            open_folder_limit: DEFAULT_OPEN_FOLDER_LIMIT,
             view_checker: true,
             clipboard_image: crate::clipboard::DEFAULT_IMAGE_COMMAND
                 .iter()
@@ -540,6 +547,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
         &["counts", "show_hidden", "width", "open_on_start", "recent"],
     ),
     ("session", &["resume", "remember"]),
+    ("advanced", &["open_folder_limit"]),
     (
         "edit",
         &[
@@ -628,6 +636,15 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     cfg.view_recursive = section_bool(&table, "view", "recursive", false, label, w);
     cfg.open_folder_recursive =
         section_bool(&table, "view", "open_folder_recursive", true, label, w);
+    cfg.open_folder_limit = section_integer(
+        &table,
+        "advanced",
+        "open_folder_limit",
+        &(0..=100_000_000),
+        DEFAULT_OPEN_FOLDER_LIMIT,
+        label,
+        w,
+    );
     cfg.slideshow_secs = view_slideshow_secs(&table, label, w);
     cfg.collage = collage_from_toml(&table, label, w);
     cfg.slideshow = slideshow_from_toml(&table, label, w);
@@ -1906,6 +1923,19 @@ mod tests {
         assert!(cfg.open_folder_recursive);
         let off = parse("[view]\nopen_folder_recursive = false\n", "t");
         assert!(!off.open_folder_recursive && !off.view_recursive);
+        // D-148: the Open folder guard, 0 = off; a negative limit warns and keeps the default.
+        assert_eq!(cfg.open_folder_limit, DEFAULT_OPEN_FOLDER_LIMIT);
+        assert_eq!(
+            parse("[advanced]\nopen_folder_limit = 0\n", "t").open_folder_limit,
+            0
+        );
+        let neg = parse("[advanced]\nopen_folder_limit = -1\n", "t");
+        assert_eq!(neg.open_folder_limit, DEFAULT_OPEN_FOLDER_LIMIT);
+        assert!(
+            neg.warnings.iter().any(|w| w.contains("open_folder_limit")),
+            "{:?}",
+            neg.warnings
+        );
         assert!((cfg.slideshow_secs - DEFAULT_SLIDESHOW_SECS).abs() < 1e-6);
         assert!(cfg.slideshow_loop);
         assert_eq!(cfg.info_fields, default_info_fields());

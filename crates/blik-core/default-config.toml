@@ -669,3 +669,13 @@ q = "quit"
 # gpu = true
 # renderer = "vulkan"
 # thumb_cache = false
+
+# Advanced (H-63): limits that keep a slip from becoming a long wait.
+#   open_folder_limit: File > Open folder... (ctrl+shift+o) first counts the pictures it would load
+#     (with subfolders unless `[view] open_folder_recursive = false`) and refuses a folder that holds
+#     more than this, with a line saying why; the list you had stays. It stops counting at the first
+#     picture past the limit, so a refusal is quick. A pick of your home folder or a whole disk can
+#     hold 100,000 pictures. 0 = no limit (0 .. 100000000). The command line, drops and the tree's
+#     shift+Enter are never limited: there you asked for that folder by name.
+# [advanced]
+# open_folder_limit = 20000

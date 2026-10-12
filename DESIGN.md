@@ -1390,6 +1390,7 @@ missing here.
 | D-145 | 2026-10-12 | File dialogs (T-079, section 18): the in-app picker egui-file-dialog =0.15.0 (MIT; egui ^0.36, the one eframe re-exports; default features off; deps directories, dunce, sysinfo with `disk` only), over the desktop's portal dialog (rfd: D-Bus, the owner's portal config names an uninstalled xapp FileChooser, not testable headless) and a bare path prompt (no browsing). Open / Open folder / Save a copy as; never overwriting (D-019), off the window thread (D-107) | 18, T-079, T-073 | the owner, 2026-10-12 ("In-app egui picker", "Open + Save a copy as") |
 | D-146 | 2026-10-12 | File > Open folder... (ctrl+shift+o) loads the picked folder with its subfolders, the walk of `--recursive` (dot-folders skipped, another filesystem never entered); `[view] open_folder_recursive = false` loads only that folder. `[view] recursive` keeps ruling the command line and drops (default false) | 18, T-079 | the owner, H-60 2026-10-12 ("ctrl+shift+o needs to open files with --recursive", "make it a config, default on") |
 | D-147 | 2026-10-12 | F10's menu bar in `toolbar` mode is the top panel and the toolbar moves below it while it shows; departs from the GUI KB's "Chrome does not move under the pointer" for a bar shown by a key (the owner's ruling after two floating placements, H-59 and H-60). `minimal` and full screen keep the floating bar at the top | 13, T-062 | the owner, H-60 2026-10-12 ("The menu has to appear on very top, the toolbar has to shift bellow it.") |
+| D-148 | 2026-10-12 | File > Open folder... counts the pictures it would load (the same walk, stopping one past the limit) and refuses a folder holding more than `[advanced] open_folder_limit` (default 20000; 0 = no limit), with a polite line saying why and how to get past it; the list stays. The command line, drops and the tree are never limited (the folder is named there). A new `[advanced]` table for limits like it | 18, H-63 | the owner, H-63 2026-10-12 ("Guard, before opening too many pictures write polite warning and why blik refused. Add option to disable it guard, some kind of [advanced] setting?") |
 
 ## 12. Extensibility architecture
 
@@ -1793,7 +1794,9 @@ shift+N copies), without a name of your own, and a URL picture cannot be saved a
 - **File > Open...** (ctrl+o): a picture opens within its folder at that picture (as a dropped
   file does); **File > Open folder...** (ctrl+shift+o): the folder becomes the list, with its
   subfolders (D-146, the same walk as `--recursive`); `[view] open_folder_recursive = false`
-  loads only that folder.
+  loads only that folder. A folder holding more than `[advanced] open_folder_limit` pictures
+  (default 20000, 0 = off) is refused with a line saying why, the list kept (D-148): a pick of
+  home walked about 95,700 pictures in H-62.
 - **File > Save a copy as...** (ctrl+s): the shown picture's bytes, unchanged (no re-encode,
   metadata kept), to any folder and name:
   - prefilled with the picture's name (a URL picture: its URL's last segment), in the last

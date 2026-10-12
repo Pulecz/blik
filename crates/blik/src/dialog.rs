@@ -156,11 +156,28 @@ impl App {
             }
             Purpose::OpenFolder => {
                 self.last_open_dir = Some(path.clone());
-                if path.is_dir() {
-                    // D-146: with its subfolders unless `[view] open_folder_recursive = false`.
-                    self.open_folder(path, self.open_folder_recursive);
-                } else {
+                let recursive = self.open_folder_recursive;
+                let limit = self.open_folder_limit;
+                if !path.is_dir() {
                     self.alert(format!("not a folder: {}", path.display()));
+                } else if limit > 0 && blik_core::scan::more_images_than(&path, recursive, limit) {
+                    // D-148: a slip onto home or a whole disk must not load 100,000 pictures.
+                    if self.verbose {
+                        println!(
+                            "blik: open_folder refused: {} holds over {limit} images",
+                            path.display()
+                        );
+                    }
+                    self.alert(format!(
+                        "sorry, not opened: {} holds more than {limit} pictures{} - too many to load \
+                         at once. Pick a smaller folder, or raise [advanced] open_folder_limit (0 = no \
+                         limit)",
+                        path.display(),
+                        if recursive { " with its subfolders" } else { "" }
+                    ));
+                } else {
+                    // D-146: with its subfolders unless `[view] open_folder_recursive = false`.
+                    self.open_folder(path, recursive);
                 }
             }
             Purpose::Save(source) => self.start_save(source, path, ctx),

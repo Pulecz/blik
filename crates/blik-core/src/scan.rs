@@ -81,12 +81,24 @@ pub fn scan_dir(root: &Path) -> Vec<PathBuf> {
 /// subfolder in turn ([`natural_path_cmp`]). Unreadable entries are skipped. Synchronous: readdir-fast
 /// (153k entries in 1-2 s measured), but a huge subtree does block the caller.
 pub fn scan_dir_with(root: &Path, recursive: bool) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = image_walk(root, recursive).collect();
+    files.sort_by(|a, b| natural_path_cmp(a, b));
+    files
+}
+
+/// Whether `root` holds more than `limit` images, by the walk [`scan_dir_with`] does; it stops at
+/// the first image past the limit, so a refusal is cheap (H-63, D-148: File > Open folder's guard).
+pub fn more_images_than(root: &Path, recursive: bool, limit: usize) -> bool {
+    image_walk(root, recursive).nth(limit).is_some()
+}
+
+/// The images under `root`, unsorted: one filesystem, dot-directories below the root pruned.
+fn image_walk(root: &Path, recursive: bool) -> impl Iterator<Item = PathBuf> {
     let mut walk = walkdir::WalkDir::new(root).same_file_system(true);
     if !recursive {
         walk = walk.max_depth(1);
     }
-    let mut files: Vec<PathBuf> = walk
-        .into_iter()
+    walk.into_iter()
         .filter_entry(|e| {
             // prune dot-directories below the root (the root itself may be `.` or a dot-dir by name)
             e.depth() == 0
@@ -96,9 +108,6 @@ pub fn scan_dir_with(root: &Path, recursive: bool) -> Vec<PathBuf> {
         .filter_map(Result::ok)
         .filter(|e| e.file_type().is_file() && is_image(e.path()))
         .map(walkdir::DirEntry::into_path)
-        .collect();
-    files.sort_by(|a, b| natural_path_cmp(a, b));
-    files
 }
 
 /// Natural order over PATHS: parents compared component by component with [`natural_cmp`]; a parent that
@@ -327,6 +336,9 @@ mod tests {
             ],
             "own files first, subfolders natural, .git pruned"
         );
+        // H-63's guard counts the same walk: 6 images deep (the .git one pruned), 2 flat.
+        assert!(more_images_than(&dir, true, 5) && !more_images_than(&dir, true, 6));
+        assert!(more_images_than(&dir, false, 1) && !more_images_than(&dir, false, 2));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

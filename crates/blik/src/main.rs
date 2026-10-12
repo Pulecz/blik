@@ -358,6 +358,8 @@ struct App {
     view_recursive: bool,
     /// `[view] open_folder_recursive` (D-146): File > Open folder... loads subfolders too.
     open_folder_recursive: bool,
+    /// `[advanced] open_folder_limit` (D-148): Open folder refuses more pictures than this; 0 = no limit.
+    open_folder_limit: usize,
     /// `[clipboard]` argv templates and the copy in flight (its success message, or why it failed).
     clipboard_image: Vec<String>,
     clipboard_text: Vec<String>,
@@ -660,6 +662,7 @@ impl App {
         let fullscreen_fit = loaded.view_fullscreen_fit;
         let view_recursive = loaded.view_recursive;
         let open_folder_recursive = loaded.open_folder_recursive;
+        let open_folder_limit = loaded.open_folder_limit;
         let open_with = loaded.open_with.clone();
         let session_resume = loaded.session_resume;
         let session_remember = loaded.session_remember;
@@ -752,6 +755,7 @@ impl App {
             pre_fullscreen_mode: None,
             view_recursive,
             open_folder_recursive,
+            open_folder_limit,
             session,
             session_resume,
             session_remember,

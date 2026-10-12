@@ -9,7 +9,8 @@ with keys from the kit's virtual keyboard:
 Checks (T-079's done-when): ctrl+o opens the picker; a typed folder and the arrows pick a picture,
 which opens within its folder at that picture; Esc cancels and changes nothing; ctrl+shift+o opens a
 folder as the list, with its subfolders by default and only the folder with `[view]
-open_folder_recursive = false` (D-146); ctrl+s saves the shown picture's bytes unchanged under its own name into a typed
+open_folder_recursive = false` (D-146), and a folder over `[advanced] open_folder_limit` refused with
+the list kept (D-148); ctrl+s saves the shown picture's bytes unchanged under its own name into a typed
 folder, the list and the shown picture unchanged; the same name again is refused by the picker (it
 comes back) and nothing is overwritten; `u` sends the copy to the trash and `U` brings it back; a
 URL picture behind a login header (an a media library organizer-like `/blob/<hash>`, no extension) saves its bytes as
@@ -218,6 +219,38 @@ def run(rig, kb):
               f"{path()} {ipc.get('playlist-count')}")
         check("no config warning for the key", not any("open_folder_recursive" in l for l in b.out + b.err),
               str([l for l in b.err if "config" in l]))
+
+        # ---- `[advanced] open_folder_limit`: a folder over it is refused, the list stays (D-148) ----
+        b.stop()
+        started.remove(b)
+        capped = SCRATCH / "dialog-limit.toml"
+        capped.write_text("[advanced]\nopen_folder_limit = 2\n")
+        sock_cap = rt / "dialog-limit.sock"
+        b = Blik(env, f"--input-ipc-server={sock_cap}", "--config", str(capped), str(nest))
+        started.append(b)
+        ipc = Ipc(sock_cap)
+        wait_for(lambda: path().endswith("/nest/1.png"))
+        wait_for(lambda: ipc.get("focused") is True)
+        before = (path(), ipc.get("playlist-count"))
+        n = len(b.out)
+        key("ctrl+shift+o")
+        wait_for(lambda: any(l.startswith("blik: dialog open_folder") for l in b.out[n:]))
+        go_to(a)
+        key("Return")
+        check("a folder over [advanced] open_folder_limit (a: 3 > 2) is refused with a line",
+              wait_for(lambda: any(l.startswith("blik: open_folder refused:") and "over 2 images" in l
+                                   for l in b.out[n:])), str(b.out[n:][-4:]))
+        check("the refused pick leaves the list as it was", (path(), ipc.get("playlist-count")) == before,
+              f"{before} -> {(path(), ipc.get('playlist-count'))}")
+        n = len(b.out)
+        key("ctrl+shift+o")
+        wait_for(lambda: any(l.startswith("blik: dialog open_folder") for l in b.out[n:]))
+        go_to(nest)
+        key("Return")
+        check("a folder at the limit opens (nest with its subfolder: 2)",
+              wait_for(lambda: ipc.get("playlist-count") == 2)
+              and not any(l.startswith("blik: open_folder refused") for l in b.out[n:]),
+              f"{path()} {ipc.get('playlist-count')}")
 
         # ---- a URL picture behind a login header, no extension ----
         Blob.body = (other / "3.png").read_bytes()

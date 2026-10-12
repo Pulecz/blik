@@ -19,7 +19,8 @@ pictures to a page, four layouts), a slideshow (pages, shuffle, fade, a progress
 sort options, and a configurable info overlay. All keys are a TOML-configurable command map;
 the mouse is optional: `[ui] chrome` adds a menu bar, an icon toolbar or both (the first start
 asks once; F10 shows the menu bar anywhere). File > Open (ctrl+o), Open folder (ctrl+shift+o,
-with its subfolders unless `[view] open_folder_recursive = false`) and Save a copy as (ctrl+s)
+with its subfolders unless `[view] open_folder_recursive = false`, refusing more than
+`[advanced] open_folder_limit` pictures) and Save a copy as (ctrl+s)
 use an in-app file picker. See DESIGN.md for scope and decisions, ROADMAP.md for order, TASKS.md
 for open work, HANDOFF.md to get oriented. BENCHMARKS.md has the measured numbers against
 six other viewers (blik 0.4.1 opens slowest and uses the most memory; it ties for fastest
