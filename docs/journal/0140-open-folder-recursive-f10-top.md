@@ -85,7 +85,8 @@ then the same with `[view] open_folder_recursive = false`; `[ui] chrome = "toolb
   held on sway (blik's look, keyboard first, a headless test, no D-Bus); a candidate
   house-style line: "file dialogs are in-app, not the desktop portal, unless a project rules
   otherwise".
-- Lessons written this session (separate KB commits): egui `add_font` live next pass; a
-  persistent virtual pointer for headless clicks; an in-app picker owns Esc and expands `~`;
-  information lines fade, failures stay; a first-run write previews and confirms; F10's menu
-  bar on top (a Battlefield under "Chrome does not move under the pointer").
+- Lessons written this session, in gui_lessons_learned (one commit each): egui `add_font`
+  live next pass (4ee3bc8); one virtual pointer for headless clicks, a new testing page
+  (7941b7e); an in-app picker owns Esc and expands `~` (3538c2e); information lines fade,
+  failures stay (a4da01e); a first-run write previews and confirms (b6b82e3); F10's menu bar
+  on top, a Battlefield widening "Chrome does not move under the pointer" (f030f67).
