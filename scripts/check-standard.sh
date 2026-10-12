@@ -6,9 +6,11 @@
 # failure. STANDARD_WIDTH overrides the 128-column prose limit; 0 turns the width pass
 # off (research repos). STANDARD_TYPOGRAPHY=fail turns the typography note (dashes, smart
 # quotes, ellipsis, emoji in docs) into a failure, fenced code blocks exempt; default note.
-# STANDARD_SKIP lists docs the check never reads (fork only).
+# STANDARD_SKIP lists docs the check never reads (fork only). STANDARD_CODE_UNICODE lists
+# code files whose non-ASCII is localized UI text or a test of it (each backed by a D-row);
+# they skip the ASCII pass and still get the typography note (2.9.0, a Czech dashboard).
 # STANDARD_FORK_BASE=<git ref> (forks): the code-ASCII pass reads only lines ADDED since
-# that ref, so upstream's unicode is not this fork's problem (from tayang's request).
+# that ref, so upstream's unicode is not this fork's problem (from a fork adopter's request).
 #
 # Not checked, manual: every PROPOSED line in RESEARCH_*.md has a ruling in DESIGN.
 set -u
@@ -24,7 +26,7 @@ case "$TYPO" in note|fail) ;; *) fail "STANDARD_TYPOGRAPHY takes note or fail, n
 # (README section "Adopting in a FORK"). A trailing slash is a directory prefix
 # (`vendor/eframe/`); globs are still rejected. Strict: an entry that is a pattern, names an
 # artifact of this standard, or matches no file the check reads fails. Skipped docs are
-# printed; skipped code files are counted (2.2.0, from image_viewer_organizator's handoff).
+# printed; skipped code files are counted (2.2.0, from an adopter's handoff).
 protected() {
     case "$1" in
         DESIGN.md|TASKS.md|TODO_human.md|JOURNAL.md|POSTMORTEM.md|CLAUDE.md) return 0 ;;
@@ -46,7 +48,21 @@ for s in ${STANDARD_SKIP:-}; do
         SKIP="$SKIP $s"
     fi
 done
+CODEU=""
+set -f
+for u in ${STANDARD_CODE_UNICODE:-}; do
+    u=${u#./}
+    case "$u" in
+        *[*?[]*) fail "STANDARD_CODE_UNICODE takes plain file paths, not patterns: $u"; continue ;;
+    esac
+    [ -f "$u" ] || { fail "STANDARD_CODE_UNICODE names $u, which is not a file"; continue; }
+    CODEU="$CODEU $u"
+done
 set +f
+listed_unicode() {
+    for u in $CODEU; do [ "${1#./}" = "$u" ] && return 0; done
+    return 1
+}
 skipped() {
     for s in $SKIP; do
         case "$s" in
@@ -91,7 +107,7 @@ done
 # 1. Docs: typography notes and prose width. Non-ASCII in docs is allowed (place names,
 # degree signs, the content's own symbols). Em/en dashes, smart quotes, ellipsis and emoji
 # are discouraged: counted per file and printed as a note. STANDARD_TYPOGRAPHY=fail makes
-# each such line a failure instead (2.8.0, oss D-019: an owner who ruled dashes out needs
+# each such line a failure instead (2.8.0, an adopter whose owner ruled dashes out needs
 # the hook to hold it); lines inside fenced code blocks are exempt, a box-drawn mockup is
 # not prose. Width: two kinds of line cannot be wrapped and are exempt: markdown table
 # rows, and lines holding one unbreakable token of 60+ characters (URLs, `[path:line]`).
@@ -113,7 +129,7 @@ for f in $docs; do
     [ -n "$t" ] && printf 'check: note: typography in %s: %s\n' "${f#./}" "$t"
     [ "$WIDTH" -eq 0 ] && continue
     # The standard's own helpers are wrapped at 128 upstream; a narrower house width is the
-    # project's rule, not theirs (2.6.0, ffmpeg_ handoff: width 92 failed on them, unfixable).
+    # project's rule, not theirs (2.6.0, an adopter's handoff: width 92 failed on them, unfixable).
     case "$f" in standard.mk|standard.just|scripts/check-standard.sh) continue ;; esac
     awk -v w="$WIDTH" -v f="$f" '
         length <= w { next }
@@ -199,7 +215,7 @@ for sd in spikes/*/; do
     f="$sd/RESULTS.md"
     if [ ! -f "$f" ]; then
         # Status `ready` in spikes/README.md: RUN.md written for the owner (rule 4), not run yet
-        # (2.6.0, tayang's request: a placeholder verdict would be a false record).
+        # (2.6.0, an adopter's request: a placeholder verdict would be a false record).
         id=$(sed -n 's/^# \(S[0-9][0-9]*\) - .*/\1/p' "$sd/RUN.md" | head -n 1)
         if [ -n "$id" ] && [ -f spikes/README.md ] && grep -q "^| $id | ready" spikes/README.md; then continue; fi
         fail "${sd%/}: RUN.md present, no RESULTS.md (verdict not written; status 'ready' if the owner has not run it)"
@@ -225,15 +241,16 @@ fi
 # 9. Code is ASCII. Tracked source files (git ls-files; outside git: find -xdev), picked by
 # extension or by a shebang on an extensionless file; docs/, *.md and STANDARD_SKIP paths
 # excluded. A byte class in awk, not `grep '[^[:print:]]'`: ugrep installed as grep
-# matches no UTF-8 byte with that class, so the 1.x check could never fail (found in stak).
+# matches no UTF-8 byte with that class, so the 1.x check could never fail (found in an adopter, 2.0.0).
 code_ext='\.(c|h|cc|cpp|hpp|rs|go|py|sh|bash|mk|toml|json|ya?ml|js|ts|gd|cs|java|kt|zig|lua|sql|html|css|just)$'
-list=$(mktemp) && out=$(mktemp)
+list=$(mktemp) && out=$(mktemp) && umatched=$(mktemp)
 if [ "$in_git" -eq 1 ]; then git ls-files; else find . -xdev -type f ! -path './.git/*' | sed 's|^\./||'; fi \
 | while IFS= read -r f; do
     [ -f "$f" ] || continue
     case "$f" in docs/*|*.md) continue ;; esac
     if skipped "$f"; then skip_entry "$f" >> "$matched"; echo >> "$matched"; continue; fi
-    # Binary files are not code: a NUL byte in the first KiB skips the file (a video analysis engine's MPEG-TS
+    if listed_unicode "$f"; then printf '%s\n' "$f" >> "$umatched"; continue; fi
+    # Binary files are not code: a NUL byte in the first KiB skips the file (an adopter's MPEG-TS
     # fixtures end in .ts and read as TypeScript, 1,258 "non-ASCII lines").
     if [ "$(head -c 1024 "$f" | tr -d '\000' | wc -c)" -ne "$(head -c 1024 "$f" | wc -c)" ]; then continue; fi
     b=${f##*/}
@@ -260,12 +277,22 @@ elif [ -s "$list" ]; then
         '/[\200-\377]/ { printf "%s:%d: non-ASCII\n", FILENAME, FNR }' > "$out"
     if [ -s "$out" ]; then cat "$out" >&2; fail "non-ASCII in code (above); code is ASCII, docs may not be"; fi
 fi
+# STANDARD_CODE_UNICODE: strict like STANDARD_SKIP; a listed file is noted, never silent.
+for u in $CODEU; do
+    grep -qxF -- "$u" "$umatched" \
+        || fail "STANDARD_CODE_UNICODE names $u, which the code pass does not read (a doc, or in STANDARD_SKIP)"
+done
+while IFS= read -r u; do
+    n=$(LC_ALL=C awk '/[\200-\377]/ { n++ } END { print n + 0 }' "$u")
+    printf 'check: note: %s: %s non-ASCII lines allowed by STANDARD_CODE_UNICODE (a D-nnn backs the entry)\n' "$u" "$n"
+done < "$umatched"
+rm -f "$umatched"
 
 # 11. Never kill a process by name or pattern (rule 25). Check 9's file list, comments
 # stripped (`//` in C-family and Rust, `#` elsewhere): `pkill`, `killall`, `kill` fed by
 # `$(pgrep ...)`, `$(pidof ...)` or backticks, and `pgrep`/`pidof` piped into `xargs kill` fail
 # with path:line. 2026-10-08: `pkill -u $(id -u) -x foot` closed every terminal of the owner
-# and the Claude session with them (unda's handoff). The standard's own checker is exempt.
+# and the Claude session with them (an adopter's handoff). The standard's own checker is exempt.
 if [ -s "$list" ]; then
     grep -vx 'scripts/check-standard.sh' "$list" | tr '\n' '\0' | xargs -0 -r awk '
         function bad() { printf "%s:%d: kill by process name or pattern\n", FILENAME, FNR }
@@ -290,6 +317,30 @@ for f in ./*_request.md; do
     grep -q '^Kind: *one-shot' "$f" || continue
     notes=$(awk '/^## Reciprocal notes/ { on = 1; next } /^## / { on = 0 } on && NF && !/^\(none yet\)/' "$f")
     [ -z "$notes" ] || fail "${f#./}: one-shot request answered (Reciprocal notes filled); delete it in the ruling commit"
+done
+
+# 12. Owner handovers are steps in chat, never pointers to documents (rule 4): notes, not
+# failures. An H-n item that names RUN.md; a spikes/*/RUN.md with more than 5 lines inside
+# code fences, a copy-paste list in the making (2.9.0, two device handoffs the same week).
+if [ -f TODO_human.md ]; then
+    n=$(grep -c 'RUN\.md' TODO_human.md)
+    [ "$n" -gt 0 ] && printf 'check: note: TODO_human.md names RUN.md on %s lines; an H-n carries its steps (rule 4)\n' "$n"
+fi
+for f in spikes/*/RUN.md; do
+    [ -f "$f" ] || continue
+    n=$(awk '/^[ \t]*```/ { fence = !fence; next } fence && NF { n++ } END { print n + 0 }' "$f")
+    [ "$n" -gt 5 ] && printf 'check: note: %s holds %s lines inside code fences; the session runs them (rule 4)\n' "$f" "$n"
+done
+
+# 13. No first-person authorship for the owner (rule 27): a note, never a failure, on the
+# obvious forms in docs outside fenced blocks. The release precheck of the owner's public
+# release standard does the hard version.
+for f in $docs; do
+    awk -v f="$f" '
+        /^[ \t]*(```|~~~)/ { fence = !fence; next }
+        fence { next }
+        /(^|[^A-Za-z])I (wrote|built|coded|developed|made|implemented)([^A-Za-z]|$)/ {
+            printf "check: note: %s:%d: first-person authorship (rule 27: the owner had it written)\n", f, FNR }' "$f"
 done
 
 # STANDARD_SKIP validation: every entry matched at least one doc or code file above.

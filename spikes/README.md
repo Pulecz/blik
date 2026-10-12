@@ -8,8 +8,9 @@ own target/ (gitignored).
 - One spike answers one risk. It exists to produce a measured PASS/FAIL verdict, not
   shippable code.
 - Two docs per spike:
-  - RUN.md - which DESIGN risk it answers, prerequisites, and exact copy-paste commands.
-    Ends by pointing at RESULTS.md.
+  - RUN.md - which DESIGN risk it answers, prerequisites, what the session runs and what the
+    owner does (or, out of the session's reach, the script and its report; standard rule 4,
+    2.9.0). Ends by pointing at RESULTS.md.
   - RESULTS.md - opens with a bold `Verdict: PASS/FAIL`, then environment, measurement
     tables (real numbers vs the stated budget), a Decision section, gotchas found, and
     "follow-ups folded elsewhere" (which DESIGN sections / open questions were updated).
@@ -50,7 +51,7 @@ Non-blocking / later: thumbnail cache design; opt-in SQLite metadata schema.
   nets - PASS (2026-10-01; journal 0031).
 
 ## Status
-Status words: `not started`, `ready` (RUN.md written, the owner runs it, rule 4; no
+Status words: `not started`, `ready` (RUN.md written, not run yet, rule 4; no
 RESULTS.md yet), `running`, `PASS`, `FAIL` (copied from RESULTS.md). Every other started
 spike has a RUN.md and, once run, a RESULTS.md with the verdict. `just docs-check` reads
 this table: a started spike (any status but `not started`) needs a `spikes/*/RUN.md` titled

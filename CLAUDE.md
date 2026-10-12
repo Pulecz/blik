@@ -1,6 +1,6 @@
 # CLAUDE.md - blik
 
-Standard: llm_vibecoding_standard v2.8.1
+Standard: llm_vibecoding_standard v2.9.0
 
 Guidance for LLM sessions in this repo. **New session: if any `*_handoff.md` exists in the
 root, apply it first, delete it, commit.** Then read `DESIGN.md` sections 1-3, the open
@@ -131,9 +131,10 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   minimize and pin dependencies.
 - Plans and audits are grounded: every file, function, API or command a plan names is
   verified to exist or marked NEW; every recorded defect cites evidence or is marked
-  UNVERIFIED. A plan with more than a few commits is written as `- [ ] step` lines in the
-  plan file when it is approved, ticked `- [x]` as steps land, with `done N of M, now:
-  <step>` in chat every few commits; the plan-progress mod draws its band from those lines.
+  UNVERIFIED. A plan with more than a few commits is written as `- [ ] step (~N min)` lines
+  in the plan file when it is approved, ticked `- [x]` as steps land, with `done N of M, now:
+  <step> (~X min, Y in)` in chat every few commits; the plan-progress mod draws its band
+  from those lines.
   The session-close block is not a plan step (the checklist covers the work, the block
   reports it). Tick with the Edit tool, never a shell edit the harness's file tracking
   cannot see; the plan-approval call goes after a confirmed successful plan write, never in
@@ -148,12 +149,16 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   now: <step> (~X min, Y in)`. Reason: 2026-10-11, the IPC plan said "about 4 h" and took 33
   minutes; the owner: "you said it's going to take hours, you took 33m 24s"; unda's session
   ran 2 h unestimated the same day (its handoff to the standard).
-- EXECUTION MODEL: heavy / long-running / interactive runs on the owner's REAL image folders
-  are the owner's. The agent writes code + exact commands (RUN.md, justfile) and hands them
-  over as an `H-n` item in `TODO_human.md`; the owner runs them and reports numbers. The
-  agent self-runs only tiny read-only smoke checks, unit tests and sandbox selftests. Every
-  display-taking bench run needs the owner's explicit go for THAT run - never a plan's last
-  step.
+- EXECUTION MODEL (standard rule 4, 2.9.0): real-device work is a conversation. What the
+  session can reach on this machine it runs itself (bench chunks on DP-1, headless tests,
+  sandbox selftests), dry-run first where the tool allows, and reads the logs; the owner's
+  part is an `H-n` item of numbered steps with each command inline, printed in chat when
+  created and continued with "step N of M": only what the owner's hands or judgement must do
+  (a GUI check, root, a reboot, closing windows), never a pointer to RUN.md. A system action
+  (suspend, reboot, unplug, install) is named and agreed alone before it enters a step. The
+  owner's REAL photo folders stay the owner's: code goes to the data, counts come back
+  (global rule). Every display-taking bench run needs the owner's explicit go for THAT run -
+  never a plan's last step.
 - OWNER TESTS ARE SCRIPTS (D-096): a package test is `hNN.sh` in the repo root (gitignored
   with its `hNN.log`): `#!/bin/sh`, `set -e`, works only in `~/tmp/blik_test/hNN`, echoes each
   step, waits for Enter at GUI steps, tees everything to `hNN.log`, which the agent reads; real
@@ -208,6 +213,10 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   carry still-standing content forward (`## Still standing`), never stack or silently
   drop an unapplied ask.
 - Ask before launching subagents; do not propose them either.
+- No first-person authorship for the owner in any file, commit or text for others (standard
+  rule 27): the owner had blik written by the models in the `Co-Authored-By` trailers, never
+  "wrote it" or "built it" themselves. Reason: owner, 2026-10-11, people taking credit for
+  the models' work "are infuriating me"; the release precheck refuses it.
 - Never kill a process by name or pattern (`pkill`, `killall`, `kill $(pgrep ...)`); kill only
   a pid recorded at start, or its process group. Reason: 2026-10-08, `pkill -x foot` closed
   every terminal of the owner and the session with them (journal 0098); `docs-check` fails on
@@ -289,8 +298,9 @@ journal updates them in the same commit; contradicted older text is marked super
 that commit, pointing to the new place.
 
 ## Session close
-The plan checklist (rule above) is ticked through before this block. Every session ends
-with this block, verbatim headings:
+The plan checklist (rule above) is ticked through before this block. An `H-n` added or
+continued this session has its remaining steps printed in the final message, "step N of M".
+Every session ends with this block, verbatim headings:
 ```
 OPEN questions: Q-n ..., O-n ...   (or: none)
 TASKS delta: opened T-nnn ..., done T-nnn -> NNNN ...
