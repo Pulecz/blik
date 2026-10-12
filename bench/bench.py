@@ -313,6 +313,44 @@ def xwayland_pid(display):
     return None
 
 
+class GpuLoad:
+    """bench_kit 0.2.10's probes.gpuload over a batch (T-061, H-61, journal 0139's next lead): the GPU's busy share
+    and the other programs' share on the display's GPU, counts only, never names. A 2 s reading before
+    the batch and one window over it go into the manifest; it decides nothing. Without the kit's
+    module or the device, the manifest records why and the batch runs as before."""
+
+    def __init__(self, roots):
+        self.mon, self.mark, self.error = None, None, None
+        sys.path.insert(0, str(KIT))
+        try:
+            from bench_kit.probes import gpuload  # noqa: PLC0415 - kit 0.2.10
+        except ImportError as e:
+            self.error = f"bench_kit {KIT} has no probes.gpuload (0.2.10): {e}"
+            return
+        self.gpuload = gpuload
+        try:
+            self.before = gpuload.reading(2.0, roots)
+            self.mon = gpuload.Monitor(roots).start()
+            self.mark = self.mon.mark()
+        except (OSError, RuntimeError) as e:
+            self.error = f"gpuload: {e}"
+
+    def start_doc(self):
+        if self.error:
+            log(f"WARNING: {self.error}")
+            return {"error": self.error}
+        log(f"gpuload {self.mon.describe()}: before the batch {self.gpuload.text(self.before)}")
+        return {"device": self.mon.device, "before_2s": self.before}
+
+    def end_doc(self):
+        if self.error:
+            return {"error": self.error}
+        vals = self.mon.window(self.mark, self.mon.mark())
+        self.mon.stop()
+        log(f"gpuload over the batch: {self.gpuload.text(vals)} (monitor {self.mon.cost_ms()} ms a tick)")
+        return {"device": self.mon.device, "batch": vals, "tick_ms": self.mon.cost_ms()}
+
+
 def owner_canaries():
     """{pid: comm} of the owner's terminals and Claude sessions (our uid): recorded before a batch, all
     must be alive after it - the proof the bench killed nothing of theirs (unda's batch 1 did the same)."""
@@ -1407,6 +1445,8 @@ class Bench:
             sys.path.insert(0, str(HERE))
             import manifest  # noqa: PLC0415 - sibling module
             m_start = manifest.capture("start")
+            gpu = GpuLoad(self.kit_rig.our_pids() if self.kit_rig else ())
+            m_start["gpuload"] = gpu.start_doc()
             canaries = owner_canaries()
             m_static, m_packages = manifest.static(self.blik_bin, self.resolve_set()[0], self.args.viewers_file,
                                                    sys.argv, {v.name: v.version() for v in vs})
@@ -1469,7 +1509,9 @@ class Bench:
             dead = sorted(f"{c} {p}" for p, c in canaries.items() if proc_comm(p) != c)
             m_static["owner_canaries"] = {"recorded": len(canaries), "by_comm": {c: sum(1 for v in canaries.values() if v == c) for c in CANARY_COMMS}, "dead_after": dead}
             log(f"owner canaries: {len(canaries)} recorded ({', '.join(f'{c} {n}' for c, n in m_static['owner_canaries']['by_comm'].items())}), " + (f"{len(dead)} GONE: {dead}" if dead else "all alive"))
-            mpath = manifest.write(self.csv_path, m_static, m_packages, m_start, manifest.capture("end"))
+            m_end = manifest.capture("end")
+            m_end["gpuload"] = gpu.end_doc()
+            mpath = manifest.write(self.csv_path, m_static, m_packages, m_start, m_end)
             log(f"rig manifest {mpath}" + ("" if m_static["kernel"]["match"] else " - WARNING: running kernel is not the installed one"))
             log(f"sandbox: {self.drift_events} drift event(s) during the batch" + (" - see valid=no rows" if self.drift_events else ""))
             if self.args.quick:
