@@ -294,7 +294,7 @@ dependencies = [
 
 [[package]]
 name = "blik"
-version = "0.6.31"
+version = "0.6.32"
 dependencies = [
  "arboard",
  "blik-core",
@@ -306,7 +306,7 @@ dependencies = [
 
 [[package]]
 name = "blik-core"
-version = "0.6.31"
+version = "0.6.32"
 dependencies = [
  "epaint_default_fonts",
  "fast_image_resize",

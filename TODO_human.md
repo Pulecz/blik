@@ -16,6 +16,29 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-59** (2026-10-12, closes T-062; then tag v0.6.32) Install 0.6.32 and try the chrome
+  modes. `[ui] chrome` puts a menu bar (File Edit View Go Help, every row with its key), an icon
+  toolbar (17 buttons with tooltips) or both around the picture; F10 shows the menu bar
+  anywhere, floating over the photo; the first start with no config file asks once (journal
+  0135). The script:
+  1. checks the version and prints the features line;
+  2. runs the chrome test against the installed blik in the bench kit's private headless sway
+     (never your screen, about 40 s);
+  3. opens a copy of `~/tmp/blik_test/PHOTOS` in `~/tmp/blik_test/h59` with an empty scratch
+     config, as on a new install: the question comes; 4 picks both bars; a tooltip names its
+     key; a click on the right arrow icon shows the next photo; q quits;
+  4. opens it again (no question now) with target 1 set: Edit > Move to > 1: keep moves a
+     photo; Go > Last / First; View > Chrome > toolbar, then F10 and Esc, then minimal through
+     F10; q quits.
+
+  After each GUI step you answer y / n, and at the end one line on how the bars look. Your own
+  config and photos are never touched; the copy is removed at the end. Everything goes to
+  `h59.log`.
+  ```
+  cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf && cd .. && sh h59.sh
+  ```
+  Report back: "done" (the LLM reads h59.log and, since the packaging changed, runs namcap on
+  the built package).
 - **H-57** (2026-10-12, rules T-072) Should the cull keys work inside the collage? Today
   the collage refuses them ("1: not in the collage yet - close it first (w)"), so you leave
   the collage to cull. The script works on a copy of `~/tmp/blik_test/PHOTOS` in

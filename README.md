@@ -59,7 +59,8 @@ next-image) - no sugar, raw CSV + charts in bench/.
 - `cargo build --release --features heif,libwebp` adds HEIC/AVIF decoding (the system
   `libheif`) and lossy WebP output (the system `libwebp`); the default build has lossless
   JPEG edits (libjpeg-turbo), AVIF output (`avif-out`), JPEG XL viewing (`jxl`, pure Rust),
-  the IPC socket (`ipc`) and http:// pictures (`http`);
+  the IPC socket (`ipc`), http:// pictures (`http`) and the toolbar's icons (`chrome-icons`,
+  the Phosphor font; words without it);
   `--no-default-features` is the minimal pure-Rust build. `blik --version` names the
   features a build has. Plugins that act on their own switch off in the config: `[plugins]
   http = false`, `[plugins] ipc = false`; `[ipc] server = "auto"` opens a control socket on
@@ -67,7 +68,7 @@ next-image) - no sugar, raw CSV + charts in bench/.
 
   | `dist/PKGBUILD` `_preset=` | features | needs besides the toolkit |
   |---|---|---|
-  | `all` (the default) | turbo avif-out heif libwebp png-squeeze jxl ipc http | libjpeg-turbo, libheif, libwebp, libdeflate |
+  | `all` (the default) | turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons | libjpeg-turbo, libheif, libwebp, libdeflate |
   | `default` | cargo's default: all but heif and libwebp | libjpeg-turbo, libdeflate |
   | `minimal` | none: the pure-Rust viewer | nothing |
 
