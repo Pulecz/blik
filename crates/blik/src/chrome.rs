@@ -1,0 +1,451 @@
+//! The menu bar, the toolbar and the first-run question (T-062, D-124..D-126, D-144), drawn from
+//! blik-core's registry (`blik_core::chrome`): every entry runs the same command as its key and shows
+//! that key. The toolbar's icons are the Phosphor font (feature `chrome-icons`), added to egui's fonts
+//! the first time a bar shows, so `minimal` and the bench never load it.
+
+use blik_core::chrome::{self, Chrome, Item, Menu};
+use blik_core::input::{Command, Mode};
+use eframe::egui;
+
+use crate::App;
+
+/// The icons' own font family: Phosphor alone, so neither egui's emoji font shadows an icon nor
+/// Phosphor's letter glyphs reach ordinary text.
+const ICON_FAMILY: &str = "phosphor";
+
+/// The glyph of a registry icon name (D-144).
+#[cfg(feature = "chrome-icons")]
+fn glyph(name: &str) -> Option<&'static str> {
+    use egui_phosphor::regular as p;
+    Some(match name {
+        "caret-left" => p::CARET_LEFT,
+        "caret-right" => p::CARET_RIGHT,
+        "magnifying-glass-minus" => p::MAGNIFYING_GLASS_MINUS,
+        "magnifying-glass-plus" => p::MAGNIFYING_GLASS_PLUS,
+        "arrows-in" => p::ARROWS_IN,
+        "arrows-out" => p::ARROWS_OUT,
+        "arrow-counter-clockwise" => p::ARROW_COUNTER_CLOCKWISE,
+        "arrow-clockwise" => p::ARROW_CLOCKWISE,
+        "grid-four" => p::GRID_FOUR,
+        "tree-structure" => p::TREE_STRUCTURE,
+        "columns" => p::COLUMNS,
+        "squares-four" => p::SQUARES_FOUR,
+        "play" => p::PLAY,
+        "arrow-u-up-left" => p::ARROW_U_UP_LEFT,
+        "trash" => p::TRASH,
+        "info" => p::INFO,
+        "question" => p::QUESTION,
+        _ => return None,
+    })
+}
+
+#[cfg(not(feature = "chrome-icons"))]
+fn glyph(_name: &str) -> Option<&'static str> {
+    None
+}
+
+/// What the bars showed last frame, logged once per change under `--verbose` (the chrome test reads it).
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Shown {
+    chrome: Chrome,
+    menu_bar: bool,
+    toolbar: bool,
+}
+
+impl App {
+    /// The bars for this frame, as panels above the tree and the content, or (F10) the menu bar
+    /// floating over the picture, which moves nothing (chrome does not move under the pointer).
+    pub(crate) fn draw_chrome(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let fullscreen = ctx.input(|i| i.viewport().fullscreen).unwrap_or(false);
+        let menu_bar = !fullscreen && self.chrome.menu_bar();
+        let toolbar = !fullscreen && self.chrome.toolbar();
+        let floating = self.menu_bar_shown && !menu_bar;
+        // The icon font is live one pass after it is added: words until then, and no log yet (the
+        // buttons change size when the icons arrive).
+        let icons = toolbar && self.load_icons(ctx);
+        let settled = !toolbar || icons || !cfg!(feature = "chrome-icons");
+        let mut picked = None;
+        let fill = crate::color(self.palette.panel_background);
+        let bar_frame = egui::Frame::NONE
+            .fill(fill)
+            .inner_margin(egui::Margin::symmetric(6, 2));
+        if menu_bar {
+            egui::Panel::top(egui::Id::new("menu_bar"))
+                .frame(bar_frame)
+                .show(ui, |ui| {
+                    egui::MenuBar::new().ui(ui, |ui| self.menus(ui, fullscreen, &mut picked));
+                });
+        }
+        let mut buttons = Vec::new();
+        if toolbar {
+            egui::Panel::top(egui::Id::new("toolbar"))
+                .frame(bar_frame)
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        buttons = self.toolbar(ui, fullscreen, icons, &mut picked);
+                    });
+                });
+        }
+        if floating {
+            egui::Area::new(egui::Id::new("menu_bar_floating"))
+                .anchor(egui::Align2::LEFT_TOP, egui::vec2(0.0, 0.0))
+                .order(egui::Order::Foreground)
+                .show(ctx, |ui| {
+                    bar_frame.show(ui, |ui| {
+                        egui::MenuBar::new().ui(ui, |ui| self.menus(ui, fullscreen, &mut picked));
+                    });
+                });
+        }
+        if settled {
+            self.log_chrome(ctx, menu_bar || floating, toolbar, &buttons);
+        }
+        if let Some(cmd) = picked {
+            if self.verbose {
+                println!("blik: chrome picked {}", cmd.name());
+            }
+            self.menu_bar_shown = false;
+            self.execute(cmd, ctx);
+        }
+    }
+
+    /// D-144: the icon font joins egui's fonts once, the first time the toolbar shows. Returns whether
+    /// its family can be drawn this pass (from the pass after it was added).
+    fn load_icons(&mut self, ctx: &egui::Context) -> bool {
+        if self.icons_loaded {
+            return cfg!(feature = "chrome-icons");
+        }
+        self.icons_loaded = true;
+        #[cfg(feature = "chrome-icons")]
+        {
+            use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
+            ctx.add_font(FontInsert::new(
+                ICON_FAMILY,
+                egui::FontData::from_static(egui_phosphor::Variant::Regular.font_bytes()),
+                vec![InsertFontFamily {
+                    family: egui::FontFamily::Name(ICON_FAMILY.into()),
+                    priority: FontPriority::Highest,
+                }],
+            ));
+            // The font is live from the next pass.
+            ctx.request_repaint();
+        }
+        #[cfg(not(feature = "chrome-icons"))]
+        let _ = ctx;
+        false
+    }
+
+    fn menus(&self, ui: &mut egui::Ui, fullscreen: bool, picked: &mut Option<Command>) {
+        for m in Menu::ALL {
+            ui.menu_button(m.label(), |ui| {
+                self.menu_rows(ui, chrome::items(m), fullscreen, picked)
+            });
+        }
+    }
+
+    /// A menu's rows; the rows sharing a submenu name become one submenu at the first of them.
+    fn menu_rows(
+        &self,
+        ui: &mut egui::Ui,
+        items: &[Item],
+        fullscreen: bool,
+        picked: &mut Option<Command>,
+    ) {
+        let mut subs_done: Vec<&str> = Vec::new();
+        for item in items {
+            match item {
+                Item::Separator => {
+                    ui.separator();
+                }
+                Item::Cmd(None, c) => self.menu_row(ui, *c, fullscreen, picked),
+                Item::Cmd(Some(sub), _) => {
+                    if subs_done.contains(sub) {
+                        continue;
+                    }
+                    subs_done.push(sub);
+                    ui.menu_button(*sub, |ui| {
+                        for i in items {
+                            if let Item::Cmd(Some(s), c) = i {
+                                if s == sub {
+                                    self.menu_row(ui, *c, fullscreen, picked);
+                                }
+                            }
+                        }
+                    });
+                }
+            }
+        }
+    }
+
+    fn menu_row(
+        &self,
+        ui: &mut egui::Ui,
+        cmd: Command,
+        fullscreen: bool,
+        picked: &mut Option<Command>,
+    ) {
+        let (label, enabled) = self.entry_label(cmd);
+        let button = egui::Button::new(label)
+            .shortcut_text(self.key_of(cmd))
+            .selected(self.command_on(cmd, fullscreen));
+        if ui.add_enabled(enabled, button).clicked() {
+            *picked = Some(cmd);
+            ui.close();
+        }
+    }
+
+    /// The toolbar's buttons; returns each one's rectangle (for the `--verbose` log).
+    fn toolbar(
+        &self,
+        ui: &mut egui::Ui,
+        fullscreen: bool,
+        icons: bool,
+        picked: &mut Option<Command>,
+    ) -> Vec<(Command, egui::Rect)> {
+        let mut rects = Vec::new();
+        for (i, group) in chrome::TOOLBAR.iter().enumerate() {
+            if i > 0 {
+                ui.separator();
+            }
+            for &cmd in *group {
+                let text = match cmd.icon().and_then(glyph).filter(|_| icons) {
+                    Some(g) => egui::RichText::new(g)
+                        .size(18.0)
+                        .family(egui::FontFamily::Name(ICON_FAMILY.into())),
+                    None => egui::RichText::new(cmd.label()),
+                };
+                let key = self.key_of(cmd);
+                let tip = if key.is_empty() {
+                    cmd.label()
+                } else {
+                    format!("{} ({key})", cmd.label())
+                };
+                let resp = ui
+                    .add(egui::Button::new(text).selected(self.command_on(cmd, fullscreen)))
+                    .on_hover_text(tip);
+                if resp.clicked() {
+                    *picked = Some(cmd);
+                }
+                rects.push((cmd, resp.rect));
+            }
+        }
+        rects
+    }
+
+    /// The row's text: the target folders name the Move to / Copy to rows; an unset slot is greyed.
+    fn entry_label(&self, cmd: Command) -> (String, bool) {
+        match cmd {
+            Command::MoveToTarget(n) | Command::CopyToTarget(n) => {
+                match &self.targets[(n.clamp(1, 9) - 1) as usize] {
+                    Some(dir) => {
+                        let name = dir.file_name().map_or_else(
+                            || dir.display().to_string(),
+                            |s| s.to_string_lossy().into_owned(),
+                        );
+                        (format!("{n}: {name}"), true)
+                    }
+                    None => (format!("{n}: no target"), false),
+                }
+            }
+            _ => (cmd.label(), true),
+        }
+    }
+
+    /// The command's shortest key in the viewer table (rebinds included), or "".
+    fn key_of(&self, cmd: Command) -> String {
+        self.key_text.get(cmd.name()).cloned().unwrap_or_default()
+    }
+
+    /// Whether a toggle is on now, shown as a selected row or button.
+    fn command_on(&self, cmd: Command, fullscreen: bool) -> bool {
+        match cmd {
+            Command::ToggleGrid => self.mode == Mode::Grid,
+            Command::ToggleTree => self.tree.open,
+            Command::CompareToggle => self.compare.is_some(),
+            Command::CollageToggle => self.collage.is_some(),
+            Command::ToggleSlideshow => self.slideshow,
+            Command::ToggleInfo => self.show_info,
+            Command::ToggleFullscreen => fullscreen,
+            Command::SetChrome(c) => self.chrome == c,
+            _ => false,
+        }
+    }
+
+    fn log_chrome(
+        &mut self,
+        ctx: &egui::Context,
+        menu_bar: bool,
+        toolbar: bool,
+        buttons: &[(Command, egui::Rect)],
+    ) {
+        let now = Shown {
+            chrome: self.chrome,
+            menu_bar,
+            toolbar,
+        };
+        if !self.verbose || self.chrome_logged == Some(now) {
+            return;
+        }
+        self.chrome_logged = Some(now);
+        let menus: Vec<&str> = Menu::ALL.iter().map(|m| m.label()).collect();
+        println!(
+            "blik: chrome {}: menu bar {}; toolbar {}",
+            self.chrome.name(),
+            if menu_bar {
+                menus.join(" ")
+            } else {
+                "hidden".to_string()
+            },
+            if toolbar {
+                buttons.len().to_string()
+            } else {
+                "hidden".to_string()
+            },
+        );
+        let ppp = ctx.pixels_per_point();
+        for (cmd, r) in buttons {
+            println!(
+                "blik: toolbar {} at {},{},{},{}",
+                cmd.name(),
+                (r.min.x * ppp).round(),
+                (r.min.y * ppp).round(),
+                (r.width() * ppp).round(),
+                (r.height() * ppp).round()
+            );
+        }
+    }
+
+    /// F10: the menu bar, floating over the picture, where it is not shown already.
+    pub(crate) fn toggle_menu_bar(&mut self, ctx: &egui::Context) {
+        let fullscreen = ctx.input(|i| i.viewport().fullscreen).unwrap_or(false);
+        if self.chrome.menu_bar() && !fullscreen {
+            self.status = Some(format!(
+                "the menu bar is always shown in the {} mode",
+                self.chrome.name()
+            ));
+            return;
+        }
+        self.menu_bar_shown = !self.menu_bar_shown;
+        if self.verbose {
+            println!(
+                "blik: menu bar {}",
+                if self.menu_bar_shown {
+                    "shown"
+                } else {
+                    "hidden"
+                }
+            );
+        }
+    }
+
+    /// View > Chrome or a `chrome_*` key: for this session; the config key keeps it.
+    pub(crate) fn set_chrome(&mut self, c: Chrome) {
+        self.chrome = c;
+        self.menu_bar_shown = false;
+        self.status = Some(format!(
+            "chrome: {} for this session - [ui] chrome = \"{}\" in the config keeps it",
+            c.name(),
+            c.name()
+        ));
+    }
+
+    /// The first-run question (D-125, D-126) while it is up: four choices with a sketch each.
+    pub(crate) fn show_first_run(&mut self, ctx: &egui::Context) {
+        if !self.first_run {
+            return;
+        }
+        let mut pick = None;
+        let modal = egui::Modal::new(egui::Id::new("first_run")).show(ctx, |ui| {
+            ui.heading("How should blik look?");
+            ui.label("Asked once. View > Chrome or [ui] chrome in the config changes it later.");
+            ui.add_space(6.0);
+            for (i, c) in Chrome::ALL.into_iter().enumerate() {
+                ui.horizontal(|ui| {
+                    let (rect, _) =
+                        ui.allocate_exact_size(egui::vec2(72.0, 44.0), egui::Sense::hover());
+                    sketch(ui.painter(), rect, c);
+                    if ui
+                        .button(egui::RichText::new(format!("{}  {}", i + 1, c.name())).strong())
+                        .clicked()
+                    {
+                        pick = Some(c);
+                    }
+                    ui.label(c.describe());
+                });
+            }
+            ui.add_space(6.0);
+            ui.label("1-4 or a click picks; Esc keeps it minimal.");
+        });
+        if modal.should_close() && pick.is_none() {
+            pick = Some(Chrome::Minimal);
+        }
+        if let Some(c) = pick {
+            self.answer_first_run(c);
+        }
+    }
+
+    /// The answer: this session's mode, and the config file written once with it (create_new).
+    pub(crate) fn answer_first_run(&mut self, c: Chrome) {
+        if !self.first_run {
+            return;
+        }
+        self.first_run = false;
+        self.chrome = c;
+        match blik_core::config::write_first_run(c) {
+            Ok(path) => {
+                if self.verbose {
+                    println!("blik: first-run: chrome {} written", c.name());
+                }
+                self.status = Some(format!(
+                    "chrome: {} - written to {}",
+                    c.name(),
+                    path.display()
+                ));
+            }
+            Err(e) => {
+                if self.verbose {
+                    println!("blik: first-run: chrome {} not written: {e}", c.name());
+                }
+                self.status = Some(format!(
+                    "chrome: {} for now - the config could not be written ({e}); asked again next start",
+                    c.name()
+                ));
+            }
+        }
+    }
+}
+
+/// A small window sketch per mode for the first-run question: the bars on top, the picture below.
+fn sketch(painter: &egui::Painter, rect: egui::Rect, c: Chrome) {
+    let stroke = egui::Stroke::new(1.0, egui::Color32::from_gray(150));
+    painter.rect_stroke(rect, 3.0, stroke, egui::StrokeKind::Inside);
+    let mut top = rect.top() + 3.0;
+    let inner_l = rect.left() + 3.0;
+    let inner_r = rect.right() - 3.0;
+    if c.menu_bar() {
+        painter.rect_filled(
+            egui::Rect::from_min_max(egui::pos2(inner_l, top), egui::pos2(inner_r, top + 4.0)),
+            1.0,
+            egui::Color32::from_gray(110),
+        );
+        top += 6.0;
+    }
+    if c.toolbar() {
+        for k in 0..6 {
+            let x = inner_l + k as f32 * 8.0;
+            painter.rect_filled(
+                egui::Rect::from_min_size(egui::pos2(x, top), egui::vec2(6.0, 6.0)),
+                1.0,
+                egui::Color32::from_gray(170),
+            );
+        }
+        top += 8.0;
+    }
+    painter.rect_filled(
+        egui::Rect::from_min_max(
+            egui::pos2(inner_l, top),
+            egui::pos2(inner_r, rect.bottom() - 3.0),
+        ),
+        2.0,
+        egui::Color32::from_rgb(70, 110, 150),
+    );
+}

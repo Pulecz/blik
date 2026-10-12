@@ -7,6 +7,7 @@
 
 pub mod batch;
 pub mod check;
+pub mod chrome;
 pub mod clipboard;
 pub mod collage;
 pub mod compare;

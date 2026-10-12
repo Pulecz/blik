@@ -131,6 +131,10 @@ compare-test: bench-build
 collage-test: bench-build
     python -I scripts/collage-test.py
 
+# T-062: chrome modes, F10, a toolbar click and the first-run question in the kit's private headless sway
+chrome-test: bench-build
+    python -I scripts/chrome-test.py
+
 # T-064: https pictures from a loopback server with a throwaway test CA, in the kit's private headless sway
 url-test: bench-build
     python -I scripts/url-test.py

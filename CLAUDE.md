@@ -103,7 +103,8 @@ journal 0133; the runtime stays post-1.0, D-016). 0.6.31 TAGGED (H-55). S17 fram
 passed, then the video line CLOSED (D-142: a media library organizer routes videos to mpv; T-078 unbuilt). H-50
 parked. T-067 parts 5 (IPC ms, blik vs mpv) and 2 (CLI
 batch vs magick / vips / jpegoptim / oxipng / exiftool) done (journal 0134); parts 1, 3, 4 need
-DP-1 or the NAS (the owner's go). Next: T-062.
+DP-1 or the NAS (the owner's go). T-062 chrome modes (D-144 Phosphor, journal 0135, `just
+chrome-test` 27 checks) = 0.6.32, the owner's H-59.
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 

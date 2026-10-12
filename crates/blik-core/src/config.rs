@@ -2,7 +2,10 @@
 //! Follows a packaging standard/xdg-config-defaults.md:
 //! - three-layer resolution: `BLIK_CONFIG_HOME` (names the dir) > `XDG_CONFIG_HOME`/blik > `~/.config/blik`;
 //! - the tool runs fully with NO config file (built-in defaults apply in-process);
-//! - a user config is created only by an explicit `init` - never a first-run or package side effect;
+//! - a user config is created by an explicit `init`, or once by the GUI's first-run question (D-126,
+//!   ds's way, superseding the standard's init-only rule here): the full template with `[ui] chrome`
+//!   set to the answer, written only when no config exists - never by a package, a CLI subcommand, a
+//!   selftest, a controller-driven (`--input-ipc-server`) start or the bench;
 //! - on an upgrade that changed the shipped defaults, write `config.toml.new` beside the user's file
 //!   (marker advances before the write; all failures silent; the user's file is never touched).
 //!
@@ -286,6 +289,8 @@ pub struct LoadedConfig {
     pub edit_undo_memory_mb: usize,
     /// `[undo] depth` (1-1000, default 100): how many actions `u` can walk back (D-061).
     pub undo_depth: usize,
+    /// `[ui] chrome` (T-062, D-124; default minimal): the menu bar and the toolbar.
+    pub ui_chrome: crate::chrome::Chrome,
     /// `[plugins] http` (default true when compiled in; D-128, T-064): false = URL pictures refuse.
     pub plugins_http: bool,
     /// `[plugins] ipc` (default true when compiled in; D-128, T-066): false = `--input-ipc-server` and
@@ -367,6 +372,7 @@ impl LoadedConfig {
             plugins_http: true,
             plugins_ipc: true,
             ipc_server_auto: false,
+            ui_chrome: crate::chrome::Chrome::Minimal,
             http_max_mb: crate::source::HTTP_MAX_MB_DEFAULT as usize,
             batch: BatchConfig::default(),
             sheet: SheetConfig::default(),
@@ -541,6 +547,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
         ],
     ),
     ("undo", &["depth"]),
+    ("ui", &["chrome"]),
     ("plugins", &["http", "ipc"]),
     ("ipc", &["server"]),
     ("http", &["max_mb"]),
@@ -730,6 +737,16 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         label,
         w,
     );
+    cfg.ui_chrome = crate::chrome::Chrome::from_name(section_choice(
+        &table,
+        "ui",
+        "chrome",
+        &["minimal", "menus", "toolbar", "full"],
+        "minimal",
+        label,
+        w,
+    ))
+    .unwrap_or_default();
     cfg.plugins_http = section_bool(&table, "plugins", "http", true, label, w);
     cfg.plugins_ipc = section_bool(&table, "plugins", "ipc", true, label, w);
     cfg.ipc_server_auto =
@@ -1725,6 +1742,40 @@ pub fn init() -> InitResult {
     result
 }
 
+/// The first-run answer (T-062, D-126): the complete template with `[ui] chrome` set, written only
+/// when no config file exists (create_new, never replacing one), and the upgrade marker advanced as
+/// [`init`] does. The GUI calls it once, from the first-run question.
+pub fn write_first_run(answer: crate::chrome::Chrome) -> Result<PathBuf, String> {
+    let file = config_file().ok_or("no config dir (is HOME set?)")?;
+    let marker = state_dir().map(|d| d.join("config-template-id"));
+    write_first_run_at(&file, marker.as_deref(), answer)
+}
+
+fn write_first_run_at(
+    file: &Path,
+    marker: Option<&Path>,
+    answer: crate::chrome::Chrome,
+) -> Result<PathBuf, String> {
+    use std::io::Write;
+    if let Some(parent) = file.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    }
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(file)
+        .map_err(|e| format!("{}: {e}", file.display()))?;
+    f.write_all(crate::chrome::first_run_config(DEFAULT_CONFIG, answer).as_bytes())
+        .map_err(|e| format!("{}: {e}", file.display()))?;
+    if let Some(m) = marker {
+        if let Some(parent) = m.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::write(m, template_id());
+    }
+    Ok(file.to_path_buf())
+}
+
 // --- upgrade notice ----------------------------------------------------------------------------------
 
 /// Stable short id of the shipped default template (FNV-1a 64, hex). Change-detection only, not crypto.
@@ -2036,6 +2087,41 @@ mod tests {
         assert_eq!(cfg.collage, CollageConfig::default());
         assert_eq!(cfg.slideshow, SlideshowConfig::default());
         assert_eq!(cfg.warnings.len(), 6, "{:?}", cfg.warnings);
+    }
+
+    #[test]
+    fn ui_chrome_parses_strictly() {
+        assert_eq!(parse("", "t").ui_chrome, crate::chrome::Chrome::Minimal);
+        let cfg = parse("[ui]\nchrome = \"toolbar\"\n", "t");
+        assert_eq!(cfg.ui_chrome, crate::chrome::Chrome::Toolbar);
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        // an unknown value warns and runs minimal; an unknown key warns
+        let cfg = parse("[ui]\nchrome = \"bars\"\ntheme = \"x\"\n", "t");
+        assert_eq!(cfg.ui_chrome, crate::chrome::Chrome::Minimal);
+        assert_eq!(cfg.warnings.len(), 2, "{:?}", cfg.warnings);
+    }
+
+    #[test]
+    fn the_first_run_write_never_replaces_a_config_and_advances_the_marker() {
+        let dir = std::env::temp_dir().join(format!("blik-first-run-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = dir.join("config").join("config.toml");
+        let marker = dir.join("state").join("config-template-id");
+        let got = write_first_run_at(&file, Some(&marker), crate::chrome::Chrome::Full).unwrap();
+        assert_eq!(got, file);
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(parse(&text, "t").ui_chrome, crate::chrome::Chrome::Full);
+        assert_eq!(std::fs::read_to_string(&marker).unwrap(), template_id());
+        // a second answer finds the file there: an error, the first file untouched
+        let err = write_first_run_at(&file, Some(&marker), crate::chrome::Chrome::Menus);
+        assert!(err.is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+        // the next start sees the marker current: no config.toml.new
+        assert_eq!(
+            write_update_at(&marker, &file, DEFAULT_CONFIG, &template_id()),
+            None
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

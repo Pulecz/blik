@@ -448,6 +448,8 @@ class Bench:
         self.rig["probe"] = ("grim region probe, PAUSED from each launch until its window maps (D-117) and during idle / "
                              "occluded / panel windows (journal 0099)")
         self.rig["set"] = args.set
+        # T-062 (D-124): the seeds under bench/seed/blik*/ set `[ui] chrome = "minimal"`.
+        self.rig["blik_chrome"] = "minimal (bench/seed/blik*/blik/config.toml)"
         self.csv_path = self.results_dir / f"{self.rig['date']}-{self.rig['host']}{tag}.csv"
         self.proof_dir = self.results_dir / f"{self.rig['date']}-{self.rig['host']}{tag}" / "proof"
 

@@ -43,11 +43,12 @@ options=('!debug' '!lto')
 #   jxl       JPEG XL viewing + `blik recompress --restore` (jxl-oxide, pure Rust, +3.2 MB)
 #   ipc       `--input-ipc-server`: mpv's JSON socket, so a media library organizer (or a script) drives blik (serde_json)
 #   http      http:// and https:// pictures in memory (a media library organizer's /blob URLs; ureq + rustls with ring, C)
+#   chrome-icons  the toolbar's icons ([ui] chrome; the Phosphor icon font, +0.5 MB; words without it)
 # `blik --version` names the features a build has.
 _preset=all
 _features=()
-_all=(turbo avif-out heif libwebp png-squeeze jxl ipc http)
-_default=(turbo avif-out png-squeeze jxl ipc http)
+_all=(turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons)
+_default=(turbo avif-out png-squeeze jxl ipc http chrome-icons)
 if (( ! ${#_features[@]} )); then
 	case $_preset in
 		all) _features=("${_all[@]}") ;;

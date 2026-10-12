@@ -1,0 +1,420 @@
+//! Chrome modes (T-062, D-124..D-126, D-144): what surrounds the picture, and the menu bar and
+//! toolbar generated from the one command registry. Toolkit-free: an icon is a NAME here; the
+//! front-end maps it to a glyph (Phosphor, D-144) or a short word.
+//!
+//! - `minimal`: no bars (keys, `?`, the right-click menu);
+//! - `menus`: a menu bar; `toolbar`: an icon toolbar, the menu bar on F10; `full`: both.
+//! - The first GUI start with no config.toml asks once and writes the config with the answer
+//!   ([`first_run_config`], ds's way, D-126).
+
+use crate::input::Command;
+
+/// `[ui] chrome` (D-124).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Chrome {
+    #[default]
+    Minimal,
+    Menus,
+    Toolbar,
+    Full,
+}
+
+impl Chrome {
+    /// In the first-run overlay's order (keys 1-4).
+    pub const ALL: [Chrome; 4] = [
+        Chrome::Minimal,
+        Chrome::Menus,
+        Chrome::Toolbar,
+        Chrome::Full,
+    ];
+
+    /// The config spelling.
+    pub fn name(self) -> &'static str {
+        match self {
+            Chrome::Minimal => "minimal",
+            Chrome::Menus => "menus",
+            Chrome::Toolbar => "toolbar",
+            Chrome::Full => "full",
+        }
+    }
+
+    pub fn from_name(s: &str) -> Option<Chrome> {
+        Chrome::ALL.into_iter().find(|c| c.name() == s)
+    }
+
+    /// The menu bar is always shown (in `toolbar` it comes and goes with F10).
+    pub fn menu_bar(self) -> bool {
+        matches!(self, Chrome::Menus | Chrome::Full)
+    }
+
+    pub fn toolbar(self) -> bool {
+        matches!(self, Chrome::Toolbar | Chrome::Full)
+    }
+
+    /// One line for the first-run overlay.
+    pub fn describe(self) -> &'static str {
+        match self {
+            Chrome::Minimal => "just the picture - keys, ? for the key list, right-click menu",
+            Chrome::Menus => "a menu bar on top",
+            Chrome::Toolbar => "an icon toolbar on top; F10 shows the menu bar",
+            Chrome::Full => "a menu bar and an icon toolbar",
+        }
+    }
+}
+
+/// The menu bar's top menus, left to right.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Menu {
+    File,
+    Edit,
+    View,
+    Go,
+    Help,
+}
+
+impl Menu {
+    pub const ALL: [Menu; 5] = [Menu::File, Menu::Edit, Menu::View, Menu::Go, Menu::Help];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Menu::File => "File",
+            Menu::Edit => "Edit",
+            Menu::View => "View",
+            Menu::Go => "Go",
+            Menu::Help => "Help",
+        }
+    }
+}
+
+/// One row of a menu: a command (in a submenu when named), or a separator.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Item {
+    Cmd(Option<&'static str>, Command),
+    Separator,
+}
+
+use Command as C;
+use Item::{Cmd, Separator};
+
+const fn top(c: Command) -> Item {
+    Cmd(None, c)
+}
+
+const fn sub(name: &'static str, c: Command) -> Item {
+    Cmd(Some(name), c)
+}
+
+const FILE: &[Item] = &[
+    top(C::Recent),
+    top(C::OpenWithMenu),
+    Separator,
+    top(C::Shrink),
+    top(C::ShrinkPrompt),
+    top(C::Convert),
+    Separator,
+    top(C::CopyImage),
+    top(C::CopyPath),
+    Separator,
+    top(C::Quit),
+];
+
+const EDIT: &[Item] = &[
+    top(C::Undo),
+    top(C::Redo),
+    Separator,
+    sub("Move to", C::MoveToTarget(1)),
+    sub("Move to", C::MoveToTarget(2)),
+    sub("Move to", C::MoveToTarget(3)),
+    sub("Move to", C::MoveToTarget(4)),
+    sub("Move to", C::MoveToTarget(5)),
+    sub("Move to", C::MoveToTarget(6)),
+    sub("Move to", C::MoveToTarget(7)),
+    sub("Move to", C::MoveToTarget(8)),
+    sub("Move to", C::MoveToTarget(9)),
+    sub("Copy to", C::CopyToTarget(1)),
+    sub("Copy to", C::CopyToTarget(2)),
+    sub("Copy to", C::CopyToTarget(3)),
+    sub("Copy to", C::CopyToTarget(4)),
+    sub("Copy to", C::CopyToTarget(5)),
+    sub("Copy to", C::CopyToTarget(6)),
+    sub("Copy to", C::CopyToTarget(7)),
+    sub("Copy to", C::CopyToTarget(8)),
+    sub("Copy to", C::CopyToTarget(9)),
+    top(C::Trash),
+    top(C::DeletePermanent),
+    Separator,
+    top(C::MarkToggle),
+    top(C::MarkClear),
+    top(C::ToggleCullArm),
+    Separator,
+    top(C::WriteRotateCW),
+    top(C::WriteRotateCCW),
+    top(C::WriteFlipHorizontal),
+    top(C::WriteFlipVertical),
+    top(C::Crop),
+];
+
+const VIEW: &[Item] = &[
+    top(C::ZoomIn),
+    top(C::ZoomOut),
+    top(C::Fit),
+    sub("Scale", C::ScaleFit),
+    sub("Scale", C::ScaleActual),
+    sub("Scale", C::ScaleFill),
+    sub("Scale", C::ScaleWidth),
+    sub("Scale", C::ScaleHeight),
+    top(C::RotateCW),
+    top(C::RotateCCW),
+    Separator,
+    top(C::ToggleFullscreen),
+    top(C::ToggleInfo),
+    top(C::ToggleFilter),
+    Separator,
+    top(C::ToggleGrid),
+    top(C::ToggleTree),
+    top(C::CompareToggle),
+    top(C::CollageToggle),
+    sub("Slideshow", C::ToggleSlideshow),
+    sub("Slideshow", C::SlideshowSlower),
+    sub("Slideshow", C::SlideshowFaster),
+    sub("Slideshow", C::SlideshowShuffle),
+    sub("Animation", C::TogglePlay),
+    sub("Animation", C::FramePrev),
+    sub("Animation", C::FrameNext),
+    Separator,
+    sub("Chrome", C::SetChrome(Chrome::Minimal)),
+    sub("Chrome", C::SetChrome(Chrome::Menus)),
+    sub("Chrome", C::SetChrome(Chrome::Toolbar)),
+    sub("Chrome", C::SetChrome(Chrome::Full)),
+];
+
+const GO: &[Item] = &[top(C::Next), top(C::Prev), top(C::First), top(C::Last)];
+
+const HELP: &[Item] = &[top(C::Help)];
+
+/// A top menu's rows, in order. Rows sharing a submenu name are one submenu, at its first row.
+pub fn items(menu: Menu) -> &'static [Item] {
+    match menu {
+        Menu::File => FILE,
+        Menu::Edit => EDIT,
+        Menu::View => VIEW,
+        Menu::Go => GO,
+        Menu::Help => HELP,
+    }
+}
+
+/// The toolbar, left to right, in groups (a gap between groups).
+pub const TOOLBAR: &[&[Command]] = &[
+    &[C::Prev, C::Next],
+    &[C::ZoomOut, C::ZoomIn, C::Fit, C::ToggleFullscreen],
+    &[C::RotateCCW, C::RotateCW],
+    &[
+        C::ToggleGrid,
+        C::ToggleTree,
+        C::CompareToggle,
+        C::CollageToggle,
+        C::ToggleSlideshow,
+    ],
+    &[C::Undo, C::Trash],
+    &[C::ToggleInfo, C::Help],
+];
+
+impl Command {
+    /// The menu row and toolbar tooltip text. Commands only reachable by keys (a mode's own keys,
+    /// the tree's) keep their config name, which `?` shows too.
+    pub fn label(self) -> String {
+        let s = match self {
+            C::Next => "Next",
+            C::Prev => "Previous",
+            C::First => "First",
+            C::Last => "Last",
+            C::ZoomIn => "Zoom in",
+            C::ZoomOut => "Zoom out",
+            C::Fit => "Fit",
+            C::ScaleFit => "Fit the window",
+            C::ScaleActual => "Actual size (100 %)",
+            C::ScaleFill => "Fill the window",
+            C::ScaleWidth => "Fit the width",
+            C::ScaleHeight => "Fit the height",
+            C::RotateCW => "Rotate view right",
+            C::RotateCCW => "Rotate view left",
+            C::WriteRotateCW => "Rotate the file right",
+            C::WriteRotateCCW => "Rotate the file left",
+            C::WriteFlipHorizontal => "Flip the file left-right",
+            C::WriteFlipVertical => "Flip the file upside down",
+            C::Crop => "Crop the file...",
+            C::Shrink => "Export a smaller copy",
+            C::ShrinkPrompt => "Export a smaller copy, size...",
+            C::Convert => "Export in another format...",
+            C::TogglePlay => "Play / pause",
+            C::FramePrev => "Frame back",
+            C::FrameNext => "Frame forward",
+            C::ToggleInfo => "Info",
+            C::ToggleSlideshow => "Start / stop",
+            C::SlideshowSlower => "Slower",
+            C::SlideshowFaster => "Faster",
+            C::SlideshowShuffle => "Shuffle on / off",
+            C::ToggleGrid => "Grid",
+            C::ToggleTree => "Folder tree",
+            C::CompareToggle => "Compare",
+            C::CollageToggle => "Collage",
+            C::ToggleFilter => "Pixel filter",
+            C::ToggleFullscreen => "Full screen",
+            C::Trash => "Move to trash",
+            C::DeletePermanent => "Delete permanently",
+            C::Undo => "Undo",
+            C::Redo => "Redo",
+            C::MarkToggle => "Mark / unmark",
+            C::MarkClear => "Clear the marks",
+            C::ToggleCullArm => "Arm / disarm the cull keys",
+            C::Recent => "Recent folders...",
+            C::OpenWithMenu => "Open with...",
+            C::CopyImage => "Copy the picture",
+            C::CopyPath => "Copy the path",
+            C::Help => "Keys",
+            C::Quit => "Quit",
+            C::MoveToTarget(n) | C::CopyToTarget(n) | C::OpenWith(n) | C::SetTarget(n) => {
+                return format!("Target {n}");
+            }
+            C::SetChrome(c) => c.name(),
+            C::MenuBar => "Menu bar",
+            other => return other.name().to_string(),
+        };
+        s.to_string()
+    }
+
+    /// The toolbar icon's name, for the commands the toolbar shows (D-144: Phosphor names, mapped by
+    /// the front-end).
+    pub fn icon(self) -> Option<&'static str> {
+        Some(match self {
+            C::Prev => "caret-left",
+            C::Next => "caret-right",
+            C::ZoomOut => "magnifying-glass-minus",
+            C::ZoomIn => "magnifying-glass-plus",
+            C::Fit => "arrows-in",
+            C::ToggleFullscreen => "arrows-out",
+            C::RotateCCW => "arrow-counter-clockwise",
+            C::RotateCW => "arrow-clockwise",
+            C::ToggleGrid => "grid-four",
+            C::ToggleTree => "tree-structure",
+            C::CompareToggle => "columns",
+            C::CollageToggle => "squares-four",
+            C::ToggleSlideshow => "play",
+            C::Undo => "arrow-u-up-left",
+            C::Trash => "trash",
+            C::ToggleInfo => "info",
+            C::Help => "question",
+            _ => return None,
+        })
+    }
+
+    /// Whether the toolbar shows this command.
+    pub fn toolbar(self) -> bool {
+        TOOLBAR.iter().any(|g| g.contains(&self))
+    }
+
+    /// The top menu (and submenu) this command sits in, if any.
+    pub fn menu(self) -> Option<(Menu, Option<&'static str>)> {
+        Menu::ALL.into_iter().find_map(|m| {
+            items(m).iter().find_map(|i| match i {
+                Cmd(sub, c) if *c == self => Some((m, *sub)),
+                _ => None,
+            })
+        })
+    }
+}
+
+/// The marker line pair in the shipped template that the first-run answer replaces.
+const TEMPLATE_UI: &str = "# [ui]\n# chrome = \"minimal\"\n";
+
+/// The first-run config (D-126): the shipped template with `[ui] chrome` set to the answer.
+pub fn first_run_config(template: &str, answer: Chrome) -> String {
+    template.replacen(
+        TEMPLATE_UI,
+        &format!("[ui]\nchrome = \"{}\"\n", answer.name()),
+        1,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn every_menu_command_appears_once_and_has_a_label() {
+        let mut seen = HashSet::new();
+        for m in Menu::ALL {
+            for i in items(m) {
+                if let Cmd(_, c) = i {
+                    assert!(seen.insert(c.name()), "{} twice in the menus", c.name());
+                    assert_ne!(c.label(), c.name(), "{} has no label", c.name());
+                    assert_eq!(c.menu().map(|(mm, _)| mm), Some(m));
+                }
+            }
+        }
+        assert!(seen.len() > 60, "{}", seen.len());
+    }
+
+    #[test]
+    fn the_toolbar_has_seventeen_commands_each_with_an_icon_a_label_and_a_menu_row() {
+        let all: Vec<Command> = TOOLBAR.iter().flat_map(|g| g.iter().copied()).collect();
+        assert_eq!(all.len(), 17);
+        for c in &all {
+            assert!(c.icon().is_some(), "{} has no icon", c.name());
+            assert!(c.toolbar());
+            assert_ne!(c.label(), c.name());
+            assert!(
+                c.menu().is_some(),
+                "{} is on the toolbar but in no menu",
+                c.name()
+            );
+        }
+        // an icon only for toolbar commands
+        assert!(Command::Quit.icon().is_none() && !Command::Quit.toolbar());
+    }
+
+    #[test]
+    fn every_toolbar_and_menu_command_has_a_default_key() {
+        let km = crate::input::Keymap::defaults();
+        let bound: HashSet<&str> = km
+            .bindings(crate::input::Mode::Viewer)
+            .iter()
+            .map(|(_, c)| c.name())
+            .collect();
+        for g in TOOLBAR {
+            for c in *g {
+                assert!(bound.contains(c.name()), "{} has no key", c.name());
+            }
+        }
+        assert!(bound.contains("menu_bar"));
+    }
+
+    #[test]
+    fn chrome_names_round_trip_and_bars() {
+        for c in Chrome::ALL {
+            assert_eq!(Chrome::from_name(c.name()), Some(c));
+            let cmd: Command = format!("chrome_{}", c.name()).parse().unwrap();
+            assert_eq!(cmd, Command::SetChrome(c));
+            assert_eq!(cmd.name(), format!("chrome_{}", c.name()));
+        }
+        assert_eq!(Chrome::from_name("bars"), None);
+        assert!(!Chrome::Minimal.menu_bar() && !Chrome::Minimal.toolbar());
+        assert!(Chrome::Menus.menu_bar() && !Chrome::Menus.toolbar());
+        assert!(!Chrome::Toolbar.menu_bar() && Chrome::Toolbar.toolbar());
+        assert!(Chrome::Full.menu_bar() && Chrome::Full.toolbar());
+    }
+
+    #[test]
+    fn the_first_run_config_sets_the_answer_and_parses_clean() {
+        let template = crate::DEFAULT_CONFIG;
+        assert_eq!(template.matches(TEMPLATE_UI).count(), 1);
+        for c in Chrome::ALL {
+            let text = first_run_config(template, c);
+            assert!(text.contains(&format!("[ui]\nchrome = \"{}\"\n", c.name())));
+            let cfg = crate::config::parse(&text, "first-run");
+            assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+            assert_eq!(cfg.ui_chrome, c);
+        }
+    }
+}

@@ -1,3 +1,7 @@
 # T-048 bench: OpenGL
 [perf]
 renderer = "gl"
+
+# no bars, no first-run question (T-062, D-124)
+[ui]
+chrome = "minimal"

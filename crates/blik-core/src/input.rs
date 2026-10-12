@@ -180,6 +180,10 @@ pub enum Command {
     OpenWith(u8),
     /// The key help overlay: every live binding of the current mode, grouped (T-028).
     Help,
+    /// Switch the chrome mode for the session (T-062, D-124); `[ui] chrome` keeps it.
+    SetChrome(crate::chrome::Chrome),
+    /// Show / hide the menu bar in the `toolbar` mode (F10, D-124).
+    MenuBar,
     Quit,
 }
 
@@ -343,6 +347,13 @@ impl Command {
             Command::CopyImage => "copy_image",
             Command::CopyPath => "copy_path",
             Command::Help => "help",
+            Command::SetChrome(c) => match c {
+                crate::chrome::Chrome::Minimal => "chrome_minimal",
+                crate::chrome::Chrome::Menus => "chrome_menus",
+                crate::chrome::Chrome::Toolbar => "chrome_toolbar",
+                crate::chrome::Chrome::Full => "chrome_full",
+            },
+            Command::MenuBar => "menu_bar",
             Command::Quit => "quit",
         }
     }
@@ -357,7 +368,8 @@ impl Command {
             ZoomIn | ZoomOut | Fit | ScaleFit | ScaleFill | ScaleActual | ScaleWidth
             | ScaleHeight | ScaleCycleNext | ScaleCyclePrev | RotateCW | RotateCCW | TogglePlay
             | FramePrev | FrameNext | ToggleInfo | ToggleSlideshow | ToggleGrid | ToggleFilter
-            | ToggleFullscreen | SlideshowSlower | SlideshowFaster | SlideshowShuffle => "view",
+            | ToggleFullscreen | SlideshowSlower | SlideshowFaster | SlideshowShuffle
+            | SetChrome(_) | MenuBar => "view",
             CompareToggle | CompareSwap | ComparePromote | CompareBlink | CompareFlip
             | CompareLink | CompareLinkMode => "compare",
             CollageToggle | CollageLayout | CollageMore | CollageFewer | CollageLeft
@@ -520,8 +532,15 @@ impl FromStr for Command {
             "copy_path" => Command::CopyPath,
             "open_with" => Command::OpenWithMenu,
             "help" => Command::Help,
+            "menu_bar" => Command::MenuBar,
             "quit" => Command::Quit,
             other => {
+                if let Some(c) = other
+                    .strip_prefix("chrome_")
+                    .and_then(crate::chrome::Chrome::from_name)
+                {
+                    return Ok(Command::SetChrome(c));
+                }
                 if let Some(n) = parse_target(other, "move_to_") {
                     return Ok(Command::MoveToTarget(n));
                 }
@@ -861,6 +880,8 @@ impl Keymap {
             (p(Char('d')), CompareToggle),
             (p(Char('n')), ToggleFilter),
             (p(F(11)), ToggleFullscreen),
+            // the menu bar in the `toolbar` chrome mode (T-062, D-124)
+            (p(F(10)), MenuBar),
             (c(Char('c')), CopyImage),
             (
                 KeyChord::new(
@@ -947,6 +968,8 @@ impl Keymap {
             (s(Char('g')), Last),
             (p(Char('s')), ToggleSlideshow),
             (p(F(11)), ToggleFullscreen),
+            // the menu bar in the `toolbar` chrome mode (T-062, D-124)
+            (p(F(10)), MenuBar),
             (c(Char('c')), CopyImage),
             (
                 KeyChord::new(
@@ -1040,6 +1063,7 @@ impl Keymap {
             (p(Tab), TreeHop),
             (p(Esc), TreeHop),
             (p(Char('t')), ToggleTree),
+            (p(F(10)), MenuBar),
             // key help (T-028): `?` (some layouts send shift+/), F1
             (p(Char('?')), Help),
             (s(Char('/')), Help),

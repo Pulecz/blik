@@ -84,54 +84,6 @@ session chases it until the owner moves it back to Run now or Decide.
 
 
 ## Decide
-- **H-58** (2026-10-12, unblocks T-062: menus, toolbar, the first-run choice) Three answers,
-  then T-062 is built. What it builds (ruled 2026-10-11): `[ui] chrome` = `minimal` (today),
-  `menus` (a menu bar), `toolbar` (an icon toolbar; F10 brings the menu bar up and hides it)
-  or `full` (both); a one-time overlay over the first picture on a first start with no
-  config.toml picks the mode and writes the config. Proposed:
-  - **Menus:** File (Recent folders; Open with 1-9; Shrink, Shrink to..., Convert...; Copy
-    image, Copy path; Quit). Edit (Undo, Redo; Move to 1-9 and Copy to 1-9 named by their
-    target folders, an unset one greyed; Trash, Delete permanently; Mark, Clear marks, Arm cull;
-    Rotate / Flip file, Crop). View (Zoom in / out, Fit, Scale; Rotate view; Full screen, Info,
-    Filter; Grid, Folder tree, Compare, Collage; Slideshow; Animation; Chrome). Go (Next,
-    Previous, First, Last). Help (Keys). Every entry shows its key; a rebind shows too.
-  - **Toolbar (17):** Previous, Next | Zoom out, Zoom in, Fit, Full screen | Rotate view
-    left, right | Grid, Folder tree, Compare, Collage, Slideshow | Undo, Trash | Info, Keys.
-
-  1. **Icons:**
-     - **Phosphor (recommended):** egui-phosphor 0.14, a font of 1531 icons with every one
-       the toolbar needs; +489 KB (1.4 % of the binary); MIT; loaded only when a bar shows,
-       so `minimal` and the bench pay nothing; a cargo feature `chrome-icons` (on by default).
-     - **Bundled SVGs:** the ~20 icons as files drawn by resvg, which blik already has: no
-       new crate, +20 KB, but more code of blik's own (a texture per icon and scale).
-     - **No icons:** the toolbar shows short words.
-  2. **Switching the mode from the menu (View > Chrome):**
-     - **For the session (recommended):** the status line names the config key that keeps it;
-       blik never rewrites config.toml after the first run.
-     - **Saved:** the switch writes `[ui] chrome` into config.toml (blik would then edit your
-       config file).
-  3. **Done when** (agree, or say what to change):
-     1. `[ui] chrome` takes the four modes; no key = `minimal`; an unknown value warns and runs
-        `minimal`;
-     2. a headless self-test starts each mode and prints its bars: `menus` / `full` show the 5
-        menus, `toolbar` / `full` the 17 buttons, `minimal` neither; in `toolbar` F10 shows the
-        menu bar, F10 or Esc hides it;
-     3. every entry comes from the one command list and shows its live key; a click runs the
-        same command as the key (checked by a synthetic click in the headless rig);
-     4. Move to / Copy to name their target folders, an unset one greyed;
-     5. the first start with no config.toml shows the overlay over the first picture (1-4 or a
-        click; Esc or closing = `minimal`) and writes the full config template with the answer,
-        never replacing a file, never again; a failed write is a status-line message and the
-        overlay comes back next start; command-line tools, self-tests and the bench never show
-        it or write;
-     6. the switch works as answered in 2;
-     7. 10 headless `minimal` starts are no slower than 0.6.31;
-     8. icons as answered in 1;
-     9. unit tests of the menu generation (no duplicates, every toolbar entry has an icon and a
-        key) and of the config key; the usual test suites, clippy and formatting pass;
-     10. the bench keeps running `minimal` and its result files say so.
-
-  Report back: e.g. "1 Phosphor, 2 session, 3 agree" (or what to change).
 - **H-4** (2026-10-06, unblocks R-7, the slow-machine check; pre-1.0 work since D-127) The
   Toshiba Portege Z20 (Core m5-6Y57, exarch's S1 box, powered on only on demand). Ruled
   2026-10-11: blik sessions reach it through exarch, which prepares the box from blik's

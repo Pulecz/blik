@@ -1,0 +1,4 @@
+# The bench's blik: every default, and no menu bar or toolbar (T-062, D-124): a config file also keeps
+# the first-run question away, and every published number stays `minimal`.
+[ui]
+chrome = "minimal"

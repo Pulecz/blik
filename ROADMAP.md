@@ -210,7 +210,7 @@ stays post-1.0. JXL + RAW preview are also the first S3 format spikes.
 4. Spike S17 (T-070): a video's first frame as a plugin; an animated preview if cheap.
 5. Spike S19 (T-077, D-139): a WASM pixel filter and its cost; new rows come after the old
    ones (the owner, 2026-10-11).
-6. Then unordered, the owner picks: chrome modes (T-062), compare (T-051, DONE 2026-10-11,
+6. Then unordered, the owner picks: chrome modes (T-062, DONE 2026-10-12, journal 0135), compare (T-051, DONE 2026-10-11,
    journal 0125, D-136), plugins + presets
    (T-066, DONE 2026-10-11, journal 0130), new measurements (T-067), the public picture set (T-068), a Windows try-build
    (T-071, S18). The public 1.0 prep (T-069) comes last.

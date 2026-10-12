@@ -31,7 +31,8 @@
 #   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
 #   pan_left pan_right pan_up pan_down | trash delete_permanent undo redo | mark_toggle mark_clear |
 #   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | copy_image copy_path |
-#   open_with open_with_1..open_with_9 | help (the key list) | quit
+#   open_with open_with_1..open_with_9 | help (the key list) | menu_bar chrome_minimal chrome_menus
+#   chrome_toolbar chrome_full ([ui] below) | quit
 # Held keys auto-repeat only for movement (next/prev, grid moves, zoom, pan, frame steps) - never for cull.
 
 [keys.viewer]
@@ -107,6 +108,8 @@ n = "toggle_filter"
 
 # fullscreen (with its own scale mode: [view] fullscreen_fit)
 f11 = "toggle_fullscreen"
+# the menu bar in the "toolbar" chrome mode ([ui] chrome below)
+f10 = "menu_bar"
 
 # clipboard: the file itself / its path ([clipboard] below)
 "ctrl+c" = "copy_image"
@@ -233,6 +236,7 @@ t = "toggle_tree"
 tab = "tree_hop"
 "ctrl+r" = "recent"
 f11 = "toggle_fullscreen"
+f10 = "menu_bar"
 "ctrl+c" = "copy_image"
 "ctrl+shift+c" = "copy_path"
 o = "open_with"
@@ -325,6 +329,7 @@ r = "recent"
 tab = "tree_hop"
 escape = "tree_hop"
 t = "toggle_tree"
+f10 = "menu_bar"
 "?" = "help"
 "shift+/" = "help"
 f1 = "help"
@@ -508,6 +513,17 @@ q = "quit"
 # [clipboard]
 # image_command = ["wl-copy", "--type", "{mime}"]
 # text_command = ["wl-copy"]
+
+# Chrome (T-062, D-124): what surrounds the picture.
+#   "minimal": nothing - the keys, `?` for the key list, the right-click menu.
+#   "menus":   a menu bar on top; every entry shows its key.
+#   "toolbar": an icon toolbar on top; F10 shows and hides the menu bar.
+#   "full":    the menu bar and the toolbar.
+#   The bars hide in full screen. View > Chrome (or chrome_minimal / chrome_menus / chrome_toolbar /
+#   chrome_full) switches for the session; this key keeps it. The first start without a config file
+#   asks once and writes this file with the answer.
+# [ui]
+# chrome = "minimal"
 
 # Plugins (D-128): the parts of blik that act on their own, switched off here when compiled in
 #   (`blik --version` lists what this build has).

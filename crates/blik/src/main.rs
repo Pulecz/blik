@@ -38,6 +38,7 @@ use blik_core::{
     SortKey, Source, Thumbnailer, ViewState, WriteOutcome, FRAME_BYTES_ESTIMATE,
 };
 
+mod chrome;
 mod cli;
 mod collage;
 mod compare;
@@ -528,6 +529,18 @@ struct App {
     open_menu: Option<Vec<blik_core::open_with::Entry>>,
     /// The file handed to a program: reloaded when its mtime changes, until another image is shown.
     watch: Option<Watch>,
+    /// `[ui] chrome` for this session (T-062, D-124); View > Chrome switches it.
+    chrome: blik_core::chrome::Chrome,
+    /// F10: the menu bar floating over the picture where it is not shown already.
+    menu_bar_shown: bool,
+    /// The toolbar's icon font joined egui's fonts (D-144: the first time the toolbar shows).
+    icons_loaded: bool,
+    /// What the bars showed, logged once per change under `--verbose`.
+    chrome_logged: Option<chrome::Shown>,
+    /// Each command's shortest key in the viewer table, beside its menu row and in its tooltip.
+    key_text: HashMap<&'static str, String>,
+    /// The first-run question (D-125, D-126) is up: it owns the keyboard (1-4, Esc).
+    first_run: bool,
 }
 
 /// A file an external program may rewrite (T-021): polled every 500 ms while it is the shown image.
@@ -536,6 +549,16 @@ struct Watch {
     path: PathBuf,
     mtime: Option<std::time::SystemTime>,
     next_check: Instant,
+}
+
+/// Each command's shortest key in the viewer table (`Keymap::bindings` orders a command's keys by
+/// length), for the menu rows and the toolbar's tooltips (T-062).
+fn key_texts(keymap: &Keymap) -> HashMap<&'static str, String> {
+    let mut out = HashMap::new();
+    for (chord, cmd) in keymap.bindings(Mode::Viewer) {
+        out.entry(cmd.name()).or_insert(chord);
+    }
+    out
 }
 
 fn bulk_verb(op: EditOp) -> &'static str {
@@ -576,6 +599,8 @@ impl App {
         }
         // The config-derived settings (the keymap, cull bins, and the [perf]/[cull]/[view] tunables).
         let keymap = loaded.keymap;
+        let key_text = key_texts(&keymap);
+        let ui_chrome = loaded.ui_chrome;
         let targets = loaded.targets;
         let thumb_workers = loaded.thumb_workers;
         let thumb_cache = loaded.perf_thumb_cache;
@@ -782,6 +807,12 @@ impl App {
             shrink_prompt: None,
             help: None,
             quit_confirmed: false,
+            chrome: ui_chrome,
+            menu_bar_shown: false,
+            icons_loaded: false,
+            chrome_logged: None,
+            key_text,
+            first_run: false,
         };
         app.refocus();
         app
@@ -2254,6 +2285,8 @@ impl App {
                     .to_string(),
                 );
             }
+            Command::SetChrome(c) => self.set_chrome(c),
+            Command::MenuBar => self.toggle_menu_bar(ctx),
             Command::Help => {
                 self.help = Some(if self.tree.focused() {
                     Mode::Tree
@@ -3114,6 +3147,23 @@ impl eframe::App for App {
                 }
             }
         }
+        // The first-run question owns the keyboard (D-125): 1-4 pick, Esc keeps it minimal.
+        let first_run_owned_keys = self.first_run;
+        if first_run_owned_keys && !self.exit_dialog {
+            for (chord, repeat) in &chords {
+                if *repeat || !self.first_run || chord.mods != Mods::NONE {
+                    continue;
+                }
+                match chord.key {
+                    Key::Char(c @ '1'..='4') => {
+                        let i = c as usize - '1' as usize;
+                        self.answer_first_run(blik_core::chrome::Chrome::ALL[i]);
+                    }
+                    Key::Esc => self.answer_first_run(blik_core::chrome::Chrome::Minimal),
+                    _ => {}
+                }
+            }
+        }
         // The tree's own table while the panel has the focus; the content's table otherwise.
         let key_mode = if self.tree.focused() {
             Mode::Tree
@@ -3138,8 +3188,15 @@ impl eframe::App for App {
                 || self.bulk_prompt.is_some()
                 || help_owned_keys
                 || self.help.is_some()
+                || first_run_owned_keys
+                || self.first_run
             {
                 break;
+            }
+            // Esc hides the F10 menu bar before it reaches the keymap (where it may quit).
+            if self.menu_bar_shown && chord.key == Key::Esc && chord.mods == Mods::NONE {
+                self.toggle_menu_bar(&ctx);
+                continue;
             }
             // A controller's `keybind` (T-063) owns its key while bound, over blik's own binding.
             #[cfg(feature = "ipc")]
@@ -3214,6 +3271,8 @@ impl eframe::App for App {
                 None
             }
         });
+        // The menu bar and the toolbar (T-062) above the tree and the content.
+        self.draw_chrome(ui, &ctx);
         if self.tree.open {
             let inner = egui::Panel::left(egui::Id::new("tree_panel"))
                 .resizable(true)
@@ -3246,6 +3305,7 @@ impl eframe::App for App {
         self.poll_watch(&ctx);
         self.show_shrink_prompt(&ctx);
         self.show_help(&ctx);
+        self.show_first_run(&ctx);
         self.poll_export();
         self.poll_bulk();
         self.poll_cull(&ctx);
@@ -5155,6 +5215,7 @@ fn features_line() -> String {
         ("jxl", cfg!(feature = "jxl")),
         ("ipc", cfg!(feature = "ipc")),
         ("http", cfg!(feature = "http")),
+        ("chrome-icons", cfg!(feature = "chrome-icons")),
     ];
     let on: Vec<&str> = all.iter().filter(|(_, on)| *on).map(|(n, _)| *n).collect();
     if on.is_empty() {
@@ -5386,6 +5447,13 @@ fn main() -> eframe::Result<()> {
         std::process::exit(run_selftest_thumbs(dir, max, config_path.as_deref()));
     }
 
+    // The first-run question (T-062, D-125, D-126): an interactive GUI start with no config file. Never
+    // with `--config` (a script names its file), never when a controller drives blik over the socket
+    // (a media library organizer binds 1-5), never from a selftest or a CLI subcommand (they exit above).
+    let ask_chrome = config_path.is_none()
+        && mpv.ipc.is_none()
+        && blik_core::config::config_file().is_some_and(|f| !f.exists());
+
     // Config first: keymap, targets, tunables, and the folder sort order (needed before building the list).
     let mut loaded = blik_core::config::load(config_path.as_deref());
     if no_gpu {
@@ -5581,6 +5649,10 @@ fn main() -> eframe::Result<()> {
         Box::new(move |cc| {
             let mut app = App::new(cc, playlist, loaded, cur_dir, verbose, start_grid, started);
             app.cur_recursive = started_on_dir && recursive;
+            app.first_run = ask_chrome;
+            if ask_chrome && verbose {
+                println!("blik: first-run: asking the chrome mode");
+            }
             if idle || url_list {
                 // A controller's list or URLs: no folder to remember or show in the tree.
                 app.session_resume = false;
@@ -5846,6 +5918,28 @@ mod tests {
         let (files, _) = resolve_sources(&[d.join("top.png")], false, true).unwrap();
         assert_eq!(files, vec![d.join("top.png")]);
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn menu_rows_show_the_shortest_live_key_and_a_rebind() {
+        let mut km = Keymap::defaults();
+        let keys = key_texts(&km);
+        assert_eq!(keys.get("menu_bar").map(String::as_str), Some("f10"));
+        assert_eq!(
+            keys.get("toggle_fullscreen").map(String::as_str),
+            Some("f11")
+        );
+        assert!(!keys.contains_key("chrome_full"));
+        // a binding from the config shows beside its row
+        let warnings = km.apply_table(
+            Mode::Viewer,
+            &[("f9".to_string(), "chrome_full".to_string())],
+        );
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(
+            key_texts(&km).get("chrome_full").map(String::as_str),
+            Some("f9")
+        );
     }
 
     #[test]

@@ -1,3 +1,7 @@
 # T-048 bench: wgpu default memory blocks (the 0.6.23 behaviour)
 [perf]
 renderer = "vulkan-performance"
+
+# no bars, no first-run question (T-062, D-124)
+[ui]
+chrome = "minimal"
