@@ -220,12 +220,19 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   of checks at the same time"; a build at 10:40 that day could have landed inside a timed run.
 
 ## Python experience KB
-Before writing Python, shebangs, Makefile recipes or command lines that run Python, grep the
-index in ~/playground/claude/python_lesson_learned/README.md and follow the matching lesson.
-The interpreter is `python`, never the 3-suffixed name (bench/, scripts/, docs, chat; `git
-grep -n 'python[3]'` prints nothing). After fixing a bug here that shipped or cost real
-debugging time, propose a KB lesson in one line; on the user's yes, add it per that README's
-"Adding lessons" and commit it in the KB repo, separately from this repo's commits.
+Before writing Python, shebangs, Makefile recipes or command lines that run
+Python, grep the index in ~/playground/claude/python_lesson_learned/README.md
+and follow the matching lesson. The interpreter is `python`, never the
+3-suffixed name (`git grep -n 'python[3]'` prints nothing).
+After fixing a Python bug here that shipped or cost real debugging time, or
+after the owner corrects how Python is written, run, packaged or tested here,
+add a KB lesson per that README's "Adding lessons" and commit it in the KB
+repo, separately from this repo's commits; a lesson that meets the bar needs no
+separate yes. Anything else for the KB (a status change, a correction) goes
+into a `## Python KB feedback` section of this repo's journal entry, or, with
+no journal here, a paragraph starting `Python KB feedback:` in a commit
+message; never a handoff file in the KB's root: the KB pulls it with `make
+intake`.
 
 ## GUI experience KB
 Before writing code that builds or styles widgets, paints custom pixels or video, opens,
