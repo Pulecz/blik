@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0139 | 2026-10-12 | H-50: the desktop is not T-061's trigger (capture max 25.0 ms as it was, 24.0 bare); the probe's capture time follows uptime and swap (13 / 18 / 25 ms at 0.3 / 2.8 / 3.5 days); a run after a reboot next (H-61) | (this) | - |
 | 0138 | 2026-10-12 | llm_vibecoding_standard 2.8.1 -> 2.9.0: rule 4 (owner work as a conversation, H-n as numbered steps), rule 26 (estimates, D-137 already), rule 27 (no first-person authorship) | (this) | - |
 | 0137 | 2026-10-12 | file dialogs T-079: Open, Open folder, Save a copy as with the in-app picker (D-145); a URL picture saved too (T-073); dialog-test 19, +624 KB | (this) | D-145 |
 | 0136 | 2026-10-12 | H-59's notes: the first-run question previews 1-4 behind it and OK writes; information lines fade after 5 s, failures stay; F10's bar below the toolbar (chrome-test 31) | (this) | D-125, D-126 |
