@@ -110,6 +110,7 @@ chrome-test` 27 checks) = 0.6.32 TAGGED (H-59). H-59's follow-ups (journal 0136)
 a run after a reboot). H-60's notes (journal 0140, D-146 Open folder with subfolders, D-147 F10's
 bar on top) = 0.6.34 TAGGED (H-62). The bench records foreign GPU load (bench_kit 0.2.10 gpuload).
 Open folder's limit (H-63, D-148, journal 0141) = 0.6.35, the owner's H-64.
+H-61 (journal 0142): after a reboot the probe is fast again; T-061's drift builds up with uptime.
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 

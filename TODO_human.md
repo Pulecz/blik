@@ -68,8 +68,8 @@ Report back "done", plus anything that looked wrong.
   and switch polybar's "always on" off.
   Report back: "done".
 - **H-45** (2026-10-09, unblocks bench_kit's O-1 verdict) **On hold until T-061 is
-  answered (H-50 ruled the desktop out, journal 0139; your H-61, a run after a reboot, is
-  next) and T-076 is built:** day 1 ran on 2026-10-11 (journal 0114); the kit
+  answered (H-61, journal 0142: the drift builds up with uptime; day 2 runs on a fresh
+  boot) and T-076 is built:** day 1 ran on 2026-10-11 (journal 0114); the kit
   ruled day 2 runs after T-061, with each run's screen-capture time recorded on both rigs
   (bench_kit:D-024, D-025, kit 0.2.6). Two
   parity runs, on two different days, about 2 hours each; day 2 is left. The DP-1 chunks
@@ -89,21 +89,6 @@ Items the owner put off: moved here unchanged, steps and all; nothing waits on o
 session chases it until the owner moves it back to Run now or Decide.
 
 ## Decide
-- **H-61** (2026-10-12, unblocks T-061; journal 0139) May T-061's next step start with a
-  reboot? H-50 ruled your desktop out (capture max 25.0 ms as it was, 24.0 bare). The probe's
-  capture time follows how long the machine has been up: 13 ms at 0.3 days (swap untouched),
-  18 ms at 2.8 days (6 GB swapped), 25 ms at 3.5 days (swap full). A run right after a boot
-  tells uptime apart from the rest. The rule, written before the run: capture max 14 ms or
-  less = uptime is the trigger (the bench then checks uptime and swap before a chunk); above
-  18 ms = not uptime.
-  1. Reboot when it suits you (the session never reboots), log in, start your desktop as
-     usual (terminals are fine).
-  2. Set the governor and keep swayidle stopped, as before a DP-1 night:
-     `sudo cpupower frequency-set -g performance`
-  3. Reply "booted": the session runs
-     `python -I bench/chunks.py --run t060-dp1 --only rel-A --results bench/results/t061-boot --keep-going --max-wait-min 30`
-     on DP-1 (about 5 minutes, hands off the screen), then compares it with H-50's two runs.
-  Report back: "booted", or "no reboot" (T-061 then waits for the next natural boot).
 - **H-4** (2026-10-06, unblocks R-7, the slow-machine check; pre-1.0 work since D-127) The
   Toshiba Portege Z20 (Core m5-6Y57, exarch's S1 box, powered on only on demand). Ruled
   2026-10-11: blik sessions reach it through exarch, which prepares the box from blik's

@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0142 | 2026-10-12 | H-61: 5 minutes after a reboot the probe's capture max is 13.0 ms again (24-25 at 3.5 days up), every viewer back with it (blik next 46.0 -> 27.1): T-061's drift builds up with uptime; DP-1 runs compare within one uptime band | (this) | - |
 | 0141 | 2026-10-12 | H-63: Open folder refuses a folder holding more than `[advanced] open_folder_limit` pictures (default 20000, 0 = off) with a polite line, the list kept (D-148; dialog-test 25) | (this) | D-148 |
 | 0140 | 2026-10-12 | H-60's notes: Open folder loads subfolders by default (`[view] open_folder_recursive`, D-146); F10's menu bar on the very top in `toolbar`, the toolbar below it (D-147); chrome-test on the kit's VirtualPointer (dialog-test 22, chrome-test 33) | (this) | D-146, D-147 |
 | 0139 | 2026-10-12 | H-50: the desktop is not T-061's trigger (capture max 25.0 ms as it was, 24.0 bare); the probe's capture time follows uptime and swap (13 / 18 / 25 ms at 0.3 / 2.8 / 3.5 days); a run after a reboot next (H-61) | (this) | - |
