@@ -1512,6 +1512,9 @@ and toolbar grow from that."
       blik with the socket and binds 1-5 (ratings), which the question's 1-4 would take.
     - The icon font is live one pass after it is added: the toolbar draws words for that one
       frame.
+  - **After the owner's H-59 (journal 0136):** 1-4 show the choice behind the question and OK /
+    Enter writes it (Esc writes `minimal`); F10's bar floats below the toolbar; information
+    lines on the status line fade after 5 s while failures stay until the next command.
 - **Costs:** an icon set is a new dependency (D-144 PROPOSED, after the survey in
   RESEARCH_icons.md: an icon font crate or bundled SVGs); egui has menu bars built in. The GUI house style holds
   (`../gui_lessons_learned/house-style.md`): every mouse action has a key, context menus

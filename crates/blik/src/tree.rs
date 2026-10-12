@@ -731,7 +731,7 @@ pub fn show_prompt(app: &mut App, ctx: &egui::Context) {
                     println!("blik: mkdir {}", path.display());
                 }
             }
-            Err(e) => app.status = Some(format!("new folder: {e}")),
+            Err(e) => app.alert(format!("new folder: {e}")),
         }
     }
     if !done {

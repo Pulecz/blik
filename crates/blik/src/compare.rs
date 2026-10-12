@@ -32,12 +32,12 @@ impl App {
             return;
         }
         if self.mode != Mode::Viewer {
-            self.status = Some("compare works in the viewer (Enter)".to_string());
+            self.alert("compare works in the viewer (Enter)".to_string());
             return;
         }
         let len = self.playlist.len();
         let Some(cur_id) = self.playlist.current_id().filter(|_| len >= 2) else {
-            self.status = Some("compare needs two pictures".to_string());
+            self.alert("compare needs two pictures".to_string());
             return;
         };
         let marked = self.playlist.action_targets();
@@ -89,7 +89,7 @@ impl App {
             return;
         };
         let Some(c) = self.compare.as_mut() else {
-            self.status = Some(format!("{}: compare is off (d opens it)", cmd.name()));
+            self.alert(format!("{}: compare is off (d opens it)", cmd.name()));
             return;
         };
         match cmd {

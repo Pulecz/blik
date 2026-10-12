@@ -64,15 +64,15 @@ impl App {
             return self.collage_end("collage closed".to_string());
         }
         if self.compare.is_some() {
-            self.status = Some("collage: close compare first (d)".to_string());
+            self.alert("collage: close compare first (d)".to_string());
             return;
         }
         if self.mode != Mode::Viewer {
-            self.status = Some("the collage works in the viewer (Enter)".to_string());
+            self.alert("the collage works in the viewer (Enter)".to_string());
             return;
         }
         if self.playlist.is_empty() {
-            self.status = Some("the collage needs pictures".to_string());
+            self.alert("the collage needs pictures".to_string());
             return;
         }
         // Marks: the collage starts on the first marked picture's page.
@@ -121,7 +121,7 @@ impl App {
             return self.collage_toggle();
         }
         let Some(c) = self.collage.as_ref() else {
-            self.status = Some(format!("{}: the collage is off (w opens it)", cmd.name()));
+            self.alert(format!("{}: the collage is off (w opens it)", cmd.name()));
             return;
         };
         let zoomed = c.zoomed;

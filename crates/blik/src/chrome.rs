@@ -77,18 +77,21 @@ impl App {
                 });
         }
         let mut buttons = Vec::new();
+        // F10's bar floats below the toolbar, never over it (H-59).
+        let mut below = 0.0;
         if toolbar {
-            egui::Panel::top(egui::Id::new("toolbar"))
+            let shown = egui::Panel::top(egui::Id::new("toolbar"))
                 .frame(bar_frame)
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         buttons = self.toolbar(ui, fullscreen, icons, &mut picked);
                     });
                 });
+            below = shown.response.rect.bottom();
         }
         if floating {
             egui::Area::new(egui::Id::new("menu_bar_floating"))
-                .anchor(egui::Align2::LEFT_TOP, egui::vec2(0.0, 0.0))
+                .anchor(egui::Align2::LEFT_TOP, egui::vec2(0.0, below))
                 .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
                     bar_frame.show(ui, |ui| {
@@ -97,7 +100,8 @@ impl App {
                 });
         }
         if settled {
-            self.log_chrome(ctx, menu_bar || floating, toolbar, &buttons);
+            let float_y = floating.then_some(below);
+            self.log_chrome(ctx, menu_bar || floating, toolbar, float_y, &buttons);
         }
         if let Some(cmd) = picked {
             if self.verbose {
@@ -275,6 +279,7 @@ impl App {
         ctx: &egui::Context,
         menu_bar: bool,
         toolbar: bool,
+        float_y: Option<f32>,
         buttons: &[(Command, egui::Rect)],
     ) {
         let now = Shown {
@@ -287,6 +292,10 @@ impl App {
         }
         self.chrome_logged = Some(now);
         let menus: Vec<&str> = Menu::ALL.iter().map(|m| m.label()).collect();
+        let ppp = ctx.pixels_per_point();
+        if let Some(y) = float_y {
+            println!("blik: menu bar floats at y={}", (y * ppp).round());
+        }
         println!(
             "blik: chrome {}: menu bar {}; toolbar {}",
             self.chrome.name(),
@@ -301,7 +310,6 @@ impl App {
                 "hidden".to_string()
             },
         );
-        let ppp = ctx.pixels_per_point();
         for (cmd, r) in buttons {
             println!(
                 "blik: toolbar {} at {},{},{},{}",
@@ -348,12 +356,15 @@ impl App {
         ));
     }
 
-    /// The first-run question (D-125, D-126) while it is up: four choices with a sketch each.
+    /// The first-run question (D-125, D-126) while it is up: four choices with a sketch each; the
+    /// picked one shows behind the question at once, OK writes it (H-59: "a preview and
+    /// confirmation before accepting it").
     pub(crate) fn show_first_run(&mut self, ctx: &egui::Context) {
         if !self.first_run {
             return;
         }
-        let mut pick = None;
+        let mut preview = None;
+        let mut ok = false;
         let modal = egui::Modal::new(egui::Id::new("first_run")).show(ctx, |ui| {
             ui.heading("How should blik look?");
             ui.label("Asked once. View > Chrome or [ui] chrome in the config changes it later.");
@@ -363,23 +374,49 @@ impl App {
                     let (rect, _) =
                         ui.allocate_exact_size(egui::vec2(72.0, 44.0), egui::Sense::hover());
                     sketch(ui.painter(), rect, c);
+                    let text = egui::RichText::new(format!("{}  {}", i + 1, c.name())).strong();
                     if ui
-                        .button(egui::RichText::new(format!("{}  {}", i + 1, c.name())).strong())
+                        .add(egui::Button::new(text).selected(self.first_run_pick == c))
                         .clicked()
                     {
-                        pick = Some(c);
+                        preview = Some(c);
                     }
                     ui.label(c.describe());
                 });
             }
             ui.add_space(6.0);
-            ui.label("1-4 or a click picks; Esc keeps it minimal.");
+            ui.horizontal(|ui| {
+                if ui
+                    .button(
+                        egui::RichText::new(format!("OK - {}", self.first_run_pick.name()))
+                            .strong(),
+                    )
+                    .clicked()
+                {
+                    ok = true;
+                }
+                ui.label(
+                    "1-4 show a choice behind this, Enter or OK writes it; Esc keeps it minimal.",
+                );
+            });
         });
-        if modal.should_close() && pick.is_none() {
-            pick = Some(Chrome::Minimal);
+        if let Some(c) = preview {
+            self.preview_first_run(c);
         }
-        if let Some(c) = pick {
-            self.answer_first_run(c);
+        if ok {
+            self.answer_first_run(self.first_run_pick);
+        } else if modal.should_close() {
+            self.answer_first_run(Chrome::Minimal);
+        }
+    }
+
+    /// 1-4 or a click in the first-run question: that mode for now, behind the question.
+    pub(crate) fn preview_first_run(&mut self, c: Chrome) {
+        self.first_run_pick = c;
+        self.chrome = c;
+        self.menu_bar_shown = false;
+        if self.verbose {
+            println!("blik: first-run: showing {}", c.name());
         }
     }
 
@@ -405,7 +442,7 @@ impl App {
                 if self.verbose {
                     println!("blik: first-run: chrome {} not written: {e}", c.name());
                 }
-                self.status = Some(format!(
+                self.alert(format!(
                     "chrome: {} for now - the config could not be written ({e}); asked again next start",
                     c.name()
                 ));

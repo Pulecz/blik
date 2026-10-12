@@ -539,8 +539,24 @@ struct App {
     chrome_logged: Option<chrome::Shown>,
     /// Each command's shortest key in the viewer table, beside its menu row and in its tooltip.
     key_text: HashMap<&'static str, String>,
-    /// The first-run question (D-125, D-126) is up: it owns the keyboard (1-4, Esc).
+    /// The first-run question (D-125, D-126) is up: it owns the keyboard (1-4, Enter, Esc).
     first_run: bool,
+    /// The mode the first-run question shows behind it (1-4), written on OK / Enter.
+    first_run_pick: blik_core::chrome::Chrome,
+    /// The status line's fade (H-59): `alert` marks a line that stays until the next command; a
+    /// progress line (" ...") stays until replaced; every other line fades after `STATUS_FADE`.
+    status_alert: bool,
+    status_sticky: bool,
+    status_shown: Option<String>,
+    status_since: Instant,
+}
+
+/// How long an information line stays on the status line (H-59: "it stayed on for too long").
+const STATUS_FADE: Duration = Duration::from_secs(5);
+
+/// The time left before an information line fades, or None once it is due.
+fn fade_left(age: Duration) -> Option<Duration> {
+    STATUS_FADE.checked_sub(age).filter(|d| !d.is_zero())
 }
 
 /// A file an external program may rewrite (T-021): polled every 500 ms while it is the shown image.
@@ -824,6 +840,11 @@ impl App {
             chrome_logged: None,
             key_text,
             first_run: false,
+            first_run_pick: blik_core::chrome::Chrome::Minimal,
+            status_alert: false,
+            status_sticky: false,
+            status_shown: None,
+            status_since: Instant::now(),
         };
         app.refocus();
         app
@@ -850,7 +871,7 @@ impl App {
             return false;
         }
         self.quit_after_work = true;
-        self.status = Some("blik closes when the running file operation ends".to_string());
+        self.alert("blik closes when the running file operation ends".to_string());
         true
     }
 
@@ -874,7 +895,7 @@ impl App {
             (None, Some(_)) => "still writing the edit ... - wait for it to finish".to_string(),
             (None, None) => return false,
         };
-        self.status = Some(text);
+        self.alert(text);
         true
     }
 
@@ -887,7 +908,7 @@ impl App {
         } else {
             return false;
         };
-        self.status = Some(text.to_string());
+        self.alert(text.to_string());
         true
     }
 
@@ -906,7 +927,7 @@ impl App {
                 self.quit_now(ctx);
             }
             Err(e) => {
-                self.status = Some(format!("cannot save targets: {e}"));
+                self.alert(format!("cannot save targets: {e}"));
                 self.exit_dialog = false;
             }
         }
@@ -920,7 +941,7 @@ impl App {
         self.load_dir(dir.clone(), recursive);
         self.tree.reveal(&dir);
         if let Some(e) = self.tree.remember(&dir) {
-            self.status = Some(format!("recent: {e}"));
+            self.alert(format!("recent: {e}"));
         }
     }
 
@@ -933,7 +954,7 @@ impl App {
             .and_then(|it| it.source.path())
             .map(Path::to_path_buf)
         else {
-            self.status = Some("nothing to copy".to_string());
+            self.alert("nothing to copy".to_string());
             return;
         };
         // The read runs on the helper thread too (T-049): a big file on a slow card must not
@@ -999,7 +1020,7 @@ impl App {
                         self.playlist.go(i);
                         self.on_current_changed();
                     }
-                    None => self.status = Some(format!("not an image blik opens: {}", p.display())),
+                    None => self.alert(format!("not an image blik opens: {}", p.display())),
                 }
             }
             many => match resolve_sources(many, false, self.view_recursive) {
@@ -1019,7 +1040,7 @@ impl App {
                     self.status = Some(format!("{n} dropped images"));
                     self.on_current_changed();
                 }
-                Err(e) => self.status = Some(e),
+                Err(e) => self.alert(e),
             },
         }
     }
@@ -1114,7 +1135,7 @@ impl App {
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => break,
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    self.status = Some(format!(
+                    self.alert(format!(
                         "the {} worker stopped - reopen the folder, the list may name files it moved",
                         run.verb
                     ));
@@ -1431,7 +1452,7 @@ impl App {
     /// they may not. Trash/Delete/Undo do not call this - only the accident-prone 1-9 sends are gated.
     fn cull_gate(&mut self) -> bool {
         if !self.cull_armed {
-            self.status = Some("cull locked - press c to arm".to_string());
+            self.alert("cull locked - press c to arm".to_string());
         }
         self.cull_armed
     }
@@ -1446,7 +1467,7 @@ impl App {
             return;
         }
         if self.bulk.is_some() {
-            self.status = Some("a bulk rotate / flip is still running".to_string());
+            self.alert("a bulk rotate / flip is still running".to_string());
             return;
         }
         // Marked images (T-046, D-091): one bulk write instead of the one-image path below.
@@ -1460,7 +1481,7 @@ impl App {
         };
         let id = item.id;
         let Some(path) = item.source.path().map(Path::to_path_buf) else {
-            self.status = Some("write-back needs a file on disk".to_string());
+            self.alert("write-back needs a file on disk".to_string());
             return;
         };
         // The grid shows thumbnails without the viewer's rotation, so only Viewer mode bakes it.
@@ -1527,7 +1548,7 @@ impl App {
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                 self.edit_run = None;
-                self.status = Some("the write worker stopped".to_string());
+                self.alert("the write worker stopped".to_string());
                 self.quit_if_asked(ctx);
                 return;
             }
@@ -1569,14 +1590,14 @@ impl App {
                     self.pending_lossy = Some((id, op));
                     self.status = Some(msg);
                 }
-                Err(e) => self.status = Some(e),
+                Err(e) => self.alert(e),
             },
             EditDone::Crop(result) => match result {
                 Ok((msg, rec)) => {
                     self.crop = None;
                     wrote(self, msg, rec);
                 }
-                Err(e) => self.status = Some(e),
+                Err(e) => self.alert(e),
             },
         }
         self.quit_if_asked(ctx);
@@ -1683,7 +1704,7 @@ impl App {
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => break,
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    self.status = Some("the bulk rotate worker stopped".to_string());
+                    self.alert("the bulk rotate worker stopped".to_string());
                     return;
                 }
             }
@@ -1759,7 +1780,7 @@ impl App {
     /// becomes redoable with `U`.
     fn undo(&mut self, ctx: &egui::Context) {
         let Some((action, attached)) = self.history.pop_undo() else {
-            self.status = Some("nothing to undo".to_string());
+            self.alert("nothing to undo".to_string());
             return;
         };
         match action {
@@ -1806,7 +1827,7 @@ impl App {
                     } else {
                         edit_undo::clear();
                     }
-                    self.status = Some(e);
+                    self.alert(e);
                 }
             },
         }
@@ -1815,7 +1836,7 @@ impl App {
     /// `U`: redo what the last undo brought back (until a new action or a folder switch).
     fn redo(&mut self, ctx: &egui::Context) {
         let Some(r) = self.history.pop_redo() else {
-            self.status = Some("nothing to redo".to_string());
+            self.alert("nothing to redo".to_string());
             return;
         };
         match r {
@@ -1826,7 +1847,7 @@ impl App {
             Redo::Export(ex) => {
                 if self.export.is_some() {
                     self.history.push_redo(Redo::Export(ex));
-                    self.status = Some("an export is still running".to_string());
+                    self.alert("an export is still running".to_string());
                 } else {
                     self.run_export(ex.job, ex.items, true, ctx);
                 }
@@ -1863,7 +1884,7 @@ impl App {
                     if rec.still_matches() {
                         self.history.push_redo(Redo::Edit(rec));
                     }
-                    self.status = Some(e);
+                    self.alert(e);
                 }
             },
         }
@@ -1912,7 +1933,7 @@ impl App {
             return;
         };
         let Some(path) = item.source.path().map(Path::to_path_buf) else {
-            self.status = Some("crop needs a file on disk".to_string());
+            self.alert("crop needs a file on disk".to_string());
             return;
         };
         let ext = path
@@ -1921,13 +1942,13 @@ impl App {
             .map(str::to_ascii_lowercase)
             .unwrap_or_default();
         if !matches!(ext.as_str(), "jpg" | "jpeg" | "png") {
-            self.status = Some(format!(
+            self.alert(format!(
                 "write-back is lossless-only (JPEG, PNG) - .{ext} kept as is"
             ));
             return;
         }
         if self.tex.is_none() {
-            self.status = Some("crop: wait for the image to decode".to_string());
+            self.alert("crop: wait for the image to decode".to_string());
             return;
         }
         let (w, h) = self.tex_dims;
@@ -1960,7 +1981,7 @@ impl App {
             return;
         }
         let Some(rect) = self.crop.as_ref().and_then(|c| c.rect) else {
-            self.status = Some("crop: drag to frame a region first".to_string());
+            self.alert("crop: drag to frame a region first".to_string());
             return;
         };
         let Some(item) = self.playlist.current() else {
@@ -2136,8 +2157,46 @@ impl App {
         }
     }
 
+    /// A line that stays until the next command: a failure, a refusal, a wait (H-59).
+    fn alert(&mut self, msg: impl Into<String>) {
+        self.status = Some(msg.into());
+        self.status_alert = true;
+    }
+
+    /// End of frame: start a new line's clock, fade an information line after `STATUS_FADE` (one
+    /// repaint wake at the fade, so an idle window draws nothing in between).
+    fn settle_status(&mut self, ctx: &egui::Context) {
+        let now = Instant::now();
+        if self.status_alert || self.status != self.status_shown {
+            self.status_shown = self.status.clone();
+            self.status_since = now;
+            self.status_sticky = std::mem::take(&mut self.status_alert)
+                || self.status.as_deref().is_some_and(|s| s.contains(" ..."));
+        }
+        if self.status.is_none() || self.status_sticky {
+            return;
+        }
+        match fade_left(now.duration_since(self.status_since)) {
+            Some(left) => ctx.request_repaint_after(left),
+            None => {
+                self.status = None;
+                self.status_shown = None;
+                if self.verbose {
+                    println!("blik: status faded");
+                }
+                ctx.request_repaint();
+            }
+        }
+    }
+
     /// Run one named command - the key -> command -> fn seam (DESIGN O-1).
     fn execute(&mut self, cmd: Command, ctx: &egui::Context) {
+        // An alert stays until the next command (H-59); the command may set its own line.
+        if self.status_sticky && !self.status.as_deref().is_some_and(|s| s.contains(" ...")) {
+            self.status = None;
+            self.status_shown = None;
+            self.status_sticky = false;
+        }
         // Anything but an immediate write-back press drops a pending lossy confirm (write_edit itself
         // re-checks the image + op, so a different write key simply raises a fresh warning).
         if !matches!(
@@ -2156,7 +2215,7 @@ impl App {
                 Command::Crop | Command::ToggleSlideshow | Command::ToggleGrid
             )
         {
-            self.status = Some(format!("{}: close compare first (d)", cmd.name()));
+            self.alert(format!("{}: close compare first (d)", cmd.name()));
             return;
         }
         // Collage (D-141): cull and edit keys, crop, compare and the grid wait until the owner has
@@ -2177,7 +2236,7 @@ impl App {
                     | Command::WriteFlipVertical
             )
         {
-            self.status = Some(format!(
+            self.alert(format!(
                 "{}: not in the collage yet - close it first (w)",
                 cmd.name()
             ));
@@ -2263,11 +2322,9 @@ impl App {
             }
             Command::OpenWith(n) => match self.open_with.get(usize::from(n) - 1).cloned() {
                 Some(entry) => self.open_with_entry(&entry),
-                None => {
-                    self.status = Some(format!(
-                        "open_with_{n}: no [open_with] entry {n} in the config (o lists the apps)"
-                    ))
-                }
+                None => self.alert(format!(
+                    "open_with_{n}: no [open_with] entry {n} in the config (o lists the apps)"
+                )),
             },
             Command::ToggleFullscreen => {
                 let on = ctx.input(|i| i.viewport().fullscreen).unwrap_or(false);
@@ -2311,7 +2368,7 @@ impl App {
             }
             Command::ShrinkPrompt => {
                 if self.export.is_some() {
-                    self.status = Some("an export is still running".to_string());
+                    self.alert("an export is still running".to_string());
                 } else {
                     let n = self.batch_cfg.shrink_size;
                     self.shrink_prompt = Some(ShrinkPrompt {
@@ -2323,10 +2380,10 @@ impl App {
             }
             Command::Convert => {
                 if self.export.is_some() {
-                    self.status = Some("an export is still running".to_string());
+                    self.alert("an export is still running".to_string());
                 } else {
                     self.convert_chooser = true;
-                    self.status = Some(blik_core::encode::CHOOSER_HINT.to_string());
+                    self.alert(blik_core::encode::CHOOSER_HINT.to_string());
                 }
             }
             Command::TogglePlay => self.set_paused(!self.paused),
@@ -2368,7 +2425,7 @@ impl App {
                 }
             }
             Command::Undo | Command::Redo if self.bulk.is_some() => {
-                self.status = Some("a bulk rotate / flip is still running".to_string())
+                self.alert("a bulk rotate / flip is still running".to_string())
             }
             Command::Undo | Command::Redo if self.disk_busy() => {}
             Command::Undo => self.undo(ctx),
@@ -2448,7 +2505,7 @@ impl App {
             }
             Command::Recent => {
                 if let Err(e) = self.tree.open_recent() {
-                    self.status = Some(e);
+                    self.alert(e);
                 }
             }
             Command::Quit => self.request_quit(ctx),
@@ -2514,7 +2571,7 @@ impl App {
             return;
         }
         if self.export.is_some() {
-            self.status = Some("an export is still running".to_string());
+            self.alert("an export is still running".to_string());
             return;
         }
         let paths: Vec<PathBuf> = self
@@ -2530,7 +2587,7 @@ impl App {
             })
             .collect();
         if paths.is_empty() {
-            self.status = Some("nothing to export".to_string());
+            self.alert("nothing to export".to_string());
             return;
         }
         let job = batch::gui_job(op, to, webp_lossless, &self.batch_cfg);
@@ -2630,7 +2687,7 @@ impl App {
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => break,
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    self.status = Some(format!("{}: the export worker stopped", run.op));
+                    self.alert(format!("{}: the export worker stopped", run.op));
                     return;
                 }
             }
@@ -2761,7 +2818,7 @@ impl App {
         };
         let cur_id = item.id;
         let Some(path) = item.source.path().map(Path::to_path_buf) else {
-            self.status = Some("open with needs a file on disk".to_string());
+            self.alert("open with needs a file on disk".to_string());
             return;
         };
         let (id, target): (ItemId, PathBuf) = if entry.copy {
@@ -2773,7 +2830,7 @@ impl App {
                     (id, copy)
                 }
                 Err(e) => {
-                    self.status = Some(format!("{}: no edit copy: {e}", entry.name));
+                    self.alert(format!("{}: no edit copy: {e}", entry.name));
                     return;
                 }
             }
@@ -2794,7 +2851,7 @@ impl App {
                     next_check: Instant::now() + Duration::from_millis(500),
                 });
             }
-            Err(e) => self.status = Some(format!("{}: {e}", entry.name)),
+            Err(e) => self.alert(format!("{}: {e}", entry.name)),
         }
     }
 
@@ -2918,7 +2975,7 @@ impl eframe::App for App {
                     self.clipboard_rx = None;
                 }
                 Ok(Err(e)) => {
-                    self.status = Some(format!("copy: {e}"));
+                    self.alert(format!("copy: {e}"));
                     self.clipboard_rx = None;
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => ctx.request_repaint(),
@@ -3127,7 +3184,7 @@ impl eframe::App for App {
                             self.convert_chooser = false;
                             if f == blik_core::encode::Format::Avif && !blik_core::encode::AVIF_OUT
                             {
-                                self.status = Some(blik_core::encode::NOTE_NO_AVIF.to_string());
+                                self.alert(blik_core::encode::NOTE_NO_AVIF.to_string());
                             } else {
                                 self.start_export(batch::Op::Convert, Some(f), lossless, &ctx);
                             }
@@ -3158,7 +3215,8 @@ impl eframe::App for App {
                 }
             }
         }
-        // The first-run question owns the keyboard (D-125): 1-4 pick, Esc keeps it minimal.
+        // The first-run question owns the keyboard (D-125): 1-4 show a mode behind it, Enter writes
+        // the shown one, Esc writes minimal (H-59).
         let first_run_owned_keys = self.first_run;
         if first_run_owned_keys && !self.exit_dialog {
             for (chord, repeat) in &chords {
@@ -3168,8 +3226,9 @@ impl eframe::App for App {
                 match chord.key {
                     Key::Char(c @ '1'..='4') => {
                         let i = c as usize - '1' as usize;
-                        self.answer_first_run(blik_core::chrome::Chrome::ALL[i]);
+                        self.preview_first_run(blik_core::chrome::Chrome::ALL[i]);
                     }
+                    Key::Enter => self.answer_first_run(self.first_run_pick),
                     Key::Esc => self.answer_first_run(blik_core::chrome::Chrome::Minimal),
                     _ => {}
                 }
@@ -3324,6 +3383,7 @@ impl eframe::App for App {
         // Keys and the slideshow may have moved what a controller observes (T-063).
         #[cfg(feature = "ipc")]
         self.ipc_sync(&ctx);
+        self.settle_status(&ctx);
     }
 }
 
@@ -5929,6 +5989,17 @@ mod tests {
         let (files, _) = resolve_sources(&[d.join("top.png")], false, true).unwrap();
         assert_eq!(files, vec![d.join("top.png")]);
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn an_information_line_fades_after_five_seconds() {
+        assert_eq!(fade_left(Duration::ZERO), Some(STATUS_FADE));
+        assert_eq!(
+            fade_left(Duration::from_secs(2)),
+            Some(Duration::from_secs(3))
+        );
+        assert_eq!(fade_left(STATUS_FADE), None);
+        assert_eq!(fade_left(Duration::from_secs(60)), None);
     }
 
     #[test]

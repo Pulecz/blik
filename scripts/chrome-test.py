@@ -213,6 +213,9 @@ def run(rig, kb):
         key("F10", guard)
         check("F10 shows the menu bar over the picture",
               wait_for(lambda: "blik: menu bar shown" in b.out and (chrome_line(b) or ("",))[1] == MENUS))
+        floats = wait_for(lambda: next((int(float(l.split("=")[1])) for l in reversed(b.out)
+                                        if l.startswith("blik: menu bar floats at y=")), None))
+        check("in toolbar mode it floats below the toolbar, not over it (H-59)", floats and floats >= 20, str(floats))
         key("Escape", guard)
         check("Esc hides it again, and blik keeps running",
               wait_for(lambda: "blik: menu bar hidden" in b.out) and b.proc.poll() is None)
@@ -239,6 +242,13 @@ def run(rig, kb):
               wait_for(lambda: chrome_line(b, since) == ("full", MENUS, "17")), str(chrome_line(b, since)))
         ipc_cmd(ipc, "blik", "chrome_minimal")
         check("chrome_minimal: no bars", wait_for(lambda: chrome_line(b, since) == ("minimal", "hidden", "hidden")))
+        faded = len(b.out)
+        check("its information line fades after 5 s (H-59)",
+              wait_for(lambda: "blik: status faded" in b.out[faded:], 8.0))
+        held = len(b.out)
+        ipc_cmd(ipc, "blik", "undo")
+        time.sleep(6.5)
+        check("an alert ('nothing to undo') does not fade", "blik: status faded" not in b.out[held:])
         check("the session switch wrote no config", not any((Path(env["XDG_CONFIG_HOME"]) / "blik").glob("config.toml")))
         stop(b, started)
 
@@ -258,7 +268,11 @@ def run(rig, kb):
         focus = lambda: blik_focused(drv)  # noqa: E731
         wait_for(focus)
         key("3", focus)
-        check("3 picks toolbar and writes the config",
+        check("3 shows toolbar behind the question and writes nothing yet (H-59)",
+              wait_for(lambda: "blik: first-run: showing toolbar" in b.out
+                       and (chrome_line(b) or ("",))[0] == "toolbar") and not cfg_file.exists())
+        key("Return", focus)
+        check("Enter writes the shown choice",
               wait_for(lambda: "blik: first-run: chrome toolbar written" in b.out) and cfg_file.exists())
         text = cfg_file.read_text() if cfg_file.exists() else ""
         check("the written config is the full template with [ui] chrome = \"toolbar\"",
@@ -297,6 +311,7 @@ def run(rig, kb):
             if attempt == 1:
                 wait_for(focus)
                 key("2", focus)
+                key("Return", focus)
                 check("the answer holds for the session without a file",
                       wait_for(lambda: any(l.startswith("blik: first-run: chrome menus not written:") for l in b.out))
                       and wait_for(lambda: chrome_line(b) == ("menus", MENUS, "hidden")))

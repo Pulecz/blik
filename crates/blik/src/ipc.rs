@@ -331,7 +331,7 @@ impl App {
         }
         let outcome = proto::parse_command(&words).and_then(|c| self.ipc_run(c, None, ctx));
         if let Err(e) = outcome {
-            self.status = Some(format!("keybind {}: {e}", chord.config_name()));
+            self.alert(format!("keybind {}: {e}", chord.config_name()));
         }
         true
     }
