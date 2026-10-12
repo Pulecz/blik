@@ -19,6 +19,21 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-64** (2026-10-12, closes H-63's guard, journal 0141, and re-checks Open folder with
+  subfolders; then tag v0.6.35) Try Open folder's limit in the 0.6.35 package. The key route
+  below was replayed headless first.
+  1. Install it:
+     `cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf && cd ..`
+  2. Run the test from the repo root: `sh h64.sh`. It checks the version, runs the chrome and
+     dialog tests against the installed blik headless (about 1 minute, nothing on your screen),
+     then opens a copy of `~/tmp/blik_test/PHOTOS` in `~/tmp/blik_test/h64` (removed at the end)
+     with `open_folder_limit = 5`:
+     - ctrl+shift+o, `~`, `/`, type `tmp/blik_test/h64/photos`, Enter, Enter: not opened, a
+       polite line says why (10 > 5), the list stays;
+     - ctrl+shift+o, `~`, `/`, type `tmp/blik_test/h64/nest`, Enter, Enter: 5 images
+       (recursive); q quits.
+     You answer y or n, and one line on the refusal's wording; everything goes to `h64.log`.
+  Report back: "done".
 - **H-57** (2026-10-12, rules T-072) Should the cull keys work inside the collage? Today
   the collage refuses them ("1: not in the collage yet - close it first (w)"), so you leave
   the collage to cull. The script works on a copy of `~/tmp/blik_test/PHOTOS` in

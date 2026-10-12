@@ -108,7 +108,8 @@ chrome-test` 27 checks) = 0.6.32 TAGGED (H-59). H-59's follow-ups (journal 0136)
 0137, `just dialog-test` 19 checks) = 0.6.33 TAGGED (H-60). Standard 2.9.0 (journal 0138). H-50
 (journal 0139): the desktop is not T-061's trigger; the probe's capture time follows uptime (H-61,
 a run after a reboot). H-60's notes (journal 0140, D-146 Open folder with subfolders, D-147 F10's
-bar on top) = 0.6.34, the owner's H-62.
+bar on top) = 0.6.34 TAGGED (H-62). The bench records foreign GPU load (bench_kit 0.2.10 gpuload).
+Open folder's limit (H-63, D-148, journal 0141) = 0.6.35, the owner's H-64.
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 
