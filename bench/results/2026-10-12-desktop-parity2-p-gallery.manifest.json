@@ -1,0 +1,284 @@
+{
+ "manifest_version": 1,
+ "host": "desktop",
+ "cpu_model": "AMD Ryzen 9 9950X3D 16-Core Processor",
+ "kernel": {
+  "running": "7.2.9-arch1-1",
+  "installed": "linux 7.2.9.arch1-1",
+  "match": true,
+  "cmdline": "BOOT_IMAGE=/vmlinuz-linux root=<redacted> rw loglevel=3 split_lock_detect=off",
+  "microcode": "amd-ucode 20260916-1"
+ },
+ "graphics": {
+  "packages": {
+   "mesa": "mesa 1:26.2.4-1",
+   "vulkan-radeon": "vulkan-radeon 1:26.2.4-1",
+   "vulkan-icd-loader": "vulkan-icd-loader 1.4.363.0-1",
+   "libdrm": "libdrm 2.4.134-1",
+   "libglvnd": "libglvnd 1.7.0-3",
+   "llvm-libs": "llvm-libs 23.1.1-1",
+   "spirv-tools": "spirv-tools 1:1.4.363.0-1",
+   "wayland": "wayland 1.26.0-1",
+   "pixman": "pixman 0.46.4-1",
+   "sway": "sway 1:1.12-4",
+   "wlroots0.19": "wlroots0.19 0.19.3-1",
+   "xorg-xwayland": "xorg-xwayland 24.1.14-1",
+   "grim": "grim 1.5.0-2",
+   "libjpeg-turbo": "libjpeg-turbo 3.2.0-2",
+   "libpng": "libpng 1.6.59-1",
+   "libwebp": "libwebp 1.6.0-2",
+   "libavif": "libavif 1.4.2-1",
+   "dav1d": "dav1d 1.5.4-1",
+   "aom": "aom 3.15.2-1",
+   "libheif": "libheif 1.23.6-1",
+   "libjxl": "libjxl 0.12.0-1",
+   "giflib": "giflib 6.1.3-2",
+   "librsvg": "librsvg 2:2.63.2-1",
+   "libtiff": "libtiff 4.7.2-1",
+   "gdk-pixbuf2": "gdk-pixbuf2 2.44.8-1",
+   "imlib2": "imlib2 1.12.7-3",
+   "glycin": "glycin 2.2.2-1",
+   "gtk3": "gtk3 1:3.24.52-2",
+   "gtk4": "gtk4 1:4.24.1-1",
+   "qt5-base": "qt5-base 5.15.19+kde+r96-1",
+   "qt6-base": "qt6-base 6.12.0-2",
+   "linux-firmware-amdgpu": "linux-firmware-amdgpu 20260916-1",
+   "linux-firmware-atheros": "linux-firmware-atheros 20260916-1",
+   "linux-firmware-broadcom": "linux-firmware-broadcom 20260916-1",
+   "linux-firmware-cirrus": "linux-firmware-cirrus 20260916-1",
+   "linux-firmware-intel": "linux-firmware-intel 20260916-1",
+   "linux-firmware-mediatek": "linux-firmware-mediatek 20260916-1",
+   "linux-firmware-other": "linux-firmware-other 20260916-1",
+   "linux-firmware-radeon": "linux-firmware-radeon 20260916-1",
+   "linux-firmware-realtek": "linux-firmware-realtek 20260916-1",
+   "linux-firmware-whence": "linux-firmware-whence 20260916-1"
+  },
+  "gpus": [
+   {
+    "card": "card0",
+    "pci": "0000:7d:00.0",
+    "vram_total_mb": 2048,
+    "boot_vga": "0",
+    "vbios": "102-RAPHAEL-008"
+   },
+   {
+    "card": "card1",
+    "pci": "0000:03:00.0",
+    "vram_total_mb": 16304,
+    "boot_vga": "1",
+    "vbios": "113-EXT108828-100"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "DP-1",
+    "active": true,
+    "mode": "3440x1440@175.000Hz",
+    "scale": 1.0,
+    "adaptive_sync": "disabled",
+    "make_model": "Philips Consumer Electronics Company 34M2C6500"
+   },
+   {
+    "name": "HDMI-A-1",
+    "active": false,
+    "mode": null,
+    "scale": null,
+    "adaptive_sync": null,
+    "make_model": "HLT hotlotus2456"
+   }
+  ],
+  "open_windows": {
+   "count": 1,
+   "by_app_id": {
+    "foot": 1
+   }
+  }
+ },
+ "blik": {
+  "describe": "v0.6.34-9-g9f5e4f6",
+  "head": "115fadf3c6d4069724f3cadbac561b4c54984fd1",
+  "log": [
+   "115fadf bench: T-061 done - the DP-1 repeat check PASSes on a fresh boot (journal 0144)",
+   "a2f7b00 feat(bench): probe_capture_ms per run and the # capture: header for the kit's compare (T-076, journal 0143)",
+   "fbeb927 bench: H-61 - after a reboot the probe's capture time is 13 ms again; T-061's drift builds up with uptime (journal 0142)",
+   "16875c2 chore(release): 0.6.35 - Open folder refuses a folder over [advanced] open_folder_limit",
+   "31d10e4 feat(dialog): Open folder refuses a folder over [advanced] open_folder_limit, politely (H-63, journal 0141)"
+  ],
+  "status_short": [],
+  "version": "blik 0.6.35 (features: turbo avif-out png-squeeze jxl ipc http chrome-icons)",
+  "binary_sha256": "94ff2cbf38d590162c97218e010efa4c289db844dce6eee4baccfa109a9622d7",
+  "binary_mtime": "2026-10-12T05:38:53",
+  "build": "just bench-build (turbo, avif-out, heif, libwebp, png-squeeze, jxl)",
+  "rustc": "rustc 1.99.0 (b940084d7 2026-09-28) (Arch Linux rust 1:1.99.0-1)"
+ },
+ "bench_files_sha256": {
+  "bench/bench.py": "7990769fd18aca046054b9f66db556c101d5b2e96dda535e3e85b76a728d4167",
+  "bench/manifest.py": "b992bae3f6cf67060bb191d9af7c4600a5a4ff1cbace5e4824c26ccceb5f2a50",
+  "bench/viewers.toml": "7349b28054753c59f600aec337bf3df0b9f407f02d3694ec7089a08332ba6c24",
+  "bench/images/SOURCES.toml": "142cc066b272794c131249c24babc3242392f1696b15c8e7a1486dc881cc59e6",
+  "bench/images/g80-jpeg/SET.toml": "b1397dd040341c777dce92824eb03fcddb54995e66bd4a1991526945e0426ee5"
+ },
+ "command": [
+  "bench/bench.py",
+  "--no-net",
+  "--set",
+  "g80-jpeg",
+  "--runs",
+  "1",
+  "--gallery",
+  "--gallery-runs",
+  "5",
+  "--tag",
+  "parity2-p-gallery"
+ ],
+ "viewer_versions": {
+  "blik": "blik 0.6.35 (features: turbo avif-out png-squeeze jxl ipc http chrome-icons)",
+  "swayimg": "swayimg 5.6-2",
+  "oculante": "oculante 0.9.6-1",
+  "nomacs": "nomacs 1:3.23.3-1",
+  "feh": "feh 3.13.1-1",
+  "xnviewmp": "xnviewmp 1.11.5-1",
+  "imv": "imv 5.0.1-2",
+  "loupe": "loupe 51.0-1",
+  "qview": "qview 7.1-2",
+  "geeqie": "geeqie 3.3-1",
+  "pqiv": "pqiv 2.13.3-4",
+  "nsxiv": "nsxiv 34-1"
+ },
+ "packages_count": 3415,
+ "packages_sha256": "a67f92873a8ea468a4541f77eba6c54f5277d149fe852a6f2bfef506b78efc22",
+ "contender_cpus": {
+  "mode": "big",
+  "cpus": "big: 0-7,16-23 (L3 96 MB)",
+  "driver": "unpinned"
+ },
+ "probe": "grim region probe, PAUSED from each launch until its window maps (D-117) and during idle / occluded / panel windows (journal 0099)",
+ "rig": {
+  "kind": "display",
+  "titlebar": "none (sway default_border none for the batch, D-122)"
+ },
+ "owner_canaries": {
+  "recorded": 2,
+  "by_comm": {
+   "foot": 1,
+   "claude": 1
+  },
+  "dead_after": []
+ },
+ "start": {
+  "phase": "start",
+  "time": "2026-10-12T11:40:59+0200",
+  "uptime_s": 5661,
+  "load": [
+   "1.09",
+   "1.28",
+   "1.32"
+  ],
+  "mem_mb": {
+   "MemTotal": 94104,
+   "MemAvailable": 89392,
+   "SwapTotal": 8191,
+   "SwapFree": 8191
+  },
+  "cpu_temp_c": {
+   "Tctl": 59.0,
+   "Tccd1": 43.75,
+   "Tccd2": 53.75
+  },
+  "top_cpu_processes": [
+   "python 1.0%",
+   "kworker/u130:0+flush-259:4 1.0%",
+   "claude 1.0%",
+   "program-1 1.0%"
+  ],
+  "cpu": {
+   "governor": "performance",
+   "epp": "performance",
+   "driver": "amd-pstate-epp",
+   "boost": "1",
+   "online_cpus": 32
+  },
+  "gpu": {
+   "card0": {
+    "dpm_level": "auto",
+    "sclk_now": "0: 600Mhz *"
+   },
+   "card1": {
+    "dpm_level": "auto",
+    "sclk_now": "S: 35Mhz *"
+   }
+  },
+  "gpuload": {
+   "device": "0000:03:00.0",
+   "before_2s": {
+    "ours_gpu_mean": 0.0,
+    "foreign_gpu_mean": 0.0,
+    "foreign_gpu_peak": 0.0,
+    "gpu_busy_mean": 0.0,
+    "unattributed_gpu_mean": 0.0,
+    "foreign_vram_mib": 0.0,
+    "gpu_vram_used_mib": 266
+   }
+  }
+ },
+ "end": {
+  "phase": "end",
+  "time": "2026-10-12T11:41:19+0200",
+  "uptime_s": 5681,
+  "load": [
+   "1.28",
+   "1.31",
+   "1.33"
+  ],
+  "mem_mb": {
+   "MemTotal": 94104,
+   "MemAvailable": 89086,
+   "SwapTotal": 8191,
+   "SwapFree": 8191
+  },
+  "cpu_temp_c": {
+   "Tctl": 73.125,
+   "Tccd1": 63.625,
+   "Tccd2": 45.0
+  },
+  "top_cpu_processes": [
+   "claude 4.0%",
+   "python 2.0%",
+   "waybar 1.0%",
+   "sway 1.0%",
+   "kworker/u130:5-events_unbound 1.0%",
+   "kworker/u129:0-events_unbound 1.0%",
+   "program-1 1.0%"
+  ],
+  "cpu": {
+   "governor": "performance",
+   "epp": "performance",
+   "driver": "amd-pstate-epp",
+   "boost": "1",
+   "online_cpus": 32
+  },
+  "gpu": {
+   "card0": {
+    "dpm_level": "auto",
+    "sclk_now": "0: 600Mhz *"
+   },
+   "card1": {
+    "dpm_level": "auto",
+    "sclk_now": "S: 4Mhz *"
+   }
+  },
+  "gpuload": {
+   "device": "0000:03:00.0",
+   "batch": {
+    "ours_gpu_mean": 0.001,
+    "foreign_gpu_mean": 0.001,
+    "foreign_gpu_peak": 0.005,
+    "gpu_busy_mean": 0.13,
+    "unattributed_gpu_mean": 0.128,
+    "foreign_vram_mib": 89.4,
+    "gpu_vram_used_mib": 355
+   },
+   "tick_ms": 3.11
+  }
+ }
+}

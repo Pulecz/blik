@@ -59,31 +59,14 @@ Report back "done", plus anything that looked wrong.
   ```
   Report back: "done" (the LLM reads h57.log).
 - **H-36** (2026-10-09, after the overnight run) Undo the night's settings. Skip the governor line
-  if another DP-1 bench night (H-45, T-061's runs, T-054) is close; they want `performance`
-  too:
+  if another DP-1 bench run (T-054) is close; it wants `performance` too. DP-1 runs now go
+  on a fresh boot (journal 0142):
   ```
   sudo cpupower frequency-set -g powersave
   ```
   Start swayidle again as your sway config does (or `swaymsg reload` if it is an `exec_always`),
   and switch polybar's "always on" off.
   Report back: "done".
-- **H-45** (2026-10-09, unblocks bench_kit's O-1 verdict) **On hold until T-061 is
-  answered (H-61, journal 0142: the drift builds up with uptime; day 2 runs on a fresh
-  boot) and T-076 is built:** day 1 ran on 2026-10-11 (journal 0114); the kit
-  ruled day 2 runs after T-061, with each run's screen-capture time recorded on both rigs
-  (bench_kit:D-024, D-025, kit 0.2.6). Two
-  parity runs, on two different days, about 2 hours each; day 2 is left. The DP-1 chunks
-  take the screen; each is followed at once by its headless twin (bench_kit handoff
-  2026-10-09; the kit's D-015 wants two days). Same settings as the 2026-10-11 night:
-  governor `performance`, swayidle not running. The LLM runs, per day:
-  ```
-  python -I bench/chunks.py --run parity --keep-going --max-wait-min 30
-  ```
-  Before the second day it moves the first day's parity files into
-  `bench/results/parity-run1/` and adds `--redo`; after each day it sends the kit the twins'
-  CSV paths to judge, and runs the kit's `tools/parity.py` on them for a preview (one day is
-  a preview, two days the ruling; bench_kit handoff 2026-10-10, kit 0.2.5).
-  Report back: "go parity" on each day you can leave the screen for 2 hours.
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
 session chases it until the owner moves it back to Run now or Decide.

@@ -112,6 +112,7 @@ bar on top) = 0.6.34 TAGGED (H-62). The bench records foreign GPU load (bench_ki
 Open folder's limit (H-63, D-148, journal 0141) = 0.6.35, the owner's H-64.
 H-61 (journal 0142): after a reboot the probe is fast again; T-061's drift builds up with uptime.
 T-076 capture per run (journal 0143); T-061 DONE, the repeat check PASSes on a fresh boot (journal 0144).
+H-45 parity day 2 (journal 0145): the paths and the kit's preview are with bench_kit (O-1).
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 

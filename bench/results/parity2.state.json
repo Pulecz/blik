@@ -1,0 +1,113 @@
+{
+ "chunks": {
+  "hl-p-g80": {
+   "csv": [
+    "bench/results/2026-10-12-desktop-headless-parity2-hl-p-g80.csv"
+   ],
+   "finished": "2026-10-12 11:40",
+   "foreign": {
+    "foreign_other_l3_mean": 0.596,
+    "foreign_other_l3_peak": 0.889,
+    "foreign_own_l3_mean": 0.165,
+    "foreign_own_l3_peak": 0.829
+   },
+   "minutes": 16.1,
+   "note": "foreign cores own 0.17 mean, 0.83 peak; other 0.60 mean, 0.89 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "hl-p-gallery": {
+   "csv": [
+    "bench/results/2026-10-12-desktop-headless-parity2-hl-p-gallery.csv"
+   ],
+   "finished": "2026-10-12 11:41",
+   "foreign": {
+    "foreign_other_l3_mean": 0.392,
+    "foreign_other_l3_peak": 0.78,
+    "foreign_own_l3_mean": 0.106,
+    "foreign_own_l3_peak": 0.91
+   },
+   "minutes": 0.5,
+   "note": "foreign cores own 0.11 mean, 0.91 peak; other 0.39 mean, 0.78 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "hl-p-rel": {
+   "csv": [
+    "bench/results/2026-10-12-desktop-headless-parity2-hl-p-rel.csv"
+   ],
+   "finished": "2026-10-12 11:08",
+   "foreign": {
+    "foreign_other_l3_mean": 0.282,
+    "foreign_other_l3_peak": 0.909,
+    "foreign_own_l3_mean": 0.125,
+    "foreign_own_l3_peak": 0.773
+   },
+   "minutes": 5.0,
+   "note": "foreign cores own 0.12 mean, 0.77 peak; other 0.28 mean, 0.91 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "p-g80": {
+   "csv": [
+    "bench/results/2026-10-12-desktop-parity2-p-g80.csv"
+   ],
+   "finished": "2026-10-12 11:24",
+   "foreign": {
+    "foreign_other_l3_mean": 0.556,
+    "foreign_other_l3_peak": 0.979,
+    "foreign_own_l3_mean": 0.27,
+    "foreign_own_l3_peak": 0.889
+   },
+   "minutes": 15.7,
+   "note": "foreign cores own 0.27 mean, 0.89 peak; other 0.56 mean, 0.98 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "p-gallery": {
+   "csv": [
+    "bench/results/2026-10-12-desktop-parity2-p-gallery.csv"
+   ],
+   "finished": "2026-10-12 11:41",
+   "foreign": {
+    "foreign_other_l3_mean": 0.274,
+    "foreign_other_l3_peak": 0.849,
+    "foreign_own_l3_mean": 0.173,
+    "foreign_own_l3_peak": 0.899
+   },
+   "minutes": 1.1,
+   "note": "foreign cores own 0.17 mean, 0.90 peak; other 0.27 mean, 0.85 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "p-rel": {
+   "csv": [
+    "bench/results/2026-10-12-desktop-parity2-p-rel.csv"
+   ],
+   "finished": "2026-10-12 11:03",
+   "foreign": {
+    "foreign_other_l3_mean": 0.211,
+    "foreign_other_l3_peak": 0.969,
+    "foreign_own_l3_mean": 0.234,
+    "foreign_own_l3_peak": 0.806
+   },
+   "minutes": 4.5,
+   "note": "foreign cores own 0.23 mean, 0.81 peak; other 0.21 mean, 0.97 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "parity-g80": {
+   "finished": "2026-10-12 11:41",
+   "minutes": 0,
+   "note": "7 flagged, 60 rows comparable (p-g80 vs hl-p-g80)",
+   "result": "FAIL"
+  },
+  "parity-gallery": {
+   "finished": "2026-10-12 11:41",
+   "minutes": 0,
+   "note": "0 flagged, 19 rows comparable (p-gallery vs hl-p-gallery)",
+   "result": "PASS"
+  },
+  "parity-rel": {
+   "finished": "2026-10-12 11:41",
+   "minutes": 0,
+   "note": "3 flagged, 37 rows comparable (p-rel vs hl-p-rel)",
+   "result": "FAIL"
+  }
+ },
+ "marks": []
+}

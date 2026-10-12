@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0145 | 2026-10-12 | H-45 parity day 2 on a fresh boot (run parity2): blik's timers, idle CPU / GTT / VRAM and the probe delay PASS; other viewers' screen times and idle RSS FAIL (imv's first change 2x headless both days); day 1 is uptime-confounded; paths to bench_kit | (this) | - |
 | 0144 | 2026-10-12 | T-061 done: the DP-1 repeat check PASSes on a fresh boot (A vs B, A vs C: 0 flagged, 31 rows; capture 6.2-6.3 ms per run); runs t061-repeat and parity2 in the matrix | (this) | - |
 | 0143 | 2026-10-12 | T-076: `probe_capture_ms` per run (the median grim duration) and the `# capture:` header, read by bench_kit's compare without `--capture`; an uptime WARNING; blik's rows keep their run note again (a shadowed variable since c50e37d) | (this) | - |
 | 0142 | 2026-10-12 | H-61: 5 minutes after a reboot the probe's capture max is 13.0 ms again (24-25 at 3.5 days up), every viewer back with it (blik next 46.0 -> 27.1): T-061's drift builds up with uptime; DP-1 runs compare within one uptime band | (this) | - |
