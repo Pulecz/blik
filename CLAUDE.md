@@ -116,7 +116,8 @@ H-45 parity day 2 (journal 0145): the paths and the kit's preview are with bench
 0.6.35 TAGGED (H-64). H-64's notes (journal 0146, D-149 the picker's path line ready, D-150 amber alerts on
 a plate, "cannot open") = 0.6.36 TAGGED (H-65). 2026-10-13: the kit's night never started;
 parity3 + baseline-public go back to bench_kit as one run (T-054); a media library organizer's mpv key profile is
-T-080, waiting on H-67.
+T-080, waiting on H-67. The kit ran both: T-054 done (journal 0149, repeat check PASS), its O-1
+closed (bench_kit:D-040: headless numbers stand in for blik's timers, never screen times).
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 

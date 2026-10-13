@@ -64,6 +64,13 @@ now writes `<csv stem>.manifest.json` + `.packages.txt` beside its CSV: kernels,
 RAM / swap / load / temperatures, GPU drivers, open windows per app, blik's git state and binary
 hash, the bench files' hashes, every package. `compare.py` diffs two manifests too.
 
+Headless or DP-1 (bench_kit:D-040, the kit's O-1 closed 2026-10-13 after parity runs 2 and 3):
+- **A `--rig headless` number may stand in for DP-1**, and be published from the gated
+  profile (bench_kit:D-011), for blik's 12 internal timers (`blik_t_*`, `blik_decode_ms`,
+  `blik_scale_ms`, `blik_upload_ms`), idle CPU / GTT / VRAM and `probe_delta_internal`.
+- **Idle RSS and the four screen times** (`open_t_map`, `open_t_image`, `open_t_change`,
+  `next_t_image`) come from DP-1 only.
+
 ## Fairness rules the driver enforces
 - Every viewer: private XDG_CONFIG_HOME / CACHE / DATA / STATE under the scratch (XnViewMP gets a private
   HOME because it ignores XDG); seeds in `seed/<viewer>/` only skip first-run wizards, update checks and

@@ -4,6 +4,44 @@ Measured, not claimed. Every number here comes from `bench/` (an external screen
 times all viewers the same way), the raw CSV is committed, and `plot.py` regenerates the
 tables and charts from it. Re-run on every release; the history stays in `bench/results/`.
 
+## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
+Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
+20 of 20 chunks done (journal 0149). Up 5:10, governor `performance`, no swayidle. The repeat
+check PASSes: rel-A vs rel-B and rel-A vs rel-C (after 10 min), 0 of 31 rows flagged. swayimg and
+qView ran in every chunk as controls of the rig (D-152); their numbers stay in the CSVs, unpublished
+until the comparison before the public release (T-069). The sets are CC0 / public domain (D-153,
+`bench/images/SOURCES.toml`). Manifests: the `.manifest.json` beside each CSV,
+`bench/results/2026-10-13-desktop-public-*-baseline-public-*`.
+
+Warm medians in ms: `open` = spawn -> the picture on screen, `next` = key -> the next picture on
+screen, `decode` = blik's own decode timer.
+
+| set / file | open | next | decode | n |
+|---|---|---|---|---|
+| camera: ten 17.7 MP JPEGs | 150.3 | 24.0 | 69.9 | 20 |
+| camera, file cache dropped | 163.1 | - | - | 10 |
+| 12 MP -> 24 MP | 127.1 | 32.4 | 49.3 | 5 |
+| 50 MP -> 58 MP | 507.7 | 27.1 | 343.5 | 3 |
+| 79 MP -> 155 MP panoramas | 594.1 | 27.2 | 477.4 | 3 |
+| JPEG, 12 MP | 120.3 | - | 40.2 | 5 |
+| PNG 8-bit | 140.4 | - | 58.4 | 5 |
+| WebP lossless | 216.0 | - | 138.2 | 5 |
+| AVIF | 145.0 | - | 65.7 | 5 |
+| HEIC | 424.4 | - | 326.5 | 5 |
+| JPEG XL | 288.8 | - | 195.5 | 5 |
+| animated GIF | 128.9 | - | 64.8 | 5 |
+| SVG (big) | 190.5 | 23.1 | 109.7 | 5 |
+| PNG, 96 MP | 654.7 | - | 476.8 | 5 |
+| grid start (`--grid`), camera set | 228.5 | - | - | 5 |
+
+- The window maps at 49-51 ms and the toolkit is ready at 39-40 ms in every set; the rest of an
+  open is the decode plus the upload (9.8 ms for 17.7 MP).
+- `next` stays at one or two frames for every size, 155 MP included: the next picture is decoded
+  before the key comes (prefetch, D-107).
+- Idle: CPU 0.0 %, resident memory 214.5 MB right after an open and 297.3 MB after riffling the
+  camera set (decoded neighbours held), VRAM 144-193 MB.
+- The slowest decodes are JPEG XL (jxl-oxide, pure Rust), HEIC and WebP lossless.
+
 ## T-067: a media library organizer's commands to a picture on screen (2026-10-12, blik 0.6.31, mpv 0.41)
 `bench/ipc_time.py` (method: bench/README, "T-067"), headless, 10 rounds, the 10 G80 JPEGs (16
 MP), from the command sent to the picture shown. About 2 foreign cores busy throughout (another

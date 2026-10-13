@@ -1,0 +1,287 @@
+{
+ "chunks": {
+  "camera-cold-idle": {
+   "csv": [
+    "bench/results/2026-10-13-desktop-public-camera-baseline-public-camera-cold-idle.csv"
+   ],
+   "finished": "2026-10-13 13:13",
+   "foreign": {
+    "foreign_other_l3_mean": 0.076,
+    "foreign_other_l3_peak": 0.88,
+    "foreign_own_l3_mean": 0.034,
+    "foreign_own_l3_peak": 1.009
+   },
+   "minutes": 3.4,
+   "note": "foreign cores own 0.03 mean, 1.01 peak; other 0.08 mean, 0.88 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "camera-warm": {
+   "csv": [
+    "bench/results/2026-10-13-desktop-public-camera-baseline-public-camera-warm.csv"
+   ],
+   "finished": "2026-10-13 13:10",
+   "foreign": {
+    "foreign_other_l3_mean": 0.362,
+    "foreign_other_l3_peak": 0.943,
+    "foreign_own_l3_mean": 0.426,
+    "foreign_own_l3_peak": 0.869
+   },
+   "minutes": 3.7,
+   "note": "foreign cores own 0.43 mean, 0.87 peak; other 0.36 mean, 0.94 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "formats-avif": {
+   "csv": [
+    "bench/results/2026-10-13-desktop-public-formats-baseline-public-formats-avif.csv"
+   ],
+   "finished": "2026-10-13 13:22",
+   "foreign": {
+    "foreign_other_l3_mean": 0.421,
+    "foreign_other_l3_peak": 0.91,
+    "foreign_own_l3_mean": 0.367,
+    "foreign_own_l3_peak": 0.83
+   },
+   "minutes": 2.9,
+   "note": "foreign cores own 0.37 mean, 0.83 peak; other 0.42 mean, 0.91 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "formats-gif": {
+   "csv": [
+    "bench/results/2026-10-13-desktop-public-formats-baseline-public-formats-gif.csv"
+   ],
+   "finished": "2026-10-13 13:30",
+   "foreign": {
+    "foreign_other_l3_mean": 0.166,
+    "foreign_other_l3_peak": 0.39,
+    "foreign_own_l3_mean": 0.315,
+    "foreign_own_l3_peak": 0.8
+   },
+   "minutes": 0.8,
+   "note": "foreign cores own 0.32 mean, 0.80 peak; other 0.17 mean, 0.39 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "formats-heic": {
+   "csv": [
+    "bench/results/2026-10-13-desktop-public-formats-baseline-public-formats-heic.csv"
+   ],
+   "finished": "2026-10-13 13:26",
+   "foreign": {
+    "foreign_other_l3_mean": 0.518,
+    "foreign_other_l3_peak": 0.9,
+    "foreign_own_l3_mean": 0.262,
+    "foreign_own_l3_peak": 0.82
+   },
+   "minutes": 3.6,
+   "note": "foreign cores own 0.26 mean, 0.82 peak; other 0.52 mean, 0.90 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "formats-jpeg": {
+   "csv": [
+    "bench/results/2026-10-13-desktop-public-formats-baseline-public-formats-jpeg.csv"
+   ],
+   "finished": "2026-10-13 13:18",
+   "foreign": {
+    "foreign_other_l3_mean": 0.039,
+    "foreign_other_l3_peak": 0.31,
+    "foreign_own_l3_mean": 0.459,
+    "foreign_own_l3_peak": 1.169
+   },
+   "minutes": 0.8,
+   "note": "foreign cores own 0.46 mean, 1.17 peak; other 0.04 mean, 0.31 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "formats-jxl": {
+   "csv": [
+    "bench/results/2026-10-13-desktop-public-formats-baseline-public-formats-jxl.csv"
+   ],
+   "finished": "2026-10-13 13:29",
+   "foreign": {
+    "foreign_other_l3_mean": 0.365,
+    "foreign_other_l3_peak": 0.956,
+    "foreign_own_l3_mean": 0.408,
+    "foreign_own_l3_peak": 0.84
+   },
+   "minutes": 3.5,
+   "note": "foreign cores own 0.41 mean, 0.84 peak; other 0.36 mean, 0.96 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "formats-png8": {
+   "csv": [
+    "bench/results/2026-10-13-desktop-public-formats-baseline-public-formats-png8.csv"
+   ],
+   "finished": "2026-10-13 13:18",
+   "foreign": {
+    "foreign_other_l3_mean": 0.074,
+    "foreign_other_l3_peak": 0.22,
+    "foreign_own_l3_mean": 0.434,
+    "foreign_own_l3_peak": 0.78
+   },
+   "minutes": 0.3,
+   "note": "foreign cores own 0.43 mean, 0.78 peak; other 0.07 mean, 0.22 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "formats-png96": {
+   "csv": [
+    "bench/results/2026-10-13-desktop-public-formats-baseline-public-formats-png96.csv"
+   ],
+   "finished": "2026-10-13 13:32",
+   "foreign": {
+    "foreign_other_l3_mean": 0.077,
+    "foreign_other_l3_peak": 0.56,
+    "foreign_own_l3_mean": 0.385,
+    "foreign_own_l3_peak": 1.489
+   },
+   "minutes": 1.1,
+   "note": "foreign cores own 0.39 mean, 1.49 peak; other 0.08 mean, 0.56 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "formats-svg": {
+   "csv": [
+    "bench/results/2026-10-13-desktop-public-formats-baseline-public-formats-svg.csv"
+   ],
+   "finished": "2026-10-13 13:31",
+   "foreign": {
+    "foreign_other_l3_mean": 0.568,
+    "foreign_other_l3_peak": 0.949,
+    "foreign_own_l3_mean": 0.136,
+    "foreign_own_l3_peak": 0.769
+   },
+   "minutes": 1.2,
+   "note": "foreign cores own 0.14 mean, 0.77 peak; other 0.57 mean, 0.95 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "formats-webp-lossless": {
+   "csv": [
+    "bench/results/2026-10-13-desktop-public-formats-baseline-public-formats-webp-lossless.csv"
+   ],
+   "finished": "2026-10-13 13:19",
+   "foreign": {
+    "foreign_other_l3_mean": 0.489,
+    "foreign_other_l3_peak": 0.959,
+    "foreign_own_l3_mean": 0.053,
+    "foreign_own_l3_peak": 1.209
+   },
+   "minutes": 0.8,
+   "note": "foreign cores own 0.05 mean, 1.21 peak; other 0.49 mean, 0.96 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "gallery": {
+   "csv": [
+    "bench/results/2026-10-13-desktop-public-camera-baseline-public-gallery.csv"
+   ],
+   "finished": "2026-10-13 13:33",
+   "foreign": {
+    "foreign_other_l3_mean": 0.411,
+    "foreign_other_l3_peak": 0.98,
+    "foreign_own_l3_mean": 0.103,
+    "foreign_own_l3_peak": 0.859
+   },
+   "minutes": 0.3,
+   "note": "foreign cores own 0.10 mean, 0.86 peak; other 0.41 mean, 0.98 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "rel-A": {
+   "csv": [
+    "bench/results/2026-10-13-desktop-public-camera-baseline-public-rel-A.csv"
+   ],
+   "finished": "2026-10-13 12:48",
+   "foreign": {
+    "foreign_other_l3_mean": 0.495,
+    "foreign_other_l3_peak": 0.999,
+    "foreign_own_l3_mean": 0.062,
+    "foreign_own_l3_peak": 0.8
+   },
+   "minutes": 3.7,
+   "note": "foreign cores own 0.06 mean, 0.80 peak; other 0.49 mean, 1.00 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "rel-AvB": {
+   "finished": "2026-10-13 13:06",
+   "minutes": 0,
+   "note": "0 flagged, 31 rows comparable (rel-A vs rel-B)",
+   "result": "PASS"
+  },
+  "rel-AvC": {
+   "finished": "2026-10-13 13:06",
+   "minutes": 0,
+   "note": "0 flagged, 31 rows comparable (rel-A vs rel-C)",
+   "result": "PASS"
+  },
+  "rel-B": {
+   "csv": [
+    "bench/results/2026-10-13-desktop-public-camera-baseline-public-rel-B.csv"
+   ],
+   "finished": "2026-10-13 12:52",
+   "foreign": {
+    "foreign_other_l3_mean": 0.41,
+    "foreign_other_l3_peak": 0.92,
+    "foreign_own_l3_mean": 0.136,
+    "foreign_own_l3_peak": 0.859
+   },
+   "minutes": 3.7,
+   "note": "foreign cores own 0.14 mean, 0.86 peak; other 0.41 mean, 0.92 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "rel-C": {
+   "csv": [
+    "bench/results/2026-10-13-desktop-public-camera-baseline-public-rel-C.csv"
+   ],
+   "finished": "2026-10-13 13:06",
+   "foreign": {
+    "foreign_other_l3_mean": 0.269,
+    "foreign_other_l3_peak": 1.06,
+    "foreign_own_l3_mean": 0.275,
+    "foreign_own_l3_peak": 0.849
+   },
+   "minutes": 13.7,
+   "note": "foreign cores own 0.28 mean, 0.85 peak; other 0.27 mean, 1.06 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "sizes-12-24": {
+   "csv": [
+    "bench/results/2026-10-13-desktop-public-sizes-baseline-public-sizes-12-24.csv"
+   ],
+   "finished": "2026-10-13 13:15",
+   "foreign": {
+    "foreign_other_l3_mean": 0.198,
+    "foreign_other_l3_peak": 0.899,
+    "foreign_own_l3_mean": 0.237,
+    "foreign_own_l3_peak": 0.78
+   },
+   "minutes": 1.9,
+   "note": "foreign cores own 0.24 mean, 0.78 peak; other 0.20 mean, 0.90 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "sizes-50-58": {
+   "csv": [
+    "bench/results/2026-10-13-desktop-public-sizes-baseline-public-sizes-50-58.csv"
+   ],
+   "finished": "2026-10-13 13:16",
+   "foreign": {
+    "foreign_other_l3_mean": 0.083,
+    "foreign_other_l3_peak": 0.46,
+    "foreign_own_l3_mean": 0.622,
+    "foreign_own_l3_peak": 0.874
+   },
+   "minutes": 0.9,
+   "note": "foreign cores own 0.62 mean, 0.87 peak; other 0.08 mean, 0.46 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  },
+  "sizes-pano": {
+   "csv": [
+    "bench/results/2026-10-13-desktop-public-sizes-baseline-public-sizes-pano.csv"
+   ],
+   "finished": "2026-10-13 13:17",
+   "foreign": {
+    "foreign_other_l3_mean": 0.31,
+    "foreign_other_l3_peak": 0.909,
+    "foreign_own_l3_mean": 0.364,
+    "foreign_own_l3_peak": 0.809
+   },
+   "minutes": 1.5,
+   "note": "foreign cores own 0.36 mean, 0.81 peak; other 0.31 mean, 0.91 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  }
+ },
+ "marks": []
+}
