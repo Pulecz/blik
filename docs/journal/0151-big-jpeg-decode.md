@@ -3,6 +3,7 @@
 - **Date:** 2026-10-13
 - **Commits:** this commit
 - **Tier:** 2 (the viewer's decode path)
+- **Tag:** v0.6.38 (after H-69)
 - **Decisions:** DESIGN 19 (agreed 2026-10-13: "T-081 sounds good"); D-162 (amends D-031:
   libjpeg-turbo is now the viewer's full JPEG decoder too)
 - **Done when:** DESIGN 19's list:
@@ -59,6 +60,15 @@ runs `...-headless-t081-*` of 2026-10-13.
   - chrome 33, dialog 29, compare 36, collage 47 and url 32 checks all pass with the
     deferred first want.
   - `just test` + `test-minimal`: 779 passed.
+
+## The owner's test (H-69, 2026-10-13)
+Passed, on the 0.6.38 package:
+- the headless checks against the installed blik: chrome 32/32, dialog 29/29, ipc 146/146;
+- by hand, in minimal chrome: two "blik: full" lines (both big pictures replaced their first
+  paint after the zoom), the grid opened with Shift+Enter, both parts answered "yes".
+The owner's note: "the first picture in 3a loaded as soft, then got sharp quick, exactly the
+behaviour we wanted". The same day the owner asked for a switch for it in `[advanced]`
+(D-165).
 
 ## Concepts explained
 - **DCT scaling.** A JPEG stores 8x8 blocks of frequencies. libjpeg-turbo can rebuild each

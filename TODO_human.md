@@ -19,21 +19,17 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-69** (2026-10-13, T-081 big JPEGs + D-155 Shift+Enter, journal 0151; then tag v0.6.38)
-  Try the 0.6.38 package.
-  1. Install it:
-     `cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf && cd ..`
-  2. Run the test from the repo root: `sh h69.sh`. It checks the version and runs the headless
-     tests against the installed blik (1-2 minutes, nothing on your screen). Then it opens, with
-     the chrome set to minimal, copies in `~/tmp/blik_test/h69` (removed at the end): a 50 MP
-     picture, a 79 MP panorama and your `~/tmp/blik_test/PHOTOS`:
-     - the 50 MP picture appears whole; `=` twice zooms in, sharp after a moment;
-     - Right: the panorama; `=` twice, sharp after a moment; Right a few times: your photos;
-       q quits;
-     - then with `--keys=mpv`: Shift+Enter opens the grid, Shift+Enter brings you back, q
-       quits.
-     You answer y or n per part and one line; everything goes to `h69.log`.
-  Report back: "done".
+- **H-4** (2026-10-06, unblocks R-7, the slow-machine check; pre-1.0 work since D-127) The
+  Toshiba Portege Z20 (Core m5-6Y57, 4 threads, 7.8 GB). 2026-10-13: exarch upgraded it (kernel
+  7.2.9) and installed blik 0.6.38 from your custom repo (`pacman -Q blik` on the box, read by
+  this session through `exarch run z20`). The session can run headless commands there now;
+  blik's checks need a window, so sway must run on the box's own screen.
+  1. At the Toshiba: log in as pulec on its own screen and start sway (type `sway`).
+  2. Tell the session "up now". It then runs, over `exarch run z20`: a copy of
+     `~/tmp/blik_test/PHOTOS` sent as a tar stream, `blik --selftest`, the timed opens and a
+     `blik --no-gpu` riffle + zoom (journal 0089: the Ryzen showed no slowdown, so this box is
+     the real test), with `WAYLAND_DISPLAY` read on the box.
+  Report back: "up now" once sway runs there.
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
 session chases it until the owner moves it back to Run now or Decide.
@@ -63,13 +59,3 @@ session chases it until the owner moves it back to Run now or Decide.
   Report back: "done" (the LLM reads h57.log).
 
 ## Decide
-- **H-4** (2026-10-06, unblocks R-7, the slow-machine check; pre-1.0 work since D-127) The
-  Toshiba Portege Z20 (Core m5-6Y57, exarch's S1 box, powered on only on demand). Ruled
-  2026-10-11: blik sessions reach it through exarch, which prepares the box from blik's
-  handoff (`../exarch/image_viewer_organizator_handoff.md`). The LLM then runs the install +
-  `blik --selftest` + timed-open checks, including a `blik --no-gpu` riffle + zoom (journal
-  0089: the Ryzen showed no slowdown, so this box is the real test).
-  2026-10-13, exarch's answer: accepted (its D-039), not ready. The box waits on exarch's
-  `exarch run` (its T-045), its full upgrade (T-058, T-059) and T-062, which installs blik
-  from your LAN repo `[custom]` with its depends. exarch sends a handoff when T-062 lands.
-  Report back: nothing until exarch's handoff; then "up now" once the box is on.

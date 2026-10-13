@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0152 | 2026-10-13 | Decide session: plugins I-N accepted (D-163); videos inside blik through libmpv, spike S22 after T-083 (D-164; a second mpv window rejected on tiling sway, no fork); `[advanced] jpeg_scaled_first_paint` (D-165) | (this) | D-163, D-164, D-165 |
 | 0151 | 2026-10-13 | T-081: the viewer's JPEGs through libjpeg-turbo, big ones painted first from the scaled decode, the first decode after the first frame: decode 31-42 % shorter (50 MP 343 -> 238 ms), upload under 1 ms (ipc-test 144) | (this) | D-162 |
 | 0150 | 2026-10-13 | T-080: `--keys=mpv`, mpv's keys where they show on a picture (`>` `<` Enter, f, Esc leaves fullscreen, Space pause, Alt+arrows pan, F8 grid, Delete does nothing), blik's own on the rest; `<` / `>` read from the typed text (ipc-test 138) | (this) | D-154 |
 | 0149 | 2026-10-13 | T-054 done: blik 0.6.36's baseline on the CC0 sets, run by bench_kit (repeat check PASS; open 150 ms on 17.7 MP, next 23-32 ms at every size to 155 MP, JXL the slowest decode); the kit's O-1 closed: headless stands in for blik's timers and idle CPU / GTT / VRAM, never for screen times or idle RSS (bench_kit:D-040) | (this) | - |
