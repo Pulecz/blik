@@ -58,11 +58,15 @@ note = "Qt6 native Wayland; menubar + statusbar visible (window layout as shippe
 
 [feh]
 # feh shows 1:1 unless --scale-down; a single-file argument would have no neighbours, so start-at + dir.
-cmd = ["feh", "--scale-down", "-x", "-N", "-B", "black", "--sort", "filename", "--start-at", "{file}", "{dir}"]
+# -g 3440x1416 (T-097): feh's first frame is the photo unscaled in its first window, rescaled only when
+# sway tiles it; the probe timed that first frame (open_ncc_fit 0.00-0.34, open ~160 ms too early). With
+# the tile's size from the start, the first frame is the fit one (fit 1.00 headless on public-camera and
+# g80-jpeg). -F (fullscreen) under Xwayland drew into the wrong part of the screen.
+cmd = ["feh", "-g", "3440x1416", "--scale-down", "-x", "-N", "-B", "black", "--sort", "filename", "--start-at", "{file}", "{dir}"]
 next_key = "Right"
 bin = "feh"
 pkg = "feh"
-note = "X11 client under Xwayland; --scale-down for fit; no prefetch"
+note = "X11 client under Xwayland; --scale-down for fit; -g = the tile's size (T-097); no prefetch"
 
 [xnviewmp]
 cmd = ["xnviewmp", "{file}"]
@@ -107,21 +111,25 @@ cmd = ["geeqie", "-f", "{file}"]
 next_key = "Page_Down"
 bin = "geeqie"
 pkg = "geeqie"
-note = "GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing"
+note = "GTK4 organizer; started fullscreen (-f) = image only, its browser panes are not part of the timing; open_ncc_fit is unstable (0.42 or 0.95 run to run on g80-jpeg, 0.85 on public-camera, T-097): its first frame is sometimes at another zoom; not fixed"
 
 [pqiv]
 # --browse loads the file's folder and still starts at the file; --hide-info-box drops the yellow filename
-# overlay (every contender runs without text overlays).
-cmd = ["pqiv", "--browse", "--sort", "--hide-info-box", "{file}"]
+# overlay (every contender runs without text overlays). --scale-mode-screen-fraction=1.0 (T-097): pqiv fits a
+# picture to 0.8 of the screen by default and keeps that size when sway tiles the window bigger (open_ncc_fit
+# 0.40-0.58; 0.87 with 1.0). Its next key works headless (next 20-33 ms on both sets).
+cmd = ["pqiv", "--scale-mode-screen-fraction=1.0", "--browse", "--sort", "--hide-info-box", "{file}"]
 next_key = "space"
 bin = "pqiv"
 pkg = "pqiv"
-note = "GTK3; --browse loads the folder; --sort = natural name order; info box hidden"
+note = "GTK3; --browse loads the folder; --sort = natural name order; info box hidden; fit to the whole screen fraction (T-097)"
 
 [nsxiv]
 # nsxiv takes a folder and a 1-based start index (-n); a single file would be a one-image list.
-cmd = ["nsxiv", "-n", "{index}", "{dir}"]
+# -b (T-097): no status bar; the bar shrank the picture area, so the picture sat smaller and higher
+# than the fit (open_ncc_fit 0.27-0.30 on g80-jpeg, 1.00 with -b).
+cmd = ["nsxiv", "-b", "-n", "{index}", "{dir}"]
 next_key = "space"
 bin = "nsxiv"
 pkg = "nsxiv"
-note = "X11 client under Xwayland; Imlib2; folder opened at index {index} (-n)"
+note = "X11 client under Xwayland; Imlib2; folder opened at index {index} (-n); no bar (-b, T-097)"
