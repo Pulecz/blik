@@ -550,9 +550,13 @@ q = "quit"
 #   controller such as a media library organizer sends over the IPC socket) with a line saying so.
 #   ipc = false refuses the control socket: `--input-ipc-server` exits with a line saying so, and
 #   [ipc] server below opens nothing.
+#   wasm = false runs no WASM plugin (builds with the `wasm` feature: the package); one key per
+#   plugin turns that plugin off: histogram = false drops the RGB histogram from the `i` overlay.
 # [plugins]
 # http = true
 # ipc = true
+# wasm = true
+# histogram = true
 
 # The control socket (mpv's JSON protocol: a media library organizer or a script drives blik). `server = "auto"` opens one
 #   on every start at $XDG_RUNTIME_DIR/blik/blik-<pid>.sock, owner-only, removed on exit; "off" (the

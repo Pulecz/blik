@@ -362,6 +362,15 @@ struct App {
     open_folder_limit: usize,
     /// `[advanced] jpeg_scaled_first_paint` (D-165): the viewer's JPEGs paint first from the scaled decode.
     jpeg_scaled_first_paint: bool,
+    /// `[plugins] wasm` and `histogram` (T-090, T-098): the RGB histogram in the `i` overlay.
+    #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
+    show_histogram: bool,
+    /// The WASM runtime, made on the first histogram (nothing at start), or why it could not be.
+    #[cfg(feature = "wasm")]
+    plugin_rt: Option<Result<blik_core::plugin::Runtime, String>>,
+    /// The histogram of the picture it was measured for, or the plugin's error line.
+    #[cfg(feature = "wasm")]
+    histogram: Option<(ItemId, Result<blik_core::plugin::Histogram, String>)>,
     /// `[ui] picker_path_line` (D-149): Open / Open folder start with the picker's path line ready.
     picker_path_line: bool,
     /// `[clipboard]` argv templates and the copy in flight (its success message, or why it failed).
@@ -675,6 +684,7 @@ impl App {
         let open_folder_recursive = loaded.open_folder_recursive;
         let open_folder_limit = loaded.open_folder_limit;
         let jpeg_scaled_first_paint = loaded.jpeg_scaled_first_paint;
+        let show_histogram = loaded.plugins_wasm && loaded.plugins_histogram;
         let picker_path_line = loaded.ui_picker_path_line;
         let open_with = loaded.open_with.clone();
         let session_resume = loaded.session_resume;
@@ -770,6 +780,11 @@ impl App {
             open_folder_recursive,
             open_folder_limit,
             jpeg_scaled_first_paint,
+            show_histogram,
+            #[cfg(feature = "wasm")]
+            plugin_rt: None,
+            #[cfg(feature = "wasm")]
+            histogram: None,
             picker_path_line,
             session,
             session_resume,
@@ -3898,6 +3913,37 @@ impl App {
         }
         self.draw_fade(painter, &ctx);
 
+        // --- histogram plugin (T-098): measured once per picture, the first time the overlay shows it ---
+        #[cfg(feature = "wasm")]
+        if self.show_info && self.show_histogram {
+            if let (Some(id), Some(r)) = (cur_id, ready.as_ref()) {
+                if self.histogram.as_ref().map(|(i, _)| *i) != Some(id) {
+                    let t = std::time::Instant::now();
+                    let rt = self.plugin_rt.get_or_insert_with(|| {
+                        blik_core::plugin::Runtime::new().map_err(|e| e.to_string())
+                    });
+                    let res = match rt {
+                        Ok(rt) => rt
+                            .histogram(&r.frames.frames[0].image)
+                            .map(|o| o.value)
+                            .map_err(|e| e.to_string()),
+                        Err(e) => Err(e.clone()),
+                    };
+                    if self.verbose {
+                        println!(
+                            "blik: plugin histogram {:.1} ms{}",
+                            t.elapsed().as_secs_f64() * 1000.0,
+                            res.as_ref()
+                                .err()
+                                .map(|e| format!(" ({e})"))
+                                .unwrap_or_default()
+                        );
+                    }
+                    self.histogram = Some((id, res));
+                }
+            }
+        }
+
         // --- info overlay (toggle with `i`) ---
         let mut info_bottom = rect.min.y;
         if self.show_info {
@@ -3982,6 +4028,14 @@ impl App {
                             egui::FontId::monospace(13.0),
                             egui::Color32::from_gray(235),
                         );
+                    }
+                }
+                #[cfg(feature = "wasm")]
+                if self.show_histogram {
+                    if let Some((id, res)) = &self.histogram {
+                        if Some(*id) == cur_id {
+                            info_bottom = draw_histogram(painter, rect, info_bottom, res);
+                        }
                     }
                 }
             }
@@ -4281,6 +4335,55 @@ fn to_core_mods(m: egui::Modifiers) -> Mods {
         shift: m.shift,
         super_: false,
     }
+}
+
+/// The histogram panel of the `i` overlay (T-098) under the text panel: red, green and blue as three
+/// curves over 256 bins, scaled to the tallest bin; or the plugin's error line. Returns its bottom.
+#[cfg(feature = "wasm")]
+fn draw_histogram(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    top: f32,
+    res: &Result<blik_core::plugin::Histogram, String>,
+) -> f32 {
+    let (pad, w) = (8.0, 420.0);
+    let y = if top > rect.min.y {
+        top + 6.0
+    } else {
+        rect.min.y + 10.0
+    };
+    let h = if res.is_ok() { 96.0 } else { 34.0 };
+    let panel = egui::Rect::from_min_size(egui::pos2(rect.min.x + 10.0, y), egui::vec2(w, h));
+    painter.rect_filled(panel, 4.0, egui::Color32::from_black_alpha(170));
+    match res {
+        Ok(hist) => {
+            let peak = hist.peak().max(1) as f32;
+            let (x0, y0) = (panel.min.x + pad, panel.max.y - pad);
+            let (bw, bh) = ((w - 2.0 * pad) / 255.0, h - 2.0 * pad);
+            for (bins, colour) in [
+                (&hist.r, egui::Color32::from_rgb(240, 90, 90)),
+                (&hist.g, egui::Color32::from_rgb(90, 220, 110)),
+                (&hist.b, egui::Color32::from_rgb(100, 150, 255)),
+            ] {
+                let points = bins
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &c)| egui::pos2(x0 + i as f32 * bw, y0 - c as f32 / peak * bh))
+                    .collect();
+                painter.add(egui::Shape::line(points, egui::Stroke::new(1.2, colour)));
+            }
+        }
+        Err(e) => {
+            painter.text(
+                panel.min + egui::vec2(pad, pad),
+                egui::Align2::LEFT_TOP,
+                format!("histogram: {e}"),
+                egui::FontId::monospace(13.0),
+                egui::Color32::from_rgb(255, 190, 80),
+            );
+        }
+    }
+    panel.max.y
 }
 
 /// Human-readable byte size for the info overlay, e.g. "3.4 MiB" (1024-based, labeled as such - like
@@ -5454,6 +5557,7 @@ fn features_line() -> String {
         ("ipc", cfg!(feature = "ipc")),
         ("http", cfg!(feature = "http")),
         ("chrome-icons", cfg!(feature = "chrome-icons")),
+        ("wasm", cfg!(feature = "wasm")),
     ];
     let on: Vec<&str> = all.iter().filter(|(_, on)| *on).map(|(n, _)| *n).collect();
     if on.is_empty() {

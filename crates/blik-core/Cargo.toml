@@ -62,6 +62,13 @@ serde_json = { version = "1", optional = true }
 # system's certificates through rustls-platform-verifier (no bundled root list).
 ureq = { version = "3.4", default-features = false, features = ["rustls-no-provider", "platform-verifier"], optional = true }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"], optional = true }
+# T-090 (D-143, D-160, D-167, spike S19): the WASM plugin runtime, Cranelift-compiled, no WASI;
+# +11.3 MB stripped, so only the package carries it (`wasm` is not in the default set).
+wasmtime = { version = "=49.0.2", default-features = false, features = ["cranelift", "runtime", "std"], optional = true }
+[dev-dependencies]
+# T-090: the plugin tests write their small test modules in WebAssembly's text format.
+wat = "=1.261.0"
+
 [build-dependencies]
 # Locates the system libwebp for the `libwebp` feature (build.rs); already in the lock file through
 # turbojpeg-sys.
@@ -91,3 +98,7 @@ ipc = ["dep:serde_json"]
 # http:// and https:// pictures (T-074, D-135; T-064, D-134). Off = a URL refuses "http not
 # compiled in"; `[plugins] http = false` turns it off at run time.
 http = ["dep:ureq", "dep:rustls"]
+# WASM plugins (T-090, D-160, D-167, DESIGN 14.1): wasmtime, and blik's own plugins built from
+# plugins/ to wasm32-unknown-unknown by build.rs (needs the `rust-wasm` package) and embedded.
+# Off = `[plugins] histogram` says "not compiled in". Not in the default set: the package's `all`.
+wasm = ["dep:wasmtime"]

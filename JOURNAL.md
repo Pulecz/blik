@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0156 | 2026-10-14 | T-090 the WASM plugin runtime (three contracts, a fresh instance per call, 256 MiB cap, 2 s deadline; built-in plugins embedded) + T-098 the histogram in the `i` overlay (11.6 ms the first time; plugin-test 12 checks) | (this) | D-166, D-167, D-160, D-143 |
 | 0155 | 2026-10-13 | Spike S20 PASS for libjxl (T-082): 12 MP JPEG XL 245 -> 28 ms, 17.7 MP 363 -> 35 ms against jxl-oxide, pixels within 1 level, +0.07 MB against +2.85 MB; adoption is the owner's ruling | (this) | D-158, D-159, D-129 |
 | 0154 | 2026-10-13 | T-083: still WebP through libwebp's advanced API with threads: decode lossy 185 -> 67 ms, lossless 170 -> 134 ms; headless open lossy 125 (qView 131), lossless 183 (qView 166) | (this) | D-158, D-072, D-051 |
 | 0153 | 2026-10-13 | R-7 on the Toshiba Z20 (H-4), over exarch with `scripts/r7-drive.py`: a 15.8 MP open paints in 228 ms (Ryzen 149), next in one frame, idle 0 %, `--no-gpu` zooms in ~0.15 s; D-106, D-110, D-162 hold | (this) | D-106, D-110, D-162, O-8 |

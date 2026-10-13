@@ -1411,6 +1411,8 @@ missing here.
 | D-163 | 2026-10-13 | Six more plugins accepted, after D-160's: I an RGB histogram in the info panel (measure); J a horizon tilt hint from the picture's dominant lines, a hint only, blik never straightens (measure); K shake risk from EXIF, a shutter slower than 1 / focal length (metadata); L keep the sharpest of each near-duplicate group, marking the rest for the cull: blik's dupes plus A, a feature, not a plugin; M screenshot or photo, from text-like edges and missing camera EXIF, no ML (measure); N five dominant colours, to sort or filter by colour (measure) | T-098..T-103, DESIGN 14 | the owner, 2026-10-13 ("I-N plugins accepted"; "M stays") |
 | D-164 | 2026-10-13 | The MPV item: blik plays the videos of a list itself, through libmpv inside blik's window, native code, never a plugin (WASM has no hardware decode or sound). Spike S22 first, after T-083: CC0 clips, H.264 / HEVC / AV1 at 1080p and 4K, HDR included. libmpv 0.41 renders through OpenGL or software only, blik through wgpu: S22 settles the bridge (an EGL context with a dmabuf into Vulkan, eframe's glow backend, or the software renderer). If S22 PASSes, D-142 (blik shows no video) is superseded. Rejected: a hand-off to a second mpv window per item (on tiling sway every new window reshapes the others; blik would sit blank beside it), a fork or clone of mpv now (decades of player work), a WASM plugin | T-104, D-142, RESEARCH_libmpv.md | the owner, 2026-10-13 (pains: "Mixed lists jump windows, mpv on pictures, Two keysets / OSDs, mpv start / seek speed"; "On sway every opened window shifts the other ... therefore libmpv inside blik please"; "CC0 clips"; "Include HDR"; "Research now, spike after T-083") |
 | D-165 | 2026-10-13 | `[advanced] jpeg_scaled_first_paint = true` (default) keeps D-162's scaled first paint in the viewer; `false` decodes every JPEG in full at once (sharp at any zoom from the start, slower to open and riffle big ones). The collage always decodes scaled | config, D-162 | the owner, 2026-10-13 ("this new behaviour, should we added it to config toml under advanced"; answered "Scaled first paint switch") |
+| D-166 | 2026-10-13 | Work order amended: T-089 (viewer research round 2), T-097 (the bench's settings for four viewers) and T-090 (the WASM runtime) with one S plugin, T-098 the histogram, run alongside T-082 and T-083; spike S22 still follows T-083, the rest of the plugin line follows S22 (amends D-158, D-160) | TASKS | the owner, 2026-10-13 ("T-089 research, T-097 bench settings, T-90 together with one S WASM plugin of your choice") |
+| D-167 | 2026-10-13 | WASM plugins ship embedded: blik's own plugins are built to wasm32-unknown-unknown by blik-core's build.rs (makedepends `rust-wasm`) and included in the binary; a user plugin folder is later, its own task. The `wasm` feature (wasmtime 49 pinned, +11.3 MB, S19) is in the package only: dist/PKGBUILD's `all` preset, not cargo's default set. Contracts, imports and isolation in DESIGN 14.1 | DESIGN 14.1, T-090, T-098 | the owner, 2026-10-13 ("Embedded now"; "Package only") |
 
 ## 12. Extensibility architecture
 
@@ -1580,6 +1582,7 @@ WASM (S19) joins when the owner rules on D-143; `video` (S17) is not built (D-14
 | `http` (T-074, T-064) | http:// and https:// pictures (the command line, a controller's list) | ureq + rustls with ring (C, so dist/PKGBUILD has `!lto`, D-140), system certificates (D-134) | yes (built, journal 0128) | `http` (built, journal 0128) |
 | `video` (T-070, S17) | video first frame / preview: NOT BUILT (D-142 closed 2026-10-12) | - | - | - |
 | `chrome-icons` (T-062) | toolbar icons | NEW (the icon set's D-row) | yes (proposed) | no (the chrome mode is the switch) |
+| `wasm` (T-090, D-167) | WASM plugins: the histogram (T-098), then the plugin line | wasmtime 49, +11.3 MB; the build needs `rust-wasm` | no (PKGBUILD: yes) | `wasm`, plus one key per plugin (built, journal 0156) |
 
 - **PKGBUILD presets:** `_preset=all` at the top (today's package already builds every
   feature), `minimal` = `--no-default-features`, `default` = cargo's default set;
@@ -1589,6 +1592,39 @@ WASM (S19) joins when the owner rules on D-143; `video` (S17) is not built (D-14
   names its build (proposed).
 - D-016's WASM runtime plugins stay post-v1; nothing here needs them. SUPERSEDED 2026-10-12
   (D-151): before 1.0; three proposals and a survey in RESEARCH_plugins.md, the owner picks (H-66).
+
+### 14.1 WASM plugins (T-090; D-160, D-166, D-167, D-143, O-9)
+BUILT 2026-10-14 (journal 0156). The runtime is wasmtime 49 (S19), behind the cargo feature
+`wasm`, which only the package carries (PKGBUILD `all`, not cargo's default set; D-167).
+blik's own plugins are compiled to wasm32-unknown-unknown when blik is built (blik-core's
+build.rs, the `rust-wasm` package) and embedded in the binary. A user plugin folder comes
+later as its own task.
+- **The three contracts.** Every plugin exports `alloc(len) -> ptr` and one of:
+  - **measure** (a frame in, numbers out): `measure(px, w, h, out, cap) -> n`. It reads
+    RGBA8 at `px` and writes up to `cap` f32 values at `out`; a negative n is an error. Used
+    by the histogram (T-098), and later the assess plugin, tilt, screenshot-or-photo and
+    dominant colours.
+  - **pixel** (a frame in, a frame out, drawn while viewing, never saved; O-9): `pixel(px,
+    w, h) -> status`, in place, same size.
+  - **metadata** (EXIF fields in, a string out): `metadata(inp, len, out, cap) -> n`. The
+    input is UTF-8 `key=value` lines; the output is UTF-8, a name or a badge.
+- **Imports, nothing else** (module `blik`): `params_get(name, len) -> f64` (NaN when
+  unset), `log(ptr, len)` (a line for `--verbose`), `progress(f32)`. No files, network,
+  clock or WASI.
+- **Isolation per call:**
+  - a fresh instance for every call, so no state carries from picture to picture;
+  - the module is compiled once, on its first use, and nothing at start;
+  - a memory cap (256 MiB) and a deadline (2 s, epoch interruption armed by a watchdog
+    thread that exists only during a call, so idle stays at 0 %).
+  A trap (a crash, `unreachable`, a panic) or the deadline ends that call with an error that
+  blik shows where the plugin's result would be (the histogram's panel). blik itself never
+  goes down.
+- **Switches:** `[plugins] wasm = false` turns the runtime off at run time; one key per
+  plugin (`[plugins] histogram = false`). Both parse in every build, as `http` and `ipc` do;
+  without the feature the overlay simply has no histogram, and `blik --version` lacks
+  `wasm`.
+- **The histogram (T-098, measure):** RGB, 256 bins per channel, from a copy of the shown
+  picture of at most 512 px on its long side. It is drawn in the `i` info overlay.
 
 ## 15. IPC control protocol (T-063, T-064; D-015, D-131, O-3)
 

@@ -53,3 +53,6 @@ ipc = ["blik-core/ipc", "dep:serde_json"]
 http = ["blik-core/http"]
 # The toolbar's icons (T-062, D-144); without it the toolbar shows words.
 chrome-icons = ["dep:egui-phosphor"]
+# Pass-through: WASM plugins, the histogram first (T-090, T-098, D-167). Not in the default set: the
+# package (PKGBUILD `all`) carries it, +11.3 MB.
+wasm = ["blik-core/wasm"]

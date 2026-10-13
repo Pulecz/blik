@@ -1,0 +1,164 @@
+#!/usr/bin/env python
+"""T-090 / T-098 acceptance test: the histogram plugin in blik's `i` info overlay.
+
+Runs blik in bench_kit's private headless sway (never the owner's screen), on a generated
+one-colour picture (red 200, green 120, blue 60: three spikes the curves cannot hide), with scratch config folders. Keys go through the kit's virtual keyboard, each after a
+focus guard. Three windows:
+- A: `i` shows the overlay; blik's --verbose line says the plugin ran without an error, and a grim
+  shot of the overlay's corner holds the red, green and blue curves;
+- B: `[plugins] histogram = false`: `i` shows no histogram (no line, no curves);
+- C: `[plugins] wasm = false`: the same.
+
+BLIK=<a blik built with the `wasm` feature> picks the binary (default target/release/blik).
+usage: python -I scripts/plugin-test.py
+"""
+
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
+SCRATCH = ROOT / "bench" / "scratch" / "plugin"
+BLIK = Path(os.environ.get("BLIK", ROOT / "target" / "release" / "blik")).absolute()
+RESULTS = []
+
+
+def check(name, ok, detail=""):
+    RESULTS.append((name, bool(ok)))
+    print(f"{'PASS' if ok else 'FAIL'}  {name}{('  -- ' + detail) if detail and not ok else ''}", flush=True)
+    return ok
+
+
+def wait_for(pred, timeout=10.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        v = pred()
+        if v:
+            return v
+        time.sleep(0.02)
+    return pred()
+
+
+class Blik:
+    def __init__(self, env, *args):
+        self.out = []
+        self.proc = subprocess.Popen([str(BLIK), "--verbose", *args], env=env, cwd=SCRATCH,
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                     start_new_session=True)
+        threading.Thread(target=self._pump, daemon=True).start()
+
+    def _pump(self):
+        for line in self.proc.stdout:
+            self.out.append(line.rstrip("\n"))
+
+    def line(self, prefix):
+        return next((l for l in self.out if l.startswith(prefix)), None)
+
+    def stop(self):
+        """By the recorded pid only (never by name)."""
+        if self.proc.poll() is None:
+            self.proc.send_signal(signal.SIGTERM)
+            try:
+                self.proc.wait(3)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait(3)
+
+
+def focused_pid(drv):
+    import json  # noqa: PLC0415
+    tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=drv, capture_output=True,
+                                     text=True, check=True).stdout)
+    stack = [tree]
+    while stack:
+        n = stack.pop()
+        if n.get("focused"):
+            return n.get("pid")
+        stack += n.get("nodes", []) + n.get("floating_nodes", [])
+    return None
+
+
+def curves(drv):
+    """How many pixels of the overlay's corner are near each curve colour (red, green, blue)."""
+    from PIL import Image  # noqa: PLC0415
+    shot = SCRATCH / "shot.png"
+    subprocess.run(["grim", str(shot)], env=drv, check=True)
+    raw = Image.open(shot).convert("RGB").crop((0, 0, 460, 360)).tobytes()
+    shot.unlink()
+    want = [(240, 90, 90), (90, 220, 110), (100, 150, 255)]
+    counts = [0, 0, 0]
+    for k in range(0, len(raw), 3):
+        px = raw[k:k + 3]
+        for i, c in enumerate(want):
+            if all(abs(a - b) <= 40 for a, b in zip(px, c)):
+                counts[i] += 1
+    return counts
+
+
+def run(rig, kb):
+    from PIL import Image  # noqa: PLC0415
+    drv = rig.driver_env()
+    pic = SCRATCH / "one-colour.png"
+    Image.new("RGB", (800, 600), (200, 120, 60)).save(pic)
+
+    def window(name, plugins):
+        env = rig.env_for(f"blik-{name}", fresh=True)
+        conf = SCRATCH / f"{name}.toml"
+        conf.write_text('[ui]\nchrome = "minimal"\n' + plugins)
+        b = Blik(env, "--config", str(conf), str(pic))
+        try:
+            check(f"{name}: first paint", wait_for(lambda: b.line("blik: first-paint"), 15))
+            if not check(f"{name}: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5)):
+                return None, None
+            kb.tap("i")
+            line = wait_for(lambda: b.line("blik: plugin histogram"), 3)
+            time.sleep(0.4)
+            return line, curves(drv)
+        finally:
+            b.stop()
+
+    line, counts = window("A", "")
+    check(f"A: the histogram plugin ran, no error ({line})", line and "(" not in line, str(line))
+    check("A: the overlay shows red, green and blue curves", counts and min(counts) >= 30, str(counts))
+    for name, plugins in (("B", "[plugins]\nhistogram = false\n"), ("C", "[plugins]\nwasm = false\n")):
+        line, counts = window(name, plugins)
+        check(f"{name}: no plugin ran", line is None, str(line))
+        check(f"{name}: no curves", counts is not None and max(counts) < 50, str(counts))
+
+
+def main():
+    if not BLIK.exists():
+        print(f"no {BLIK}: build blik with the `wasm` feature first", file=sys.stderr)
+        return 2
+    version = subprocess.run([str(BLIK), "--version"], capture_output=True, text=True).stdout
+    if " wasm" not in version:
+        print(f"{BLIK} has no `wasm` feature: {version.strip()}", file=sys.stderr)
+        return 2
+    sys.path.insert(0, str(KIT))
+    from bench_kit import rig as kit_rig  # noqa: PLC0415
+    from bench_kit.vkbd import VirtualKeyboard  # noqa: PLC0415
+    SCRATCH.mkdir(parents=True, exist_ok=True)
+    rig = kit_rig.Rig("blik-plugin", SCRATCH / "rig")
+    rig.up(gui=True)
+    kb = None
+    try:
+        kb = VirtualKeyboard(rig.driver_env())
+        run(rig, kb)
+    except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
+        check("the test ran to the end", False, f"{type(e).__name__}: {e}")
+    finally:
+        if kb:
+            kb.close()
+        rig.down(quiet=True)
+    failed = [n for n, ok in RESULTS if not ok]
+    print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} checks PASS" + (f"; FAIL: {len(failed)}" if failed else ""))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

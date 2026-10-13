@@ -311,10 +311,10 @@ file in the KB's root: the KB pulls it with `make intake`.
 
 ## Tests
 - New logic ships with tests (blik-core unit tests; `--selftest*` on generated sandboxes).
-- Code commits: `just test` (runs the package's feature set, heif + libwebp included),
+- Code commits: `just test` (the package's feature set, heif + libwebp + wasm included),
   `just test-minimal` (the `--no-default-features` build, D-087), `cargo clippy --workspace
-  --all-targets` with `--features blik/heif,blik/libwebp` and with `--no-default-features`
-  (zero warnings), `just fmt-check`. Docs-only and justfile-only
+  --all-targets` with `--features blik/heif,blik/libwebp,blik/wasm` and with
+  `--no-default-features` (zero warnings), `just fmt-check`. Docs-only and justfile-only
   commits skip them; `just docs-check` + `just ascii-check` cover those.
 - A decoder behind a cargo feature ships with fixture tests that `just test` runs (D-051).
   Reason: v0.4.2-v0.6.0 refused every HEIF/AVIF; the guard was only compile-checked

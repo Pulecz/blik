@@ -1,0 +1,21 @@
+[package]
+name = "blik-plugin-histogram"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+description = "blik's histogram plugin (T-098): the measure contract, DESIGN 14.1"
+
+# Built only for wasm32-unknown-unknown, by blik-core's build.rs when the `wasm` feature is on
+# (D-167), and embedded in blik. Standalone: not a workspace member, no dependencies.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[profile.release]
+opt-level = 3
+lto = true
+panic = "abort"
+codegen-units = 1

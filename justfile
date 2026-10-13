@@ -25,9 +25,13 @@ help:
 check:
     cargo check --workspace
 
-# run the workspace tests (with the heif + libwebp features the package ships)
+# run the workspace tests (with the heif + libwebp + wasm features the package ships)
 test:
-    cargo test --workspace --features blik/heif,blik/libwebp
+    cargo test --workspace --features blik/heif,blik/libwebp,blik/wasm
+
+# T-090 / T-098: the histogram in the `i` overlay, headless (BLIK= a blik with `wasm`)
+plugin-test:
+    python -I scripts/plugin-test.py
 
 # run the workspace tests of the minimal build (no turbo / avif-out / heif / libwebp / png-squeeze / jxl, D-087)
 test-minimal:
@@ -104,7 +108,7 @@ uninstall:
 
 # build target/release/blik with the package's features (heif, jxl, ...): the bench's blik contender
 bench-build:
-    cargo build --release -p blik --no-default-features --features turbo,avif-out,heif,libwebp,png-squeeze,jxl,ipc,http
+    cargo build --release -p blik --no-default-features --features turbo,avif-out,heif,libwebp,png-squeeze,jxl,ipc,http,wasm
 
 # decode every bench image set headless with target/release/blik (T-022; no window, read-only)
 bench-decode:

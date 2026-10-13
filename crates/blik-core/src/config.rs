@@ -316,6 +316,10 @@ pub struct LoadedConfig {
     /// `[plugins] ipc` (default true when compiled in; D-128, T-066): false = `--input-ipc-server` and
     /// `[ipc] server` refuse.
     pub plugins_ipc: bool,
+    /// `[plugins] wasm` (default true when compiled in; T-090, D-167): false = no WASM plugin runs.
+    pub plugins_wasm: bool,
+    /// `[plugins] histogram` (default true; T-098): the RGB histogram in the `i` info overlay.
+    pub plugins_histogram: bool,
     /// `[ipc] server = "auto"` (T-066, D-132; default "off"): every start opens a socket at
     /// `$XDG_RUNTIME_DIR/blik/blik-<pid>.sock` without the flag.
     pub ipc_server_auto: bool,
@@ -393,6 +397,8 @@ impl LoadedConfig {
             edit_undo_memory_mb: crate::edit_undo::DEFAULT_UNDO_MEMORY_MB,
             undo_depth: crate::history::DEFAULT_UNDO_DEPTH,
             plugins_http: true,
+            plugins_wasm: true,
+            plugins_histogram: true,
             plugins_ipc: true,
             ipc_server_auto: false,
             ui_chrome: crate::chrome::Chrome::Minimal,
@@ -577,7 +583,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
     ),
     ("undo", &["depth"]),
     ("ui", &["chrome", "picker_path_line"]),
-    ("plugins", &["http", "ipc"]),
+    ("plugins", &["http", "ipc", "wasm", "histogram"]),
     ("ipc", &["server"]),
     ("http", &["max_mb"]),
     ("clipboard", &["image_command", "text_command"]),
@@ -799,6 +805,8 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     cfg.ui_picker_path_line = section_bool(&table, "ui", "picker_path_line", true, label, w);
     cfg.plugins_http = section_bool(&table, "plugins", "http", true, label, w);
     cfg.plugins_ipc = section_bool(&table, "plugins", "ipc", true, label, w);
+    cfg.plugins_wasm = section_bool(&table, "plugins", "wasm", true, label, w);
+    cfg.plugins_histogram = section_bool(&table, "plugins", "histogram", true, label, w);
     cfg.ipc_server_auto =
         section_choice(&table, "ipc", "server", &["off", "auto"], "off", label, w) == "auto";
     cfg.http_max_mb = section_integer(
@@ -2215,6 +2223,18 @@ mod tests {
         let cfg = parse("[ipc]\nserver = \"on\"\nsocket = \"x\"\n", "t");
         assert!(!cfg.ipc_server_auto);
         assert_eq!(cfg.warnings.len(), 2, "{:?}", cfg.warnings);
+    }
+
+    #[test]
+    fn plugins_wasm_and_histogram_parse() {
+        let cfg = parse("", "t");
+        assert!(cfg.plugins_wasm && cfg.plugins_histogram);
+        let cfg = parse("[plugins]\nwasm = false\nhistogram = false\n", "t");
+        assert!(!cfg.plugins_wasm && !cfg.plugins_histogram);
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        let cfg = parse("[plugins]\nhistogram = 3\n", "t");
+        assert!(cfg.plugins_histogram);
+        assert_eq!(cfg.warnings.len(), 1, "{:?}", cfg.warnings);
     }
 
     #[test]

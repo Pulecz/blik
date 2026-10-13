@@ -31,6 +31,7 @@ pub mod open_with;
 pub mod organize;
 pub mod pack;
 pub mod playlist;
+pub mod plugin;
 pub mod prefetch;
 pub mod recent;
 pub mod recompress;
