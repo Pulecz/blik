@@ -30,6 +30,8 @@ The libjxl package (BSD-3-Clause, 6.78 MiB installed) is already required on thi
 ffmpeg, geeqie, glycin, imv, swayimg, gimp and others (`pacman -Qi libjxl`).
 
 ## Decision (the owner rules; a D-row records it)
+RULED 2026-10-14: adopted (D-168, "adopt libjxl (recommended)"); built as T-105.
+
 Proposal: blik's `jxl` feature switches from jxl-oxide to libjxl through jpegxl-rs:
 - the system libjxl as a package dependency (PKGBUILD depends);
 - the resizable runner;
@@ -50,5 +52,5 @@ already made for libjpeg-turbo, libwebp and libheif).
   libjxl from source instead (not wanted: the package depends on the system library).
 
 ## Follow-ups folded elsewhere
-- TASKS T-082: done, pending the owner's ruling (adopt or not).
+- TASKS T-082: done; adopted D-168, built as T-105.
 - spikes/README.md: the S20 row. Journal 0155.

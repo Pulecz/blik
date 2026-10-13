@@ -54,3 +54,6 @@ after the ruling: a D-row, then the switch as its own task.
 - `cargo build --release --manifest-path spikes/jxl_decoders/Cargo.toml`, then
   `spikes/jxl_decoders/target/release/blik-spike-s20 7 <files.jxl>`.
 - The camera set: `cjxl --lossless_jpeg=0 -d 1 <photo.jpg> <photo.jxl>` per file.
+
+## The ruling (2026-10-14)
+Adopted: "adopt libjxl (recommended)" (D-168). The switch is T-105.

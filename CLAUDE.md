@@ -127,6 +127,9 @@ zooms in ~0.15 s; D-106, D-110 and D-162 hold. D-166 order; T-089 slice 1 (pqiv 
 GPL-3.0-or-later); T-083 WebP through libwebp (journal 0154); S20 PASS for libjxl, 10x
 (journal 0155, adoption is the owner's); T-097 the viewers' bench settings; T-090 + T-098 WASM
 plugins and the histogram (D-167, journal 0156) = 0.6.39 TAGGED (H-70).
+2026-10-14 rulings: libjxl adopted (D-168, T-105); the pitch "a fast culling viewer" (D-169);
+a community project (D-170); a security audit critical before 1.0 (D-171, T-107), readable
+Rust (T-109), community prep (T-108), the info views in detail (T-106).
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 
