@@ -100,6 +100,167 @@ pub fn encode_lossy(rgba: &[u8], width: u32, height: u32, quality: u8) -> Result
     Ok(bytes)
 }
 
+/// A still WebP through libwebp (T-083): faster than the image crate's pure-Rust decoder (a 12 MP
+/// lossless file took it 138 ms; qView, on libwebp, showed it in 167 against blik's 216, journal
+/// 0149). `use_threads` is on, as swayimg sets it (RESEARCH_swayimg round 2). `None` without the
+/// `libwebp` feature, for an animation (the image crate decodes those frame by frame) and for
+/// anything libwebp refuses: the caller falls back to the image crate.
+pub fn decode_still(bytes: &[u8]) -> Option<crate::DecodedImage> {
+    #[cfg(feature = "libwebp")]
+    {
+        dec::decode_still(bytes)
+    }
+    #[cfg(not(feature = "libwebp"))]
+    {
+        let _ = bytes;
+        None
+    }
+}
+
+/// libwebp's advanced decoding API, from <webp/decode.h> (libwebp 1.6, decoder ABI 0x0210).
+/// The structs mirror the C layout whole, so fields blik never reads stay (dead_code allowed).
+#[cfg(feature = "libwebp")]
+#[allow(dead_code)]
+mod dec {
+    use crate::DecodedImage;
+    use std::os::raw::c_int;
+
+    const DECODER_ABI: c_int = 0x0210;
+    const MODE_RGBA: c_int = 1;
+    const VP8_STATUS_OK: c_int = 0;
+
+    #[repr(C)]
+    struct WebPBitstreamFeatures {
+        width: c_int,
+        height: c_int,
+        has_alpha: c_int,
+        has_animation: c_int,
+        format: c_int,
+        pad: [u32; 5],
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct WebPRGBABuffer {
+        rgba: *mut u8,
+        stride: c_int,
+        size: usize,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct WebPYUVABuffer {
+        y: *mut u8,
+        u: *mut u8,
+        v: *mut u8,
+        a: *mut u8,
+        y_stride: c_int,
+        u_stride: c_int,
+        v_stride: c_int,
+        a_stride: c_int,
+        y_size: usize,
+        u_size: usize,
+        v_size: usize,
+        a_size: usize,
+    }
+
+    #[repr(C)]
+    union Planes {
+        rgba: WebPRGBABuffer,
+        yuva: WebPYUVABuffer,
+    }
+
+    #[repr(C)]
+    struct WebPDecBuffer {
+        colorspace: c_int,
+        width: c_int,
+        height: c_int,
+        is_external_memory: c_int,
+        u: Planes,
+        pad: [u32; 4],
+        private_memory: *mut u8,
+    }
+
+    #[repr(C)]
+    struct WebPDecoderOptions {
+        bypass_filtering: c_int,
+        no_fancy_upsampling: c_int,
+        use_cropping: c_int,
+        crop_left: c_int,
+        crop_top: c_int,
+        crop_width: c_int,
+        crop_height: c_int,
+        use_scaling: c_int,
+        scaled_width: c_int,
+        scaled_height: c_int,
+        use_threads: c_int,
+        dithering_strength: c_int,
+        flip: c_int,
+        alpha_dithering_strength: c_int,
+        pad: [u32; 5],
+    }
+
+    #[repr(C)]
+    struct WebPDecoderConfig {
+        input: WebPBitstreamFeatures,
+        output: WebPDecBuffer,
+        options: WebPDecoderOptions,
+    }
+
+    extern "C" {
+        fn WebPInitDecoderConfigInternal(config: *mut WebPDecoderConfig, abi: c_int) -> c_int;
+        fn WebPGetFeaturesInternal(
+            data: *const u8,
+            size: usize,
+            features: *mut WebPBitstreamFeatures,
+            abi: c_int,
+        ) -> c_int;
+        fn WebPDecode(data: *const u8, size: usize, config: *mut WebPDecoderConfig) -> c_int;
+        fn WebPFreeDecBuffer(buffer: *mut WebPDecBuffer);
+    }
+
+    pub fn decode_still(bytes: &[u8]) -> Option<DecodedImage> {
+        let mut config = std::mem::MaybeUninit::<WebPDecoderConfig>::zeroed();
+        // SAFETY: the structs above mirror <webp/decode.h> of decoder ABI 0x0210 field for field;
+        // libwebp checks that ABI in both Internal calls and refuses a mismatch (returns 0 / an
+        // error status). The output points at our own buffer of exactly height rows of width * 4
+        // bytes (is_external_memory = 1), which libwebp never frees; WebPFreeDecBuffer then frees
+        // nothing of ours. `bytes` outlives every call.
+        unsafe {
+            if WebPInitDecoderConfigInternal(config.as_mut_ptr(), DECODER_ABI) == 0 {
+                return None;
+            }
+            let mut config = config.assume_init();
+            if WebPGetFeaturesInternal(bytes.as_ptr(), bytes.len(), &mut config.input, DECODER_ABI)
+                != VP8_STATUS_OK
+                || config.input.has_animation != 0
+                || config.input.width <= 0
+                || config.input.height <= 0
+            {
+                return None;
+            }
+            let (width, height) = (config.input.width as u32, config.input.height as u32);
+            let stride = width as usize * 4;
+            let mut rgba = vec![0u8; stride * height as usize];
+            config.output.colorspace = MODE_RGBA;
+            config.output.is_external_memory = 1;
+            config.output.u.rgba = WebPRGBABuffer {
+                rgba: rgba.as_mut_ptr(),
+                stride: stride as c_int,
+                size: rgba.len(),
+            };
+            config.options.use_threads = 1;
+            let status = WebPDecode(bytes.as_ptr(), bytes.len(), &mut config);
+            WebPFreeDecBuffer(&mut config.output);
+            (status == VP8_STATUS_OK).then_some(DecodedImage {
+                width,
+                height,
+                rgba,
+            })
+        }
+    }
+}
+
 fn check_size(width: u32, height: u32) -> Result<(), String> {
     if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
         return Err(format!(
@@ -639,5 +800,71 @@ mod tests {
         let out = with_metadata(&out, w, h, None, Some(b"II*\0\x08\0\0\0\0\0\0\0\0\0")).unwrap();
         assert_eq!(ids(&out), ["VP8X", "ALPH", "VP8 ", "EXIF"]);
         assert_eq!(chunks(&out).unwrap()[0].data[0], 0x10 | 0x08);
+    }
+
+    /// T-083 (D-051): a still WebP through libwebp gives the image crate's pixels - exactly for
+    /// lossless, within a few levels for lossy (two decoders of one bitstream), alpha exact.
+    #[cfg(feature = "libwebp")]
+    #[test]
+    fn libwebp_still_decode_matches_the_image_crate() {
+        let (w, h) = (37u32, 23u32);
+        let rgb: Vec<u8> = (0..w * h * 3).map(|i| (i * 7 % 251) as u8).collect();
+        let mut lossless = Vec::new();
+        image::codecs::webp::WebPEncoder::new_lossless(&mut lossless)
+            .encode(&rgb, w, h, image::ExtendedColorType::Rgb8)
+            .unwrap();
+        let ours = decode_still(&lossless).expect("libwebp decodes a lossless still");
+        let theirs = image::load_from_memory(&lossless).unwrap().to_rgba8();
+        assert_eq!((ours.width, ours.height), (w, h));
+        assert_eq!(ours.rgba, theirs.into_raw(), "lossless: the same pixels");
+
+        let rgba: Vec<u8> = (0..w * h)
+            .flat_map(|i| {
+                [
+                    (i % 256) as u8,
+                    (i * 3 % 256) as u8,
+                    128,
+                    (i * 5 % 256) as u8,
+                ]
+            })
+            .collect();
+        let lossy = encode_lossy(&rgba, w, h, 90).unwrap();
+        let ours = decode_still(&lossy).expect("libwebp decodes a lossy still with alpha");
+        let theirs = image::load_from_memory(&lossy)
+            .unwrap()
+            .to_rgba8()
+            .into_raw();
+        assert_eq!(ours.rgba.len(), theirs.len());
+        let alpha = |v: &[u8]| v.iter().skip(3).step_by(4).copied().collect::<Vec<_>>();
+        assert_eq!(alpha(&ours.rgba), alpha(&theirs), "lossy: alpha exact");
+        let max = ours
+            .rgba
+            .iter()
+            .zip(&theirs)
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap();
+        assert!(
+            max <= 3,
+            "lossy: libwebp and image-webp differ by {max} levels"
+        );
+    }
+
+    /// An animation, a damaged file and a non-WebP fall back to the image crate (None).
+    #[test]
+    fn libwebp_still_decode_refuses_animations_and_garbage() {
+        assert!(decode_still(b"RIFF\x10\0\0\0WEBPVP8 junk").is_none());
+        assert!(decode_still(b"\x89PNG\r\n\x1a\n").is_none());
+        #[cfg(feature = "libwebp")]
+        {
+            let (w, h) = (8u32, 6u32);
+            let a = vec![200u8; (w * h * 4) as usize];
+            let b = vec![20u8; (w * h * 4) as usize];
+            let anim = anim::encode(&[(&a[..], 100), (&b[..], 100)], w, h, 80, false).unwrap();
+            assert!(
+                decode_still(&anim).is_none(),
+                "an animation stays with the image crate"
+            );
+        }
     }
 }

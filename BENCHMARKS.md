@@ -48,6 +48,16 @@ screen, `decode` = blik's own decode timer.
   - blik's own timers (`decode`): 85 (C-8);
   - the repeat check: 75 (C-10), which catches gross drift only.
 
+## T-083: still WebP through libwebp (2026-10-13, headless, journal 0154)
+blik 0.6.38 plus T-083 (built apart, `BLIK_BIN`) against the controls, run `t083-webp` on the
+public-formats set; headless, so screen times are indicative only (bench_kit:D-040). Medians
+in ms of 5 warm runs; decode = blik's own timer, old binary -> new.
+
+| 12 MP file | blik open | qView open | swayimg open | blik decode |
+|---|---|---|---|---|
+| lossy WebP | 125 | 131 | 158 | 185 -> 67 |
+| lossless WebP | 183 | 166 | 210 | 170 -> 134 |
+
 ## R-7: a slow laptop (2026-10-13, blik 0.6.38, H-4)
 The Toshiba Portege Z20 (Core m5-6Y57, 2 cores / 4 threads, Intel HD 515, 7.8 GB, panel
 1920x1080@60) against the Ryzen, on the same ten 15.8 MP JPEGs (the owner's test photos:

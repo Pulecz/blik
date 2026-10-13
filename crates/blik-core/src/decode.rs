@@ -173,9 +173,15 @@ fn decode_dispatch(ext: Option<&str>, bytes: &[u8]) -> Result<Frames, DecodeErro
             if is_gif(bytes) || (is_webp(bytes) && webp_is_animated(bytes)) {
                 return anim::decode_animated(bytes, is_gif(bytes));
             }
-            // A JPEG goes through libjpeg-turbo when it is built in (T-081, DESIGN 19), else - and
-            // whenever libjpeg-turbo refuses it - through the image crate (zune-jpeg) as before.
-            let img = match crate::jpeg_thumb::full(bytes) {
+            // A JPEG goes through libjpeg-turbo when it is built in (T-081, DESIGN 19), a still WebP
+            // through libwebp (T-083); otherwise - and whenever either refuses the file - through
+            // the image crate (zune-jpeg, image-webp) as before.
+            let fast = if is_webp(bytes) {
+                crate::webp::decode_still(bytes)
+            } else {
+                crate::jpeg_thumb::full(bytes)
+            };
+            let img = match fast {
                 Some(img) => img,
                 None => ImageDecoder.decode_bytes(bytes)?,
             };

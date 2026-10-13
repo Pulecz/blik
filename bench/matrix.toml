@@ -565,6 +565,11 @@ args = ["--set", "public-formats", "--runs", "5", "--first", "05-webp-lossless.w
 estimate_min = 2
 
 [[baseline-public.chunk]]
+id = "formats-webp-lossy"
+args = ["--set", "public-formats", "--runs", "5", "--first", "04-webp-lossy.webp", "--second", "05-webp-lossless.webp", "--viewers", "blik,swayimg,qview"]
+estimate_min = 2
+
+[[baseline-public.chunk]]
 id = "formats-avif"
 args = ["--set", "public-formats", "--runs", "5", "--first", "06-avif.avif", "--second", "07-heic.heic", "--viewers", "blik,swayimg,qview"]
 estimate_min = 2
@@ -712,3 +717,18 @@ estimate_min = 4
 id = "sizes-pano"
 args = ["--set", "public-sizes", "--runs", "3", "--next", "--first", "f-pano-79mp.jpg", "--second", "g-pano-155mp.jpg", "--viewers", "blik,swayimg,qview"]
 estimate_min = 4
+
+[t083-webp]
+note = "T-083 headless: still WebP through libwebp (journal 0154), lossy and lossless, blik + the controls; blik from BLIK_BIN=target/bench-t083/release/blik while target/release/blik waits for bench_kit's t081-dp1"
+command = ["python", "-I", "bench/bench.py", "--no-net"]
+checks = { disk = "bench", contenders = ["blik", "swayimg", "qview"] }
+
+[[t083-webp.chunk]]
+id = "hl-webp-lossy"
+args = ["--rig", "headless", "--set", "public-formats", "--runs", "5", "--first", "04-webp-lossy.webp", "--second", "05-webp-lossless.webp", "--viewers", "blik,swayimg,qview"]
+estimate_min = 2
+
+[[t083-webp.chunk]]
+id = "hl-webp-lossless"
+args = ["--rig", "headless", "--set", "public-formats", "--runs", "5", "--first", "05-webp-lossless.webp", "--second", "06-avif.avif", "--viewers", "blik,swayimg,qview"]
+estimate_min = 2

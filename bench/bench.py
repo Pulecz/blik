@@ -483,7 +483,9 @@ class Bench:
         if args.rig == "headless":
             self.start_headless()
         self.results_dir = HERE / "results"
-        self.blik_bin = REPO / "target" / "release" / "blik"
+        # BLIK_BIN: another build of blik, so a check can run while target/release/blik is held for a
+        # pending run (T-083 waited on bench_kit's t081-dp1 that way).
+        self.blik_bin = Path(os.environ.get("BLIK_BIN", REPO / "target" / "release" / "blik")).absolute()
         spec = tomllib.loads(Path(args.viewers_file).read_text())
         self.viewers = {k: Viewer(k, v, self.blik_bin) for k, v in spec.items()}
         self.ws_prev = None

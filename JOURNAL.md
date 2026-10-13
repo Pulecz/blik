@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0154 | 2026-10-13 | T-083: still WebP through libwebp's advanced API with threads: decode lossy 185 -> 67 ms, lossless 170 -> 134 ms; headless open lossy 125 (qView 131), lossless 183 (qView 166) | (this) | D-158, D-072, D-051 |
 | 0153 | 2026-10-13 | R-7 on the Toshiba Z20 (H-4), over exarch with `scripts/r7-drive.py`: a 15.8 MP open paints in 228 ms (Ryzen 149), next in one frame, idle 0 %, `--no-gpu` zooms in ~0.15 s; D-106, D-110, D-162 hold | (this) | D-106, D-110, D-162, O-8 |
 | 0152 | 2026-10-13 | Decide session: plugins I-N accepted (D-163); videos inside blik through libmpv, spike S22 after T-083 (D-164; a second mpv window rejected on tiling sway, no fork); `[advanced] jpeg_scaled_first_paint` (D-165) | (this) | D-163, D-164, D-165 |
 | 0151 | 2026-10-13 | T-081: the viewer's JPEGs through libjpeg-turbo, big ones painted first from the scaled decode, the first decode after the first frame: decode 31-42 % shorter (50 MP 343 -> 238 ms), upload under 1 ms (ipc-test 144) | (this) | D-162 |
