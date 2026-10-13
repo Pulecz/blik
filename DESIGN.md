@@ -1846,3 +1846,37 @@ shift+N copies), without a name of your own, and a URL picture cannot be saved a
 - **Not now:** Save as with a re-encode (that is `convert`, alt+x), the picker for export and
   target folders (later rows), a multi-file Open.
 
+
+## 19. Big pictures: the viewer's JPEG decoder and first paint (T-081; PROPOSED)
+Status: PROPOSED 2026-10-13, waits on the owner's agreement to the done-when below (tier 2).
+- **Why.** The public baseline (journal 0149): blik opens the 50 MP JPEG in 508 ms, qView in
+  375. Of blik's time, 343 ms is decode and 73 ms the upload. qView decodes at full size
+  too, but through libjpeg-turbo; blik's viewer decodes full JPEGs with the image crate's
+  zune-jpeg, and uses libjpeg-turbo only for scaled decodes (D-031, RESEARCH_qView round 2).
+  The decode_crates spike measured libjpeg-turbo 30 % faster on a full 16 MP decode, a 1/2
+  scale another 16 % faster, a 1/4 scale 21 %.
+- **1. The decoder.** With the `turbo` feature (default), the viewer's full JPEG decode goes
+  through libjpeg-turbo (`turbojpeg`, already linked); zune-jpeg stays for the minimal
+  build. Same outputs as today: EXIF orientation applied, CMYK and grey handled, the
+  damaged-JPEG note (S12, journal 0057) kept: a cut file that zune-jpeg pads must still show
+  with its note.
+- **2. First paint for a picture bigger than the window.** The shown picture is first
+  decoded at the largest libjpeg-turbo scale (1/2, 1/4, 1/8) that still covers the window
+  (`jpeg_thumb::scaled_cover`, today the collage's), uploaded and drawn; the full decode
+  follows on the worker and replaces it the moment zoom needs more pixels than the scaled
+  one has, or when it is ready. Prefetched neighbours keep only the scaled copy until shown:
+  a 50 MP picture holds 200 MB as RGBA at full size, 50 MB at 1/2.
+- **Expected** (UNVERIFIED until measured): 50 MP decode 343 -> about 240 ms (1.), first
+  paint about 200 ms + an upload 4x smaller (2.).
+- **Not now:** tiles for pictures over the GPU texture limit (T-085, spike S21, Loupe's
+  design); other formats (JPEG XL T-082, WebP T-083).
+- **Done when (draft):**
+  - fixture tests: the libjpeg-turbo path gives the same pixels (within 2 levels) and the
+    same orientation as zune-jpeg on blik's JPEG fixtures, a cut file keeps its damage note,
+    and `--no-default-features` still decodes with zune-jpeg;
+  - a headless check: with `--verbose`, a 50 MP file shows first with a scaled texture and
+    then the full one after a zoom to 100 % (the `showing` lines' texture sizes);
+  - headless `blik_decode_ms` / `blik_upload_ms` on the sizes and camera sets lower than
+    journal 0149's, none higher (the internal timers stand in for DP-1, bench_kit:D-040);
+  - the screen times (open on 50-58 MP and panoramas) from bench_kit's next DP-1 run, by
+    handoff.
