@@ -502,6 +502,10 @@ def run(rig, kb):
         kb.tap("alt+BackSpace")
         time.sleep(0.5)
         check("K: Delete trashes nothing (the shown file stays)", pics[1].exists() and k.proc.poll() is None)
+        kb.tap("shift+Return")
+        check("K: Shift+Enter opens the grid (D-155)", wait_for(lambda: "blik: grid on" in k.out))
+        kb.tap("F8")
+        check("K: F8 closes it", wait_for(lambda: "blik: grid off" in k.out))
         kb.tap("q")
         check("K: q quits, the socket is gone",
               wait_for(lambda: k.proc.poll() is not None, timeout=5) and not sock_k.exists())

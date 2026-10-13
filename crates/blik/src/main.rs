@@ -2216,6 +2216,13 @@ impl App {
         if self.mode == Mode::Viewer {
             self.on_current_changed();
         }
+        // For headless key checks (the mpv profile's F8 / Shift+Enter, D-155).
+        if self.verbose {
+            println!(
+                "blik: grid {}",
+                if self.mode == Mode::Grid { "on" } else { "off" }
+            );
+        }
     }
 
     /// A line that stays until the next command: a failure, a refusal, a wait (H-59).
