@@ -118,7 +118,7 @@ a plate, "cannot open") = 0.6.36 TAGGED (H-65). 2026-10-13: the kit's night neve
 parity3 + baseline-public go back to bench_kit as one run (T-054); a media library organizer's mpv key profile is
 T-080, waiting on H-67. The kit ran both: T-054 done (journal 0149, repeat check PASS), its O-1
 closed (bench_kit:D-040: headless numbers stand in for blik's timers, never screen times).
-T-080 `--keys=mpv` (D-154, journal 0150, `just ipc-test` 138 checks) = 0.6.37, the owner's H-68.
+T-080 `--keys=mpv` (D-154, journal 0150, `just ipc-test` 138 checks) = 0.6.37 TAGGED (H-68).
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 

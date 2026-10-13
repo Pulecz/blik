@@ -4,6 +4,7 @@
 - **Commits:** this commit
 - **Tier:** 2 (a launch flag, a key profile, one new command)
 - **Decisions:** D-154 (H-67 ruled "where it shows")
+- **Tag:** v0.6.37 (after H-68)
 - **Done when:** (TASKS T-080) the flag and the profile in blik-core's keymap with unit tests,
   the `?` help shows the profile, a headless IPC test presses the profile's keys and reads
   playlist-pos / pause / fullscreen back, a release, and a media library organizer's reply handoff with the version.
@@ -82,6 +83,18 @@ just ipc-test          # 138 checks, window K and L are T-080's
 cargo test -p blik-core mpv_profile
 ```
 The owner's package test: h68.sh (TODO_human H-68).
+
+## The owner's test (H-68, 2026-10-13)
+Passed, on the 0.6.37 package:
+- the headless checks against the installed blik: chrome-test 32/32, dialog-test 29/29, ipc-test
+  138/138;
+- the profile's keys by hand: "y", 18 pictures shown, no photo left the folder.
+The owner's note was about h68.sh, not blik. The script promised that "the bottom line names
+each" picture, but no chrome mode draws that. The script set no chrome, so the owner was in
+minimal, which has no bars ("a tooltip? I was in minimal chroma"). The GUI KB's lesson on
+replaying owner-test routes got this Battlefield (gui_lessons_learned b338fae).
+Follow-ups the owner asked for the same day (D-155): Shift+Enter opens the grid too, besides F8.
+mpv_tweaking will look for an mpv grid plugin that matches blik's grid.
 
 ## GUI KB feedback
 - A candidate house-style point: an app a controller drives can take the controller's player's

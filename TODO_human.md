@@ -19,22 +19,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-68** (2026-10-13, T-080 `--keys=mpv`, journal 0150; then tag v0.6.37 and a media library organizer passes the
-  flag) Try the mpv key profile in the 0.6.37 package.
-  1. Install it:
-     `cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf && cd ..`
-  2. Run the test from the repo root: `sh h68.sh`. It checks the version and runs the headless
-     tests against the installed blik (1-2 minutes, nothing on your screen). Then it opens copies
-     of `~/tmp/blik_test/PHOTOS` in `~/tmp/blik_test/h68` (removed at the end) with
-     `blik --keys=mpv`:
-     - `>` twice, `<`, Enter: next, next, back, next;
-     - f, then Esc twice: fullscreen, back to a window, still open;
-     - s, Space, Space, s: the slideshow pauses and resumes;
-     - Alt and the +/= key twice, Alt+Left, Alt+Backspace: zoom, pan, fit;
-     - F8 twice: the grid and back;
-     - Delete: nothing; r rotates; q quits.
-     You answer y or n and one line; everything goes to `h68.log`.
-  Report back: "done".
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
 session chases it until the owner moves it back to Run now or Decide.
