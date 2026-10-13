@@ -79,3 +79,9 @@ out.
 - `just test` (the package's features, `wasm` included): the plugin and config tests.
 - `BLIK=<a blik built with wasm> just plugin-test`: 12 checks in the headless sway.
 - In the package: open a photo, press `i`, see three coloured curves under the info lines.
+
+## Owner test (H-70, 2026-10-14, package 0.6.39-1)
+The package built with `rust-wasm` (so the nested wasm32 build works under makepkg). plugin-test
+passed 12/12 against the installed blik. `i` showed the three curves (the plugin ran 18 times,
+no error), and none with `[plugins] histogram = false`. The owner: "y", "y", "all good".
+Tagged v0.6.39.

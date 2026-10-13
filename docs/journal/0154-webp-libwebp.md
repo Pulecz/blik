@@ -75,3 +75,7 @@ bench/results):
 - `blik --selftest-decode <a folder holding one WebP>` with each binary, alternated.
 - `BLIK_BIN=<a blik build> python -I bench/chunks.py --run t083-webp --redo` (headless; no
   display taken).
+
+## Owner test (H-70, 2026-10-14, package 0.6.39-1)
+Both WebP pictures opened at once (16 `showing` lines for them across the session); the owner:
+"y", "all good". Tagged v0.6.39.

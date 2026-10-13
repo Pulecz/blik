@@ -126,7 +126,7 @@ R-7 on the Toshiba Z20 (H-4, journal 0153): a 15.8 MP open paints in 228 ms, `--
 zooms in ~0.15 s; D-106, D-110 and D-162 hold. D-166 order; T-089 slice 1 (pqiv and nomacs are
 GPL-3.0-or-later); T-083 WebP through libwebp (journal 0154); S20 PASS for libjxl, 10x
 (journal 0155, adoption is the owner's); T-097 the viewers' bench settings; T-090 + T-098 WASM
-plugins and the histogram (D-167, journal 0156) = 0.6.39, the owner's H-70.
+plugins and the histogram (D-167, journal 0156) = 0.6.39 TAGGED (H-70).
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 
