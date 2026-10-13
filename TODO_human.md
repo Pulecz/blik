@@ -48,6 +48,26 @@ session chases it until the owner moves it back to Run now or Decide.
   Report back: "done" (the LLM reads h57.log).
 
 ## Decide
+- **H-67** (2026-10-13, unblocks T-080 and a media library organizer's T-368) How far does blik's mpv key profile go?
+  a media library organizer will open picture lists in blik with `--keys=mpv`. Both options give these mpv keys:
+  - `>` and Enter next, `<` previous, Shift+Home / Shift+End first / last;
+  - f fullscreen, Esc leaves fullscreen and never quits;
+  - Space and p pause (slideshow and animation), q / Q quit;
+  - Alt+arrows pan, Alt++ / Alt+- zoom, Alt+Backspace fit, F8 the grid;
+  - Delete does nothing (it is mpv's on-screen-controls key);
+  - compare's pane link moves from Shift+D to Ctrl+D (Shift+D is a media library organizer's dataset key).
+  a media library organizer's own keys win in both: 1-5, j, n, a, Tab, Shift+D.
+  The options differ on the keys mpv spends on video, audio or subtitles, which do nothing on a
+  picture in mpv:
+  - **where it shows** (proposed): those keys keep blik's action. Right / Left next and
+    previous, Backspace previous, Home first, r / R rotate, d compare, w collage, s / S slideshow
+    and shuffle, 0 scale cycle, m mark, o open with, e app 1, t tree, u undo, l next, g / G
+    first and last, 6-9 move to a target slot, Ctrl+C copy, Ctrl+S save a copy.
+  - **strict**: those keys do nothing (Ctrl+C quits, as in mpv). Their actions could move to
+    the keys mpv and a media library organizer leave free (h k y B C H K M N U X Y - = ; ' \): about 14 keys for 15
+    actions, so arbitrary places.
+  The same side by side, a local page for your browser: `~/tmp/blik_test/mpv-profile.html`
+  Report back: "where it shows" or "strict".
 - **H-66** (2026-10-12, unblocks the WASM plugins, D-151, RESEARCH_plugins.md) Which three
   WASM plugins first? A plugin runs sandboxed: it sees a picture's pixels or its EXIF and returns a
   picture, a number or a name; no files, network or clock (S19 measured wasmtime at 1.84x native,
