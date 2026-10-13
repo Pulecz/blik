@@ -5333,7 +5333,8 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...>
   --single         open just the one file, no folder scan (fast on a huge or slow folder)
   --grid           start in the thumbnail grid instead of the viewer
   --keys=mpv       mpv's keys where they show on a picture (> < Enter, f, Esc leaves fullscreen,
-                   Space pause, Alt+arrows pan, F8 grid); blik's own keys stay on the rest
+                   Space pause, Alt+arrows pan, F8 / Shift+Enter grid); blik's own keys stay
+                   on the rest
   --config PATH    use this config file for the run
   --no-gpu         draw on the CPU (Mesa lavapipe, package vulkan-swrast): no graphics-card memory,
                    zooming costs CPU ([perf] gpu = false does it always)

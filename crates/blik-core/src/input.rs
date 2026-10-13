@@ -819,10 +819,13 @@ const MPV_PROFILE: &[(Mode, &str, &str)] = &[
     (Mode::Viewer, "alt+shift+equals", "zoom_in"),
     (Mode::Viewer, "alt+minus", "zoom_out"),
     (Mode::Viewer, "alt+backspace", "fit"),
+    // The grid: mpv's F8 (its playlist), and Shift+Enter since blik's own Enter is the grid (D-155).
     (Mode::Viewer, "f8", "toggle_grid"),
+    (Mode::Viewer, "shift+enter", "toggle_grid"),
     (Mode::Viewer, "delete", "none"),
     (Mode::Grid, "esc", "fullscreen_off"),
     (Mode::Grid, "f8", "toggle_grid"),
+    (Mode::Grid, "shift+enter", "toggle_grid"),
     (Mode::Grid, "delete", "none"),
     (Mode::Compare, "ctrl+d", "compare_link"),
 ];
@@ -2006,6 +2009,7 @@ mod tests {
         assert_eq!(v("alt+minus"), Some(Command::ZoomOut));
         assert_eq!(v("alt+backspace"), Some(Command::Fit));
         assert_eq!(v("f8"), Some(Command::ToggleGrid));
+        assert_eq!(v("shift+enter"), Some(Command::ToggleGrid));
         assert_eq!(v("delete"), None);
         // Keys mpv spends on video, audio or subtitles keep blik's action ("where it shows", H-67).
         assert_eq!(v("right"), Some(Command::Next));
@@ -2024,6 +2028,7 @@ mod tests {
         let g = |s: &str| km.lookup(Mode::Grid, &ch(s));
         assert_eq!(g("esc"), Some(Command::FullscreenOff));
         assert_eq!(g("f8"), Some(Command::ToggleGrid));
+        assert_eq!(g("shift+enter"), Some(Command::ToggleGrid));
         assert_eq!(g("enter"), Some(Command::ToggleGrid));
         assert_eq!(g("delete"), None);
         let c = |s: &str| km.lookup(Mode::Compare, &ch(s));

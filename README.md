@@ -55,8 +55,8 @@ next-image) - no sugar, raw CSV + charts in bench/.
   commands). With nothing named, blik starts empty and waits. The socket is owner-only and
   gone after quit. `--image-display-duration=SECS|inf` is mpv's slideshow. `--keys=mpv`
   gives mpv's keys where they show on a picture (`>` `<` Enter, f fullscreen, Esc leaves it and
-  never quits, Space pause, Alt+arrows pan, Alt++ / Alt+- zoom, Alt+Backspace fit, F8 grid,
-  Delete does nothing); blik's own keys stay on the rest (D-154). `blik
+  never quits, Space pause, Alt+arrows pan, Alt++ / Alt+- zoom, Alt+Backspace fit, F8 or
+  Shift+Enter grid, Delete does nothing); blik's own keys stay on the rest (D-154). `blik
   https://HOST/a.jpg` (or `http://`; several URLs and files form one list,
   `--http-header-fields='Name: value'` sends a login header) shows pictures held in memory and
   never written to disk; they are view-only. https checks the server against the system's

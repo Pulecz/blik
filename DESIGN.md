@@ -1660,8 +1660,9 @@ refused like any unknown flag, so the controller drops them.
   - Alt+arrows pan in mpv's direction (Alt+Left moves the picture right, the opposite of
     blik's Shift+Left); Alt+Plus / Alt+Equals zoom in, Alt+Minus zoom out; Alt+Backspace
     fit;
-  - F8 the grid (viewer and grid); Delete unbound (viewer and grid: mpv's on-screen-controls
-    key never trashes); compare Ctrl+D links the panes (Shift+D is a media library organizer's dataset key).
+  - F8 and Shift+Enter the grid (viewer and grid; Shift+Enter since D-155); Delete unbound
+    (viewer and grid: mpv's on-screen-controls key never trashes); compare Ctrl+D links the
+    panes (Shift+D is a media library organizer's dataset key).
   `<` and `>` are read from the text the key types (egui has no key for them, and an ISO
   layout's `<>` key sends none), so they work on any layout; the same frame's Comma / Period +
   Shift key event is dropped. Keys only: the mouse is unchanged. Other profiles are added by
