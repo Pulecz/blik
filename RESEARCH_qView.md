@@ -6,7 +6,8 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-09-01 measured section replaced by the published
+verified: 2026-10-13. Changelog: 2026-10-13 round 2 (T-081, D-159): how qView opens a
+big JPEG, code read; 2026-09-01 measured section replaced by the published
 2026-09-01 numbers (windowresizemode=0 confirmed); 2026-08-27 written; 2026-08-29 unfrozen
 (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked,
 measured section added, deepened). 2026-09-01 blik memory-budget / decode-to-fit lines
@@ -366,3 +367,25 @@ window auto-resize to image; .desktop Open With parser; gio subprocess trash; X1
 display-ICC probing; sort-by-type; process-per-file windows;
 formats-by-whatever-plugin-is-installed with a .desktop file that promises more than the
 binary decodes.
+
+## Round 2 (2026-10-13, T-081, T-089): how qView opens a big JPEG
+Code read under D-159. The licence is GPL-3 [LICENSE:1-2]; the source does not say "only" or
+"or later" here, and Arch packages it as "GPL3": copying any of it waits on the owner
+(D-159), so nothing below is copied.
+- **Full size, no scaled decode.** `readFile` makes a `QImageReader` with
+  `setAutoTransform(true)` and calls `read()`; it never calls `setScaledSize`
+  [src/qvimagecore.cpp:113-131]. The decoded frame is converted to
+  `Format_ARGB32_Premultiplied` [src/qvimagecore.cpp:133-137], then to the target colour
+  space [src/qvimagecore.cpp:142-156].
+- **On a worker thread.** The read runs in `QtConcurrent::run`
+  [src/qvimagecore.cpp:103-108].
+- **Memory cap.** `QImageReader::setAllocationLimit(8192)`, in MB [src/qvimagecore.cpp:24].
+- **The decoder underneath** is Qt's JPEG plugin. On this machine that is libjpeg-turbo:
+  `qt6-base` depends on `libjpeg-turbo`, and `libqjpeg.so` links `libjpeg.so.8` (ldd,
+  2026-10-13).
+- **So qView's lead on the 50 MP JPEG** (375 ms against blik's 508, BENCHMARKS 2026-10-13)
+  is the decoder, not a smaller decode. blik's viewer decodes full JPEGs with the image
+  crate's zune-jpeg. libjpeg-turbo serves blik only for scaled decodes (thumbnails, collage
+  cells; D-031), and the decode_crates spike measured it 30 % faster than zune-jpeg on a
+  full decode (spikes/decode_crates/RESULTS.md).
+- **blik: MISSING** a full JPEG decode through libjpeg-turbo in the viewer (T-081).

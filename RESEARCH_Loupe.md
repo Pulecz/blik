@@ -6,7 +6,8 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-09-16 rotate/flip write-back flipped (v0.6, journal
+verified: 2026-10-13. Changelog: 2026-10-13 round 2 (T-081, T-085, D-159): tiles and the JPEG
+decoder, code read; 2026-09-16 rotate/flip write-back flipped (v0.6, journal
 0029); 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-29 written;
 2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified claims resolved,
 blik status refreshed, measured section added). 2026-09-01 blik memory-budget /
@@ -362,3 +363,25 @@ reference implementation for blik's ruled ICC -> sRGB path.
 - Per-path-segment collation sorting through gio (async, network-friendly) is the wrong
   trade for blik's readdir-fast local scan (153k in 1-2 s); the v0.5 natural sort is a plain
   in-memory comparator.
+
+## Round 2 (2026-10-13, T-081, T-085, T-089): tiles and the JPEG decoder
+Code read under D-159. Loupe's `src/decoder/tiling.rs` is GPL-3.0-or-later [loupe
+src/decoder/tiling.rs:1-17]; glycin is MPL-2.0 OR LGPL-2.1-or-later. Both may be copied with
+their notices (D-159).
+- **A tiled renderer.** `TiledImage` composes the part of the picture in view out of smaller
+  tiles, so the whole decoded picture need not sit in the GPU's memory. It is used for SVG
+  (re-rendered per zoom) and for "large JPEGs etc where the complete decoded image would not
+  even fit in the VRAM" [loupe src/decoder/tiling.rs:19-27].
+- **Tile size:** a tile is at least 500 px a side (`MIN_TILE_SIZE`) and as large as the
+  viewport [loupe src/decoder/tiling.rs:40, 284-285]. Each tile has a zoom level and a bleed
+  border, cut away to avoid scaling artefacts at its edges [loupe
+  src/decoder/tiling.rs:42-52].
+- **The JPEG decoder** is zune-jpeg 0.5.11, through glycin's image-rs loader [glycin
+  glycin-loaders/glycin-image-rs/Cargo.toml:46]. That is the same decoder blik's viewer uses
+  today, and slower than libjpeg-turbo (RESEARCH_qView round 2).
+- **For blik:**
+  - T-085's strips over the GPU texture limit (8192 px) need exactly this: tiles of the
+    visible part, not a shrunk whole. Spike S21 starts from this design.
+  - T-081 can draw a big picture's tiles at the zoom in use instead of one downscaled
+    texture.
+- **blik: MISSING** tiles (T-085, spike S21).
