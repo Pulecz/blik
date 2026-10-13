@@ -1,8 +1,10 @@
 # RESEARCH - WASM plugins for blik: what others do, what blik could run
 
-Last verified: 2026-10-12 (three web searches; the rest of the survey is marked UNVERIFIED where
-it comes from memory).
+Last verified: 2026-10-13 (three web searches 2026-10-12; Luminary's code read 2026-10-13;
+the rest of the survey is marked UNVERIFIED where it comes from memory).
 Changelog:
+- 2026-10-13: section 6, the ruling (H-66, D-160: all eight) and what Luminary (../luminer)
+  already computes; its functions relicensed for blik (D-161).
 - 2026-10-12: created for the owner's "plan more wasm plugins, 3 new, brainstorm, research, what
   can we do?" (D-151: they come before 1.0). Three proposals at the end; the owner picks (H-66).
 
@@ -75,3 +77,28 @@ anyone sees a frame and returns a frame or a number, and nothing else.
   plugin maps EXIF tokens to a name, `blik rename --plugin X` dry-runs and applies through
   fileops (never overwrite), a test on generated files.
 - Alternates: D (LUT preview) for B, E (exposure hints) for A.
+
+## 6. The ruling (H-66, D-160) and Luminary (2026-10-13)
+The owner picked all eight and pointed at Luminary (../luminer, the owner's photo workflow
+tool, AGPL-3.0-only), which already computes part of them at import:
+- `luminary-core/src/assess.rs`:
+  - `laplacian_variance`: a 3x3 Laplacian on grey; low variance means blur, threshold
+    100-400;
+  - `exposure_stats`: mean brightness, the share of pixels >= 250 and <= 5;
+  - `channel_noise` and `mad`: noise per colour channel;
+  - a BRISQUE score from 36 features and SVR weights (`brisque_weights.rs`,
+    "OpenCV/LIVE-R2", terms UNVERIFIED).
+- `comp_photo.rs` `detect` (phone processing from EXIF: HDR+, Night Sight, ...),
+  `genre.rs` `classify` (a genre from EXIF), `xmp.rs` (`read_sidecar` / `write_sidecar`:
+  xmp:Rating, xmp:Label, dc:description).
+- Its thresholds are not yet tuned for the owner's G80 / G85 (its O-4).
+- Optional ONNX models (faces, blinks, NIMA aesthetics) stay in Luminary: not for a WASM
+  plugin.
+The owner relicensed those functions for blik under GPL-3.0-or-later (D-161). The picks,
+by contract:
+- **measure** (one assess plugin): A sharpness, E exposure, F noise / quality;
+- **pixel** (O-9): B focus peaking + clipping, D LUT preview;
+- **metadata**: C rename rule (Luminary's genre can be one of its tokens), H phone badge;
+- **built in, not a plugin**: G reading Luminary's XMP sidecars.
+Tasks: T-090 (runtime + contracts) .. T-096, after T-083 (D-160 amends D-158).
+

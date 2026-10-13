@@ -64,7 +64,11 @@ to the next picture on screen, decode = blik's own timer):
 
 **Parity (the kit's O-1, run 3):** parity-rel FAIL (1 flagged of 37), parity-g80 FAIL (8 of 60),
 parity-gallery PASS (0 of 15). Every flagged row is another viewer's screen time (loupe, nsxiv,
-oculante, imv, pqiv, qView), none of them blik's. The kit's verdict (bench_kit:D-040):
+oculante, imv, pqiv, qView), none of them blik's. Correction from bench_kit (2026-10-13, after
+this entry): on the gallery pair the capture moved (blik's gallery-warm `probe_capture_ms` 10.6
+ms on DP-1 against 6.1 headless), so those screen rows were `cap ` and not judged; the kit's
+report had wrongly said the capture held on every pair. pqiv's `next_t_image` has no value in
+any run, and four viewers' fit to the expected picture is low (T-097). The kit's verdict (bench_kit:D-040):
 - **The headless rig may stand in for DP-1** for blik's 12 internal timers (`blik_t_*`,
   `blik_decode_ms`, `blik_scale_ms`, `blik_upload_ms`), idle CPU / GTT / VRAM and
   `probe_delta_internal`.

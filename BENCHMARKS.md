@@ -41,6 +41,12 @@ screen, `decode` = blik's own decode timer.
 - Idle: CPU 0.0 %, resident memory 214.5 MB right after an open and 297.3 MB after riffling the
   camera set (decoded neighbours held), VRAM 144-193 MB.
 - The slowest decodes are JPEG XL (jxl-oxide, pure Rust), HEIC and WebP lossless.
+- How far to trust these numbers (bench_kit's README "Trust status", 2026-10-13; scores out
+  of 100, none yet checked against a known delay or an outside clock):
+  - the screen times (`open`, `next`): 70 (rows C-4, C-5);
+  - idle CPU, memory and VRAM: 75-80 (C-7);
+  - blik's own timers (`decode`): 85 (C-8);
+  - the repeat check: 75 (C-10), which catches gross drift only.
 
 ## T-067: a media library organizer's commands to a picture on screen (2026-10-12, blik 0.6.31, mpv 0.41)
 `bench/ipc_time.py` (method: bench/README, "T-067"), headless, 10 rounds, the 10 G80 JPEGs (16
