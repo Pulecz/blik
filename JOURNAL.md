@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0150 | 2026-10-13 | T-080: `--keys=mpv`, mpv's keys where they show on a picture (`>` `<` Enter, f, Esc leaves fullscreen, Space pause, Alt+arrows pan, F8 grid, Delete does nothing), blik's own on the rest; `<` / `>` read from the typed text (ipc-test 138) | (this) | D-154 |
 | 0149 | 2026-10-13 | T-054 done: blik 0.6.36's baseline on the CC0 sets, run by bench_kit (repeat check PASS; open 150 ms on 17.7 MP, next 23-32 ms at every size to 155 MP, JXL the slowest decode); the kit's O-1 closed: headless stands in for blik's timers and idle CPU / GTT / VRAM, never for screen times or idle RSS (bench_kit:D-040) | (this) | - |
 | 0148 | 2026-10-12 | T-054 `baseline-public` (blik + 2 controls on the CC0 sets) and O-1 run 3 `parity3` handed to bench_kit's night queue; T-067 parts 1 and 3 need bench modes first | (this) | D-152 |
 | 0147 | 2026-10-12 | T-068: 17 CC0 files picked and pinned (ten 17.7 MP FZ1000 camera frames, 12-155 MP sizes, a CC0 animated GIF); make-sets builds public-camera / public-sizes / public-formats (D-153); fetch and build after bench_kit's runs | (this) | D-153 |

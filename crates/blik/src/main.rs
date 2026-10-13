@@ -34,8 +34,8 @@ use blik_core::history::{Action, History, Redo};
 use blik_core::{
     base_scale, crop_grid, cull, prefetch_radius, scan_dir, scan_dir_with, sort_paths,
     write_crop_undoable, write_transform_undoable, Command, CropRect, EditOp, EditOptions, ItemId,
-    Key, KeyChord, Keymap, Limits, Mode, Mods, Nav, Palette, Playlist, Prefetcher, ScaleMode,
-    SortKey, Source, Thumbnailer, ViewState, WriteOutcome, FRAME_BYTES_ESTIMATE,
+    Key, KeyChord, KeyProfile, Keymap, Limits, Mode, Mods, Nav, Palette, Playlist, Prefetcher,
+    ScaleMode, SortKey, Source, Thumbnailer, ViewState, WriteOutcome, FRAME_BYTES_ESTIMATE,
 };
 
 mod chrome;
@@ -2401,6 +2401,12 @@ impl App {
                     self.view.set_mode(self.fullscreen_fit);
                 }
             }
+            // mpv's Esc (D-154): leave fullscreen; windowed, nothing.
+            Command::FullscreenOff => {
+                if ctx.input(|i| i.viewport().fullscreen).unwrap_or(false) {
+                    self.execute(Command::ToggleFullscreen, ctx);
+                }
+            }
             Command::ToggleFilter => {
                 self.filter = match self.filter {
                     Filter::Auto => Filter::Nearest,
@@ -3120,10 +3126,35 @@ impl eframe::App for App {
         // auto-repeat only drives movement-like commands (`Command::repeats`): riffle / zoom / pan repeat,
         // cull never does. RAW events, not the filtered `i.events`: egui's focus traversal claims Tab.
         let chords: Vec<(KeyChord, bool)> = ctx.input(|i| {
+            // `<` and `>` have no egui key (an ISO layout's `<>` key sends none at all): they come
+            // from the typed text, on any layout (D-154), and the Comma / Period + shift key event
+            // the same press sends on a US layout is dropped.
+            let typed = |c: &str| {
+                i.raw
+                    .events
+                    .iter()
+                    .any(|e| matches!(e, egui::Event::Text(t) if t == c))
+            };
+            let (lt, gt) = (typed("<"), typed(">"));
             i.raw
                 .events
                 .iter()
                 .filter_map(|ev| match ev {
+                    egui::Event::Key {
+                        key,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } if modifiers.shift
+                        && ((*key == egui::Key::Comma && lt)
+                            || (*key == egui::Key::Period && gt)) =>
+                    {
+                        None
+                    }
+                    egui::Event::Text(t) if t == "<" || t == ">" => Some((
+                        KeyChord::plain(Key::Char(if t == "<" { '<' } else { '>' })),
+                        false,
+                    )),
                     egui::Event::Key {
                         key,
                         pressed: true,
@@ -5301,6 +5332,8 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...>
   --recursive, -r  a directory loads its subfolders too (own images first, then each subfolder)
   --single         open just the one file, no folder scan (fast on a huge or slow folder)
   --grid           start in the thumbnail grid instead of the viewer
+  --keys=mpv       mpv's keys where they show on a picture (> < Enter, f, Esc leaves fullscreen,
+                   Space pause, Alt+arrows pan, F8 grid); blik's own keys stay on the rest
   --config PATH    use this config file for the run
   --no-gpu         draw on the CPU (Mesa lavapipe, package vulkan-swrast): no graphics-card memory,
                    zooming costs CPU ([perf] gpu = false does it always)
@@ -5403,6 +5436,12 @@ fn usage_error(msg: &str) -> ! {
     std::process::exit(2);
 }
 
+/// `--keys NAME`: a known key profile, or a usage error naming the profiles.
+fn key_profile(name: &str) -> KeyProfile {
+    name.parse()
+        .unwrap_or_else(|e: String| usage_error(&format!("--keys: {e}")))
+}
+
 /// Pin glibc's mmap threshold at 1 MiB so every decoded frame, fit copy and texture staging copy is its
 /// own mapping that `free` returns to the kernel at once. Left dynamic, glibc raises the threshold to the
 /// size of the last freed mapping (up to 32 MiB), after which the ~11 MB fit copies come from the thread
@@ -5432,11 +5471,17 @@ fn main() -> eframe::Result<()> {
     let mut start_grid = false;
     let mut verbose = false;
     let mut no_gpu = false;
+    let mut keys: Option<KeyProfile> = None;
     let mut config_path: Option<PathBuf> = None;
     let mut paths: Vec<PathBuf> = Vec::new();
     let mut mpv = MpvFlags::default();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
+        // `--keys=NAME`: a key profile over the config's keys (T-080, D-154).
+        if let Some(name) = a.strip_prefix("--keys=") {
+            keys = Some(key_profile(name));
+            continue;
+        }
         // mpv's `--name=value` spelling (T-063): what a controller that drives mpv passes.
         if let Some((name, value)) = a.split_once('=').filter(|(n, _)| n.starts_with("--")) {
             mpv.set(name, value.to_string());
@@ -5461,6 +5506,13 @@ fn main() -> eframe::Result<()> {
             "--grid" => start_grid = true,
             "--verbose" | "-v" => verbose = true,
             "--no-gpu" => no_gpu = true,
+            "--keys" => match args.next() {
+                Some(name) => keys = Some(key_profile(&name)),
+                None => usage_error(&format!(
+                    "--keys needs a profile name ({})",
+                    KeyProfile::NAMES.join(", ")
+                )),
+            },
             "--config" => match args.next() {
                 Some(p) => config_path = Some(PathBuf::from(p)),
                 None => usage_error("--config needs a PATH"),
@@ -5612,6 +5664,11 @@ fn main() -> eframe::Result<()> {
     let mut loaded = blik_core::config::load(config_path.as_deref());
     if no_gpu {
         loaded.perf_gpu = false;
+    }
+    // The key profile goes over the config's tables, which the first start writes in full (D-154).
+    if let Some(profile) = keys {
+        let w = loaded.keymap.apply_profile(profile);
+        loaded.warnings.extend(w);
     }
     // URL pictures (T-064, D-134, D-128): `[plugins] http` and `[http] max_mb`, before any list is read.
     blik_core::source::configure_http(loaded.plugins_http, loaded.http_max_mb as u64);

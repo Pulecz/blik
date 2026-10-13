@@ -233,6 +233,24 @@ def sway_title(rig_env, app_id="blik"):
     return found
 
 
+def sway_node(rig_env, pid):
+    """The sway tree node of the window owned by `pid`, or None."""
+    tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=rig_env, capture_output=True,
+                                     text=True, check=True).stdout)
+    stack = [tree]
+    while stack:
+        n = stack.pop()
+        if n.get("pid") == pid:
+            return n
+        stack += n.get("nodes", []) + n.get("floating_nodes", [])
+    return None
+
+
+def fullscreen(rig_env, pid):
+    n = sway_node(rig_env, pid)
+    return bool(n and n.get("fullscreen_mode"))
+
+
 def run(rig, kb):
     env = rig.env_for("blik", fresh=True)
     drv = rig.driver_env()
@@ -445,6 +463,68 @@ def run(rig, kb):
         check("a stale socket is replaced on the next start", cd.cmd("get_property", "playlist-count").get("data") == 0)
         cd.ok("D: quit", "quit")
         check("D: exits and removes the socket", wait_for(lambda: d.proc.poll() is not None, timeout=5) and not sock_b.exists())
+
+        # ---- T-080: --keys=mpv, mpv's keys where they show on a picture (D-154) ----
+        sock_k = rt / "blik-k.sock"
+        k = start(sock_k, "--keys=mpv", *map(str, pics[:3]))
+        ck = Client(sock_k)
+        ck.ok("K: observe playlist-pos", "observe_property", 1, "playlist-pos")
+        ck.ok("K: observe pause", "observe_property", 2, "pause")
+        check("K: the first picture is shown", wait_for(lambda: k.showing(pics[0])))
+        if not check("K: focus guard before keys", wait_for(
+                lambda: ck.cmd("get_property", "focused").get("data") is True)):
+            raise RuntimeError("blik K is not focused - no key sent")
+        m = ck.mark()
+        kb.tap("shift+period")
+        check("K: > -> next (playlist-pos 1)", ck.prop("playlist-pos", 1, m))
+        m = ck.mark()
+        kb.tap("Return")
+        check("K: Enter -> next (playlist-pos 2)", ck.prop("playlist-pos", 2, m))
+        m = ck.mark()
+        kb.tap("shift+comma")
+        check("K: < -> previous (playlist-pos 1)", ck.prop("playlist-pos", 1, m))
+        m = ck.mark()
+        kb.tap("space")
+        check("K: Space -> pause true", ck.prop("pause", True, m))
+        m = ck.mark()
+        kb.tap("space")
+        check("K: Space again -> pause false", ck.prop("pause", False, m))
+        kb.tap("f")
+        check("K: f -> fullscreen", wait_for(lambda: fullscreen(drv, k.proc.pid)))
+        kb.tap("Escape")
+        check("K: Esc -> windowed again", wait_for(lambda: not fullscreen(drv, k.proc.pid)))
+        kb.tap("Escape")
+        time.sleep(0.5)
+        check("K: Esc while windowed does not quit", k.proc.poll() is None
+              and ck.cmd("get_property", "playlist-count").get("data") == 3)
+        kb.tap("Delete")
+        kb.tap("alt+BackSpace")
+        time.sleep(0.5)
+        check("K: Delete trashes nothing (the shown file stays)", pics[1].exists() and k.proc.poll() is None)
+        kb.tap("q")
+        check("K: q quits, the socket is gone",
+              wait_for(lambda: k.proc.poll() is not None, timeout=5) and not sock_k.exists())
+
+        # Without the flag, Enter is still blik's grid: no playlist change.
+        sock_l = rt / "blik-l.sock"
+        lw = start(sock_l, *map(str, pics[:3]))
+        cl = Client(sock_l)
+        cl.ok("L: observe playlist-pos", "observe_property", 1, "playlist-pos")
+        check("L: the first picture is shown", wait_for(lambda: lw.showing(pics[0])))
+        if not check("L: focus guard before keys", wait_for(
+                lambda: cl.cmd("get_property", "focused").get("data") is True)):
+            raise RuntimeError("blik L is not focused - no key sent")
+        m = cl.mark()
+        kb.tap("Return")
+        time.sleep(1.0)
+        with cl.lock:
+            moved = [e for e in cl.events[m:] if e.get("name") == "playlist-pos"]
+        check("L: without --keys, Enter does not move the list", not moved, str(moved))
+        cl.ok("L: quit", "quit")
+        check("L: exits", wait_for(lambda: lw.proc.poll() is not None, timeout=5))
+        r = subprocess.run([str(BLIK), "--keys=vim"], env=env, capture_output=True, text=True, timeout=10)
+        check("--keys=vim is refused (exit 2, names the profiles)",
+              r.returncode == 2 and "unknown key profile 'vim'" in r.stderr and "mpv" in r.stderr, r.stderr[:200])
 
         # ---- T-066: --version names the features; [plugins] ipc = false; [ipc] server = "auto" ----
         ver = subprocess.run([str(BLIK), "--version"], env=env, capture_output=True, text=True, timeout=10).stdout

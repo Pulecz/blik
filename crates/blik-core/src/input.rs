@@ -169,6 +169,8 @@ pub enum Command {
     ToggleFilter,
     /// Fullscreen on / off; entering applies `[view] fullscreen_fit` (T-009).
     ToggleFullscreen,
+    /// Leave fullscreen; windowed, nothing (mpv's Esc, the `mpv` key profile, D-154).
+    FullscreenOff,
     /// Copy the shown image (the file's bytes, with its MIME type) / its path to the clipboard
     /// (T-008, D-081).
     CopyImage,
@@ -348,6 +350,7 @@ impl Command {
             Command::Recent => "recent",
             Command::ToggleFilter => "toggle_filter",
             Command::ToggleFullscreen => "toggle_fullscreen",
+            Command::FullscreenOff => "fullscreen_off",
             Command::CopyImage => "copy_image",
             Command::CopyPath => "copy_path",
             Command::Help => "help",
@@ -375,8 +378,8 @@ impl Command {
             ZoomIn | ZoomOut | Fit | ScaleFit | ScaleFill | ScaleActual | ScaleWidth
             | ScaleHeight | ScaleCycleNext | ScaleCyclePrev | RotateCW | RotateCCW | TogglePlay
             | FramePrev | FrameNext | ToggleInfo | ToggleSlideshow | ToggleGrid | ToggleFilter
-            | ToggleFullscreen | SlideshowSlower | SlideshowFaster | SlideshowShuffle
-            | SetChrome(_) | MenuBar => "view",
+            | ToggleFullscreen | FullscreenOff | SlideshowSlower | SlideshowFaster
+            | SlideshowShuffle | SetChrome(_) | MenuBar => "view",
             CompareToggle | CompareSwap | ComparePromote | CompareBlink | CompareFlip
             | CompareLink | CompareLinkMode => "compare",
             CollageToggle | CollageLayout | CollageMore | CollageFewer | CollageLeft
@@ -535,6 +538,7 @@ impl FromStr for Command {
             "recent" => Command::Recent,
             "toggle_filter" => Command::ToggleFilter,
             "toggle_fullscreen" => Command::ToggleFullscreen,
+            "fullscreen_off" => Command::FullscreenOff,
             "copy_image" => Command::CopyImage,
             "copy_path" => Command::CopyPath,
             "open_with" => Command::OpenWithMenu,
@@ -776,6 +780,79 @@ impl Mode {
             Mode::Tree => "tree",
             Mode::Compare => "compare",
             Mode::Collage => "collage",
+        }
+    }
+}
+
+/// A built-in key profile, laid over the keymap after the config (`--keys=NAME`, T-080, D-154).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyProfile {
+    /// mpv's keys for the same actions, for a list a controller such as a media library organizer opens: a key whose
+    /// mpv action shows on a picture does it; a key mpv spends on video, audio or subtitles keeps
+    /// blik's action.
+    Mpv,
+}
+
+/// The `mpv` profile as config lines: (table, chord, command); "none" unbinds. `<` and `>` are the
+/// typed characters (the front-end reads them from the text, any layout). mpv's Alt+arrows move the
+/// picture the other way from blik's shift+arrows: Alt+Left moves it right.
+const MPV_PROFILE: &[(Mode, &str, &str)] = &[
+    (Mode::Viewer, ">", "next"),
+    (Mode::Viewer, "enter", "next"),
+    (Mode::Viewer, "<", "prev"),
+    (Mode::Viewer, "shift+home", "first"),
+    (Mode::Viewer, "shift+end", "last"),
+    (Mode::Viewer, "f", "toggle_fullscreen"),
+    (Mode::Viewer, "esc", "fullscreen_off"),
+    (Mode::Viewer, "space", "toggle_play"),
+    (Mode::Viewer, "shift+q", "quit"),
+    (Mode::Viewer, "ctrl+w", "quit"),
+    (Mode::Viewer, "shift+i", "toggle_info"),
+    (Mode::Viewer, "alt+left", "pan_right"),
+    (Mode::Viewer, "alt+right", "pan_left"),
+    (Mode::Viewer, "alt+up", "pan_down"),
+    (Mode::Viewer, "alt+down", "pan_up"),
+    // mpv's Alt++: `+` comes with shift on most layouts, or alone from the keypad.
+    (Mode::Viewer, "alt+plus", "zoom_in"),
+    (Mode::Viewer, "alt+shift+plus", "zoom_in"),
+    (Mode::Viewer, "alt+equals", "zoom_in"),
+    (Mode::Viewer, "alt+shift+equals", "zoom_in"),
+    (Mode::Viewer, "alt+minus", "zoom_out"),
+    (Mode::Viewer, "alt+backspace", "fit"),
+    (Mode::Viewer, "f8", "toggle_grid"),
+    (Mode::Viewer, "delete", "none"),
+    (Mode::Grid, "esc", "fullscreen_off"),
+    (Mode::Grid, "f8", "toggle_grid"),
+    (Mode::Grid, "delete", "none"),
+    (Mode::Compare, "ctrl+d", "compare_link"),
+];
+
+impl KeyProfile {
+    /// Every profile's name, for the usage line.
+    pub const NAMES: [&'static str; 1] = ["mpv"];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            KeyProfile::Mpv => "mpv",
+        }
+    }
+
+    fn entries(self) -> &'static [(Mode, &'static str, &'static str)] {
+        match self {
+            KeyProfile::Mpv => MPV_PROFILE,
+        }
+    }
+}
+
+impl FromStr for KeyProfile {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        match s.trim() {
+            "mpv" => Ok(KeyProfile::Mpv),
+            other => Err(format!(
+                "unknown key profile '{other}' (profiles: {})",
+                KeyProfile::NAMES.join(", ")
+            )),
         }
     }
 }
@@ -1257,6 +1334,27 @@ impl Keymap {
         }
         warnings
     }
+
+    /// Lay a key profile over the keymap (T-080, D-154): after the config's `[keys.*]` tables, which
+    /// the first start writes in full and would otherwise undo it. Returns `apply_table`'s warnings
+    /// (none for a built-in profile; a unit test holds that).
+    pub fn apply_profile(&mut self, profile: KeyProfile) -> Vec<String> {
+        let mut warnings = Vec::new();
+        for mode in [Mode::Viewer, Mode::Grid, Mode::Compare] {
+            let entries: Vec<(String, String)> = profile
+                .entries()
+                .iter()
+                .filter(|(m, _, _)| *m == mode)
+                .map(|(_, k, c)| (k.to_string(), c.to_string()))
+                .collect();
+            warnings.extend(
+                self.apply_table(mode, &entries)
+                    .into_iter()
+                    .map(|w| format!("key profile {}: {w}", profile.name())),
+            );
+        }
+        warnings
+    }
 }
 
 #[cfg(test)]
@@ -1486,6 +1584,7 @@ mod tests {
             Command::Help,
             Command::ToggleFilter,
             Command::ToggleFullscreen,
+            Command::FullscreenOff,
             Command::CopyImage,
             Command::CopyPath,
             Command::ScaleFill,
@@ -1876,5 +1975,83 @@ mod tests {
             None
         );
         assert_eq!(w.len(), 1);
+    }
+
+    /// The `mpv` profile (T-080, D-154): mpv's keys where their action shows on a picture, blik's
+    /// own everywhere else, laid over a keymap that already holds the config's full tables.
+    #[test]
+    fn mpv_profile_binds_mpv_keys_and_keeps_the_rest() {
+        let ch = |s: &str| s.parse::<KeyChord>().unwrap();
+        let mut km = Keymap::defaults();
+        assert_eq!(km.apply_profile(KeyProfile::Mpv), Vec::<String>::new());
+        let v = |s: &str| km.lookup(Mode::Viewer, &ch(s));
+        assert_eq!(v(">"), Some(Command::Next));
+        assert_eq!(v("enter"), Some(Command::Next));
+        assert_eq!(v("<"), Some(Command::Prev));
+        assert_eq!(v("shift+home"), Some(Command::First));
+        assert_eq!(v("shift+end"), Some(Command::Last));
+        assert_eq!(v("f"), Some(Command::ToggleFullscreen));
+        assert_eq!(v("esc"), Some(Command::FullscreenOff));
+        assert_eq!(v("space"), Some(Command::TogglePlay));
+        assert_eq!(v("p"), Some(Command::TogglePlay));
+        assert_eq!(v("q"), Some(Command::Quit));
+        assert_eq!(v("shift+q"), Some(Command::Quit));
+        assert_eq!(v("ctrl+w"), Some(Command::Quit));
+        assert_eq!(v("shift+i"), Some(Command::ToggleInfo));
+        assert_eq!(v("alt+left"), Some(Command::PanRight));
+        assert_eq!(v("alt+right"), Some(Command::PanLeft));
+        assert_eq!(v("alt+up"), Some(Command::PanDown));
+        assert_eq!(v("alt+down"), Some(Command::PanUp));
+        assert_eq!(v("alt+shift+plus"), Some(Command::ZoomIn));
+        assert_eq!(v("alt+minus"), Some(Command::ZoomOut));
+        assert_eq!(v("alt+backspace"), Some(Command::Fit));
+        assert_eq!(v("f8"), Some(Command::ToggleGrid));
+        assert_eq!(v("delete"), None);
+        // Keys mpv spends on video, audio or subtitles keep blik's action ("where it shows", H-67).
+        assert_eq!(v("right"), Some(Command::Next));
+        assert_eq!(v("left"), Some(Command::Prev));
+        assert_eq!(v("backspace"), Some(Command::Prev));
+        assert_eq!(v("home"), Some(Command::First));
+        assert_eq!(v("r"), Some(Command::RotateCW));
+        assert_eq!(v("d"), Some(Command::CompareToggle));
+        assert_eq!(v("w"), Some(Command::CollageToggle));
+        assert_eq!(v("s"), Some(Command::ToggleSlideshow));
+        assert_eq!(v("0"), Some(Command::ScaleCycleNext));
+        assert_eq!(v("m"), Some(Command::MarkToggle));
+        assert_eq!(v("o"), Some(Command::OpenWithMenu));
+        assert_eq!(v("u"), Some(Command::Undo));
+        assert_eq!(v("ctrl+c"), Some(Command::CopyImage));
+        let g = |s: &str| km.lookup(Mode::Grid, &ch(s));
+        assert_eq!(g("esc"), Some(Command::FullscreenOff));
+        assert_eq!(g("f8"), Some(Command::ToggleGrid));
+        assert_eq!(g("enter"), Some(Command::ToggleGrid));
+        assert_eq!(g("delete"), None);
+        let c = |s: &str| km.lookup(Mode::Compare, &ch(s));
+        assert_eq!(c("ctrl+d"), Some(Command::CompareLink));
+        assert_eq!(c("esc"), Some(Command::CompareToggle));
+        assert_eq!(c("delete"), None);
+        // Without the profile, the defaults are untouched.
+        let d = Keymap::defaults();
+        assert_eq!(
+            d.lookup(Mode::Viewer, &ch("enter")),
+            Some(Command::ToggleGrid)
+        );
+        assert_eq!(d.lookup(Mode::Viewer, &ch("esc")), Some(Command::Quit));
+        assert_eq!(d.lookup(Mode::Viewer, &ch("delete")), Some(Command::Trash));
+    }
+
+    #[test]
+    fn key_profile_names() {
+        assert_eq!("mpv".parse::<KeyProfile>(), Ok(KeyProfile::Mpv));
+        assert_eq!(KeyProfile::Mpv.name(), "mpv");
+        let e = "vim".parse::<KeyProfile>().unwrap_err();
+        assert!(
+            e.contains("unknown key profile 'vim'") && e.contains("mpv"),
+            "{e}"
+        );
+        assert_eq!(
+            "fullscreen_off".parse::<Command>(),
+            Ok(Command::FullscreenOff)
+        );
     }
 }

@@ -264,6 +264,7 @@ impl Command {
             C::CollageToggle => "Collage",
             C::ToggleFilter => "Pixel filter",
             C::ToggleFullscreen => "Full screen",
+            C::FullscreenOff => "Leave full screen",
             C::Trash => "Move to trash",
             C::DeletePermanent => "Delete permanently",
             C::Undo => "Undo",

@@ -56,7 +56,7 @@ pub use edit::{
     write_transform_undoable, BulkClass, BulkResult, CropRect, EditOp, EditOptions, Orient,
     WriteOutcome,
 };
-pub use input::{Command, Key, KeyChord, Keymap, Mode, Mods};
+pub use input::{Command, Key, KeyChord, KeyProfile, Keymap, Mode, Mods};
 pub use playlist::{Item, ItemId, Playlist};
 pub use prefetch::{prefetch_radius, Limits, Prefetcher, Ready, FRAME_BYTES_ESTIMATE};
 
