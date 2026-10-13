@@ -1,5 +1,10 @@
 # RESEARCH: Satty
 
+> D-159 (2026-10-13): blik is GPL-3.0-or-later (D-129), so this file's "behavior + ideas
+> only" guard is superseded where the licence named below allows code reuse: MIT, BSD,
+> Apache-2.0, MPL-2.0, LGPL and GPL-2.0-or-later / GPL-3.0-or-later code may be copied with
+> its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
+
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
 verified: 2026-09-22. Changelog: 2026-10-01 crop grammar flipped to HAVE (blik v0.6 crop,
 journal 0032); 2026-09-22 written (owner asked for the annotation study; clone at

@@ -1,5 +1,10 @@
 # RESEARCH: pqiv
 
+> D-159 (2026-10-13): blik is GPL-3.0-or-later (D-129), so this file's "behavior + ideas
+> only" guard is superseded where the licence named below allows code reuse: MIT, BSD,
+> Apache-2.0, MPL-2.0, LGPL and GPL-2.0-or-later / GPL-3.0-or-later code may be copied with
+> its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
+
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
 verified: 2026-09-01. Changelog: 2026-09-01 [keys.tree] landed (v0.5); 2026-09-01 natural
 sort flipped to HAVE (v0.5 default); 2026-09-01 measured section replaced by the published

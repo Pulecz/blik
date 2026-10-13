@@ -1,5 +1,10 @@
 # RESEARCH: culling-tools
 
+> D-159 (2026-10-13): blik is GPL-3.0-or-later (D-129), so this file's "behavior + ideas
+> only" guard is superseded where the licence named below allows code reuse: MIT, BSD,
+> Apache-2.0, MPL-2.0, LGPL and GPL-2.0-or-later / GPL-3.0-or-later code may be copied with
+> its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
+
 Tools: Photo Mechanic, FastRawViewer, Narrative Select, AfterShoot, darktable culling,
 digiKam Light Table.
 

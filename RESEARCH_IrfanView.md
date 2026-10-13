@@ -1,5 +1,8 @@
 # RESEARCH: IrfanView
 
+> D-159 (2026-10-13): proprietary, so this file stays behaviour only; no code may be
+> copied. T-089 re-checks the behaviour.
+
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
 verified: 2026-09-01. Changelog: 2026-10-11 the slideshow line gains T-065 (shuffle, fade, progress line, collage
 pages; journal 0129); 2026-09-01 runtime set-target + recent dirs flipped to HAVE

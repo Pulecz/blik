@@ -1,5 +1,10 @@
 # RESEARCH: vimiv-qt
 
+> D-159 (2026-10-13): blik is GPL-3.0-or-later (D-129), so this file's "behavior + ideas
+> only" guard is superseded where the licence named below allows code reuse: MIT, BSD,
+> Apache-2.0, MPL-2.0, LGPL and GPL-2.0-or-later / GPL-3.0-or-later code may be copied with
+> its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
+
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
 verified: 2026-08-29. Changelog: 2026-08-27 written; 2026-08-29 unfrozen (rule change);
 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, maintenance

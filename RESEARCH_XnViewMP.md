@@ -1,5 +1,8 @@
 # RESEARCH: XnViewMP
 
+> D-159 (2026-10-13): proprietary, so this file stays behaviour only; no code may be
+> copied. T-089 re-checks the behaviour.
+
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
 verified: 2026-09-01. Changelog: 2026-09-01 tree flipped to HAVE (v0.5 built); 2026-09-01
 natural sort flipped to HAVE (v0.5 default); 2026-09-01 blik RSS/map line updated to the
