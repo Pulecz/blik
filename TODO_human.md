@@ -19,6 +19,18 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-70** (2026-10-14, the package test of 0.6.39; tags v0.6.39) WebP read through libwebp
+  (T-083) and the WASM plugins with the RGB histogram in the `i` overlay (T-090, T-098). The
+  package now also needs `rust-wasm` to build (makepkg -s installs it).
+  1. Build and install the package:
+     ```
+     cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf
+     ```
+  2. Run the test from the repo root; it says what to press and asks two y / n questions:
+     ```
+     cd ~/playground/claude/image_viewer_organizator && sh h70.sh
+     ```
+  Report back: "done" (the LLM reads h70.log).
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
