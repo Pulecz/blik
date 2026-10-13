@@ -246,6 +246,10 @@ pub struct LoadedConfig {
     /// `[advanced] open_folder_limit` (H-63, D-148, default 20000): File > Open folder... refuses a folder
     /// holding more pictures than this, with a line saying why; 0 = no limit.
     pub open_folder_limit: usize,
+    /// `[advanced] jpeg_scaled_first_paint` (D-165, default true): a JPEG at least twice the window
+    /// paints first from libjpeg-turbo's scaled decode and a zoom brings the full one (D-162); false
+    /// decodes every JPEG in full at once. The collage always decodes scaled.
+    pub jpeg_scaled_first_paint: bool,
     /// `[view] transparency` (D-083): "checker" (default) paints a checkerboard behind images, so
     /// transparent parts show as transparent; "background" keeps the plain `[colors]` background.
     pub view_checker: bool,
@@ -358,6 +362,7 @@ impl LoadedConfig {
             view_recursive: false,
             open_folder_recursive: true,
             open_folder_limit: DEFAULT_OPEN_FOLDER_LIMIT,
+            jpeg_scaled_first_paint: true,
             view_checker: true,
             clipboard_image: crate::clipboard::DEFAULT_IMAGE_COMMAND
                 .iter()
@@ -555,7 +560,10 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
         &["counts", "show_hidden", "width", "open_on_start", "recent"],
     ),
     ("session", &["resume", "remember"]),
-    ("advanced", &["open_folder_limit"]),
+    (
+        "advanced",
+        &["open_folder_limit", "jpeg_scaled_first_paint"],
+    ),
     (
         "edit",
         &[
@@ -651,6 +659,14 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         "open_folder_limit",
         &(0..=100_000_000),
         DEFAULT_OPEN_FOLDER_LIMIT,
+        label,
+        w,
+    );
+    cfg.jpeg_scaled_first_paint = section_bool(
+        &table,
+        "advanced",
+        "jpeg_scaled_first_paint",
+        true,
         label,
         w,
     );
@@ -1938,6 +1954,10 @@ mod tests {
         assert_eq!(
             parse("[advanced]\nopen_folder_limit = 0\n", "t").open_folder_limit,
             0
+        );
+        assert!(cfg.jpeg_scaled_first_paint);
+        assert!(
+            !parse("[advanced]\njpeg_scaled_first_paint = false\n", "t").jpeg_scaled_first_paint
         );
         let neg = parse("[advanced]\nopen_folder_limit = -1\n", "t");
         assert_eq!(neg.open_folder_limit, DEFAULT_OPEN_FOLDER_LIMIT);

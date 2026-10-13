@@ -684,5 +684,11 @@ q = "quit"
 #     picture past the limit, so a refusal is quick. A pick of your home folder or a whole disk can
 #     hold 100,000 pictures. 0 = no limit (0 .. 100000000). The command line, drops and the tree's
 #     shift+Enter are never limited: there you asked for that folder by name.
+#   jpeg_scaled_first_paint: a JPEG at least twice the size of the window is first shown from a
+#     smaller decode that still fills the window (fast, small in memory), and zooming in brings the
+#     full picture a moment later (D-162). false decodes every JPEG in full at once: sharp at any
+#     zoom from the start, slower to open and riffle big pictures. The collage always uses the
+#     smaller decode.
 # [advanced]
 # open_folder_limit = 20000
+# jpeg_scaled_first_paint = true

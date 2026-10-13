@@ -360,6 +360,8 @@ struct App {
     open_folder_recursive: bool,
     /// `[advanced] open_folder_limit` (D-148): Open folder refuses more pictures than this; 0 = no limit.
     open_folder_limit: usize,
+    /// `[advanced] jpeg_scaled_first_paint` (D-165): the viewer's JPEGs paint first from the scaled decode.
+    jpeg_scaled_first_paint: bool,
     /// `[ui] picker_path_line` (D-149): Open / Open folder start with the picker's path line ready.
     picker_path_line: bool,
     /// `[clipboard]` argv templates and the copy in flight (its success message, or why it failed).
@@ -672,6 +674,7 @@ impl App {
         let view_recursive = loaded.view_recursive;
         let open_folder_recursive = loaded.open_folder_recursive;
         let open_folder_limit = loaded.open_folder_limit;
+        let jpeg_scaled_first_paint = loaded.jpeg_scaled_first_paint;
         let picker_path_line = loaded.ui_picker_path_line;
         let open_with = loaded.open_with.clone();
         let session_resume = loaded.session_resume;
@@ -766,6 +769,7 @@ impl App {
             view_recursive,
             open_folder_recursive,
             open_folder_limit,
+            jpeg_scaled_first_paint,
             picker_path_line,
             session,
             session_resume,
@@ -3053,7 +3057,7 @@ impl eframe::App for App {
                     (r.height() * ppp).round().max(1.0) as u32,
                 ),
                 max_dim: self.max_tex,
-                scaled_jpeg: true,
+                scaled_jpeg: self.jpeg_scaled_first_paint,
             });
             self.refocus();
         }
@@ -3566,8 +3570,9 @@ impl App {
             ),
             max_dim: self.max_tex,
             // A JPEG at least twice the window decodes at libjpeg-turbo's scale that still covers it,
-            // in the viewer too (T-081, DESIGN 19): a zoom past it asks for the full decode below.
-            scaled_jpeg: true,
+            // in the viewer too (T-081, D-162) unless `[advanced] jpeg_scaled_first_paint = false`
+            // (D-165): a zoom past it asks for the full decode below. The collage always does.
+            scaled_jpeg: collage_rects.is_some() || self.jpeg_scaled_first_paint,
         });
         let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
         // Compare view (D-136): the active picture draws in the first cell, the reference in the second.
