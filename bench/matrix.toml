@@ -684,3 +684,31 @@ estimate_min = 2
 id = "hl-gallery"
 args = ["--rig", "headless", "--set", "public-camera", "--viewers", "blik", "--runs", "1", "--gallery", "--gallery-runs", "2"]
 estimate_min = 2
+
+# T-081 (D-162, journal 0151): the DP-1 screen times of blik 0.6.38's JPEG decode (libjpeg-turbo, a scaled
+# first paint), the same args as baseline-public's chunks, blik + the two controls (D-152); for bench_kit's
+# next DP-1 session (handoff 2026-10-13). Compare each chunk with baseline-public's of the same id.
+[t081-dp1]
+note = "T-081 on DP-1: camera-warm and the three size chunks of baseline-public again, on blik 0.6.38 (journal 0151); fresh-ish boot, governor performance, swayidle stopped"
+command = ["python", "-I", "bench/bench.py", "--no-net"]
+checks = { display = "DP-1", mode = "3440x1440@175Hz", disk = "bench", contenders = ["blik", "swayimg", "qview"] }
+
+[[t081-dp1.chunk]]
+id = "camera-warm"
+args = ["--set", "public-camera", "--runs", "20", "--next", "--viewers", "blik,swayimg,qview"]
+estimate_min = 12
+
+[[t081-dp1.chunk]]
+id = "sizes-12-24"
+args = ["--set", "public-sizes", "--runs", "5", "--next", "--idle", "--idle-runs", "2", "--first", "b-12mp.jpg", "--second", "c-24mp.jpg", "--viewers", "blik,swayimg,qview"]
+estimate_min = 7
+
+[[t081-dp1.chunk]]
+id = "sizes-50-58"
+args = ["--set", "public-sizes", "--runs", "3", "--next", "--first", "d-50mp.jpg", "--second", "e-58mp.jpg", "--viewers", "blik,swayimg,qview"]
+estimate_min = 4
+
+[[t081-dp1.chunk]]
+id = "sizes-pano"
+args = ["--set", "public-sizes", "--runs", "3", "--next", "--first", "f-pano-79mp.jpg", "--second", "g-pano-155mp.jpg", "--viewers", "blik,swayimg,qview"]
+estimate_min = 4
