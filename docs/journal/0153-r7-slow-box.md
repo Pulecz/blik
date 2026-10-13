@@ -139,8 +139,13 @@ On the Ryzen, in the same mode, a zoom step costs 0.5 s of CPU and is quiet afte
 ## After the run (exarch's reply, 2026-10-13, exarch d5cbd75)
 - **The box is clean after the crash.** No pacman lock, and no failed units. The last pacman
   transaction (blik's install, 17:53) had completed (exarch journal 0023).
-- **A battery guard is coming** (exarch:D-046): for the notebooks, upower runs and powers
-  the box off at 5 %. It counts as not in place until exarch's H-9, an unplug test, reports.
+- **The battery guard is in place** (exarch:D-046; confirmed by exarch's drain test H-9 at
+  20:38, its handoff rewritten 22:42, exarch 61a165e). upower is enabled on the notebooks,
+  and powers the box off cleanly at 5 % (low 20 %, critical 10 %). In the test, upowerd
+  alone, under a bare sway session, asked logind to power off ("Syncing filesystems"). Open
+  risk (unverified): the Z20 drains one battery after the other, and upower acts on the
+  combined charge; a flat death above 5 % goes to exarch.
+- **`exarch upgrade` refuses** a host on battery (exarch:D-047).
 - **Before the next run, read the power state:**
   - `exarch -c ~/exarch-fleet/exarch-config facts z20` prints `power` (mains online /
     offline / none, each battery's percent and health);
