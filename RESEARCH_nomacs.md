@@ -14,8 +14,11 @@ measured section added). 2026-09-01 blik memory-budget / decode-to-fit lines sup
 full clone, HEAD 7633e737 2026-08-26 = tag 3.23.3 + 32). All file:line below are relative to
 ImageLounge/src unless prefixed and were re-read 2026-08-29. Installed here: nomacs
 1:3.23.3-1 (Arch), NOT launched for this pass (it opens a window on most flags). License:
-GPL-3.0 (confirmed). Lang: C++ / Qt6 ONLY - the build refuses anything else ("only Qt6 is
-supported") [../CMakeLists.txt:79-80]. The 2026-08-27 header's "Qt5-6" is superseded.
+GPL-3.0-or-later (T-089, 2026-10-13, from the source headers: "either version 3 of the
+License, or (at your option) any later version" [DkCore/DkActionManager.cpp:14-16]; the
+bundled 3rdparty/libqpsd is LGPL-2.1-or-later), so its code may be copied under D-159. Lang:
+C++ / Qt6 ONLY - the build refuses anything else ("only Qt6 is supported")
+[../CMakeLists.txt:79-80]. The 2026-08-27 header's "Qt5-6" is superseded.
 Upstream: github.com/nomacs/nomacs. Maintenance state (GitHub API, 2026-08-29): ACTIVE -
 last push 2026-08-26; two release lines run in parallel: stable 3.22.x (3.22.0 2025-12-28,
 3.22.1 2026-04-17, 3.22.2 2026-08-26 = "security updates in libraries", arm64 AppImage) and

@@ -146,6 +146,30 @@ GIMP, Krita, Pinta, MyPaint, Drawing, KolourPaint, AzPainter, mtPaint, Pixelitor
 PhotoFlare, and the annotation tools (Satty, Swappy, Gradia). blik defers all pixel/color
 editing to these.
 
+## Licences and code reuse (D-159, T-089)
+Read from each clone in reference/, not from a package description. Under D-159, "copy"
+means the code may be copied with its notices; "per case" means only with the owner's yes,
+because it would make blik GPL-3.0-only. Started 2026-10-13 (T-089 slice 1); the other
+clones in reference/ are pending, and T-089 adds a row as it reads each.
+
+| program | licence, from its source | evidence | reuse |
+|---|---|---|---|
+| swayimg | MIT | LICENSE; `SPDX-License-Identifier: MIT` in 167 files | copy |
+| pqiv | GPL-3.0-or-later | pqiv.c:7-9 ("either version 3 ... or (at your option) any later version") | copy |
+| nomacs | GPL-3.0-or-later (3rdparty/libqpsd LGPL-2.1-or-later) | ImageLounge/src/DkCore/DkActionManager.cpp:14-16 | copy |
+| qView | GPL-3.0, no "or later" grant | LICENSE; no header in src/, nothing in the README | per case |
+| Loupe | GPL-3.0-or-later | Cargo.toml; SPDX in 49 files | copy |
+| glycin | MPL-2.0 OR LGPL-2.1-or-later | Cargo.toml; LICENSE-MPL-2.0, LICENSE-LGPL-2.1 | copy |
+| Geeqie | GPL-2.0-or-later | SPDX in 15 files | copy |
+| emulsion, oculante, oxipng | MIT | Cargo.toml | copy |
+| feh | MIT-style | COPYING:4 | copy |
+| imv | MIT-style | LICENSE:3 | copy |
+| shufti | BSD-2-Clause | LICENSE:1 | copy |
+| Qt image plugins (qView's WebP / JPEG) | GPL-3.0-only / LGPL-3.0-only | `pacman -Qi qt6-imageformats` | LGPL parts copy |
+
+D-159's own list stays the rule for programs without a clone here: proprietary viewers are
+behaviour only, AGPL is per case, unrar never.
+
 ## Positioning / market gap
 
 ### Why are there SO MANY image viewers?

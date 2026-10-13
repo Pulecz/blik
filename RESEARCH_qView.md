@@ -6,8 +6,9 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-10-13. Changelog: 2026-10-13 round 2 (T-081, D-159): how qView opens a
-big JPEG, code read; 2026-09-01 measured section replaced by the published
+verified: 2026-10-13. Changelog: 2026-10-13 round 2 (T-089): WebP and JPEG XL behind qView
+on this rig (Qt's plugins), licence statement checked; 2026-10-13 round 2 (T-081, D-159):
+how qView opens a big JPEG, code read; 2026-09-01 measured section replaced by the published
 2026-09-01 numbers (windowresizemode=0 confirmed); 2026-08-27 written; 2026-08-29 unfrozen
 (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked,
 measured section added, deepened). 2026-09-01 blik memory-budget / decode-to-fit lines
@@ -389,3 +390,20 @@ Code read under D-159. The licence is GPL-3 [LICENSE:1-2]; the source does not s
   cells; D-031), and the decode_crates spike measured it 30 % faster than zune-jpeg on a
   full decode (spikes/decode_crates/RESULTS.md).
 - **blik: MISSING** a full JPEG decode through libjpeg-turbo in the viewer (T-081).
+
+## Round 2 (2026-10-13, T-089): WebP and JPEG XL behind qView, and its licence
+- **Licence: GPL-3.0, with no "or later" grant.** LICENSE holds the GPL-3 text; neither src/
+  nor the README carries a header or a statement allowing a later version. Under D-159
+  its code is copied only per case with the owner (blik would become GPL-3.0-only).
+- **qView decodes nothing itself:** it reads through QImageReader and Qt's image plugins
+  (section 9).
+- **On this rig** (qt6-imageformats 6.12.0-1; `ldd` on the plugins):
+  - WebP: `libqwebp.so` links libwebp.so.7, libwebpdemux.so.2 and libwebpmux.so.3;
+  - JPEG: `libqjpeg.so` links libjpeg.so.8 (libjpeg-turbo on Arch);
+  - JPEG XL: `kimageformats` is not installed, so qView opens no JPEG XL here.
+  - qt6-imageformats is GPL-3.0-only / LGPL-3.0-only (`pacman -Qi`); its LGPL code may be
+    copied under D-159. Its WebP handler's source is not cloned: how it calls libwebp
+    (threads, the still path) is UNVERIFIED.
+- For T-083: qView's 167 ms against blik's 216 ms on lossless WebP (journal 0149) is libwebp
+  against the image crate's pure-Rust decoder.
+

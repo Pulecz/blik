@@ -6,12 +6,13 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-10-08 on-disk thumbs flipped to
-HAVE (T-015, journal 0095); 2026-09-01 recursive flipped to HAVE (v0.5.1); 2026-09-01
-natural sort flipped to HAVE (v0.5 default); 2026-08-26 written; 2026-08-29 unfrozen (rule
-change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked,
-measured section added, gallery section corrected). 2026-09-01 blik memory-budget /
-decode-to-fit lines superseded (v0.4.2, journal 0024).
+verified: 2026-10-13 (round 2 section only). Changelog: 2026-10-13 round 2 (T-089): the JPEG
+XL, WebP and JPEG loaders read, licence MIT confirmed per file; 2026-10-08 on-disk thumbs
+flipped to HAVE (T-015, journal 0095); 2026-09-01 recursive flipped to HAVE (v0.5.1);
+2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-26 written; 2026-08-29
+unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations
+re-checked, measured section added, gallery section corrected). 2026-09-01 blik
+memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024).
 - Source read: `reference/swayimg/` (full clone, HEAD aafed37 2026-08-23 = tag v5.5 + 18),
   docs (README/USAGE/CONFIG/TIPS) + full `src/` tree; installed 5.5-1 (Arch): `man swayimg`,
   /usr/share/doc/swayimg/{CONFIG,USAGE,README}.md, /usr/share/swayimg/swayimg.lua. All
@@ -284,3 +285,26 @@ DRM backend; compositor-IPC overlay; Lua as the config engine (LuaBridge + alias
 exotic decoders (DICOM/EXR/JP2/TTF/SIXEL breadth); CPU-only mirror/extend/auto blurred
 backgrounds; `exec://` inputs; try-every-decoder probing; the path-mirror pstore instead of
 the freedesktop cache.
+
+## Round 2 (2026-10-13, T-089): the JPEG XL, WebP and JPEG loaders
+Source: reference/swayimg/ (HEAD aafed37). Licence MIT: LICENSE, and an
+`SPDX-License-Identifier: MIT` line in 167 source files. Under D-159 the code may be copied
+with its notice.
+- **JPEG XL through libjxl** [src/formats/jxl.cpp]:
+  - one decoder with libjxl's resizable parallel runner [:38-45];
+  - the thread count is sized per picture, from `JxlResizableParallelRunnerSuggestThreads`
+    on the picture's size once the basic info is known [:107-110];
+  - output RGBA8 in native endianness [:51-54];
+  - events: basic info, frame and full image only [:41-43]. It never asks for the colour
+    encoding, so no ICC or colour management happens in the loader.
+  - For T-082: libjxl through jpegxl-rs should get the same runner sizing; that is part of
+    what swayimg's 142 ms against blik's 289 ms (12 MP, journal 0149) measures.
+- **WebP through libwebp's animation decoder, static pictures too** [src/formats/webp.cpp]:
+  - `WebPGetFeatures` first [:33];
+  - then `WebPAnimDecoder` with `use_threads = true` and `MODE_BGRA` for every WebP
+    [:39-50], so one path for still and animated pictures.
+  - For T-083: libwebp's `use_threads` (a second thread for lossy filtering) is the knob to
+    copy; a still picture can take the plain `WebPDecode` path with the same option.
+- **JPEG through libjpeg, full size, one scanline at a time** [src/formats/jpeg.cpp:41, 57,
+  67]. No scaled decode, so nothing like blik's scaled first paint (D-162).
+
