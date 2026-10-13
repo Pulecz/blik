@@ -135,3 +135,20 @@ On the Ryzen, in the same mode, a zoom step costs 0.5 s of CPU and is quiet afte
 - On a slow box: put `r7-drive.py` and bench_kit's `vkbd.py` side by side, then run
   `WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 python -I r7-drive.py --pics
   DIR`.
+
+## After the run (exarch's reply, 2026-10-13, exarch d5cbd75)
+- **The box is clean after the crash.** No pacman lock, and no failed units. The last pacman
+  transaction (blik's install, 17:53) had completed (exarch journal 0023).
+- **A battery guard is coming** (exarch:D-046): for the notebooks, upower runs and powers
+  the box off at 5 %. It counts as not in place until exarch's H-9, an unplug test, reports.
+- **Before the next run, read the power state:**
+  - `exarch -c ~/exarch-fleet/exarch-config facts z20` prints `power` (mains online /
+    offline / none, each battery's percent and health);
+  - `exarch run` prints `warning: z20 is on battery (...)` on stderr before the command;
+  - `r7-drive.py` stays the stricter check: it refuses on battery.
+- **The fleet is the Toshiba only.** A test PC is coming (Ryzen 7 5800X3D, RX 6700 XT). It
+  is fast, so it covers "another driver" (AMD on RADV), not "slow". Another axis (a GPU
+  without Vulkan, a HiDPI panel on a weak iGPU, slow storage) needs a box the owner enrolls;
+  exarch asks for it when blik names the axis.
+- **`~/blik-r7` is no longer declared** in the owner's exarch config. The next run asks
+  exarch to put the scratch dir back first.
