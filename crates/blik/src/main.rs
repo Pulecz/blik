@@ -434,6 +434,11 @@ struct App {
     verbose: bool,
     /// Last image id a `--verbose` "showing" line was printed for.
     verbose_id: Option<ItemId>,
+    /// The last picture whose full frame `--verbose` reported (T-081: it can follow a scaled one).
+    verbose_full_id: Option<ItemId>,
+    /// The first prefetch want waits for the first frame, which knows the window's size, so a big
+    /// JPEG's first decode can already be the scaled one (T-081, DESIGN 19).
+    want_pending: bool,
     /// Process start (top of `main`), for the `--verbose` first-paint timestamp.
     started: Instant,
     /// Whether the `--verbose` first-paint line was printed (once per process: the first frame that puts
@@ -736,7 +741,7 @@ impl App {
         // RSS (each worker holds a full-size decode); it comes from `[perf] thumb_workers` (default 6).
         let thumbs = Thumbnailer::new(move || ctx.request_repaint(), thumb_workers, thumb_cache);
         let targets_loaded = targets.clone();
-        let mut app = App {
+        let app = App {
             playlist,
             prefetch,
             targets,
@@ -808,6 +813,8 @@ impl App {
             info_fields,
             verbose,
             verbose_id: None,
+            verbose_full_id: None,
+            want_pending: true,
             started,
             first_paint_done: false,
             first_frame_done: false,
@@ -872,7 +879,7 @@ impl App {
             last_open_dir: None,
             last_save_dir: None,
         };
-        app.refocus();
+        // No refocus here: the first frame does it once the window's size is known (`want_pending`).
         app
     }
 
@@ -3026,6 +3033,23 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.frame_start = Instant::now();
         let ctx = ui.ctx().clone();
+        // The first frame knows the window: bound the first decodes by it before asking for any, so a
+        // big JPEG paints first from its scaled decode (T-081). The draw region set below is at most
+        // this size, so it never asks for a second decode.
+        if self.want_pending {
+            self.want_pending = false;
+            let ppp = ctx.pixels_per_point();
+            let r = ctx.content_rect();
+            self.prefetch.set_limits(Limits {
+                fit: (
+                    (r.width() * ppp).round().max(1.0) as u32,
+                    (r.height() * ppp).round().max(1.0) as u32,
+                ),
+                max_dim: self.max_tex,
+                scaled_jpeg: true,
+            });
+            self.refocus();
+        }
         // T-056: what asked for this frame, per second (`blik: why: main.rs:3100=30 ...`); an idle window
         // draws no frame, so it prints nothing.
         if self.verbose {
@@ -3534,7 +3558,9 @@ impl App {
                 (fit_h * ppp).round().max(1.0) as u32,
             ),
             max_dim: self.max_tex,
-            scaled_jpeg: collage_rects.is_some(),
+            // A JPEG at least twice the window decodes at libjpeg-turbo's scale that still covers it,
+            // in the viewer too (T-081, DESIGN 19): a zoom past it asks for the full decode below.
+            scaled_jpeg: true,
         });
         let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
         // Compare view (D-136): the active picture draws in the first cell, the reference in the second.
@@ -3661,6 +3687,18 @@ impl App {
                         if is_full { " full" } else { " fit" },
                     );
                     self.verbose_id = Some(id);
+                    if is_full {
+                        self.verbose_full_id = Some(id);
+                    }
+                } else if self.verbose && is_full && self.verbose_full_id != Some(id) {
+                    // The full frame replaced the scaled first paint (T-081, DESIGN 19).
+                    println!(
+                        "blik: full {} texture {}x{} decode_ms={decode_ms:.1} upload_ms={upload_ms:.1}",
+                        src.location(),
+                        tex_px.0,
+                        tex_px.1,
+                    );
+                    self.verbose_full_id = Some(id);
                 }
             }
             // The centre's real size is known now (first upload) or changed (its full entry shrank to the

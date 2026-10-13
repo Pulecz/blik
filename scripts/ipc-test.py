@@ -22,6 +22,7 @@ Every blik is started here and stopped by its recorded pid; the rig stops what i
 import http.server
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -525,6 +526,29 @@ def run(rig, kb):
         r = subprocess.run([str(BLIK), "--keys=vim"], env=env, capture_output=True, text=True, timeout=10)
         check("--keys=vim is refused (exit 2, names the profiles)",
               r.returncode == 2 and "unknown key profile 'vim'" in r.stderr and "mpv" in r.stderr, r.stderr[:200])
+
+        # ---- T-081 (DESIGN 19): a big JPEG paints first from the scaled decode, zoom brings the full ----
+        from PIL import Image  # noqa: PLC0415 (only the test needs it)
+        big = SCRATCH / "pics" / "big-40mp.jpg"
+        Image.radial_gradient("L").resize((8000, 5000)).convert("RGB").save(big, quality=90)
+        sock_z = rt / "blik-z.sock"
+        z = start(sock_z, str(big))
+        cz = Client(sock_z)
+        check("Z: the big JPEG is shown", wait_for(lambda: z.showing(big), timeout=20))
+        first = next((x for x in z.out if x.startswith(f"blik: showing {big} ")), "")
+        m_tex = re.search(r" texture (\d+)x(\d+) (fit|full)", first)
+        check("Z: first paint is a scaled texture, not the full 8000x5000",
+              bool(m_tex) and m_tex.group(3) == "fit" and int(m_tex.group(1)) < 8000, first)
+        if not check("Z: focus guard before keys", wait_for(
+                lambda: cz.cmd("get_property", "focused").get("data") is True)):
+            raise RuntimeError("blik Z is not focused - no key sent")
+        kb.tap("equal")
+        kb.tap("equal")
+        check("Z: zooming in brings the full frame (texture 8000x5000)",
+              wait_for(lambda: any(x.startswith(f"blik: full {big} texture 8000x5000") for x in z.out), timeout=20),
+              str([x for x in z.out if x.startswith("blik: full")][-1:]))
+        cz.ok("Z: quit", "quit")
+        check("Z: exits", wait_for(lambda: z.proc.poll() is not None, timeout=5))
 
         # ---- T-066: --version names the features; [plugins] ipc = false; [ipc] server = "auto" ----
         ver = subprocess.run([str(BLIK), "--version"], env=env, capture_output=True, text=True, timeout=10).stdout

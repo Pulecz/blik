@@ -221,6 +221,26 @@ fn scaled(bytes: &[u8], px: u32) -> Option<DecodedImage> {
     decompress_at(d, header, bytes, (num, denom))
 }
 
+/// The whole JPEG at full size through libjpeg-turbo, as stored (no orientation applied): the
+/// viewer's full decode (T-081, DESIGN 19; the decode_crates spike measured it 30 % faster than
+/// zune-jpeg). `None` when the bytes are not a JPEG or libjpeg-turbo refuses them (CMYK, an
+/// unsupported variant): the caller decodes with zune-jpeg as before.
+#[cfg(feature = "turbo")]
+pub fn full(bytes: &[u8]) -> Option<DecodedImage> {
+    if !bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return None;
+    }
+    let mut d = turbojpeg::Decompressor::new().ok()?;
+    let header = d.read_header(bytes).ok()?;
+    decompress_at(d, header, bytes, (1, 1))
+}
+
+/// Without libjpeg-turbo the caller decodes with zune-jpeg.
+#[cfg(not(feature = "turbo"))]
+pub fn full(_: &[u8]) -> Option<DecodedImage> {
+    None
+}
+
 #[cfg(feature = "turbo")]
 fn decompress_at(
     mut d: turbojpeg::Decompressor,

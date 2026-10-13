@@ -173,7 +173,12 @@ fn decode_dispatch(ext: Option<&str>, bytes: &[u8]) -> Result<Frames, DecodeErro
             if is_gif(bytes) || (is_webp(bytes) && webp_is_animated(bytes)) {
                 return anim::decode_animated(bytes, is_gif(bytes));
             }
-            let img = ImageDecoder.decode_bytes(bytes)?;
+            // A JPEG goes through libjpeg-turbo when it is built in (T-081, DESIGN 19), else - and
+            // whenever libjpeg-turbo refuses it - through the image crate (zune-jpeg) as before.
+            let img = match crate::jpeg_thumb::full(bytes) {
+                Some(img) => img,
+                None => ImageDecoder.decode_bytes(bytes)?,
+            };
             let img = match exif::read_orientation_bytes(bytes) {
                 Some(o) if o != 1 => exif::apply_orientation(img, o),
                 _ => img,
@@ -657,6 +662,64 @@ mod tests {
         let cut = decode_bytes(Some("jpg"), &jpeg[..jpeg.len() * 9 / 10]).unwrap();
         assert_eq!(cut.frames[0].image.width, w);
         assert!(cut.damage.unwrap().contains("cut off"));
+    }
+
+    /// T-081 (DESIGN 19): the viewer's JPEG decode through libjpeg-turbo gives what zune-jpeg gave -
+    /// the same size and nearly the same pixels (the two decoders' IDCT and chroma upsampling differ
+    /// by a few levels at colour edges), and the EXIF orientation is still applied.
+    #[cfg(feature = "turbo")]
+    #[test]
+    fn the_turbo_jpeg_decode_matches_zune_jpeg() {
+        let (w, h) = (96u32, 64u32);
+        let img = DecodedImage {
+            width: w,
+            height: h,
+            rgba: (0..w * h)
+                .flat_map(|i| {
+                    let (x, y) = (i % w, i / w);
+                    [(x * 2) as u8, (y * 3) as u8, ((x ^ y) * 4) as u8, 255]
+                })
+                .collect(),
+        };
+        let s = crate::encode::Settings {
+            quality: 90,
+            avif_speed: 10,
+            webp_lossless: false,
+        };
+        let jpeg = crate::encode::encode(&img, crate::encode::Format::Jpeg, s, None)
+            .unwrap()
+            .bytes;
+        let turbo = crate::jpeg_thumb::full(&jpeg).expect("libjpeg-turbo reads its own JPEG");
+        let zune = ImageDecoder.decode_bytes(&jpeg).unwrap();
+        assert_eq!((turbo.width, turbo.height), (zune.width, zune.height));
+        let diffs: Vec<u8> = turbo
+            .rgba
+            .iter()
+            .zip(&zune.rgba)
+            .map(|(a, b)| a.abs_diff(*b))
+            .collect();
+        let mean = diffs.iter().map(|&d| f64::from(d)).sum::<f64>() / diffs.len() as f64;
+        let max = diffs.iter().copied().max().unwrap_or(0);
+        eprintln!("turbo vs zune-jpeg: mean {mean:.3}, max {max} levels");
+        // measured 2026-10-13: mean 0.32, max 3 levels (DESIGN 19 had hoped for 2)
+        assert!(mean < 1.0 && max <= 4, "mean {mean:.2}, max {max}");
+        // the viewer's path (decode_bytes) is the turbo one, orientation and all
+        let viewed = decode_bytes(Some("jpg"), &jpeg).unwrap();
+        assert_eq!(viewed.frames[0].image.rgba, turbo.rgba);
+        // not a JPEG: no turbo decode, the caller takes the image crate's path
+        assert!(crate::jpeg_thumb::full(b"\x89PNG\r\n\x1a\n").is_none());
+    }
+
+    #[cfg(all(feature = "turbo", feature = "jxl"))]
+    #[test]
+    fn the_turbo_jpeg_decode_keeps_the_exif_orientation() {
+        // jxl-rot6.jpg: 32x24 stored, EXIF orientation 6 -> shown 24x32
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/jxl-rot6.jpg");
+        let bytes = std::fs::read(path).unwrap();
+        let stored = crate::jpeg_thumb::full(&bytes).unwrap();
+        assert_eq!((stored.width, stored.height), (32, 24));
+        let shown = &decode_bytes(Some("jpg"), &bytes).unwrap().frames[0].image;
+        assert_eq!((shown.width, shown.height), (24, 32));
     }
 
     #[test]

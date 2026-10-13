@@ -114,7 +114,8 @@ pub struct Limits {
     pub fit: (u32, u32),
     pub max_dim: u32,
     /// JPEGs decode through libjpeg-turbo's DCT scaling when their fit copy is at most half their
-    /// size (the collage's cells, T-065); the single viewer leaves it off.
+    /// size: the collage's cells (T-065) and, since T-081 (DESIGN 19), the viewer, whose zoom past
+    /// the fit copy asks for the full decode (`Prefetcher::want_full`).
     pub scaled_jpeg: bool,
 }
 
