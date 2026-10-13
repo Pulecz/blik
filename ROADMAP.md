@@ -274,7 +274,7 @@ feedback = BUILT v0.6 2026-09-22, journal 0030).
 
 ## Environment notes
 - Target: Linux/Wayland (developed on Arch, foot terminal, sway/wlroots; owner's box is a
-  Ryzen 9950X3D - validate on a slow CPU too, R-7).
+  Ryzen 9950X3D - validated on a slow CPU too, R-7: a Core m5 laptop, journal 0153).
 - Rust 1.98 (Arch package).
 - Heavy measurements + windowed runs on the owner's real folders are the owner's; Claude
   runs bounded, self-exiting benchmarks and fullscreen GUI captures on sandboxes itself when

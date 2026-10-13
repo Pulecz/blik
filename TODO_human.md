@@ -19,17 +19,7 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-4** (2026-10-06, unblocks R-7, the slow-machine check; pre-1.0 work since D-127) The
-  Toshiba Portege Z20 (Core m5-6Y57, 4 threads, 7.8 GB). 2026-10-13: exarch upgraded it (kernel
-  7.2.9) and installed blik 0.6.38 from your custom repo (`pacman -Q blik` on the box, read by
-  this session through `exarch run z20`). The session can run headless commands there now;
-  blik's checks need a window, so sway must run on the box's own screen.
-  1. At the Toshiba: log in as pulec on its own screen and start sway (type `sway`).
-  2. Tell the session "up now". It then runs, over `exarch run z20`: a copy of
-     `~/tmp/blik_test/PHOTOS` sent as a tar stream, `blik --selftest`, the timed opens and a
-     `blik --no-gpu` riffle + zoom (journal 0089: the Ryzen showed no slowdown, so this box is
-     the real test), with `WAYLAND_DISPLAY` read on the box.
-  Report back: "up now" once sway runs there.
+
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
 session chases it until the owner moves it back to Run now or Decide.

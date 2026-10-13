@@ -48,6 +48,25 @@ screen, `decode` = blik's own decode timer.
   - blik's own timers (`decode`): 85 (C-8);
   - the repeat check: 75 (C-10), which catches gross drift only.
 
+## R-7: a slow laptop (2026-10-13, blik 0.6.38, H-4)
+The Toshiba Portege Z20 (Core m5-6Y57, 2 cores / 4 threads, Intel HD 515, 7.8 GB, panel
+1920x1080@60) against the Ryzen, on the same ten 15.8 MP JPEGs (the owner's test photos:
+counts and timings only), driven by `scripts/r7-drive.py` over `exarch run` (journal 0153).
+- No screen probe: these are blik's own timers and the driver's clock on blik's output lines
+  (bench_kit:D-040).
+- The Ryzen column ran in bench_kit's headless sway at 3440x1440.
+- Medians in ms, 3 opens and 9 riffle steps per mode, one run.
+
+| measure | Toshiba | Ryzen |
+|---|---|---|
+| decode, whole JPEG (headless) | 119 | 55 |
+| spawn -> first paint, default renderer | 228 | 149 |
+| spawn -> full-size frame | 498 | 276 |
+| next, one picture per 0.5 s | 8.5 | 5.9 |
+| first paint: gl / vulkan-performance / --no-gpu | 199 / 258 / 246 | 110 / 144 / 154 |
+| --no-gpu zoom step: CPU s / key -> CPU quiet ms | 0.5 / 144 | 0.5 / 64 |
+| idle CPU % / memory MB | 0.00 / 231 | 0.00 / 292 |
+
 ## T-067: a media library organizer's commands to a picture on screen (2026-10-12, blik 0.6.31, mpv 0.41)
 `bench/ipc_time.py` (method: bench/README, "T-067"), headless, 10 rounds, the 10 G80 JPEGs (16
 MP), from the command sent to the picture shown. About 2 foreign cores busy throughout (another

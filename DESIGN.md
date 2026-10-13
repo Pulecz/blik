@@ -802,7 +802,7 @@ mattered:
 ## Risk register (section 8)
 
 Spike per risk: R-1 S1 (PASS); R-2 S3 (not started); R-3 S5 (superseded); R-5 S8, S9 (PASS);
-R-6 none (vendored patch, O-7); R-7 owner-run slow-CPU check (TODO_human); R-8 cull spike
+R-6 none (vendored patch, O-7); R-7 the slow-box check (done, journal 0153); R-8 cull spike
 (PASS, no S id).
 
 Blocks is a milestone id or `-`, never prose; a spike that blocks a milestone has a PASS
@@ -816,7 +816,7 @@ before that tag is cut (standard 2.3.0).
 | R-4 scope creep | none | - | - |
 | R-5 lossless rotate / crop | S8, S9 (PASS) | LLM | v0.6 |
 | R-6 eframe occluded spin | none (vendored patch, O-7) | - | v1.0 |
-| R-7 slow-CPU numbers | owner's slow-box check (H-4) | owner | v1.0 |
+| R-7 slow-CPU numbers | the Toshiba Z20 check (H-4, done, journal 0153) | LLM over exarch | - |
 | R-8 cull data loss | cull spike (PASS, no S id) | LLM | v0.2 |
 | R-9 VRAM contention | S10 | LLM + owner | v0.8 |
 | R-10 burst grouping misgroups (false merges hide shots) | S11 | LLM + owner | - |
@@ -848,7 +848,10 @@ before that tag is cut (standard 2.3.0).
   cache. VALIDATE S1/S2 open-to-pixels + the softbuffer fallback on a slow CPU (owner runs
   on a slow box) before trusting the "fast open" budget. The softbuffer `--no-gpu` fallback
   will be noticeably slower on weak CPUs - it is a compatibility path, not a performance
-  one.
+  one. CHECKED 2026-10-13 (journal 0153, Core m5-6Y57 + HD 515, 1920x1080): a 15.8 MP open
+  paints in 228 ms (Ryzen 149), the next picture within a frame at a person's pace, idle
+  0 %; `--no-gpu` zooms in about 0.15 s (0.5 s of CPU per step). Not yet measured there: a
+  batch command (D-069), the grid scrolling, a JPEG above 16 MP.
 - R-8 Destructive file-ops data loss (cull is blik's differentiator and inherently
   destructive). Mitigation: Delete = XDG TRASH default (recoverable) + single-level undo;
   Shift+Delete = permanent is the ONLY non-recoverable path; a move INTO a bin handles name

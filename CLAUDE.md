@@ -122,6 +122,8 @@ T-080 `--keys=mpv` (D-154, journal 0150, `just ipc-test` 138 checks) = 0.6.37 TA
 Rulings D-155..D-161 (Shift+Enter, strips, comics, order, code reuse, H-66 all eight, Luminary's
 code). T-081 big JPEGs (D-162, journal 0151): decode 31-42 % shorter = 0.6.38 TAGGED (H-69).
 Plugins I-N (D-163); videos inside blik through libmpv, spike S22 (D-164, journal 0152).
+R-7 on the Toshiba Z20 (H-4, journal 0153): a 15.8 MP open paints in 228 ms, `--no-gpu`
+zooms in ~0.15 s; D-106, D-110 and D-162 hold.
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 
