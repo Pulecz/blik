@@ -1396,6 +1396,7 @@ missing here.
 | D-151 | 2026-10-12 | No task waits for after 1.0: every open task comes before it or is dropped. Color management (T-052), RAW preview (T-053) and the WASM plugin runtime (D-016, D-143) come before 1.0; every older "post-1.0" / "post-v1" in DESIGN, ROADMAP and TASKS reads "later, still before 1.0" | 3, 12, ROADMAP | the owner, 2026-10-12 ("T-052 and T-053 before V1.0 I already said that when 1.0 happens, no tasks waits"; "Let's also plan more wasm plugins") |
 | D-152 | 2026-10-12 | Until the public release, benchmarks measure blik, with swayimg and qView in each run as unpublished controls (they show a rig change, as all viewers moving together did in T-061); the comparison with every viewer runs once, overnight, before the public release (T-069). Overnight runs are bench_kit's, which batches several projects (T-054, T-067 handed over) | bench, T-054, T-067, T-069 | the owner, 2026-10-12 ("all benchmarks until then should just focus on blik itself"; answered "blik + 2 controls"; "bench_kit will run multiple benchmarks so hand it off there") |
 | D-153 | 2026-10-12 | The public picture sets (T-068) are CC0 or public domain only: nothing to credit; a role with no CC0 candidate stays empty and is said so. The CC BY-SA images of D-114 stay for private runs | bench, T-068, D-114 | the owner, 2026-10-12 ("T-068 first so we start benchmarks on the CC0 pictures"; answered "CC0 / public domain only") |
+| D-154 | 2026-10-13 | Key profile `mpv` for lists a controller opens (T-080, a media library organizer's T-368): `--keys=mpv` applies it after the config's `[keys.*]` tables, before a controller's `keybind`. The rule: a key whose mpv action shows on a picture does that in blik (`<` `>` Enter, Shift+Home / End, f fullscreen, Esc leaves fullscreen and never quits, Space pause, Shift+Q / Ctrl+W quit, Shift+I info, Alt+arrows pan in mpv's direction, Alt+Plus / Minus zoom, Alt+Backspace fit, F8 grid, Delete unbound, compare's link on Ctrl+D); a key mpv spends on video, audio or subtitles keeps blik's action. `<` / `>` come from the typed text, any layout. NEW command `fullscreen_off` | DESIGN 15 | the owner, 2026-10-13, in a media library organizer: "blik needs specific keyset for a media library organizer, similar to mpv profiles"; H-67 answered "Where it shows" |
 
 ## 12. Extensibility architecture
 
@@ -1640,6 +1641,26 @@ refused like any unknown flag, so the controller drops them.
 - **Trust.** Whoever can open the socket drives blik, as with mpv: the socket is the user's
   own (0600, in the user's runtime dir or the path the controller chose). No network
   listener.
+- **Key profiles (T-080, D-154).** `--keys=mpv` (or `--keys mpv`) gives a list the mpv keys
+  for the same actions, for a media library organizer's picture lists (its T-368). The rule, H-67 ruled 2026-10-13
+  "where it shows": a key whose mpv action shows on a picture does that in blik; a key mpv
+  spends on video, audio or subtitles keeps blik's action. Order: the defaults, then the
+  config's `[keys.*]` (the first start writes the full default tables), then the profile,
+  then a controller's `keybind` (wins in every view). The keys, the viewer table unless named:
+  - `>` / Enter next, `<` previous, Shift+Home / Shift+End first / last;
+  - f fullscreen; Esc `fullscreen_off` (NEW: off when on, else nothing; viewer and grid), so
+    Esc never quits;
+  - Space pause (`toggle_play`, D-138's pause; p already); Shift+Q and Ctrl+W quit; Shift+I
+    info;
+  - Alt+arrows pan in mpv's direction (Alt+Left moves the picture right, the opposite of
+    blik's Shift+Left); Alt+Plus / Alt+Equals zoom in, Alt+Minus zoom out; Alt+Backspace
+    fit;
+  - F8 the grid (viewer and grid); Delete unbound (viewer and grid: mpv's on-screen-controls
+    key never trashes); compare Ctrl+D links the panes (Shift+D is a media library organizer's dataset key).
+  `<` and `>` are read from the text the key types (egui has no key for them, and an ISO
+  layout's `<>` key sends none), so they work on any layout; the same frame's Comma / Period +
+  Shift key event is dropped. Keys only: the mouse is unchanged. Other profiles are added by
+  name.
 
 ## 16. Collage and slideshow (T-065; D-131)
 
