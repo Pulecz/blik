@@ -114,7 +114,9 @@ H-61 (journal 0142): after a reboot the probe is fast again; T-061's drift build
 T-076 capture per run (journal 0143); T-061 DONE, the repeat check PASSes on a fresh boot (journal 0144).
 H-45 parity day 2 (journal 0145): the paths and the kit's preview are with bench_kit (O-1).
 0.6.35 TAGGED (H-64). H-64's notes (journal 0146, D-149 the picker's path line ready, D-150 amber alerts on
-a plate, "cannot open") = 0.6.36 TAGGED (H-65).
+a plate, "cannot open") = 0.6.36 TAGGED (H-65). 2026-10-13: the kit's night never started;
+parity3 + baseline-public go back to bench_kit as one run (T-054); a media library organizer's mpv key profile is
+T-080, waiting on H-67.
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 
@@ -238,10 +240,15 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
 - Sharing the box (bench_kit:D-022): before any check that loads the machine (a build, a test
   suite, a selftest, a rig check, a batch) run `python -I ../bench_kit/tools/marker.py` (0
   free, 3 a timed run is live: start nothing heavy, wait or ask the owner, 4 busy checks
-  only); builds and tests run under `python -I ../bench_kit/tools/busy.py -- CMD` (e.g.
-  `-- just test`), which refuses while another session's timed run holds the box. Reason:
-  owner 2026-10-11, "bench_kit needs to know about this if two sessions are running any kind
-  of checks at the same time"; a build at 10:40 that day could have landed inside a timed run.
+  only, 5 a bench plan is on: start nothing heavy); builds and tests run under `python -I
+  ../bench_kit/tools/busy.py -- CMD` (e.g. `-- just test`), which refuses while another
+  session's timed run or plan mark holds the box. A session running several benchmarks in a
+  row holds `marker.py plan --start "<what>"` ... `plan --end` over them (bench_kit 0.2.12,
+  bench_kit:D-034). A multi-run DP-1 benchmark goes to bench_kit whole, by handoff, never split
+  between a blik session and a kit session (owner 2026-10-13: "Simply handoff the plan to do
+  45+40 minutes run in bench_kit"). Reason: owner 2026-10-11, "bench_kit needs to know about
+  this if two sessions are running any kind of checks at the same time"; a build at 10:40 that
+  day could have landed inside a timed run.
 
 ## Python experience KB
 Before writing Python, shebangs, Makefile recipes or command lines that run
