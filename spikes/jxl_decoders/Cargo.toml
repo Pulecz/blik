@@ -1,0 +1,21 @@
+[package]
+name = "blik-spike-s20"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Standalone: its own target/ (gitignored). `oxide` and `libjxl` are separate features so each
+# build's size can be weighed alone (RUN.md step 4).
+[workspace]
+
+[features]
+default = ["oxide", "libjxl"]
+oxide = ["dep:jxl-oxide"]
+libjxl = ["dep:jpegxl-rs"]
+
+[dependencies]
+jxl-oxide = { version = "=0.12.6", optional = true }
+jpegxl-rs = { version = "=0.16.0", default-features = false, optional = true }
+
+[profile.release]
+opt-level = 3

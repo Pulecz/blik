@@ -1,0 +1,60 @@
+08-jxl.jxl 4000x3000 12.0MP jxl-oxide: median 245.1 ms [258 236 245 247 243 237 245]
+08-jxl.jxl 4000x3000 12.0MP libjxl-resizable: median 28.6 ms [45 29 29 28 28 28 29]
+08-jxl.jxl 4000x3000 12.0MP libjxl-threads: median 27.8 ms [29 29 29 27 28 28 28]
+08-jxl.jxl pixels jxl-oxide vs libjxl-resizable: max diff 1 levels, same size true
+08-jxl.jxl pixels jxl-oxide vs libjxl-threads: max diff 1 levels, same size true
+09-jxl-from-jpeg.jxl 4000x3000 12.0MP jxl-oxide: median 242.0 ms [243 243 242 241 240 249 241]
+09-jxl-from-jpeg.jxl 4000x3000 12.0MP libjxl-resizable: median 25.7 ms [26 26 25 25 26 26 24]
+09-jxl-from-jpeg.jxl 4000x3000 12.0MP libjxl-threads: median 25.6 ms [26 24 26 25 25 26 26]
+09-jxl-from-jpeg.jxl pixels jxl-oxide vs libjxl-resizable: max diff 1 levels, same size true
+09-jxl-from-jpeg.jxl pixels jxl-oxide vs libjxl-threads: max diff 1 levels, same size true
+cc0-camera-01.jxl 4864x3648 17.7MP jxl-oxide: median 363.8 ms [383 357 366 371 358 358 364]
+cc0-camera-01.jxl 4864x3648 17.7MP libjxl-resizable: median 37.0 ms [37 36 38 37 38 39 36]
+cc0-camera-01.jxl 4864x3648 17.7MP libjxl-threads: median 36.9 ms [38 36 37 37 36 37 37]
+cc0-camera-01.jxl pixels jxl-oxide vs libjxl-resizable: max diff 1 levels, same size true
+cc0-camera-01.jxl pixels jxl-oxide vs libjxl-threads: max diff 1 levels, same size true
+cc0-camera-02.jxl 4864x3648 17.7MP jxl-oxide: median 366.0 ms [371 354 364 362 372 366 369]
+cc0-camera-02.jxl 4864x3648 17.7MP libjxl-resizable: median 36.5 ms [37 37 37 36 37 36 35]
+cc0-camera-02.jxl 4864x3648 17.7MP libjxl-threads: median 35.5 ms [36 37 36 36 34 35 35]
+cc0-camera-02.jxl pixels jxl-oxide vs libjxl-resizable: max diff 1 levels, same size true
+cc0-camera-02.jxl pixels jxl-oxide vs libjxl-threads: max diff 1 levels, same size true
+cc0-camera-03.jxl 4864x3648 17.7MP jxl-oxide: median 357.4 ms [366 359 357 356 359 357 357]
+cc0-camera-03.jxl 4864x3648 17.7MP libjxl-resizable: median 36.4 ms [40 36 38 34 36 36 34]
+cc0-camera-03.jxl 4864x3648 17.7MP libjxl-threads: median 35.8 ms [41 36 36 36 35 36 35]
+cc0-camera-03.jxl pixels jxl-oxide vs libjxl-resizable: max diff 1 levels, same size true
+cc0-camera-03.jxl pixels jxl-oxide vs libjxl-threads: max diff 1 levels, same size true
+cc0-camera-04.jxl 4864x3648 17.7MP jxl-oxide: median 385.2 ms [389 383 387 378 385 389 382]
+cc0-camera-04.jxl 4864x3648 17.7MP libjxl-resizable: median 34.1 ms [36 34 37 33 31 37 29]
+cc0-camera-04.jxl 4864x3648 17.7MP libjxl-threads: median 32.6 ms [33 31 35 32 29 33 33]
+cc0-camera-04.jxl pixels jxl-oxide vs libjxl-resizable: max diff 1 levels, same size true
+cc0-camera-04.jxl pixels jxl-oxide vs libjxl-threads: max diff 1 levels, same size true
+cc0-camera-05.jxl 4864x3648 17.7MP jxl-oxide: median 365.4 ms [364 366 364 364 371 365 369]
+cc0-camera-05.jxl 4864x3648 17.7MP libjxl-resizable: median 35.5 ms [29 37 34 32 39 35 36]
+cc0-camera-05.jxl 4864x3648 17.7MP libjxl-threads: median 34.0 ms [35 31 35 33 35 34 33]
+cc0-camera-05.jxl pixels jxl-oxide vs libjxl-resizable: max diff 1 levels, same size true
+cc0-camera-05.jxl pixels jxl-oxide vs libjxl-threads: max diff 1 levels, same size true
+cc0-camera-06.jxl 4864x3648 17.7MP jxl-oxide: median 366.5 ms [359 355 366 365 369 372 372]
+cc0-camera-06.jxl 4864x3648 17.7MP libjxl-resizable: median 36.4 ms [33 36 38 31 37 38 36]
+cc0-camera-06.jxl 4864x3648 17.7MP libjxl-threads: median 36.9 ms [37 33 41 36 31 38 40]
+cc0-camera-06.jxl pixels jxl-oxide vs libjxl-resizable: max diff 1 levels, same size true
+cc0-camera-06.jxl pixels jxl-oxide vs libjxl-threads: max diff 1 levels, same size true
+cc0-camera-07.jxl 4864x3648 17.7MP jxl-oxide: median 361.1 ms [350 361 362 351 364 371 357]
+cc0-camera-07.jxl 4864x3648 17.7MP libjxl-resizable: median 31.9 ms [29 36 32 29 33 34 29]
+cc0-camera-07.jxl 4864x3648 17.7MP libjxl-threads: median 30.7 ms [37 29 34 31 29 28 31]
+cc0-camera-07.jxl pixels jxl-oxide vs libjxl-resizable: max diff 1 levels, same size true
+cc0-camera-07.jxl pixels jxl-oxide vs libjxl-threads: max diff 1 levels, same size true
+cc0-camera-08.jxl 4864x3648 17.7MP jxl-oxide: median 358.8 ms [344 367 375 362 359 356 351]
+cc0-camera-08.jxl 4864x3648 17.7MP libjxl-resizable: median 29.6 ms [30 32 37 30 29 30 29]
+cc0-camera-08.jxl 4864x3648 17.7MP libjxl-threads: median 28.7 ms [28 29 28 35 29 28 30]
+cc0-camera-08.jxl pixels jxl-oxide vs libjxl-resizable: max diff 1 levels, same size true
+cc0-camera-08.jxl pixels jxl-oxide vs libjxl-threads: max diff 1 levels, same size true
+cc0-camera-09.jxl 4864x3648 17.7MP jxl-oxide: median 352.4 ms [322 349 358 360 347 352 366]
+cc0-camera-09.jxl 4864x3648 17.7MP libjxl-resizable: median 28.5 ms [29 28 28 29 29 28 28]
+cc0-camera-09.jxl 4864x3648 17.7MP libjxl-threads: median 27.4 ms [27 27 27 27 29 29 29]
+cc0-camera-09.jxl pixels jxl-oxide vs libjxl-resizable: max diff 1 levels, same size true
+cc0-camera-09.jxl pixels jxl-oxide vs libjxl-threads: max diff 1 levels, same size true
+cc0-camera-10.jxl 4864x3648 17.7MP jxl-oxide: median 355.0 ms [332 359 357 355 353 352 358]
+cc0-camera-10.jxl 4864x3648 17.7MP libjxl-resizable: median 28.1 ms [28 27 28 28 28 29 27]
+cc0-camera-10.jxl 4864x3648 17.7MP libjxl-threads: median 27.2 ms [26 27 26 27 26 27 28]
+cc0-camera-10.jxl pixels jxl-oxide vs libjxl-resizable: max diff 1 levels, same size true
+cc0-camera-10.jxl pixels jxl-oxide vs libjxl-threads: max diff 1 levels, same size true
