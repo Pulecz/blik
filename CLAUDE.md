@@ -120,7 +120,7 @@ T-080, waiting on H-67. The kit ran both: T-054 done (journal 0149, repeat check
 closed (bench_kit:D-040: headless numbers stand in for blik's timers, never screen times).
 T-080 `--keys=mpv` (D-154, journal 0150, `just ipc-test` 138 checks) = 0.6.37 TAGGED (H-68).
 Rulings D-155..D-161 (Shift+Enter, strips, comics, order, code reuse, H-66 all eight, Luminary's
-code). T-081 big JPEGs (D-162, journal 0151): decode 31-42 % shorter.
+code). T-081 big JPEGs (D-162, journal 0151): decode 31-42 % shorter = 0.6.38, the owner's H-69.
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 

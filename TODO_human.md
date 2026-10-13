@@ -19,6 +19,21 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-69** (2026-10-13, T-081 big JPEGs + D-155 Shift+Enter, journal 0151; then tag v0.6.38)
+  Try the 0.6.38 package.
+  1. Install it:
+     `cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf && cd ..`
+  2. Run the test from the repo root: `sh h69.sh`. It checks the version and runs the headless
+     tests against the installed blik (1-2 minutes, nothing on your screen). Then it opens, with
+     the chrome set to minimal, copies in `~/tmp/blik_test/h69` (removed at the end): a 50 MP
+     picture, a 79 MP panorama and your `~/tmp/blik_test/PHOTOS`:
+     - the 50 MP picture appears whole; `=` twice zooms in, sharp after a moment;
+     - Right: the panorama; `=` twice, sharp after a moment; Right a few times: your photos;
+       q quits;
+     - then with `--keys=mpv`: Shift+Enter opens the grid, Shift+Enter brings you back, q
+       quits.
+     You answer y or n per part and one line; everything goes to `h69.log`.
+  Report back: "done".
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
 session chases it until the owner moves it back to Run now or Decide.
