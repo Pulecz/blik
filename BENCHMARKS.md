@@ -52,6 +52,9 @@ screen, `decode` = blik's own decode timer.
 The Toshiba Portege Z20 (Core m5-6Y57, 2 cores / 4 threads, Intel HD 515, 7.8 GB, panel
 1920x1080@60) against the Ryzen, on the same ten 15.8 MP JPEGs (the owner's test photos:
 counts and timings only), driven by `scripts/r7-drive.py` over `exarch run` (journal 0153).
+- On battery, nearly empty: the box powered off hard minutes later. No thermal event was
+  logged, and no daemon changes the CPU policy on battery. Read the numbers as an upper
+  bound (journal 0153).
 - No screen probe: these are blik's own timers and the driver's clock on blik's output lines
   (bench_kit:D-040).
 - The Ryzen column ran in bench_kit's headless sway at 3440x1440.

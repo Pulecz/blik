@@ -306,6 +306,20 @@ def box_env():
     return env, env
 
 
+def power():
+    """(on mains, the lowest battery %): H-4's first run drained the Toshiba's battery, and the box
+    powered off hard minutes later (journal 0153). A desktop has no battery: (True, None)."""
+    mains, low = False, None
+    for d in Path("/sys/class/power_supply").glob("*"):
+        kind = (d / "type").read_text().strip() if (d / "type").exists() else ""
+        if kind == "Mains" and (d / "online").exists():
+            mains = mains or (d / "online").read_text().strip() == "1"
+        elif kind == "Battery" and (d / "capacity").exists():
+            cap = int((d / "capacity").read_text().strip())
+            low = cap if low is None else min(low, cap)
+    return mains or low is None, low
+
+
 def machine():
     cpu = next((l.split(":", 1)[1].strip() for l in Path("/proc/cpuinfo").read_text().splitlines()
                 if l.startswith("model name")), "?")
@@ -327,6 +341,7 @@ def main():
     p.add_argument("--timeout", type=float, default=60.0)
     p.add_argument("--kit", action="store_true", help="run in bench_kit's private headless sway")
     p.add_argument("--self-check", action="store_true", help="test the output guard and exit")
+    p.add_argument("--on-battery", action="store_true", help="run on battery power (refused by default)")
     a = p.parse_args()
     if a.self_check:
         say("r7-drive: guard test /home/user/secret.jpg")
@@ -351,7 +366,12 @@ def main():
         blik_env, drv_env = box_env()
     kb = None
     try:
-        say(f"r7-drive: {machine()}")
+        mains, low = power()
+        say(f"r7-drive: {machine()}; power: {'mains' if mains else 'battery'}"
+            + (f", battery {low} %" if low is not None else ""))
+        if not mains and not a.on_battery:
+            say("r7-drive: refused on battery power: plug in the charger (or --on-battery, and say so)")
+            return 2
         say(f"r7-drive: {subprocess.run([a.blik, '--version'], capture_output=True, text=True).stdout.strip()}")
         try:
             kb = VirtualKeyboard(drv_env)

@@ -83,6 +83,18 @@ On the Ryzen, in the same mode, a zoom step costs 0.5 s of CPU and is quiet afte
   instead of waiting about 500 ms for the full frame.
 
 ## Limits (bench_kit:D-040)
+- **On battery, nearly empty** (the owner, after the run: the charger was not plugged in).
+  The box's log of that boot ends at 19:00:23 with no shutdown sequence: it powered off hard
+  right after the session's cleanup call, and came back on mains at 19:07 with both
+  batteries at 4-5 %.
+  - Its kernel log has no thermal or throttling event.
+  - No power daemon switches the CPU policy on this box (no tlp or power-profiles-daemon;
+    intel_pstate `powersave`, EPP `balance_performance` on mains too).
+  - The firmware's own limits at low charge are unknown. Read the numbers as an upper bound:
+    on mains they can only be the same or faster.
+  - `upower` is installed but was not running under the bare sway session, so nothing acted
+    at critical charge. exarch is asked about a guard (handoff 2026-10-13).
+  - `scripts/r7-drive.py` now refuses to run on battery unless given `--on-battery`.
 - **No screen probe** ran on the box. Every number is blik's own timer, or the driver's
   clock on blik's output lines. The panel lights up later, probably one 60 Hz frame (16.7
   ms).
