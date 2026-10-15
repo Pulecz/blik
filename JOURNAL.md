@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0158 | 2026-10-16 | public_release_standard's files: CONTRIBUTING.md, AGENTS.md, SECURITY.md (private reports: a crafted image is the attack), the GitHub PR and bug templates, release.just | (this) | D-173 |
 | 0157 | 2026-10-16 | llm_vibecoding_standard 2.9.0 -> 2.13.0: tooling refreshed; rules 26 (work and wait), 4 (literal values), 28 (POSTMORTEM short entries, two written), STATUS.md; class public under Pulecz (D-172) | (this) | D-172, D-167 |
 | 0156 | 2026-10-14 | T-090 the WASM plugin runtime (three contracts, a fresh instance per call, 256 MiB cap, 2 s deadline; built-in plugins embedded) + T-098 the histogram in the `i` overlay (11.6 ms the first time; plugin-test 12 checks) | (this) | D-166, D-167, D-160, D-143 |
 | 0155 | 2026-10-13 | Spike S20 PASS for libjxl (T-082): 12 MP JPEG XL 245 -> 28 ms, 17.7 MP 363 -> 35 ms against jxl-oxide, pixels within 1 level, +0.07 MB against +2.85 MB; adoption is the owner's ruling | (this) | D-158, D-159, D-129 |

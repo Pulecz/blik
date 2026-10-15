@@ -6,6 +6,7 @@ set allow-duplicate-variables := true
 # llm_vibecoding_standard v2.6.0: `just docs-check` = the docs consistency check (docs only;
 # never chain code checks into it). `just check` is blik's own cargo check.
 import 'standard.just'
+import 'release.just'
 
 # vendor/eframe is upstream code (O-7): its unicode is not ours to fix.
 STANDARD_SKIP := "vendor/eframe/"
