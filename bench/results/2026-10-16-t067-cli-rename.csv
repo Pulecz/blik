@@ -1,0 +1,42 @@
+# date: 2026-10-16
+# corpus: rename
+# corpus_bytes: 62432256
+# corpus_files: 10
+# runs: 3
+# first: no
+# contenders: blik-rename,exiftool
+# monitor: own l3 0-31; other l3 none
+# floor_n: 10
+# true_floor_wall_ms: 0.571
+# true_floor_cpu_ms: 0.466
+contender,version,condition,metric,unit,run,value,valid,note
+blik-rename,blik 0.6.39 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons wasm),rename,wall_s,s,1,0.006,yes,
+blik-rename,blik 0.6.39 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons wasm),rename,cpu_pct,pct,1,46.1,yes,
+blik-rename,blik 0.6.39 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons wasm),rename,peak_rss_kib,kB,1,15464,yes,
+blik-rename,blik 0.6.39 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons wasm),rename,out_bytes,B,1,0,yes,
+exiftool,exiftool 13.55,rename,wall_s,s,1,0.218,yes,
+exiftool,exiftool 13.55,rename,cpu_pct,pct,1,93.6,yes,
+exiftool,exiftool 13.55,rename,peak_rss_kib,kB,1,58868,yes,
+exiftool,exiftool 13.55,rename,foreign_own_l3_mean,cores,1,1.167,yes,
+exiftool,exiftool 13.55,rename,foreign_own_l3_peak,cores,1,1.167,yes,
+exiftool,exiftool 13.55,rename,out_bytes,B,1,0,yes,
+blik-rename,blik 0.6.39 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons wasm),rename,wall_s,s,2,0.003,yes,
+blik-rename,blik 0.6.39 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons wasm),rename,cpu_pct,pct,2,96.0,yes,
+blik-rename,blik 0.6.39 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons wasm),rename,peak_rss_kib,kB,2,15856,yes,
+blik-rename,blik 0.6.39 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons wasm),rename,out_bytes,B,2,0,yes,
+exiftool,exiftool 13.55,rename,wall_s,s,2,0.199,yes,
+exiftool,exiftool 13.55,rename,cpu_pct,pct,2,99.3,yes,
+exiftool,exiftool 13.55,rename,peak_rss_kib,kB,2,59680,yes,
+exiftool,exiftool 13.55,rename,foreign_own_l3_mean,cores,2,0.44,yes,
+exiftool,exiftool 13.55,rename,foreign_own_l3_peak,cores,2,0.44,yes,
+exiftool,exiftool 13.55,rename,out_bytes,B,2,0,yes,
+blik-rename,blik 0.6.39 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons wasm),rename,wall_s,s,3,0.003,yes,
+blik-rename,blik 0.6.39 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons wasm),rename,cpu_pct,pct,3,95.3,yes,
+blik-rename,blik 0.6.39 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons wasm),rename,peak_rss_kib,kB,3,15668,yes,
+blik-rename,blik 0.6.39 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons wasm),rename,out_bytes,B,3,0,yes,
+exiftool,exiftool 13.55,rename,wall_s,s,3,0.201,yes,
+exiftool,exiftool 13.55,rename,cpu_pct,pct,3,99.5,yes,
+exiftool,exiftool 13.55,rename,peak_rss_kib,kB,3,59792,yes,
+exiftool,exiftool 13.55,rename,foreign_own_l3_mean,cores,3,0.485,yes,
+exiftool,exiftool 13.55,rename,foreign_own_l3_peak,cores,3,0.485,yes,
+exiftool,exiftool 13.55,rename,out_bytes,B,3,0,yes,

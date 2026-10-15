@@ -109,3 +109,20 @@ cargo test -p blik-core turbo_jpeg
 python -I bench/bench.py --no-net --rig headless --set public-sizes --viewers blik --runs 5 \
     --next --first d-50mp.jpg --second e-58mp.jpg --tag check
 ```
+
+## DP-1 screen times (bench_kit's run t081-dp1, 2026-10-15)
+bench_kit ran the four chunks on DP-1 on the owner's night plan (02:19-02:28, governor
+`performance`, swap 0). It compared each against 2026-10-13's baseline-public with swayimg and
+qView as controls (bench_kit handoff 2026-10-15; CSVs in bench/results, `t081-dp1.*`).
+- **camera-warm (n 20):** blik's open 150.3 -> 107.7 ms (-28 %); decode 69.9 -> 40.8 ms
+  (-42 %); upload 9.8 -> 0.8 ms (-92 %).
+- **sizes-12-24 (n 5):** open 127.1 -> 99.7 ms (-22 %); decode -40 %; upload -88 %.
+- **sizes-50-58 and pano (n 3):** not comparable by count; decode 343.5 -> 239.2 ms (-30 %)
+  on 50 MP.
+- **The rig drifted:** the controls' window map and first change rose 3-20 %, and the probe's
+  own capture time rose 10.5 %. So blik's `open_t_map` / `open_t_change` rises are the rig's,
+  not blik's.
+- **One open point:** blik's next picture on camera-warm, 24.0 -> 30.4 ms (p 0.015), is not in
+  the controls' drift. The values moved as a cluster, from about 23 ms to 29-30 ms: one frame
+  of DP-1's 175 Hz (5.7 ms). The next picture now lands one refresh later. Cause UNVERIFIED;
+  T-110.

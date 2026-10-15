@@ -48,6 +48,19 @@ screen, `decode` = blik's own decode timer.
   - blik's own timers (`decode`): 85 (C-8);
   - the repeat check: 75 (C-10), which catches gross drift only.
 
+## T-081: big JPEGs on DP-1 (2026-10-15, blik 0.6.38, run t081-dp1 by bench_kit)
+The same chunks as baseline-public, with swayimg and qView as controls; journal 0151 has the
+comparison. Medians in ms, blik before (0.6.36) -> after (0.6.38).
+
+| chunk | open | decode | upload | next |
+|---|---|---|---|---|
+| camera, ten 17.7 MP JPEGs (n 20) | 150.3 -> 107.7 | 69.9 -> 40.8 | 9.8 -> 0.8 | 24.0 -> 30.4 (T-110) |
+| 12 MP -> 24 MP (n 5) | 127.1 -> 99.7 | -40 % | -88 % | - |
+| 50 MP (n 3, not comparable by count) | - | 343.5 -> 239.2 | - | - |
+
+The controls' window map rose 3-20 % and the probe's capture 10.5 % since 10-13: the rig's
+drift, which also sits in blik's map and first-change times.
+
 ## T-083: still WebP through libwebp (2026-10-13, headless, journal 0154)
 blik 0.6.38 plus T-083 (built apart, `BLIK_BIN`) against the controls, run `t083-webp` on the
 public-formats set; headless, so screen times are indicative only (bench_kit:D-040). Medians
@@ -120,7 +133,7 @@ foreign cores of 32).
 | | jpegoptim | 1.23 | 100 | 79 | 53.95 |
 | PNG, oxipng level 2 | oxipng | 5.30 | 317 | 735 | 33.33 |
 | | blik optimize | 5.58 | 316 | 667 | 33.33 |
-| rename by date, dry run | blik rename | 0.003 | 95 | 28 | - |
+| rename by date, dry run | blik rename | 0.003 | 95 | 16 (*) | - |
 | | exiftool | 0.22 | 99 | 58 | - |
 | duplicates (20 files) | blik dupes | 0.21 | 531 | 610 | - |
 
@@ -131,6 +144,10 @@ foreign cores of 32).
   needs a quality metric (not run).
 - PNG: the same oxipng code; blik 5 % slower.
 - exiftool's 0.22 s is mostly Perl starting; blik reads 10 EXIF headers in 3 ms.
+- (*) blik rename's peak RSS was printed as 28 MB: bench_kit 0.2.15 and older read a command
+  smaller than its Python driver as the driver's size (bench_kit D-048). Re-measured
+  2026-10-16 with bench_kit 0.2.22 on blik 0.6.39: 15.5-15.9 MiB
+  (`bench/results/2026-10-16-t067-cli-rename.csv`).
 - dupes has no contender: czkawka_cli is AUR only, not installed.
 
 ## 2026-10-09 overnight (blik 0.6.24): recorded, NOT a baseline

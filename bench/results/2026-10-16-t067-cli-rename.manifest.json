@@ -1,0 +1,129 @@
+{
+ "manifest_version": 2,
+ "project": "blik",
+ "bench_kit": "0.2.22 (v0.2.22-8-g92d516e)",
+ "host": "desktop",
+ "cpu_model": "AMD Ryzen 9 9950X3D 16-Core Processor",
+ "kernel": {
+  "running": "7.2.9-arch1-1",
+  "installed": "linux 7.2.9.arch1-1",
+  "match": true,
+  "modules_installed": true,
+  "cmdline": "BOOT_IMAGE=/vmlinuz-linux root=<redacted> rw loglevel=3 split_lock_detect=off",
+  "microcode": "amd-ucode 20260916-1"
+ },
+ "graphics": "not recorded (kind = cli)",
+ "kind": "cli",
+ "tested": {
+  "describe": "v0.6.39-6-gd1d7aeb",
+  "head": "ae61b28c9e094b09ffe9df7ece850c23309985c8",
+  "log": [
+   "ae61b28 docs(design): D-174 - blik-strip-v1 is height >= 3 x width and >= 3000 px; the shared test sizes for a media library organizer",
+   "d20d79e docs(public): CONTRIBUTING, AGENTS, SECURITY, the GitHub templates and release.just (D-173)",
+   "a306330 chore(standard): llm_vibecoding_standard 2.9.0 -> 2.13.0 - rules 26, 4 and 28, the STATUS.md rule, class public (D-172)",
+   "69bda6f docs(design): rulings D-168..D-171 - libjxl adopted, the culling pitch, a community project, security before 1.0; T-105..T-109",
+   "2998e46 docs(journal): H-70 passed - 0.6.39 tagged (WebP through libwebp, the histogram plugin)"
+  ],
+  "status_short": []
+ },
+ "files_sha256": {},
+ "command": [],
+ "driver": null,
+ "contender_versions": {
+  "blik-rename": "blik 0.6.39 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons wasm)",
+  "exiftool": "exiftool 13.55"
+ },
+ "cpu_affinity": {
+  "driver": "0-31",
+  "spawn_contender": "0-7,16-23"
+ },
+ "probes": [],
+ "profile": null,
+ "packages_count": 3422,
+ "packages_sha256": "67ecf960f511cf061c3342f16482ac5a2c33a36bf19346e7dec9675be7b0d59b",
+ "corpus": {
+  "label": "rename",
+  "bytes": 62432256,
+  "files": 10
+ },
+ "start": {
+  "phase": "start",
+  "time": "2026-10-16T00:27:02+0200",
+  "uptime_s": 236207,
+  "load": [
+   "0.50",
+   "0.70",
+   "1.06"
+  ],
+  "mem_mb": {
+   "MemTotal": 94104,
+   "MemAvailable": 70071,
+   "SwapTotal": 8191,
+   "SwapFree": 2637
+  },
+  "cpu_temp_c": {
+   "Tctl": 66.75,
+   "Tccd1": 61.5,
+   "Tccd2": 52.625
+  },
+  "top_cpu_processes": [
+   "claude 5.0%",
+   "claude 4.0%",
+   "program-1 3.0%",
+   "kworker/u129:2-events_unbound 2.0%",
+   "claude 2.0%",
+   "waybar 1.0%",
+   "program-2 1.0%",
+   "program-3 1.0%",
+   "kworker/8:1-events 1.0%",
+   "claude 1.0%"
+  ],
+  "cpu": {
+   "governor": "performance",
+   "epp": "performance",
+   "driver": "amd-pstate-epp",
+   "boost": "1",
+   "online_cpus": 32
+  }
+ },
+ "end": {
+  "phase": "end",
+  "time": "2026-10-16T00:27:03+0200",
+  "uptime_s": 236208,
+  "load": [
+   "0.46",
+   "0.68",
+   "1.06"
+  ],
+  "mem_mb": {
+   "MemTotal": 94104,
+   "MemAvailable": 69844,
+   "SwapTotal": 8191,
+   "SwapFree": 2637
+  },
+  "cpu_temp_c": {
+   "Tctl": 68.375,
+   "Tccd1": 47.0,
+   "Tccd2": 61.0
+  },
+  "top_cpu_processes": [
+   "claude 5.0%",
+   "kworker/u129:2-events_unbound 2.0%",
+   "bash 2.0%",
+   "program-2 1.0%",
+   "program-3 1.0%",
+   "python 1.0%",
+   "program-4 1.0%",
+   "foot 1.0%",
+   "program-5 1.0%",
+   "claude 1.0%"
+  ],
+  "cpu": {
+   "governor": "performance",
+   "epp": "performance",
+   "driver": "amd-pstate-epp",
+   "boost": "1",
+   "online_cpus": 32
+  }
+ }
+}
