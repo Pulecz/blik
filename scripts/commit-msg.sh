@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
 # commit-msg.sh - three rules checked on the commit message plus the staged diff. Installed as
 # .git/hooks/commit-msg by `make hook` / `just hook`; $1 is the message file.
 # - Rule 15 bound: `Tier: 1` touches at most STANDARD_TIER1_FILES (3) files and

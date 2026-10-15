@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 # standard.just - llm_vibecoding_standard recipes for repos driven by just (Rust per the
 # pkgbuild skill). Add `import 'standard.just'` to the project justfile; the project's own
 # default recipe (`help`) stays. `docs-check` reads docs only and finishes in under a
@@ -6,6 +7,8 @@
 # prose width limit, default 128, 0 = off. STANDARD_TYPOGRAPHY: note (default) or fail
 # (dashes, smart quotes, ellipsis, emoji in docs fail; fenced code blocks exempt).
 # STANDARD_CODE_UNICODE: code files whose non-ASCII is localized UI text (each with a D-row).
+# STANDARD_COMMIT_EMAIL: public projects only, their commit address; `just hook` then refuses a
+# commit from another address or outside UTC.
 # STANDARD_TIER1_FILES / _LINES: rule 15 bound
 # for `Tier: 1` commits. STANDARD_FORK_BASE: forks only, a git ref; the code-ASCII pass
 # reads lines added since it. Override any of them in the project justfile.
@@ -14,6 +17,7 @@ STANDARD_SKIP := env("STANDARD_SKIP", "")
 STANDARD_WIDTH := env("STANDARD_WIDTH", "128")
 STANDARD_TYPOGRAPHY := env("STANDARD_TYPOGRAPHY", "note")
 STANDARD_CODE_UNICODE := env("STANDARD_CODE_UNICODE", "")
+STANDARD_COMMIT_EMAIL := env("STANDARD_COMMIT_EMAIL", "")
 STANDARD_TIER1_FILES := env("STANDARD_TIER1_FILES", "3")
 STANDARD_TIER1_LINES := env("STANDARD_TIER1_LINES", "50")
 STANDARD_FORK_BASE := env("STANDARD_FORK_BASE", "")
@@ -35,10 +39,18 @@ hook:
     fix='case "${GIT_INDEX_FILE:-/}" in /*) ;; *) GIT_INDEX_FILE=$PWD/$GIT_INDEX_FILE; export GIT_INDEX_FILE ;; esac'
     printf '#!/bin/sh\n# llm_vibecoding_standard docs-check (installed by just hook); git runs hooks from the repo root\n%s\n' \
         "$fix" > "$hooks/pre-commit"
+    if [ -n '{{STANDARD_COMMIT_EMAIL}}' ]; then
+        printf '[ "$(git config user.email)" = "%s" ] || { echo "pre-commit: commit as %s" >&2; exit 1; }\n' \
+            '{{STANDARD_COMMIT_EMAIL}}' '{{STANDARD_COMMIT_EMAIL}}' >> "$hooks/pre-commit"
+        printf '[ "$(date +%%z)" = "+0000" ] || { echo "pre-commit: commit with TZ=UTC" >&2; exit 1; }\n' \
+            >> "$hooks/pre-commit"
+    fi
+    printf "[ -f '%sscripts/check-standard.sh' ] || exit 0\n" "$sub" >> "$hooks/pre-commit"
     printf "cd '%s' && STANDARD_SKIP='%s' STANDARD_WIDTH='%s' STANDARD_TYPOGRAPHY='%s' %s='%s' STANDARD_FORK_BASE='%s' %s\n" \
         "$sub" '{{STANDARD_SKIP}}' '{{STANDARD_WIDTH}}' '{{STANDARD_TYPOGRAPHY}}' STANDARD_CODE_UNICODE \
         '{{STANDARD_CODE_UNICODE}}' '{{STANDARD_FORK_BASE}}' 'exec sh scripts/check-standard.sh' >> "$hooks/pre-commit"
     printf '#!/bin/sh\n# llm_vibecoding_standard tier 1 bound (installed by just hook)\n%s\n' "$fix" > "$hooks/commit-msg"
+    printf "[ -f '%sscripts/commit-msg.sh' ] || exit 0\n" "$sub" >> "$hooks/commit-msg"
     printf 'case "$1" in /*) msg=$1 ;; *) msg=$PWD/$1 ;; esac\n' >> "$hooks/commit-msg"
     printf "cd '%s' && STANDARD_TIER1_FILES='%s' STANDARD_TIER1_LINES='%s' exec sh scripts/commit-msg.sh \"\$msg\"\n" \
         "$sub" '{{STANDARD_TIER1_FILES}}' '{{STANDARD_TIER1_LINES}}' >> "$hooks/commit-msg"

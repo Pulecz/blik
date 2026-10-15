@@ -9,10 +9,12 @@ item once it is done. Results go to the journal or DESIGN, never back into this 
 
 Item shape: id `H-n` | date added | what it unblocks (`T-nnn`, `Q-n`, `O-n`, `Sn`) | one
 line of what and why | numbered steps, each with its command inline, only what the owner's
-hands must do, never a pointer to a spike doc | what to report back, only for what the
-LLM cannot read itself (standard rule 4, 2.9.0; older items get the shape when next
-touched). A decision item carries the proposal, each option and the done-when in its own
-text, never a pointer to DESIGN or TASKS (CLAUDE.md, 2026-10-11).
+hands must do, never a pointer to a spike doc, literal values only (no variable set in an
+earlier step or session), never a secret (a password is restated in chat, never written
+here) | what to report back, only for what the LLM cannot read itself (standard rule 4;
+older items get the shape when next touched). A decision item carries the proposal, each
+option and the done-when in its own text, never a pointer to DESIGN or TASKS (CLAUDE.md,
+2026-10-11).
 
 A package test is a script (D-096): `sh hNN.sh` in the repo root. It says what each step does,
 waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LLM reads itself.

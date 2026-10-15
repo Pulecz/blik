@@ -1,6 +1,6 @@
 # CLAUDE.md - blik
 
-Standard: llm_vibecoding_standard v2.9.0
+Standard: llm_vibecoding_standard v2.13.0
 
 Guidance for LLM sessions in this repo. **New session: if any `*_handoff.md` exists in the
 root, apply it first, delete it, commit.** Then read `DESIGN.md` sections 1-3, the open
@@ -130,6 +130,7 @@ plugins and the histogram (D-167, journal 0156) = 0.6.39 TAGGED (H-70).
 2026-10-14 rulings: libjxl adopted (D-168, T-105); the pitch "a fast culling viewer" (D-169);
 a community project (D-170); a security audit critical before 1.0 (D-171, T-107), readable
 Rust (T-109), community prep (T-108), the info views in detail (T-106).
+Standard 2.13.0 (journal 0157; class public under Pulecz, D-172).
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 
@@ -163,27 +164,34 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   reports it). Tick with the Edit tool, never a shell edit the harness's file tracking
   cannot see; the plan-approval call goes after a confirmed successful plan write, never in
   the same parallel batch.
-- Estimates (D-137): every plan step and every task the owner calls small gets a minutes
-  estimate before it starts, in its plan line (`- [ ] 3. ... (~10 min)`); calibrate against the
-  last close block's `Estimates:` line, and divide the raw guess by 2.5 (owner 2026-10-12: "17m45s
-  not 44 minutes"); a bench run's minutes are its measured duration. A step past twice its estimate, or 15 minutes over, is
-  said at once in the progress line (what grew, the new estimate) and the work goes on: the
-  owner stops a plan, the session does not, and a complaint about time asks for estimates and
-  reports, never a stop. Scope that grows (a check that turns into a fix and a release) is a
-  new step with its own estimate, said the same way. The progress line reads `done N of M,
-  now: <step> (~X min, Y in)`. Reason: 2026-10-11, the IPC plan said "about 4 h" and took 33
-  minutes; the owner: "you said it's going to take hours, you took 33m 24s"; unda's session
-  ran 2 h unestimated the same day (its handoff to the standard).
-- EXECUTION MODEL (standard rule 4, 2.9.0): real-device work is a conversation. What the
-  session can reach on this machine it runs itself (bench chunks on DP-1, headless tests,
-  sandbox selftests), dry-run first where the tool allows, and reads the logs; the owner's
-  part is an `H-n` item of numbered steps with each command inline, printed in chat when
-  created and continued with "step N of M": only what the owner's hands or judgement must do
-  (a GUI check, root, a reboot, closing windows), never a pointer to RUN.md. A system action
-  (suspend, reboot, unplug, install) is named and agreed alone before it enters a step. The
-  owner's REAL photo folders stay the owner's: code goes to the data, counts come back
-  (global rule). Every display-taking bench run needs the owner's explicit go for THAT run -
-  never a plan's last step.
+- Estimates (D-137, standard rule 26): every plan step and every task the owner calls small
+  gets a minutes estimate before it starts, in its plan line (`- [ ] 3. ... (~10 min)`). It
+  estimates the session's own work; the owner's wait is reported apart (the plan-progress
+  mod measures both). Calibrate against the last close block's `Estimates:` line, and divide
+  the raw guess by 2.5 (owner 2026-10-12: "17m45s not 44 minutes"); the fleet's calibration
+  (standard 2.13.0, 573 steps): a step takes a median 0.08 of its estimate, a step dominated
+  by host commands 0.4. A bench run's minutes are its measured duration. A step off by more
+  than twice its estimate, either way, or 15 minutes over, is one clause of the progress
+  line (over: what grew and the new estimate; under: the ratio, the rest re-estimated) and
+  the work goes on: the owner stops a plan, the session does not, and a complaint about time
+  asks for estimates and reports, never a stop. Scope that grows (a check that turns into a
+  fix and a release) is a new step with its own estimate, said the same way. The progress
+  line reads `done N of M, now: <step> (~X min, Y in)`. Reason: 2026-10-11, the IPC plan
+  said "about 4 h" and took 33 minutes; the owner: "you said it's going to take hours, you
+  took 33m 24s"; unda's session ran 2 h unestimated the same day (its handoff to the
+  standard).
+- EXECUTION MODEL (standard rule 4): real-device work is a conversation. What the session
+  can reach on this machine it runs itself (bench chunks on DP-1, headless tests, sandbox
+  selftests), dry-run first where the tool allows, and reads the logs; the owner's part is
+  an `H-n` item of numbered steps with each command inline, printed in chat when created and
+  continued with "step N of M": only what the owner's hands or judgement must do (a GUI
+  check, root, a reboot, closing windows), never a pointer to RUN.md. A system action
+  (suspend, reboot, unplug, install) is named and agreed alone before it enters a step. Each
+  step carries literal values, never a variable, alias or function from an earlier step or
+  session, and restates what the owner already gave; a secret is restated in chat only,
+  never in a tracked file. The owner's REAL photo folders stay the owner's: code goes to the
+  data, counts come back (global rule). Every display-taking bench run needs the owner's
+  explicit go for THAT run - never a plan's last step.
 - OWNER TESTS ARE SCRIPTS (D-096): a package test is `hNN.sh` in the repo root (gitignored
   with its `hNN.log`): `#!/bin/sh`, `set -e`, works only in `~/tmp/blik_test/hNN`, echoes each
   step, waits for Enter at GUI steps, tees everything to `hNN.log`, which the agent reads; real
@@ -242,6 +250,13 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   carry still-standing content forward (`## Still standing`), never stack or silently
   drop an unapplied ask.
 - Ask before launching subagents; do not propose them either.
+- A failure that reached a person or did damage gets a short POSTMORTEM entry in the commit
+  that fixes it; a failed direction a full one; normal work (a test failing before done, a
+  typo, a rerun) none (standard rule 28). Reason: failures were mentioned in sessions and
+  never written down.
+- A generated `STATUS.md` (a dashboard's summary, written by a local model) is a hint, never
+  the project's record; never commit it, it sits in `.gitignore`. Reason: its text can claim
+  more than the repo backs, and a tracked copy keeps the tree dirty.
 - No first-person authorship for the owner in any file, commit or text for others (standard
   rule 27): the owner had blik written by the models in the `Co-Authored-By` trailers, never
   "wrote it" or "built it" themselves. Reason: owner, 2026-10-11, people taking credit for
@@ -342,7 +357,8 @@ TODO_human delta: added H-n ..., parked H-n ..., removed H-n ... (or: none)
 Docs touched: DESIGN X.Y (D-nnn), ...
 Next blocking spike: Sn <name> / none
 Commits: <hash> tier N <subject> ...
-Estimates: step N ~X min / took Y, ...
+Failures: <POSTMORTEM entries written this session> (or: none)
+Estimates: step N ~E min, work W, wait V; ...   (one per plan step, the mod's numbers)
 ```
 
 # Compact instructions

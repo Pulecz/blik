@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
 # check-standard.sh - docs consistency for a repo that adopted llm_vibecoding_standard.
 # Run from the repo root (`make docs-check` via standard.mk, `just docs-check` via
 # standard.just). Every check skips with a notice
@@ -140,9 +141,16 @@ for f in $docs; do
         "$f" || fail "lines over $WIDTH cols in $f (above)"
 done
 
-# 0. A pending handoff blocks everything else: apply every *_handoff.md first, delete it.
+# 0. A pending handoff is applied first: younger than two days a note, older a failure
+# (2.10.0: a strict check refused the commit that applied one handoff while another waited,
+# and an adopter parked a file outside its repo to commit).
 for h in ./*_handoff.md; do
-    [ -f "$h" ] && fail "${h#./} present: apply it, delete it, then commit (rule 24)"
+    [ -f "$h" ] || continue
+    if [ -n "$(find "$h" -mmin +2880 2>/dev/null)" ]; then
+        fail "${h#./} pending over two days: apply it, delete it, then commit (rule 24)"
+    else
+        printf 'check: note: %s pending: apply it first; docs-check fails on it after two days (rule 24)\n' "${h#./}"
+    fi
 done
 
 # 2. CLAUDE.md carries the standard version stamp.
@@ -159,6 +167,19 @@ if [ -f TASKS.md ]; then
             || fail "TASKS says done $n, no docs/journal/$n-*.md"
     done
 else skip "TASKS.md absent"; fi
+
+# 15. A task marked done while its owner run is still queued: a note on a TASKS row 'done
+# NNNN' that cites an H-n still listed in TODO_human.md (rule 2: the real run is part of
+# done; 2.10.0, an adopter's audit found nothing read the queue).
+if [ -f TASKS.md ] && [ -f TODO_human.md ]; then
+    grep -E '^[|] *T-[0-9]+ *[|] *done [0-9]{4}' TASKS.md | while IFS= read -r row; do
+        t=$(printf '%s\n' "$row" | grep -o 'T-[0-9]*' | head -n 1)
+        for h in $(printf '%s\n' "$row" | grep -o -w 'H-[0-9]*' | sort -u); do
+            grep -q "[*][*]$h[*][*]" TODO_human.md \
+                && printf 'check: note: TASKS %s is done but cites %s, still open in TODO_human.md (rule 2)\n' "$t" "$h"
+        done
+    done
+fi
 
 # 4. Journal files and JOURNAL.md index agree (rows with a real date only).
 if [ -f JOURNAL.md ]; then
@@ -322,9 +343,45 @@ done
 # 12. Owner handovers are steps in chat, never pointers to documents (rule 4): notes, not
 # failures. An H-n item that names RUN.md; a spikes/*/RUN.md with more than 5 lines inside
 # code fences, a copy-paste list in the making (2.9.0, two device handoffs the same week).
+# Only the queue's sections count: the template's own preamble says "never a pointer to
+# RUN.md" and tripped the note in every adopter (2.10.0, an adopter's feedback).
 if [ -f TODO_human.md ]; then
-    n=$(grep -c 'RUN\.md' TODO_human.md)
+    n=$(awk '/^## / { on = 1 } on && /RUN\.md/ { n++ } END { print n + 0 }' TODO_human.md)
     [ "$n" -gt 0 ] && printf 'check: note: TODO_human.md names RUN.md on %s lines; an H-n carries its steps (rule 4)\n' "$n"
+fi
+# An H-n step that uses a shell variable no step of the same item sets: a new terminal has
+# it empty (2.10.0, an adopter: an unset variable sent scp to the wrong account). Variables
+# every shell has are skipped.
+if [ -f TODO_human.md ]; then
+    awk '
+        BEGIN { n = split("HOME USER LOGNAME PWD OLDPWD PATH SHELL TERM LANG LC_ALL TMPDIR " \
+                          "EDITOR VISUAL DISPLAY WAYLAND_DISPLAY XDG_RUNTIME_DIR XDG_CONFIG_HOME " \
+                          "XDG_DATA_HOME XDG_CACHE_HOME XDG_STATE_HOME UID EUID HOSTNAME RANDOM " \
+                          "SECONDS PPID", a, " ")
+                for (i = 1; i <= n; i++) always[a[i]] = 1 }
+        function flush(   v) {
+            if (item != "")
+                for (v in used)
+                    if (!(v in set) && !(v in always))
+                        printf "check: note: TODO_human.md %s uses $%s, which no step of it sets (rule 4)\n", item, v
+            split("", used); split("", set) }
+        /^## / { flush(); item = ""; on = 1; next }
+        !on { next }
+        /^- \*\*H-[0-9]+\*\*/ { flush(); match($0, /H-[0-9]+/); item = substr($0, RSTART, RLENGTH) }
+        item == "" { next }
+        { line = $0
+          while (match(line, /[$][{]?[A-Za-z_][A-Za-z0-9_]*/)) {
+              v = substr(line, RSTART, RLENGTH); sub(/^[$][{]?/, "", v); used[v] = 1
+              line = substr(line, RSTART + RLENGTH) }
+          line = $0
+          while (match(line, /(^|[^A-Za-z0-9_$])[A-Za-z_][A-Za-z0-9_]*=/)) {
+              v = substr(line, RSTART, RLENGTH); sub(/=$/, "", v); sub(/^[^A-Za-z_]/, "", v); set[v] = 1
+              line = substr(line, RSTART + RLENGTH) }
+          line = $0
+          while (match(line, /(read( -r)?|for) [A-Za-z_][A-Za-z0-9_]*/)) {
+              v = substr(line, RSTART, RLENGTH); sub(/^(read( -r)?|for) /, "", v); set[v] = 1
+              line = substr(line, RSTART + RLENGTH) } }
+        END { flush() }' TODO_human.md
 fi
 for f in spikes/*/RUN.md; do
     [ -f "$f" ] || continue
@@ -342,6 +399,12 @@ for f in $docs; do
         /(^|[^A-Za-z])I (wrote|built|coded|developed|made|implemented)([^A-Za-z]|$)/ {
             printf "check: note: %s:%d: first-person authorship (rule 27: the owner had it written)\n", f, FNR }' "$f"
 done
+
+# 14. A generated STATUS.md (a dashboard's) is never tracked: a note when git tracks it
+# (2.10.0, the owner's dashboard: 97 repos tracked its file and stayed dirty).
+if [ "$in_git" -eq 1 ] && git ls-files --error-unmatch STATUS.md >/dev/null 2>&1; then
+    printf 'check: note: STATUS.md is tracked; it is generated: git rm --cached STATUS.md, add /STATUS.md to .gitignore\n'
+fi
 
 # STANDARD_SKIP validation: every entry matched at least one doc or code file above.
 for s in $SKIP; do

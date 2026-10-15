@@ -1,11 +1,26 @@
 # blik - POSTMORTEM
 
-One entry per direction that went bad enough to revert, rewrite, or reopen a DESIGN
-decision. Input = the assumptions + risks ledgers of the journal entries that bet on the
-direction. Output = a DESIGN change (D-nnn superseded / added) so it cannot recur the same
-way. Write it while the failure is fresh.
+Two sizes (standard rule 28, 2.12.0). A full entry per direction that went bad enough to
+revert, rewrite, or reopen a DESIGN decision: input = the assumptions + risks ledgers of the
+journal entries that bet on the direction, output = a DESIGN change (D-nnn superseded /
+added) so it cannot recur the same way. A short entry per failure that reached a person or
+did damage: the owner or a user hit it, or it cost data, a process, a device or the owner's
+time. Normal work gets neither: a test that fails before the work is called done, a typo, a
+command that errored and was rerun. Write the entry while the failure is fresh, in the
+commit that fixes it. Newest first.
 
 ---
+
+## Short entry (template)
+
+## <YYYY-MM-DD> - <short title> (short)
+- What failed: <what happened, in one line>
+- Caught by: <who hit it: the owner, a user, a check; their words when they gave some>
+- Cause: <the underlying cause, one line>
+- Fix: <commit hash and what it changed>
+- Lesson: <what prevents it next time, one line>
+
+## Full entry (template)
 
 ## <YYYY-MM-DD> - <short title>
 
@@ -30,6 +45,26 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
+
+## 2026-10-13 - The Toshiba died flat after R-7's check (short)
+- What failed: H-4 ran blik's windows on the Toshiba Z20 on a nearly empty battery; the box
+  powered off hard minutes later (journal ended 19:00:23, no shutdown sequence).
+- Caught by: the owner: "I forgot to plug in charger and soon after your test the notebook
+  shut down hard."
+- Cause: the driver never read the power state, and nothing on the box acted at critical
+  charge (upower installed but not running under a bare sway).
+- Fix: 81325c1 (`scripts/r7-drive.py` refuses on battery; journal 0153 reads the numbers as
+  an upper bound); exarch's guard D-046 (upower powers off at 5 %), confirmed in 1591907.
+- Lesson: a timed run on a notebook reads mains and charge first (`exarch facts`).
+
+## 2026-10-13 - Two of the owner's photos opened during T-097 (short)
+- What failed: two proof screenshots of the g80-jpeg set, the owner's own camera photos,
+  were opened (Read) while debugging viewer fits.
+- Caught by: the session itself, after reading bench/images/README.md; said in chat.
+- Cause: the proof directory was read without checking which set the run used.
+- Fix: b5257ea (every probe result deleted) and the memory feedback-g80-is-owner-photos.
+- Lesson: visual checks run on the public-* CC0 sets; other sets' proof dirs are deleted
+  unread.
 
 ## 2026-10-06 - Every HEIF/AVIF refused for four releases (v0.4.2-v0.6.0)
 
