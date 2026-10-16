@@ -638,6 +638,10 @@ class Bench:
             env["HOME"] = str(home)
             env["XDG_CONFIG_HOME"] = str(home / ".config")
         seed = HERE / "seed" / viewer.name
+        if not seed.exists() and viewer.bin == "blik":
+            # A blik entry under another name (bench_kit's blik-d0 .. blik-d200) gets blik's seed: without it
+            # every run shows the first-run chrome question over a dimmed picture (z20, 2026-10-16: fit 0.55-0.87).
+            seed = HERE / "seed" / "blik"
         if seed.exists() and not (base / ".seeded").exists():
             # oculante keeps its config.json under XDG_DATA_HOME (`seed_into = "data"` in viewers.toml)
             into = env["XDG_DATA_HOME"] if viewer.spec.get("seed_into") == "data" else env["XDG_CONFIG_HOME"]
