@@ -137,6 +137,33 @@ class Proc:
                 self.proc.wait(5)
 
 
+def window_rect(drv, pid):
+    """The window of `pid` in the rig's sway: x, y, width, height."""
+    tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=drv, capture_output=True, text=True,
+                                     check=True).stdout)
+    nodes = [tree]
+    while nodes:
+        n = nodes.pop()
+        if n.get("pid") == pid:
+            r = n["rect"]
+            return r["x"], r["y"], r["width"], r["height"]
+        nodes += n.get("nodes", []) + n.get("floating_nodes", [])
+    raise RuntimeError(f"no window for pid {pid}")
+
+
+def pixels(drv, x, y, w, h):
+    """RGB bytes of a screen region (grim's PPM, header dropped)."""
+    out = subprocess.run(["grim", "-t", "ppm", "-g", f"{x},{y} {w}x{h}", "-"], env=drv, capture_output=True,
+                         check=True).stdout
+    return out.split(b"\n", 3)[3]
+
+
+def differ(a, b):
+    """Mean absolute difference of two equal regions, every 5th byte."""
+    n = min(len(a), len(b))
+    return sum(abs(a[i] - b[i]) for i in range(0, n, 5)) / max(1, len(range(0, n, 5)))
+
+
 def focused_pid(drv):
     tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=drv, capture_output=True, text=True,
                                      check=True).stdout)
@@ -287,6 +314,21 @@ def keys_part(rig, kb, ptr):
         again = wait_for(lambda: len(b.lines("blik: video load ")) > loads, 8)
         check("Enter to the grid and back plays the video again", again, b.out[-3:])
         wait_for(lambda: (ipc.get("time-pos") or -1) >= 0, 8)
+        # a media library organizer's osd-overlay panel (its rating line) shows over a video as over a picture; the panel
+        # is small in the region: 2.8 with it, 0.0 without (0.6.43 before the fix drew none)
+        ipc.cmd("set_property", "pause", True)
+        time.sleep(0.4)
+        wx, wy, _, _ = window_rect(drv, b.proc.pid)
+        before = pixels(drv, wx + 10, wy + 10, 360, 70)
+        ipc.cmd("osd-overlay", 42, "ass-events", "{\\b1}Title{\\b0}\\N3 stars")
+        time.sleep(0.5)
+        shown = differ(before, pixels(drv, wx + 10, wy + 10, 360, 70))
+        ipc.cmd("osd-overlay", 42, "none", "")
+        time.sleep(0.5)
+        gone = differ(before, pixels(drv, wx + 10, wy + 10, 360, 70))
+        check("osd-overlay (a media library organizer's panel) draws over the video and goes", shown > 1.0 and gone < 0.5,
+              f"with {shown:.1f}, after none {gone:.1f}")
+        ipc.cmd("set_property", "pause", False)
         # the end: keep-open holds the last frame; Right there goes to the next file
         ipc.cmd("seek", 100, "absolute")
         at_end = wait_for(lambda: ipc.get("eof-reached") is True, 8)

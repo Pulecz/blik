@@ -32,7 +32,7 @@ load a media library organizer's mpv folder and its `[a media library organizer]
 blik's mpv JSON socket (T-063) hands everything it does not handle itself to libmpv while a
 video is on screen.
 
-`just video-test` (50 checks, headless on bench_kit's rig with its private sound):
+`just video-test` (51 checks, headless on bench_kit's rig with its private sound):
 - the list of a.jpg, b.mkv, c.jpg holds 3; Right opens the video; it plays on VA-API with
   sound; space, right click, arrows, `.` `,`, m, 9 / 0, l read back over IPC; `1` unarmed is
   mpv's (contrast); Ctrl+M marks; the end holds the last frame and Right goes to c.jpg; Left
@@ -44,6 +44,8 @@ video is on screen.
   one of five runs had AV1 at 1.58x, 4.3 against 2.7 %);
 - `observe_property time-pos` sends a change per frame while the video plays (61 in a second),
   as a media library organizer's watch progress needs;
+- a media library organizer's `osd-overlay` panel draws over a video as over a picture and goes on `none` (the
+  first build drew blik's IPC text only on pictures: a video returned before it);
 - a media library organizer's flags on a made-up mpv folder: the profile's option, the script the profile adds, the
   folder's input.conf all reach the video;
 - `[plugins] video = false` lists the two pictures; `renderer = "vulkan"` says a video needs
@@ -104,5 +106,5 @@ video is on screen.
   egui frame on top of mpv's, a fraction of a point of a core.
 
 ## How to verify
-`sh spikes/libmpv_embed/make-clips.sh` once, then `just bench-build && just video-test` (50
+`sh spikes/libmpv_embed/make-clips.sh` once, then `just bench-build && just video-test` (51
 checks) and `just ipc-test` (146). The owner's H-75 runs the package on their own videos.

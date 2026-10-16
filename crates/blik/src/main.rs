@@ -1957,6 +1957,40 @@ impl App {
         }
     }
 
+    /// IPC text (T-063): `show-text`, then the `osd-overlay` panels, from `top` down at the left of
+    /// `rect`. Over a picture and over a video alike (a media library organizer's panel stays on a video, T-116).
+    fn draw_ipc_text(&mut self, painter: &egui::Painter, rect: egui::Rect, mut top: f32) {
+        if self
+            .osd_text
+            .as_ref()
+            .is_some_and(|(_, until)| *until <= Instant::now())
+        {
+            self.osd_text = None;
+        }
+        let shown = self.osd_text.iter().map(|(t, _)| t);
+        for text in shown.chain(self.osd_overlays.values()) {
+            if text.is_empty() {
+                continue;
+            }
+            let pad = 8.0;
+            let galley = painter.layout(
+                text.clone(),
+                egui::FontId::proportional(18.0),
+                egui::Color32::from_gray(240),
+                (rect.width() - 20.0 - pad * 2.0).max(100.0),
+            );
+            let at = egui::pos2(rect.min.x + 10.0, top);
+            let panel = egui::Rect::from_min_size(at, galley.size() + egui::vec2(pad, pad) * 2.0);
+            painter.rect_filled(panel, 4.0, egui::Color32::from_black_alpha(170));
+            painter.galley(
+                at + egui::vec2(pad, pad),
+                galley,
+                egui::Color32::from_gray(240),
+            );
+            top = panel.max.y + 8.0;
+        }
+    }
+
     /// `p` and IPC `pause` (mpv's): hold or release the slideshow and the animation together. The
     /// picture's time stands still and resume continues from it (D-138).
     fn set_paused(&mut self, paused: bool) {
@@ -4150,6 +4184,7 @@ impl App {
         if collage_rects.is_none() && self.video_shown().is_some() {
             let _ = resp;
             self.video_content(ui, &ctx, rect);
+            self.draw_ipc_text(ui.painter(), rect, rect.min.y + 10.0);
             return;
         }
         // Compare view (D-136): the active picture draws in the first cell, the reference in the second.
@@ -4680,36 +4715,7 @@ impl App {
         }
 
         // --- IPC text (T-063): `show-text`, then the `osd-overlay` panels, top-left under the info ---
-        if self
-            .osd_text
-            .as_ref()
-            .is_some_and(|(_, until)| *until <= Instant::now())
-        {
-            self.osd_text = None;
-        }
-        let mut top = info_bottom + 10.0;
-        let shown = self.osd_text.iter().map(|(t, _)| t);
-        for text in shown.chain(self.osd_overlays.values()) {
-            if text.is_empty() {
-                continue;
-            }
-            let pad = 8.0;
-            let galley = painter.layout(
-                text.clone(),
-                egui::FontId::proportional(18.0),
-                egui::Color32::from_gray(240),
-                (rect.width() - 20.0 - pad * 2.0).max(100.0),
-            );
-            let at = egui::pos2(rect.min.x + 10.0, top);
-            let panel = egui::Rect::from_min_size(at, galley.size() + egui::vec2(pad, pad) * 2.0);
-            painter.rect_filled(panel, 4.0, egui::Color32::from_black_alpha(170));
-            painter.galley(
-                at + egui::vec2(pad, pad),
-                galley,
-                egui::Color32::from_gray(240),
-            );
-            top = panel.max.y + 8.0;
-        }
+        self.draw_ipc_text(painter, rect, info_bottom + 10.0);
 
         // Bottom overlays sit above the compare view's strips (the hint covered the ACTIVE strip).
         let overlay = if cells.is_some() {

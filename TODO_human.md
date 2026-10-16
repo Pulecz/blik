@@ -24,7 +24,7 @@ Report back "done", plus anything that looked wrong.
 - **H-75** (2026-10-16, the package test of 0.6.43; tags v0.6.43, closes T-116) Videos play
   inside blik through libmpv: mpv's keys, mouse, on-screen bar and config; blik keeps its file
   keys (`<` `>` next file, Delete, u, Enter, Ctrl+M mark, the digits while armed). The package
-  now draws on OpenGL (glow) and depends on mpv. Its first step runs the headless tests (50 video
+  now draws on OpenGL (glow) and depends on mpv. Its first step runs the headless tests (51 video
   checks) against the installed package; then two GUI steps on your folder: blik's own mpv
   settings, then a media library organizer's flags (`--keys=mpv --mpv-config=~/.config/mpv --mpv-profile=a media library organizer`) for
   uosc's bar and the thumbfast previews.
