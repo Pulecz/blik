@@ -46,6 +46,19 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-10-16 - bench_kit's z20 run showed blik's first-run question (short)
+- What failed: C-11 part B on z20 (bench_kit, 80 blik runs) drew blik's "How should blik
+  look?" dialog over a dimmed picture in every run; the fit score read 0.550 / 0.868 and the
+  kit marked z20's blik screen times untrusted.
+- Caught by: bench_kit's judge (the fit bar of 0.95, D-175); the cause read here from its
+  proof frame.
+- Cause: bench.py seeds a viewer from `bench/seed/<its name>` only; the kit's knob entries
+  `blik-d0` .. `blik-d200` had no folder, so blik started without a config. Present since
+  the seeds came in (T-062, 0.6.32) for any blik entry under a new name.
+- Fix: 53e180f: a viewer whose `bin` is blik falls back to `bench/seed/blik`.
+- Lesson: a first-run screen is part of the app under test: every way a bench names the app
+  must reach the same seed, or the run measures a dialog.
+
 ## 2026-10-16 - The 0.6.41 package build failed on a flaky IPC test (short)
 - What failed: makepkg's check() failed H-72: the socket test saw mode 0755 instead of 0700
   (`ipc.rs:543`, left 493 right 448).
