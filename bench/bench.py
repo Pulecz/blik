@@ -1071,7 +1071,7 @@ class Bench:
         cap_mark = self.probe.dur_mark()
 
         def add(metric, unit, value, extra=""):
-            rows.append([viewer.name, viewer.version(), cond, metric, unit, run, f"{value:.1f}" if isinstance(value, float) else value, "yes" if valid else "no", (note + "; " + extra).strip("; ")])
+            rows.append([viewer.name, viewer.version(), cond, metric, unit, run, (f"{value:.3f}" if unit == "ratio" else f"{value:.1f}") if isinstance(value, float) else value, "yes" if valid else "no", (note + "; " + extra).strip("; ")])
 
         for attempt in (1, 2):
             # D-117: no screen capture from here until the window maps - a window shows no pixels before.

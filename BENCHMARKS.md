@@ -48,6 +48,25 @@ screen, `decode` = blik's own decode timer.
   - blik's own timers (`decode`): 85 (C-8);
   - the repeat check: 75 (C-10), which catches gross drift only.
 
+## Other screens: testpc's OLED and z20's panel (2026-10-16, blik 0.6.39, bench_kit item 1)
+bench_kit ran blik alone on each box's own screen (`--rig display --viewers blik --runs 10`,
+the shipped binary, CC0 sets only). Each box is read against itself, never pooled with DP-1
+or with the other (bench_kit D-047). Medians of 10 warm runs in ms.
+- testpc: HDMI-A-1 2560x1600 at 57.7 Hz; one probe capture takes 37 ms, so its screen times
+  are good to about one capture, not one frame.
+- z20: eDP-1 1920x1080 at 60.1 Hz, Core m5; one capture 20 ms.
+
+| box / set | window map | open | next | capture | probe - blik stamp |
+|---|---|---|---|---|---|
+| testpc, camera (17.7 MP) | 63.4 | 229.7 | 131.1 | 37.4 | 87.7 |
+| testpc, 12 -> 24 MP | 63.2 | 212.4 | 142.9 | 37.5 | 70.8 |
+| z20, camera | 140.1 | 372.7 | 69.3 | 20.2 | 51.1 |
+| z20, 12 -> 24 MP | 139.6 | 326.3 | 93.7 | 21.3 | 54.9 |
+
+Every row valid, `open_ncc_fit` 1.0 on every run. CSVs: `bench/results/2026-10-16-testpc-*`
+and `2026-10-16-toshiba-*` (z20's hostname). On z20 blik's first-paint stamp comes about 20 ms
+after the probe sees the frame (bench_kit S15); T-111.
+
 ## T-081: big JPEGs on DP-1 (2026-10-15, blik 0.6.38, run t081-dp1 by bench_kit)
 The same chunks as baseline-public, with swayimg and qView as controls; journal 0151 has the
 comparison. Medians in ms, blik before (0.6.36) -> after (0.6.38).

@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0160 | 2026-10-16 | blik on testpc's OLED (open 229.7 / next 131.1 ms) and z20's panel (372.7 / 69.3); the fit bar 0.95 (D-175); ratio metrics with 3 decimals; T-111 | (this) | D-175 |
 | 0159 | 2026-10-16 | The Rust KB's hardening pack: workspace lints (3 string slices fixed, 158 `let _ =` drops listed for T-112), debuginfo cap (76 GiB freed), `just test-package` | (this) | T-112 |
 | 0158 | 2026-10-16 | public_release_standard's files: CONTRIBUTING.md, AGENTS.md, SECURITY.md (private reports: a crafted image is the attack), the GitHub PR and bug templates, release.just | (this) | D-173 |
 | 0157 | 2026-10-16 | llm_vibecoding_standard 2.9.0 -> 2.13.0: tooling refreshed; rules 26 (work and wait), 4 (literal values), 28 (POSTMORTEM short entries, two written), STATUS.md; class public under Pulecz (D-172) | (this) | D-172, D-167 |
