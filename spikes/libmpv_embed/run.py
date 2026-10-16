@@ -101,9 +101,9 @@ class Ipc:
         return hits[0] if hits else None
 
 
-def launch(player, clip, sock, env):
+def launch(player, clip, sock, env, extra=()):
     if player in ("sw", "glow", "dmabuf"):
-        argv = [str(SPIKE), "--bridge", player, "--ipc", str(sock), str(clip)]
+        argv = [str(SPIKE), "--bridge", player, "--ipc", str(sock), *extra, str(clip)]
     else:
         vo = player.removeprefix("mpv-")
         argv = ["mpv", "--no-config", f"--vo={vo}", "--hwdec=vaapi", f"--input-ipc-server={sock}", "--idle=yes",
@@ -282,6 +282,142 @@ def keytest(rig, kb, player):
     return rows
 
 
+def window_rect(drv, pid):
+    tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=drv, capture_output=True, text=True,
+                                     check=True).stdout)
+    stack = [tree]
+    while stack:
+        n = stack.pop()
+        if n.get("pid") == pid:
+            r = n["rect"]
+            return r["x"], r["y"], r["width"], r["height"]
+        stack += n.get("nodes", []) + n.get("floating_nodes", [])
+    return None
+
+
+def grab(drv, x, y, w, h):
+    """The region's pixels (grim, PPM), as bytes of RGB."""
+    out = subprocess.run(["grim", "-t", "ppm", "-g", f"{x},{y} {w}x{h}", "-"], env=drv, capture_output=True,
+                         check=True).stdout
+    # P6\n<w> <h>\n255\n<pixels>
+    parts = out.split(b"\n", 3)
+    return parts[3]
+
+
+def mean_diff(a, b):
+    n = min(len(a), len(b))
+    return sum(abs(a[i] - b[i]) for i in range(0, n, 7)) / max(1, len(range(0, n, 7)))
+
+
+def osctest(rig, kb, case, config):
+    """D-180's input on the glow bridge with --forward: libmpv's own OSC appears on a mouse move at the bottom,
+    right click pauses, `.` steps a frame, `l` sets A; with `config` (a scratch COPY of the owner's mpv folder)
+    and profile a media library organizer, uosc and thumbfast load inside libmpv. Returns (name, ok, detail) rows."""
+    from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
+    rows = []
+    sock = SCRATCH / f"ipc-osc-{case}.sock"
+    sock.unlink(missing_ok=True)
+    log = SCRATCH / f"osc-{case}.log"
+    log.unlink(missing_ok=True)
+    extra = ["--forward"]
+    if config:
+        extra += ["--mpv-config", str(config), "--mpv-profile", "a media library organizer"]
+    env = rig.env_for(f"s22-osc-{case}", fresh=True)
+    env["SPIKE_MPV_LOG"] = str(log)
+    t0 = time.monotonic()
+    proc = launch("glow", CLIPS / "h264-1080p60.mkv", sock, env, extra)
+    out = []
+    threading.Thread(target=lambda: [out.append(x.rstrip()) for x in proc.stdout], daemon=True).start()
+    drv = rig.driver_env()
+    ptr = None
+    try:
+        ipc = Ipc(sock)
+        ipc.wait_event("playback-restart", t0, 20)
+        end = time.monotonic() + 5
+        while focused_pid(drv) != proc.pid and time.monotonic() < end:
+            time.sleep(0.05)
+
+        def guard(what):
+            if focused_pid(drv) != proc.pid:
+                raise RuntimeError(f"the spike is not focused - {what} not sent")
+
+        ipc.cmd("set_property", "pause", True)
+        ipc.cmd("seek", 10, "absolute+exact")
+        x, y, w, h = window_rect(drv, proc.pid)
+        ptr = VirtualPointer(drv)
+        guard("pointer move")
+        ptr.move_to(x + w // 2, y + h // 4)
+        time.sleep(0.2)
+        ptr.move_to(x + 5, y + 5)
+        time.sleep(3.0)  # the OSC hides after its timeout
+        band = (x, y + h * 85 // 100, w, h * 15 // 100)
+        quiet = grab(drv, *band)
+        guard("pointer move")
+        ptr.move_to(x + w // 2, y + h - 40)
+        time.sleep(0.6)
+        shown = grab(drv, *band)
+        d = mean_diff(quiet, shown)
+        rows.append(("a mouse move at the bottom draws the OSC into the frame", d > 2.0, round(d, 2)))
+        shot = SCRATCH / "shots" / f"osc-{case}.png"
+        shot.parent.mkdir(exist_ok=True)
+        subprocess.run(["grim", "-g", f"{x},{y} {w}x{h}", str(shot)], env=drv, check=True)
+        guard("right click")
+        ptr.move_to(x + w // 2, y + h // 3)
+        ptr.click("right")
+        time.sleep(0.4)
+        rows.append(("right click resumes (it was paused)", ipc.get("pause") is False, ipc.get("pause")))
+        guard("right click")
+        ptr.click("right")
+        time.sleep(0.4)
+        rows.append(("right click pauses", ipc.get("pause") is True, ipc.get("pause")))
+        f0 = ipc.get("estimated-frame-number")
+        guard("period")
+        kb.tap("period")
+        time.sleep(0.4)
+        f1 = ipc.get("estimated-frame-number")
+        rows.append((". steps one frame", f0 is not None and f1 == f0 + 1, (f0, f1)))
+        guard("l")
+        kb.tap("l")
+        time.sleep(0.4)
+        a = ipc.get("ab-loop-a")
+        rows.append(("l sets A of the A-B loop", a not in (None, "no"), a))
+        guard("Right")
+        p0 = ipc.get("time-pos")
+        kb.tap("Right")
+        time.sleep(0.5)
+        p1 = ipc.get("time-pos")
+        rows.append(("Right seeks 5 s (mpv's binding)", p0 is not None and p1 is not None and 3 < p1 - p0 < 7,
+                     (p0, p1)))
+        text = log.read_text(errors="replace") if log.exists() else ""
+        if config:
+            for name in ("uosc", "thumbfast"):
+                ok = any(f"[{name}]" in ln and "Loading lua script" in ln for ln in text.splitlines())
+                rows.append((f"{name} loads inside libmpv", ok, "log" if ok else "no load line"))
+            rows.append(("the built-in OSC stays off under uosc (profile osc=no)", ipc.get("osc") is False,
+                         ipc.get("osc")))
+        else:
+            rows.append(("the built-in OSC is on", ipc.get("osc") is True, ipc.get("osc")))
+        guard("q")
+        kb.tap("q")
+        try:
+            proc.wait(5)
+            rows.append(("q quits", True, proc.returncode))
+        except subprocess.TimeoutExpired:
+            rows.append(("q quits", False, "still running"))
+    except Exception as e:  # noqa: BLE001 - a FAIL row
+        rows.append(("the OSC test ran to the end", False, f"{type(e).__name__}: {e}"))
+    finally:
+        if ptr:
+            ptr.close()
+        if proc.poll() is None:  # by the recorded pid only
+            proc.send_signal(signal.SIGTERM)
+            proc.wait(5)
+    bad = [x for x in out if "error" in x.lower()]
+    if bad:
+        rows.append(("no error lines from the spike", False, bad[-3:]))
+    return rows
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=int, default=3)
@@ -289,6 +425,8 @@ def main():
     ap.add_argument("--clips", default=",".join(ALL_CLIPS))
     ap.add_argument("--shots", action="store_true")
     ap.add_argument("--keys", action="store_true", help="replay H-74's keys on the GPU bridges, nothing else")
+    ap.add_argument("--osc", metavar="MPV_DIR_COPY", help="D-180's input + OSC on glow; a scratch COPY of an mpv "
+                    "config folder for the a media library organizer profile case")
     a = ap.parse_args()
     if not SPIKE.exists():
         print(f"no {SPIKE}: build the spike first", file=sys.stderr)
@@ -297,6 +435,20 @@ def main():
     from bench_kit import rig as kit_rig  # noqa: PLC0415
     rig = kit_rig.Rig("blik-s22", SCRATCH / "rig")
     rig.up(gui=True, audio=True)
+    if a.osc:
+        from bench_kit.vkbd import VirtualKeyboard  # noqa: PLC0415
+        kb = VirtualKeyboard(rig.driver_env())
+        failed = 0
+        try:
+            for case, config in (("plain", None), ("a media library organizer", Path(a.osc))):
+                for name, ok, detail in osctest(rig, kb, case, config):
+                    failed += not ok
+                    print(f"{'PASS' if ok else 'FAIL'}  {case}: {name}  ({detail})", flush=True)
+        finally:
+            kb.close()
+            rig.down(quiet=True)
+        print(f"osc: {'all PASS' if not failed else f'{failed} FAIL'}")
+        return 1 if failed else 0
     if a.keys:
         from bench_kit.vkbd import VirtualKeyboard  # noqa: PLC0415
         kb = VirtualKeyboard(rig.driver_env())
