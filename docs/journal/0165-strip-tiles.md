@@ -71,3 +71,20 @@ keeps the picture you look at even when it is bigger than the memory budget.
 ## How to verify
 `just bench-build`, `just bench-build-knobs`, then `just strip-test` (27 checks); `just
 test` for the unit tests.
+
+## GUI KB feedback
+A lesson for `lessons/images-and-video.md` (images and video). The KB's hook refused the commit
+on 2026-10-16 while its `standard_handoff.md` was pending, so it comes this way.
+- **Directive:** a picture over the texture limit is tiled with one overlap row per side;
+  each tile is drawn with the same two triangles (corner order and diagonal) as the code that
+  draws the whole picture; seams are tested under the linear filter, never nearest.
+- **Applies:** egui, wgpu. **Seen on:** epaint 0.36.1, egui-wgpu 0.36.1, wgpu 30.0.1 (blik's
+  lock at a98e469). **Caught by:** a headless pixel compare, tiled screen against a
+  one-texture screen.
+- **Battlefield (blik, fixed a98e469):** the first compare differed by up to 17 levels on
+  isolated pixels. Switching `Painter::image` to `Mesh::add_rect_with_uv` changed no number,
+  since both split the quad along the other diagonal from blik's `[0, 1, 2, 0, 2, 3]` quad.
+  Matching the corner order made one tile over the whole strip pixel-identical. The 3-24
+  level residue with 256-row tiles was blik's auto filter (nearest above 2x, the rig at
+  2.15x) picking the neighbouring row. Under linear: within 2 levels. About 15 minutes of
+  rebuilds and headless runs.
