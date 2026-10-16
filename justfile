@@ -46,6 +46,11 @@ strip-test:
 video-test: bench-build
     python -I scripts/video-test.py
 
+# D-188: chrome, dialog and video tests against a built or installed blik (default /usr/bin/blik), once per
+# version; the agent runs it before `just dist` and after the owner's install, never an owner script
+installed-test BLIK="/usr/bin/blik":
+    sh scripts/installed-test.sh {{BLIK}}
+
 # T-090 / T-098: the histogram in the `i` overlay, headless (BLIK= a blik with `wasm`)
 plugin-test:
     python -I scripts/plugin-test.py
