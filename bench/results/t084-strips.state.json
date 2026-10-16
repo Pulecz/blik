@@ -1,0 +1,20 @@
+{
+ "chunks": {
+  "hl-strips": {
+   "csv": [
+    "bench/results/2026-10-16-desktop-public-strips-headless-t084-strips-hl-strips.csv"
+   ],
+   "finished": "2026-10-16 15:40",
+   "foreign": {
+    "foreign_other_l3_mean": 0.927,
+    "foreign_other_l3_peak": 1.509,
+    "foreign_own_l3_mean": 0.327,
+    "foreign_own_l3_peak": 0.809
+   },
+   "minutes": 1.1,
+   "note": "foreign cores own 0.33 mean, 0.81 peak; other 0.93 mean, 1.51 peak (own l3 0-7,16-23; other l3 8-15,24-31)",
+   "result": "done"
+  }
+ },
+ "marks": []
+}

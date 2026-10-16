@@ -732,3 +732,13 @@ estimate_min = 2
 id = "hl-webp-lossless"
 args = ["--rig", "headless", "--set", "public-formats", "--runs", "5", "--first", "05-webp-lossless.webp", "--second", "06-avif.avif", "--viewers", "blik,swayimg,qview"]
 estimate_min = 2
+
+[t084-strips]
+note = "T-084: the public-strips set (tall CC0 strips, 1600 px wide) headless, blik + the controls; first run records blik before the strip view (T-085)"
+command = ["python", "-I", "bench/bench.py", "--no-net"]
+checks = { disk = "bench", contenders = ["blik", "swayimg", "qview"] }
+
+[[t084-strips.chunk]]
+id = "hl-strips"
+args = ["--rig", "headless", "--set", "public-strips", "--runs", "5", "--next", "--viewers", "blik,swayimg,qview"]
+estimate_min = 2

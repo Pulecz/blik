@@ -19,6 +19,7 @@ Sets (each folder gets its files; its SET.toml is tracked and says which file op
   public-camera, public-sizes, public-formats  (T-068, D-153) the same roles as g80-jpeg,
               jpeg-sizes and formats from CC0 / public-domain sources only (the cc0-* entries and
               the PD / CC0 extras of SOURCES.toml), for published numbers and proof shots
+  public-strips  (T-084) tall comic-style strips stacked from the CC0 camera frames, 1600 px wide
 A set folder that already holds its files is left alone; --rebuild deletes the generated files of
 the named sets first (never anything in _sources/, never SET.toml).
 """
@@ -180,8 +181,34 @@ def public_formats(d):
     return "01-jpeg.jpg", "02-png8.png", "the CC0 12 MP photo in every format + PD / CC0 animations, SVG, alpha, a 96 MP PNG"
 
 
+def public_strips(d):
+    """T-084 (D-156, D-174, D-177): comic-style tall strips from the CC0 camera frames, 1600 px wide
+    (the owner's typical strip, a media library organizer's counts), each frame 1600x1200, stacked top to bottom:
+    - a: 5 frames with 40 px white gutters, 1600x6160 PNG (a strip under the 8192 px texture limit);
+    - b: 10 frames with gutters, 1600x12360 JPEG (over the limit);
+    - c: 10 frames touching, 1600x12000 JPEG (no gutter: T-113's hard case);
+    - d: one camera photo, so a strip's next picture is an ordinary one."""
+    tmp = d / "_frames"
+    tmp.mkdir()
+    frames = []
+    for i in range(1, 11):
+        f = tmp / f"f{i:02d}.v"
+        sh("vips", "thumbnail", src(f"cc0-camera-{i:02d}.jpg"), f, 1600)
+        frames.append(str(f))
+    sh("vips", "arrayjoin", " ".join(frames[:5]), d / "a-strip-5-gutters.png", "--across", 1, "--shim", 40,
+       "--background", 255)
+    sh("vips", "arrayjoin", " ".join(frames), f"{d / 'b-strip-10-gutters.jpg'}[Q=90]", "--across", 1, "--shim", 40,
+       "--background", 255)
+    sh("vips", "arrayjoin", " ".join(frames), f"{d / 'c-strip-10-touching.jpg'}[Q=90]", "--across", 1)
+    copy("cc0-camera-01.jpg", d / "d-photo.jpg")
+    shutil.rmtree(tmp)
+    return ("a-strip-5-gutters.png", "b-strip-10-gutters.jpg",
+            "tall strips from CC0 frames, 1600 px wide: 5 and 10 frames with gutters, 10 touching, then a photo")
+
+
 SETS = {"jpeg-sizes": jpeg_sizes, "formats": formats, "many-10k": many,
-        "public-camera": public_camera, "public-sizes": public_sizes, "public-formats": public_formats}
+        "public-camera": public_camera, "public-sizes": public_sizes, "public-formats": public_formats,
+        "public-strips": public_strips}
 
 
 def write_set_toml(d, name, first, second, note):

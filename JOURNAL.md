@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0162 | 2026-10-16 | T-084: public-strips, tall strips from the CC0 frames (1600x6160 / 12360 / 12000 + a photo); today blik shows a strip whole in ~114 ms | (this) | D-156, D-174, D-177 |
 | 0161 | 2026-10-16 | T-105: JPEG XL through the system libjxl (decode 12 MP 191 -> 26 ms; within 1 level of jxl-oxide on every file; restore through libjxl); PKGBUILD depends libjxl | (this) | D-168 |
 | 0160 | 2026-10-16 | blik on testpc's OLED (open 229.7 / next 131.1 ms) and z20's panel (372.7 / 69.3); the fit bar 0.95 (D-175); ratio metrics with 3 decimals; T-111 | (this) | D-175 |
 | 0159 | 2026-10-16 | The Rust KB's hardening pack: workspace lints (3 string slices fixed, 158 `let _ =` drops listed for T-112), debuginfo cap (76 GiB freed), `just test-package` | (this) | T-112 |
