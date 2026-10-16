@@ -38,6 +38,11 @@ use crate::playlist::ItemId;
 use crate::source::Source;
 use crate::{downscale_to_fit, DecodedImage};
 
+/// A video's grid frame (T-124, D-186): the front-end that plays videos makes it (blik: libmpv in
+/// software); the pool never reads a video's bytes itself.
+pub type VideoFrameFn =
+    Arc<dyn Fn(&std::path::Path) -> Result<DecodedImage, DecodeError> + Send + Sync>;
+
 /// Longest side of a decoded thumbnail, in pixels (aspect preserved). A 256px RGBA thumb is ~256 KiB.
 const THUMB_PX: u32 = 256;
 
@@ -85,6 +90,9 @@ struct Shared {
     stats: Stats,
     /// Read and write the freedesktop disk cache (`[perf] thumb_cache`, T-015).
     disk_cache: bool,
+    /// Who makes a video's frame (set once by [`Thumbnailer::set_video`]); without one a video fails
+    /// at once.
+    video: std::sync::OnceLock<VideoFrameFn>,
 }
 
 /// Running totals over the pool's life: time in the file read and in the decode, and which source
@@ -149,6 +157,7 @@ impl Thumbnailer {
             decoded: AtomicUsize::new(0),
             stats: Stats::default(),
             disk_cache,
+            video: std::sync::OnceLock::new(),
         });
         let n = workers.max(1);
         let mut workers = Vec::with_capacity(n);
@@ -162,6 +171,12 @@ impl Thumbnailer {
             workers.push(handle);
         }
         Thumbnailer { shared, workers }
+    }
+
+    /// Videos get their grid frame from `f` (T-124, D-186). Set once, before the first video is
+    /// wanted; a second call is ignored.
+    pub fn set_video(&self, f: VideoFrameFn) {
+        let _ = self.shared.video.set(f);
     }
 
     /// Set the desired thumbnail window (priority order; `items[0]` is the center, never evicted). Refills
@@ -324,7 +339,12 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
             shared.want.lock().unwrap().in_flight.remove(&id);
             continue;
         }
-        let result = decode_thumb(&source, &shared.stats, shared.disk_cache);
+        let result = decode_thumb(
+            &source,
+            &shared.stats,
+            shared.disk_cache,
+            shared.video.get(),
+        );
         {
             let mut w = shared.want.lock().unwrap();
             w.in_flight.remove(&id);
@@ -362,6 +382,7 @@ fn decode_thumb(
     source: &Source,
     stats: &Stats,
     disk_cache: bool,
+    video: Option<&VideoFrameFn>,
 ) -> Result<DecodedImage, DecodeError> {
     let add = |a: &AtomicU64, t: Instant| {
         a.fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
@@ -385,6 +406,25 @@ fn decode_thumb(
     if let Some((_, _, Some(img))) = cached {
         stats.cache_hits.fetch_add(1, Ordering::Relaxed);
         return Ok(downscale_to_fit(&img, THUMB_PX));
+    }
+    // a video: its frame from the front-end, never its bytes (a whole video read per cell, T-124)
+    if let Some(path) = source.path().filter(|p| crate::scan::is_video(p)) {
+        let Some(make) = video else {
+            return Err(DecodeError::Format("a video (no frame maker)".into()));
+        };
+        let t = Instant::now();
+        let result = make(path).map(|img| downscale_to_fit(&img, THUMB_PX));
+        add(&stats.decode_ns, t);
+        if let (Some((path, stamp, None)), Ok(img)) = (cached, &result) {
+            let t = Instant::now();
+            match crate::thumb_cache::store(path, stamp, img) {
+                Ok(()) => &stats.cache_stored,
+                Err(_) => &stats.cache_errors,
+            }
+            .fetch_add(1, Ordering::Relaxed);
+            add(&stats.cache_store_ns, t);
+        }
+        return result;
     }
     let t = Instant::now();
     let bytes = source.read_bytes();
@@ -613,6 +653,34 @@ mod tests {
         assert_eq!(t.decoded_count(), 2, "{:?}", t.stats());
         let _ = std::fs::remove_file(&slow);
         let _ = std::fs::remove_file(&quick);
+    }
+
+    #[test]
+    fn a_video_gets_its_frame_from_the_hook_and_is_never_read() {
+        // T-124, D-186: the path does not exist, so any read would fail with a read error
+        let video =
+            std::env::temp_dir().join(format!("blik_thumb_test_{}.mkv", std::process::id()));
+        let t = Thumbnailer::new(|| {}, 2, false);
+        t.set_want(vec![(1u64, Source::File(video.clone()))]);
+        let err = poll_some(|| t.error(1)).expect("no hook: the video fails");
+        assert!(err.contains("no frame maker"), "{err}");
+
+        let t = Thumbnailer::new(|| {}, 2, false);
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&asked);
+        t.set_video(Arc::new(move |p: &std::path::Path| {
+            seen.lock().unwrap().push(p.to_path_buf());
+            Ok(DecodedImage {
+                width: 640,
+                height: 360,
+                rgba: vec![200; 640 * 360 * 4],
+            })
+        }));
+        t.set_want(vec![(2u64, Source::File(video.clone()))]);
+        let d = poll_some(|| t.get(2)).expect("the hook's frame");
+        assert_eq!((d.width, d.height), (256, 144));
+        assert_eq!(*asked.lock().unwrap(), vec![video]);
+        assert_eq!(t.stats().read_ms, 0.0, "a video's bytes are never read");
     }
 
     #[test]

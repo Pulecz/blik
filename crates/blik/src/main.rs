@@ -446,6 +446,9 @@ struct App {
     ipc: Option<ipc::IpcState>,
     /// Videos (T-116, D-180): `[plugins] video` and the build feature.
     videos_on: bool,
+    /// `[video] at_end` (D-184): a video's end goes on to the next file, or stays.
+    #[cfg(feature = "video")]
+    video_at_end: blik_core::config::VideoEnd,
     /// What the mpv core needs from eframe's OpenGL renderer; None on wgpu (videos need glow).
     #[cfg(feature = "video")]
     video_setup: Option<video::GlSetup>,
@@ -463,6 +466,9 @@ struct App {
     video_tex: Option<egui::TextureId>,
     #[cfg(feature = "video")]
     video_area: Option<egui::Rect>,
+    /// Since when Left has been held at a video's start (D-185: a second of it goes back).
+    #[cfg(feature = "video")]
+    video_left_held: Option<Instant>,
     /// The one-line hint on the first video of a session was shown (D-180).
     #[cfg(feature = "video")]
     video_hint_shown: bool,
@@ -732,6 +738,8 @@ impl App {
         let key_text = key_texts(&keymap);
         let ui_chrome = loaded.ui_chrome;
         let plugins_video = loaded.plugins_video;
+        #[cfg(feature = "video")]
+        let video_at_end = loaded.video_at_end;
         // Videos play through libmpv on eframe's OpenGL renderer (D-179): keep what it needs.
         #[cfg(feature = "video")]
         let video_setup = video_setup(cc);
@@ -840,6 +848,13 @@ impl App {
         // The grid pool shares the same reactive wake (a repaint per landed thumbnail). Its width bounds peak
         // RSS (each worker holds a full-size decode); it comes from `[perf] thumb_workers` (default 6).
         let thumbs = Thumbnailer::new(move || ctx.request_repaint(), thumb_workers, thumb_cache);
+        // T-124, D-186: a video's grid frame through libmpv in software, never its bytes
+        #[cfg(feature = "video")]
+        if plugins_video {
+            thumbs.set_video(std::sync::Arc::new(move |p: &std::path::Path| {
+                video::grid_frame(p, verbose)
+            }));
+        }
         let targets_loaded = targets.clone();
         let app = App {
             playlist,
@@ -913,6 +928,8 @@ impl App {
             ipc: None,
             videos_on: cfg!(feature = "video") && plugins_video,
             #[cfg(feature = "video")]
+            video_at_end,
+            #[cfg(feature = "video")]
             video_setup,
             #[cfg(feature = "video")]
             video: None,
@@ -926,6 +943,8 @@ impl App {
             video_area: None,
             #[cfg(feature = "video")]
             video_hint_shown: false,
+            #[cfg(feature = "video")]
+            video_left_held: None,
             compare: None,
             compare_split: blik_core::compare::Split::SideBySide,
             ref_tex: None,
@@ -1815,6 +1834,10 @@ impl App {
     /// frame into the texture `video_content` shows; leaving a video stops it (T-116, D-180).
     #[cfg(feature = "video")]
     fn video_frame(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        // a released Left ends the hold at the start (D-185)
+        if self.video_left_held.is_some() && !ctx.input(|i| i.key_down(egui::Key::ArrowLeft)) {
+            self.video_left_held = None;
+        }
         let Some(path) = self.video_shown() else {
             if let Some(v) = self.video.as_mut() {
                 v.stop();
@@ -1857,6 +1880,14 @@ impl App {
             (area.height() * ppp).round() as i32,
         );
         self.video_tex = Some(v.frame(frame, size));
+        // D-184: the end goes on to the next file by itself (once per load); "stay" leaves it to Right
+        if self.video_at_end == blik_core::config::VideoEnd::Next && v.take_end() {
+            if self.verbose {
+                println!("blik: video end, next");
+            }
+            self.execute(Command::Next, ctx);
+            return;
+        }
         if !self.video_hint_shown {
             self.video_hint_shown = true;
             self.status = Some(
@@ -1876,6 +1907,32 @@ impl App {
             Some(Command::MoveToTarget(_) | Command::CopyToTarget(_)) if !self.cull_armed => {}
             Some(_) => return false,
             None => {}
+        }
+        let Some(v) = self.video.as_ref() else {
+            return true;
+        };
+        // D-185: Left held for a second at the start goes to the previous file, the mirror of Right
+        // running into the end; the first Lefts still seek back (to 0) as mpv's
+        if chord.key == Key::Left && chord.mods == Mods::NONE {
+            let at_start = v
+                .get("time-pos")
+                .and_then(|s| s.parse::<f64>().ok())
+                .is_some_and(|t| t < 0.5);
+            if at_start {
+                let since = *self.video_left_held.get_or_insert_with(Instant::now);
+                if since.elapsed() >= Duration::from_secs(1) {
+                    self.video_left_held = None;
+                    if self.verbose {
+                        println!("blik: video start held, prev");
+                    }
+                    self.execute(Command::Prev, ctx);
+                    return true;
+                }
+            } else {
+                self.video_left_held = None;
+            }
+        } else {
+            self.video_left_held = None;
         }
         let Some(v) = self.video.as_ref() else {
             return true;
@@ -1954,6 +2011,33 @@ impl App {
                 }
                 _ => {}
             }
+        }
+    }
+
+    /// The status line (bottom-left of `area`): the last operation and its undo hint, a mark count, a
+    /// warning, the first video's hint. Over a picture and over a video alike (T-124: a video
+    /// returned before it, so the hint never showed).
+    fn draw_status_line(&self, painter: &egui::Painter, area: egui::Rect) {
+        if let Some(msg) = &self.status {
+            // D-150: on a dark plate, readable over any picture; a failure or refusal in amber. A line
+            // set this frame has not settled yet, so its own flag decides until it has.
+            let alert = self.status_alert
+                || (self.status_alert_shown && self.status.as_ref() == self.status_shown.as_ref());
+            let color = if alert {
+                color(self.palette.alert)
+            } else {
+                egui::Color32::from_gray(235)
+            };
+            let galley = painter.layout_no_wrap(msg.clone(), egui::FontId::monospace(13.0), color);
+            let at = area.left_bottom() + egui::vec2(10.0, -10.0);
+            let rect = egui::Align2::LEFT_BOTTOM.anchor_size(at, galley.size());
+            let [r, g, b] = self.palette.panel_background;
+            painter.rect_filled(
+                rect.expand2(egui::vec2(6.0, 3.0)),
+                3.0,
+                egui::Color32::from_rgba_unmultiplied(r, g, b, 235),
+            );
+            painter.galley(rect.min, galley, color);
         }
     }
 
@@ -4185,6 +4269,7 @@ impl App {
             let _ = resp;
             self.video_content(ui, &ctx, rect);
             self.draw_ipc_text(ui.painter(), rect, rect.min.y + 10.0);
+            self.draw_status_line(ui.painter(), rect);
             return;
         }
         // Compare view (D-136): the active picture draws in the first cell, the reference in the second.
@@ -4724,27 +4809,7 @@ impl App {
             rect
         };
         // --- cull status line (bottom-left): last op + undo hint, or a warning ---
-        if let Some(msg) = &self.status {
-            // D-150: on a dark plate, readable over any picture; a failure or refusal in amber. A line
-            // set this frame has not settled yet, so its own flag decides until it has.
-            let alert = self.status_alert
-                || (self.status_alert_shown && self.status.as_ref() == self.status_shown.as_ref());
-            let color = if alert {
-                color(self.palette.alert)
-            } else {
-                egui::Color32::from_gray(235)
-            };
-            let galley = painter.layout_no_wrap(msg.clone(), egui::FontId::monospace(13.0), color);
-            let at = overlay.left_bottom() + egui::vec2(10.0, -10.0);
-            let rect = egui::Align2::LEFT_BOTTOM.anchor_size(at, galley.size());
-            let [r, g, b] = self.palette.panel_background;
-            painter.rect_filled(
-                rect.expand2(egui::vec2(6.0, 3.0)),
-                3.0,
-                egui::Color32::from_rgba_unmultiplied(r, g, b, 235),
-            );
-            painter.galley(rect.min, galley, color);
-        }
+        self.draw_status_line(painter, overlay);
 
         // --- a damaged file that still decoded (T-045): say so above the status line - the view
         // decoder fills a cut-off JPEG's missing part with grey and reports nothing (spike S12) ---

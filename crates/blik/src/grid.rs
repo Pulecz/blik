@@ -291,11 +291,14 @@ fn draw_cell(painter: &egui::Painter, cell: egui::Rect, idx: usize, cursor: usiz
     let Some(it) = app.playlist.items().get(idx) else {
         return;
     };
+    // where the picture sits in the cell (the play mark goes on its corner)
+    let mut shown = inner;
     if let Some(tex) = app.grid_tex.get(&it.id) {
         let size = tex.size();
         let (tw, th) = (size[0] as f32, size[1] as f32);
         let scale = (inner.width() / tw).min(inner.height() / th);
         let draw = egui::Rect::from_center_size(inner.center(), egui::vec2(tw * scale, th * scale));
+        shown = draw;
         let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
         if let Some(checker) = app.checker_tex.as_ref().filter(|_| app.checker) {
             let tiles = egui::Rect::from_min_max(
@@ -316,6 +319,21 @@ fn draw_cell(painter: &egui::Painter, cell: egui::Rect, idx: usize, cursor: usiz
         painter.line_segment([c + egui::vec2(-r, r), c + egui::vec2(r, -r)], stroke);
     } else {
         painter.rect_filled(inner, 2.0, egui::Color32::from_gray(0x2a));
+    }
+    // a video: a small play mark in the corner (D-186), on its frame or on the placeholder
+    if it.source.path().is_some_and(blik_core::scan::is_video) {
+        let s = inner.width().min(inner.height()) * 0.12;
+        let c = shown.left_bottom() + egui::vec2(s * 1.4, -s * 1.4);
+        painter.circle_filled(c, s * 1.15, egui::Color32::from_black_alpha(0xa0));
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                c + egui::vec2(-s * 0.45, -s * 0.6),
+                c + egui::vec2(s * 0.65, 0.0),
+                c + egui::vec2(-s * 0.45, s * 0.6),
+            ],
+            egui::Color32::from_gray(0xee),
+            egui::Stroke::NONE,
+        ));
     }
     if app.playlist.is_marked(it.id) {
         painter.rect_stroke(

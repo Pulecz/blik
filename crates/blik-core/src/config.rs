@@ -330,6 +330,8 @@ pub struct LoadedConfig {
     pub plugins_histogram: bool,
     /// `[plugins] video` (default true when compiled in; T-116, D-180): false = lists hold no videos.
     pub plugins_video: bool,
+    /// `[video] at_end` (default next; T-124, D-184): what a video's end does.
+    pub video_at_end: VideoEnd,
     /// `[ipc] server = "auto"` (T-066, D-132; default "off"): every start opens a socket at
     /// `$XDG_RUNTIME_DIR/blik/blik-<pid>.sock` without the flag.
     pub ipc_server_auto: bool,
@@ -411,6 +413,7 @@ impl LoadedConfig {
             plugins_wasm: true,
             plugins_histogram: true,
             plugins_video: true,
+            video_at_end: VideoEnd::Next,
             plugins_ipc: true,
             ipc_server_auto: false,
             ui_chrome: crate::chrome::Chrome::Minimal,
@@ -597,6 +600,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
     ("undo", &["depth"]),
     ("ui", &["chrome", "picker_path_line"]),
     ("plugins", &["http", "ipc", "wasm", "histogram", "video"]),
+    ("video", &["at_end"]),
     ("ipc", &["server"]),
     ("http", &["max_mb"]),
     ("clipboard", &["image_command", "text_command"]),
@@ -822,6 +826,7 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     cfg.plugins_wasm = section_bool(&table, "plugins", "wasm", true, label, w);
     cfg.plugins_histogram = section_bool(&table, "plugins", "histogram", true, label, w);
     cfg.plugins_video = section_bool(&table, "plugins", "video", true, label, w);
+    cfg.video_at_end = video_at_end_from_toml(&table, label, w);
     cfg.ipc_server_auto =
         section_choice(&table, "ipc", "server", &["off", "auto"], "off", label, w) == "auto";
     cfg.http_max_mb = section_integer(
@@ -1489,6 +1494,53 @@ fn edit_undo_from_toml(
     }
 }
 
+/// `[video] at_end` (T-124, D-184): what a video's end does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VideoEnd {
+    /// Go on to the next file by itself (the default).
+    Next,
+    /// Hold the last frame; Right moves on (0.6.43's way).
+    Stay,
+}
+
+impl FromStr for VideoEnd {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "next" => Ok(VideoEnd::Next),
+            "stay" => Ok(VideoEnd::Stay),
+            other => Err(format!("at_end '{other}' is not one of next | stay")),
+        }
+    }
+}
+
+/// Parse `[video] at_end` (next | stay, default next). A wrong value warns and keeps next.
+fn video_at_end_from_toml(
+    table: &toml::Table,
+    label: &str,
+    warnings: &mut Vec<String>,
+) -> VideoEnd {
+    let Some(v) = table
+        .get("video")
+        .and_then(|e| e.as_table())
+        .and_then(|e| e.get("at_end"))
+    else {
+        return VideoEnd::Next;
+    };
+    match v.as_str() {
+        Some(s) => s.parse().unwrap_or_else(|e: String| {
+            warnings.push(format!("config: {label} [video] {e}, using next"));
+            VideoEnd::Next
+        }),
+        None => {
+            warnings.push(format!(
+                "config: {label} [video] at_end must be a string (next | stay), using next"
+            ));
+            VideoEnd::Next
+        }
+    }
+}
+
 /// Parse `[view] sort` (name | mtime | size, default name) and `[view] sort_reverse` (bool, default false).
 /// Unknown / wrong-typed values warn and fall back to the default.
 fn view_sort_from_toml(
@@ -1976,6 +2028,7 @@ mod tests {
         // D-146: Open folder walks subfolders unless the config says no; the command line's key
         // stays apart.
         assert!(cfg.open_folder_recursive);
+        assert_eq!(cfg.video_at_end, VideoEnd::Next);
         let off = parse("[view]\nopen_folder_recursive = false\n", "t");
         assert!(!off.open_folder_recursive && !off.view_recursive);
         // D-148: the Open folder guard, 0 = off; a negative limit warns and keeps the default.
@@ -2537,6 +2590,24 @@ mod tests {
         let bad = parse("[perf]\ngpu = \"no\"\n", "t");
         assert!(bad.perf_gpu, "a bad value keeps the default");
         assert_eq!(bad.warnings.len(), 1, "{:?}", bad.warnings);
+    }
+
+    #[test]
+    fn video_at_end_parses_defaults_and_warns() {
+        let mut w = Vec::new();
+        let get = |text: &str, w: &mut Vec<String>| video_at_end_from_toml(&table(text), "t", w);
+        assert_eq!(get("", &mut w), VideoEnd::Next);
+        assert_eq!(get("[video]\nat_end = \"stay\"\n", &mut w), VideoEnd::Stay);
+        assert_eq!(get("[video]\nat_end = \"Next\"\n", &mut w), VideoEnd::Next);
+        assert!(w.is_empty(), "{w:?}");
+        assert_eq!(get("[video]\nat_end = \"loop\"\n", &mut w), VideoEnd::Next);
+        assert_eq!(get("[video]\nat_end = 1\n", &mut w), VideoEnd::Next);
+        assert_eq!(w.len(), 2, "{w:?}");
+        assert!(w[0].contains("next | stay"), "{w:?}");
+        assert!(parse("[video]\nfoo = 1\n", "t")
+            .warnings
+            .iter()
+            .any(|x| x.contains("foo")));
     }
 
     #[test]

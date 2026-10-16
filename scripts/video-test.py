@@ -14,6 +14,7 @@ BLIK=<a blik> picks the binary (default target/release/blik). usage: python -I s
 
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -201,7 +202,7 @@ def keys_part(rig, kb, ptr):
     mix = make_mix()
     sock = SCRATCH / "blik.sock"
     sock.unlink(missing_ok=True)
-    b = Proc([str(BLIK), "--verbose", "--config", str(config("keys")), f"--input-ipc-server={sock}",
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("keys", "\n[video]\nat_end = \"stay\"\n")), f"--input-ipc-server={sock}",
               str(mix / "a-photo.jpg")], rig.env_for("blik-video", fresh=True))
     ipc = None
     try:
@@ -221,6 +222,18 @@ def keys_part(rig, kb, ptr):
         check("Right on the picture before it opens the video", loaded, b.out[-3:])
         playing = wait_for(lambda: (ipc.get("time-pos") or 0) > 0.5, 10)
         check("the video plays (time-pos over IPC moves)", playing, ipc.get("time-pos"))
+        # the status line draws over a video (T-124): the first video's hint, then it fades (5 s)
+        ipc.cmd("set_property", "pause", True)
+        time.sleep(0.4)
+        wx, wy, ww, wh = window_rect(drv, b.proc.pid)
+        status_box = (wx + 4, wy + wh - 44, min(900, ww - 8), 40)
+        with_hint = pixels(drv, *status_box)
+        faded = wait_for(lambda: b.lines("blik: status faded"), 8)
+        time.sleep(0.4)
+        hint = differ(with_hint, pixels(drv, *status_box))
+        check("the first video's hint draws over the video, then fades", faded and hint > 1.0,
+              f"hint against faded {hint:.1f}")
+        ipc.cmd("set_property", "pause", False)
         hw = ipc.get("hwdec-current")
         check("hardware decoding (hwdec-current)", hw not in (None, "no"), hw)
         check("it plays with sound (mute no, an audio track)", ipc.get("mute") is False
@@ -281,8 +294,17 @@ def keys_part(rig, kb, ptr):
               ipc.get("contrast") == -1 and (mix / "b-clip.mkv").exists(), ipc.get("contrast"))
         tap("2")
         n = len(b.lines("blik: marked "))
+        ipc.cmd("set_property", "pause", True)
+        time.sleep(0.4)
+        wx, wy, ww, wh = window_rect(drv, b.proc.pid)
+        status_box = (wx + 4, wy + wh - 44, min(900, ww - 8), 40)
+        before = pixels(drv, *status_box)
         tap("ctrl+m")
         check("Ctrl+M marks the video", wait_for(lambda: len(b.lines("blik: marked ")) > n, 3), b.out[-2:])
+        time.sleep(0.3)
+        line = differ(before, pixels(drv, *status_box))
+        check("its \"1 marked\" line draws over the video", line > 1.0, f"{line:.1f}")
+        ipc.cmd("set_property", "pause", False)
         tap("ctrl+m")
         # the right click, mpv's MBTN_RIGHT cycle pause, inside the window
         ipc.cmd("set_property", "pause", False)
@@ -329,14 +351,17 @@ def keys_part(rig, kb, ptr):
         check("osd-overlay (a media library organizer's panel) draws over the video and goes", shown > 1.0 and gone < 0.5,
               f"with {shown:.1f}, after none {gone:.1f}")
         ipc.cmd("set_property", "pause", False)
-        # the end: keep-open holds the last frame; Right there goes to the next file
+        # this part runs with at_end = "stay" (mpv's Up seeks past the end); the end there holds the
+        # last frame and Right goes on (end_part checks the default, "next")
         ipc.cmd("seek", 100, "absolute")
         at_end = wait_for(lambda: ipc.get("eof-reached") is True, 8)
-        check("the video stops on its last frame (keep-open)", at_end, ipc.get("eof-reached"))
+        time.sleep(1.0)
+        check("at_end = stay: the video holds its last frame", at_end and not b.lines("blik: video end, next"),
+              ipc.get("eof-reached"))
         shown = len(b.lines("blik: showing "))
         tap("Right")
         nxt = wait_for(lambda: [x for x in b.lines("blik: showing ")[shown:] if "c-photo" in x], 8)
-        check("Right at the end goes to the next picture", nxt, b.out[-3:])
+        check("at_end = stay: Right at the end goes to the next picture", nxt, b.out[-3:])
         # on a picture Left is blik's previous; on the video `<` (blik's, reserved) leaves it
         loads = len(b.lines("blik: video load "))
         tap("Left")
@@ -402,24 +427,36 @@ def play(argv, env, sock, clip):
 
 
 def load_part(rig):
-    """D-179's bars on the 4K60 clips: dropped frames at most 1 %, CPU within 1.5x mpv --vo=gpu's."""
+    """D-179's bars on the 4K60 clips: dropped frames at most 1 %; CPU within 1.5x mpv --vo=gpu's or at most
+    2 points of a core over it (D-187)."""
     for name in ("hevc-2160p60", "av1-2160p60", "h264-1080p60"):
         clip = CLIPS / f"{name}.mkv"
         sock = SCRATCH / "load.sock"
         sock.unlink(missing_ok=True)
         conf = config("load")
-        blik = play([str(BLIK), "--config", str(conf), f"--input-ipc-server={sock}", "--single", str(clip)],
-                    rig.env_for(f"blik-video-{name}", fresh=True), sock, clip)
-        sock.unlink(missing_ok=True)
-        mpv = play(["mpv", "--no-config", "--vo=gpu", "--hwdec=auto-safe", f"--input-ipc-server={sock}",
-                    "--keep-open=yes", "--osc=yes", "--terminal=no", str(clip)],
-                   rig.env_for(f"mpv-video-{name}", fresh=True), sock, clip)
+        # three alternating pairs, medians compared: one 12 s run of each swung 1.2x-1.6x on mpv's own
+        # 3-4 % of a core (journal 0172)
+        blik, mpv = [], []
+        for _ in range(3):
+            sock.unlink(missing_ok=True)
+            blik.append(play([str(BLIK), "--config", str(conf), f"--input-ipc-server={sock}", "--single",
+                              str(clip)], rig.env_for(f"blik-video-{name}", fresh=True), sock, clip))
+            sock.unlink(missing_ok=True)
+            mpv.append(play(["mpv", "--no-config", "--vo=gpu", "--hwdec=auto-safe", f"--input-ipc-server={sock}",
+                             "--keep-open=yes", "--osc=yes", "--terminal=no", str(clip)],
+                            rig.env_for(f"mpv-video-{name}", fresh=True), sock, clip))
         bar = 0.01 if "2160" in name else 0.005
-        check(f"{name}: dropped + delayed frames at most {bar:.1%} of {blik['frames']}",
-              blik["drops"] <= bar * blik["frames"], f"blik {blik['drops']}, mpv {mpv['drops']}")
-        ratio = blik["cpu"] / max(mpv["cpu"], 0.1)
-        check(f"{name}: CPU within 1.5x mpv --vo=gpu's", ratio <= 1.5,
-              f"blik {blik['cpu']:.1f} %, mpv {mpv['cpu']:.1f} % of a core = {ratio:.2f}x, hwdec {blik['hwdec']}")
+        frames, drops = sum(r["frames"] for r in blik), sum(r["drops"] for r in blik)
+        check(f"{name}: dropped + delayed frames at most {bar:.1%} of {frames}", drops <= bar * frames,
+              f"blik {drops}, mpv {sum(r['drops'] for r in mpv)}")
+        b_cpu = sorted(r["cpu"] for r in blik)[1]
+        m_cpu = sorted(r["cpu"] for r in mpv)[1]
+        ratio = b_cpu / max(m_cpu, 0.1)
+        # D-187: 1.5x, or at most 2 points of a core over mpv (blik's own frame is ~1.6 points; T-126 cuts it)
+        check(f"{name}: CPU within 1.5x mpv --vo=gpu's or 2 points over it (medians of 3)",
+              ratio <= 1.5 or b_cpu - m_cpu <= 2.0,
+              f"blik {b_cpu:.1f} %, mpv {m_cpu:.1f} % of a core = {ratio:.2f}x, +{b_cpu - m_cpu:.1f} points, "
+              f"hwdec {blik[0]['hwdec']}")
 
 
 def off_part(rig):
@@ -473,6 +510,123 @@ def profile_part(rig, kb):
         b.stop()
 
 
+def riffle_part(rig, kb):
+    """D-185: `>` / `<` held riffle pictures and videos alike; Left held a second at a video's
+    start goes to the file before, a short Left there stays (mpv's seek)."""
+    mix = make_mix()
+    sock = SCRATCH / "riffle.sock"
+    sock.unlink(missing_ok=True)
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("riffle")), f"--input-ipc-server={sock}",
+              str(mix / "a-photo.jpg")], rig.env_for("blik-video-riffle", fresh=True))
+    ipc = None
+    drv = rig.driver_env()
+
+    def hold(k, secs):
+        if focused_pid(drv) != b.proc.pid:
+            raise RuntimeError(f"blik is not focused - {k} not sent")
+        kb.tap(k, hold=secs)
+        time.sleep(0.5)
+
+    def showing(name, since):
+        return [x for x in b.lines("blik: showing ")[since:] if name in x]
+
+    try:
+        ipc = Ipc(sock)
+        wait_for(lambda: b.lines("blik: showing "), 10)
+        shown, loads = len(b.lines("blik: showing ")), len(b.lines("blik: video load "))
+        hold("shift+period", 1.5)
+        check("> held from a picture riffles through the video to the last picture",
+              wait_for(lambda: showing("c-photo", shown), 5) and len(b.lines("blik: video load ")) > loads,
+              b.out[-3:])
+        shown, loads = len(b.lines("blik: showing ")), len(b.lines("blik: video load "))
+        hold("shift+comma", 1.5)
+        check("< held riffles back through the video to the first picture",
+              wait_for(lambda: showing("a-photo", shown), 5) and len(b.lines("blik: video load ")) > loads,
+              b.out[-3:])
+        loads = len(b.lines("blik: video load "))
+        hold("Right", 0.05)
+        wait_for(lambda: len(b.lines("blik: video load ")) > loads, 8)
+        wait_for(lambda: (ipc.get("time-pos") or -1) >= 0, 8)
+        # paused at 0: "the start" holds through the presses (a playing clip leaves 0.5 s in a moment)
+        ipc.cmd("set_property", "pause", True)
+        ipc.cmd("seek", 0, "absolute+exact")
+        wait_for(lambda: (ipc.get("time-pos") or 1) < 0.1, 5)
+        shown = len(b.lines("blik: showing "))
+        hold("Left", 0.3)
+        check("a short Left at a video's start stays on the video",
+              not showing("a-photo", shown) and not b.lines("blik: video start held, prev"), b.out[-2:])
+        hold("Left", 1.6)
+        # the picture shown before prints no second "showing" line: the path over IPC tells
+        check("Left held a second at a video's start goes to the picture before",
+              wait_for(lambda: str(ipc.get("path") or "").endswith("a-photo.jpg"), 5)
+              and b.lines("blik: video start held, prev"),
+              b.out[-3:])
+    finally:
+        if ipc:
+            ipc.close()
+        b.stop()
+        (SCRATCH / "riffle.out").write_text("\n".join(b.out) + "\n")
+
+
+def grid_part(rig):
+    """D-186: the grid shows a frame of every S22 clip (libmpv in software, the keyframe before 10 %),
+    not the X of a failed thumbnail and not black, in at most 150 ms a video (median)."""
+    folder = SCRATCH / "gridclips"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    clips = sorted(CLIPS.glob("*.mkv"))
+    for c in clips:
+        os.link(c, folder / c.name)  # the scan skips symlinks; a hard link costs no space
+    shutil.copy(PICS / "cc0-camera-01.jpg", folder / "a-photo.jpg")
+    b = Proc([str(BLIK), "--verbose", "--grid", "--config", str(config("grid")), str(folder)],
+             rig.env_for("blik-video-grid", fresh=True))
+    try:
+        got = wait_for(lambda: len(b.lines("blik: video thumb ")) >= len(clips), 30)
+        rows = b.lines("blik: video thumb ")
+        failed = [x for x in rows if " failed: " in x]
+        check(f"the grid makes a frame of each of the {len(clips)} S22 clips",
+              got and not failed and len(rows) == len(clips), failed[:2] or rows[-2:])
+        levels = [float(m.group(1)) for x in rows if (m := re.search(r" level (\d+)", x))]
+        check("no grid frame is black (mean level >= 8 of 255)",
+              len(levels) == len(clips) and min(levels) >= 8, levels)
+        ms = sorted(float(x.split()[3]) for x in rows if " failed: " not in x)
+        med = ms[len(ms) // 2] if ms else 999.0
+        check("a video's grid frame takes at most 150 ms (median)", med <= 150, f"median {med:.0f} ms, {ms}")
+        time.sleep(1.0)
+        x, y, w, h = window_rect(rig.driver_env(), b.proc.pid)
+        img = pixels(rig.driver_env(), x, y, min(w, 1600), min(h, 400))
+        (SCRATCH / "grid.rgb").write_bytes(img)
+        # the failed cell's cross is (0xb0, 0x40, 0x40) on (0x3a, 0x22, 0x22)
+        red = sum(1 for i in range(0, len(img) - 2, 3) if (img[i], img[i + 1], img[i + 2]) == (0x3a, 0x22, 0x22))
+        check("the grid draws no failed cell (no X)", red == 0, f"{red} pixels of the failed cell's colour")
+    finally:
+        b.stop()
+        (SCRATCH / "grid.out").write_text("\n".join(b.out) + "\n")
+
+
+def end_part(rig):
+    """The default `[video] at_end = "next"` (D-184): the end of a video goes on by itself."""
+    mix = make_mix()
+    sock = SCRATCH / "end.sock"
+    sock.unlink(missing_ok=True)
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("end")), f"--input-ipc-server={sock}",
+              str(mix / "b-clip.mkv")], rig.env_for("blik-video-end", fresh=True))
+    ipc = None
+    try:
+        ipc = Ipc(sock)
+        wait_for(lambda: (ipc.get("time-pos") or -1) > 0, 15)
+        check("at_end = next: the video plays first, nothing moves on at the start",
+              not b.lines("blik: video end, next"), b.out[-2:])
+        ipc.cmd("seek", 25, "absolute")
+        nxt = wait_for(lambda: [x for x in b.lines("blik: showing ") if "c-photo" in x], 12)
+        check("at_end = next: the end of the video goes to the next picture by itself",
+              nxt and b.lines("blik: video end, next"), b.out[-3:])
+    finally:
+        if ipc:
+            ipc.close()
+        b.stop()
+
+
 def vulkan_part(rig):
     """`renderer = "vulkan"`: a video cannot play there; blik says why and stays up."""
     mix = make_mix()
@@ -511,8 +665,15 @@ def main():
     try:
         kb = VirtualKeyboard(rig.driver_env())
         ptr = VirtualPointer(rig.driver_env())
-        for part in (lambda: keys_part(rig, kb, ptr), lambda: load_part(rig), lambda: off_part(rig),
-                     lambda: profile_part(rig, kb), lambda: vulkan_part(rig)):
+        parts = {"keys": lambda: keys_part(rig, kb, ptr), "load": lambda: load_part(rig),
+                 "off": lambda: off_part(rig), "profile": lambda: profile_part(rig, kb),
+                 "end": lambda: end_part(rig), "riffle": lambda: riffle_part(rig, kb),
+                 "grid": lambda: grid_part(rig), "vulkan": lambda: vulkan_part(rig)}
+        # PARTS=grid,end runs only those (a quick rerun while fixing one)
+        only = [p for p in os.environ.get("PARTS", "").split(",") if p]
+        for name, part in parts.items():
+            if only and name not in only:
+                continue
             try:
                 part()
             except Exception as e:  # noqa: BLE001 - a FAIL row, the next part still runs

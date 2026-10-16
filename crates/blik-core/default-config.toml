@@ -50,6 +50,9 @@ left = "prev"
 h = "prev"
 k = "prev"
 backspace = "prev"
+# < > as on a video (mpv's playlist keys, D-185): holding > riffles a folder of pictures and videos
+"<" = "prev"
+">" = "next"
 home = "scroll_top"
 g = "first"
 end = "scroll_bottom"
@@ -615,6 +618,12 @@ q = "quit"
 # wasm = true
 # histogram = true
 # video = true
+
+# Videos (T-124, D-184): at_end is what a video's end does. "next" (default) goes on to the next file
+#   by itself, as a playlist does; "stay" holds the last frame and Right moves on. Pictures and animated
+#   GIF / WebP never move on by themselves (the slideshow does that).
+# [video]
+# at_end = "next"
 
 # The control socket (mpv's JSON protocol: a media library organizer or a script drives blik). `server = "auto"` opens one
 #   on every start at $XDG_RUNTIME_DIR/blik/blik-<pid>.sock, owner-only, removed on exit; "off" (the

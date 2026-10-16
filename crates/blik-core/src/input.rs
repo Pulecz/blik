@@ -1018,6 +1018,9 @@ impl Keymap {
             (p(Char('h')), Prev),
             (p(Char('k')), Prev),
             (p(Backspace), Prev),
+            // mpv's playlist keys, the same on pictures and videos (D-185): hold > through a folder
+            (p(Char('<')), Prev),
+            (p(Char('>')), Next),
             (p(Home), ScrollTop),
             (p(Char('g')), First),
             (p(End), ScrollBottom),
@@ -1547,6 +1550,24 @@ mod tests {
             },
         );
         assert_eq!(sup.mpv_name(), None);
+    }
+
+    #[test]
+    fn angle_brackets_move_on_pictures_as_on_videos() {
+        // D-185: holding > riffles a folder of pictures and videos alike
+        let km = Keymap::defaults();
+        for mode in [Mode::Viewer, Mode::Video] {
+            assert_eq!(
+                km.lookup(mode, &KeyChord::plain(Key::Char('<'))),
+                Some(Command::Prev),
+                "{mode:?}"
+            );
+            assert_eq!(
+                km.lookup(mode, &KeyChord::plain(Key::Char('>'))),
+                Some(Command::Next),
+                "{mode:?}"
+            );
+        }
     }
 
     #[test]

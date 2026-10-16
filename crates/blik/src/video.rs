@@ -24,6 +24,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use blik_core::DecodeError;
+
 /// The libmpv calls blik makes, from /usr/include/mpv/{client,render,render_gl}.h (mpv 0.41,
 /// libmpv.so.2; D-182).
 mod ffi {
@@ -108,9 +110,32 @@ mod ffi {
     pub const PARAM_FLIP_Y: c_int = 4;
     pub const PARAM_WL_DISPLAY: c_int = 9;
     pub const PARAM_BLOCK_FOR_TARGET_TIME: c_int = 12;
+    pub const PARAM_SW_SIZE: c_int = 17;
+    pub const PARAM_SW_FORMAT: c_int = 18;
+    pub const PARAM_SW_STRIDE: c_int = 19;
+    pub const PARAM_SW_POINTER: c_int = 20;
     pub const UPDATE_FRAME: u64 = 1;
     pub const EVENT_NONE: c_int = 0;
     pub const EVENT_SHUTDOWN: c_int = 1;
+    pub const EVENT_START_FILE: c_int = 6;
+    pub const EVENT_END_FILE: c_int = 7;
+    pub const EVENT_PLAYBACK_RESTART: c_int = 21;
+    pub const FORMAT_FLAG_OBSERVE: c_int = 3;
+    pub const FORMAT_DOUBLE_OBSERVE: c_int = 5;
+    pub const EVENT_PROPERTY_CHANGE: c_int = 22;
+    pub const PARAM_NEXT_FRAME_INFO: c_int = 11;
+    pub const FRAME_INFO_REDRAW: u64 = 1 << 1;
+    #[repr(C)]
+    pub struct mpv_render_frame_info {
+        pub flags: u64,
+        pub target_time: i64,
+    }
+    #[repr(C)]
+    pub struct mpv_event_property {
+        pub name: *const c_char,
+        pub format: c_int,
+        pub data: *mut c_void,
+    }
 
     #[link(name = "mpv")]
     extern "C" {
@@ -140,6 +165,12 @@ mod ffi {
         pub fn mpv_command(ctx: *mut mpv_handle, args: *mut *const c_char) -> c_int;
         pub fn mpv_get_property_string(ctx: *mut mpv_handle, name: *const c_char) -> *mut c_char;
         pub fn mpv_free(data: *mut c_void);
+        pub fn mpv_observe_property(
+            ctx: *mut mpv_handle,
+            reply_userdata: u64,
+            name: *const c_char,
+            format: c_int,
+        ) -> c_int;
         pub fn mpv_wait_event(ctx: *mut mpv_handle, timeout: c_double) -> *mut mpv_event;
         pub fn mpv_error_string(error: c_int) -> *const c_char;
         pub fn mpv_render_context_create(
@@ -158,6 +189,10 @@ mod ffi {
             params: *mut mpv_render_param,
         ) -> c_int;
         pub fn mpv_render_context_report_swap(ctx: *mut mpv_render_context);
+        pub fn mpv_render_context_get_info(
+            ctx: *mut mpv_render_context,
+            param: mpv_render_param,
+        ) -> c_int;
         pub fn mpv_render_context_free(ctx: *mut mpv_render_context);
     }
 }
@@ -253,6 +288,11 @@ pub struct Video {
     events: Option<std::thread::JoinHandle<()>>,
     /// The file loaded now, if any.
     current: Option<PathBuf>,
+    /// The loaded file has started playing (its first playback-restart): only then is its
+    /// `eof-reached` its own, not the file before's (T-124).
+    started: Arc<AtomicBool>,
+    /// The end of this load was acted on (D-184: once per load).
+    end_taken: bool,
     verbose: bool,
 }
 
@@ -355,9 +395,16 @@ impl Video {
             )
         };
         let shutdown = Arc::new(AtomicBool::new(false));
+        let started = Arc::new(AtomicBool::new(false));
+        // the end of a file wakes the window (D-184): with keep-open mpv sends no end-file, only
+        // this property change
+        let name = CString::new("eof-reached").expect("no NUL");
+        // SAFETY: valid handle, a NUL-terminated name
+        unsafe { ffi::mpv_observe_property(handle.0, 0, name.as_ptr(), ffi::FORMAT_FLAG_OBSERVE) };
         let events = {
             let h = Arc::clone(&handle);
             let flag = Arc::clone(&shutdown);
+            let playing = Arc::clone(&started);
             let ctx = ctx.clone();
             std::thread::Builder::new()
                 .name("blik-mpv-events".into())
@@ -368,6 +415,11 @@ impl Video {
                         flag.store(true, Ordering::Release);
                         ctx.request_repaint();
                         return;
+                    }
+                    match ev.event_id {
+                        ffi::EVENT_START_FILE => playing.store(false, Ordering::Release),
+                        ffi::EVENT_PLAYBACK_RESTART => playing.store(true, Ordering::Release),
+                        _ => {}
                     }
                     if ev.event_id != ffi::EVENT_NONE {
                         // a seek, a pause, the end: the OSC and the end-of-file check redraw
@@ -391,6 +443,8 @@ impl Video {
             shutdown,
             events: Some(events),
             current: None,
+            started,
+            end_taken: false,
             verbose,
         })
     }
@@ -406,6 +460,8 @@ impl Video {
             println!("blik: video load {s} {r}");
         }
         self.current = Some(path.to_path_buf());
+        self.started.store(false, Ordering::Release);
+        self.end_taken = false;
         self.wake.pending.store(true, Ordering::Release);
     }
 
@@ -470,7 +526,16 @@ impl Video {
 
     /// The video sits on its last frame (keep-open): Right moves on to the next file (D-180).
     pub fn at_end(&self) -> bool {
-        self.get("eof-reached").as_deref() == Some("yes")
+        self.started.load(Ordering::Acquire) && self.get("eof-reached").as_deref() == Some("yes")
+    }
+
+    /// The end of this load, once (D-184: `[video] at_end = "next"` moves on by itself).
+    pub fn take_end(&mut self) -> bool {
+        if self.end_taken || !self.at_end() {
+            return false;
+        }
+        self.end_taken = true;
+        true
     }
 
     /// Hand a key to mpv by its input.conf name (`keypress`): its bindings act on it.
@@ -771,6 +836,317 @@ pub fn button_name(b: egui::PointerButton) -> &'static str {
         egui::PointerButton::Extra1 => "MBTN_BACK",
         egui::PointerButton::Extra2 => "MBTN_FORWARD",
     }
+}
+
+/// Longest side of a video's grid frame, in pixels (the grid's own thumbnails are 256).
+const THUMB_PX: f64 = 256.0;
+/// The reply ids of the two observed size properties.
+const THUMB_DWIDTH: u64 = 1;
+const THUMB_DHEIGHT: u64 = 2;
+/// How long one video may take to show its frame before the grid gives up on it.
+const THUMB_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// A paused libmpv core with the software renderer that makes the grid's video frames (T-124,
+/// D-186): no window, no GPU, no sound; one per grid worker thread, made on its first video.
+struct ThumbCore {
+    h: *mut ffi::mpv_handle,
+    rc: *mut ffi::mpv_render_context,
+    /// The video's display size, from observed-property events (0 while unavailable).
+    dw: f64,
+    dh: f64,
+}
+
+impl ThumbCore {
+    fn new() -> Result<ThumbCore, String> {
+        // SAFETY: plain constructor; null on failure
+        let h = unsafe { ffi::mpv_create() };
+        if h.is_null() {
+            return Err("libmpv: mpv_create failed".into());
+        }
+        let opts = [
+            ("vo", "libmpv"),
+            ("hwdec", "no"),
+            ("aid", "no"),
+            ("sid", "no"),
+            ("ao", "null"),
+            ("pause", "yes"),
+            ("keep-open", "yes"),
+            ("idle", "yes"),
+            // the keyframe before 10 % of the duration: no decode up to an exact time
+            ("start", "10%"),
+            ("hr-seek", "no"),
+            ("config", "no"),
+            ("load-scripts", "no"),
+            ("ytdl", "no"),
+            ("osd-level", "0"),
+            ("terminal", "no"),
+        ];
+        for (k, v) in opts {
+            let (kc, vc) = (CString::new(k).unwrap(), CString::new(v).unwrap());
+            // SAFETY: valid handle, NUL-terminated strings
+            let r = unsafe { ffi::mpv_set_option_string(h, kc.as_ptr(), vc.as_ptr()) };
+            if r < 0 {
+                unsafe { ffi::mpv_terminate_destroy(h) };
+                return Err(format!("libmpv: option {k}={v}: {}", err(r)));
+            }
+        }
+        // SAFETY: valid handle, options set
+        let r = unsafe { ffi::mpv_initialize(h) };
+        if r < 0 {
+            unsafe { ffi::mpv_terminate_destroy(h) };
+            return Err(format!("libmpv: initialize: {}", err(r)));
+        }
+        let api = CString::new("sw").unwrap();
+        let mut params = [
+            ffi::mpv_render_param {
+                type_: ffi::PARAM_API_TYPE,
+                data: api.as_ptr() as *mut c_void,
+            },
+            ffi::mpv_render_param {
+                type_: ffi::PARAM_INVALID,
+                data: std::ptr::null_mut(),
+            },
+        ];
+        let mut rc: *mut ffi::mpv_render_context = std::ptr::null_mut();
+        // SAFETY: valid handle; the params array ends with PARAM_INVALID and outlives the call
+        let r = unsafe { ffi::mpv_render_context_create(&mut rc, h, params.as_mut_ptr()) };
+        if r < 0 {
+            unsafe { ffi::mpv_terminate_destroy(h) };
+            return Err(format!("libmpv: software renderer: {}", err(r)));
+        }
+        // the size as events: a property read could wait on a core that waits on this thread
+        for (id, name) in [(THUMB_DWIDTH, c"dwidth"), (THUMB_DHEIGHT, c"dheight")] {
+            // SAFETY: valid handle, a static NUL-terminated name
+            unsafe { ffi::mpv_observe_property(h, id, name.as_ptr(), ffi::FORMAT_DOUBLE_OBSERVE) };
+        }
+        Ok(ThumbCore {
+            h,
+            rc,
+            dw: 0.0,
+            dh: 0.0,
+        })
+    }
+
+    /// The frame at 10 % of `path`, fit into 256 px.
+    fn frame(&mut self, path: &Path) -> Result<blik_core::DecodedImage, String> {
+        use std::os::unix::ffi::OsStrExt;
+        let file = CString::new(path.as_os_str().as_bytes())
+            .map_err(|_| "a NUL in the path".to_string())?;
+        // a frame the core still holds out (from the file before) would block the command below
+        self.take_pending()?;
+        let cmd = CString::new("loadfile").unwrap();
+        let mut args = [cmd.as_ptr(), file.as_ptr(), std::ptr::null()];
+        // SAFETY: valid handle; a NULL-terminated array of strings alive through the call
+        let r = unsafe { ffi::mpv_command(self.h, args.as_mut_ptr()) };
+        if r < 0 {
+            return Err(format!("loadfile: {}", err(r)));
+        }
+        // Nothing here waits on the core: while a frame is out, the core thread waits in vo_libmpv's
+        // flip_page until it is rendered (200 ms at most), so a property read would wait with it
+        // (render.h, "Threading"). The size comes as observed-property events instead; this file's
+        // START_FILE drops what is left of the one before; its first frame is the one at 10 %.
+        let deadline = std::time::Instant::now() + THUMB_TIMEOUT;
+        let (mut started, mut taken) = (false, false);
+        loop {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                return Err(format!("no frame in {} s", THUMB_TIMEOUT.as_secs()));
+            }
+            // SAFETY: valid handle; only this thread waits on it; the event lives until the next wait
+            let ev = unsafe { &*ffi::mpv_wait_event(self.h, left.as_secs_f64().min(0.005)) };
+            match ev.event_id {
+                ffi::EVENT_START_FILE => {
+                    started = true;
+                    self.take_pending()?;
+                }
+                ffi::EVENT_END_FILE if started => return Err("libmpv could not open it".into()),
+                ffi::EVENT_PROPERTY_CHANGE => {
+                    // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
+                    let prop = unsafe { &*(ev.data as *const ffi::mpv_event_property) };
+                    // a DOUBLE's data points at a double; anything else (unavailable) clears it
+                    let v = if prop.format == ffi::FORMAT_DOUBLE_OBSERVE && !prop.data.is_null() {
+                        // SAFETY: checked above
+                        unsafe { *(prop.data as *const f64) }
+                    } else {
+                        0.0
+                    };
+                    match ev.reply_userdata {
+                        THUMB_DWIDTH => self.dw = v,
+                        THUMB_DHEIGHT => self.dh = v,
+                        _ => {}
+                    }
+                }
+                _ => {}
+            }
+            // this file's first real frame (not a redraw), taken at once so the core goes on
+            if started && !taken && self.has_frame() {
+                if self.next_is_redraw() {
+                    self.take_pending()?;
+                } else {
+                    self.render(THUMB_PX as usize, THUMB_PX as usize)?;
+                    // SAFETY: the render context is ours; flip_page's second wait is for this report
+                    unsafe { ffi::mpv_render_context_report_swap(self.rc) };
+                    taken = true;
+                }
+            }
+            if taken && self.dw >= 1.0 && self.dh >= 1.0 {
+                break;
+            }
+        }
+        // the held frame drawn again at its own aspect (a redraw of the current frame)
+        let s = (THUMB_PX / f64::max(self.dw, self.dh)).min(1.0);
+        let (w, hgt) = (
+            ((self.dw * s).round() as usize).max(1),
+            ((self.dh * s).round() as usize).max(1),
+        );
+        let (buf, off, stride) = self.render(w, hgt)?;
+        // packed RGBA with an opaque alpha (rgb0 leaves the fourth byte as padding)
+        let mut rgba = vec![0u8; w * hgt * 4];
+        for y in 0..hgt {
+            let row = &mut rgba[y * w * 4..(y + 1) * w * 4];
+            row.copy_from_slice(&buf[off + y * stride..off + y * stride + w * 4]);
+            for px in row.as_chunks_mut::<4>().0 {
+                px[3] = 255;
+            }
+        }
+        Ok(blik_core::DecodedImage {
+            width: w as u32,
+            height: hgt as u32,
+            rgba,
+        })
+    }
+
+    /// The renderer has a new frame from the core.
+    fn has_frame(&self) -> bool {
+        // SAFETY: the render context is ours; called on its own thread
+        let flags = unsafe { ffi::mpv_render_context_update(self.rc) };
+        flags & ffi::UPDATE_FRAME != 0
+    }
+
+    /// The frame the renderer has next is a redraw request, not a new video frame.
+    fn next_is_redraw(&self) -> bool {
+        let mut info = ffi::mpv_render_frame_info {
+            flags: 0,
+            target_time: 0,
+        };
+        let param = ffi::mpv_render_param {
+            type_: ffi::PARAM_NEXT_FRAME_INFO,
+            data: (&mut info as *mut ffi::mpv_render_frame_info).cast(),
+        };
+        // SAFETY: the render context is ours; info outlives the call
+        let r = unsafe { ffi::mpv_render_context_get_info(self.rc, param) };
+        r >= 0 && info.flags & ffi::FRAME_INFO_REDRAW != 0
+    }
+
+    /// Take a frame the core holds out, unused, so the core goes on at once.
+    fn take_pending(&self) -> Result<(), String> {
+        if self.has_frame() {
+            self.render(16, 16)?;
+            // SAFETY: the render context is ours
+            unsafe { ffi::mpv_render_context_report_swap(self.rc) };
+        }
+        Ok(())
+    }
+
+    /// One software render of the current frame at `w` x `hgt`: rgb0 rows, `stride` apart, from
+    /// `off` in the returned buffer.
+    fn render(&self, w: usize, hgt: usize) -> Result<(Vec<u8>, usize, usize), String> {
+        // render.h's fast paths want a 64-byte-aligned start and stride
+        let stride = (w * 4).div_ceil(64) * 64;
+        let mut buf = vec![0u8; stride * hgt + 64];
+        let off = buf.as_ptr().align_offset(64);
+        let fmt = CString::new("rgb0").unwrap();
+        let mut size: [c_int; 2] = [w as c_int, hgt as c_int];
+        let mut stride_v: usize = stride;
+        let mut block: c_int = 0;
+        let mut rp = [
+            ffi::mpv_render_param {
+                type_: ffi::PARAM_BLOCK_FOR_TARGET_TIME,
+                data: (&mut block as *mut c_int).cast(),
+            },
+            ffi::mpv_render_param {
+                type_: ffi::PARAM_SW_SIZE,
+                data: size.as_mut_ptr().cast(),
+            },
+            ffi::mpv_render_param {
+                type_: ffi::PARAM_SW_FORMAT,
+                data: fmt.as_ptr() as *mut c_void,
+            },
+            ffi::mpv_render_param {
+                type_: ffi::PARAM_SW_STRIDE,
+                data: (&mut stride_v as *mut usize).cast(),
+            },
+            ffi::mpv_render_param {
+                type_: ffi::PARAM_SW_POINTER,
+                // SAFETY: off < 64 and the buffer holds stride * hgt bytes past it
+                data: unsafe { buf.as_mut_ptr().add(off) }.cast(),
+            },
+            ffi::mpv_render_param {
+                type_: ffi::PARAM_INVALID,
+                data: std::ptr::null_mut(),
+            },
+        ];
+        // SAFETY: every pointer in rp is alive through the call; the buffer fits size x stride
+        let r = unsafe { ffi::mpv_render_context_render(self.rc, rp.as_mut_ptr()) };
+        if r < 0 {
+            return Err(format!("render: {}", err(r)));
+        }
+        Ok((buf, off, stride))
+    }
+}
+
+impl Drop for ThumbCore {
+    fn drop(&mut self) {
+        // SAFETY: the render context goes before its core (render.h); both are ours
+        unsafe {
+            ffi::mpv_render_context_free(self.rc);
+            ffi::mpv_terminate_destroy(self.h);
+        }
+    }
+}
+
+thread_local! {
+    static THUMB_CORE: std::cell::RefCell<Option<ThumbCore>> = const { std::cell::RefCell::new(None) };
+}
+
+/// A video's grid frame (T-124, D-186): the keyframe before 10 % of its duration, through this
+/// thread's software core. A timeout drops the core, so a late event never answers the next file.
+pub fn grid_frame(path: &Path, verbose: bool) -> Result<blik_core::DecodedImage, DecodeError> {
+    let t = std::time::Instant::now();
+    let mut core_ms = None;
+    let result = THUMB_CORE.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        if slot.is_none() {
+            *slot = Some(ThumbCore::new()?);
+            core_ms = Some(t.elapsed().as_secs_f64() * 1000.0);
+        }
+        let result = slot.as_mut().unwrap().frame(path);
+        if result.is_err() {
+            *slot = None;
+        }
+        result
+    });
+    if verbose {
+        let ms = t.elapsed().as_secs_f64() * 1000.0;
+        match &result {
+            // the mean level (0-255) tells a real frame from a black one in a headless check
+            Ok(img) => println!(
+                "blik: video thumb {ms:.1} ms {}x{} level {:.0}{}",
+                img.width,
+                img.height,
+                img.rgba
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|px| f64::from(px[0]) + f64::from(px[1]) + f64::from(px[2]))
+                    .sum::<f64>()
+                    / (img.rgba.len() / 4 * 3).max(1) as f64,
+                core_ms.map_or(String::new(), |c| format!(" (a new core {c:.1} ms)"))
+            ),
+            Err(e) => println!("blik: video thumb {ms:.1} ms failed: {e}"),
+        }
+    }
+    result.map_err(|e| DecodeError::Format(format!("video frame: {e}")))
 }
 
 #[cfg(test)]
