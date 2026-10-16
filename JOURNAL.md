@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0169 | 2026-10-16 | H-74 passed (both GPU windows like the owner's mpv, glow cheaper); videos ruled: glow (T-117 checks pictures first), mpv's keys, mouse, OSC and config inside blik, Ctrl+M marks; pitch pictures and videos; bench additions after the release | (this) | D-179, D-180, D-181, D-182, D-183 |
 | 0168 | 2026-10-16 | testpc: JPEG XL decodes in 59 ms, opens in 249; T-111 closed (part A ran under the first-run dialog) | (this) | - |
 | 0167 | 2026-10-16 | S22: libmpv inside blik - glow PASS, dmabuf FAIL by small margins (+1 point of a core), sw FAIL; looks like vo=gpu, HDR darker than gpu-next; the bridge is the owner's | (this) | D-179, D-164, D-142 |
 | 0166 | 2026-10-16 | z20: C-11 part B PASS with the seed fix; JPEG XL opens in 670 ms, decodes in 443 (warm slower than the first run); T-111's premise in doubt | (this) | D-175, D-176 |
