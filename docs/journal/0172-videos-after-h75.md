@@ -9,7 +9,7 @@
   across pictures and videos; Left held 1 s at a video's start goes back, a short press does
   not; the grid shows a real frame for every S22 clip (not the X, not black), median <= 150 ms
   a video, and the grid reads no video's bytes; the owner's H-76 on the package
-- **Tag:** - (0.6.44 after H-76)
+- **Tag:** v0.6.44 (H-76 passed 2026-10-17)
 
 > Plain English for an owner who does not read Rust fluently.
 
@@ -109,3 +109,10 @@ the start, the grid on the eight S22 clips): see "How to verify" for the count.
 `just video-test` (the S22 clips from `sh spikes/libmpv_embed/make-clips.sh`, the public-camera
 set), `just test` (the hook's unit test, `[video] at_end`, the `<` `>` keymap test). The owner's
 H-76 runs the package on their own folder.
+
+## The owner's H-76 (2026-10-17)
+The installed 0.6.44 on the owner's folder: `>` / `<` held riffled pictures and videos alike,
+the hint and "1 marked" showed over a playing video, a video's end went on by itself (1), Left
+held at a start went back (4), the grid made 168 video frames with none failed, median 84 ms
+a frame; all five answers yes. The owner's note: "one line hint needs improvement, perhaps
+appear more often or with ? up to a discussion" - a decision, T-128.

@@ -137,7 +137,8 @@ built (journal 0165) = 0.6.42 TAGGED (H-73); S22 (journal 0167, D-179): glow PAS
 dmabuf / sw FAIL. H-74 passed; videos ruled (journal 0169): glow (D-179, T-117 checks
 pictures first), mpv's keys / OSC / config in blik (D-180), pitch with videos (D-181). T-117:
 bar missed on VRAM, glow the default of a `video` build (journal 0170); T-116 videos in blik
-(journal 0171, `just video-test` 51 checks) = 0.6.43 for H-75; then T-113.
+(journal 0171, `just video-test` 51 checks) = 0.6.43 for H-75; H-75's notes T-124 (D-184..D-187,
+journal 0172: the end moves on, < > on pictures, Left held, grid frames) = 0.6.44 TAGGED (H-76).
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 
