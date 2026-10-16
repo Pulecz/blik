@@ -21,6 +21,18 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-71** (2026-10-16, the package test of 0.6.40; tags v0.6.40) JPEG XL read through the system
+  libjxl (T-105): a 12 MP file decodes in about 26 ms instead of 191. The package now depends on
+  `libjxl` (makepkg -s installs it if missing).
+  1. Build and install the package:
+     ```
+     cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf
+     ```
+  2. Run the test from the repo root; it opens two JPEG XL pictures and asks one y / n question:
+     ```
+     cd ~/playground/claude/image_viewer_organizator && sh h71.sh
+     ```
+  Report back: "done" (the LLM reads h71.log).
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
