@@ -366,6 +366,12 @@ struct App {
     open_folder_limit: usize,
     /// `[advanced] jpeg_scaled_first_paint` (D-165): the viewer's JPEGs paint first from the scaled decode.
     jpeg_scaled_first_paint: bool,
+    /// `[view] strip_detect` (T-085, D-177): tall strips open fitted to the width at their top.
+    strip_detect: bool,
+    /// Set by a picture change: the next frame that knows the picture's size puts a strip at its top.
+    strip_pending: bool,
+    /// The viewer's last picture area (points), for the strip math between frames.
+    view_area: (f32, f32),
     /// `[plugins] wasm` and `histogram` (T-090, T-098): the RGB histogram in the `i` overlay.
     #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
     show_histogram: bool,
@@ -689,6 +695,7 @@ impl App {
         let open_folder_limit = loaded.open_folder_limit;
         let jpeg_scaled_first_paint = loaded.jpeg_scaled_first_paint;
         let show_histogram = loaded.plugins_wasm && loaded.plugins_histogram;
+        let strip_detect = loaded.view_strip_detect;
         let picker_path_line = loaded.ui_picker_path_line;
         let open_with = loaded.open_with.clone();
         let session_resume = loaded.session_resume;
@@ -785,6 +792,9 @@ impl App {
             open_folder_limit,
             jpeg_scaled_first_paint,
             show_histogram,
+            strip_detect,
+            strip_pending: true,
+            view_area: (0.0, 0.0),
             #[cfg(feature = "wasm")]
             plugin_rt: None,
             #[cfg(feature = "wasm")]
@@ -1355,6 +1365,60 @@ impl App {
     ///
     /// `stamps` = (decode_ms, scale_ms, upload_ms) of that first image (None from the grid's first thumb),
     /// so one line splits the open into toolkit init (`t_app_new`), decode, and upload (O-13).
+    /// The strip view (T-085, D-177): when the current picture is a tall strip shown in the viewer, how far
+    /// its centre may move up or down (`view::strip_pan_limit`); `None` for any other picture, while it is
+    /// still decoding, in the collage or when comparing, or with `[view] strip_detect = false`.
+    fn strip_limit(&self) -> Option<f32> {
+        if !self.strip_detect || self.collage.is_some() || self.compare.is_some() {
+            return None;
+        }
+        let ready = self.prefetch.get(self.playlist.current_id()?)?;
+        let (w, h) = ready.full_dims;
+        if !blik_core::view::is_strip(w, h) {
+            return None;
+        }
+        let (aw, ah) = self.view_area;
+        if aw <= 0.0 || ah <= 0.0 {
+            return None;
+        }
+        let shown_h = h as f32 * base_scale(self.view.mode, w, h, aw, ah) * self.view.zoom;
+        Some(blik_core::view::strip_pan_limit(shown_h, ah))
+    }
+
+    /// `--verbose`: where a strip stands, 0 = its top (the headless strip test reads it).
+    fn note_strip(&self, what: &str, limit: f32) {
+        if self.verbose {
+            println!(
+                "blik: strip {what} at {:.0} of {:.0} zoom {:.2}",
+                limit - self.view.pan.1,
+                2.0 * limit,
+                self.view.zoom
+            );
+        }
+    }
+
+    /// Space / PageDown / PageUp / Home / End in a strip (D-177); `false` when the picture is not a strip
+    /// (or a page step is already at that end), so the caller does the ordinary next / prev / first / last.
+    fn strip_key(&mut self, cmd: Command) -> bool {
+        let Some(limit) = self.strip_limit() else {
+            return false;
+        };
+        let page = blik_core::view::strip_page(self.view_area.1);
+        match cmd {
+            Command::ScrollPageDown if !self.view.strip_at_end(false, limit) => {
+                self.view.strip_scroll(page, limit)
+            }
+            Command::ScrollPageUp if !self.view.strip_at_end(true, limit) => {
+                self.view.strip_scroll(-page, limit)
+            }
+            Command::ScrollTop => self.view.strip_end(true, limit),
+            Command::ScrollBottom => self.view.strip_end(false, limit),
+            _ => return false,
+        }
+        self.note_strip("key", limit);
+        true
+    }
+
     fn note_first_paint(&mut self, stamps: Option<(f32, f32, f32)>) {
         if self.first_paint_done {
             return;
@@ -1446,6 +1510,7 @@ impl App {
         if self.compare.is_none() {
             self.view.reset();
         }
+        self.strip_pending = true;
         self.anim_base = Instant::now();
         self.anim_offset_ms = 0;
         self.playing = !self.paused;
@@ -2355,6 +2420,19 @@ impl App {
             Command::Prev => self.go(self.playlist.cursor().saturating_sub(1)),
             Command::First => self.go(0),
             Command::Last => self.go(last),
+            Command::ScrollPageDown
+            | Command::ScrollPageUp
+            | Command::ScrollTop
+            | Command::ScrollBottom => {
+                if !self.strip_key(cmd) {
+                    match cmd {
+                        Command::ScrollPageDown => self.go((self.playlist.cursor() + 1).min(last)),
+                        Command::ScrollPageUp => self.go(self.playlist.cursor().saturating_sub(1)),
+                        Command::ScrollTop => self.go(0),
+                        _ => self.go(last),
+                    }
+                }
+            }
             Command::ZoomIn => self.view.zoom_by(1.1),
             Command::ZoomOut => self.view.zoom_by(1.0 / 1.1),
             Command::Fit => self.view.reset(),
@@ -3084,6 +3162,7 @@ impl eframe::App for App {
                 ),
                 max_dim: self.max_tex,
                 scaled_jpeg: self.jpeg_scaled_first_paint,
+                strips: self.strip_detect,
             });
             self.refocus();
         }
@@ -3599,6 +3678,8 @@ impl App {
             // in the viewer too (T-081, D-162) unless `[advanced] jpeg_scaled_first_paint = false`
             // (D-165): a zoom past it asks for the full decode below. The collage always does.
             scaled_jpeg: collage_rects.is_some() || self.jpeg_scaled_first_paint,
+            // T-085: a tall strip is kept at the window's width, not as a fit sliver.
+            strips: self.strip_detect && collage_rects.is_none(),
         });
         let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
         // Compare view (D-136): the active picture draws in the first cell, the reference in the second.
@@ -3626,8 +3707,44 @@ impl App {
             let d = resp.drag_delta();
             self.view.pan_by(d.x, d.y);
         }
+        // --- the strip view (T-085, D-177): open at the top, keep inside the ends, wheel scrolls ---
+        self.view_area = (view_rect.width(), view_rect.height());
+        if self.strip_pending
+            && self
+                .playlist
+                .current_id()
+                .is_some_and(|id| self.prefetch.get(id).is_some())
+        {
+            self.strip_pending = false;
+            if self.strip_limit().is_some() {
+                self.view.set_mode(ScaleMode::Width);
+                if let Some(limit) = self.strip_limit() {
+                    self.view.strip_end(true, limit);
+                    self.note_strip("open", limit);
+                }
+            }
+        }
+        let strip = self.strip_limit();
         let scroll = ui.input(|i| i.smooth_scroll_delta.y);
-        if scroll != 0.0 && resp.hovered() && collage_rects.is_none() {
+        if strip.is_some() {
+            // Ctrl+wheel arrives as egui's zoom gesture: zoom the strip, 0.25x-4x of the width fit.
+            let zoom = ui.input(|i| i.zoom_delta());
+            if zoom != 1.0 && resp.hovered() {
+                let anchor = resp.hover_pos().map_or((0.0, 0.0), |c| {
+                    let a = c - view_rect.center();
+                    (a.x, a.y)
+                });
+                let factor = (self.view.zoom * zoom).clamp(0.25, 4.0) / self.view.zoom;
+                self.view.zoom_at(factor, anchor);
+            }
+            if let Some(limit) = self.strip_limit() {
+                if scroll != 0.0 && resp.hovered() {
+                    self.view.strip_scroll(-scroll, limit);
+                } else {
+                    self.view.strip_scroll(0.0, limit);
+                }
+            }
+        } else if scroll != 0.0 && resp.hovered() && collage_rects.is_none() {
             let factor = 1.0 + scroll * 0.0015;
             // Zoom toward the cursor: the image pixel under the mouse stays put. Anchor is the pointer
             // offset from the viewport center; fall back to center-zoom if the pointer is unavailable.
@@ -4541,6 +4658,7 @@ fn run_selftest(mut playlist: Playlist, n: usize, dwell_ms: u64, cache_bytes: us
         fit: (3440, 1416),
         max_dim: 8192,
         scaled_jpeg: false,
+        strips: false,
     };
     pf.set_limits(limits);
     println!(
@@ -4649,6 +4767,7 @@ fn run_selftest_collage(dir: &Path, count: usize, config_path: Option<&Path>) ->
             fit,
             max_dim: 8192,
             scaled_jpeg: true,
+            strips: false,
         });
         let t = Instant::now();
         pf.set_want(

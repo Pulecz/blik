@@ -117,12 +117,17 @@ pub struct Limits {
     /// size: the collage's cells (T-065) and, since T-081 (DESIGN 19), the viewer, whose zoom past
     /// the fit copy asks for the full decode (`Prefetcher::want_full`).
     pub scaled_jpeg: bool,
+    /// The strip view (T-085, D-177): a tall strip (`view::is_strip`) is kept at the viewport's WIDTH,
+    /// its height capped at `max_dim`, instead of the fit copy (a sliver). Off in the collage.
+    pub strips: bool,
 }
 
 impl Limits {
     /// The size the cached copy of a `w` x `h` still must have: fit-size under `fit`, else the max-dim clamp.
     fn wanted(&self, w: u32, h: u32) -> (u32, u32) {
-        if self.fit.0 > 0 && self.fit.1 > 0 {
+        if self.strips && self.fit.0 > 0 && crate::view::is_strip(w, h) {
+            fit_dims(w, h, self.fit.0, self.max_dim)
+        } else if self.fit.0 > 0 && self.fit.1 > 0 {
             fit_dims(w, h, self.fit.0, self.fit.1)
         } else {
             fit_dims(w, h, self.max_dim, self.max_dim)
@@ -343,6 +348,7 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
                         fit: (0, 0),
                         max_dim: limits.max_dim,
                         scaled_jpeg: false,
+                        strips: false,
                     };
                     let (entry, _) = decode_entry(source, full_only, false);
                     publish(&shared, fid, entry, &want_ids, center);
@@ -645,6 +651,7 @@ mod tests {
             fit: (3440, 1416),
             max_dim: 8192,
             scaled_jpeg: false,
+            strips: false,
         };
         assert_eq!(fit.wanted(4592, 3448), (1886, 1416));
         assert_eq!(fit.wanted(1000, 800), (1000, 800), "never enlarged");
@@ -652,6 +659,7 @@ mod tests {
             fit: (0, 0),
             max_dim: 8192,
             scaled_jpeg: false,
+            strips: false,
         };
         assert_eq!(clamp.wanted(1342, 11035), (996, 8192));
         assert_eq!(Limits::default().wanted(1342, 11035), (1342, 11035));
@@ -669,12 +677,14 @@ mod tests {
             fit: (1920, 1080),
             max_dim: 8192,
             scaled_jpeg: false,
+            strips: false,
         }
         .satisfied_by(&entry));
         assert!(!Limits {
             fit: (3840, 2160),
             max_dim: 8192,
             scaled_jpeg: false,
+            strips: false,
         }
         .satisfied_by(&entry));
         entry.is_full = true;
@@ -682,6 +692,7 @@ mod tests {
             fit: (3840, 2160),
             max_dim: 8192,
             scaled_jpeg: false,
+            strips: false,
         }
         .satisfied_by(&entry));
     }
@@ -696,6 +707,7 @@ mod tests {
             fit: (1920, 1080),
             max_dim: 8192,
             scaled_jpeg: false,
+            strips: false,
         });
         pf.set_want(vec![src(1)]);
         assert_eq!(
@@ -707,6 +719,7 @@ mod tests {
             fit: (1280, 720),
             max_dim: 8192,
             scaled_jpeg: false,
+            strips: false,
         });
         pf.set_want(vec![src(1)]);
         assert_eq!(pf.generation(), g + 1, "shrinking never wakes");
@@ -714,6 +727,7 @@ mod tests {
             fit: (3440, 1416),
             max_dim: 8192,
             scaled_jpeg: false,
+            strips: false,
         });
         pf.set_want(vec![src(1)]);
         assert_eq!(
@@ -731,6 +745,7 @@ mod tests {
             fit: (3440, 1416),
             max_dim: 8192,
             scaled_jpeg: false,
+            strips: false,
         };
         let mut full = frames_of(4);
         full.frames = Arc::new(Frames::still(DecodedImage {
@@ -883,6 +898,38 @@ mod tests {
             pf.generation(),
             g,
             "an id outside the window does not dirty it"
+        );
+    }
+
+    /// T-085: with `strips`, a tall strip is kept at the window's width (height capped at max_dim),
+    /// not as the fit sliver; other pictures and the strips-off limits keep the fit copy.
+    #[test]
+    fn strips_are_kept_at_the_window_width() {
+        let on = Limits {
+            fit: (3440, 1416),
+            max_dim: 8192,
+            scaled_jpeg: false,
+            strips: true,
+        };
+        assert_eq!(
+            on.wanted(1600, 6160),
+            (1600, 6160),
+            "under the limits: full size"
+        );
+        let (w, h) = on.wanted(1600, 12360);
+        assert_eq!(h, 8192);
+        assert!((1059..=1061).contains(&w), "{w}");
+        assert_eq!(
+            on.wanted(4864, 3648),
+            crate::fit_dims(4864, 3648, 3440, 1416)
+        );
+        let off = Limits {
+            strips: false,
+            ..on
+        };
+        assert_eq!(
+            off.wanted(1600, 6160),
+            crate::fit_dims(1600, 6160, 3440, 1416)
         );
     }
 }

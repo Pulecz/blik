@@ -18,6 +18,15 @@ pub enum Command {
     Prev,
     First,
     Last,
+    /// The strip view (T-085, D-177): in a tall strip, a screen down (less a tenth) and at its bottom the
+    /// next picture; on any other picture exactly `next`.
+    ScrollPageDown,
+    /// In a strip a screen up, at its top the previous picture; elsewhere `prev`.
+    ScrollPageUp,
+    /// In a strip its top; elsewhere `first`.
+    ScrollTop,
+    /// In a strip its bottom; elsewhere `last`.
+    ScrollBottom,
     ZoomIn,
     ZoomOut,
     Fit,
@@ -263,6 +272,10 @@ impl Command {
             Command::Prev => "prev",
             Command::First => "first",
             Command::Last => "last",
+            Command::ScrollPageDown => "scroll_page_down",
+            Command::ScrollPageUp => "scroll_page_up",
+            Command::ScrollTop => "scroll_top",
+            Command::ScrollBottom => "scroll_bottom",
             Command::ZoomIn => "zoom_in",
             Command::ZoomOut => "zoom_out",
             Command::Fit => "fit",
@@ -373,8 +386,9 @@ impl Command {
     pub fn group(self) -> &'static str {
         use Command::*;
         match self {
-            Next | Prev | First | Last | GridUp | GridDown | GridPageUp | GridPageDown
-            | PanLeft | PanRight | PanUp | PanDown => "navigate",
+            Next | Prev | First | Last | ScrollPageDown | ScrollPageUp | ScrollTop
+            | ScrollBottom | GridUp | GridDown | GridPageUp | GridPageDown | PanLeft | PanRight
+            | PanUp | PanDown => "navigate",
             ZoomIn | ZoomOut | Fit | ScaleFit | ScaleFill | ScaleActual | ScaleWidth
             | ScaleHeight | ScaleCycleNext | ScaleCyclePrev | RotateCW | RotateCCW | TogglePlay
             | FramePrev | FrameNext | ToggleInfo | ToggleSlideshow | ToggleGrid | ToggleFilter
@@ -422,6 +436,8 @@ impl Command {
             self,
             Command::Next
                 | Command::Prev
+                | Command::ScrollPageDown
+                | Command::ScrollPageUp
                 | Command::GridUp
                 | Command::GridDown
                 | Command::GridPageUp
@@ -456,6 +472,10 @@ impl FromStr for Command {
             "prev" => Command::Prev,
             "first" => Command::First,
             "last" => Command::Last,
+            "scroll_page_down" => Command::ScrollPageDown,
+            "scroll_page_up" => Command::ScrollPageUp,
+            "scroll_top" => Command::ScrollTop,
+            "scroll_bottom" => Command::ScrollBottom,
             "zoom_in" => Command::ZoomIn,
             "zoom_out" => Command::ZoomOut,
             "fit" => Command::Fit,
@@ -931,14 +951,16 @@ impl Keymap {
             (p(Right), Next),
             (p(Char('l')), Next),
             (p(Char('j')), Next),
-            (p(Space), Next),
+            (p(Space), ScrollPageDown),
+            (p(PageDown), ScrollPageDown),
+            (p(PageUp), ScrollPageUp),
             (p(Left), Prev),
             (p(Char('h')), Prev),
             (p(Char('k')), Prev),
             (p(Backspace), Prev),
-            (p(Home), First),
+            (p(Home), ScrollTop),
             (p(Char('g')), First),
-            (p(End), Last),
+            (p(End), ScrollBottom),
             (s(Char('g')), Last),
             // zoom
             (p(Plus), ZoomIn),
@@ -2015,7 +2037,7 @@ mod tests {
         assert_eq!(v("right"), Some(Command::Next));
         assert_eq!(v("left"), Some(Command::Prev));
         assert_eq!(v("backspace"), Some(Command::Prev));
-        assert_eq!(v("home"), Some(Command::First));
+        assert_eq!(v("home"), Some(Command::ScrollTop));
         assert_eq!(v("r"), Some(Command::RotateCW));
         assert_eq!(v("d"), Some(Command::CompareToggle));
         assert_eq!(v("w"), Some(Command::CollageToggle));

@@ -266,6 +266,9 @@ pub struct LoadedConfig {
     /// `[view] fullscreen_fit` (D-082): the scale mode F11 switches to (fit | actual | width |
     /// height | fill, default fit); leaving fullscreen restores the previous one.
     pub view_fullscreen_fit: crate::view::ScaleMode,
+    /// `[view] strip_detect` (T-085, D-156, D-177, default true): a tall strip (`view::is_strip`) opens
+    /// fitted to the width at its top and scrolls; false = every picture opens as today.
+    pub view_strip_detect: bool,
     /// Slideshow auto-advance interval in seconds (`[view] slideshow_secs`, default 4).
     pub slideshow_secs: f32,
     /// Whether the slideshow wraps from the last image to the first (`[view] slideshow_loop`, default true)
@@ -382,6 +385,7 @@ impl LoadedConfig {
                 .collect(),
             open_with: Vec::new(),
             view_fullscreen_fit: crate::view::ScaleMode::Fit,
+            view_strip_detect: true,
             slideshow_secs: DEFAULT_SLIDESHOW_SECS,
             slideshow_loop: true,
             info_fields: default_info_fields(),
@@ -550,6 +554,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "slideshow_hover_pause",
             "transparency",
             "fullscreen_fit",
+            "strip_detect",
         ],
     ),
     ("cull", &["arm_on_start", "companions", "companion_exts"]),
@@ -711,6 +716,7 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     if let Some(v) = table.get("open_with") {
         cfg.open_with = crate::open_with::parse_config(v, label, w);
     }
+    cfg.view_strip_detect = section_bool(&table, "view", "strip_detect", true, label, w);
     cfg.view_fullscreen_fit = {
         use crate::view::ScaleMode as S;
         match section_choice(
@@ -2035,6 +2041,9 @@ mod tests {
     fn fullscreen_fit_parses_the_five_modes() {
         use crate::view::ScaleMode;
         assert_eq!(parse("", "t").view_fullscreen_fit, ScaleMode::Fit);
+        assert!(parse("", "t").view_strip_detect);
+        let cfg = parse("[view]\nstrip_detect = false\n", "t");
+        assert!(!cfg.view_strip_detect && cfg.warnings.is_empty());
         let cfg = parse("[view]\nfullscreen_fit = \"actual\"\n", "t");
         assert_eq!(cfg.view_fullscreen_fit, ScaleMode::Actual);
         let cfg = parse("[view]\nfullscreen_fit = \"huge\"\n", "t");

@@ -61,6 +61,24 @@ pub fn fit_scale(img_w: u32, img_h: u32, area_w: f32, area_h: f32) -> f32 {
     base_scale(ScaleMode::Fit, img_w, img_h, area_w, area_h)
 }
 
+/// blik-strip-v1 (D-156, D-174), shared with a media library organizer: a picture is a tall strip when, on its displayed
+/// size and in integers, `height >= 3 * width` and `height >= 3000`. No width = never a strip.
+pub fn is_strip(width: u32, height: u32) -> bool {
+    width > 0 && u64::from(height) >= 3 * u64::from(width) && height >= 3000
+}
+
+/// How far the strip's centre may move from the viewport's centre, up or down: half of what does not
+/// fit. 0 when the picture is no taller than the viewport.
+pub fn strip_pan_limit(shown_h: f32, area_h: f32) -> f32 {
+    ((shown_h - area_h) / 2.0).max(0.0)
+}
+
+/// One PgDn / PgUp / Space step in a strip (D-177): a screen less a tenth, so a line of the last
+/// screen stays on the next one.
+pub fn strip_page(area_h: f32) -> f32 {
+    area_h * 0.9
+}
+
 /// The scale mode, zoom multiplier, pan, and view rotation the viewer holds on top of the base scale.
 /// `zoom` multiplies the mode's base scale (1.0 = exactly the mode); `pan` is the pixel offset of the image
 /// center from the viewport center; `rotation_quarters` is 0..3 clockwise 90-degree steps applied ON TOP of
@@ -110,6 +128,26 @@ impl ViewState {
         let ratio = self.zoom / before;
         self.pan.0 = anchor.0 * (1.0 - ratio) + self.pan.0 * ratio;
         self.pan.1 = anchor.1 * (1.0 - ratio) + self.pan.1 * ratio;
+    }
+
+    /// A strip scrolled by `down` pixels (negative = up), kept inside `limit` (`strip_pan_limit`).
+    /// The image centre sits at viewport centre + pan, so showing lower parts lowers `pan.1`.
+    pub fn strip_scroll(&mut self, down: f32, limit: f32) {
+        self.pan.1 = (self.pan.1 - down).clamp(-limit, limit);
+    }
+
+    /// The strip's top (`top`) or bottom in view.
+    pub fn strip_end(&mut self, top: bool, limit: f32) {
+        self.pan.1 = if top { limit } else { -limit };
+    }
+
+    /// Whether the strip's top / bottom edge is in view (half a pixel of slack).
+    pub fn strip_at_end(&self, top: bool, limit: f32) -> bool {
+        if top {
+            self.pan.1 >= limit - 0.5
+        } else {
+            self.pan.1 <= -limit + 0.5
+        }
     }
 
     /// Add to the pan offset.
@@ -216,5 +254,46 @@ mod tests {
         v.rotate_cw();
         assert_eq!(v.rotation_quarters, 0);
         assert!(!v.rotation_swaps_axes());
+    }
+
+    /// The shared test sizes of blik-strip-v1 (D-174, TASKS T-085), the same table a media library organizer runs.
+    #[test]
+    fn strip_rule_matches_the_shared_table() {
+        let table = [
+            (1000, 3000, true),
+            (1000, 2999, false),
+            (999, 2999, false),
+            (1001, 3000, false),
+            (1600, 4800, true),
+            (1600, 4799, false),
+            (800, 2400, false),
+            (800, 12000, true),
+            (1080, 2340, false),
+            (4000, 3000, false),
+            (1, 3000, true),
+            (0, 3000, false),
+        ];
+        for (w, h, want) in table {
+            assert_eq!(is_strip(w, h), want, "{w} x {h}");
+        }
+    }
+
+    #[test]
+    fn strip_scrolling_stays_inside_the_ends() {
+        let limit = strip_pan_limit(10_000.0, 1_000.0);
+        assert_eq!(limit, 4_500.0);
+        assert_eq!(strip_pan_limit(800.0, 1_000.0), 0.0);
+        let mut v = ViewState::default();
+        v.strip_end(true, limit);
+        assert!(v.strip_at_end(true, limit));
+        v.strip_scroll(strip_page(1_000.0), limit);
+        assert_eq!(v.pan.1, 3_600.0);
+        for _ in 0..20 {
+            v.strip_scroll(strip_page(1_000.0), limit);
+        }
+        assert_eq!(v.pan.1, -limit, "never past the bottom");
+        assert!(v.strip_at_end(false, limit));
+        v.strip_scroll(-1e9, limit);
+        assert_eq!(v.pan.1, limit, "never past the top");
     }
 }

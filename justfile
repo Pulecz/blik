@@ -36,6 +36,10 @@ test-package:
     cargo test --workspace --release --features blik/heif,blik/libwebp,blik/wasm
     script -qec 'cargo test --workspace --features blik/heif,blik/libwebp,blik/wasm' /dev/null
 
+# T-085: the strip view's keys on the public-strips set, headless (BLIK= another blik)
+strip-test:
+    python -I scripts/strip-test.py
+
 # T-090 / T-098: the histogram in the `i` overlay, headless (BLIK= a blik with `wasm`)
 plugin-test:
     python -I scripts/plugin-test.py

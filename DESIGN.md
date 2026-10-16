@@ -1937,3 +1937,27 @@ first want waits for the first frame. DP-1 screen times: bench_kit's next run.
     journal 0149's, none higher (the internal timers stand in for DP-1, bench_kit:D-040);
   - the screen times (open on 50-58 MP and panoramas) from bench_kit's next DP-1 run, by
     handoff.
+
+## 20. Strip view (T-085; D-156, D-174, D-177)
+BUILT 2026-10-16 (journal 0163). A tall strip (blik-strip-v1, D-174: on the displayed size,
+`height >= 3 x width` and `height >= 3000`, shared with a media library organizer) is read top to bottom, not
+fitted whole. `[view] strip_detect = false` turns it off.
+- **Opening:** the strip opens in Width mode at its top (`blik_core::view::strip_pan_limit`,
+  `ViewState::strip_end`). The decode is kept at the window's width (`Limits::strips`), its
+  height capped at the texture limit (8192); past it the strip is shrunk until S21's tiles
+  (T-114).
+- **Keys inside a strip** (D-177):
+  - the plain wheel scrolls; Ctrl+wheel (egui's zoom gesture) zooms 0.25x-4x of the width
+    fit;
+  - PageDown / Space go a screen less a tenth down (`strip_page`), and at the bottom to the
+    next picture;
+  - PageUp goes a screen up, and at the top to the previous picture;
+  - Home / End go to the strip's top / bottom.
+- **Everywhere else** the same keys keep their meaning: Space / PageDown next, PageUp prev,
+  Home / End first / last. The commands are `scroll_page_down`, `scroll_page_up`,
+  `scroll_top`, `scroll_bottom`; `g` / `shift+g` stay `first` / `last` everywhere.
+- **Not a strip in:** the collage and the compare view.
+- `--verbose` prints `blik: strip <open|key> at <pos> of <range> zoom <z>`; `just
+  strip-test` replays the keys headless (14 checks). The wheel is not replayed: the kit's
+  virtual pointer has no scroll events (asked).
+
