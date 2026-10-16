@@ -45,7 +45,7 @@ heif = ["blik-core/heif"]
 libwebp = ["blik-core/libwebp"]
 # Pass-through: PNG squeeze in `blik optimize` (oxipng, T-038, D-094).
 png-squeeze = ["blik-core/png-squeeze"]
-# Pass-through: JPEG XL viewing (jxl-oxide, T-040, D-100).
+# Pass-through: JPEG XL viewing through the system libjxl (T-040, T-105, D-168).
 jxl = ["blik-core/jxl"]
 # Pass-through: the IPC control socket (T-063, D-132).
 ipc = ["blik-core/ipc", "dep:serde_json"]

@@ -1586,7 +1586,7 @@ WASM (S19) joins when the owner rules on D-143; `video` (S17) is not built (D-14
 | `heif` | HEIF / AVIF view | system libheif | no (PKGBUILD: yes) | no |
 | `libwebp` | lossy WebP output | system libwebp | no (PKGBUILD: yes) | no |
 | `png-squeeze` | `blik optimize` PNGs | oxipng + system libdeflate, 0.4 MB | yes | no |
-| `jxl` | JPEG XL view | jxl-oxide | yes | no |
+| `jxl` | JPEG XL view + `recompress` | system libjxl through jpegxl-rs (T-105, D-168; jxl-oxide until 0.6.39) | yes | no |
 | `ipc` (T-063) | control socket | NEW | yes (proposed) | `ipc` |
 | `http` (T-074, T-064) | http:// and https:// pictures (the command line, a controller's list) | ureq + rustls with ring (C, so dist/PKGBUILD has `!lto`, D-140), system certificates (D-134) | yes (built, journal 0128) | `http` (built, journal 0128) |
 | `video` (T-070, S17) | video first frame / preview: NOT BUILT (D-142 closed 2026-10-12) | - | - | - |

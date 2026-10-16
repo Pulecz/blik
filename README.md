@@ -64,7 +64,7 @@ next-image) - no sugar, raw CSV + charts in bench/.
   off. `just ipc-test` and `just url-test` check it all in a private headless sway.
 - `cargo build --release --features heif,libwebp` adds HEIC/AVIF decoding (the system
   `libheif`) and lossy WebP output (the system `libwebp`); the default build has lossless
-  JPEG edits (libjpeg-turbo), AVIF output (`avif-out`), JPEG XL viewing (`jxl`, pure Rust),
+  JPEG edits (libjpeg-turbo), AVIF output (`avif-out`), JPEG XL viewing (`jxl`, the system libjxl),
   the IPC socket (`ipc`), http:// pictures (`http`) and the toolbar's icons (`chrome-icons`,
   the Phosphor font; words without it);
   `--no-default-features` is the minimal pure-Rust build. `blik --version` names the

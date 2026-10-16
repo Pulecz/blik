@@ -376,61 +376,44 @@ mod heif {
     }
 }
 
-/// JPEG XL backend (jxl-oxide, T-040, D-100), behind the `jxl` feature. The first frame, upright
-/// (the stream applies the header's orientation), 8 bits per channel; no colour management (as for
-/// every other format until v0.9), so pixels are in the file's own colour space.
+/// JPEG XL backend through the system libjxl (T-105, D-168; T-040 had jxl-oxide), behind the `jxl`
+/// feature. The first frame, upright (libjxl applies the header's orientation), RGBA at 8 bits per
+/// channel; no colour management (as for every other format), so pixels are in the file's own colour
+/// space. libjxl's resizable runner picks a thread count per picture (swayimg's way, spike S20).
 #[cfg(feature = "jxl")]
 mod jxl {
     use super::{DecodeError, DecodedImage};
-    use jxl_oxide::{JxlImage, PixelFormat};
+    use jpegxl_rs::decode::PixelFormat;
+    use jpegxl_rs::{decoder_builder, ResizableRunner};
 
     pub fn decode_jxl(bytes: &[u8]) -> Result<DecodedImage, DecodeError> {
         let err = |e: &dyn std::fmt::Display| DecodeError::Format(format!("jxl: {e}"));
-        let image = JxlImage::builder().read(bytes).map_err(|e| err(&e))?;
-        let format = image.pixel_format();
-        if format.has_black() {
-            return Err(DecodeError::Format(
-                "jxl: CMYK JPEG XL is not supported".into(),
-            ));
-        }
-        if image.num_loaded_keyframes() == 0 {
-            return Err(DecodeError::Format("jxl: no frame (cut off?)".into()));
-        }
-        let render = image.render_frame(0).map_err(|e| err(&e))?;
-        let mut stream = render.stream();
-        let (w, h, ch) = (stream.width(), stream.height(), stream.channels() as usize);
-        let mut samples = vec![0u8; w as usize * h as usize * ch];
-        let written = stream.write_to_buffer(&mut samples);
-        if written != samples.len() {
+        let runner = ResizableRunner::new(None)
+            .ok_or_else(|| DecodeError::Format("jxl: libjxl's thread runner failed".into()))?;
+        let decoder = decoder_builder()
+            .parallel_runner(&runner)
+            .pixel_format(PixelFormat {
+                num_channels: 4,
+                ..Default::default()
+            })
+            .build()
+            .map_err(|e| err(&e))?;
+        let (meta, rgba) = decoder.decode_with::<u8>(bytes).map_err(|e| err(&e))?;
+        // libjxl reports the size before orientation; 5-8 (transpose, rotate 90) swap it.
+        let (width, height) = if meta.orientation as u32 >= 5 {
+            (meta.height, meta.width)
+        } else {
+            (meta.width, meta.height)
+        };
+        if rgba.len() != width as usize * height as usize * 4 {
             return Err(DecodeError::Format(format!(
-                "jxl: {written} of {} samples",
-                samples.len()
+                "jxl: {} bytes for {width}x{height}",
+                rgba.len()
             )));
         }
-        let rgba = match (ch, format) {
-            (4, PixelFormat::Rgba) => samples,
-            (3, _) => samples
-                .as_chunks::<3>()
-                .0
-                .iter()
-                .flat_map(|p| [p[0], p[1], p[2], 255])
-                .collect(),
-            (2, _) => samples
-                .as_chunks::<2>()
-                .0
-                .iter()
-                .flat_map(|p| [p[0], p[0], p[0], p[1]])
-                .collect(),
-            (1, _) => samples.iter().flat_map(|&g| [g, g, g, 255]).collect(),
-            _ => {
-                return Err(DecodeError::Format(format!(
-                    "jxl: {ch} channels ({format:?}) not supported"
-                )))
-            }
-        };
         Ok(DecodedImage {
-            width: w,
-            height: h,
+            width,
+            height,
             rgba,
         })
     }
@@ -809,13 +792,11 @@ mod tests {
             0,
             "alpha kept"
         );
-        // 16 bits per channel reach blik as 8: both decoders round v / 257
+        // 16 bits per channel reach blik as 8. The PNG path rounds v / 257; libjxl (T-105) rounds
+        // its own way, 1 level off at most (jxl-oxide, until T-105, matched exactly).
         let deep = decode_fixture("jxl-deep.png");
-        assert_eq!(
-            max_diff(&decode_fixture("jxl-deep.jxl"), &deep),
-            0,
-            "16-bit"
-        );
+        let d = max_diff(&decode_fixture("jxl-deep.jxl"), &deep);
+        assert!(d <= 1, "16-bit: {d}");
     }
 
     #[cfg(feature = "jxl")]

@@ -80,6 +80,13 @@ comparison. Medians in ms, blik before (0.6.36) -> after (0.6.38).
 The controls' window map rose 3-20 % and the probe's capture 10.5 % since 10-13: the rig's
 drift, which also sits in blik's map and first-change times.
 
+## T-105: JPEG XL through libjxl (2026-10-16, headless, journal 0161)
+blik's own decode timer, old (jxl-oxide) -> new (libjxl), 7 alternating rounds, medians: 12 MP
+`08-jxl.jxl` 191 -> 26 ms; `09-jxl-from-jpeg.jxl` 170 -> 19 ms. Headless open of 08 (n 5, run
+under a load of about 16 from other sessions, preflight forced): blik 103 ms, swayimg 144 (on
+libjxl too); qView shows no JPEG XL here (no kimageformats). On DP-1 (baseline-public) blik was
+289 ms against swayimg's 142.
+
 ## T-083: still WebP through libwebp (2026-10-13, headless, journal 0154)
 blik 0.6.38 plus T-083 (built apart, `BLIK_BIN`) against the controls, run `t083-webp` on the
 public-formats set; headless, so screen times are indicative only (bench_kit:D-040). Medians

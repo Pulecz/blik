@@ -3,7 +3,7 @@
 //!
 //! The forward step is the first argv hook of D-014: libjxl's `cjxl`, run directly (no shell) into
 //! a temporary file that blik reads back; blik writes the result itself (never replacing, D-019).
-//! The restore step needs no tool: jxl-oxide rebuilds the JPEG from the reconstruction data. The
+//! The restore step needs no tool: libjxl (T-105) rebuilds the JPEG from the reconstruction data. The
 //! forward step runs that restore too and refuses to write a JPEG XL that does not give the
 //! source back byte for byte.
 #![allow(
@@ -88,20 +88,14 @@ pub fn to_jxl(src: &Path, jpeg: &[u8]) -> Result<Vec<u8>, String> {
 /// JPEG, not the original).
 #[cfg(feature = "jxl")]
 pub fn restore_jpeg(jxl: &[u8]) -> Result<Option<Vec<u8>>, String> {
-    use jxl_oxide::{JpegReconstructionStatus, JxlImage};
-    let image = JxlImage::builder()
-        .read(jxl)
+    use jpegxl_rs::decode::Data;
+    let decoder = jpegxl_rs::decoder_builder()
+        .build()
         .map_err(|e| format!("jxl: {e}"))?;
-    match image.jpeg_reconstruction_status() {
-        JpegReconstructionStatus::Available => {}
-        JpegReconstructionStatus::Unavailable => return Ok(None),
-        s => return Err(format!("jxl: JPEG reconstruction data {s:?}")),
+    match decoder.reconstruct(jxl).map_err(|e| format!("jxl: {e}"))? {
+        (_, Data::Jpeg(jpeg)) => Ok(Some(jpeg)),
+        (_, Data::Pixels(_)) => Ok(None),
     }
-    let mut jpeg = Vec::new();
-    image
-        .reconstruct_jpeg(&mut jpeg)
-        .map_err(|e| format!("jxl: {e}"))?;
-    Ok(Some(jpeg))
 }
 
 /// Without the decoder nothing can be restored or verified.
