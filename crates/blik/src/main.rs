@@ -3736,10 +3736,14 @@ impl App {
                 });
                 let factor = (self.view.zoom * zoom).clamp(0.25, 4.0) / self.view.zoom;
                 self.view.zoom_at(factor, anchor);
+                if let Some(limit) = self.strip_limit() {
+                    self.note_strip("zoom", limit);
+                }
             }
             if let Some(limit) = self.strip_limit() {
                 if scroll != 0.0 && resp.hovered() {
                     self.view.strip_scroll(-scroll, limit);
+                    self.note_strip("wheel", limit);
                 } else {
                     self.view.strip_scroll(0.0, limit);
                 }
