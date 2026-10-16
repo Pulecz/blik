@@ -21,17 +21,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-71** (2026-10-16, the package test of 0.6.40; tags v0.6.40) JPEG XL read through the system
-  libjxl (T-105): a 12 MP file decodes in about 26 ms instead of 191. The package now depends on
-  `libjxl` (makepkg -s installs it if missing).
-  1. Build and install the package (done 2026-10-16; h71 passed, but its two files were the same
-     photo).
-  2. Run the second test from the repo root; it makes six different JPEG XL pictures and asks
-     one y / n question:
-     ```
-     cd ~/playground/claude/image_viewer_organizator && sh h71b.sh
-     ```
-  Report back: "done" (the LLM reads h71b.log).
 - **H-72** (2026-10-16, the package test of 0.6.41; tags v0.6.41; run after H-71's h71b) The strip
   view (T-085): a tall strip opens fitted to the width at its top; the wheel scrolls, Ctrl+wheel
   zooms; PageDown / Space a screen down (at the bottom the next picture), PageUp up, Home / End

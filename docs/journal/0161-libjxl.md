@@ -55,3 +55,6 @@ bytes, both JPEG XL files shown, no decode error), "y". The owner's note: "They 
 images though, so it's hard to tell, let's do another test with different JPEG XL". So h71b
 shows six different photos (five encoded with `cjxl -d 1`, one transcoded JPEG); the tag waits
 on it.
+h71b (2026-10-16): six different JPEG XL photos; the owner: "H-71 done, JPEG XL decoding indeed
+very fast, closed, worth benching on slow z20 and other". Tagged v0.6.40; the slow boxes' run is
+asked of bench_kit.
