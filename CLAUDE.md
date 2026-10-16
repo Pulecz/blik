@@ -205,8 +205,10 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   step, waits for Enter at GUI steps, tees everything to `hNN.log`, which the agent reads; real
   photos give counts only. Several features per script; at most ~10 more for the 13 open tasks
   (owner 2026-10-07). Reason: copy-pasting commands from chat cost the owner six items a day.
-  The headless part is `sh scripts/owner-headless.sh`: once per installed version, a rerun
-  prints the earlier pass (owner 2026-10-12: "the one minute long check should happen once").
+  An hNN.sh holds only the version check and the owner's GUI steps (D-188): the headless suites
+  are `just installed-test` (chrome, dialog, video; once per version), which the AGENT runs on the
+  release build before `just dist` and on the installed package after the owner's install, never
+  the owner (owner 2026-10-17: "I don't want to wait 300s when I have to verify the funcionalit").
   Every key route is replayed headless before handing over; a count the owner may repeat is
   checked with `>=`.
   The log filter passes whole lines only, so a question ends with a newline. A helper that
@@ -400,6 +402,8 @@ first, then only the DESIGN sections the current step names.
 - `just hook` - pre-commit (docs-check) + commit-msg (tier 1 bound) hooks; the OWNER's to
   run (it chmods, TODO_human).
 - `just ascii-check` - non-ASCII in tracked *.rs / *.md / *.toml fails.
+- `just installed-test [BLIK]` - the headless suites against /usr/bin/blik (or BLIK), once per
+  version; the agent's, before `just dist` and after the owner's install (D-188).
 - `just clean` - the workspace, every spike's own target/ (nested ones too) and bench/scratch.
 - `just dist` - the committed tree into dist/blik-<ver>.tar.gz (refuses dirty / drifted;
   `ALLOW_DIRTY=1 just dist`); the owner then runs `cd dist && makepkg -sircf`; `just build` /
