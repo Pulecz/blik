@@ -1372,6 +1372,13 @@ impl App {
                 self.started.elapsed().as_millis()
             );
         }
+        // D-176: a bench build holds this frame X ms after its stamp, before it is presented.
+        #[cfg(feature = "bench-knobs")]
+        if let Some(d) =
+            bench_present_delay(std::env::var("BLIK_BENCH_PRESENT_DELAY_MS").ok().as_deref())
+        {
+            std::thread::sleep(d);
+        }
     }
 
     /// Hand the prefetch worker the window around the current cursor. Called after every cursor move or list
@@ -6109,6 +6116,15 @@ fn cpu_renderer() -> eframe::egui_wgpu::WgpuConfiguration {
     }
 }
 
+/// `BLIK_BENCH_PRESENT_DELAY_MS` (D-176): whole milliseconds, 1-5000; anything else is no delay.
+#[cfg(any(feature = "bench-knobs", test))]
+fn bench_present_delay(v: Option<&str>) -> Option<std::time::Duration> {
+    let ms: u64 = v?.trim().parse().ok()?;
+    (1..=5000)
+        .contains(&ms)
+        .then(|| std::time::Duration::from_millis(ms))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -6363,5 +6379,22 @@ mod tests {
         assert_eq!(fmt_mtime_utc(t), "2023-11-14 22:13:20 UTC");
         assert_eq!(civil_from_days(0), (1970, 1, 1));
         assert_eq!(civil_from_days(-1), (1969, 12, 31));
+    }
+
+    #[test]
+    fn bench_present_delay_parses_whole_milliseconds_only() {
+        use std::time::Duration;
+        assert_eq!(
+            super::bench_present_delay(Some("200")),
+            Some(Duration::from_millis(200))
+        );
+        assert_eq!(
+            super::bench_present_delay(Some(" 50 ")),
+            Some(Duration::from_millis(50))
+        );
+        for bad in ["0", "-5", "1.5", "x", "", "5001"] {
+            assert_eq!(super::bench_present_delay(Some(bad)), None, "{bad}");
+        }
+        assert_eq!(super::bench_present_delay(None), None);
     }
 }

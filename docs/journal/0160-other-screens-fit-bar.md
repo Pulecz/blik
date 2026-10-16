@@ -1,9 +1,9 @@
 # 0160 - blik on testpc's OLED and z20's panel; the fit bar 0.95; ratios with 3 decimals
 
 - **Date:** 2026-10-16
-- **Commits:** this commit
+- **Commits:** 41e96ac (the screens, the bar), the next commit (the delay knob)
 - **Tier:** 2 (bench data and the bench's CSV writer)
-- **Decisions:** D-175 (the fit bar)
+- **Decisions:** D-175 (the fit bar), D-176 (the bench-only delay knob)
 - **Done when:** the two boxes' results are in the repo and BENCHMARKS; the owner's C-6 bar is a
   D-row; ratio metrics carry 3 decimals
 
@@ -36,3 +36,12 @@ after the probe already sees the frame. On the fast box it comes about 15 ms bef
 
 ## How to verify
 - `bench/results/2026-10-16-testpc-*` and `2026-10-16-toshiba-*`; the BENCHMARKS table.
+
+## The delay knob (D-176)
+bench_kit wants to prove that blik's first-paint timestamp really follows the screen: hold the
+frame X ms after the stamp, and the probe's reading must move by X. Only blik can hold its
+frame, so a build with the `bench-knobs` feature reads `BLIK_BENCH_PRESENT_DELAY_MS`. Your
+package never has that feature; `just bench-build-knobs` builds it apart. Checked on the
+headless rig: X = 200 moved the probe-minus-stamp gap from 17.4 to 219.6 ms (n 5, under the
+other sessions' load, the preflight forced). The kit runs the real check (its part B).
+

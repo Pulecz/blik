@@ -56,6 +56,10 @@ chrome-icons = ["dep:egui-phosphor"]
 # Pass-through: WASM plugins, the histogram first (T-090, T-098, D-167). Not in the default set: the
 # package (PKGBUILD `all`) carries it, +11.3 MB.
 wasm = ["blik-core/wasm"]
+# Bench-only knobs (D-176), never in the package or `just bench-build`: BLIK_BENCH_PRESENT_DELAY_MS=X
+# holds the first frame X ms after its first-paint stamp, so bench_kit can prove the stamp tracks the
+# screen (its trust row C-11). `just bench-build-knobs` builds it into target/bench-knobs/.
+bench-knobs = []
 
 [lints]
 workspace = true
