@@ -21,7 +21,23 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-(none)
+- **H-76** (2026-10-17, the package test of 0.6.44; tags v0.6.44, closes T-124) Your H-75
+  notes, fixed: a video's end goes on to the next file by itself (`[video] at_end = "stay"`
+  keeps 0.6.43's way); `<` `>` riffle pictures and videos alike; Left held a second at a
+  video's start goes back; the grid shows a frame of each video with a play mark; the hint and
+  "1 marked" show over a playing video. Its first step runs the headless tests (63 video checks,
+  about 6 minutes the first time, once per version) against the installed package; then one GUI
+  step on your folder with five y / n questions.
+  1. Build and install the package:
+     ```
+     cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf
+     ```
+  2. Run the test from the repo root with a folder holding your pictures AND videos mixed;
+     blik only reads them and the log keeps counts only:
+     ```
+     cd ~/playground/claude/image_viewer_organizator && sh h76.sh FOLDER
+     ```
+  Report back: "done" (the LLM reads h76.log).
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
