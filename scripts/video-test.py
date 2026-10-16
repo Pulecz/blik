@@ -568,6 +568,32 @@ def riffle_part(rig, kb):
         (SCRATCH / "riffle.out").write_text("\n".join(b.out) + "\n")
 
 
+def loadlist_part(rig):
+    """a media library organizer's way in (T-063): blik started empty on a socket, the list by `loadlist` - a /blob-like
+    picture path, a local video, a picture - and `playlist-pos` onto the video plays it."""
+    mix = make_mix()
+    lst = SCRATCH / "a media library organizer.list"
+    lst.write_text("".join(f"{mix / n}\n" for n in ("a-photo.jpg", "b-clip.mkv", "c-photo.jpg")))
+    sock = SCRATCH / "loadlist.sock"
+    sock.unlink(missing_ok=True)
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("loadlist")), f"--input-ipc-server={sock}"],
+             rig.env_for("blik-video-loadlist", fresh=True))
+    ipc = None
+    try:
+        ipc = Ipc(sock)
+        r = ipc.cmd("loadlist", str(lst), "replace")
+        check("loadlist takes a list with a video (playlist-count 3)",
+              r.get("error") == "success" and wait_for(lambda: ipc.get("playlist-count") == 3, 5), r)
+        ipc.cmd("set_property", "playlist-pos", 1)
+        check("playlist-pos onto the video plays it (time-pos moves)",
+              wait_for(lambda: b.lines("blik: video load "), 8)
+              and wait_for(lambda: (ipc.get("time-pos") or 0) > 0.5, 8), b.out[-3:])
+    finally:
+        if ipc:
+            ipc.close()
+        b.stop()
+
+
 def grid_part(rig):
     """D-186: the grid shows a frame of every S22 clip (libmpv in software, the keyframe before 10 %),
     not the X of a failed thumbnail and not black, in at most 150 ms a video (median)."""
@@ -668,7 +694,8 @@ def main():
         parts = {"keys": lambda: keys_part(rig, kb, ptr), "load": lambda: load_part(rig),
                  "off": lambda: off_part(rig), "profile": lambda: profile_part(rig, kb),
                  "end": lambda: end_part(rig), "riffle": lambda: riffle_part(rig, kb),
-                 "grid": lambda: grid_part(rig), "vulkan": lambda: vulkan_part(rig)}
+                 "grid": lambda: grid_part(rig), "loadlist": lambda: loadlist_part(rig),
+                 "vulkan": lambda: vulkan_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one)
         only = [p for p in os.environ.get("PARTS", "").split(",") if p]
         for name, part in parts.items():
