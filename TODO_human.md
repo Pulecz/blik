@@ -21,7 +21,23 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-(none)
+- **H-75** (2026-10-16, the package test of 0.6.43; tags v0.6.43, closes T-116) Videos play
+  inside blik through libmpv: mpv's keys, mouse, on-screen bar and config; blik keeps its file
+  keys (`<` `>` next file, Delete, u, Enter, Ctrl+M mark, the digits while armed). The package
+  now draws on OpenGL (glow) and depends on mpv. Its first step runs the headless tests (49 video
+  checks) against the installed package; then two GUI steps on your folder: blik's own mpv
+  settings, then a media library organizer's flags (`--keys=mpv --mpv-config=~/.config/mpv --mpv-profile=a media library organizer`) for
+  uosc's bar and the thumbfast previews.
+  1. Build and install the package (pacman pulls mpv if it is missing):
+     ```
+     cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf
+     ```
+  2. Run the test from the repo root with a folder holding your pictures AND videos mixed;
+     blik only reads them and the log keeps counts only:
+     ```
+     cd ~/playground/claude/image_viewer_organizator && sh h75.sh FOLDER
+     ```
+  Report back: "done" (the LLM reads h75.log).
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
