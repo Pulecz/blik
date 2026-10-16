@@ -15,7 +15,7 @@ exclude = ["vendor/eframe"]
 eframe = { path = "vendor/eframe" }
 
 [workspace.package]
-version = "0.6.40"
+version = "0.6.41"
 edition = "2021"
 license = "GPL-3.0-or-later"
 
