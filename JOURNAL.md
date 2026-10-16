@@ -21,7 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
-| 0171 | 2026-10-16 | T-116 videos inside blik: libmpv on glow, mpv's keys / mouse / OSC / config, blik's file keys reserved, Right at the end moves on, `--mpv-config` / `--mpv-profile`, IPC passed to libmpv; `just video-test` 49/49 (0 drops at 4K60, CPU 1.2-1.4x mpv's) | (this) | D-180, D-182 |
+| 0171 | 2026-10-16 | T-116 videos inside blik: libmpv on glow, mpv's keys / mouse / OSC / config, blik's file keys reserved, Right at the end moves on, `--mpv-config` / `--mpv-profile`, IPC passed to libmpv; `just video-test` 50/50 (0 drops at 4K60, CPU 1.2-1.4x mpv's) | (this) | D-180, D-182 |
 | 0170 | 2026-10-16 | T-117 glow vs wgpu headless: opens 20-24 % sooner, idle VRAM +16.5 % on camera photos - bar missed, glow the default of a `video` build only; 8192 texture cap on glow (strip-test) | (this) | D-179 |
 | 0169 | 2026-10-16 | H-74 passed (both GPU windows like the owner's mpv, glow cheaper); videos ruled: glow (T-117 checks pictures first), mpv's keys, mouse, OSC and config inside blik, Ctrl+M marks; pitch pictures and videos; bench additions after the release | (this) | D-179, D-180, D-181, D-182, D-183 |
 | 0168 | 2026-10-16 | testpc: JPEG XL decodes in 59 ms, opens in 249; T-111 closed (part A ran under the first-run dialog) | (this) | - |

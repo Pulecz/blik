@@ -70,6 +70,7 @@ class Ipc:
                     raise
                 time.sleep(0.05)
         self.replies = {}
+        self.events = []
         self.lock = threading.Lock()
         self.rid = 0
         threading.Thread(target=self._read, daemon=True).start()
@@ -93,6 +94,9 @@ class Ipc:
                 if "request_id" in msg and "event" not in msg:
                     with self.lock:
                         self.replies[msg["request_id"]] = msg
+                elif msg.get("event") == "property-change":
+                    with self.lock:
+                        self.events.append(msg)
 
     def cmd(self, *args, timeout=5):
         self.rid += 1
@@ -200,6 +204,19 @@ def keys_part(rig, kb, ptr):
         check("space resumes", ipc.get("pause") is False, ipc.get("pause"))
         ipc.cmd("set_property", "pause", True)
         check("IPC set_property pause reaches the video", ipc.get("pause") is True, ipc.get("pause"))
+        ipc.cmd("seek", 10, "absolute+exact")
+        time.sleep(0.4)
+        # a media library organizer observes time-pos (its watch progress): property-change events follow the video
+        ipc.cmd("set_property", "pause", False)
+        ipc.cmd("observe_property", 7, "time-pos")
+        time.sleep(1.0)
+        with ipc.lock:
+            seen = [e.get("data") for e in ipc.events if e.get("id") == 7]
+        nums = [x for x in seen if isinstance(x, (int, float))]
+        check("observe_property time-pos: events follow the video (>= 10 a second, rising)",
+              len(nums) >= 10 and nums[-1] > nums[0], f"{len(nums)} events, {nums[:1]} .. {nums[-1:]}")
+        ipc.cmd("unobserve_property", 7)
+        ipc.cmd("set_property", "pause", True)
         ipc.cmd("seek", 10, "absolute+exact")
         time.sleep(0.4)
         check("IPC seek reaches the video", abs((ipc.get("time-pos") or 0) - 10) < 0.2, ipc.get("time-pos"))
