@@ -63,6 +63,44 @@ mod ffi {
         pub internal_format: c_int,
     }
 
+    /// mpv_node (client.h): a property in its own type; the union read by `format`.
+    #[cfg(feature = "ipc")]
+    #[repr(C)]
+    pub union NodeU {
+        pub string: *mut c_char,
+        pub flag: c_int,
+        pub int64: i64,
+        pub double: c_double,
+        pub list: *mut NodeList,
+    }
+    #[cfg(feature = "ipc")]
+    #[repr(C)]
+    pub struct Node {
+        pub u: NodeU,
+        pub format: c_int,
+    }
+    #[cfg(feature = "ipc")]
+    #[repr(C)]
+    pub struct NodeList {
+        pub num: c_int,
+        pub values: *mut Node,
+        pub keys: *mut *mut c_char,
+    }
+    #[cfg(feature = "ipc")]
+    pub const FORMAT_STRING: c_int = 1;
+    #[cfg(feature = "ipc")]
+    pub const FORMAT_FLAG: c_int = 3;
+    #[cfg(feature = "ipc")]
+    pub const FORMAT_INT64: c_int = 4;
+    #[cfg(feature = "ipc")]
+    pub const FORMAT_DOUBLE: c_int = 5;
+    #[cfg(feature = "ipc")]
+    pub const FORMAT_NODE: c_int = 6;
+    #[cfg(feature = "ipc")]
+    pub const FORMAT_NODE_ARRAY: c_int = 7;
+    #[cfg(feature = "ipc")]
+    pub const FORMAT_NODE_MAP: c_int = 8;
+
     pub const PARAM_INVALID: c_int = 0;
     pub const PARAM_API_TYPE: c_int = 1;
     pub const PARAM_OPENGL_INIT_PARAMS: c_int = 2;
@@ -84,6 +122,15 @@ mod ffi {
             name: *const c_char,
             data: *const c_char,
         ) -> c_int;
+        #[cfg(feature = "ipc")]
+        pub fn mpv_get_property(
+            ctx: *mut mpv_handle,
+            name: *const c_char,
+            format: c_int,
+            data: *mut c_void,
+        ) -> c_int;
+        #[cfg(feature = "ipc")]
+        pub fn mpv_free_node_contents(node: *mut Node);
         #[cfg(feature = "ipc")]
         pub fn mpv_set_property_string(
             ctx: *mut mpv_handle,
@@ -384,6 +431,33 @@ impl Video {
         get(self.h.0, name)
     }
 
+    /// A property in its own type, as mpv's JSON IPC answers it (`None` when it is unavailable
+    /// now): numbers stay numbers, strings strings, lists and maps (track-list, metadata) JSON.
+    #[cfg(feature = "ipc")]
+    pub fn get_json(&self, name: &str) -> Option<serde_json::Value> {
+        let n = CString::new(name).ok()?;
+        let mut node = std::mem::MaybeUninit::<ffi::Node>::uninit();
+        // SAFETY: valid handle; libmpv fills the node on success and we free it once below
+        let r = unsafe {
+            ffi::mpv_get_property(
+                self.h.0,
+                n.as_ptr(),
+                ffi::FORMAT_NODE,
+                node.as_mut_ptr().cast(),
+            )
+        };
+        if r < 0 {
+            return None;
+        }
+        // SAFETY: filled by libmpv above (r >= 0)
+        let mut node = unsafe { node.assume_init() };
+        // SAFETY: a node libmpv made, read before it is freed
+        let v = unsafe { node_json(&node) };
+        // SAFETY: freed once, by the library that made it
+        unsafe { ffi::mpv_free_node_contents(&mut node) };
+        Some(v)
+    }
+
     /// Set a property from its string form; libmpv's code.
     #[cfg(feature = "ipc")]
     pub fn set(&self, name: &str, value: &str) -> i32 {
@@ -635,6 +709,59 @@ fn get(h: *mut ffi::mpv_handle, name: &str) -> Option<String> {
     Some(s)
 }
 
+/// An mpv_node as JSON, the way mpv's own IPC writes it.
+///
+/// # Safety
+/// `node` is a node libmpv returned and has not freed yet.
+#[cfg(feature = "ipc")]
+unsafe fn node_json(node: &ffi::Node) -> serde_json::Value {
+    use serde_json::Value;
+    let text = |p: *const c_char| {
+        if p.is_null() {
+            String::new()
+        } else {
+            // SAFETY: a NUL-terminated string inside the node
+            unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
+        }
+    };
+    // SAFETY: each union field is read only under its format
+    unsafe {
+        match node.format {
+            ffi::FORMAT_STRING => Value::String(text(node.u.string)),
+            ffi::FORMAT_FLAG => Value::Bool(node.u.flag != 0),
+            ffi::FORMAT_INT64 => Value::from(node.u.int64),
+            ffi::FORMAT_DOUBLE => {
+                serde_json::Number::from_f64(node.u.double).map_or(Value::Null, Value::Number)
+            }
+            ffi::FORMAT_NODE_ARRAY | ffi::FORMAT_NODE_MAP if !node.u.list.is_null() => {
+                let list = &*node.u.list;
+                let n = usize::try_from(list.num).unwrap_or(0);
+                let values = if n == 0 || list.values.is_null() {
+                    &[][..]
+                } else {
+                    std::slice::from_raw_parts(list.values, n)
+                };
+                if node.format == ffi::FORMAT_NODE_ARRAY {
+                    Value::Array(values.iter().map(|v| node_json(v)).collect())
+                } else {
+                    let keys = if n == 0 || list.keys.is_null() {
+                        &[][..]
+                    } else {
+                        std::slice::from_raw_parts(list.keys, n)
+                    };
+                    Value::Object(
+                        keys.iter()
+                            .zip(values)
+                            .map(|(k, v)| (text(*k), node_json(v)))
+                            .collect(),
+                    )
+                }
+            }
+            _ => Value::Null,
+        }
+    }
+}
+
 /// mpv's name for an egui pointer button.
 pub fn button_name(b: egui::PointerButton) -> &'static str {
     match b {
@@ -664,6 +791,64 @@ mod tests {
     fn blik_mpv_folder_sits_under_its_config() {
         let d = MpvConfig::default_dir().expect("HOME or XDG_CONFIG_HOME in tests");
         assert!(d.ends_with("blik/mpv"), "{}", d.display());
+    }
+
+    #[cfg(feature = "ipc")]
+    #[test]
+    fn nodes_come_back_in_mpv_ipc_json() {
+        // a hand-built node, the shape of track-list: [{"id": 1, "title": "2001", "default": true,
+        // "fps": 59.94}] (a title of digits stays a string)
+        let mut keys: Vec<CString> = ["id", "title", "default", "fps"]
+            .iter()
+            .map(|k| CString::new(*k).unwrap())
+            .collect();
+        let title = CString::new("2001").unwrap();
+        let mut values = [
+            ffi::Node {
+                u: ffi::NodeU { int64: 1 },
+                format: ffi::FORMAT_INT64,
+            },
+            ffi::Node {
+                u: ffi::NodeU {
+                    string: title.as_ptr().cast_mut(),
+                },
+                format: ffi::FORMAT_STRING,
+            },
+            ffi::Node {
+                u: ffi::NodeU { flag: 1 },
+                format: ffi::FORMAT_FLAG,
+            },
+            ffi::Node {
+                u: ffi::NodeU { double: 59.94 },
+                format: ffi::FORMAT_DOUBLE,
+            },
+        ];
+        let mut key_ptrs: Vec<*mut c_char> =
+            keys.iter_mut().map(|k| k.as_ptr().cast_mut()).collect();
+        let mut map = ffi::NodeList {
+            num: 4,
+            values: values.as_mut_ptr(),
+            keys: key_ptrs.as_mut_ptr(),
+        };
+        let mut items = [ffi::Node {
+            u: ffi::NodeU { list: &mut map },
+            format: ffi::FORMAT_NODE_MAP,
+        }];
+        let mut array = ffi::NodeList {
+            num: 1,
+            values: items.as_mut_ptr(),
+            keys: std::ptr::null_mut(),
+        };
+        let top = ffi::Node {
+            u: ffi::NodeU { list: &mut array },
+            format: ffi::FORMAT_NODE_ARRAY,
+        };
+        // SAFETY: every pointer above lives to the end of the test
+        let v = unsafe { node_json(&top) };
+        assert_eq!(
+            v,
+            serde_json::json!([{"id": 1, "title": "2001", "default": true, "fps": 59.94}])
+        );
     }
 
     #[test]

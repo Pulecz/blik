@@ -1980,7 +1980,7 @@ fitted whole. `[view] strip_detect = false` turns it off.
 
 
 ## 21. Videos (T-116, T-117; D-164, D-179, D-180, D-181, D-182)
-BUILT 2026-10-16 (journals 0170, 0171; `just video-test` 42 checks); the owner's H-75 open.
+BUILT 2026-10-16 (journals 0170, 0171; `just video-test` 49 checks); the owner's H-75 open.
 PLANNED 2026-10-16 (journal 0169). A video in a list plays in blik's own window through libmpv,
 the core of the mpv program, so a folder of pictures and videos is one list (D-181).
 - **Renderer (D-179, T-117):** blik's window runs on eframe's OpenGL backend (glow); libmpv

@@ -32,14 +32,18 @@ load a media library organizer's mpv folder and its `[a media library organizer]
 blik's mpv JSON socket (T-063) hands everything it does not handle itself to libmpv while a
 video is on screen.
 
-`just video-test` (42 checks, headless on bench_kit's rig with its private sound):
+`just video-test` (49 checks, headless on bench_kit's rig with its private sound):
 - the list of a.jpg, b.mkv, c.jpg holds 3; Right opens the video; it plays on VA-API with
   sound; space, right click, arrows, `.` `,`, m, 9 / 0, l read back over IPC; `1` unarmed is
   mpv's (contrast); Ctrl+M marks; the end holds the last frame and Right goes to c.jpg; Left
-  goes back into the video; `<` on it goes to a.jpg; armed, `1` moves the video, u brings it
-  back; q quits;
+  goes back into the video; `<` on it goes to a.jpg, `>` to c.jpg; the wheel changes the
+  volume (mpv 0.41's default, not a seek); Enter to the grid and back plays it again; armed,
+  `1` moves the video, u brings it back; q quits;
 - smoothness and load against mpv `--vo=gpu` on the same clips, 12 s each: 0 dropped or late
-  frames on HEVC and AV1 2160p60 and H.264 1080p60; CPU 1.19x-1.40x mpv's (4-5 % of a core);
+  frames on HEVC and AV1 2160p60 and H.264 1080p60; CPU 1.19x-1.41x mpv's (4-5 % of a core;
+  one of five runs had AV1 at 1.58x, 4.3 against 2.7 %);
+- a media library organizer's flags on a made-up mpv folder: the profile's option, the script the profile adds, the
+  folder's input.conf all reach the video;
 - `[plugins] video = false` lists the two pictures; `renderer = "vulkan"` says a video needs
   glow and stays up.
 
@@ -61,6 +65,11 @@ video is on screen.
 - **Profiles from a flag.** mpv applies a profile's options with `apply-profile`, but scripts a
   profile adds are loaded only at start; blik loads the new ones with `load-script` (found in
   S22's second run, 54db199).
+- **Properties in their own type.** Over IPC a property comes back as mpv's own JSON: libmpv
+  hands it over as an `mpv_node` (a number, a flag, a string, or a list / map of nodes) and
+  `node_json` turns it into JSON, so a title "2001" stays a string and `track-list` is a list,
+  as from mpv's socket. (The first version read every property as text and guessed the type;
+  the profile check caught it: libmpv writes lists and `user-data` as JSON text.)
 - **A NUL from the socket.** A C string cannot hold a NUL byte; a word with one from the IPC
   socket gets libmpv's "invalid parameter" code, never a crash (`a_word_with_a_nul_is_refused`).
 
@@ -88,6 +97,10 @@ video is on screen.
 - **Assumed:** uosc and thumbfast work inside blik as in S22's window (18/18, journal 0167).
   **Would break if:** H-75 shows no previews with a media library organizer's flags.
 
+- **Assumed:** blik's CPU while playing stays within 1.5x mpv's. **Would break if:** the AV1
+  4K ratio (1.40, 1.58, 1.41 over three runs, at 4 % of a core) drifts up; the gap is the
+  egui frame on top of mpv's, a fraction of a point of a core.
+
 ## How to verify
-`sh spikes/libmpv_embed/make-clips.sh` once, then `just bench-build && just video-test` (42
+`sh spikes/libmpv_embed/make-clips.sh` once, then `just bench-build && just video-test` (49
 checks) and `just ipc-test` (146). The owner's H-75 runs the package on their own videos.

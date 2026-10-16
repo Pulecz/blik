@@ -252,6 +252,24 @@ def keys_part(rig, kb, ptr):
         ptr.click("right")
         time.sleep(0.4)
         check("right click resumes", ipc.get("pause") is False, ipc.get("pause"))
+        # the wheel: mpv 0.41's WHEEL_UP / WHEEL_DOWN add volume 2 / -2
+        ipc.cmd("set_property", "volume", 50)
+        time.sleep(0.3)
+        ptr.scroll(-1)
+        time.sleep(0.5)
+        up = ipc.get("volume")
+        check("wheel up raises the volume by 2 (mpv's binding)", up == 52, up)
+        ptr.scroll(1)
+        time.sleep(0.5)
+        check("wheel down lowers it back", ipc.get("volume") == 50, ipc.get("volume"))
+        ipc.cmd("set_property", "volume", 100)
+        # Enter: blik's grid, the video stops; Enter again plays it again
+        loads = len(b.lines("blik: video load "))
+        tap("Return", settle=0.8)
+        tap("Return", settle=0.8)
+        again = wait_for(lambda: len(b.lines("blik: video load ")) > loads, 8)
+        check("Enter to the grid and back plays the video again", again, b.out[-3:])
+        wait_for(lambda: (ipc.get("time-pos") or -1) >= 0, 8)
         # the end: keep-open holds the last frame; Right there goes to the next file
         ipc.cmd("seek", 100, "absolute")
         at_end = wait_for(lambda: ipc.get("eof-reached") is True, 8)
@@ -274,6 +292,14 @@ def keys_part(rig, kb, ptr):
         tap("Right")
         back = wait_for(lambda: len(b.lines("blik: video load ")) > loads, 8)
         check("Right on that picture opens the video again", back, b.out[-3:])
+        wait_for(lambda: (ipc.get("time-pos") or -1) >= 0, 8)
+        shown = len(b.lines("blik: showing "))
+        tap("shift+period")
+        nxt = wait_for(lambda: [x for x in b.lines("blik: showing ")[shown:] if "c-photo" in x], 8)
+        check("> on the video goes to the picture after it", nxt, b.out[-3:])
+        loads = len(b.lines("blik: video load "))
+        tap("Left")
+        wait_for(lambda: len(b.lines("blik: video load ")) > loads, 8)
         wait_for(lambda: (ipc.get("time-pos") or -1) >= 0, 8)
         # armed, 1 moves the video into target 1; u undoes it
         tap("c")
@@ -353,6 +379,41 @@ def off_part(rig):
         b.stop()
 
 
+def profile_part(rig, kb):
+    """`--mpv-config=DIR --mpv-profile=NAME` (a media library organizer's flags): the folder's input.conf, the profile's
+    options and the script the profile adds all reach the video (a made-up folder, not the owner's)."""
+    mix = make_mix()
+    mpv = SCRATCH / "mpv-dir"
+    shutil.rmtree(mpv, ignore_errors=True)
+    (mpv / "lua").mkdir(parents=True)
+    (mpv / "lua" / "blik-test.lua").write_text('mp.set_property("user-data/blik-test", "loaded")\n')
+    (mpv / "mpv.conf").write_text(f"[blik-test]\nvolume=37\nscripts-append={mpv / 'lua' / 'blik-test.lua'}\n")
+    (mpv / "input.conf").write_text("k cycle pause\n")
+    sock = SCRATCH / "prof.sock"
+    sock.unlink(missing_ok=True)
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("prof")), f"--input-ipc-server={sock}",
+              f"--mpv-config={mpv}", "--mpv-profile=blik-test", str(mix / "b-clip.mkv")],
+             rig.env_for("blik-video-prof", fresh=True))
+    ipc = None
+    try:
+        ipc = Ipc(sock)
+        wait_for(lambda: (ipc.get("time-pos") or -1) > 0, 15)
+        check("--mpv-profile: the profile's option (volume 37)", ipc.get("volume") == 37, ipc.get("volume"))
+        check("--mpv-profile: the script it adds runs",
+              wait_for(lambda: ipc.get("user-data/blik-test") == "loaded", 5), ipc.get("user-data/blik-test"))
+        drv = rig.driver_env()
+        if focused_pid(drv) != b.proc.pid:
+            raise RuntimeError("blik is not focused - k not sent")
+        ipc.cmd("set_property", "pause", False)
+        kb.tap("k")
+        time.sleep(0.4)
+        check("--mpv-config: the folder's input.conf (k pauses)", ipc.get("pause") is True, ipc.get("pause"))
+    finally:
+        if ipc:
+            ipc.close()
+        b.stop()
+
+
 def vulkan_part(rig):
     """`renderer = "vulkan"`: a video cannot play there; blik says why and stays up."""
     mix = make_mix()
@@ -392,7 +453,7 @@ def main():
         kb = VirtualKeyboard(rig.driver_env())
         ptr = VirtualPointer(rig.driver_env())
         for part in (lambda: keys_part(rig, kb, ptr), lambda: load_part(rig), lambda: off_part(rig),
-                     lambda: vulkan_part(rig)):
+                     lambda: profile_part(rig, kb), lambda: vulkan_part(rig)):
             try:
                 part()
             except Exception as e:  # noqa: BLE001 - a FAIL row, the next part still runs

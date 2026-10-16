@@ -543,7 +543,7 @@ impl App {
     fn video_prop(&self, name: &str) -> Option<Value> {
         #[cfg(feature = "video")]
         if self.video_shown().is_some() {
-            return self.video.as_ref()?.get(name).map(|s| mpv_value(&s));
+            return self.video.as_ref()?.get_json(name);
         }
         let _ = name;
         None
@@ -591,9 +591,12 @@ impl App {
             "set_property" | "set" | "set_property_string" if words.len() >= 3 => {
                 code(v.set(&words[1], &words[2]))
             }
-            "get_property" | "get_property_string" if words.len() >= 2 => v
+            "get_property" if words.len() >= 2 => v
+                .get_json(&words[1])
+                .ok_or_else(|| proto::ERR_UNAVAILABLE.to_string()),
+            "get_property_string" if words.len() >= 2 => v
                 .get(&words[1])
-                .map(|s| mpv_value(&s))
+                .map(Value::String)
                 .ok_or_else(|| proto::ERR_UNAVAILABLE.to_string()),
             _ => {
                 let args: Vec<&str> = words.iter().map(String::as_str).collect();
@@ -603,31 +606,9 @@ impl App {
     }
 }
 
-/// mpv's string form of a property in its JSON type: yes / no as booleans, numbers as numbers.
-fn mpv_value(s: &str) -> Value {
-    match s {
-        "yes" => json!(true),
-        "no" => json!(false),
-        _ => s
-            .parse::<i64>()
-            .map(|n| json!(n))
-            .or_else(|_| s.parse::<f64>().map(|f| json!(f)))
-            .unwrap_or_else(|_| json!(s)),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn mpv_strings_come_back_in_json_types() {
-        assert_eq!(mpv_value("yes"), json!(true));
-        assert_eq!(mpv_value("no"), json!(false));
-        assert_eq!(mpv_value("100"), json!(100));
-        assert_eq!(mpv_value("10.483000"), json!(10.483));
-        assert_eq!(mpv_value("h264"), json!("h264"));
-    }
 
     /// Under the temp dir like main's tests: a socket path must stay under 108 bytes.
     fn scratch(name: &str) -> PathBuf {
