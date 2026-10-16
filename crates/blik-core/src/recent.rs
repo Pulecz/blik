@@ -2,6 +2,10 @@
 //! list in the state dir, most recent first, written whenever a folder is opened - unless `[tree]
 //! recent = 0`, which turns the memory off and never writes the file (the side-effect toggle blik's
 //! defaults philosophy asks for). Config-free otherwise: nothing here reads the config file.
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::path::{Path, PathBuf};
 

@@ -27,3 +27,25 @@ lto = "thin"
 # is ~5x slower per frame). Judge performance only on --release (CLAUDE.md "MEASURE RELEASE", DESIGN D-009).
 [profile.dev.package."*"]
 opt-level = 2
+# Rust KB config-and-ops.md#target-never-shrinks--cap-debuginfo-clean-after-a-toolchain-upgrade:
+# dependencies carry no debuginfo (target/ had grown to 73 GB, 2026-10-16).
+debug = false
+
+[profile.dev]
+debug = "line-tables-only"   # panics/backtraces keep file:line; a debugger loses locals
+
+# The Rust experience KB's lint block (rust_lesson_learned lints.md, its D-020), workspace-wide.
+[workspace.lints.clippy]
+# Byte-slicing external strings panics mid-codepoint.
+# strings-and-input.md#never-byte-slice-external-strings
+string_slice = "warn"
+# std::sync::MutexGuard held across .await: compile error under spawn, deadlock elsewhere.
+# async-tokio.md#stdsyncmutex-never-crosses-await
+await_holding_lock = "deny"
+# let_underscore_must_use is left out, as a private repo did (lints.md's noise note): it fired 162 times
+# here, on the same `let _ =` sites let_underscore_drop below finds; T-112 reviews them.
+
+[workspace.lints.rust]
+# `_ = fallible();` drops an error, and no clippy lint sees that form.
+# state-machines-counters.md#ack-every-outcome-not-just-success
+let_underscore_drop = "warn"

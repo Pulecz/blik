@@ -11,6 +11,10 @@
 //!   else 96 dpi.
 //!
 //! Sources are only read; an archive never replaces a file (`name (1).cbz`, D-019).
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

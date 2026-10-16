@@ -1,5 +1,9 @@
 //! `blik recompress` through the real binary: JPEG -> JPEG XL -> the identical JPEG, the skips,
 //! the flag checks. Config and state homes point into cargo's per-target scratch dir.
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 #![cfg(feature = "jxl")]
 
 use std::path::{Path, PathBuf};

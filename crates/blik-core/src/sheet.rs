@@ -5,6 +5,10 @@
 //! No new crate: the label font is Ubuntu Light from `epaint_default_fonts` (already in the
 //! binary for the GUI), its glyph outlines come from `skrifa` (egui's font reader) and are filled
 //! by `tiny-skia` (resvg's rasterizer).
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::path::{Path, PathBuf};
 
@@ -112,7 +116,7 @@ pub fn parse_rgb(s: &str) -> Option<[u8; 3]> {
         if hex.len() != 6 || !hex.is_ascii() {
             return None;
         }
-        let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();
+        let byte = |i: usize| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok();
         return Some([byte(0)?, byte(2)?, byte(4)?]);
     }
     let parts: Vec<&str> = s.split(',').map(str::trim).collect();

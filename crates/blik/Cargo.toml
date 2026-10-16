@@ -56,3 +56,6 @@ chrome-icons = ["dep:egui-phosphor"]
 # Pass-through: WASM plugins, the histogram first (T-090, T-098, D-167). Not in the default set: the
 # package (PKGBUILD `all`) carries it, +11.3 MB.
 wasm = ["blik-core/wasm"]
+
+[lints]
+workspace = true

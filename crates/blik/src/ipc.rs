@@ -2,6 +2,10 @@
 //! writer thread per client. Lines come in over a channel and wake the window; the window thread parses
 //! and runs them (`blik_core::ipc` is the protocol) and hands replies and events back to the writers.
 //! Nothing here touches the window's state.
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};

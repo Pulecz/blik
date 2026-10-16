@@ -18,6 +18,10 @@
 //! One record at a time (single-level, shared with cull undo in the app). Trash and inverse records
 //! persist in `<state dir>/edit-undo.toml`, so `u` still works after a restart; every undo first
 //! checks the file is still the one the edit wrote (size + mtime) and refuses otherwise.
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::path::{Path, PathBuf};
 use std::str::FromStr;

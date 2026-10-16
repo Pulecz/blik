@@ -6,6 +6,10 @@
 //!
 //! Companion files (XMP / JSON sidecars, the RAW of a pair, D-056) move with their image and take its
 //! new name, so `P1260112.xmp` follows `P1260112.jpg` to `20261007_143205_P1260112.xmp`.
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::collections::{HashMap, HashSet};
 use std::io::Write;

@@ -102,3 +102,6 @@ http = ["dep:ureq", "dep:rustls"]
 # plugins/ to wasm32-unknown-unknown by build.rs (needs the `rust-wasm` package) and embedded.
 # Off = `[plugins] histogram` says "not compiled in". Not in the default set: the package's `all`.
 wasm = ["dep:wasmtime"]
+
+[lints]
+workspace = true

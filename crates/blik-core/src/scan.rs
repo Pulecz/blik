@@ -1,5 +1,9 @@
 //! Directory scan: collect image files under a directory (one filesystem), sorted by path; the sort
 //! orders (natural = the default, name, mtime, size) and the natural comparator the folder tree shares.
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};

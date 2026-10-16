@@ -1,6 +1,10 @@
 //! Clipboard copy (T-008, D-041, D-081): the bytes are piped into a configured command - by default
 //! `wl-copy` - run directly from its argv, never through a shell. ctrl+c copies the current file's own
 //! bytes with its MIME type (`wl-copy --type image/jpeg`), ctrl+shift+c its path as text.
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::io::Write;
 use std::process::{Command, Stdio};

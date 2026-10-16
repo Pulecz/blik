@@ -330,7 +330,7 @@ pub fn mpv_key(name: &str) -> Result<KeyChord, String> {
     let (key, mods) = match parts.split_last() {
         Some((k, m)) if !k.is_empty() => (k.to_string(), m.to_vec()),
         _ if name.ends_with('+') => ("plus".to_string(), {
-            let m: Vec<&str> = name[..name.len() - 1].split('+').collect();
+            let m: Vec<&str> = name.strip_suffix('+').unwrap_or(name).split('+').collect();
             m.into_iter().filter(|p| !p.is_empty()).collect()
         }),
         _ => return Err(format!("keybind: empty key '{name}'")),

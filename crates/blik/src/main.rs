@@ -21,6 +21,10 @@
 //! is a headless scan + prefetch benchmark (no window); `blik --selftest-thumbs <dir> [max]` is a headless,
 //! READ-ONLY grid-thumbnail benchmark (scan + decode throughput + flat RSS); `blik --selftest-cull
 //! <sandbox>` is a headless, DESTRUCTIVE cull round-trip check (guarded by a `.blik-cull-sandbox` sentinel).
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};

@@ -11,6 +11,10 @@
 //! from the disk: an entry whose restore fails is not re-inserted (no phantom entries) and stays in the undo
 //! record so `u` retries it; an op that changed nothing leaves the previous undo record intact; and the
 //! cursor keeps the SAME image current through a batch cull (only culling the current image advances).
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

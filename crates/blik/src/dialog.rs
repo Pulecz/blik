@@ -2,6 +2,10 @@
 //! (egui-file-dialog), keyboard first (`/` types a path, `~` goes home, Enter, Esc). While it is up it
 //! owns the keyboard. A save copies the picture's bytes unchanged, never over a file (D-019), on a
 //! worker thread (D-107); `u` trashes the copy.
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;

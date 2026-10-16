@@ -13,6 +13,10 @@
 //! partial config tweaks one key rather than disabling every unlisted key - the right model for a keymap).
 //! The defaults live in the shipped `DEFAULT_CONFIG` template that `init` writes complete, so there is no
 //! hidden overriding layer. The upgrade hash uses FNV-1a (change-detection), not filtrum's sha256.
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -178,7 +182,7 @@ pub fn parse_hex_color(s: &str) -> Option<[u8; 3]> {
     if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
-    let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();
+    let byte = |i: usize| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok();
     Some([byte(0)?, byte(2)?, byte(4)?])
 }
 

@@ -2,6 +2,10 @@
 //! into cargo's per-target scratch dir, and the edited file lives beside it on the same filesystem,
 //! so the crate uses that home trash. One test in its own binary, so setting the variable races
 //! nothing.
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use blik_core::edit_undo::{undo, EditUndo, SystemTrash, UndoMode, UndoPolicy};
 use blik_core::{write_crop_undoable, CropRect};

@@ -21,6 +21,10 @@
 //!   load/unload).
 //! - The UI reads a decoded thumb with [`Thumbnailer::get`] each frame - a brief lock, never a blocking
 //!   decode on the UI thread. A landed decode calls `wake` (a repaint).
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};

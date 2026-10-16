@@ -18,6 +18,10 @@
 //! - A move never dereferences a symlink: same-device `rename` moves the link itself; across filesystems it
 //!   is refused (copying would silently turn the link into a full file). A COPY always follows the link (a
 //!   copy of the image into a bin is what was asked for).
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};

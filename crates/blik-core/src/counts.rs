@@ -4,6 +4,10 @@
 //! session cache, `wake()` (= repaint) after each. The panel passes the VISIBLE folder rows each frame; an
 //! unchanged list is a no-op, so a still tree costs zero wakeups. Never counts an other-filesystem row
 //! (the caller filters them) and never walks: one flat readdir per folder, d_type only, no stat.
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};

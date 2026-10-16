@@ -13,6 +13,10 @@
 //! - **Forgotten** whenever blik trashes, deletes, moves, renames or rewrites a file, whether the
 //!   cache is on or not: a deleted photo must not live on as a thumbnail (the spec asks this of the
 //!   app that deletes).
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;

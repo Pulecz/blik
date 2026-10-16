@@ -3,6 +3,10 @@
 //! never replaced (` (n)` names, created with create-new semantics so even a race cannot clobber one).
 //! Every image is decoded upright (EXIF orientation applied), so outputs need no orientation tag; the
 //! carried EXIF gets Orientation = 1. See DESIGN sec 5 "blik shrink + blik convert".
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::ffi::OsStr;
 use std::io::Write;

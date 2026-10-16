@@ -1,5 +1,9 @@
 //! `blik stats` (D-076): what is in a folder, from headers and EXIF only - no picture is decoded.
 //! The output is aggregates only: no file names, so it can be pasted anywhere.
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::collections::BTreeMap;
 use std::io::{BufReader, Read};

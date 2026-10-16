@@ -30,6 +30,12 @@ check:
 test:
     cargo test --workspace --features blik/heif,blik/libwebp,blik/wasm
 
+# Rust KB testing-and-audits.md#run-the-tests-the-way-the-package-build-runs-them
+# the tests as the package build runs them: release mode, then on a pty; before each `just dist`
+test-package:
+    cargo test --workspace --release --features blik/heif,blik/libwebp,blik/wasm
+    script -qec 'cargo test --workspace --features blik/heif,blik/libwebp,blik/wasm' /dev/null
+
 # T-090 / T-098: the histogram in the `i` overlay, headless (BLIK= a blik with `wasm`)
 plugin-test:
     python -I scripts/plugin-test.py

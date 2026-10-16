@@ -4,6 +4,10 @@
 //! RELATIVE to their folder (a recursive load reaches into subfolders). Written on a folder switch
 //! and on quit, never per step. `[session] resume = false` reads and writes nothing.
 //! Config-free like `recent.rs`: the caller passes the cap.
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::path::{Path, PathBuf};
 

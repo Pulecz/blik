@@ -7,6 +7,10 @@
 //!   repeated as a near duplicate.
 //!
 //! Nothing is moved or deleted. Groups keep the input order; files inside a group too.
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};

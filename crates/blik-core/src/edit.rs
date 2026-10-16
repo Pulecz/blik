@@ -16,6 +16,10 @@
 //! (tmp beside the file + rename); `keep_mtime` restores the original mtime afterwards - a lossless
 //! rotate does not change WHAT the photo is, so its timestamp survives by default (`[edit]
 //! rotate_keeps_mtime`).
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::path::{Path, PathBuf};
 

@@ -10,6 +10,10 @@
 //!   costs one `metadata` (to learn whether it points at a directory). Mount boundaries come from ONE read
 //!   of `/proc/self/mountinfo`, so flagging an `[fs]` child costs nothing per row.
 //! - PURE NAV: [`Tree::apply`] is a function of (rows, tree) -> effect, unit-tested without a window.
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};

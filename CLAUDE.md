@@ -278,6 +278,22 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   this if two sessions are running any kind of checks at the same time"; a build at 10:40 that
   day could have landed inside a timed run.
 
+## Rust experience KB
+Before writing Rust that handles external input, async/tokio lifecycles,
+counters/acks, config parsing, or tests, grep the index in
+~/playground/claude/rust_lesson_learned/README.md and follow the matching
+lesson. Copy the [lints] block from its lints.md into Cargo.toml.
+After fixing a bug here that shipped, cost real debugging time or was
+caught just before it shipped, or after the owner corrects how Rust is
+written, run or tested here, add a KB lesson per that README's "Adding
+lessons" and commit it in the KB repo, separately from this repo's commits.
+Do not ask first: a lesson that meets the bar needs no separate yes, and
+more stories make stronger lessons. Anything else for the KB (a fix to a
+story it lists as `tracked`, a correction) goes into a `## Rust KB feedback` section of this repo's journal
+entry, or, with no journal here, a paragraph starting `Rust KB feedback:` in
+a commit message; never a handoff file in the KB's root: the KB pulls it
+with `make intake`.
+
 ## Python experience KB
 Before writing Python, shebangs, Makefile recipes or command lines that run
 Python, grep the index in ~/playground/claude/python_lesson_learned/README.md
@@ -316,8 +332,9 @@ file in the KB's root: the KB pulls it with `make intake`.
 - `git add` explicit paths, never `-A`. Push only when asked.
 - Release (D-032, D-052, /pkgbuild skill + make-dist.md): a shipped-bug fix or finished
   milestone gets its `chore(release)` bump unasked (Cargo.toml + Cargo.lock + dist/PKGBUILD
-  pkgver, pkgrel=1; packaging-only change = pkgrel + 1) -> the agent runs `namcap
-  dist/PKGBUILD` and `just dist` (never makepkg: two runs in one dist/ clobbered each other,
+  pkgver, pkgrel=1; packaging-only change = pkgrel + 1) -> the agent runs `just test-package`
+  (release-mode and pty tests, as makepkg's check() runs them), `namcap dist/PKGBUILD` and
+  `just dist` (never makepkg: two runs in one dist/ clobbered each other,
   2026-09-01) -> the OWNER runs `cd dist && makepkg -sircf` and tests the package -> the
   agent runs namcap on the built package only when packaging changed (D-062) -> tag vX.Y.Z
   on the owner's confirm. Never tag on `cargo run` alone

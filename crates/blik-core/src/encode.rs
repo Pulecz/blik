@@ -6,6 +6,10 @@
 //! JPEG goes through libjpeg-turbo when the `turbo` feature is on (4:2:0, optimized Huffman tables),
 //! else through the `image` crate's pure-Rust encoder. AVIF uses the ravif encoder the `image` crate
 //! already links (RESEARCH_batch-uses.md finding 2).
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::io::Cursor;
 

@@ -1,6 +1,10 @@
 //! Cull trash -> undo through the REAL XDG trash (the `trash` crate), never the owner's: XDG_DATA_HOME
 //! points into cargo's per-target scratch dir, the images live beside it on the same filesystem.
 //! One test in its own binary, so setting the variable races nothing.
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use blik_core::cull::{trash_targets, undo_last};
 use blik_core::fileops::CompanionRule;

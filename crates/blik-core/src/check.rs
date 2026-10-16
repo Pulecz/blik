@@ -11,6 +11,10 @@
 //!
 //! Bytes after the image are a warning, except camera previews (a second JPEG after a JPEG's EOI)
 //! and zero padding, which are normal.
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};

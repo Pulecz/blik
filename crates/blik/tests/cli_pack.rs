@@ -1,5 +1,9 @@
 //! `blik pack` through the real binary: one archive per folder, the summary, the flag checks.
 //! Config and state homes point into cargo's per-target scratch dir, never the owner's.
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};

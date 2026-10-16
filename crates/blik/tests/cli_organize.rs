@@ -1,6 +1,10 @@
 //! `blik rename` / `blik datefolders` / `blik undo` through the real binary: the dry run changes
 //! nothing, --apply moves and logs into the scratch state dir, undo puts everything back. Config,
 //! state and data homes point into cargo's per-target scratch dir, never the owner's.
+#![allow(
+    let_underscore_drop,
+    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
+)]
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
