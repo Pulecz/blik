@@ -46,6 +46,17 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-10-16 - The 0.6.41 package build failed on a flaky IPC test (short)
+- What failed: makepkg's check() failed H-72: the socket test saw mode 0755 instead of 0700
+  (`ipc.rs:543`, left 493 right 448).
+- Caught by: the owner, building the package for H-72.
+- Cause: `ipc::bind` swaps the process-wide umask; two unit tests binding in parallel threads
+  interleaved, and one bound under the restored 022. Present since T-063 (0.6.26); 41 of 300
+  loop runs failed here.
+- Fix: the next commit: a static mutex serializes swap, bind and restore (0 of 600 runs fail).
+- Lesson: a process-wide setting (umask, cwd, env) swapped for one call needs a lock: tests run
+  in threads, and makepkg's timing differs from the session's.
+
 ## 2026-10-13 - The Toshiba died flat after R-7's check (short)
 - What failed: H-4 ran blik's windows on the Toshiba Z20 on a nearly empty battery; the box
   powered off hard minutes later (journal ended 19:00:23, no shutdown sequence).

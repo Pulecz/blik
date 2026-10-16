@@ -75,6 +75,11 @@ pub fn bind(path: &Path) -> Result<UnixListener, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(format!("--input-ipc-server: {}: {e}", path.display())),
     }
+    // The umask is process-wide: two binds in two threads (the unit tests run in parallel) could
+    // interleave, one saving the other's 077 as "old" while the other restores 022 first, and bind
+    // under 022 (0755; makepkg's check() hit it, H-72). One lock serializes swap, bind and restore.
+    static UMASK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _held = UMASK.lock().unwrap_or_else(|p| p.into_inner());
     // SAFETY: umask only swaps the process's file-creation mask, put back at once; with 077 a file or
     // folder another thread creates meanwhile is still its owner's to use.
     let old = unsafe { libc::umask(0o077) };
