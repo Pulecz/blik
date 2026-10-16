@@ -21,18 +21,7 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-73** (2026-10-16, the package test of 0.6.42; tags v0.6.42) Strips taller than 8192 px
-  are drawn in tiles at full resolution instead of shrunk (T-115). Other pictures unchanged.
-  1. Build and install the package:
-     ```
-     cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf
-     ```
-  2. Run the test from the repo root with a folder of your tall strips (some over 8192 px
-     tall); blik only reads them and the log keeps counts only:
-     ```
-     cd ~/playground/claude/image_viewer_organizator && sh h73.sh FOLDER
-     ```
-  Report back: "done" (the LLM reads h73.log).
+(none)
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no

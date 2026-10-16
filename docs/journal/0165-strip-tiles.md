@@ -88,3 +88,11 @@ on 2026-10-16 while its `standard_handoff.md` was pending, so it comes this way.
   level residue with 256-row tiles was blik's auto filter (nearest above 2x, the rig at
   2.15x) picking the neighbouring row. Under linear: within 2 levels. About 15 minutes of
   rebuilds and headless runs.
+
+## Owner test (H-73, 2026-10-16, package 0.6.42-1)
+h73: version ok; strip-test 27/27 against the installed blik. On the owner's own strips (up to
+55425 px tall): 11 opened, all 11 in tiles, 55 tile uploads (the slowest 5.6 ms), 5383 scroll
+frames with 22 late (0.4 %, under the 1 % bar). "Tall strips were sharp, fitted to the width,
+smooth to scroll"; keys "that worked the same"; no line where tiles meet (the owner read the
+question as pages; a strip of 55425 rows has 13 tile seams, none visible). Tagged v0.6.42 on
+6b5fccd.
