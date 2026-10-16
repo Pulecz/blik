@@ -32,6 +32,20 @@ Report back "done", plus anything that looked wrong.
      cd ~/playground/claude/image_viewer_organizator && sh h71b.sh
      ```
   Report back: "done" (the LLM reads h71b.log).
+- **H-72** (2026-10-16, the package test of 0.6.41; tags v0.6.41; run after H-71's h71b) The strip
+  view (T-085): a tall strip opens fitted to the width at its top; the wheel scrolls, Ctrl+wheel
+  zooms; PageDown / Space a screen down (at the bottom the next picture), PageUp up, Home / End
+  its ends. Other pictures keep their keys.
+  1. Build and install the package:
+     ```
+     cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf
+     ```
+  2. Run the test from the repo root; it opens three CC0 test strips and a photo and asks two
+     y / n questions (the wheel and Ctrl+wheel are yours to judge: not replayed headless):
+     ```
+     cd ~/playground/claude/image_viewer_organizator && sh h72.sh
+     ```
+  Report back: "done" (the LLM reads h72.log).
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
