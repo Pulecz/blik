@@ -1944,9 +1944,9 @@ BUILT 2026-10-16 (journal 0163). A tall strip (blik-strip-v1, D-174: on the disp
 `height >= 3 x width` and `height >= 3000`, shared with a media library organizer) is read top to bottom, not
 fitted whole. `[view] strip_detect = false` turns it off.
 - **Opening:** the strip opens in Width mode at its top (`blik_core::view::strip_pan_limit`,
-  `ViewState::strip_end`). The decode is kept at the window's width (`Limits::strips`), its
-  height capped at the texture limit (8192); past it the strip is shrunk until S21's tiles
-  (T-114) are built (T-115).
+  `ViewState::strip_end`). The decode is kept at the window's width (`Limits::strips`) at its
+  full height; the full-size request (zoom past the copy) keeps a strip whole too. Past the
+  texture limit (8192) it is drawn in tiles (T-115, below).
 - **Keys inside a strip** (D-177):
   - the plain wheel scrolls; Ctrl+wheel (egui's zoom gesture) zooms 0.25x-4x of the width
     fit;
@@ -1958,13 +1958,18 @@ fitted whole. `[view] strip_detect = false` turns it off.
   Home / End first / last. The commands are `scroll_page_down`, `scroll_page_up`,
   `scroll_top`, `scroll_bottom`; `g` / `shift+g` stay `first` / `last` everywhere.
 - **Not a strip in:** the collage and the compare view.
-- **Tiles (S21 PASS, D-178, T-115 to build):** a strip over the texture limit is cut into
-  tiles of 4096 rows, each holding one row of each neighbour and drawn through the UV (no
-  seam: max 1 level against one texture, 5 without the overlap). Only the tiles in view
-  plus one each side are on the GPU; the decoded copy stays in the prefetch cache (its
-  centre entry is kept above the budget). A tile's copy into egui's image goes off the
-  window thread or one frame ahead (7 ms on the window thread in the spike).
-- `--verbose` prints `blik: strip <open|key|wheel|zoom> at <pos> of <range> zoom <z>`; `just
-  strip-test` replays the keys, the wheel and Ctrl+wheel headless (18 checks; the wheel through
-  bench_kit 0.2.33's `VirtualPointer.scroll`).
+- **Tiles (S21 PASS, D-178; BUILT 2026-10-16, T-115, journal 0165):** a strip over the
+  texture limit (one frame, not rotated, its width within the limit) is cut into tiles of
+  4096 rows (`view::strip_tiles`), each holding one row of each neighbour and drawn through
+  the UV. Only the tiles in view plus one each side are on the GPU (`view::tiles_near`); the
+  decoded copy stays in the prefetch cache (its centre entry is kept above the budget). Tiles
+  in view are made at once; a neighbour's pixels are prepared on a worker thread, one at a
+  time. Each tile is drawn as the same two triangles as the one-texture picture, so they
+  sample alike. A rotated strip falls back to one shrunk texture.
+- `--verbose` prints `blik: strip <open|key|wheel|zoom> at <pos> of <range> zoom <z>`, `texture
+  WxH tiles N`, `blik: strip tile <n> upload_ms <x>` and, leaving a tiled strip, `blik: strip
+  frames <n> late <m>`; bench-knobs' `BLIK_BENCH_TILE_ROWS` tiles any strip (D-176). `just
+  strip-test` (27 checks; needs `just bench-build` and `just bench-build-knobs`) replays the
+  keys, the wheel and Ctrl+wheel (bench_kit 0.2.33's `VirtualPointer.scroll`), scrolls a
+  generated 1600 x 32000 strip and compares a tiled screen with a one-texture one.
 

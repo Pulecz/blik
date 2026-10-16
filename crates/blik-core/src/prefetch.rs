@@ -118,15 +118,22 @@ pub struct Limits {
     /// the fit copy asks for the full decode (`Prefetcher::want_full`).
     pub scaled_jpeg: bool,
     /// The strip view (T-085, D-177): a tall strip (`view::is_strip`) is kept at the viewport's WIDTH,
-    /// its height capped at `max_dim`, instead of the fit copy (a sliver). Off in the collage.
+    /// at its full height (T-115: taller than `max_dim` it is drawn in tiles, D-178), instead of the fit
+    /// copy (a sliver). Off in the collage.
     pub strips: bool,
 }
 
 impl Limits {
     /// The size the cached copy of a `w` x `h` still must have: fit-size under `fit`, else the max-dim clamp.
     fn wanted(&self, w: u32, h: u32) -> (u32, u32) {
-        if self.strips && self.fit.0 > 0 && crate::view::is_strip(w, h) {
-            fit_dims(w, h, self.fit.0, self.max_dim)
+        if self.strips && crate::view::is_strip(w, h) {
+            // the full-size request (no fit bound) keeps a strip whole too, its width within max_dim
+            let width = if self.fit.0 > 0 {
+                self.fit.0.min(self.max_dim)
+            } else {
+                self.max_dim
+            };
+            fit_dims(w, h, width, 0)
         } else if self.fit.0 > 0 && self.fit.1 > 0 {
             fit_dims(w, h, self.fit.0, self.fit.1)
         } else {
@@ -348,7 +355,7 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
                         fit: (0, 0),
                         max_dim: limits.max_dim,
                         scaled_jpeg: false,
-                        strips: false,
+                        strips: limits.strips,
                     };
                     let (entry, _) = decode_entry(source, full_only, false);
                     publish(&shared, fid, entry, &want_ids, center);
@@ -901,8 +908,8 @@ mod tests {
         );
     }
 
-    /// T-085: with `strips`, a tall strip is kept at the window's width (height capped at max_dim),
-    /// not as the fit sliver; other pictures and the strips-off limits keep the fit copy.
+    /// T-085: with `strips`, a tall strip is kept at the window's width (T-115: at its full height, past
+    /// max_dim too), not as the fit sliver; other pictures and the strips-off limits keep the fit copy.
     #[test]
     fn strips_are_kept_at_the_window_width() {
         let on = Limits {
@@ -916,9 +923,32 @@ mod tests {
             (1600, 6160),
             "under the limits: full size"
         );
-        let (w, h) = on.wanted(1600, 12360);
-        assert_eq!(h, 8192);
-        assert!((1059..=1061).contains(&w), "{w}");
+        assert_eq!(
+            on.wanted(1600, 12360),
+            (1600, 12360),
+            "past max_dim: full height, drawn in tiles"
+        );
+        let narrow = Limits {
+            fit: (800, 600),
+            ..on
+        };
+        assert_eq!(
+            narrow.wanted(1600, 32000),
+            (800, 16000),
+            "the window's width"
+        );
+        // the full-size request (zoomed past the fit copy) keeps a strip whole, not clamped to max_dim
+        let full_only = Limits { fit: (0, 0), ..on };
+        assert_eq!(full_only.wanted(1600, 32000), (1600, 32000));
+        assert_eq!(
+            full_only.wanted(9000, 40000),
+            (8192, 36409),
+            "width within max_dim"
+        );
+        assert_eq!(
+            full_only.wanted(4864, 3648),
+            crate::fit_dims(4864, 3648, 8192, 8192)
+        );
         assert_eq!(
             on.wanted(4864, 3648),
             crate::fit_dims(4864, 3648, 3440, 1416)

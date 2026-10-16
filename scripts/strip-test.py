@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""T-085 acceptance test: the strip view's keys (D-177), headless.
+"""T-085 / T-115 acceptance test: the strip view's keys (D-177) and its tiles (D-178), headless.
 
 Runs blik in bench_kit's private headless sway (never the owner's screen) on bench/images/public-strips
 (T-084: a 1600x6160 strip, a 1600x12360 one, a 1600x12000 one without gutters, then a photo), with scratch
@@ -25,6 +25,9 @@ KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
 SCRATCH = ROOT / "bench" / "scratch" / "strip"
 PICS = ROOT / "bench" / "images" / "public-strips"
 BLIK = Path(os.environ.get("BLIK", ROOT / "target" / "release" / "blik")).absolute()
+# T-115's seam check: a build with bench-knobs tiles a strip under the limit (`just bench-build-knobs`)
+KNOBS = Path(os.environ.get("BLIK_KNOBS", ROOT / "target" / "bench-knobs" / "release" / "blik")).absolute()
+TALL = SCRATCH / "tall"  # a generated 1600 x 32000 strip (public-strips' CC0 frames stacked) and the photo
 RESULTS = []
 STRIP = re.compile(r"^blik: strip (\w+) at (-?[0-9]+) of ([0-9]+) zoom")
 STRIP_ZOOM = re.compile(r"^blik: strip \w+ at -?[0-9]+ of [0-9]+ zoom ([0-9.]+)")
@@ -47,9 +50,9 @@ def wait_for(pred, timeout=10.0):
 
 
 class Blik:
-    def __init__(self, env, *args):
+    def __init__(self, env, *args, binary=None):
         self.out = []
-        self.proc = subprocess.Popen([str(BLIK), "--verbose", *args], env=env, cwd=SCRATCH,
+        self.proc = subprocess.Popen([str(binary or BLIK), "--verbose", *args], env=env, cwd=SCRATCH,
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                      start_new_session=True)
         threading.Thread(target=self._pump, daemon=True).start()
@@ -158,9 +161,9 @@ def run(rig, kb, ptr):
         shown = b.showing()[-1]
         check("Space at the bottom opens the next picture", "b-strip-10-gutters" in shown, shown)
         check("b: opens at its top", b.strips()[-1][:2] == ("open", "0"), str(b.strips()[-1]))
-        tex = re.search(r"texture ([0-9]+)x([0-9]+)", shown)
-        check("b: decoded at the window's width, height capped at 8192 (not a fit sliver)",
-              tex and int(tex.group(2)) == 8192 and int(tex.group(1)) > 600, shown)
+        tex = re.search(r"texture ([0-9]+)x([0-9]+) tiles ([0-9]+)", shown)
+        check("b: full height 12360 over the 8192 limit, in tiles (T-115)",
+              tex and int(tex.group(2)) == 12360 and int(tex.group(1)) > 600 and int(tex.group(3)) >= 3, shown)
         key("End", want_strips=1)
         key("space", want_showing=1)
         key("End", want_strips=1)
@@ -177,7 +180,101 @@ def run(rig, kb, ptr):
         b.stop()
 
 
+def make_tall():
+    """1600 x 32000: a-strip and c-strip stacked until the height (PIL), plus the photo after it."""
+    from PIL import Image  # noqa: PLC0415
+    TALL.mkdir(parents=True, exist_ok=True)
+    out = TALL / "a-tall-32000.png"
+    if not out.exists():
+        srcs = [Image.open(PICS / n).convert("RGB") for n in ("a-strip-5-gutters.png", "c-strip-10-touching.jpg")]
+        strip, y, i = Image.new("RGB", (1600, 32000)), 0, 0
+        while y < 32000:
+            strip.paste(srcs[i % 2], (0, y))
+            y += srcs[i % 2].height
+            i += 1
+        strip.save(out, compress_level=1)
+    photo = TALL / "b-photo.jpg"
+    if not photo.exists():
+        photo.write_bytes((PICS / "d-photo.jpg").read_bytes())
+
+
+def focus_on(drv, b):
+    return wait_for(lambda: b.strips() and focused_pid(drv) == b.proc.pid, 30)
+
+
+def run_tall(rig, kb, ptr):
+    """T-115: a 1600 x 32000 strip scrolled top to bottom by the wheel at a quarter of the width fit, so the
+    tiles come and go; at most 1 % of its frames late."""
+    drv = rig.driver_env()
+    b = Blik(rig.env_for("blik-strip-tall", fresh=True), "--config", str(SCRATCH / "strip.toml"), str(TALL))
+    try:
+        check("tall: the 32000 strip opens", focus_on(drv, b), str(b.out[-3:]))
+        # the first copy may be at the window's first size; the full decode follows (want_full)
+        full = wait_for(lambda: [x for x in b.out if re.search(r"texture 1600x32000 tiles 8", x)], 10)
+        check("tall: in tiles at full size, 1600x32000 in 8", full, str(b.out[-3:]))
+        for _ in range(12):  # Ctrl+wheel down: zoom out to the 0.25x floor
+            if focused_pid(drv) != b.proc.pid:
+                raise RuntimeError("blik is not focused - Ctrl+wheel not sent")
+            with kb.held("ctrl"):
+                ptr.scroll(1)
+        time.sleep(0.5)
+        if focused_pid(drv) != b.proc.pid:
+            raise RuntimeError("blik is not focused - wheel not sent")
+        ptr.scroll(400, gap=0.008)
+        wait_for(lambda: b.strips()[-1][1] == b.strips()[-1][2], 20)
+        what, pos, rng = b.strips()[-1]
+        check("tall: the wheel reached the bottom", pos == rng, str(b.strips()[-1]))
+        n_tiles = len({line.split()[3] for line in b.out if line.startswith("blik: strip tile ")})
+        check("tall: every tile uploaded on the way (8)", n_tiles >= 8, str(n_tiles))
+        if focused_pid(drv) != b.proc.pid:
+            raise RuntimeError("blik is not focused - space not sent")
+        kb.tap("space")
+        frames = wait_for(lambda: [line for line in b.out if line.startswith("blik: strip frames ")], 8)
+        m = frames and re.match(r"blik: strip frames ([0-9]+) late ([0-9]+)", frames[-1])
+        print(f"      {frames[-1:]}", flush=True)
+        check("tall: at most 1 % of the scroll's frames late", m and int(m.group(1)) >= 100
+              and int(m.group(2)) <= int(m.group(1)) // 100, str(frames[-1:]))
+    finally:
+        b.stop()
+
+
+def run_seam(rig, kb):
+    """T-115: the same strip drawn as one texture and in 256-row tiles (the knobs build both times) at the
+    same place, two seams on screen, with the linear filter (`n` twice: auto -> nearest -> linear; auto is
+    nearest above 2x, where a tiny UV difference picks the next texel row and no seam can blend): the two
+    screens within 2 levels."""
+    from PIL import Image, ImageChops  # noqa: PLC0415
+    drv = rig.driver_env()
+    shots = []
+    for name, binary, extra in (("one", KNOBS, {}), ("tiled", KNOBS, {"BLIK_BENCH_TILE_ROWS": "256"})):
+        env = rig.env_for(f"blik-strip-{name}", fresh=True) | extra
+        b = Blik(env, "--config", str(SCRATCH / "strip.toml"), str(PICS / "a-strip-5-gutters.png"), binary=binary)
+        try:
+            check(f"seam: {name} opens", focus_on(drv, b), str(b.out[-3:]))
+            if name == "tiled":
+                check("seam: the knobs build tiles it", " tiles " in b.showing()[-1], b.showing()[-1])
+            for _ in range(2):
+                if focused_pid(drv) != b.proc.pid:
+                    raise RuntimeError("blik is not focused - n not sent")
+                kb.tap("n")
+                time.sleep(0.3)
+            time.sleep(0.8)
+            shot = SCRATCH / f"seam-{name}.png"
+            subprocess.run(["grim", str(shot)], env=drv, check=True)
+            shots.append(shot)
+        finally:
+            b.stop()
+    a, c = (Image.open(s).convert("RGB") for s in shots)
+    worst = max(hi for _, hi in ImageChops.difference(a, c).getextrema())
+    check("seam: tiles against one texture within 2 levels", worst <= 2, f"max {worst}")
+    for s in shots:
+        s.unlink()
+
+
 def main():
+    if not KNOBS.exists():
+        print(f"no {KNOBS}: run `just bench-build-knobs` first (the seam check)", file=sys.stderr)
+        return 2
     if not BLIK.exists():
         print(f"no {BLIK}: run `just bench-build` first", file=sys.stderr)
         return 2
@@ -196,6 +293,9 @@ def main():
         ptr = VirtualPointer(rig.driver_env())
         ptr.move_to(ptr.size[0] // 2, ptr.size[1] // 2)
         run(rig, kb, ptr)
+        make_tall()
+        run_tall(rig, kb, ptr)
+        run_seam(rig, kb)
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the test ran to the end", False, f"{type(e).__name__}: {e}")
     finally:

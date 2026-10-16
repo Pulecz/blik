@@ -36,7 +36,8 @@ test-package:
     cargo test --workspace --release --features blik/heif,blik/libwebp,blik/wasm
     script -qec 'cargo test --workspace --features blik/heif,blik/libwebp,blik/wasm' /dev/null
 
-# T-085: the strip view's keys on the public-strips set, headless (BLIK= another blik)
+# T-085 / T-115: the strip view's keys and tiles, headless (BLIK= another blik; needs bench-build and
+# bench-build-knobs, the seam check's build)
 strip-test:
     python -I scripts/strip-test.py
 

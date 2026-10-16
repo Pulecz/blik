@@ -339,6 +339,14 @@ struct App {
     mode: Mode,
     /// The uploaded texture.
     tex: Option<egui::TextureHandle>,
+    /// A strip taller than the texture limit, drawn in tiles instead of `tex` (T-115, D-178).
+    tiles: Option<StripTiles>,
+    /// `--verbose`: frame intervals while a tiled strip scrolls (`blik: strip frames`), and the last
+    /// frame's time and pan.
+    strip_intervals: Vec<f32>,
+    strip_prev: Option<(Instant, f32, bool)>,
+    /// bench-knobs `BLIK_BENCH_TILE_ROWS` (D-176): tile every strip at this many rows (the seam check).
+    tile_rows_knob: Option<u32>,
     /// (image id, frame index, is_full) the current texture holds - keyed by stable id so a cull mutation
     /// re-uploads; `is_full` = the texture has every pixel (a fit-size upload is replaced when the full
     /// entry lands, a full texture is kept when the cache entry shrinks to its fit copy).
@@ -778,6 +786,10 @@ impl App {
             mode: if start_grid { Mode::Grid } else { Mode::Viewer },
             tex: None,
             tex_key: None,
+            tiles: None,
+            strip_intervals: Vec::new(),
+            strip_prev: None,
+            tile_rows_knob: tile_rows_knob(),
             tex_dims: (0, 0),
             tex_px: (0, 0),
             checker,
@@ -1098,6 +1110,7 @@ impl App {
                     self.thumbs.clear();
                     self.grid_tex.clear();
                     self.tex = None;
+                    self.tiles = None;
                     self.tex_key = None;
                     self.title_text.clear();
                     self.history.detach_all();
@@ -1315,6 +1328,7 @@ impl App {
         self.thumbs.clear();
         self.grid_tex.clear();
         self.tex = None;
+        self.tiles = None;
         self.tex_key = None;
         self.title_text.clear();
         // The history stays (files can still go back on disk), detached from this new list.
@@ -1395,6 +1409,183 @@ impl App {
                 self.view.zoom
             );
         }
+    }
+
+    /// The tile rows for the current frame when it is a strip taller than the texture limit (T-115, D-178):
+    /// one frame, not rotated, its width within the limit; `None` draws it as one texture. bench-knobs'
+    /// `BLIK_BENCH_TILE_ROWS` tiles any strip at its row count (the seam check).
+    fn strip_tile_rows(
+        &self,
+        img: &blik_core::DecodedImage,
+        n_frames: usize,
+    ) -> Option<Vec<blik_core::view::TileRows>> {
+        if n_frames != 1
+            || self.view.rotation_quarters != 0
+            || img.width > self.max_tex
+            || self.strip_limit().is_none()
+        {
+            return None;
+        }
+        let tile = match self.tile_rows_knob {
+            Some(rows) => rows,
+            None if img.height > self.max_tex => 4096,
+            None => return None,
+        };
+        let tile = tile.min(self.max_tex.saturating_sub(2)).max(1);
+        Some(blik_core::view::strip_tiles(img.height, tile, 1))
+    }
+
+    /// Draws a tiled strip into `img_rect` (its whole picture on screen): the tiles in view are uploaded
+    /// at once, at most one neighbour a frame ahead, the rest freed (D-178). Each tile shows its own rows
+    /// through the UV; the overlap rows only feed the filter at its edges.
+    fn draw_strip_tiles(
+        &mut self,
+        ctx: &egui::Context,
+        painter: &egui::Painter,
+        img_rect: egui::Rect,
+        view_rect: egui::Rect,
+    ) {
+        let Some(st) = self.tiles.as_mut() else {
+            return;
+        };
+        let Some(frame) = st.frames.frames.get(st.frame) else {
+            return;
+        };
+        let img = &frame.image;
+        let k = img_rect.height() / img.height.max(1) as f32; // screen points per decoded row
+        let top = (view_rect.top() - img_rect.top()) / k;
+        let bottom = (view_rect.bottom() - img_rect.top()) / k;
+        let Some((lo, hi)) = blik_core::view::tiles_near(&st.rows, top, bottom) else {
+            return;
+        };
+        let options = if st.nearest {
+            egui::TextureOptions::NEAREST
+        } else {
+            egui::TextureOptions::LINEAR
+        };
+        // a neighbour's pixels are prepared on a worker (D-178: the copy, ~4 ms a tile, stays off the
+        // window thread); one at a time, dropped when it is no longer near
+        if st.pending.as_ref().is_some_and(|(j, _)| *j < lo || *j > hi) {
+            st.pending = None;
+        }
+        let mut drawn = Vec::new();
+        for (i, (r, slot)) in st.rows.iter().zip(st.tex.iter_mut()).enumerate() {
+            if i < lo || i > hi {
+                *slot = None;
+                continue;
+            }
+            let visible = (r.y1 as f32) > top && (r.y0 as f32) < bottom;
+            if slot.is_none() {
+                let t_upload = Instant::now();
+                let ready = match &st.pending {
+                    Some((j, rx)) if *j == i => match rx.try_recv() {
+                        Ok(color) => Some(color),
+                        Err(std::sync::mpsc::TryRecvError::Empty) if !visible => None,
+                        // in view now, or the worker is gone: make it here
+                        _ => tile_image(img, *r),
+                    },
+                    _ if visible => tile_image(img, *r),
+                    None => {
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        let (frames, frame, rows, ctx) =
+                            (std::sync::Arc::clone(&st.frames), st.frame, *r, ctx.clone());
+                        std::thread::spawn(move || {
+                            if let Some(color) = frames
+                                .frames
+                                .get(frame)
+                                .and_then(|f| tile_image(&f.image, rows))
+                            {
+                                // the receiver may be gone (the view moved on): nothing to do then
+                                let sent = tx.send(color);
+                                if sent.is_ok() {
+                                    ctx.request_repaint();
+                                }
+                            }
+                        });
+                        st.pending = Some((i, rx));
+                        None
+                    }
+                    Some(_) => None,
+                };
+                if let Some(color) = ready {
+                    if st.pending.as_ref().is_some_and(|(j, _)| *j == i) {
+                        st.pending = None;
+                    }
+                    *slot = Some(ctx.load_texture(format!("tile{i}"), color, options));
+                    if self.verbose {
+                        println!(
+                            "blik: strip tile {i} upload_ms {:.1}",
+                            t_upload.elapsed().as_secs_f32() * 1000.0
+                        );
+                    }
+                }
+            }
+            let (Some(tex), true) = (slot.as_ref(), visible) else {
+                continue;
+            };
+            let th = (r.t1 - r.t0) as f32;
+            let uv = egui::Rect::from_min_max(
+                egui::pos2(0.0, (r.y0 - r.t0) as f32 / th),
+                egui::pos2(1.0, (r.y1 - r.t0) as f32 / th),
+            );
+            let rect = egui::Rect::from_min_max(
+                egui::pos2(img_rect.left(), img_rect.top() + r.y0 as f32 * k),
+                egui::pos2(img_rect.right(), img_rect.top() + r.y1 as f32 * k),
+            );
+            // the same two triangles as `draw_image_quad` (corner order and diagonal), so the GPU samples
+            // a tile exactly as it samples the one-texture picture
+            let mut mesh = egui::Mesh::with_texture(tex.id());
+            let white = egui::Color32::WHITE;
+            for (pos, uv) in [
+                (rect.left_top(), uv.left_top()),
+                (rect.right_top(), uv.right_top()),
+                (rect.right_bottom(), uv.right_bottom()),
+                (rect.left_bottom(), uv.left_bottom()),
+            ] {
+                mesh.vertices.push(egui::epaint::Vertex {
+                    pos,
+                    uv,
+                    color: white,
+                });
+            }
+            mesh.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
+            painter.add(egui::Shape::mesh(mesh));
+            drawn.push((rect, tex.clone()));
+        }
+        // what a slideshow fade starts from
+        self.last_draw = drawn;
+        if self.verbose {
+            let now = Instant::now();
+            let pan = self.view.pan.1;
+            if let Some((t, prev_pan, prev_moving)) = self.strip_prev {
+                let moving = pan != prev_pan;
+                if moving && prev_moving {
+                    self.strip_intervals
+                        .push(now.duration_since(t).as_secs_f32() * 1000.0);
+                }
+                self.strip_prev = Some((now, pan, moving));
+            } else {
+                self.strip_prev = Some((now, pan, false));
+            }
+        }
+    }
+
+    /// `--verbose`, leaving a tiled strip: its scroll frames and how many came late (over 1.5x the median
+    /// interval, a missed refresh; T-115's done-when allows 1 %).
+    fn note_strip_frames(&mut self) {
+        let mut v = std::mem::take(&mut self.strip_intervals);
+        self.strip_prev = None;
+        if !self.verbose || v.is_empty() {
+            return;
+        }
+        v.sort_by(f32::total_cmp);
+        let median = v[v.len() / 2];
+        let late = v.iter().filter(|&&i| i > 1.5 * median).count();
+        println!(
+            "blik: strip frames {} late {late} median_ms {median:.2} max_ms {:.2}",
+            v.len(),
+            v[v.len() - 1]
+        );
     }
 
     /// Space / PageDown / PageUp / Home / End in a strip (D-177); `false` when the picture is not a strip
@@ -2074,6 +2265,7 @@ impl App {
         self.grid_tex.remove(&id);
         if self.tex_key.map(|(k, _, _)| k) == Some(id) {
             self.tex = None;
+            self.tiles = None;
             self.tex_key = None;
         }
         self.refocus();
@@ -2103,7 +2295,7 @@ impl App {
             ));
             return;
         }
-        if self.tex.is_none() {
+        if self.tex.is_none() && self.tiles.is_none() {
             self.alert("crop: wait for the image to decode".to_string());
             return;
         }
@@ -3800,6 +3992,7 @@ impl App {
             let fidx = frames.frame_at(elapsed);
             let is_full = ready.as_ref().map(|r| r.is_full).unwrap_or(true);
             let new_image = self.tex_key.map(|(k, _, _)| k) != Some(id);
+            let tile_rows = self.strip_tile_rows(&frames.frames[fidx].image, frames.frames.len());
             // Upload when the image / frame changed, or when a full entry replaced the fit copy on screen.
             // A full texture is KEPT when the entry shrinks back to its fit copy (nothing new to show).
             let upload = match self.tex_key {
@@ -3808,17 +4001,37 @@ impl App {
                         || f != fidx
                         || (is_full && !tex_full)
                         || self.want_nearest != self.tex_nearest
+                        || tile_rows.is_some() != self.tiles.is_some()
                 }
                 None => true,
             };
             if upload {
                 let img = &frames.frames[fidx].image;
+                if self.tiles.is_some() {
+                    self.note_strip_frames();
+                }
                 // `upload_ms` covers everything between the decoded frame and the texture handle: the
                 // max_tex downscale below (a 1342x11035 PNG pays it), the ColorImage copy, and the upload.
+                // A tiled strip uploads its tiles while it draws (T-115), so nothing is shrunk here.
                 let t_upload = Instant::now();
-                let (tex, tex_px) =
-                    texture_of(&ctx, "current", img, self.max_tex, self.want_nearest);
-                self.tex = Some(tex);
+                let tex_px = if let Some(rows) = tile_rows {
+                    self.tex = None;
+                    self.tiles = Some(StripTiles {
+                        frames: std::sync::Arc::clone(frames),
+                        frame: fidx,
+                        tex: vec![None; rows.len()],
+                        rows,
+                        nearest: self.want_nearest,
+                        pending: None,
+                    });
+                    (img.width, img.height)
+                } else {
+                    let (tex, tex_px) =
+                        texture_of(&ctx, "current", img, self.max_tex, self.want_nearest);
+                    self.tex = Some(tex);
+                    self.tiles = None;
+                    tex_px
+                };
                 self.tex_nearest = self.want_nearest;
                 let upload_ms = t_upload.elapsed().as_secs_f32() * 1000.0;
                 self.tex_key = Some((id, fidx, is_full));
@@ -3834,7 +4047,7 @@ impl App {
                 self.note_first_paint(Some((decode_ms, scale_ms, upload_ms)));
                 if self.verbose && self.verbose_id != Some(id) {
                     println!(
-                        "blik: showing {} ({}/{}) {}x{} texture {}x{}{} decode_ms={decode_ms:.1} \
+                        "blik: showing {} ({}/{}) {}x{} texture {}x{}{}{} decode_ms={decode_ms:.1} \
                          scale_ms={scale_ms:.1} upload_ms={upload_ms:.1}",
                         src.location(),
                         cursor + 1,
@@ -3843,6 +4056,10 @@ impl App {
                         self.tex_dims.1,
                         tex_px.0,
                         tex_px.1,
+                        self.tiles
+                            .as_ref()
+                            .map(|t| format!(" tiles {}", t.rows.len()))
+                            .unwrap_or_default(),
                         if is_full { " full" } else { " fit" },
                     );
                     self.verbose_id = Some(id);
@@ -3852,10 +4069,14 @@ impl App {
                 } else if self.verbose && is_full && self.verbose_full_id != Some(id) {
                     // The full frame replaced the scaled first paint (T-081, DESIGN 19).
                     println!(
-                        "blik: full {} texture {}x{} decode_ms={decode_ms:.1} upload_ms={upload_ms:.1}",
+                        "blik: full {} texture {}x{}{} decode_ms={decode_ms:.1} upload_ms={upload_ms:.1}",
                         src.location(),
                         tex_px.0,
                         tex_px.1,
+                        self.tiles
+                            .as_ref()
+                            .map(|t| format!(" tiles {}", t.rows.len()))
+                            .unwrap_or_default(),
                     );
                     self.verbose_full_id = Some(id);
                 }
@@ -3883,8 +4104,8 @@ impl App {
         let clipped = painter.with_clip_rect(view_rect);
         if let Some(r) = &collage_rects {
             self.draw_collage(painter, r, &ctx);
-        } else if have_tex {
-            let tex = self.tex.as_ref().unwrap();
+        } else if have_tex && (self.tex.is_some() || self.tiles.is_some()) {
+            let tex = self.tex.clone();
             let (w, h) = self.tex_dims;
             // Base scale uses rotation-adjusted dims so a rotated portrait still fits the viewport.
             let (fw, fh) = if self.view.rotation_swaps_axes() {
@@ -3924,19 +4145,26 @@ impl App {
                 let uv = egui::pos2(half.x / 8.0, half.y / 8.0);
                 draw_image_quad(&clipped, checker.id(), center, half, angle, uv);
             }
-            draw_image_quad(
-                &clipped,
-                tex.id(),
-                center,
-                half,
-                angle,
-                egui::pos2(1.0, 1.0),
-            );
-            // what a slideshow fade starts from
-            self.last_draw = vec![(
-                egui::Rect::from_center_size(center, half * 2.0),
-                tex.clone(),
-            )];
+            if let Some(tex) = tex {
+                draw_image_quad(
+                    &clipped,
+                    tex.id(),
+                    center,
+                    half,
+                    angle,
+                    egui::pos2(1.0, 1.0),
+                );
+                // what a slideshow fade starts from
+                self.last_draw = vec![(egui::Rect::from_center_size(center, half * 2.0), tex)];
+            } else {
+                // T-115: a strip over the texture limit, in tiles (it is never rotated, `strip_tile_rows`)
+                self.draw_strip_tiles(
+                    &ctx,
+                    &clipped,
+                    egui::Rect::from_center_size(center, half * 2.0),
+                    view_rect,
+                );
+            }
             // Crop overlay: dim everything outside the framed region, accent border + 8 handles +
             // a live size label. Same geometry as crop_pointer (view_transform).
             if let Some(cs) = &self.crop {
@@ -4565,6 +4793,47 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
 /// Draw a textured quad centered at `center` with half-extents `half`, rotated by `angle` radians. A mesh
 /// (not `Painter::image`) so 90-degree view rotation is a transform on the once-uploaded texture (D-010),
 /// never a re-decode.
+/// A strip over the texture limit (T-115, D-178): the decoded frame stays shared with the prefetch cache,
+/// cut into tile rows; only the tiles near the view hold a texture.
+struct StripTiles {
+    frames: std::sync::Arc<blik_core::Frames>,
+    frame: usize,
+    rows: Vec<blik_core::view::TileRows>,
+    tex: Vec<Option<egui::TextureHandle>>,
+    nearest: bool,
+    /// The neighbour tile whose pixels a worker is preparing.
+    pending: Option<(usize, std::sync::mpsc::Receiver<egui::ColorImage>)>,
+}
+
+/// One tile's pixels as an egui image (`None` when its rows are outside the frame).
+fn tile_image(
+    img: &blik_core::DecodedImage,
+    r: blik_core::view::TileRows,
+) -> Option<egui::ColorImage> {
+    let row = img.width as usize * 4;
+    let px = img.rgba.get(r.t0 as usize * row..r.t1 as usize * row)?;
+    Some(egui::ColorImage::from_rgba_unmultiplied(
+        [img.width as usize, (r.t1 - r.t0) as usize],
+        px,
+    ))
+}
+
+/// bench-knobs `BLIK_BENCH_TILE_ROWS` (D-176): whole rows, 16-8192; anything else (and every other build)
+/// is none.
+fn tile_rows_knob() -> Option<u32> {
+    #[cfg(feature = "bench-knobs")]
+    {
+        let rows: u32 = std::env::var("BLIK_BENCH_TILE_ROWS")
+            .ok()?
+            .trim()
+            .parse()
+            .ok()?;
+        (16..=8192).contains(&rows).then_some(rows)
+    }
+    #[cfg(not(feature = "bench-knobs"))]
+    None
+}
+
 /// A decoded frame as a GPU texture, downscaled first when it is over the GPU's `max_tex` limit (the
 /// real dims stay with the caller for the fit); returns the handle and the texture's pixels.
 fn texture_of(

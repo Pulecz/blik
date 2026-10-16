@@ -79,6 +79,51 @@ pub fn strip_page(area_h: f32) -> f32 {
     area_h * 0.9
 }
 
+/// One tile of a strip taller than the GPU's texture limit (T-115, D-178, spike S21): it draws the source
+/// rows `y0..y1` and its texture holds `t0..t1`, which adds `overlap` rows of each neighbour so the linear
+/// filter at the tile's edge reads the real next row (S21: 5 levels off at the seam without them, 1 with).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TileRows {
+    pub y0: u32,
+    pub y1: u32,
+    pub t0: u32,
+    pub t1: u32,
+}
+
+/// Cuts a picture `height` rows tall into tiles of `tile` rows (the last one shorter), each holding
+/// `overlap` extra rows on each side where there is a neighbour. Empty for a zero height or tile.
+pub fn strip_tiles(height: u32, tile: u32, overlap: u32) -> Vec<TileRows> {
+    let mut out = Vec::new();
+    if tile == 0 {
+        return out;
+    }
+    let mut y0 = 0;
+    while y0 < height {
+        let y1 = y0.saturating_add(tile).min(height);
+        out.push(TileRows {
+            y0,
+            y1,
+            t0: y0.saturating_sub(overlap),
+            t1: y1.saturating_add(overlap).min(height),
+        });
+        y0 = y1;
+    }
+    out
+}
+
+/// The tiles to keep on the GPU while source rows `top..bottom` are in view: those that show any of
+/// them plus one on each side (D-178), as an inclusive index range; `None` without tiles.
+pub fn tiles_near(tiles: &[TileRows], top: f32, bottom: f32) -> Option<(usize, usize)> {
+    let last = tiles.len().checked_sub(1)?;
+    let first_in = tiles.iter().position(|t| t.y1 as f32 > top).unwrap_or(last);
+    let last_in = tiles
+        .iter()
+        .rposition(|t| (t.y0 as f32) < bottom)
+        .unwrap_or(0)
+        .max(first_in);
+    Some((first_in.saturating_sub(1), (last_in + 1).min(last)))
+}
+
 /// The scale mode, zoom multiplier, pan, and view rotation the viewer holds on top of the base scale.
 /// `zoom` multiplies the mode's base scale (1.0 = exactly the mode); `pan` is the pixel offset of the image
 /// center from the viewport center; `rotation_quarters` is 0..3 clockwise 90-degree steps applied ON TOP of
@@ -191,6 +236,65 @@ impl ViewState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn strip_tiles_cut_rows_overlap_and_a_short_last_tile() {
+        let t = strip_tiles(10000, 4096, 1);
+        assert_eq!(
+            t,
+            vec![
+                TileRows {
+                    y0: 0,
+                    y1: 4096,
+                    t0: 0,
+                    t1: 4097
+                },
+                TileRows {
+                    y0: 4096,
+                    y1: 8192,
+                    t0: 4095,
+                    t1: 8193
+                },
+                TileRows {
+                    y0: 8192,
+                    y1: 10000,
+                    t0: 8191,
+                    t1: 10000
+                },
+            ]
+        );
+        // every row drawn exactly once, every texture within the limit
+        assert!(t.windows(2).all(|w| w[0].y1 == w[1].y0));
+        assert!(t.iter().all(|r| r.t1 - r.t0 <= 4096 + 2));
+        assert_eq!(
+            strip_tiles(4096, 4096, 1),
+            vec![TileRows {
+                y0: 0,
+                y1: 4096,
+                t0: 0,
+                t1: 4096
+            }]
+        );
+        assert!(strip_tiles(0, 4096, 1).is_empty());
+        assert!(strip_tiles(100, 0, 1).is_empty());
+        assert_eq!(strip_tiles(32000, 4096, 1).len(), 8);
+    }
+
+    #[test]
+    fn tiles_near_keeps_the_view_and_one_each_side() {
+        let t = strip_tiles(32000, 4096, 1);
+        // the top: tile 0 in view, tile 1 kept as the neighbour below
+        assert_eq!(tiles_near(&t, 0.0, 1400.0), Some((0, 1)));
+        // across the first seam: tiles 0 and 1 in view, 2 below
+        assert_eq!(tiles_near(&t, 3500.0, 4500.0), Some((0, 2)));
+        // the middle: one tile in view, its two neighbours
+        assert_eq!(tiles_near(&t, 13000.0, 14000.0), Some((2, 4)));
+        // the bottom: the last tile and the one above
+        assert_eq!(tiles_near(&t, 31000.0, 32000.0), Some((6, 7)));
+        // a seam exactly at the view's edge does not pull the tile below in as "in view"
+        assert_eq!(tiles_near(&t, 0.0, 4096.0), Some((0, 1)));
+        assert_eq!(tiles_near(&[], 0.0, 10.0), None);
+    }
 
     #[test]
     fn base_scale_modes() {
