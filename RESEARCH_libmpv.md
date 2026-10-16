@@ -4,6 +4,10 @@ Status: LIVING inventory (D-028); findings only, verdicts in DESIGN (D-164) and 
 RESULTS. Last verified: 2026-10-16 (S22 measured the bridges on the RX 9070 XT, journal
 0167; before: the installed mpv 0.41 headers and package, mpv v0.41.0's source in
 ../mpv_tweaking/sources/mpv, the cargo registry; the rest marked UNVERIFIED). Changelog:
+- 2026-10-16: blik plays videos through libmpv on glow (T-116, journal 0171): found that
+  eframe owns a texture once registered (no call frees it; blik resizes its storage in place),
+  and that libmpv's `apply-profile` after start does not load a profile's scripts
+  (`load-script` does, S22's second run). blik: HAVE libmpv playback in the window.
 - 2026-10-16: S22 answered section 6's first three questions (below); found that libmpv
   needs `MPV_RENDER_PARAM_WL_DISPLAY` for VA-API and blocks in its render call by default.
 - 2026-10-13: the owner asked about vaapi and `vo=gpu-next`: section 2 now says, from

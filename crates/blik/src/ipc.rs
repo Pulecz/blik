@@ -21,6 +21,8 @@ use blik_core::{KeyChord, Source};
 use eframe::egui;
 use serde_json::{json, Value};
 
+#[cfg(feature = "video")]
+use crate::video;
 use crate::App;
 
 /// What a client thread hands the window.
@@ -281,9 +283,15 @@ impl App {
             match incoming {
                 Incoming::Line { client, line } => {
                     let req = proto::parse_request(&line);
-                    let result = match req.cmd {
-                        Ok(cmd) => self.ipc_run(cmd, Some(client), ctx),
-                        Err(e) => Err(e),
+                    // a video takes what blik does not answer itself (T-116, D-180)
+                    #[cfg(feature = "video")]
+                    let passed = self.video_ipc(&line, &req.cmd);
+                    #[cfg(not(feature = "video"))]
+                    let passed: Option<Result<Value, String>> = None;
+                    let result = match (passed, req.cmd) {
+                        (Some(r), _) => r,
+                        (None, Ok(cmd)) => self.ipc_run(cmd, Some(client), ctx),
+                        (None, Err(e)) => Err(e),
                     };
                     if let Some(st) = &self.ipc {
                         st.server.send(client, proto::reply(req.id, result));
@@ -371,7 +379,10 @@ impl App {
             IpcCommand::PlaylistPrev => self.ipc_step(-1),
             IpcCommand::Set(set) => self.ipc_set(set),
             IpcCommand::CyclePause => self.ipc_set(SetProp::Pause(!self.paused)),
-            IpcCommand::Get(Prop::Other(_)) => Err(proto::ERR_UNAVAILABLE.to_string()),
+            IpcCommand::Get(Prop::Other(name)) => match self.video_prop(&name) {
+                Some(v) => Ok(v),
+                None => Err(proto::ERR_UNAVAILABLE.to_string()),
+            },
             IpcCommand::Get(prop) => Ok(self.prop_value(&prop, ctx)),
             IpcCommand::Observe { id, prop } => {
                 if let (Some(client), Some(st)) = (client, &mut self.ipc) {
@@ -514,21 +525,109 @@ impl App {
                 .playlist
                 .current()
                 .map_or(Value::Null, |it| json!(it.source.location())),
-            Prop::Pause => json!(self.paused),
+            Prop::Pause => match self.video_prop("pause") {
+                Some(v) => v,
+                None => json!(self.paused),
+            },
             Prop::Focused => json!(ctx.input(|i| i.focused)),
             Prop::ImageDisplayDuration if self.slideshow => json!(self.slideshow_secs),
             Prop::ImageDisplayDuration => json!("inf"),
             Prop::ForceMediaTitle => json!(self.forced_title.clone().unwrap_or_default()),
             Prop::LoopFile if self.loop_hold => json!("inf"),
             Prop::LoopFile => json!(false),
-            Prop::Other(_) => Value::Null,
+            Prop::Other(name) => self.video_prop(name).unwrap_or(Value::Null),
         }
+    }
+
+    /// A property of the video on screen, in mpv's JSON types; None without one (T-116).
+    fn video_prop(&self, name: &str) -> Option<Value> {
+        #[cfg(feature = "video")]
+        if self.video_shown().is_some() {
+            return self.video.as_ref()?.get(name).map(|s| mpv_value(&s));
+        }
+        let _ = name;
+        None
+    }
+
+    /// A request while a video is on screen that libmpv answers (T-116, D-180): `pause` (set, cycle),
+    /// a property blik does not know (get, set), a command blik does not know (seek, frame-step,
+    /// ab-loop, add volume ...). None = blik's own handling.
+    #[cfg(feature = "video")]
+    fn video_ipc(
+        &mut self,
+        line: &str,
+        parsed: &Result<IpcCommand, String>,
+    ) -> Option<Result<Value, String>> {
+        self.video_shown()?;
+        let v = self.video.as_ref()?;
+        let code = |r: i32| {
+            if r < 0 {
+                Err(video::error_text(r))
+            } else {
+                Ok(Value::Null)
+            }
+        };
+        match parsed {
+            Ok(IpcCommand::Set(SetProp::Pause(p))) => {
+                return Some(code(v.set("pause", if *p { "yes" } else { "no" })))
+            }
+            Ok(IpcCommand::CyclePause) => return Some(code(v.command(&["cycle", "pause"]))),
+            Ok(_) => return None,
+            Err(_) => {}
+        }
+        let req: Value = serde_json::from_str(line).ok()?;
+        let words: Vec<String> = req
+            .get("command")?
+            .as_array()?
+            .iter()
+            .map(|w| match w {
+                Value::String(s) => s.clone(),
+                Value::Bool(b) => if *b { "yes" } else { "no" }.to_string(),
+                other => other.to_string(),
+            })
+            .collect();
+        let name = words.first()?.as_str();
+        Some(match name {
+            "set_property" | "set" | "set_property_string" if words.len() >= 3 => {
+                code(v.set(&words[1], &words[2]))
+            }
+            "get_property" | "get_property_string" if words.len() >= 2 => v
+                .get(&words[1])
+                .map(|s| mpv_value(&s))
+                .ok_or_else(|| proto::ERR_UNAVAILABLE.to_string()),
+            _ => {
+                let args: Vec<&str> = words.iter().map(String::as_str).collect();
+                code(v.command(&args))
+            }
+        })
+    }
+}
+
+/// mpv's string form of a property in its JSON type: yes / no as booleans, numbers as numbers.
+fn mpv_value(s: &str) -> Value {
+    match s {
+        "yes" => json!(true),
+        "no" => json!(false),
+        _ => s
+            .parse::<i64>()
+            .map(|n| json!(n))
+            .or_else(|_| s.parse::<f64>().map(|f| json!(f)))
+            .unwrap_or_else(|_| json!(s)),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mpv_strings_come_back_in_json_types() {
+        assert_eq!(mpv_value("yes"), json!(true));
+        assert_eq!(mpv_value("no"), json!(false));
+        assert_eq!(mpv_value("100"), json!(100));
+        assert_eq!(mpv_value("10.483000"), json!(10.483));
+        assert_eq!(mpv_value("h264"), json!("h264"));
+    }
 
     /// Under the temp dir like main's tests: a socket path must stay under 108 bytes.
     fn scratch(name: &str) -> PathBuf {

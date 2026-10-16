@@ -299,6 +299,52 @@ v = "collage_layout"
 r = "collage_slideshow_mode"
 enter = "collage_open"
 
+# Video keymap (T-116, D-180): ONLY these keys stay blik's while a video is the current file; every
+# other key and the mouse go to libmpv, the core of mpv, so mpv's own keys act on the video: arrows
+# seek, space / p / right click pause, m mute, 9 / 0 volume, , / . step a frame, [ / ] speed, l the
+# A-B loop, the wheel the volume (and anything in ~/.config/blik/mpv/input.conf). Right at the end of
+# a video goes to the next file. The digits move / copy only while the cull is armed (c); unarmed they
+# are mpv's. m is mpv's mute here, so the mark is ctrl+m; to swap, bind `m = "mark_toggle"` here and
+# put `ctrl+m cycle mute` in that input.conf. A key unbound here (`x = "none"`) goes to mpv.
+[keys.video]
+"<" = "prev"
+">" = "next"
+delete = "trash"
+"shift+delete" = "delete_permanent"
+u = "undo"
+"shift+u" = "redo"
+"ctrl+m" = "mark_toggle"
+c = "toggle_cull_arm"
+enter = "toggle_grid"
+t = "toggle_tree"
+tab = "tree_hop"
+f10 = "menu_bar"
+f11 = "toggle_fullscreen"
+"?" = "help"
+f1 = "help"
+"ctrl+o" = "open_file"
+"ctrl+shift+o" = "open_folder"
+q = "quit"
+escape = "quit"
+"1" = "move_to_1"
+"2" = "move_to_2"
+"3" = "move_to_3"
+"4" = "move_to_4"
+"5" = "move_to_5"
+"6" = "move_to_6"
+"7" = "move_to_7"
+"8" = "move_to_8"
+"9" = "move_to_9"
+"shift+1" = "copy_to_1"
+"shift+2" = "copy_to_2"
+"shift+3" = "copy_to_3"
+"shift+4" = "copy_to_4"
+"shift+5" = "copy_to_5"
+"shift+6" = "copy_to_6"
+"shift+7" = "copy_to_7"
+"shift+8" = "copy_to_8"
+"shift+9" = "copy_to_9"
+
 # Folder-tree keymap (active while the tree panel has the focus; the viewer or grid keeps showing the
 # content underneath). The tree is the whole filesystem, read one folder at a time as you expand it.
 # j/k (arrows) move, l/right expands a folder or steps into it, h/left collapses or steps to the parent,
@@ -559,11 +605,16 @@ q = "quit"
 #   [ipc] server below opens nothing.
 #   wasm = false runs no WASM plugin (builds with the `wasm` feature: the package); one key per
 #   plugin turns that plugin off: histogram = false drops the RGB histogram from the `i` overlay.
+#   video = false lists no videos (builds with the `video` feature: the package). Videos play in blik's
+#   window through libmpv, the core of mpv, on renderer = "glow" (see [perf]); on a video mpv's keys,
+#   mouse and on-screen controls act, blik keeps its file keys ([keys.video]). mpv's config for it lives
+#   in ~/.config/blik/mpv/ (mpv.conf, input.conf, scripts/), empty by default.
 # [plugins]
 # http = true
 # ipc = true
 # wasm = true
 # histogram = true
+# video = true
 
 # The control socket (mpv's JSON protocol: a media library organizer or a script drives blik). `server = "auto"` opens one
 #   on every start at $XDG_RUNTIME_DIR/blik/blik-<pid>.sock, owner-only, removed on exit; "off" (the
@@ -668,11 +719,16 @@ q = "quit"
 #   costs about 0.8 s of CPU time and RSS grows by about 170 MB. `blik --no-gpu` does it for one run.
 # renderer: how blik draws on the graphics card (ignored when gpu = false). The difference is small
 #   either way; measured on an RX 9070 at 3440x1440 (2026-10-08, journal 0093):
-#   "vulkan" (default): Vulkan, the graphics memory reserved in small blocks - 121 MB of VRAM, the least.
+#   "vulkan" (the default of a build without videos): Vulkan, the graphics memory reserved in small
+#     blocks - 121 MB of VRAM, the least.
 #   "vulkan-performance": Vulkan with big blocks (wgpu's own default, blik 0.6.23 and older) - 285 MB.
 #     Fewer, larger allocations; a case that needs more VRAM at once may run smoother with it.
 #   "gl": OpenGL - 179 MB, and the window opens about 85 ms sooner (169 vs 255 ms to the picture).
-#   Next image and zoom take the same time with all three. A wrong value warns and uses "vulkan".
+#   Next image and zoom take the same time with all three.
+#   "glow" (the default of a build with videos): eframe's own OpenGL renderer, the only one videos play
+#     through. Against "vulkan" (2026-10-16, journal 0170): the picture opens about 20 % sooner; next
+#     image and zoom about the same; VRAM 16 % more on camera photos, 38 % less on mixed sizes.
+#   Unset, blik uses the build's default; a wrong value warns and uses the build's default.
 # thumb_cache: true keeps the grid's thumbnails on disk, in the freedesktop shared cache
 #   (~/.cache/thumbnails/large, the one file managers use - blik reads theirs too), so a folder seen
 #   once shows its thumbnails without reading the photos again. Off by default: on a local disk the
@@ -685,7 +741,7 @@ q = "quit"
 # thumb_workers = 6
 # cache_mb = 256
 # gpu = true
-# renderer = "vulkan"
+# renderer = "glow"
 # thumb_cache = false
 
 # Advanced (H-63): limits that keep a slip from becoming a long wait.

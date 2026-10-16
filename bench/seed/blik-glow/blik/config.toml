@@ -1,0 +1,7 @@
+# T-117 bench: eframe's own OpenGL renderer (glow), what videos play through (D-179)
+[perf]
+renderer = "glow"
+
+# no bars, no first-run question (T-062, D-124)
+[ui]
+chrome = "minimal"

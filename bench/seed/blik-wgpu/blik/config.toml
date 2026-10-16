@@ -1,0 +1,7 @@
+# T-117 bench: wgpu on Vulkan, pinned (glow is the default of a build with videos since journal 0170)
+[perf]
+renderer = "vulkan"
+
+# no bars, no first-run question (T-062, D-124)
+[ui]
+chrome = "minimal"

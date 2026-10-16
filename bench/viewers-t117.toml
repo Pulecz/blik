@@ -1,0 +1,23 @@
+# T-117 viewer table for bench/bench.py --viewers-file: the same release blik on wgpu
+# (`[perf] renderer = "vulkan"`, bench/seed/blik-wgpu) and on glow (bench/seed/blik-glow), to rule
+# whether glow can be the default renderer (D-179, journal 0170). Format: bench/viewers.toml.
+# The 2026-10-16 run named the wgpu row `blik` (vulkan was the default then; the results CSVs say
+# `blik`); glow is the default of a build with videos since, so the row has its own seed now.
+
+[blik-wgpu]
+cmd = ["{blik}", "--verbose", "{file}"]
+grid_cmd = ["{blik}", "--verbose", "--grid", "{dir}"]
+next_key = "Right"
+zoom_key = "equal"
+bin = "blik"
+pkg = "self"
+note = "wgpu on Vulkan, renderer = vulkan (the default from D-110 to journal 0170)"
+
+[blik-glow]
+cmd = ["{blik}", "--verbose", "{file}"]
+grid_cmd = ["{blik}", "--verbose", "--grid", "{dir}"]
+next_key = "Right"
+zoom_key = "equal"
+bin = "blik"
+pkg = "self"
+note = "renderer = glow: eframe's own OpenGL renderer (D-179, T-117)"

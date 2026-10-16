@@ -51,6 +51,8 @@ mod grid;
 #[cfg(feature = "ipc")]
 mod ipc;
 mod tree;
+#[cfg(feature = "video")]
+mod video;
 
 use tree::Focus;
 
@@ -65,7 +67,15 @@ fn window_items(pl: &Playlist, radius: usize) -> Vec<(ItemId, Source)> {
     pl.window_ids(radius)
         .into_iter()
         .filter_map(|id| pl.get(id).map(|it| (id, it.source.clone())))
+        // a video plays through libmpv, never through the picture decoders (T-116)
+        .filter(|(_, src)| video_path(src).is_none())
         .collect()
+}
+
+/// The file of `src` when it is a video blik plays (a local file with a video extension, T-116).
+fn video_path(src: &Source) -> Option<&Path> {
+    src.path()
+        .filter(|p| cfg!(feature = "video") && blik_core::scan::is_video(p))
 }
 
 /// The prefetch radius the budget allows around `id`: sized by the CURRENT entry's decoded bytes when it
@@ -434,6 +444,28 @@ struct App {
     /// The IPC socket, its controllers' observers and key binds (T-063); None without the flag.
     #[cfg(feature = "ipc")]
     ipc: Option<ipc::IpcState>,
+    /// Videos (T-116, D-180): `[plugins] video` and the build feature.
+    videos_on: bool,
+    /// What the mpv core needs from eframe's OpenGL renderer; None on wgpu (videos need glow).
+    #[cfg(feature = "video")]
+    video_setup: Option<video::GlSetup>,
+    /// The mpv core, made on the first video.
+    #[cfg(feature = "video")]
+    video: Option<video::Video>,
+    /// Where the mpv config comes from (`--mpv-config`, `--mpv-profile`).
+    #[cfg(feature = "video")]
+    mpv_cfg: video::MpvConfig,
+    /// Why videos cannot play (no glow, libmpv refused): shown on the video's plate.
+    #[cfg(feature = "video")]
+    video_err: Option<String>,
+    /// The video texture this frame, and the area it was drawn for (logical points).
+    #[cfg(feature = "video")]
+    video_tex: Option<egui::TextureId>,
+    #[cfg(feature = "video")]
+    video_area: Option<egui::Rect>,
+    /// The one-line hint on the first video of a session was shown (D-180).
+    #[cfg(feature = "video")]
+    video_hint_shown: bool,
     /// The compare view (T-051, D-136): the reference picture, its view and the link; None = one pane.
     compare: Option<blik_core::compare::Compare>,
     /// The split the compare view last drew (`v` flips it).
@@ -647,6 +679,22 @@ fn bulk_verb(op: EditOp) -> &'static str {
     }
 }
 
+/// What the mpv core needs from eframe at start: its OpenGL context, the GL loader and the window's
+/// Wayland display (T-116). None on wgpu or off Wayland: videos then show why they cannot play.
+#[cfg(feature = "video")]
+fn video_setup(cc: &eframe::CreationContext<'_>) -> Option<video::GlSetup> {
+    use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
+    let wl_display = match cc.display_handle().map(|d| d.as_raw()) {
+        Ok(RawDisplayHandle::Wayland(h)) => h.display.as_ptr() as usize,
+        _ => return None,
+    };
+    Some(video::GlSetup {
+        gl: cc.gl.clone()?,
+        get_proc_address: cc.get_proc_address.clone()?,
+        wl_display,
+    })
+}
+
 fn mtime_of(path: &Path) -> Option<std::time::SystemTime> {
     std::fs::metadata(path).and_then(|m| m.modified()).ok()
 }
@@ -672,11 +720,21 @@ impl App {
                     info.name, info.device_type, info.backend
                 );
             }
+            if let Some(gl) = cc.gl.as_ref() {
+                use eframe::glow::HasContext;
+                // SAFETY: a plain string query on eframe's current context
+                let name = unsafe { gl.get_parameter_string(eframe::glow::RENDERER) };
+                println!("blik: renderer {name} (glow)");
+            }
         }
         // The config-derived settings (the keymap, cull bins, and the [perf]/[cull]/[view] tunables).
         let keymap = loaded.keymap;
         let key_text = key_texts(&keymap);
         let ui_chrome = loaded.ui_chrome;
+        let plugins_video = loaded.plugins_video;
+        // Videos play through libmpv on eframe's OpenGL renderer (D-179): keep what it needs.
+        #[cfg(feature = "video")]
+        let video_setup = video_setup(cc);
         let targets = loaded.targets;
         let thumb_workers = loaded.thumb_workers;
         let thumb_cache = loaded.perf_thumb_cache;
@@ -756,11 +814,21 @@ impl App {
         }
         // Wake the UI (a repaint) whenever a background decode lands - keeps idle CPU at ~0.
         let ctx = cc.egui_ctx.clone();
-        // GPU max texture dimension (wgpu defaults to 8192); larger images are downscaled before upload.
+        // GPU max texture dimension (wgpu defaults to 8192); larger images are downscaled before
+        // upload or shown in tiles (T-115). glow asks the driver and keeps at most wgpu's 8192, so
+        // both renderers take the same, tested path (radeonsi took a 1600x32000 strip whole: strip-test
+        // failed on it, journal 0170).
         let max_tex = cc
             .wgpu_render_state
             .as_ref()
             .map(|rs| rs.device.limits().max_texture_dimension_2d)
+            .or_else(|| {
+                use eframe::glow::HasContext;
+                // SAFETY: a plain integer query on eframe's current context
+                cc.gl.as_ref().map(|gl| unsafe {
+                    (gl.get_parameter_i32(eframe::glow::MAX_TEXTURE_SIZE) as u32).min(8192)
+                })
+            })
             .unwrap_or(8192);
         let prefetch = Prefetcher::new(
             {
@@ -843,6 +911,21 @@ impl App {
             osd_overlays: BTreeMap::new(),
             #[cfg(feature = "ipc")]
             ipc: None,
+            videos_on: cfg!(feature = "video") && plugins_video,
+            #[cfg(feature = "video")]
+            video_setup,
+            #[cfg(feature = "video")]
+            video: None,
+            #[cfg(feature = "video")]
+            mpv_cfg: video::MpvConfig::default(),
+            #[cfg(feature = "video")]
+            video_err: None,
+            #[cfg(feature = "video")]
+            video_tex: None,
+            #[cfg(feature = "video")]
+            video_area: None,
+            #[cfg(feature = "video")]
+            video_hint_shown: false,
             compare: None,
             compare_split: blik_core::compare::Split::SideBySide,
             ref_tex: None,
@@ -1709,6 +1792,169 @@ impl App {
         // image-display-duration counts per picture; a controller moves the cursor too).
         self.slide_timer.restart(Instant::now());
         self.refocus();
+    }
+
+    /// The current file when it is a video the viewer shows whole (not the grid, the compare view, the
+    /// collage or a crop): it plays through libmpv (T-116).
+    fn video_shown(&self) -> Option<PathBuf> {
+        if !self.videos_on
+            || self.mode != Mode::Viewer
+            || self.compare.is_some()
+            || self.collage.is_some()
+            || self.crop.is_some()
+        {
+            return None;
+        }
+        self.playlist
+            .current()
+            .and_then(|it| video_path(&it.source))
+            .map(Path::to_path_buf)
+    }
+
+    /// Before the frame draws: start the mpv core on the first video, load the current one, draw its
+    /// frame into the texture `video_content` shows; leaving a video stops it (T-116, D-180).
+    #[cfg(feature = "video")]
+    fn video_frame(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        let Some(path) = self.video_shown() else {
+            if let Some(v) = self.video.as_mut() {
+                v.stop();
+            }
+            self.video_tex = None;
+            return;
+        };
+        if self.video.is_none() && self.video_err.is_none() {
+            let made = match &self.video_setup {
+                None => Err(
+                    "videos play on the OpenGL renderer: set [perf] renderer = \"glow\""
+                        .to_string(),
+                ),
+                Some(setup) => video::Video::new(setup, ctx, &self.mpv_cfg, self.verbose),
+            };
+            match made {
+                Ok(v) => self.video = Some(v),
+                Err(e) => {
+                    eprintln!("blik: {e}");
+                    self.alert(e.clone());
+                    self.video_err = Some(e);
+                }
+            }
+        }
+        if self.video.as_ref().is_some_and(|v| v.shut_down()) {
+            // mpv's own quit (a binding or a script): blik follows, as the mpv window would close
+            self.video_tex = None;
+            self.request_quit(ctx);
+            return;
+        }
+        let Some(v) = self.video.as_mut() else {
+            self.video_tex = None;
+            return;
+        };
+        v.load(&path);
+        let ppp = ctx.pixels_per_point();
+        let area = self.video_area.unwrap_or_else(|| ctx.content_rect());
+        let size = (
+            (area.width() * ppp).round() as i32,
+            (area.height() * ppp).round() as i32,
+        );
+        self.video_tex = Some(v.frame(frame, size));
+        if !self.video_hint_shown {
+            self.video_hint_shown = true;
+            self.status = Some(
+                "video: mpv's keys - arrows seek, space pause, m mute, 9 / 0 volume, < > next file, \
+                 ctrl+m mark"
+                    .into(),
+            );
+        }
+    }
+
+    /// A key on a video (D-180): blik's `[keys.video]` keys run as usual (false); the digits only
+    /// while the cull is armed; Right on the last frame goes to the next file; every other key goes
+    /// to mpv by its input.conf name (true = taken).
+    #[cfg(feature = "video")]
+    fn video_key(&mut self, chord: &KeyChord, repeat: bool, ctx: &egui::Context) -> bool {
+        match self.keymap.lookup(Mode::Video, chord) {
+            Some(Command::MoveToTarget(_) | Command::CopyToTarget(_)) if !self.cull_armed => {}
+            Some(_) => return false,
+            None => {}
+        }
+        let Some(v) = self.video.as_ref() else {
+            return true;
+        };
+        if chord.key == Key::Right && chord.mods == Mods::NONE && v.at_end() {
+            if !repeat {
+                self.execute(Command::Next, ctx);
+            }
+            return true;
+        }
+        if let Some(name) = chord.mpv_name() {
+            v.key(&name);
+        }
+        true
+    }
+
+    /// The viewer on a video: its frame over black, the mouse handed to mpv (its OSC, right click
+    /// pause, the wheel's volume, D-180).
+    #[cfg(feature = "video")]
+    fn video_content(&mut self, ui: &egui::Ui, ctx: &egui::Context, rect: egui::Rect) {
+        self.video_area = Some(rect);
+        let painter = ui.painter();
+        painter.rect_filled(rect, 0.0, egui::Color32::BLACK);
+        match self.video_tex {
+            Some(id) => {
+                // libmpv draws the framebuffer top row first and letterboxes inside it
+                let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+                painter.image(id, rect, uv, egui::Color32::WHITE);
+            }
+            None => {
+                let why = self.video_err.as_deref().unwrap_or("starting the video");
+                painter.text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    why,
+                    egui::FontId::proportional(18.0),
+                    color(self.palette.accent),
+                );
+            }
+        }
+        let Some(v) = self.video.as_ref() else {
+            return;
+        };
+        let ppp = ctx.pixels_per_point();
+        let px = |p: egui::Pos2| {
+            (
+                ((p.x - rect.min.x) * ppp).round() as i32,
+                ((p.y - rect.min.y) * ppp).round() as i32,
+            )
+        };
+        let hovered = ctx.pointer_hover_pos().is_some_and(|p| rect.contains(p));
+        let events = ctx.input(|i| i.events.clone());
+        for e in events {
+            match e {
+                egui::Event::PointerMoved(p) if rect.contains(p) => {
+                    let (x, y) = px(p);
+                    v.mouse_move(x, y);
+                }
+                // a release always goes, so no button stays down in mpv
+                egui::Event::PointerButton {
+                    pos,
+                    button,
+                    pressed,
+                    ..
+                } if !pressed || rect.contains(pos) => {
+                    let (x, y) = px(pos);
+                    v.mouse_move(x, y);
+                    v.button(video::button_name(button), pressed);
+                }
+                egui::Event::MouseWheel { delta, .. } if hovered && delta.y != 0.0 => {
+                    v.key(if delta.y > 0.0 {
+                        "WHEEL_UP"
+                    } else {
+                        "WHEEL_DOWN"
+                    });
+                }
+                _ => {}
+            }
+        }
     }
 
     /// `p` and IPC `pause` (mpv's): hold or release the slideshow and the animation together. The
@@ -2742,6 +2988,8 @@ impl App {
             Command::Help => {
                 self.help = Some(if self.tree.focused() {
                     Mode::Tree
+                } else if self.video_shown().is_some() {
+                    Mode::Video
                 } else if self.compare.is_some() {
                     Mode::Compare
                 } else if self.collage.is_some() && self.mode == Mode::Viewer {
@@ -2840,6 +3088,9 @@ impl App {
                 if let Some(id) = self.playlist.current_id() {
                     self.playlist.mark_toggle(id);
                     self.status = Some(format!("{} marked", self.playlist.marked_count()));
+                    if self.verbose {
+                        println!("blik: marked {}", self.playlist.marked_count());
+                    }
                 }
             }
             Command::MarkClear => {
@@ -3319,8 +3570,13 @@ impl App {
 
 impl eframe::App for App {
     /// The window is closing (q, Escape, the compositor's close): remember where the viewer was.
-    fn on_exit(&mut self) {
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.note_session();
+        // the mpv core: its renderer goes while eframe's OpenGL context is still current
+        #[cfg(feature = "video")]
+        if let Some(v) = self.video.as_mut() {
+            v.close();
+        }
         // IPC (T-063): `shutdown` to every controller, then the socket file goes.
         #[cfg(feature = "ipc")]
         if let Some(st) = &self.ipc {
@@ -3337,9 +3593,14 @@ impl eframe::App for App {
         let _ = ctx;
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.frame_start = Instant::now();
         let ctx = ui.ctx().clone();
+        // A video's frame, drawn into its texture before anything else paints (T-116).
+        #[cfg(feature = "video")]
+        self.video_frame(&ctx, frame);
+        #[cfg(not(feature = "video"))]
+        let _ = frame;
         // The first frame knows the window: bound the first decodes by it before asking for any, so a
         // big JPEG paints first from its scaled decode (T-081). The draw region set below is at most
         // this size, so it never asks for a second decode.
@@ -3677,6 +3938,8 @@ impl eframe::App for App {
         // The tree's own table while the panel has the focus; the content's table otherwise.
         let key_mode = if self.tree.focused() {
             Mode::Tree
+        } else if self.video_shown().is_some() {
+            Mode::Video
         } else if self.compare.is_some() && self.mode == Mode::Viewer {
             Mode::Compare
         } else if self.collage.is_some() && self.mode == Mode::Viewer {
@@ -3712,6 +3975,14 @@ impl eframe::App for App {
             // A controller's `keybind` (T-063) owns its key while bound, over blik's own binding.
             #[cfg(feature = "ipc")]
             if self.ipc_key(&chord, repeat, &ctx) {
+                if self.quit_confirmed {
+                    return;
+                }
+                continue;
+            }
+            // A video (T-116, D-180): mpv takes every key blik does not keep.
+            #[cfg(feature = "video")]
+            if key_mode == Mode::Video && self.video_key(&chord, repeat, &ctx) {
                 if self.quit_confirmed {
                     return;
                 }
@@ -3874,6 +4145,13 @@ impl App {
             strips: self.strip_detect && collage_rects.is_none(),
         });
         let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
+        // A video plays in the whole area; the mouse is mpv's (T-116, D-180).
+        #[cfg(feature = "video")]
+        if collage_rects.is_none() && self.video_shown().is_some() {
+            let _ = resp;
+            self.video_content(ui, &ctx, rect);
+            return;
+        }
         // Compare view (D-136): the active picture draws in the first cell, the reference in the second.
         self.compare_fix();
         let cells = self.compare_cells(rect);
@@ -5800,7 +6078,7 @@ fn resolve_sources(
                 imgs.extend(set?);
             } else if p.is_dir() {
                 imgs.extend(scan_dir_with(p, recursive));
-            } else if blik_core::scan::is_image(p) {
+            } else if blik_core::scan::is_listed(p) {
                 imgs.push(p.clone());
             }
         }
@@ -5901,6 +6179,9 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...>
                    observe_property, keybind, ...); with nothing named, blik starts empty and waits
   --image-display-duration=SECS|inf  mpv's slideshow: next picture every SECS (inf = hold)
   --http-header-fields='Name: value,...'  headers sent with every URL (a login token)
+  --mpv-config=DIR --mpv-profile=NAME  the mpv folder and profile videos use (default
+                   ~/.config/blik/mpv): a video plays through libmpv with mpv's keys, mouse and
+                   on-screen controls; blik keeps its file keys ([keys.video])
   --selftest <dir|file>          headless scan + prefetch benchmark (read-only)
   --selftest-thumbs <dir> [max]  headless thumbnail-pool benchmark (read-only)
   --selftest-collage <dir> [count]  two collage pages decoded at cell size: time, memory (read-only)
@@ -5916,6 +6197,10 @@ struct MpvFlags {
     duration: Option<Option<f32>>,
     /// `--http-header-fields="Name: value,..."`, every URL's request headers.
     headers: Vec<(String, String)>,
+    /// `--mpv-config=DIR`: the mpv folder videos read (mpv.conf, input.conf, scripts/; D-180).
+    mpv_config: Option<PathBuf>,
+    /// `--mpv-profile=NAME`: a profile of that config applied to videos (a media library organizer's uosc + thumbfast).
+    mpv_profile: Option<String>,
 }
 
 impl MpvFlags {
@@ -5943,6 +6228,21 @@ impl MpvFlags {
                 Ok(h) => self.headers.extend(h),
                 Err(e) => usage_error(&e),
             },
+            "--mpv-config" | "--mpv-profile" => {
+                if !cfg!(feature = "video") {
+                    usage_error(&format!(
+                        "{name}: videos not compiled in (cargo feature `video`)"
+                    ));
+                }
+                if value.is_empty() {
+                    usage_error(&format!("{name} needs a value"));
+                }
+                if name == "--mpv-config" {
+                    self.mpv_config = Some(PathBuf::from(value));
+                } else {
+                    self.mpv_profile = Some(value);
+                }
+            }
             other => usage_error(&format!("unknown flag '{other}'")),
         }
     }
@@ -5961,6 +6261,7 @@ fn features_line() -> String {
         ("http", cfg!(feature = "http")),
         ("chrome-icons", cfg!(feature = "chrome-icons")),
         ("wasm", cfg!(feature = "wasm")),
+        ("video", cfg!(feature = "video")),
     ];
     let on: Vec<&str> = all.iter().filter(|(_, on)| *on).map(|(n, _)| *n).collect();
     if on.is_empty() {
@@ -6075,12 +6376,14 @@ fn main() -> eframe::Result<()> {
                 Some(p) => config_path = Some(PathBuf::from(p)),
                 None => usage_error("--config needs a PATH"),
             },
-            "--input-ipc-server" | "--image-display-duration" | "--http-header-fields" => {
-                match args.next() {
-                    Some(v) => mpv.set(&a, v),
-                    None => usage_error(&format!("{a} needs a value")),
-                }
-            }
+            "--input-ipc-server"
+            | "--image-display-duration"
+            | "--http-header-fields"
+            | "--mpv-config"
+            | "--mpv-profile" => match args.next() {
+                Some(v) => mpv.set(&a, v),
+                None => usage_error(&format!("{a} needs a value")),
+            },
             // `init` as the first non-flag argument is the subcommand (flags may precede it); a file
             // literally named init opens as `./init`.
             "init" if paths.is_empty() && !init => init = true,
@@ -6228,6 +6531,8 @@ fn main() -> eframe::Result<()> {
         let w = loaded.keymap.apply_profile(profile);
         loaded.warnings.extend(w);
     }
+    // Videos (T-116, D-180): lists hold them beside the pictures when this build plays them.
+    blik_core::scan::set_list_videos(cfg!(feature = "video") && loaded.plugins_video);
     // URL pictures (T-064, D-134, D-128): `[plugins] http` and `[http] max_mb`, before any list is read.
     blik_core::source::configure_http(loaded.plugins_http, loaded.http_max_mb as u64);
     // Runtime targets saved from the tree (v0.5) sit OVER the config [targets], slot by slot.
@@ -6392,14 +6697,24 @@ fn main() -> eframe::Result<()> {
 
     // Config was already loaded above (needed for the sort); App::new pulls its settings from it.
     let gpu = loaded.perf_gpu;
+    // D-179, T-117 (journal 0170): glow is the default only in builds that play videos.
+    let renderer = loaded.perf_renderer.unwrap_or(if cfg!(feature = "video") {
+        blik_core::config::Renderer::Glow
+    } else {
+        blik_core::config::Renderer::Vulkan
+    });
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1280.0, 800.0])
             .with_app_id("blik")
             .with_title("blik"),
-        renderer: eframe::Renderer::Wgpu,
+        renderer: if gpu && renderer == blik_core::config::Renderer::Glow {
+            eframe::Renderer::Glow
+        } else {
+            eframe::Renderer::Wgpu
+        },
         wgpu_options: if gpu {
-            gpu_renderer(loaded.perf_renderer)
+            gpu_renderer(renderer)
         } else {
             cpu_renderer()
         },
@@ -6429,6 +6744,13 @@ fn main() -> eframe::Result<()> {
             }
             if let Some(secs) = mpv.duration {
                 app.set_display_duration(secs);
+            }
+            #[cfg(feature = "video")]
+            {
+                app.mpv_cfg = video::MpvConfig {
+                    dir: mpv.mpv_config.clone(),
+                    profile: mpv.mpv_profile.clone(),
+                };
             }
             #[cfg(feature = "ipc")]
             if let Some((listener, path)) = ipc_listener {
@@ -6471,7 +6793,8 @@ fn gpu_renderer(renderer: blik_core::config::Renderer) -> eframe::egui_wgpu::Wgp
     use eframe::wgpu;
     let mut setup = WgpuSetupCreateNew::without_display_handle();
     match renderer {
-        Renderer::VulkanPerformance => return WgpuConfiguration::default(),
+        // glow does not use wgpu at all; the default is never read
+        Renderer::VulkanPerformance | Renderer::Glow => return WgpuConfiguration::default(),
         Renderer::Gl => setup.instance_descriptor.backends = wgpu::Backends::GL,
         Renderer::Vulkan => {
             let base = setup.device_descriptor.clone();

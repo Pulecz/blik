@@ -41,6 +41,11 @@ test-package:
 strip-test:
     python -I scripts/strip-test.py
 
+# T-116: videos inside blik through libmpv (keys, mouse, IPC, the end, cull; 4K60 drops and CPU against
+# mpv; `video = false`), headless with the kit's private sound (needs bench-build and S22's clips)
+video-test: bench-build
+    python -I scripts/video-test.py
+
 # T-090 / T-098: the histogram in the `i` overlay, headless (BLIK= a blik with `wasm`)
 plugin-test:
     python -I scripts/plugin-test.py
@@ -120,11 +125,11 @@ uninstall:
 
 # build target/release/blik with the package's features (heif, jxl, ...): the bench's blik contender
 bench-build:
-    cargo build --release -p blik --no-default-features --features turbo,avif-out,heif,libwebp,png-squeeze,jxl,ipc,http,wasm
+    cargo build --release -p blik --no-default-features --features turbo,avif-out,heif,libwebp,png-squeeze,jxl,ipc,http,wasm,video
 
 # bench_kit's C-11 build (D-176): bench-build plus the bench-only knobs, into target/bench-knobs/
 bench-build-knobs:
-    CARGO_TARGET_DIR=target/bench-knobs cargo build --release -p blik --no-default-features --features turbo,avif-out,heif,libwebp,png-squeeze,jxl,ipc,http,wasm,bench-knobs
+    CARGO_TARGET_DIR=target/bench-knobs cargo build --release -p blik --no-default-features --features turbo,avif-out,heif,libwebp,png-squeeze,jxl,ipc,http,wasm,video,bench-knobs
 
 # decode every bench image set headless with target/release/blik (T-022; no window, read-only)
 bench-decode:

@@ -67,10 +67,39 @@ pub const IMG_EXTS: &[&str] = &[
 
 /// Whether `p` has an image extension (case-insensitive).
 pub fn is_image(p: &Path) -> bool {
+    has_ext(p, IMG_EXTS)
+}
+
+/// Extensions a list takes as videos when the viewer plays them through libmpv (T-116, D-180).
+pub const VIDEO_EXTS: &[&str] = &[
+    "mp4", "m4v", "mkv", "webm", "mov", "avi", "wmv", "flv", "mpg", "mpeg", "ts", "mts", "m2ts",
+    "3gp", "ogv",
+];
+
+/// Whether `p` has a video extension (case-insensitive).
+pub fn is_video(p: &Path) -> bool {
+    has_ext(p, VIDEO_EXTS)
+}
+
+fn has_ext(p: &Path, exts: &[&str]) -> bool {
     p.extension()
         .and_then(|e| e.to_str())
-        .map(|e| IMG_EXTS.contains(&e.to_ascii_lowercase().as_str()))
+        .map(|e| exts.contains(&e.to_ascii_lowercase().as_str()))
         .unwrap_or(false)
+}
+
+/// Whether scans list videos too: the GUI turns it on at start when it can play them (the `video`
+/// build feature, `[plugins] video`); the CLI's batch commands never do, so they stay pictures only.
+static LIST_VIDEOS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Let every later scan list videos beside the pictures (the GUI, once, at start).
+pub fn set_list_videos(on: bool) {
+    LIST_VIDEOS.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether a scan lists `p`: a picture, or a video once [`set_list_videos`] is on.
+pub fn is_listed(p: &Path) -> bool {
+    is_image(p) || (LIST_VIDEOS.load(std::sync::atomic::Ordering::Relaxed) && is_video(p))
 }
 
 /// List image files in `root` - the immediate directory only (non-recursive), staying on ONE filesystem
@@ -110,7 +139,7 @@ fn image_walk(root: &Path, recursive: bool) -> impl Iterator<Item = PathBuf> {
                 || !e.file_name().to_string_lossy().starts_with('.')
         })
         .filter_map(Result::ok)
-        .filter(|e| e.file_type().is_file() && is_image(e.path()))
+        .filter(|e| e.file_type().is_file() && is_listed(e.path()))
         .map(walkdir::DirEntry::into_path)
 }
 
@@ -229,6 +258,23 @@ pub fn image_set(path: &Path) -> Option<Result<Vec<PathBuf>, String>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn videos_are_listed_only_once_the_gui_turns_them_on() {
+        use std::path::Path;
+        assert!(super::is_video(Path::new("a/clip.MKV")));
+        assert!(super::is_video(Path::new("clip.mp4")));
+        assert!(!super::is_video(Path::new("photo.jpg")));
+        assert!(!super::is_image(Path::new("clip.webm")));
+        // the CLI's default: pictures only
+        assert!(!super::is_listed(Path::new("clip.mp4")));
+        assert!(super::is_listed(Path::new("photo.jpg")));
+        super::set_list_videos(true);
+        let on = super::is_listed(Path::new("clip.mp4"));
+        super::set_list_videos(false);
+        assert!(on);
+        assert!(!super::is_listed(Path::new("clip.mp4")));
+    }
+
     #[test]
     fn an_image_set_lists_its_files_relative_to_itself() {
         let d = std::env::temp_dir().join(format!("blik-set-{}", std::process::id()));

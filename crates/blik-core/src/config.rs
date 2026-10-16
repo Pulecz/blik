@@ -226,8 +226,9 @@ pub struct LoadedConfig {
     /// The `--no-gpu` flag sets it for one run.
     pub perf_gpu: bool,
     /// `[perf] renderer` (T-048, D-110): how blik draws on the graphics card. Ignored when `gpu` is
-    /// false.
-    pub perf_renderer: Renderer,
+    /// false. None = the build's default: glow with the `video` feature, vulkan without (D-179,
+    /// T-117: pictures on glow failed the 5 % bar, so glow is the default only where videos need it).
+    pub perf_renderer: Option<Renderer>,
     /// `[perf] thumb_cache` (default false; T-015, D-112): the grid reads and writes the freedesktop
     /// thumbnail cache (`thumb_cache`).
     pub perf_thumb_cache: bool,
@@ -327,6 +328,8 @@ pub struct LoadedConfig {
     pub plugins_wasm: bool,
     /// `[plugins] histogram` (default true; T-098): the RGB histogram in the `i` info overlay.
     pub plugins_histogram: bool,
+    /// `[plugins] video` (default true when compiled in; T-116, D-180): false = lists hold no videos.
+    pub plugins_video: bool,
     /// `[ipc] server = "auto"` (T-066, D-132; default "off"): every start opens a socket at
     /// `$XDG_RUNTIME_DIR/blik/blik-<pid>.sock` without the flag.
     pub ipc_server_auto: bool,
@@ -364,7 +367,7 @@ impl LoadedConfig {
             thumb_workers: DEFAULT_THUMB_WORKERS,
             cache_mb: DEFAULT_CACHE_MB,
             perf_gpu: true,
-            perf_renderer: Renderer::Vulkan,
+            perf_renderer: None,
             perf_thumb_cache: false,
             cull_arm_on_start: false,
             cull_companions: crate::fileops::CompanionRule::builtin(),
@@ -407,6 +410,7 @@ impl LoadedConfig {
             plugins_http: true,
             plugins_wasm: true,
             plugins_histogram: true,
+            plugins_video: true,
             plugins_ipc: true,
             ipc_server_auto: false,
             ui_chrome: crate::chrome::Chrome::Minimal,
@@ -592,7 +596,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
     ),
     ("undo", &["depth"]),
     ("ui", &["chrome", "picker_path_line"]),
-    ("plugins", &["http", "ipc", "wasm", "histogram"]),
+    ("plugins", &["http", "ipc", "wasm", "histogram", "video"]),
     ("ipc", &["server"]),
     ("http", &["max_mb"]),
     ("clipboard", &["image_command", "text_command"]),
@@ -817,6 +821,7 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     cfg.plugins_ipc = section_bool(&table, "plugins", "ipc", true, label, w);
     cfg.plugins_wasm = section_bool(&table, "plugins", "wasm", true, label, w);
     cfg.plugins_histogram = section_bool(&table, "plugins", "histogram", true, label, w);
+    cfg.plugins_video = section_bool(&table, "plugins", "video", true, label, w);
     cfg.ipc_server_auto =
         section_choice(&table, "ipc", "server", &["off", "auto"], "off", label, w) == "auto";
     cfg.http_max_mb = section_integer(
@@ -1407,6 +1412,8 @@ pub enum Renderer {
     VulkanPerformance,
     /// OpenGL only: the fastest start.
     Gl,
+    /// eframe's own OpenGL renderer (glow), not wgpu: what videos play through (D-179, T-117).
+    Glow,
 }
 
 impl FromStr for Renderer {
@@ -1416,37 +1423,40 @@ impl FromStr for Renderer {
             "vulkan" => Ok(Renderer::Vulkan),
             "vulkan-performance" => Ok(Renderer::VulkanPerformance),
             "gl" => Ok(Renderer::Gl),
+            "glow" => Ok(Renderer::Glow),
             other => Err(format!(
-                "renderer '{other}' is not one of vulkan | vulkan-performance | gl"
+                "renderer '{other}' is not one of vulkan | vulkan-performance | gl | glow"
             )),
         }
     }
 }
 
-/// Parse `[perf] renderer` (default vulkan). A wrong value warns and keeps vulkan.
+/// Parse `[perf] renderer` (unset = None, the build's default). A wrong value warns and keeps the
+/// build's default.
 fn perf_renderer_from_toml(
     table: &toml::Table,
     label: &str,
     warnings: &mut Vec<String>,
-) -> Renderer {
-    let Some(v) = table
+) -> Option<Renderer> {
+    let v = table
         .get("perf")
         .and_then(|e| e.as_table())
-        .and_then(|e| e.get("renderer"))
-    else {
-        return Renderer::Vulkan;
-    };
+        .and_then(|e| e.get("renderer"))?;
     match v.as_str() {
-        Some(s) => s.parse().unwrap_or_else(|e: String| {
-            warnings.push(format!("config: {label} [perf] {e}, using vulkan"));
-            Renderer::Vulkan
-        }),
+        Some(s) => s
+            .parse()
+            .map_err(|e: String| {
+                warnings.push(format!(
+                    "config: {label} [perf] {e}, using the build's default"
+                ));
+            })
+            .ok(),
         None => {
             warnings.push(format!(
-                "config: {label} [perf] renderer must be a string (vulkan | vulkan-performance | gl), \
-                 using vulkan"
+                "config: {label} [perf] renderer must be a string (vulkan | vulkan-performance | gl | \
+                 glow), using the build's default"
             ));
-            Renderer::Vulkan
+            None
         }
     }
 }
@@ -1728,6 +1738,7 @@ fn apply_keys(keymap: &mut Keymap, table: &toml::Table, label: &str) -> Vec<Stri
                 "tree" => Mode::Tree,
                 "compare" => Mode::Compare,
                 "collage" => Mode::Collage,
+                "video" => Mode::Video,
                 other => {
                     warnings.push(format!(
                         "config: {label} unknown mode '[keys.{other}]' ignored"
@@ -2242,8 +2253,11 @@ mod tests {
     fn plugins_wasm_and_histogram_parse() {
         let cfg = parse("", "t");
         assert!(cfg.plugins_wasm && cfg.plugins_histogram);
-        let cfg = parse("[plugins]\nwasm = false\nhistogram = false\n", "t");
-        assert!(!cfg.plugins_wasm && !cfg.plugins_histogram);
+        let cfg = parse(
+            "[plugins]\nwasm = false\nhistogram = false\nvideo = false\n",
+            "t",
+        );
+        assert!(!cfg.plugins_wasm && !cfg.plugins_histogram && !cfg.plugins_video);
         assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
         let cfg = parse("[plugins]\nhistogram = 3\n", "t");
         assert!(cfg.plugins_histogram);
@@ -2529,21 +2543,29 @@ mod tests {
     fn perf_renderer_parses_defaults_and_warns() {
         let mut w = Vec::new();
         let get = |text: &str, w: &mut Vec<String>| perf_renderer_from_toml(&table(text), "t", w);
-        assert_eq!(get("", &mut w), Renderer::Vulkan);
-        assert_eq!(get("[perf]\nrenderer = \"gl\"\n", &mut w), Renderer::Gl);
+        assert_eq!(get("", &mut w), None);
+        assert_eq!(
+            get("[perf]\nrenderer = \"gl\"\n", &mut w),
+            Some(Renderer::Gl)
+        );
         assert_eq!(
             get("[perf]\nrenderer = \"Vulkan-Performance\"\n", &mut w),
-            Renderer::VulkanPerformance
+            Some(Renderer::VulkanPerformance)
+        );
+        assert_eq!(
+            get("[perf]\nrenderer = \"glow\"\n", &mut w),
+            Some(Renderer::Glow)
+        );
+        assert_eq!(
+            get("[perf]\nrenderer = \"vulkan\"\n", &mut w),
+            Some(Renderer::Vulkan)
         );
         assert!(w.is_empty(), "{w:?}");
-        assert_eq!(
-            get("[perf]\nrenderer = \"metal\"\n", &mut w),
-            Renderer::Vulkan
-        );
-        assert_eq!(get("[perf]\nrenderer = 1\n", &mut w), Renderer::Vulkan);
+        assert_eq!(get("[perf]\nrenderer = \"metal\"\n", &mut w), None);
+        assert_eq!(get("[perf]\nrenderer = 1\n", &mut w), None);
         assert_eq!(w.len(), 2, "{w:?}");
         assert!(
-            w[0].contains("vulkan | vulkan-performance | gl"),
+            w[0].contains("vulkan | vulkan-performance | gl | glow"),
             "{}",
             w[0]
         );

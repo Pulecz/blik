@@ -1,0 +1,32 @@
+# date: 2026-10-16
+# host: desktop
+# kernel: 7.2.9-arch1-1
+# cpu: AMD Ryzen 9 9950X3D 16-Core Processor
+# governor: powersave
+# sway: sway 1:1.12-4
+# mesa: mesa 1:26.2.4-1
+# grim: grim 1.5.0-2
+# wtype: wtype 0.4-2
+# output: HEADLESS-1 3440x1440@175Hz scale 1.0
+# contender_cpus: big: 0-7,16-23 (L3 96 MB)
+# rig: headless {"wayland": "wayland-1", "swaysock": "/tmp/bench-kit-blik-1000/sway-ipc.1000.241434.sock", "x11": ":1", "mode": "3440x1440@175Hz", "reserved_top_bottom": [0, 24], "render_node": "/dev/dri/renderD128", "renderer": "gles2"}
+# no_net: yes (bench_kit NO_NET)
+# titlebar: none (the kit's sway-bench.conf)
+# probe: grim region probe, PAUSED from each launch until its window maps (D-117) and during idle / occluded / panel windows (journal 0099)
+# capture: probe_capture_ms: open_t_image, open_t_map, open_t_change, next_t_image, probe_delta_internal
+# set: public-strips
+# blik_chrome: minimal (bench/seed/blik*/blik/config.toml)
+# metric units: ms | pct | kB | ratio; valid=no rows are kept for the record and excluded from the charts
+viewer,version,condition,metric,unit,run,value,valid,note
+blik,blik 0.6.42 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http wasm),first-run,open_t_map,ms,0,52.2,no,"wgpu on Vulkan, renderer = vulkan (the default since D-110); app_id=blik class=None shell=xdg_shell rect=3440x1416; no image content within 60s"
+blik-glow,blik 0.6.42 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http wasm),first-run,open_t_map,ms,0,33.6,no,"renderer = glow: eframe's own OpenGL renderer (D-179, T-117); app_id=blik class=None shell=xdg_shell rect=3440x1416; no image content within 60s"
+blik,blik 0.6.42 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http wasm),warm,open_t_map,ms,1,56.7,no,"wgpu on Vulkan, renderer = vulkan (the default since D-110); app_id=blik class=None shell=xdg_shell rect=3440x1416; no image content within 20s"
+blik-glow,blik 0.6.42 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http wasm),warm,open_t_map,ms,1,33.0,no,"renderer = glow: eframe's own OpenGL renderer (D-179, T-117); app_id=blik class=None shell=xdg_shell rect=3440x1416; no image content within 20s"
+blik,blik 0.6.42 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http wasm),warm,open_t_map,ms,2,56.5,no,"wgpu on Vulkan, renderer = vulkan (the default since D-110); app_id=blik class=None shell=xdg_shell rect=3440x1416; no image content within 20s"
+blik-glow,blik 0.6.42 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http wasm),warm,open_t_map,ms,2,36.1,no,"renderer = glow: eframe's own OpenGL renderer (D-179, T-117); app_id=blik class=None shell=xdg_shell rect=3440x1416; no image content within 20s"
+blik,blik 0.6.42 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http wasm),warm,open_t_map,ms,3,57.5,no,"wgpu on Vulkan, renderer = vulkan (the default since D-110); app_id=blik class=None shell=xdg_shell rect=3440x1416; no image content within 20s"
+blik-glow,blik 0.6.42 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http wasm),warm,open_t_map,ms,3,32.9,no,"renderer = glow: eframe's own OpenGL renderer (D-179, T-117); app_id=blik class=None shell=xdg_shell rect=3440x1416; no image content within 20s"
+blik,blik 0.6.42 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http wasm),warm,open_t_map,ms,4,57.3,no,"wgpu on Vulkan, renderer = vulkan (the default since D-110); app_id=blik class=None shell=xdg_shell rect=3440x1416; no image content within 20s"
+blik-glow,blik 0.6.42 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http wasm),warm,open_t_map,ms,4,35.9,no,"renderer = glow: eframe's own OpenGL renderer (D-179, T-117); app_id=blik class=None shell=xdg_shell rect=3440x1416; no image content within 20s"
+blik,blik 0.6.42 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http wasm),warm,open_t_map,ms,5,56.2,no,"wgpu on Vulkan, renderer = vulkan (the default since D-110); app_id=blik class=None shell=xdg_shell rect=3440x1416; no image content within 20s"
+blik-glow,blik 0.6.42 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http wasm),warm,open_t_map,ms,5,34.5,no,"renderer = glow: eframe's own OpenGL renderer (D-179, T-117); app_id=blik class=None shell=xdg_shell rect=3440x1416; no image content within 20s"

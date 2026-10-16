@@ -94,6 +94,14 @@ comparison. Medians in ms, blik before (0.6.36) -> after (0.6.38).
 The controls' window map rose 3-20 % and the probe's capture 10.5 % since 10-13: the rig's
 drift, which also sits in blik's map and first-change times.
 
+## T-117: blik on glow vs wgpu (2026-10-16, headless, journal 0170)
+The same 0.6.42 release binary, `[perf] renderer = "vulkan"` against `"glow"`, bench_kit's
+headless rig at 3440 x 1416, medians (public-camera n 10, public-sizes n 5): open 106 -> 84 ms
+and 78 -> 59 ms; next 24.0 -> 26.7 ms (spread 18-38) and 21.0 -> 21.1; zoom step 10.6 -> 10.4;
+idle VRAM 140 -> 163 MB (camera) and 160 -> 100 MB (sizes). The VRAM on camera missed the 5 %
+bar: glow is the default of a build with videos only. public-strips gave no valid row on
+either (the probe saw no content); `just strip-test` passes on glow.
+
 ## T-105: JPEG XL through libjxl (2026-10-16, headless, journal 0161)
 blik's own decode timer, old (jxl-oxide) -> new (libjxl), 7 alternating rounds, medians: 12 MP
 `08-jxl.jxl` 191 -> 26 ms; `09-jxl-from-jpeg.jxl` 170 -> 19 ms. Headless open of 08 (n 5, run

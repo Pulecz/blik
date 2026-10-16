@@ -16,7 +16,8 @@ blik-core = { path = "../blik-core", default-features = false }
 # Use eframe's re-exported egui (eframe::egui) - do NOT add a separate egui dep (avoids a 2nd egui crate).
 # The workspace-root [patch.crates-io] redirects eframe to the vendored 0.36.1 + PR #8398 fork (native
 # Wayland, reactive, 0% idle/occluded). See vendor/eframe + DESIGN.md D-005 / O-7.
-eframe = { version = "0.36", default-features = false, features = ["default_fonts", "wgpu", "wayland", "x11"] }
+# glow: eframe's own OpenGL renderer, `[perf] renderer = "glow"`, what videos play through (D-179, T-117).
+eframe = { version = "0.36", default-features = false, features = ["default_fonts", "wgpu", "glow", "wayland", "x11"] }
 # glibc mallopt only (M_MMAP_THRESHOLD, see main.rs `pin_malloc_mmap_threshold`).
 libc = "0.2"
 # Not called by blik: this only turns on arboard's `wayland-data-control` for egui-winit's clipboard
@@ -32,9 +33,12 @@ egui-file-dialog = { version = "=0.15.0", default-features = false }
 # Toolbar icons (T-062, D-144): the Phosphor icon font, regular weight only (+489 KB), added to egui's
 # fonts only when a bar first shows. Its egui ^0.36 is the one eframe re-exports (one egui in Cargo.lock).
 egui-phosphor = { version = "=0.14.0", default-features = false, features = ["regular"], optional = true }
+# Videos (T-116, D-182): the window's Wayland display for libmpv's VA-API. Already in the tree through
+# winit and eframe (the same 0.6.2); named here because eframe does not re-export it.
+raw-window-handle = { version = "=0.6.2", optional = true }
 
 [features]
-default = ["turbo", "avif-out", "png-squeeze", "jxl", "ipc", "http", "chrome-icons"]
+default = ["turbo", "avif-out", "png-squeeze", "jxl", "ipc", "http", "chrome-icons", "video"]
 # Pass-throughs to blik-core (D-087): lossless JPEG edits via the system libjpeg-turbo, and AVIF
 # output (rav1e). `--no-default-features` drops both: the minimal / pure-Rust build.
 turbo = ["blik-core/turbo"]
@@ -56,6 +60,9 @@ chrome-icons = ["dep:egui-phosphor"]
 # Pass-through: WASM plugins, the histogram first (T-090, T-098, D-167). Not in the default set: the
 # package (PKGBUILD `all`) carries it, +11.3 MB.
 wasm = ["blik-core/wasm"]
+# Videos in blik's window through libmpv, the core of mpv (T-116, D-180, D-182): the system `mpv`
+# package (libmpv.so.2). `--no-default-features` drops it: the minimal build lists no videos.
+video = ["dep:raw-window-handle"]
 # Bench-only knobs (D-176), never in the package or `just bench-build`: BLIK_BENCH_PRESENT_DELAY_MS=X
 # holds the first frame X ms after its first-paint stamp, so bench_kit can prove the stamp tracks the
 # screen (its trust row C-11). `just bench-build-knobs` builds it into target/bench-knobs/.

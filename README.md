@@ -1,6 +1,6 @@
 # blik
 
-A fast, keyboard-driven image viewer and light organizer for Linux/Wayland.
+A fast culling viewer for pictures and videos, keyboard-driven, for Linux/Wayland (D-181).
 
 blik opens a picture instantly, lets you riffle through a folder (next/previous,
 lazy-loaded), gives a grid overview of a directory, does structural quick-edits (crop,
@@ -16,7 +16,11 @@ marks + batch + a session undo / redo history that never overwrites a file, with
 against accidental moves) and a virtualized thumbnail GRID overview (Enter toggles it;
 keyboard + mouse cursor nav, cull from the grid), plus a folder tree, a collage (several
 pictures to a page, four layouts), a slideshow (pages, shuffle, fade, a progress line), folder
-sort options, and a configurable info overlay. All keys are a TOML-configurable command map;
+sort options, and a configurable info overlay. Videos in a folder are part of the same list: they
+play in blik's window through libmpv (the core of mpv), with mpv's keys, mouse, on-screen
+controller and config (`~/.config/blik/mpv/`), while blik keeps its file keys (`< >` next
+file, Delete, the cull digits, Ctrl+M mark); a build without the `video` feature lists none.
+All keys are a TOML-configurable command map;
 the mouse is optional: `[ui] chrome` adds a menu bar, an icon toolbar or both (the first start
 asks once; F10 shows the menu bar anywhere). File > Open (ctrl+o), Open folder (ctrl+shift+o,
 with its subfolders unless `[view] open_folder_recursive = false`, refusing more than

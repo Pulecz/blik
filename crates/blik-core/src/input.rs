@@ -726,6 +726,60 @@ impl KeyChord {
     /// The config spelling of the whole chord ("alt+shift+r") - exactly what a `[keys.*]` line binds it
     /// with, and it parses back to `self`. The status line shows it when an UNBOUND chord is pressed, so
     /// the user learns the spelling without docs (a satty idea, RESEARCH_satty sec 4).
+    /// The key's name in mpv's input.conf (`Ctrl+LEFT`, `Q`, `SPACE`, `9`), for the `keypress`
+    /// command that hands a key to libmpv on a video (T-116, D-180). A shifted letter is mpv's
+    /// capital; other shifted printable keys keep `Shift+` (mpv names the symbol the layout types,
+    /// which blik does not know: `{` on a US Shift+[ is not reached). `None` for `super+` chords.
+    pub fn mpv_name(&self) -> Option<String> {
+        if self.mods.super_ {
+            return None;
+        }
+        let mut shift = self.mods.shift;
+        let base = match self.key {
+            Key::Char(' ') | Key::Space => "SPACE".to_string(),
+            Key::Char('#') => "SHARP".to_string(),
+            Key::Char(c) if c.is_ascii_alphabetic() && shift => {
+                shift = false;
+                c.to_ascii_uppercase().to_string()
+            }
+            // `<` / `>` / `?` come from the typed text, already shifted (D-154)
+            Key::Char(c @ ('<' | '>' | '?')) => {
+                shift = false;
+                c.to_string()
+            }
+            Key::Char(c) => c.to_string(),
+            Key::Left => "LEFT".to_string(),
+            Key::Right => "RIGHT".to_string(),
+            Key::Up => "UP".to_string(),
+            Key::Down => "DOWN".to_string(),
+            Key::Enter => "ENTER".to_string(),
+            Key::Esc => "ESC".to_string(),
+            Key::Backspace => "BS".to_string(),
+            Key::Delete => "DEL".to_string(),
+            Key::Tab => "TAB".to_string(),
+            Key::Home => "HOME".to_string(),
+            Key::End => "END".to_string(),
+            Key::PageUp => "PGUP".to_string(),
+            Key::PageDown => "PGDWN".to_string(),
+            Key::Plus => "+".to_string(),
+            Key::Minus => "-".to_string(),
+            Key::Equals => "=".to_string(),
+            Key::F(n) => format!("F{n}"),
+        };
+        let mut out = String::new();
+        if self.mods.ctrl {
+            out.push_str("Ctrl+");
+        }
+        if self.mods.alt {
+            out.push_str("Alt+");
+        }
+        if shift {
+            out.push_str("Shift+");
+        }
+        out.push_str(&base);
+        Some(out)
+    }
+
     pub fn config_name(&self) -> String {
         let mut out = String::new();
         if self.mods.ctrl {
@@ -788,6 +842,9 @@ pub enum Mode {
     Compare,
     /// The collage (T-065, D-141): its own keys first, then the viewer's.
     Collage,
+    /// A video is the current file (T-116, D-180): ONLY these keys stay blik's (its file actions);
+    /// every other key goes to libmpv, whose own bindings (mpv's defaults, input.conf) act on it.
+    Video,
     // Command (palette) - reserved for later.
 }
 
@@ -800,6 +857,7 @@ impl Mode {
             Mode::Tree => "tree",
             Mode::Compare => "compare",
             Mode::Collage => "collage",
+            Mode::Video => "video",
         }
     }
 }
@@ -890,6 +948,8 @@ pub struct Keymap {
     compare: HashMap<KeyChord, Command>,
     /// Only the collage's own keys; every other key falls through to `viewer` (D-141).
     collage: HashMap<KeyChord, Command>,
+    /// blik's keys on a video (D-180); no fall-through: the rest is mpv's.
+    video: HashMap<KeyChord, Command>,
 }
 
 impl Keymap {
@@ -1242,12 +1302,63 @@ impl Keymap {
             (p(Enter), CollageOpen),
         ];
         let collage = collage_binds.iter().copied().collect();
+        // A video (T-116, D-180): blik keeps its file actions, mpv gets every other key. m is mpv's
+        // mute, so the mark moves to ctrl+m; the digits move / copy only while the cull is armed (the
+        // front-end hands them to mpv otherwise).
+        let ctrl = |k: Key| {
+            KeyChord::new(
+                k,
+                Mods {
+                    ctrl: true,
+                    ..Mods::NONE
+                },
+            )
+        };
+        let ctrl_shift = |k: Key| {
+            KeyChord::new(
+                k,
+                Mods {
+                    ctrl: true,
+                    shift: true,
+                    ..Mods::NONE
+                },
+            )
+        };
+        let mut video: HashMap<KeyChord, Command> = [
+            (p(Char('<')), Prev),
+            (p(Char('>')), Next),
+            (p(Delete), Trash),
+            (s(Delete), DeletePermanent),
+            (p(Char('u')), Undo),
+            (s(Char('u')), Redo),
+            (ctrl(Char('m')), MarkToggle),
+            (p(Char('c')), ToggleCullArm),
+            (p(Enter), ToggleGrid),
+            (p(Char('t')), ToggleTree),
+            (p(Tab), TreeHop),
+            (p(F(10)), MenuBar),
+            (p(F(11)), ToggleFullscreen),
+            (p(Char('?')), Help),
+            (p(F(1)), Help),
+            (ctrl(Char('o')), OpenFile),
+            (ctrl_shift(Char('o')), OpenFolder),
+            (p(Char('q')), Quit),
+            (p(Esc), Quit),
+        ]
+        .into_iter()
+        .collect();
+        for n in 1..=9u8 {
+            let c = char::from_digit(n as u32, 10).expect("1..=9 is a decimal digit");
+            video.insert(KeyChord::plain(Key::Char(c)), Command::MoveToTarget(n));
+            video.insert(s(Key::Char(c)), Command::CopyToTarget(n));
+        }
         Keymap {
             viewer,
             grid,
             tree,
             compare,
             collage,
+            video,
         }
     }
 
@@ -1258,6 +1369,7 @@ impl Keymap {
             Mode::Tree => &mut self.tree,
             Mode::Compare => &mut self.compare,
             Mode::Collage => &mut self.collage,
+            Mode::Video => &mut self.video,
         }
     }
 
@@ -1277,6 +1389,7 @@ impl Keymap {
                 .get(chord)
                 .or_else(|| self.viewer.get(chord))
                 .copied(),
+            Mode::Video => self.video.get(chord).copied(),
         }
     }
 
@@ -1288,6 +1401,7 @@ impl Keymap {
             Mode::Viewer | Mode::Compare | Mode::Collage => &self.viewer,
             Mode::Grid => &self.grid,
             Mode::Tree => &self.tree,
+            Mode::Video => &self.video,
         };
         // Compare and the collage: their own keys, then the viewer's they do not cover.
         let own = match mode {
@@ -1385,6 +1499,102 @@ impl Keymap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mpv_names_follow_mpv_input_conf() {
+        let ch = |k: Key, ctrl: bool, alt: bool, shift: bool| {
+            KeyChord::new(
+                k,
+                Mods {
+                    ctrl,
+                    alt,
+                    shift,
+                    super_: false,
+                },
+            )
+            .mpv_name()
+        };
+        let n = |k: Key| ch(k, false, false, false);
+        assert_eq!(n(Key::Right).as_deref(), Some("RIGHT"));
+        assert_eq!(n(Key::Space).as_deref(), Some("SPACE"));
+        assert_eq!(n(Key::Char('m')).as_deref(), Some("m"));
+        assert_eq!(n(Key::Char('9')).as_deref(), Some("9"));
+        assert_eq!(n(Key::Char('.')).as_deref(), Some("."));
+        assert_eq!(n(Key::Char('<')).as_deref(), Some("<"));
+        assert_eq!(n(Key::PageDown).as_deref(), Some("PGDWN"));
+        assert_eq!(n(Key::Delete).as_deref(), Some("DEL"));
+        assert_eq!(n(Key::Backspace).as_deref(), Some("BS"));
+        assert_eq!(n(Key::F(8)).as_deref(), Some("F8"));
+        assert_eq!(
+            ch(Key::Char('q'), false, false, true).as_deref(),
+            Some("Q"),
+            "a shifted letter is mpv's capital"
+        );
+        assert_eq!(
+            ch(Key::Left, true, false, false).as_deref(),
+            Some("Ctrl+LEFT")
+        );
+        assert_eq!(
+            ch(Key::Right, false, true, true).as_deref(),
+            Some("Alt+Shift+RIGHT")
+        );
+        assert_eq!(ch(Key::Char('?'), false, false, true).as_deref(), Some("?"));
+        let sup = KeyChord::new(
+            Key::Char('x'),
+            Mods {
+                super_: true,
+                ..Mods::NONE
+            },
+        );
+        assert_eq!(sup.mpv_name(), None);
+    }
+
+    #[test]
+    fn a_video_keeps_only_blik_file_actions() {
+        let km = Keymap::defaults();
+        let look = |k: KeyChord| km.lookup(Mode::Video, &k);
+        let p = KeyChord::plain;
+        let ctrl = |k: Key| {
+            KeyChord::new(
+                k,
+                Mods {
+                    ctrl: true,
+                    ..Mods::NONE
+                },
+            )
+        };
+        // mpv's: arrows, space, m, 0, f, s, i, comma / period, l - nothing of blik's
+        for k in [
+            Key::Right,
+            Key::Left,
+            Key::Up,
+            Key::Down,
+            Key::Space,
+            Key::Char('m'),
+            Key::Char('0'),
+            Key::Char('f'),
+            Key::Char('s'),
+            Key::Char('i'),
+            Key::Char(','),
+            Key::Char('.'),
+            Key::Char('l'),
+            Key::Char('p'),
+        ] {
+            assert_eq!(look(p(k)), None, "{k:?} is mpv's on a video");
+        }
+        assert_eq!(look(p(Key::Char('>'))), Some(Command::Next));
+        assert_eq!(look(p(Key::Char('<'))), Some(Command::Prev));
+        assert_eq!(look(p(Key::Delete)), Some(Command::Trash));
+        assert_eq!(look(ctrl(Key::Char('m'))), Some(Command::MarkToggle));
+        assert_eq!(look(p(Key::Char('9'))), Some(Command::MoveToTarget(9)));
+        assert_eq!(look(p(Key::Char('q'))), Some(Command::Quit));
+        assert_eq!(look(p(Key::Enter)), Some(Command::ToggleGrid));
+        // the viewer keeps m as the mark
+        assert_eq!(
+            km.lookup(Mode::Viewer, &p(Key::Char('m'))),
+            Some(Command::MarkToggle)
+        );
+    }
 
     #[test]
     fn apply_table_warns_on_same_key_spellings_and_super() {
