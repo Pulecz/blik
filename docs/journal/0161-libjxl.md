@@ -48,3 +48,10 @@ reads JPEG XL through the system's libjxl, the reference library swayimg also us
 ## How to verify
 - `just test` (the fixture tests, the restore test); `blik --selftest-decode` on a folder with
   `08-jxl.jxl`.
+
+## Owner test (H-71, 2026-10-16, package 0.6.40-1)
+h71: every check ok (the version, blik links libjxl, the recompress round trip gave identical
+bytes, both JPEG XL files shown, no decode error), "y". The owner's note: "They are the same
+images though, so it's hard to tell, let's do another test with different JPEG XL". So h71b
+shows six different photos (five encoded with `cjxl -d 1`, one transcoded JPEG); the tag waits
+on it.
