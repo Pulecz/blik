@@ -3,9 +3,10 @@
 
 Runs blik in bench_kit's private headless sway (never the owner's screen) on bench/images/public-strips
 (T-084: a 1600x6160 strip, a 1600x12360 one, a 1600x12000 one without gutters, then a photo), with scratch
-config folders and the chrome set to minimal. Keys go through the kit's virtual keyboard, each after a
-focus guard. It reads blik's --verbose lines: `blik: strip <what> at <pos> of <range> zoom <z>` (pos 0 =
-the strip's top) and `blik: showing <path> ... texture WxH`.
+config folders and the chrome set to minimal. Keys go through the kit's virtual keyboard, the wheel and
+Ctrl+wheel through its virtual pointer (bench_kit >= 0.2.33), each after a focus guard. It reads blik's
+--verbose lines: `blik: strip <what> at <pos> of <range> zoom <z>` (pos 0 = the strip's top) and
+`blik: showing <path> ... texture WxH`.
 
 BLIK=<a blik> picks the binary (default target/release/blik). usage: python -I scripts/strip-test.py
 """
@@ -26,6 +27,7 @@ PICS = ROOT / "bench" / "images" / "public-strips"
 BLIK = Path(os.environ.get("BLIK", ROOT / "target" / "release" / "blik")).absolute()
 RESULTS = []
 STRIP = re.compile(r"^blik: strip (\w+) at (-?[0-9]+) of ([0-9]+) zoom")
+STRIP_ZOOM = re.compile(r"^blik: strip \w+ at -?[0-9]+ of [0-9]+ zoom ([0-9.]+)")
 
 
 def check(name, ok, detail=""):
@@ -59,6 +61,9 @@ class Blik:
     def strips(self):
         return [m.groups() for m in (STRIP.match(line) for line in self.out) if m]
 
+    def zoom(self):
+        return float([m.group(1) for m in map(STRIP_ZOOM.match, self.out) if m][-1])
+
     def showing(self):
         return [line for line in self.out if line.startswith("blik: showing ")]
 
@@ -86,7 +91,7 @@ def focused_pid(drv):
     return None
 
 
-def run(rig, kb):
+def run(rig, kb, ptr):
     drv = rig.driver_env()
     env = rig.env_for("blik-strip", fresh=True)
     conf = SCRATCH / "strip.toml"
@@ -103,6 +108,17 @@ def run(rig, kb):
         if want_showing:
             wait_for(lambda: len(b.showing()) >= n_v + want_showing, 8)
         time.sleep(0.15)
+
+    def wheel(n):
+        """n wheel notches (positive = down) over blik's window; waits until the smooth scroll settles."""
+        if not focused_pid(drv) == b.proc.pid:
+            raise RuntimeError(f"blik is not focused - wheel {n} not sent")
+        ptr.scroll(n)
+        seen, quiet = len(b.strips()), time.monotonic()
+        while time.monotonic() - quiet < 0.4:
+            time.sleep(0.05)
+            if len(b.strips()) != seen:
+                seen, quiet = len(b.strips()), time.monotonic()
 
     try:
         check("the first strip opens", wait_for(lambda: b.strips(), 15), str(b.out[-3:]))
@@ -123,6 +139,20 @@ def run(rig, kb):
         key("Home", want_strips=1)
         _, pos, _ = b.strips()[-1]
         check("Home goes to the top", pos == "0", pos)
+        wheel(3)
+        what, pos, _ = b.strips()[-1]
+        check("the wheel scrolls down", what == "wheel" and int(pos) > 0, str(b.strips()[-1]))
+        wheel(-6)
+        what, pos, _ = b.strips()[-1]
+        check("the wheel scrolls back up, to the top", what == "wheel" and pos == "0", str(b.strips()[-1]))
+        zoom0 = b.zoom()
+        with kb.held("ctrl"):
+            wheel(-1)
+        check("Ctrl+wheel zooms", b.strips()[-1][0] == "zoom" and b.zoom() != zoom0, f"{zoom0} -> {b.zoom()}")
+        with kb.held("ctrl"):
+            wheel(1)
+        check("Ctrl+wheel the other way zooms back", abs(b.zoom() - zoom0) < 0.02, f"{zoom0} -> {b.zoom()}")
+        key("Home", want_strips=1)
         key("End", want_strips=1)
         key("space", want_showing=1, want_strips=1)
         shown = b.showing()[-1]
@@ -156,19 +186,23 @@ def main():
         return 2
     sys.path.insert(0, str(KIT))
     from bench_kit import rig as kit_rig  # noqa: PLC0415
-    from bench_kit.vkbd import VirtualKeyboard  # noqa: PLC0415
+    from bench_kit.vkbd import VirtualKeyboard, VirtualPointer  # noqa: PLC0415
     SCRATCH.mkdir(parents=True, exist_ok=True)
     rig = kit_rig.Rig("blik-strip", SCRATCH / "rig")
     rig.up(gui=True)
-    kb = None
+    kb = ptr = None
     try:
         kb = VirtualKeyboard(rig.driver_env())
-        run(rig, kb)
+        ptr = VirtualPointer(rig.driver_env())
+        ptr.move_to(ptr.size[0] // 2, ptr.size[1] // 2)
+        run(rig, kb, ptr)
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the test ran to the end", False, f"{type(e).__name__}: {e}")
     finally:
         if kb:
             kb.close()
+        if ptr:
+            ptr.close()
         rig.down(quiet=True)
     failed = [n for n, ok in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} checks PASS" + (f"; FAIL: {len(failed)}" if failed else ""))

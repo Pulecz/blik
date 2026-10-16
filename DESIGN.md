@@ -1964,7 +1964,7 @@ fitted whole. `[view] strip_detect = false` turns it off.
   plus one each side are on the GPU; the decoded copy stays in the prefetch cache (its
   centre entry is kept above the budget). A tile's copy into egui's image goes off the
   window thread or one frame ahead (7 ms on the window thread in the spike).
-- `--verbose` prints `blik: strip <open|key> at <pos> of <range> zoom <z>`; `just
-  strip-test` replays the keys headless (14 checks). The wheel is not replayed: the kit's
-  virtual pointer has no scroll events (asked).
+- `--verbose` prints `blik: strip <open|key|wheel|zoom> at <pos> of <range> zoom <z>`; `just
+  strip-test` replays the keys, the wheel and Ctrl+wheel headless (18 checks; the wheel through
+  bench_kit 0.2.33's `VirtualPointer.scroll`).
 
