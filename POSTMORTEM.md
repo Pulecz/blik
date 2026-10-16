@@ -46,6 +46,19 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-10-16 - h75.sh looked stuck: a silent 3-minute step, repeated on every rerun (short)
+- What failed: h75.sh step 2 ran `just video-test` (51 checks, 2-4 minutes) with its output
+  in a file, printing nothing until the end, and ran it again on every rerun of the script.
+- Caught by: the owner ("I can wait 4m minutes for first check, but after I run it again
+  things are stuck"); the second run was stopped in the 4K load part, a third passed 51/51.
+- Cause: the step copied h73's one-line strip-test call; nobody timed a long check against
+  the "once per installed version" rule owner-headless.sh already follows (2026-10-12).
+- Fix: h75.sh (gitignored) now runs video-test once per installed version (marker
+  `bench/scratch/h75-video-<version>.ok`) and prints each check as it passes
+  (`python -I -u ... | tee | grep --line-buffered`).
+- Lesson: an owner script's step that takes over ~20 s prints progress and runs once per
+  installed version.
+
 ## 2026-10-16 - bench_kit's z20 run showed blik's first-run question (short)
 - What failed: C-11 part B on z20 (bench_kit, 80 blik runs) drew blik's "How should blik
   look?" dialog over a dimmed picture in every run; the fit score read 0.550 / 0.868 and the
