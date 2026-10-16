@@ -3,23 +3,25 @@
 # blik-$pkgver.tar.gz next to this file; the owner runs `makepkg -sircf` here. pkgver is the
 # Cargo.toml version, kept by hand; `just dist` refuses when the two differ.
 pkgname=blik
-pkgver=0.6.42
+pkgver=0.6.43
 pkgrel=1
-pkgdesc="Fast keyboard-driven Wayland-native image viewer and light organizer"
+pkgdesc="Fast keyboard-driven Wayland-native culling viewer for pictures and videos"
 arch=('x86_64')
 # No url: local-only project, no public repository (namcap "Missing url" is answered here;
 # 0.6.0 and earlier carried an invented github.com URL).
 license=('GPL-3.0-or-later')
 # Linked (namcap): libturbojpeg (`turbo` feature, pkg-config), libheif (`heif` feature),
-# libdeflate (`png-squeeze`: oxipng's system-libdeflate, pkg-config).
+# libdeflate (`png-squeeze`: oxipng's system-libdeflate, pkg-config), libmpv from mpv (`video`:
+# videos play in the window through it, T-116).
 # dlopen'd at run time, so namcap reports them "may not be needed" - they ARE needed (the
 # binary names libwayland-client.so.0, libwayland-egl.so.1, libxkbcommon.so.0 and
-# libvulkan.so.1 for winit / wgpu to load). fontconfig dropped in 0.6.1: neither linked nor
+# libvulkan.so.1 for winit / wgpu to load; libEGL.so.1 / libGL from libglvnd for the glow
+# renderer, the default of a build with `video`, D-179). fontconfig dropped in 0.6.1: neither linked nor
 # loaded, and blik never asks resvg's fontdb for system fonts (no load_system_fonts call).
 depends=('glibc' 'libgcc' 'libjpeg-turbo' 'libheif' 'libwebp' 'libdeflate' 'libjxl'
-         'wayland' 'libxkbcommon' 'vulkan-icd-loader')
+         'mpv' 'wayland' 'libxkbcommon' 'vulkan-icd-loader' 'libglvnd')
 makedepends=('cargo' 'rust-wasm')
-optdepends=('vulkan-driver: GPU rendering backend for wgpu (e.g. vulkan-radeon, nvidia-utils)'
+optdepends=('vulkan-driver: [perf] renderer = "vulkan" (wgpu; the default without `video`)'
             'wl-clipboard: ctrl+c / ctrl+shift+c copy to the clipboard ([clipboard] in the config)'
             'vulkan-swrast: blik --no-gpu / [perf] gpu = false (draws on the CPU, no VRAM)')
 # !lto (T-064, journal 0128): the http feature's TLS uses ring, which compiles C. makepkg's
@@ -31,8 +33,8 @@ options=('!debug' '!lto')
 #   all      every feature below (the default; needs every depends above)
 #   default  cargo's default set: all but heif and libwebp (libheif, libwebp may then be dropped
 #            from depends)
-#   minimal  no optional feature: the pure-Rust viewer (libjpeg-turbo, libheif, libwebp and
-#            libdeflate may then be dropped from depends)
+#   minimal  no optional feature: the pure-Rust viewer (libjpeg-turbo, libheif, libwebp,
+#            libdeflate, libjxl, mpv and libglvnd may then be dropped from depends)
 # or list features in _features=( ) to build exactly those (it overrides the preset). The features:
 #   turbo     lossless JPEG rotate / flip / crop through the system libjpeg-turbo
 #   avif-out  AVIF output (convert --to avif; the rav1e encoder, 3.4 MB of the binary)
@@ -45,11 +47,13 @@ options=('!debug' '!lto')
 #   chrome-icons  the toolbar's icons ([ui] chrome; the Phosphor icon font, +0.5 MB; words without it)
 #   wasm      WASM plugins, the histogram in the `i` overlay first (wasmtime, +11.3 MB; the build
 #             compiles blik's plugins with rust-wasm, a makedepend)
+#   video     videos in the list play in blik's window through libmpv (mpv's keys, OSC and config
+#             from ~/.config/blik/mpv; T-116); glow becomes the default renderer
 # `blik --version` names the features a build has.
 _preset=all
 _features=()
-_all=(turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons wasm)
-_default=(turbo avif-out png-squeeze jxl ipc http chrome-icons)
+_all=(turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons wasm video)
+_default=(turbo avif-out png-squeeze jxl ipc http chrome-icons video)
 if (( ! ${#_features[@]} )); then
 	case $_preset in
 		all) _features=("${_all[@]}") ;;
