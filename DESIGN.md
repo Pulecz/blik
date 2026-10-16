@@ -1423,6 +1423,7 @@ missing here.
 | D-175 | 2026-10-16 | The bench's fit bar (bench_kit trust row C-6): a screen time counts only when its frame's `open_ncc_fit` is at least 0.95, the picture at the fit zoom. bench_kit's S15 part A found three clusters: blik and swayimg 1.0, `geeqie -f` 0.9 (its first frame at another zoom), feh without `-g` 0.3. bench.py writes ratio metrics with 3 decimals so a 0.95 bar can be read from the rows | bench/bench.py, BENCHMARKS, T-097 | the owner, 2026-10-16 ("0.95 (Recommended)") |
 | D-176 | 2026-10-16 | A bench-only cargo feature `bench-knobs`, never in the package or `just bench-build`. With it, `BLIK_BENCH_PRESENT_DELAY_MS=X` (whole ms, 1-5000) holds the first image frame X ms after its first-paint stamp, before that frame is presented, so bench_kit can prove the stamp tracks the screen (its C-11 part B). `just bench-build-knobs` builds it into target/bench-knobs/. Checked headless 2026-10-16: X = 200 moved probe_delta_internal 17.4 -> 219.6 ms | crates/blik (main.rs `bench_present_delay`), justfile | the owner, 2026-10-16 ("Bench-only cargo feature (Recommended)") |
 | D-177 | 2026-10-16 | The strip view comes first (a media library organizer's ask for the owner) and its keys: a strip (D-174) opens fitted to the width at its top; the plain wheel scrolls; Ctrl+wheel zooms, a tenth per notch, 0.25x-4x of the width fit; PgDn / PgUp move a screen less a tenth; inside a strip Home / End go to its top / bottom and Space goes down a screen, then to the next picture at the bottom. Every other picture keeps today's keys. Order: T-084 (test strips) -> T-085 (the view; a strip over the 8192 px texture limit is shrunk as today) -> S21 (tiles) -> T-113 (page-detection spike), then the rest of D-166's order. a media library organizer's web viewer follows these keys | T-084, T-085, T-113, D-156 | the owner, 2026-10-16 (through a media library organizer: "load the images in 'fit width' mode and scrollwheel would move picture down or up and zoom would be needed to do witrl ctrl+scrollwheel"; here: "Within the strip", "View first, tiles next", "After T-085") |
+| D-178 | 2026-10-16 | A strip over the GPU texture limit is drawn in tiles of 4096 rows with one overlap row each side, drawn through the UV; only the tiles in view plus one each side are uploaded (the rest freed), the decoded copy stays in the prefetch cache. S21 PASS: 1600 x 32000 and x 65000 keep every source pixel at the width fit (today 410 / 202 columns), 0-3 of 3459 frames dropped while scrolling at 175 Hz, first paint 17-20 ms against 55-113 for every tile up front and 141-272 for today's shrink, at most 100 MiB of texture; without the overlap the seam differs by 5 levels | T-114, T-115, D-156 | S21 (spikes/strip_tiles, journal 0164); the variant is the spike's; T-115's done-when is the owner's |
 
 ## 12. Extensibility architecture
 
@@ -1945,7 +1946,7 @@ fitted whole. `[view] strip_detect = false` turns it off.
 - **Opening:** the strip opens in Width mode at its top (`blik_core::view::strip_pan_limit`,
   `ViewState::strip_end`). The decode is kept at the window's width (`Limits::strips`), its
   height capped at the texture limit (8192); past it the strip is shrunk until S21's tiles
-  (T-114).
+  (T-114) are built (T-115).
 - **Keys inside a strip** (D-177):
   - the plain wheel scrolls; Ctrl+wheel (egui's zoom gesture) zooms 0.25x-4x of the width
     fit;
@@ -1957,6 +1958,12 @@ fitted whole. `[view] strip_detect = false` turns it off.
   Home / End first / last. The commands are `scroll_page_down`, `scroll_page_up`,
   `scroll_top`, `scroll_bottom`; `g` / `shift+g` stay `first` / `last` everywhere.
 - **Not a strip in:** the collage and the compare view.
+- **Tiles (S21 PASS, D-178, T-115 to build):** a strip over the texture limit is cut into
+  tiles of 4096 rows, each holding one row of each neighbour and drawn through the UV (no
+  seam: max 1 level against one texture, 5 without the overlap). Only the tiles in view
+  plus one each side are on the GPU; the decoded copy stays in the prefetch cache (its
+  centre entry is kept above the budget). A tile's copy into egui's image goes off the
+  window thread or one frame ahead (7 ms on the window thread in the spike).
 - `--verbose` prints `blik: strip <open|key> at <pos> of <range> zoom <z>`; `just
   strip-test` replays the keys headless (14 checks). The wheel is not replayed: the kit's
   virtual pointer has no scroll events (asked).

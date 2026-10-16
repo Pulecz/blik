@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0164 | 2026-10-16 | S21 PASS: strips over 8192 px in tiles of 4096 rows with one overlap row; the tiles in view plus one each side on the GPU (first paint 17-20 ms, at most 100 MiB); T-115 builds it | (this) | D-178 |
 | 0163 | 2026-10-16 | T-085: the strip view - a tall strip opens width-fitted at its top; wheel scrolls, Ctrl+wheel zooms, PgDn / Space / PgUp / Home / End inside it; cached at the window's width; strip-test 14 checks | (this) | D-156, D-174, D-177 |
 | 0162 | 2026-10-16 | T-084: public-strips, tall strips from the CC0 frames (1600x6160 / 12360 / 12000 + a photo); today blik shows a strip whole in ~114 ms | (this) | D-156, D-174, D-177 |
 | 0161 | 2026-10-16 | T-105: JPEG XL through the system libjxl (decode 12 MP 191 -> 26 ms; within 1 level of jxl-oxide on every file; restore through libjxl); PKGBUILD depends libjxl | (this) | D-168 |
