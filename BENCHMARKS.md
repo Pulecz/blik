@@ -65,7 +65,16 @@ or with the other (bench_kit D-047). Medians of 10 warm runs in ms.
 
 Every row valid, `open_ncc_fit` 1.0 on every run. CSVs: `bench/results/2026-10-16-testpc-*`
 and `2026-10-16-toshiba-*` (z20's hostname). On z20 blik's first-paint stamp comes about 20 ms
-after the probe sees the frame (bench_kit S15); T-111.
+after the probe sees the frame (bench_kit S15); T-111. Superseded 2026-10-16 (journal 0166):
+the table's own +51 / +55 ms, C-11 part B's rerun (+56.8) and the JPEG XL run (+73.0) all
+put the screen after the stamp; only S15 part A read -20.
+
+- **JPEG XL on z20** (2026-10-16 17:30, blik 0.6.41 with the system libjxl, `--set
+  public-formats --first 08-jxl.jxl --second 09-jxl-from-jpeg.jxl --runs 10`, blik alone,
+  open only; journal 0166): open 670.2 ms warm (500.1 first run), decode 442.6 warm (297.6
+  first run; 26 ms on the desktop headless), window map 159.3, probe - stamp 73.0. Every warm
+  decode is slower than the first run's (cause UNVERIFIED). CSV:
+  `bench/results/2026-10-16-toshiba-public-formats.csv`.
 
 ## T-081: big JPEGs on DP-1 (2026-10-15, blik 0.6.38, run t081-dp1 by bench_kit)
 The same chunks as baseline-public, with swayimg and qView as controls; journal 0151 has the
