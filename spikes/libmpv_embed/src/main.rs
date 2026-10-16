@@ -126,13 +126,23 @@ pub unsafe extern "C" fn on_update(ctx: *mut c_void) {
 
 /// mpv's events, stamped, until it shuts down (the IPC `quit`), which closes the window.
 pub fn event_thread(mpv: Arc<Mpv>, stats: Arc<Stats>, ctx: egui::Context) {
+    let mut hwdec_said = false;
     std::thread::spawn(move || loop {
         let ev = unsafe { &*ffi::mpv_wait_event(mpv.h, 1.0) };
         let ms = stats.t0.elapsed().as_secs_f64() * 1000.0;
         let name = match ev.event_id {
             ffi::EVENT_FILE_LOADED => "file-loaded",
             ffi::EVENT_VIDEO_RECONFIG => "video-reconfig",
-            ffi::EVENT_PLAYBACK_RESTART => "playback-restart",
+            ffi::EVENT_PLAYBACK_RESTART => {
+                if !hwdec_said {
+                    hwdec_said = true;
+                    println!(
+                        "spike: hwdec {}",
+                        mpv.get("hwdec-current").unwrap_or_default()
+                    );
+                }
+                "playback-restart"
+            }
             ffi::EVENT_END_FILE => "end-file",
             ffi::EVENT_SHUTDOWN => {
                 println!("spike: event shutdown {ms:.1}");
@@ -144,6 +154,29 @@ pub fn event_thread(mpv: Arc<Mpv>, stats: Arc<Stats>, ctx: egui::Context) {
         };
         println!("spike: event {name} {ms:.1}");
     });
+}
+
+/// mpv's default keys, for trying the spike by hand (H-74): Space pause, Left / Right seek 5 s,
+/// Down / Up seek 60 s, m mute, 9 / 0 volume down / up, q quit.
+pub fn keys(ctx: &egui::Context, mpv: &Mpv) {
+    use egui::Key;
+    let map: [(Key, &[&str]); 9] = [
+        (Key::Space, &["cycle", "pause"]),
+        (Key::ArrowLeft, &["seek", "-5"]),
+        (Key::ArrowRight, &["seek", "5"]),
+        (Key::ArrowDown, &["seek", "-60"]),
+        (Key::ArrowUp, &["seek", "60"]),
+        (Key::M, &["cycle", "mute"]),
+        (Key::Num9, &["add", "volume", "-2"]),
+        (Key::Num0, &["add", "volume", "2"]),
+        (Key::Q, &["quit"]),
+    ];
+    for (key, cmd) in map {
+        if ctx.input(|i| i.key_pressed(key)) {
+            let r = mpv.command(cmd);
+            println!("spike: key {key:?} {} {r}", cmd.join(" "));
+        }
+    }
 }
 
 pub struct Args {

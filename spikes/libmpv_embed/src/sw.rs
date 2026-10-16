@@ -16,6 +16,7 @@ struct Shared {
 }
 
 pub struct Sw {
+    mpv: Arc<Mpv>,
     shared: Arc<Shared>,
     wake: &'static Wake,
     thread: Option<std::thread::JoinHandle<()>>,
@@ -155,6 +156,7 @@ impl Sw {
             Err(_) => return Err("the sw render thread died".into()),
         }
         Ok(Sw {
+            mpv,
             shared,
             wake,
             thread: Some(thread),
@@ -167,6 +169,7 @@ impl Sw {
 impl eframe::App for Sw {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        crate::keys(&ctx, &self.mpv);
         let r = ctx.content_rect();
         let ppp = ctx.pixels_per_point();
         let px = (

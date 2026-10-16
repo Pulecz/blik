@@ -56,3 +56,11 @@ in bench_kit's private headless desktop:
 `sh spikes/libmpv_embed/make-clips.sh`, `cargo build --release --offline` in the spike, then
 `python -I ../bench_kit/tools/busy.py -- python -I spikes/libmpv_embed/run.py --runs 3 --shots`;
 the RUN lines give RESULTS.md's numbers.
+
+## Keys for your try (2026-10-16, H-74)
+You chose to try the spike on your own videos before T-116 ("basic keys for pause, seek and q
+will do, how about audio m for mute and 9 and 0 for volume"). The test window now takes mpv's
+default keys: Space, Left / Right (5 s), Down / Up (60 s), m, 9 / 0, q. `run.py --keys` replays
+each one headless on both GPU bridges and reads back what it changed: 22 checks pass. On the
+way: a 60 s seek clamps at the clip's last keyframe, and a seek before the start lands on 0, so
+the checks allow a keyframe's distance (2 s here). The measured S22 numbers are unchanged.

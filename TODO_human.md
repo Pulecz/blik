@@ -21,7 +21,15 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-(none)
+- **H-74** (2026-10-16) Try spike S22 on a video of yours, on your screen, next to your own mpv:
+  the shared-buffer window (blik keeps wgpu), the OpenGL window (blik would run on OpenGL),
+  then your mpv. Keys in the test windows as mpv's: Space pause, Left / Right 5 s, Down / Up
+  60 s, m mute, 9 / 0 volume, q quit. Your answer decides D-179 (below) and whether T-116 is
+  built. From the repo root, with one of your videos:
+  ```
+  cd ~/playground/claude/image_viewer_organizator && sh h74.sh FILE
+  ```
+  Report back: "done" (the LLM reads h74.log).
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no

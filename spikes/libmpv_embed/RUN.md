@@ -57,3 +57,10 @@ floor.
   (`EGL_BAD_MATCH`); on the window's own `wl_display` with a surfaceless context it works.
 - Shared as an sRGB texture the picture came out one gamma too dark (green 216 -> 175):
   egui-wgpu works in gamma space, its textures are plain `Rgba8Unorm`.
+
+## Keys, for trying it by hand (added after the run, 2026-10-16, H-74)
+The test window takes mpv's default keys: Space pause, Left / Right seek 5 s, Down / Up seek
+60 s, m mute, 9 / 0 volume down / up by 2, q quit (`keys` in src/main.rs; it prints `spike:
+key ...` and, at the first frame, `spike: hwdec ...`). `run.py --keys` replays every key on the
+dmabuf and glow bridges in the headless rig and reads the property it changes over IPC: 22
+checks, all PASS. The measured numbers above came from before the keys and do not change.

@@ -32,6 +32,7 @@ struct Buffer {
 }
 
 pub struct Dmabuf {
+    mpv: Arc<Mpv>,
     egl: egl::Instance<egl::Static>,
     display: egl::Display,
     context: egl::Context,
@@ -156,6 +157,7 @@ impl Dmabuf {
             )
         };
         Ok(Dmabuf {
+            mpv,
             egl,
             display,
             context,
@@ -369,6 +371,7 @@ impl Dmabuf {
 impl eframe::App for Dmabuf {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        crate::keys(&ctx, &self.mpv);
         let r = ctx.content_rect();
         let ppp = ctx.pixels_per_point();
         let size = (

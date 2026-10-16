@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 pub struct Glow {
+    mpv: Arc<Mpv>,
     gl: Arc<glow::Context>,
     rc: *mut ffi::mpv_render_context,
     wake: &'static Wake,
@@ -95,6 +96,7 @@ impl Glow {
             )
         };
         Ok(Glow {
+            mpv,
             gl,
             rc,
             wake,
@@ -162,6 +164,7 @@ impl Glow {
 impl eframe::App for Glow {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        crate::keys(&ctx, &self.mpv);
         let r = ctx.content_rect();
         let ppp = ctx.pixels_per_point();
         let size = (

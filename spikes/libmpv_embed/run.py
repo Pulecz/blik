@@ -208,12 +208,87 @@ def one(rig, player, clip_name, shots):
     return res
 
 
+def focused_pid(drv):
+    tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=drv, capture_output=True, text=True,
+                                     check=True).stdout)
+    stack = [tree]
+    while stack:
+        n = stack.pop()
+        if n.get("focused"):
+            return n.get("pid")
+        stack += n.get("nodes", []) + n.get("floating_nodes", [])
+    return None
+
+
+def keytest(rig, kb, player):
+    """H-74's keys replayed: each key through the kit's virtual keyboard (after a focus guard), then the
+    property it should change, read over IPC. Returns (name, ok, detail) rows."""
+    rows = []
+    sock = SCRATCH / f"ipc-{player}-keys.sock"
+    sock.unlink(missing_ok=True)
+    t0 = time.monotonic()
+    proc = launch(player, CLIPS / "h264-1080p60.mkv", sock, rig.env_for(f"s22-keys-{player}", fresh=True))
+    threading.Thread(target=lambda: [None for _ in proc.stdout], daemon=True).start()
+    drv = rig.driver_env()
+    try:
+        ipc = Ipc(sock)
+        ipc.wait_event("playback-restart", t0, 20)
+        end = time.monotonic() + 5
+        while focused_pid(drv) != proc.pid and time.monotonic() < end:
+            time.sleep(0.05)
+
+        def tap(key):
+            if focused_pid(drv) != proc.pid:
+                raise RuntimeError(f"the spike is not focused - {key} not sent")
+            kb.tap(key)
+            time.sleep(0.4)
+
+        tap("space")
+        rows.append(("space pauses", ipc.get("pause") is True, ipc.get("pause")))
+        ipc.cmd("seek", 10, "absolute+exact")
+        time.sleep(0.4)
+        for key, want in (("Right", 15), ("Left", 10), ("Up", 28), ("Down", 0)):
+            tap(key)
+            pos = ipc.get("time-pos")
+            if pos is None:  # a seek past an end may leave no position for a moment
+                time.sleep(0.6)
+                pos = ipc.get("time-pos")
+            # keyframe seeks land on a keyframe (every 2 s here); 60 s past either end clamps to it
+            ok = pos is not None and abs(pos - want) < 2.1
+            rows.append((f"{key} seeks", ok, round(pos, 2)))
+        tap("space")
+        rows.append(("space resumes", ipc.get("pause") is False, ipc.get("pause")))
+        v0 = ipc.get("volume")
+        tap("9")
+        rows.append(("9 lowers the volume by 2", ipc.get("volume") == v0 - 2, (v0, ipc.get("volume"))))
+        tap("0")
+        rows.append(("0 raises it back", ipc.get("volume") == v0, ipc.get("volume")))
+        tap("m")
+        rows.append(("m mutes", ipc.get("mute") is True, ipc.get("mute")))
+        tap("m")
+        rows.append(("m unmutes", ipc.get("mute") is False, ipc.get("mute")))
+        tap("q")
+        try:
+            proc.wait(5)
+            rows.append(("q quits", True, proc.returncode))
+        except subprocess.TimeoutExpired:
+            rows.append(("q quits", False, "still running"))
+    except Exception as e:  # noqa: BLE001 - a FAIL row
+        rows.append(("the key test ran to the end", False, f"{type(e).__name__}: {e}"))
+    finally:
+        if proc.poll() is None:  # by the recorded pid only
+            proc.send_signal(signal.SIGTERM)
+            proc.wait(5)
+    return rows
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--players", default=",".join(ALL_PLAYERS))
     ap.add_argument("--clips", default=",".join(ALL_CLIPS))
     ap.add_argument("--shots", action="store_true")
+    ap.add_argument("--keys", action="store_true", help="replay H-74's keys on the GPU bridges, nothing else")
     a = ap.parse_args()
     if not SPIKE.exists():
         print(f"no {SPIKE}: build the spike first", file=sys.stderr)
@@ -222,6 +297,20 @@ def main():
     from bench_kit import rig as kit_rig  # noqa: PLC0415
     rig = kit_rig.Rig("blik-s22", SCRATCH / "rig")
     rig.up(gui=True, audio=True)
+    if a.keys:
+        from bench_kit.vkbd import VirtualKeyboard  # noqa: PLC0415
+        kb = VirtualKeyboard(rig.driver_env())
+        failed = 0
+        try:
+            for player in ("dmabuf", "glow"):
+                for name, ok, detail in keytest(rig, kb, player):
+                    failed += not ok
+                    print(f"{'PASS' if ok else 'FAIL'}  {player}: {name}  ({detail})", flush=True)
+        finally:
+            kb.close()
+            rig.down(quiet=True)
+        print(f"keys: {'all PASS' if not failed else f'{failed} FAIL'}")
+        return 1 if failed else 0
     try:
         for clip in a.clips.split(","):
             for player in a.players.split(","):
