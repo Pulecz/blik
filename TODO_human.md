@@ -63,3 +63,17 @@ session chases it until the owner moves it back to Run now or Decide.
   Report back: "done" (the LLM reads h57.log).
 
 ## Decide
+- **D-179** (2026-10-16) Which bridge blik's videos take (S22, journal 0167). libmpv plays in
+  blik's window on VA-API with 0 dropped frames at 1080p60 and 4K60:
+  - **dmabuf (proposed):** blik keeps wgpu; libmpv draws in its own OpenGL context and hands
+    each frame over as a shared GPU buffer. S22: CPU 1.56-1.82x mpv's on 4 of 8 clips (about
+    one point of a core more), one seek 1.42x; the app task replaces S22's `glFinish` with a
+    GPU fence and must meet the 1.5x bar.
+  - **glow:** blik's whole window runs on OpenGL instead of wgpu. Passed every bar (CPU at most
+    1.38x mpv's, seeks faster), but undoes the renderer choice of D-110 for every user.
+  - **wait for gpu-next's look:** libmpv 0.41 draws like `vo=gpu`; HDR comes out much darker
+    than your `vo=gpu-next` (mean level 55 against 94). Nothing to build until mpv offers it.
+  Done-when for the app task (T-116), proposed: a headless test plays, seeks, pauses and steps
+  the S22 clips in blik by key; 0 drops at 1080p60 and 4K60 HEVC / AV1 within 1.5x mpv's CPU;
+  A/V sync within +-40 ms on a real sink; HDR within 3 levels of vo=gpu; no slower picture
+  start; `[plugins] video = false` shows no videos; your package test on real clips.

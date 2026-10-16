@@ -1,0 +1,238 @@
+#!/usr/bin/env python
+"""Spike S22 driver (RUN.md): each clip in the spike's bridges and in standalone mpv, inside bench_kit's
+private headless sway with its private PipeWire (never the owner's screen or sound), driven through mpv's
+JSON IPC with one timeline, so every player gets the same questions.
+
+usage (from blik's root, after `cargo build --release --offline` in spikes/libmpv_embed):
+    python -I ../bench_kit/tools/busy.py -- python -I spikes/libmpv_embed/run.py [--runs N]
+        [--players sw,glow,dmabuf,mpv-gpu,mpv-gpu-next] [--clips name,...] [--shots]
+Prints one `RUN {json}` line per run.
+"""
+
+import argparse
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
+SPIKE = ROOT / "spikes" / "libmpv_embed" / "target" / "release" / "blik-libmpv-spike"
+SCRATCH = ROOT / "bench" / "scratch" / "s22"
+CLIPS = SCRATCH / "clips"
+ALL_CLIPS = ["h264-1080p60", "hevc-1080p60", "av1-1080p60", "h264-2160p30", "hevc-2160p60", "av1-2160p60",
+             "hdr10-hevc-2160p30", "hlg-hevc-1080p60"]
+ALL_PLAYERS = ["sw", "glow", "dmabuf", "mpv-gpu", "mpv-gpu-next"]
+PLAY_S = 12.0
+
+
+def cpu_ticks(pid):
+    """utime + stime of the process (all threads), in clock ticks."""
+    f = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+    return int(f[11]) + int(f[12])
+
+
+TICK = os.sysconf("SC_CLK_TCK")
+
+
+class Ipc:
+    def __init__(self, path, timeout=15):
+        end = time.monotonic() + timeout
+        while True:
+            try:
+                self.s = socket.socket(socket.AF_UNIX)
+                self.s.connect(str(path))
+                break
+            except OSError:
+                if time.monotonic() > end:
+                    raise
+                time.sleep(0.02)
+        self.events = []
+        self.replies = {}
+        self.cv = threading.Condition()
+        self.rid = 0
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        buf = b""
+        while True:
+            try:
+                chunk = self.s.recv(65536)
+            except OSError:
+                return
+            if not chunk:
+                return
+            buf += chunk
+            while b"\n" in buf:
+                line, buf = buf.split(b"\n", 1)
+                try:
+                    m = json.loads(line)
+                except ValueError:
+                    continue
+                with self.cv:
+                    if "event" in m:
+                        self.events.append((time.monotonic(), m["event"]))
+                    elif "request_id" in m:
+                        self.replies[m["request_id"]] = m
+                    self.cv.notify_all()
+
+    def cmd(self, *args, timeout=5):
+        with self.cv:
+            self.rid += 1
+            rid = self.rid
+        self.s.sendall(json.dumps({"command": list(args), "request_id": rid}).encode() + b"\n")
+        with self.cv:
+            self.cv.wait_for(lambda: rid in self.replies, timeout)
+            return self.replies.pop(rid, {"error": "timeout"})
+
+    def get(self, name):
+        r = self.cmd("get_property", name)
+        return r.get("data") if r.get("error") == "success" else None
+
+    def wait_event(self, name, after, timeout=10):
+        with self.cv:
+            self.cv.wait_for(lambda: any(t > after and e == name for t, e in self.events), timeout)
+            hits = [t for t, e in self.events if t > after and e == name]
+        return hits[0] if hits else None
+
+
+def launch(player, clip, sock, env):
+    if player in ("sw", "glow", "dmabuf"):
+        argv = [str(SPIKE), "--bridge", player, "--ipc", str(sock), str(clip)]
+    else:
+        vo = player.removeprefix("mpv-")
+        argv = ["mpv", "--no-config", f"--vo={vo}", "--hwdec=vaapi", f"--input-ipc-server={sock}", "--idle=yes",
+                "--keep-open=yes", "--osc=no", "--terminal=no", str(clip)]
+    return subprocess.Popen(argv, env=env, cwd=SCRATCH, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, start_new_session=True)
+
+
+def one(rig, player, clip_name, shots):
+    clip = CLIPS / f"{clip_name}.mkv"
+    sock = SCRATCH / f"ipc-{player}.sock"
+    sock.unlink(missing_ok=True)
+    env = rig.env_for(f"s22-{player}", fresh=True)
+    if os.environ.get("SPIKE_MPV_LOG"):
+        env["SPIKE_MPV_LOG"] = str(SCRATCH / f"mpv-{player}-{clip_name}.log")
+    out = []
+    t_launch = time.monotonic()
+    proc = launch(player, clip, sock, env)
+    threading.Thread(target=lambda: [out.append(x.rstrip("\n")) for x in proc.stdout], daemon=True).start()
+    res = {"player": player, "clip": clip_name}
+    try:
+        ipc = Ipc(sock)
+        t_first = ipc.wait_event("playback-restart", t_launch, 20)
+        if t_first is None:
+            res["error"] = "no playback-restart within 20 s"
+            return res
+        res["first_restart_ms"] = round((t_first - t_launch) * 1000, 1)
+        time.sleep(1.0)
+        c0, w0 = cpu_ticks(proc.pid), time.monotonic()
+        d0 = {k: ipc.get(k) or 0 for k in ("frame-drop-count", "decoder-frame-drop-count",
+                                            "vo-delayed-frame-count")}
+        sync = []
+        while time.monotonic() - w0 < PLAY_S:
+            time.sleep(0.5)
+            v = ipc.get("avsync")
+            if v is not None:
+                sync.append(v)
+        c1, w1 = cpu_ticks(proc.pid), time.monotonic()
+        d1 = {k: ipc.get(k) or 0 for k in d0}
+        res["cpu_play_pct"] = round((c1 - c0) / TICK / (w1 - w0) * 100, 1)
+        for k in d0:
+            res[k] = d1[k] - d0[k]
+        fps = ipc.get("container-fps") or 0
+        res["fps"] = fps
+        res["frames_expected"] = round(fps * (w1 - w0))
+        res["avsync_max_ms"] = round(max((abs(x) for x in sync), default=-1) * 1000, 1)
+        res["avsync_n"] = len(sync)
+        res["hwdec"] = ipc.get("hwdec-current")
+        res["audio"] = ipc.get("current-ao")
+        # seeks: a keyframe seek and an exact one, each to the next playback-restart
+        t = time.monotonic()
+        ipc.cmd("seek", 20, "absolute")
+        t2 = ipc.wait_event("playback-restart", t)
+        res["seek_key_ms"] = round((t2 - t) * 1000, 1) if t2 else None
+        t = time.monotonic()
+        ipc.cmd("seek", 8.5, "absolute+exact")
+        t2 = ipc.wait_event("playback-restart", t)
+        res["seek_exact_ms"] = round((t2 - t) * 1000, 1) if t2 else None
+        # paused: the load of a still video
+        ipc.cmd("set_property", "pause", True)
+        time.sleep(1.0)
+        c0, w0 = cpu_ticks(proc.pid), time.monotonic()
+        time.sleep(3.0)
+        c1, w1 = cpu_ticks(proc.pid), time.monotonic()
+        res["cpu_paused_pct"] = round((c1 - c0) / TICK / (w1 - w0) * 100, 2)
+        if shots:
+            t = time.monotonic()
+            ipc.cmd("seek", 10, "absolute+exact")
+            ipc.wait_event("playback-restart", t)
+            time.sleep(0.6)
+            shot = SCRATCH / "shots" / f"{clip_name}-{player}.png"
+            shot.parent.mkdir(exist_ok=True)
+            subprocess.run(["grim", str(shot)], env=rig.driver_env(), check=True)
+            res["shot"] = shot.name
+        ipc.cmd("quit", timeout=2)
+        try:
+            proc.wait(10)
+        except subprocess.TimeoutExpired:
+            res["error"] = "did not quit"
+    except Exception as e:  # noqa: BLE001 - recorded in the run line
+        res["error"] = f"{type(e).__name__}: {e}"
+    finally:
+        if proc.poll() is None:  # by the recorded pid only (never by name)
+            proc.send_signal(signal.SIGTERM)
+            try:
+                proc.wait(5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(5)
+        time.sleep(0.3)
+        for line in out:
+            if line.startswith("spike: first-render "):
+                res["first_render_ms"] = float(line.split()[2])
+            if line.startswith("spike: stats "):
+                f = line.split()
+                res["renders"] = int(f[3])
+                res["render_ms_mean"] = float(f[7])
+                res["render_ms_max"] = float(f[9])
+        errs = [x for x in out if "error" in x.lower() or "fail" in x.lower() or x.startswith("spike: ") and "render:" in x]
+        if errs:
+            res["log"] = errs[-3:]
+    return res
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--runs", type=int, default=3)
+    ap.add_argument("--players", default=",".join(ALL_PLAYERS))
+    ap.add_argument("--clips", default=",".join(ALL_CLIPS))
+    ap.add_argument("--shots", action="store_true")
+    a = ap.parse_args()
+    if not SPIKE.exists():
+        print(f"no {SPIKE}: build the spike first", file=sys.stderr)
+        return 2
+    sys.path.insert(0, str(KIT))
+    from bench_kit import rig as kit_rig  # noqa: PLC0415
+    rig = kit_rig.Rig("blik-s22", SCRATCH / "rig")
+    rig.up(gui=True, audio=True)
+    try:
+        for clip in a.clips.split(","):
+            for player in a.players.split(","):
+                for n in range(a.runs):
+                    res = one(rig, player, clip, a.shots and n == 0)
+                    res["run"] = n + 1
+                    print("RUN " + json.dumps(res), flush=True)
+    finally:
+        rig.down(quiet=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

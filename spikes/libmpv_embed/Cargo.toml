@@ -1,0 +1,29 @@
+[package]
+name = "blik-spike-s22-libmpv-embed"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "blik-libmpv-spike"
+path = "src/main.rs"
+
+# Standalone spike: its own workspace so it never joins the blik app workspace.
+[workspace]
+
+[dependencies]
+# All from the cargo cache (no new download): blik's vendored eframe with its glow backend added for
+# the glow bridge; khronos-egl (surfaceless EGL) and ash for the dmabuf bridge; libmpv itself is linked
+# by hand (src/ffi.rs, the system's /usr/lib/libmpv.so.2, mpv 0.41).
+eframe = { version = "0.36", default-features = false, features = ["default_fonts", "wgpu", "glow", "wayland"] }
+glow = "0.17"
+khronos-egl = { version = "6", features = ["static"] }
+ash = "0.38"
+libc = "0.2"
+raw-window-handle = "0.6"
+
+[patch.crates-io]
+eframe = { path = "../../vendor/eframe" }
+
+[profile.release]
+opt-level = 3

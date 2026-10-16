@@ -133,7 +133,8 @@ Rust (T-109), community prep (T-108), the info views in detail (T-106).
 Standard 2.13.0 (journal 0157; class public under Pulecz, D-172).
 2026-10-16: libjxl T-105 (journal 0161) = 0.6.40 TAGGED (H-71); the strip view T-085 (D-177,
 journal 0163) = 0.6.41 TAGGED (H-72); S21 PASS for tiles (D-178, journal 0164); T-115 tiles
-built (journal 0165); next S22 (T-104), then T-113.
+built (journal 0165) = 0.6.42 (H-73); S22 (journal 0167, D-179): glow PASS,
+dmabuf / sw FAIL; the bridge is the owner's; then T-113.
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 

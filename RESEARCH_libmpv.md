@@ -1,9 +1,11 @@
 # RESEARCH - libmpv inside blik's window (spike S22, T-104, D-164)
 
 Status: LIVING inventory (D-028); findings only, verdicts in DESIGN (D-164) and S22's
-RESULTS. Last verified: 2026-10-13 (the installed mpv 0.41 headers and package, mpv
-v0.41.0's source in ../mpv_tweaking/sources/mpv, the cargo registry; the rest marked
-UNVERIFIED). Changelog:
+RESULTS. Last verified: 2026-10-16 (S22 measured the bridges on the RX 9070 XT, journal
+0167; before: the installed mpv 0.41 headers and package, mpv v0.41.0's source in
+../mpv_tweaking/sources/mpv, the cargo registry; the rest marked UNVERIFIED). Changelog:
+- 2026-10-16: S22 answered section 6's first three questions (below); found that libmpv
+  needs `MPV_RENDER_PARAM_WL_DISPLAY` for VA-API and blocks in its render call by default.
 - 2026-10-13: the owner asked about vaapi and `vo=gpu-next`: section 2 now says, from
   mpv's source, why libmpv still draws through OpenGL with vo=gpu's renderer, and that
   hardware decoding has an OpenGL path; section 4 measures HDR against standalone gpu-next;
@@ -120,9 +122,16 @@ embedding, and `--wid` is for X11 and Windows (UNVERIFIED for 0.41's exact list)
 
 ## 6. Open questions
 - Does the EGL-dmabuf-Vulkan import work on the owner's RX 9070 XT with Mesa (radeonsi +
-  RADV), and at what cost per frame?
+  RADV), and at what cost per frame? ANSWERED (S22): yes, on an EGL display made on the
+  window's own wl_display (Mesa's surfaceless platform refused every VA-API surface with
+  EGL_BAD_MATCH); wgpu-hal 30 enables the dmabuf and DRM-modifier extensions itself; render
+  plus glFinish 0.6-1.9 ms a frame; shared as `Rgba8Unorm` (egui-wgpu works in gamma space).
 - Can hwdec (VA-API) frames reach the GL texture without a copy inside libmpv's GL renderer?
+  ANSWERED (S22): yes (`hwdec-current` vaapi, EGL dmabuf interop), once libmpv gets
+  `MPV_RENDER_PARAM_WL_DISPLAY`; without it libmpv decoded in software.
 - How does libmpv's frame timing work when blik owns the swap (eframe's present, sway's
-  presentation feedback)?
+  presentation feedback)? PARTLY (S22): with `BLOCK_FOR_TARGET_TIME` 0 the render call
+  returns at once (it waits ~16 ms by default) and the update callback paces the frames:
+  0 drops at 60 fps; libmpv's own interpolation and display-sync were not tried.
 - Audio: libmpv opens its own output (PipeWire); one stream per playing video, nothing for
   blik to do (UNVERIFIED).
