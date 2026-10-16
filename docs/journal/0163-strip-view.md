@@ -63,3 +63,11 @@ at the window's width. Past the GPU's 8192 px texture limit they are still shrun
 ## How to verify
 - `just test` (the shared table, the scroll steps, the strip-sized cache, the defaults);
   `just strip-test` (bench_kit's headless sway, public-strips).
+
+## Owner test (H-72, 2026-10-16, package 0.6.41-1)
+The first makepkg stopped in check() on a flaky IPC socket test (an umask race between
+parallel tests, fixed in c1830b6, POSTMORTEM 2026-10-16); the tarball was rebuilt from that
+commit. h72: version ok; the headless strip-test against the installed blik 14/14; in the
+owner's run, strips opened at their top 11 times, strip keys 31, the photo shown 2;
+"strips: yes" (width, top, the wheel, Ctrl+wheel and the keys), "photo: yes", no note.
+Tagged v0.6.41 on c1830b6. The keys are final for a media library organizer.
