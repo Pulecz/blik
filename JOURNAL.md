@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0168 | 2026-10-16 | testpc: JPEG XL decodes in 59 ms, opens in 249; T-111 closed (part A ran under the first-run dialog) | (this) | - |
 | 0167 | 2026-10-16 | S22: libmpv inside blik - glow PASS, dmabuf FAIL by small margins (+1 point of a core), sw FAIL; looks like vo=gpu, HDR darker than gpu-next; the bridge is the owner's | (this) | D-179, D-164, D-142 |
 | 0166 | 2026-10-16 | z20: C-11 part B PASS with the seed fix; JPEG XL opens in 670 ms, decodes in 443 (warm slower than the first run); T-111's premise in doubt | (this) | D-175, D-176 |
 | 0165 | 2026-10-16 | T-115: strips over 8192 px in tiles of 4096 rows (in view plus one each side, the next one prepared on a worker); the full-size request keeps strips whole; strip-test 27 checks | (this) | D-178, D-176 |

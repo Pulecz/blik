@@ -75,6 +75,11 @@ put the screen after the stamp; only S15 part A read -20.
   first run; 26 ms on the desktop headless), window map 159.3, probe - stamp 73.0. Every warm
   decode is slower than the first run's (cause UNVERIFIED). CSV:
   `bench/results/2026-10-16-toshiba-public-formats.csv`.
+- **JPEG XL on testpc** (2026-10-16 17:46, blik 0.6.42, the same command; journal 0168): open
+  248.7 ms warm (270.6 first run; one probe capture there is 37-60 ms), decode 59.3 warm (58.8
+  first run), window map 68.2. CSV: `bench/results/2026-10-16-testpc-public-formats.csv`.
+- **T-111 closed** (journal 0168): S15 part A's z20 run also showed blik's first-run question;
+  its -20.2 ms was the dialog's. Without it z20 reads +51 to +73 ms (the screen after the stamp).
 
 ## T-081: big JPEGs on DP-1 (2026-10-15, blik 0.6.38, run t081-dp1 by bench_kit)
 The same chunks as baseline-public, with swayimg and qView as controls; journal 0151 has the
