@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0173 | 2026-10-17 | T-127 batch 1: six CC0 Commons videos (3 x 4K, 3 x Full HD) cut to 20 s as source / H.264 / HEVC 10-bit / AV1, `public-videos-1` with sha256; `PARTS=cc0` video-test 74/74; the fleet run handed to bench_kit | (this) | D-189 |
 | 0172 | 2026-10-16 | H-75's notes on 0.6.43 (T-124): the end of a video moves on, `<` `>` on pictures, Left held at a video's start goes back, the keyframe near 10 % in the grid (libmpv in software), the status line over a video | (this) | D-184, D-185, D-186, D-187 |
 | 0171 | 2026-10-16 | T-116 videos inside blik: libmpv on glow, mpv's keys / mouse / OSC / config, blik's file keys reserved, Right at the end moves on, `--mpv-config` / `--mpv-profile`, IPC passed to libmpv; `just video-test` 51/51 (0 drops at 4K60, CPU 1.2-1.4x mpv's) | (this) | D-180, D-182 |
 | 0170 | 2026-10-16 | T-117 glow vs wgpu headless: opens 20-24 % sooner, idle VRAM +16.5 % on camera photos - bar missed, glow the default of a `video` build only; 8192 texture cap on glow (strip-test) | (this) | D-179 |

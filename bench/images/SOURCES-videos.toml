@@ -1,0 +1,73 @@
+# Downloaded bench VIDEOS (T-127, D-189). `python -I bench/fetch.py --manifest bench/images/SOURCES-videos.toml`
+# fetches each into bench/images/_sources/<name> (gitignored, not redistributed) and checks its hashes;
+# `python -I bench/make-sets.py --set public-videos-1` cuts and re-encodes them. All from Wikimedia Commons,
+# CC0 1.0 only (the license read per file from the Commons API's LicenseShortName, 2026-10-17): nothing to
+# credit; the author is listed anyway. Batch 1: three 4K and three Full HD sources, varied motion (water,
+# a train, a slow landscape, a night light show, falling snow, an aerial pass).
+
+[[file]]
+name = "v4k-kalem-boat.webm"
+role = "video"
+size = "3840x2160, 32.7 s, 251.6 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/f/f7/Coming_around_the_south_eastern_tip_of_Kalem_Island.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:Coming_around_the_south_eastern_tip_of_Kalem_Island.webm"
+license = "CC0 1.0"
+author = "Tomhannen"
+sha1 = "ca87f2a85f38a3cceb9cb82a8a6fac4d058f012e"
+sha256 = "b7abbd5255d4a91ec9cdde78e3c475c7fe8c6cff75fe4fd5eb699692f4b636f4"
+
+[[file]]
+name = "v4k-crewe-train.webm"
+role = "video"
+size = "3840x2160, 38.0 s, 80.6 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/7/75/Avanti_West_Coast_390151_pulls_out_of_Crewe_station%2C_Jan_2022.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:Avanti_West_Coast_390151_pulls_out_of_Crewe_station,_Jan_2022.webm"
+license = "CC0 1.0"
+author = "TheFrog001"
+sha1 = "cf9cdfb8f4cb539aa4697b69945efb051a4dd8b4"
+sha256 = "a28b26813f11e149119033b9d0ecf68f93dbcccdfeb50760caec36af2c0996ab"
+
+[[file]]
+name = "v4k-drachenberg-morning.webm"
+role = "video"
+size = "3840x2160, 45.5 s, 96.2 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/c/c0/Morgenstimmung_am_Drachenberg_02.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:Morgenstimmung_am_Drachenberg_02.webm"
+license = "CC0 1.0"
+author = "NutzerAusBerlin"
+sha1 = "78b2f3b7fc48369dbc7798572d63ae5479a01554"
+sha256 = "faab745709e8aea155e24c9f933f76ed9baf5d4e7e33ca823782da009fcb0ace"
+
+[[file]]
+name = "vhd-supertree-night.webm"
+role = "video"
+size = "1920x1080, 23.6 s, 73.4 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/8/8c/Supertree_Grove%2C_Gardens_by_the_Bay%2C_light_show_19_August.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:Supertree_Grove,_Gardens_by_the_Bay,_light_show_19_August.webm"
+license = "CC0 1.0"
+author = "Jeromi Mikhael"
+sha1 = "43a9c66e440caed40ea1e325e83fc48ecb857bc6"
+sha256 = "e2100e762c33fd1ff261c7a6db485097ca4157a82f33ba6f5c740bfb62721005"
+
+[[file]]
+name = "vhd-granvia-snow.webm"
+role = "video"
+size = "1920x1080, 22.0 s, 67.6 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/d/d2/GranVia-nieve-03.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:GranVia-nieve-03.webm"
+license = "CC0 1.0"
+author = "Nicolas Vigier"
+sha1 = "8cb3fd4107efab0d922882ef6dade8a8b06a2234"
+sha256 = "00be62ec1df72c9bbdb0ff0cf5ae0513d7de73f73bd66a7c378f1c33b9c762be"
+
+[[file]]
+name = "vhd-leningradskaya-aerial.webm"
+role = "video"
+size = "1920x1080, 23.7 s, 18.1 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/4/4f/RZD_MCK_Leningradskaya_2017_aerial.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:RZD_MCK_Leningradskaya_2017_aerial.webm"
+license = "CC0 1.0"
+author = "see page (Commons: Own work)"
+sha1 = "226c01f5329f614688b385b1b80f3b3a13df1092"
+sha256 = "bc4cada3142b69cb0c65aaf9fa36b12c06a29a470cae947ac440b98e1c61b619"
+
