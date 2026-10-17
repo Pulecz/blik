@@ -3,7 +3,8 @@
 on a fleet box's own screen (bench_kit's handoff 2026-10-17: the kit runs it, blik writes it).
 
   python -I bench/video-bench.py [--rig display|headless] [--set public-videos-1] [--pairs 5]
-                                 [--conditions fullscreen,window] [--clips GLOB] [--no-grid] [--quick] [--tag T]
+                                 [--set-dir DIR] [--conditions fullscreen,window] [--clips GLOB] [--no-grid]
+                                 [--quick] [--tag T]
   python -I bench/video-bench.py --preflight [--rig ...] [--set ...]
   python -I bench/video-bench.py --judge CSV
 
@@ -78,10 +79,12 @@ def log(msg):
     print(f"video-bench: {msg}", flush=True)
 
 
-def set_files(name):
-    """The set's folder, its clips (sorted) and SET.toml's [sha256] table."""
-    d = ROOT / "bench" / "images" / name
-    meta = tomllib.loads((d / "SET.toml").read_text())
+def set_files(name, where=None):
+    """The folder holding the clips, the clips (sorted) and SET.toml's [sha256] table. SET.toml is the
+    tracked one in bench/images/<name>; the clips sit beside it, or in `where` (`--set-dir`: a fleet box
+    keeps a pushed set outside the run's folder, bench_kit:D-068)."""
+    meta = tomllib.loads((ROOT / "bench" / "images" / name / "SET.toml").read_text())
+    d = Path(where).expanduser() if where else ROOT / "bench" / "images" / name
     return d, [d / f for f in meta["files"]], meta.get("sha256", {})
 
 
@@ -281,13 +284,19 @@ def preflight(args):
                       "build with the `video` feature (just bench-build)"))
     ldd = (subprocess.run(["ldd", str(BLIK)], capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
            if ok else None)
-    lib = [x.strip() for x in (ldd.stdout.splitlines() if ldd else []) if "libmpv" in x]
+    libs = [x.strip() for x in (ldd.stdout.splitlines() if ldd else [])]
+    lib = [x for x in libs if "libmpv" in x]
     rows.append(Check("libmpv", bool(lib) and all("not found" not in x for x in lib), "fail",
                       lib[0] if lib else "blik links no libmpv", "pacman -S mpv (it brings libmpv)"))
+    # a box that never had blik may lack its other libraries (libheif, libjxl, libturbojpeg, libwebp, ...)
+    lost = [x.split()[0] for x in libs if "not found" in x]
+    rows.append(Check("libraries", ok and not lost, "fail", "every library blik links is found" if ok and not lost
+                      else "missing: " + " ".join(lost[:6]), "pacman -S the packages that own them (blik's PKGBUILD "
+                      "depends)"))
     vm = version([MPV, "--version"])
     rows.append(Check("mpv", vm.startswith("mpv"), "fail", " ".join(vm.split()[:2]), "pacman -S mpv"))
     try:
-        _d, clips, sha = set_files(args.set)
+        _d, clips, sha = set_files(args.set, args.set_dir)
         bad = []
         for c in clips:
             if not c.exists():
@@ -361,6 +370,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--rig", choices=["display", "headless"], default="display")
     ap.add_argument("--set", default="public-videos-1")
+    ap.add_argument("--set-dir", help="where the clips are, when not beside SET.toml (a pushed copy on a fleet box)")
     ap.add_argument("--pairs", type=int, default=5)
     ap.add_argument("--conditions", default=",".join(CONDITIONS))
     ap.add_argument("--clips", default="*", help="a glob over the set's file names")
@@ -377,7 +387,7 @@ def main():
     conds = [c for c in args.conditions.split(",") if c]
     if any(c not in CONDITIONS for c in conds):
         raise SystemExit(f"--conditions: {', '.join(CONDITIONS)}")
-    folder, clips, _ = set_files(args.set)
+    folder, clips, _ = set_files(args.set, args.set_dir)
     clips = [c for c in clips if fnmatch.fnmatch(c.name, args.clips)]
     if args.quick:
         clips, args.pairs = [c for c in clips if c.name.endswith("-h264.mp4")][:1] + \
@@ -418,17 +428,19 @@ def main():
                         log(f"{done}/{total} {player} {clip.stem} {cond} pair {pair}: "
                             + (why or f"cpu {m['cpu_pct'][0]:.1f} %, drops {m['dropped_delayed'][0]}, {note[:40]}"))
         if not args.no_grid:
-            for i, (ms, info) in enumerate(grid_run(screen, folder, len(set_files(args.set)[1]), cfg, mpvdir), 1):
+            n_all = len(set_files(args.set, args.set_dir)[1])
+            for i, (ms, info) in enumerate(grid_run(screen, folder, n_all, cfg, mpvdir), 1):
                 w.row(contender="blik", version=short["blik"], condition="grid", metric="grid_frame_ms",
                       unit="ms", run=i, value="" if ms is None else f"{ms:.1f}", valid="no" if ms is None else "yes",
                       note=info)
     finally:
         w.close()
         screen.down()
-        static, pk = manifest.static("blik", repo=ROOT, tested=BLIK, files=[folder / "SET.toml"], argv=sys.argv,
-                                     contenders=short, version_argv=[str(BLIK), "--version"], driver=Path(__file__),
-                                     extra={"rig": args.rig, "set": args.set, "conditions": conds, "pairs": args.pairs,
-                                            "window": list(WINDOW), "play_s": PLAY_S})
+        static, pk = manifest.static(
+            "blik", repo=ROOT, tested=BLIK, files=[ROOT / "bench" / "images" / args.set / "SET.toml"], argv=sys.argv,
+            contenders=short, version_argv=[str(BLIK), "--version"], driver=Path(__file__),
+            extra={"rig": args.rig, "set": args.set, "set_dir": str(folder), "conditions": conds, "pairs": args.pairs,
+                   "window": list(WINDOW), "play_s": PLAY_S})
         manifest.write(out, static, pk, m_start, manifest.capture("end"))
     log(f"{done} runs in {(time.monotonic() - t_start) / 60:.1f} min -> {out}")
     return judge(out)
