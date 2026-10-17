@@ -22,7 +22,7 @@ way on both:
                    threads (blik's own against libmpv's)
   dropped_delayed  frame-drop-count + vo-delayed-frame-count over the same window; frames = container-fps
                    x PLAY_S
-  avsync_max_ms    the largest |avsync| read every 0.5 s in the window
+  avsync_max_ms    the largest |avsync| read every 0.5 s in the window; no row for a clip with no audio track
   seek10_ms, seek2_ms  a seek to 10 s, then to 2 s, until the player's `seeking` -> false event (time-pos
                    shows the target at once, while the seek still runs)
   hwdec            hwdec-current, in the note of every row
@@ -34,19 +34,25 @@ bench sway, bench_kit:D-052); --rig headless is bench_kit's private sway, for a 
 Results: bench/results/<date>-<host>-videos[-tag].csv in the kit's long format, a manifest beside it.
 --preflight checks what a run needs and exits 1 with the fix for each failed row. --judge prints D-190's
 verdict per clip x condition (blik against mpv on the same box) and exits 1 on a FAIL; a measuring
-run prints the same verdict at its end and exits 0 (a FAIL is a result, not a broken run).
+run prints the same verdict at its end and exits 0 (a FAIL is a result, not a broken run). A run exits 1
+when no row is valid, and stops at once with exit 1 when its first 4 runs all fail the same way (the box's
+error, not a result). The players' IPC sockets live in a short temporary folder (XDG_RUNTIME_DIR or /tmp),
+never under the repo; --preflight binds one there.
 BLIK=<a blik> (default target/release/blik), MPV=<an mpv> (default mpv).
 """
 
 import argparse
+import atexit
 import fnmatch
 import hashlib
 import json
 import os
 import shutil
+import socket
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 import tomllib
 from datetime import date
@@ -74,6 +80,12 @@ SETTLE_S = 1.0
 WINDOW = (1280, 720)
 HZ = os.sysconf("SC_CLK_TCK")
 CONDITIONS = ("fullscreen", "window")
+# The players' IPC sockets: a short folder, never under the repo. In a fleet run dir the repo path ran past
+# AF_UNIX's 107 bytes and every run failed (bench_kit's handoff 2026-10-17, journal 0176).
+SOCKS = Path(tempfile.mkdtemp(prefix="vb-", dir=os.environ.get("XDG_RUNTIME_DIR") or "/tmp"))
+atexit.register(shutil.rmtree, SOCKS, True)
+# The first runs, all invalid with one error, stop the run: the error is the box's, not a result.
+STOP_AFTER = 4
 
 
 def log(msg):
@@ -186,7 +198,7 @@ def seek_ms(ipc, target):
 
 def one_run(screen, player, clip, cond, mpvdir, cfg):
     """One launch of `player` on `clip` in `cond`: {metric: (value or None, unit)}, a note, a reason if invalid."""
-    sock = SCRATCH / f"{player}.sock"
+    sock = SOCKS / f"{player}.sock"
     sock.unlink(missing_ok=True)
     t0 = time.monotonic()
     p = Proc(argv_for(player, clip, sock, mpvdir, cfg), screen.env(f"{player}-video"), cwd=SCRATCH)
@@ -222,17 +234,20 @@ def one_run(screen, player, clip, cond, mpvdir, cfg):
         fps = ipc.get("container-fps") or 0
         tree = Tree(p.proc.pid)
         d0, a, th0 = drops(ipc), tree.sample(), thread_ticks(tree.pids())
+        # a clip with no audio track has no A/V sync to read: no row, never an invalid one
+        audio = any(t.get("type") == "audio" for t in (ipc.get("track-list") or []) if isinstance(t, dict))
         sync, end = [], time.monotonic() + PLAY_S
         while time.monotonic() < end:
             time.sleep(0.5)
-            s = ipc.get("avsync")
+            s = ipc.get("avsync") if audio else None
             if s is not None:
                 sync.append(abs(s) * 1000)
         b, th1, d1 = tree.sample(), thread_ticks(tree.pids()), drops(ipc)
         m["cpu_pct"] = (cpu_pct(a, b), "%")
         m["dropped_delayed"] = (d1 - d0, "frames")
         m["frames"] = (round(fps * PLAY_S), "frames")
-        m["avsync_max_ms"] = (max(sync) if sync else None, "ms")
+        if audio:
+            m["avsync_max_ms"] = (max(sync) if sync else None, "ms")
         per = {}
         for k, v in th1.items():
             per[k[1]] = per.get(k[1], 0.0) + (v - th0.get(k, v)) / HZ / PLAY_S * 100
@@ -325,6 +340,16 @@ def preflight(args):
         on = [o["name"] for o in outs if o.get("active") and o.get("power", True)]
         rows.append(Check("output", bool(on), "warn", f"powered: {', '.join(on) or 'none'}",
                           "the run powers it on (fleet --display on)"))
+    probe = SOCKS / "blik.sock"  # the longest name a run binds
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.bind(str(probe))
+        rows.append(Check("socket", True, "fail", f"{probe} ({len(str(probe).encode())} bytes) binds", ""))
+    except OSError as e:
+        rows.append(Check("socket", False, "fail", f"{probe} ({len(str(probe).encode())} bytes): {e}",
+                          "a shorter XDG_RUNTIME_DIR or /tmp (AF_UNIX takes 107 bytes)"))
+    finally:
+        probe.unlink(missing_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
     free = shutil.disk_usage(OUT).free / 2**30
     rows.append(Check("disk", free > 1, "fail", f"{free:.1f} GB free beside the results", "free some space"))
@@ -408,29 +433,43 @@ def main():
     w = results.Writer(out, {"bench": "bench/video-bench.py (T-130, D-190)", "set": args.set, "rig": args.rig,
                              "pairs": args.pairs, "conditions": ",".join(conds), "play_s": PLAY_S})
     total = len(clips) * len(conds) * args.pairs * 2
-    done, t_start = 0, time.monotonic()
+    done, t_start, n_valid, first_whys, stopped = 0, time.monotonic(), 0, [], ""
     try:
         for clip in clips:
+            if stopped:
+                break
             with open(clip, "rb") as fh:  # warm the page cache: neither player pays a cold read
                 while fh.read(1 << 22):
                     pass
             for cond in conds:
+                if stopped:
+                    break
                 for pair in range(1, args.pairs + 1):
+                    if stopped:
+                        break
                     for player in (("blik", "mpv") if pair % 2 else ("mpv", "blik")):
                         m, note, why = one_run(screen, player, clip, cond, mpvdir, cfg)
                         done += 1
                         for metric, (value, unit) in m.items():
+                            ok = not why and value is not None
+                            n_valid += ok
                             w.row(contender=player, version=short[player], condition=f"{clip.stem}@{cond}",
                                   metric=metric, unit=unit, run=pair, value="" if value is None else f"{value:.2f}",
-                                  valid="no" if why or value is None else "yes", note=why or note)
+                                  valid="yes" if ok else "no", note=why or note)
                         if why and not m:
                             w.row(contender=player, version=short[player], condition=f"{clip.stem}@{cond}",
                                   metric="first_frame_ms", unit="ms", run=pair, value="", valid="no", note=why)
                         log(f"{done}/{total} {player} {clip.stem} {cond} pair {pair}: "
                             + (why or f"cpu {m['cpu_pct'][0]:.1f} %, drops {m['dropped_delayed'][0]}, {note[:40]}"))
-        if not args.no_grid:
+                        if done <= STOP_AFTER:
+                            first_whys.append(why[:40] if why else "")
+                        if done == STOP_AFTER and all(first_whys) and len(set(first_whys)) == 1:
+                            stopped = why
+                            break
+        if not args.no_grid and not stopped:
             n_all = len(set_files(args.set, args.set_dir)[1])
             for i, (ms, info) in enumerate(grid_run(screen, folder, n_all, cfg, mpvdir), 1):
+                n_valid += ms is not None
                 w.row(contender="blik", version=short["blik"], condition="grid", metric="grid_frame_ms",
                       unit="ms", run=i, value="" if ms is None else f"{ms:.1f}", valid="no" if ms is None else "yes",
                       note=info)
@@ -444,6 +483,12 @@ def main():
                    "window": list(WINDOW), "play_s": PLAY_S})
         manifest.write(out, static, pk, m_start, manifest.capture("end"))
     log(f"{done} runs in {(time.monotonic() - t_start) / 60:.1f} min -> {out}")
+    if stopped:
+        log(f"STOPPED: the first {STOP_AFTER} runs all failed the same way: {stopped}")
+        return 1
+    if not n_valid:
+        log("FAILED: no valid row in the whole run")
+        return 1
     judge(out)  # printed only: a FAIL is a result, the run itself went through (exit 0 for the kit's queue)
     return 0
 

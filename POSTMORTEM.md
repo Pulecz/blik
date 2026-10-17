@@ -46,6 +46,19 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-10-17 - the video bench's sockets ran past AF_UNIX's limit on the fleet (short)
+- What failed: bench_kit's first video runs on z20 and testpc (10:44-13:36): all 960 runs
+  failed with "OSError: AF_UNIX path too long", and every step exited 0.
+- Caught by: bench_kit, reading the CSVs row by row (its handoff of 2026-10-17 19:30; the kit
+  made that a rule, bench_kit D-076).
+- Cause: `bench/video-bench.py` put the players' sockets under the repo. The kit's run
+  folder made that path about 117 bytes, and Linux takes 107. The preflight never opened a
+  socket, and the run exited 0 even with no valid row.
+- Fix: this commit (journal 0176). The sockets go to a short temporary folder, the preflight
+  binds one, and a run without a valid row, or with 4 identical failures first, exits 1.
+- Lesson: a preflight does each thing the run does once (open a socket, write a file), not
+  only check that its inputs exist; and a measuring run with nothing measured is a failure.
+
 ## 2026-10-17 - a slideshow onto a video showed "starting the video" until input (short)
 - What failed: in a media library organizer's slideshow (`--image-display-duration=5`), a move onto a video left
   the blue "starting the video" on screen until a mouse move or a key. The video then sat
