@@ -47,6 +47,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import re
 import shutil
 import socket
 import statistics
@@ -86,6 +87,12 @@ SOCKS = Path(tempfile.mkdtemp(prefix="vb-", dir=os.environ.get("XDG_RUNTIME_DIR"
 atexit.register(shutil.rmtree, SOCKS, True)
 # The first runs, all invalid with one error, stop the run: the error is the box's, not a result.
 STOP_AFTER = 4
+# Clips a box refuses, by the host name in the CSV's file name (D-190 amended): the judge prints them as
+# REFUSED with the reason, never as missing.
+REFUSED = {
+    "yoga3050": [("v4k-*", ("4K: an i915 GPU hang, mpv crashed too (rc 134 at 18 s, 4K HLG; bench_kit "
+                            "2026-10-17); the owner: a recorded refusal, \"it's ancient cpu, good test\""))],
+}
 
 
 def log(msg):
@@ -362,12 +369,25 @@ def med(xs):
 
 
 def judge(path):
-    """D-190: per clip x condition, blik against mpv on the same box (medians over the pairs)."""
-    _, rows = results.load(path)
+    """D-190: per clip x condition, blik against mpv on the same box (medians over the pairs). A clip x
+    condition of the set with no row prints REFUSED (the box's `REFUSED` entry) or NOT RUN."""
+    header, rows = results.load(path)
     by = {}
     for r in rows:
         if results.valid(r):
             by.setdefault((r["condition"], r["contender"], r["metric"]), []).append(float(r["value"]))
+    host = (re.match(r"\d{4}-\d\d-\d\d-(.+?)-videos", Path(path).name) or [None, ""])[1]
+    seen = {r["condition"] for r in rows}
+    try:
+        stems = [c.stem for c in set_files(header.get("set", "public-videos-1"))[1]]
+    except (OSError, KeyError, tomllib.TOMLDecodeError):
+        stems = []
+    for stem in stems:
+        for c in [c for c in header.get("conditions", "").split(",") if c]:
+            if f"{stem}@{c}" in seen:
+                continue
+            why = next((w for g, w in REFUSED.get(host, []) if fnmatch.fnmatch(stem, g)), None)
+            print(f"REFUSED  {stem}@{c}: {why}" if why else f"NOT RUN  {stem}@{c}")
     fails = 0
     for cond in sorted({c for c, _, _ in by if c != "grid"}):
         def g(who, metric, cond=cond):
@@ -386,6 +406,12 @@ def judge(path):
         ok = bd <= md + 0.01 * frames and (bc / max(mc, 0.1) <= 1.5 or bc - mc <= 2.0)
         fails += not ok
         print(f"{'PASS' if ok else 'FAIL'}  {line}")
+    for metric in ("first_frame_ms", "seek10_ms", "seek2_ms"):
+        vals = {who: [v for (c, w, mt), vs in by.items() if w == who and mt == metric and c != "grid" for v in vs]
+                for who in ("blik", "mpv")}
+        if vals["blik"] and vals["mpv"]:
+            print(f"{metric}: median blik {med(vals['blik']):.0f} / mpv {med(vals['mpv']):.0f} ms "
+                  f"({len(vals['blik'])} / {len(vals['mpv'])} runs)")
     grid = by.get(("grid", "blik", "grid_frame_ms"), [])
     if grid:
         print(f"grid: {len(grid)} frames, median {med(grid):.0f} ms, max {max(grid):.0f} ms")

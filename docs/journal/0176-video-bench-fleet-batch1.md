@@ -29,13 +29,31 @@
   read `avsync` and wrote an invalid row each time, which made up most of the invalid rows.
   A clip without an audio track now writes no A/V sync row.
 
+### The numbers (batch 1, blik 0.6.45)
+The full counts, medians and file paths are in BENCHMARKS.md ("Videos: blik against mpv")
+and `bench/results/2026-10-17-videos-fleet.verdict.md`. In short:
+- **testpc passes where it decodes in hardware:** 12 PASS and 12 BOTH-DROP in each
+  condition. BOTH-DROP means mpv itself drops frames, so the box is the limit.
+- **z20 and yoga3050 decode only H.264 in hardware.** Every other codec drops in both
+  players. Every FAIL of the run is H.264 Full HD on these two boxes: blik drops 47-80 of
+  719 frames where mpv drops none, and spends 7.5-16 points of a core more. That is T-126's
+  baseline, and it is a real gap, not noise: desktop's +1-2 points become +15 on a weak CPU.
+- **Seeks and first frames:** blik's seeks are 200-310 ms slower on testpc and z20, which
+  confirms journal 0174's lead on other GPUs. blik's first frame is 2.6x mpv's on testpc
+  (589 against 226 ms).
+- **yoga3050's 4K is a recorded refusal** (the owner, D-190 amended: "it's ancient cpu, good
+  test"). The kit saw an i915 GPU hang in mpv itself, so the box runs `vhd-*`. `--judge`
+  reads the host from the CSV's name and prints its 4K clips as REFUSED with the reason. Any
+  other clip of the set missing from a CSV prints NOT RUN.
+
 ## Key files walked
 - `bench/video-bench.py`:
   - `SOCKS` - the short socket folder, removed at exit;
   - `STOP_AFTER`;
   - `preflight` - the new `socket` row;
   - `one_run` - the `track-list` check for audio;
-  - `main` - the exit codes.
+  - `main` - the exit codes;
+  - `judge` - REFUSED / NOT RUN and the first-frame and seek medians per player.
 
 ## Checks (headless, desktop)
 - `--preflight`: the socket row passes at 36 bytes. With `XDG_RUNTIME_DIR` set to a deep

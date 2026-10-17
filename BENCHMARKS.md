@@ -81,6 +81,28 @@ put the screen after the stamp; only S15 part A read -20.
 - **T-111 closed** (journal 0168): S15 part A's z20 run also showed blik's first-run question;
   its -20.2 ms was the dialog's. Without it z20 reads +51 to +73 ms (the screen after the stamp).
 
+## Videos: blik against mpv (D-190), batch 1 (2026-10-17, blik 0.6.45, bench_kit)
+The 24 CC0 clips of `public-videos-1`, 5 pairs, fullscreen and a 1280x720 window, on each
+box's own screen; judged per clip x condition (journal 0176, verdicts and paths in
+`bench/results/2026-10-17-videos-fleet.verdict.md`). PASS = blik's drops within mpv's + 1 %
+and its CPU within 1.5x or 2 points of mpv's; BOTH-DROP = mpv itself drops over 1 %.
+
+| box | condition | PASS | FAIL | BOTH-DROP | REFUSED | first frame blik / mpv | seek 10 s blik / mpv |
+|---|---|---|---|---|---|---|---|
+| z20 | fullscreen | 1 | 3 | 20 | 0 | 1248 / 1064 ms | 365 / 55 ms |
+| z20 | window | 0 | 1 | 23 | 0 | 1282 / 1052 ms | 252 / 41 ms |
+| testpc | fullscreen | 12 | 0 | 12 | 0 | 589 / 226 ms | 409 / 172 ms |
+| testpc | window | 12 | 0 | 12 | 0 | 585 / 230 ms | 409 / 172 ms |
+| yoga3050 (HD) | fullscreen | 0 | 3 | 9 | 12 | 2345 / 2225 ms | 67 / 36 ms |
+| yoga3050 (HD) | window | 0 | 1 | 11 | 12 | 2555 / 2211 ms | 34 / 28 ms |
+
+- Every FAIL is H.264 Full HD, the one codec z20 and yoga3050 decode in hardware: blik
+  drops 47-80 frames of 719 where mpv drops none, and spends 7.5-16 points of a core more
+  (T-126's baseline). Where both decode in software, both drop (BOTH-DROP).
+- blik's seeks are 200-310 ms slower on testpc and z20, and its first frame 2.6x on testpc
+  (journal 0174's lead holds on the fleet; T-126).
+- yoga3050 refuses 4K (D-190): an i915 GPU hang in mpv itself.
+
 ## T-081: big JPEGs on DP-1 (2026-10-15, blik 0.6.38, run t081-dp1 by bench_kit)
 The same chunks as baseline-public, with swayimg and qView as controls; journal 0151 has the
 comparison. Medians in ms, blik before (0.6.36) -> after (0.6.38).
