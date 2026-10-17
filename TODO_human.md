@@ -21,7 +21,13 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-(none)
+- **H-79** (2026-10-17, unblocks the v0.6.46 tag and a media library organizer's report-back) Package test of 0.6.46:
+  a media library organizer's three slideshow items, uosc's buttons (T-129) and the shake-risk line (T-100).
+  1. Build and install: `cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf`
+  2. Run the script from the repo root: `cd ~/playground/claude/image_viewer_organizator && sh h79.sh`
+     (version check; a slideshow over a photo, a video, a tall strip, a photo; uosc's next /
+     previous with your mpv folder; `i` on a picture taken at 1/8 s).
+  Report: "done" (the session reads h79.log), plus anything that looked wrong.
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no

@@ -143,6 +143,19 @@
   break if:** the owner wants blik's whole list there; then libmpv gets the whole list, and
   pictures in it need care. **DESIGN bet:** D-192.
 
+## Release 0.6.46
+- `just test-package` 874 passed.
+- `installed-test` on the release build: chrome 32/32, dialog 29/29. The video suite read
+  75/76 on the first run: av1-2160p60's CPU read blik 4.7 % against mpv's 2.4 % of a core,
+  1.93x and +2.2 points over the 2-point margin. A rerun with the same binary read 3.6 %
+  against 2.3 % and passed. The load part plays one file, so D-192's neighbours are not in
+  it; the second full run passed 32/32, 29/29, 76/76 and is the record.
+- The owner's H-79 (h79.sh) is the GUI part; the tag waits on it, then a media library organizer's report-back.
+
+## GUI KB feedback
+Written to the KB directly (gui_lessons_learned dd0efd2): "What a frame shows while it waits
+asks for the frame it waits for" in lessons/frame-pacing.md, with its index row.
+
 ## How to verify
 ```
 python -I ../bench_kit/tools/busy.py -- just bench-build
