@@ -1712,6 +1712,35 @@ impl App {
         true
     }
 
+    /// The slideshow on a strip (D-191): an interval scrolls it 75 % of the window down from where it
+    /// stands. False = not a strip, or at its bottom, so the slideshow moves on.
+    fn strip_slide(&mut self) -> bool {
+        let Some(limit) = self.strip_limit() else {
+            return false;
+        };
+        if self.view.strip_at_end(false, limit) {
+            return false;
+        }
+        let step = blik_core::view::strip_slide_step(self.view_area.1);
+        self.view.strip_scroll(step, limit);
+        self.note_strip("slide", limit);
+        self.slide_timer.restart(Instant::now());
+        true
+    }
+
+    /// The current picture is still decoding (no entry, no error yet); never a video or the collage.
+    fn current_decoding(&self) -> bool {
+        if self.collage.is_some() {
+            return false;
+        }
+        let Some(it) = self.playlist.current() else {
+            return false;
+        };
+        video_path(&it.source).is_none()
+            && self.prefetch.get(it.id).is_none()
+            && self.prefetch.error(it.id).is_none()
+    }
+
     fn note_first_paint(&mut self, stamps: Option<(f32, f32, f32)>) {
         if self.first_paint_done {
             return;
@@ -4173,7 +4202,13 @@ impl eframe::App for App {
         if self.slideshow && !self.loop_hold && self.video_shown().is_none() {
             let interval = self.slide_interval();
             if self.slide_timer.due(now, interval) {
-                self.slideshow_advance();
+                if self.current_decoding() {
+                    // D-191: a picture's interval runs while it shows; a strip's height comes only
+                    // with its decode
+                    self.slide_timer.restart(now);
+                } else if !self.strip_slide() {
+                    self.slideshow_advance();
+                }
             }
             if self.slideshow && !self.slide_timer.paused() {
                 let mut wake = self.slide_timer.left(Instant::now(), interval);
@@ -4335,6 +4370,8 @@ impl App {
                 if let Some(limit) = self.strip_limit() {
                     self.view.strip_end(true, limit);
                     self.note_strip("open", limit);
+                    // its top screen gets a whole slideshow interval (D-191)
+                    self.slide_timer.restart(Instant::now());
                 }
             }
         }

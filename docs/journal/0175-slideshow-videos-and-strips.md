@@ -3,7 +3,7 @@
 - **Date:** 2026-10-17
 - **Commits:** (this) and the ones after it, listed at the end
 - **Tier:** 2
-- **Decisions:** none yet (added as the steps land)
+- **Decisions:** D-191 (new: the slideshow walks a strip)
 - **Done when:** a media library organizer's three items each have a regression check that fails on 0.6.45 and
   passes on the build (a media library organizer's handoff 2026-10-17); T-129 and T-100 per their rows.
 
@@ -37,6 +37,23 @@
   - A pause made on the video (space, a click, IPC `pause`) becomes the slideshow's pause.
   - Not at a video's end: keep-open's own pause there would otherwise stop the slideshow.
 
+### 3: a slideshow walks a strip (D-191)
+- **The owner's ask:** a tall strip opened at its top and stayed there until the next
+  picture. The owner tried a step in a media library organizer's lightbox: "90% is too much lower it to 75%".
+- **Each interval** now scrolls the strip three quarters of the window down, from where it
+  stands, so a manual scroll in between is kept.
+  - PgDn keeps its own 90 % step (D-177).
+  - Once the strip sits at its bottom, the next interval moves on, so the bottom gets a
+    whole interval like every screen above it.
+- **A picture still decoding holds the slideshow.** blik learns a strip's height only from
+  the decode. When the strip opens, its top screen gets a whole interval.
+- **No flash of the old strip.** In a media library organizer the flash came from resetting the view before the
+  next picture was decoded. blik draws a texture only for the current picture's decoded
+  entry, uploaded in the same frame as the move. The old strip is never drawn under the
+  reset view, so nothing was added for it; the check below holds it.
+- **The hover pause and the collage stay as they were.** `slideshow_hover_pause` holds the
+  walk the way it holds the timer. The collage has no strip view, so it moves on as before.
+
 ## Concepts explained
 - **A repaint that nobody asks for never comes.** egui draws only when asked: input, a timer
   (`request_repaint_after`), or a callback (`request_repaint`). Any "show this, then do that"
@@ -56,6 +73,17 @@
   - On 0.6.45: 2 FAILs (the load at 3.95 s; the paused slideshow's video played).
   - On the build: 5/5 PASS (the load at 1.97 s).
 
+- `crates/blik-core/src/view.rs` - `strip_slide_step` (0.75 of the window) and its unit test
+  (12 steps down a 10 000 px strip in a 1 000 px window; an uneven height ends on the bottom).
+- `crates/blik/src/main.rs` - `strip_slide`, `current_decoding`, and the tick that calls
+  them.
+- `scripts/strip-test.py` - `run_slideshow`: public-strips under `--image-display-duration=1`,
+  with no input.
+  - On the build: 34/34 PASS. Steps are 0.75 of the window, about 1 s apart, and the last
+    stops at the bottom. The next picture comes about 1 s later, with no line of the old
+    strip in between.
+  - On 0.6.45: FAIL, 0 steps.
+
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** a pause on the video means "pause the slideshow" while a slideshow runs.
   **Would break if:** the owner wants to pause one video and have the slideshow go on after
@@ -64,9 +92,14 @@
   **Would break if:** the owner sees a paused video again on 0.6.46; then the cause lives in
   a media library organizer's IPC or the mpv profile, and the next check runs with `--mpv-profile=a media library organizer`.
 
+- **Assumed:** 75 % per interval suits strips of every height. **Would break if:** the
+  owner wants the share as a setting (a media library organizer T-382 may); then a `[slideshow]` key with 0.75 as
+  its default. **DESIGN bet:** D-191.
+
 ## How to verify
 ```
 python -I ../bench_kit/tools/busy.py -- just bench-build
 PARTS=slideshow_video python -I scripts/video-test.py
 BLIK=/usr/bin/blik PARTS=slideshow_video python -I scripts/video-test.py   # 0.6.45: 2 FAIL
+just bench-build-knobs && just strip-test   # 34/34; 0.6.45 fails the walk
 ```

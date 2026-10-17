@@ -79,6 +79,12 @@ pub fn strip_page(area_h: f32) -> f32 {
     area_h * 0.9
 }
 
+/// One slideshow interval's step down a strip (D-191): three quarters of the window, the owner's
+/// share (PgDn keeps `strip_page`).
+pub fn strip_slide_step(area_h: f32) -> f32 {
+    area_h * 0.75
+}
+
 /// One tile of a strip taller than the GPU's texture limit (T-115, D-178, spike S21): it draws the source
 /// rows `y0..y1` and its texture holds `t0..t1`, which adds `overlap` rows of each neighbour so the linear
 /// filter at the tile's edge reads the real next row (S21: 5 levels off at the seam without them, 1 with).
@@ -380,6 +386,33 @@ mod tests {
         for (w, h, want) in table {
             assert_eq!(is_strip(w, h), want, "{w} x {h}");
         }
+    }
+
+    #[test]
+    fn a_slideshow_walks_a_strip_in_quarters_to_its_bottom() {
+        // a 10 000 px strip in a 1 000 px window: 9 000 px to walk, 750 a step = 12 steps
+        let limit = strip_pan_limit(10_000.0, 1_000.0);
+        let mut v = ViewState::default();
+        v.strip_end(true, limit);
+        let mut steps = 0;
+        while !v.strip_at_end(false, limit) {
+            v.strip_scroll(strip_slide_step(1_000.0), limit);
+            steps += 1;
+            assert!(steps <= 12, "never more steps than the height needs");
+        }
+        assert_eq!(steps, 12);
+        assert_eq!(v.pan.1, -limit);
+        // an uneven height: the last step stops at the bottom, never past it
+        let limit = strip_pan_limit(3_100.0, 1_000.0);
+        v.strip_end(true, limit);
+        for _ in 0..2 {
+            v.strip_scroll(strip_slide_step(1_000.0), limit);
+        }
+        assert!(!v.strip_at_end(false, limit));
+        v.strip_scroll(strip_slide_step(1_000.0), limit);
+        assert!(v.strip_at_end(false, limit));
+        assert_eq!(v.pan.1, -limit);
+        assert!(strip_slide_step(1_000.0) < strip_page(1_000.0));
     }
 
     #[test]
