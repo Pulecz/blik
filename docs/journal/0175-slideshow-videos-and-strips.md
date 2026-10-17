@@ -79,6 +79,24 @@
   - The bar shows on videos only. On a picture there are no uosc buttons, only blik's keys.
 - **Checks:** 5 runs of the uosc part, each 4/4. The full `just video-test` passes, 76/76.
 
+### T-100: shake risk, the second built-in plugin
+- **What it does:** a metadata plugin (D-163 K), built and embedded like the histogram
+  (`plugins/shake/`, build.rs `PLUGINS`, plugin.rs `BUILT_IN`).
+  - blik reads three EXIF fields: the shutter, the 35 mm focal length and the lens's own
+    focal length.
+  - The plugin answers with one line, "shake risk: 1/30 s at 50 mm", when the shutter was
+    slower than 1 / focal length (the hand-held rule). Otherwise it answers with nothing.
+  - Without the 35 mm field it uses the lens's own focal length and says "(no 35 mm focal
+    length)", since a phone's 4.2 mm would hide every risk.
+- **Where it shows:** a line in the `i` overlay. `[plugins] shake = false` turns it off.
+- **The edge** is compared exactly (shutter x focal > 1), not in floats: 1/50 s at 50 mm
+  passes, and 1/40 s flags.
+- **Tests:**
+  - unit tests through the real wasm module: the edge, 10/300 written for 1/30, a 2.5 s
+    exposure, missing fields;
+  - `stats` reads the fields from a synthetic EXIF;
+  - plugin-test D / E (a JPEG made at 1/8 s at 50 mm; then with `shake = false`): 18/18.
+
 ## Concepts explained
 - **A repaint that nobody asks for never comes.** egui draws only when asked: input, a timer
   (`request_repaint_after`), or a callback (`request_repaint`). Any "show this, then do that"
@@ -132,4 +150,5 @@ PARTS=slideshow_video python -I scripts/video-test.py
 BLIK=/usr/bin/blik PARTS=slideshow_video python -I scripts/video-test.py   # 0.6.45: 2 FAIL
 just bench-build-knobs && just strip-test   # 34/34; 0.6.45 fails the walk
 PARTS=uosc python -I scripts/video-test.py   # 4/4; 0.6.45: next desyncs
+just plugin-test   # 18/18 (D, E: the shake line)
 ```

@@ -8,6 +8,8 @@ focus guard. Three windows:
   shot of the overlay's corner holds the red, green and blue curves;
 - B: `[plugins] histogram = false`: `i` shows no histogram (no line, no curves);
 - C: `[plugins] wasm = false`: the same.
+- D, E (T-100): a JPEG taken at 1/8 s at 50 mm (35 mm equivalent): `i` runs the shake plugin and
+  its line reads "shake risk: 1/8 s at 50 mm"; with `[plugins] shake = false` it does not run.
 
 BLIK=<a blik built with the `wasm` feature> picks the binary (default target/release/blik).
 usage: python -I scripts/plugin-test.py
@@ -106,17 +108,17 @@ def run(rig, kb):
     pic = SCRATCH / "one-colour.png"
     Image.new("RGB", (800, 600), (200, 120, 60)).save(pic)
 
-    def window(name, plugins):
+    def window(name, plugins, shown=pic, want="blik: plugin histogram"):
         env = rig.env_for(f"blik-{name}", fresh=True)
         conf = SCRATCH / f"{name}.toml"
         conf.write_text('[ui]\nchrome = "minimal"\n' + plugins)
-        b = Blik(env, "--config", str(conf), str(pic))
+        b = Blik(env, "--config", str(conf), str(shown))
         try:
             check(f"{name}: first paint", wait_for(lambda: b.line("blik: first-paint"), 15))
             if not check(f"{name}: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5)):
                 return None, None
             kb.tap("i")
-            line = wait_for(lambda: b.line("blik: plugin histogram"), 3)
+            line = wait_for(lambda: b.line(want), 3)
             time.sleep(0.4)
             return line, curves(drv)
         finally:
@@ -129,6 +131,18 @@ def run(rig, kb):
         line, counts = window(name, plugins)
         check(f"{name}: no plugin ran", line is None, str(line))
         check(f"{name}: no curves", counts is not None and max(counts) < 50, str(counts))
+    from PIL import TiffImagePlugin  # noqa: PLC0415
+    slow = SCRATCH / "slow-shutter.jpg"
+    exif = Image.Exif()
+    sub = exif.get_ifd(0x8769)
+    sub[0x829A] = TiffImagePlugin.IFDRational(1, 8)  # ExposureTime
+    sub[0xA405] = 50  # FocalLengthIn35mmFilm
+    Image.new("RGB", (800, 600), (90, 90, 90)).save(slow, exif=exif.tobytes())
+    line, _ = window("D", "", slow, "blik: plugin shake")
+    check(f"D: the shake plugin flags 1/8 s at 50 mm ({line})", line and "shake risk: 1/8 s at 50 mm" in line,
+          str(line))
+    line, _ = window("E", "[plugins]\nshake = false\n", slow, "blik: plugin shake")
+    check("E: shake = false runs no shake plugin", line is None, str(line))
 
 
 def main():

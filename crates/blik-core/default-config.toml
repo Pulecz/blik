@@ -607,7 +607,9 @@ q = "quit"
 #   ipc = false refuses the control socket: `--input-ipc-server` exits with a line saying so, and
 #   [ipc] server below opens nothing.
 #   wasm = false runs no WASM plugin (builds with the `wasm` feature: the package); one key per
-#   plugin turns that plugin off: histogram = false drops the RGB histogram from the `i` overlay.
+#   plugin turns that plugin off: histogram = false drops the RGB histogram from the `i` overlay;
+#   shake = false drops its "shake risk: 1/30 s at 50 mm" line (a shutter slower than 1 / the 35 mm
+#   focal length, from EXIF).
 #   video = false lists no videos (builds with the `video` feature: the package). Videos play in blik's
 #   window through libmpv, the core of mpv, on renderer = "glow" (see [perf]); on a video mpv's keys,
 #   mouse and on-screen controls act, blik keeps its file keys ([keys.video]). mpv's config for it lives
@@ -617,6 +619,7 @@ q = "quit"
 # ipc = true
 # wasm = true
 # histogram = true
+# shake = true
 # video = true
 
 # Videos (T-124, D-184): at_end is what a video's end does. "next" (default) goes on to the next file

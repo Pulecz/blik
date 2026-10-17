@@ -1645,11 +1645,19 @@ later as its own task.
   blik shows where the plugin's result would be (the histogram's panel). blik itself never
   goes down.
 - **Switches:** `[plugins] wasm = false` turns the runtime off at run time; one key per
-  plugin (`[plugins] histogram = false`). Both parse in every build, as `http` and `ipc` do;
+  plugin (`[plugins] histogram = false`, `shake = false`). Both parse in every build, as `http` and `ipc` do;
   without the feature the overlay simply has no histogram, and `blik --version` lacks
   `wasm`.
 - **The histogram (T-098, measure):** RGB, 256 bins per channel, from a copy of the shown
   picture of at most 512 px on its long side. It is drawn in the `i` info overlay.
+- **The shake risk (T-100, metadata; D-163 K):** blik reads `ExposureTime`,
+  `FocalLengthIn35mmFilm` and `FocalLength` from the file's EXIF
+  (`stats::shake_fields`). The plugin returns "shake risk: 1/30 s at 50 mm" when the shutter
+  was slower than 1 / the 35 mm focal length, and nothing otherwise.
+  - Without the 35 mm field it uses the lens's own focal length and adds "(no 35 mm focal
+    length)".
+  - The line is read once per picture and sits in the `i` overlay's text panel;
+    `[plugins] shake = false` turns it off.
 
 ## 15. IPC control protocol (T-063, T-064; D-015, D-131, O-3)
 

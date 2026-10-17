@@ -17,7 +17,7 @@ use std::time::Duration;
 pub const COMPILED: bool = cfg!(feature = "wasm");
 
 /// The plugins blik ships, by their `[plugins]` key (build.rs `PLUGINS` builds the same ones).
-pub const BUILT_IN: &[&str] = &["histogram"];
+pub const BUILT_IN: &[&str] = &["histogram", "shake"];
 
 /// The longest side of the copy a measure plugin gets (DESIGN 14.1: the histogram of a fit-size copy).
 pub const MEASURE_SIDE: u32 = 512;
@@ -144,6 +144,7 @@ mod rt {
     };
 
     const HISTOGRAM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/histogram.wasm"));
+    const SHAKE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/shake.wasm"));
 
     struct Host {
         limits: StoreLimits,
@@ -163,11 +164,10 @@ mod rt {
     impl Runtime {
         /// blik's own plugins. Cheap: nothing is compiled until a plugin is first called.
         pub fn new() -> Result<Self, PluginError> {
-            Self::with_modules(vec![(
-                "histogram".into(),
-                Contract::Measure,
-                HISTOGRAM.to_vec(),
-            )])
+            Self::with_modules(vec![
+                ("histogram".into(), Contract::Measure, HISTOGRAM.to_vec()),
+                ("shake".into(), Contract::Metadata, SHAKE.to_vec()),
+            ])
         }
 
         /// Any modules (tests: small WAT modules). `bytes` is a .wasm binary.
@@ -413,6 +413,12 @@ mod rt {
             })
         }
 
+        /// The shake-risk plugin (T-100) on a picture's EXIF lines (`stats::shake_fields`): one line,
+        /// or empty when there is no risk or not enough EXIF to tell.
+        pub fn shake(&self, fields: &str) -> Result<Output<String>, PluginError> {
+            self.metadata("shake", fields, &[])
+        }
+
         /// The histogram plugin (T-098) on `img`.
         pub fn histogram(&self, img: &DecodedImage) -> Result<Output<Histogram>, PluginError> {
             let out = self.measure("histogram", img, 768, &[])?;
@@ -591,6 +597,46 @@ mod tests {
                 rt.measure("nope", &img, 4, &[]),
                 Err(PluginError::Unknown("nope".into()))
             );
+        }
+
+        #[test]
+        fn shake_flags_a_shutter_slower_than_one_over_the_focal_length() {
+            let rt = Runtime::new().unwrap();
+            let shake = |f: &str| rt.shake(f).unwrap().value;
+            // the edge: 1/50 at 50 mm holds, 1/40 at 50 mm does not
+            assert_eq!(shake("ExposureTime=1/50\nFocalLengthIn35mmFilm=50"), "");
+            assert_eq!(
+                shake("ExposureTime=1/40\nFocalLengthIn35mmFilm=50"),
+                "shake risk: 1/40 s at 50 mm"
+            );
+            // the 35 mm equivalent wins over the lens's own focal length
+            assert_eq!(
+                shake("ExposureTime=1/30\nFocalLengthIn35mmFilm=50\nFocalLength=4.2"),
+                "shake risk: 1/30 s at 50 mm"
+            );
+            assert_eq!(
+                shake("ExposureTime=1/30\nFocalLengthIn35mmFilm=24\nFocalLength=4.2"),
+                ""
+            );
+            // no 35 mm field: the lens's focal length, said
+            assert_eq!(
+                shake("ExposureTime=1/30\nFocalLength=50"),
+                "shake risk: 1/30 s at 50 mm (no 35 mm focal length)"
+            );
+            // cameras write 10/300 as well as 1/30; a long exposure reads in seconds
+            assert_eq!(
+                shake("ExposureTime=10/300\nFocalLengthIn35mmFilm=50"),
+                "shake risk: 1/30 s at 50 mm"
+            );
+            assert_eq!(
+                shake("ExposureTime=5/2\nFocalLengthIn35mmFilm=28"),
+                "shake risk: 2.5 s at 28 mm"
+            );
+            // not enough EXIF to tell: nothing
+            assert_eq!(shake("FocalLengthIn35mmFilm=50"), "");
+            assert_eq!(shake("ExposureTime=1/30"), "");
+            assert_eq!(shake("ExposureTime=0/1\nFocalLength=50"), "");
+            assert_eq!(shake(""), "");
         }
 
         #[test]

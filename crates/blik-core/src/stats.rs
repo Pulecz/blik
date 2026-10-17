@@ -78,6 +78,37 @@ pub fn facts(path: &Path) -> Result<Facts, String> {
     Ok(f)
 }
 
+/// A picture's EXIF for the shake-risk plugin (T-100): `ExposureTime=n/d`,
+/// `FocalLengthIn35mmFilm=mm` and `FocalLength=mm` lines, each only when the file has it.
+pub fn shake_fields(path: &Path) -> String {
+    let Some(e) = std::fs::File::open(path).ok().and_then(|file| {
+        exif::Reader::new()
+            .read_from_container(&mut BufReader::new(file))
+            .ok()
+    }) else {
+        return String::new();
+    };
+    let mut lines = Vec::new();
+    if let Some(exif::Value::Rational(v)) = e
+        .get_field(exif::Tag::ExposureTime, exif::In::PRIMARY)
+        .map(|f| &f.value)
+    {
+        if let Some(r) = v.first() {
+            lines.push(format!("ExposureTime={}/{}", r.num, r.denom));
+        }
+    }
+    if let Some(mm) = e
+        .get_field(exif::Tag::FocalLengthIn35mmFilm, exif::In::PRIMARY)
+        .and_then(|f| f.value.get_uint(0))
+    {
+        lines.push(format!("FocalLengthIn35mmFilm={mm}"));
+    }
+    if let Some(mm) = rational(&e, exif::Tag::FocalLength) {
+        lines.push(format!("FocalLength={mm}"));
+    }
+    lines.join("\n")
+}
+
 fn text(e: &exif::Exif, tag: exif::Tag) -> Option<String> {
     match &e.get_field(tag, exif::In::PRIMARY)?.value {
         exif::Value::Ascii(v) => {
@@ -290,8 +321,9 @@ mod tests {
     use super::*;
     use crate::encode::{encode, Format, Meta, Settings};
 
-    /// A little-endian TIFF: IFD0 Make + Model + ExifIFD pointer; EXIF IFD with DateTimeOriginal,
-    /// ISO, FNumber, FocalLength, LensModel. Values out of line follow the directories.
+    /// A little-endian TIFF: IFD0 Make + Model + ExifIFD pointer; EXIF IFD with ExposureTime (1/30),
+    /// DateTimeOriginal, ISO, FNumber, FocalLength, FocalLengthIn35mmFilm (50), LensModel. Values out
+    /// of line follow the directories.
     fn exif(
         model: &str,
         date: &str,
@@ -313,10 +345,12 @@ mod tests {
             E(0x8769, 4, 1, vec![0; 4]), // patched below
         ];
         let exif_ifd = vec![
+            E(0x829A, 5, 1, rat((1, 30))),
             E(0x829D, 5, 1, rat(f)),
             E(0x8827, 3, 1, iso.to_le_bytes().to_vec()),
             E(0x9003, 2, 20, ascii(date)),
             E(0x920A, 5, 1, rat(focal)),
+            E(0xA405, 3, 1, 50u16.to_le_bytes().to_vec()),
             E(0xA434, 2, lens.len() as u32 + 1, ascii(lens)),
         ];
         let dir_len = |n: usize| 2 + n * 12 + 4;
@@ -429,6 +463,13 @@ mod tests {
             "{r}"
         );
         assert!(r.contains("aperture: f/4.0 / f/5.6 / f/8.0"), "{r}");
+        // the shake-risk plugin's input (T-100)
+        assert_eq!(
+            shake_fields(&dir.join("a.jpg")),
+            "ExposureTime=1/30\nFocalLengthIn35mmFilm=50\nFocalLength=8.8"
+        );
+        assert_eq!(shake_fields(&dir.join("d.png")), "");
+        assert_eq!(shake_fields(&dir.join("e.jpg")), "");
         assert!(
             !r.contains("a.jpg") && !r.contains(dir.to_str().unwrap()),
             "no names"

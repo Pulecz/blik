@@ -399,6 +399,12 @@ struct App {
     /// The histogram of the picture it was measured for, or the plugin's error line.
     #[cfg(feature = "wasm")]
     histogram: Option<(ItemId, Result<blik_core::plugin::Histogram, String>)>,
+    /// `[plugins] wasm` and `shake` (T-100): the shake-risk line in the `i` overlay.
+    #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
+    show_shake: bool,
+    /// The shake-risk line of the picture it was read for (empty = none), or the plugin's error.
+    #[cfg(feature = "wasm")]
+    shake: Option<(ItemId, Result<String, String>)>,
     /// `[ui] picker_path_line` (D-149): Open / Open folder start with the picker's path line ready.
     picker_path_line: bool,
     /// `[clipboard]` argv templates and the copy in flight (its success message, or why it failed).
@@ -769,6 +775,7 @@ impl App {
         let open_folder_limit = loaded.open_folder_limit;
         let jpeg_scaled_first_paint = loaded.jpeg_scaled_first_paint;
         let show_histogram = loaded.plugins_wasm && loaded.plugins_histogram;
+        let show_shake = loaded.plugins_wasm && loaded.plugins_shake;
         let strip_detect = loaded.view_strip_detect;
         let picker_path_line = loaded.ui_picker_path_line;
         let open_with = loaded.open_with.clone();
@@ -894,6 +901,9 @@ impl App {
             plugin_rt: None,
             #[cfg(feature = "wasm")]
             histogram: None,
+            show_shake,
+            #[cfg(feature = "wasm")]
+            shake: None,
             picker_path_line,
             session,
             session_resume,
@@ -4787,6 +4797,33 @@ impl App {
             }
         }
 
+        // --- shake-risk plugin (T-100): read once per picture, the first time the overlay shows it ---
+        #[cfg(feature = "wasm")]
+        if self.show_info && self.show_shake {
+            let file = self
+                .playlist
+                .current()
+                .and_then(|it| it.source.path().map(Path::to_path_buf));
+            if let (Some(id), Some(path)) = (cur_id, file) {
+                if self.shake.as_ref().map(|(i, _)| *i) != Some(id) {
+                    let rt = self.plugin_rt.get_or_insert_with(|| {
+                        blik_core::plugin::Runtime::new().map_err(|e| e.to_string())
+                    });
+                    let res = match rt {
+                        Ok(rt) => rt
+                            .shake(&blik_core::stats::shake_fields(&path))
+                            .map(|o| o.value)
+                            .map_err(|e| e.to_string()),
+                        Err(e) => Err(e.clone()),
+                    };
+                    if self.verbose {
+                        println!("blik: plugin shake {res:?}");
+                    }
+                    self.shake = Some((id, res));
+                }
+            }
+        }
+
         // --- info overlay (toggle with `i`) ---
         let mut info_bottom = rect.min.y;
         if self.show_info {
@@ -4851,6 +4888,18 @@ impl App {
                     };
                     if let Some(l) = line {
                         lines.push(l);
+                    }
+                }
+                #[cfg(feature = "wasm")]
+                if self.show_shake {
+                    match &self.shake {
+                        Some((id, Ok(l))) if Some(*id) == cur_id && !l.is_empty() => {
+                            lines.push(l.clone());
+                        }
+                        Some((id, Err(e))) if Some(*id) == cur_id => {
+                            lines.push(format!("shake: {e}"));
+                        }
+                        _ => {}
                     }
                 }
                 if !lines.is_empty() {
