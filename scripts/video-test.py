@@ -16,11 +16,8 @@ import json
 import os
 import re
 import shutil
-import signal
-import socket
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
@@ -33,6 +30,9 @@ BLIK = Path(os.environ.get("BLIK", ROOT / "target" / "release" / "blik")).absolu
 RESULTS = []
 PLAY_S = 12.0
 TICK = os.sysconf("SC_CLK_TCK")
+sys.path.insert(0, str(ROOT / "bench"))
+import mpv_ipc  # noqa: E402
+from mpv_ipc import Ipc, cpu_ticks, wait_for  # noqa: E402
 
 
 def check(name, ok, detail=""):
@@ -41,101 +41,9 @@ def check(name, ok, detail=""):
     return ok
 
 
-def wait_for(pred, timeout=10.0):
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        v = pred()
-        if v:
-            return v
-        time.sleep(0.02)
-    return pred()
-
-
-def cpu_ticks(pid):
-    f = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
-    return int(f[11]) + int(f[12])
-
-
-class Ipc:
-    """An mpv JSON IPC client (blik's socket or mpv's)."""
-
-    def __init__(self, path, timeout=15):
-        end = time.monotonic() + timeout
-        while True:
-            try:
-                self.s = socket.socket(socket.AF_UNIX)
-                self.s.connect(str(path))
-                break
-            except OSError:
-                if time.monotonic() > end:
-                    raise
-                time.sleep(0.05)
-        self.replies = {}
-        self.events = []
-        self.lock = threading.Lock()
-        self.rid = 0
-        threading.Thread(target=self._read, daemon=True).start()
-
-    def _read(self):
-        buf = b""
-        while True:
-            try:
-                chunk = self.s.recv(65536)
-            except OSError:
-                return
-            if not chunk:
-                return
-            buf += chunk
-            while b"\n" in buf:
-                line, buf = buf.split(b"\n", 1)
-                try:
-                    msg = json.loads(line)
-                except ValueError:
-                    continue
-                if "request_id" in msg and "event" not in msg:
-                    with self.lock:
-                        self.replies[msg["request_id"]] = msg
-                elif msg.get("event") == "property-change":
-                    with self.lock:
-                        self.events.append(msg)
-
-    def cmd(self, *args, timeout=5):
-        self.rid += 1
-        rid = self.rid
-        self.s.sendall(json.dumps({"command": list(args), "request_id": rid}).encode() + b"\n")
-        return wait_for(lambda: self.replies.get(rid), timeout) or {"error": "no reply"}
-
-    def get(self, name):
-        r = self.cmd("get_property", name)
-        return r.get("data") if r.get("error") == "success" else None
-
-    def close(self):
-        self.s.close()
-
-
-class Proc:
+class Proc(mpv_ipc.Proc):
     def __init__(self, argv, env):
-        self.out = []
-        self.proc = subprocess.Popen(argv, env=env, cwd=SCRATCH, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                     text=True, start_new_session=True)
-        threading.Thread(target=self._pump, daemon=True).start()
-
-    def _pump(self):
-        for line in self.proc.stdout:
-            self.out.append(line.rstrip("\n"))
-
-    def lines(self, prefix):
-        return [x for x in self.out if x.startswith(prefix)]
-
-    def stop(self):
-        """By the recorded pid only (never by name)."""
-        if self.proc.poll() is None:
-            self.proc.send_signal(signal.SIGTERM)
-            try:
-                self.proc.wait(5)
-            except subprocess.TimeoutExpired:
-                self.proc.kill()
-                self.proc.wait(5)
+        super().__init__(argv, env, cwd=SCRATCH)
 
 
 def window_rect(drv, pid):
@@ -427,8 +335,8 @@ def play(argv, env, sock, clip):
 
 
 def load_part(rig):
-    """D-179's bars on the 4K60 clips: dropped frames at most 1 %; CPU within 1.5x mpv --vo=gpu's or at most
-    2 points of a core over it (D-187)."""
+    """D-179's bars on the 4K60 clips: dropped frames at most 1 %; CPU within 1.5x mpv --vo=gpu's (on OpenGL,
+    D-190) or at most 2 points of a core over it (D-187)."""
     for name in ("hevc-2160p60", "av1-2160p60", "h264-1080p60"):
         clip = CLIPS / f"{name}.mkv"
         sock = SCRATCH / "load.sock"
@@ -442,7 +350,10 @@ def load_part(rig):
             blik.append(play([str(BLIK), "--config", str(conf), f"--input-ipc-server={sock}", "--single",
                               str(clip)], rig.env_for(f"blik-video-{name}", fresh=True), sock, clip))
             sock.unlink(missing_ok=True)
-            mpv.append(play(["mpv", "--no-config", "--vo=gpu", "--hwdec=auto-safe", f"--input-ipc-server={sock}",
+            # --gpu-api=opengl: blik's own API (D-190); on Vulkan mpv decoded through `vulkan`, and a Vulkan layer
+            # (lsfg-vk) hung it at 0.2 % of a core (journal 0174)
+            mpv.append(play(["mpv", "--no-config", "--vo=gpu", "--gpu-api=opengl", "--hwdec=auto-safe",
+                             f"--input-ipc-server={sock}",
                              "--keep-open=yes", "--osc=yes", "--terminal=no", str(clip)],
                             rig.env_for(f"mpv-video-{name}", fresh=True), sock, clip))
         bar = 0.01 if "2160" in name else 0.005

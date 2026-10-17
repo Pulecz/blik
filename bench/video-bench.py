@@ -1,0 +1,438 @@
+#!/usr/bin/env python
+"""T-130 (D-190): blik against mpv on the CC0 videos, blik's measurement that bench_kit runs as queue steps
+on a fleet box's own screen (bench_kit's handoff 2026-10-17: the kit runs it, blik writes it).
+
+  python -I bench/video-bench.py [--rig display|headless] [--set public-videos-1] [--pairs 5]
+                                 [--conditions fullscreen,window] [--clips GLOB] [--no-grid] [--quick] [--tag T]
+  python -I bench/video-bench.py --preflight [--rig ...] [--set ...]
+  python -I bench/video-bench.py --judge CSV
+
+Per clip x condition x pair, blik and mpv alternate (which goes first swaps each pair), each a fresh process
+with scratch XDG folders. One scratch mpv.conf (`mute=yes`: the audio is decoded, nothing plays;
+`hwdec=auto-safe`, blik's own default) is read by both: blik through `--mpv-config`, mpv through
+`--config-dir` (with `--vo=gpu --gpu-api=opengl`, the renderer and API libmpv uses inside blik). Both
+answer the same mpv JSON IPC (blik passes a video's properties to libmpv), so every number is read the same
+way on both:
+  first_frame_ms   launch until time-pos > 0 (the player's own word over the socket, not the screen)
+  then sway sets the condition on the mapped window's pid: `fullscreen enable`, or `floating enable,
+  resize set 1280 720, move position center` (never a for_window rule: it would outlive the run);
+  window_w / _h    the window's size in sway's tree once set
+  cpu_pct          the process tree over PLAY_S of playback, % of one core; the note names the busiest
+                   threads (blik's own against libmpv's)
+  dropped_delayed  frame-drop-count + vo-delayed-frame-count over the same window; frames = container-fps
+                   x PLAY_S
+  avsync_max_ms    the largest |avsync| read every 0.5 s in the window
+  seek10_ms, seek2_ms  a seek to 10 s, then to 2 s, until the player's `seeking` -> false event (time-pos
+                   shows the target at once, while the seek still runs)
+  hwdec            hwdec-current, in the note of every row
+Once per box, blik alone: `blik --verbose --grid SETDIR`, its `video thumb` lines (grid_frame_ms).
+The clip is read once before its runs, so neither player pays a cold disk read.
+
+--rig display (the default) uses the session's sway (WAYLAND_DISPLAY / SWAYSOCK; on a fleet box the kit's
+bench sway, bench_kit:D-052); --rig headless is bench_kit's private sway, for a dry run on any box.
+Results: bench/results/<date>-<host>-videos[-tag].csv in the kit's long format, a manifest beside it.
+--preflight checks what a run needs and exits 1 with the fix for each failed row. --judge prints D-190's
+verdict per clip x condition (blik against mpv on the same box) and exits 1 on a FAIL.
+BLIK=<a blik> (default target/release/blik), MPV=<an mpv> (default mpv).
+"""
+
+import argparse
+import fnmatch
+import hashlib
+import json
+import os
+import shutil
+import statistics
+import subprocess
+import sys
+import time
+import tomllib
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
+sys.path.insert(0, str(KIT))
+sys.path.insert(0, str(ROOT / "bench"))
+import bench_kit
+from bench_kit import manifest, results
+from bench_kit.preflight import Check, passed, report
+from bench_kit.probes.procstat import Tree, cpu_pct
+from bench_kit.probes.threads import thread_ticks
+from mpv_ipc import Ipc, Proc, wait_for
+
+bench_kit.require("0.2")
+
+BLIK = Path(os.environ.get("BLIK", ROOT / "target" / "release" / "blik")).absolute()
+MPV = os.environ.get("MPV", "mpv")
+SCRATCH = ROOT / "bench" / "scratch" / "video-bench"
+OUT = ROOT / "bench" / "results"
+PLAY_S = 12.0
+SETTLE_S = 1.0
+WINDOW = (1280, 720)
+HZ = os.sysconf("SC_CLK_TCK")
+CONDITIONS = ("fullscreen", "window")
+
+
+def log(msg):
+    print(f"video-bench: {msg}", flush=True)
+
+
+def set_files(name):
+    """The set's folder, its clips (sorted) and SET.toml's [sha256] table."""
+    d = ROOT / "bench" / "images" / name
+    meta = tomllib.loads((d / "SET.toml").read_text())
+    return d, [d / f for f in meta["files"]], meta.get("sha256", {})
+
+
+def version(argv):
+    try:
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL, check=False)
+    except OSError as e:
+        return f"? ({e.__class__.__name__})"
+    return r.stdout.splitlines()[0].strip() if r.returncode == 0 and r.stdout else f"? (exit {r.returncode})"
+
+
+class Screen:
+    """The sway the players draw on: the session's own (display) or bench_kit's private one (headless)."""
+
+    def __init__(self, kind):
+        self.kind, self.rig = kind, None
+        if kind == "headless":
+            from bench_kit import rig as kit_rig  # only for a dry run
+
+            self.rig = kit_rig.Rig("blik-videobench", SCRATCH / "rig")
+            self.rig.up(gui=True, audio=True)
+
+    def env(self, who):
+        if self.rig:
+            return self.rig.env_for(who, fresh=True)
+        env = dict(os.environ)
+        x = SCRATCH / "xdg" / who
+        shutil.rmtree(x, ignore_errors=True)
+        for k, sub in (("XDG_CONFIG_HOME", "config"), ("XDG_STATE_HOME", "state"), ("XDG_DATA_HOME", "data"),
+                       ("XDG_CACHE_HOME", "cache")):
+            (x / sub).mkdir(parents=True)
+            env[k] = str(x / sub)
+        return env
+
+    def drv(self):
+        return self.rig.driver_env() if self.rig else dict(os.environ)
+
+    def sway(self, *args):
+        r = subprocess.run(["swaymsg", *args], env=self.drv(), capture_output=True, text=True, timeout=10,
+                           stdin=subprocess.DEVNULL, check=False)
+        return r.returncode, r.stdout
+
+    def node(self, pid):
+        rc, out = self.sway("-t", "get_tree")
+        if rc != 0:
+            return None
+        nodes = [json.loads(out)]
+        while nodes:
+            n = nodes.pop()
+            if n.get("pid") == pid:
+                return n
+            nodes += n.get("nodes", []) + n.get("floating_nodes", [])
+        return None
+
+    def down(self):
+        if self.rig:
+            self.rig.down(quiet=True)
+
+
+def scratch_configs():
+    """The shared mpv.conf folder and blik's scratch config."""
+    mpvdir = SCRATCH / "mpvconf"
+    mpvdir.mkdir(parents=True, exist_ok=True)
+    (mpvdir / "mpv.conf").write_text("mute=yes\nhwdec=auto-safe\n")
+    cfg = SCRATCH / "blik.toml"
+    cfg.write_text('[ui]\nchrome = "minimal"\n\n[perf]\nrenderer = "glow"\n')
+    return mpvdir, cfg
+
+
+def argv_for(player, clip, sock, mpvdir, cfg):
+    if player == "blik":
+        return [str(BLIK), "--config", str(cfg), f"--mpv-config={mpvdir}", f"--input-ipc-server={sock}", "--single",
+                str(clip)]
+    # --gpu-api=opengl: the API blik's libmpv renders through (glow), so both decode and draw the same way;
+    # mpv's own pick here was Vulkan (hwdec vulkan against blik's vaapi, and a Vulkan layer hung its start)
+    return [MPV, f"--config-dir={mpvdir}", "--vo=gpu", "--gpu-api=opengl", f"--input-ipc-server={sock}",
+            "--keep-open=yes", "--osc=yes", "--terminal=no", str(clip)]
+
+
+def drops(ipc):
+    return (ipc.get("frame-drop-count") or 0) + (ipc.get("vo-delayed-frame-count") or 0)
+
+
+def seek_ms(ipc, target):
+    """A seek to `target` s until the player reports it done: the `seeking` -> false property-change event
+    (observed in one_run). time-pos is no clock here: both players report the target at once, while the
+    seek still runs (a probe on both, 2026-10-17)."""
+    t0 = time.monotonic()
+    ipc.cmd("seek", target, "absolute")
+
+    def done():
+        with ipc.lock:
+            return next((t for t, e in ipc.timed if t >= t0 and e.get("event") == "property-change"
+                         and e.get("name") == "seeking" and e.get("data") is False), None)
+    t = wait_for(done, 10, 0.001)
+    return (t - t0) * 1000 if t else None
+
+
+def one_run(screen, player, clip, cond, mpvdir, cfg):
+    """One launch of `player` on `clip` in `cond`: {metric: (value or None, unit)}, a note, a reason if invalid."""
+    sock = SCRATCH / f"{player}.sock"
+    sock.unlink(missing_ok=True)
+    t0 = time.monotonic()
+    p = Proc(argv_for(player, clip, sock, mpvdir, cfg), screen.env(f"{player}-video"), cwd=SCRATCH)
+    m, note, why, ipc = {}, "", "", None
+    try:
+        ipc = Ipc(sock, timeout=20)
+        if not wait_for(lambda: (ipc.get("time-pos") or 0) > 0, 30, 0.005):
+            return m, note, "no first frame in 30 s: " + " | ".join(p.out[-2:])[:160]
+        m["first_frame_ms"] = ((time.monotonic() - t0) * 1000, "ms")
+        if not wait_for(lambda: screen.node(p.proc.pid), 10, 0.05):
+            return m, note, "no window in sway's tree"
+        if cond == "fullscreen":
+            screen.sway(f"[pid={p.proc.pid}]", "fullscreen", "enable")
+            time.sleep(SETTLE_S)
+            n = screen.node(p.proc.pid) or {"rect": {"width": 0, "height": 0}}
+        else:
+            # mpv answers `floating enable` by asking for its video's own size (1935 px high on a 4K clip in
+            # the dry run), after the resize: set it again until the size holds
+            for _ in range(5):
+                screen.sway(f"[pid={p.proc.pid}]", "floating enable, resize set width "
+                            f"{WINDOW[0]} px height {WINDOW[1]} px, move position center")
+                time.sleep(0.4)
+                n = screen.node(p.proc.pid) or {"rect": {"width": 0, "height": 0}}
+                if (n["rect"]["width"], n["rect"]["height"]) == WINDOW:
+                    break
+            time.sleep(SETTLE_S)
+            n = screen.node(p.proc.pid) or {"rect": {"width": 0, "height": 0}}
+        m["window_w"] = (n["rect"]["width"], "px")
+        m["window_h"] = (n["rect"]["height"], "px")
+        if cond == "window" and (n["rect"]["width"], n["rect"]["height"]) != WINDOW:
+            return m, note, f"the window is {n['rect']['width']}x{n['rect']['height']}, not {WINDOW[0]}x{WINDOW[1]}"
+        hw = ipc.get("hwdec-current") or "no"
+        fps = ipc.get("container-fps") or 0
+        tree = Tree(p.proc.pid)
+        d0, a, th0 = drops(ipc), tree.sample(), thread_ticks(tree.pids())
+        sync, end = [], time.monotonic() + PLAY_S
+        while time.monotonic() < end:
+            time.sleep(0.5)
+            s = ipc.get("avsync")
+            if s is not None:
+                sync.append(abs(s) * 1000)
+        b, th1, d1 = tree.sample(), thread_ticks(tree.pids()), drops(ipc)
+        m["cpu_pct"] = (cpu_pct(a, b), "%")
+        m["dropped_delayed"] = (d1 - d0, "frames")
+        m["frames"] = (round(fps * PLAY_S), "frames")
+        m["avsync_max_ms"] = (max(sync) if sync else None, "ms")
+        per = {}
+        for k, v in th1.items():
+            per[k[1]] = per.get(k[1], 0.0) + (v - th0.get(k, v)) / HZ / PLAY_S * 100
+        top = sorted(per.items(), key=lambda kv: -kv[1])[:5]
+        ipc.cmd("observe_property", 1, "seeking")
+        m["seek10_ms"] = (seek_ms(ipc, 10), "ms")
+        m["seek2_ms"] = (seek_ms(ipc, 2), "ms")
+        note = f"hwdec {hw}; threads " + " ".join(f"{name}={pct:.1f}" for name, pct in top)
+        alive = p.proc.poll() is None
+        return m, note, "" if alive else f"the player exited ({p.proc.returncode})"
+    except (OSError, RuntimeError, ValueError) as e:
+        why = f"{type(e).__name__}: {e}"
+        return m, note, why
+    finally:
+        if ipc:
+            ipc.close()
+        p.stop()
+
+
+def grid_run(screen, folder, n, cfg, mpvdir):
+    """blik's grid over the set: the `video thumb` lines, as (ms or None, WxH or the failure)."""
+    p = Proc([str(BLIK), "--verbose", "--grid", "--config", str(cfg), f"--mpv-config={mpvdir}", str(folder)],
+             screen.env("blik-grid"), cwd=SCRATCH)
+    try:
+        # every video cell the grid shows makes a line; a small screen shows fewer than n: stop when the count
+        # has not moved for 5 s
+        seen, still = -1, time.monotonic()
+        while time.monotonic() - still < 5 and len(p.lines("blik: video thumb ")) < n and p.proc.poll() is None:
+            k = len(p.lines("blik: video thumb "))
+            if k != seen:
+                seen, still = k, time.monotonic()
+            time.sleep(0.1)
+        out = []
+        for x in p.lines("blik: video thumb "):
+            f = x.split()
+            out.append((None, x.split(" failed: ", 1)[1]) if " failed: " in x else (float(f[3]), f[5]))
+        return out
+    finally:
+        p.stop()
+
+
+def preflight(args):
+    rows = []
+    vb = version([str(BLIK), "--version"])
+    ok = BLIK.is_file() and os.access(BLIK, os.X_OK)
+    rows.append(Check("blik", ok, "fail", f"{BLIK}: {vb}" if ok else f"{BLIK} missing",
+                      "just bench-build (or ship target/release/blik)"))
+    feats = vb.split("features:", 1)[1].rstrip(")").split() if "features:" in vb else []
+    rows.append(Check("blik video", "video" in feats, "fail", f"features: {' '.join(feats) or '?'}",
+                      "build with the `video` feature (just bench-build)"))
+    ldd = (subprocess.run(["ldd", str(BLIK)], capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
+           if ok else None)
+    lib = [x.strip() for x in (ldd.stdout.splitlines() if ldd else []) if "libmpv" in x]
+    rows.append(Check("libmpv", bool(lib) and all("not found" not in x for x in lib), "fail",
+                      lib[0] if lib else "blik links no libmpv", "pacman -S mpv (it brings libmpv)"))
+    vm = version([MPV, "--version"])
+    rows.append(Check("mpv", vm.startswith("mpv"), "fail", " ".join(vm.split()[:2]), "pacman -S mpv"))
+    try:
+        _d, clips, sha = set_files(args.set)
+        bad = []
+        for c in clips:
+            if not c.exists():
+                bad.append(f"{c.name} missing")
+            elif c.name not in sha:
+                bad.append(f"{c.name} has no sha256 in SET.toml")
+            else:
+                h = hashlib.sha256()
+                with open(c, "rb") as fh:
+                    while chunk := fh.read(1 << 20):
+                        h.update(chunk)
+                if h.hexdigest() != sha[c.name]:
+                    bad.append(f"{c.name} sha256 differs")
+        rows.append(Check("set", not bad, "fail", f"{args.set}: {len(clips)} files" + (": " + "; ".join(bad[:4])
+                          if bad else ", every sha256 matches"), "push the set again (fleet push), or build it: "
+                          "python -I bench/make-sets.py --set " + args.set))
+    except (OSError, KeyError, tomllib.TOMLDecodeError) as e:
+        rows.append(Check("set", False, "fail", f"{args.set}: {e}", "python -I bench/make-sets.py --set " + args.set))
+    if args.rig == "display":
+        r = subprocess.run(["swaymsg", "-t", "get_outputs"], capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                           check=False)
+        outs = json.loads(r.stdout) if r.returncode == 0 else []
+        rows.append(Check("sway", r.returncode == 0, "fail", "sway reachable" if r.returncode == 0 else
+                          f"swaymsg: {r.stderr.strip()[:80]}", "a bench sway with WAYLAND_DISPLAY / SWAYSOCK (D-052)"))
+        on = [o["name"] for o in outs if o.get("active") and o.get("power", True)]
+        rows.append(Check("output", bool(on), "warn", f"powered: {', '.join(on) or 'none'}",
+                          "the run powers it on (fleet --display on)"))
+    OUT.mkdir(parents=True, exist_ok=True)
+    free = shutil.disk_usage(OUT).free / 2**30
+    rows.append(Check("disk", free > 1, "fail", f"{free:.1f} GB free beside the results", "free some space"))
+    report(rows)
+    return 0 if passed(rows) else 1
+
+
+def med(xs):
+    return statistics.median(xs) if xs else None
+
+
+def judge(path):
+    """D-190: per clip x condition, blik against mpv on the same box (medians over the pairs)."""
+    _, rows = results.load(path)
+    by = {}
+    for r in rows:
+        if results.valid(r):
+            by.setdefault((r["condition"], r["contender"], r["metric"]), []).append(float(r["value"]))
+    fails = 0
+    for cond in sorted({c for c, _, _ in by if c != "grid"}):
+        def g(who, metric, cond=cond):
+            return med(by.get((cond, who, metric), []))
+        frames = g("mpv", "frames") or g("blik", "frames")
+        bd, md, bc, mc = g("blik", "dropped_delayed"), g("mpv", "dropped_delayed"), g("blik", "cpu_pct"), g("mpv", "cpu_pct")
+        if None in (frames, bd, md, bc, mc):
+            print(f"MISSING  {cond}: not every metric came in for both players")
+            fails += 1
+            continue
+        line = (f"{cond}: drops blik {bd:.0f} / mpv {md:.0f} of {frames:.0f}; CPU blik {bc:.1f} % / mpv {mc:.1f} % "
+                f"= {bc / max(mc, 0.1):.2f}x, {bc - mc:+.1f} points")
+        if md > 0.01 * frames:
+            print(f"BOTH-DROP  {line}")
+            continue
+        ok = bd <= md + 0.01 * frames and (bc / max(mc, 0.1) <= 1.5 or bc - mc <= 2.0)
+        fails += not ok
+        print(f"{'PASS' if ok else 'FAIL'}  {line}")
+    grid = by.get(("grid", "blik", "grid_frame_ms"), [])
+    if grid:
+        print(f"grid: {len(grid)} frames, median {med(grid):.0f} ms, max {max(grid):.0f} ms")
+    return 1 if fails else 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--rig", choices=["display", "headless"], default="display")
+    ap.add_argument("--set", default="public-videos-1")
+    ap.add_argument("--pairs", type=int, default=5)
+    ap.add_argument("--conditions", default=",".join(CONDITIONS))
+    ap.add_argument("--clips", default="*", help="a glob over the set's file names")
+    ap.add_argument("--no-grid", action="store_true")
+    ap.add_argument("--quick", action="store_true", help="two clips (a 4K and a Full HD H.264), one pair")
+    ap.add_argument("--tag", default="")
+    ap.add_argument("--preflight", action="store_true")
+    ap.add_argument("--judge", metavar="CSV")
+    args = ap.parse_args()
+    if args.judge:
+        return judge(args.judge)
+    if args.preflight:
+        return preflight(args)
+    conds = [c for c in args.conditions.split(",") if c]
+    if any(c not in CONDITIONS for c in conds):
+        raise SystemExit(f"--conditions: {', '.join(CONDITIONS)}")
+    folder, clips, _ = set_files(args.set)
+    clips = [c for c in clips if fnmatch.fnmatch(c.name, args.clips)]
+    if args.quick:
+        clips, args.pairs = [c for c in clips if c.name.endswith("-h264.mp4")][:1] + \
+            [c for c in clips if c.name.startswith("vhd-") and c.name.endswith("-h264.mp4")][:1], 1
+    if not clips:
+        raise SystemExit("no clip matches")
+    SCRATCH.mkdir(parents=True, exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
+    host = Path("/etc/hostname").read_text().strip() if Path("/etc/hostname").exists() else os.uname().nodename
+    out = OUT / f"{date.today()}-{host}-videos{('-' + args.tag) if args.tag else ''}.csv"
+    vers = {"blik": version([str(BLIK), "--version"]), "mpv": version([MPV, "--version"])}
+    # the version token only: mpv's first line carries a non-ASCII copyright sign
+    short = {k: (v.split() + ["?", "?"])[1] for k, v in vers.items()}
+    mpvdir, cfg = scratch_configs()
+    m_start = manifest.capture("start")
+    screen = Screen(args.rig)
+    w = results.Writer(out, {"bench": "bench/video-bench.py (T-130, D-190)", "set": args.set, "rig": args.rig,
+                             "pairs": args.pairs, "conditions": ",".join(conds), "play_s": PLAY_S})
+    total = len(clips) * len(conds) * args.pairs * 2
+    done, t_start = 0, time.monotonic()
+    try:
+        for clip in clips:
+            with open(clip, "rb") as fh:  # warm the page cache: neither player pays a cold read
+                while fh.read(1 << 22):
+                    pass
+            for cond in conds:
+                for pair in range(1, args.pairs + 1):
+                    for player in (("blik", "mpv") if pair % 2 else ("mpv", "blik")):
+                        m, note, why = one_run(screen, player, clip, cond, mpvdir, cfg)
+                        done += 1
+                        for metric, (value, unit) in m.items():
+                            w.row(contender=player, version=short[player], condition=f"{clip.stem}@{cond}",
+                                  metric=metric, unit=unit, run=pair, value="" if value is None else f"{value:.2f}",
+                                  valid="no" if why or value is None else "yes", note=why or note)
+                        if why and not m:
+                            w.row(contender=player, version=short[player], condition=f"{clip.stem}@{cond}",
+                                  metric="first_frame_ms", unit="ms", run=pair, value="", valid="no", note=why)
+                        log(f"{done}/{total} {player} {clip.stem} {cond} pair {pair}: "
+                            + (why or f"cpu {m['cpu_pct'][0]:.1f} %, drops {m['dropped_delayed'][0]}, {note[:40]}"))
+        if not args.no_grid:
+            for i, (ms, info) in enumerate(grid_run(screen, folder, len(set_files(args.set)[1]), cfg, mpvdir), 1):
+                w.row(contender="blik", version=short["blik"], condition="grid", metric="grid_frame_ms",
+                      unit="ms", run=i, value="" if ms is None else f"{ms:.1f}", valid="no" if ms is None else "yes",
+                      note=info)
+    finally:
+        w.close()
+        screen.down()
+        static, pk = manifest.static("blik", repo=ROOT, tested=BLIK, files=[folder / "SET.toml"], argv=sys.argv,
+                                     contenders=short, version_argv=[str(BLIK), "--version"], driver=Path(__file__),
+                                     extra={"rig": args.rig, "set": args.set, "conditions": conds, "pairs": args.pairs,
+                                            "window": list(WINDOW), "play_s": PLAY_S})
+        manifest.write(out, static, pk, m_start, manifest.capture("end"))
+    log(f"{done} runs in {(time.monotonic() - t_start) / 60:.1f} min -> {out}")
+    return judge(out)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
