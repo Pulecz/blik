@@ -1,7 +1,7 @@
 # 0176 - The video bench on the fleet: batch 1's numbers, and the bench's own bugs
 
 - **Date:** 2026-10-17
-- **Commits:** (this) and the ones after it, listed at the end
+- **Commits:** `f849541` (sockets, exits, no-audio), `bdf728b` (judge, numbers)
 - **Tier:** 2
 - **Decisions:** D-190 (amended: yoga3050 refuses 4K)
 - **Done when:** bench_kit's handoff of 2026-10-17 19:30 is applied: the sockets out of the repo
@@ -73,3 +73,8 @@ and `bench/results/2026-10-17-videos-fleet.verdict.md`. In short:
 python -I bench/video-bench.py --preflight --rig headless
 XDG_RUNTIME_DIR=<a folder deeper than 100 bytes> python -I bench/video-bench.py --rig headless --quick   # stops, exit 1
 ```
+
+## Report back
+bench_kit's handoff is applied and deleted. `../bench_kit/image_viewer_organizator_handoff.md`
+carries the commits, so the kit can drop the `bench-kit-v` unit name. It also carries the
+counts, yoga3050's refusal (yoga3050 keeps `--clips 'vhd-*'`), and T-126's baseline.
