@@ -3,6 +3,7 @@
 - **Date:** 2026-10-17
 - **Commits:** (this) and the ones after it, listed at the end
 - **Tier:** 2
+- **Tag:** v0.6.46
 - **Decisions:** D-191 (new: the slideshow walks a strip), D-192 (new: libmpv holds blik's
   neighbours)
 - **Done when:** a media library organizer's three items each have a regression check that fails on 0.6.45 and
@@ -165,3 +166,10 @@ just bench-build-knobs && just strip-test   # 34/34; 0.6.45 fails the walk
 PARTS=uosc python -I scripts/video-test.py   # 4/4; 0.6.45: next desyncs
 just plugin-test   # 18/18 (D, E: the shake line)
 ```
+
+## The owner's H-79 (2026-10-17)
+On the installed 0.6.46 (h79.log): version ok; in a 3 s slideshow the video started by itself
+and played ("video starts: y"); the strip walked a three-quarter screen every 3 s and held
+its bottom ("strip walk: y"), then the next photo came with no flash ("no flash: y"); uosc's
+next and previous inside blik with the owner's own mpv folder ("uosc buttons: y"); `i` showed
+"shake risk: 1/8 s at 50 mm" ("shake line: y"). 0.6.46 is tagged; a media library organizer has the report-back.

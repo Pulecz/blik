@@ -144,7 +144,7 @@ CC0 videos batch 1 (D-189, journal 0173); a media library organizer's slideshow 
 (T-130, D-190, journal 0174); T-128 parked as H-77.
 a media library organizer's slideshow items (a video the slideshow reaches draws and plays by itself; a strip walks
 75 % an interval, D-191), uosc's buttons follow blik's list (T-129, D-192), the shake-risk
-plugin (T-100) = 0.6.46 for H-79 (journal 0175); T-011 / T-052 / T-053 up from Later.
+plugin (T-100) = 0.6.46 TAGGED (H-79, journal 0175); T-011 / T-052 / T-053 up from Later.
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 
