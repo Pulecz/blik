@@ -33,7 +33,8 @@ The clip is read once before its runs, so neither player pays a cold disk read.
 bench sway, bench_kit:D-052); --rig headless is bench_kit's private sway, for a dry run on any box.
 Results: bench/results/<date>-<host>-videos[-tag].csv in the kit's long format, a manifest beside it.
 --preflight checks what a run needs and exits 1 with the fix for each failed row. --judge prints D-190's
-verdict per clip x condition (blik against mpv on the same box) and exits 1 on a FAIL.
+verdict per clip x condition (blik against mpv on the same box) and exits 1 on a FAIL; a measuring
+run prints the same verdict at its end and exits 0 (a FAIL is a result, not a broken run).
 BLIK=<a blik> (default target/release/blik), MPV=<an mpv> (default mpv).
 """
 
@@ -443,7 +444,8 @@ def main():
                    "window": list(WINDOW), "play_s": PLAY_S})
         manifest.write(out, static, pk, m_start, manifest.capture("end"))
     log(f"{done} runs in {(time.monotonic() - t_start) / 60:.1f} min -> {out}")
-    return judge(out)
+    judge(out)  # printed only: a FAIL is a result, the run itself went through (exit 0 for the kit's queue)
+    return 0
 
 
 if __name__ == "__main__":
