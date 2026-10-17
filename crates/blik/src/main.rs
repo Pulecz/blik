@@ -1872,7 +1872,23 @@ impl App {
             self.video_tex = None;
             return;
         };
-        v.load(&path);
+        // A slideshow has one pause, mpv's way (a media library organizer's handoff 2026-10-17): a video it reaches plays
+        // unless the slideshow is paused (libmpv's `pause` outlives a loadfile), and a pause made on
+        // the video (space, a click, IPC) is the slideshow's. Not at the end: keep-open pauses there.
+        if v.load(&path) {
+            if self.slideshow {
+                v.set("pause", if self.paused { "yes" } else { "no" });
+            }
+        } else if self.slideshow && !v.at_end() {
+            if let Some(p) = v.get("pause").map(|p| p == "yes") {
+                if p != self.paused {
+                    self.set_paused(p);
+                }
+            }
+        }
+        let Some(v) = self.video.as_mut() else {
+            return;
+        };
         let ppp = ctx.pixels_per_point();
         let area = self.video_area.unwrap_or_else(|| ctx.content_rect());
         let size = (
@@ -1963,6 +1979,12 @@ impl App {
                 painter.image(id, rect, uv, egui::Color32::WHITE);
             }
             None => {
+                // A move onto the video after this frame's `video_frame` (the slideshow's tick, a
+                // command) loads it in the next frame: ask for it now, never wait for input
+                // (a media library organizer's handoff 2026-10-17: the text stayed until a mouse move).
+                if self.video_err.is_none() {
+                    ctx.request_repaint();
+                }
                 let why = self.video_err.as_deref().unwrap_or("starting the video");
                 painter.text(
                     rect.center(),

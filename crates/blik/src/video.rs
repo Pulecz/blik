@@ -449,10 +449,10 @@ impl Video {
         })
     }
 
-    /// Play `path` (replacing what plays); a no-op when it is already loaded.
-    pub fn load(&mut self, path: &Path) {
+    /// Play `path` (replacing what plays); a no-op when it is already loaded. True = a new load.
+    pub fn load(&mut self, path: &Path) -> bool {
         if self.current.as_deref() == Some(path) {
-            return;
+            return false;
         }
         let s = path.to_string_lossy();
         let r = self.command(&["loadfile", &s, "replace"]);
@@ -463,6 +463,7 @@ impl Video {
         self.started.store(false, Ordering::Release);
         self.end_taken = false;
         self.wake.pending.store(true, Ordering::Release);
+        true
     }
 
     /// Stop playing (leaving a video for a picture); the core stays for the next video.

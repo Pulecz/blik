@@ -46,6 +46,22 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-10-17 - a slideshow onto a video showed "starting the video" until input (short)
+- What failed: in a media library organizer's slideshow (`--image-display-duration=5`), a move onto a video left
+  the blue "starting the video" on screen until a mouse move or a key. The video then sat
+  paused.
+- Caught by: the owner, in a media library organizer's H-56 with 0.6.45: "until user moves a mouse or presses a
+  key it stays there, it's not loading anything" (a media library organizer's handoff 2026-10-17).
+- Cause: the slideshow's tick moves the cursor after the frame's video load has run, and it
+  asked for the next frame only after a whole interval. 0.6.45's own fix (be9c69e) hid the
+  progress bar on videos, which removed the 33 ms repaints that used to cover this (likely).
+  The pause is not reproduced; the lead, UNVERIFIED: the waking key or click reached mpv.
+- Fix: this commit - the "starting" plate asks for the next frame; a slideshow sets the
+  video's pause from its own (journal 0175). video-test's `slideshow_video` part sends no
+  input and fails on 0.6.45.
+- Lesson: a check of "happens by itself" must not touch the window: the 0.6.45 part polled
+  over IPC, and each request woke the window that the bug left asleep.
+
 ## 2026-10-17 - a slideshow in blik cut every video after its picture seconds (short)
 - What failed: a media library organizer starts blik with `--image-display-duration=5`; every video in a list moved
   on after about 5 s instead of playing to its end.

@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0175 | 2026-10-17 | a media library organizer's slideshow items: a video the slideshow reaches draws without input and plays (one pause, mpv's way); `PARTS=slideshow_video` fails on 0.6.45 | (this) | - |
 | 0174 | 2026-10-17 | T-130 the fleet's video bench as blik's script (`bench/video-bench.py`: blik vs mpv `--gpu-api=opengl`, fullscreen + 1280x720, 5 pairs, preflight, judge; `bench/mpv_ipc.py` shared with video-test); dry run PASS; blik seeks ~200 ms slower (T-126 lead) | (this) | D-190 |
 | 0173 | 2026-10-17 | T-127 batch 1: six CC0 Commons videos (3 x 4K, 3 x Full HD) cut to 20 s as source / H.264 / HEVC 10-bit / AV1, `public-videos-1` with sha256; `PARTS=cc0` video-test 74/74; the fleet run handed to bench_kit | (this) | D-189 |
 | 0172 | 2026-10-16 | H-75's notes on 0.6.43 (T-124): the end of a video moves on, `<` `>` on pictures, Left held at a video's start goes back, the keyframe near 10 % in the grid (libmpv in software), the status line over a video | (this) | D-184, D-185, D-186, D-187 |
