@@ -1904,7 +1904,31 @@ impl App {
         // A slideshow has one pause, mpv's way (a media library organizer's handoff 2026-10-17): a video it reaches plays
         // unless the slideshow is paused (libmpv's `pause` outlives a loadfile), and a pause made on
         // the video (space, a click, IPC) is the slideshow's. Not at the end: keep-open pauses there.
-        if v.load(&path) {
+        // uosc's prev / next (T-129) moved the core onto a neighbour: blik's list follows
+        if let Some(dir) = v.moved() {
+            if self.verbose {
+                println!("blik: video core moved {dir}");
+            }
+            self.execute(
+                if dir > 0 {
+                    Command::Next
+                } else {
+                    Command::Prev
+                },
+                ctx,
+            );
+            return;
+        }
+        let at = self.playlist.cursor();
+        let near = |i: Option<usize>| {
+            i.and_then(|i| self.playlist.items().get(i))
+                .map(|it| it.source.location())
+        };
+        let (prev, next) = (near(at.checked_sub(1)), near(at.checked_add(1)));
+        let Some(v) = self.video.as_mut() else {
+            return;
+        };
+        if v.load(&path, prev.as_deref(), next.as_deref()) {
             if self.slideshow {
                 v.set("pause", if self.paused { "yes" } else { "no" });
             }

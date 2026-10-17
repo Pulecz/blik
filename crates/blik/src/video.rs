@@ -293,6 +293,10 @@ pub struct Video {
     started: Arc<AtomicBool>,
     /// The end of this load was acted on (D-184: once per load).
     end_taken: bool,
+    /// The current file's index in libmpv's playlist (1 with a previous item before it, T-129).
+    pos: i64,
+    /// blik's previous and next items, added to libmpv's playlist once the file plays (T-129).
+    near: Option<(Option<String>, Option<String>)>,
     verbose: bool,
 }
 
@@ -315,7 +319,9 @@ impl Video {
         let mut opts: Vec<(&str, &str)> = vec![
             ("vo", "libmpv"),
             ("hwdec", "auto-safe"),
-            ("keep-open", "yes"),
+            // "always": the end holds even with blik's neighbours after it in the playlist (T-129);
+            // D-184's end rule decides what comes next
+            ("keep-open", "always"),
             ("idle", "yes"),
             ("terminal", "no"),
             // libmpv's embedding profile switches these off; mpv's own controls back on (D-180)
@@ -445,17 +451,25 @@ impl Video {
             current: None,
             started,
             end_taken: false,
+            pos: 0,
+            near: None,
             verbose,
         })
     }
 
     /// Play `path` (replacing what plays); a no-op when it is already loaded. True = a new load.
-    pub fn load(&mut self, path: &Path) -> bool {
+    /// blik's previous and next items stand around it in libmpv's playlist (T-129): uosc's prev /
+    /// next / items act on a playlist, and blik follows the core's move (`moved`).
+    pub fn load(&mut self, path: &Path, prev: Option<&str>, next: Option<&str>) -> bool {
         if self.current.as_deref() == Some(path) {
             return false;
         }
         let s = path.to_string_lossy();
         let r = self.command(&["loadfile", &s, "replace"]);
+        // the neighbours join once the file plays (`moved`): inserted before the core picked its
+        // entry, the one at index 0 played instead (seen in video-test's uosc part)
+        self.near = Some((prev.map(str::to_owned), next.map(str::to_owned)));
+        self.pos = 0;
         if self.verbose {
             println!("blik: video load {s} {r}");
         }
@@ -464,6 +478,34 @@ impl Video {
         self.end_taken = false;
         self.wake.pending.store(true, Ordering::Release);
         true
+    }
+
+    /// The core moved to blik's previous (-1) or next (1) item by itself: uosc's prev / next or its
+    /// playlist menu (T-129). blik moves its list the same way, and the next `load` replaces it.
+    /// Once per move: the position it reports becomes the known one.
+    pub fn moved(&mut self) -> Option<i64> {
+        self.current.as_ref()?;
+        if self.near.is_some() {
+            if self.started.load(Ordering::Acquire) {
+                let (prev, next) = self.near.take().unwrap_or_default();
+                if let Some(p) = prev.as_deref() {
+                    self.command(&["loadfile", p, "insert-at", "0"]);
+                }
+                if let Some(n) = next.as_deref() {
+                    self.command(&["loadfile", n, "append"]);
+                }
+                // libmpv's commands return once done: the current file's index from here on
+                self.pos = i64::from(prev.is_some());
+            }
+            return None;
+        }
+        let pos: i64 = self.get("playlist-pos")?.parse().ok()?;
+        if pos < 0 || pos == self.pos {
+            return None;
+        }
+        let dir = (pos - self.pos).signum();
+        self.pos = pos;
+        Some(dir)
     }
 
     /// Stop playing (leaving a video for a picture); the core stays for the next video.

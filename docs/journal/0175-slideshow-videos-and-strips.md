@@ -3,7 +3,8 @@
 - **Date:** 2026-10-17
 - **Commits:** (this) and the ones after it, listed at the end
 - **Tier:** 2
-- **Decisions:** D-191 (new: the slideshow walks a strip)
+- **Decisions:** D-191 (new: the slideshow walks a strip), D-192 (new: libmpv holds blik's
+  neighbours)
 - **Done when:** a media library organizer's three items each have a regression check that fails on 0.6.45 and
   passes on the build (a media library organizer's handoff 2026-10-17); T-129 and T-100 per their rows.
 
@@ -54,6 +55,30 @@
 - **The hover pause and the collage stay as they were.** `slideshow_hover_pause` holds the
   walk the way it holds the timer. The collage has no strip view, so it moves on as before.
 
+### T-129: uosc's buttons inside blik (D-192)
+- **What they did:** prev / next were not dead, they were worse.
+  - With one file in libmpv's playlist, uosc decides there is no playlist. Its prev / next
+    then load the file's neighbour in its folder straight into the core.
+  - video-test's new `uosc` part on 0.6.45: after `next`, blik still showed the clip at
+    playlist-pos 1, while the core had loaded `c-photo.jpg`.
+  - Each button runs `script-binding uosc/<name>`. The check sends exactly that over the
+    socket, which is the click minus the pointer.
+- **The fix:** libmpv's playlist now holds blik's previous and next items around the video.
+  - uosc sees a playlist and moves inside it. When the core's position changes, blik runs
+    Next or Prev, and its next load replaces the playlist.
+  - The neighbours join only once the file plays. Inserted earlier, the core sometimes
+    played index 0, a race seen in one run out of three.
+  - `keep-open` went from `yes` to `always`. With `yes`, mpv runs on into the next playlist
+    entry at a video's end. With `always` the end still holds, so D-184 decides.
+- **The other buttons,** read from uosc's source (not run):
+  - `items` opens uosc's playlist menu with those three entries; a pick of prev or next
+    moves blik's list.
+  - `shuffle` is uosc's own state: its next picks prev or next at random.
+  - `loop-playlist` is libmpv's property. At blik's last item, next wraps to the previous
+    item.
+  - The bar shows on videos only. On a picture there are no uosc buttons, only blik's keys.
+- **Checks:** 5 runs of the uosc part, each 4/4. The full `just video-test` passes, 76/76.
+
 ## Concepts explained
 - **A repaint that nobody asks for never comes.** egui draws only when asked: input, a timer
   (`request_repaint_after`), or a callback (`request_repaint`). Any "show this, then do that"
@@ -96,10 +121,15 @@
   owner wants the share as a setting (a media library organizer T-382 may); then a `[slideshow]` key with 0.75 as
   its default. **DESIGN bet:** D-191.
 
+- **Assumed:** uosc's playlist menu with three entries is acceptable inside blik. **Would
+  break if:** the owner wants blik's whole list there; then libmpv gets the whole list, and
+  pictures in it need care. **DESIGN bet:** D-192.
+
 ## How to verify
 ```
 python -I ../bench_kit/tools/busy.py -- just bench-build
 PARTS=slideshow_video python -I scripts/video-test.py
 BLIK=/usr/bin/blik PARTS=slideshow_video python -I scripts/video-test.py   # 0.6.45: 2 FAIL
 just bench-build-knobs && just strip-test   # 34/34; 0.6.45 fails the walk
+PARTS=uosc python -I scripts/video-test.py   # 4/4; 0.6.45: next desyncs
 ```
