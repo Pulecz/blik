@@ -51,5 +51,15 @@ session chases it until the owner moves it back to Run now or Decide.
   ```
   Report back: "done" (the LLM reads h57.log).
 
+- **H-77** (2026-10-17, rules T-128) The first video's one-line hint: when should it show?
+  Use blik 0.6.44 with your videos first; nothing is asked until you bring it up. Today the
+  hint shows once per session, on the first video, and fades. Pick one:
+  - **(a)** a setting, `[video] hint = "first" | "off"`, so it can be turned off entirely;
+  - **(b)** shown more often, for example on the first video of each folder or every Nth
+    video, never on every one;
+  - **(c)** only behind `?` (the help overlay gains a video section), no hint on screen.
+
+  Done when: your pick is a D-row, then the code with a video-test check.
+
 ## Decide
 (none)
