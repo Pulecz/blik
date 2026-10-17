@@ -139,6 +139,9 @@ pictures first), mpv's keys / OSC / config in blik (D-180), pitch with videos (D
 bar missed on VRAM, glow the default of a `video` build (journal 0170); T-116 videos in blik
 (journal 0171, `just video-test` 51 checks) = 0.6.43 for H-75; H-75's notes T-124 (D-184..D-187,
 journal 0172: the end moves on, < > on pictures, Left held, grid frames) = 0.6.44 TAGGED (H-76).
+CC0 videos batch 1 (D-189, journal 0173); a media library organizer's slideshow report: videos play to their end
+(be9c69e) = 0.6.45 TAGGED (H-78); the fleet's video bench is blik's script, bench_kit runs it
+(T-130, D-190, journal 0174); T-128 parked as H-77.
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 

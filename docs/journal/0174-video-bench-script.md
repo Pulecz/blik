@@ -97,18 +97,10 @@ python -I bench/video-bench.py --judge bench/results/<date>-<host>-videos-dry.cs
 ```
 
 ## GUI KB feedback
-A lesson that meets the KB's bar (a shipped bug the owner hit, be9c69e, POSTMORTEM
-2026-10-17) could not be committed: the KB's `make lock` refuses while its
-`standard_handoff.md` waits. It is for lessons/images-and-video.md:
-- **Heading:** "A mode that moves on by itself asks what is shown: a slideshow's seconds are
-  for pictures".
-- **Applies:** general.
-- **Seen on:** egui 0.36.1, eframe 0.36.1.
-- **Rule:** a timer that advances the cursor (a slideshow, an auto-next) and its progress
-  bar are gated on the kind of the current item. A video plays to its end, as mpv's
-  `image-display-duration` does. A new media kind gets a check against every mode that moves
-  the cursor by itself.
-- **Battlefield (blik 0.6.43 to 0.6.44, fixed 0.6.45, `be9c69e`):** a media library organizer started blik with
-  `--image-display-duration=5`, and every video moved on after 5 s. The owner: "It has to
-  play the full video, not follow the 5s slideshow rule that strictly". The 65-check video
-  test never combined a slideshow with a video. The new `slideshow` part fails on 0.6.44.
+Written to the KB directly on 2026-10-17, once its lock was free: lesson "A mode that moves on
+by itself asks what is shown: a slideshow's seconds are for pictures" in
+lessons/images-and-video.md (gui_lessons_learned 11a063e). Nothing left for intake.
+
+## The owner's H-78 (2026-10-17)
+On the installed 0.6.45 (h78.log): two photos at 3 s each, then the 20 s video played to its
+end before the next photo came: "y". 0.6.45 is tagged.

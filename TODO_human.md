@@ -21,19 +21,7 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-78** (2026-10-17, tags v0.6.45; a media library organizer names it in its own H item) In a slideshow
-  (`--image-display-duration`, how a media library organizer starts blik) a video now plays to its end; only
-  pictures get the seconds, as in mpv. Steps:
-  1. build and install the package:
-     ```
-     cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf
-     ```
-  2. run the script from the repo root (version check, then one GUI step on CC0 test files,
-     about 30 s: two photos at 3 s each, a 20 s video with sound to its end, a photo; then q):
-     ```
-     cd ~/playground/claude/image_viewer_organizator && sh h78.sh
-     ```
-  Report back: "done" (the LLM reads h78.log).
+(none)
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
