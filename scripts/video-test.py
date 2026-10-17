@@ -671,6 +671,31 @@ def vulkan_part(rig):
         b.stop()
 
 
+def slideshow_part(rig):
+    """mpv's image-display-duration counts on pictures only (a media library organizer's handoff 2026-10-17: a media library organizer starts blik with
+    `--image-display-duration=5` and every video moved on after 5 s): a picture moves on after its seconds,
+    a video plays on past them."""
+    mix = make_mix()
+    sock = SCRATCH / "slideshow.sock"
+    sock.unlink(missing_ok=True)
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("slideshow")), f"--input-ipc-server={sock}",
+              "--image-display-duration=2", str(mix / "a-photo.jpg")], rig.env_for("blik-video-slideshow", fresh=True))
+    ipc = None
+    try:
+        ipc = Ipc(sock)
+        on_clip = wait_for(lambda c=ipc: str(c.get("path") or "").endswith("b-clip.mkv"), 6)
+        check("--image-display-duration=2: the picture moves on to the video by itself", on_clip, b.out[-2:])
+        wait_for(lambda c=ipc: (c.get("time-pos") or -1) > 0, 10)
+        time.sleep(3.5)
+        pos = ipc.get("time-pos") or 0
+        check("the video plays on past the picture's 2 s (still current, time-pos > 2.5)",
+              str(ipc.get("path") or "").endswith("b-clip.mkv") and pos > 2.5, f"time-pos {pos}, {b.out[-2:]}")
+    finally:
+        if ipc:
+            ipc.close()
+        b.stop()
+
+
 def cc0_part(rig):
     """T-127 (D-189): every clip of a public-videos set plays in blik, a seek to 10 s lands, and the grid makes
     a frame of each. Only by name (PARTS=cc0; VIDEO_SET=public-videos-1 the default): the set is built on
@@ -742,7 +767,8 @@ def main():
                  "off": lambda: off_part(rig), "profile": lambda: profile_part(rig, kb),
                  "end": lambda: end_part(rig), "riffle": lambda: riffle_part(rig, kb),
                  "grid": lambda: grid_part(rig), "loadlist": lambda: loadlist_part(rig),
-                 "vulkan": lambda: vulkan_part(rig), "cc0": lambda: cc0_part(rig)}
+                 "vulkan": lambda: vulkan_part(rig), "slideshow": lambda: slideshow_part(rig),
+                 "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0 runs only by name
         only = [p for p in os.environ.get("PARTS", "").split(",") if p]
         for name, part in parts.items():

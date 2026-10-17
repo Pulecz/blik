@@ -443,7 +443,10 @@ impl App {
     /// the window state matches `[view] slideshow_progress`.
     pub(crate) fn progress_shows(&self, ctx: &egui::Context) -> bool {
         let fullscreen = ctx.input(|i| i.viewport().fullscreen).unwrap_or(false);
-        self.slideshow && !self.loop_hold && self.slideshow_cfg.progress.shows(fullscreen)
+        self.slideshow
+            && !self.loop_hold
+            && self.video_shown().is_none()
+            && self.slideshow_cfg.progress.shows(fullscreen)
     }
 
     /// The thin line along the bottom edge of `rect`, filled as far as the picture's time has run.

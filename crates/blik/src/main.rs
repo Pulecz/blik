@@ -4146,7 +4146,9 @@ impl eframe::App for App {
                 }
             }
         }
-        if self.slideshow && !self.loop_hold {
+        // mpv's image-display-duration counts on pictures only: a video plays to its end, where D-184's
+        // end rule moves on, and the next picture gets its full interval (a media library organizer's handoff 2026-10-17).
+        if self.slideshow && !self.loop_hold && self.video_shown().is_none() {
             let interval = self.slide_interval();
             if self.slide_timer.due(now, interval) {
                 self.slideshow_advance();

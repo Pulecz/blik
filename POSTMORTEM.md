@@ -46,6 +46,18 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-10-17 - a slideshow in blik cut every video after its picture seconds (short)
+- What failed: a media library organizer starts blik with `--image-display-duration=5`; every video in a list moved
+  on after about 5 s instead of playing to its end.
+- Caught by: the owner, in a media library organizer's H-56: "blik skips video before end on the default playlist
+  timeout, the 4-5s or so. It has to play the full video" (a media library organizer's handoff 2026-10-17).
+- Cause: blik's slideshow timer took mpv's option but ran on every file; mpv applies it to
+  pictures only. Videos came in 0.6.43 and no check combined them with a slideshow.
+- Fix: this commit - the timer and its bar hold while a video shows (`video_shown()`); the end
+  rule (D-184) moves on; video-test's `slideshow` part fails on 0.6.44, passes here.
+- Lesson: a new media kind gets a check against every mode that moves the cursor by itself
+  (slideshow, end rule, loop holds), not only the keys.
+
 ## 2026-10-17 - h76.sh made the owner wait 6 minutes for checks the agent can run (short)
 - What failed: h76.sh step 2 ran chrome, dialog and video tests (about 6 minutes) on the
   owner's time before the GUI step they actually had to judge.
