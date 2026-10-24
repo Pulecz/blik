@@ -41,8 +41,9 @@ test-package:
 strip-test:
     python -I scripts/strip-test.py
 
-# T-116: videos inside blik through libmpv (keys, mouse, IPC, the end, cull; 4K60 drops and CPU against
-# mpv; `video = false`), headless with the kit's private sound (needs bench-build and S22's clips)
+# T-116: videos inside blik through libmpv (keys, mouse, IPC, the end, cull, the video tools; `video =
+# false`), headless with the kit's private sound (needs bench-build and S22's clips). 4K60 drops and CPU
+# against mpv only by name: `PARTS=load just video-test` (D-199)
 video-test: bench-build
     python -I scripts/video-test.py
 

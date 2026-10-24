@@ -1055,15 +1055,18 @@ def main():
                  "slideshow_video": lambda: slideshow_video_part(rig), "uosc": lambda: uosc_part(rig),
                  "tools": lambda: tools_part(rig, kb), "rotated": lambda: rotated_part(rig, kb),
                  "cc0": lambda: cc0_part(rig)}
-        # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0 runs only by name
+        # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0 and load run only by
+        # name: load plays 18 runs of 12 s against mpv, for a change to how a video plays (D-199)
         only = [p for p in os.environ.get("PARTS", "").split(",") if p]
         for name, part in parts.items():
-            if (only and name not in only) or (not only and name == "cc0"):
+            if (only and name not in only) or (not only and name in ("cc0", "load")):
                 continue
+            t0 = time.monotonic()
             try:
                 part()
             except Exception as e:  # noqa: BLE001 - a FAIL row, the next part still runs
                 check("a part ran to the end", False, f"{type(e).__name__}: {e}")
+            print(f"part {name}: {time.monotonic() - t0:.0f} s", flush=True)
     finally:
         if kb:
             kb.close()

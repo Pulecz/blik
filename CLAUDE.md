@@ -404,6 +404,13 @@ file in the KB's root: the KB pulls it with `make intake`.
   --all-targets` with `--features blik/heif,blik/libwebp,blik/wasm` and with
   `--no-default-features` (zero warnings), `just fmt-check`. Docs-only and justfile-only
   commits skip them; `just docs-check` + `just ascii-check` cover those.
+- Videos (D-199): every build and `just test` keep the package's features (`video` adds no
+  crate, and glow is the default renderer only with it). `just video-test` runs for changes to
+  video code (crates/blik/src/video.rs, blik-core `videotools`, main.rs's video parts,
+  scripts/video-test.py), `PARTS=...` for the parts touched; its `load` part (4K60 / 1080p60
+  playback against mpv, about half the suite) only by name, `PARTS=load just video-test`, when
+  how a video plays changes (video.rs's render path, the repaint over a video, eframe / glow).
+  Reason: the owner, 2026-10-24: "8 minutes for video test, that's rough".
 - A decoder behind a cargo feature ships with fixture tests that `just test` runs (D-051).
   Reason: v0.4.2-v0.6.0 refused every HEIF/AVIF; the guard was only compile-checked
   (POSTMORTEM 2026-10-06).
