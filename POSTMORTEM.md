@@ -46,6 +46,18 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-10-24 - h82.sh failed a count the owner was free to exceed (short)
+- What failed: H-82's "files made beside the copy" printed CHECK FAIL (expected 3, got 7), and
+  its "turned 90 clockwise?" step played the `R` copy first, so the owner answered "90 degree
+  anticlockwise" about a copy that was right.
+- Caught by: the owner: "I tried every feature so the check failed, there was 7 media in total".
+- Cause: the script compared the count with `=` although the owner may press more tools (the
+  rule says `>=`), and `mpv clip-rot*` matched both turned copies, `clip-rot270` sorting first.
+- Fix: this commit folds H-82 as passed (journal 0179); h83.sh checks counts with `>=` and plays
+  each made file by its own name.
+- Lesson: an owner step that plays or opens a made file names that one file, never a glob that
+  other keys can also match.
+
 ## 2026-10-24 - the grid aborted blik on a portrait phone video (short)
 - What failed: 0.6.43 to 0.6.47 died (SIGABRT, `mp_image.c:601: mp_image_crop: Assertion`)
   as soon as the grid drew a video whose file carries a 90 or 270 degree rotation flag, which

@@ -1,7 +1,8 @@
 # 0179 - video file tools: cut, WebP / GIF, rotate, remux, no audio, contact sheet
 
 - **Date:** 2026-10-24
-- **Commits:** this commit
+- **Commits:** 0a4158b (the tools), 3915d55 (release 0.6.48)
+- **Tag:** v0.6.48 (3915d55, after the owner's H-82)
 - **Tier:** 2
 - **GUI KB lessons:** committed in gui_lessons_learned 760674e (`lessons/images-and-video.md`:
   test media carries camera metadata; a stream-copy cut is checked by its frame count)
@@ -138,6 +139,25 @@ POSTMORTEM 2026-10-24.
   seek starting at 0 and the probed one at 2 s).
 - The owner's H-82 on 0.6.48: a clip of their own, the cut plays, the sheet looks right, mpv
   shows the turned copy turned.
+
+## The owner's H-82 (2026-10-24, the 0.6.48 package)
+Passed: "H-82 correct". On a clip of the owner's own (MKV) the cut played from about A to B
+with picture and sound in step, and the sheet showed 16 frames in time order with their times
+and right colours. Two of the script's checks were wrong, not blik:
+- "files made beside the copy" FAILed with 7 against an exact 3: the owner tried every tool,
+  which the steps did not forbid. A count the owner may repeat is checked with `>=` (CLAUDE.md,
+  owner tests); h82.sh compared with `=`. POSTMORTEM 2026-10-24.
+- "turned 90 clockwise?" got "This was 90 degree anticlockwise, plays well": `mpv clip-rot*`
+  matched both turned copies, and `clip-rot270` (the `R` copy) sorts before `clip-rot90`, so
+  mpv played the left turn first. The owner's own reading confirms both directions: `r` turns
+  clockwise, `R` anticlockwise.
+
+The owner's notes, each a new row:
+- GIF and WebP take a long time and want a progress bar of some kind (T-133).
+- `R` writing `-rot270` for a left turn is confusing; the chooser's "r / R rotate right / left"
+  reads as if `R` turns right (T-134: `-rot-right` / `-rot-left`, each key beside its word).
+- 8 minutes for the video test is rough (T-135; the owner ruled: cut the suite, keep the
+  package's features in every build).
 
 ## Standard feedback
 - Helped: rule 31 (searches first): LosslessCut's argv was read from its repository before
