@@ -22,13 +22,7 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-81** (2026-10-24, D-193) Reinstall the git hooks so every commit runs docs-check and
-  then auditer's fast pass (secrets, shell scripts, Cargo.lock packages checked online). The
-  old hooks come from standard 2.13.0 and run docs-check only; `just hook` refuses while they
-  exist, and it chmods, so it is yours.
-  1. `cd ~/playground/claude/image_viewer_organizator && rm .git/hooks/pre-commit .git/hooks/commit-msg`
-  2. `cd ~/playground/claude/image_viewer_organizator && just hook`
-  Report back "done"; the session reads the new hooks itself.
+(none)
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
