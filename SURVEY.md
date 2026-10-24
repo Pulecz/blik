@@ -141,6 +141,22 @@ Kontrast, MATE Color Selection, Pick, Pigment (palette extractor), PrestoPalette
 xcolor (Rust). rel: LOW for blik core; Pigment (extract palette from an image) is the only
 one adjacent to a viewer.
 
+## Video file tools (searched 2026-10-24, T-118 .. T-122)
+Searches in DESIGN 1. (R) = named, not read yet.
+- LosslessCut (mifi/lossless-cut, GPL-2.0 per GitHub) - READ 2026-10-24
+  (src/renderer/src/hooks/useFfmpegOperations.ts). A keyframe cut is `-ss A -i FILE -t D`
+  with `-avoid_negative_ts`, the seek before the input; rotation is
+  `-display_rotation:v:0 (360 - degrees)` before the input, on a stream copy; "smart cut"
+  re-encodes only the head up to the first keyframe and joins it by concat. Taken: the
+  copy-cut and rotation forms (no code). Not taken: smart cut (blik's exact cut re-encodes
+  the whole range).
+- mpv-webm (ekisu/mpv-webm, MIT) - READ 2026-10-24 (src/formats/gif.moon, webp.moon). Encodes
+  through mpv itself; GIF = `split`, `palettegen`, `paletteuse=diff_mode=rectangle`; WebP =
+  libwebp, `compression_level=6`, `loop=0`. Taken: the palette chain and the WebP options.
+- mpv-cut (b1scoito/mpv-cut) (R); giffer (defaultxr/giffer, archived, `l` `l` then `g`) (R);
+  mpv-gif-generator (DanSM-5) (R); Avidemux (the Arch package, filter / re-encode / split)
+  (R).
+
 ## Out of scope - raster editors (for reference only)
 GIMP, Krita, Pinta, MyPaint, Drawing, KolourPaint, AzPainter, mtPaint, Pixelitor,
 PhotoFlare, and the annotation tools (Satty, Swappy, Gradia). blik defers all pixel/color

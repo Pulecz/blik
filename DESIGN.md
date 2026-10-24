@@ -33,6 +33,11 @@ List_of_applications/Multimedia (local snapshot dated 2025-07-02) into SURVEY.md
 row; its queries for the web, the package repository and code hosts were not recorded
 (UNVERIFIED). Later searches sit in each RESEARCH_*.md `Changelog:` (standard rule 31, added
 2026-10-24; a new area's searches go on this line).
+2026-10-24, video file tools (T-118, T-120..T-122, DESIGN 22): the web "lossless video cut
+tool ffmpeg keyframe open source" and "mpv script cut A-B loop to file ffmpeg webm gif";
+`pacman -Ss 'losslesscut|mpv-webm|mpv-cut|avidemux'` (Avidemux only); read from their own
+repositories: mifi/lossless-cut (useFfmpegOperations.ts) and ekisu/mpv-webm (formats/gif,
+formats/webp). Rows: SURVEY "Video file tools".
 
 ## 2. Scope - IS / IS NOT
 
@@ -1448,6 +1453,7 @@ missing here.
 | D-194 | 2026-10-24 | Backfill (standard rule 20): `raw-window-handle` =0.6.2, optional behind the `video` feature since T-116 (d65ce1a, 2026-10-16). It reads the Wayland display handle eframe's window already exposes, so libmpv's render context gets `wl_display` (main.rs `video_setup`). Already in Cargo.lock through eframe / winit / wgpu: no new code downloaded; pinned to the version they use | T-116, D-164 | the standard 2.16.5 upgrade's dependency check (journal 0177): the one manifest change since adoption without a row |
 | D-195 | 2026-10-24 | The video core sets libmpv's `gpu-hwdec-interop` itself: `vaapi` where `libcuda.so.1` cannot be opened (blik tries it with dlopen, as ffnvcodec does), `auto` (all interops) where it can. Why: for libmpv, `auto` loads every interop at start, and mpv 0.41's CUDA one prints ffnvcodec's "Cannot load libcuda.so.1" straight to stderr on a box without NVIDIA's driver, past `terminal=no` (mpv 0.41.0's `hwdec_cuda.h` defines no `FFNV_LOG_FUNC`, so ffnvcodec-headers 13.1 falls back to `fprintf(stderr)`); mpv 8e88661 (2026-07-05, after 0.41) routes it through mpv's log. Such a box decodes through vaapi anyway (hwdec-current vaapi before and after); blik draws through OpenGL, so the Vulkan interop is of no use to it, and drmprime (ARM boards) is lost there. mpv calls the option a debugging one whose semantics may change; `just video-test` (part `quiet`) checks the line stays away, and an mpv.conf in blik's mpv folder overrides the pick. Dropped by T-132 once Arch's mpv carries 8e88661 | T-132, D-164, D-179, D-180 | the owner, 2026-10-24 (bug.md: "we don't care about cuda, this is amdgpu, not nvidia"; "Root cause, then fix"); journal 0178 |
 | D-196 | 2026-10-24 | TASKS gets a Plugins section: the plugin line of D-160 / D-163 (T-090 .. T-096, T-098 .. T-103) leaves "Next, in order", which keeps the open non-plugin rows in their recorded order (the video tools T-118 .. T-122 and T-125, T-123, T-127 batch 2 with T-131, T-126, the comics line, T-089 alongside; T-113's slot unruled). The "Before 1.0" rows wait: the Next rows go first. Amends D-158, D-166 (order only, no row dropped) | TASKS | the owner, 2026-10-24 ("can you make a section for just the plugins tasks? All before v1.0 are related to public_release_standard that can wait, I am interested about the 'Next in order' that aren't plugins") |
+| D-197 | 2026-10-24 | The video file tools sit behind alt+x on a video: a chooser of c / C (cut A-B fast / exact), w / g (A-B as animated WebP / GIF, 15 fps, long side at most 640 px), r / R (rotation flag 90 right / left), m (MKV <-> MP4, video and audio only), a (a copy without audio), s (a contact sheet of 16 frames); outputs beside the video under fixed names, a taken name refuses (D-019), u trashes the made file (D-145). GUI only, except `blik sheet VIDEO`: T-121's CLI half is cut. The sheet's frames come from libmpv's software render (the grid's colours), the rest from ffmpeg (D-182) | 22 | the owner, 2026-10-24 (picked the video file tools; approved the plan with these keys and done-when) |
 
 ## 12. Extensibility architecture
 
@@ -2052,6 +2058,45 @@ the core of the mpv program, so a folder of pictures and videos is one list (D-1
   grid core never reads a property while a frame is out (the size comes as observed-property
   events), because libmpv's core waits up to 200 ms for the renderer then; 17-94 ms a video
   alone, median 119 ms with six workers on the S22 clips.
-- **Later (TASKS):** clip cut from mpv's A-B points (T-118), a keyframe slideshow in thumbnails (spike S23, T-125), a video
-  contact sheet (T-120), lossless rotate / remux / drop audio (T-121), A-B to animated WebP /
-  GIF (T-122).
+- **Later (TASKS):** a keyframe slideshow in thumbnails (spike S23, T-125); the video file
+  tools (T-118, T-120, T-121, T-122) are DESIGN 22.
+
+## 22. Video file tools (T-118, T-120, T-121, T-122; D-182, D-197)
+PLANNED 2026-10-24 (the owner's pick; the plan's approval agreed the keys and the done-when).
+Searches and the two tools read are in DESIGN 1 and SURVEY "Video file tools".
+- **Keys (D-197):** on a video, alt+x opens a chooser (a picture keeps the convert chooser):
+  `c` cut A-B fast, `C` cut A-B exact, `w` A-B as an animated WebP, `g` A-B as a GIF, `r` / `R`
+  turn the rotation 90 degrees right / left, `m` MKV <-> MP4, `a` a copy without audio, `s` a
+  contact sheet, Esc cancels. alt+x is free in mpv's default input.conf and in the owner's.
+  The A-B tools refuse with a line until mpv's `l` has set both A and B.
+- **How (D-182):** the `ffmpeg` program, an argv vector (never a shell), `-n` so it never
+  writes over a file, on the export worker with the status line, beside the video:
+  - fast cut: `-ss A -i FILE -t B-A -map 0:v -map 0:a? -c copy -avoid_negative_ts make_zero`
+    (LosslessCut's keyframe cut: it starts at the keyframe before A), same container;
+  - exact cut: the same range re-encoded, H.264 (crf 18) + AAC in an MP4;
+  - WebP / GIF: 15 fps, long side at most 640 px, no sound; GIF through `palettegen` /
+    `paletteuse=diff_mode=rectangle` (mpv-webm), WebP `libwebp_anim` at `[batch]
+    webp_quality`, `compression_level` 6, looping;
+  - rotation: `-display_rotation:v:0` before the input on a stream copy; the flag is absolute,
+    so blik adds 90 to the current one. ffmpeg n9.0.2 writes it into MKV and MP4 alike and mpv
+    0.41 shows both turned (probe 2026-10-24: `rotate=90`);
+  - MKV <-> MP4: video and audio streams copied; subtitles and attachments dropped, said on
+    the status line; a copy without audio keeps every other stream.
+- **Contact sheet (T-120):** 16 frames evenly spaced, each labelled with its time, through
+  blik's sheet code; the frames come from libmpv's software render (the grid's core and
+  colours, S17: ffmpeg's scaler takes an untagged HD stream as BT.601). CLI: `blik sheet
+  VIDEO -o DIR [--every SECONDS]`. The other tools are GUI only (T-121's CLI half cut: it
+  would wrap one ffmpeg line).
+- **Names:** `<stem>-clip-<A>-<B>.<ext>` (seconds, one decimal; `.mp4` for the exact cut,
+  `.webp` / `.gif`), `<stem>-rot<degrees>.<ext>`, `<stem>.mp4` / `<stem>.mkv`,
+  `<stem>-noaudio.<ext>`, `<stem>-sheet.jpg`. A taken name refuses (D-019); `u` trashes the
+  file a tool made (as Save a copy, D-145).
+- **Done when:** unit tests (each tool's argv, the names, a taken name refused, A-B unset
+  refused; `blik sheet` on pictures unchanged); `just video-test` part `tools` on the S22
+  clips with A at 2 s and B at 5 s: `c` 3 s or a little more by ffprobe, `C` within 0.1 s of
+  3.0 s, `w` / `g` 45 frames (+-1) and a long side at most 640, `r` the rotation turned by 90,
+  `m` the other container with the same video and audio streams, `a` no audio stream, `s` 16
+  cells each close to ffmpeg's frame at the same time, a second `c` refused, `u` trashes the
+  last file, `c` without A-B refused, Esc closes; a CLI test of `blik sheet VIDEO`; just test,
+  test-minimal, clippy x2, fmt, the full video-test; the owner's package test (a clip of their
+  own: the cut plays in mpv, the sheet looks right, mpv shows the turned copy turned).
