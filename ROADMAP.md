@@ -11,9 +11,9 @@ milestones below keep their DONE markers; v1.0 is D-024 in the DESIGN decisions 
 
 Next (D-158, 2026-10-13): T-081 big-JPEG first paint -> T-082 JPEG XL decoder spike + T-083
 WebP through libwebp -> spike S22, libmpv inside blik (T-104, D-164) -> the plugin line
-T-090..T-096, T-098..T-103 (D-160, D-163) -> the comics line (T-084 strip
-file, T-085 strip view, T-086 cbz / cbr, T-087 / T-088 explored); T-089 redoes every viewer's
-research (D-159).
+T-090..T-096, T-098..T-103 (D-160, D-163; its own TASKS section since 2026-10-24, D-196) ->
+the comics line (T-084 strip file, T-085 strip view, T-086 cbz / cbr, T-087 / T-088
+explored); T-089 redoes every viewer's research (D-159).
 
 ## v1.0 definition
 AMENDED 2026-10-11 (D-127): v1.0 is an end, not a set of gates. 1.0.0 is tagged only when
