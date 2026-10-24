@@ -385,7 +385,7 @@ fn video_sheets(
             let r = if dest.symlink_metadata().is_ok() {
                 Err(format!("{} exists - not written over", dest.display()))
             } else {
-                crate::video::write_sheet(v, &dest, every, theme, quality, verbose)
+                crate::video::write_sheet(v, &dest, every, theme, quality, verbose, &mut |_, _| {})
             };
             match r {
                 Ok((n, e)) => {

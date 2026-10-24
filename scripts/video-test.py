@@ -835,7 +835,8 @@ def rotated_part(rig, kb):
               tall == [False, True, True], dims)
     finally:
         b.stop()
-    # alt+x r on the 90 clip turns from the file's own flag: rot180, ffprobe 180 (or -180)
+    # alt+x r on the 90 clip turns from the file's own flag: ffprobe 180 (or -180); the name says the
+    # turn pressed (T-134)
     drv = rig.driver_env()
     sock = SCRATCH / "blik.sock"
     sock.unlink(missing_ok=True)
@@ -851,9 +852,9 @@ def rotated_part(rig, kb):
             time.sleep(0.4)
         wait_for(lambda: any(" made " in x or " failed: " in x or " refused: " in x
                              for x in b.lines("blik: video tool rotate")), 30)
-        made = folder / "rot90-rot180.mkv"
+        made = folder / "rot90-rot-right.mkv"
         rot = probe(made, "-select_streams", "v:0", "-show_entries", "stream_side_data=rotation")
-        check("r on a clip flagged 90 writes rot180 (from the file's own flag), ffprobe 180",
+        check("r on a clip flagged 90 writes -rot-right, turned from the file's own flag: ffprobe 180",
               made.exists() and rot.lstrip("-") == "180", (b.lines("blik: video tool rotate"), rot))
     finally:
         b.stop()
@@ -902,7 +903,8 @@ def tools_part(rig, kb):
                 tap(key)
                 ok = wait_for(lambda: any(" made " in x or " failed: " in x or " refused: " in x
                                           for x in b.lines("blik: video tool ")[n:]), wait)
-                done = [x for x in b.lines("blik: video tool ")[n:] if " made " in x or ": " in x]
+                done = [x for x in b.lines("blik: video tool ")[n:]
+                        if " made " in x or " failed: " in x or " refused: " in x]
                 if not ok or not done:
                     return None, "no answer"
                 line = done[-1]
@@ -955,11 +957,11 @@ def tools_part(rig, kb):
                 check(f"{clip}: {key} makes the A-B range a {ext}: 45 frames (+-1), long side at most 640",
                       out is not None and out.suffix == ext and frames and abs(int(frames) - 45) <= 1
                       and wh and max(wh) <= 640, (line, frames, wh))
-            for key, want in (("r", "-90"), ("shift+r", "90")):
+            for key, want, name in (("r", "-90", "clip-rot-right.mkv"), ("shift+r", "90", "clip-rot-left.mkv")):
                 out, line = tool(key)
                 rot = out and probe(out, "-select_streams", "v:0", "-show_entries", "stream_side_data=rotation")
-                check(f"{clip}: {key} turns the rotation flag 90 degrees (ffprobe {want})",
-                      out is not None and rot == want, (line, rot))
+                check(f"{clip}: {key} turns the rotation flag 90 degrees (ffprobe {want}) into {name}",
+                      out is not None and rot == want and out.name == name, (line, rot))
             types = probe(src, "-show_entries", "stream=codec_type").split()
             codecs = probe(src, "-show_entries", "stream=codec_name").split()
             out, line = tool("m")
@@ -971,7 +973,11 @@ def tools_part(rig, kb):
                   out is not None and "audio" in types
                   and probe(out, "-show_entries", "stream=codec_type").split() == ["video"], line)
 
+            n_pct = len(b.lines("blik: video tool sheet at "))
             out, line = tool("s", wait=120)
+            steps = b.lines("blik: video tool sheet at ")[n_pct:]
+            check(f"{clip}: s says each of its 16 frames (T-133), the last at 100 %",
+                  len(steps) == 16 and steps[-1].endswith(" 100 %"), steps[-3:])
             ok = out is not None and out.exists()
             diffs = []
             if ok:
@@ -999,6 +1005,26 @@ def tools_part(rig, kb):
             check(f"{clip}: u trashes the last file made (the sheet)",
                   sheet is not None and not sheet.exists() and b.lines("blik: undo")[n:],
                   b.lines("blik: undo")[n:])
+            if clip == "h264-1080p60":
+                # T-133: an 18 s range as WebP and GIF: the share done about twice a second (WebP's
+                # frames into its encoder, the GIF's frames read then encoded), rising, before the
+                # file is made; the status line carries it (and the bar on its plate)
+                ipc.cmd("set_property", "ab-loop-a", 2.0)
+                ipc.cmd("set_property", "ab-loop-b", 20.0)
+                time.sleep(0.3)
+                for key, name in (("w", "webp"), ("g", "gif")):
+                    n = len(b.lines("blik: video tool "))
+                    made, line = tool(key, wait=180)
+                    said = b.lines("blik: video tool ")[n:]
+                    pct = [int(x.rsplit(" at ", 1)[1].split()[0]) for x in said if f" {name} at " in x]
+                    at_made = next((i for i, x in enumerate(said) if " made " in x), -1)
+                    last_pct = max((i for i, x in enumerate(said) if f" {name} at " in x), default=-1)
+                    check(f"{clip}: {key} over 18 s reports its progress: 3 or more rising steps, the last "
+                          ">= 90 %, before the file is made", made is not None and len(pct) >= 3
+                          and pct == sorted(pct) and pct[-1] >= 90 and -1 < last_pct < at_made,
+                          (line, len(pct), pct[:3], pct[-3:]))
+                    if made:
+                        made.unlink()
         finally:
             b.stop()
             sock.unlink(missing_ok=True)

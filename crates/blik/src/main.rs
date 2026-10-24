@@ -180,13 +180,24 @@ struct ExportRun {
     redo: bool,
 }
 
-/// A video tool on its worker thread (alt+x on a video, D-197): ffmpeg, or the contact sheet. The
-/// result comes back once: a note for the status line, or why it failed.
+/// A video tool on its worker thread (alt+x on a video, D-197): ffmpeg, or the contact sheet.
+/// Progress comes back as it goes (T-133, D-200), the result once.
 #[cfg(feature = "video")]
 struct VideoToolRun {
-    rx: std::sync::mpsc::Receiver<Result<String, String>>,
+    rx: std::sync::mpsc::Receiver<VideoToolMsg>,
     tool: blik_core::videotools::Tool,
     dest: PathBuf,
+    /// How far it is, 0..1, once the worker has said; with the status line it was written into,
+    /// so the bar shows only under that line.
+    progress: Option<(f32, String)>,
+}
+
+#[cfg(feature = "video")]
+enum VideoToolMsg {
+    /// The share done, 0..1: ffmpeg's output time over the whole, or the sheet's frames.
+    Progress(f32),
+    /// The end: a note for the status line, or why it failed.
+    Done(Result<String, String>),
 }
 
 enum ExportMsg {
@@ -2150,13 +2161,32 @@ impl App {
             let at = area.left_bottom() + egui::vec2(10.0, -10.0);
             let rect = egui::Align2::LEFT_BOTTOM.anchor_size(at, galley.size());
             let [r, g, b] = self.palette.panel_background;
+            let plate = rect.expand2(egui::vec2(6.0, 3.0));
             painter.rect_filled(
-                rect.expand2(egui::vec2(6.0, 3.0)),
+                plate,
                 3.0,
                 egui::Color32::from_rgba_unmultiplied(r, g, b, 235),
             );
             painter.galley(rect.min, galley, color);
+            // a running video tool's share done: a bar along the plate's bottom edge (D-200)
+            if let Some(f) = self.status_progress(msg) {
+                let bar = egui::Rect::from_min_size(
+                    egui::pos2(plate.min.x, plate.max.y - 3.0),
+                    egui::vec2(plate.width() * f, 3.0),
+                );
+                painter.rect_filled(bar, 0.0, crate::color(self.palette.accent));
+            }
         }
+    }
+
+    /// The share a video tool has done while the status line shows its progress line.
+    fn status_progress(&self, line: &str) -> Option<f32> {
+        #[cfg(feature = "video")]
+        if let Some((f, shown)) = self.video_tool.as_ref().and_then(|r| r.progress.as_ref()) {
+            return (shown == line).then_some(*f);
+        }
+        let _ = line;
+        None
     }
 
     /// IPC text (T-063): `show-text`, then the `osd-overlay` panels, from `top` down at the left of
@@ -3652,7 +3682,7 @@ impl App {
             .video_number("current-tracks/video/demux-rotation")
             .map_or(0, |r| r.rem_euclid(360.0) as u32);
         let rotation = videotools::turned(now, tool);
-        let dest = match videotools::output(&src, tool, range, rotation) {
+        let dest = match videotools::output(&src, tool, range) {
             Ok(d) => d,
             Err(e) => {
                 if self.verbose {
@@ -3666,60 +3696,101 @@ impl App {
         let (theme, quality, verbose) =
             (self.sheet_theme, self.batch_cfg.jpeg_quality, self.verbose);
         let webp_quality = self.batch_cfg.webp_quality;
+        let duration = self.video_number("duration");
         let out = dest.clone();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
+            // once a frame from the sheet; ffmpeg's share is thinned below
+            let progress = |f: f64| {
+                let _ = tx.send(VideoToolMsg::Progress(f.clamp(0.0, 1.0) as f32));
+                ctx.request_repaint();
+            };
             let r = if tool == Tool::Sheet {
-                video::write_sheet(&src, &out, None, theme, quality, verbose).map(|(_, empty)| {
-                    match empty {
+                let mut frame = |done: usize, of: usize| progress(done as f64 / of.max(1) as f64);
+                video::write_sheet(&src, &out, None, theme, quality, verbose, &mut frame).map(
+                    |(_, empty)| match empty {
                         0 => String::new(),
                         n => format!("  ({n} frames did not come: empty cells)"),
-                    }
-                })
+                    },
+                )
             } else {
-                videotools::tool_available()
-                    .and_then(|()| match (tool, range) {
-                        // ffprobe finds the keyframe the copy starts on (it reads the packets)
-                        (Tool::CutFast, Some(r)) => videotools::fast_cut_start(&src, r.a).map(Some),
-                        _ => Ok(None),
-                    })
-                    .and_then(|from| {
-                        videotools::argv(&src, &out, tool, range, rotation, webp_quality, from)
-                    })
-                    .and_then(|args| videotools::run(&args, &out))
-                    .map(|()| match tool {
+                (|| -> Result<String, String> {
+                    videotools::tool_available()?;
+                    // ffprobe finds the keyframe the copy starts on (it reads the packets)
+                    let from = match (tool, range) {
+                        (Tool::CutFast, Some(r)) => Some(videotools::fast_cut_start(&src, r.a)?),
+                        _ => None,
+                    };
+                    let args =
+                        videotools::argv(&src, &out, tool, range, rotation, webp_quality, from)?;
+                    let whole = videotools::expected_secs(tool, range, from, duration);
+                    let mut share = videotools::Progress::new(tool, whole);
+                    // WebP and GIF report every frame: a new whole percent, at most every 150 ms
+                    let mut last: Option<(u32, Instant)> = None;
+                    videotools::run(&args, &out, &mut |line| {
+                        let Some(f) = share.line(line) else {
+                            return;
+                        };
+                        let pct = (f * 100.0).floor() as u32;
+                        let due = last.is_none_or(|(p, at)| {
+                            pct != p && (pct == 100 || at.elapsed() >= Duration::from_millis(150))
+                        });
+                        if due {
+                            last = Some((pct, Instant::now()));
+                            progress(f);
+                        }
+                    })?;
+                    Ok(match tool {
                         Tool::Remux => "  (video and audio only: subtitles not copied)".to_string(),
                         _ => String::new(),
                     })
+                })()
             };
-            let _ = tx.send(r);
+            let _ = tx.send(VideoToolMsg::Done(r));
             ctx.request_repaint();
         });
         if self.verbose {
             println!("blik: video tool {name} -> {}", dest.display());
         }
         self.status = Some(format!("{name} -> {} ...", file_name_of(&dest)));
-        self.video_tool = Some(VideoToolRun { rx, tool, dest });
+        self.video_tool = Some(VideoToolRun {
+            rx,
+            tool,
+            dest,
+            progress: None,
+        });
     }
 
     /// The video tool's result: the made file goes into the history, so `u` trashes it (as Save
     /// a copy, D-145).
     #[cfg(feature = "video")]
     fn poll_video_tool(&mut self) {
-        let Some(run) = self.video_tool.take() else {
+        let Some(mut run) = self.video_tool.take() else {
             return;
         };
-        let r = match run.rx.try_recv() {
-            Ok(r) => r,
-            Err(std::sync::mpsc::TryRecvError::Empty) => {
-                self.video_tool = Some(run);
-                return;
-            }
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                Err("the worker stopped".to_string())
+        let name = run.tool.name();
+        let r = loop {
+            match run.rx.try_recv() {
+                Ok(VideoToolMsg::Progress(f)) => {
+                    let pct = (f * 100.0).floor() as u32;
+                    if self.verbose {
+                        println!("blik: video tool {name} at {pct} %");
+                    }
+                    // the percent padded, so the plate and its bar keep their width
+                    let line = format!("{name} -> {}  {pct:>3} % ...", file_name_of(&run.dest));
+                    self.status = Some(line.clone());
+                    run.progress = Some((f, line));
+                }
+                Ok(VideoToolMsg::Done(r)) => break r,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    self.video_tool = Some(run);
+                    return;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    break Err("the worker stopped".to_string());
+                }
             }
         };
-        let name = run.tool.name();
         let made = r
             .and_then(|note| blik_core::edit_undo::Stamp::of(&run.dest).map(|stamp| (note, stamp)));
         match made {

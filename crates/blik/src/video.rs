@@ -1242,10 +1242,12 @@ thread_local! {
 /// A video's contact-sheet cells (T-120, D-197): frames through libmpv's software render (the
 /// grid's core and colours), evenly spaced or one every `every` seconds, each labelled with its
 /// time. A frame that does not come is an empty cell; the core is made again after it.
+/// `on_frame(done, of)` follows each frame (the chooser's progress, T-133).
 pub fn sheet_cells(
     path: &Path,
     every: Option<f64>,
     verbose: bool,
+    on_frame: &mut dyn FnMut(usize, usize),
 ) -> Result<Vec<(Option<blik_core::DecodedImage>, String)>, String> {
     use blik_core::videotools;
     let mut core = ThumbCore::new()?;
@@ -1261,7 +1263,8 @@ pub fn sheet_cells(
         ));
     }
     let labels = videotools::time_labels(&times);
-    let mut cells = Vec::with_capacity(times.len());
+    let of = times.len();
+    let mut cells = Vec::with_capacity(of);
     for (t, label) in times.into_iter().zip(labels) {
         let img = match core.frame(path, Some(t)) {
             Ok(img) => Some(img),
@@ -1275,12 +1278,13 @@ pub fn sheet_cells(
             }
         };
         cells.push((img, label));
+        on_frame(cells.len(), of);
     }
     Ok(cells)
 }
 
 /// Write a video's contact sheet to `dest` as a JPEG, never over a file (D-019): 4 frames a row,
-/// the grid's 256 px box. Returns (frames, empty cells).
+/// the grid's 256 px box. Returns (frames, empty cells); `on_frame` as [`sheet_cells`].
 pub fn write_sheet(
     path: &Path,
     dest: &Path,
@@ -1288,9 +1292,10 @@ pub fn write_sheet(
     theme: blik_core::sheet::Theme,
     quality: u8,
     verbose: bool,
+    on_frame: &mut dyn FnMut(usize, usize),
 ) -> Result<(usize, usize), String> {
     use blik_core::sheet::{self, Layout};
-    let cells = sheet_cells(path, every, verbose)?;
+    let cells = sheet_cells(path, every, verbose, on_frame)?;
     let n = cells.len().max(1);
     let cols = n.min(4) as u32;
     let layout = Layout {

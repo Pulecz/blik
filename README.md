@@ -25,7 +25,8 @@ goes back, and the grid shows a frame of each video; a build without the `video`
 none. On a video, alt+x opens the video tools (ffmpeg): cut mpv's A-B range fast (from the
 keyframe before A, no re-encode) or exact, save it as an animated WebP or GIF, turn the
 rotation flag, MKV <-> MP4, a copy without sound, a contact sheet of 16 frames; each writes a
-new file beside the video, never over one, and u trashes it.
+new file beside the video, never over one, with its progress on the status line, and u
+trashes it.
 All keys are a TOML-configurable command map;
 the mouse is optional: `[ui] chrome` adds a menu bar, an icon toolbar or both (the first start
 asks once; F10 shows the menu bar anywhere). File > Open (ctrl+o), Open folder (ctrl+shift+o,

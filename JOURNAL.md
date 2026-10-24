@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0180 | 2026-10-24 | video tools after H-82: progress on the status plate (ffmpeg's `-progress`, the sheet's frames), WebP at compression level 4 (level 6 was 23x slower for 3 %), turned copies `-rot-right` / `-rot-left`, each key beside its word; video-test seconds per part, `load` by name (3 min 5 s without it) | (this) | D-200, D-199, D-197 |
 | 0179 | 2026-10-24 | video file tools on alt+x (cut fast / exact, WebP / GIF, rotate, remux, no audio, contact sheet) + `blik sheet VIDEO`; the fast cut probes its keyframe, since ffmpeg's seek lands 3/23 s early on B-frame video; the grid aborted on 90-degree phone clips since 0.6.43 (libmpv's software renderer): frames turned by blik now; video-test `tools` 46/46, `rotated` 4/4 | (this) | D-197, D-198, D-182 |
 | 0178 | 2026-10-24 | no "Cannot load libcuda.so.1": mpv 0.41's CUDA interop prints ffnvcodec's line to stderr (plain mpv too; fixed upstream in 8e88661); blik loads only the vaapi interop where libcuda cannot open; video-test `quiet` FAILs on 0.6.46, 77/77 PASS | (this) | D-195 |
 | 0177 | 2026-10-24 | standard 2.13.0 -> 2.16.5: rules 16 (B-n, 28 runs numbered in BENCHMARKS), 29, 30, 31 (`Searches:`), the fast-pass hook (H-81), `raw-window-handle` backfilled | (this) | D-193, D-194 |

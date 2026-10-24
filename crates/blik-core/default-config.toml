@@ -309,9 +309,9 @@ enter = "collage_open"
 # a video goes to the next file. The digits move / copy only while the cull is armed (c); unarmed they
 # are mpv's. m is mpv's mute here, so the mark is ctrl+m; to swap, bind `m = "mark_toggle"` here and
 # put `ctrl+m cycle mute` in that input.conf. A key unbound here (`x = "none"`) goes to mpv.
-# alt+x opens the video tools (D-197): c / C cut mpv's A-B range fast / exact, w / g it as an
-# animated WebP / GIF, r / R turn the rotation flag, m MKV <-> MP4, a a copy without sound, s a
-# contact sheet; each writes a new file beside the video and u trashes it.
+# alt+x opens the video tools (D-197): c cuts mpv's A-B range fast, C exact, w saves it as an
+# animated WebP, g as a GIF, r turns the rotation flag right, R left, m MKV <-> MP4, a a copy
+# without sound, s a contact sheet; each writes a new file beside the video and u trashes it.
 [keys.video]
 "<" = "prev"
 ">" = "next"
