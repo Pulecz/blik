@@ -118,6 +118,16 @@ put the screen after the stamp; only S15 part A read -20.
   first run), window map 68.2. CSV: `bench/results/2026-10-16-testpc-public-formats.csv`.
 - **T-111 closed** (journal 0168): S15 part A's z20 run also showed blik's first-run question;
   its -20.2 ms was the dialog's. Without it z20 reads +51 to +73 ms (the screen after the stamp).
+- **testpc's OLED vs its virtual output** (bench_kit spike S17, 2026-10-21, blik 0.6.46; its
+  handoff, bench_kit journal 0082, bench_kit:D-088): testpc got a virtual output (`DP-1`, an
+  EDID with no screen; not the desktop's DP-1) and loses its OLED. On one boot, the outputs in
+  turn (OLED, DP-1, DP-1, OLED), `--rig display --viewers blik,swayimg --runs 10` on
+  public-formats, public-camera and public-sizes, plus `--next` and `--idle`: parity (D-015,
+  strict) PASSes on every metric the bench writes. Camera medians: blik `open_t_image` 300.1 ms
+  on the OLED, 300.6-300.9 on DP-1; swayimg 366.6-366.7 on both; blik `probe_delta_internal`
+  89.0-89.5 vs 89.8; idle VRAM 149632 kB on both. So the testpc rows above compare with later
+  DP-1 rows. DP-1 runs at scale 1 once exarch sets it; until then sway gives it scale 2,
+  another geometry.
 
 ## Videos: blik against mpv (D-190), batch 1 (2026-10-17, blik 0.6.45, bench_kit)
 The 24 CC0 clips of `public-videos-1`, 5 pairs, fullscreen and a 1280x720 window, on each
