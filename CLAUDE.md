@@ -149,6 +149,7 @@ plugin (T-100) = 0.6.46 TAGGED (H-79, journal 0175); T-011 / T-052 / T-053 up fr
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 Standard 2.16.5 (journal 0177; B-n ids in BENCHMARKS, the fast-pass hook is H-81).
+No "Cannot load libcuda.so.1" (D-195, journal 0178; T-132 drops it after mpv 0.41) = 0.6.47 for H-80.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

@@ -22,6 +22,12 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-80** (2026-10-24, the 0.6.47 package test, D-195) Install 0.6.47 and play the clip from
+  your bug.md: the script counts the libcuda lines blik prints (expects 0) and asks whether
+  the video played. The headless suites already ran on this build.
+  1. `cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h80.sh`
+  Report back "done"; the session reads h80.log itself.
 - **H-81** (2026-10-24, D-193) Reinstall the git hooks so every commit runs docs-check and
   then auditer's fast pass (secrets, shell scripts, Cargo.lock packages checked online). The
   old hooks come from standard 2.13.0 and run docs-check only; `just hook` refuses while they
