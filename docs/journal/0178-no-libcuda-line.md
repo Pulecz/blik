@@ -3,6 +3,7 @@
 - **Date:** 2026-10-24
 - **Commits:** this commit
 - **Tier:** 2
+- **Tag:** v0.6.47
 - **Decisions:** D-195 (the video core picks libmpv's hwdec interop); T-132 drops it later
 - **Done when:** blik on a video prints no libcuda line where mpv 0.41 does; `just
   video-test` checks it (part `quiet`), FAIL on 0.6.46, PASS on the fix; the rest of
@@ -65,6 +66,12 @@ same test ffnvcodec makes.
 - `PARTS=quiet just video-test` -> `PASS  blik prints no libcuda line (D-195)`. With
   `BLIK=/usr/bin/blik` (0.6.46) the same part FAILs with `['Cannot load libcuda.so.1']`.
 - `just video-test` -> 77/77 PASS (hwdec vaapi; CPU within D-187's bar on the 4K clips).
+
+## The owner's H-80 (2026-10-24)
+On the installed 0.6.47 (h80.log): version ok; blik opened the clip from bug.md with the
+owner's own settings, printed 0 libcuda lines and the video played ("plays: y"); the owner:
+"H-80 is fine, cuda error is gone". The headless suites on the installed package: chrome
+32/32, dialog 29/29, video 77/77. 0.6.47 is tagged.
 
 ## GUI KB feedback
 A lesson that meets the bar (it shipped, the owner hit it). It was not committed to the KB:
