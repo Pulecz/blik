@@ -115,6 +115,8 @@ whole percent at most every 150 ms (16 and 10 steps on the same check).
   %), `g` 10 (0 .. 92 %), each before the file is made; `s` 16 steps to 100 %; `r` and `R` write
   `clip-rot-right.mkv` (ffprobe -90) and `clip-rot-left.mkv` (90), on H.264, HEVC and AV1;
   `r` on a clip flagged 90 writes `-rot-right` turned to 180.
+  The bar itself: accent-blue pixels in the bottom-left strip while `w` runs (132), none after
+  its line says made (0); the video is paused, so the frame under the plate is the same.
 - `cargo test -p blik-core videotools` (the progress lines, the names, the argv with level 4,
   the ffmpeg run's progress rising to 3 s).
 - The owner's H-83 on 0.6.49: alt+x `w` and `g` over a long A-B range: the percent rises and the

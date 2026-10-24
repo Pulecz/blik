@@ -1025,6 +1025,32 @@ def tools_part(rig, kb):
                           (line, len(pct), pct[:3], pct[-3:]))
                     if made:
                         made.unlink()
+                # the bar on the status plate (D-200): accent-blue pixels along the bottom left while
+                # w runs, none once its line says "made" (the video stays paused: the same frame)
+                wx, wy, ww, wh = window_rect(drv, b.proc.pid)
+                region = (wx, wy + wh - 48, min(ww, 1000), 48)
+
+                def accent_px():
+                    px = pixels(drv, *region)
+                    return sum(1 for i in range(0, len(px) - 2, 3)
+                               if abs(px[i] - 0x54) <= 16 and abs(px[i + 1] - 0xa0) <= 16
+                               and abs(px[i + 2] - 0xf0) <= 16)
+
+                n = len(b.lines("blik: video tool "))
+                tap("alt+x")
+                tap("w", settle=0)
+                wait_for(lambda: any(" webp at " in x and 10 <= int(x.rsplit(" at ", 1)[1].split()[0]) <= 80
+                                     for x in b.lines("blik: video tool ")[n:]), 30)
+                time.sleep(0.1)
+                running = accent_px()
+                wait_for(lambda: any(" made " in x for x in b.lines("blik: video tool ")[n:]), 60)
+                time.sleep(0.3)
+                after = accent_px()
+                check(f"{clip}: the bar shows on the status plate while w runs, gone after",
+                      running >= 60 and after <= running // 10, (running, after))
+                for x in b.lines("blik: video tool ")[n:]:
+                    if " made " in x:
+                        Path(x.split(" made ", 1)[1]).unlink(missing_ok=True)
         finally:
             b.stop()
             sock.unlink(missing_ok=True)
