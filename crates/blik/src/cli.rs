@@ -172,7 +172,7 @@ pub fn run_pack(args: &[String]) -> i32 {
 
 pub const SHEET_USAGE: &str =
     "usage: blik sheet -o DIR [--cols N] [--rows N] [--size PX] [--no-labels] [--theme NAME]
-                  [--background R,G,B] [--ink R,G,B] [-r] [-v] INPUT...
+                  [--background R,G,B] [--ink R,G,B] [--every SECONDS] [-r] [-v] INPUT...
 
   Contact sheets: each folder's photos as a grid of upright thumbnails with the file name under
   each, one JPEG per page in DIR ('Holiday-sheet.jpg', or '-sheet-01.jpg', '-02' ... when the
@@ -190,6 +190,9 @@ pub const SHEET_USAGE: &str =
   -r, --recursive  every subfolder with photos gets its own sheets, mirrored under DIR
   -j, --jobs N     decodes at once (0 = up to 6)
   -v, --verbose    print each sheet written
+  --every SECONDS  a VIDEO's sheet: one frame every SECONDS (default 16 frames evenly spaced)
+  A video file given as INPUT gets its own sheet, 'clip-sheet.jpg': frames labelled with their
+  time, 4 a row (--cols / --rows / --size are for photos).
   The JPEG quality is [batch] jpeg_quality (85); [sheet] theme / background / ink set the defaults.";
 
 /// `blik sheet`; returns the process exit code.
@@ -199,6 +202,7 @@ pub fn run_sheet(args: &[String], config_path: Option<&Path>) -> i32 {
     let (mut out, mut recursive, mut verbose, mut jobs) = (None, false, false, 0usize);
     let mut inputs = Vec::new();
     let (mut theme, mut background, mut ink) = (None, None, None);
+    let mut every: Option<f64> = None;
     let usage = |e: &str| {
         eprintln!("blik sheet: {e}\n{SHEET_USAGE}");
         2
@@ -252,6 +256,14 @@ pub fn run_sheet(args: &[String], config_path: Option<&Path>) -> i32 {
                 layout.labels = false;
                 Ok(())
             }
+            "--every" => match it.next().map(|v| (v, v.parse::<f64>())) {
+                Some((_, Ok(n))) if (0.1..=3600.0).contains(&n) => {
+                    every = Some(n);
+                    Ok(())
+                }
+                Some((v, _)) => Err(format!("--every {v}: seconds, 0.1-3600")),
+                None => Err("--every needs SECONDS".to_string()),
+            },
             "-r" | "--recursive" => {
                 recursive = true;
                 Ok(())
@@ -276,28 +288,42 @@ pub fn run_sheet(args: &[String], config_path: Option<&Path>) -> i32 {
     if inputs.is_empty() {
         return usage("no INPUT given");
     }
-    let plan = match blik_core::pack::plan(&inputs, recursive) {
-        Ok(p) => p,
-        Err(e) => {
-            eprintln!("blik sheet: {e}");
-            return 2;
+    let (videos, inputs): (Vec<PathBuf>, Vec<PathBuf>) = inputs
+        .into_iter()
+        .partition(|p| p.is_file() && blik_core::scan::is_video(p));
+    if every.is_some() && videos.is_empty() {
+        return usage("--every is for VIDEO inputs");
+    }
+    let plan = if inputs.is_empty() {
+        Vec::new()
+    } else {
+        match blik_core::pack::plan(&inputs, recursive) {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("blik sheet: {e}");
+                return 2;
+            }
         }
     };
     let loaded = blik_core::config::load(config_path);
     for w in &loaded.warnings {
         eprintln!("blik: {w}");
     }
-    let c = &loaded.sheet;
-    let name = theme
-        .as_deref()
-        .or(c.theme.as_deref())
-        .unwrap_or(sheet::THEMES[0]);
-    layout.theme = sheet::Theme::preset(name).unwrap_or_default();
-    if let Some(rgb) = background.or(c.background) {
-        layout.theme.background = rgb;
-    }
-    if let Some(rgb) = ink.or(c.ink) {
-        layout.theme.ink = rgb;
+    layout.theme = loaded.sheet.resolve(theme.as_deref(), background, ink);
+    let video_failed = if videos.is_empty() {
+        0
+    } else {
+        video_sheets(
+            &videos,
+            &out,
+            every,
+            layout.theme,
+            loaded.batch.jpeg_quality,
+            verbose,
+        )
+    };
+    if inputs.is_empty() {
+        return i32::from(video_failed > 0);
     }
     let s = sheet::write_all(&plan, &layout, loaded.batch.jpeg_quality, &out, jobs);
     if verbose {
@@ -322,7 +348,70 @@ pub fn run_sheet(args: &[String], config_path: Option<&Path>) -> i32 {
         ));
     }
     println!("{line}");
-    i32::from(!s.failed.is_empty())
+    i32::from(!s.failed.is_empty() || video_failed > 0)
+}
+
+/// `blik sheet VIDEO...` (T-120, D-197): one sheet per video in `out`, `<stem>-sheet.jpg`, never
+/// over a file. Prints a summary line; returns how many failed.
+fn video_sheets(
+    videos: &[PathBuf],
+    out: &Path,
+    every: Option<f64>,
+    theme: blik_core::sheet::Theme,
+    quality: u8,
+    verbose: bool,
+) -> usize {
+    #[cfg(not(feature = "video"))]
+    {
+        let _ = (out, every, theme, quality, verbose);
+        for v in videos {
+            eprintln!(
+                "blik sheet: {}: this blik is built without videos",
+                v.display()
+            );
+        }
+        videos.len()
+    }
+    #[cfg(feature = "video")]
+    {
+        if let Err(e) = std::fs::create_dir_all(out) {
+            eprintln!("blik sheet: {}: {e}", out.display());
+            return videos.len();
+        }
+        let (mut written, mut frames, mut empty, mut failed) = (0, 0, 0, 0);
+        for v in videos {
+            let stem = v.file_stem().unwrap_or_default().to_string_lossy();
+            let dest = out.join(format!("{stem}-sheet.jpg"));
+            let r = if dest.symlink_metadata().is_ok() {
+                Err(format!("{} exists - not written over", dest.display()))
+            } else {
+                crate::video::write_sheet(v, &dest, every, theme, quality, verbose)
+            };
+            match r {
+                Ok((n, e)) => {
+                    written += 1;
+                    frames += n;
+                    empty += e;
+                    if verbose {
+                        println!("{}", dest.display());
+                    }
+                }
+                Err(e) => {
+                    failed += 1;
+                    eprintln!("blik sheet: {}: {e}", v.display());
+                }
+            }
+        }
+        let mut line = format!(
+            "sheet: {written} video sheet{} written ({frames} frames), {failed} failed",
+            if written == 1 { "" } else { "s" }
+        );
+        if empty > 0 {
+            line.push_str(&format!("; {empty} frames did not come (empty cells)"));
+        }
+        println!("{line}");
+        failed
+    }
 }
 
 /// The usage text of a produce command.

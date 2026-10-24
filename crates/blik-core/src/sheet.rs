@@ -59,12 +59,16 @@ impl Layout {
     }
     /// The canvas size of a page holding `n` photos.
     pub fn canvas(&self, n: usize) -> (u32, u32) {
+        self.canvas_box(n, self.size)
+    }
+    /// The canvas size with boxes `box_h` pixels tall (a video's frames share one shape).
+    fn canvas_box(&self, n: usize, box_h: u32) -> (u32, u32) {
         let rows = (n as u32).div_ceil(self.cols).clamp(1, self.rows);
         let cols = (n as u32).clamp(1, self.cols);
         let pad = self.pad();
         (
             cols * (self.size + pad) + pad,
-            rows * (self.size + self.label_h() + pad) + pad,
+            rows * (box_h + self.label_h() + pad) + pad,
         )
     }
     /// Photos per page.
@@ -276,25 +280,78 @@ fn blit(canvas: &mut Pixmap, img: &DecodedImage, x: u32, y: u32) {
 /// photos did not decode (their cell stays empty, the name is still written).
 pub fn render(pages: &[PathBuf], layout: &Layout, jobs: usize) -> (DecodedImage, usize) {
     let thumbs = par_thumbs(pages, layout.size, jobs);
-    let (w, h) = layout.canvas(pages.len());
+    let names: Vec<String> = pages
+        .iter()
+        .map(|p| {
+            p.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        })
+        .collect();
+    let cells: Vec<(Option<&DecodedImage>, &str)> = thumbs
+        .iter()
+        .zip(&names)
+        .map(|(t, n)| (t.as_ref(), n.as_str()))
+        .collect();
+    compose(&cells, layout, layout.size)
+}
+
+/// One page of pictures already in memory, each under its own label (a video's frames with their
+/// times, T-120); each is fitted into the thumbnail box, and the boxes are only as tall as the
+/// tallest picture (a video's 16:9 frames leave no band above their labels). Returns the page
+/// and how many cells were empty.
+pub fn render_labelled(
+    cells: &[(Option<DecodedImage>, String)],
+    layout: &Layout,
+) -> (DecodedImage, usize) {
+    let fitted: Vec<Option<DecodedImage>> = cells
+        .iter()
+        .map(|(img, _)| {
+            img.as_ref()
+                .map(|i| crate::downscale_to_fit(i, layout.size))
+        })
+        .collect();
+    let cells: Vec<(Option<&DecodedImage>, &str)> = fitted
+        .iter()
+        .zip(cells)
+        .map(|(t, (_, label))| (t.as_ref(), label.as_str()))
+        .collect();
+    let box_h = fitted
+        .iter()
+        .flatten()
+        .map(|t| t.height)
+        .max()
+        .unwrap_or(layout.size)
+        .min(layout.size);
+    compose(&cells, layout, box_h)
+}
+
+/// Draw `cells` (a thumbnail that fits the box, `layout.size` wide and `box_h` tall, or none,
+/// and its label) on one page.
+fn compose(
+    cells: &[(Option<&DecodedImage>, &str)],
+    layout: &Layout,
+    box_h: u32,
+) -> (DecodedImage, usize) {
+    let (w, h) = layout.canvas_box(cells.len(), box_h);
     let mut canvas = Pixmap::new(w, h).expect("a non-empty canvas");
     let theme = layout.theme;
     canvas.fill(opaque(theme.background));
     let font = font();
     let (pad, cell_h, px) = (
         layout.pad(),
-        layout.size + layout.label_h() + layout.pad(),
+        box_h + layout.label_h() + layout.pad(),
         layout.font_px(),
     );
     let mut failed = 0;
-    for (i, (path, thumb)) in pages.iter().zip(&thumbs).enumerate() {
+    for (i, &(thumb, name)) in cells.iter().enumerate() {
         let (c, r) = (i as u32 % layout.cols, i as u32 / layout.cols);
         let (x0, y0) = (pad + c * (layout.size + pad), pad + r * cell_h);
         match thumb {
             Some(t) => {
                 let (x, y) = (
                     x0 + (layout.size - t.width) / 2,
-                    y0 + (layout.size - t.height) / 2,
+                    y0 + box_h.saturating_sub(t.height) / 2,
                 );
                 if let Some(frame) = theme.frame {
                     // The pad (at least 4 px) leaves room for the 1 px frame outside the photo.
@@ -315,13 +372,9 @@ pub fn render(pages: &[PathBuf], layout: &Layout, jobs: usize) -> (DecodedImage,
             None => failed += 1,
         }
         if layout.labels {
-            let name = path
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let label = fit_label(&font, &name, px, layout.size as f32);
+            let label = fit_label(&font, name, px, layout.size as f32);
             let tw = text_width(&font, &label, px);
-            let baseline = (y0 + layout.size) as f32 + px * 1.25;
+            let baseline = (y0 + box_h) as f32 + px * 1.25;
             draw_text(
                 &mut canvas,
                 &font,
@@ -551,6 +604,57 @@ mod tests {
             "a name under cell 1"
         );
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn frames_in_memory_are_fitted_and_labelled() {
+        // a video's frames (T-120): bigger than the box, so each is fitted; a missing one is empty
+        let frame = |w: u32, h: u32, rgb: [u8; 3]| DecodedImage {
+            width: w,
+            height: h,
+            rgba: (0..w * h)
+                .flat_map(|_| [rgb[0], rgb[1], rgb[2], 255])
+                .collect(),
+        };
+        let l = Layout {
+            cols: 3,
+            rows: 1,
+            size: 64,
+            labels: true,
+            theme: Theme::preset("light").unwrap(),
+        };
+        let cells = vec![
+            (Some(frame(256, 144, [220, 20, 20])), "0:05".to_string()),
+            (None, "0:15".to_string()),
+            (Some(frame(320, 240, [20, 20, 220])), "0:25".to_string()),
+        ];
+        let (img, failed) = render_labelled(&cells, &l);
+        assert_eq!(failed, 1);
+        // fitted: 64 x 36 and 64 x 48, so the boxes are 48 tall, not 64: 3 x (64 + 4) + 4 wide,
+        // 48 + an 18 px label + 4 + 4 tall
+        assert_eq!((img.width, img.height), (208, 74));
+        let at = |x: u32, y: u32| {
+            let i = ((y * img.width + x) * 4) as usize;
+            [img.rgba[i], img.rgba[i + 1], img.rgba[i + 2]]
+        };
+        assert_eq!(
+            at(4 + 32, 4 + 24),
+            [220, 20, 20],
+            "frame 1 fitted into its cell"
+        );
+        assert_eq!(
+            at(4 + 68 + 32, 4 + 24)[0],
+            230,
+            "the missing frame leaves its cell empty"
+        );
+        assert_eq!(at(4 + 2 * 68 + 32, 4 + 24), [20, 20, 220], "frame 3");
+        // frame 1 is 36 tall in a 48 box: centred from y 10, so the rows above stay background
+        assert_eq!(at(4 + 32, 4 + 2)[0], 230);
+        assert_eq!(
+            at(4 + 2 * 68 + 32, 4 + 2),
+            [20, 20, 220],
+            "frame 3 fills its box"
+        );
     }
 
     #[test]

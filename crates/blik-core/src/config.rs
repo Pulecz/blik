@@ -998,6 +998,29 @@ pub struct SheetConfig {
     pub ink: Option<[u8; 3]>,
 }
 
+impl SheetConfig {
+    /// The sheet's colours: `theme` (a flag) over the table's, then each colour override, a flag's
+    /// over the table's.
+    pub fn resolve(
+        &self,
+        theme: Option<&str>,
+        background: Option<[u8; 3]>,
+        ink: Option<[u8; 3]>,
+    ) -> crate::sheet::Theme {
+        let name = theme
+            .or(self.theme.as_deref())
+            .unwrap_or(crate::sheet::THEMES[0]);
+        let mut t = crate::sheet::Theme::preset(name).unwrap_or_default();
+        if let Some(rgb) = background.or(self.background) {
+            t.background = rgb;
+        }
+        if let Some(rgb) = ink.or(self.ink) {
+            t.ink = rgb;
+        }
+        t
+    }
+}
+
 /// `[collage]` (T-065, D-133, D-141).
 #[derive(Debug, Clone, PartialEq)]
 pub struct CollageConfig {
@@ -2400,6 +2423,16 @@ mod tests {
         );
         assert_eq!(bad.sheet, SheetConfig::default());
         assert_eq!(bad.warnings.len(), 3, "{:?}", bad.warnings);
+        // the colours: a flag over the table, the table over the theme's own
+        let t = cfg.sheet.resolve(Some("print"), None, Some([1, 2, 3]));
+        let print = crate::sheet::Theme::preset("print").unwrap();
+        assert_eq!(t.background, [230; 3]);
+        assert_eq!(t.ink, [1, 2, 3]);
+        assert_eq!(t.frame, print.frame);
+        assert_eq!(
+            SheetConfig::default().resolve(None, None, None),
+            crate::sheet::Theme::preset(crate::sheet::THEMES[0]).unwrap()
+        );
     }
 
     #[test]

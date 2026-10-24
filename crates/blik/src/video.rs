@@ -900,9 +900,11 @@ pub fn button_name(b: egui::PointerButton) -> &'static str {
 
 /// Longest side of a video's grid frame, in pixels (the grid's own thumbnails are 256).
 const THUMB_PX: f64 = 256.0;
-/// The reply ids of the two observed size properties.
+/// The reply ids of the observed properties: the size, the length, the file's rotation flag.
 const THUMB_DWIDTH: u64 = 1;
 const THUMB_DHEIGHT: u64 = 2;
+const THUMB_DURATION: u64 = 3;
+const THUMB_ROTATION: u64 = 4;
 /// How long one video may take to show its frame before the grid gives up on it.
 const THUMB_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -914,6 +916,10 @@ struct ThumbCore {
     /// The video's display size, from observed-property events (0 while unavailable).
     dw: f64,
     dh: f64,
+    /// Its length in seconds, the same way (a video sheet spaces its frames by it, T-120).
+    dur: f64,
+    /// The file's rotation flag in degrees clockwise (a phone's portrait clip: 90), the same way.
+    rot: f64,
 }
 
 impl ThumbCore {
@@ -940,6 +946,10 @@ impl ThumbCore {
             ("ytdl", "no"),
             ("osd-level", "0"),
             ("terminal", "no"),
+            // libmpv 0.41's software renderer asserts on a turned frame (mp_image_crop in
+            // mp_image.c) and takes the whole process down: frames come unturned and
+            // `Self::frame` turns them by the file's flag
+            ("video-rotate", "no"),
         ];
         for (k, v) in opts {
             let (kc, vc) = (CString::new(k).unwrap(), CString::new(v).unwrap());
@@ -975,7 +985,12 @@ impl ThumbCore {
             return Err(format!("libmpv: software renderer: {}", err(r)));
         }
         // the size as events: a property read could wait on a core that waits on this thread
-        for (id, name) in [(THUMB_DWIDTH, c"dwidth"), (THUMB_DHEIGHT, c"dheight")] {
+        for (id, name) in [
+            (THUMB_DWIDTH, c"dwidth"),
+            (THUMB_DHEIGHT, c"dheight"),
+            (THUMB_DURATION, c"duration"),
+            (THUMB_ROTATION, c"current-tracks/video/demux-rotation"),
+        ] {
             // SAFETY: valid handle, a static NUL-terminated name
             unsafe { ffi::mpv_observe_property(h, id, name.as_ptr(), ffi::FORMAT_DOUBLE_OBSERVE) };
         }
@@ -984,18 +999,41 @@ impl ThumbCore {
             rc,
             dw: 0.0,
             dh: 0.0,
+            dur: 0.0,
+            rot: 0.0,
         })
     }
 
-    /// The frame at 10 % of `path`, fit into 256 px.
-    fn frame(&mut self, path: &Path) -> Result<blik_core::DecodedImage, String> {
+    /// The frame at 10 % of `path` (the keyframe before it), or exactly at `at` seconds (a video
+    /// sheet, T-120: per-file options for this load only), fit into 256 px.
+    fn frame(&mut self, path: &Path, at: Option<f64>) -> Result<blik_core::DecodedImage, String> {
         use std::os::unix::ffi::OsStrExt;
         let file = CString::new(path.as_os_str().as_bytes())
             .map_err(|_| "a NUL in the path".to_string())?;
         // a frame the core still holds out (from the file before) would block the command below
         self.take_pending()?;
         let cmd = CString::new("loadfile").unwrap();
-        let mut args = [cmd.as_ptr(), file.as_ptr(), std::ptr::null()];
+        let (flags, index) = (c"replace", c"-1");
+        let opts = at.map(|t| CString::new(format!("start={t:.3},hr-seek=yes")).unwrap());
+        let mut args = match &opts {
+            // loadfile <url> <flags> <index> <options> (mpv 0.38 on)
+            Some(o) => [
+                cmd.as_ptr(),
+                file.as_ptr(),
+                flags.as_ptr(),
+                index.as_ptr(),
+                o.as_ptr(),
+                std::ptr::null(),
+            ],
+            None => [
+                cmd.as_ptr(),
+                file.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null(),
+            ],
+        };
         // SAFETY: valid handle; a NULL-terminated array of strings alive through the call
         let r = unsafe { ffi::mpv_command(self.h, args.as_mut_ptr()) };
         if r < 0 {
@@ -1033,6 +1071,8 @@ impl ThumbCore {
                     match ev.reply_userdata {
                         THUMB_DWIDTH => self.dw = v,
                         THUMB_DHEIGHT => self.dh = v,
+                        THUMB_DURATION => self.dur = v,
+                        THUMB_ROTATION => self.rot = v,
                         _ => {}
                     }
                 }
@@ -1069,11 +1109,41 @@ impl ThumbCore {
                 px[3] = 255;
             }
         }
-        Ok(blik_core::DecodedImage {
+        let img = blik_core::DecodedImage {
             width: w as u32,
             height: hgt as u32,
             rgba,
+        };
+        // the file's flag as an EXIF orientation: 90 / 180 / 270 degrees clockwise
+        Ok(match (self.rot.round() as i64).rem_euclid(360) {
+            90 => blik_core::exif::apply_orientation(img, 6),
+            180 => blik_core::exif::apply_orientation(img, 3),
+            270 => blik_core::exif::apply_orientation(img, 8),
+            _ => img,
         })
+    }
+
+    /// The length of the file [`Self::frame`] just loaded: its observed-property event may come
+    /// after the frame, so this waits for it a little (2 s at most).
+    fn wait_duration(&mut self) -> Option<f64> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while self.dur <= 0.0 {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                return None;
+            }
+            // SAFETY: valid handle; only this thread waits on it; the event lives until the next wait
+            let ev = unsafe { &*ffi::mpv_wait_event(self.h, left.as_secs_f64().min(0.05)) };
+            if ev.event_id == ffi::EVENT_PROPERTY_CHANGE && ev.reply_userdata == THUMB_DURATION {
+                // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
+                let prop = unsafe { &*(ev.data as *const ffi::mpv_event_property) };
+                if prop.format == ffi::FORMAT_DOUBLE_OBSERVE && !prop.data.is_null() {
+                    // SAFETY: checked above
+                    self.dur = unsafe { *(prop.data as *const f64) };
+                }
+            }
+        }
+        Some(self.dur)
     }
 
     /// The renderer has a new frame from the core.
@@ -1169,6 +1239,94 @@ thread_local! {
     static THUMB_CORE: std::cell::RefCell<Option<ThumbCore>> = const { std::cell::RefCell::new(None) };
 }
 
+/// A video's contact-sheet cells (T-120, D-197): frames through libmpv's software render (the
+/// grid's core and colours), evenly spaced or one every `every` seconds, each labelled with its
+/// time. A frame that does not come is an empty cell; the core is made again after it.
+pub fn sheet_cells(
+    path: &Path,
+    every: Option<f64>,
+    verbose: bool,
+) -> Result<Vec<(Option<blik_core::DecodedImage>, String)>, String> {
+    use blik_core::videotools;
+    let mut core = ThumbCore::new()?;
+    core.frame(path, None)
+        .map_err(|e| format!("cannot open it: {e}"))?;
+    let dur = core.wait_duration().ok_or("libmpv reported no duration")?;
+    let times = videotools::sheet_times(dur, videotools::SHEET_FRAMES, every);
+    if times.len() > videotools::SHEET_MAX_FRAMES {
+        return Err(format!(
+            "{} frames for a {dur:.0} s video - at most {} (a longer --every)",
+            times.len(),
+            videotools::SHEET_MAX_FRAMES
+        ));
+    }
+    let labels = videotools::time_labels(&times);
+    let mut cells = Vec::with_capacity(times.len());
+    for (t, label) in times.into_iter().zip(labels) {
+        let img = match core.frame(path, Some(t)) {
+            Ok(img) => Some(img),
+            Err(e) => {
+                if verbose {
+                    println!("blik: sheet frame at {t:.1} s failed: {e}");
+                }
+                // a core that timed out may still answer late; the next frame gets a fresh one
+                core = ThumbCore::new()?;
+                None
+            }
+        };
+        cells.push((img, label));
+    }
+    Ok(cells)
+}
+
+/// Write a video's contact sheet to `dest` as a JPEG, never over a file (D-019): 4 frames a row,
+/// the grid's 256 px box. Returns (frames, empty cells).
+pub fn write_sheet(
+    path: &Path,
+    dest: &Path,
+    every: Option<f64>,
+    theme: blik_core::sheet::Theme,
+    quality: u8,
+    verbose: bool,
+) -> Result<(usize, usize), String> {
+    use blik_core::sheet::{self, Layout};
+    let cells = sheet_cells(path, every, verbose)?;
+    let n = cells.len().max(1);
+    let cols = n.min(4) as u32;
+    let layout = Layout {
+        cols,
+        rows: (n as u32).div_ceil(cols),
+        size: THUMB_PX as u32,
+        labels: true,
+        theme,
+    };
+    let (img, empty) = sheet::render_labelled(&cells, &layout);
+    let settings = blik_core::encode::Settings {
+        quality,
+        avif_speed: 10,
+        webp_lossless: false,
+    };
+    let jpeg = blik_core::encode::encode(&img, blik_core::encode::Format::Jpeg, settings, None)?;
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(dest)
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::AlreadyExists {
+                format!("{} exists - not written over", dest.display())
+            } else {
+                format!("write {}: {e}", dest.display())
+            }
+        })?;
+    if let Err(e) = std::io::Write::write_all(&mut f, &jpeg.bytes) {
+        // the half-written file is this call's own
+        drop(f);
+        std::fs::remove_file(dest).ok();
+        return Err(format!("write {}: {e}", dest.display()));
+    }
+    Ok((cells.len(), empty))
+}
+
 /// A video's grid frame (T-124, D-186): the keyframe before 10 % of its duration, through this
 /// thread's software core. A timeout drops the core, so a late event never answers the next file.
 pub fn grid_frame(path: &Path, verbose: bool) -> Result<blik_core::DecodedImage, DecodeError> {
@@ -1180,7 +1338,7 @@ pub fn grid_frame(path: &Path, verbose: bool) -> Result<blik_core::DecodedImage,
             *slot = Some(ThumbCore::new()?);
             core_ms = Some(t.elapsed().as_secs_f64() * 1000.0);
         }
-        let result = slot.as_mut().unwrap().frame(path);
+        let result = slot.as_mut().unwrap().frame(path, None);
         if result.is_err() {
             *slot = None;
         }

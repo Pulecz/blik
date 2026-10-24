@@ -180,6 +180,15 @@ struct ExportRun {
     redo: bool,
 }
 
+/// A video tool on its worker thread (alt+x on a video, D-197): ffmpeg, or the contact sheet. The
+/// result comes back once: a note for the status line, or why it failed.
+#[cfg(feature = "video")]
+struct VideoToolRun {
+    rx: std::sync::mpsc::Receiver<Result<String, String>>,
+    tool: blik_core::videotools::Tool,
+    dest: PathBuf,
+}
+
 enum ExportMsg {
     /// One image finished (any outcome).
     Progress,
@@ -594,6 +603,15 @@ struct App {
     frame_start: Instant,
     /// The alt+x format chooser is up: it owns the keyboard (j / p / w / a / Esc).
     convert_chooser: bool,
+    /// alt+x on a video: the video tools chooser is up and owns the keyboard (D-197).
+    #[cfg(feature = "video")]
+    video_chooser: bool,
+    /// The video tool running now (one at a time).
+    #[cfg(feature = "video")]
+    video_tool: Option<VideoToolRun>,
+    /// `[sheet]`'s colours, for a video's contact sheet (alt+x s).
+    #[cfg(feature = "video")]
+    sheet_theme: blik_core::sheet::Theme,
     /// `?` / F1: the key help overlay for this mode while it is up (T-028).
     help: Option<Mode>,
     /// shift+alt+s: the typed shrink size prompt while it is up (T-042).
@@ -709,6 +727,15 @@ fn video_setup(cc: &eframe::CreationContext<'_>) -> Option<video::GlSetup> {
 
 fn mtime_of(path: &Path) -> Option<std::time::SystemTime> {
     std::fs::metadata(path).and_then(|m| m.modified()).ok()
+}
+
+/// A path's last component for a status line (the whole path when it has none).
+#[cfg(feature = "video")]
+fn file_name_of(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
 }
 
 impl App {
@@ -1016,6 +1043,12 @@ impl App {
             quit_after_work: false,
             frame_start: Instant::now(),
             convert_chooser: false,
+            #[cfg(feature = "video")]
+            video_chooser: false,
+            #[cfg(feature = "video")]
+            video_tool: None,
+            #[cfg(feature = "video")]
+            sheet_theme: loaded.sheet.resolve(None, None, None),
             shrink_prompt: None,
             help: None,
             quit_confirmed: false,
@@ -3221,6 +3254,7 @@ impl App {
                     self.alert(blik_core::encode::CHOOSER_HINT.to_string());
                 }
             }
+            Command::VideoTools => self.open_video_tools(),
             Command::TogglePlay => self.set_paused(!self.paused),
             Command::FramePrev => self.frame_step(-1),
             Command::FrameNext => self.frame_step(1),
@@ -3531,6 +3565,222 @@ impl App {
             }
         }
         self.export = Some(run);
+    }
+
+    /// alt+x on a video: the video tools chooser (D-197); one tool runs at a time.
+    fn open_video_tools(&mut self) {
+        #[cfg(feature = "video")]
+        {
+            if self.video_shown().is_none() {
+                self.alert("video tools: no video shown".to_string());
+            } else if self.video_tool.is_some() {
+                self.alert("a video tool is still running".to_string());
+            } else {
+                if self.verbose {
+                    println!("blik: video tools chooser up");
+                }
+                self.video_chooser = true;
+                self.alert(blik_core::videotools::CHOOSER_HINT.to_string());
+            }
+        }
+        #[cfg(not(feature = "video"))]
+        self.alert("video tools: this blik is built without videos".to_string());
+    }
+
+    /// Whether the video tools chooser owns the keyboard.
+    fn video_chooser_up(&self) -> bool {
+        #[cfg(feature = "video")]
+        return self.video_chooser;
+        #[cfg(not(feature = "video"))]
+        false
+    }
+
+    /// A key while the video tools chooser is up: a tool's key starts it, Esc cancels, the rest
+    /// is ignored.
+    #[cfg(feature = "video")]
+    fn video_chooser_key(&mut self, chord: &KeyChord, ctx: &egui::Context) {
+        match chord.key {
+            Key::Esc => self.cancel_video_chooser(),
+            Key::Char(c) if !chord.mods.ctrl && !chord.mods.alt && !chord.mods.super_ => {
+                if let Some(tool) = blik_core::videotools::chooser_pick(c, chord.mods.shift) {
+                    self.video_chooser = false;
+                    self.start_video_tool(tool, ctx);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// A number property of the playing video (mpv's `ab-loop-a` reads "no" while unset).
+    #[cfg(feature = "video")]
+    fn video_number(&self, name: &str) -> Option<f64> {
+        self.video
+            .as_ref()
+            .and_then(|v| v.get(name))
+            .and_then(|s| s.trim().parse::<f64>().ok())
+    }
+
+    /// Start `tool` on the shown video, on a worker thread: the A-B points and the rotation come
+    /// from libmpv, the name beside the video is checked first (D-019, D-197).
+    #[cfg(feature = "video")]
+    fn start_video_tool(&mut self, tool: blik_core::videotools::Tool, ctx: &egui::Context) {
+        use blik_core::videotools::{self, Range, Tool};
+        let name = tool.name();
+        let Some(src) = self.video_shown() else {
+            self.alert(format!("{name}: no video shown"));
+            return;
+        };
+        let range = if tool.needs_ab() {
+            match Range::from_points(
+                self.video_number("ab-loop-a"),
+                self.video_number("ab-loop-b"),
+            ) {
+                Ok(r) => Some(r),
+                Err(e) => {
+                    if self.verbose {
+                        println!("blik: video tool {name} refused: {e}");
+                    }
+                    self.alert(format!("{name}: {e}"));
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+        // the file's own flag (mpv's `video-params/rotate` adds a `video-rotate` from mpv.conf)
+        let now = self
+            .video_number("current-tracks/video/demux-rotation")
+            .map_or(0, |r| r.rem_euclid(360.0) as u32);
+        let rotation = videotools::turned(now, tool);
+        let dest = match videotools::output(&src, tool, range, rotation) {
+            Ok(d) => d,
+            Err(e) => {
+                if self.verbose {
+                    println!("blik: video tool {name} refused: {e}");
+                }
+                self.alert(format!("{name}: {e}"));
+                return;
+            }
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (theme, quality, verbose) =
+            (self.sheet_theme, self.batch_cfg.jpeg_quality, self.verbose);
+        let webp_quality = self.batch_cfg.webp_quality;
+        let out = dest.clone();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let r = if tool == Tool::Sheet {
+                video::write_sheet(&src, &out, None, theme, quality, verbose).map(|(_, empty)| {
+                    match empty {
+                        0 => String::new(),
+                        n => format!("  ({n} frames did not come: empty cells)"),
+                    }
+                })
+            } else {
+                videotools::tool_available()
+                    .and_then(|()| match (tool, range) {
+                        // ffprobe finds the keyframe the copy starts on (it reads the packets)
+                        (Tool::CutFast, Some(r)) => videotools::fast_cut_start(&src, r.a).map(Some),
+                        _ => Ok(None),
+                    })
+                    .and_then(|from| {
+                        videotools::argv(&src, &out, tool, range, rotation, webp_quality, from)
+                    })
+                    .and_then(|args| videotools::run(&args, &out))
+                    .map(|()| match tool {
+                        Tool::Remux => "  (video and audio only: subtitles not copied)".to_string(),
+                        _ => String::new(),
+                    })
+            };
+            let _ = tx.send(r);
+            ctx.request_repaint();
+        });
+        if self.verbose {
+            println!("blik: video tool {name} -> {}", dest.display());
+        }
+        self.status = Some(format!("{name} -> {} ...", file_name_of(&dest)));
+        self.video_tool = Some(VideoToolRun { rx, tool, dest });
+    }
+
+    /// The video tool's result: the made file goes into the history, so `u` trashes it (as Save
+    /// a copy, D-145).
+    #[cfg(feature = "video")]
+    fn poll_video_tool(&mut self) {
+        let Some(run) = self.video_tool.take() else {
+            return;
+        };
+        let r = match run.rx.try_recv() {
+            Ok(r) => r,
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                self.video_tool = Some(run);
+                return;
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                Err("the worker stopped".to_string())
+            }
+        };
+        let name = run.tool.name();
+        let made = r
+            .and_then(|note| blik_core::edit_undo::Stamp::of(&run.dest).map(|stamp| (note, stamp)));
+        match made {
+            Ok((note, stamp)) => {
+                if self.verbose {
+                    println!("blik: video tool {name} made {}", run.dest.display());
+                }
+                let msg = format!("{name} -> {}{note}  (u to undo)", file_name_of(&run.dest));
+                let pushed = self.history.push(Action::Saved(blik_core::save::Saved {
+                    path: run.dest,
+                    stamp,
+                    trash_id: None,
+                }));
+                self.status = Some(match pushed {
+                    Some(n) => format!("{msg}  ({n})"),
+                    None => msg,
+                });
+            }
+            Err(e) => {
+                if self.verbose {
+                    println!("blik: video tool {name} failed: {e}");
+                }
+                self.alert(format!("{name}: {e}"));
+            }
+        }
+    }
+
+    /// The alt+x chooser on a video: the file, its A-B points and the keys.
+    #[cfg(feature = "video")]
+    fn show_video_chooser(&mut self, ctx: &egui::Context) {
+        if !self.video_chooser {
+            return;
+        }
+        let file = self
+            .video_shown()
+            .map(|p| file_name_of(&p))
+            .unwrap_or_default();
+        let ab = match (
+            self.video_number("ab-loop-a"),
+            self.video_number("ab-loop-b"),
+        ) {
+            (Some(a), Some(b)) => format!("A-B: {a:.1} s - {b:.1} s (c C w g use it)"),
+            _ => format!("A-B not set: {}", blik_core::videotools::NEED_AB),
+        };
+        let modal = egui::Modal::new(egui::Id::new("video_chooser")).show(ctx, |ui| {
+            ui.heading(format!("Video tools: {file}"));
+            ui.label(ab);
+            ui.label(blik_core::videotools::CHOOSER_HINT);
+        });
+        if modal.should_close() {
+            self.cancel_video_chooser();
+        }
+    }
+
+    #[cfg(feature = "video")]
+    fn cancel_video_chooser(&mut self) {
+        if self.verbose {
+            println!("blik: video tools cancelled");
+        }
+        self.video_chooser = false;
+        self.status = Some("video tools cancelled".to_string());
     }
 
     /// The alt+x format chooser (keys handled with the other modals in `ui`).
@@ -4058,10 +4308,15 @@ impl eframe::App for App {
                 }
             }
         }
-        let chooser_owned_keys = self.convert_chooser;
+        let chooser_owned_keys = self.convert_chooser || self.video_chooser_up();
         if chooser_owned_keys && !self.exit_dialog {
             for (chord, repeat) in &chords {
-                if *repeat || !self.convert_chooser {
+                if *repeat || !(self.convert_chooser || self.video_chooser_up()) {
+                    continue;
+                }
+                #[cfg(feature = "video")]
+                if self.video_chooser {
+                    self.video_chooser_key(chord, &ctx);
                     continue;
                 }
                 match chord.key {
@@ -4158,6 +4413,7 @@ impl eframe::App for App {
                 || self.crop.is_some()
                 || chooser_owned_keys
                 || self.convert_chooser
+                || self.video_chooser_up()
                 || menu_owned_keys
                 || self.open_menu.is_some()
                 || bulk_owned_keys
@@ -4293,6 +4549,8 @@ impl eframe::App for App {
         tree::show_recent(self, &ctx);
         self.show_exit_dialog(&ctx);
         self.show_convert_chooser(&ctx);
+        #[cfg(feature = "video")]
+        self.show_video_chooser(&ctx);
         self.show_bulk_prompt(&ctx);
         self.show_open_menu(&ctx);
         self.poll_watch(&ctx);
@@ -4302,6 +4560,8 @@ impl eframe::App for App {
         self.show_dialog(&ctx);
         self.poll_save();
         self.poll_export();
+        #[cfg(feature = "video")]
+        self.poll_video_tool();
         self.poll_bulk();
         self.poll_cull(&ctx);
         self.poll_edit(&ctx);

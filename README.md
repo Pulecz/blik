@@ -22,7 +22,10 @@ controller and config (`~/.config/blik/mpv/`), while blik keeps its file keys (`
 next file on pictures and videos alike, Delete, the cull digits, Ctrl+M mark); a video's end
 goes on to the next file (`[video] at_end = "stay"` holds it), Left held a second at its start
 goes back, and the grid shows a frame of each video; a build without the `video` feature lists
-none.
+none. On a video, alt+x opens the video tools (ffmpeg): cut mpv's A-B range fast (from the
+keyframe before A, no re-encode) or exact, save it as an animated WebP or GIF, turn the
+rotation flag, MKV <-> MP4, a copy without sound, a contact sheet of 16 frames; each writes a
+new file beside the video, never over one, and u trashes it.
 All keys are a TOML-configurable command map;
 the mouse is optional: `[ui] chrome` adds a menu bar, an icon toolbar or both (the first start
 asks once; F10 shows the menu bar anywhere). File > Open (ctrl+o), Open folder (ctrl+shift+o,
@@ -120,7 +123,9 @@ next-image) - no sugar, raw CSV + charts in bench/.
   folder's images into one comic archive or PDF, pages in natural order; JPEG pages go into
   the PDF without re-encoding. `blik sheet -o DIR INPUT...` draws contact sheets: each
   folder's photos as a grid of thumbnails with their names, one JPEG per page; `--theme dark |
-  light | print` (or `--background R,G,B`) sets its colours. `blik recompress -o DIR INPUT...`
+  light | print` (or `--background R,G,B`) sets its colours; a video given as INPUT gets a
+  sheet of 16 frames labelled with their times (`--every SECONDS`: one frame every so many
+  seconds). `blik recompress -o DIR INPUT...`
   stores each JPEG as a JPEG XL holding its exact bytes (about 20 % smaller; needs libjxl's
   `cjxl`, and checks the round trip before writing); `--restore` gives back the identical JPEG.
 - Inspect (v0.7, read-only): `blik check INPUT...` finds damaged files (cut-off copies, lost

@@ -52,6 +52,9 @@ pub enum Command {
     /// Open the format chooser, then export copies of the marked images (else the shown one) in the
     /// picked format (v0.7, D-070): the GUI face of `blik convert`.
     Convert,
+    /// On a video, the video-tools chooser (T-118, T-120..T-122, D-197): cut the A-B range, save it
+    /// as an animated WebP / GIF, turn the rotation flag, swap MKV / MP4, drop the audio, a sheet.
+    VideoTools,
     /// Enter crop mode (viewer only): rubber-band + handles over the image, Enter writes the crop to
     /// disk (`edit::write_crop`), Escape cancels. While the mode is up it owns the keyboard.
     Crop,
@@ -293,6 +296,7 @@ impl Command {
             Command::Shrink => "shrink",
             Command::ShrinkPrompt => "shrink_prompt",
             Command::Convert => "convert",
+            Command::VideoTools => "video_tools",
             Command::Crop => "crop",
             Command::TogglePlay => "toggle_play",
             Command::FramePrev => "frame_prev",
@@ -404,7 +408,9 @@ impl Command {
             WriteRotateCW | WriteRotateCCW | WriteFlipHorizontal | WriteFlipVertical | Crop => {
                 "edit the file"
             }
-            Shrink | ShrinkPrompt | Convert | CopyImage | CopyPath | SaveCopy => "export copies",
+            Shrink | ShrinkPrompt | Convert | VideoTools | CopyImage | CopyPath | SaveCopy => {
+                "export copies"
+            }
             OpenWithMenu | OpenWith(_) => "open with",
             ToggleTree | TreeHop | TreeUp | TreeDown | TreePageUp | TreePageDown | TreeHome
             | TreeEnd | TreeExpand | TreeCollapse | TreeToggleExpand | TreeOpen
@@ -493,6 +499,7 @@ impl FromStr for Command {
             "shrink" => Command::Shrink,
             "shrink_prompt" => Command::ShrinkPrompt,
             "convert" => Command::Convert,
+            "video_tools" => Command::VideoTools,
             "crop" => Command::Crop,
             "toggle_play" => Command::TogglePlay,
             "frame_prev" => Command::FramePrev,
@@ -1335,6 +1342,7 @@ impl Keymap {
             (p(Char('u')), Undo),
             (s(Char('u')), Redo),
             (ctrl(Char('m')), MarkToggle),
+            (a(Char('x')), VideoTools),
             (p(Char('c')), ToggleCullArm),
             (p(Enter), ToggleGrid),
             (p(Char('t')), ToggleTree),
@@ -1610,6 +1618,16 @@ mod tests {
         assert_eq!(look(p(Key::Char('9'))), Some(Command::MoveToTarget(9)));
         assert_eq!(look(p(Key::Char('q'))), Some(Command::Quit));
         assert_eq!(look(p(Key::Enter)), Some(Command::ToggleGrid));
+        // alt+x: the video tools (D-197), the picture's convert key; mpv binds no alt+x
+        let alt_x = KeyChord::new(
+            Key::Char('x'),
+            Mods {
+                alt: true,
+                ..Mods::NONE
+            },
+        );
+        assert_eq!(look(alt_x), Some(Command::VideoTools));
+        assert_eq!(km.lookup(Mode::Viewer, &alt_x), Some(Command::Convert));
         // the viewer keeps m as the mark
         assert_eq!(
             km.lookup(Mode::Viewer, &p(Key::Char('m'))),

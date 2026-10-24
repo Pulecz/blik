@@ -1,0 +1,906 @@
+//! The video file tools (T-118, T-120, T-121, T-122; DESIGN 22, D-197): alt+x on a video cuts the
+//! A-B range (fast or exact), saves it as an animated WebP or GIF, turns the rotation flag, swaps
+//! MKV and MP4, drops the audio, or makes a contact sheet.
+//!
+//! Every tool but the sheet is the `ffmpeg` program run as an argv vector, never a shell (D-182),
+//! with `-n` so it never writes over a file; blik refuses a taken name before it starts (D-019).
+//! The output goes beside the video, under a name made from the video's own. The sheet's frames
+//! come from libmpv in the front-end; this module only names it and spaces its frames.
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+/// The encoder program, found on PATH (installed with mpv, D-182).
+pub const FFMPEG: &str = "ffmpeg";
+/// Its prober, in the same package: the fast cut's keyframe.
+pub const FFPROBE: &str = "ffprobe";
+
+/// The chooser's line (alt+x on a video).
+pub const CHOOSER_HINT: &str = "video:  c cut A-B   C exact cut   w webp   g gif   r / R rotate \
+                                right / left   m mkv <-> mp4   a no audio   s sheet   (Esc cancels)";
+
+/// The A-B tools' refusal before mpv's `l` set both points.
+pub const NEED_AB: &str = "set A and B with l first (l at the start, l at the end)";
+
+/// An animated WebP / GIF: frames per second and the longest side, in pixels (D-197).
+pub const ANIM_FPS: u32 = 15;
+pub const ANIM_MAX_PX: u32 = 640;
+
+/// The contact sheet's frames (alt+x `s`), and the most `blik sheet --every` may ask for.
+pub const SHEET_FRAMES: usize = 16;
+pub const SHEET_MAX_FRAMES: usize = 200;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tool {
+    /// The A-B range copied as it is: it starts at the keyframe before A (T-118).
+    CutFast,
+    /// The A-B range re-encoded (H.264 + AAC in an MP4), exact to the frame (T-118).
+    CutExact,
+    /// The A-B range as an animated WebP (T-122).
+    Webp,
+    /// The A-B range as a GIF (T-122).
+    Gif,
+    /// The rotation flag turned 90 degrees clockwise (T-121).
+    RotateRight,
+    /// The rotation flag turned 90 degrees counter-clockwise (T-121).
+    RotateLeft,
+    /// MKV -> MP4, anything else -> MKV; video and audio streams copied (T-121).
+    Remux,
+    /// A copy with every stream but the audio (T-121).
+    NoAudio,
+    /// A contact sheet of [`SHEET_FRAMES`] frames (T-120).
+    Sheet,
+}
+
+impl Tool {
+    /// The status line's verb.
+    pub fn name(self) -> &'static str {
+        match self {
+            Tool::CutFast => "cut",
+            Tool::CutExact => "exact cut",
+            Tool::Webp => "webp",
+            Tool::Gif => "gif",
+            Tool::RotateRight | Tool::RotateLeft => "rotate",
+            Tool::Remux => "remux",
+            Tool::NoAudio => "drop audio",
+            Tool::Sheet => "sheet",
+        }
+    }
+
+    /// Whether the tool works on mpv's A-B range.
+    pub fn needs_ab(self) -> bool {
+        matches!(
+            self,
+            Tool::CutFast | Tool::CutExact | Tool::Webp | Tool::Gif
+        )
+    }
+}
+
+/// What a chooser key picks (`C` = shift+c, `R` = shift+r); `None` for any other key.
+pub fn chooser_pick(key: char, shift: bool) -> Option<Tool> {
+    match (key, shift) {
+        ('c', false) => Some(Tool::CutFast),
+        ('c', true) => Some(Tool::CutExact),
+        ('w', false) => Some(Tool::Webp),
+        ('g', false) => Some(Tool::Gif),
+        ('r', false) => Some(Tool::RotateRight),
+        ('r', true) => Some(Tool::RotateLeft),
+        ('m', false) => Some(Tool::Remux),
+        ('a', false) => Some(Tool::NoAudio),
+        ('s', false) => Some(Tool::Sheet),
+        _ => None,
+    }
+}
+
+/// mpv's A-B loop points, in seconds from the start.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Range {
+    pub a: f64,
+    pub b: f64,
+}
+
+impl Range {
+    /// `a` and `b` as libmpv reports `ab-loop-a` / `ab-loop-b` (a number, or "no" = `None`). Both
+    /// must be set; a B before A is taken the other way round, as mpv loops it.
+    pub fn from_points(a: Option<f64>, b: Option<f64>) -> Result<Range, String> {
+        let (Some(a), Some(b)) = (a, b) else {
+            return Err(NEED_AB.to_string());
+        };
+        if !a.is_finite() || !b.is_finite() || a < 0.0 || b < 0.0 {
+            return Err(format!("A-B points out of range ({a}, {b})"));
+        }
+        let (a, b) = if b < a { (b, a) } else { (a, b) };
+        if b - a < 0.1 {
+            return Err(format!("A and B are {:.2} s apart - nothing to cut", b - a));
+        }
+        Ok(Range { a, b })
+    }
+
+    pub fn duration(&self) -> f64 {
+        self.b - self.a
+    }
+}
+
+/// A clockwise rotation in degrees (libmpv's `video-params/rotate`) turned by a tool, 0-359.
+pub fn turned(current_cw: u32, tool: Tool) -> u32 {
+    match tool {
+        Tool::RotateRight => (current_cw % 360 + 90) % 360,
+        Tool::RotateLeft => (current_cw % 360 + 270) % 360,
+        _ => current_cw % 360,
+    }
+}
+
+fn is_mp4(ext: &str) -> bool {
+    matches!(ext, "mp4" | "m4v" | "mov")
+}
+
+/// Where a tool writes, beside `src` (DESIGN 22's names). `rotation_cw` is the NEW rotation for
+/// the rotate tools. Refuses a name that is taken (D-019), a symlink included.
+pub fn output(
+    src: &Path,
+    tool: Tool,
+    range: Option<Range>,
+    rotation_cw: u32,
+) -> Result<PathBuf, String> {
+    let stem = src
+        .file_stem()
+        .ok_or_else(|| format!("{}: no file name", src.display()))?
+        .to_string_lossy()
+        .into_owned();
+    let ext = src
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_else(|| "mkv".to_string());
+    let clip = |ext: &str| -> Result<String, String> {
+        let r = range.ok_or_else(|| NEED_AB.to_string())?;
+        Ok(format!("{stem}-clip-{:.1}-{:.1}.{ext}", r.a, r.b))
+    };
+    let name = match tool {
+        Tool::CutFast => clip(&ext)?,
+        Tool::CutExact => clip("mp4")?,
+        Tool::Webp => clip("webp")?,
+        Tool::Gif => clip("gif")?,
+        Tool::RotateRight | Tool::RotateLeft => format!("{stem}-rot{rotation_cw}.{ext}"),
+        Tool::Remux => format!("{stem}.{}", if is_mp4(&ext) { "mkv" } else { "mp4" }),
+        Tool::NoAudio => format!("{stem}-noaudio.{ext}"),
+        Tool::Sheet => format!("{stem}-sheet.jpg"),
+    };
+    let dest = src.with_file_name(name);
+    if dest.symlink_metadata().is_ok() {
+        return Err(format!(
+            "{} exists - not written over",
+            dest.file_name().unwrap_or_default().to_string_lossy()
+        ));
+    }
+    Ok(dest)
+}
+
+fn secs(s: f64) -> String {
+    format!("{s:.3}")
+}
+
+/// The scale that keeps the picture's shape with its longest side at most [`ANIM_MAX_PX`] (a
+/// smaller video keeps its size); the commas inside `min()` are quoted for ffmpeg's filter parser.
+fn anim_filters() -> String {
+    format!(
+        "fps={ANIM_FPS},scale='min({ANIM_MAX_PX},iw)':'min({ANIM_MAX_PX},ih)':force_original_aspect_ratio=decrease"
+    )
+}
+
+/// The ffmpeg arguments for `tool` (every tool but the sheet), from `src` into `dest`.
+/// `rotation_cw` is the NEW clockwise rotation for the rotate tools; `webp_quality` 0-100;
+/// `copy_from` the fast cut's start from [`fast_cut_start`] (`None`: A; ffmpeg moves its own
+/// seek 3/23 s earlier when the video has B-frames, so an A just after a keyframe would start
+/// the copy a whole keyframe interval earlier).
+pub fn argv(
+    src: &Path,
+    dest: &Path,
+    tool: Tool,
+    range: Option<Range>,
+    rotation_cw: u32,
+    webp_quality: u8,
+    copy_from: Option<CutStart>,
+) -> Result<Vec<OsString>, String> {
+    fn push(a: &mut Vec<OsString>, items: &[&str]) {
+        a.extend(items.iter().map(OsString::from));
+    }
+    let mut a = Vec::new();
+    push(
+        &mut a,
+        &["-hide_banner", "-loglevel", "error", "-nostdin", "-n"],
+    );
+    let range = if tool.needs_ab() {
+        Some(range.ok_or_else(|| NEED_AB.to_string())?)
+    } else {
+        None
+    };
+    match tool {
+        Tool::Sheet => return Err("the sheet is not an ffmpeg job".into()),
+        // ffmpeg's flag is counter-clockwise and absolute; it goes before the input
+        Tool::RotateRight | Tool::RotateLeft => push(
+            &mut a,
+            &[
+                "-display_rotation:v:0",
+                &((360 - rotation_cw % 360) % 360).to_string(),
+            ],
+        ),
+        _ => {}
+    }
+    // the seek before the input: a keyframe cut for a copy, a fast seek for a re-encode
+    let copy_from = copy_from.filter(|_| tool == Tool::CutFast);
+    if let Some(r) = range {
+        push(&mut a, &["-ss", &secs(copy_from.map_or(r.a, |c| c.seek))]);
+    }
+    a.push("-i".into());
+    a.push(src.as_os_str().to_owned());
+    match (range, copy_from) {
+        // `-ss 0` after the input drops what the demuxer read before the start (its seek lands
+        // on an earlier keyframe), so the copy begins on the probed keyframe; `-t` counts decode
+        // times from the seek, which run the reorder delay behind the display times: B minus the
+        // keyframe's display time ends the copy at B
+        (Some(r), Some(from)) => push(&mut a, &["-ss", "0", "-t", &secs(r.b - from.at)]),
+        (Some(r), None) => push(&mut a, &["-t", &secs(r.duration())]),
+        _ => {}
+    }
+    let mut push = |items: &[&str]| push(&mut a, items);
+    let mp4_out = dest
+        .extension()
+        .is_some_and(|e| is_mp4(&e.to_string_lossy().to_ascii_lowercase()));
+    match tool {
+        Tool::CutFast => push(&[
+            "-map",
+            "0:v",
+            "-map",
+            "0:a?",
+            "-c",
+            "copy",
+            "-avoid_negative_ts",
+            "make_zero",
+        ]),
+        Tool::CutExact => push(&[
+            "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-crf", "18", "-preset", "medium",
+            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
+        ]),
+        Tool::Webp => push(&[
+            "-an",
+            "-vf",
+            &anim_filters(),
+            "-c:v",
+            "libwebp_anim",
+            "-quality",
+            &webp_quality.min(100).to_string(),
+            "-compression_level",
+            "6",
+            "-loop",
+            "0",
+        ]),
+        Tool::Gif => push(&[
+            "-an",
+            "-vf",
+            &format!(
+                "{},split[a][b];[a]palettegen[p];[b][p]paletteuse=diff_mode=rectangle",
+                anim_filters()
+            ),
+            "-loop",
+            "0",
+        ]),
+        Tool::RotateRight | Tool::RotateLeft => push(&["-map", "0", "-c", "copy"]),
+        Tool::Remux => push(&["-map", "0:v", "-map", "0:a?", "-c", "copy"]),
+        Tool::NoAudio => push(&["-map", "0", "-map", "-0:a", "-c", "copy"]),
+        Tool::Sheet => unreachable!("refused above"),
+    }
+    if mp4_out {
+        push(&["-movflags", "+faststart"]);
+    }
+    a.push(dest.as_os_str().to_owned());
+    Ok(a)
+}
+
+/// Where a fast cut starts (from [`fast_cut_start`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CutStart {
+    /// The input seek: just before the keyframe's decode time (before its display time when
+    /// the stream has B-frames).
+    pub seek: f64,
+    /// The keyframe's display time: the cut runs from here to B.
+    pub at: f64,
+}
+
+/// Where the fast cut starts: the last keyframe at or before `a` (a stream copy can only start
+/// on one). ffprobe reads the packets of the two minutes before A, or from the start when those
+/// hold no keyframe.
+pub fn fast_cut_start(src: &Path, a: f64) -> Result<CutStart, String> {
+    let packets = |from: f64| -> Result<String, String> {
+        let out = Command::new(FFPROBE)
+            .args(["-v", "error", "-select_streams", "v:0", "-read_intervals"])
+            .arg(format!("{}%{}", secs(from), secs(a + 0.05)))
+            .args([
+                "-show_entries",
+                "packet=pts_time,dts_time,flags",
+                "-of",
+                "csv=p=0",
+            ])
+            .arg(src)
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| format!("run {FFPROBE}: {e}"))?;
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr);
+            return Err(format!("{FFPROBE} failed ({}): {}", out.status, err.trim()));
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    };
+    let window = (a - 120.0).max(0.0);
+    let mut found = keyframe_at_or_before(&packets(window)?, a);
+    if found.is_none() && window > 0.0 {
+        found = keyframe_at_or_before(&packets(0.0)?, a);
+    }
+    let (pts, dts) = found.ok_or_else(|| format!("no keyframe at or before {a:.1} s"))?;
+    Ok(CutStart {
+        seek: (dts - 0.001).max(0.0),
+        at: pts,
+    })
+}
+
+/// The last keyframe at or before `a` in ffprobe's `pts_time,dts_time,flags` lines, as (pts,
+/// dts); a missing dts (N/A) is the pts.
+fn keyframe_at_or_before(csv: &str, a: f64) -> Option<(f64, f64)> {
+    csv.lines()
+        .filter_map(|l| {
+            let mut f = l.split(',');
+            let pts = f.next()?.trim().parse::<f64>().ok()?;
+            let dts = f.next()?.trim().parse::<f64>().unwrap_or(pts);
+            f.next()?.contains('K').then_some((pts, dts.min(pts)))
+        })
+        .filter(|&(pts, _)| pts <= a + 0.0005)
+        .max_by(|x, y| x.0.total_cmp(&y.0))
+}
+
+/// Whether `ffmpeg` runs; `Err` = why not.
+pub fn tool_available() -> Result<(), String> {
+    match Command::new(FFMPEG).arg("-version").output() {
+        Ok(o) if o.status.success() => Ok(()),
+        Ok(o) => Err(format!("'{FFMPEG} -version' failed ({})", o.status)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(format!(
+            "'{FFMPEG}' not found - install ffmpeg (pacman -S ffmpeg)"
+        )),
+        Err(e) => Err(format!("cannot run '{FFMPEG}': {e}")),
+    }
+}
+
+/// Run ffmpeg with `args`; `Err` carries its last stderr line. A failed run leaves no file
+/// behind that ffmpeg started (`dest` is removed only if this run created it).
+pub fn run(args: &[OsString], dest: &Path) -> Result<(), String> {
+    let out = Command::new(FFMPEG)
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("run {FFMPEG}: {e}"))?;
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    // ffmpeg n9's -n refuses a taken name with this line and exit status 0: the file is someone
+    // else's (made after blik's own check), never this run's
+    if stderr.contains("already exists. Exiting") {
+        return Err(format!(
+            "{} exists - not written over",
+            dest.file_name().unwrap_or_default().to_string_lossy()
+        ));
+    }
+    if out.status.success() {
+        return Ok(());
+    }
+    // the half-written file is this run's own
+    std::fs::remove_file(dest).ok();
+    let last = stderr
+        .lines()
+        .rev()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("")
+        .trim();
+    Err(format!("{FFMPEG} failed ({}): {last}", out.status))
+}
+
+/// The times of the sheet's frames: `n` evenly spaced, each in the middle of its slice of the
+/// video. `every` (the CLI's `--every SECONDS`) takes one frame every so many seconds instead,
+/// from 0.
+pub fn sheet_times(duration: f64, n: usize, every: Option<f64>) -> Vec<f64> {
+    if !duration.is_finite() || duration <= 0.0 {
+        return Vec::new();
+    }
+    match every {
+        // none in the last quarter second: the sound often runs a little past the last frame
+        Some(step) if step.is_finite() && step > 0.0 => (0..)
+            .map(|i| i as f64 * step)
+            .take_while(|&t| t == 0.0 || t < duration - 0.25)
+            .collect(),
+        _ => (0..n)
+            .map(|i| duration * (i as f64 + 0.5) / n as f64)
+            .collect(),
+    }
+}
+
+/// The sheet's frame labels: `m:ss`, or `h:mm:ss` from an hour on; with tenths (`0:01.5`) when
+/// two frames are under a second apart, so no two labels read the same.
+pub fn time_labels(times: &[f64]) -> Vec<String> {
+    let tenths = times.windows(2).any(|w| w[1] - w[0] < 1.0);
+    times.iter().map(|&t| time_label(t, tenths)).collect()
+}
+
+fn time_label(secs: f64, tenths: bool) -> String {
+    let secs = secs.max(0.0);
+    // whole tenths first, so 1.96 reads 0:01.9, never 0:01.10
+    let d = (secs * 10.0).floor() as u64;
+    let t = d / 10;
+    let (h, m, s) = (t / 3600, t / 60 % 60, t % 60);
+    let whole = if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    };
+    if tenths {
+        format!("{whole}.{}", d % 10)
+    } else {
+        whole
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn strs(a: &[OsString]) -> Vec<String> {
+        a.iter().map(|s| s.to_string_lossy().into_owned()).collect()
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("blik-videotools-{}-{name}", std::process::id()));
+        std::fs::remove_dir_all(&d).ok();
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn every_chooser_key_and_no_other() {
+        let picks = [
+            ('c', false, Tool::CutFast),
+            ('c', true, Tool::CutExact),
+            ('w', false, Tool::Webp),
+            ('g', false, Tool::Gif),
+            ('r', false, Tool::RotateRight),
+            ('r', true, Tool::RotateLeft),
+            ('m', false, Tool::Remux),
+            ('a', false, Tool::NoAudio),
+            ('s', false, Tool::Sheet),
+        ];
+        for (k, shift, tool) in picks {
+            assert_eq!(chooser_pick(k, shift), Some(tool), "{k} shift {shift}");
+        }
+        for (k, shift) in [('x', false), ('w', true), ('j', false), ('q', false)] {
+            assert_eq!(chooser_pick(k, shift), None, "{k} shift {shift}");
+        }
+        for word in [
+            "c cut",
+            "C exact",
+            "w webp",
+            "g gif",
+            "r / R",
+            "m mkv",
+            "a no audio",
+            "s sheet",
+        ] {
+            assert!(CHOOSER_HINT.contains(word), "{word}");
+        }
+    }
+
+    #[test]
+    fn a_b_unset_or_empty_is_refused() {
+        assert_eq!(
+            Range::from_points(None, Some(5.0)),
+            Err(NEED_AB.to_string())
+        );
+        assert_eq!(
+            Range::from_points(Some(2.0), None),
+            Err(NEED_AB.to_string())
+        );
+        assert!(Range::from_points(Some(2.0), Some(2.05)).is_err());
+        assert!(Range::from_points(Some(f64::NAN), Some(2.0)).is_err());
+        // B before A: mpv loops it the other way round
+        assert_eq!(
+            Range::from_points(Some(5.0), Some(2.0)),
+            Ok(Range { a: 2.0, b: 5.0 })
+        );
+        let src = Path::new("/v/clip.mkv");
+        let dest = Path::new("/v/out.mkv");
+        for tool in [Tool::CutFast, Tool::CutExact, Tool::Webp, Tool::Gif] {
+            assert_eq!(
+                argv(src, dest, tool, None, 0, 80, None),
+                Err(NEED_AB.to_string())
+            );
+        }
+    }
+
+    #[test]
+    fn rotation_turns_from_the_current_one() {
+        assert_eq!(turned(0, Tool::RotateRight), 90);
+        assert_eq!(turned(270, Tool::RotateRight), 0);
+        assert_eq!(turned(0, Tool::RotateLeft), 270);
+        assert_eq!(turned(90, Tool::RotateLeft), 0);
+        assert_eq!(turned(450, Tool::RotateRight), 180);
+    }
+
+    #[test]
+    fn names_beside_the_video() {
+        let d = scratch("names");
+        let src = d.join("trip.MKV");
+        let r = Some(Range { a: 2.0, b: 5.25 });
+        let name = |tool, rot| {
+            output(&src, tool, r, rot)
+                .unwrap()
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        };
+        assert_eq!(name(Tool::CutFast, 0), "trip-clip-2.0-5.2.mkv");
+        assert_eq!(name(Tool::CutExact, 0), "trip-clip-2.0-5.2.mp4");
+        assert_eq!(name(Tool::Webp, 0), "trip-clip-2.0-5.2.webp");
+        assert_eq!(name(Tool::Gif, 0), "trip-clip-2.0-5.2.gif");
+        assert_eq!(name(Tool::RotateRight, 90), "trip-rot90.mkv");
+        assert_eq!(name(Tool::Remux, 0), "trip.mp4");
+        assert_eq!(name(Tool::NoAudio, 0), "trip-noaudio.mkv");
+        assert_eq!(name(Tool::Sheet, 0), "trip-sheet.jpg");
+        let phone = d.join("phone.mp4");
+        assert_eq!(
+            output(&phone, Tool::Remux, None, 0).unwrap(),
+            d.join("phone.mkv")
+        );
+        assert_eq!(
+            output(&src, Tool::CutFast, None, 0),
+            Err(NEED_AB.to_string())
+        );
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn a_taken_name_is_refused_a_dangling_link_too() {
+        let d = scratch("taken");
+        let src = d.join("v.mkv");
+        std::fs::write(d.join("v-noaudio.mkv"), b"theirs").unwrap();
+        let e = output(&src, Tool::NoAudio, None, 0).unwrap_err();
+        assert!(e.contains("v-noaudio.mkv exists"), "{e}");
+        std::os::unix::fs::symlink(d.join("nowhere"), d.join("v.mp4")).unwrap();
+        assert!(output(&src, Tool::Remux, None, 0).is_err());
+        assert_eq!(std::fs::read(d.join("v-noaudio.mkv")).unwrap(), b"theirs");
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn argv_per_tool() {
+        let src = Path::new("/v/a clip.mkv");
+        let r = Some(Range { a: 2.0, b: 5.0 });
+        let run = |tool, dest: &str, rot| {
+            strs(&argv(src, Path::new(dest), tool, r, rot, 75, None).unwrap())
+        };
+        let head = ["-hide_banner", "-loglevel", "error", "-nostdin", "-n"];
+
+        let fast = run(Tool::CutFast, "/v/o.mkv", 0);
+        assert_eq!(fast[..5], head);
+        // the seek before the input: a keyframe cut (LosslessCut's form)
+        assert_eq!(
+            fast[5..],
+            [
+                "-ss",
+                "2.000",
+                "-i",
+                "/v/a clip.mkv",
+                "-t",
+                "3.000",
+                "-map",
+                "0:v",
+                "-map",
+                "0:a?",
+                "-c",
+                "copy",
+                "-avoid_negative_ts",
+                "make_zero",
+                "/v/o.mkv"
+            ]
+        );
+        // from the probed keyframe: the seek to just before it, then `-ss 0` drops the cluster's
+        // earlier packets and `-t` runs to B
+        let kf = Some(CutStart {
+            seek: 1.966,
+            at: 2.0,
+        });
+        let from = strs(&argv(src, Path::new("/v/o.mkv"), Tool::CutFast, r, 0, 75, kf).unwrap());
+        assert_eq!(
+            from[5..12],
+            ["-ss", "1.966", "-i", "/v/a clip.mkv", "-ss", "0", "-t"]
+        );
+        assert_eq!(from[12], "3.000", "B minus the keyframe's display time");
+        // only the fast cut takes it
+        let exact = strs(&argv(src, Path::new("/v/o.mp4"), Tool::CutExact, r, 0, 75, kf).unwrap());
+        assert_eq!(exact[5..7], ["-ss", "2.000"]);
+
+        let exact = run(Tool::CutExact, "/v/o.mp4", 0);
+        for w in ["libx264", "aac", "+faststart", "-t"] {
+            assert!(exact.contains(&w.to_string()), "{w}: {exact:?}");
+        }
+        assert!(!exact.contains(&"copy".to_string()));
+
+        let webp = run(Tool::Webp, "/v/o.webp", 0);
+        let vf = &webp[webp.iter().position(|s| s == "-vf").unwrap() + 1];
+        assert!(
+            vf.starts_with("fps=15,scale='min(640,iw)':'min(640,ih)'"),
+            "{vf}"
+        );
+        for w in ["-an", "libwebp_anim", "75", "-loop"] {
+            assert!(webp.contains(&w.to_string()), "{w}: {webp:?}");
+        }
+
+        let gif = run(Tool::Gif, "/v/o.gif", 0);
+        let vf = &gif[gif.iter().position(|s| s == "-vf").unwrap() + 1];
+        assert!(
+            vf.contains("palettegen") && vf.contains("paletteuse=diff_mode=rectangle"),
+            "{vf}"
+        );
+
+        // rotation: counter-clockwise and absolute, before the input, a stream copy
+        let rot = run(Tool::RotateRight, "/v/o.mkv", 90);
+        let i = rot.iter().position(|s| s == "-i").unwrap();
+        assert_eq!(rot[5..i], ["-display_rotation:v:0", "270"]);
+        assert!(rot.ends_with(&["-map", "0", "-c", "copy", "/v/o.mkv"].map(String::from)));
+        assert!(!rot.contains(&"-ss".to_string()) && !rot.contains(&"-t".to_string()));
+        assert_eq!(run(Tool::RotateLeft, "/v/o.mkv", 0)[6], "0");
+
+        let remux = run(Tool::Remux, "/v/o.mp4", 0);
+        assert!(remux.ends_with(
+            &[
+                "-map",
+                "0:v",
+                "-map",
+                "0:a?",
+                "-c",
+                "copy",
+                "-movflags",
+                "+faststart",
+                "/v/o.mp4"
+            ]
+            .map(String::from)
+        ));
+        let mute = run(Tool::NoAudio, "/v/o.mkv", 0);
+        assert!(mute
+            .ends_with(&["-map", "0", "-map", "-0:a", "-c", "copy", "/v/o.mkv"].map(String::from)));
+
+        assert!(argv(src, Path::new("/v/o.jpg"), Tool::Sheet, r, 0, 80, None).is_err());
+    }
+
+    #[test]
+    fn the_fast_cut_starts_on_the_keyframe_before_a() {
+        // ffprobe's packets (pts, dts, flags): B-frames put a keyframe's dts before its pts
+        let csv = "0.000000,-0.067000,K__\n0.100000,-0.033000,___\n2.000000,1.933000,K__\n\
+                   2.033000,1.967000,___\n4.000000,3.933000,K__\n";
+        assert_eq!(keyframe_at_or_before(csv, 2.5), Some((2.0, 1.933)));
+        assert_eq!(
+            keyframe_at_or_before(csv, 2.0),
+            Some((2.0, 1.933)),
+            "A on the keyframe"
+        );
+        assert_eq!(keyframe_at_or_before(csv, 1.99), Some((0.0, -0.067)));
+        // a missing dts (N/A) is the pts; no keyframe at or before A is none
+        assert_eq!(
+            keyframe_at_or_before("3.000000,N/A,K__\n", 3.5),
+            Some((3.0, 3.0))
+        );
+        assert_eq!(keyframe_at_or_before("3.000000,N/A,K__\n", 2.0), None);
+        assert_eq!(keyframe_at_or_before("", 2.0), None);
+    }
+
+    /// ffprobe's answer for one entry of the first video stream (or the format with `format`).
+    fn probe(path: &Path, args: &[&str]) -> String {
+        let o = Command::new("ffprobe")
+            .args(["-v", "error"])
+            .args(args)
+            .args(["-of", "csv=p=0"])
+            .arg(path)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&o.stdout).trim().to_string()
+    }
+
+    #[test]
+    fn every_tool_runs_when_ffmpeg_is_installed() {
+        if tool_available().is_err() || Command::new("ffprobe").arg("-version").output().is_err() {
+            eprintln!("SKIP every_tool_runs_when_ffmpeg_is_installed: no ffmpeg / ffprobe");
+            return;
+        }
+        let d = scratch("run");
+        let src = d.join("t.mkv");
+        // 8 s at 30 fps, a keyframe every 2 s (libx264's B-frames), with sound
+        let made = Command::new(FFMPEG)
+            .args(["-hide_banner", "-loglevel", "error", "-nostdin"])
+            .args(["-f", "lavfi", "-i", "testsrc2=s=320x240:r=30:d=8"])
+            .args(["-f", "lavfi", "-i", "sine=d=8"])
+            .args([
+                "-c:v",
+                "libx264",
+                "-g",
+                "60",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-shortest",
+            ])
+            .arg(&src)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let r = Range::from_points(Some(2.5), Some(5.5)).ok();
+        let from = fast_cut_start(&src, 2.5).unwrap();
+        assert_eq!(from.at, 2.0, "the keyframe before A");
+        assert!(
+            (1.85..2.0).contains(&from.seek),
+            "its decode time a little before: {from:?}"
+        );
+        let go = |tool, rot| {
+            let dest = output(&src, tool, r, rot).unwrap();
+            run(
+                &argv(&src, &dest, tool, r, rot, 80, Some(from)).unwrap(),
+                &dest,
+            )
+            .unwrap();
+            dest
+        };
+        let dur = |p: &Path| {
+            probe(p, &["-show_entries", "format=duration"])
+                .parse::<f64>()
+                .unwrap()
+        };
+        let packets = |p: &Path| {
+            probe(
+                p,
+                &[
+                    "-select_streams",
+                    "v:0",
+                    "-count_packets",
+                    "-show_entries",
+                    "stream=nb_read_packets",
+                ],
+            )
+            .parse::<i64>()
+            .unwrap()
+        };
+
+        // A just after a keyframe (2.05): ffmpeg's own seek goes 3/23 s back, past the keyframe
+        // at 2, so the copy starts at 0 (5 s and more); from the probed keyframe it starts at 2
+        let near = Range::from_points(Some(2.05), Some(5.05)).ok();
+        let plain = d.join("plain.mkv");
+        run(
+            &argv(&src, &plain, Tool::CutFast, near, 0, 80, None).unwrap(),
+            &plain,
+        )
+        .unwrap();
+        assert!(dur(&plain) > 4.9, "ffmpeg's seek alone: {}", dur(&plain));
+        let probed = d.join("probed.mkv");
+        let from_near = fast_cut_start(&src, 2.05).unwrap();
+        run(
+            &argv(&src, &probed, Tool::CutFast, near, 0, 80, Some(from_near)).unwrap(),
+            &probed,
+        )
+        .unwrap();
+        assert!(
+            (2.95..=3.3).contains(&dur(&probed)),
+            "from the probed keyframe: {}",
+            dur(&probed)
+        );
+        // fast: from the keyframe at 2 s before A (2.5) to B (5.5): 3.5 s of video (105 frames),
+        // the file a little longer (AAC adds a frame)
+        let fast = go(Tool::CutFast, 0);
+        let df = dur(&fast);
+        assert!((3.4..=3.8).contains(&df), "fast cut {df}");
+        assert!(
+            (104..=107).contains(&packets(&fast)),
+            "{} video packets",
+            packets(&fast)
+        );
+        let exact = go(Tool::CutExact, 0);
+        let de = dur(&exact);
+        assert!((de - 3.0).abs() <= 0.1, "exact cut {de}");
+        assert_eq!(
+            probe(
+                &exact,
+                &[
+                    "-select_streams",
+                    "v:0",
+                    "-show_entries",
+                    "stream=codec_name"
+                ]
+            ),
+            "h264"
+        );
+
+        // 3 s at 15 fps; testsrc2 at 320x240 keeps its size (under 640)
+        for tool in [Tool::Webp, Tool::Gif] {
+            let p = go(tool, 0);
+            let frames = probe(
+                &p,
+                &[
+                    "-count_frames",
+                    "-select_streams",
+                    "v:0",
+                    "-show_entries",
+                    "stream=nb_read_frames",
+                ],
+            );
+            let n: i64 = frames.parse().unwrap_or(-1);
+            assert!((44..=46).contains(&n), "{tool:?}: {frames} frames");
+        }
+
+        let rot = go(Tool::RotateRight, turned(0, Tool::RotateRight));
+        assert_eq!(
+            probe(
+                &rot,
+                &[
+                    "-select_streams",
+                    "v:0",
+                    "-show_entries",
+                    "stream_side_data=rotation"
+                ]
+            ),
+            "-90"
+        );
+        let remux = go(Tool::Remux, 0);
+        assert_eq!(remux.extension().unwrap(), "mp4");
+        assert_eq!(
+            probe(&remux, &["-show_entries", "stream=codec_type"])
+                .lines()
+                .collect::<Vec<_>>(),
+            ["video", "audio"]
+        );
+        let mute = go(Tool::NoAudio, 0);
+        assert_eq!(
+            probe(&mute, &["-show_entries", "stream=codec_type"]),
+            "video"
+        );
+
+        // the same tool again: the name is taken, refused before ffmpeg runs
+        assert!(output(&src, Tool::CutFast, r, 0).is_err());
+        // a name taken after blik's check: ffmpeg's -n refuses (exit status 0 in n9), run says so
+        // and the file stays as it was
+        let before = std::fs::read(&fast).unwrap();
+        let e = run(
+            &argv(&src, &fast, Tool::CutFast, r, 0, 80, None).unwrap(),
+            &fast,
+        )
+        .unwrap_err();
+        assert!(e.contains("exists - not written over"), "{e}");
+        assert_eq!(std::fs::read(&fast).unwrap(), before);
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn sheet_frames_and_labels() {
+        let t = sheet_times(160.0, 16, None);
+        assert_eq!(t.len(), 16);
+        assert_eq!(t[0], 5.0);
+        assert_eq!(t[15], 155.0);
+        assert_eq!(sheet_times(25.0, 16, Some(10.0)), vec![0.0, 10.0, 20.0]);
+        // a 30 s clip whose sound runs 16 ms past its last frame: 0 .. 25, no frame at 30
+        assert_eq!(sheet_times(30.016, 16, Some(5.0)).len(), 6);
+        assert_eq!(sheet_times(32.0, 16, Some(5.0)).len(), 7);
+        assert_eq!(sheet_times(0.1, 16, Some(5.0)), vec![0.0]);
+        assert!(sheet_times(0.0, 16, None).is_empty());
+        assert!(sheet_times(f64::NAN, 16, None).is_empty());
+        assert_eq!(
+            time_labels(&[5.9, 615.0, 3725.0]),
+            ["0:05", "10:15", "1:02:05"]
+        );
+        // under a second apart: tenths, and no two labels alike
+        assert_eq!(
+            time_labels(&[0.25, 0.75, 1.96]),
+            ["0:00.2", "0:00.7", "0:01.9"]
+        );
+        assert_eq!(time_labels(&[3600.5]), ["1:00:00"]);
+    }
+}

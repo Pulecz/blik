@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0179 | 2026-10-24 | video file tools on alt+x (cut fast / exact, WebP / GIF, rotate, remux, no audio, contact sheet) + `blik sheet VIDEO`; the fast cut probes its keyframe, since ffmpeg's seek lands 3/23 s early on B-frame video; the grid aborted on 90-degree phone clips since 0.6.43 (libmpv's software renderer): frames turned by blik now; video-test `tools` 46/46, `rotated` 4/4 | (this) | D-197, D-198, D-182 |
 | 0178 | 2026-10-24 | no "Cannot load libcuda.so.1": mpv 0.41's CUDA interop prints ffnvcodec's line to stderr (plain mpv too; fixed upstream in 8e88661); blik loads only the vaapi interop where libcuda cannot open; video-test `quiet` FAILs on 0.6.46, 77/77 PASS | (this) | D-195 |
 | 0177 | 2026-10-24 | standard 2.13.0 -> 2.16.5: rules 16 (B-n, 28 runs numbered in BENCHMARKS), 29, 30, 31 (`Searches:`), the fast-pass hook (H-81), `raw-window-handle` backfilled | (this) | D-193, D-194 |
 | 0176 | 2026-10-17 | the video bench on the fleet: sockets out of the repo (+ a preflight row), exit 1 without a valid row or after 4 identical failures, no A/V sync row without audio; batch 1 judged (FAILs only H.264 Full HD on z20 / yoga3050, T-126's baseline), yoga3050 refuses 4K | (this) | D-190 |

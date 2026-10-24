@@ -46,6 +46,20 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-10-24 - the grid aborted blik on a portrait phone video (short)
+- What failed: 0.6.43 to 0.6.47 died (SIGABRT, `mp_image.c:601: mp_image_crop: Assertion`)
+  as soon as the grid drew a video whose file carries a 90 or 270 degree rotation flag, which
+  is what a phone writes for a portrait clip; `blik sheet` would have too.
+- Caught by: the session, before anyone reported it: a contact sheet of a copy turned by the
+  new `r` tool aborted; video-test part `rotated` then FAILed on the installed 0.6.47 (exit -6).
+- Cause: libmpv 0.41's software renderer (the grid's core, D-186) cannot draw a turned frame
+  and asserts; the GPU player blik plays videos with handles the flag. Every test clip was
+  generated unflagged.
+- Fix: this commit (D-198): the core runs with `video-rotate=no` and blik turns the pixels by
+  `current-tracks/video/demux-rotation`; part `rotated` (90 / 180 / 270) PASSes.
+- Lesson: test media for a viewer carries the metadata real cameras write (rotation flags,
+  EXIF orientation), not only clean generated streams; the KB lesson covers it.
+
 ## 2026-10-24 - blik printed "Cannot load libcuda.so.1" on every video (short)
 - What failed: every video blik opened (0.6.43 to 0.6.46) printed `Cannot load libcuda.so.1` in
   the terminal on the owner's AMD box, 0.07 s after the start.

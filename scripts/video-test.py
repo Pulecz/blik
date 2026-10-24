@@ -796,6 +796,236 @@ def cc0_part(rig):
         b.stop()
 
 
+def probe(path, *args):
+    """One ffprobe answer for `path`, as text (one value a line)."""
+    r = subprocess.run(["ffprobe", "-v", "error", *args, "-of", "default=nw=1:nk=1", str(path)],
+                       capture_output=True, text=True, check=False)
+    return r.stdout.strip()
+
+
+def rgb_frame(*args):
+    """RGB bytes of one picture through ffmpeg; `args` are its input side and filters."""
+    r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", *args, "-frames:v", "1", "-f", "rawvideo",
+                        "-pix_fmt", "rgb24", "-"], capture_output=True, check=False)
+    return r.stdout
+
+
+def rotated_part(rig, kb):
+    """Phone clips carry a rotation flag: the grid and the contact sheet show them turned and stay up
+    (libmpv 0.41's software renderer asserts on a 90-degree flag: `mp_image_crop` in mp_image.c)."""
+    folder = SCRATCH / "rotated"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    for deg in (90, 180, 270):
+        # ffmpeg's flag is counter-clockwise; the name says the clockwise turn, as blik's r writes it
+        subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-n", "-display_rotation:v:0", str((360 - deg) % 360),
+                        "-i", str(CLIPS / "h264-1080p60.mkv"), "-t", "4", "-map", "0", "-c", "copy",
+                        str(folder / f"rot{deg}.mkv")], check=True)
+    b = Proc([str(BLIK), "--verbose", "--grid", "--config", str(config("rotated")), str(folder)],
+             rig.env_for("blik-video-grid", fresh=True))
+    try:
+        got = wait_for(lambda: len(b.lines("blik: video thumb ")) >= 3 or b.proc.poll() is not None, 30)
+        time.sleep(0.5)
+        rows = b.lines("blik: video thumb ")
+        dims = [m.group(1, 2) for x in rows if (m := re.search(r" (\d+)x(\d+) level", x))]
+        check("the grid stays up on clips flagged 90 / 180 / 270 and makes a frame of each",
+              got and b.proc.poll() is None and len(dims) == 3, (b.proc.poll(), rows, b.out[-2:]))
+        tall = sorted(int(w) < int(h) for w, h in dims)
+        check("the 90 and 270 frames stand upright (taller than wide), the 180 one wide",
+              tall == [False, True, True], dims)
+    finally:
+        b.stop()
+    # alt+x r on the 90 clip turns from the file's own flag: rot180, ffprobe 180 (or -180)
+    drv = rig.driver_env()
+    sock = SCRATCH / "blik.sock"
+    sock.unlink(missing_ok=True)
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("rotated", "\n[video]\nat_end = \"stay\"\n")),
+              f"--input-ipc-server={sock}", str(folder / "rot90.mkv")], rig.env_for("blik-video", fresh=True))
+    try:
+        Ipc(sock)
+        wait_for(lambda: b.lines("blik: video load "), 10)
+        for k in ("alt+x", "r"):
+            if focused_pid(drv) != b.proc.pid:
+                raise RuntimeError(f"blik is not focused - {k} not sent")
+            kb.tap(k)
+            time.sleep(0.4)
+        wait_for(lambda: any(" made " in x or " failed: " in x or " refused: " in x
+                             for x in b.lines("blik: video tool rotate")), 30)
+        made = folder / "rot90-rot180.mkv"
+        rot = probe(made, "-select_streams", "v:0", "-show_entries", "stream_side_data=rotation")
+        check("r on a clip flagged 90 writes rot180 (from the file's own flag), ffprobe 180",
+              made.exists() and rot.lstrip("-") == "180", (b.lines("blik: video tool rotate"), rot))
+    finally:
+        b.stop()
+        sock.unlink(missing_ok=True)
+    out = folder / "sheets"
+    r = subprocess.run([str(BLIK), "sheet", "-o", str(out), *(str(folder / f"rot{d}.mkv") for d in (90, 180, 270))],
+                       env=rig.env_for("blik-video", fresh=True), capture_output=True, text=True,
+                       stdin=subprocess.DEVNULL, timeout=120)
+    sizes = [probe(out / f"rot{d}-sheet.jpg", "-show_entries", "stream=width,height").split() for d in (90, 180, 270)]
+    check("blik sheet on the turned clips: 3 sheets, the 90 / 270 ones of upright frames (taller pages)",
+          r.returncode == 0 and all(sizes) and int(sizes[0][1]) > int(sizes[1][1])
+          and sizes[0] == sizes[2], (r.returncode, r.stdout.strip(), r.stderr.strip()[-200:], sizes))
+
+
+def tools_part(rig, kb):
+    """D-197: alt+x on a video opens the tools chooser; each tool's file is checked with ffprobe, the
+    contact sheet against ffmpeg's own frames; a taken name refuses, `u` trashes the last file; `blik
+    sheet VIDEO` on the command line."""
+    drv = rig.driver_env()
+    for clip in ("h264-1080p60", "hevc-1080p60", "av1-1080p60"):
+        work = SCRATCH / "tools" / clip
+        shutil.rmtree(work, ignore_errors=True)
+        work.mkdir(parents=True)
+        src = work / "clip.mkv"
+        shutil.copy(CLIPS / f"{clip}.mkv", src)
+        sock = SCRATCH / "blik.sock"
+        sock.unlink(missing_ok=True)
+        b = Proc([str(BLIK), "--verbose", "--config", str(config("tools", "\n[video]\nat_end = \"stay\"\n")),
+                  f"--input-ipc-server={sock}", str(src)], rig.env_for("blik-video", fresh=True))
+        try:
+            ipc = Ipc(sock)
+            wait_for(lambda: b.lines("blik: video load "), 10)
+            wait_for(lambda: (ipc.get("time-pos") or 0) > 0.2, 10)
+            ipc.cmd("set_property", "pause", True)
+
+            def tap(k, settle=0.4):
+                if focused_pid(drv) != b.proc.pid:
+                    raise RuntimeError(f"blik is not focused - {k} not sent")
+                kb.tap(k)
+                time.sleep(settle)
+
+            def tool(key, wait=90):
+                """alt+x then `key`: the file the tool made, or the line that says why not."""
+                n = len(b.lines("blik: video tool "))
+                tap("alt+x")
+                tap(key)
+                ok = wait_for(lambda: any(" made " in x or " failed: " in x or " refused: " in x
+                                          for x in b.lines("blik: video tool ")[n:]), wait)
+                done = [x for x in b.lines("blik: video tool ")[n:] if " made " in x or ": " in x]
+                if not ok or not done:
+                    return None, "no answer"
+                line = done[-1]
+                return (Path(line.split(" made ", 1)[1]), line) if " made " in line else (None, line)
+
+            # before A-B: the chooser opens, c refuses with the reason, Esc closes it
+            _, line = tool("c", wait=5)
+            check(f"{clip}: c without A-B refuses with a line", "refused: set A and B" in line, line)
+            n = len(b.lines("blik: video tools "))
+            tap("alt+x")
+            tap("Escape")
+            said = b.lines("blik: video tools ")[n:]
+            check(f"{clip}: Esc closes the chooser, blik stays up",
+                  said == ["blik: video tools chooser up", "blik: video tools cancelled"]
+                  and b.proc.poll() is None, said)
+
+            ipc.cmd("set_property", "ab-loop-a", 2.0)
+            ipc.cmd("set_property", "ab-loop-b", 5.0)
+            time.sleep(0.3)
+            check(f"{clip}: A-B set over IPC (2 s, 5 s)", (ipc.get("ab-loop-a"), ipc.get("ab-loop-b")) == (2, 5),
+                  (ipc.get("ab-loop-a"), ipc.get("ab-loop-b")))
+
+            def duration(p):
+                try:
+                    return float(probe(p, "-show_entries", "format=duration"))
+                except ValueError:
+                    return None
+
+            out, line = tool("c")
+            d = out and duration(out)
+            # the S22 clips have a keyframe every 2 s, so the one at A: 180 frames at 60 fps (ffmpeg's own
+            # seek alone would start the H.264 / HEVC copies at 0, D-197)
+            frames = out and probe(out, "-select_streams", "v:0", "-count_packets", "-show_entries",
+                                   "stream=nb_read_packets")
+            check(f"{clip}: c cuts A-B fast: 3 s or a little more, from the keyframe at A (180 frames +3)",
+                  d is not None and 2.95 <= d <= 3.2 and out.suffix == ".mkv" and frames
+                  and 180 <= int(frames) <= 183, (line, d, frames))
+            out, line = tool("shift+c")
+            d = out and duration(out)
+            check(f"{clip}: C cuts A-B exact: within 0.1 s of 3.0 s, H.264 in an MP4",
+                  d is not None and abs(d - 3.0) <= 0.1 and out.suffix == ".mp4"
+                  and probe(out, "-select_streams", "v:0", "-show_entries", "stream=codec_name") == "h264",
+                  (line, d))
+            for key, ext in (("w", ".webp"), ("g", ".gif")):
+                out, line = tool(key)
+                frames = out and probe(out, "-count_frames", "-select_streams", "v:0",
+                                       "-show_entries", "stream=nb_read_frames")
+                size = out and probe(out, "-select_streams", "v:0", "-show_entries", "stream=width,height")
+                wh = [int(x) for x in size.split()] if size else []
+                check(f"{clip}: {key} makes the A-B range a {ext}: 45 frames (+-1), long side at most 640",
+                      out is not None and out.suffix == ext and frames and abs(int(frames) - 45) <= 1
+                      and wh and max(wh) <= 640, (line, frames, wh))
+            for key, want in (("r", "-90"), ("shift+r", "90")):
+                out, line = tool(key)
+                rot = out and probe(out, "-select_streams", "v:0", "-show_entries", "stream_side_data=rotation")
+                check(f"{clip}: {key} turns the rotation flag 90 degrees (ffprobe {want})",
+                      out is not None and rot == want, (line, rot))
+            types = probe(src, "-show_entries", "stream=codec_type").split()
+            codecs = probe(src, "-show_entries", "stream=codec_name").split()
+            out, line = tool("m")
+            check(f"{clip}: m remuxes the MKV into an MP4 with the same video and audio",
+                  out is not None and out.suffix == ".mp4"
+                  and probe(out, "-show_entries", "stream=codec_name").split() == codecs, (line, codecs))
+            out, line = tool("a")
+            check(f"{clip}: a makes a copy without audio",
+                  out is not None and "audio" in types
+                  and probe(out, "-show_entries", "stream=codec_type").split() == ["video"], line)
+
+            out, line = tool("s", wait=120)
+            ok = out is not None and out.exists()
+            diffs = []
+            if ok:
+                # blik's layout for 1920x1080 frames: 4 a row, 256 x 144 boxes, pad 16, a 26 px label
+                dur = float(probe(src, "-show_entries", "format=duration"))
+                times = [dur * (i + 0.5) / 16 for i in range(16)]
+                ref = [rgb_frame("-ss", f"{t:.3f}", "-i", str(src),
+                                 "-vf", "scale=256:144:in_color_matrix=bt709:flags=area") for t in times]
+                for i in range(16):
+                    x, y = 16 + (i % 4) * 272, 16 + (i // 4) * 186
+                    cell = rgb_frame("-i", str(out), "-vf", f"crop=256:144:{x}:{y}")
+                    other = ref[i + 1] if i < 15 else ref[i - 1]
+                    diffs.append((round(differ(cell, ref[i]), 1), round(differ(cell, other), 1)))
+            near = [d for d, o in diffs if d < 12 and d < o]
+            check(f"{clip}: s makes a 16-frame sheet, each cell close to ffmpeg's frame at its time "
+                  "(nearer than to the next frame's)", ok and len(near) == 16,
+                  (line, diffs if len(near) != 16 else f"worst {max(d for d, _ in diffs)}"))
+
+            _, line = tool("c", wait=10)
+            check(f"{clip}: a second c refuses (the name is taken)", "exists - not written over" in line, line)
+            sheet = out
+            n = len(b.lines("blik: undo"))
+            tap("u")
+            wait_for(lambda: len(b.lines("blik: undo")) > n, 5)
+            check(f"{clip}: u trashes the last file made (the sheet)",
+                  sheet is not None and not sheet.exists() and b.lines("blik: undo")[n:],
+                  b.lines("blik: undo")[n:])
+        finally:
+            b.stop()
+            sock.unlink(missing_ok=True)
+    # the command line (T-120): `blik sheet VIDEO -o DIR`, never over a file
+    work = SCRATCH / "tools" / "cli"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    env = rig.env_for("blik-video", fresh=True)
+    argv = [str(BLIK), "sheet", "-o", str(work), str(CLIPS / "h264-1080p60.mkv")]
+    r = subprocess.run(argv, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
+    made = work / "h264-1080p60-sheet.jpg"
+    size = probe(made, "-show_entries", "stream=width,height").split()
+    check("blik sheet VIDEO -o DIR writes the 16-frame sheet", r.returncode == 0 and made.exists()
+          and size == ["1104", "760"] and "16 frames" in r.stdout, (r.returncode, r.stdout.strip(), size))
+    r = subprocess.run(argv, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
+    check("blik sheet VIDEO again refuses (exit 1, not written over)", r.returncode == 1
+          and "not written over" in r.stderr, (r.returncode, r.stderr.strip()))
+    r = subprocess.run([*argv[:-1], "--every", "5", str(CLIPS / "h264-1080p60.mkv")], env=env, capture_output=True,
+                       text=True, stdin=subprocess.DEVNULL, timeout=120)
+    check("--every 5 on a taken name still refuses; its usage parses", r.returncode == 1, r.stderr.strip())
+    made.unlink()
+    r = subprocess.run([*argv[:-1], "--every", "5", str(CLIPS / "h264-1080p60.mkv")], env=env, capture_output=True,
+                       text=True, stdin=subprocess.DEVNULL, timeout=120)
+    check("blik sheet --every 5 on a 30 s clip: 6 frames", r.returncode == 0 and "(6 frames)" in r.stdout,
+          r.stdout.strip())
+
+
 def main():
     if not BLIK.exists():
         print(f"no {BLIK}: run `just bench-build` first", file=sys.stderr)
@@ -823,6 +1053,7 @@ def main():
                  "grid": lambda: grid_part(rig), "loadlist": lambda: loadlist_part(rig),
                  "vulkan": lambda: vulkan_part(rig), "slideshow": lambda: slideshow_part(rig),
                  "slideshow_video": lambda: slideshow_video_part(rig), "uosc": lambda: uosc_part(rig),
+                 "tools": lambda: tools_part(rig, kb), "rotated": lambda: rotated_part(rig, kb),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0 runs only by name
         only = [p for p in os.environ.get("PARTS", "").split(",") if p]
