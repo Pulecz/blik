@@ -4,6 +4,44 @@ Measured, not claimed. Every number here comes from `bench/` (an external screen
 times all viewers the same way), the raw CSV is committed, and `plot.py` regenerates the
 tables and charts from it. Re-run on every release; the history stays in `bench/results/`.
 
+## Benchmarks by id
+Every recorded bench run, oldest first (standard rule 16; numbered 2026-10-24, journal 0177).
+Cited `image_viewer_organizator:B-n` outside this repo. Spikes keep their S-n (owner
+2026-10-24). Several runs of one day are ordered by their verdict times where they have
+them, UNVERIFIED where not. Machines: desktop is the owner's desktop (DP-1 its screen),
+testpc, z20 and yoga3050 are bench_kit's fleet boxes.
+
+| id | date | builds compared | machines | result | journal |
+|---|---|---|---|---|---|
+| B-1 | 2026-08-29 | blik 0.4.1 vs 6 viewers | desktop DP-1 | blik last of seven to the screen (269 ms warm); g80-jpeg | 0023 |
+| B-2 | 2026-09-01 | blik 0.4.1 vs 11 viewers | desktop DP-1 | blik 9th of twelve (241 ms warm), startup not decode; pics2 too. Section "Verdict (2026-09-01)" | 0023 (UNVERIFIED) |
+| B-3 | 2026-10-06 | blik 0.6.0 | desktop DP-1 | quick bench (H-2) | 0037 |
+| B-4 | 2026-10-08 | blik 0.6.24, every viewer | desktop DP-1 + headless | overnight: repeat check FAIL, recorded, NOT a baseline (`overnight.verdict.md`) | 0102 |
+| B-5 | 2026-10-09 | blik, placements | desktop DP-1 | `placement.verdict.md`: the ~50 ms swing is wgpu's `set_window` at every `--cpus` | 0105 |
+| B-6 | 2026-10-09 | blik, GPU power states | desktop DP-1 | `gpu.verdict.md`: the GPU's power state ruled out | 0106 |
+| B-7 | 2026-10-09 | blik, the probe waiting for the map (D-117) | desktop DP-1 | `probecheck.verdict.md`: blik's image 254 -> 152 ms, no swing | 0109 |
+| B-8 | 2026-10-11 | blik + 2 viewers, A / B / C | desktop DP-1 | `reliability.verdict.md`: repeat check FAIL on sway's titlebar | 0114 |
+| B-9 | 2026-10-11 | pics2 calibrate, XnViewMP 50 -> 60 MP | desktop DP-1 | `t058-dp1.verdict.md`: pics2 met; XnViewMP flat in its chrome | 0114 |
+| B-10 | 2026-10-11 | DP-1 vs headless twins | desktop | `parity.verdict.md`: parity day 1 FAIL on window metrics, blik's timers PASS | 0114 |
+| B-11 | 2026-10-11 | 3 viewers, no titlebar | desktop DP-1 | `t060-dp1.verdict.md`: A/B PASS, A/C FAIL on the probe's delay (T-061) | 0117 |
+| B-12 | 2026-10-12 | headless A vs B | desktop headless | `t076-check.verdict.md`: PASS | 0143 |
+| B-13 | 2026-10-12 | 3 viewers after a fresh boot | desktop DP-1 | `t061-repeat.verdict.md`: repeat check PASS | 0144 |
+| B-14 | 2026-10-12 | DP-1 vs headless twins | desktop | `parity2.verdict.md`: parity day 2, 3 flagged | 0145 |
+| B-15 | 2026-10-12 | blik 0.6.31 vs mpv 0.41 (IPC) | desktop headless | section "T-067: a media library organizer's commands" | 0134 (order in the day UNVERIFIED) |
+| B-16 | 2026-10-12 | blik 0.6.31 vs magick / vips / jpegoptim / oxipng / exiftool | desktop, no display | section "T-067: blik's batch commands"; rename rerun 2026-10-16 | 0134 (order in the day UNVERIFIED) |
+| B-17 | 2026-10-12 | blik + controls, public-* sets | desktop headless | `t068-check.verdict.md` | 0147 |
+| B-18 | 2026-10-13 | DP-1 vs headless twins | desktop | `parity3.verdict.md`: 1 flagged | 0149 |
+| B-19 | 2026-10-13 | blik 0.6.36 + swayimg + qview, CC0 sets | desktop DP-1 | `baseline-public.verdict.md`: the baseline, repeat check PASS; section "Baseline on the CC0 sets" | 0149 |
+| B-20 | 2026-10-13 | blik 0.6.38 | z20 vs desktop | section "R-7: a slow laptop": a 15.8 MP open paints in 228 ms | 0153 |
+| B-21 | 2026-10-13 | blik (libwebp) + controls | desktop headless | `t083-webp.verdict.md`; section "T-083" | 0154 |
+| B-22 | 2026-10-15 | blik 0.6.38 | desktop DP-1 | `t081-dp1.verdict.md`: big JPEGs; section "T-081" | 0151 |
+| B-23 | 2026-10-16 | blik (libjxl) | desktop headless | section "T-105" | 0161 (order in the day UNVERIFIED) |
+| B-24 | 2026-10-16 | blik + controls, public-strips | desktop headless | `t084-strips.verdict.md` | 0162 (order in the day UNVERIFIED) |
+| B-25 | 2026-10-16 | blik 0.6.39 alone | testpc OLED, z20 panel | section "Other screens" | 0160 (order in the day UNVERIFIED) |
+| B-26 | 2026-10-16 | blik 0.6.41 / 0.6.42 (system libjxl) | z20, testpc | JPEG XL on each box's screen (section "Other screens") | 0166, 0168 |
+| B-27 | 2026-10-16 | blik on glow vs wgpu | desktop headless | section "T-117": the 5 % bar missed on VRAM | 0170 (order in the day UNVERIFIED) |
+| B-28 | 2026-10-17 | blik 0.6.45 vs mpv 0.41, 24 clips | z20, testpc, yoga3050 | `2026-10-17-videos-fleet.verdict.md`; section "Videos ... batch 1" | 0176 |
+
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
 20 of 20 chunks done (journal 0149). Up 5:10, governor `performance`, no swayidle. The repeat

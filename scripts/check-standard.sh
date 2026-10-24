@@ -8,8 +8,10 @@
 # off (research repos). STANDARD_TYPOGRAPHY=fail turns the typography note (dashes, smart
 # quotes, ellipsis, emoji in docs) into a failure, fenced code blocks exempt; default note.
 # STANDARD_SKIP lists docs the check never reads (fork only). STANDARD_CODE_UNICODE lists
-# code files whose non-ASCII is localized UI text or a test of it (each backed by a D-row);
-# they skip the ASCII pass and still get the typography note (2.9.0, a Czech dashboard).
+# code files that must keep their non-ASCII (each backed by a D-row): localized UI text or a
+# test of it, a test fixture of real data (accented names), a file the repo never edits (an
+# applied migration); they skip the ASCII pass and still get the typography note (2.9.0, a
+# Czech dashboard; 2.14.0, an adopter's frozen migration and real-name fixtures).
 # STANDARD_FORK_BASE=<git ref> (forks): the code-ASCII pass reads only lines ADDED since
 # that ref, so upstream's unicode is not this fork's problem (from a fork adopter's request).
 #
@@ -141,16 +143,14 @@ for f in $docs; do
         "$f" || fail "lines over $WIDTH cols in $f (above)"
 done
 
-# 0. A pending handoff is applied first: younger than two days a note, older a failure
-# (2.10.0: a strict check refused the commit that applied one handoff while another waited,
-# and an adopter parked a file outside its repo to commit).
+# 0. A pending handoff is applied first: a note with its age, never a failure (2.16.2). A
+# failure was cleared by moving or deleting the file (2.10.0, an adopter parked one outside
+# its repo; 2.16.1, an adopter deleted an unapplied one) and blocked unrelated commits.
 for h in ./*_handoff.md; do
     [ -f "$h" ] || continue
-    if [ -n "$(find "$h" -mmin +2880 2>/dev/null)" ]; then
-        fail "${h#./} pending over two days: apply it, delete it, then commit (rule 24)"
-    else
-        printf 'check: note: %s pending: apply it first; docs-check fails on it after two days (rule 24)\n' "${h#./}"
-    fi
+    days=0; for d in 1 2 3 7 14 30; do [ -n "$(find "$h" -mtime +$((d - 1)) 2>/dev/null)" ] && days=$d; done
+    case $days in 0) age="under a day" ;; 1) age="1 day" ;; *) age="$days days or more" ;; esac
+    printf 'check: note: %s pending %s: apply it first; never delete it unapplied (rule 24)\n' "${h#./}" "$age"
 done
 
 # 2. CLAUDE.md carries the standard version stamp.
@@ -175,7 +175,7 @@ if [ -f TASKS.md ] && [ -f TODO_human.md ]; then
     grep -E '^[|] *T-[0-9]+ *[|] *done [0-9]{4}' TASKS.md | while IFS= read -r row; do
         t=$(printf '%s\n' "$row" | grep -o 'T-[0-9]*' | head -n 1)
         for h in $(printf '%s\n' "$row" | grep -o -w 'H-[0-9]*' | sort -u); do
-            grep -q "[*][*]$h[*][*]" TODO_human.md \
+            grep -q "[*][*]${h}[*][*]" TODO_human.md \
                 && printf 'check: note: TASKS %s is done but cites %s, still open in TODO_human.md (rule 2)\n' "$t" "$h"
         done
     done
@@ -211,6 +211,30 @@ if [ -f DESIGN.md ]; then
         done
     fi
 else skip "DESIGN.md absent"; fi
+
+# 5b. Every B-n (a benchmark, rule 16) cited in the same files has a `| B-n |` row in a doc
+# with a "Benchmarks by id" heading. `<repo>:B-n` and another document's `<prefix>:B-n`
+# are skipped, and so is a B-n inside a longer id (`PK-B-000`) (2.15.0, from an adopter's
+# request; owner, 2026-10-20).
+bcited=""
+for f in docs/journal/[0-9]*.md POSTMORTEM.md TASKS.md spikes/*/RESULTS.md; do
+    [ -f "$f" ] && bcited="$bcited $f"
+done
+# shellcheck disable=SC2086
+bids=$([ -n "$bcited" ] && grep -ohE '(^|[^[:alnum:]_:-])B-[0-9]+' $bcited | grep -oE 'B-[0-9]+' | sort -u)
+if [ -n "$bids" ]; then
+    bdocs=$(if [ "$in_git" -eq 1 ]; then git ls-files '*.md'; else find . -xdev -name '*.md' ! -path './.git/*' \
+        | sed 's|^\./||'; fi | while IFS= read -r f; do
+            [ -f "$f" ] && grep -qE '^#{1,6} Benchmarks by id' "$f" && printf '%s\n' "$f"; done)
+    if [ -z "$bdocs" ]; then
+        fail "$(echo $bids | tr ' ' ',') cited but no doc has a \"Benchmarks by id\" table (rule 16)"
+    else
+        for id in $bids; do
+            # shellcheck disable=SC2086
+            grep -qE "^\| *$id *\|" $bdocs || fail "$id cited but not in the Benchmarks by id table ($bdocs)"
+        done
+    fi
+fi
 
 # 6. Risk register spikes appear in spikes/README.md; started spikes have RUN.md.
 if [ -f DESIGN.md ] && [ -f spikes/README.md ]; then
@@ -263,7 +287,11 @@ fi
 # extension or by a shebang on an extensionless file; docs/, *.md and STANDARD_SKIP paths
 # excluded. A byte class in awk, not `grep '[^[:print:]]'`: ugrep installed as grep
 # matches no UTF-8 byte with that class, so the 1.x check could never fail (found in an adopter, 2.0.0).
-code_ext='\.(c|h|cc|cpp|hpp|rs|go|py|sh|bash|mk|toml|json|ya?ml|js|ts|gd|cs|java|kt|zig|lua|sql|html|css|just)$'
+# Config files count as code, and a template is read as the file it becomes: a trailing
+# .example, .sample, .in or .dist is dropped before the match (2.14.0: an adopter's
+# config.env.example, installed as its /etc config, carried 23 non-ASCII lines unseen).
+code_ext='\.(c|h|cc|cpp|hpp|rs|go|py|sh|bash|mk|toml|json|ya?ml|js|ts|gd|cs|java|kt|zig|lua|sql|html|css|just|'
+code_ext=$code_ext'env|ini|cfg|conf|service)$'
 list=$(mktemp) && out=$(mktemp) && umatched=$(mktemp)
 if [ "$in_git" -eq 1 ]; then git ls-files; else find . -xdev -type f ! -path './.git/*' | sed 's|^\./||'; fi \
 | while IFS= read -r f; do
@@ -275,7 +303,7 @@ if [ "$in_git" -eq 1 ]; then git ls-files; else find . -xdev -type f ! -path './
     # fixtures end in .ts and read as TypeScript, 1,258 "non-ASCII lines").
     if [ "$(head -c 1024 "$f" | tr -d '\000' | wc -c)" -ne "$(head -c 1024 "$f" | wc -c)" ]; then continue; fi
     b=${f##*/}
-    if printf '%s' "$f" | grep -qE "$code_ext"; then printf '%s\n' "$f"
+    if printf '%s' "$f" | sed -E 's/\.(example|sample|in|dist)$//' | grep -qE "$code_ext"; then printf '%s\n' "$f"
     elif [ "$b" = Makefile ] || [ "$b" = justfile ] || [ "$b" = Justfile ]; then printf '%s\n' "$f"
     elif [ "${b#*.}" = "$b" ] && [ "$(head -c2 "$f" 2>/dev/null)" = '#!' ]; then printf '%s\n' "$f"
     fi
@@ -404,6 +432,42 @@ done
 # (2.10.0, the owner's dashboard: 97 repos tracked its file and stayed dirty).
 if [ "$in_git" -eq 1 ] && git ls-files --error-unmatch STATUS.md >/dev/null 2>&1; then
     printf 'check: note: STATUS.md is tracked; it is generated: git rm --cached STATUS.md, add /STATUS.md to .gitignore\n'
+fi
+
+# 16. A TASKS row is one result, at most L (rule 30): a note when one T-nnn appears in more
+# than 3 JOURNAL.md index rows, counted once per row; `<repo>:T-nnn` and longer ids are skipped,
+# and so is a row TASKS.md marks done: the note is for a row still growing (2.16.0: an adopter's
+# row sized L ran to 19 entries; 2.16.1: every row it noted across the fleet was already done).
+if [ -f JOURNAL.md ]; then
+    done_ids=$([ -f TASKS.md ] && awk -F'|' '$2 ~ /^ *T-[0-9]+ *$/ && $3 ~ /^ *done/ {
+        gsub(/ /, "", $2); printf "%s ", $2 }' TASKS.md)
+    awk -v done_ids=" $done_ids" '/^\| *[0-9][0-9][0-9][0-9] / {
+            s = $0; off = 0
+            while (match(s, /T-[0-9]+/)) {
+                at = off + RSTART; c = at > 1 ? substr($0, at - 1, 1) : ""
+                id = substr(s, RSTART, RLENGTH)
+                if (c !~ /[A-Za-z0-9_:-]/ && !((NR, id) in seen)) { seen[NR, id] = 1; n[id]++ }
+                off += RSTART + RLENGTH - 1; s = substr(s, RSTART + RLENGTH)
+            } }
+        END { for (id in n) if (n[id] > 3 && index(done_ids, " " id " ") == 0)
+            printf "check: note: %s appears in %d JOURNAL.md index rows; %s\n", id, n[id],
+                "past its third entry a row is split (rule 30)" }' \
+        JOURNAL.md | sort
+fi
+
+# 17. Prior art before the first spike (rule 31): a note when a spike's RUN.md or RESULTS.md is
+# not yet in HEAD (the commit that adds it) while DESIGN section 1 has no `Searches:` line
+# (2.16.0: an adopter ran five spikes before finding the closest tool its first search named).
+if [ -f DESIGN.md ] && grep -q '^## 1\.' DESIGN.md \
+        && ! awk '/^## 1\./ { on = 1; next } /^## / { on = 0 }
+                  on && /^[-* ]*(\*\*)?Searches:/ { found = 1 } END { exit !found }' DESIGN.md; then
+    for f in spikes/*/RUN.md spikes/*/RESULTS.md; do
+        [ -f "$f" ] || continue
+        [ "$in_git" -eq 1 ] && git cat-file -e "HEAD:$f" 2>/dev/null && continue
+        printf 'check: note: %s is new and DESIGN section 1 has no Searches: line; %s\n' "$f" \
+            'search for the closest tool and read it before the first spike (rule 31)'
+        break
+    done
 fi
 
 # STANDARD_SKIP validation: every entry matched at least one doc or code file above.

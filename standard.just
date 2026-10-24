@@ -6,12 +6,17 @@
 # STANDARD_SKIP: fork only, upstream-owned docs the check never reads. STANDARD_WIDTH:
 # prose width limit, default 128, 0 = off. STANDARD_TYPOGRAPHY: note (default) or fail
 # (dashes, smart quotes, ellipsis, emoji in docs fail; fenced code blocks exempt).
-# STANDARD_CODE_UNICODE: code files whose non-ASCII is localized UI text (each with a D-row).
+# STANDARD_CODE_UNICODE: code files that must keep their non-ASCII: localized UI text, a
+# real-data test fixture, a file the repo never edits such as an applied migration (each with
+# a D-row).
 # STANDARD_COMMIT_EMAIL: public projects only, their commit address; `just hook` then refuses a
 # commit from another address or outside UTC.
 # STANDARD_TIER1_FILES / _LINES: rule 15 bound
 # for `Tier: 1` commits. STANDARD_FORK_BASE: forks only, a git ref; the code-ASCII pass
 # reads lines added since it. Override any of them in the project justfile.
+# The pre-commit hook and `fast-pass` run the audit tool's fast pass over the staged index when
+# `git config standard.auditer` names its checkout (rule 17, 2.16.0); unset, the hook skips it
+# with a note.
 
 STANDARD_SKIP := env("STANDARD_SKIP", "")
 STANDARD_WIDTH := env("STANDARD_WIDTH", "128")
@@ -28,7 +33,7 @@ docs-check:
         STANDARD_CODE_UNICODE='{{STANDARD_CODE_UNICODE}}' STANDARD_FORK_BASE='{{STANDARD_FORK_BASE}}' \
         sh scripts/check-standard.sh
 
-# install pre-commit (docs-check) and commit-msg (tier 1 bound) hooks; refuses if one exists
+# install pre-commit (docs-check, fast pass) and commit-msg (tier 1 bound) hooks; refuses if one exists
 hook:
     #!/bin/sh
     git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "hook: not a git work tree" >&2; exit 1; }
@@ -48,10 +53,23 @@ hook:
     printf "[ -f '%sscripts/check-standard.sh' ] || exit 0\n" "$sub" >> "$hooks/pre-commit"
     printf "cd '%s' && STANDARD_SKIP='%s' STANDARD_WIDTH='%s' STANDARD_TYPOGRAPHY='%s' %s='%s' STANDARD_FORK_BASE='%s' %s\n" \
         "$sub" '{{STANDARD_SKIP}}' '{{STANDARD_WIDTH}}' '{{STANDARD_TYPOGRAPHY}}' STANDARD_CODE_UNICODE \
-        '{{STANDARD_CODE_UNICODE}}' '{{STANDARD_FORK_BASE}}' 'exec sh scripts/check-standard.sh' >> "$hooks/pre-commit"
+        '{{STANDARD_CODE_UNICODE}}' '{{STANDARD_FORK_BASE}}' 'sh scripts/check-standard.sh || exit $?' >> "$hooks/pre-commit"
+    printf '%s\n' 'a=$(git config --path standard.auditer) || a=' \
+        'if [ -z "$a" ]; then echo "pre-commit: fast pass skipped (git config standard.auditer unset)" >&2' \
+        'elif [ -d "$a/fuguhiki" ]; then PYTHONPATH="$a" python3 -P -m fuguhiki own fast --repo . || exit $?' \
+        'else echo "pre-commit: git config standard.auditer is $a, which holds no fuguhiki/" >&2; exit 1; fi' \
+        >> "$hooks/pre-commit"
     printf '#!/bin/sh\n# llm_vibecoding_standard tier 1 bound (installed by just hook)\n%s\n' "$fix" > "$hooks/commit-msg"
     printf "[ -f '%sscripts/commit-msg.sh' ] || exit 0\n" "$sub" >> "$hooks/commit-msg"
     printf 'case "$1" in /*) msg=$1 ;; *) msg=$PWD/$1 ;; esac\n' >> "$hooks/commit-msg"
     printf "cd '%s' && STANDARD_TIER1_FILES='%s' STANDARD_TIER1_LINES='%s' exec sh scripts/commit-msg.sh \"\$msg\"\n" \
         "$sub" '{{STANDARD_TIER1_FILES}}' '{{STANDARD_TIER1_LINES}}' >> "$hooks/commit-msg"
     chmod +x "$hooks/pre-commit" "$hooks/commit-msg" && echo "hook: installed pre-commit and commit-msg in $hooks"
+
+# the audit tool's fast pass over the staged index (rule 17); needs git config standard.auditer
+fast-pass:
+    #!/bin/sh
+    a=$(git config --path standard.auditer) \
+        || { echo "fast-pass: git config --global standard.auditer <checkout> first" >&2; exit 1; }
+    test -d "$a/fuguhiki" || { echo "fast-pass: git config standard.auditer is $a, which holds no fuguhiki/" >&2; exit 1; }
+    PYTHONPATH="$a" python3 -P -m fuguhiki own fast --repo .

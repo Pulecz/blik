@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0177 | 2026-10-24 | standard 2.13.0 -> 2.16.5: rules 16 (B-n, 28 runs numbered in BENCHMARKS), 29, 30, 31 (`Searches:`), the fast-pass hook (H-81), `raw-window-handle` backfilled | (this) | D-193, D-194 |
 | 0176 | 2026-10-17 | the video bench on the fleet: sockets out of the repo (+ a preflight row), exit 1 without a valid row or after 4 identical failures, no A/V sync row without audio; batch 1 judged (FAILs only H.264 Full HD on z20 / yoga3050, T-126's baseline), yoga3050 refuses 4K | (this) | D-190 |
 | 0175 | 2026-10-17 | a media library organizer's slideshow items: a video the slideshow reaches draws without input and plays (one pause, mpv's way); `PARTS=slideshow_video` fails on 0.6.45; the slideshow walks a strip 75 % an interval (strip-test 34/34); T-129 uosc's prev / next follow blik's list; T-100 the `shake` plugin | (this) | D-191, D-192 |
 | 0174 | 2026-10-17 | T-130 the fleet's video bench as blik's script (`bench/video-bench.py`: blik vs mpv `--gpu-api=opengl`, fullscreen + 1280x720, 5 pairs, preflight, judge; `bench/mpv_ipc.py` shared with video-test); dry run PASS; blik seeks ~200 ms slower (T-126 lead) | (this) | D-190 |

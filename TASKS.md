@@ -5,8 +5,12 @@ list only by landing as a journal entry, whose number replaces the status. Nothi
 a commitment; order is the owner's priority. Milestone grouping: ROADMAP.md. The owner's
 own queue: TODO_human.md.
 
-Columns: id | status (open / next / done NNNN) | size (S / M / L) | title | source (D-nnn,
-defect Dn, RESEARCH section, spike, owner ask) | what (ending with `done when: ...`).
+One row is one measured result or one feature; a row that would be bigger than L is split
+when it is written (standard rule 30).
+
+Columns: id | status (open / next / done NNNN) | size (session time: S under 1 h, M up to
+half a working day, L up to one working day) | title | source (D-nnn, defect Dn, RESEARCH
+section, spike, owner ask) | what (ending with `done when: ...`).
 
 ## Now
 | id | status | size | title | source | what |

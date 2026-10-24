@@ -14,14 +14,21 @@ earlier step or session), never a secret (a password is restated in chat, never 
 here) | what to report back, only for what the LLM cannot read itself (standard rule 4;
 older items get the shape when next touched). A decision item carries the proposal, each
 option and the done-when in its own text, never a pointer to DESIGN or TASKS (CLAUDE.md,
-2026-10-11).
+2026-10-11). An approval another session asks the owner for itself (a bench service's plan) is not
+an item.
 
 A package test is a script (D-096): `sh hNN.sh` in the repo root. It says what each step does,
 waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LLM reads itself.
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-(none)
+- **H-81** (2026-10-24, D-193) Reinstall the git hooks so every commit runs docs-check and
+  then auditer's fast pass (secrets, shell scripts, Cargo.lock packages checked online). The
+  old hooks come from standard 2.13.0 and run docs-check only; `just hook` refuses while they
+  exist, and it chmods, so it is yours.
+  1. `cd ~/playground/claude/image_viewer_organizator && rm .git/hooks/pre-commit .git/hooks/commit-msg`
+  2. `cd ~/playground/claude/image_viewer_organizator && just hook`
+  Report back "done"; the session reads the new hooks itself.
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no

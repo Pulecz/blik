@@ -1,9 +1,10 @@
 # CLAUDE.md - blik
 
-Standard: llm_vibecoding_standard v2.13.0
+Standard: llm_vibecoding_standard v2.16.5
 
 Guidance for LLM sessions in this repo. **New session: if any `*_handoff.md` exists in the
-root, apply it first, delete it, commit.** Then read `DESIGN.md` sections 1-3, the open
+root, apply it first, delete it, commit.** A pending handoff never blocks a commit and is
+never deleted unapplied: it carries data nothing else holds. Then read `DESIGN.md` sections 1-3, the open
 questions ledger (sec 11) and the "Decisions ledger", then `JOURNAL.md` (newest
 entries), `TASKS.md` and `TODO_human.md`, then `HANDOFF.md` (in-head knowledge + the
 self-test - answer it before working). Then the docs/journal/NNNN-*.md for the area you
@@ -147,6 +148,7 @@ a media library organizer's slideshow items (a video the slideshow reaches draws
 plugin (T-100) = 0.6.46 TAGGED (H-79, journal 0175); T-011 / T-052 / T-053 up from Later.
 T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP.md; v1.0
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
+Standard 2.16.5 (journal 0177; B-n ids in BENCHMARKS, the fast-pass hook is H-81).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
@@ -164,14 +166,25 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   is NEVER promoted - lift numbers and patterns, write app code fresh. Reason: S9 found the
   turbojpeg crop doc states the opposite of the real behaviour (journal 0031); code built
   on the doc would have cut the wrong region of every rotated photo.
+- Before the first spike or tier 2/3 work in a new area: DESIGN section 1's `Searches:` line
+  lists the searches (query, date; the web, the platform's package repository, code hosts),
+  every tool they name is a row (SURVEY.md), (R) until read, never dropped, and the closest
+  tool is read from its own repository (standard rule 31). Reason: a closest tool named by
+  the first search was dropped, and five spikes ran before the owner found it (2026-10-21).
 - Every decision is a `D-nnn` row in the DESIGN "Decisions ledger"; cite ids, not section
   numbers; another repo's decision is cited `<repo>:D-nnn`. A new dependency, network call,
   credential or file outside the repo needs its `D-nnn` before code. Prefer proven crates;
   minimize and pin dependencies.
+- Every recorded benchmark is a `B-n`, a row in the table under "Benchmarks by id" in
+  BENCHMARKS.md (id, date, builds compared, machines, result, journal), cited
+  `image_viewer_organizator:B-n` elsewhere and in the title of the handoff that asks for it;
+  another document's look-alike ids carry its prefix (`review:B-6`). Spikes keep their S-n
+  (owner 2026-10-24). Reason: bench asks cited by ordinal drifted apart (standard rule 16).
 - Plans and audits are grounded: every file, function, API or command a plan names is
   verified to exist or marked NEW; every recorded defect cites evidence or is marked
   UNVERIFIED. A plan with more than a few commits is written as `- [ ] step (~N min)` lines
-  in the plan file when it is approved, ticked `- [x]` as steps land, with `done N of M, now:
+  in the plan file when it is approved, the estimate on the step's first line and alone in
+  its parentheses (a note goes after them), ticked `- [x]` as steps land, with `done N of M, now:
   <step> (~X min, Y in)` in chat every few commits; the plan-progress mod draws its band
   from those lines.
   The session-close block is not a plan step (the checklist covers the work, the block
@@ -183,7 +196,7 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   estimates the session's own work; the owner's wait is reported apart (the plan-progress
   mod measures both). Calibrate against the last close block's `Estimates:` line, and divide
   the raw guess by 2.5 (owner 2026-10-12: "17m45s not 44 minutes"); the fleet's calibration
-  (standard 2.13.0, 573 steps): a step takes a median 0.08 of its estimate, a step dominated
+  (standard 2.16.5, 2026-10-24, 1672 steps): a step takes a median 0.12 of its estimate, a step dominated
   by host commands 0.4. A bench run's minutes are its measured duration. A step off by more
   than twice its estimate, either way, or 15 minutes over, is one clause of the progress
   line (over: what grew and the new estimate; under: the ratio, the rest re-estimated) and
@@ -226,6 +239,14 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   in the commit that folds its result into the journal or DESIGN; an `H-n` the owner puts off
   moves to `## Parked` unchanged. Reason: ds's 512-line
   TODO_human turned into a log nobody could scan (standard rule 21).
+- A TASKS row is one measured result or one feature, sized in session time (S under an
+  hour, M up to half a working day, L up to one working day, nothing bigger). A done when
+  that lists several independent results is split when written, the split shown to the
+  owner; a FAIL found while measuring gets its own row ("waits on T-nnn"); a row opened
+  mid-flight is announced with its size. A row past a working day, or at its third journal
+  entry, stops the session: report its real size, split the rest, then go on (standard rule
+  30). Reason: a row sized L grew to 54 commits and 19 journal entries before the owner asked
+  its size (2026-10-23).
 - Owner items are self-contained: an `H-n`, a chat question or a final report carries in
   its own text everything the owner needs to run or decide - commands in full, and for a
   decision the proposal, each option and the done-when written out. Never "see DESIGN N /
@@ -251,21 +272,30 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   is ~5x slower per frame; D-009, from music_player docs/EGUI_CPU.md).
 - `just docs-check` (from `standard.just`) passes before a commit that touches docs. It
   reads docs only; never chain tests or lint into it - code checks are `just check` /
-  `just test` / clippy / `just fmt-check`.
+  `just test` / clippy / `just fmt-check`. A commit the pre-commit fast pass blocks (exit 1)
+  is fixed, or its hit accepted after a look with `own fast accept ... --reason` (the
+  standard's README, rule 17; D-193); exit 2 is reported, never bypassed with `--no-verify`.
 - justfile default recipe is `help`; bare `just` never builds or runs (D-104; `make X` in
   older journals and ledger rows is `just X` now).
 - ASCII only in code, docs and output (hyphen-minus, `->`, no smart quotes; `just
-  ascii-check`); only test-data strings are exempt. Stricter than the standard (which
+  ascii-check`; config files and their `.example` templates count as code); only test-data
+  strings are exempt. Stricter than the standard (which
   allows unicode in docs): blik's own rule, kept (D-045). No invented abbreviations. Prose
   width: docs-check enforces the standard's 128; blik docs are wrapped at 92.
 - Shell scripts are `#!/bin/sh` or `#!/bin/bash`; no zsh-only syntax; quote globs that
-  must not expand (`--include='*.rs'`); loops go in a script file, not a one-liner.
+  must not expand (`--include='*.rs'`); loops go in a script file, not a one-liner. A
+  command left running unattended (background, `nohup`, a long test suite) gets `</dev/null`,
+  so a prompt fails at once instead of waiting forever.
 - Work for a sibling repo goes into `<sibling>/image_viewer_organizator_handoff.md` (shape:
   `../llm_vibecoding_standard/templates/handoff.md`); never edit a sibling's other files.
   A pending handoff from this repo already there is rewritten: state the replacement,
   carry still-standing content forward (`## Still standing`), never stack or silently
   drop an unapplied ask.
 - Ask before launching subagents; do not propose them either.
+- A choice offered to the owner: every option states its case against, the recommended one
+  included; the premises are verified first or marked UNVERIFIED; check for an option that
+  combines the others before asking (standard rule 29). Reason: the owner had to question two
+  recommendations in one session to find they did not hold (2026-10-18).
 - A failure that reached a person or did damage gets a short POSTMORTEM entry in the commit
   that fixes it; a failed direction a full one; normal work (a test failing before done, a
   typo, a rerun) none (standard rule 28). Reason: failures were mentioned in sessions and
