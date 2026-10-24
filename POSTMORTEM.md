@@ -46,6 +46,20 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-10-24 - blik printed "Cannot load libcuda.so.1" on every video (short)
+- What failed: every video blik opened (0.6.43 to 0.6.46) printed `Cannot load libcuda.so.1` in
+  the terminal on the owner's AMD box, 0.07 s after the start.
+- Caught by: the owner (bug.md, 2026-10-20: "we don't care about cuda, this is amdgpu, not
+  nvidia").
+- Cause: libmpv loads every hwdec interop at start; mpv 0.41's CUDA interop leaves
+  ffnvcodec's log on its `fprintf(stderr)` default, past `terminal=no` (fixed upstream in mpv
+  8e88661, not yet released). Plain `mpv --terminal=no` prints it too.
+- Fix: this commit (D-195): `gpu-hwdec-interop=vaapi` where libcuda cannot be opened; the
+  `quiet` part of `just video-test` FAILs on 0.6.46 and PASSes on the fix.
+- Lesson: `just video-test` read blik's own stdout for its checks but never asserted what
+  else the process printed; a check now does for the one line, and the KB lesson covers
+  loaders that print past the host's log.
+
 ## 2026-10-17 - the video bench's sockets ran past AF_UNIX's limit on the fleet (short)
 - What failed: bench_kit's first video runs on z20 and testpc (10:44-13:36): all 960 runs
   failed with "OSError: AF_UNIX path too long", and every step exited 0.

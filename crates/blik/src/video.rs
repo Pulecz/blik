@@ -211,6 +211,21 @@ fn err(code: c_int) -> String {
         .into_owned()
 }
 
+/// The hwdec interops libmpv loads at start (D-195). For libmpv, `gpu-hwdec-interop=auto` means all of
+/// them, and mpv 0.41's CUDA interop prints ffnvcodec's "Cannot load libcuda.so.1" straight to stderr
+/// on a box without NVIDIA's driver, past `terminal=no` (mpv 8e88661 routes it through mpv's log, after
+/// 0.41). There blik loads only vaapi, the interop such a box decodes with; an mpv.conf in blik's mpv
+/// folder still overrides it.
+fn hwdec_interop() -> &'static str {
+    // SAFETY: a NUL-terminated name; the handle stays open on success, as libmpv opens it next
+    let h = unsafe { libc::dlopen(c"libcuda.so.1".as_ptr(), libc::RTLD_LAZY | libc::RTLD_LOCAL) };
+    if h.is_null() {
+        "vaapi"
+    } else {
+        "auto"
+    }
+}
+
 /// What eframe hands over at start that the core needs later, when the first video comes.
 pub struct GlSetup {
     pub gl: Arc<glow::Context>,
@@ -316,9 +331,11 @@ impl Video {
         }
         let dir = cfg.dir.clone().or_else(MpvConfig::default_dir);
         let dir_s = dir.as_ref().map(|d| d.to_string_lossy().into_owned());
+        let interop = hwdec_interop();
         let mut opts: Vec<(&str, &str)> = vec![
             ("vo", "libmpv"),
             ("hwdec", "auto-safe"),
+            ("gpu-hwdec-interop", interop),
             // "always": the end holds even with blik's neighbours after it in the playlist (T-129);
             // D-184's end rule decides what comes next
             ("keep-open", "always"),
@@ -436,7 +453,7 @@ impl Video {
         };
         if verbose {
             println!(
-                "blik: video core up (config {})",
+                "blik: video core up (config {}, hwdec interop {interop})",
                 dir_s.as_deref().unwrap_or("none")
             );
         }

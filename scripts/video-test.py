@@ -370,6 +370,29 @@ def load_part(rig):
               f"hwdec {blik[0]['hwdec']}")
 
 
+def quiet_part(rig):
+    """D-195: blik prints no "Cannot load libcuda.so.1". mpv 0.41's CUDA interop writes it to stderr past
+    `terminal=no` on a box without NVIDIA's driver; mpv itself is run too, to say whether this box would."""
+    clip = CLIPS / "h264-1080p60.mkv"
+    sock = SCRATCH / "quiet.sock"
+    out = {}
+    for who, argv in (("blik", [str(BLIK), "--config", str(config("quiet")), f"--input-ipc-server={sock}",
+                                "--single", str(clip)]),
+                      ("mpv", ["mpv", "--no-config", "--vo=gpu", "--gpu-api=opengl", "--hwdec=auto-safe",
+                               "--terminal=no", f"--input-ipc-server={sock}", str(clip)])):
+        sock.unlink(missing_ok=True)
+        p = Proc(argv, rig.env_for(f"{who}-video-quiet", fresh=True))
+        try:
+            ipc = Ipc(sock)
+            wait_for(lambda ipc=ipc: (ipc.get("time-pos") or 0) > 1.0, 15)
+            ipc.close()
+        finally:
+            p.stop()
+        out[who] =[x for x in p.out if "libcuda" in x]
+    check("blik prints no libcuda line (D-195)", not out["blik"],
+          f"blik {out['blik'][:1]}; mpv --terminal=no on this box: {out['mpv'][:1] or 'none'}")
+
+
 def off_part(rig):
     """`[plugins] video = false`: the list holds the pictures only."""
     mix = make_mix()
@@ -793,7 +816,8 @@ def main():
     try:
         kb = VirtualKeyboard(rig.driver_env())
         ptr = VirtualPointer(rig.driver_env())
-        parts = {"keys": lambda: keys_part(rig, kb, ptr), "load": lambda: load_part(rig),
+        parts = {"keys": lambda: keys_part(rig, kb, ptr), "quiet": lambda: quiet_part(rig),
+                 "load": lambda: load_part(rig),
                  "off": lambda: off_part(rig), "profile": lambda: profile_part(rig, kb),
                  "end": lambda: end_part(rig), "riffle": lambda: riffle_part(rig, kb),
                  "grid": lambda: grid_part(rig), "loadlist": lambda: loadlist_part(rig),

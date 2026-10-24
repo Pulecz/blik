@@ -18,7 +18,8 @@ blik-core = { path = "../blik-core", default-features = false }
 # Wayland, reactive, 0% idle/occluded). See vendor/eframe + DESIGN.md D-005 / O-7.
 # glow: eframe's own OpenGL renderer, `[perf] renderer = "glow"`, what videos play through (D-179, T-117).
 eframe = { version = "0.36", default-features = false, features = ["default_fonts", "wgpu", "glow", "wayland", "x11"] }
-# glibc mallopt only (M_MMAP_THRESHOLD, see main.rs `pin_malloc_mmap_threshold`).
+# glibc mallopt (M_MMAP_THRESHOLD, see main.rs `pin_malloc_mmap_threshold`) and dlopen (video.rs
+# `hwdec_interop`, D-195).
 libc = "0.2"
 # Not called by blik: this only turns on arboard's `wayland-data-control` for egui-winit's clipboard
 # (Cargo unifies features). Without it arboard opens an X11 connection at every start, and on a
