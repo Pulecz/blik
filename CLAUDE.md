@@ -150,6 +150,9 @@ T-011 later; blocked T-017 (egui 0.37) / T-016. Milestone order lives in ROADMAP
 is D-127 (D-024, D-111, D-113 and D-119 no longer gate it).
 Standard 2.16.5 (journal 0177; B-n ids in BENCHMARKS, the fast-pass hook installed, H-81).
 No "Cannot load libcuda.so.1" (D-195, journal 0178; T-132 drops it after mpv 0.41) = 0.6.47 TAGGED (H-80).
+Video file tools on alt+x + `blik sheet VIDEO` (T-118, T-120..T-122, D-197; the fast cut probes its
+keyframe), the grid's abort on portrait phone clips fixed (D-198, shipped 0.6.43-0.6.47; journal
+0179) = 0.6.48 for H-82.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

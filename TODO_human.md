@@ -22,7 +22,16 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-(none)
+- **H-82** (2026-10-24, the 0.6.48 package test, T-118 / T-120 / T-121 / T-122, D-197, D-198)
+  Install 0.6.48, then the script asks for the path of one of your own clips (Enter alone
+  takes a CC0 one), copies it to ~/tmp/blik_test/h82 and opens the copy in blik. There you
+  set A and B with mpv's `l`, then alt+x `c` (cut), alt+x `s` (contact sheet), alt+x `r`
+  (turn), alt+x Esc; mpv then plays the cut and the turned copy, blik shows the sheet; three
+  y / n questions. The headless suites already ran on this build; the log holds answers and
+  counts only, no path.
+  1. `cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h82.sh`
+  Report back "done"; the session reads h82.log itself.
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no

@@ -3,6 +3,8 @@
 - **Date:** 2026-10-24
 - **Commits:** this commit
 - **Tier:** 2
+- **GUI KB lessons:** committed in gui_lessons_learned 760674e (`lessons/images-and-video.md`:
+  test media carries camera metadata; a stream-copy cut is checked by its frame count)
 - **Decisions:** D-197 (the keys, the names, the fast cut's keyframe), D-198 (the grid's
   core turns frames itself: the crash fix), D-182 (ffmpeg as an argv vector, beside the file,
   never over one), D-145 (u trashes what a tool made)
