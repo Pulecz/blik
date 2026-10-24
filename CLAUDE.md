@@ -153,6 +153,9 @@ No "Cannot load libcuda.so.1" (D-195, journal 0178; T-132 drops it after mpv 0.4
 Video file tools on alt+x + `blik sheet VIDEO` (T-118, T-120..T-122, D-197; the fast cut probes its
 keyframe), the grid's abort on portrait phone clips fixed (D-198, shipped 0.6.43-0.6.47; journal
 0179) = 0.6.48 TAGGED (H-82; its notes T-133 .. T-135).
+H-82's notes (journal 0180): video tool progress on the status plate, WebP 23x faster (level 4), turned
+copies `-rot-right` / `-rot-left` (T-133, T-134, D-200); video-test without `load` by default (T-135,
+D-199: 3 min) = 0.6.49 for H-83.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
