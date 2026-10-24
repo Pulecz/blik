@@ -67,6 +67,40 @@ same test ffnvcodec makes.
 - `just video-test` -> 77/77 PASS (hwdec vaapi; CPU within D-187's bar on the 4K clips).
 
 ## GUI KB feedback
-- A lesson is committed to gui_lessons_learned: a library's dlopen loader may print past the
-  host's log; the test runs the plain tool next to the app before blaming the app's
-  plumbing.
+A lesson that meets the bar (it shipped, the owner hit it). It was not committed to the KB:
+on 2026-10-24 `make lock` refused because the KB's own `standard_handoff.md` waits there
+("every commit fails until this KB's session applies it"). So the full text is here for
+`make intake`, to go into `lessons/images-and-video.md`, with this index row:
+
+| An embedded library may print past the host's log (libmpv 0.41's CUDA probe: ffnvcodec's `fprintf(stderr)` default): run the plain tool with the same quiet option beside the app first; skip a probe that cannot succeed with the loader's own test; a headless check asserts the line is gone | eframe, libmpv | lessons/images-and-video.md |
+
+The lesson:
+
+> ## An embedded library may print past the host's log: run the plain tool beside the app first
+>
+> **Applies:** eframe, libmpv (any C library embedded in a GUI) - **Caught by:** the owner,
+> in the terminal
+>
+> A GUI that embeds a C library quiets it through the library's own switch (libmpv's
+> `terminal=no`, a log callback) and expects its stderr to stay clean. But a library can
+> carry a loader from another project whose log defaults to `fprintf(stderr)`, and that loader
+> never sees the host's switch. Before blaming the app's wiring (a callback lost, a second
+> instance), run the plain tool with the same quiet option beside the app: when the plain tool
+> prints the line too, the cause is in the library. Then skip only the probe that cannot
+> succeed, using the loader's own test (a `dlopen` of the same name), keep the default where
+> it can succeed, leave the user's config able to override, and tie the workaround's removal
+> to the upstream release. A headless check asserts the line is gone, and FAILs on the old
+> binary first.
+>
+> **Battlefield (blik 0.6.43 to 0.6.46, mitigated `424d39e`; seen on libmpv 0.41.0,
+> ffnvcodec-headers 13.1.15, eframe 0.36 glow):** every video blik played printed
+> `Cannot load libcuda.so.1` on the owner's AMD box: "we don't care about cuda, this is
+> amdgpu, not nvidia" `[blik journal 0178]`. libmpv loads every hwdec interop at start
+> (`gpu-hwdec-interop=auto` means all for libmpv), and mpv 0.41.0's CUDA interop includes
+> ffnvcodec's loader without defining `FFNV_LOG_FUNC`, so the miss goes straight to stderr,
+> past `terminal=no`; mpv 8e88661 (2026-07-05) routes it through mpv's log, after 0.41. The
+> session's first lead (ffmpeg's log falling back to stderr once a second mpv core is gone)
+> died when plain `mpv --terminal=no` printed the same line with one core. The 76-check video
+> test read blik's own lines but never asserted what else the process printed. The fix sets
+> `gpu-hwdec-interop=vaapi` where `dlopen("libcuda.so.1")` fails; the new `quiet` check FAILs
+> on 0.6.46 and PASSes on the fix `[blik 424d39e]`.
