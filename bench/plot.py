@@ -29,6 +29,10 @@ METRICS = {
     "idle_cpu": ("idle CPU", "% of one core", "viewer sitting still, focused"),
     "occluded_cpu": ("occluded CPU", "% of one core", "viewer on a hidden workspace"),
     "idle_rss": ("resident memory", "MB", "VmRSS after the idle window"),
+    "open_vmhwm": ("peak memory at open", "MB", "VmHWM of the viewer's process tree, picture on screen"),
+    "open_cpu_ms": ("CPU per open", "ms of CPU", "the viewer's process tree, spawn -> picture on screen"),
+    "next_vmhwm": ("peak memory after next", "MB", "VmHWM of the process tree, next picture on screen"),
+    "next_cpu_ms": ("CPU per next", "ms of CPU", "the viewer's process tree, key -> next picture on screen"),
     "gallery_t_image": ("gallery-open", "ms", "spawn -> first thumbnails on screen (10k files)"),
     "probe_delta_internal": ("probe latency vs blik's own stamp", "ms", "external minus internal first-paint"),
 }
@@ -76,7 +80,7 @@ def aggregate(rows):
             invalid[(r["metric"],) + key] += 1
             continue
         v = float(r["value"])
-        if r["metric"] == "idle_rss":
+        if r["metric"] in ("idle_rss", "open_vmhwm", "next_vmhwm"):
             v = v / 1024
         m = r["metric"]
         if m == "open_t_image" and r["condition"].startswith("gallery"):

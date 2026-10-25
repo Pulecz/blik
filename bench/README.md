@@ -13,6 +13,12 @@ same way. Results feed the top-level BENCHMARKS.md. sway / wlroots only (uses sw
   not compare with later ones.
 - next-image: key press (a virtual keyboard on /dev/uinput) -> the NEXT image's content on screen.
 - idle CPU% + RSS of the viewer sitting still, focused; occluded CPU% on a hidden workspace.
+- memory and CPU per open and next (T-123, D-183), read from /proc over the viewer's process tree
+  (the pid and its descendants) the moment the probe sees the picture: `open_vmhwm` / `next_vmhwm`
+  (VmHWM summed, kB; the peak so far, so next's is never below open's) and `open_cpu_ms` (spawn ->
+  picture) / `next_cpu_ms` (key -> picture), CPU time as utime + stime + cutime + cstime in 10 ms
+  steps. A child that exited before the read keeps its CPU in its parent and loses its peak.
+  Whether a headless run may stand in for DP-1 on these is bench_kit's ruling (T-123's handoff).
 - gallery-open (stretch): a 10k-file folder opened in the viewer's thumbnail mode -> first thumbnails.
 
 ## Commands

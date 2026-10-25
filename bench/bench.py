@@ -315,6 +315,43 @@ def proc_comm(pid):
         return None
 
 
+def tree_pids(pid):
+    """pid and every descendant alive now, through /proc/<pid>/task/<tid>/children."""
+    out, todo = [], [pid]
+    while todo:
+        p = todo.pop()
+        out.append(p)
+        try:
+            for task in Path(f"/proc/{p}/task").iterdir():
+                todo.extend(int(c) for c in (task / "children").read_text().split())
+        except OSError:
+            continue
+    return out
+
+
+def tree_usage(pid):
+    """T-123: (VmHWM summed in kB, CPU ms summed, processes read) over pid's process tree; None when pid
+    itself is gone. CPU is utime + stime + cutime + cstime, so a reaped child's CPU stays counted in its
+    parent; a child that already exited is lost for the peak. Ticks are USER_HZ: 10 ms steps."""
+    clk = os.sysconf("SC_CLK_TCK")
+    hwm = ticks = n = 0
+    for p in tree_pids(pid):
+        try:
+            st = Path(f"/proc/{p}/stat").read_text()
+            status = Path(f"/proc/{p}/status").read_text()
+        except OSError:
+            if p == pid:
+                return None
+            continue
+        fields = st[st.rindex(")") + 2 :].split()
+        ticks += sum(int(x) for x in fields[11:15])
+        for line in status.splitlines():
+            if line.startswith("VmHWM:"):
+                hwm += int(line.split()[1])
+        n += 1
+    return hwm, ticks * 1000 / clk, n
+
+
 def xwayland_pid(display):
     """The pid of the Xwayland serving `display` (":1"), or None while it is not running (read-only).
     sway double-forks it, so it is known by the display on its command line, not by its parent."""
@@ -1124,6 +1161,7 @@ class Bench:
             writer.writerows(rows)
             return
         t_change, t_image, gray1, dur_max = det
+        usage = tree_usage(proc.pid)  # T-123: read at once, the picture just reached the screen
         add("open_t_map", "ms", (t_map - t0) * 1000, ident)
         add("open_t_change", "ms", ((t_change or t_image) - t0) * 1000, ident)
         add("open_t_image", "ms", (t_image - t0) * 1000, f"{ident}; probe_period_max={dur_max * 1000:.0f}ms")
@@ -1133,6 +1171,12 @@ class Bench:
         except Exception:  # noqa: BLE001
             score = float("nan")
         add("open_ncc_fit", "ratio", score, ident)
+        if usage is None:
+            add("open_vmhwm", "kB", "", "the viewer's process was gone at the read")
+        else:
+            hwm, cpu_ms, n = usage
+            add("open_vmhwm", "kB", hwm, f"VmHWM of {n} process(es) when the picture was on screen")
+            add("open_cpu_ms", "ms", cpu_ms, f"CPU time of {n} process(es), spawn -> picture on screen; 10 ms steps")
         log(f"{viewer.name} {cond} run {run}: map {((t_map - t0) * 1000):.0f} change {(((t_change or t_image) - t0) * 1000):.0f} image {((t_image - t0) * 1000):.0f} ms  ncc {score:.2f}  {ident}")
         if calibrate:
             time.sleep(0.5)
@@ -1214,7 +1258,7 @@ class Bench:
         import plot  # noqa: PLC0415 - sibling module, imported late so bench.py never needs it otherwise
         _header, rows = plot.load(str(self.csv_path))
         data, invalid, versions = plot.aggregate(rows)
-        for metric in ("open_t_image", "open_t_map", "next_t_image", "idle_rss"):
+        for metric in ("open_t_image", "open_t_map", "next_t_image", "idle_rss", "open_vmhwm", "open_cpu_ms", "next_vmhwm", "next_cpu_ms"):
             if metric in data:
                 print(plot.table(metric, data[metric], invalid, versions))
         stamps = [r for r in rows if r["viewer"] == "blik" and r["metric"].startswith("blik_") and r["valid"] == "yes"]
@@ -1271,6 +1315,7 @@ class Bench:
             return
         base = grab(self.region)[0]
         self.probe.clear()
+        before = tree_usage(proc.pid)
         t_key = time.monotonic()
         try:
             self.keys.tap(viewer.next_key)
@@ -1286,7 +1331,13 @@ class Bench:
             self.fail_shot(viewer, cond, run, "next")
             return
         _, t_img, gray2, dur_max = det
+        after = tree_usage(proc.pid)
         add("next_t_image", "ms", (t_img - t_key) * 1000, f"dwell={dwell_ms}; key={viewer.next_key}; tap={(t_key_done - t_key) * 1000:.0f}ms; probe_period_max={dur_max * 1000:.0f}ms")
+        if before is None or after is None:
+            add("next_vmhwm", "kB", "", "the viewer's process was gone at a read")
+        else:
+            add("next_vmhwm", "kB", after[0], f"VmHWM of {after[2]} process(es) when the next picture was on screen")
+            add("next_cpu_ms", "ms", after[1] - before[1], "CPU time of the tree, key -> next picture on screen; 10 ms steps")
         log(f"{viewer.name} {cond} run {run}: next {((t_img - t_key) * 1000):.0f} ms (dwell {dwell_ms})")
         # A third image within 1 s would mean auto-repeat / a double advance.
         time.sleep(1.0)
