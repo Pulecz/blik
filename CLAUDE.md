@@ -156,6 +156,8 @@ keyframe), the grid's abort on portrait phone clips fixed (D-198, shipped 0.6.43
 H-82's notes (journal 0180): video tool progress on the status plate, WebP 23x faster (level 4), turned
 copies `-rot-right` / `-rot-left` (T-133, T-134, D-200); video-test without `load` by default (T-135,
 D-199: 3 min) = 0.6.49 TAGGED (H-83; its notes T-136, T-137).
+A GIF reads only its A-B range (T-136, journal 0181: it decoded to the end of the file since 0.6.48)
+= 0.6.50 for H-84; T-137 (GIF colours) open.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

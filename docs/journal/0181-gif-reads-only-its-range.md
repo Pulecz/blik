@@ -1,8 +1,8 @@
 # 0181 - a GIF reads only its A-B range
 
 - **Date:** 2026-10-25
-- **Commits:** this commit (the fix and its test), 44de810 (the histogram plugin under Rust 1.99's
-  clippy, found by this change's checks)
+- **Commits:** 805612d (the fix and its test), 44de810 (the histogram plugin under Rust 1.99's
+  clippy, found by this change's checks), the release commit of 0.6.50
 - **Tier:** 2
 - **Decisions:** D-197 (the GIF's filters, unchanged), D-200 (its progress: frames read, then
   frames into the encoder)
@@ -76,5 +76,6 @@ second, and the GIF's own length (45 frames for 3 s) was right all along.
 - The owner's H-84 on 0.6.50: a GIF of 15-20 s from early in a long clip finishes in seconds.
 
 ## GUI KB feedback
-- The lesson is committed in the KB itself (`lessons/images-and-video.md`, "A filter that waits
-  for its input's end needs the input bounded").
+- The lesson is committed in the KB itself (gui_lessons_learned d510949,
+  `lessons/images-and-video.md`, "A filter that waits for its input's end needs the input
+  bounded").
