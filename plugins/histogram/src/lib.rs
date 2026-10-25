@@ -25,7 +25,8 @@ pub unsafe extern "C" fn measure(px: *const u8, w: u32, h: u32, out: *mut f32, c
     }
     let px = core::slice::from_raw_parts(px, w as usize * h as usize * 4);
     let mut bins = [0u32; 768];
-    for p in px.chunks_exact(4) {
+    // `px` is whole pixels, so nothing is left over
+    for p in px.as_chunks::<4>().0 {
         if p[3] == 0 {
             continue;
         }

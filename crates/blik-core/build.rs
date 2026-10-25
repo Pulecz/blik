@@ -59,8 +59,9 @@ fn build_plugins() {
             .unwrap_or_else(|e| panic!("plugin {name}: cannot run cargo: {e}"));
         if !status.success() {
             panic!(
-                "plugin {name}: the wasm32 build failed; the `wasm` feature needs Rust's \
-                 wasm32-unknown-unknown target (Arch: the rust-wasm package)"
+                "plugin {name}: the wasm32 build failed (its errors above; under clippy they include \
+                 its lints); a missing target reads \"can't find crate for `core`\": the `wasm` \
+                 feature needs Rust's wasm32-unknown-unknown target (Arch: the rust-wasm package)"
             );
         }
         let wasm = format!("blik_plugin_{}.wasm", name.replace('-', "_"));
