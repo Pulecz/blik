@@ -432,7 +432,8 @@ fn crop_png(
     view_quarters: u8,
     sink: &mut Sink,
 ) -> Result<String, String> {
-    let img = image::open(path).map_err(|e| format!("decode {}: {e}", path.display()))?;
+    let img =
+        crate::decode::open_image(path).map_err(|e| format!("decode {}: {e}", path.display()))?;
     let oriented = apply_orient_dynamic(&img, Orient::from_quarters(view_quarters));
     if rect.x >= oriented.width() || rect.y >= oriented.height() {
         return Err("crop region is outside the image - file kept as is".to_string());
@@ -481,7 +482,8 @@ fn write_png(
     keep_mtime: bool,
     sink: &mut Sink,
 ) -> Result<WriteOutcome, String> {
-    let img = image::open(path).map_err(|e| format!("decode {}: {e}", path.display()))?;
+    let img =
+        crate::decode::open_image(path).map_err(|e| format!("decode {}: {e}", path.display()))?;
     let net = extra;
     let out = apply_orient_dynamic(&img, net);
     let mut bytes = Vec::new();

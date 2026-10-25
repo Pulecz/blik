@@ -127,6 +127,11 @@ const THUMB_WORKERS_RANGE: std::ops::RangeInclusive<i64> = 1..=64;
 pub const DEFAULT_CACHE_MB: usize = 256;
 /// Accepted range for `[perf] cache_mb`: below 32 MiB one 4K frame no longer fits; 4096 is a sanity cap.
 const CACHE_MB_RANGE: std::ops::RangeInclusive<i64> = 32..=4096;
+/// Default ceiling on one picture's decoded pixels in MiB (`[perf] decode_max_mb`, D-202): 2048 = a
+/// 536 MP picture as RGBA. blik's own, in place of the image crate's 512 MiB, which refused a 216 MP PNG.
+pub const DEFAULT_DECODE_MAX_MB: usize = 2048;
+/// Accepted range for `[perf] decode_max_mb`: 256 MiB holds a 67 MP picture; 65536 is a sanity cap.
+const DECODE_MAX_MB_RANGE: std::ops::RangeInclusive<i64> = 256..=65536;
 /// Default slideshow auto-advance interval, seconds (`[view] slideshow_secs`).
 const DEFAULT_SLIDESHOW_SECS: f32 = 4.0;
 /// Default tree panel width in points (`[tree] width`) and its accepted range.
@@ -222,6 +227,9 @@ pub struct LoadedConfig {
     pub thumb_workers: usize,
     /// Viewer decoded-pixel budget in MiB (`[perf] cache_mb`), defaulted + clamped. See [`DEFAULT_CACHE_MB`].
     pub cache_mb: usize,
+    /// Ceiling on one picture's decoded pixels in MiB (`[perf] decode_max_mb`); out of range warns and
+    /// falls back to [`DEFAULT_DECODE_MAX_MB`]. [`load`] hands it to [`crate::decode::set_max_mb`].
+    pub decode_max_mb: usize,
     /// `[perf] gpu` (default true; T-019, D-106): false = render on the CPU (Mesa lavapipe), no VRAM.
     /// The `--no-gpu` flag sets it for one run.
     pub perf_gpu: bool,
@@ -370,6 +378,7 @@ impl LoadedConfig {
             targets: no_targets(),
             thumb_workers: DEFAULT_THUMB_WORKERS,
             cache_mb: DEFAULT_CACHE_MB,
+            decode_max_mb: DEFAULT_DECODE_MAX_MB,
             perf_gpu: true,
             perf_renderer: None,
             perf_thumb_cache: false,
@@ -437,8 +446,14 @@ impl LoadedConfig {
 
 /// Load config from `explicit` if given, else the default path. Missing default file = silent + defaults;
 /// missing explicit file = a warning; a broken file = warnings + defaults. NEVER an error (a viewer must
-/// open).
+/// open). Also sets the process's decode ceiling (`[perf] decode_max_mb`, D-202), so no caller forgets it.
 pub fn load(explicit: Option<&Path>) -> LoadedConfig {
+    let cfg = read_config(explicit);
+    crate::decode::set_max_mb(cfg.decode_max_mb);
+    cfg
+}
+
+fn read_config(explicit: Option<&Path>) -> LoadedConfig {
     let path = match explicit {
         Some(p) => Some(p.to_path_buf()),
         None => config_file(),
@@ -573,6 +588,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
         &[
             "thumb_workers",
             "cache_mb",
+            "decode_max_mb",
             "gpu",
             "renderer",
             "thumb_cache",
@@ -664,6 +680,14 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         "cache_mb",
         &CACHE_MB_RANGE,
         DEFAULT_CACHE_MB,
+        label,
+        w,
+    );
+    cfg.decode_max_mb = perf_integer(
+        &table,
+        "decode_max_mb",
+        &DECODE_MAX_MB_RANGE,
+        DEFAULT_DECODE_MAX_MB,
         label,
         w,
     );
@@ -2582,6 +2606,21 @@ mod tests {
         let cfg = parse("[perf]\ncache_mb = 512\n", "t");
         assert_eq!(cfg.cache_mb, 512);
         assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+    }
+
+    #[test]
+    fn perf_decode_max_mb_parses_defaults_and_falls_back() {
+        assert_eq!(parse("", "t").decode_max_mb, DEFAULT_DECODE_MAX_MB);
+        let cfg = parse("[perf]\ndecode_max_mb = 8192\n", "t");
+        assert_eq!(cfg.decode_max_mb, 8192);
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        let low = parse("[perf]\ndecode_max_mb = 100\n", "t");
+        assert_eq!(low.decode_max_mb, DEFAULT_DECODE_MAX_MB);
+        assert!(
+            low.warnings[0].contains("decode_max_mb 100 is out of 256..65536"),
+            "{:?}",
+            low.warnings
+        );
     }
 
     #[test]

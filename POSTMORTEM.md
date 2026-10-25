@@ -46,6 +46,17 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-10-25 - a valid 216 MP PNG refused: "Memory limit exceeded" (short)
+- What failed: the viewer refused the owner's 12000 x 18000 PNG (18.9 MB) with "decode error:
+  Memory limit exceeded", in every release that decoded PNGs through the image crate.
+- Caught by: the owner: "decodeError: Memory limit exceeded. Should it happen?"
+- Cause: blik never chose a decode limit; the image crate's default (512 MiB of allocations)
+  applied, and the picture's RGB pixels are 648 MB. JPEG and WebP had no limit at all.
+- Fix: (this commit) `[perf] decode_max_mb`, default 2048, checked from the header before any
+  decoder allocates and handed to the image crate (D-202, journal 0183).
+- Lesson: a library's default limit is a decision nobody made; set blik's own, name the key
+  in the refusal.
+
 ## 2026-10-25 - a GIF decoded from A to the end of the video (short)
 - What failed: alt+x `g` (0.6.48, 0.6.49) took about 5 minutes for a 20 s range of a 22.6
   minute episode, where `w` took about 3 s, and the GIF lost many colours.

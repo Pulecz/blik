@@ -5,6 +5,53 @@
 //! optional `heif` feature. `decode()` dispatches by extension then magic bytes.
 
 use crate::{exif, source::Source, DecodedImage, Frames};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// blik's own ceiling on one picture's decoded pixels, in MiB (`[perf] decode_max_mb`, D-202). One value
+/// for the process: [`crate::config::load`] sets it, every decode reads it. Before D-202 blik had none of
+/// its own and inherited the image crate's 512 MiB default, which refused a 216 MP PNG.
+static DECODE_MAX_MB: AtomicUsize = AtomicUsize::new(crate::config::DEFAULT_DECODE_MAX_MB);
+
+/// Set the decode ceiling (`[perf] decode_max_mb`); the config loader calls it.
+pub fn set_max_mb(mb: usize) {
+    DECODE_MAX_MB.store(mb, Ordering::Relaxed);
+}
+
+/// The decode ceiling in MiB.
+pub fn max_mb() -> usize {
+    DECODE_MAX_MB.load(Ordering::Relaxed)
+}
+
+/// The image crate's limits at blik's ceiling, for every place that decodes through it.
+pub fn image_limits() -> image::Limits {
+    limits_for(max_mb())
+}
+
+fn limits_for(max_mb: usize) -> image::Limits {
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(max_mb as u64 * 1024 * 1024);
+    limits
+}
+
+/// `image::open` under blik's ceiling instead of the image crate's default.
+pub fn open_image(path: &std::path::Path) -> image::ImageResult<image::DynamicImage> {
+    let mut reader = image::ImageReader::open(path)?;
+    reader.limits(image_limits());
+    reader.decode()
+}
+
+/// Refuse a picture whose RGBA pixels alone pass the ceiling, before a decoder allocates them; the
+/// message names the size, the need, the limit and the key that moves it.
+fn check_size(width: u32, height: u32, max_mb: usize) -> Result<(), DecodeError> {
+    let need = u64::from(width) * u64::from(height) * 4;
+    if need > max_mb as u64 * 1024 * 1024 {
+        return Err(DecodeError::Format(format!(
+            "{width} x {height} needs {} MB decoded, over the {max_mb} MB limit ([perf] decode_max_mb)",
+            need.div_ceil(1024 * 1024)
+        )));
+    }
+    Ok(())
+}
 
 /// Why a decode failed. A front-end shows this on-canvas; the prefetch cache records it per-index so a bad
 /// file is not retried every frame.
@@ -45,19 +92,35 @@ impl Decoder for ImageDecoder {
     }
 
     fn decode_bytes(&self, bytes: &[u8]) -> Result<DecodedImage, DecodeError> {
-        let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
-            .with_guessed_format()
-            .map_err(|e| DecodeError::Io(e.to_string()))?;
-        let dyn_img = reader
-            .decode()
-            .map_err(|e| DecodeError::Format(e.to_string()))?;
-        let rgba = dyn_img.to_rgba8();
-        Ok(DecodedImage {
-            width: rgba.width(),
-            height: rgba.height(),
-            rgba: rgba.into_raw(),
-        })
+        decode_image_crate(bytes, max_mb())
     }
+}
+
+/// The image crate's decode at a given ceiling. `into_rgba8` keeps an RGBA source's buffer instead of
+/// copying it.
+fn decode_image_crate(bytes: &[u8], max_mb: usize) -> Result<DecodedImage, DecodeError> {
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|e| DecodeError::Io(e.to_string()))?;
+    reader.limits(limits_for(max_mb));
+    let dyn_img = reader
+        .decode()
+        .map_err(|e| DecodeError::Format(e.to_string()))?;
+    let rgba = dyn_img.into_rgba8();
+    Ok(DecodedImage {
+        width: rgba.width(),
+        height: rgba.height(),
+        rgba: rgba.into_raw(),
+    })
+}
+
+/// A raster file's width and height from its header alone, when the image crate can read it.
+fn header_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()
 }
 
 /// Which backend handles these bytes.
@@ -141,7 +204,7 @@ pub fn decode(src: &Source) -> Result<Frames, DecodeError> {
 /// [`decode`] for bytes already in memory (`ext` lowercase, without the dot) - the batch commands read
 /// a file once and need its bytes again for metadata and the byte-for-byte copy.
 pub fn decode_bytes(ext: Option<&str>, bytes: &[u8]) -> Result<Frames, DecodeError> {
-    guarded(|| decode_dispatch(ext, bytes))
+    guarded(|| decode_dispatch(ext, bytes, max_mb()))
 }
 
 /// Run a decoder so that a panic inside it (a third-party decoder meeting a hostile or broken file)
@@ -161,12 +224,17 @@ pub(crate) fn guarded<T>(f: impl FnOnce() -> Result<T, DecodeError>) -> Result<T
     })
 }
 
-fn decode_dispatch(ext: Option<&str>, bytes: &[u8]) -> Result<Frames, DecodeError> {
+fn decode_dispatch(ext: Option<&str>, bytes: &[u8], max_mb: usize) -> Result<Frames, DecodeError> {
     match backend_for(ext, bytes) {
         Backend::Svg => Ok(Frames::still(svg::decode_svg(bytes)?)),
-        Backend::Heif => Ok(Frames::still(heif::decode_heif(bytes)?)),
+        Backend::Heif => Ok(Frames::still(heif::decode_heif(bytes, max_mb)?)),
         Backend::Jxl => Ok(Frames::still(jxl::decode_jxl(bytes)?)),
         Backend::Image => {
+            // The ceiling first (D-202), from the header: libjpeg-turbo and libwebp have no limit of
+            // their own, and the image crate's would fail later with a vaguer message.
+            if let Some((w, h)) = header_size(bytes) {
+                check_size(w, h, max_mb)?;
+            }
             // Animated GIF, or webp that actually has an ANIM chunk, goes through the frame decoder.
             // A STATIC webp (VP8/VP8L, even with a VP8X header) must NOT - image's into_frames expects
             // ANMF frames it lacks and fails. Static webp/png/jpeg take the plain decode below.
@@ -183,7 +251,7 @@ fn decode_dispatch(ext: Option<&str>, bytes: &[u8]) -> Result<Frames, DecodeErro
             };
             let img = match fast {
                 Some(img) => img,
-                None => ImageDecoder.decode_bytes(bytes)?,
+                None => decode_image_crate(bytes, max_mb)?,
             };
             let img = match exif::read_orientation_bytes(bytes) {
                 Some(o) if o != 1 => exif::apply_orientation(img, o),
@@ -336,13 +404,14 @@ mod heif {
     use super::{DecodeError, DecodedImage};
     use libheif_rs::{ColorSpace, HeifContext, LibHeif, RgbChroma};
 
-    pub fn decode_heif(bytes: &[u8]) -> Result<DecodedImage, DecodeError> {
+    pub fn decode_heif(bytes: &[u8], max_mb: usize) -> Result<DecodedImage, DecodeError> {
         let lib = LibHeif::new();
         let ctx = HeifContext::read_from_bytes(bytes)
             .map_err(|e| DecodeError::Format(format!("heif: {e}")))?;
         let handle = ctx
             .primary_image_handle()
             .map_err(|e| DecodeError::Format(format!("heif: {e}")))?;
+        super::check_size(handle.width(), handle.height(), max_mb)?;
         let image = lib
             .decode(&handle, ColorSpace::Rgb(RgbChroma::Rgba), None)
             .map_err(|e| DecodeError::Format(format!("heif: {e}")))?;
@@ -369,7 +438,7 @@ mod heif {
 mod heif {
     use super::{DecodeError, DecodedImage};
 
-    pub fn decode_heif(_bytes: &[u8]) -> Result<DecodedImage, DecodeError> {
+    pub fn decode_heif(_bytes: &[u8], _max_mb: usize) -> Result<DecodedImage, DecodeError> {
         Err(DecodeError::Format(
             "HEIF/AVIF support not compiled in (rebuild with --features heif)".into(),
         ))
@@ -500,6 +569,52 @@ mod tests {
         d.extend_from_slice(b"WEBP");
         d.extend_from_slice(&body);
         d
+    }
+
+    /// A 1100 x 1000 RGB picture in `format`: 4.2 MiB as RGBA, over a 4 MiB ceiling and under 8.
+    fn encoded(format: image::ImageFormat) -> Vec<u8> {
+        let img = image::RgbImage::from_fn(1100, 1000, |x, y| image::Rgb([x as u8, y as u8, 7]));
+        let mut out = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut out), format)
+            .unwrap();
+        out
+    }
+
+    #[test]
+    fn decode_ceiling_refuses_from_the_header_and_names_the_key() {
+        for (format, ext) in [
+            (image::ImageFormat::Png, "png"),
+            (image::ImageFormat::Jpeg, "jpg"),
+        ] {
+            let bytes = encoded(format);
+            let err = decode_dispatch(Some(ext), &bytes, 4)
+                .unwrap_err()
+                .to_string();
+            assert_eq!(
+                err,
+                "decode error: 1100 x 1000 needs 5 MB decoded, over the 4 MB limit ([perf] decode_max_mb)",
+                "{ext}"
+            );
+            let ok = decode_dispatch(Some(ext), &bytes, 8).unwrap();
+            let img = &ok.frames[0].image;
+            assert_eq!((img.width, img.height), (1100, 1000), "{ext}");
+        }
+    }
+
+    #[test]
+    fn image_crate_allocates_up_to_the_ceiling_not_its_own_default() {
+        let bytes = encoded(image::ImageFormat::Png);
+        // 1 MiB: the image crate's own limit trips (3.1 MiB of RGB), proving it follows blik's value.
+        let err = decode_image_crate(&bytes, 1).unwrap_err().to_string();
+        assert!(err.contains("Memory limit exceeded"), "{err}");
+        assert_eq!(
+            decode_image_crate(&bytes, 8).unwrap().rgba.len(),
+            1100 * 1000 * 4
+        );
+        assert_eq!(
+            limits_for(crate::config::DEFAULT_DECODE_MAX_MB).max_alloc,
+            Some(2048 * 1024 * 1024)
+        );
     }
 
     #[test]

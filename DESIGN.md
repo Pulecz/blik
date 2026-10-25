@@ -1465,6 +1465,7 @@ missing here.
 | D-199 | 2026-10-24 | A shorter video test, the package's features kept: every build and `just test` keep `video` (it adds no crate; glow is the default renderer only with it, so a build without it would test wgpu while the package ships glow). `just video-test` runs for changes to video code; its `load` part (D-179's and D-187's bars: 4K60 / 1080p60 dropped frames and CPU against mpv, 18 runs of 12 s) runs only by name (`PARTS=load`), when how a video plays changes, and is left out of `just installed-test` (amends D-188); bench_kit's fleet runs (T-123, T-127) still measure playback. video-test prints each part's seconds | D-188, D-179, 21 | the owner, 2026-10-24 ("8 minutes for video test, that's rough"; picked cutting the suite over a build without `video`, T-135) |
 | D-200 | 2026-10-24 | A running video tool shows how far it is: the share done (ffmpeg's `-progress` output time over the whole it writes; for WebP and GIF frames into the encoder and frames read, `-stats_enc_pre`, since both encoders hold frames to the end; the sheet's frames) as a padded percent on the status line and a 3 px accent bar along the bottom of the status plate, only while the plate shows that tool's line; no other window or overlay. WebP's `compression_level` is 4 (ffmpeg's default), not 6: 6 took 55.5 s against 2.4 s for 18 s of a 1080p60 clip, for a file 3 % smaller | 22 | the owner, 2026-10-24 (H-82: "gif and webp take a long time, they could use a progress bar of some kind"; the plan's approval, T-133) |
 | D-201 | 2026-10-25 | Spike S23 PASS: a libmpv core in software (blik's grid path, D-186) gathers a video's keyframes fast enough for a slideshow in its grid cell: 6 of the worst S22 clip (4K HDR10 HEVC) in 779 ms with the grid core's options, 427 ms with thumbfast's (`vd-lavc-skiploopfilter=all`, `vd-lavc-fast`, `demuxer-readahead-secs=0`, `demuxer-max-bytes=128KiB`, `sws-scaler=fast-bilinear`) on `vd-lavc-threads=2`, load included; 8 of 8 distinct on every clip. A core that gathers keyframes takes those options and 2 threads (peak 314 MB against 864 with libmpv's default threads). The slideshow itself (when it runs, how many frames, how often) waits on the owner's ruling | 21 | spike S23 (spikes/keyframe_slideshow/RESULTS.md, journal 0182), T-125; the owner's pick, 2026-10-25 |
+| D-202 | 2026-10-25 | blik sets its own ceiling on one picture's decoded pixels, `[perf] decode_max_mb` (default 2048 MiB, 256 .. 65536): checked from the header before any decoder allocates, and the image crate's `max_alloc` set to it, in place of the image crate's 512 MiB default, which refused a valid 216 MP PNG. Over it the error names the size, the need, the limit and the key. JPEG XL is not covered yet. A default sized to the machine's RAM is T-141; less memory for huge pictures is T-142 | 19.1 | the owner's PNG (2026-10-25: "decodeError: Memory limit exceeded. Should it happen?") and ruling ("Own camp, 2 GB, configurable"); T-140, journal 0183 |
 
 ## 12. Extensibility architecture
 
@@ -1987,6 +1988,27 @@ first want waits for the first frame. DP-1 screen times: bench_kit's next run.
     journal 0149's, none higher (the internal timers stand in for DP-1, bench_kit:D-040);
   - the screen times (open on 50-58 MP and panoramas) from bench_kit's next DP-1 run, by
     handoff.
+
+### 19.1 blik's own decode ceiling (T-140, D-202)
+Status: AGREED 2026-10-25 (the owner: "Own camp, 2 GB, configurable"); built, journal 0183.
+- **Why.** The owner's 12000 x 18000 PNG (216 MP, 18.9 MB on disk) showed "decode error:
+  Memory limit exceeded". blik never chose a limit: the viewer's PNG decode took the image
+  crate's default `Limits`, 512 MiB of allocations (image 0.25.10 `src/io/limits.rs`), and the
+  picture's RGB pixels alone are 648 MB. JPEG and WebP had no limit at all (libjpeg-turbo,
+  libwebp).
+- **The rule.** `[perf] decode_max_mb` (default 2048, 256 .. 65536; out of range warns and
+  falls back) is the most one picture may take as RGBA (width x height x 4). It is checked
+  from the header before any decoder allocates (image crate formats and the libjpeg-turbo /
+  libwebp fast paths through the image crate's header reader, HEIF / AVIF through libheif's
+  handle), and the image crate's own `max_alloc` is set to it. Over it the picture shows "W x
+  H needs N MB decoded, over the M MB limit ([perf] decode_max_mb)". `config::load` sets the
+  ceiling for the whole process; the edit paths (crop, rotate rewrite) decode under it too.
+- **Not covered:** JPEG XL (libjxl reads its header inside the one decode call); scaled JPEG
+  decodes (thumbnails, first paint) are small by construction and skip the check.
+- **Cost.** An RGB PNG peaks at its RGB buffer plus the RGBA copy (about 1.5 GB for 216 MP);
+  the grid decodes up to `thumb_workers` pictures at once, each under the ceiling. A RAM-sized
+  default is T-141; decoding such a picture in less memory (rows to screen size, tiles on zoom)
+  is T-142.
 
 ## 20. Strip view (T-085; D-156, D-174, D-177)
 BUILT 2026-10-16 (journal 0163). A tall strip (blik-strip-v1, D-174: on the displayed size,
