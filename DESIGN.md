@@ -1475,6 +1475,7 @@ missing here.
 | D-202 | 2026-10-25 | blik sets its own ceiling on one picture's decoded pixels, `[perf] decode_max_mb` (default 2048 MiB, 256 .. 65536): checked from the header before any decoder allocates, and the image crate's `max_alloc` set to it, in place of the image crate's 512 MiB default, which refused a valid 216 MP PNG. Over it the error names the size, the need, the limit and the key. JPEG XL is not covered yet. A default sized to the machine's RAM is T-141; less memory for huge pictures is T-142 | 19.1 | the owner's PNG (2026-10-25: "decodeError: Memory limit exceeded. Should it happen?") and ruling ("Own camp, 2 GB, configurable"); T-140, journal 0183 |
 | D-203 | 2026-10-25 | The first config write (the first-run question's answer and `blik init`) sizes `[perf] decode_max_mb` to the machine: a quarter of the RAM, the RAM counted in whole GiB rounded up (the kernel reports a little less than the installed size: 8 GB -> 2048, 32 GB -> 8192), within 256 .. 65536, written as an active line with a comment naming the RAM; the rest of `[perf]` stays commented. The RAM comes from `/proc/meminfo`'s MemTotal, read-only, once, at that write; an unreadable value leaves the template's 2048. A config already written is never touched | 19.1 | the owner, 2026-10-25 ("detect RAM size on first run and set the decode_max_mb automatically per PC"; "T-141 now"); T-141, journal 0184 |
 | D-204 | 2026-10-25 | The grid's libmpv cores (D-186, one per grid worker) decode with 2 threads (`vd-lavc-threads=2`) instead of libmpv's one per core: on the 8 S22 clips headless the grid's peak RSS fell 2520 -> 1040 MB and a video's frame came sooner (median 110 -> 79 ms, max 246 -> 152). thumbfast's other options (no loop filter, fast decode, no readahead, fast-bilinear scaling) gave another 3 % memory and 5 % time, and stay out: skipping the loop filter can make real low-bitrate H.264 blocky, and the synthetic clips cannot show it | 21 | T-138 (S23, journal 0182), journal 0185 |
+| D-205 | 2026-10-25 | T-142's build: A' first (T-143): the image crate's decoder reads an RGB picture into an RGBA-sized buffer and one back-to-front pass widens it, so a picture's peak is its RGBA size (the number D-202's ceiling counts) for every format the image crate decodes; proved by a memory-cap matrix (`systemd-run --user --scope -p MemoryMax=`, today's build against A'). B (rows streamed to the shown size, S24) is parked as T-144 until a folder of huge PNGs or a machine that refuses one shows the need; C (a raw temporary file for 1:1 past the ceiling, vipsdisp's way) is not taken | 19.1 | the owner, 2026-10-25 ("A' + memory-cap test", after asking why A+B had been recommended first: it rested on the grid's worst case and missed the in-place form); S24, journal 0186 |
 
 ## 12. Extensibility architecture
 
@@ -2021,9 +2022,11 @@ Status: AGREED 2026-10-25 (the owner: "Own camp, 2 GB, configurable"); built, jo
   first-run question, `blik init`) puts down `decode_max_mb` as a quarter of the RAM, counted
   in whole GiB: 8 GB -> 2048, 32 GB -> 8192, this 96 GB box (92 GiB usable) -> 23552. The
   compiled-in default stays 2048 for a machine with no config or an unreadable /proc/meminfo.
-- **Less memory for huge PNGs (T-142, spike S24 PASS, journal 0186): PROPOSED, the owner's to
-  rule.** The viewers read (RESEARCH_big-pictures.md) decode whole; only libvips / vipsdisp
-  decode less. S24 on two 216 MP PNGs (medians of 3, desktop): today 1.0-1.3 s at 1444 MiB;
+- **Less memory for huge PNGs (T-142, spike S24 PASS, journal 0186): RULED 2026-10-25,
+  D-205: A' (in place, all image-crate formats) as T-143 with a memory-cap test; B parked as
+  T-144; C not taken. The options as proposed, kept for the record:** The viewers read
+  (RESEARCH_big-pictures.md) decode whole; only libvips / vipsdisp decode less. S24 on two
+  216 MP PNGs (medians of 3, desktop): today 1.0-1.3 s at 1444 MiB;
   rows streamed into the screen-size picture 1.19-1.35x the time at 8-10 MiB; a full-size
   3440 x 1440 window 21 MiB, 0.5-1.2 s (a re-decode down to its rows); one pass making the
   screen-size picture and a raw RGBA file 1.3-1.6 s, 823 MiB of disk, then 2 ms per window;
@@ -2043,7 +2046,9 @@ Status: AGREED 2026-10-25 (the owner: "Own camp, 2 GB, configurable"); built, jo
     six workers can still ask for 6 x 1.4 GB at once; a 4 GB machine (ceiling 1024 MiB) opens a
     216 MP PNG (824 MiB as RGBA) but peaks at 1.4 GB, and refuses one over 268 MP.
   - A + B combine (A where a whole decode stays, B for the grid and over the ceiling); the
-    session's recommendation, C only if the owner wants full size past the ceiling.
+    session's first recommendation, withdrawn: it rested on the grid's worst case (six huge
+    PNGs at once, seen nowhere) and missed A' - the image crate's own decoder reading into an
+    RGBA-sized buffer, widened in place, the same 864 MB with no second PNG decoder.
 
 ## 20. Strip view (T-085; D-156, D-174, D-177)
 BUILT 2026-10-16 (journal 0163). A tall strip (blik-strip-v1, D-174: on the displayed size,
