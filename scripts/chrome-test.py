@@ -12,7 +12,8 @@ the five menus, toolbar / full: 17 buttons, minimal: neither); an unknown mode w
 in `toolbar` F10 shows the menu bar on the very top with the toolbar below it (D-147), F10 and Esc
 hide it and the toolbar moves back (Esc does not quit); in `minimal` it floats at y=0; a click on the
 toolbar's Next runs the same command as the key; View > Chrome's command switches for the session;
-the first interactive start with no config asks, 1-4 picks, writes the config once (create_new) and
+the first interactive start with no config asks, 1-4 picks, writes the config once (create_new, with
+`[perf] decode_max_mb` a quarter of the RAM, T-141) and
 the next start does not ask; Esc answers minimal; a config that cannot be written leaves a status line
 and the question comes back; a controller-driven start (`--input-ipc-server`) never asks; 10 headless
 minimal starts are no slower than the installed blik's (BLIK_OLD, default /usr/bin/blik;
@@ -92,6 +93,13 @@ def click(pointer, x, y):
     pointer.move_to(x, y)
     time.sleep(0.15)
     pointer.click()
+
+
+def decode_max_for_this_box():
+    """T-141's rule, from /proc/meminfo: a quarter of the RAM counted in whole GiB, 256..65536."""
+    kb = int(re.search(r"^MemTotal:\s+(\d+) kB$", Path("/proc/meminfo").read_text(), re.M).group(1))
+    gib = (kb // 1024 + 1023) // 1024
+    return min(max(gib * 256, 256), 65536)
 
 
 def stop(b, started):
@@ -235,6 +243,10 @@ def run(rig, kb):
         text = cfg_file.read_text() if cfg_file.exists() else ""
         check("the written config is the full template with [ui] chrome = \"toolbar\"",
               '[ui]\nchrome = "toolbar"\n' in text and "[keys.viewer]" in text)
+        want = decode_max_for_this_box()
+        got = re.search(r"^decode_max_mb = (\d+)  # a quarter of this machine's RAM", text, re.M)
+        check(f"and [perf] decode_max_mb sized to this machine's RAM (T-141): {want}",
+              got is not None and int(got.group(1)) == want, got.group(0) if got else "no line")
         check("toolbar shows at once", wait_for(lambda: chrome_line(b) == ("toolbar", "hidden", "17")),
               str(chrome_line(b)))
         stop(b, started)

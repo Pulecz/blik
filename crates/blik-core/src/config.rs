@@ -1890,9 +1890,68 @@ pub enum InitResult {
     Failed(String),
 }
 
-/// Write the complete default config to `file` if it does not already exist. Never overwrites (the upgrade
-/// notice handles later template changes). Creates the parent dir.
-fn init_at(file: &Path) -> InitResult {
+/// The template's commented `[perf]` head that the first config write turns into this machine's own
+/// decode ceiling (T-141, D-203).
+const TEMPLATE_PERF: &str =
+    "# [perf]\n# thumb_workers = 6\n# cache_mb = 256\n# decode_max_mb = 2048\n";
+
+/// The machine's RAM in MiB from `/proc/meminfo`'s `MemTotal` line (kB); None when it is missing or
+/// not a number in kB.
+fn mem_total_mib(meminfo: &str) -> Option<u64> {
+    let rest = meminfo.lines().find_map(|l| l.strip_prefix("MemTotal:"))?;
+    let mut parts = rest.split_whitespace();
+    let kb: u64 = parts.next()?.parse().ok()?;
+    (parts.next() == Some("kB")).then_some(kb / 1024)
+}
+
+/// The RAM in whole GiB, rounded up: the kernel reports a little less than the installed size (an
+/// 8 GB machine about 7.6 GiB).
+fn ram_gib(ram_mib: u64) -> u64 {
+    ram_mib.div_ceil(1024)
+}
+
+/// `[perf] decode_max_mb` for a machine with `ram_mib` of RAM (T-141): a quarter of it, the RAM
+/// counted in whole GiB (8 GB -> 2048, 32 GB -> 8192), within the key's range. Unknown RAM keeps the
+/// default.
+pub fn decode_max_for_ram(ram_mib: Option<u64>) -> usize {
+    let Some(ram) = ram_mib else {
+        return DEFAULT_DECODE_MAX_MB;
+    };
+    let (lo, hi) = (
+        *DECODE_MAX_MB_RANGE.start() as u64,
+        *DECODE_MAX_MB_RANGE.end() as u64,
+    );
+    (ram_gib(ram) * 256).clamp(lo, hi) as usize
+}
+
+/// The template a first config write puts down on this machine: `[perf] decode_max_mb` set from its
+/// RAM, with a comment saying so; unknown RAM leaves the template as shipped (the 2048 default).
+fn machine_config(template: &str, ram_mib: Option<u64>) -> String {
+    let Some(ram) = ram_mib else {
+        return template.to_string();
+    };
+    template.replacen(
+        TEMPLATE_PERF,
+        &format!(
+            "[perf]\n# thumb_workers = 6\n# cache_mb = 256\ndecode_max_mb = {}  # a quarter of this \
+             machine's RAM ({} GiB), set at the first start\n",
+            decode_max_for_ram(Some(ram)),
+            ram_gib(ram)
+        ),
+        1,
+    )
+}
+
+/// This machine's RAM in MiB (`/proc/meminfo`, read-only, D-203); None when it cannot be read.
+fn machine_ram_mib() -> Option<u64> {
+    std::fs::read_to_string("/proc/meminfo")
+        .ok()
+        .and_then(|t| mem_total_mib(&t))
+}
+
+/// Write `text` (the complete config) to `file` if it does not already exist. Never overwrites (the
+/// upgrade notice handles later template changes). Creates the parent dir.
+fn init_at(file: &Path, text: &str) -> InitResult {
     if file.exists() {
         return InitResult::Exists(file.to_path_buf());
     }
@@ -1901,21 +1960,21 @@ fn init_at(file: &Path) -> InitResult {
             return InitResult::Failed(format!("{}: {e}", parent.display()));
         }
     }
-    match std::fs::write(file, DEFAULT_CONFIG) {
+    match std::fs::write(file, text) {
         Ok(()) => InitResult::Written(file.to_path_buf()),
         Err(e) => InitResult::Failed(format!("{}: {e}", file.display())),
     }
 }
 
-/// Seed the user's config with the complete defaults, if absent. Explicit, opt-in - never called on a
-/// normal run or by the package. On a fresh write it also advances the upgrade marker to the current
-/// template, so the very next run does not spuriously write a `config.toml.new` identical to what was
-/// just written.
+/// Seed the user's config with the complete defaults, if absent (`decode_max_mb` sized to this machine,
+/// T-141). Explicit, opt-in - never called on a normal run or by the package. On a fresh write it also
+/// advances the upgrade marker to the current template, so the very next run does not spuriously write
+/// a `config.toml.new` identical to what was just written.
 pub fn init() -> InitResult {
     let Some(file) = config_file() else {
         return InitResult::Failed("no config dir (is HOME set?)".into());
     };
-    let result = init_at(&file);
+    let result = init_at(&file, &machine_config(DEFAULT_CONFIG, machine_ram_mib()));
     if matches!(result, InitResult::Written(_)) {
         if let Some(marker) = state_dir().map(|d| d.join("config-template-id")) {
             if let Some(parent) = marker.parent() {
@@ -1927,19 +1986,21 @@ pub fn init() -> InitResult {
     result
 }
 
-/// The first-run answer (T-062, D-126): the complete template with `[ui] chrome` set, written only
-/// when no config file exists (create_new, never replacing one), and the upgrade marker advanced as
-/// [`init`] does. The GUI calls it once, from the first-run question.
+/// The first-run answer (T-062, D-126): the complete template with `[ui] chrome` set and
+/// `decode_max_mb` sized to this machine (T-141), written only when no config file exists
+/// (create_new, never replacing one), and the upgrade marker advanced as [`init`] does. The GUI calls
+/// it once, from the first-run question.
 pub fn write_first_run(answer: crate::chrome::Chrome) -> Result<PathBuf, String> {
     let file = config_file().ok_or("no config dir (is HOME set?)")?;
     let marker = state_dir().map(|d| d.join("config-template-id"));
-    write_first_run_at(&file, marker.as_deref(), answer)
+    write_first_run_at(&file, marker.as_deref(), answer, machine_ram_mib())
 }
 
 fn write_first_run_at(
     file: &Path,
     marker: Option<&Path>,
     answer: crate::chrome::Chrome,
+    ram_mib: Option<u64>,
 ) -> Result<PathBuf, String> {
     use std::io::Write;
     if let Some(parent) = file.parent() {
@@ -1950,7 +2011,8 @@ fn write_first_run_at(
         .create_new(true)
         .open(file)
         .map_err(|e| format!("{}: {e}", file.display()))?;
-    f.write_all(crate::chrome::first_run_config(DEFAULT_CONFIG, answer).as_bytes())
+    let template = machine_config(DEFAULT_CONFIG, ram_mib);
+    f.write_all(crate::chrome::first_run_config(&template, answer).as_bytes())
         .map_err(|e| format!("{}: {e}", file.display()))?;
     if let Some(m) = marker {
         if let Some(parent) = m.parent() {
@@ -2327,13 +2389,22 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let file = dir.join("config").join("config.toml");
         let marker = dir.join("state").join("config-template-id");
-        let got = write_first_run_at(&file, Some(&marker), crate::chrome::Chrome::Full).unwrap();
+        let got = write_first_run_at(
+            &file,
+            Some(&marker),
+            crate::chrome::Chrome::Full,
+            Some(32_100),
+        )
+        .unwrap();
         assert_eq!(got, file);
         let text = std::fs::read_to_string(&file).unwrap();
-        assert_eq!(parse(&text, "t").ui_chrome, crate::chrome::Chrome::Full);
+        let cfg = parse(&text, "t");
+        assert_eq!(cfg.ui_chrome, crate::chrome::Chrome::Full);
+        assert_eq!(cfg.decode_max_mb, 8192, "a quarter of 32 GiB");
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
         assert_eq!(std::fs::read_to_string(&marker).unwrap(), template_id());
         // a second answer finds the file there: an error, the first file untouched
-        let err = write_first_run_at(&file, Some(&marker), crate::chrome::Chrome::Menus);
+        let err = write_first_run_at(&file, Some(&marker), crate::chrome::Chrome::Menus, None);
         assert!(err.is_err());
         assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
         // the next start sees the marker current: no config.toml.new
@@ -2606,6 +2677,54 @@ mod tests {
         let cfg = parse("[perf]\ncache_mb = 512\n", "t");
         assert_eq!(cfg.cache_mb, 512);
         assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+    }
+
+    #[test]
+    fn decode_max_is_a_quarter_of_the_ram_in_whole_gib() {
+        // MemTotal in MiB as the kernel reports it, a little under the installed size
+        for (ram, want) in [
+            (1_900, 512),     // 2 GB
+            (7_800, 2048),    // 8 GB
+            (15_900, 4096),   // 16 GB
+            (32_100, 8192),   // 32 GB
+            (64_200, 16128),  // 64 GB with 1.3 GiB reserved: 63 GiB
+            (65_100, 16384),  // 64 GB with less reserved
+            (94_104, 23552),  // 92 GiB (this box: 96 GB, part taken by the iGPU)
+            (515_000, 65536), // 512 GB: the range's top
+            (200, 256),       // the range's floor
+        ] {
+            assert_eq!(decode_max_for_ram(Some(ram)), want, "{ram} MiB");
+        }
+        assert_eq!(decode_max_for_ram(None), DEFAULT_DECODE_MAX_MB);
+    }
+
+    #[test]
+    fn mem_total_reads_the_kernel_line_and_nothing_else() {
+        let meminfo = "MemFree:         1000 kB\nMemTotal:       96363216 kB\nSwapTotal: 0 kB\n";
+        assert_eq!(mem_total_mib(meminfo), Some(94_104));
+        assert_eq!(
+            mem_total_mib("MemFree: 1000 kB\n"),
+            None,
+            "no MemTotal line"
+        );
+        assert_eq!(mem_total_mib("MemTotal: lots kB\n"), None, "not a number");
+        assert_eq!(mem_total_mib("MemTotal: 1000 MB\n"), None, "not in kB");
+        assert_eq!(mem_total_mib(""), None);
+    }
+
+    #[test]
+    fn machine_config_sets_the_ceiling_once_and_keeps_the_rest() {
+        assert_eq!(DEFAULT_CONFIG.matches(TEMPLATE_PERF).count(), 1);
+        let text = machine_config(DEFAULT_CONFIG, Some(94_104));
+        let cfg = parse(&text, "t");
+        assert_eq!(cfg.decode_max_mb, 23552);
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        assert!(text.contains("decode_max_mb = 23552  # a quarter of this machine's RAM (92 GiB)"));
+        assert_eq!(
+            cfg.cache_mb, DEFAULT_CACHE_MB,
+            "the other perf lines stay comments"
+        );
+        assert_eq!(machine_config(DEFAULT_CONFIG, None), DEFAULT_CONFIG);
     }
 
     #[test]
@@ -2930,15 +3049,17 @@ mod tests {
     fn init_writes_then_reports_exists() {
         let dir = scratch("init");
         let file = dir.join("config.toml");
-        match init_at(&file) {
+        let text = machine_config(DEFAULT_CONFIG, Some(7_800));
+        match init_at(&file, &text) {
             InitResult::Written(p) => assert_eq!(p, file),
             other => panic!(
                 "expected Written, got {:?}",
                 matches!(other, InitResult::Written(_))
             ),
         }
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), DEFAULT_CONFIG);
-        assert!(matches!(init_at(&file), InitResult::Exists(_)));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+        assert_eq!(parse(&text, "t").decode_max_mb, 2048, "a quarter of 8 GiB");
+        assert!(matches!(init_at(&file, &text), InitResult::Exists(_)));
     }
 
     #[test]

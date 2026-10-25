@@ -204,7 +204,8 @@ next-image) - no sugar, raw CSV + charts in bench/.
   the mouse under `[mouse]`, the background / grid / panel / accent / mark colors under
   `[colors]` (`"#rrggbb"`), the grid decode pool, the viewer's memory budget (`cache_mb`;
   lower it on a small-RAM machine, caveats in the config comments), the largest picture it
-  decodes (`decode_max_mb`, default 2048 MiB of pixels: a 536 MP picture) and the renderer
+  decodes (`decode_max_mb`: the first start writes a quarter of the machine's RAM; 2048 MiB
+  without a config, a 536 MP picture) and the renderer
   (`renderer`: vulkan, the default, takes the least graphics memory; gl opens a little sooner)
   under `[perf]`.
 - Mouse (never required): in the viewer left / right click = next / prev (`[mouse]

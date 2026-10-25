@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0184 | 2026-10-25 | the first config write (first-run answer, `blik init`) sizes `[perf] decode_max_mb` to the machine: a quarter of the RAM in whole GiB (8 GB -> 2048, 32 GB -> 8192, this box 23552); unreadable /proc/meminfo keeps 2048 | (this) | D-203, DESIGN 19.1, T-141 |
 | 0183 | 2026-10-25 | blik's own decode ceiling `[perf] decode_max_mb` (default 2048 MiB): the image crate's 512 MiB default refused a 216 MP PNG; checked from the header before any decoder allocates; the owner's PNG decodes in 1010 ms, peak RSS 1518 MB | (this) | D-202, DESIGN 19.1, T-140 |
 | 0182 | 2026-10-25 | spike S23 PASS: a libmpv core in software gathers 6 keyframes of the worst S22 clip (4K HDR10 HEVC) in 779 ms with the grid core's options, 427 ms with thumbfast's on 2 decoder threads; peak RSS 864 against 314 MB (T-138); the slideshow waits on the owner (T-139) | (this) | D-201, D-186 |
 | 0181 | 2026-10-25 | a GIF reads only its A-B range: `palettegen` waits for its input's end and an output `-t` trims after the graph, so 0.6.48-0.6.49 decoded to the end of the file (huba.mkv: 26.9 -> 4.7 s from 155 s before its end, PSNR 26.4 -> 27.9) | (this) | D-197, D-200 |

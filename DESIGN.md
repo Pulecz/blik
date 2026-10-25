@@ -1466,6 +1466,7 @@ missing here.
 | D-200 | 2026-10-24 | A running video tool shows how far it is: the share done (ffmpeg's `-progress` output time over the whole it writes; for WebP and GIF frames into the encoder and frames read, `-stats_enc_pre`, since both encoders hold frames to the end; the sheet's frames) as a padded percent on the status line and a 3 px accent bar along the bottom of the status plate, only while the plate shows that tool's line; no other window or overlay. WebP's `compression_level` is 4 (ffmpeg's default), not 6: 6 took 55.5 s against 2.4 s for 18 s of a 1080p60 clip, for a file 3 % smaller | 22 | the owner, 2026-10-24 (H-82: "gif and webp take a long time, they could use a progress bar of some kind"; the plan's approval, T-133) |
 | D-201 | 2026-10-25 | Spike S23 PASS: a libmpv core in software (blik's grid path, D-186) gathers a video's keyframes fast enough for a slideshow in its grid cell: 6 of the worst S22 clip (4K HDR10 HEVC) in 779 ms with the grid core's options, 427 ms with thumbfast's (`vd-lavc-skiploopfilter=all`, `vd-lavc-fast`, `demuxer-readahead-secs=0`, `demuxer-max-bytes=128KiB`, `sws-scaler=fast-bilinear`) on `vd-lavc-threads=2`, load included; 8 of 8 distinct on every clip. A core that gathers keyframes takes those options and 2 threads (peak 314 MB against 864 with libmpv's default threads). The slideshow itself (when it runs, how many frames, how often) waits on the owner's ruling | 21 | spike S23 (spikes/keyframe_slideshow/RESULTS.md, journal 0182), T-125; the owner's pick, 2026-10-25 |
 | D-202 | 2026-10-25 | blik sets its own ceiling on one picture's decoded pixels, `[perf] decode_max_mb` (default 2048 MiB, 256 .. 65536): checked from the header before any decoder allocates, and the image crate's `max_alloc` set to it, in place of the image crate's 512 MiB default, which refused a valid 216 MP PNG. Over it the error names the size, the need, the limit and the key. JPEG XL is not covered yet. A default sized to the machine's RAM is T-141; less memory for huge pictures is T-142 | 19.1 | the owner's PNG (2026-10-25: "decodeError: Memory limit exceeded. Should it happen?") and ruling ("Own camp, 2 GB, configurable"); T-140, journal 0183 |
+| D-203 | 2026-10-25 | The first config write (the first-run question's answer and `blik init`) sizes `[perf] decode_max_mb` to the machine: a quarter of the RAM, the RAM counted in whole GiB rounded up (the kernel reports a little less than the installed size: 8 GB -> 2048, 32 GB -> 8192), within 256 .. 65536, written as an active line with a comment naming the RAM; the rest of `[perf]` stays commented. The RAM comes from `/proc/meminfo`'s MemTotal, read-only, once, at that write; an unreadable value leaves the template's 2048. A config already written is never touched | 19.1 | the owner, 2026-10-25 ("detect RAM size on first run and set the decode_max_mb automatically per PC"; "T-141 now"); T-141, journal 0184 |
 
 ## 12. Extensibility architecture
 
@@ -2006,9 +2007,12 @@ Status: AGREED 2026-10-25 (the owner: "Own camp, 2 GB, configurable"); built, jo
 - **Not covered:** JPEG XL (libjxl reads its header inside the one decode call); scaled JPEG
   decodes (thumbnails, first paint) are small by construction and skip the check.
 - **Cost.** An RGB PNG peaks at its RGB buffer plus the RGBA copy (about 1.5 GB for 216 MP);
-  the grid decodes up to `thumb_workers` pictures at once, each under the ceiling. A RAM-sized
-  default is T-141; decoding such a picture in less memory (rows to screen size, tiles on zoom)
-  is T-142.
+  the grid decodes up to `thumb_workers` pictures at once, each under the ceiling. Decoding
+  such a picture in less memory (rows to screen size, tiles on zoom) is T-142.
+- **Sized to the machine (T-141, D-203, built, journal 0184).** The first config write (the
+  first-run question, `blik init`) puts down `decode_max_mb` as a quarter of the RAM, counted
+  in whole GiB: 8 GB -> 2048, 32 GB -> 8192, this 96 GB box (92 GiB usable) -> 23552. The
+  compiled-in default stays 2048 for a machine with no config or an unreadable /proc/meminfo.
 
 ## 20. Strip view (T-085; D-156, D-174, D-177)
 BUILT 2026-10-16 (journal 0163). A tall strip (blik-strip-v1, D-174: on the displayed size,
