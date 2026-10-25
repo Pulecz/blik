@@ -181,6 +181,24 @@ Searches in DESIGN 1. (R) = named, not read yet.
   ffmpegthumbs (KDE, one frame) (R); gst-thumbnailers (R). Thunar's request for frames on hover
   (Xfce bug 15148) was closed WONTFIX: "a separate thumbnailing service" (READ, the bug page).
 
+## Big pictures on limited RAM (searched 2026-10-25, T-142 S24)
+Searches in DESIGN 1. (R) = named, not read yet. Findings in RESEARCH_big-pictures.md.
+- vipsdisp (libvips/vipsdisp, MIT) - READ 2026-10-25 (src/tilesource.c). The closest in method:
+  libvips's viewer; a PNG opened for random access goes to a temporary uncompressed file, zoom
+  levels by subsampling, visible tiles drawn in the background (`vips_sink_screen`).
+- libvips (libvips/libvips, LGPL-2.1-or-later) - READ 2026-10-25 (foreign/spngload.c,
+  foreign/foreign.c): non-interlaced PNG streams row by row; random access to a source over
+  100 MB goes through a temporary file.
+- glycin / Loupe (GNOME/glycin, MPL-2.0 OR LGPL-2.1-or-later) - READ 2026-10-25: PNG decoded
+  whole with no image-crate limits, inside a sandbox limited to 80 % of available memory;
+  `FrameRequest` clip / scale honoured by SVG only.
+- nomacs - READ 2026-10-25: `maxImageAlloc` 2048 MiB, at most half the RAM, configurable.
+- qView - READ 2026-10-25: Qt 6's allocation limit raised to 8 GiB; whole decode.
+- swayimg - READ 2026-10-25: whole decode (`png_read_image`), no limit.
+- pngtile (qmsk/pngtile: PNG decoded once to a memory-mapped uncompressed file) (R);
+  Subsampling Scale Image View (davemorrissey, Android: a low-resolution base plus region-decoded
+  tiles) (R); Tessera (bentleypark, Compose Multiplatform) (R).
+
 ## Out of scope - raster editors (for reference only)
 GIMP, Krita, Pinta, MyPaint, Drawing, KolourPaint, AzPainter, mtPaint, Pixelitor,
 PhotoFlare, and the annotation tools (Satty, Swappy, Gradia). blik defers all pixel/color

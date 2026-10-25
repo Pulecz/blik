@@ -45,6 +45,13 @@ nokey jellyfin" and "github mpv thumbfast fast thumbnails hr-seek"; `pacman -Ss
 `gh search repos lxna`; read from their own repositories: po5/thumbfast (thumbfast.lua, the
 closest in method), irrwahn/ffpreview (ffpreview.py), gitter-badger/lxna (the only copy left of
 the closest in feature), jellyfin issue #11336. Rows: SURVEY "Video previews in a grid".
+2026-10-25, big pictures on limited RAM (T-142, spike S24): the web "image viewer large PNG low
+memory decode tiles", "libvips sequential access png shrink on load memory" and "glycin loupe
+large image tiles frame request memory"; `pacman -Ss
+'glycin|libvips|vipsdisp|qview|swayimg|nomacs|loupe|pngtile|gthumb'`; `gh search repos "png viewer
+huge image low memory"` (nothing) and `gh search repos vipsdisp`; read from their own
+repositories: libvips/vipsdisp (the closest in method), libvips/libvips, GNOME/glycin,
+nomacs/nomacs, jurplel/qView, artemsen/swayimg. Rows: SURVEY "Big pictures on limited RAM".
 
 ## 2. Scope - IS / IS NOT
 
