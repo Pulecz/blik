@@ -79,3 +79,9 @@ second, and the GIF's own length (45 frames for 3 s) was right all along.
 - The lesson is committed in the KB itself (gui_lessons_learned d510949,
   `lessons/images-and-video.md`, "A filter that waits for its input's end needs the input
   bounded").
+
+## The fleet's video run on 0.6.50 (B-29)
+The owner, 2026-10-25: "there is 3 reliable pcs now, testpc, z20 and laptop"; the pick for
+them is batch 1's blik-against-mpv run again, on 0.6.50 (handoff to bench_kit the same day). It
+gives laptop its first numbers, gives T-126 a baseline on a third box, and is where a playback
+regression shows now that `just video-test` leaves out its `load` part (D-199).
