@@ -38,6 +38,13 @@ tool ffmpeg keyframe open source" and "mpv script cut A-B loop to file ffmpeg we
 `pacman -Ss 'losslesscut|mpv-webm|mpv-cut|avidemux'` (Avidemux only); read from their own
 repositories: mifi/lossless-cut (useFfmpegOperations.ts) and ekisu/mpv-webm (formats/gif,
 formats/webp). Rows: SURVEY "Video file tools".
+2026-10-25, a keyframe slideshow in a video's grid cell (T-125, spike S23): the web "video
+thumbnail hover preview keyframes file manager linux", "trickplay thumbnails ffmpeg skip_frame
+nokey jellyfin" and "github mpv thumbfast fast thumbnails hr-seek"; `pacman -Ss
+'thumbnailer|thumbfast'` (ffmpegthumbnailer, gst-thumbnailers, kdegraphics-thumbnailers);
+`gh search repos lxna`; read from their own repositories: po5/thumbfast (thumbfast.lua, the
+closest in method), irrwahn/ffpreview (ffpreview.py), gitter-badger/lxna (the only copy left of
+the closest in feature), jellyfin issue #11336. Rows: SURVEY "Video previews in a grid".
 
 ## 2. Scope - IS / IS NOT
 

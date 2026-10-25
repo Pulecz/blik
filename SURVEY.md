@@ -157,6 +157,30 @@ Searches in DESIGN 1. (R) = named, not read yet.
   mpv-gif-generator (DanSM-5) (R); Avidemux (the Arch package, filter / re-encode / split)
   (R).
 
+## Video previews in a grid (searched 2026-10-25, T-125 S23)
+Searches in DESIGN 1. (R) = named, not read yet.
+- thumbfast (po5/thumbfast, MPL-2.0) - READ 2026-10-25 (thumbfast.lua). The closest in method:
+  one headless mpv per file, spawned once and driven over IPC; on files of 30 s or more
+  `--hr-seek=no` and `seek T absolute+keyframes` first, an exact seek about 0.1 s later;
+  `--vd-lavc-skiploopfilter=all`, `--vd-lavc-fast`, `--vd-lavc-threads=2`,
+  `--demuxer-readahead-secs=0`, `--demuxer-max-bytes=128KiB`, `--hwdec=no`,
+  `--sws-scaler=fast-bilinear`; raw BGRA to a file (`--ovc=rawvideo --of=image2 --ofopts=update=1`).
+  Taken for S23's libmpv approach: the kept core, the keyframe seek, the skipped loop filter,
+  `vd-lavc-fast`, the small demuxer buffers.
+- Jellyfin trickplay (jellyfin/jellyfin) - issue #11336 READ 2026-10-25 (not the code):
+  `-skip_frame nokey` before `-i` with the `fps` filter and `-vsync passthrough` ran 110x faster
+  (2.2 -> 244 frames a second, a Ryzen 7950X3D); closed by PR #11511 (R); QSV and CUVID ignore
+  `skip_frame`. Taken for S23's libav approach: decode keyframes only.
+- ffpreview (irrwahn/ffpreview, BSD-3-Clause) - READ 2026-10-25 (ffpreview.py): its `iframe`
+  method is `select=eq(pict_type\,I)` after the decoder, so every frame is decoded. Not taken.
+- Lxna (omnius-labs/lxna; a file manager whose "Dynamic Thumbnail Preview" cycles several frames
+  of a video, the closest in feature): the repository is gone (404, 2026-10-25); the surviving
+  copy gitter-badger/lxna (MIT, C#, 2019) holds only a list of video extensions
+  (ThumbnailCacheStorage.cs), no video code. READ; nothing to take.
+- ffmpegthumbnailer (Arch extra 2.3.1, one frame per file) (R); kdegraphics-thumbnailers /
+  ffmpegthumbs (KDE, one frame) (R); gst-thumbnailers (R). Thunar's request for frames on hover
+  (Xfce bug 15148) was closed WONTFIX: "a separate thumbnailing service" (READ, the bug page).
+
 ## Out of scope - raster editors (for reference only)
 GIMP, Krita, Pinta, MyPaint, Drawing, KolourPaint, AzPainter, mtPaint, Pixelitor,
 PhotoFlare, and the annotation tools (Satty, Swappy, Gradia). blik defers all pixel/color
