@@ -1464,6 +1464,7 @@ missing here.
 | D-198 | 2026-10-24 | The grid's and the sheet's libmpv core (software render) runs with `video-rotate=no` and turns each frame by the file's own flag (`current-tracks/video/demux-rotation`, 90 / 180 / 270 clockwise as EXIF orientations 6 / 3 / 8); alt+x `r` reads the same flag. libmpv 0.41's software renderer asserts in `mp_image_crop` on a 90 / 270 flag and aborts the process | 21, 22 | the session, 2026-10-24 (the installed 0.6.47's grid aborted on a 90-degree clip; video-test part `rotated`) |
 | D-199 | 2026-10-24 | A shorter video test, the package's features kept: every build and `just test` keep `video` (it adds no crate; glow is the default renderer only with it, so a build without it would test wgpu while the package ships glow). `just video-test` runs for changes to video code; its `load` part (D-179's and D-187's bars: 4K60 / 1080p60 dropped frames and CPU against mpv, 18 runs of 12 s) runs only by name (`PARTS=load`), when how a video plays changes, and is left out of `just installed-test` (amends D-188); bench_kit's fleet runs (T-123, T-127) still measure playback. video-test prints each part's seconds | D-188, D-179, 21 | the owner, 2026-10-24 ("8 minutes for video test, that's rough"; picked cutting the suite over a build without `video`, T-135) |
 | D-200 | 2026-10-24 | A running video tool shows how far it is: the share done (ffmpeg's `-progress` output time over the whole it writes; for WebP and GIF frames into the encoder and frames read, `-stats_enc_pre`, since both encoders hold frames to the end; the sheet's frames) as a padded percent on the status line and a 3 px accent bar along the bottom of the status plate, only while the plate shows that tool's line; no other window or overlay. WebP's `compression_level` is 4 (ffmpeg's default), not 6: 6 took 55.5 s against 2.4 s for 18 s of a 1080p60 clip, for a file 3 % smaller | 22 | the owner, 2026-10-24 (H-82: "gif and webp take a long time, they could use a progress bar of some kind"; the plan's approval, T-133) |
+| D-201 | 2026-10-25 | Spike S23 PASS: a libmpv core in software (blik's grid path, D-186) gathers a video's keyframes fast enough for a slideshow in its grid cell: 6 of the worst S22 clip (4K HDR10 HEVC) in 779 ms with the grid core's options, 427 ms with thumbfast's (`vd-lavc-skiploopfilter=all`, `vd-lavc-fast`, `demuxer-readahead-secs=0`, `demuxer-max-bytes=128KiB`, `sws-scaler=fast-bilinear`) on `vd-lavc-threads=2`, load included; 8 of 8 distinct on every clip. A core that gathers keyframes takes those options and 2 threads (peak 314 MB against 864 with libmpv's default threads). The slideshow itself (when it runs, how many frames, how often) waits on the owner's ruling | 21 | spike S23 (spikes/keyframe_slideshow/RESULTS.md, journal 0182), T-125; the owner's pick, 2026-10-25 |
 
 ## 12. Extensibility architecture
 
@@ -2071,8 +2072,10 @@ the core of the mpv program, so a folder of pictures and videos is one list (D-1
   turns them by the file's rotation flag itself (D-198): libmpv 0.41's software renderer
   aborted the whole process on a clip flagged 90 or 270 degrees (every portrait phone video),
   0.6.43 to 0.6.47 (journal 0179).
-- **Later (TASKS):** a keyframe slideshow in thumbnails (spike S23, T-125); the video file
-  tools (T-118, T-120, T-121, T-122) are DESIGN 22.
+- **Later (TASKS):** a keyframe slideshow in thumbnails (spike S23 PASS, D-201: 6 keyframes of a
+  4K HEVC clip in under 0.5 s on 2 decoder threads; the feature waits on the owner's ruling); the
+  grid core's own decoder threads and memory (T-138); the video file tools (T-118, T-120, T-121,
+  T-122) are DESIGN 22.
 
 ## 22. Video file tools (T-118, T-120, T-121, T-122; D-182, D-197)
 BUILT 2026-10-24 (journal 0179; the owner's pick; the plan's approval agreed the keys and the

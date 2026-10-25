@@ -1,0 +1,18 @@
+[package]
+name = "blik-spike-s23-keyframe-slideshow"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "keyframe-slideshow"
+path = "src/main.rs"
+
+# Standalone spike: its own workspace so it never joins the blik app workspace.
+[workspace]
+
+# No crates: libmpv through a few hand-written declarations (the system mpv 0.41).
+[dependencies]
+
+[profile.release]
+opt-level = 3
