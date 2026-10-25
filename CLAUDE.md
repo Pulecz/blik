@@ -157,8 +157,8 @@ H-82's notes (journal 0180): video tool progress on the status plate, WebP 23x f
 copies `-rot-right` / `-rot-left` (T-133, T-134, D-200); video-test without `load` by default (T-135,
 D-199: 3 min) = 0.6.49 TAGGED (H-83; its notes T-136, T-137).
 A GIF reads only its A-B range (T-136, journal 0181: it decoded to the end of the file since 0.6.48)
-= 0.6.50; T-137 (GIF colours) open. B-29 filed for testpc and z20 (B-28 repeats; laptop waits on
-its VA-API driver). blik's own decode ceiling `[perf] decode_max_mb` (T-140, D-202, journal 0183: the
+= 0.6.50; T-137 (GIF colours) open. B-29 filed (B-28 repeats on testpc and z20;
+laptop 48 PASS). blik's own decode ceiling `[perf] decode_max_mb` (T-140, D-202, journal 0183: the
 image crate's 512 MiB default refused a 216 MP PNG) = 0.6.51 TAGGED (H-85; T-136 done, T-137 closed).
 
 ## Self-test (before the first edit of a session)

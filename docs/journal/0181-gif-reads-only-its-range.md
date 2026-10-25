@@ -97,5 +97,7 @@ every row valid, no refusal); `--judge` per CSV, verdicts in
 - z20: fullscreen 0 / 1 FAIL / 23, window 1 PASS / 0 / 23. H.264 Full HD: blik drops 186-235
   where mpv drops 38-160; leningradskaya-aerial fullscreen FAILs at 23 / 0, CPU 32.4 / 12.4 %.
   Medians: 1330 / 1134, 408 / 42, 784 / 607 ms.
-- Verdict: B-28 repeats; no playback regression from 0.6.45 to 0.6.50. laptop waits on its
-  VA-API driver (owner 2026-10-25: exarch installs it first); its half follows by handoff.
+- Verdict: B-28 repeats; no playback regression from 0.6.45 to 0.6.50.
+- laptop (later the same day, after exarch's VA-API driver; blik 0.6.51, playback unchanged;
+  120 min): 24 PASS in each condition, every codec in hardware; blik's CPU 1.16-1.53x mpv's,
+  0 drops in every judged row; medians 603 / 254, 323 / 113, 271 / 76 ms; grid median 214 ms.

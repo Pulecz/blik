@@ -41,7 +41,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-26 | 2026-10-16 | blik 0.6.41 / 0.6.42 (system libjxl) | z20, testpc | JPEG XL on each box's screen (section "Other screens") | 0166, 0168 |
 | B-27 | 2026-10-16 | blik on glow vs wgpu | desktop headless | section "T-117": the 5 % bar missed on VRAM | 0170 (order in the day UNVERIFIED) |
 | B-28 | 2026-10-17 | blik 0.6.45 vs mpv 0.41, 24 clips | z20, testpc, yoga3050 | `2026-10-17-videos-fleet.verdict.md`; section "Videos ... batch 1" | 0176 |
-| B-29 | 2026-10-25 | blik 0.6.50 vs mpv 0.41, 24 clips (batch 1 again) | testpc, z20; laptop waits on its VA-API driver | `2026-10-25-videos-b29.verdict.md`; section "Videos ... B-29": B-28 repeats, no playback regression | 0181 |
+| B-29 | 2026-10-25 | blik 0.6.50 vs mpv 0.41, 24 clips (batch 1 again) | testpc, z20, laptop | `2026-10-25-videos-b29.verdict.md`; section "Videos ... B-29": B-28 repeats, no playback regression; laptop 48 PASS | 0181 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -155,8 +155,8 @@ and its CPU within 1.5x or 2 points of mpv's; BOTH-DROP = mpv itself drops over 
 ## Videos: blik against mpv, batch 1 again on 0.6.50 (2026-10-25, B-29, bench_kit)
 B-28's run on 0.6.45's playback path (0.6.46-0.6.50 left it alone), judged the same way
 (journal 0181, verdicts and paths in `bench/results/2026-10-25-videos-b29.verdict.md`).
-laptop waits on its VA-API driver (exarch installs it first, owner 2026-10-25); its half
-follows. Medians pool both conditions.
+laptop ran after exarch installed its VA-API driver, on 0.6.51's release build (playback
+unchanged). Medians pool both conditions.
 
 | box | condition | PASS | FAIL | BOTH-DROP | first frame blik / mpv | seek 10 s blik / mpv |
 |---|---|---|---|---|---|---|
@@ -164,13 +164,18 @@ follows. Medians pool both conditions.
 | testpc | window | 12 | 0 | 12 | (pooled) | (pooled) |
 | z20 | fullscreen | 0 | 1 | 23 | 1330 / 1134 ms | 408 / 42 ms |
 | z20 | window | 1 | 0 | 23 | (pooled) | (pooled) |
+| laptop | fullscreen | 24 | 0 | 0 | 603 / 254 ms | 323 / 113 ms |
+| laptop | window | 24 | 0 | 0 | (pooled) | (pooled) |
 
 - testpc's BOTH-DROPs are its 57.731 Hz output: both players drop 22-27 of 713-719 frames
   on the 60 fps clips (3.8 % = 27 frames).
 - z20's H.264 Full HD is again the one blik-only gap: blik drops 186-235 where mpv drops
   38-160 (granvia-snow, supertree-night; mpv's own drops make them BOTH-DROP this time, they
   were FAILs in B-28), and leningradskaya-aerial fullscreen FAILs at 23 / 0 drops, CPU 2.60x.
-- Grid frames: testpc 24, median 294 ms, max 821 ms; z20 22, median 1848 ms, max 5546 ms.
+- laptop decodes every codec in hardware (vaapi): all 48 rows PASS, blik's CPU 1.16-1.53x
+  mpv's (+1.4 to +2.6 points), 0 drops in every judged row.
+- Grid frames: testpc 24, median 294 ms, max 821 ms; z20 22, median 1848 ms, max 5546 ms;
+  laptop 24, median 214 ms, max 707 ms.
 
 ## T-081: big JPEGs on DP-1 (2026-10-15, blik 0.6.38, run t081-dp1 by bench_kit)
 The same chunks as baseline-public, with swayimg and qView as controls; journal 0151 has the
