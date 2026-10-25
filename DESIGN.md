@@ -2021,6 +2021,29 @@ Status: AGREED 2026-10-25 (the owner: "Own camp, 2 GB, configurable"); built, jo
   first-run question, `blik init`) puts down `decode_max_mb` as a quarter of the RAM, counted
   in whole GiB: 8 GB -> 2048, 32 GB -> 8192, this 96 GB box (92 GiB usable) -> 23552. The
   compiled-in default stays 2048 for a machine with no config or an unreadable /proc/meminfo.
+- **Less memory for huge PNGs (T-142, spike S24 PASS, journal 0186): PROPOSED, the owner's to
+  rule.** The viewers read (RESEARCH_big-pictures.md) decode whole; only libvips / vipsdisp
+  decode less. S24 on two 216 MP PNGs (medians of 3, desktop): today 1.0-1.3 s at 1444 MiB;
+  rows streamed into the screen-size picture 1.19-1.35x the time at 8-10 MiB; a full-size
+  3440 x 1440 window 21 MiB, 0.5-1.2 s (a re-decode down to its rows); one pass making the
+  screen-size picture and a raw RGBA file 1.3-1.6 s, 823 MiB of disk, then 2 ms per window;
+  rows into one RGBA buffer 827 MiB at 1.11-1.14x. Today a grid cell of any non-JPEG is a
+  whole decode (`thumbs.rs` `decode_bytes_thumb`), six at once. Options, none built:
+  - A. Rows into one RGBA buffer for a PNG's whole decode: 1444 -> 827 MiB. Against: a second
+    PNG path beside the image crate's; 11-14 % slower on every big PNG.
+  - B. Streamed to the shown size: grid cells of PNGs, and the viewer's fit of a PNG over the
+    ceiling (shown at fit instead of refused, zoom past fit refused with the ceiling's line).
+    Against: zooming a big PNG under the ceiling decodes it twice (fit, then whole); a box
+    filter beside the current scaler; interlaced PNGs keep today's path.
+  - C. B plus full size over the ceiling from a raw file in $XDG_CACHE_HOME (vipsdisp's way).
+    Against: the largest: the viewer draws windows instead of one texture, w x h x 4 bytes of
+    disk per open (a free-space check, removal on exit and after a crash), a cold read is
+    unmeasured.
+  - D. Nothing: D-203's ceiling already opens 536 MP on an 8 GB machine. Against: the grid's
+    six workers can still ask for 6 x 1.4 GB at once; a 4 GB machine (ceiling 1024 MiB) opens a
+    216 MP PNG (824 MiB as RGBA) but peaks at 1.4 GB, and refuses one over 268 MP.
+  - A + B combine (A where a whole decode stays, B for the grid and over the ceiling); the
+    session's recommendation, C only if the owner wants full size past the ceiling.
 
 ## 20. Strip view (T-085; D-156, D-174, D-177)
 BUILT 2026-10-16 (journal 0163). A tall strip (blik-strip-v1, D-174: on the displayed size,

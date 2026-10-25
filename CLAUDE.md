@@ -160,6 +160,9 @@ A GIF reads only its A-B range (T-136, journal 0181: it decoded to the end of th
 = 0.6.50; T-137 (GIF colours) open. B-29 filed (B-28 repeats on testpc and z20;
 laptop 48 PASS). blik's own decode ceiling `[perf] decode_max_mb` (T-140, D-202, journal 0183: the
 image crate's 512 MiB default refused a 216 MP PNG) = 0.6.51 TAGGED (H-85; T-136 done, T-137 closed).
+The first config write sizes decode_max_mb to a quarter of the RAM (T-141, D-203, journal 0184); the
+grid's libmpv cores on 2 threads, peak 2.5 -> 1.0 GB (T-138, D-204, journal 0185); T-142 researched,
+S24 PASS (journal 0186: a 216 MP PNG streamed fits the screen at 10 MiB, not 1444); options A-D the owner's.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

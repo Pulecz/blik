@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0186 | 2026-10-25 | huge pictures on limited RAM (T-142): six viewers read, all but libvips decode whole; spike S24 PASS: a 216 MP PNG streamed row by row fits the screen at 8-10 MiB (today 1444) in 1.19-1.35x the time, a 1:1 window 21 MiB; options A-D in DESIGN 19.1 for the owner | 84cbc31, 0be6c6b, (this) | 19.1 |
 | 0185 | 2026-10-25 | the grid's libmpv cores decode on 2 threads (`vd-lavc-threads=2`, not one per core): on the S22 clips the grid's peak RSS 2520 -> 1040 MB, a frame's median 110 -> 79 ms; thumbfast's other options (+3 % / +5 %) left out | (this) | D-204, DESIGN 21, T-138 |
 | 0184 | 2026-10-25 | the first config write (first-run answer, `blik init`) sizes `[perf] decode_max_mb` to the machine: a quarter of the RAM in whole GiB (8 GB -> 2048, 32 GB -> 8192, this box 23552); unreadable /proc/meminfo keeps 2048 | (this) | D-203, DESIGN 19.1, T-141 |
 | 0183 | 2026-10-25 | blik's own decode ceiling `[perf] decode_max_mb` (default 2048 MiB): the image crate's 512 MiB default refused a 216 MP PNG; checked from the header before any decoder allocates; the owner's PNG decodes in 1010 ms, peak RSS 1518 MB | (this) | D-202, DESIGN 19.1, T-140 |

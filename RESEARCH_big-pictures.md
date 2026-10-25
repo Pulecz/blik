@@ -2,7 +2,10 @@
 
 Status: LIVING inventory (edit any time; verdicts live only in DESIGN.md, 19.1). Last verified:
 2026-10-25. Changelog: 2026-10-25 written for T-142 (the owner: "figure out loading such big
-image with limited RAM"); searches in DESIGN 1, rows in SURVEY "Big pictures on limited RAM".
+image with limited RAM"); searches in DESIGN 1, rows in SURVEY "Big pictures on limited RAM";
+2026-10-25 approaches 2-4 measured by spike S24 (spikes/big_png/RESULTS.md, journal 0186).
+- blik: MISSING streamed decode (every PNG decodes whole, the grid's cells too); HAVE the
+  ceiling (D-202, D-203).
 - Source read: shallow clones of each tool's own repository, 2026-10-25, HEADs named per
   section. The installed packages (swayimg 5.6, qView 7.1, nomacs 3.23.3, loupe 51.0, glycin
   2.2.3, libvips 8.18.7) were not launched for this pass.
@@ -70,5 +73,7 @@ image with limited RAM"); searches in DESIGN 1, rows in SURVEY "Big pictures on 
    picture while it is shown, plus one decode pass.
 4. **Re-stream for each 1:1 window** (no tool does it): no disk use, but every pan to a lower
    part decodes from the top again.
-Spike S24 (spikes/big_png) measures 2, 3 and 4 against today's decode, and `vips thumbnail` as
-the reference.
+Spike S24 (spikes/big_png, PASS) measured 2, 3 and 4 against today's decode, and `vips
+thumbnail` as the reference. On a 216 MP PNG: today 1444 MiB; approach 2 at 8-10 MiB in
+1.19-1.35x the time; approach 3 one pass of 1.3-1.6 s, 823 MiB of disk, 2 ms per window;
+approach 4 21 MiB and 0.5-1.2 s per window.
