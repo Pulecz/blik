@@ -22,22 +22,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-85** (2026-10-25, the 0.6.51 package test, T-136 / T-137 / T-140, D-197, D-202; replaces
-  H-84, which never ran)
-  Install 0.6.51, then the script asks for the path of a long clip (type
-  ~/tmp/blik_bug/huba.mkv, the one whose GIF took 5 minutes; Enter alone takes a 20 s
-  CC0 clip, which cannot show the fix), copies it to ~/tmp/blik_test/h85 and opens the copy in
-  blik. There you set A and B 15 to 20 s apart early in the clip with mpv's `l`, then alt+x `g`
-  (it should finish within about 10 s, where 0.6.49 took about 5 minutes) and alt+x `w`; blik
-  then opens the GIF and the WebP by their own names (Right / Left between them); two y / n
-  questions and one line on the colours. Last, it copies your 12000 x 18000 PNG
-  (~/tmp/blik-bench/img-pics3/ep0mrmz61gxh1.png, which 0.6.50 refused with "decode
-  error: Memory limit exceeded") and opens the copy: the picture shows, `+` zooms in, `-` zooms out;
-  one y / n. The headless suites already ran on this build; the log holds answers and counts
-  only.
-  1. `cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h85.sh`
-  Report back "done"; the session reads h85.log itself.
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no

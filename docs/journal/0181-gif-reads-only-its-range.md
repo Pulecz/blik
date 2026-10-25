@@ -73,7 +73,9 @@ second, and the GIF's own length (45 frames for 3 s) was right all along.
 - `cargo test -p blik-core --lib videotools` (11 tests; `gif_palette_comes_from_the_range` says
   its dB on a failure).
 - `PARTS=tools just video-test` -> 52/52.
-- The owner's H-85 on 0.6.51 (H-84 never ran): a GIF of 15-20 s from early in a long clip finishes in seconds.
+- The owner's H-85 on 0.6.51 (H-84 never ran), PASSED 2026-10-25: huba.mkv's range 14.3-41.6 s
+  made its GIF within about 10 s ("gif time: y"), GIF and WebP both made; the GIF's colours
+  close to the WebP's ("yes", "everything is good now"), so T-137 closed.
 
 ## GUI KB feedback
 - The lesson is committed in the KB itself (gui_lessons_learned d510949,

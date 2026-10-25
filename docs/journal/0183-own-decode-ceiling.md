@@ -96,7 +96,8 @@ frame (that the cache keeps only the fit copy is UNVERIFIED); `equal` (zoom in) 
   `image_crate_allocates_up_to_the_ceiling_not_its_own_default`,
   `perf_decode_max_mb_parses_defaults_and_falls_back`).
 - `blik --selftest-decode DIR` on a folder with a 12000 x 18000 PNG: `1 ok`, `largest 216.0 MP`.
-- The owner's H-85 step 5: the PNG opens in the viewer, `+` zooms in.
+- The owner's H-85 step 5, PASSED 2026-10-25 on the 0.6.51 package: the PNG shows with no
+  error line and `+` zooms in ("big png: yes").
 
 ## Rust KB feedback
 - The lesson ("a library's default limit is a decision you did not make") is committed in the
