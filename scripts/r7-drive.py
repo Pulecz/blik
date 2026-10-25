@@ -29,6 +29,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import socket
@@ -79,9 +80,9 @@ def summary(xs, unit="ms"):
 class Blik:
     """One blik process; its output lines kept with the driver's arrival time."""
 
-    def __init__(self, exe, env, args, cwd):
+    def __init__(self, exe, env, args, cwd, wrap=()):
         self.t0 = time.monotonic()
-        self.proc = subprocess.Popen([exe, *args], env=env, cwd=cwd, stdout=subprocess.PIPE,
+        self.proc = subprocess.Popen([*wrap, exe, *args], env=env, cwd=cwd, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, text=True, start_new_session=True)
         self.out, self.err = [], []
         for stream, sink in ((self.proc.stdout, self.out), (self.proc.stderr, self.err)):
@@ -196,7 +197,7 @@ def run_mode(name, a, blik_env, drv_env, kb):
         say(f"== mode {name}")
         stamps, paint, spawn_paint, spawn_full, renderer = {}, {}, [], [], None
         for i in range(a.opens):
-            b = Blik(a.blik, env, args, work)
+            b = Blik(a.blik, env, args, work, shlex.split(a.wrap))
             hit = b.find(lambda l: l.startswith("blik: first-paint "), timeout=a.timeout)
             if hit is None:
                 code = b.proc.poll()
@@ -340,6 +341,8 @@ def main():
     p.add_argument("--steps", type=int, default=5)
     p.add_argument("--timeout", type=float, default=60.0)
     p.add_argument("--kit", action="store_true", help="run in bench_kit's private headless sway")
+    p.add_argument("--wrap", default="", help="a command put before blik's (T-143: `sh capwrap.sh 1536`, a memory "
+                   "cap); it must exec blik, so the pid read for RSS and CPU stays blik's")
     p.add_argument("--self-check", action="store_true", help="test the output guard and exit")
     p.add_argument("--on-battery", action="store_true", help="run on battery power (refused by default)")
     a = p.parse_args()

@@ -163,6 +163,9 @@ image crate's 512 MiB default refused a 216 MP PNG) = 0.6.51 TAGGED (H-85; T-136
 The first config write sizes decode_max_mb to a quarter of the RAM (T-141, D-203, journal 0184); the
 grid's libmpv cores on 2 threads, peak 2.5 -> 1.0 GB (T-138, D-204, journal 0185); T-142 researched,
 S24 PASS (journal 0186: a 216 MP PNG streamed fits the screen at 10 MiB, not 1444); options A-D the owner's.
+T-123 split in four (T-145 .. T-147); its part 1, peak memory and CPU per open and next in bench.py (journal
+0187), waits on bench_kit's run (B-30). A' ruled (D-205): one RGBA buffer, widened in place (T-143, journal
+0188: 216 MP PNG 1868 -> 1250 MB, shown under a 1.5 GB cap; `just memcap-test`); B parked (T-144).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

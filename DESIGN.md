@@ -2015,9 +2015,10 @@ Status: AGREED 2026-10-25 (the owner: "Own camp, 2 GB, configurable"); built, jo
   ceiling for the whole process; the edit paths (crop, rotate rewrite) decode under it too.
 - **Not covered:** JPEG XL (libjxl reads its header inside the one decode call); scaled JPEG
   decodes (thumbnails, first paint) are small by construction and skip the check.
-- **Cost.** An RGB PNG peaks at its RGB buffer plus the RGBA copy (about 1.5 GB for 216 MP);
-  the grid decodes up to `thumb_workers` pictures at once, each under the ceiling. Decoding
-  such a picture in less memory (rows to screen size, tiles on zoom) is T-142.
+- **Cost.** An RGB PNG peaked at its RGB buffer plus the RGBA copy (about 1.5 GB for 216 MP;
+  superseded by T-143 below: its RGBA size since journal 0188); the grid decodes up to
+  `thumb_workers` pictures at once, each under the ceiling. Decoding such a picture in less
+  memory (rows to screen size, tiles on zoom) is T-142.
 - **Sized to the machine (T-141, D-203, built, journal 0184).** The first config write (the
   first-run question, `blik init`) puts down `decode_max_mb` as a quarter of the RAM, counted
   in whole GiB: 8 GB -> 2048, 32 GB -> 8192, this 96 GB box (92 GiB usable) -> 23552. The
@@ -2049,6 +2050,15 @@ Status: AGREED 2026-10-25 (the owner: "Own camp, 2 GB, configurable"); built, jo
     session's first recommendation, withdrawn: it rested on the grid's worst case (six huge
     PNGs at once, seen nowhere) and missed A' - the image crate's own decoder reading into an
     RGBA-sized buffer, widened in place, the same 864 MB with no second PNG decoder.
+- **One RGBA buffer (T-143, D-205, built, journal 0188).** `decode_image_crate` asks the image
+  crate's decoder for its colour type: RGB8 is read into the first three quarters of a
+  w x h x 4 buffer and widened in place from the back; RGBA8 is read straight in; other types
+  keep `into_rgba8`. The buffer is reserved from the decode limit and the decoder gets the rest.
+  Proved by `just memcap-test` (each picture under `systemd-run --user --scope -p MemoryMax=`
+  512 MB .. 2 GB, `blik --selftest-decode`, which now reads the config's ceiling): a 216 MP PNG
+  1868 -> 1250 MB, shown under 1.5 GB where the old build is killed; TIFF 1745 -> 1540.
+  Unchanged at about 2x their RGBA, each a row: HEIF (T-148), JPEG XL with no ceiling check
+  (T-149), lossless WebP (T-150), EXIF-turned pictures (T-151).
 
 ## 20. Strip view (T-085; D-156, D-174, D-177)
 BUILT 2026-10-16 (journal 0163). A tall strip (blik-strip-v1, D-174: on the displayed size,

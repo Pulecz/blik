@@ -96,22 +96,79 @@ impl Decoder for ImageDecoder {
     }
 }
 
-/// The image crate's decode at a given ceiling. `into_rgba8` keeps an RGBA source's buffer instead of
-/// copying it.
+/// The image crate's decode at a given ceiling, into one RGBA buffer (D-205): an RGB picture is read
+/// into the buffer's first three quarters and widened in place, so its peak is its RGBA size, not RGB
+/// plus an RGBA copy (a 216 MP PNG: 864 MB, not 1.5 GB). RGBA reads straight in; other colour types
+/// (grey, 16-bit, float) convert through `into_rgba8` as before.
 fn decode_image_crate(bytes: &[u8], max_mb: usize) -> Result<DecodedImage, DecodeError> {
+    use image::ImageDecoder;
+    let format_err = |e: image::ImageError| DecodeError::Format(e.to_string());
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
         .map_err(|e| DecodeError::Io(e.to_string()))?;
     reader.limits(limits_for(max_mb));
-    let dyn_img = reader
-        .decode()
-        .map_err(|e| DecodeError::Format(e.to_string()))?;
-    let rgba = dyn_img.into_rgba8();
+    let mut decoder = reader.into_decoder().map_err(format_err)?;
+    let (width, height) = decoder.dimensions();
+    let color = decoder.color_type();
+    let pixels = width as usize * height as usize;
+    let rgb_or_rgba = matches!(color, image::ColorType::Rgb8 | image::ColorType::Rgba8);
+    // As `ImageReader::decode` does: the picture's buffer (here the one actually allocated) is
+    // reserved first, and the decoder's own buffers get what is left of the ceiling.
+    let need = if rgb_or_rgba {
+        pixels as u64 * 4
+    } else {
+        decoder.total_bytes()
+    };
+    let mut limits = limits_for(max_mb);
+    limits.reserve(need).map_err(format_err)?;
+    decoder.set_limits(limits).map_err(format_err)?;
+    let rgba = if rgb_or_rgba {
+        let mut buf = vec![0u8; pixels * 4];
+        if color == image::ColorType::Rgb8 {
+            decoder
+                .read_image(&mut buf[..pixels * 3])
+                .map_err(format_err)?;
+            widen_rgb_in_place(&mut buf);
+        } else {
+            decoder.read_image(&mut buf).map_err(format_err)?;
+        }
+        buf
+    } else {
+        image::DynamicImage::from_decoder(decoder)
+            .map_err(format_err)?
+            .into_rgba8()
+            .into_raw()
+    };
     Ok(DecodedImage {
-        width: rgba.width(),
-        height: rgba.height(),
-        rgba: rgba.into_raw(),
+        width,
+        height,
+        rgba,
     })
+}
+
+/// Widen the RGB pixels packed at the front of `buf` into opaque RGBA filling all of it, in place. Back
+/// to front, a quarter at a time: pixels `start..end` move to bytes `4 * start..4 * end`, which begin at
+/// or past `3 * end`, the end of every RGB byte not moved yet, so the two ranges never overlap. Only
+/// the first three pixels are too close to the front for that and move one by one.
+fn widen_rgb_in_place(buf: &mut [u8]) {
+    let mut end = buf.len() / 4;
+    while end > 0 {
+        let start = (3 * end).div_ceil(4);
+        if start >= end {
+            let i = end - 1;
+            let (r, g, b) = (buf[3 * i], buf[3 * i + 1], buf[3 * i + 2]);
+            buf[4 * i..4 * i + 4].copy_from_slice(&[r, g, b, 255]);
+            end = i;
+            continue;
+        }
+        let (rgb, rgba) = buf.split_at_mut(4 * start);
+        let (dst, _) = rgba[..4 * (end - start)].as_chunks_mut::<4>();
+        let (src, _) = rgb[3 * start..3 * end].as_chunks::<3>();
+        for (d, s) in dst.iter_mut().zip(src) {
+            *d = [s[0], s[1], s[2], 255];
+        }
+        end = start;
+    }
 }
 
 /// A raster file's width and height from its header alone, when the image crate can read it.
@@ -615,6 +672,80 @@ mod tests {
             limits_for(crate::config::DEFAULT_DECODE_MAX_MB).max_alloc,
             Some(2048 * 1024 * 1024)
         );
+    }
+
+    #[test]
+    fn widen_rgb_in_place_matches_a_plain_copy() {
+        // 0..=4 cover the one-by-one front; 21 = 3 x 7; 4099 runs many quarters
+        for n in [0usize, 1, 2, 3, 4, 5, 21, 1000, 4099] {
+            let rgb: Vec<u8> = (0..n * 3).map(|i| (i * 7 % 251) as u8).collect();
+            let want: Vec<u8> = rgb
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .flat_map(|p| [p[0], p[1], p[2], 255])
+                .collect();
+            // the tail holds a pattern no pixel has, so a byte left unwritten shows
+            let mut buf = rgb.clone();
+            buf.resize(n * 4, 0xAA);
+            widen_rgb_in_place(&mut buf);
+            assert_eq!(buf, want, "{n} pixels");
+        }
+    }
+
+    #[test]
+    fn decode_into_one_buffer_equals_the_image_crates_rgba_for_every_png_kind() {
+        use image::{DynamicImage, ImageBuffer};
+        let (w, h) = (13u32, 7u32);
+        let v8 = |x: u32, y: u32, c: u32| ((x * 31 + y * 17 + c * 89) % 256) as u8;
+        let v16 = |x: u32, y: u32, c: u32| ((x * 4099 + y * 257 + c * 7919) % 65536) as u16;
+        let kinds = [
+            (
+                "rgb8",
+                DynamicImage::ImageRgb8(ImageBuffer::from_fn(w, h, |x, y| {
+                    image::Rgb([v8(x, y, 0), v8(x, y, 1), v8(x, y, 2)])
+                })),
+            ),
+            (
+                "rgba8",
+                DynamicImage::ImageRgba8(ImageBuffer::from_fn(w, h, |x, y| {
+                    image::Rgba([v8(x, y, 0), v8(x, y, 1), v8(x, y, 2), v8(x, y, 3)])
+                })),
+            ),
+            (
+                "l8",
+                DynamicImage::ImageLuma8(ImageBuffer::from_fn(w, h, |x, y| {
+                    image::Luma([v8(x, y, 0)])
+                })),
+            ),
+            (
+                "la8",
+                DynamicImage::ImageLumaA8(ImageBuffer::from_fn(w, h, |x, y| {
+                    image::LumaA([v8(x, y, 0), v8(x, y, 3)])
+                })),
+            ),
+            (
+                "rgb16",
+                DynamicImage::ImageRgb16(ImageBuffer::from_fn(w, h, |x, y| {
+                    image::Rgb([v16(x, y, 0), v16(x, y, 1), v16(x, y, 2)])
+                })),
+            ),
+            (
+                "rgba16",
+                DynamicImage::ImageRgba16(ImageBuffer::from_fn(w, h, |x, y| {
+                    image::Rgba([v16(x, y, 0), v16(x, y, 1), v16(x, y, 2), v16(x, y, 3)])
+                })),
+            ),
+        ];
+        for (name, img) in kinds {
+            let mut png = std::io::Cursor::new(Vec::new());
+            img.write_to(&mut png, image::ImageFormat::Png).unwrap();
+            let png = png.into_inner();
+            let got = decode_image_crate(&png, 64).unwrap();
+            let want = image::load_from_memory(&png).unwrap().to_rgba8();
+            assert_eq!((got.width, got.height), (w, h), "{name}");
+            assert_eq!(got.rgba, want.into_raw(), "{name}");
+        }
     }
 
     #[test]

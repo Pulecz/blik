@@ -6067,7 +6067,7 @@ fn run_selftest_thumbs(dir: &Path, max: Option<usize>, config_path: Option<&Path
 /// extension: files, decoded, damaged (decoded with a damage note), failed, frames, median / max ms and
 /// the largest picture. Counts only, no file names (it may run on the owner's folders). Exit 1 when a
 /// file failed.
-fn run_selftest_decode(dir: &Path) -> i32 {
+fn run_selftest_decode(dir: &Path, config_path: Option<&Path>) -> i32 {
     #[derive(Default)]
     struct Row {
         files: usize,
@@ -6078,6 +6078,11 @@ fn run_selftest_decode(dir: &Path) -> i32 {
         ms: Vec<f64>,
         max_mp: f64,
         errors: BTreeMap<String, usize>,
+    }
+    // The viewer's ceiling too (D-202): loading the config sets `[perf] decode_max_mb` before any decode.
+    let loaded = blik_core::config::load(config_path);
+    for w in &loaded.warnings {
+        eprintln!("blik: {w}");
     }
     let files = scan_dir(dir);
     if files.is_empty() {
@@ -6119,10 +6124,11 @@ fn run_selftest_decode(dir: &Path) -> i32 {
         }
     }
     println!(
-        "selftest-decode: {} images in {} ({:.1} s)",
+        "selftest-decode: {} images in {} ({:.1} s), decode ceiling {} MB",
         files.len(),
         dir.display(),
-        t0.elapsed().as_secs_f64()
+        t0.elapsed().as_secs_f64(),
+        blik_core::decode::max_mb()
     );
     let mut failed = 0;
     for (ext, mut r) in rows {
@@ -7014,7 +7020,7 @@ fn main() -> eframe::Result<()> {
         if !dir.is_dir() {
             usage_error("--selftest-decode needs a directory");
         }
-        std::process::exit(run_selftest_decode(dir));
+        std::process::exit(run_selftest_decode(dir, config_path.as_deref()));
     }
 
     // Headless collage check (READ ONLY, no window, T-065): two pages decode at cell size inside cache_mb.

@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0188 | 2026-10-25 | the image crate decodes into one RGBA buffer, RGB widened in place (A', T-143): a 216 MP PNG peaks 1868 -> 1250 MB (the owner's 1517 -> 899) and shows under a 1.5 GB cap where the old build is killed; `just memcap-test` (systemd-run memory caps, seven formats); HEIF, JPEG XL, lossless WebP and EXIF turns stay at 2x (T-148 .. T-151) | (this) | D-205, 19.1 |
 | 0187 | 2026-10-25 | the bench reads peak memory (VmHWM of the viewer's process tree) and CPU time at every open and next: `open_vmhwm`, `open_cpu_ms`, `next_vmhwm`, `next_cpu_ms` (T-123 part 1, D-183); a forced headless --quick run: 44 of 44 rows valid | (this) | D-183 |
 | 0186 | 2026-10-25 | huge pictures on limited RAM (T-142): six viewers read, all but libvips decode whole; spike S24 PASS: a 216 MP PNG streamed row by row fits the screen at 8-10 MiB (today 1444) in 1.19-1.35x the time, a 1:1 window 21 MiB; options A-D in DESIGN 19.1 for the owner | 84cbc31, 0be6c6b, (this) | 19.1 |
 | 0185 | 2026-10-25 | the grid's libmpv cores decode on 2 threads (`vd-lavc-threads=2`, not one per core): on the S22 clips the grid's peak RSS 2520 -> 1040 MB, a frame's median 110 -> 79 ms; thumbfast's other options (+3 % / +5 %) left out | (this) | D-204, DESIGN 21, T-138 |

@@ -47,6 +47,12 @@ strip-test:
 video-test: bench-build
     python -I scripts/video-test.py
 
+# Pictures made once into bench/scratch/memcap; caps by systemd-run --user --scope, no root.
+# T-143: decode under memory caps (512 MB .. 2 GB), a 216 MP picture in 7 formats; `just memcap-test LABEL=PATH` compares
+memcap-test OTHER="": bench-build
+    python -I scripts/memcap-test.py --make
+    python -I scripts/memcap-test.py --blik this=target/release/blik {{ if OTHER != "" { "--blik " + OTHER } else { "" } }}
+
 # D-188: chrome, dialog and video tests against a built or installed blik (default /usr/bin/blik), once per
 # version; the agent runs it before `just dist` and after the owner's install, never an owner script
 installed-test BLIK="/usr/bin/blik":
