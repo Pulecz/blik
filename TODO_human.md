@@ -22,17 +22,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-83** (2026-10-24, the 0.6.49 package test, T-133 / T-134, D-200, D-197)
-  Install 0.6.49, then the script asks for the path of one of your own clips (Enter alone
-  takes a CC0 one), copies it to ~/tmp/blik_test/h83 and opens the copy in blik. There you
-  set A and B 15 to 20 s apart with mpv's `l`, then alt+x `w` and alt+x `g` (the percent rises
-  and a thin bar fills on the bottom-left line's plate), alt+x (the box reads `r rotate right
-  R rotate left`) `r`, alt+x shift+r; mpv then plays clip-rot-right and clip-rot-left, each by
-  its own name; four y / n questions. Trying other keys too is fine (counts are "at least").
-  The headless suites already ran on this build; the log holds answers and counts only.
-  1. `cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h83.sh`
-  Report back "done"; the session reads h83.log itself.
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no

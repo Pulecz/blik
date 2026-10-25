@@ -2,6 +2,7 @@
 
 - **Date:** 2026-10-24
 - **Commits:** 7c5e44a (the shorter video test, tier 1), this commit (progress, WebP level, names)
+- **Tag:** v0.6.49 (2c76184, after the owner's H-83)
 - **Tier:** 2
 - **Decisions:** D-200 (progress on the status plate; WebP at compression level 4), D-197
   amended (turned copies named by the turn pressed; each key beside its own word), D-199 (the
@@ -132,3 +133,15 @@ whole percent at most every 150 ms (16 and 10 steps on the same check).
 ## Standard feedback
 - Helped: rule 29 (a choice states its case against): costing the owner's "build without
   video" idea as stated showed it would test another renderer than the package ships.
+
+## The owner's H-83 (2026-10-25, the 0.6.49 package)
+Passed: "h83 pass". The percent rose and the bar filled for `w` and `g`, the chooser read `r
+rotate right   R rotate left`, and mpv showed `clip-rot-right` turned clockwise and
+`clip-rot-left` anticlockwise. The count check read 3 against 4 or more: the owner skipped `r`
+("I tested that before"), so it is the run, not blik.
+
+The owner's notes, each a new row:
+- "webp took like 3s to generate for 20s clip, why did gif took like 5 minutes?" A shipped bug:
+  the GIF decoded from A to the end of the file (T-136).
+- "lots of colors are lost for ~/tmp/blik_bug/huba.mkv": explore better GIF colours
+  (T-137), after T-136.
