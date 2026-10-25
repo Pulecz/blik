@@ -950,6 +950,9 @@ impl ThumbCore {
             // mp_image.c) and takes the whole process down: frames come unturned and
             // `Self::frame` turns them by the file's flag
             ("video-rotate", "no"),
+            // two decoder threads, not one per core (T-138, D-204): each thread holds its own
+            // frames; on the S22 clips the grid's peak fell 2520 -> 1040 MB and a frame came sooner
+            ("vd-lavc-threads", "2"),
         ];
         for (k, v) in opts {
             let (kc, vc) = (CString::new(k).unwrap(), CString::new(v).unwrap());
