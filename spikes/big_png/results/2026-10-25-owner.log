@@ -1,0 +1,67 @@
+== owner: 12000x18000, 18904727 bytes, interlaced: 0
+-- run 1
+full: 1005 ms, 12000x18000, VmHWM 1444 MiB
+  process: 1.00 s wall, peak RSS 1479260 KB
+full-rgba: 1148 ms, 12000x18000, VmHWM 827 MiB
+  process: 1.14 s wall, peak RSS 846852 KB
+fit: 1197 ms, 960x1440 from 12000x18000 (3 samples), VmHWM 7 MiB
+  process: 1.19 s wall, peak RSS 8068 KB
+window: 517 ms, 3440x1440 at row 8280 of 18000 (decoded 9720 rows), VmHWM 21 MiB
+  process: 0.51 s wall, peak RSS 22200 KB
+window: 907 ms, 3440x1440 at row 16560 of 18000 (decoded 18000 rows), VmHWM 21 MiB
+  process: 0.90 s wall, peak RSS 22300 KB
+tofile: 1209 ms, 12000x18000, 823 MiB on disk, VmHWM 3 MiB
+  process: 1.20 s wall, peak RSS 3916 KB
+fromfile: 2 ms, 3440x1440 at row 8280 of 18000, VmHWM 21 MiB
+  process: 0.00 s wall, peak RSS 21952 KB
+fromfile: 2 ms, 3440x1440 at row 16560 of 18000, VmHWM 21 MiB
+  process: 0.00 s wall, peak RSS 21992 KB
+fitfile: 1269 ms, 960x1440 from 12000x18000 (3 samples), VmHWM 8 MiB
+  process: 1.26 s wall, peak RSS 9148 KB
+vips thumbnail:
+
+  process: 1.68 s wall, peak RSS 373780 KB
+-- run 2
+full: 1003 ms, 12000x18000, VmHWM 1444 MiB
+  process: 1.00 s wall, peak RSS 1479340 KB
+full-rgba: 1151 ms, 12000x18000, VmHWM 826 MiB
+  process: 1.15 s wall, peak RSS 846828 KB
+fit: 1186 ms, 960x1440 from 12000x18000 (3 samples), VmHWM 8 MiB
+  process: 1.18 s wall, peak RSS 8648 KB
+window: 516 ms, 3440x1440 at row 8280 of 18000 (decoded 9720 rows), VmHWM 21 MiB
+  process: 0.51 s wall, peak RSS 22212 KB
+window: 895 ms, 3440x1440 at row 16560 of 18000 (decoded 18000 rows), VmHWM 21 MiB
+  process: 0.89 s wall, peak RSS 22436 KB
+tofile: 1200 ms, 12000x18000, 823 MiB on disk, VmHWM 3 MiB
+  process: 1.19 s wall, peak RSS 3952 KB
+fromfile: 2 ms, 3440x1440 at row 8280 of 18000, VmHWM 21 MiB
+  process: 0.00 s wall, peak RSS 22132 KB
+fromfile: 2 ms, 3440x1440 at row 16560 of 18000, VmHWM 21 MiB
+  process: 0.00 s wall, peak RSS 22108 KB
+fitfile: 1270 ms, 960x1440 from 12000x18000 (3 samples), VmHWM 9 MiB
+  process: 1.27 s wall, peak RSS 9720 KB
+vips thumbnail:
+
+  process: 1.69 s wall, peak RSS 415584 KB
+-- run 3
+full: 1003 ms, 12000x18000, VmHWM 1444 MiB
+  process: 1.00 s wall, peak RSS 1479564 KB
+full-rgba: 1148 ms, 12000x18000, VmHWM 827 MiB
+  process: 1.14 s wall, peak RSS 847060 KB
+fit: 1193 ms, 960x1440 from 12000x18000 (3 samples), VmHWM 8 MiB
+  process: 1.19 s wall, peak RSS 8492 KB
+window: 515 ms, 3440x1440 at row 8280 of 18000 (decoded 9720 rows), VmHWM 21 MiB
+  process: 0.51 s wall, peak RSS 22180 KB
+window: 893 ms, 3440x1440 at row 16560 of 18000 (decoded 18000 rows), VmHWM 21 MiB
+  process: 0.89 s wall, peak RSS 22384 KB
+tofile: 1206 ms, 12000x18000, 823 MiB on disk, VmHWM 3 MiB
+  process: 1.20 s wall, peak RSS 3884 KB
+fromfile: 2 ms, 3440x1440 at row 8280 of 18000, VmHWM 21 MiB
+  process: 0.00 s wall, peak RSS 22140 KB
+fromfile: 2 ms, 3440x1440 at row 16560 of 18000, VmHWM 21 MiB
+  process: 0.00 s wall, peak RSS 22124 KB
+fitfile: 1285 ms, 960x1440 from 12000x18000 (3 samples), VmHWM 8 MiB
+  process: 1.28 s wall, peak RSS 9144 KB
+vips thumbnail:
+
+  process: 1.70 s wall, peak RSS 459516 KB

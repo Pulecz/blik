@@ -1,0 +1,20 @@
+[package]
+name = "blik-spike-s24-big-png"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "big-png"
+path = "src/main.rs"
+
+# Standalone spike: its own workspace so it never joins the blik app workspace.
+[workspace]
+
+[dependencies]
+# Both already in blik-core's tree and the cargo cache (no new download).
+png = "0.18"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[profile.release]
+opt-level = 3
