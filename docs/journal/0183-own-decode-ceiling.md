@@ -68,6 +68,13 @@ The peak is what the arithmetic says: 648 MB of RGB from the PNG decoder, plus t
 RGBA copy while it converts. Nothing of the owner's picture was looked at; the selftest
 prints counts, times and the megapixels only.
 
+The viewer itself, 0.6.51's release build in bench_kit's private headless sway (glow, RX 9070
+XT; `scripts/r7-drive.py --kit --modes default --opens 1 --steps 3` on the synthetic PNG): first
+paint 276 ms from the spawn (decode 171, scale to the 8192 texture limit 40, upload 0.4), the
+full-size frame at 548 ms, no decode error; idle RSS 393 MB once shown, less than the 824 MiB
+frame (that the cache keeps only the fit copy is UNVERIFIED); `equal` (zoom in) and `minus`
+(zoom out) three times each, every key behind a focus guard.
+
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** 2048 MiB is a safe default on the machines blik runs on (8 GB and up).
   **Would break if:** a 4 GB machine opens a 500 MP picture: 2 GB of RGBA plus the

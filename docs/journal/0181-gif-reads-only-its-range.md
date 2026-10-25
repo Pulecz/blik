@@ -9,7 +9,7 @@
 - **Done when:** (T-136, the plan's approval 2026-10-25) the GIF's `-t` bounds the input; a unit
   test on a generated clip (a smooth range, then many colours) whose GIF PSNR fails on the old
   argv and passes on the new; `PARTS=tools just video-test`; just test, test-minimal, clippy x2,
-  fmt; the owner's long clip makes its GIF in seconds (H-84).
+  fmt; the owner's long clip makes its GIF in seconds (H-85; H-84 never ran).
 
 > Plain English for an owner who does not read Rust fluently.
 
@@ -73,7 +73,7 @@ second, and the GIF's own length (45 frames for 3 s) was right all along.
 - `cargo test -p blik-core --lib videotools` (11 tests; `gif_palette_comes_from_the_range` says
   its dB on a failure).
 - `PARTS=tools just video-test` -> 52/52.
-- The owner's H-84 on 0.6.50: a GIF of 15-20 s from early in a long clip finishes in seconds.
+- The owner's H-85 on 0.6.51 (H-84 never ran): a GIF of 15-20 s from early in a long clip finishes in seconds.
 
 ## GUI KB feedback
 - The lesson is committed in the KB itself (gui_lessons_learned d510949,
