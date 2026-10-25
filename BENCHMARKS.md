@@ -42,6 +42,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-27 | 2026-10-16 | blik on glow vs wgpu | desktop headless | section "T-117": the 5 % bar missed on VRAM | 0170 (order in the day UNVERIFIED) |
 | B-28 | 2026-10-17 | blik 0.6.45 vs mpv 0.41, 24 clips | z20, testpc, yoga3050 | `2026-10-17-videos-fleet.verdict.md`; section "Videos ... batch 1" | 0176 |
 | B-29 | 2026-10-25 | blik 0.6.50 vs mpv 0.41, 24 clips (batch 1 again) | testpc, z20, laptop | `2026-10-25-videos-b29.verdict.md`; section "Videos ... B-29": B-28 repeats, no playback regression; laptop 48 PASS | 0181 |
+| B-30 | 2026-10-25 (asked) | blik 817c4fd + every installed contender, public sets, `--next` on camera and sizes: the four T-123 rows (peak memory, CPU per open and next) | testpc, z20, yoga3050 | asked by handoff to bench_kit, 2026-10-25; not run yet | 0187 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
