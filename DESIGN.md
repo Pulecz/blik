@@ -2088,7 +2088,9 @@ Searches and the two tools read are in DESIGN 1 and SURVEY "Video file tools".
     2026-10-24, journal 0179); the output `-ss 0` drops what that seek read before S;
   - exact cut: the same range re-encoded, H.264 (crf 18) + AAC in an MP4;
   - WebP / GIF: 15 fps, long side at most 640 px, no sound; GIF through `palettegen` /
-    `paletteuse=diff_mode=rectangle` (mpv-webm), WebP `libwebp_anim` at `[batch]
+    `paletteuse=diff_mode=rectangle` (mpv-webm), its length `-t` before the input
+    (`palettegen` gives out its palette only when its input ends, and an output `-t` trims
+    after the graph: 0.6.48-0.6.49 decoded from A to the end of the file, T-136), WebP `libwebp_anim` at `[batch]
     webp_quality`, `compression_level` 4 (ffmpeg's default; 6 took 55.5 s against 2.4 s for 18
     s of a 1080p60 clip, for a file 3 % smaller, journal 0180), looping;
   - rotation: `-display_rotation:v:0` before the input on a stream copy; the flag is absolute,

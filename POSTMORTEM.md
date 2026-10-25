@@ -46,6 +46,21 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-10-25 - a GIF decoded from A to the end of the video (short)
+- What failed: alt+x `g` (0.6.48, 0.6.49) took about 5 minutes for a 20 s range of a 22.6
+  minute episode, where `w` took about 3 s, and the GIF lost many colours.
+- Caught by: the owner at H-83: "webp took like 3s to generate for 20s clip, why did gif took
+  like 5 minutes?", "lots of colors are lost".
+- Cause: `palettegen` gives out its palette only when its input ends; blik bounded the range
+  with an output `-t`, which trims after the filter graph, so ffmpeg decoded the rest of the
+  file and took the palette from all of it (a CC0 clip, A = 2 s, 3 s: frames read up to 17.99
+  s). Every test clip is 20 s long, so the extra read cost under a second there.
+- Fix: this commit: the GIF's `-t` goes before `-i`; a unit test on a generated clip (a
+  red-yellow range, then 28 s of other colours) reads 58.7 dB against the range, 40.7 with the
+  old argv.
+- Lesson: a filter that waits for its input's end (palettegen, anything two-pass) needs its
+  input bounded, and the test needs a clip much longer than the range.
+
 ## 2026-10-24 - h82.sh failed a count the owner was free to exceed (short)
 - What failed: H-82's "files made beside the copy" printed CHECK FAIL (expected 3, got 7), and
   its "turned 90 clockwise?" step played the `R` copy first, so the owner answered "90 degree

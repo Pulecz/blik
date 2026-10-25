@@ -243,10 +243,17 @@ pub fn argv(
     let copy_from = copy_from.filter(|_| tool == Tool::CutFast);
     if let Some(r) = range {
         push(&mut a, &["-ss", &secs(copy_from.map_or(r.a, |c| c.seek))]);
+        // the GIF's length bounds the input: palettegen gives out its palette only when its
+        // input ends, and an output `-t` trims after the graph, so the decoder ran from A to the
+        // end of the file (a 22 min episode: minutes, and the palette of the rest; T-136)
+        if tool == Tool::Gif {
+            push(&mut a, &["-t", &secs(r.duration())]);
+        }
     }
     a.push("-i".into());
     a.push(src.as_os_str().to_owned());
     match (range, copy_from) {
+        (Some(_), _) if tool == Tool::Gif => {}
         // `-ss 0` after the input drops what the demuxer read before the start (its seek lands
         // on an earlier keyframe), so the copy begins on the probed keyframe; `-t` counts decode
         // times from the seek, which run the reorder delay behind the display times: B minus the
@@ -322,13 +329,11 @@ pub fn argv(
         push(&["-movflags", "+faststart"]);
     }
     a.push(dest.as_os_str().to_owned());
-    if let (Tool::Gif, Some(r)) = (tool, range) {
+    if tool == Tool::Gif {
         a.extend(
             [
                 "-map",
                 "[read]",
-                "-t",
-                &secs(r.duration()),
                 "-c:v",
                 "wrapped_avframe",
                 "-stats_enc_pre:v:0",
@@ -844,6 +849,11 @@ mod tests {
         }
 
         let gif = run(Tool::Gif, "/v/o.gif", 0);
+        // the range bounds the input: palettegen waits for its input's end (T-136)
+        assert_eq!(
+            gif[n..n + 7],
+            ["-ss", "2.000", "-t", "3.000", "-i", "/v/a clip.mkv", "-an"]
+        );
         let fc = &gif[gif.iter().position(|s| s == "-filter_complex").unwrap() + 1];
         assert!(
             fc.contains("split=3[a][b][read]")
@@ -858,8 +868,6 @@ mod tests {
             [
                 "-map",
                 "[read]",
-                "-t",
-                "3.000",
                 "-c:v",
                 "wrapped_avframe",
                 "-stats_enc_pre:v:0",
@@ -934,6 +942,60 @@ mod tests {
             .output()
             .unwrap();
         String::from_utf8_lossy(&o.stdout).trim().to_string()
+    }
+
+    /// T-136: 2 s of a red-yellow gradient, then 28 s of blue, green, magenta and cyan. A GIF of
+    /// 0.2-1.8 s with its palette from the range only is close to the source; the shipped argv
+    /// (the range bounded on the output) spent its palette on the rest: 40.7 dB against 58.7.
+    #[test]
+    fn gif_palette_comes_from_the_range() {
+        if tool_available().is_err() {
+            eprintln!("SKIP gif_palette_comes_from_the_range: no ffmpeg");
+            return;
+        }
+        let d = scratch("gif");
+        let src = d.join("t.mkv");
+        let made = Command::new(FFMPEG)
+            .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-filter_complex"])
+            .arg(
+                "gradients=s=320x180:c0=red:c1=yellow:nb_colors=2:speed=0:d=2:r=30,format=yuv420p[a];\
+                 gradients=s=320x180:c0=blue:c1=lime:c2=magenta:c3=cyan:nb_colors=4:speed=0.02:d=28:r=30,\
+                 format=yuv420p[b];[a][b]concat=n=2:v=1:a=0[v]",
+            )
+            .args(["-map", "[v]", "-c:v", "libx264", "-crf", "12", "-g", "30"])
+            .arg(&src)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let r = Range::from_points(Some(0.2), Some(1.8)).ok();
+        let dest = output(&src, Tool::Gif, r).unwrap();
+        run(
+            &argv(&src, &dest, Tool::Gif, r, 0, 80, None).unwrap(),
+            &dest,
+            &mut |_| {},
+        )
+        .unwrap();
+        let o = Command::new(FFMPEG)
+            .args(["-hide_banner", "-nostdin", "-i"])
+            .arg(&dest)
+            .args(["-ss", "0.2", "-t", "1.6", "-i"])
+            .arg(&src)
+            .args([
+                "-lavfi",
+                "[1:v]fps=15,format=rgb24[r];[0:v]format=rgb24[g];[g][r]psnr",
+            ])
+            .args(["-f", "null", "-"])
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&o.stderr);
+        let psnr = err
+            .split("average:")
+            .nth(1)
+            .and_then(|t| t.split_whitespace().next())
+            .and_then(|t| t.parse::<f64>().ok())
+            .unwrap_or_else(|| panic!("no PSNR in: {err}"));
+        assert!(psnr > 50.0, "the GIF against its range: {psnr:.1} dB");
+        std::fs::remove_dir_all(&d).ok();
     }
 
     #[test]
