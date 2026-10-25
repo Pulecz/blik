@@ -85,3 +85,15 @@ The owner, 2026-10-25: "there is 3 reliable pcs now, testpc, z20 and laptop"; th
 them is batch 1's blik-against-mpv run again, on 0.6.50 (handoff to bench_kit the same day). It
 gives laptop its first numbers, gives T-126 a baseline on a third box, and is where a playback
 regression shows now that `just video-test` leaves out its `load` part (D-199).
+
+Filed 2026-10-25 from bench_kit's handoff (base bench_kit 1a78670; testpc 117 min, z20 142 min,
+every row valid, no refusal); `--judge` per CSV, verdicts in
+`bench/results/2026-10-25-videos-b29.verdict.md`:
+- testpc: 12 PASS / 12 BOTH-DROP in each condition, as in B-28; the BOTH-DROPs are its
+  57.731 Hz output (both players 22-27 of 713-719 frames). Medians blik / mpv: first frame
+  587 / 228 ms, seek 10 s 407 / 179, seek 2 s 327 / 117.
+- z20: fullscreen 0 / 1 FAIL / 23, window 1 PASS / 0 / 23. H.264 Full HD: blik drops 186-235
+  where mpv drops 38-160; leningradskaya-aerial fullscreen FAILs at 23 / 0, CPU 32.4 / 12.4 %.
+  Medians: 1330 / 1134, 408 / 42, 784 / 607 ms.
+- Verdict: B-28 repeats; no playback regression from 0.6.45 to 0.6.50. laptop waits on its
+  VA-API driver (owner 2026-10-25: exarch installs it first); its half follows by handoff.
