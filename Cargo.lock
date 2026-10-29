@@ -320,6 +320,7 @@ dependencies = [
  "filetime",
  "image",
  "jpegxl-rs",
+ "jpegxl-sys",
  "kamadak-exif",
  "libc",
  "libheif-rs",

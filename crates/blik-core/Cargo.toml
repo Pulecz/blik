@@ -56,6 +56,9 @@ moxcms = "=0.8.1"
 # (BSD-3-Clause) via jpegxl-rs (GPL-3.0-or-later, fits D-129): about 10x faster than jxl-oxide, which
 # T-040 (D-100) used. No default features: no `image` dependency, no vendored libjxl.
 jpegxl-rs = { version = "=0.16.0", default-features = false, optional = true }
+# T-149 (D-206): names `JxlDataType::Uint8` for jpegxl-rs's session API, which takes the type but does not
+# re-export it. Already compiled in through jpegxl-rs (same version); no default features (no vendored libjxl).
+jpegxl-sys = { version = "=0.13.0", default-features = false, optional = true }
 # T-063 (D-132, D-135): the IPC socket's JSON lines (mpv's protocol). Values only, no derive.
 serde_json = { version = "1", optional = true }
 # T-074 (D-135) plain http:// pictures (a media library organizer's /blob URLs), T-064 (D-134) https: rustls with the
@@ -92,7 +95,7 @@ libwebp = ["dep:pkg-config"]
 png-squeeze = ["dep:oxipng", "oxipng/system-libdeflate"]
 # JPEG XL viewing (T-040, D-100) through the system libjxl (T-105, D-168). Off = .jxl files refuse
 # "JPEG XL support not compiled in".
-jxl = ["dep:jpegxl-rs"]
+jxl = ["dep:jpegxl-rs", "dep:jpegxl-sys"]
 # The IPC control socket (T-063, D-132): mpv's JSON protocol. Off = `--input-ipc-server` refuses
 # "IPC not compiled in".
 ipc = ["dep:serde_json"]

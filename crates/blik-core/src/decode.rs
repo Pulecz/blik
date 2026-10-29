@@ -285,7 +285,7 @@ fn decode_dispatch(ext: Option<&str>, bytes: &[u8], max_mb: usize) -> Result<Fra
     match backend_for(ext, bytes) {
         Backend::Svg => Ok(Frames::still(svg::decode_svg(bytes)?)),
         Backend::Heif => Ok(Frames::still(heif::decode_heif(bytes, max_mb)?)),
-        Backend::Jxl => Ok(Frames::still(jxl::decode_jxl(bytes)?)),
+        Backend::Jxl => Ok(Frames::still(jxl::decode_jxl(bytes, max_mb)?)),
         Backend::Image => {
             // The ceiling first (D-202), from the header: libjpeg-turbo and libwebp have no limit of
             // their own, and the image crate's would fail later with a vaguer message.
@@ -503,34 +503,62 @@ mod heif {
 }
 
 /// JPEG XL backend through the system libjxl (T-105, D-168; T-040 had jxl-oxide), behind the `jxl`
-/// feature. The first frame, upright (libjxl applies the header's orientation), RGBA at 8 bits per
-/// channel; no colour management (as for every other format), so pixels are in the file's own colour
-/// space. libjxl's resizable runner picks a thread count per picture (swayimg's way, spike S20).
+/// feature. The last frame of the file (as jpegxl-rs's `decode_with` returned it), upright (libjxl
+/// applies the header's orientation), RGBA at 8 bits per channel; no colour management (as for every
+/// other format), so pixels are in the file's own colour space. libjxl's resizable runner picks a
+/// thread count per picture (swayimg's way, spike S20). Driven event by event (T-149, D-206): blik's
+/// ceiling is checked at the basic info, before any pixel buffer exists, and libjxl writes into the
+/// buffer blik keeps, so a picture costs its RGBA size once.
 #[cfg(feature = "jxl")]
 mod jxl {
     use super::{DecodeError, DecodedImage};
-    use jpegxl_rs::decode::PixelFormat;
+    use jpegxl_rs::decode::{Event, Events, PixelFormat};
     use jpegxl_rs::{decoder_builder, ResizableRunner};
+    use jpegxl_sys::common::types::JxlDataType;
 
-    pub fn decode_jxl(bytes: &[u8]) -> Result<DecodedImage, DecodeError> {
+    pub fn decode_jxl(bytes: &[u8], max_mb: usize) -> Result<DecodedImage, DecodeError> {
         let err = |e: &dyn std::fmt::Display| DecodeError::Format(format!("jxl: {e}"));
+        if !jpegxl_rs::utils::check_valid_signature(bytes).unwrap_or(false) {
+            return Err(err(&"not a JPEG XL file"));
+        }
         let runner = ResizableRunner::new(None)
             .ok_or_else(|| DecodeError::Format("jxl: libjxl's thread runner failed".into()))?;
-        let decoder = decoder_builder()
+        let mut decoder = decoder_builder()
             .parallel_runner(&runner)
-            .pixel_format(PixelFormat {
-                num_channels: 4,
-                ..Default::default()
-            })
             .build()
             .map_err(|e| err(&e))?;
-        let (meta, rgba) = decoder.decode_with::<u8>(bytes).map_err(|e| err(&e))?;
-        // libjxl reports the size before orientation; 5-8 (transpose, rotate 90) swap it.
-        let (width, height) = if meta.orientation as u32 >= 5 {
-            (meta.height, meta.width)
-        } else {
-            (meta.width, meta.height)
+        let mut session = decoder.session(Events::FULL_IMAGE).map_err(|e| err(&e))?;
+        let rgba8 = PixelFormat {
+            num_channels: 4,
+            ..Default::default()
         };
+        let (mut size, mut rgba) = (None, None);
+        let mut input = bytes;
+        loop {
+            match session.process(&mut input).map_err(|e| err(&e))? {
+                Event::BasicInfo(info) => {
+                    // libjxl reports the size before orientation; 5-8 (transpose, rotate 90) swap it.
+                    let (w, h) = if info.orientation as u32 >= 5 {
+                        (info.ysize, info.xsize)
+                    } else {
+                        (info.xsize, info.ysize)
+                    };
+                    super::check_size(w, h, max_mb)?;
+                    size = Some((w, h));
+                }
+                Event::NeedImageOutBuffer => session
+                    .alloc_image_buffer(rgba8, Some(JxlDataType::Uint8))
+                    .map_err(|e| err(&e))?,
+                // the frame's own buffer, moved out: no copy
+                Event::FullImage(Some(image)) => rgba = Some(image.data),
+                Event::NeedMoreInput => return Err(err(&"the file ends early")),
+                Event::Success => break,
+                _ => {}
+            }
+        }
+        let ((width, height), rgba) = size
+            .zip(rgba)
+            .ok_or_else(|| err(&"no picture in the file"))?;
         if rgba.len() != width as usize * height as usize * 4 {
             return Err(DecodeError::Format(format!(
                 "jxl: {} bytes for {width}x{height}",
@@ -550,7 +578,7 @@ mod jxl {
 mod jxl {
     use super::{DecodeError, DecodedImage};
 
-    pub fn decode_jxl(_bytes: &[u8]) -> Result<DecodedImage, DecodeError> {
+    pub fn decode_jxl(_bytes: &[u8], _max_mb: usize) -> Result<DecodedImage, DecodeError> {
         Err(DecodeError::Format(
             "JPEG XL support not compiled in (rebuild with --features jxl)".into(),
         ))
@@ -1056,6 +1084,30 @@ mod tests {
         let jpeg = decode_fixture("jxl-rot6.jpg");
         assert_eq!((jxl.width, jxl.height), (24, 32));
         assert!(max_diff(&jxl, &jpeg) <= 8, "{}", max_diff(&jxl, &jpeg));
+    }
+
+    /// testdata/jxl-big-solid.jxl: 4096 x 4096 of one grey (7 KB), made with libjxl 0.12's cjxl from a
+    /// vips picture: `vips black s.v 4096 4096 --bands 3; vips linear s.v s.png 1 96 --uchar;
+    /// cjxl s.png jxl-big-solid.jxl -d 0 -e 7`.
+    #[cfg(feature = "jxl")]
+    #[test]
+    fn jxl_over_the_ceiling_is_refused_from_its_basic_info() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata");
+        let bytes = std::fs::read(dir.join("jxl-big-solid.jxl")).unwrap();
+        // 64 MiB of RGBA against a 16 MB ceiling: refused at the header, the ceiling's own line (T-149)
+        let err = decode_dispatch(Some("jxl"), &bytes, 16)
+            .unwrap_err()
+            .to_string();
+        assert_eq!(
+            err,
+            "decode error: 4096 x 4096 needs 64 MB decoded, over the 16 MB limit ([perf] decode_max_mb)"
+        );
+        let ok = decode_dispatch(Some("jxl"), &bytes, 64).unwrap();
+        let img = &ok.frames[0].image;
+        assert_eq!((img.width, img.height), (4096, 4096));
+        assert_eq!(img.rgba.len(), 4096 * 4096 * 4);
+        assert_eq!(&img.rgba[..4], &[96, 96, 96, 255]);
+        assert_eq!(&img.rgba[img.rgba.len() - 4..], &[96, 96, 96, 255]);
     }
 
     #[cfg(feature = "jxl")]

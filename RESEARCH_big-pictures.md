@@ -1,13 +1,18 @@
 # RESEARCH: big pictures on limited RAM (T-142)
 
 Status: LIVING inventory (edit any time; verdicts live only in DESIGN.md, 19.1). Last verified:
-2026-10-25. Changelog: 2026-10-25 written for T-142 (the owner: "figure out loading such big
+2026-10-29. Changelog: 2026-10-25 written for T-142 (the owner: "figure out loading such big
 image with limited RAM"); searches in DESIGN 1, rows in SURVEY "Big pictures on limited RAM";
 2026-10-25 approaches 2-4 measured by spike S24 (spikes/big_png/RESULTS.md, journal 0186);
-2026-10-25 blik's line: one RGBA buffer built (T-143, journal 0188).
+2026-10-25 blik's line: one RGBA buffer built (T-143, journal 0188); 2026-10-29 blik's line:
+JPEG XL under the ceiling and in one buffer (T-149, journal 0193); HEIF tiles and EXIF turns
+measured, not built (S25, S26, journals 0191, 0192).
 - blik: MISSING streamed decode (every PNG decodes whole, the grid's cells too); HAVE the
-  ceiling (D-202, D-203); HAVE one RGBA buffer for the image crate's formats, RGB widened in
-  place (T-143, D-205): a 216 MP PNG peaks at its RGBA size plus its file, not 1.5x more.
+  ceiling (D-202, D-203), JPEG XL included since T-149; HAVE one RGBA buffer for the image
+  crate's formats, RGB widened in place (T-143, D-205): a 216 MP PNG peaks at its RGBA size
+  plus its file, not 1.5x more; HAVE it for JPEG XL (T-149, D-206: plus libjxl's own work);
+  PARTIAL for HEIF (libheif's picture plus blik's copy; tiles measured by S25, not built) and
+  for EXIF-turned pictures (decode plus a turned copy; S26 found no cheap way for 90 / 270).
 - Source read: shallow clones of each tool's own repository, 2026-10-25, HEADs named per
   section. The installed packages (swayimg 5.6, qView 7.1, nomacs 3.23.3, loupe 51.0, glycin
   2.2.3, libvips 8.18.7) were not launched for this pass.
