@@ -1,0 +1,19 @@
+[package]
+name = "blik-spike-s25-heif-tiles"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "heif-tiles"
+path = "src/main.rs"
+
+# Standalone spike: its own workspace so it never joins the blik app workspace.
+[workspace]
+
+# No crates: its own extern "C" block for the few libheif calls (the system libheif, >= 1.19 for
+# the tile API); libheif-rs 1.1's bundled bindings stop at 1.18.2 and have no tile function.
+[dependencies]
+
+[profile.release]
+opt-level = 3

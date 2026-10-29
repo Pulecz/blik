@@ -1,0 +1,51 @@
+load_before=1.54 1.46 1.67
+size=12000x18000 tiles=6x9 tile=2048x2048 offset=0,0 libheif_threads=4
+round=1 mode=whole threads=1 ms=2109 sum=1e21f6dae567a690 vmhwm_mb=1839 rgba_mb=823 time_peak_kb=1883744
+round=1 mode=tiles threads=1 ms=6427 sum=1e21f6dae567a690 vmhwm_mb=1066 rgba_mb=823 time_peak_kb=1092568
+round=1 mode=tiles threads=2 ms=5909 sum=1e21f6dae567a690 vmhwm_mb=1079 rgba_mb=823 time_peak_kb=1105588
+round=1 mode=tiles threads=4 ms=5909 sum=1e21f6dae567a690 vmhwm_mb=1108 rgba_mb=823 time_peak_kb=1134628
+round=1 mode=tiles threads=8 ms=5935 sum=1e21f6dae567a690 vmhwm_mb=1223 rgba_mb=823 time_peak_kb=1253032
+round=1 mode=tilesctx threads=1 ms=6414 sum=1e21f6dae567a690 vmhwm_mb=1057 rgba_mb=823 time_peak_kb=1083228
+round=1 mode=tilesctx threads=2 ms=3297 sum=1e21f6dae567a690 vmhwm_mb=1071 rgba_mb=823 time_peak_kb=1097576
+round=1 mode=tilesctx threads=4 ms=1703 sum=1e21f6dae567a690 vmhwm_mb=1127 rgba_mb=823 time_peak_kb=1154252
+round=1 mode=tilesctx threads=8 ms=924 sum=1e21f6dae567a690 vmhwm_mb=1208 rgba_mb=823 time_peak_kb=1237632
+round=2 mode=whole threads=1 ms=2118 sum=1e21f6dae567a690 vmhwm_mb=1840 rgba_mb=823 time_peak_kb=1884936
+round=2 mode=tiles threads=1 ms=6462 sum=1e21f6dae567a690 vmhwm_mb=1067 rgba_mb=823 time_peak_kb=1092956
+round=2 mode=tiles threads=2 ms=5911 sum=1e21f6dae567a690 vmhwm_mb=1079 rgba_mb=823 time_peak_kb=1105500
+round=2 mode=tiles threads=4 ms=5939 sum=1e21f6dae567a690 vmhwm_mb=1107 rgba_mb=823 time_peak_kb=1134576
+round=2 mode=tiles threads=8 ms=5941 sum=1e21f6dae567a690 vmhwm_mb=1192 rgba_mb=823 time_peak_kb=1221400
+round=2 mode=tilesctx threads=1 ms=6439 sum=1e21f6dae567a690 vmhwm_mb=1058 rgba_mb=823 time_peak_kb=1083596
+round=2 mode=tilesctx threads=2 ms=3288 sum=1e21f6dae567a690 vmhwm_mb=1073 rgba_mb=823 time_peak_kb=1099328
+round=2 mode=tilesctx threads=4 ms=1693 sum=1e21f6dae567a690 vmhwm_mb=1112 rgba_mb=823 time_peak_kb=1138840
+round=2 mode=tilesctx threads=8 ms=967 sum=1e21f6dae567a690 vmhwm_mb=1209 rgba_mb=823 time_peak_kb=1238736
+round=3 mode=whole threads=1 ms=2092 sum=1e21f6dae567a690 vmhwm_mb=1838 rgba_mb=823 time_peak_kb=1882664
+round=3 mode=tiles threads=1 ms=6412 sum=1e21f6dae567a690 vmhwm_mb=1067 rgba_mb=823 time_peak_kb=1092892
+round=3 mode=tiles threads=2 ms=5899 sum=1e21f6dae567a690 vmhwm_mb=1079 rgba_mb=823 time_peak_kb=1105316
+round=3 mode=tiles threads=4 ms=5912 sum=1e21f6dae567a690 vmhwm_mb=1107 rgba_mb=823 time_peak_kb=1134244
+round=3 mode=tiles threads=8 ms=5895 sum=1e21f6dae567a690 vmhwm_mb=1192 rgba_mb=823 time_peak_kb=1220780
+round=3 mode=tilesctx threads=1 ms=6415 sum=1e21f6dae567a690 vmhwm_mb=1057 rgba_mb=823 time_peak_kb=1082816
+round=3 mode=tilesctx threads=2 ms=3308 sum=1e21f6dae567a690 vmhwm_mb=1071 rgba_mb=823 time_peak_kb=1097196
+round=3 mode=tilesctx threads=4 ms=1704 sum=1e21f6dae567a690 vmhwm_mb=1129 rgba_mb=823 time_peak_kb=1156724
+round=3 mode=tilesctx threads=8 ms=926 sum=1e21f6dae567a690 vmhwm_mb=1207 rgba_mb=823 time_peak_kb=1236036
+mode=diff threads=8 pixels=216000000 differ=0 off_edge=0 max=0
+stable=0 mode=tilesctx threads=8 ms=978 sum=1e21f6dae567a690 vmhwm_mb=1240 rgba_mb=823
+stable=1 mode=tilesctx threads=8 ms=937 sum=1e21f6dae567a690 vmhwm_mb=1220 rgba_mb=823
+stable=2 mode=tilesctx threads=8 ms=979 sum=1e21f6dae567a690 vmhwm_mb=1208 rgba_mb=823
+stable=3 mode=tilesctx threads=8 ms=927 sum=1e21f6dae567a690 vmhwm_mb=1239 rgba_mb=823
+stable=4 mode=tilesctx threads=8 ms=985 sum=1e21f6dae567a690 vmhwm_mb=1170 rgba_mb=823
+stable=5 mode=tilesctx threads=8 ms=972 sum=1e21f6dae567a690 vmhwm_mb=1210 rgba_mb=823
+stable=6 mode=tilesctx threads=8 ms=973 sum=1e21f6dae567a690 vmhwm_mb=1208 rgba_mb=823
+stable=7 mode=tilesctx threads=8 ms=927 sum=1e21f6dae567a690 vmhwm_mb=1241 rgba_mb=823
+stable=8 mode=tilesctx threads=8 ms=931 sum=1e21f6dae567a690 vmhwm_mb=1240 rgba_mb=823
+stable=9 mode=tilesctx threads=8 ms=928 sum=1e21f6dae567a690 vmhwm_mb=1215 rgba_mb=823
+stable=10 mode=tilesctx threads=8 ms=931 sum=1e21f6dae567a690 vmhwm_mb=1222 rgba_mb=823
+stable=11 mode=tilesctx threads=8 ms=923 sum=1e21f6dae567a690 vmhwm_mb=1227 rgba_mb=823
+stable=12 mode=tilesctx threads=8 ms=982 sum=1e21f6dae567a690 vmhwm_mb=1190 rgba_mb=823
+stable=13 mode=tilesctx threads=8 ms=928 sum=1e21f6dae567a690 vmhwm_mb=1208 rgba_mb=823
+stable=14 mode=tilesctx threads=8 ms=934 sum=1e21f6dae567a690 vmhwm_mb=1207 rgba_mb=823
+stable=15 mode=tilesctx threads=8 ms=925 sum=1e21f6dae567a690 vmhwm_mb=1226 rgba_mb=823
+stable=16 mode=tilesctx threads=8 ms=982 sum=1e21f6dae567a690 vmhwm_mb=1241 rgba_mb=823
+stable=17 mode=tilesctx threads=8 ms=921 sum=1e21f6dae567a690 vmhwm_mb=1207 rgba_mb=823
+stable=18 mode=tilesctx threads=8 ms=978 sum=1e21f6dae567a690 vmhwm_mb=1257 rgba_mb=823
+stable=19 mode=tilesctx threads=8 ms=978 sum=1e21f6dae567a690 vmhwm_mb=1188 rgba_mb=823
+load_after=3.59 2.03 1.83

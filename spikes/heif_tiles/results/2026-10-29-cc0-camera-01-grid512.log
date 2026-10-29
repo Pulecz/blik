@@ -1,0 +1,51 @@
+load_before=0.51 1.28 1.61
+size=4864x3648 tiles=10x8 tile=512x512 offset=0,0 libheif_threads=4
+round=1 mode=whole threads=1 ms=221 sum=8992346bebdb5bc2 vmhwm_mb=172 rgba_mb=67 time_peak_kb=176868
+round=1 mode=tiles threads=1 ms=661 sum=8992346bebdb5bc2 vmhwm_mb=107 rgba_mb=67 time_peak_kb=109060
+round=1 mode=tiles threads=2 ms=607 sum=8992346bebdb5bc2 vmhwm_mb=108 rgba_mb=67 time_peak_kb=110344
+round=1 mode=tiles threads=4 ms=607 sum=8992346bebdb5bc2 vmhwm_mb=112 rgba_mb=67 time_peak_kb=113492
+round=1 mode=tiles threads=8 ms=615 sum=8992346bebdb5bc2 vmhwm_mb=120 rgba_mb=67 time_peak_kb=120876
+round=1 mode=tilesctx threads=1 ms=661 sum=8992346bebdb5bc2 vmhwm_mb=105 rgba_mb=67 time_peak_kb=108492
+round=1 mode=tilesctx threads=2 ms=329 sum=8992346bebdb5bc2 vmhwm_mb=107 rgba_mb=67 time_peak_kb=110240
+round=1 mode=tilesctx threads=4 ms=167 sum=8992346bebdb5bc2 vmhwm_mb=111 rgba_mb=67 time_peak_kb=114572
+round=1 mode=tilesctx threads=8 ms=88 sum=8992346bebdb5bc2 vmhwm_mb=118 rgba_mb=67 time_peak_kb=121412
+round=2 mode=whole threads=1 ms=211 sum=8992346bebdb5bc2 vmhwm_mb=172 rgba_mb=67 time_peak_kb=176896
+round=2 mode=tiles threads=1 ms=656 sum=8992346bebdb5bc2 vmhwm_mb=107 rgba_mb=67 time_peak_kb=109220
+round=2 mode=tiles threads=2 ms=603 sum=8992346bebdb5bc2 vmhwm_mb=108 rgba_mb=67 time_peak_kb=109620
+round=2 mode=tiles threads=4 ms=617 sum=8992346bebdb5bc2 vmhwm_mb=112 rgba_mb=67 time_peak_kb=113900
+round=2 mode=tiles threads=8 ms=612 sum=8992346bebdb5bc2 vmhwm_mb=120 rgba_mb=67 time_peak_kb=122044
+round=2 mode=tilesctx threads=1 ms=655 sum=8992346bebdb5bc2 vmhwm_mb=106 rgba_mb=67 time_peak_kb=108840
+round=2 mode=tilesctx threads=2 ms=329 sum=8992346bebdb5bc2 vmhwm_mb=108 rgba_mb=67 time_peak_kb=110608
+round=2 mode=tilesctx threads=4 ms=167 sum=8992346bebdb5bc2 vmhwm_mb=111 rgba_mb=67 time_peak_kb=113984
+round=2 mode=tilesctx threads=8 ms=90 sum=8992346bebdb5bc2 vmhwm_mb=119 rgba_mb=67 time_peak_kb=122140
+round=3 mode=whole threads=1 ms=208 sum=8992346bebdb5bc2 vmhwm_mb=172 rgba_mb=67 time_peak_kb=176628
+round=3 mode=tiles threads=1 ms=679 sum=8992346bebdb5bc2 vmhwm_mb=107 rgba_mb=67 time_peak_kb=108324
+round=3 mode=tiles threads=2 ms=610 sum=8992346bebdb5bc2 vmhwm_mb=108 rgba_mb=67 time_peak_kb=110300
+round=3 mode=tiles threads=4 ms=623 sum=8992346bebdb5bc2 vmhwm_mb=112 rgba_mb=67 time_peak_kb=113020
+round=3 mode=tiles threads=8 ms=599 sum=8992346bebdb5bc2 vmhwm_mb=120 rgba_mb=67 time_peak_kb=120884
+round=3 mode=tilesctx threads=1 ms=656 sum=8992346bebdb5bc2 vmhwm_mb=105 rgba_mb=67 time_peak_kb=107940
+round=3 mode=tilesctx threads=2 ms=328 sum=8992346bebdb5bc2 vmhwm_mb=107 rgba_mb=67 time_peak_kb=110096
+round=3 mode=tilesctx threads=4 ms=166 sum=8992346bebdb5bc2 vmhwm_mb=111 rgba_mb=67 time_peak_kb=113976
+round=3 mode=tilesctx threads=8 ms=86 sum=8992346bebdb5bc2 vmhwm_mb=118 rgba_mb=67 time_peak_kb=121416
+mode=diff threads=8 pixels=17743872 differ=0 off_edge=0 max=0
+stable=0 mode=tilesctx threads=8 ms=86 sum=8992346bebdb5bc2 vmhwm_mb=119 rgba_mb=67
+stable=1 mode=tilesctx threads=8 ms=88 sum=8992346bebdb5bc2 vmhwm_mb=118 rgba_mb=67
+stable=2 mode=tilesctx threads=8 ms=87 sum=8992346bebdb5bc2 vmhwm_mb=118 rgba_mb=67
+stable=3 mode=tilesctx threads=8 ms=94 sum=8992346bebdb5bc2 vmhwm_mb=118 rgba_mb=67
+stable=4 mode=tilesctx threads=8 ms=87 sum=8992346bebdb5bc2 vmhwm_mb=118 rgba_mb=67
+stable=5 mode=tilesctx threads=8 ms=89 sum=8992346bebdb5bc2 vmhwm_mb=119 rgba_mb=67
+stable=6 mode=tilesctx threads=8 ms=91 sum=8992346bebdb5bc2 vmhwm_mb=118 rgba_mb=67
+stable=7 mode=tilesctx threads=8 ms=88 sum=8992346bebdb5bc2 vmhwm_mb=118 rgba_mb=67
+stable=8 mode=tilesctx threads=8 ms=87 sum=8992346bebdb5bc2 vmhwm_mb=118 rgba_mb=67
+stable=9 mode=tilesctx threads=8 ms=86 sum=8992346bebdb5bc2 vmhwm_mb=118 rgba_mb=67
+stable=10 mode=tilesctx threads=8 ms=88 sum=8992346bebdb5bc2 vmhwm_mb=118 rgba_mb=67
+stable=11 mode=tilesctx threads=8 ms=87 sum=8992346bebdb5bc2 vmhwm_mb=118 rgba_mb=67
+stable=12 mode=tilesctx threads=8 ms=92 sum=8992346bebdb5bc2 vmhwm_mb=119 rgba_mb=67
+stable=13 mode=tilesctx threads=8 ms=89 sum=8992346bebdb5bc2 vmhwm_mb=118 rgba_mb=67
+stable=14 mode=tilesctx threads=8 ms=88 sum=8992346bebdb5bc2 vmhwm_mb=118 rgba_mb=67
+stable=15 mode=tilesctx threads=8 ms=94 sum=8992346bebdb5bc2 vmhwm_mb=118 rgba_mb=67
+stable=16 mode=tilesctx threads=8 ms=87 sum=8992346bebdb5bc2 vmhwm_mb=118 rgba_mb=67
+stable=17 mode=tilesctx threads=8 ms=94 sum=8992346bebdb5bc2 vmhwm_mb=119 rgba_mb=67
+stable=18 mode=tilesctx threads=8 ms=88 sum=8992346bebdb5bc2 vmhwm_mb=118 rgba_mb=67
+stable=19 mode=tilesctx threads=8 ms=92 sum=8992346bebdb5bc2 vmhwm_mb=117 rgba_mb=67
+load_after=1.54 1.46 1.67

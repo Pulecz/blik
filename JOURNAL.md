@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0191 | 2026-10-29 | S25 heif_tiles FAIL on its peak bar: a 216 MP grid HEIF tile by tile into one buffer, 1840 -> 1129 MiB on 4 workers (1.37x RGBA, bar 1.10x), 0.81x today's time with a libheif context per worker (one shared context decodes one tile at a time), pixels equal; T-148 waits on the owner | (this) | D-205 |
 | 0190 | 2026-10-29 | B-30 filed: the four T-123 rows on testpc, z20 and laptop (display only, bench_kit:D-091); blik's open 220-290 MiB, swayimg's 115-230; the kit's three findings: T-152 (swayimg's next on Intel), bench.py's unseen next, T-153 (blik's next ready before the key on laptop only) | (this) | D-183 |
 | 0189 | 2026-10-29 | standard 2.16.5 -> 2.16.6: split spike ids in the checks, the calibration line (0.13 over 2066 steps); `standard.mk` deleted a fifth time | (this) | - |
 | 0188 | 2026-10-25 | the image crate decodes into one RGBA buffer, RGB widened in place (A', T-143): a 216 MP PNG peaks 1868 -> 1250 MB (the owner's 1517 -> 899) and shows under a 1.5 GB cap where the old build is killed; `just memcap-test` (systemd-run memory caps, seven formats); HEIF, JPEG XL, lossless WebP and EXIF turns stay at 2x (T-148 .. T-151) | (this) | D-205, 19.1 |
