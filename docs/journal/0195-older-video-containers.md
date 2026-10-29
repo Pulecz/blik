@@ -73,6 +73,10 @@ Per container, a 3 s generated clip, plus the owner's two rmvb files (RealVideo 
 - The owner's two rmvb files (`VIDEO_EXTRA=~/tmp/blik_bug`, counts only): 2 grid frames of 2,
   none failed, lowest level 91; both played past 1 s.
 
+## The owner's check (H-86, 2026-10-29, package 0.6.52-1)
+Both rmvb files played with picture and sound; alt+x then r on one showed RealMedia's refusal
+and wrote no file; the grid showed a frame of both. The release is tagged v0.6.52 (a61a74f).
+
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** ffmpeg's RealMedia muxer cannot copy RealVideo 3 / 4 and Cook (two real files and
   the muxer's own error on MKV). **Would break if:** a later FFmpeg learns it; the refusal would
