@@ -46,6 +46,20 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-10-29 - a turned copy of an avi, wmv, flv, mpg, ts or ogv came out unturned (short)
+- What failed: alt+x then r / R on a video in a container without a turn flag wrote
+  `<stem>-rot-right.<ext>` with no flag in it; it plays as the original did, and blik said "made".
+  Shipped in 0.6.48 .. 0.6.51.
+- Caught by: the session, measuring the containers for T-155 (ffprobe reads no rotation from the
+  avi / wmv / flv / mpg / mpeg / ts / mts / m2ts / ogv copies); no report from the owner.
+- Cause: the rotate tool sets ffmpeg's `-display_rotation` and keeps the source's container;
+  only the mov family and Matroska store the flag, and ffmpeg drops it elsewhere without an error.
+  `just video-test` part `tools` turned MKVs only.
+- Fix: (this commit) such a turned copy is an MKV (D-208); part `containers` turns an avi, an
+  asf and a vob and reads the flag back.
+- Lesson: a tool's check reads its result back on every container it accepts, not on the one
+  the test set happens to hold.
+
 ## 2026-10-25 - a valid 216 MP PNG refused: "Memory limit exceeded" (short)
 - What failed: the viewer refused the owner's 12000 x 18000 PNG (18.9 MB) with "decode error:
   Memory limit exceeded", in every release that decoded PNGs through the image crate.

@@ -70,10 +70,11 @@ pub fn is_image(p: &Path) -> bool {
     has_ext(p, IMG_EXTS)
 }
 
-/// Extensions a list takes as videos when the viewer plays them through libmpv (T-116, D-180).
+/// Extensions a list takes as videos when the viewer plays them through libmpv (T-116, D-180); the
+/// second line is the older containers mpv's desktop file claims, plus DVD's VOB (T-155, D-208).
 pub const VIDEO_EXTS: &[&str] = &[
     "mp4", "m4v", "mkv", "webm", "mov", "avi", "wmv", "flv", "mpg", "mpeg", "ts", "mts", "m2ts",
-    "3gp", "ogv",
+    "3gp", "ogv", "rm", "rmvb", "asf", "divx", "vob", "ogm", "dv", "mxf",
 ];
 
 /// Whether `p` has a video extension (case-insensitive).
@@ -264,6 +265,12 @@ mod tests {
         assert!(super::is_video(Path::new("a/clip.MKV")));
         assert!(super::is_video(Path::new("clip.mp4")));
         assert!(!super::is_video(Path::new("photo.jpg")));
+        // T-155: RealMedia and the other older containers mpv plays
+        for name in [
+            "a.rmvb", "a.RM", "a.asf", "a.divx", "a.vob", "a.ogm", "a.dv", "a.mxf",
+        ] {
+            assert!(super::is_video(Path::new(name)), "{name}");
+        }
         assert!(!super::is_image(Path::new("clip.webm")));
         // the CLI's default: pictures only
         assert!(!super::is_listed(Path::new("clip.mp4")));

@@ -1078,6 +1078,147 @@ def tools_part(rig, kb):
           r.stdout.strip())
 
 
+# T-155 (D-208): a 3 s clip in each older container ffmpeg writes (dv and mxf take PAL sizes); the avi
+# stands for the containers blik listed before, whose turned copy came out unturned
+CONTAINERS = (
+    ("rmvb", "320x240", ["-c:v", "rv20", "-b:v", "500k", "-c:a", "ac3", "-f", "rm"]),
+    ("rm", "320x240", ["-c:v", "rv10", "-b:v", "500k", "-c:a", "ac3", "-f", "rm"]),
+    ("asf", "320x240", ["-c:v", "wmv2", "-c:a", "wmav2", "-f", "asf"]),
+    ("divx", "320x240", ["-c:v", "mpeg4", "-vtag", "DX50", "-c:a", "libmp3lame", "-f", "avi"]),
+    ("vob", "320x240", ["-c:v", "mpeg2video", "-c:a", "mp2", "-f", "vob"]),
+    ("ogm", "320x240", ["-c:v", "libtheora", "-c:a", "libvorbis", "-f", "ogg"]),
+    ("dv", "720x576", ["-c:v", "dvvideo", "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le", "-ac", "2", "-f", "dv"]),
+    ("mxf", "720x576", ["-c:v", "mpeg2video", "-pix_fmt", "yuv422p", "-b:v", "20M", "-c:a", "pcm_s16le",
+                        "-f", "mxf"]),
+    ("avi", "320x240", ["-c:v", "mpeg4", "-c:a", "libmp3lame", "-f", "avi"]),
+)
+
+
+def containers_part(rig, kb):
+    """T-155 (D-208): RealMedia and the other older containers. The grid makes a frame of each and the
+    viewer plays each past 1 s; on RealMedia the copying tools refuse with a line and the re-encoding
+    ones make a file; a container with no turn flag turns into an MKV that has one; a .divx / .ogm copy
+    keeps its container. VIDEO_EXTRA=DIR adds DIR's files in these containers to the grid and play
+    checks, counted only, never named (the owner's own files)."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "containers"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    for ext, size, args in CONTAINERS:
+        subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i",
+                        f"testsrc2=size={size}:rate=25:duration=3", "-f", "lavfi", "-i",
+                        "sine=frequency=440:duration=3:sample_rate=48000", "-map", "0:v", "-map", "1:a",
+                        *args, str(folder / f"clip-{ext}.{ext}")], check=True, stdin=subprocess.DEVNULL)
+    clips = sorted(folder.iterdir())
+    extra = []
+    if os.environ.get("VIDEO_EXTRA"):
+        exts = {f".{ext}" for ext, _, _ in CONTAINERS if ext != "avi"}
+        extra_dir = SCRATCH / "containers-extra"
+        shutil.rmtree(extra_dir, ignore_errors=True)
+        extra_dir.mkdir()
+        for p in sorted(Path(os.environ["VIDEO_EXTRA"]).iterdir()):
+            if p.is_file() and p.suffix.lower() in exts:
+                dest = extra_dir / f"extra-{len(extra)}{p.suffix.lower()}"
+                try:
+                    os.link(p, dest)  # the scan skips symlinks; a hard link costs no space
+                except OSError:
+                    shutil.copy(p, dest)
+                extra.append(dest)
+
+    def grid(where, n, label, named):
+        b = Proc([str(BLIK), "--verbose", "--grid", "--config", str(config("containers")), str(where)],
+                 rig.env_for("blik-video-grid", fresh=True))
+        try:
+            got = wait_for(lambda: len(b.lines("blik: video thumb ")) >= n, 60)
+            rows = b.lines("blik: video thumb ")
+            failed = [x for x in rows if " failed: " in x]
+            levels = [float(m.group(1)) for x in rows if (m := re.search(r" level (\d+)", x))]
+            detail = (failed[:2] or rows[-2:]) if named else \
+                f"{len(rows)} frames of {n}, {len(failed)} failed, lowest level {min(levels, default=0)}"
+            check(f"the grid makes a frame of each {label} (not black, none failed)",
+                  got and not failed and len(levels) == n and min(levels) >= 8, detail)
+        finally:
+            b.stop()
+
+    def opened(path):
+        sock = SCRATCH / "blik.sock"
+        sock.unlink(missing_ok=True)
+        b = Proc([str(BLIK), "--verbose", "--config", str(config("containers", "\n[video]\nat_end = \"stay\"\n")),
+                  f"--input-ipc-server={sock}", str(path)], rig.env_for("blik-video", fresh=True))
+        return b, Ipc(sock)
+
+    def plays(path):
+        b, ipc = opened(path)
+        try:
+            return wait_for(lambda: (ipc.get("time-pos") or 0) > 1.0, 15)
+        finally:
+            b.stop()
+
+    grid(folder, len(clips), f"of the {len(clips)} clips", True)
+    silent = [p.name for p in clips if not plays(p)]
+    check(f"the viewer plays each of the {len(clips)} clips past 1 s", not silent, silent)
+    if extra:
+        grid(SCRATCH / "containers-extra", len(extra), f"of the {len(extra)} VIDEO_EXTRA files", False)
+        silent = [p for p in extra if not plays(p)]
+        check(f"the viewer plays each of the {len(extra)} VIDEO_EXTRA files past 1 s", not silent,
+              f"{len(silent)} did not")
+
+    def tools_on(ext, keys):
+        """alt+x then each key on clip.<ext> with A-B at 0.5-2.5 s: per key, the file made or the line."""
+        b, ipc = opened(folder / f"clip-{ext}.{ext}")
+        got = {}
+        try:
+            wait_for(lambda: (ipc.get("time-pos") or 0) > 0.2, 15)
+            ipc.cmd("set_property", "pause", True)
+            ipc.cmd("set_property", "ab-loop-a", 0.5)
+            ipc.cmd("set_property", "ab-loop-b", 2.5)
+            time.sleep(0.3)
+            for key in keys:
+                n = len(b.lines("blik: video tool "))
+                for k in ("alt+x", key):
+                    if focused_pid(drv) != b.proc.pid:
+                        raise RuntimeError(f"blik is not focused - {k} not sent")
+                    kb.tap(k)
+                    time.sleep(0.4)
+                wait_for(lambda n=n: any(" made " in x or " failed: " in x or " refused: " in x
+                                         for x in b.lines("blik: video tool ")[n:]), 60)
+                done = [x for x in b.lines("blik: video tool ")[n:]
+                        if " made " in x or " failed: " in x or " refused: " in x]
+                line = done[-1] if done else "no answer"
+                got[key] = (Path(line.split(" made ", 1)[1]) if " made " in line else None, line)
+        finally:
+            b.stop()
+        return got
+
+    got = tools_on("rmvb", ("c", "r", "shift+r", "m", "a", "shift+c", "w", "g", "s"))
+    refused = {k: line for k, (_, line) in got.items() if k in ("c", "r", "shift+r", "m", "a")}
+    check("rmvb: c / r / R / m / a refuse with RealMedia's line (a copy of it does not play)",
+          all("refused: RealMedia cannot be copied" in line for line in refused.values()), refused)
+    out, line = got["shift+c"]
+    check("rmvb: C re-encodes A-B into an H.264 MP4",
+          out is not None and out.suffix == ".mp4"
+          and probe(out, "-select_streams", "v:0", "-show_entries", "stream=codec_name") == "h264", line)
+    for key, suffix in (("w", ".webp"), ("g", ".gif"), ("s", ".jpg")):
+        out, line = got[key]
+        check(f"rmvb: {key} makes its {suffix}", out is not None and out.suffix == suffix and out.exists()
+              and probe(out, "-show_entries", "stream=width").isdigit(), line)
+    for ext in ("avi", "asf", "vob"):
+        out, line = tools_on(ext, ("r",))["r"]
+        rot = out and probe(out, "-select_streams", "v:0", "-show_entries", "stream_side_data=rotation")
+        check(f"{ext}: r writes the turned copy as an MKV with the flag (ffprobe -90)",
+              out is not None and out.name == f"clip-{ext}-rot-right.mkv" and rot == "-90", (line, rot))
+    for ext in ("divx", "ogm"):
+        got = tools_on(ext, ("a", "c"))
+        out, line = got["a"]
+        check(f"{ext}: a keeps the container and drops the audio",
+              out is not None and out.suffix == f".{ext}"
+              and probe(out, "-show_entries", "stream=codec_type").split() == ["video"], line)
+        out, line = got["c"]
+        check(f"{ext}: c copies A-B into a .{ext} ffprobe reads",
+              out is not None and out.suffix == f".{ext}"
+              and float(probe(out, "-show_entries", "format=duration") or 0) > 1.0, line)
+
+
 def main():
     if not BLIK.exists():
         print(f"no {BLIK}: run `just bench-build` first", file=sys.stderr)
@@ -1106,6 +1247,7 @@ def main():
                  "vulkan": lambda: vulkan_part(rig), "slideshow": lambda: slideshow_part(rig),
                  "slideshow_video": lambda: slideshow_video_part(rig), "uosc": lambda: uosc_part(rig),
                  "tools": lambda: tools_part(rig, kb), "rotated": lambda: rotated_part(rig, kb),
+                 "containers": lambda: containers_part(rig, kb),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0 and load run only by
         # name: load plays 18 runs of 12 s against mpv, for a change to how a video plays (D-199)

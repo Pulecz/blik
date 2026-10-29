@@ -48,7 +48,7 @@ pub enum Tool {
     RotateRight,
     /// The rotation flag turned 90 degrees counter-clockwise (T-121).
     RotateLeft,
-    /// MKV -> MP4, anything else -> MKV; video and audio streams copied (T-121).
+    /// MP4 / M4V / MOV -> MKV, anything else -> MP4; video and audio streams copied (T-121).
     Remux,
     /// A copy with every stream but the audio (T-121).
     NoAudio,
@@ -70,6 +70,14 @@ impl Tool {
             Tool::NoAudio => "drop audio",
             Tool::Sheet => "sheet",
         }
+    }
+
+    /// Whether the tool copies the streams as they are (no decode): the ones RealMedia refuses.
+    pub fn copies(self) -> bool {
+        matches!(
+            self,
+            Tool::CutFast | Tool::RotateRight | Tool::RotateLeft | Tool::Remux | Tool::NoAudio
+        )
     }
 
     /// Whether the tool works on mpv's A-B range.
@@ -139,6 +147,26 @@ fn is_mp4(ext: &str) -> bool {
     matches!(ext, "mp4" | "m4v" | "mov")
 }
 
+/// The containers whose turn flag ffmpeg writes on a copy: an avi, wmv, flv, mpg, ts or ogv
+/// copy came out unturned, with no word (2026-10-29, T-155), so their turned copy is an MKV.
+fn keeps_turn(ext: &str) -> bool {
+    matches!(ext, "mp4" | "m4v" | "mov" | "mkv" | "webm" | "3gp")
+}
+
+/// The muxer for a container ffmpeg cannot name from the file's extension (T-155).
+fn muxer_for(ext: &str) -> Option<&'static str> {
+    match ext {
+        "divx" => Some("avi"),
+        "ogm" => Some("ogg"),
+        _ => None,
+    }
+}
+
+/// Why the copying tools refuse RealMedia: ffmpeg's copy of RealVideo 4 and Cook into RealMedia
+/// gives a file nothing plays, and MKV and MP4 refuse those streams (T-155, journal 0195).
+pub const REALMEDIA: &str =
+    "RealMedia cannot be copied as it is - C (exact cut), w, g and s re-encode it";
+
 /// Where a tool writes, beside `src` (DESIGN 22's names). A turned copy is named by the turn
 /// pressed, relative to how the video showed (`-rot-right` / `-rot-left`), never by the new
 /// flag's absolute angle: `-rot270` for a left turn read as another action (H-82). Refuses a
@@ -153,6 +181,14 @@ pub fn output(src: &Path, tool: Tool, range: Option<Range>) -> Result<PathBuf, S
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_else(|| "mkv".to_string());
+    if tool.copies() && matches!(ext.as_str(), "rm" | "rmvb") {
+        return Err(REALMEDIA.to_string());
+    }
+    let turn_ext = if keeps_turn(&ext) {
+        ext.as_str()
+    } else {
+        "mkv"
+    };
     let clip = |ext: &str| -> Result<String, String> {
         let r = range.ok_or_else(|| NEED_AB.to_string())?;
         Ok(format!("{stem}-clip-{:.1}-{:.1}.{ext}", r.a, r.b))
@@ -162,8 +198,8 @@ pub fn output(src: &Path, tool: Tool, range: Option<Range>) -> Result<PathBuf, S
         Tool::CutExact => clip("mp4")?,
         Tool::Webp => clip("webp")?,
         Tool::Gif => clip("gif")?,
-        Tool::RotateRight => format!("{stem}-rot-right.{ext}"),
-        Tool::RotateLeft => format!("{stem}-rot-left.{ext}"),
+        Tool::RotateRight => format!("{stem}-rot-right.{turn_ext}"),
+        Tool::RotateLeft => format!("{stem}-rot-left.{turn_ext}"),
         Tool::Remux => format!("{stem}.{}", if is_mp4(&ext) { "mkv" } else { "mp4" }),
         Tool::NoAudio => format!("{stem}-noaudio.{ext}"),
         Tool::Sheet => format!("{stem}-sheet.jpg"),
@@ -229,10 +265,14 @@ pub fn argv(
     };
     match tool {
         Tool::Sheet => return Err("the sheet is not an ffmpeg job".into()),
-        // ffmpeg's flag is counter-clockwise and absolute; it goes before the input
+        // ffmpeg's flag is counter-clockwise and absolute; it goes before the input. An MPEG
+        // program stream into an MKV needs its missing timestamps made (a VOB stopped at "Can't
+        // write packet with unknown timestamp", T-155).
         Tool::RotateRight | Tool::RotateLeft => push(
             &mut a,
             &[
+                "-fflags",
+                "+genpts",
                 "-display_rotation:v:0",
                 &((360 - rotation_cw % 360) % 360).to_string(),
             ],
@@ -327,6 +367,12 @@ pub fn argv(
     }
     if mp4_out {
         push(&["-movflags", "+faststart"]);
+    }
+    if let Some(f) = dest
+        .extension()
+        .and_then(|e| muxer_for(&e.to_string_lossy().to_ascii_lowercase()))
+    {
+        push(&["-f", f]);
     }
     a.push(dest.as_os_str().to_owned());
     if tool == Tool::Gif {
@@ -756,6 +802,66 @@ mod tests {
     }
 
     #[test]
+    fn older_containers_turn_into_an_mkv_and_realmedia_copies_refuse() {
+        let d = scratch("containers");
+        let r = Some(Range { a: 2.0, b: 5.0 });
+        let name = |file: &str, tool| {
+            output(&d.join(file), tool, r)
+                .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+        };
+        // no turn flag in these: the turned copy is an MKV (it was an unturned avi, T-155)
+        for ext in [
+            "avi", "wmv", "flv", "mpg", "ts", "m2ts", "ogv", "asf", "vob", "dv", "mxf",
+        ] {
+            assert_eq!(
+                name(&format!("v.{ext}"), Tool::RotateRight).unwrap(),
+                "v-rot-right.mkv",
+                "{ext}"
+            );
+            assert_eq!(
+                name(&format!("v.{ext}"), Tool::NoAudio).unwrap(),
+                format!("v-noaudio.{ext}")
+            );
+        }
+        for ext in ["mp4", "mov", "mkv", "webm", "3gp"] {
+            assert_eq!(
+                name(&format!("v.{ext}"), Tool::RotateLeft).unwrap(),
+                format!("v-rot-left.{ext}")
+            );
+        }
+        for file in ["v.rmvb", "v.RM"] {
+            for tool in [
+                Tool::CutFast,
+                Tool::RotateRight,
+                Tool::RotateLeft,
+                Tool::Remux,
+                Tool::NoAudio,
+            ] {
+                assert_eq!(
+                    name(file, tool),
+                    Err(REALMEDIA.to_string()),
+                    "{file} {tool:?}"
+                );
+            }
+            assert_eq!(name(file, Tool::CutExact).unwrap(), "v-clip-2.0-5.0.mp4");
+            assert!(name(file, Tool::Webp).is_ok() && name(file, Tool::Gif).is_ok());
+            assert_eq!(name(file, Tool::Sheet).unwrap(), "v-sheet.jpg");
+        }
+        // ffmpeg cannot name the muxer from .divx / .ogm
+        let flag = |file: &str| {
+            let src = d.join(file);
+            let dest = output(&src, Tool::NoAudio, None).unwrap();
+            let a = argv(&src, &dest, Tool::NoAudio, None, 0, 80, None).unwrap();
+            let i = a.iter().position(|x| x == "-f");
+            i.map(|i| a[i + 1].to_string_lossy().into_owned())
+        };
+        assert_eq!(flag("v.divx").as_deref(), Some("avi"));
+        assert_eq!(flag("v.ogm").as_deref(), Some("ogg"));
+        assert_eq!(flag("v.avi"), None);
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
     fn a_taken_name_is_refused_a_dangling_link_too() {
         let d = scratch("taken");
         let src = d.join("v.mkv");
@@ -881,13 +987,17 @@ mod tests {
         );
         assert!(webp.contains(&"frame_t={t}".to_string()));
 
-        // rotation: counter-clockwise and absolute, before the input, a stream copy
+        // rotation: counter-clockwise and absolute, before the input, a stream copy; timestamps
+        // made for a VOB going into an MKV (T-155)
         let rot = run(Tool::RotateRight, "/v/o.mkv", 90);
         let i = rot.iter().position(|s| s == "-i").unwrap();
-        assert_eq!(rot[n..i], ["-display_rotation:v:0", "270"]);
+        assert_eq!(
+            rot[n..i],
+            ["-fflags", "+genpts", "-display_rotation:v:0", "270"]
+        );
         assert!(rot.ends_with(&["-map", "0", "-c", "copy", "/v/o.mkv"].map(String::from)));
         assert!(!rot.contains(&"-ss".to_string()) && !rot.contains(&"-t".to_string()));
-        assert_eq!(run(Tool::RotateLeft, "/v/o.mkv", 0)[n + 1], "0");
+        assert_eq!(run(Tool::RotateLeft, "/v/o.mkv", 0)[n + 3], "0");
 
         let remux = run(Tool::Remux, "/v/o.mp4", 0);
         assert!(remux.ends_with(

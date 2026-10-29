@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0195 | 2026-10-29 | RealMedia and the older containers mpv plays are videos (T-155, D-208); RealMedia's stream copies refuse (ffmpeg writes a file nothing plays); a turned avi / wmv / flv / mpg / ts / ogv copy kept no flag since 0.6.48 and is an MKV now | (this) | D-208, D-197 |
 | 0194 | 2026-10-29 | EXIF flips and 180 in the decoded buffer, the flip of 5 / 7 too (T-151): a 216 MP JPEG at orientation 3 peaks 1748 -> 926 MB, at 5 shown at 1750 MB where 0.6.51 is killed under 2 GB; 6 / 8 as today (S26), the options are T-154 for the owner | (this) | D-205 |
 | 0193 | 2026-10-29 | JPEG XL decodes event by event (T-149, D-206): blik's ceiling refuses it at the basic info (216 MP at 512 MB: refused at 85 MB, was killed), and libjxl writes into the buffer blik keeps (peak 1800 -> 1483 MB, shown under 1.5 GB) | (this) | D-206, D-202 |
 | 0192 | 2026-10-29 | S26 exif_turn FAIL: no way turns a 216 MP EXIF-turned JPEG at <= 1.15x RGBA and <= 1.3x today's time (in place 1.09x / 4.5x, 16 strips 1.12x / 4.1x, lossless turn 3.14x / 3.3x and up to 7 levels off); a scanline decode is unmeasured; orientations 6 / 8 stay | (this) | D-205 |
