@@ -1477,6 +1477,7 @@ missing here.
 | D-204 | 2026-10-25 | The grid's libmpv cores (D-186, one per grid worker) decode with 2 threads (`vd-lavc-threads=2`) instead of libmpv's one per core: on the 8 S22 clips headless the grid's peak RSS fell 2520 -> 1040 MB and a video's frame came sooner (median 110 -> 79 ms, max 246 -> 152). thumbfast's other options (no loop filter, fast decode, no readahead, fast-bilinear scaling) gave another 3 % memory and 5 % time, and stay out: skipping the loop filter can make real low-bitrate H.264 blocky, and the synthetic clips cannot show it | 21 | T-138 (S23, journal 0182), journal 0185 |
 | D-205 | 2026-10-25 | T-142's build: A' first (T-143): the image crate's decoder reads an RGB picture into an RGBA-sized buffer and one back-to-front pass widens it, so a picture's peak is its RGBA size (the number D-202's ceiling counts) for every format the image crate decodes; proved by a memory-cap matrix (`systemd-run --user --scope -p MemoryMax=`, today's build against A'). B (rows streamed to the shown size, S24) is parked as T-144 until a folder of huge PNGs or a machine that refuses one shows the need; C (a raw temporary file for 1:1 past the ceiling, vipsdisp's way) is not taken | 19.1 | the owner, 2026-10-25 ("A' + memory-cap test", after asking why A+B had been recommended first: it rested on the grid's worst case and missed the in-place form); S24, journal 0186 |
 | D-206 | 2026-10-29 | JPEG XL decodes through jpegxl-rs's session API (T-149): blik's ceiling is checked at the header's basic info, before any pixel buffer, and libjxl writes straight into the buffer blik keeps (`decode_with` copied it once more, `data.to_vec()`). The session takes the sample type as jpegxl-sys's `JxlDataType`, which jpegxl-rs does not re-export, so blik-core names `jpegxl-sys` directly under the `jxl` feature, pinned to the version jpegxl-rs pins (=0.13.0): no new crate in the tree, as moxcms (D-105). Not taken: the session's "type of the picture" default, which hands 16-bit pictures over as 16-bit samples and needs a converted copy | 19.1 | T-149's done-when (the plan of 2026-10-26, approved); journal 0193 |
+| D-207 | 2026-10-29 | T-148 (HEIF / AVIF grid pictures tile by tile) is not built before the public release: S25 FAILed its 1.10x peak bar (1.37x on 4 workers, today 2.24x), the gain counts only for huge grid HEIFs, and the build adds blik's own unsafe FFI to libheif's tile API and a libheif >= 1.19 floor. The row waits until after the public release, for a user who hits the limit: the one row that departs from D-151 (no task waits for after 1.0) | 19.1 | owner 2026-10-29: "T-148 do a, but plan b as TASK that will be done probably after public release when some user hits this limitation"; S25, journal 0191 |
 
 ## 12. Extensibility architecture
 
@@ -2062,11 +2063,12 @@ Status: AGREED 2026-10-25 (the owner: "Own camp, 2 GB, configurable"); built, jo
 - **The formats left at 2x (T-148 .. T-151, 2026-10-29, journals 0191-0194).** JPEG XL: one
   buffer and under the ceiling (T-149, D-206; 216 MP 1800 -> 1483 MB). EXIF orientations 2 / 3
   / 4 in place and the flip of 5 / 7 (T-151; orientation 3 1748 -> 926 MB). Orientations 6 / 8
-  keep a turned copy: S26 found no in-place quarter turn within 1.3x the time (the owner's
-  choice, T-154). HEIF / AVIF keep libheif's picture plus blik's copy: S25 decoded grid tiles
-  into one buffer at 1.37x RGBA and 0.81x the time on 4 workers, FAIL on its 1.10x bar (the
-  owner's ruling, T-148). Lossless WebP stays at 2x: libwebp's decoder keeps its own ARGB
-  picture (vp8l_dec.c), lossy WebP is 1x (B-34, T-150 closed).
+  keep a turned copy: S26 found no in-place quarter turn within 1.3x the time; the owner chose
+  4 decoded strips for pictures of 100 MP and up (T-154). HEIF / AVIF keep libheif's picture
+  plus blik's copy: S25 decoded grid tiles into one buffer at 1.37x RGBA and 0.81x the time on 4
+  workers, FAIL on its 1.10x bar; not before the public release (D-207, T-148). Lossless WebP
+  stays at 2x: libwebp's decoder keeps its own ARGB picture (vp8l_dec.c), lossy WebP is 1x
+  (B-34, T-150 closed).
   Unchanged at about 2x their RGBA, each a row: HEIF (T-148), JPEG XL with no ceiling check
   (T-149), lossless WebP (T-150), EXIF-turned pictures (T-151).
 
