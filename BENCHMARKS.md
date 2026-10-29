@@ -42,7 +42,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-27 | 2026-10-16 | blik on glow vs wgpu | desktop headless | section "T-117": the 5 % bar missed on VRAM | 0170 (order in the day UNVERIFIED) |
 | B-28 | 2026-10-17 | blik 0.6.45 vs mpv 0.41, 24 clips | z20, testpc, yoga3050 | `2026-10-17-videos-fleet.verdict.md`; section "Videos ... batch 1" | 0176 |
 | B-29 | 2026-10-25 | blik 0.6.50 vs mpv 0.41, 24 clips (batch 1 again) | testpc, z20, laptop | `2026-10-25-videos-b29.verdict.md`; section "Videos ... B-29": B-28 repeats, no playback regression; laptop 48 PASS | 0181 |
-| B-30 | 2026-10-25 (asked) | blik 817c4fd + every installed contender, public sets, `--next` on camera and sizes: the four T-123 rows (peak memory, CPU per open and next) | testpc, z20, yoga3050 | asked by handoff to bench_kit, 2026-10-25; not run yet | 0187 |
+| B-30 | 2026-10-26 | blik 0.6.51 (817c4fd's crates) vs swayimg 5.6 (and xnviewmp on z20), public formats / camera / sizes, `--next` on camera and sizes: the four T-123 rows (peak memory, CPU per open and next) | testpc, z20, laptop (yoga3050 retired) | section "Peak memory and CPU per open and next ... B-30"; display only (bench_kit:D-091); swayimg's sizes next unseen on z20 (T-152) | 0190 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -177,6 +177,48 @@ unchanged). Medians pool both conditions.
   mpv's (+1.4 to +2.6 points), 0 drops in every judged row.
 - Grid frames: testpc 24, median 294 ms, max 821 ms; z20 22, median 1848 ms, max 5546 ms;
   laptop 24, median 214 ms, max 707 ms.
+
+## Peak memory and CPU per open and next (2026-10-26, B-30, bench_kit)
+The T-123 rows (journal 0187) on three boxes, display runs only: bench_kit:D-091 ruled that
+headless runs do not stand in for these four metrics until a parity pair passes them. Warm
+medians, n = 10 per cell; peak memory in MiB (VmHWM of the viewer's process tree), CPU in ms
+of the tree (10 ms steps), times in ms. Read again on desktop from the kit's CSVs (journal
+0190); every cell equals the kit's own table.
+
+| box | set | viewer | open | open peak | open CPU | next | next CPU | next peak |
+|---|---|---|---|---|---|---|---|---|
+| testpc | formats | blik | 258 | 292 | 390 | - | - | - |
+| testpc | formats | swayimg | 267 | 183 | 705 | - | - | - |
+| testpc | camera | blik | 300 | 288 | 410 | 118 | 240 | 344 |
+| testpc | camera | swayimg | 353 | 232 | 810 | 183 | 305 | 232 |
+| testpc | sizes | blik | 256 | 285 | 370 | 112 | 215 | 393 |
+| testpc | sizes | swayimg | 179 | 121 | 250 | 147 | 235 | 137 |
+| z20 | formats | blik | 472 | 248 | 555 | - | - | - |
+| z20 | formats | swayimg | 1078 | 175 | 2630 | - | - | - |
+| z20 | formats | xnviewmp | 568 | 247 | 510 | - | - | - |
+| z20 | camera | blik | 590 | 222 | 675 | 104 | 195 | 362 |
+| z20 | camera | swayimg | 1379 | 211 | 3425 | 571 | 1360 | 212 |
+| z20 | camera | xnviewmp | 749 | 266 | 690 | 456 | 515 | 339 |
+| z20 | sizes | blik | 432 | 233 | 525 | 103 | 185 | 304 |
+| z20 | sizes | swayimg | 416 | 114 | 750 | not seen | - | - |
+| z20 | sizes | xnviewmp | 392 | 217 | 335 | 340 | 415 | 279 |
+| laptop | formats | blik | 176 | 291 | 220 | - | - | - |
+| laptop | formats | swayimg | 186 | 172 | 580 | - | - | - |
+| laptop | camera | blik | 193 | 249 | 240 | 35 | 80 | 371 |
+| laptop | camera | swayimg | 236 | 220 | 735 | 78 | 270 | 220 |
+| laptop | sizes (blik alone) | blik | 160 | 249 | 205 | 36 | 10 | 341 |
+| laptop | sizes (swayimg alone, no next) | swayimg | 95 | 114 | 180 | - | - | - |
+
+- blik peaks at 220-290 MiB at the open on every box, swayimg at 115-230 (blik carries a
+  toolkit, a GPU context and its read-ahead; not split by part). blik's open costs less CPU
+  than swayimg's on every set but sizes on testpc (370 against 250 ms) and laptop (205
+  against 180).
+- blik's next peaks 300-390 MiB, 50-140 above its open.
+- blik's next on laptop is 35 ms at 10-80 ms CPU, on testpc and z20 103-118 ms at 185-240
+  ms CPU, with the same 1.5 s dwell before the key. The pattern fits a next picture decoded
+  before the key on laptop and after it elsewhere; the cause is UNVERIFIED (T-153).
+- swayimg's sizes next was never seen on z20 (15 of 15 runs); on laptop sway logged a
+  failed page flip during it and the bench hung (T-152). The run was split there.
 
 ## T-081: big JPEGs on DP-1 (2026-10-15, blik 0.6.38, run t081-dp1 by bench_kit)
 The same chunks as baseline-public, with swayimg and qView as controls; journal 0151 has the
