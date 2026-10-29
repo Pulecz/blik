@@ -1,0 +1,23 @@
+load_before=0.85 1.40 1.62
+round=1 mode=today n=8 size=3643x4859 ms=66 sum=df69007d2e4d5554 vmhwm_mb=141 rgba_mb=67 time_peak_kb=144396
+round=1 mode=lossless n=8 size=3643x4859 ms=180 sum=be1f4e9bb059d5bf vmhwm_mb=213 rgba_mb=67 time_peak_kb=218716
+round=1 mode=inplace n=8 size=3643x4859 ms=214 sum=df69007d2e4d5554 vmhwm_mb=75 rgba_mb=67 time_peak_kb=77228
+round=1 mode=strips n=4 size=3643x4859 ms=76 sum=df69007d2e4d5554 vmhwm_mb=90 rgba_mb=67 time_peak_kb=92160
+round=1 mode=strips n=8 size=3643x4859 ms=102 sum=df69007d2e4d5554 vmhwm_mb=82 rgba_mb=67 time_peak_kb=83980
+round=1 mode=strips n=16 size=3643x4859 ms=169 sum=df69007d2e4d5554 vmhwm_mb=77 rgba_mb=67 time_peak_kb=79744
+round=2 mode=today n=8 size=3643x4859 ms=59 sum=df69007d2e4d5554 vmhwm_mb=140 rgba_mb=67 time_peak_kb=144360
+round=2 mode=lossless n=8 size=3643x4859 ms=178 sum=be1f4e9bb059d5bf vmhwm_mb=213 rgba_mb=67 time_peak_kb=218880
+round=2 mode=inplace n=8 size=3643x4859 ms=214 sum=df69007d2e4d5554 vmhwm_mb=75 rgba_mb=67 time_peak_kb=77328
+round=2 mode=strips n=4 size=3643x4859 ms=73 sum=df69007d2e4d5554 vmhwm_mb=90 rgba_mb=67 time_peak_kb=92412
+round=2 mode=strips n=8 size=3643x4859 ms=102 sum=df69007d2e4d5554 vmhwm_mb=81 rgba_mb=67 time_peak_kb=83952
+round=2 mode=strips n=16 size=3643x4859 ms=168 sum=df69007d2e4d5554 vmhwm_mb=77 rgba_mb=67 time_peak_kb=79608
+round=3 mode=today n=8 size=3643x4859 ms=59 sum=df69007d2e4d5554 vmhwm_mb=140 rgba_mb=67 time_peak_kb=144220
+round=3 mode=lossless n=8 size=3643x4859 ms=181 sum=be1f4e9bb059d5bf vmhwm_mb=213 rgba_mb=67 time_peak_kb=218680
+round=3 mode=inplace n=8 size=3643x4859 ms=214 sum=df69007d2e4d5554 vmhwm_mb=75 rgba_mb=67 time_peak_kb=77268
+round=3 mode=strips n=4 size=3643x4859 ms=83 sum=df69007d2e4d5554 vmhwm_mb=90 rgba_mb=67 time_peak_kb=92396
+round=3 mode=strips n=8 size=3643x4859 ms=104 sum=df69007d2e4d5554 vmhwm_mb=81 rgba_mb=67 time_peak_kb=83720
+round=3 mode=strips n=16 size=3643x4859 ms=169 sum=df69007d2e4d5554 vmhwm_mb=77 rgba_mb=67 time_peak_kb=79716
+compare=lossless pixels=17701337 differ=642256 max=3
+compare=inplace pixels=17701337 differ=0 max=0
+compare=strips pixels=17701337 differ=0 max=0
+load_after=0.95 1.41 1.62

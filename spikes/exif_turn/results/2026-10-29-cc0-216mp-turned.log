@@ -1,0 +1,23 @@
+load_before=0.95 1.41 1.62
+round=1 mode=today n=8 size=18000x12000 ms=652 sum=d932d86c8cb4234c vmhwm_mb=1692 rgba_mb=823 time_peak_kb=1733148
+round=1 mode=lossless n=8 size=18000x12000 ms=2175 sum=8d428c0cbf4e0f81 vmhwm_mb=2582 rgba_mb=823 time_peak_kb=2644028
+round=1 mode=inplace n=8 size=18000x12000 ms=2965 sum=d932d86c8cb4234c vmhwm_mb=894 rgba_mb=823 time_peak_kb=915648
+round=1 mode=strips n=4 size=18000x12000 ms=1086 sum=d932d86c8cb4234c vmhwm_mb=1074 rgba_mb=823 time_peak_kb=1100684
+round=1 mode=strips n=8 size=18000x12000 ms=1605 sum=d932d86c8cb4234c vmhwm_mb=971 rgba_mb=823 time_peak_kb=995028
+round=1 mode=strips n=16 size=18000x12000 ms=2667 sum=d932d86c8cb4234c vmhwm_mb=920 rgba_mb=823 time_peak_kb=942916
+round=2 mode=today n=8 size=18000x12000 ms=659 sum=d932d86c8cb4234c vmhwm_mb=1692 rgba_mb=823 time_peak_kb=1733144
+round=2 mode=lossless n=8 size=18000x12000 ms=2176 sum=8d428c0cbf4e0f81 vmhwm_mb=2581 rgba_mb=823 time_peak_kb=2643288
+round=2 mode=inplace n=8 size=18000x12000 ms=2962 sum=d932d86c8cb4234c vmhwm_mb=894 rgba_mb=823 time_peak_kb=915632
+round=2 mode=strips n=4 size=18000x12000 ms=1081 sum=d932d86c8cb4234c vmhwm_mb=1075 rgba_mb=823 time_peak_kb=1100940
+round=2 mode=strips n=8 size=18000x12000 ms=1604 sum=d932d86c8cb4234c vmhwm_mb=971 rgba_mb=823 time_peak_kb=994804
+round=2 mode=strips n=16 size=18000x12000 ms=2666 sum=d932d86c8cb4234c vmhwm_mb=920 rgba_mb=823 time_peak_kb=942636
+round=3 mode=today n=8 size=18000x12000 ms=649 sum=d932d86c8cb4234c vmhwm_mb=1692 rgba_mb=823 time_peak_kb=1733296
+round=3 mode=lossless n=8 size=18000x12000 ms=2190 sum=8d428c0cbf4e0f81 vmhwm_mb=2581 rgba_mb=823 time_peak_kb=2643280
+round=3 mode=inplace n=8 size=18000x12000 ms=2960 sum=d932d86c8cb4234c vmhwm_mb=894 rgba_mb=823 time_peak_kb=915660
+round=3 mode=strips n=4 size=18000x12000 ms=1096 sum=d932d86c8cb4234c vmhwm_mb=1074 rgba_mb=823 time_peak_kb=1100432
+round=3 mode=strips n=8 size=18000x12000 ms=1617 sum=d932d86c8cb4234c vmhwm_mb=971 rgba_mb=823 time_peak_kb=994784
+round=3 mode=strips n=16 size=18000x12000 ms=2716 sum=d932d86c8cb4234c vmhwm_mb=921 rgba_mb=823 time_peak_kb=943120
+compare=lossless pixels=216000000 differ=8455305 max=3
+compare=inplace pixels=216000000 differ=0 max=0
+compare=strips pixels=216000000 differ=0 max=0
+load_after=1.11 1.39 1.60

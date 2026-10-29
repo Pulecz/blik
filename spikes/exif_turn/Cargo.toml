@@ -1,0 +1,21 @@
+[package]
+name = "blik-spike-s26-exif-turn"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "exif-turn"
+path = "src/main.rs"
+
+# Standalone spike: its own workspace so it never joins the blik app workspace.
+[workspace]
+
+[dependencies]
+# Both in blik-core's tree at these versions and in the cargo cache (no new download); turbojpeg on
+# the system libturbojpeg, as blik builds it.
+turbojpeg = { version = "=1.5.1", default-features = false, features = ["pkg-config", "require-simd"] }
+image = { version = "=0.25.10", default-features = false }
+
+[profile.release]
+opt-level = 3
