@@ -167,6 +167,10 @@ T-123 split in four (T-145 .. T-147); its part 1, peak memory and CPU per open a
 0187), waits on bench_kit's run (B-30). A' ruled (D-205): one RGBA buffer, widened in place (T-143, journal
 0188: 216 MP PNG 1868 -> 1250 MB, shown under a 1.5 GB cap; `just memcap-test`); B parked (T-144).
 Standard 2.16.6 (journal 0189: split spike ids, the calibration line).
+B-30 filed (journal 0190: T-123 done; an unseen next is never valid). The formats left at 2x: S25 FAIL
+(journal 0191: HEIF tiles 1.37x, T-148 the owner's), S26 FAIL (journal 0192), JPEG XL under the
+ceiling in one buffer (T-149, D-206, journal 0193), EXIF flips in place (T-151, journal 0194; 6 / 8
+are T-154, the owner's), lossless WebP stays (T-150 closed, B-34).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
