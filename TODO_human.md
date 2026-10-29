@@ -22,6 +22,14 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-86** (2026-10-29, checks the 0.6.52 package: T-155, T-154, D-208) Your two `.rmvb` files
+  play in blik, and the copying video tools refuse RealMedia with a line. `h86.sh` copies both
+  files into `~/tmp/blik_test/h86` (removed at the end) and runs blik with scratch config folders;
+  the log keeps answers and counts only.
+  1. `cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h86.sh`: the version, both files play
+     (look and listen, q closes), alt+x then r on one shows "rotate right: RealMedia cannot be
+     copied as it is ...", the grid shows a frame of both; then tell the session "done".
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
