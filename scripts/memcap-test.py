@@ -14,8 +14,9 @@ refuses what could never fit. A cell reads `shown` (decoded), `refused` (blik's 
   python -I scripts/memcap-test.py --blik today=PATH --blik new=PATH [--extra LABEL=DIR] [--caps MB,..]
 
 Pictures (`--make`, in bench/scratch/memcap/<format>/): spike S24's 216 MP CC0 mosaic as PNG, and
-the same picture as JPEG, an EXIF-turned JPEG, TIFF, JPEG XL, WebP (cropped to its 16383 px
-limit) and HEIF (a grid of 2048 px HEVC tiles). An `--extra` folder (the owner's pictures) gives
+the same picture as JPEG, an EXIF-turned JPEG, TIFF, JPEG XL, lossless and lossy WebP (cropped to
+its 16383 px limit) and HEIF (a grid of 2048 px HEVC tiles). `--formats jxl,heif` runs only those
+folders. An `--extra` folder (the owner's pictures) gives
 numbers only: nothing here prints a path or a file name, only the folder's label.
 """
 
@@ -52,6 +53,11 @@ def make():
         # lossless: lossy VP8 refused 12000 x 16383 ("unable to encode"); VP8L has no partition limit
         ("webp", "cc0-196mp.webp", [["vips", "crop", SOURCE, "{tmp}.v", "0", "0", "12000", "16383"],
                                     ["vips", "webpsave", "{tmp}.v", "{out}", "--lossless", "--effort", "0"]]),
+        # the same crop lossy (T-150: is lossless's 2x libwebp's own ARGB picture?); cwebp's
+        # -partition_limit lets VP8's 512 KB first partition hold a picture this size
+        ("webp-lossy", "cc0-196mp-lossy.webp", [["vips", "crop", SOURCE, "{tmp}.png", "0", "0", "12000", "16383"],
+                                                ["cwebp", "-quiet", "-mt", "-q", "75", "-partition_limit", "100",
+                                                 "{tmp}.png", "-o", "{out}"]]),
         # a grid of 2048 px HEVC tiles, as big HEIFs are stored: one HEVC or AV1 frame of 12000 x 18000
         # was refused ("image too large", vips heifsave); libheif decodes the grid into one picture
         ("heif", "cc0-216mp.heic", [["heif-enc", "--cut-tiles", "2048", "-q", "80", "-p", "preset=ultrafast",
@@ -72,6 +78,7 @@ def make():
                 out.unlink(missing_ok=True)
                 break
         Path(f"{tmp}.v").unlink(missing_ok=True)
+        Path(f"{tmp}.png").unlink(missing_ok=True)
         size = run(["vipsheader", "-f", "width", str(out)]).stdout.strip() if out.exists() else ""
         print(f"memcap: {fmt}: {'made' if out.exists() else 'NOT made'}" + (f", {size} px wide" if size else ""))
 
@@ -120,6 +127,7 @@ def main():
     ap.add_argument("--blik", action="append", default=[], help="LABEL=PATH of a blik binary (repeat)")
     ap.add_argument("--extra", action="append", default=[], help="LABEL=DIR of more pictures (numbers only)")
     ap.add_argument("--caps", default=",".join(map(str, CAPS)), help="memory caps in MiB")
+    ap.add_argument("--formats", default="", help="comma list of picture folders (png,jxl,..); default all")
     a = ap.parse_args()
     if a.make:
         make()
@@ -132,6 +140,12 @@ def main():
     builds = [b.split("=", 1) for b in a.blik]
     folders = [(d.name, d) for d in sorted(BASE.iterdir()) if d.is_dir() and d.name not in ("xdg",)
                and not d.name.startswith("tmp-")]
+    if a.formats:
+        want = a.formats.split(",")
+        unknown = sorted(set(want) - {name for name, _ in folders})
+        if unknown:
+            sys.exit(f"memcap: no picture folder {', '.join(unknown)} (run --make)")
+        folders = [f for f in folders if f[0] in want]
     folders += [tuple(e.split("=", 1)) for e in a.extra]
     caps = [int(c) for c in a.caps.split(",")]
     scratch = BASE / "xdg"
