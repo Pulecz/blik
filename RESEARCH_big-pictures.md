@@ -12,7 +12,8 @@ measured, not built (S25, S26, journals 0191, 0192).
   crate's formats, RGB widened in place (T-143, D-205): a 216 MP PNG peaks at its RGBA size
   plus its file, not 1.5x more; HAVE it for JPEG XL (T-149, D-206: plus libjxl's own work);
   PARTIAL for HEIF (libheif's picture plus blik's copy; tiles measured by S25, not built) and
-  for EXIF-turned pictures (decode plus a turned copy; S26 found no cheap way for 90 / 270).
+  for EXIF-turned pictures (decode plus a turned copy; S26 found no cheap way for 90 / 270);
+  lossless WebP stays at 2x inside libwebp (its own ARGB picture), lossy WebP is 1x (B-34).
 - Source read: shallow clones of each tool's own repository, 2026-10-25, HEADs named per
   section. The installed packages (swayimg 5.6, qView 7.1, nomacs 3.23.3, loupe 51.0, glycin
   2.2.3, libvips 8.18.7) were not launched for this pass.

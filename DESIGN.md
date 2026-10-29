@@ -2059,6 +2059,14 @@ Status: AGREED 2026-10-25 (the owner: "Own camp, 2 GB, configurable"); built, jo
   Proved by `just memcap-test` (each picture under `systemd-run --user --scope -p MemoryMax=`
   512 MB .. 2 GB, `blik --selftest-decode`, which now reads the config's ceiling): a 216 MP PNG
   1868 -> 1250 MB, shown under 1.5 GB where the old build is killed; TIFF 1745 -> 1540.
+- **The formats left at 2x (T-148 .. T-151, 2026-10-29, journals 0191-0194).** JPEG XL: one
+  buffer and under the ceiling (T-149, D-206; 216 MP 1800 -> 1483 MB). EXIF orientations 2 / 3
+  / 4 in place and the flip of 5 / 7 (T-151; orientation 3 1748 -> 926 MB). Orientations 6 / 8
+  keep a turned copy: S26 found no in-place quarter turn within 1.3x the time (the owner's
+  choice, T-154). HEIF / AVIF keep libheif's picture plus blik's copy: S25 decoded grid tiles
+  into one buffer at 1.37x RGBA and 0.81x the time on 4 workers, FAIL on its 1.10x bar (the
+  owner's ruling, T-148). Lossless WebP stays at 2x: libwebp's decoder keeps its own ARGB
+  picture (vp8l_dec.c), lossy WebP is 1x (B-34, T-150 closed).
   Unchanged at about 2x their RGBA, each a row: HEIF (T-148), JPEG XL with no ceiling check
   (T-149), lossless WebP (T-150), EXIF-turned pictures (T-151).
 
