@@ -298,21 +298,31 @@ fn decode_dispatch(ext: Option<&str>, bytes: &[u8], max_mb: usize) -> Result<Fra
             if is_gif(bytes) || (is_webp(bytes) && webp_is_animated(bytes)) {
                 return anim::decode_animated(bytes, is_gif(bytes));
             }
-            // A JPEG goes through libjpeg-turbo when it is built in (T-081, DESIGN 19), a still WebP
-            // through libwebp (T-083); otherwise - and whenever either refuses the file - through
-            // the image crate (zune-jpeg, image-webp) as before.
-            let fast = if is_webp(bytes) {
-                crate::webp::decode_still(bytes)
-            } else {
-                crate::jpeg_thumb::full(bytes)
-            };
-            let img = match fast {
+            // A big JPEG turned a quarter by its EXIF decodes in strips straight into the turned
+            // picture (T-154): one picture at the peak, not two.
+            let orient = exif::read_orientation_bytes(bytes).filter(|&o| o != 1);
+            let turned =
+                orient.and_then(|o| crate::jpeg_turn::decode(bytes, o, crate::jpeg_turn::MIN_PX));
+            let img = match turned {
                 Some(img) => img,
-                None => decode_image_crate(bytes, max_mb)?,
-            };
-            let img = match exif::read_orientation_bytes(bytes) {
-                Some(o) if o != 1 => exif::apply_orientation(img, o),
-                _ => img,
+                None => {
+                    // A JPEG goes through libjpeg-turbo when it is built in (T-081, DESIGN 19), a
+                    // still WebP through libwebp (T-083); otherwise - and whenever either refuses
+                    // the file - through the image crate (zune-jpeg, image-webp) as before.
+                    let fast = if is_webp(bytes) {
+                        crate::webp::decode_still(bytes)
+                    } else {
+                        crate::jpeg_thumb::full(bytes)
+                    };
+                    let img = match fast {
+                        Some(img) => img,
+                        None => decode_image_crate(bytes, max_mb)?,
+                    };
+                    match orient {
+                        Some(o) => exif::apply_orientation(img, o),
+                        None => img,
+                    }
+                }
             };
             Ok(Frames {
                 damage: crate::check::jpeg_damage(bytes),

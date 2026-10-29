@@ -35,6 +35,10 @@ libheif-rs = { version = "1.0", optional = true }
 # package. Default-ON feature `turbo` (unlike heif: rotate is a core verb, and libjpeg-turbo is on
 # effectively every Linux install); `--no-default-features` still builds, JPEG write-back then refuses.
 turbojpeg = { version = "1.5", default-features = false, features = ["pkg-config", "require-simd"], optional = true }
+# T-154 (D-209): libjpeg-turbo's cropped decode (`tj3SetCroppingRegion`), which the turbojpeg crate does
+# not wrap, for big EXIF-turned JPEGs decoded in strips. Already compiled in through turbojpeg (same
+# version, same system library through pkg-config); no default features (no cmake build of the library).
+turbojpeg-sys = { version = "=1.2.0", default-features = false, features = ["pkg-config", "require-simd"], optional = true }
 # Restore the original mtime after a write-back overwrite ([edit] rotate_keeps_mtime).
 filetime = "0.2"
 # localtime_r for capture-date fallbacks and organize log names (D-074): local time without a date
@@ -84,7 +88,7 @@ default = ["turbo", "avif-out", "png-squeeze", "jxl", "ipc", "http"]
 # binary (T-025, D-087). Off = "AVIF output not compiled in"; AVIF viewing (libheif) is separate.
 avif-out = ["image/avif"]
 heif = ["dep:libheif-rs"]
-turbo = ["dep:turbojpeg"]
+turbo = ["dep:turbojpeg", "dep:turbojpeg-sys"]
 # Lossy WebP output (D-072): the SYSTEM libwebp through blik's own four-function FFI (src/webp.rs),
 # linked via pkg-config like libjpeg-turbo / libheif - no C compiled in the build. Without it WebP is
 # written lossless (pure-Rust image-webp) and the summary says so.

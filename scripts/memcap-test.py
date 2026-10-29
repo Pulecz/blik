@@ -38,8 +38,8 @@ def run(argv, **kw):
     return subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, **kw)
 
 
-def make():
-    """The pictures, each in its own folder; an existing one is kept."""
+def make(only=()):
+    """The pictures, each in its own folder (`only`: these folders); an existing one is kept."""
     if not SOURCE.exists():
         r = run(["sh", "spikes/big_png/make-picture.sh", str(SOURCE)], cwd=REPO)
         if r.returncode:
@@ -64,6 +64,8 @@ def make():
                                      "-o", "{out}", SOURCE]]),
     ]
     for fmt, name, cmds in steps:
+        if only and fmt not in only:
+            continue
         d = BASE / fmt
         out = d / name
         if out.exists():
@@ -130,7 +132,7 @@ def main():
     ap.add_argument("--formats", default="", help="comma list of picture folders (png,jxl,..); default all")
     a = ap.parse_args()
     if a.make:
-        make()
+        make(a.formats.split(",") if a.formats else ())
         return 0
     if not a.blik:
         ap.error("--blik LABEL=PATH, at least one")
