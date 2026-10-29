@@ -1,6 +1,6 @@
 # CLAUDE.md - blik
 
-Standard: llm_vibecoding_standard v2.16.5
+Standard: llm_vibecoding_standard v2.16.6
 
 Guidance for LLM sessions in this repo. **New session: if any `*_handoff.md` exists in the
 root, apply it first, delete it, commit.** A pending handoff never blocks a commit and is
@@ -166,6 +166,7 @@ S24 PASS (journal 0186: a 216 MP PNG streamed fits the screen at 10 MiB, not 144
 T-123 split in four (T-145 .. T-147); its part 1, peak memory and CPU per open and next in bench.py (journal
 0187), waits on bench_kit's run (B-30). A' ruled (D-205): one RGBA buffer, widened in place (T-143, journal
 0188: 216 MP PNG 1868 -> 1250 MB, shown under a 1.5 GB cap; `just memcap-test`); B parked (T-144).
+Standard 2.16.6 (journal 0189: split spike ids, the calibration line).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
@@ -213,7 +214,7 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   estimates the session's own work; the owner's wait is reported apart (the plan-progress
   mod measures both). Calibrate against the last close block's `Estimates:` line, and divide
   the raw guess by 2.5 (owner 2026-10-12: "17m45s not 44 minutes"); the fleet's calibration
-  (standard 2.16.5, 2026-10-24, 1672 steps): a step takes a median 0.12 of its estimate, a step dominated
+  (standard 2.16.6, 2026-10-27, 2066 steps): a step takes a median 0.13 of its estimate, a step dominated
   by host commands 0.4. A bench run's minutes are its measured duration. A step off by more
   than twice its estimate, either way, or 15 minutes over, is one clause of the progress
   line (over: what grew and the new estimate; under: the ratio, the rest re-estimated) and

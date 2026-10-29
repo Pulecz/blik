@@ -7,6 +7,7 @@ own target/ (gitignored).
 ## Rules
 - One spike answers one risk. It exists to produce a measured PASS/FAIL verdict, not
   shippable code.
+  A spike split in two keeps its number and adds a lowercase letter to it; the checks read both.
 - Two docs per spike:
   - RUN.md - which DESIGN risk it answers, prerequisites, what the session runs and what the
     owner does (or, out of the session's reach, the script and its report; standard rule 4,

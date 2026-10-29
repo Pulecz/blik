@@ -236,16 +236,17 @@ if [ -n "$bids" ]; then
     fi
 fi
 
-# 6. Risk register spikes appear in spikes/README.md; started spikes have RUN.md.
+# 6. Risk register spikes appear in spikes/README.md; started spikes have RUN.md. A spike id is
+# `S` digits and an optional lowercase letter suffix, a split spike (2.16.6, an adopter's request).
 if [ -f DESIGN.md ] && [ -f spikes/README.md ]; then
     grep -q '^## .*Risk register' DESIGN.md \
         || skip "DESIGN.md has no '## ... Risk register' heading; check 6 reads no risk"
     for id in $(awk '/^## .*Risk register/{on=1; next} /^## /{on=0} on' DESIGN.md \
-                | grep -ow 'S[0-9][0-9]*' | sort -u); do
+                | grep -ow 'S[0-9][0-9]*[a-z]*' | sort -u); do
         grep -qw "$id" spikes/README.md \
             || fail "risk register names $id, spikes/README.md does not"
     done
-    for id in $(grep '^| S[0-9][0-9]* |' spikes/README.md | grep -v 'not started' \
+    for id in $(grep '^| S[0-9][0-9]*[a-z]* |' spikes/README.md | grep -v 'not started' \
                 | awk -F'|' '{ gsub(/ /, "", $2); print $2 }'); do
         grep -lq "^# $id - " spikes/*/RUN.md 2>/dev/null \
             || fail "$id started (spikes/README.md), no spikes/*/RUN.md titled '# $id - '"
@@ -261,7 +262,7 @@ for sd in spikes/*/; do
     if [ ! -f "$f" ]; then
         # Status `ready` in spikes/README.md: RUN.md written for the owner (rule 4), not run yet
         # (2.6.0, an adopter's request: a placeholder verdict would be a false record).
-        id=$(sed -n 's/^# \(S[0-9][0-9]*\) - .*/\1/p' "$sd/RUN.md" | head -n 1)
+        id=$(sed -n 's/^# \(S[0-9][0-9]*[a-z]*\) - .*/\1/p' "$sd/RUN.md" | head -n 1)
         if [ -n "$id" ] && [ -f spikes/README.md ] && grep -q "^| $id | ready" spikes/README.md; then continue; fi
         fail "${sd%/}: RUN.md present, no RESULTS.md (verdict not written; status 'ready' if the owner has not run it)"
         continue
