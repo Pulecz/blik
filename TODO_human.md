@@ -22,6 +22,18 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-88** (2026-11-02, checks the 0.6.53 package: T-157 an mpv EDL plays as one video, D-211;
+  T-158 has no GUI step) Two clips and two EDL files are made by the script in
+  `~/tmp/blik_test/h88` (removed at the end); the log keeps your answers only.
+  1. First the three dead `fuse.dsnas` mounts a ds test rig left on 2026-10-31 must be gone, or
+     makepkg's `check()` hangs in two trash tests exactly as the session's runs did (journal
+     0198; ds has a handoff to remove them). Check: `grep dsnas /proc/mounts` prints nothing.
+     If it prints three lines and no ds session is running its tests, remove them yourself:
+     `for n in 132 110 131; do echo 1 > /sys/fs/fuse/connections/$n/abort; done` then
+     `for m in /tmp/claude-1000/-home-pulec-playground-claude-ds/01572528-118f-4fa7-ae33-c16ee3748424/scratchpad/rig/ds-cf-9b-*/mnt; do fusermount3 -u -z "$m"; done`
+  2. `cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf`
+  3. `cd ~/playground/claude/image_viewer_organizator && sh h88.sh`
+  Report back: "done".
 - **H-87** (2026-11-02, places the rare video artifacts for ffmpeg_'s offer, its handoff
   2026-11-01) Where do the artifacts some videos show in blik come from: the renderer
   libmpv gives blik (`vo=gpu`), the decode, or blik itself? One file, played in blik, then in
