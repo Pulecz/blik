@@ -41,6 +41,21 @@ impl App {
         self.collage.as_ref().is_some_and(|c| !c.zoomed)
     }
 
+    /// The playlist indexes the collage page draws, in placement order: the cells that got a
+    /// rectangle last frame (a layout may fit fewer). Empty without a page on screen (T-158, D-211:
+    /// the `blik-collage` property a media library organizer shares engaged time over).
+    #[cfg(feature = "ipc")]
+    pub(crate) fn collage_indexes(&self) -> Vec<usize> {
+        let Some(c) = self.collage.as_ref().filter(|c| !c.zoomed) else {
+            return Vec::new();
+        };
+        c.cells
+            .iter()
+            .take(c.rects.len())
+            .filter_map(|id| self.playlist.index_of(*id))
+            .collect()
+    }
+
     fn layout_kind(&self) -> Layout {
         let i = self.collage.as_ref().map_or(0, |c| c.layout);
         self.collage_cfg

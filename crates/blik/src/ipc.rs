@@ -535,6 +535,7 @@ impl App {
             Prop::ForceMediaTitle => json!(self.forced_title.clone().unwrap_or_default()),
             Prop::LoopFile if self.loop_hold => json!("inf"),
             Prop::LoopFile => json!(false),
+            Prop::Collage => json!(self.collage_indexes()),
             Prop::Other(name) => self.video_prop(name).unwrap_or(Value::Null),
         }
     }

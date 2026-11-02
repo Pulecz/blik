@@ -55,6 +55,9 @@ pub enum Prop {
     ImageDisplayDuration,
     ForceMediaTitle,
     LoopFile,
+    /// The playlist indexes the collage draws, in placement order; `[]` without a collage page
+    /// (T-158, D-211). Read-only.
+    Collage,
     Other(String),
 }
 
@@ -69,6 +72,7 @@ impl Prop {
             "image-display-duration" => Prop::ImageDisplayDuration,
             "force-media-title" => Prop::ForceMediaTitle,
             "loop-file" => Prop::LoopFile,
+            "blik-collage" => Prop::Collage,
             other => Prop::Other(other.to_string()),
         }
     }
@@ -83,6 +87,7 @@ impl Prop {
             Prop::ImageDisplayDuration => "image-display-duration",
             Prop::ForceMediaTitle => "force-media-title",
             Prop::LoopFile => "loop-file",
+            Prop::Collage => "blik-collage",
             Prop::Other(n) => n,
         }
     }
@@ -125,7 +130,9 @@ impl SetProp {
                 },
                 _ => return Err(ERR_PARAM),
             }),
-            Prop::PlaylistCount | Prop::Path | Prop::Focused => return Err(ERR_UNAVAILABLE),
+            Prop::PlaylistCount | Prop::Path | Prop::Focused | Prop::Collage => {
+                return Err(ERR_UNAVAILABLE)
+            }
             Prop::Other(_) => return Err(ERR_NOT_FOUND),
         })
     }
@@ -593,6 +600,13 @@ mod tests {
             SetProp::parse("playlist-count", &json!(3)),
             Err(ERR_UNAVAILABLE)
         );
+        // T-158: the collage's indexes are read-only, and the name round-trips
+        assert_eq!(
+            SetProp::parse("blik-collage", &json!([1])),
+            Err(ERR_UNAVAILABLE)
+        );
+        assert_eq!(Prop::parse("blik-collage"), Prop::Collage);
+        assert_eq!(Prop::Collage.name(), "blik-collage");
         assert_eq!(
             SetProp::parse("image-display-duration", &json!("inf")),
             Ok(SetProp::ImageDisplayDuration(None))

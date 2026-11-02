@@ -35,6 +35,8 @@ _spec.loader.exec_module(ct)
 check, wait_for, Blik, Ipc, Screen, near = ct.check, ct.wait_for, ct.Blik, ct.Ipc, ct.Screen, ct.near
 
 ROOT, KIT, BLIK = ct.ROOT, ct.KIT, ct.BLIK
+sys.path.insert(0, str(ROOT / "bench"))
+from mpv_ipc import Ipc as EventIpc  # noqa: E402 - a second client that records the events (T-158)
 SCRATCH = ROOT / "bench" / "scratch" / "collage"
 ct.SCRATCH = SCRATCH  # Screen writes its shots here
 
@@ -106,6 +108,20 @@ def run(rig, kb):
         if not check("focus guard before keys", wait_for(lambda: ipc.get("focused") is True)):
             raise RuntimeError("blik is not focused - no key sent")
         screen = Screen(drv)
+        # T-158: a second client observes blik-collage, the playlist indexes on screen
+        obs = EventIpc(sock)
+        obs.cmd("observe_property", 9, "blik-collage")
+
+        def seen():
+            with obs.lock:
+                return [e.get("data") for e in obs.events if e.get("name") == "blik-collage"]
+
+        def on_screen(want, label):
+            got = wait_for(lambda: seen() and seen()[-1] == want, 4.0)
+            check(f"blik-collage {label}: an event {want}, get_property the same",
+                  got and ipc.get("blik-collage") == want, f"events {seen()[-3:]}")
+
+        on_screen([], "before the collage")
 
         def key(k):
             if ipc.get("focused") is not True:
@@ -125,6 +141,7 @@ def run(rig, kb):
             check(f"{want}: every cell shows its picture", ok, str(shows(screen, got[3], 0)[1]))
         key("v")
         wait_for(lambda: (layout_line(b) or ("",))[0] == "justified")
+        on_screen(list(range(6)), "with the collage open")
 
         # ---- the cursor, the count, pages, full size ----
         key("l")
@@ -135,17 +152,22 @@ def run(rig, kb):
         check("k: and back up", wait_for(lambda: pos() == 1), str(pos()))
         key("equal")
         check("+: seven a page", wait_for(lambda: (layout_line(b) or (0, 0))[1] == 7))
+        on_screen(list(range(7)), "after +")
         key("minus")
         check("-: six a page", wait_for(lambda: (layout_line(b) or (0, 0))[1] == 6))
+        on_screen(list(range(6)), "after -")
         key("space")
         check("space: the next page (the cursor on picture 7)", wait_for(lambda: pos() == 6), str(pos()))
         got = wait_for(lambda: (lambda l: l if l and l[2] == 0 and l[1] == 6 else None)(layout_line(b)))
         ok = got and wait_for(lambda: shows(screen, got[3], 6)[0], 4.0, step=0.1)
         check("space: the page shows pictures 7-12", ok, str(got and shows(screen, got[3], 6)[1]))
+        on_screen(list(range(6, 12)), "after a page turn")
         key("BackSpace")
         check("backspace: the previous page", wait_for(lambda: pos() == 0), str(pos()))
+        on_screen(list(range(6)), "after the page back")
         key("Return")
         check("Enter: the cursor's picture full size", wait_for(lambda: "blik: collage full size" in b.out))
+        on_screen([], "with a cell full size")
 
         def centre_is(rgb):
             screen.grab()
@@ -153,6 +175,10 @@ def run(rig, kb):
         check("full size: the picture fills the window centre", wait_for(lambda: centre_is(COLOURS[0]), 4.0, 0.1))
         key("Return")
         check("Enter again: back to the page", wait_for(lambda: "blik: collage page" in b.out))
+        on_screen(list(range(6)), "back on the page")
+        n_quiet = len(seen())
+        time.sleep(1.0)
+        check("blik-collage: no event while nothing changes (1 s)", len(seen()) == n_quiet, seen()[n_quiet:])
         trash_before = ct.trashed(env["HOME"])
         key("Delete")
         time.sleep(0.5)
@@ -217,8 +243,19 @@ def run(rig, kb):
         changed = len(set(s1) - set(s2))
         check("rolling: exactly one cell changed its picture", changed == 1 and len(s2) == 6, f"{s1} -> {s2}")
         key("s")
+        time.sleep(0.3)
+        ev = seen()
+        rolled = next(((a, c) for a, c in zip(ev, ev[1:]) if a and c and len(a) == len(c) == 6
+                       and sum(x != y for x, y in zip(a, c)) == 1), None)
+        check("blik-collage: a rolling step sends the indexes with one cell replaced in place",
+              rolled is not None, ev[-4:])
         key("Escape")
         check("Esc: collage off", wait_for(lambda: "blik: collage off" in b.out))
+        on_screen([], "after Esc")
+        ev = seen()
+        check("blik-collage: every event differs from the one before (none without a change)",
+              all(a != c for a, c in zip(ev, ev[1:])), len(ev))
+        obs.close()
 
         # ---- shuffle (single view): each picture once a round ----
         key("shift+s")

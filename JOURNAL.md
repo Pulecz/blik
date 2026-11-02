@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0199 | 2026-11-02 | The collage's on-screen pictures as the socket property `blik-collage` (playlist indexes in placement order, `[]` without a page), for a media library organizer's engaged time (T-158, D-211) | (this) | D-211, D-210 |
 | 0198 | 2026-11-02 | An mpv EDL (`.edl`) plays as one video, its time on the EDL's own timeline; blik reads it first and refuses a URL inside; the file tools and `blik sheet` refuse an EDL (T-157, D-211) | (this) | D-211, D-210 |
 | 0197 | 2026-11-02 | B-36 filed: 0.6.52 vs 0.6.51 on testpc, z20 and laptop, no time or CPU row moved; laptop's formats peak 311 -> 289 MiB; testpc's formats peak bimodal per run, its median 320 -> 342 (T-156) | (this) | bench_kit:D-092 |
 | 0196 | 2026-10-29 | A JPEG of 100 MP and up turned a quarter by its EXIF decodes in 4 strips into the turned picture (T-154, D-209): 216 MP 1748 -> 1133 MiB, shown under 1.5 GiB, at 1.6x the time; smaller photos as before | (this) | D-209, D-205 |
