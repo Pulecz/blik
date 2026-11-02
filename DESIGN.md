@@ -1481,6 +1481,7 @@ missing here.
 | D-208 | 2026-10-29 | The video list takes the older containers mpv's desktop file claims and FFmpeg reads: RealMedia (`rm`, `rmvb`), `asf`, `divx`, `dv`, `mxf`, `ogm`, plus DVD's `vob`; each one checked by a generated clip (grid frame, playback, tools; `PARTS=containers just video-test`). The copying tools (fast cut, rotate, remux, drop audio) refuse RealMedia with a line: ffmpeg's copy of RealVideo 4 / Cook into RealMedia exits 0 with a file nothing plays, and MKV / MP4 refuse those streams; the exact cut, WebP, GIF and sheet decode it. A turned copy keeps its container only where ffmpeg writes the turn flag (mp4, m4v, mov, mkv, webm, 3gp); any other turned copy is an MKV (an avi, wmv, flv, mpg, ts or ogv one came out unturned with no word since 0.6.48), with `-fflags +genpts` for MPEG program streams. A copy into `.divx` / `.ogm` names its muxer (`-f avi` / `-f ogg`): ffmpeg cannot pick it from those extensions | 22 | owner 2026-10-29 (two .rmvb files blik did not open); journal 0195 |
 | D-209 | 2026-10-29 | A JPEG of 100 MP and up (stored pixels) at EXIF orientation 5-8 decodes in 4 strips of whole 32-row bands, each a cropped libjpeg-turbo decode turned straight into the final buffer (T-154): one picture plus a quarter at the peak instead of two, at about 1.6x the time; under 100 MP, a progressive or lossless JPEG, or any strip error keeps the whole decode and turn. The cropped decode (`tj3SetCroppingRegion`) is not wrapped by the turbojpeg crate, so blik-core names `turbojpeg-sys` directly under the `turbo` feature, pinned to the version turbojpeg uses (=1.2.0, pkg-config, no cmake build): no new crate in the tree, as jpegxl-sys (D-206) | 19.1 | owner 2026-10-29 ("T-154 do c"); S26, journal 0192; journal 0196 |
 | D-210 | 2026-11-02 | a media library organizer's asks of 2026-11-02 (its journal 0304), in this order: (1) an mpv EDL plays as one video (T-157), released alone (0.6.53); (2) the collage's on-screen playlist indexes as an observable property (T-158) and a list opened as compare pairs (T-159), released together (0.6.54); (3) spike S27, several libmpv players in one window (T-160), and the tiles (T-161) only on its PASS. Tile sound: `[video] tile_sound = "focused"` (the default: only the tile with the keyboard plays its sound) or `"all"` (every tile, mixed; a media library organizer's setting). The keys that move the focus between tiles or close one, and what a click and a double click on a tile do, are ruled in the tiles' DESIGN section (Tab is the tree hop today). Amends D-136's "Not now": a media library organizer driving compare is T-159. Each task's done-when is agreed before its code | 17, T-157 .. T-161 | owner 2026-11-02 (chat answers: "Small asks, then tiles spike"; "For a media library organizer All tiles, mixed, config to have only one the focused tile playing and that is a default"; "EDL first, release; then the other two, release") |
+| D-211 | 2026-11-02 | T-157 and T-158 ship together as 0.6.53 (amends D-210's "EDL alone"; T-159 follows as 0.6.54). T-157 takes mpv EDL files (`.edl`) only, not `edl://`; blik reads the file first and refuses one without the `# mpv EDL v0` line or with `://` anywhere in it (libmpv would open a URL or nested protocol itself, a network path D-134 never covered), on the plate, in the grid and as a libmpv neighbour; the file tools and `blik sheet` refuse an EDL. T-158's property is `blik-collage` (a media library organizer's suggested name): the playlist indexes the collage draws, in placement order, `[]` without a collage page | 15, 16, 21, T-157, T-158 | owner 2026-11-02 ("'.edl' files only, 'edl://' perhaps later if needed"; "Both in 0.6.53"; plan approved) |
 
 ## 12. Extensibility architecture
 
@@ -1738,7 +1739,7 @@ refused like any unknown flag, so the controller drops them.
 | `loadfile PATH replace\|append\|append-play` | one item |
 | `playlist-next`, `playlist-prev` | next / previous |
 | `set_property playlist-pos N`, `get_property playlist-pos\|playlist-count\|path` | go to / read the position |
-| `observe_property ID NAME` | `playlist-pos`, `playlist-count`, `path`, `pause`, `focused`, `image-display-duration`, `force-media-title`, `loop-file`: an event at once with the current value, then one on each change; any other name is accepted and stays null (a media library organizer observes `time-pos`) |
+| `observe_property ID NAME` | `playlist-pos`, `playlist-count`, `path`, `pause`, `focused`, `image-display-duration`, `force-media-title`, `loop-file`, `blik-collage` (T-158): an event at once with the current value, then one on each change; any other name is accepted and stays null (a media library organizer observes `time-pos`) |
 | `set_property loop-file inf\|no` | `inf` holds blik's own slideshow on that item, as mpv never ends a looping GIF; the controller decides when to move on |
 | `keybind KEY CMD` | a key sends `CMD`; `script-message WORDS...` comes back as a `client-message` event |
 | `show-text TEXT MS`, `osd-overlay ID none\|ass-events TEXT` | a text overlay; ASS markup is reduced to plain text and line breaks |
@@ -1848,6 +1849,12 @@ IPC, or an image set. Cull keys inside a collage wait until the owner has used i
   change in a slideshow of pages moves the cursor to the page's first picture (a media library organizer counts a
   view per picture by its dwell rule, the pictures beside the cursor are not counted).
   Whether blik's own cull keys act on that cell stays T-072 (after the owner has used it).
+- **The pictures on screen (T-158, D-211; a media library organizer T-513):** the property `blik-collage` is a JSON
+  array of the playlist indexes the collage draws, in placement order, `[]` when no collage page
+  is up (the single viewer, compare, the grid, a cell open full size). `get_property` answers it
+  any time; an observer gets one event per change (open, close, a page turn, a rolling cell
+  replaced, `+` / `-`). a media library organizer shares engaged time over those pictures (a media library organizer:D-217); `playlist-pos`
+  stays the cursor.
 
 - **Keys and settings** (D-141, the owner 2026-10-11; every key rebindable in `[keys.*]`):
   - `w` opens and closes the collage, Esc closes it; inside, a `[keys.collage]` table sits
@@ -2141,6 +2148,15 @@ the core of the mpv program, so a folder of pictures and videos is one list (D-1
 - **IPC (T-063):** while a video is current, blik's mpv JSON socket passes the commands and
   properties it does not handle itself (seek, pause, time-pos, volume, ab-loop ...) to libmpv,
   so a media library organizer drives a video in blik as it drives mpv; blik can be a media library organizer's player for every list.
+- **EDL (T-157, D-211):** an mpv EDL file (`.edl`, first line `# mpv EDL v0`, then
+  `path,start,length` lines) is a video in the list: libmpv plays its ranges back to back as one
+  video, and `time-pos` / `duration` answer on the EDL's own timeline (a media library organizer's marker sessions,
+  a media library organizer T-552). blik reads the file first (at most 1 MiB): no header, or `://` anywhere in it (a
+  URL or a nested protocol libmpv would open itself, a network path no D-nnn covers), and the
+  plate says "cannot open" with the reason, the grid cell fails with it, and libmpv's playlist
+  never gets it as a neighbour. The file tools and `blik sheet` refuse an EDL (a list of ranges,
+  not a video file). `edl://` (the ranges inline in one string) is not taken: "perhaps later
+  if needed" (the owner, 2026-11-02).
 - **Off:** `[plugins] video = false` or a build without the `video` feature lists no videos.
 - **Done when (T-116, agreed 2026-10-16):** `just video-test` on bench_kit's headless rig: the
   S22 clips in a mixed list; next / previous into and out of a video; every key of D-180 and a
