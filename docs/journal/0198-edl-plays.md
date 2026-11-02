@@ -77,8 +77,9 @@ tests through the real XDG trash (`trash_then_one_undo_brings_image_and_json_sid
 three `fuse.dsnas` mounts a ds test rig left stalled on 2026-10-31 answer nothing, and the trash
 crate looks at every mount. About 75 minutes went on it before the cause was clear. ds has a
 handoff to remove them and fix its teardown; blik's own exposure (a Delete or an undo on a box
-with a dead network mount never ends) is T-162. The two tests are rerun once the mounts are
-gone.
+with a dead network mount never ends) is T-162. ds removed the three mounts the same day (its
+TASK 0687: the debug drivers' `timeout` skipped Python's cleanup and a forked child kept the FUSE
+fd open; its teardown now holds); the two tests then passed in 0.04 s and 0.02 s.
 
 `PARTS=edl,containers,tools,grid just video-test` (release build): 76 of 77 at first, the grid
 check failing because a refused EDL's cell returned before the grid's log line; the refusal now
