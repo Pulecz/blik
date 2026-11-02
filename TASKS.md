@@ -95,17 +95,18 @@ T-081 (done) -> T-082 (done 0155, adopted D-168: T-105) + T-083 (done 0154), wit
 T-097 (done), T-090 + T-098 (done 0156) and T-089 alongside (D-166) -> spike S22 T-104
 (D-164) -> the plugin line (its own section below since 2026-10-24, D-196) -> the comics
 line T-084 .. T-088; T-089 alongside.
-Open, in that order (2026-10-24, D-196; T-136 first, a shipped bug, 2026-10-25; T-125 done 0182; T-140
-done 0183, T-141 done 0184, T-138 done 0185; T-142 done 0186; T-123 split 2026-10-25, part 1 now,
-then T-143, D-205; T-143 done 0188, its matrix opened T-148 .. T-151; the owner moved them next,
-2026-10-26: "All four"; T-123 done 0190; 2026-10-29 T-149 done 0193, T-151 done 0194, T-150 closed,
-T-148 after the public release (D-207), T-154 done 0196, T-155 done 0195; 2026-11-02 T-156 and T-157
-next (the plan the owner approved), the rest of the a media library organizer line (D-210) after them and ahead of T-153,
-a slot UNVERIFIED: the owner ruled its order, not its place): T-156 -> T-157 -> T-158 + T-159 ->
-T-160 -> T-161 on S27's PASS -> T-153 -> T-127 batch 2 with T-131 -> T-126 -> T-146 -> T-147 ->
-T-145 -> the comics line T-086 .. T-088; T-089 alongside. T-113 closed the FIRST chain, and S22
-and the video line went ahead of it: its slot is UNVERIFIED. Waiting: T-148 (after the public release, D-207), T-128 (H-77,
-parked), T-132 (Arch's mpv after 0.41), T-152 (a bench_kit run on the Intel boxes).
+Open, in that order (2026-10-24, D-196; T-136 first, a shipped bug, 2026-10-25; T-125 done 0182;
+T-140 done 0183, T-141 done 0184, T-138 done 0185; T-142 done 0186; T-123 split 2026-10-25, part 1
+now, then T-143, D-205; T-143 done 0188, its matrix opened T-148 .. T-151; the owner moved them
+next, 2026-10-26: "All four"; T-123 done 0190; 2026-10-29 T-149 done 0193, T-151 done 0194, T-150
+closed, T-148 after the public release (D-207), T-154 done 0196, T-155 done 0195; 2026-11-02 T-156
+and T-157 next (the plan the owner approved), the rest of the a media library organizer line (D-210) after them and ahead
+of T-153, a slot UNVERIFIED: the owner ruled its order, not its place; T-157 done 0198 and T-158
+done 0199 as 0.6.53, D-211; T-162 opened): T-156 -> T-159 -> T-162 -> T-160 -> T-161 on S27's PASS
+-> T-153 -> T-127 batch 2 with T-131 -> T-126 -> T-146 -> T-147 -> T-145 -> the comics line T-086 ..
+T-088; T-089 alongside. T-113 closed the FIRST chain, and S22 and the video line went ahead of it:
+its slot is UNVERIFIED. Waiting: T-148 (after the public release, D-207), T-128 (H-77, parked),
+T-132 (Arch's mpv after 0.41), T-152 (a bench_kit run on the Intel boxes).
 | id | status | size | title | source | what |
 |----|--------|------|-------|--------|------|
 | T-081 | done 0151 (D-162; DP-1: camera open 150.3 -> 107.7 ms, journal 0151; next one frame later, T-110) | M | Big JPEG: libjpeg-turbo for the viewer's full decode, first paint from the scaled one | D-158, journal 0149, RESEARCH_qView round 2 | 50 MP: blik 508 ms (decode 343 + upload 73), qView 375. qView decodes in full too, through libjpeg-turbo; blik's viewer uses zune-jpeg for full decodes (libjpeg-turbo only for scaled ones, D-031), 30 % slower in the decode_crates spike. (1) the full decode through libjpeg-turbo with the `turbo` feature; (2) a picture bigger than the window is shown first from the largest scale that covers it, the full decode replaces it on zoom or when ready; neighbours keep the scaled copy. done when: DESIGN 19's list (fixture parity with zune-jpeg incl. the damage note, a headless texture-size check, headless decode / upload timers lower on the sizes and camera sets, screen times from bench_kit's next DP-1 run) |

@@ -179,6 +179,9 @@ desktop's headless half asked of bench_kit). Handoffs of 2026-11-02: bag's libar
 a media library organizer's asks ruled (D-210: T-157 EDL = 0.6.53, then T-158 collage property + T-159 compare pairs = 0.6.54,
 then spike S27 T-160 before tiles T-161; `[video] tile_sound = "focused"` default); ffmpeg_'s artifact
 test is H-87.
+T-157 an mpv EDL plays as one video (`.edl` only, a URL inside refused) and T-158 `blik-collage` on the
+socket = 0.6.53 (D-211, journals 0198, 0199; H-88). A ds test rig's three stalled FUSE mounts hung both
+real-trash tests (handoff to ds; blik's own Delete / undo on a dead mount is T-162).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
