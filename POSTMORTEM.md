@@ -46,6 +46,18 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-02 - h87.sh's dry run opened a real blik window on the owner's screen (short)
+- What failed: the agent's dry run of h87.sh meant to call stub `blik` / `mpv` scripts; the real
+  installed blik started instead and opened a window (a synthetic testsrc clip, scratch config
+  folders) on the owner's screen until the agent stopped its own task.
+- Caught by: the agent, when the run hung on blik's window; no owner key or file was touched.
+- Cause: the stubs were written with `printf > file` and never made executable (the rule: never
+  chmod), so `PATH=stubs:$PATH` skipped them and found /usr/bin/blik.
+- Fix: h87.sh (gitignored, in no commit) takes `H87_BLIK` / `H87_MPV` overrides; the dry run calls the stubs as
+  `sh STUB`, which needs no exec bit, and ran under `timeout 20`.
+- Lesson: a stub on PATH needs the exec bit this repo never sets: call stubs through `sh` by an
+  override variable, and give every dry run of an owner script a timeout.
+
 ## 2026-10-29 - a turned copy of an avi, wmv, flv, mpg, ts or ogv came out unturned (short)
 - What failed: alt+x then r / R on a video in a container without a turn flag wrote
   `<stem>-rot-right.<ext>` with no flag in it; it plays as the original did, and blik said "made".
