@@ -48,7 +48,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-33 | 2026-10-29 | blik with T-151 (EXIF flips in place) vs 817c4fd, `scripts/memcap-test.py --formats jpg,jpg-turned` plus the 216 MP JPEG tagged orientation 3 and 5 (`--extra`) | desktop (headless) | orientation 3: 1748 -> 926 MB, shown at 1 GiB (was killed); 5: shown at 2 GiB with 1750 MB (was killed, three buffers); upright and 6 unchanged; times not results (another project's podman load, load1 8-12) | 0194 |
 | B-34 | 2026-10-29 | blik at 894e58d vs 817c4fd, `scripts/memcap-test.py --formats webp,webp-lossy`: a 12000 x 16383 WebP lossless and lossy | desktop (headless) | lossless 1728 MiB (about 2 x its 750 MiB RGBA plus the 168 MiB file), shown only at 2 GiB; lossy 821 MiB, shown at 1 GiB; both builds equal: libwebp's lossless decoder keeps its own ARGB picture (T-150 closed, stays) | - (TASKS T-150) |
 | B-35 | 2026-10-29 | blik with T-154 (quarter turns in strips) vs aff241a, `scripts/memcap-test.py --formats jpg-turned` plus the 216 MP JPEG at orientations 5 / 7 / 8 and a 17.7 MP camera photo at 6 (`--extra`), caps 512 .. 2048 MiB | desktop (headless) | 216 MP at 5 / 6 / 7 / 8: 1748 -> 1133 MiB, shown at 1.5 GiB where aff241a is killed, 1057-1071 ms against 653-709 (load1 9 -> 7 from the build before it: times indicative); the camera photo unchanged (203 vs 201 MiB, 67 ms): the whole decode below 100 MP | 0196 |
-| B-36 | 2026-10-29 | blik 0.6.52 vs 0.6.51 (tags), B-30's suite: public formats / camera / sizes, `--next` on camera and sizes, the four T-123 rows | testpc, z20, laptop (desktop headless if the queue has room) | asked of bench_kit (handoff 2026-10-29): sanity numbers for the decode changes (T-143, T-149, T-151, T-154) | - |
+| B-36 | 2026-10-30 | blik 0.6.52 vs 0.6.51 (tags), B-30's suite: public formats / camera / sizes, `--next` on camera and sizes, the four T-123 rows; ABBA, n = 20 a side | testpc, z20, laptop (desktop headless later, bench_kit:D-092) | section "0.6.52 against 0.6.51 ... B-36": 8 of 9 compares PASS, laptop formats FAIL on a lower open peak (311 -> 289 MiB); every time and CPU row unflagged; testpc's formats peak bimodal (T-156) | 0197 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -225,6 +225,40 @@ of the tree (10 ms steps), times in ms. Read again on desktop from the kit's CSV
   before the key on laptop and after it elsewhere; the cause is UNVERIFIED (T-153).
 - swayimg's sizes next was never seen on z20 (15 of 15 runs); on laptop sway logged a
   failed page flip during it and the bench hung (T-152). The run was split there.
+
+## 0.6.52 against 0.6.51 (2026-10-30, B-36, bench_kit)
+B-30's suite with two builds, blik only, display runs on each box's own screen: per set a
+sanity run per build, then ABBA (0651a, 0652a, 0652b, 0651b) at 10 runs each, n = 20 a side,
+behind the kit's load wait (bench_kit journal 0094, queue `nights/2026-10-30-blik-b36.toml`).
+Both builds from `git archive` of the tags with the package's features minus `chrome-icons`.
+Every CSV valid (`image-valid --require blik`). Verdicts by the kit's
+`tools/compare.py 0651a 0651b -- 0652a 0652b`; warm medians, 0.6.51 / 0.6.52; peak in MiB, CPU
+in ms (10 ms steps), times in ms. `iqr`: over the kit's threshold but inside the larger IQR,
+not flagged. CSVs: `~/tmp/bench-day-2026-10-30/<box>/blik-b36/image_viewer_organizator/bench/
+results/2026-10-30-<box>-public-<set>-<tag>.csv`; compares `~/tmp/bench-day-2026-10-30/<box>/
+compare-b36-<set>.txt` (z20 is the host `toshiba` in the manifests).
+
+| box | set | verdict | open | open peak | open CPU | next | next CPU | next peak |
+|---|---|---|---|---|---|---|---|---|
+| testpc | formats | 0 flagged, PASS | 257.9 / 257.2 | 320 / 342 (iqr) | 360 / 390 (iqr) | - | - | - |
+| testpc | camera | 0 flagged, PASS | 299.2 / 300.9 | 350 / 364 | 410 / 420 | 118.0 / 112.7 | 230 / 230 | 372 / 372 |
+| testpc | sizes | 0 flagged, PASS | 257.9 / 257.6 | 314 / 315 | 370 / 370 | 111.5 / 111.5 | 200 / 200 | 423 / 423 |
+| z20 | formats | 0 flagged, PASS | 476.4 / 471.5 | 249 / 250 | 570 / 570 | - | - | - |
+| z20 | camera | 0 flagged, PASS | 559.0 / 564.0 | 222 / 222 | 645 / 650 | 99.7 / 97.0 | 190 / 195 | 362 / 363 |
+| z20 | sizes | 0 flagged, PASS | 426.5 / 432.6 | 233 / 233 | 525 / 530 | 98.8 / 96.1 | 190 / 180 (iqr) | 304 / 304 |
+| laptop | formats | 1 flagged, FAIL | 176.6 / 176.3 | 311 / 289 (lower) | 220 / 220 | - | - | - |
+| laptop | camera | 0 flagged, PASS | 193.1 / 192.6 | 245 / 241 | 240 / 240 | 34.5 / 34.5 | 80 / 80 | 371 / 371 |
+| laptop | sizes | 0 flagged, PASS | 160.1 / 160.4 | 250 / 250 | 210 / 210 | 34.8 / 35.0 | 10 / 10 | 341 / 341 |
+
+- No time and no CPU row moved on any box: 0.6.52's decode changes (T-143, T-149, T-151,
+  T-154) cost nothing on these sets.
+- The one flag is a gain: laptop's formats open peak 311 -> 289 MiB (-7 %).
+- testpc's formats open peak is bimodal per run on both builds: 0.6.51 319-320 MiB in 13 of 20
+  runs and 340-347 in 7; 0.6.52 300-301 in 7 and 340-346 in 13. The low mode fell 19 MiB, the
+  high mode did not move and came twice as often, so the median rose. Which path a run took is
+  in no column; the cause is UNVERIFIED (T-156). testpc camera 350 -> 364 (+4 %, p 0.076,
+  under the threshold).
+- laptop's sizes next CPU of 10 ms is one 10 ms tick: below the row's resolution.
 
 ## T-081: big JPEGs on DP-1 (2026-10-15, blik 0.6.38, run t081-dp1 by bench_kit)
 The same chunks as baseline-public, with swayimg and qView as controls; journal 0151 has the

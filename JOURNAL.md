@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0197 | 2026-11-02 | B-36 filed: 0.6.52 vs 0.6.51 on testpc, z20 and laptop, no time or CPU row moved; laptop's formats peak 311 -> 289 MiB; testpc's formats peak bimodal per run, its median 320 -> 342 (T-156) | (this) | bench_kit:D-092 |
 | 0196 | 2026-10-29 | A JPEG of 100 MP and up turned a quarter by its EXIF decodes in 4 strips into the turned picture (T-154, D-209): 216 MP 1748 -> 1133 MiB, shown under 1.5 GiB, at 1.6x the time; smaller photos as before | (this) | D-209, D-205 |
 | 0195 | 2026-10-29 | RealMedia and the older containers mpv plays are videos (T-155, D-208); RealMedia's stream copies refuse (ffmpeg writes a file nothing plays); a turned avi / wmv / flv / mpg / ts / ogv copy kept no flag since 0.6.48 and is an MKV now | (this) | D-208, D-197 |
 | 0194 | 2026-10-29 | EXIF flips and 180 in the decoded buffer, the flip of 5 / 7 too (T-151): a 216 MP JPEG at orientation 3 peaks 1748 -> 926 MB, at 5 shown at 1750 MB where 0.6.51 is killed under 2 GB; 6 / 8 as today (S26), the options are T-154 for the owner | (this) | D-205 |
