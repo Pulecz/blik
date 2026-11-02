@@ -1139,6 +1139,11 @@ def edl_part(rig, kb):
         check("alt+x on an EDL refuses with a line, no chooser",
               wait_for(lambda: b.lines("blik: video tools refused: an EDL is a list of ranges"), 5)
               and not b.lines("blik: video tools chooser up"), b.lines("blik: video tools"))
+        # H-88's key: q closes blik on a playing EDL
+        if focused_pid(drv) != b.proc.pid:
+            raise RuntimeError("blik is not focused - q not sent")
+        kb.tap("q")
+        check("q closes blik on a playing EDL (H-88)", wait_for(lambda: b.proc.poll() is not None, 5))
     finally:
         b.stop()
 
@@ -1158,6 +1163,11 @@ def edl_part(rig, kb):
         time.sleep(1.0)
         check("an EDL naming a URL is refused before libmpv opens it (no time-pos)",
               refused and ipc.get("time-pos") is None, (b.lines("blik: edl"), ipc.get("time-pos")))
+        # H-88's key: q closes blik on a refused EDL too (no libmpv core was made)
+        if focused_pid(drv) != b.proc.pid:
+            raise RuntimeError("blik is not focused - q not sent")
+        kb.tap("q")
+        check("q closes blik on a refused EDL (H-88)", wait_for(lambda: b.proc.poll() is not None, 5))
     finally:
         b.stop()
 
