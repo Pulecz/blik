@@ -487,6 +487,10 @@ struct App {
     /// Why videos cannot play (no glow, libmpv refused): shown on the video's plate.
     #[cfg(feature = "video")]
     video_err: Option<String>,
+    /// An EDL `edl::check` refused, and why: never handed to libmpv, its reason on the plate
+    /// (T-157, D-211). Checked once per file shown.
+    #[cfg(feature = "video")]
+    edl_refused: Option<(PathBuf, String)>,
     /// The video texture this frame, and the area it was drawn for (logical points).
     #[cfg(feature = "video")]
     video_tex: Option<egui::TextureId>,
@@ -985,6 +989,8 @@ impl App {
             mpv_cfg: video::MpvConfig::default(),
             #[cfg(feature = "video")]
             video_err: None,
+            #[cfg(feature = "video")]
+            edl_refused: None,
             #[cfg(feature = "video")]
             video_tex: None,
             #[cfg(feature = "video")]
@@ -1928,6 +1934,27 @@ impl App {
             self.video_tex = None;
             return;
         };
+        // An EDL is read before libmpv sees it (T-157, D-211): once per file shown
+        if blik_core::edl::is_edl(&path) {
+            let known = self.edl_refused.as_ref().is_some_and(|(p, _)| *p == path);
+            if !known {
+                self.edl_refused = None;
+                if let Err(why) = blik_core::edl::check(&path) {
+                    if self.verbose {
+                        println!("blik: edl refused: {why}");
+                    }
+                    self.alert(format!("cannot open: {why}"));
+                    self.edl_refused = Some((path.clone(), why));
+                }
+            }
+            if self.edl_refused.is_some() {
+                if let Some(v) = self.video.as_mut() {
+                    v.stop();
+                }
+                self.video_tex = None;
+                return;
+            }
+        }
         if self.video.is_none() && self.video_err.is_none() {
             let made = match &self.video_setup {
                 None => Err(
@@ -1974,11 +2001,23 @@ impl App {
             return;
         }
         let at = self.playlist.cursor();
+        // a neighbour EDL blik would refuse never joins libmpv's playlist (uosc's next would play it)
         let near = |i: Option<usize>| {
             i.and_then(|i| self.playlist.items().get(i))
+                .filter(|it| {
+                    it.source.path().is_none_or(|p| {
+                        !blik_core::edl::is_edl(p) || blik_core::edl::check(p).is_ok()
+                    })
+                })
                 .map(|it| it.source.location())
         };
-        let (prev, next) = (near(at.checked_sub(1)), near(at.checked_add(1)));
+        // only for a new load (`load` ignores them otherwise): the EDL check reads a file
+        let fresh = self.video.as_ref().is_some_and(|v| !v.is_current(&path));
+        let (prev, next) = if fresh {
+            (near(at.checked_sub(1)), near(at.checked_add(1)))
+        } else {
+            (None, None)
+        };
         let Some(v) = self.video.as_mut() else {
             return;
         };
@@ -2086,13 +2125,21 @@ impl App {
                 painter.image(id, rect, uv, egui::Color32::WHITE);
             }
             None => {
+                let refused = self
+                    .edl_refused
+                    .as_ref()
+                    .filter(|(p, _)| self.video_shown().as_ref() == Some(p))
+                    .map(|(_, why)| format!("cannot open: {why}"));
                 // A move onto the video after this frame's `video_frame` (the slideshow's tick, a
                 // command) loads it in the next frame: ask for it now, never wait for input
                 // (a media library organizer's handoff 2026-10-17: the text stayed until a mouse move).
-                if self.video_err.is_none() {
+                if self.video_err.is_none() && refused.is_none() {
                     ctx.request_repaint();
                 }
-                let why = self.video_err.as_deref().unwrap_or("starting the video");
+                let why = refused
+                    .as_deref()
+                    .or(self.video_err.as_deref())
+                    .unwrap_or("starting the video");
                 painter.text(
                     rect.center(),
                     egui::Align2::CENTER_CENTER,
@@ -3601,8 +3648,15 @@ impl App {
     fn open_video_tools(&mut self) {
         #[cfg(feature = "video")]
         {
-            if self.video_shown().is_none() {
+            let shown = self.video_shown();
+            if shown.is_none() {
                 self.alert("video tools: no video shown".to_string());
+            } else if shown.is_some_and(|p| blik_core::edl::is_edl(&p)) {
+                // the tools read one file with ffmpeg; an EDL is ranges of others (T-157)
+                if self.verbose {
+                    println!("blik: video tools refused: {}", blik_core::edl::NOT_A_FILE);
+                }
+                self.alert(format!("video tools: {}", blik_core::edl::NOT_A_FILE));
             } else if self.video_tool.is_some() {
                 self.alert("a video tool is still running".to_string());
             } else {

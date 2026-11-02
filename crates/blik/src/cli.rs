@@ -291,6 +291,15 @@ pub fn run_sheet(args: &[String], config_path: Option<&Path>) -> i32 {
     let (videos, inputs): (Vec<PathBuf>, Vec<PathBuf>) = inputs
         .into_iter()
         .partition(|p| p.is_file() && blik_core::scan::is_video(p));
+    if let Some(e) = videos.iter().find(|p| blik_core::edl::is_edl(p)) {
+        // sheet reads one file with ffmpeg; an EDL is ranges of others (T-157, D-211)
+        eprintln!(
+            "blik sheet: {}: {}",
+            e.display(),
+            blik_core::edl::NOT_A_FILE
+        );
+        return 2;
+    }
     if every.is_some() && videos.is_empty() {
         return usage("--every is for VIDEO inputs");
     }

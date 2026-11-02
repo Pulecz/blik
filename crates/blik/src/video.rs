@@ -474,6 +474,11 @@ impl Video {
         })
     }
 
+    /// Whether `path` is the file loaded now (a `load` of it would be a no-op).
+    pub fn is_current(&self, path: &Path) -> bool {
+        self.current.as_deref() == Some(path)
+    }
+
     /// Play `path` (replacing what plays); a no-op when it is already loaded. True = a new load.
     /// blik's previous and next items stand around it in libmpv's playlist (T-129): uosc's prev /
     /// next / items act on a playlist, and blik follows the core's move (`moved`).
@@ -1340,18 +1345,29 @@ pub fn write_sheet(
 pub fn grid_frame(path: &Path, verbose: bool) -> Result<blik_core::DecodedImage, DecodeError> {
     let t = std::time::Instant::now();
     let mut core_ms = None;
-    let result = THUMB_CORE.with(|cell| {
-        let mut slot = cell.borrow_mut();
-        if slot.is_none() {
-            *slot = Some(ThumbCore::new()?);
-            core_ms = Some(t.elapsed().as_secs_f64() * 1000.0);
-        }
-        let result = slot.as_mut().unwrap().frame(path, None);
-        if result.is_err() {
-            *slot = None;
-        }
-        result
-    });
+    // an EDL blik refuses never reaches libmpv here either (T-157, D-211); it fails as any cell does
+    let refused = if blik_core::edl::is_edl(path) {
+        blik_core::edl::check(path).err()
+    } else {
+        None
+    };
+    let result = refused.map_or_else(
+        || {
+            THUMB_CORE.with(|cell| {
+                let mut slot = cell.borrow_mut();
+                if slot.is_none() {
+                    *slot = Some(ThumbCore::new()?);
+                    core_ms = Some(t.elapsed().as_secs_f64() * 1000.0);
+                }
+                let result = slot.as_mut().unwrap().frame(path, None);
+                if result.is_err() {
+                    *slot = None;
+                }
+                result
+            })
+        },
+        Err,
+    );
     if verbose {
         let ms = t.elapsed().as_secs_f64() * 1000.0;
         match &result {

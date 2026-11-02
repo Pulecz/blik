@@ -18,6 +18,7 @@ pub mod decode;
 pub mod dupes;
 pub mod edit;
 pub mod edit_undo;
+pub mod edl;
 pub mod encode;
 pub mod exif;
 pub mod fileops;

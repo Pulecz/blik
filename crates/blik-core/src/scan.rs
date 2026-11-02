@@ -71,10 +71,11 @@ pub fn is_image(p: &Path) -> bool {
 }
 
 /// Extensions a list takes as videos when the viewer plays them through libmpv (T-116, D-180); the
-/// second line is the older containers mpv's desktop file claims, plus DVD's VOB (T-155, D-208).
+/// second line is the older containers mpv's desktop file claims, plus DVD's VOB (T-155, D-208), and
+/// mpv's EDL, ranges of other videos played as one (T-157, D-211; checked by `edl::check` first).
 pub const VIDEO_EXTS: &[&str] = &[
     "mp4", "m4v", "mkv", "webm", "mov", "avi", "wmv", "flv", "mpg", "mpeg", "ts", "mts", "m2ts",
-    "3gp", "ogv", "rm", "rmvb", "asf", "divx", "vob", "ogm", "dv", "mxf",
+    "3gp", "ogv", "rm", "rmvb", "asf", "divx", "vob", "ogm", "dv", "mxf", "edl",
 ];
 
 /// Whether `p` has a video extension (case-insensitive).

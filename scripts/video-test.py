@@ -1094,6 +1094,92 @@ CONTAINERS = (
 )
 
 
+def edl_part(rig, kb):
+    """T-157 (D-211): an mpv EDL plays as one video. Two generated clips (one in a subfolder, named
+    relative to the EDL) and an EDL of three ranges: it plays, `duration` is the sum of the ranges,
+    `time-pos` keeps rising across a range boundary, loadfile over the socket plays it too; the grid
+    makes its frame; alt+x refuses it with a line; `blik sheet` refuses it. An EDL naming a URL is
+    refused before libmpv sees it: the viewer's line, no time-pos, a failed grid cell."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "edl"
+    shutil.rmtree(folder, ignore_errors=True)
+    (folder / "parts").mkdir(parents=True)
+    for name, src in (("a.mp4", "testsrc2"), ("parts/b.mkv", "smptebars")):
+        subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i",
+                        f"{src}=size=640x360:rate=25:duration=4", "-f", "lavfi", "-i",
+                        "sine=frequency=440:duration=4:sample_rate=48000", "-map", "0:v", "-map", "1:a",
+                        "-c:v", "libx264", "-g", "5", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                        str(folder / name)], check=True, stdin=subprocess.DEVNULL)
+    session = folder / "session.edl"
+    session.write_text("# mpv EDL v0\na.mp4,0.5,1.5\nparts/b.mkv,1,2\na.mp4,2,1\n")
+    want = 4.5
+    url = folder / "url.edl"
+    url.write_text("# mpv EDL v0\nhttp://127.0.0.1:9/x.mp4,0,1\n")
+
+    def opened(*args):
+        sock = SCRATCH / "blik.sock"
+        sock.unlink(missing_ok=True)
+        b = Proc([str(BLIK), "--verbose", "--config", str(config("edl", "\n[video]\nat_end = \"stay\"\n")),
+                  f"--input-ipc-server={sock}", *map(str, args)], rig.env_for("blik-video", fresh=True))
+        return b, Ipc(sock)
+
+    b, ipc = opened(session)
+    try:
+        started = wait_for(lambda: (ipc.get("time-pos") or 0) > 0.2, 15)
+        dur = ipc.get("duration")
+        check(f"the EDL plays as one video, duration {want} s (the sum of its ranges)",
+              started and dur is not None and abs(dur - want) < 0.15, f"duration {dur}")
+        crossed = wait_for(lambda: (ipc.get("time-pos") or 0) > 2.0, 10)
+        check("time-pos keeps rising past the first range's end (1.5 s) into the subfolder's clip",
+              crossed, ipc.get("time-pos"))
+        ipc.cmd("set_property", "pause", True)
+        if focused_pid(drv) != b.proc.pid:
+            raise RuntimeError("blik is not focused - alt+x not sent")
+        kb.tap("alt+x")
+        check("alt+x on an EDL refuses with a line, no chooser",
+              wait_for(lambda: b.lines("blik: video tools refused: an EDL is a list of ranges"), 5)
+              and not b.lines("blik: video tools chooser up"), b.lines("blik: video tools"))
+    finally:
+        b.stop()
+
+    b, ipc = opened(folder / "a.mp4")
+    try:
+        wait_for(lambda: (ipc.get("time-pos") or 0) > 0.2, 15)
+        ipc.cmd("loadfile", str(session), "replace")
+        ok = wait_for(lambda: abs((ipc.get("duration") or 0) - want) < 0.15
+                      and (ipc.get("time-pos") or 0) > 0.2, 15)
+        check("loadfile over the socket plays the EDL", ok, ipc.get("duration"))
+    finally:
+        b.stop()
+
+    b, ipc = opened(url)
+    try:
+        refused = wait_for(lambda: b.lines("blik: edl refused: the EDL names a URL"), 10)
+        time.sleep(1.0)
+        check("an EDL naming a URL is refused before libmpv opens it (no time-pos)",
+              refused and ipc.get("time-pos") is None, (b.lines("blik: edl"), ipc.get("time-pos")))
+    finally:
+        b.stop()
+
+    b = Proc([str(BLIK), "--verbose", "--grid", "--config", str(config("edl")), str(folder)],
+             rig.env_for("blik-video-grid", fresh=True))
+    try:
+        wait_for(lambda: len(b.lines("blik: video thumb ")) >= 3, 60)
+        rows = b.lines("blik: video thumb ")
+        failed = [x for x in rows if " failed: " in x]
+        check("the grid: a frame of the EDL and its clip, the URL EDL's cell fails with the reason",
+              len(rows) == 3 and len(failed) == 1 and "names a URL" in failed[0], rows)
+    finally:
+        b.stop()
+
+    out = folder / "sheet"
+    r = subprocess.run([str(BLIK), "sheet", "-o", str(out), str(session)], capture_output=True, text=True,
+                       env=rig.env_for("blik-sheet", fresh=True), stdin=subprocess.DEVNULL, timeout=60)
+    check("blik sheet refuses an EDL with a line (exit 2, nothing written)",
+          r.returncode == 2 and "an EDL is a list of ranges" in r.stderr and not out.exists(),
+          (r.returncode, r.stderr.strip()[-120:]))
+
+
 def containers_part(rig, kb):
     """T-155 (D-208): RealMedia and the other older containers. The grid makes a frame of each and the
     viewer plays each past 1 s; on RealMedia the copying tools refuse with a line and the re-encoding
@@ -1247,7 +1333,7 @@ def main():
                  "vulkan": lambda: vulkan_part(rig), "slideshow": lambda: slideshow_part(rig),
                  "slideshow_video": lambda: slideshow_video_part(rig), "uosc": lambda: uosc_part(rig),
                  "tools": lambda: tools_part(rig, kb), "rotated": lambda: rotated_part(rig, kb),
-                 "containers": lambda: containers_part(rig, kb),
+                 "containers": lambda: containers_part(rig, kb), "edl": lambda: edl_part(rig, kb),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0 and load run only by
         # name: load plays 18 runs of 12 s against mpv, for a change to how a video plays (D-199)

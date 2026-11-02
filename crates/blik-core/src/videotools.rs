@@ -181,6 +181,9 @@ pub fn output(src: &Path, tool: Tool, range: Option<Range>) -> Result<PathBuf, S
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_else(|| "mkv".to_string());
+    if ext == "edl" {
+        return Err(crate::edl::NOT_A_FILE.to_string());
+    }
     if tool.copies() && matches!(ext.as_str(), "rm" | "rmvb") {
         return Err(REALMEDIA.to_string());
     }
