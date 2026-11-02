@@ -99,10 +99,12 @@ Open, in that order (2026-10-24, D-196; T-136 first, a shipped bug, 2026-10-25; 
 done 0183, T-141 done 0184, T-138 done 0185; T-142 done 0186; T-123 split 2026-10-25, part 1 now,
 then T-143, D-205; T-143 done 0188, its matrix opened T-148 .. T-151; the owner moved them next,
 2026-10-26: "All four"; T-123 done 0190; 2026-10-29 T-149 done 0193, T-151 done 0194, T-150 closed,
-T-148 after the public release (D-207), T-154 done 0196, T-155 done 0195): T-153 -> T-127 batch 2
-with T-131 -> T-126 -> T-146 -> T-147 -> T-145 -> the comics line T-086 .. T-088; T-089
-alongside. T-113 closed the FIRST chain, and S22 and the video line went ahead of it: its
-slot is UNVERIFIED. Waiting: T-148 (after the public release, D-207), T-128 (H-77,
+T-148 after the public release (D-207), T-154 done 0196, T-155 done 0195; 2026-11-02 T-156 and T-157
+next (the plan the owner approved), the rest of the a media library organizer line (D-210) after them and ahead of T-153,
+a slot UNVERIFIED: the owner ruled its order, not its place): T-156 -> T-157 -> T-158 + T-159 ->
+T-160 -> T-161 on S27's PASS -> T-153 -> T-127 batch 2 with T-131 -> T-126 -> T-146 -> T-147 ->
+T-145 -> the comics line T-086 .. T-088; T-089 alongside. T-113 closed the FIRST chain, and S22
+and the video line went ahead of it: its slot is UNVERIFIED. Waiting: T-148 (after the public release, D-207), T-128 (H-77,
 parked), T-132 (Arch's mpv after 0.41), T-152 (a bench_kit run on the Intel boxes).
 | id | status | size | title | source | what |
 |----|--------|------|-------|--------|------|

@@ -174,6 +174,11 @@ are T-154, the owner's), lossless WebP stays (T-150 closed, B-34). Owner rulings
 release (D-207), T-154 strips from 100 MP (D-209, journal 0196, B-35). RealMedia and the older containers
 (T-155, D-208, journal 0195; turned avi / wmv / ... copies kept no flag since 0.6.48, POSTMORTEM) = 0.6.52
 TAGGED (H-86); its fleet sanity run asked of bench_kit (image_viewer_organizator:B-36).
+B-36 filed (journal 0197: nothing slower; testpc's bimodal formats peak is T-156, headless next session;
+desktop's headless half asked of bench_kit). Handoffs of 2026-11-02: bag's libarchive answers in T-086;
+a media library organizer's asks ruled (D-210: T-157 EDL = 0.6.53, then T-158 collage property + T-159 compare pairs = 0.6.54,
+then spike S27 T-160 before tiles T-161; `[video] tile_sound = "focused"` default); ffmpeg_'s artifact
+test is H-87.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
