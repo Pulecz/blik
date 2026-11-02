@@ -22,6 +22,18 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-87** (2026-11-02, places the rare video artifacts for ffmpeg_'s offer, its handoff
+  2026-11-01) Where do the artifacts some videos show in blik come from: the renderer
+  libmpv gives blik (`vo=gpu`), the decode, or blik itself? One file, played in blik, then in
+  your mpv with `--vo=gpu`, then with `--vo=gpu-next`, then (only when both showed them)
+  `--hwdec=no`; a y / n after each. The video is linked, not copied (the disk has ~6 GB
+  free), into `~/tmp/blik_test/h87`, removed at the end; the log keeps the answers, the
+  versions and the codec line (`ffprobe` stream fields), never a path or a name.
+  1. From the repo root: `sh h87.sh` (it asks for the video's full path and the time the
+     artifacts show, e.g. `1:23`).
+  2. Another affected file: `sh h87.sh` again (each run overwrites `h87.log`; say "done"
+     between runs).
+  Report back: "done". The session reads `h87.log` and files the request to ffmpeg_.
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no

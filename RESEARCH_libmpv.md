@@ -1,9 +1,14 @@
 # RESEARCH - libmpv inside blik's window (spike S22, T-104, D-164)
 
 Status: LIVING inventory (D-028); findings only, verdicts in DESIGN (D-164) and S22's
-RESULTS. Last verified: 2026-10-16 (S22 measured the bridges on the RX 9070 XT, journal
-0167; before: the installed mpv 0.41 headers and package, mpv v0.41.0's source in
-../mpv_tweaking/sources/mpv, the cargo registry; the rest marked UNVERIFIED). Changelog:
+RESULTS. Last verified: 2026-11-02 (mpv master's render.h via ffmpeg_'s handoff, section 2;
+2026-10-16: S22 measured the bridges on the RX 9070 XT, journal 0167; before: the installed
+mpv 0.41 headers and package, mpv v0.41.0's source in ../mpv_tweaking/sources/mpv, the cargo
+registry; the rest marked UNVERIFIED). Changelog:
+- 2026-11-02: ffmpeg_'s handoff (2026-11-01): mpv master `add72571ea` adds a Direct3D 11
+  render type and still has no Vulkan or libplacebo one, so section 2's "two render types,
+  `vo=gpu`'s renderer" holds past 0.41 on Linux. Its offer to place the rare artifacts
+  (renderer, decode or blik) is H-87. blik: no line flips.
 - 2026-10-16: blik plays videos through libmpv on glow (T-116, journal 0171): found that
   eframe owns a texture once registered (no call frees it; blik resizes its storage in place),
   and that libmpv's `apply-profile` after start does not load a profile's scripts
@@ -28,7 +33,14 @@ The owner's four pains with a media library organizer's lists (journal 0152):
 
 ## 2. What libmpv offers (mpv 0.41.0, Arch 1:0.41.0-6)
 - **Two render types only:** `MPV_RENDER_API_TYPE_OPENGL` and `MPV_RENDER_API_TYPE_SW`
-  [/usr/include/mpv/render.h:52-53]. There is no Vulkan type.
+  [/usr/include/mpv/render.h:52-53]. There is no Vulkan type. mpv master (`add72571ea`,
+  2026-11-01) adds a Direct3D 11 type and still no Vulkan or libplacebo one
+  [mpv master include/mpv/render.h:481-485, read by ffmpeg_, its handoff 2026-11-01;
+  UNVERIFIED here]: an embedder keeps `vo=gpu`'s renderer on master too.
+- **Another player changes the renderer, not the decoder.** GStreamer (gst-libav) and libVLC
+  decode through FFmpeg's libavcodec too, with dav1d for AV1
+  [../ffmpeg_/research/07-playback-engines.md]. rav1d crashes mpv on streams where dav1d
+  only warns [../ffmpeg_/spikes/S3-rav1d/RESULTS.md]: not a swap.
 - **Standalone mpv is a different path.** The owner's mpv plays with `vo=gpu-next`
   (libplacebo), the first and so the default video output [mpv v0.41.0
   video/out/vo.c:70-74]. It can run on Vulkan (`mpv --gpu-api=help`: `vulkan waylandvk`),
