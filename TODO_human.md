@@ -22,12 +22,10 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-88** (2026-11-02, checks the 0.6.53 package: T-157 an mpv EDL plays as one video, D-211;
-  T-158 has no GUI step) Two clips and two EDL files are made by the script in
-  `~/tmp/blik_test/h88` (removed at the end); the log keeps your answers only.
-  1. `cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h88.sh`
-  Report back: "done".
+
+## Parked
+Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
+session chases it until the owner moves it back to Run now or Decide.
 - **H-87** (2026-11-02, places the rare video artifacts for ffmpeg_'s offer, its handoff
   2026-11-01) Where do the artifacts some videos show in blik come from: the renderer
   libmpv gives blik (`vo=gpu`), the decode, or blik itself? One file, played in blik, then in
@@ -40,10 +38,6 @@ Report back "done", plus anything that looked wrong.
   2. Another affected file: `sh h87.sh` again (each run overwrites `h87.log`; say "done"
      between runs).
   Report back: "done". The session reads `h87.log` and files the request to ffmpeg_.
-
-## Parked
-Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
-session chases it until the owner moves it back to Run now or Decide.
 - **H-57** (2026-10-12, rules T-072) Should the cull keys work inside the collage? Today
   the collage refuses them ("1: not in the collage yet - close it first (w)"), so you leave
   the collage to cull. The script works on a copy of `~/tmp/blik_test/PHOTOS` in

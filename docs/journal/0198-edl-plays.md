@@ -85,6 +85,16 @@ fd open; its teardown now holds); the two tests then passed in 0.04 s and 0.02 s
 check failing because a refused EDL's cell returned before the grid's log line; the refusal now
 goes through the same result as any failed cell. The rerun `PARTS=edl,grid`: 11 of 11.
 
+## The owner's package test (H-88, 2026-11-02)
+Both steps passed: the 9 s EDL played as one video, picture and tone changing at 3 s and 6 s; the
+URL EDL said "cannot open" and played nothing. The owner heard "an audible 'snap'" at each join.
+Measured with standalone mpv (`--ao=pcm` into a WAV, the same EDL code libmpv runs in blik): an
+EDL of one clip's consecutive ranges joins with no step above the tone's own (240 against 248)
+and no silence, so the joins themselves are seamless; H-88's EDL cuts a 440 Hz tone into an
+880 Hz one at an arbitrary point of the wave (steps 554 and 713, no gap), the click any straight
+cut makes on a pure tone. Real footage masks it far more; a smooth join would need a crossfade,
+which EDL v0 has no per-range option for. No change; v0.6.53 tagged on ed7fce4.
+
 ## How to verify
 - `cargo test -p blik-core edl` - the unit tests.
 - `PARTS=edl just video-test` - the part (headless, the kit's rig).
