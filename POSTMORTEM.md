@@ -46,6 +46,21 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-03 - a headless batch ran at load 16.9 past bench.py's own load check (short)
+- What failed: the T-055 after batch (03:08) ran while the other session's pypy3 jobs swapped
+  (load1 16.9, 8 GB in swap); bench.py printed "FAIL: 1-minute load above 2" and `--force` ran it
+  anyway. Its numbers were thrown out; B-37's dlopen2 pair had run the same way at load1 5.75 / 4.91.
+- Caught by: the owner: "wait, waitidle on it ran? and didn't check the load, it was huge omg, I
+  paused the pypy3 again, rerun this test FOOL".
+- Cause: the session's idle guard counted only busy CPU time from /proc/stat (0.33 threads); tasks
+  waiting on swap IO are in D state, count in the load and use no CPU. One earlier finding (a ds
+  thread asleep in FUSE keeps load1 near 2) had become a standing licence to `--force`.
+- Fix: the rerun (B-38, 03:17) waited for the jobs to stop and identified every D-state thread
+  first (`ps -eLo stat,pid,tid,ni,comm,wchan`: only the FUSE wait and a kworker); B-37 carries a
+  repeat check of its forced pair.
+- Lesson: before `--force` past a load FAIL, name every R / D thread behind the load, each time;
+  a load above about 3 is never "only the FUSE thread".
+
 ## 2026-11-02 - h87.sh's dry run opened a real blik window on the owner's screen (short)
 - What failed: the agent's dry run of h87.sh meant to call stub `blik` / `mpv` scripts; the real
   installed blik started instead and opened a window (a synthetic testsrc clip, scratch config

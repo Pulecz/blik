@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0203 | 2026-11-03 | bench.py measures through bench_kit's probes (window, region, uinput, gpumem, canaries) and writes the kit's version 2 manifest; one code path for both rigs; before / after the same blik 0 flagged (T-055, B-38) | (this) | D-115, D-117 |
 | 0202 | 2026-11-03 | blik's start: libmpv loads at the first video, no longer linked; headless the window maps 29.9 ms after launch (66.4 before), the picture 81.6 ms (121.8), 39 MB less peak (T-016, B-37) | (this) | D-214, D-182, O-13 |
 | 0201 | 2026-11-03 | blik on crates.io eframe `=0.36.2`; vendor/eframe and its start timers gone; `just idle-test` glow and vulkan 0.00 % idle and hidden; a hidden vulkan blik answers no socket question (T-163) (T-017) | (this) | D-212, O-7 |
 | 0200 | 2026-11-03 | eframe 0.36.2 already carries the Wayland busy-loop fix blik vendored; D-111's premise corrected; T-017 then T-016 then T-055; the news for the other projects in two KB feedback sections (D-212) | (this) | D-212, D-111, O-7 |

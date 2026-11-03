@@ -35,7 +35,6 @@ import signal
 import statistics
 import subprocess
 import sys
-import threading
 import time
 import tomllib
 import uuid
@@ -71,9 +70,20 @@ KEEP_DIFF = 2 * CHANGE_TH
 # token: never by name (owner's global rule after unda's `pkill -x foot` closed every terminal,
 # 2026-10-08; unda_handoff.md). The owner's own feh or imv, open on another workspace, is never touched.
 TOKEN_VAR = "BLIK_BENCH_TOKEN"
-# bench_kit (../bench_kit, journal 0099): the headless rig (`--rig headless`). Imported only for that
-# mode, so the owner-display path runs without it.
+# bench_kit (../bench_kit, journal 0099): the headless rig (`--rig headless`) and, since T-055, every probe
+# both rigs share (sway's tree, the region probe, uinput keys, GPU memory, the owner canaries): one code path.
 KIT = Path(os.environ.get("BENCH_KIT", HERE.parent.parent / "bench_kit"))
+sys.path.insert(0, str(KIT))
+try:
+    import bench_kit
+    from bench_kit import rig as kit_rig_mod
+    from bench_kit import uinput as kit_uinput
+    from bench_kit.probes import gpumem as kit_gpumem
+    from bench_kit.probes import region as kit_region
+    from bench_kit.probes import window as kit_window
+except ImportError as e:
+    raise SystemExit(f"bench/bench.py needs bench_kit at {KIT} (BENCH_KIT=...): {e}") from None
+bench_kit.require("0.2")
 # The owner's processes whose pids are recorded before a batch and must all be alive after it.
 CANARY_COMMS = ("foot", "claude")
 
@@ -89,12 +99,11 @@ def sh(argv, **kw):
 
 
 def swaymsg(*args):
-    r = sh(["swaymsg", "-r", *args])
-    return r.stdout
+    return kit_window.swaymsg(*args)
 
 
 def sway_json(kind):
-    return json.loads(sh(["swaymsg", "-r", "-t", kind]).stdout)
+    return json.loads(kit_window.swaymsg("-t", kind))
 
 
 def prev_border(config):
@@ -108,204 +117,35 @@ def prev_border(config):
     return val
 
 
-def find_node(tree, pid):
-    """Depth-first search of the sway tree for the first window node owned by `pid`."""
-    stack = [tree]
-    while stack:
-        n = stack.pop()
-        if n.get("pid") == pid and n.get("type") in ("con", "floating_con") and n.get("rect"):
-            if n.get("app_id") is not None or n.get("window_properties") is not None or n.get("shell"):
-                return n
-        for k in ("nodes", "floating_nodes"):
-            stack.extend(n.get(k, []))
-    return None
-
-
-def focused_pid():
-    stack = [sway_json("get_tree")]
-    while stack:
-        n = stack.pop()
-        if n.get("focused"):
-            return n.get("pid")
-        for k in ("nodes", "floating_nodes"):
-            stack.extend(n.get(k, []))
-    return None
-
-
-def grab(region):
-    """One grim capture of (x, y, w, h) -> (grayscale float array, t_start, t_end)."""
-    x, y, w, h = region
-    t0 = time.monotonic()
-    r = subprocess.run(["grim", "-g", f"{x},{y} {w}x{h}", "-t", "ppm", "-"], capture_output=True)
-    t1 = time.monotonic()
-    if r.returncode != 0:
-        raise RuntimeError(f"grim failed: {r.stderr.decode(errors='replace').strip()}")
-    data = r.stdout
-    # P6\n<w> <h>\n255\n<rgb bytes>
-    parts = data.split(b"\n", 3)
-    pw, ph = (int(v) for v in parts[1].split())
-    px = np.frombuffer(parts[3], dtype=np.uint8, count=pw * ph * 3).reshape(ph, pw, 3)
-    gray = px.astype(np.float32) @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
-    return gray, t0, t1
-
-
-def stats(gray):
-    return float(gray.mean()), float(gray.std())
-
-
-def ncc(a, b):
-    """Normalized cross-correlation of two equal-shape arrays (block means recommended); -1..1."""
-    a = a - a.mean()
-    b = b - b.mean()
-    d = float(np.sqrt((a * a).sum() * (b * b).sum()))
-    return float((a * b).sum() / d) if d > 0 else 0.0
-
-
 def blocks(gray, n=12):
     h, w = gray.shape
     return gray[: h - h % n, : w - w % n].reshape(h // n, n, w // n, n).mean(axis=(1, 3))
 
 
-class Keys:
-    """Key injection through a virtual keyboard on /dev/uinput (python-evdev). The compositor sees a real
-    keyboard, so the client gets its normal keymap. wtype's virtual-keyboard protocol ships its OWN keymap,
-    which clients that read the keymap once (swayimg, winit-0.28 X11 apps) then misinterpret - measured
-    here: swayimg and oculante ignored every wtype key while blik, feh and nomacs took them."""
-
-    NAMES = {
-        "Right": "KEY_RIGHT", "Left": "KEY_LEFT", "Page_Down": "KEY_PAGEDOWN", "Page_Up": "KEY_PAGEUP",
-        "space": "KEY_SPACE", "bracketright": "KEY_RIGHTBRACE", "n": "KEY_N", "i": "KEY_I", "f": "KEY_F",
-        "equal": "KEY_EQUAL", "t": "KEY_T",
-    }
-
-    def __init__(self):
-        import evdev  # noqa: PLC0415 - optional dependency, only when keys are needed
-        from evdev import ecodes as e
-
-        self.e = e
-        codes = [getattr(e, v) for v in self.NAMES.values()]
-        self.dev = evdev.UInput({e.EV_KEY: codes}, name="blik-bench-keyboard")
-        time.sleep(0.5)  # let the compositor pick the device up
-
-    def tap(self, name):
-        code = getattr(self.e, self.NAMES[name])
-        self.dev.write(self.e.EV_KEY, code, 1)
-        self.dev.syn()
-        time.sleep(0.02)
-        self.dev.write(self.e.EV_KEY, code, 0)
-        self.dev.syn()
-
-    def close(self):
-        self.dev.close()
-
-
-class Probe(threading.Thread):
-    """Samples one region in a loop; keeps (t_mid, dur, mean, std, gray) tuples since `clear()`."""
+class Probe(kit_region.RegionProbe):
+    """bench_kit's region probe (T-055; hold() from each launch until the window maps, D-117) plus T-076's
+    capture times per run: clear() keeps the (t_mid, duration) of the samples it drops, so a run's
+    probe_capture_ms counts every capture since its mark (bench_kit:D-025)."""
 
     def __init__(self, region):
-        super().__init__(daemon=True)
-        self.region = region
-        self.lock = threading.Lock()
-        self.samples = []
-        self.stop = threading.Event()
-        # Set while an idle window is sampled: no screen capture then, so an idle number is the viewer with
-        # no input AND no grim (a probe can change what it measures: unda's sink tap kept its player busy).
-        # Also set from each launch until its window maps (D-117): back-to-back screen copies keep sway busy
-        # while a Vulkan viewer's start waits on it (spike S14: blik's set_window 10-12 ms -> 28-73 ms).
-        self.paused = threading.Event()
-        # Set by the loop once it is paused and no capture is in flight (see hold()).
-        self.held = threading.Event()
-        self.error = None
-        # Every capture's duration (s), never cleared: a run's probe_capture_ms is their median since the
-        # run's mark (T-076, bench_kit:D-025). dur_base is the index of dur_log[0] once old ones are dropped.
-        self.dur_log, self.dur_base = [], 0
-
-    def hold(self, timeout=0.5):
-        """Pause, and return once the capture in flight (if any) has finished."""
-        self.paused.set()
-        self.held.wait(timeout)
-
-    def run(self):
-        while not self.stop.is_set():
-            if self.paused.is_set():
-                self.held.set()
-                time.sleep(0.001)
-                continue
-            self.held.clear()
-            try:
-                gray, t0, t1 = grab(self.region)
-            except Exception as e:  # noqa: BLE001 - surfaced to the driver
-                self.error = e
-                return
-            m, s = stats(gray)
-            with self.lock:
-                self.samples.append(((t0 + t1) / 2, t1 - t0, m, s, gray))
-                if len(self.samples) > 20000:
-                    del self.samples[:10000]
-                self.dur_log.append(t1 - t0)
-                if len(self.dur_log) > 200000:
-                    del self.dur_log[:100000]
-                    self.dur_base += 100000
+        super().__init__(region)
+        self.cleared = []  # (t_mid, duration) of the samples clear() dropped, oldest first
 
     def clear(self):
         with self.lock:
+            self.cleared.extend((s[0], s[1]) for s in self.samples)
+            if len(self.cleared) > 200000:
+                del self.cleared[:100000]
             self.samples.clear()
 
-    def snapshot(self):
-        with self.lock:
-            return list(self.samples)
-
     def dur_mark(self):
-        """A mark for durs_since: the number of captures so far."""
-        with self.lock:
-            return self.dur_base + len(self.dur_log)
+        """A mark for durs_since: now (CLOCK_MONOTONIC s)."""
+        return time.monotonic()
 
     def durs_since(self, mark):
-        """The capture durations (s) since `mark`."""
+        """The capture durations (s) of every sample whose middle is at or after `mark`."""
         with self.lock:
-            return self.dur_log[max(0, mark - self.dur_base):]
-
-
-def gpu_mem(pid):
-    """(VRAM kB, GTT kB) the process holds on any DRM device: /proc/<pid>/fdinfo, one count per DRM
-    client (several fds can share one), the resident key of current kernels (`drm-resident-vram`)
-    else the older `drm-memory-vram`. A process with no DRM client (a CPU renderer) is (0, 0)."""
-    units = {"B": 1 / 1024, "KiB": 1, "MiB": 1024, "GiB": 1024 * 1024}
-    seen = {}
-    try:
-        fds = list(Path(f"/proc/{pid}/fdinfo").iterdir())
-    except OSError:
-        return None, None
-    for f in fds:
-        try:
-            kv = dict(line.split(":", 1) for line in f.read_text().splitlines() if ":" in line)
-        except OSError:
-            continue
-        if "drm-client-id" not in kv:
-            continue
-
-        def kb(*keys):
-            for k in keys:
-                if k in kv:
-                    parts = kv[k].split()
-                    return int(parts[0]) * units.get(parts[1] if len(parts) > 1 else "B", 1)
-            return 0
-
-        client = (kv.get("drm-pdev", "").strip(), kv["drm-client-id"].strip())
-        seen[client] = (kb("drm-resident-vram", "drm-memory-vram"), kb("drm-resident-gtt", "drm-memory-gtt"))
-    return sum(v for v, _ in seen.values()), sum(g for _, g in seen.values())
-
-
-def device_vram():
-    """{pci address: (used bytes, total bytes)} of every DRM device with amdgpu's sysfs counters. The
-    device-wide delta around a launch cross-checks fdinfo, which on kernel 7.2 reported 923 GiB of
-    resident VRAM for one Xwayland client on a 16 GiB card (2026-10-07)."""
-    out = {}
-    for dev in Path("/sys/class/drm").glob("card[0-9]*/device"):
-        used, total = dev / "mem_info_vram_used", dev / "mem_info_vram_total"
-        if used.exists() and total.exists():
-            out[dev.resolve().name] = (int(used.read_text()), int(total.read_text()))
-    return out
+            return [d for at, d in self.cleared if at >= mark] + [s[1] for s in self.samples if s[0] >= mark]
 
 
 def proc_comm(pid):
@@ -409,20 +249,6 @@ class GpuLoad:
 BENCH_FEATURES = ("turbo", "heif", "libwebp", "jxl")
 
 
-def owner_canaries():
-    """{pid: comm} of the owner's terminals and Claude sessions (our uid): recorded before a batch, all
-    must be alive after it - the proof the bench killed nothing of theirs (unda's batch 1 did the same)."""
-    out = {}
-    for p in Path("/proc").iterdir():
-        if p.name.isdigit():
-            try:
-                if p.stat().st_uid == os.getuid() and proc_comm(int(p.name)) in CANARY_COMMS:
-                    out[int(p.name)] = proc_comm(int(p.name))
-            except OSError:
-                pass
-    return out
-
-
 def wait_for(pred, timeout, period=0.005):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
@@ -482,8 +308,8 @@ class Viewer:
             if key in FORBIDDEN_KEYS:
                 raise SystemExit(f"{name}: key {key!r} is forbidden")
             # earned 2026-10-08: panel_key "t" was missing from Keys.NAMES and crashed a run mid-way
-            if key is not None and key not in Keys.NAMES:
-                raise SystemExit(f"{name}: key {key!r} has no evdev name in Keys.NAMES")
+            if key is not None and key not in kit_uinput.NAMES:
+                raise SystemExit(f"{name}: key {key!r} has no evdev name in bench_kit.uinput.NAMES")
 
     def installed(self):
         exe = self.spec["cmd"][0].replace("{blik}", str(self.blik_bin))
@@ -872,15 +698,8 @@ class Bench:
         WAYLAND_DISPLAY, so the driver's own environment is pointed at the rig; contenders inherit it
         (plus their scratch XDG dirs). Keys then come from bench_kit's virtual keyboard - never uinput,
         which the owner's real sway would take."""
-        sys.path.insert(0, str(KIT))
-        try:
-            import bench_kit  # noqa: PLC0415
-            from bench_kit import rig as kit_rig  # noqa: PLC0415
-        except ImportError as e:
-            raise SystemExit(f"--rig headless needs bench_kit at {KIT} (BENCH_KIT=...): {e}")
-        bench_kit.require("0.2")
         self.kit = bench_kit
-        self.kit_rig = kit_rig.Rig("blik", self.scratch / "rig")
+        self.kit_rig = kit_rig_mod.Rig("blik", self.scratch / "rig")
         st = self.kit_rig.up(gui=True)
         env = self.kit_rig.driver_env()
         for k in ("WAYLAND_DISPLAY", "SWAYSOCK", "DISPLAY", "XDG_RUNTIME_DIR"):
@@ -888,7 +707,7 @@ class Bench:
                 os.environ[k] = env[k]
         os.environ.pop("I3SOCK", None)
         os.environ["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={self.kit_rig.rt}/bus"
-        os.environ[kit_rig.TOKEN] = str(self.kit_rig.rt)
+        os.environ[kit_rig_mod.TOKEN] = str(self.kit_rig.rt)
         log(f"headless rig up: sway {st['gui']['mode']} on {st['gui']['render_node']}, X {st['gui']['x11']}, bench_kit {bench_kit.describe()}")
 
     def contender_cpus(self, mode):
@@ -967,7 +786,7 @@ class Bench:
                 except subprocess.TimeoutExpired:
                     continue
         self.sweep(f"after {viewer.name}")
-        gone = wait_for(lambda: True if find_node(sway_json("get_tree"), proc.pid) is None else None, 2.0, 0.02)
+        gone = wait_for(lambda: True if kit_window.find(proc.pid) is None else None, 2.0, 0.02)
         if gone is None:
             log(f"{viewer.name}: a window of pid {proc.pid} is still mapped 2 s after the kill")
 
@@ -1002,7 +821,7 @@ class Bench:
     def baseline(self, n=5):
         s = []
         for _ in range(n):
-            g, _, _ = grab(self.region)
+            g, _, _ = kit_region.grab(self.region)
             s.append(g)
         return np.median(np.stack(s), axis=0)
 
@@ -1028,7 +847,7 @@ class Bench:
                     content = float(np.abs(gray - prev_image).mean()) > CHANGE_TH
                 streak = streak + 1 if content else 0
                 if streak >= 2:
-                    cg, _, _ = grab(self.confirm_region)
+                    cg, _, _ = kit_region.grab(self.confirm_region)
                     if cg.std() > STDDEV_TH:
                         return t_change, t_mid, gray, max(s[1] for s in samples[-50:])
                     streak = 0
@@ -1041,7 +860,7 @@ class Bench:
         """(node, t_map) or (None, None) on timeout - or as soon as the viewer process has exited."""
         t_end = time.monotonic() + timeout
         while time.monotonic() < t_end:
-            n = find_node(sway_json("get_tree"), proc.pid)
+            n = kit_window.find(proc.pid)
             if n:
                 return n, time.monotonic()
             if proc.poll() is not None:
@@ -1123,7 +942,7 @@ class Bench:
             self.probe.clear()
             t0_unix = time.time()
             t0 = time.monotonic()
-            self.vram_before = device_vram()
+            self.vram_before = kit_gpumem.devices()
             # opened fresh per launch (a relaunch starts an empty stamp file); blik keeps its own descriptor
             proc_out = open(self.blik_out, "wb") if to_file else subprocess.DEVNULL
             proc = self.launch(argv, env, proc_out)
@@ -1135,7 +954,7 @@ class Bench:
             # Exited before a window: one relaunch, recorded (a viewer racing a compositor detail).
             log(f"{viewer.name} run {run}: exited with code {proc.returncode} before a window - relaunching once")
             note += f"; relaunched after early exit code {proc.returncode}"
-        self.probe.paused.clear()  # mapped, gave up, or exited: sample again
+        self.probe.resume()  # mapped, gave up, or exited: sample again
         if node is None:
             valid = False
             why = f"exited with code {proc.returncode} before a window" if proc.poll() is not None else f"no window within {timeout}s"
@@ -1169,7 +988,7 @@ class Bench:
         add("open_t_image", "ms", (t_image - t0) * 1000, f"{ident}; probe_period_max={dur_max * 1000:.0f}ms")
         # NCC of the detected region against the reference under a fit mapping: an informational sanity value.
         try:
-            score = ncc(blocks(gray1), blocks(self.region_ref))
+            score = kit_region.ncc(blocks(gray1), blocks(self.region_ref))
         except Exception:  # noqa: BLE001
             score = float("nan")
         add("open_ncc_fit", "ratio", score, ident)
@@ -1185,16 +1004,8 @@ class Bench:
             shot = self.results_dir / f"calib-{viewer.name}.jpg"
             shot.parent.mkdir(parents=True, exist_ok=True)
             sh(["grim", "-o", self.output, "-t", "jpeg", "-q", "80", str(shot)])
-            tree = sway_json("get_tree")
-            count = 0
-            stack = [tree]
-            while stack:
-                n = stack.pop()
-                if n.get("pid") == proc.pid and (n.get("app_id") or n.get("window_properties")):
-                    count += 1
-                for k in ("nodes", "floating_nodes"):
-                    stack.extend(n.get(k, []))
-            title = find_node(sway_json("get_tree"), proc.pid) or node
+            count = sum(1 for n in kit_window.windows() if n["pid"] == proc.pid)
+            title = kit_window.find(proc.pid) or node
             log(f"calibrate {viewer.name}: title {title.get('name')!r}; toplevels for pid: {count}; screenshot {shot}")
         if viewer.spec["pkg"] == "self":
             # blik prints its own first-paint stamp: external - internal = the probe's latency.
@@ -1311,11 +1122,11 @@ class Bench:
 
     def run_next(self, viewer, cond, run, proc, gray1, dwell_ms, add, timeout=10):
         time.sleep(dwell_ms / 1000)
-        if focused_pid() != proc.pid:
+        if kit_window.focused_pid() != proc.pid:
             log(f"{viewer.name} run {run}: focus is not on the viewer - no key sent")
             add("next_t_image", "ms", "", f"dwell={dwell_ms}; focus guard failed")
             return
-        base = grab(self.region)[0]
+        base = kit_region.grab(self.region)[0]
         self.probe.clear()
         before = tree_usage(proc.pid)
         t_key = time.monotonic()
@@ -1343,7 +1154,7 @@ class Bench:
         log(f"{viewer.name} {cond} run {run}: next {((t_img - t_key) * 1000):.0f} ms (dwell {dwell_ms})")
         # A third image within 1 s would mean auto-repeat / a double advance.
         time.sleep(1.0)
-        g3 = grab(self.region)[0]
+        g3 = kit_region.grab(self.region)[0]
         if float(np.abs(g3 - gray2).mean()) > CHANGE_TH:
             add("next_t_image", "ms", "", "content changed again within 1 s (auto-repeat?) - run suspect")
 
@@ -1370,7 +1181,7 @@ class Bench:
         try:
             self._run_idle(viewer, cond, run, proc, add, occluded)
         finally:
-            self.probe.paused.clear()
+            self.probe.resume()
 
     def _run_idle(self, viewer, cond, run, proc, add, occluded):
         time.sleep(3.0)
@@ -1379,7 +1190,7 @@ class Bench:
         add("idle_rss", "kB", rss, "VmRSS after the idle window")
         self.add_gpu_mem("idle", viewer, run, proc, add)
         if self.args.panel_idle and viewer.panel_key:
-            if focused_pid() != proc.pid:
+            if kit_window.focused_pid() != proc.pid:
                 add("panel_idle_cpu", "pct", "", "focus guard failed before the panel key")
             else:
                 self.keys.tap(viewer.panel_key)
@@ -1401,8 +1212,8 @@ class Bench:
         """`<phase>_vram` / `_gtt` from fdinfo (valid=no-style note when above the card's total) and
         `<phase>_vram_dev_delta` = device VRAM used now minus just before the launch, per device that
         moved by more than 1 MiB (other processes add noise; the owner keeps the rig quiet)."""
-        vram, gtt = gpu_mem(proc.pid)
-        now = device_vram()
+        vram, gtt = kit_gpumem.process_kib(proc.pid)
+        now = kit_gpumem.devices()
         card_max = max((t for _u, t in now.values()), default=0) // 1024
         if vram is None:
             add(f"{phase}_vram", "kB", "", "fdinfo not readable")
@@ -1421,7 +1232,7 @@ class Bench:
     def run_zoom(self, viewer, run, proc, add, timeout=5.0):
         """`--zoom-steps` taps of the zoom key, each after the screen settled: key -> the probe region
         changes, per step; the process CPU time over the whole sequence per step; GPU memory after."""
-        if focused_pid() != proc.pid:
+        if kit_window.focused_pid() != proc.pid:
             log(f"{viewer.name} run {run}: focus is not on the viewer - no zoom key sent")
             add("zoom_step", "ms", "", "focus guard failed")
             return
@@ -1436,10 +1247,10 @@ class Bench:
         steps = 0
         for step in range(self.args.zoom_steps):
             time.sleep(0.4)
-            if focused_pid() != proc.pid:
+            if kit_window.focused_pid() != proc.pid:
                 add("zoom_step", "ms", "", f"step {step}: focus guard failed")
                 break
-            base = grab(self.region)[0]
+            base = kit_region.grab(self.region)[0]
             self.probe.clear()
             t_key = time.monotonic()
             self.keys.tap(viewer.zoom_key)
@@ -1551,7 +1362,7 @@ class Bench:
             m_start = manifest.capture("start")
             gpu = GpuLoad(self.kit_rig.our_pids() if self.kit_rig else ())
             m_start["gpuload"] = gpu.start_doc()
-            canaries = owner_canaries()
+            canaries = kit_rig_mod.owner_canaries(CANARY_COMMS)
             m_static, m_packages = manifest.static(self.blik_bin, self.resolve_set()[0], self.args.viewers_file,
                                                    sys.argv, {v.name: v.version() for v in vs})
             new = not self.csv_path.exists()
@@ -1570,7 +1381,7 @@ class Bench:
                         from bench_kit.vkbd import VirtualKeyboard  # noqa: PLC0415
                         self.keys = VirtualKeyboard(os.environ)  # made before any contender starts
                     else:
-                        self.keys = Keys()
+                        self.keys = kit_uinput.Keys()
                 else:
                     self.keys = None
                 if self.args.calibrate:
@@ -1610,10 +1421,10 @@ class Bench:
             m_static["rig"] = ({"kind": "headless", "bench_kit": self.kit.describe(), **self.kit_rig.state()["gui"]}
                                if self.kit_rig else {"kind": "display"})
             m_static["rig"]["titlebar"] = self.rig["titlebar"]
-            dead = sorted(f"{c} {p}" for p, c in canaries.items() if proc_comm(p) != c)
+            dead = kit_rig_mod.canaries_dead(canaries)
             m_static["owner_canaries"] = {"recorded": len(canaries), "by_comm": {c: sum(1 for v in canaries.values() if v == c) for c in CANARY_COMMS}, "dead_after": dead}
             log(f"owner canaries: {len(canaries)} recorded ({', '.join(f'{c} {n}' for c, n in m_static['owner_canaries']['by_comm'].items())}), " + (f"{len(dead)} GONE: {dead}" if dead else "all alive"))
-            m_end = manifest.capture("end")
+            m_end = manifest.capture("end", rig=self.kit_rig)
             m_end["gpuload"] = gpu.end_doc()
             mpath = manifest.write(self.csv_path, m_static, m_packages, m_start, m_end)
             log(f"rig manifest {mpath}" + ("" if m_static["kernel"]["match"] else " - WARNING: running kernel is not the installed one"))

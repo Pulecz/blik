@@ -50,6 +50,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-35 | 2026-10-29 | blik with T-154 (quarter turns in strips) vs aff241a, `scripts/memcap-test.py --formats jpg-turned` plus the 216 MP JPEG at orientations 5 / 7 / 8 and a 17.7 MP camera photo at 6 (`--extra`), caps 512 .. 2048 MiB | desktop (headless) | 216 MP at 5 / 6 / 7 / 8: 1748 -> 1133 MiB, shown at 1.5 GiB where aff241a is killed, 1057-1071 ms against 653-709 (load1 9 -> 7 from the build before it: times indicative); the camera photo unchanged (203 vs 201 MiB, 67 ms): the whole decode below 100 MP | 0196 |
 | B-36 | 2026-10-30 | blik 0.6.52 vs 0.6.51 (tags), B-30's suite: public formats / camera / sizes, `--next` on camera and sizes, the four T-123 rows; ABBA, n = 20 a side | testpc, z20, laptop; desktop headless 2026-11-03 (bench_kit:D-092) | section "0.6.52 against 0.6.51 ... B-36": 8 of 9 display compares PASS, desktop headless 3 of 3 PASS, laptop formats FAIL on a lower open peak (311 -> 289 MiB); every time and CPU row unflagged; testpc's formats peak bimodal (T-156) | 0197 |
 | B-37 | 2026-11-03 | blik 0.6.53 (vendored eframe) vs e180ea7 (T-017, crates.io eframe 0.36.2) vs the same + libmpv loaded at the first video (D-214); glow, and vulkan for the last two | desktop headless | section "T-016: blik's start ... B-37": T-017 0 flagged PASS; the libmpv cut 7 flagged, all gains: window map 66.4 -> 29.9 ms, image 121.8 -> 81.6, open CPU 130 -> 90 ms, peak 196.8 -> 157.5 MB | 0202 |
+| B-38 | 2026-11-03 | bench.py as of a59a44a vs T-055's (bench_kit's probes, manifest version 2), the same blik a59a44a, glow | desktop headless | section "T-055: bench.py on bench_kit's probes ... B-38": 0 flagged PASS; its before batch against B-37's dlopen2 FAILs on the probe's delay only (image +7 ms, blik's stamps equal) | 0203 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -248,6 +249,27 @@ last pair). One run of each was thrown out: the jobs resumed during it (probe ca
 - The libmpv cut: 7 flagged on glow and 7 on vulkan, every one a gain; decode (41.8 / 41.8) is the
   unchanged control. `blik --version` 31.1 -> 6.4 ms, `ldd` 209 -> 25 libraries.
 - `t_run_native` is 0 ms on every build: blik's own start (config, list) costs nothing measurable.
+- Repeat check (B-38's before batch, same binary and bench.py, 03:17, load1 2.3 with the other
+  session's jobs stopped): 2 flagged, FAIL, both on the screen side: image 81.6 -> 88.6 ms and the
+  probe's delay after blik's first paint 10.7 -> 17.4 ms (capture 5.1 -> 6.1 ms). blik's own
+  stamps hold (decode 41.8 / 41.7, t_app_new 17 / 17.5, first frame 18 / 18) and so does the
+  window map (29.9 / 31.1). So the cut's map and internal numbers stand; its image gain carries
+  about 7 ms of probe drift: about 33 ms, not 40. The dlopen2 pair ran at load1 5.75 / 4.91 (the
+  jobs just stopped, the average still falling), past bench.py's load check with `--force`.
+
+## T-055: bench.py on bench_kit's probes, headless (2026-11-03, B-38)
+`python -I bench/bench.py --rig headless --no-net --force --set public-camera --viewers blik`, the
+same blik (a59a44a, D-214) through bench.py as of a59a44a (before) and through T-055's (after), back
+to back at 03:17, the other session's pypy3 jobs stopped (state T) for both; load1 2.28 / 2.13 from a
+niced `ds` worker asleep in FUSE (`request_wait_answer`) and a kworker, 0.4-0.9 busy threads.
+`--force` skipped the load check only. A first after batch at 03:08 was thrown out: load1 16.9 (the
+jobs running, 8 GB swapped), which the session's CPU-only idle guard did not see (POSTMORTEM
+2026-11-03). CSVs `bench/results/2026-11-03-desktop-public-camera-headless-t055-{before,after}.csv`.
+
+- 0 flagged, PASS (13 rows comparable): window map 31.1 -> 30.1 ms, image 88.6 -> 87.4, probe
+  capture 6.1 -> 5.7 ms, peak 157.4 / 157.4 MB, blik's stamps equal.
+- `bench/manifest.py --diff` from a version 1 manifest (t016-dlopen2) to version 2 (t055-after):
+  "other packages changed: 0", no kernel, graphics or GPU line.
 
 ## 0.6.52 against 0.6.51 (2026-10-30, B-36, bench_kit)
 B-30's suite with two builds, blik only, display runs on each box's own screen: per set a

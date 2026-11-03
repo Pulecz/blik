@@ -3,10 +3,17 @@
 numbers years apart stay comparable (owner, 2026-10-08: "log everything ... blik will have long
 life so we need long term numbers").
 
+Since T-055 the record is bench_kit's manifest (version 2: `tested`, `files_sha256`,
+`contender_versions`, the kit's thermal and load readings), one code path with every other project
+the kit measures; this file adds only what blik records beyond it: the GPU and decode libraries the
+contenders draw with, each card's boot_vga / vbios, the amdgpu DPM level at start and end (H-39), the
+build line, and `--diff`. Manifests written before T-055 (version 1: `blik`, `bench_files_sha256`,
+`viewer_versions`) still diff: `--diff` reads only the keys both versions share.
+
 bench.py calls `capture()` at the start and the end of a run and `write()` next to its CSV:
 `<csv stem>.manifest.json` (the record) and `<csv stem>.packages.txt` (`pacman -Q`, whose sha256 is
 in the JSON, so two rigs compare in one line). Process names only, never their arguments (an
-argument can be a private path); the kernel command line has its root= UUID redacted.
+argument can be a private path); the kernel command line has its root= UUID redacted (the kit's).
 
 usage: python -I bench/manifest.py            print a manifest of the rig now (no run)
        python -I bench/manifest.py --diff A.manifest.json B.manifest.json
@@ -14,21 +21,35 @@ usage: python -I bench/manifest.py            print a manifest of the rig now (n
        python -I bench/manifest.py --selftest  the diff on two synthetic manifests
 """
 
-import hashlib
 import json
 import os
-import re
 import subprocess
 import sys
-import time
-from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
+KIT = Path(os.environ.get("BENCH_KIT", REPO.parent / "bench_kit"))
+sys.path.insert(0, str(KIT))
+try:
+    import bench_kit
+    from bench_kit import manifest as kit
+except ImportError as e:
+    raise SystemExit(f"bench/manifest.py needs bench_kit at {KIT} (BENCH_KIT=...): {e}") from None
+bench_kit.require("0.2")
+
+# The kit records mesa, vulkan-radeon, vulkan-icd-loader, libdrm, sway, wlroots0.19, xorg-xwayland and the
+# firmware; blik adds the rest of the GPU stack and the decoders and toolkits the contenders draw with (owner,
+# 2026-10-11: "keep noting every package that could affect gpu, so not just kernel, mesa, radeon drivers and
+# such"). Only installed ones are recorded.
+GPU_PACKAGES = ["libglvnd", "llvm-libs", "spirv-tools", "wayland", "pixman", "grim"]
+DECODE_PACKAGES = ["libjpeg-turbo", "libpng", "libwebp", "libavif", "dav1d", "aom", "libheif", "libjxl", "giflib",
+                   "librsvg", "libtiff", "gdk-pixbuf2", "imlib2", "glycin", "gtk3", "gtk4", "qt5-base", "qt6-base"]
+BUILD = "just bench-build (turbo, avif-out, heif, libwebp, png-squeeze, jxl, ipc, http, wasm, video)"
 
 
-def _run(argv):
+def _out(argv):
+    """stdout of a short query, or `? (why)`."""
     try:
         r = subprocess.run(argv, capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.TimeoutExpired) as e:
@@ -43,181 +64,16 @@ def _read(path, default="?"):
         return default
 
 
-def _sha256(path):
-    try:
-        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
-    except OSError:
-        return "?"
-
-
-def _one_or_mixed(values):
-    vals = sorted(set(values))
-    return vals[0] if len(vals) == 1 else "mixed: " + ", ".join(vals)
-
-
-def cpu_state():
-    cpus = sorted(Path("/sys/devices/system/cpu").glob("cpu[0-9]*/cpufreq"))
-    return {
-        "governor": _one_or_mixed(_read(c / "scaling_governor") for c in cpus),
-        "epp": _one_or_mixed(_read(c / "energy_performance_preference", "n/a") for c in cpus),
-        "driver": _one_or_mixed(_read(c / "scaling_driver") for c in cpus),
-        "boost": _read("/sys/devices/system/cpu/cpufreq/boost", "n/a"),
-        "online_cpus": len(cpus),
-    }
-
-
-def machine_state():
-    mem = {}
-    for line in _read("/proc/meminfo", "").splitlines():
-        k, _, v = line.partition(":")
-        if k in ("MemTotal", "MemAvailable", "SwapTotal", "SwapFree"):
-            mem[k] = int(v.split()[0]) // 1024  # MB
-    temps = {}
-    for hw in Path("/sys/class/hwmon").glob("hwmon*"):
-        if _read(hw / "name") == "k10temp":
-            for t in sorted(hw.glob("temp*_input")):
-                label = _read(t.with_name(t.name.replace("_input", "_label")), t.name)
-                temps[label] = int(_read(t, "0")) / 1000
-    load = _read("/proc/loadavg").split()[:3]
-    return {
-        "time": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-        "uptime_s": int(float(_read("/proc/uptime", "0").split()[0])),
-        "load": load,
-        "mem_mb": mem,
-        "cpu_temp_c": temps,
-        "top_cpu_processes": _top_processes(),
-    }
-
-
-def _proc_ticks():
-    out = {}
-    for d in Path("/proc").iterdir():
-        if not d.name.isdigit():
-            continue
-        try:
-            st = (d / "stat").read_text()
-        except OSError:
-            continue
-        comm = st[st.index("(") + 1 : st.rindex(")")]
-        f = st[st.rindex(")") + 2 :].split()
-        out[d.name] = (comm, int(f[11]) + int(f[12]))
-    return out
-
-
-def _top_processes(n=10, secs=1.0):
-    """CPU use over the next `secs`, by process name only (never the arguments)."""
-    clk = os.sysconf("SC_CLK_TCK")
-    a = _proc_ticks()
-    time.sleep(secs)
-    b = _proc_ticks()
-    rows = []
-    for pid, (comm, t) in b.items():
-        if pid in a:
-            pct = (t - a[pid][1]) / clk / secs * 100
-            if pct > 0:
-                rows.append((pct, comm))
-    rows.sort(reverse=True)
-    return [f"{comm} {pct:.1f}%" for pct, comm in rows[:n]]
-
-
-def kernel():
-    running = os.uname().release
-    installed = _run(["pacman", "-Q", "linux"])
-    # pacman "linux 7.2.8.arch1-2" vs uname "7.2.8-arch1-2": compare with dots and dashes unified
-    norm = lambda s: re.sub(r"[.-]", "", s)  # noqa: E731
-    inst_ver = installed.split()[-1] if installed and not installed.startswith("?") else "?"
-    cmdline = re.sub(r"(root=)(UUID=)?[^ ]+", r"\1<redacted>", _read("/proc/cmdline"))
-    return {
-        "running": running,
-        "installed": installed,
-        "match": norm(running) == norm(inst_ver),
-        "cmdline": cmdline,
-        "microcode": _run(["pacman", "-Q", "amd-ucode"]),
-    }
-
-
-# Packages named in the manifest itself (every package is in .packages.txt): the GPU and display stack, then
-# the decoders and toolkits the contenders draw with (owner, 2026-10-11: "keep noting every package that
-# could affect gpu, so not just kernel, mesa, radeon drivers and such"). Only installed ones are recorded.
-GPU_PACKAGES = ["mesa", "vulkan-radeon", "vulkan-icd-loader", "libdrm", "libglvnd", "llvm-libs", "spirv-tools",
-                "wayland", "pixman", "sway", "wlroots0.19", "xorg-xwayland", "grim"]
-DECODE_PACKAGES = ["libjpeg-turbo", "libpng", "libwebp", "libavif", "dav1d", "aom", "libheif", "libjxl", "giflib",
-                   "librsvg", "libtiff", "gdk-pixbuf2", "imlib2", "glycin", "gtk3", "gtk4", "qt5-base", "qt6-base"]
-
-
-def graphics():
-    installed = set(_run(["pacman", "-Qq"]).split())
-    pkgs = [p for p in GPU_PACKAGES + DECODE_PACKAGES if p in installed]
-    pkgs += sorted(p for p in installed if p.startswith("linux-firmware"))
-    gpus = []
-    for card in sorted(Path("/sys/class/drm").glob("card[0-9]")):
-        dev = card / "device"
-        gpus.append({
-            "card": card.name,
-            "pci": _read(dev / "uevent", "").split("PCI_SLOT_NAME=")[-1].split()[0] if "PCI_SLOT_NAME" in _read(dev / "uevent", "") else "?",
-            "vram_total_mb": int(_read(dev / "mem_info_vram_total", "0")) // 1048576,
-            "boot_vga": _read(dev / "boot_vga", "?"),
-            "vbios": _read(dev / "vbios_version", "?"),
-        })
-    windows = []
-    try:
-        tree = json.loads(_run(["swaymsg", "-t", "get_tree", "-r"]))
-        stack = [tree]
-        while stack:
-            node = stack.pop()
-            if node.get("pid") and node.get("type") in ("con", "floating_con"):
-                windows.append(node.get("app_id") or (node.get("window_properties") or {}).get("class") or "?")
-            for k in ("nodes", "floating_nodes"):
-                stack.extend(node.get(k, []))
-    except (ValueError, TypeError):
-        pass
-    return {
-        "packages": {p: _run(["pacman", "-Q", p]) for p in pkgs},
-        "gpus": gpus,
-        "outputs": _outputs(),
-        "open_windows": {"count": len(windows), "by_app_id": dict(sorted(Counter(windows).items()))},
-    }
-
-
-def _outputs():
-    try:
-        outs = json.loads(_run(["swaymsg", "-t", "get_outputs", "-r"]))
-    except ValueError:
-        return "?"
-    return [{
-        "name": o.get("name"),
-        "active": o.get("active"),
-        "mode": f"{o['current_mode']['width']}x{o['current_mode']['height']}@{o['current_mode']['refresh'] / 1000:.3f}Hz"
-        if o.get("current_mode") else None,
-        "scale": o.get("scale"),
-        "adaptive_sync": o.get("adaptive_sync_status"),
-        "make_model": f"{o.get('make', '')} {o.get('model', '')}".strip(),
-    } for o in outs]
-
-
-def blik(blik_bin):
-    git = lambda *a: _run(["git", "-C", str(REPO), *a])  # noqa: E731
-    return {
-        "describe": git("describe", "--tags", "--dirty", "--always"),
-        "head": git("rev-parse", "HEAD"),
-        "log": git("log", "-5", "--oneline").splitlines(),
-        "status_short": git("status", "--short", "--untracked-files=no").splitlines(),
-        "version": _run([str(blik_bin), "--version"]),
-        "binary_sha256": _sha256(blik_bin),
-        "binary_mtime": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(Path(blik_bin).stat().st_mtime)) if Path(blik_bin).exists() else "?",
-        "build": "just bench-build (turbo, avif-out, heif, libwebp, png-squeeze, jxl)",
-        "rustc": _run(["rustc", "--version"]),
-    }
-
-
-def bench_files(set_dir, viewers_file):
-    files = [HERE / "bench.py", HERE / "manifest.py", Path(viewers_file), HERE / "images" / "SOURCES.toml",
-             Path(set_dir) / "SET.toml"]
-    return {str(p.relative_to(REPO)) if p.is_relative_to(REPO) else str(p): _sha256(p) for p in files}
-
-
-def packages():
-    return _run(["pacman", "-Q"])
+def graphics_extra(graphics):
+    """blik's additions to the kit's `graphics` record, in place: more packages, each card's boot_vga and vbios."""
+    installed = set(_out(["pacman", "-Qq"]).split())
+    for p in GPU_PACKAGES + DECODE_PACKAGES:
+        if p in installed and p not in graphics["packages"]:
+            graphics["packages"][p] = _out(["pacman", "-Q", p])
+    for g in graphics["gpus"]:
+        dev = Path("/sys/class/drm") / g["card"] / "device"
+        g["boot_vga"], g["vbios"] = _read(dev / "boot_vga"), _read(dev / "vbios_version")
+    return graphics
 
 
 def gpu_state():
@@ -231,36 +87,23 @@ def gpu_state():
     return out
 
 
-def capture(phase):
-    """The part that can change during a run (start / end)."""
-    return {"phase": phase, **machine_state(), "cpu": cpu_state(), "gpu": gpu_state()}
+def capture(phase, rig=None):
+    """The part that can change during a run (start / end): the kit's, plus each card's DPM level. With `rig`
+    (`--rig headless`), the kit's load reading of it goes in too (bench_kit 0.2.48's note, T-156)."""
+    return {**kit.capture(phase, rig=rig), "gpu": gpu_state()}
 
 
 def static(blik_bin, set_dir, viewers_file, argv, viewer_versions):
-    cpu_model = next((l.split(":", 1)[1].strip() for l in _read("/proc/cpuinfo", "").splitlines() if l.startswith("model name")), "?")
-    pk = packages()
-    return {
-        "manifest_version": 1,
-        "host": _read("/etc/hostname", os.uname().nodename),
-        "cpu_model": cpu_model,
-        "kernel": kernel(),
-        "graphics": graphics(),
-        "blik": blik(blik_bin),
-        "bench_files_sha256": bench_files(set_dir, viewers_file),
-        "command": argv,
-        "viewer_versions": viewer_versions,
-        "packages_count": len(pk.splitlines()),
-        "packages_sha256": hashlib.sha256(pk.encode()).hexdigest(),
-    }, pk
+    files = [HERE / "bench.py", HERE / "manifest.py", Path(viewers_file), HERE / "images" / "SOURCES.toml",
+             Path(set_dir) / "SET.toml"]
+    doc, pk = kit.static("image_viewer_organizator", REPO, tested=blik_bin, files=files, argv=argv,
+                         contenders=viewer_versions, probes=["region"], driver=HERE / "bench.py",
+                         extra={"build": BUILD, "rustc": _out(["rustc", "--version"])})
+    graphics_extra(doc["graphics"])
+    return doc, pk
 
 
-def write(csv_path, static_part, pk, start, end):
-    csv_path = Path(csv_path)
-    stem = csv_path.with_suffix("")
-    doc = {**static_part, "start": start, "end": end}
-    Path(f"{stem}.manifest.json").write_text(json.dumps(doc, indent=1, sort_keys=False) + "\n")
-    Path(f"{stem}.packages.txt").write_text(pk + "\n")
-    return Path(f"{stem}.manifest.json")
+write = kit.write
 
 
 def _packages_txt(manifest_path):
