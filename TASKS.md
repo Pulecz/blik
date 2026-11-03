@@ -85,11 +85,12 @@ T-065 -> T-070 -> T-077 (D-139: old rows first, then new ones).
 | T-077 | done 0133 | M | Spike S19: a WASM pixel filter and its cost | D-139, D-016, D-128, O-9 | One Rust pixel filter (a blur or levels) built to wasm32, run on a 24 MP frame under wasmtime (a JIT) and wasmi (a small interpreter), against the same filter compiled into blik: time per frame, the copy into and out of the plugin's memory, the binary weight each runtime adds, the start cost with no plugin loaded (must be 0), and a first list of host functions a plugin may call (O-9). The wasm32 standard library is an Arch package: its name and depends checked with `pacman -Si` when S19 starts, the owner installs it. The runtime stays after 1.0 unless the owner rules otherwise on the result (D-016, D-128). done when: spikes/wasm_filter RUN.md + RESULTS.md with a Verdict, and a D-row for the path |
 
 ## Next: the queue (owner rulings; 2026-11-02 split into the categories below, D-213)
-The order across the categories: T-017 -> T-016 -> T-055 (the plan of 2026-11-02: D-212, eframe
-0.36.2 carries the fix) -> T-156 -> T-148 (D-213; its slot UNVERIFIED: the owner ruled Next, not
-the place) -> T-159 -> T-162 -> T-160 -> T-161 on S27's PASS -> T-153 -> T-127 batch 2 with
-T-131 -> T-126 -> T-146 -> T-147 -> T-145 -> the comics line T-086 .. T-088 (T-113's slot
-UNVERIFIED); T-089 alongside; then the plugin line (Plugins), then "Before 1.0".
+The order across the categories: T-017 (done 0201) -> T-016 -> T-055 (the plan of 2026-11-02:
+D-212, eframe 0.36.2 carries the fix) -> T-163 (found by T-017, its slot UNVERIFIED) -> T-156 ->
+T-148 (D-213; its slot UNVERIFIED: the owner ruled Next, not the place) -> T-159 -> T-162 ->
+T-160 -> T-161 on S27's PASS -> T-153 -> T-127 batch 2 with T-131 -> T-126 -> T-146 -> T-147 ->
+T-145 -> the comics line T-086 .. T-088 (T-113's slot UNVERIFIED); T-089 alongside; then the
+plugin line (Plugins), then "Before 1.0".
 Waiting: T-128 (H-77, parked), T-132 (Arch's mpv after 0.41), T-139 (the owner's ruling, asked
 2026-10-25), T-144 (parked, D-205), T-152 (a bench_kit run on the Intel boxes).
 The rulings behind the order: D-158, D-166, D-177, D-179, D-196, D-205, D-207 (superseded by
@@ -100,9 +101,10 @@ its open rows first, in queue order, then its done and closed rows by id.
 eframe, winit and the start; T-011 waits on winit's Wayland file drop.
 | id | status | size | title | source | what |
 |----|--------|------|-------|--------|------|
-| T-017 | next (D-212: eframe 0.36.2 carries PR #8398; the 2026-11-02 plan) | M | Drop the vendored eframe | O-7, D3 | eframe 0.36.2 (2026-09-08) carries PR #8398 (D-212; D-111's "egui 0.37" was wrong): crates.io eframe `=0.36.2` (its App trait keeps `ui()`), the vendor's start stamps dropped, re-measure idle and occluded CPU. done when: vendor/eframe deleted, idle + occluded 0% re-measured |
-| T-016 | open, after T-017 (the 2026-11-02 plan) | M | Startup cost tuning | D2, D-029, O-13 | After T-017. done when: window maps under 100 ms on this rig (`--verbose` stamps + `--quick`) |
+| T-017 | done 0201 (D-212; `just idle-test` glow and vulkan 0.00 % idle and hidden) | M | Drop the vendored eframe | O-7, D3 | eframe 0.36.2 (2026-09-08) carries PR #8398 (D-212; D-111's "egui 0.37" was wrong): crates.io eframe `=0.36.2` (its App trait keeps `ui()`), the vendor's start stamps dropped, re-measure idle and occluded CPU. done when: vendor/eframe deleted, idle + occluded 0% re-measured |
+| T-016 | next (the 2026-11-02 plan; T-017 done 0201) | M | Startup cost tuning | D2, D-029, O-13 | After T-017. done when: window maps under 100 ms on this rig (`--verbose` stamps + `--quick`) |
 | T-011 | open (moved up from Later, owner 2026-10-17) | S | Drag-and-drop a file into the window to open it | D-024, D-084, D-113 | Not a v1.0 gate (D-113). BLOCKED upstream: code in (journal 0069), works on X11 / XWayland; winit 0.30.13 has no Wayland file drop - recheck on each winit / eframe upgrade (O-7). done when: dropping a file loads it on Wayland, GUI proof |
+| T-163 | open (found by T-017's idle-test, journal 0201) | S | A hidden blik on vulkan answers no socket question | journal 0201, D-135 | With `[perf] renderer = "vulkan"` and the window on a workspace nobody shows, a `get_property` over the IPC socket goes unanswered until the window is shown again (0.6.53 and 0.6.53 + T-017 alike; glow answers). Lead, UNVERIFIED: the question asks for a repaint and the frame's present waits for a frame callback the hidden surface never gets (Vulkan FIFO on Wayland), while the window thread answers the socket. done when: the cause is shown (a stack of the window thread while hidden), and either blik answers hidden on vulkan (the `KNOWN` line in `scripts/idle-test.py` becomes a check) or the limit is written in DESIGN with the reason |
 
 ## Pictures: decode and memory
 | id | status | size | title | source | what |

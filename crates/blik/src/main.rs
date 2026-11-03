@@ -4,7 +4,7 @@
 //! (riffle); several FILES are an explicit playlist (mpv-style). `--single` opens just the one file without
 //! scanning its folder (fast on huge/slow dirs). The folder scan is non-recursive (immediate dir only).
 //! Open fit-to-window (upright via EXIF), riffle with a background prefetch window, basic zoom/pan/rotate;
-//! reactive GPU render (egui/eframe, the vendored PR #8398 fork).
+//! reactive GPU render (egui/eframe 0.36.2, which carries PR #8398).
 //!
 //! Keys route through blik-core's command keymap (DESIGN O-1). Defaults: arrows / hjkl / Space / Backspace
 //! navigate, Home/End (g / shift+g) first/last, +/- zoom, f fit, 0 / shift+0 cycle scale mode, r / shift+r
@@ -7317,10 +7317,9 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
     let playlist = Playlist::new(sources, start);
-    // O-13 stamps: blik's own start ends here; the vendored eframe prints the toolkit's steps after it
-    // (event loop, window, wgpu instance, surface + adapter + device), then App::new prints t_app_new.
+    // O-13 stamps: blik's own start ends here; the toolkit's start runs until App::new prints t_app_new
+    // (the vendored eframe's inner stamps left with it, T-017, D-212).
     if verbose {
-        eframe::set_start_stamps(started);
         println!("blik: t_run_native={}", started.elapsed().as_millis());
     }
     let run = eframe::run_native(

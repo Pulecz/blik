@@ -236,7 +236,7 @@ Gate order (D-063, D-111, D-119): the deep audit (T-030, done) first, then O-7 (
 compare view (T-051), a delta audit of the code since 0.6.21, and the full bench last - the bench
 must measure the code that ships.
 = the above shipped + packaged; O-7 (drop the vendored eframe once a release carries
-PR #8398; rewrite `ui()` to upstream `update()`; re-measure occluded CPU); R-7
+PR #8398; re-measure occluded CPU; DONE 2026-11-03 as T-017 on eframe 0.36.2, D-212); R-7
 (open-to-pixels + grid on a slow CPU, owner-run); BENCHMARKS.md RE-RUN with the same harness
 so the v1.0 numbers replace the 0.4.1 ones, plus a many-thousand-file folder set (the metric
 blik is expected to win) and a decode-isolating metric. Tag on the owner's confirm.

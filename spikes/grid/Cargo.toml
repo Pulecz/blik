@@ -25,6 +25,5 @@ opt-level = 2
 [profile.release]
 opt-level = 3
 
-# Use the vendored eframe 0.36.1 + egui PR #8398 (native Wayland, reactive, 0% idle/occluded).
-[patch.crates-io]
-eframe = { path = "../../vendor/eframe" }
+# eframe from crates.io since T-017 (D-212): 0.36.2 carries egui PR #8398. RESULTS.md was measured on the
+# vendored 0.36.1 + that fix (vendor/eframe, deleted with T-017).

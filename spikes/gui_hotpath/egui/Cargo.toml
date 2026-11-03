@@ -21,6 +21,5 @@ opt-level = 3
 # Standalone spike workspace.
 [workspace]
 
-# Use the vendored eframe 0.36.1 + PR #8398 (see ../../../vendor/eframe/BLIK-NOTE.md).
-[patch.crates-io]
-eframe = { path = "../../../vendor/eframe" }
+# eframe from crates.io since T-017 (D-212): 0.36.2 carries egui PR #8398. RESULTS.md was measured on the
+# vendored 0.36.1 + that fix (vendor/eframe, deleted with T-017).

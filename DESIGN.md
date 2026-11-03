@@ -191,7 +191,7 @@ known to change, UNVALIDATED = claimed or unmeasured, REJECTED = will not be bui
 | config + input (keymap) | blik-core config.rs, input.rs | KEEP | D-011; trie / count / palette not built |
 | structural edit write-back | blik-core edit.rs | KEEP | D-035, D-038, D-042; resize + convert not built |
 | egui front-end | crates/blik main.rs, grid.rs, tree.rs | KEEP | main.rs is large; split when a slice touches it |
-| vendored eframe 0.36.1 + PR #8398 | vendor/eframe | RETHINK | O-7: drop once a release carries the fix |
+| vendored eframe 0.36.1 + PR #8398 | vendor/eframe | DROPPED | T-017 (D-212): crates.io eframe 0.36.2 carries the fix |
 | `--no-gpu` fallback | (none) | VALIDATED by S10 (lavapipe, D-106); softbuffer dropped | T-019 builds it |
 | GPU renderer choice | crates/blik main.rs `gpu_renderer` | KEEP | D-110: small VRAM blocks by default, `[perf] renderer` |
 | central SQLite state store | (none) | UNVALIDATED | D-002 / D-017; opt-in, post-1.0 |
@@ -840,7 +840,7 @@ before that tag is cut (standard 2.3.0).
 | R-3 slow open on big / network folders | S5 (superseded) | - | - |
 | R-4 scope creep | none | - | - |
 | R-5 lossless rotate / crop | S8, S9 (PASS) | LLM | v0.6 |
-| R-6 eframe occluded spin | none (vendored patch, O-7) | - | v1.0 |
+| R-6 eframe occluded spin | none (fixed in eframe 0.36.2, T-017, D-212) | - | done |
 | R-7 slow-CPU numbers | the Toshiba Z20 check (H-4, done, journal 0153) | LLM over exarch | - |
 | R-8 cull data loss | cull spike (PASS, no S id) | LLM | v0.2 |
 | R-9 VRAM contention | S10 | LLM + owner | v0.8 |
@@ -865,7 +865,8 @@ before that tag is cut (standard 2.3.0).
   occluded on native Wayland (a ControlFlow::Poll bug), fixed upstream in egui PR #8398
   (unreleased as of 2026-08-26). Mitigation: the egui path vendors eframe 0.36.1 + the
   two-hunk patch (see music_player/vendor/eframe/ UNDA-PATCH.md); delete the vendored copy
-  once a release carries #8398 (tracked in section 11).
+  once a release carries #8398 (tracked in section 11). CLOSED 2026-11-03: eframe 0.36.2 carries
+  it; T-017 dropped the vendored copy (D-212).
 - R-7 Benchmarks are from a Ryzen 9950X3D (very fast CPU); numbers may not hold on slow
   CPUs. Mitigation: GPU-primary (D-005) offloads DISPLAY to the GPU, so egui zoom stays
   smooth regardless of CPU; the remaining slow-CPU bottleneck is DECODE + thumbnail
@@ -1155,8 +1156,8 @@ below (D-nnn); entries here are not extended.
   upstream `update()`) and re-run the S1 occluded-CPU measurement. As of 2026-08-27 the fix
   is UNRELEASED (latest eframe 0.36.1 lacks it), so the fork is COMMITTED in-tree
   (vendor/eframe) and the blik GUI depends on it. (Mirrors music_player O-19.)
-  UPDATE 2026-11-03 (D-212): eframe 0.36.2 (2026-09-08) carries the fix and keeps `ui()`;
-  T-017 moves blik to it and deletes the vendor.
+  CLOSED 2026-11-03 (D-212, T-017, journal 0201): eframe 0.36.2 (2026-09-08) carries the fix and
+  keeps `ui()`; blik is on it, the vendor is deleted, idle and hidden CPU 0.00 % (`just idle-test`).
 - O-8 Scaled decode-to-fit. v0.1.x STOPGAP added: `downscale_to_fit` shrinks a decoded image
   under the GPU max texture dimension before upload (journal 0017) - avoids the crash but
   still DECODES full res. Open: the real scaled-DECODE (turbojpeg / mozjpeg / jpeg-decoder
@@ -1217,7 +1218,8 @@ below (D-nnn); entries here are not extended.
   ~160 ms, journal 0102), so it is split further: `t_run_native` (blik's own start), then
   the vendored eframe's `t_event_loop`, `t_window`, `t_wgpu_instance`, `t_wgpu_device`,
   `t_integration` and `t_egui_winit` (vendor change 2, BLIK-NOTE.md); bench.py records each
-  as a `blik_t_*` row. First headless smokes (UNVERIFIED, 9 warm runs): the slow mode occurs
+  as a `blik_t_*` row (the vendor's stamps left with it: T-017, D-212). First headless smokes
+  (UNVERIFIED, 9 warm runs): the slow mode occurs
   headless too, pinned or not, and its ~50 ms sits in `set_window` (surface + adapter +
   device + configure); run 0 adds ~57 ms in `egui_winit::State::new`. DP-1 placement run
   (journal 0105, 45 warm runs): the same. `set_window` is 51-69 ms fast or 79-138 ms slow,

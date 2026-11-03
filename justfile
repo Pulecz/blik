@@ -8,9 +8,6 @@ set allow-duplicate-variables := true
 import 'standard.just'
 import 'release.just'
 
-# vendor/eframe is upstream code (O-7): its unicode is not ours to fix.
-STANDARD_SKIP := "vendor/eframe/"
-
 PKGNAME := "blik"
 PKGVER := `sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1 | tr -d -`
 DIST := "dist"
@@ -95,7 +92,7 @@ ascii-check:
     #!/bin/sh
     if grep -RInP '[^\x00-\x7F]' \
         --include='*.rs' --include='*.md' --include='*.toml' \
-        --exclude-dir=target --exclude-dir=reference --exclude-dir=vendor --exclude-dir=dist --exclude-dir=.git .; then
+        --exclude-dir=target --exclude-dir=reference --exclude-dir=dist --exclude-dir=.git .; then
         echo "non-ASCII found (see above)"; exit 1
     else echo "ASCII clean"; fi
 
@@ -167,6 +164,10 @@ compare-test: bench-build
 # T-065: drive the collage, its slideshow and progress bar by keys, read back by pixels in the kit's headless sway
 collage-test: bench-build
     python -I scripts/collage-test.py
+
+# T-017: blik's CPU idle and on a hidden workspace, glow and vulkan, in the kit's private headless sway (D-212)
+idle-test: bench-build
+    python -I scripts/idle-test.py
 
 # T-062: chrome modes, F10, a toolbar click and the first-run question in the kit's private headless sway
 chrome-test: bench-build

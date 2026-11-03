@@ -216,5 +216,4 @@ next-image) - no sugar, raw CSV + charts in bench/.
 Name: Czech "blik", a flash of light.
 
 ## Licence
-GPL-3.0-or-later (`COPYING`, D-129). The vendored eframe fork in `vendor/eframe/` keeps its
-own MIT OR Apache-2.0 licence.
+GPL-3.0-or-later (`COPYING`, D-129). Its dependencies keep their own licences.

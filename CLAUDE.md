@@ -15,8 +15,8 @@ A fast, keyboard-driven image VIEWER + light file-operations ORGANIZER for Linux
 for one owner and a handful of kindred users. It views, riffles, and culls (numbered-target
 moves, trash, undo) next to a virtualized grid and a folder tree. It will never be a raster
 editor (GIMP/Krita) or a photo-management DAM (D-003, DESIGN sec 2). App code:
-crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end on a
-vendored eframe fork, O-7).
+crates/blik-core (toolkit-agnostic library) + crates/blik (the egui/eframe front-end on
+crates.io eframe 0.36.2; the vendored fork left with T-017, D-212).
 
 **Status (2026-10-07):** v0.6.0 TAGGED (11c7299, after the owner's package test): rotate /
 flip, the lossy fallback, unbound-key feedback, crop (journals 0028-0032). Standard adopted
@@ -491,7 +491,6 @@ first, then only the DESIGN sections the current step names.
 - `DESIGN.md`, `POSTMORTEM.md`, `JOURNAL.md` + `docs/journal/`, `TASKS.md`, `TODO_human.md`,
   `spikes/`, `RESEARCH_*.md` + `SURVEY.md`, `BENCHMARKS.md` + `bench/`, `ROADMAP.md`
   (milestone order), `HANDOFF.md` (in-head knowledge + self-test), `justfile` + `standard.just` +
-  `scripts/check-standard.sh` + `scripts/commit-msg.sh`, then `crates/`, `vendor/eframe`,
-  `dist/` (PKGBUILD).
+  `scripts/check-standard.sh` + `scripts/commit-msg.sh`, then `crates/`, `dist/` (PKGBUILD).
 - Naming: tool, workspace and binary are `blik` (Czech "flash of light"), core crate
   `blik-core` (D-008, DESIGN sec 9).

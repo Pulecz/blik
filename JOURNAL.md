@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0201 | 2026-11-03 | blik on crates.io eframe `=0.36.2`; vendor/eframe and its start timers gone; `just idle-test` glow and vulkan 0.00 % idle and hidden; a hidden vulkan blik answers no socket question (T-163) (T-017) | (this) | D-212, O-7 |
 | 0200 | 2026-11-03 | eframe 0.36.2 already carries the Wayland busy-loop fix blik vendored; D-111's premise corrected; T-017 then T-016 then T-055; the news for the other projects in two KB feedback sections (D-212) | (this) | D-212, D-111, O-7 |
 | 0199 | 2026-11-02 | The collage's on-screen pictures as the socket property `blik-collage` (playlist indexes in placement order, `[]` without a page), for a media library organizer's engaged time (T-158, D-211) | (this) | D-211, D-210 |
 | 0198 | 2026-11-02 | An mpv EDL (`.edl`) plays as one video, its time on the EDL's own timeline; blik reads it first and refuses a URL inside; the file tools and `blik sheet` refuse an EDL (T-157, D-211) | (this) | D-211, D-210 |

@@ -1205,8 +1205,8 @@ class Bench:
                 add("probe_delta_internal", "ms", delta, "external t_image minus blik's own first-paint stamp")
                 log(f"blik internal first-paint +{internal - t0_unix * 1000:.0f} ms; probe saw it {delta:+.0f} ms later")
                 # The O-13 split of that open (all from blik's --verbose stamps, ms since its main()):
-                # blik's own start, the toolkit's steps (journal 0104) up to App::new, the first ui() frame,
-                # then decode / scale / upload of image 1.
+                # blik's own start, the toolkit's steps (journal 0104; builds up to 0.6.53 only, T-017) up to
+                # App::new, the first ui() frame, then decode / scale / upload of image 1.
                 # `desc`, not `note`: the loop variable used to overwrite the run's note for every later row
                 for key, metric, desc in (
                     ("t_run_native", "blik_t_run_native", "ms from main() to eframe::run_native (blik's own start: config, file list)"),
@@ -1281,9 +1281,9 @@ class Bench:
     def read_first_paint(self, proc, timeout):
         """Read blik's --verbose stamps up to the first-paint line. Returns a dict: `unix_ms` + `mono_ms` +
         `decode_ms` / `scale_ms` / `upload_ms` from the first-paint line, and every `blik: t_<step>=` line
-        before it (ms since blik's main(): t_run_native, the vendored eframe's t_event_loop / t_window /
-        t_wgpu_instance / t_wgpu_device / t_integration / t_egui_winit, t_app_new, t_first_frame); empty
-        when the line never came."""
+        before it (ms since blik's main(): t_run_native, t_app_new, t_first_frame; builds up to 0.6.53 also
+        print the vendored eframe's t_event_loop / t_window / t_wgpu_instance / t_wgpu_device / t_integration /
+        t_egui_winit, gone with T-017, D-212); empty when the line never came."""
         end = time.monotonic() + timeout
         seen = 0
         while time.monotonic() < end:

@@ -17,8 +17,8 @@ path = "src/main.rs"
 eframe = { version = "0.36", default-features = false, features = ["default_fonts", "wgpu", "wayland"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 
-[patch.crates-io]
-eframe = { path = "../../vendor/eframe" }
+# eframe from crates.io since T-017 (D-212): 0.36.2 carries egui PR #8398. RESULTS.md was measured on the
+# vendored 0.36.1 + that fix (vendor/eframe, deleted with T-017).
 
 [profile.release]
 opt-level = 3
