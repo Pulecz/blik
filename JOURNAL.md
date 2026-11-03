@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0200 | 2026-11-03 | eframe 0.36.2 already carries the Wayland busy-loop fix blik vendored; D-111's premise corrected; T-017 then T-016 then T-055; the news for the other projects in two KB feedback sections (D-212) | (this) | D-212, D-111, O-7 |
 | 0199 | 2026-11-02 | The collage's on-screen pictures as the socket property `blik-collage` (playlist indexes in placement order, `[]` without a page), for a media library organizer's engaged time (T-158, D-211) | (this) | D-211, D-210 |
 | 0198 | 2026-11-02 | An mpv EDL (`.edl`) plays as one video, its time on the EDL's own timeline; blik reads it first and refuses a URL inside; the file tools and `blik sheet` refuse an EDL (T-157, D-211) | (this) | D-211, D-210 |
 | 0197 | 2026-11-02 | B-36 filed: 0.6.52 vs 0.6.51 on testpc, z20 and laptop, no time or CPU row moved; laptop's formats peak 311 -> 289 MiB; testpc's formats peak bimodal per run, its median 320 -> 342 (T-156) | (this) | bench_kit:D-092 |
