@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0208 | 2026-11-03 | Delete and undo look only at the file's two XDG trash places, found from the mount table as text; a dead mount elsewhere hung them (the trash crate's `trash_folders()` / `list()` stat every mount); `just dead-mount-test` (T-162) | (this) | D-218 |
 | 0207 | 2026-11-03 | a list opens as compare pairs (`--compare-pairs A1 B1 ...`, `loadlist PATH compare-pairs`): next / prev move both panes one pair, `x` keeps the side, an odd count refused, a changed list ends the pairs (T-159) | (this) | D-217 |
 | 0206 | 2026-11-03 | a HEIF / AVIF grid decodes tile by tile into blik's one buffer through blik's own FFI to libheif's tile API: 216 MP 1857 -> 1053 MiB, shown under 1.5 GiB; a 12 MP phone grid 0.83x the time (T-148, B-41) | (this) | D-216 |
 | 0205 | 2026-11-03 | `--verbose` prints a line per decode that lands (`blik: landed`), the bench counts the read-ahead ones before its peak read (`open_ahead_done`); testpc's run asked of bench_kit (T-156, B-40) | (this) | D-183 |

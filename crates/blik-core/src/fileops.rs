@@ -39,42 +39,148 @@ pub fn trash(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Restore the most-recently-trashed item whose original path is `original` (undo of [`trash`]).
-///
-/// Note: this scans the whole trash (`os_limited::list`), which is O(trash size). A caller that trashes and
-/// may undo should prefer to keep the specific trash handle; this path-match restore is the simple form.
+/// Restore the most-recently-trashed item whose original path is `original` (undo of [`trash`]), for
+/// an item [`trash_with_id`] could not tell apart. It reads only the `.trashinfo` files named like the
+/// file in the two places its trash can be ([`trash_places`]), never the whole trash: the crate's
+/// `list()` stats every mount and waits for good on a dead one (T-162).
 pub fn untrash(original: &Path) -> Result<(), String> {
-    let items = trash::os_limited::list().map_err(|e| format!("trash list: {e}"))?;
-    let mut matches: Vec<trash::TrashItem> = items
-        .into_iter()
-        .filter(|it| it.original_path() == original)
-        .collect();
-    matches.sort_by_key(|it| it.time_deleted);
-    match matches.pop() {
-        Some(it) => trash::os_limited::restore_all([it]).map_err(|e| format!("restore: {e}")),
+    let name = original
+        .file_name()
+        .ok_or_else(|| format!("untrash {}: no file name", original.display()))?;
+    let canonical = canonical_or_parents(original);
+    let top = mount_of(original);
+    let mut newest: Option<(std::time::SystemTime, PathBuf)> = None;
+    for info in info_files_named(&trash_places(original), name) {
+        let Ok(text) = std::fs::read_to_string(&info) else {
+            continue;
+        };
+        let Some(was) = trashinfo_path(&text, top.as_deref()) else {
+            continue;
+        };
+        if was != original && Some(&was) != canonical.as_ref() {
+            continue;
+        }
+        let at = std::fs::metadata(&info)
+            .and_then(|m| m.modified())
+            .unwrap_or(std::time::UNIX_EPOCH);
+        if newest.as_ref().is_none_or(|(t, _)| at >= *t) {
+            newest = Some((at, info));
+        }
+    }
+    match newest.as_ref().and_then(|(_, info)| info.to_str()) {
+        Some(id) => restore_trashed(id, original),
         None => Err(format!("not found in trash: {}", original.display())),
     }
 }
 
-/// The trash folders (home trash + mounted drives' `.Trash-<uid>`), asked of the crate once and then
-/// cached: the crate's scan visits every mount point and costs 5-30 ms a call here (2026-10-07) - twice
-/// per file it would make a 50-image Delete take seconds. A trash that appears later (the first delete
-/// on a new drive creates one) is found by the rescan in [`trash_with_id`].
-fn trash_folders_cached(rescan: bool) -> Vec<PathBuf> {
-    static CACHE: std::sync::Mutex<Option<Vec<PathBuf>>> = std::sync::Mutex::new(None);
-    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
-    if rescan || cache.is_none() {
-        *cache = trash::os_limited::trash_folders()
-            .ok()
-            .map(|f| f.into_iter().collect());
+/// The original path a `.trashinfo` names (`Path=`, percent-encoded; a relative one is relative to
+/// the trash's mount, `top`).
+fn trashinfo_path(text: &str, top: Option<&Path>) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+    let encoded = text.lines().find_map(|l| l.strip_prefix("Path="))?.trim();
+    let mut bytes = Vec::with_capacity(encoded.len());
+    let mut it = encoded.bytes();
+    while let Some(b) = it.next() {
+        if b == b'%' {
+            let hex = [it.next()?, it.next()?];
+            bytes.push(u8::from_str_radix(std::str::from_utf8(&hex).ok()?, 16).ok()?);
+        } else {
+            bytes.push(b);
+        }
     }
-    cache.clone().unwrap_or_default()
+    let path = PathBuf::from(OsString::from_vec(bytes));
+    if path.is_absolute() {
+        Some(path)
+    } else {
+        top.map(|t| t.join(path))
+    }
+}
+
+/// The places a file at `path` goes to in the XDG trash spec: the home trash (`$XDG_DATA_HOME/Trash`,
+/// else `~/.local/share/Trash`, as the `trash` crate picks it) and, on the file's own mount,
+/// `$topdir/.Trash/$uid` and `$topdir/.Trash-$uid` (T-162). Nothing else is looked at: the crate's
+/// `trash_folders()` visits every mount point, and a dead network mount (an sshfs whose server went
+/// away) made it wait for good, so a Delete or an undo never ended (scripts/dead-mount-test.py). A
+/// place that does not exist yet stays in the list; its readers skip it, and the first delete on a new
+/// drive creates `.Trash-$uid`, which the read after that delete then finds.
+fn trash_places(path: &Path) -> Vec<PathBuf> {
+    let home = std::env::var_os("XDG_DATA_HOME")
+        .filter(|v| !v.is_empty())
+        .map(|d| PathBuf::from(d).join("Trash"))
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .filter(|v| !v.is_empty())
+                .map(|h| PathBuf::from(h).join(".local/share/Trash"))
+        });
+    let mut out: Vec<PathBuf> = home.into_iter().collect();
+    if let Some(top) = mount_of(path) {
+        // SAFETY: getuid has no preconditions and cannot fail
+        let uid = unsafe { libc::getuid() };
+        out.push(top.join(".Trash").join(uid.to_string()));
+        out.push(top.join(format!(".Trash-{uid}")));
+    }
+    out
+}
+
+/// The mount point that holds `path`: the longest one in /proc/self/mounts, read as text, that its
+/// canonical path starts with. No mount point is stat-ed (a dead one would hang the call).
+fn mount_of(path: &Path) -> Option<PathBuf> {
+    let canonical = canonical_or_parents(path)?;
+    let table = std::fs::read_to_string("/proc/self/mounts").ok()?;
+    table
+        .lines()
+        .filter_map(|line| line.split(' ').nth(1))
+        .map(unescape_mount_field)
+        .filter(|m| canonical.starts_with(m))
+        .max_by_key(|m| m.as_os_str().len())
+}
+
+/// A mount table field with its octal escapes (`\040` a space, `\011` a tab, `\012` a newline,
+/// `\134` a backslash) turned back into bytes.
+fn unescape_mount_field(field: &str) -> PathBuf {
+    use std::os::unix::ffi::OsStringExt;
+    let raw = field.as_bytes();
+    let mut out = Vec::with_capacity(raw.len());
+    let mut i = 0;
+    while i < raw.len() {
+        let octal = raw
+            .get(i + 1..i + 4)
+            .filter(|d| d.iter().all(|c| (b'0'..=b'7').contains(c)));
+        match (raw[i], octal) {
+            (b'\\', Some(d)) => {
+                out.push((d[0] - b'0') * 64 + (d[1] - b'0') * 8 + (d[2] - b'0'));
+                i += 4;
+            }
+            (b, _) => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    PathBuf::from(OsString::from_vec(out))
+}
+
+/// `path` canonicalized, or, while it does not exist (a trashed file), its nearest existing parent
+/// canonicalized with the missing names put back.
+fn canonical_or_parents(path: &Path) -> Option<PathBuf> {
+    let mut missing = Vec::new();
+    let mut at = path;
+    loop {
+        match at.canonicalize() {
+            Ok(c) => return Some(missing.iter().rev().fold(c, |acc, n| acc.join(n))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                missing.push(at.file_name()?.to_os_string());
+                at = at.parent()?;
+            }
+            Err(_) => return None,
+        }
+    }
 }
 
 /// The `.trashinfo` files in `folders` whose name could belong to `name` (`name.trashinfo`,
 /// `name.2.trashinfo`, ...). One readdir per trash folder, no file read - listing the whole trash
-/// through the crate (what [`untrash`] does) costs 0.7-2 s on a desktop (1,700 items across the
-/// mounts' trashes, measured 2026-10-06); this costs milliseconds.
+/// through the crate (what [`untrash`] did until T-162) cost 0.7-2 s on a desktop (1,700 items across
+/// the mounts' trashes, measured 2026-10-06); this costs milliseconds.
 fn info_files_named(
     folders: &[PathBuf],
     name: &std::ffi::OsStr,
@@ -105,14 +211,10 @@ pub fn trash_with_id(path: &Path) -> Result<Option<String>, String> {
     let name = path
         .file_name()
         .ok_or_else(|| format!("trash {}: no file name", path.display()))?;
-    let folders = trash_folders_cached(false);
-    let before = info_files_named(&folders, name);
+    let places = trash_places(path);
+    let before = info_files_named(&places, name);
     trash(path)?;
-    let mut after = info_files_named(&folders, name);
-    if after.difference(&before).next().is_none() {
-        // Not in a known trash: the delete may have created one on a new drive. Look again.
-        after = info_files_named(&trash_folders_cached(true), name);
-    }
+    let after = info_files_named(&places, name);
     let mut new = after.difference(&before);
     Ok(match (new.next(), new.next()) {
         (Some(id), None) => id.to_str().map(str::to_string),
@@ -840,5 +942,44 @@ mod tests {
         assert_eq!(std::fs::read(&moved).unwrap(), b"new");
         assert!(!occupied(&src));
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// T-162: the trash places come from the mount table as text and the file's own path.
+    #[test]
+    fn trash_places_read_the_mount_table_and_the_trashinfo_without_a_stat() {
+        assert_eq!(
+            unescape_mount_field(r"/mnt/my\040disk\134x\011y"),
+            PathBuf::from("/mnt/my disk\\x\ty")
+        );
+        assert_eq!(unescape_mount_field(r"/a\04"), PathBuf::from(r"/a\04"));
+        let info =
+            "[Trash Info]\nPath=/home/user/My%20Photos/a%25b.jpg\nDeletionDate=2026-11-03T05:00:00\n";
+        assert_eq!(
+            trashinfo_path(info, None),
+            Some(PathBuf::from("/home/user/My Photos/a%b.jpg"))
+        );
+        assert_eq!(
+            trashinfo_path("Path=photos/a.jpg\n", Some(Path::new("/media/d"))),
+            Some(PathBuf::from("/media/d/photos/a.jpg"))
+        );
+        assert_eq!(trashinfo_path("Path=/a%2", None), None);
+        // a path that does not exist keeps its missing names on its nearest existing parent
+        let gone = std::env::temp_dir().join("blik-t162-gone/x/y.jpg");
+        let base = std::env::temp_dir().canonicalize().unwrap();
+        assert_eq!(
+            canonical_or_parents(&gone),
+            Some(base.join("blik-t162-gone/x/y.jpg"))
+        );
+        // the root mount holds everything; the file's own mount is a prefix of its path
+        let top = mount_of(&gone).unwrap();
+        assert!(base.starts_with(&top), "{top:?}");
+        let places = trash_places(&gone);
+        assert!(places.iter().any(|p| p.ends_with("Trash")), "{places:?}");
+        assert!(
+            places.iter().any(|p| p
+                .file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with(".Trash-"))),
+            "{places:?}"
+        );
     }
 }

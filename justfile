@@ -157,6 +157,10 @@ bench-test:
 ipc-test: bench-build
     python -I scripts/ipc-test.py
 
+# T-162: blik's trash and undo with a FUSE mount that never answers present (stdlib, fusermount3, no root)
+dead-mount-test:
+    python -I scripts/dead-mount-test.py
+
 # T-051: drive the compare view by keys and read it back by pixels in the kit's private headless sway
 compare-test: bench-build
     python -I scripts/compare-test.py

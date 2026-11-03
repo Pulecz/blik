@@ -46,6 +46,34 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-03 - Delete and undo never ended while any mount on the machine was dead (short)
+- What failed: an undo by path (since v0.2.0) and the first Delete of a session (since v0.6.4,
+  eae87ef's trash item ids) waited for good when any mount on the machine had stopped
+  answering (an sshfs whose server went away); the window stayed up (D-107), the file work queue
+  stalled behind it.
+- Caught by: blik's own two real-trash tests hanging on 2026-11-02, while a ds test rig had left
+  three stalled FUSE mounts on the box (journal 0198).
+- Cause: blik asked the `trash` crate for every trash folder (`trash_folders()`) and for the whole
+  trash (`list()`); both stat every mount point, and a stat of a dead FUSE mount never returns.
+- Fix: (this commit) blik reads only the file's two XDG trash places (D-218), found from the mount
+  table as text; `just dead-mount-test` keeps it so.
+- Lesson: a call that walks every mount is a hang on a machine with one dead mount; ask a library
+  what it touches before calling it on a user action.
+
+## 2026-11-03 - the dead-mount test left its stalled mount up for ten minutes (short)
+- What failed: the first run of `scripts/dead-mount-test.py` (05:09-05:19) killed its first probe
+  at the 5 s limit and then waited for it; the probe never died, so the mount that answers nothing
+  stayed up until the session aborted the connection by hand, and any program on the box that
+  stats every mount (another session's tool, `df`, a file manager) would have waited meanwhile.
+  No stuck process was found afterwards.
+- Caught by: the session (the run passed its 10-minute tool limit).
+- Cause: a process whose FUSE request the server has already read waits for the answer
+  uninterruptibly once killed; SIGKILL does not end it, only an answer or an aborted connection.
+- Fix: (this commit) each probe gets its own mount, and at the time limit the connection is
+  aborted before the kill, so a dead mount is up for one limit (5 or 15 s) at most.
+- Lesson: a time limit around a stalled FUSE request aborts the connection, never only the
+  client (python_lesson_learned, its own commit).
+
 ## 2026-11-03 - a headless batch ran at load 16.9 past bench.py's own load check (short)
 - What failed: the T-055 after batch (03:08) ran while the other session's pypy3 jobs swapped
   (load1 16.9, 8 GB in swap); bench.py printed "FAIL: 1-minute load above 2" and `--force` ran it
