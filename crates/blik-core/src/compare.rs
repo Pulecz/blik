@@ -186,6 +186,9 @@ pub struct Compare {
     pub linked: bool,
     /// `None` = automatic ([`auto_split`]); `v` sets it until compare closes.
     pub split: Option<Split>,
+    /// Pairs (T-159, `--compare-pairs`, `loadlist ... compare-pairs`): the list is pictures 1-2,
+    /// 3-4, ...; a navigation moves both panes to a whole pair ([`pair_target`]).
+    pub pairs: bool,
 }
 
 impl Compare {
@@ -196,6 +199,7 @@ impl Compare {
             link: LinkMode::Region,
             linked: true,
             split: None,
+            pairs: false,
         }
     }
 
@@ -212,6 +216,27 @@ impl Compare {
             self.view = linked_view(act, act_dims, act_pane, ref_dims, ref_pane, self.link);
         }
     }
+}
+
+/// Pairs mode: the (active, reference) indices a navigation lands on. `cur` is the active pane's
+/// index, `asked` the index the key asked for (next = `cur + 1`, prev = `cur - 1`, first = 0, last =
+/// `len - 1`, a jump = any), `len` the list's length (even, at least 2). A step of one moves one pair
+/// in its direction, any other index goes to the pair holding it; the side the active pane is on
+/// (second of the pair as opened, first after `x`) is kept. The ends hold: next on the last pair
+/// stays on it.
+pub fn pair_target(cur: usize, asked: usize, len: usize) -> (usize, usize) {
+    let last_pair = (len / 2).saturating_sub(1);
+    let pair = cur / 2;
+    let target = if asked == cur + 1 {
+        pair + 1
+    } else if asked + 1 == cur {
+        pair.saturating_sub(1)
+    } else {
+        asked / 2
+    }
+    .min(last_pair);
+    let second = cur % 2; // 1: the active pane shows the pair's second picture
+    (target * 2 + second, target * 2 + 1 - second)
 }
 
 #[cfg(test)]
@@ -349,5 +374,31 @@ mod tests {
             LinkMode::Region,
         );
         assert!(close(v.zoom, 1.0) && v.pan == (0.0, 0.0));
+    }
+
+    #[test]
+    fn pairs_step_both_panes_one_pair_and_keep_the_active_side() {
+        // 3 pairs: (0,1) (2,3) (4,5); opened: active 1, reference 0
+        assert_eq!(pair_target(1, 2, 6), (3, 2), "next");
+        assert_eq!(pair_target(3, 2, 6), (1, 0), "prev");
+        assert_eq!(pair_target(1, 0, 6), (1, 0), "prev on the first pair stays");
+        assert_eq!(pair_target(5, 5, 6), (5, 4), "next on the last pair stays");
+        assert_eq!(pair_target(1, 5, 6), (5, 4), "last");
+        assert_eq!(pair_target(5, 0, 6), (1, 0), "first");
+        assert_eq!(
+            pair_target(1, 4, 6),
+            (5, 4),
+            "a jump lands on the pair holding it"
+        );
+        // after x the active pane shows the pair's first picture
+        assert_eq!(pair_target(0, 1, 6), (2, 3), "next, swapped");
+        assert_eq!(pair_target(2, 1, 6), (0, 1), "prev, swapped");
+        assert_eq!(
+            pair_target(4, 5, 6),
+            (4, 5),
+            "next on the last pair, swapped"
+        );
+        // one pair: nothing moves
+        assert_eq!(pair_target(1, 1, 2), (1, 0));
     }
 }

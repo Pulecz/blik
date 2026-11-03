@@ -372,6 +372,9 @@ impl App {
                 self.ipc_load(sources, mode)
             }
             IpcCommand::LoadFile { target, mode } => {
+                if mode == LoadMode::ComparePairs {
+                    return Err("loadfile: compare-pairs takes a list (loadlist)".to_string());
+                }
                 let source = self.ipc_source(&target, None);
                 self.ipc_load(vec![source], mode)
             }
@@ -459,8 +462,24 @@ impl App {
             return Err(proto::ERR_COMMAND.to_string());
         }
         let was_empty = self.playlist.is_empty();
+        // Pairs (T-159): refused before the list changes, so a wrong list leaves the shown one
+        if mode == LoadMode::ComparePairs {
+            if sources.len() < 2 || !sources.len().is_multiple_of(2) {
+                let why = format!(
+                    "compare pairs need an even count of pictures, got {}",
+                    sources.len()
+                );
+                self.alert(why.clone());
+                return Err(why);
+            }
+            if self.collage.is_some() {
+                let why = "compare pairs: close the collage first (w)".to_string();
+                self.alert(why.clone());
+                return Err(why);
+            }
+        }
         match mode {
-            LoadMode::Replace => {
+            LoadMode::Replace | LoadMode::ComparePairs => {
                 self.playlist.replace(sources, 0);
                 self.prefetch.clear();
                 self.thumbs.clear();
@@ -471,6 +490,9 @@ impl App {
                 self.grid_scroll_y = 0.0;
                 self.grid_scroll_to_cursor = true;
                 self.on_current_changed();
+                if mode == LoadMode::ComparePairs {
+                    self.compare_pairs_start()?;
+                }
             }
             LoadMode::Append | LoadMode::AppendPlay => {
                 self.playlist.append(sources);

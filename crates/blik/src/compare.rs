@@ -66,6 +66,84 @@ impl App {
         }
     }
 
+    /// Open the list as compare pairs (T-159, D-217): pictures 1-2 the first pair, 2 active and 1 the
+    /// reference, 3-4 the next. Refused (the list untouched by this) for an odd count or while the
+    /// collage is up; the caller checks the count before it replaces the list.
+    pub(crate) fn compare_pairs_start(&mut self) -> Result<(), String> {
+        let len = self.playlist.len();
+        if len < 2 || !len.is_multiple_of(2) {
+            return Err(format!(
+                "compare pairs need an even count of pictures, got {len}"
+            ));
+        }
+        if self.collage.is_some() {
+            return Err("compare pairs: close the collage first (w)".to_string());
+        }
+        self.mode = Mode::Viewer;
+        self.slideshow = false;
+        self.crop = None;
+        self.compare_blink = None;
+        let mut c = Compare::new(self.playlist.items()[0].id);
+        c.pairs = true;
+        self.compare = Some(c);
+        self.ref_tex_key = None;
+        self.view.reset();
+        self.playlist.go(1);
+        self.on_current_changed();
+        self.status = Some(format!(
+            "compare pairs: pair 1 of {}; next / prev move both panes, d / Esc closes, x swaps, \
+             hold b blinks, z same pixel",
+            len / 2
+        ));
+        if self.verbose {
+            println!("blik: compare on (pairs {})", len / 2);
+        }
+        Ok(())
+    }
+
+    /// Pairs hold while the two panes show one pair (2k, 2k + 1) of an even list; a cull or a changed
+    /// list ends them with a status line, compare stays (T-159). Checked once a frame and before every
+    /// pair step (a list change and a step can arrive in one frame over IPC). True while pairs are on.
+    fn compare_pairs_hold(&mut self) -> bool {
+        let Some(c) = self.compare.as_ref().filter(|c| c.pairs) else {
+            return false;
+        };
+        let (cur, len) = (self.playlist.cursor(), self.playlist.len());
+        let held = self
+            .playlist
+            .index_of(c.reference)
+            .is_some_and(|ri| len.is_multiple_of(2) && ri / 2 == cur / 2 && ri != cur);
+        if !held {
+            if let Some(c) = self.compare.as_mut() {
+                c.pairs = false;
+            }
+            self.status =
+                Some("compare pairs ended: the list changed (compare stays, d closes)".to_string());
+            if self.verbose {
+                println!("blik: compare pairs ended");
+            }
+        }
+        held
+    }
+
+    /// Pairs mode: a navigation to `asked` moves both panes to its pair; the reference is set here
+    /// and the active pane's index returned. None outside pairs mode.
+    pub(crate) fn compare_pairs_target(&mut self, asked: usize) -> Option<usize> {
+        if !self.compare_pairs_hold() {
+            return None;
+        }
+        let len = self.playlist.len();
+        let c = self.compare.as_mut()?;
+        let (active, reference) = compare::pair_target(self.playlist.cursor(), asked, len);
+        let ref_id = self.playlist.items().get(reference)?.id;
+        if c.reference != ref_id {
+            c.reference = ref_id;
+            self.ref_tex_key = None;
+            self.status = Some(format!("pair {} of {}", active / 2 + 1, len / 2));
+        }
+        Some(active)
+    }
+
     /// Compare closed (by `d` / Esc, or because its reference left the list): one pane again.
     fn compare_end(&mut self, why: String) {
         self.compare = None;
@@ -104,6 +182,11 @@ impl App {
                 self.ref_tex_key = None;
             }
             Command::ComparePromote => {
+                if c.pairs {
+                    // a new reference of the user's own: the list is no longer read as pairs
+                    c.pairs = false;
+                    self.status = Some("compare pairs ended: one reference again".to_string());
+                }
                 c.reference = cur;
                 c.view = self.view;
                 self.ref_tex_key = None;
@@ -167,6 +250,7 @@ impl App {
         if self.playlist.index_of(reference).is_none() {
             return self.compare_end("compare closed: its reference left the list".to_string());
         }
+        self.compare_pairs_hold();
         if self.playlist.current_id() == Some(reference) {
             let (at, len) = (self.playlist.cursor(), self.playlist.len());
             if len < 2 {

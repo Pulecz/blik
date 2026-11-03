@@ -13,8 +13,9 @@ the next start and a live one is refused; a loopback http server that demands an
 header serves a JPEG and a PNG (shown, each request carrying the header), a 404, a non-picture and
 a 201 MB reply (errors, blik keeps running); an https:// line to a closed port is a connection
 error (https itself: scripts/url-test.py, T-064); `--version` names the features, `[plugins] ipc =
-false` refuses the flag and `[ipc] server = "auto"` opens a socket per pid (T-066); nothing is written under
-the scratch HOME. Prints PASS / FAIL per check and exits non-zero on any FAIL.
+false` refuses the flag and `[ipc] server = "auto"` opens a socket per pid (T-066); `loadlist ...
+compare-pairs` opens pairs, next / prev / a jump move one pair, an odd list and `loadfile` are
+refused, an append ends the pairs (T-159); nothing is written under the scratch HOME. Prints PASS / FAIL per check and exits non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
 """
@@ -409,6 +410,45 @@ def run(rig, kb):
         check("a live socket is refused (exit 1, B untouched)", wait_for(lambda: live.proc.poll() == 1)
               and any("in use" in line for line in live.err) and cb.cmd("get_property", "playlist-count").get("data") == 2,
               str(live.err))
+
+        # ---- T-159 (D-217): loadlist ... compare-pairs, a media library organizer's source / copy frame pairs ----
+        sock_p = rt / "blik-p.sock"
+        pw = start(sock_p)
+        cp = Client(sock_p)
+        cp.ok("P: observe playlist-pos", "observe_property", 1, "playlist-pos")
+        ppl = SCRATCH / "pairs.txt"
+        ppl.write_text("\n".join(str(p) for p in pics[:4]) + "\n")
+        m = cp.mark()
+        cp.ok("P: loadlist compare-pairs", "loadlist", str(ppl), "compare-pairs")
+        check("P: compare on with 2 pairs, the active pane the pair's second (pos 1)",
+              wait_for(lambda: "blik: compare on (pairs 2)" in pw.out) and cp.prop("playlist-pos", 1, m))
+        m = cp.mark()
+        cp.ok("P: playlist-next", "playlist-next")
+        check("P: next moves one pair (pos 3)", cp.prop("playlist-pos", 3, m))
+        m = cp.mark()
+        cp.ok("P: playlist-prev", "playlist-prev")
+        check("P: prev moves one pair back (pos 1)", cp.prop("playlist-pos", 1, m))
+        m = cp.mark()
+        cp.ok("P: set_property playlist-pos 2", "set_property", "playlist-pos", 2)
+        check("P: a jump lands on the pair holding it (pos 3)", cp.prop("playlist-pos", 3, m))
+        odd = SCRATCH / "pairs-odd.txt"
+        odd.write_text("\n".join(str(p) for p in pics[:3]) + "\n")
+        r = cp.cmd("loadlist", str(odd), "compare-pairs")
+        check("P: an odd list is refused, saying why", "even count of pictures, got 3" in str(r.get("error")), json.dumps(r))
+        check("P: the refused list left the pairs as they were (4 items, pos 3)",
+              cp.cmd("get_property", "playlist-count").get("data") == 4
+              and cp.cmd("get_property", "playlist-pos").get("data") == 3)
+        r = cp.cmd("loadfile", str(pics[0]), "compare-pairs")
+        check("P: loadfile compare-pairs is refused (a list only)", r.get("error") not in (None, "success", "no reply"),
+              json.dumps(r))
+        cp.ok("P: loadfile append (the list turns odd)", "loadfile", str(pics[4]), "append")
+        m = cp.mark()
+        cp.ok("P: playlist-prev after the append", "playlist-prev")
+        check("P: the pairs ended, compare stays: prev moves the active pane alone (pos 1, the reference skipped)",
+              wait_for(lambda: "blik: compare pairs ended" in pw.out) and cp.prop("playlist-pos", 1, m)
+              and "blik: compare off" not in pw.out)
+        cp.close()
+        pw.stop()
 
         # ---- T-074: http:// pictures from a loopback server that demands the header ----
         Pictures.files = {"/blob/a": (pics[0].read_bytes(), "image/jpeg"), "/blob/b": (png.read_bytes(), "image/png")}

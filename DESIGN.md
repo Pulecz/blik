@@ -1491,6 +1491,7 @@ missing here.
 | D-214 | 2026-11-03 | libmpv.so.2 is loaded at the first video (`dlopen` + `dlsym` of blik's 20 libmpv functions, once a process), no longer linked: a linked libmpv put its ~190 libraries (ffmpeg, gnutls, pipewire, SDL3 ...) and their constructors in front of every start, 25-30 ms before main() even for a picture (`blik --version` 31.1 -> 6.4 ms, `ldd` 209 -> 25 libraries; T-016, journal 0202). The first video pays the load instead. The `mpv` package stays a runtime dependency of the package; a box without a loadable libmpv refuses a video with "cannot load libmpv.so.2 (the mpv package): <the loader's reason>" on the plate and in the grid. Amends D-182 (how libmpv is reached) | 21, T-016 | owner 2026-11-02 (the plan: every blik-side start cost of 10 ms or more gets a cut or a reason) |
 | D-215 | 2026-11-03 | A blik on `[perf] renderer = "vulkan"` (wgpu) whose Wayland window nobody shows answers no socket line until it is shown: egui-wgpu calls winit's `pre_present_notify` before each present, so winit delivers `RedrawRequested` only on the compositor's frame callback, which a hidden surface never gets; blik answers IPC in `App::logic`, inside the frame, and eframe's own invisible-window path never fires on Wayland (winit reports visible and minimized as unknown). glow (the package default, D-179) does not call it and answers. Kept as a written limit: a fix needs a patched eframe / egui-wgpu (D-212 removed the fork) or a second answering path off the window thread (a per-frame snapshot for `get_property`; commands would still wait). Revisit when a vulkan user drives blik over IPC | 15 | T-163, journal 0204: a gdb backtrace of the hidden window thread idle in winit's poller (`calloop` `Poll::poll`), not in a present (journal 0201's lead disproved); egui-wgpu 0.36.2 src/winit.rs:761 |
 | D-216 | 2026-11-03 | A HEIF / AVIF grid picture (more than one tile, no `irot` / `imir` / `clap`, no tile offsets or extra dimensions, tiles covering the picture) is decoded tile by tile into blik's one RGBA buffer through blik's own FFI to libheif's tile API (`crates/blik-core/src/heif_tiles.rs`: `heif_image_handle_get_image_tiling`, `heif_image_handle_decode_image_tile`), on up to 4 workers that take one tile at a time (whole tile rows left a worker idle: 1.11x the time on a 12 MP phone grid of 6 rows), each with its own libheif context over the same bytes (one shared context decodes one tile at a time, S25); every other picture keeps libheif's whole-picture decode. libheif-rs 1.1 cannot reach the tile API, so the FFI is blik's, as `webp.rs` is for libwebp, and the package needs libheif >= 1.19 (the API's first release; Arch has 1.23.7). A tile error fails the picture loudly, never a second try on the other path. A transformed grid keeps today's path: its tiles sit in the stored, not the shown, coordinates | 19.1 | T-148, D-213, S25 (journal 0191: 1.37x, 0.81x the time), journal 0206, image_viewer_organizator:B-41: the 216 MP grid HEIF 1857 -> 1052-1054 MiB (1.28x its RGBA), shown under a 1.5 GiB cap where 0.6.53 is killed; a 12 MP phone grid HEIC 138 -> 114.5 ms (0.83x); two committed grid fixtures (one with alpha) byte-equal to the whole-picture path |
+| D-217 | 2026-11-03 | A list opens as compare pairs (T-159): `blik --compare-pairs A1 B1 A2 B2 ...` on the command line, `["loadlist", PATH, "compare-pairs"]` on the socket (mpv's flags slot; real mpv refuses the word, so a media library organizer sends it to blik only). Pictures 1-2 are the first pair, the first the reference, the second the active pane; every navigation moves both panes to a whole pair, the active side (as opened, or after `x`) kept; an odd count is refused before the list changes; the pairs end, compare staying, when the panes stop being one pair of an even list; `d` / Esc leaves a plain list. `loadfile` refuses the word | 17, 15 | owner 2026-11-03 ("loadlist flag (Recommended)", asked with each option's case against); a media library organizer T-526, a media library organizer:D-221; journal 0207 |
 
 ## 12. Extensibility architecture
 
@@ -1748,7 +1749,7 @@ refused like any unknown flag, so the controller drops them.
 
 | command | what blik does |
 |---|---|
-| `loadlist PATH replace\|append` | a playlist file, one path or URL per line, becomes the nav set |
+| `loadlist PATH replace\|append\|compare-pairs` | a playlist file, one path or URL per line, becomes the nav set; `compare-pairs` (blik's own, T-159, D-217; mpv refuses the word) replaces the list and opens it as compare pairs, an odd count refused with the list kept |
 | `loadfile PATH replace\|append\|append-play` | one item |
 | `playlist-next`, `playlist-prev` | next / previous |
 | `set_property playlist-pos N`, `get_property playlist-pos\|playlist-count\|path` | go to / read the position |
@@ -1944,10 +1945,21 @@ and pan), darktable's culling sync (RESEARCH_culling-tools.md 2.1, 2.2, 2.5).
   active pane's corner (0.6.28: the hint covered the ACTIVE strip, the owner's H-52).
 - **Memory:** the reference joins the prefetch want list, so it stays decoded while the
   active pane riffles; each pane decodes at its own size (T-050's fit copies).
+- **Pairs (T-159, D-217):** `blik --compare-pairs A1 B1 A2 B2 ...` or a controller's
+  `loadlist PATH compare-pairs` opens the list as pairs: pictures 1-2 the first pair (1 the
+  reference, 2 the active pane), 3-4 the next. Every navigation moves both panes to a whole
+  pair: next / prev one pair, first / last the end pairs, a jump (`playlist-pos`) the pair
+  holding it; the ends hold. `x` swaps within the pair and the side is kept on later pairs.
+  The link, `z`, blink and the strips are compare's own; the view is kept from pair to pair.
+  An odd count is refused with a line (the command line exits 2; over IPC the list stays).
+  The pairs end, compare staying, when the two panes stop being one pair of an even list (a
+  cull, an append, `shift+x` makes a new reference); `d` / Esc closes and leaves the list as
+  plain pictures. Every argument of `--compare-pairs` must be a picture blik lists (no folder,
+  no `--grid` / `--single` / `--recursive`), so a missing one cannot shift the pairs after it.
 - **Refused while comparing** (a status line says so): crop, the slideshow, the grid view.
 - **Not now:** more than two panes (post-1.0, 2026-08-29), compare from the grid view.
-  (Superseded 2026-11-02: a media library organizer sending pairs is T-159, D-210; it was "with a media library organizer's dupe mode,
-  its T-007".) Collage (section 16)
+  (Superseded 2026-11-02: a media library organizer sending pairs is T-159, D-210, built 2026-11-03 as the pairs
+  above, D-217; it was "with a media library organizer's dupe mode, its T-007".) Collage (section 16)
   reuses the pane layout and the per-pane texture code.
 
 ## 18. File dialogs: Open and Save a copy as (T-079; D-145)

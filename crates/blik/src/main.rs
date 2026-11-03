@@ -1881,7 +1881,10 @@ impl App {
 
     /// Move the cursor to `next`, resetting the view + re-centering prefetch if it actually changed.
     fn go(&mut self, next: usize) {
-        let next = self.compare_skip(next);
+        let next = match self.compare_pairs_target(next) {
+            Some(active) => active,
+            None => self.compare_skip(next),
+        };
         if next != self.playlist.cursor() {
             self.playlist.go(next);
             // Mouse navigation bypasses execute(): neither a lossy-confirm nor a half-framed crop
@@ -6779,6 +6782,8 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...>
   --recursive, -r  a directory loads its subfolders too (own images first, then each subfolder)
   --single         open just the one file, no folder scan (fast on a huge or slow folder)
   --grid           start in the thumbnail grid instead of the viewer
+  --compare-pairs A1 B1 A2 B2 ...  open the files as compare pairs: A1 the reference, B1 the
+                   active pane, next / prev move both to the next pair (an even count of files)
   --keys=mpv       mpv's keys where they show on a picture (> < Enter, f, Esc leaves fullscreen,
                    Space pause, Alt+arrows pan, F8 / Shift+Enter grid); blik's own keys stay
                    on the rest
@@ -6941,6 +6946,7 @@ fn main() -> eframe::Result<()> {
     let mut single = false;
     let mut recursive_flag = false;
     let mut start_grid = false;
+    let mut compare_pairs = false;
     let mut verbose = false;
     let mut no_gpu = false;
     let mut keys: Option<KeyProfile> = None;
@@ -6976,6 +6982,7 @@ fn main() -> eframe::Result<()> {
             "--single" => single = true,
             "--recursive" | "-r" => recursive_flag = true,
             "--grid" => start_grid = true,
+            "--compare-pairs" => compare_pairs = true,
             "--verbose" | "-v" => verbose = true,
             "--no-gpu" => no_gpu = true,
             "--keys" => match args.next() {
@@ -7054,6 +7061,24 @@ fn main() -> eframe::Result<()> {
             }
         }
         return Ok(());
+    }
+    // `--compare-pairs` (T-159, D-217): every argument one picture, in pairs, nothing scanned.
+    if compare_pairs {
+        if paths.len() < 2 || !paths.len().is_multiple_of(2) {
+            usage_error(&format!(
+                "--compare-pairs needs an even count of pictures, got {}",
+                paths.len()
+            ));
+        }
+        if start_grid || single || recursive_flag {
+            usage_error("--compare-pairs takes no --grid, --single or --recursive");
+        }
+        if let Some(dir) = paths.iter().find(|p| p.is_dir()) {
+            usage_error(&format!(
+                "--compare-pairs: {} is a folder - name its pictures",
+                dir.display()
+            ));
+        }
     }
     // An IPC socket with nothing named waits for its controller's `loadlist`, like mpv's --idle (T-063).
     let idle = mpv.ipc.is_some() && paths.is_empty();
@@ -7207,6 +7232,15 @@ fn main() -> eframe::Result<()> {
     } else {
         let (mut files, start) =
             resolve_sources(&paths, single, recursive).unwrap_or_else(|e| usage_error(&e));
+        // A pair is two arguments: one that blik does not list (not a picture, missing) would shift
+        // every pair after it, so it refuses instead.
+        if compare_pairs && files != paths {
+            usage_error(&format!(
+                "--compare-pairs: {} of {} arguments are pictures blik lists",
+                files.len(),
+                paths.len()
+            ));
+        }
         // A DIRECTORY with no images is a legal start (v0.5: the tree is how the user leaves it); anything
         // else that resolved to nothing is an error as before.
         let started_on_dir = paths.len() == 1 && !single && paths[0].is_dir();
@@ -7356,6 +7390,12 @@ fn main() -> eframe::Result<()> {
             }
             if let Some(secs) = mpv.duration {
                 app.set_display_duration(secs);
+            }
+            if compare_pairs {
+                // the count was checked above; a refusal here still shows its line
+                if let Err(e) = app.compare_pairs_start() {
+                    app.alert(e);
+                }
             }
             #[cfg(feature = "video")]
             {

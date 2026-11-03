@@ -12,7 +12,8 @@ zoom while linked zooms both, after `shift+d` only the active one; `z` on a diff
 equal stripe widths; `v` flips the split; `x` swaps; `shift+x` makes a new reference; `b` held shows
 the reference in the active pane, released goes back; Delete trashes only the active picture (a marked
 third one stays, one file in the trash), the reference stays; `u` brings it back; Esc closes compare
-and blik keeps running. blik's own IPC socket answers which picture is active and guards focus before
+and blik keeps running. T-159: `--compare-pairs` (an odd count refused; l / h move both panes one
+pair; x keeps the pairs; the link, b and z; Esc leaves a plain list). blik's own IPC socket answers which picture is active and guards focus before
 every key. Prints PASS / FAIL per check and exits non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
@@ -336,6 +337,90 @@ def run(rig, kb):
         check("no panic on stderr", not errors, "; ".join(errors))
 
 
+def run_pairs(rig, kb):
+    """T-159 (D-217): `--compare-pairs` opens pictures 1-2 as reference + active, 3-4 next, ...;
+    next / prev move both panes one pair; x keeps the pairs; the link, z and b as in compare; Esc
+    leaves a plain list; an odd count is refused before a window opens."""
+    env = rig.env_for("blik-pairs", fresh=True)
+    drv = rig.driver_env()
+    pics = SCRATCH / "rig" / "pics"
+    names = ["1-red", "2-green", "3-blue", "4-gray", "5-stripes", "6-stripes"]
+    odd = subprocess.run([str(BLIK), "--compare-pairs", *(str(pics / f"{n}.png") for n in names[:3])], env=env,
+                         capture_output=True, text=True, timeout=WAIT, stdin=subprocess.DEVNULL)
+    check("pairs: an odd count is refused (exit 2, a line saying why)",
+          odd.returncode == 2 and "even count of pictures, got 3" in odd.stderr, f"rc {odd.returncode}")
+    sock = Path(env["XDG_RUNTIME_DIR"]) / "blik-pairs.sock"
+    b = Blik(env, f"--input-ipc-server={sock}", "--compare-pairs", *(str(pics / f"{n}.png") for n in names))
+    try:
+        ipc = Ipc(sock)
+        name = lambda: Path(ipc.get("path") or "").name  # noqa: E731
+        check("pairs: compare on with 3 pairs", wait_for(lambda: "blik: compare on (pairs 3)" in b.out))
+        check("pairs: the active picture is the pair's second (2-green)", wait_for(lambda: name() == "2-green.png"))
+        if not check("pairs: focus guard before keys", wait_for(lambda: ipc.get("focused") is True)):
+            raise RuntimeError("blik is not focused - no key sent")
+        screen = Screen(drv)
+
+        def key(k, **kw):
+            if ipc.get("focused") is not True:
+                raise RuntimeError(f"focus lost before {k}")
+            kb.tap(k, **kw)
+
+        expect(screen, "pairs: active green left, reference red right", [(0, 0.3, GREEN), (1, 0.3, RED)], timeout=6.0)
+        key("l")
+        check("pairs l: the active pane at 4-gray", wait_for(lambda: name() == "4-gray.png"))
+        expect(screen, "pairs l: both panes moved, active gray, reference blue", [(0, 0.3, GRAY), (1, 0.3, BLUE)])
+        key("h")
+        check("pairs h: back at 2-green", wait_for(lambda: name() == "2-green.png"))
+        expect(screen, "pairs h: active green, reference red", [(0, 0.3, GREEN), (1, 0.3, RED)])
+        key("x")
+        check("pairs x: red active", wait_for(lambda: name() == "1-red.png"))
+        key("l")
+        check("pairs x then l: the next pair, the active side kept (3-blue)", wait_for(lambda: name() == "3-blue.png"))
+        expect(screen, "pairs x then l: active blue, reference gray", [(0, 0.3, BLUE), (1, 0.3, GRAY)])
+        key("x")
+        check("pairs x again: gray active", wait_for(lambda: name() == "4-gray.png"))
+
+        for _ in range(15):  # 1.1 ** 15 = 4.2x
+            key("equal")
+        expect(screen, "pairs zoom linked: both panes zoom", [(0, 0.15, WHITE), (1, 0.15, WHITE)])
+        key("f")
+        held = threading.Thread(target=key, args=("b",), kwargs={"hold": 2.0})
+        held.start()
+        time.sleep(0.4)
+        expect(screen, "pairs b held: the reference (blue) in the active pane's place",
+               [(0, 0.3, BLUE), (1, 0.3, BLUE)], timeout=1.4)
+        held.join()
+        expect(screen, "pairs b released: the active (gray) again", [(0, 0.3, GRAY), (1, 0.3, BLUE)])
+
+        key("shift+g")
+        check("pairs shift+g: the last pair, active 6-stripes (1200x800)", wait_for(lambda: name() == "6-stripes.png"))
+        time.sleep(0.6)
+        screen.grab()
+        cells = screen.cells()
+        a, r = stripe_width(screen, cells[0]), stripe_width(screen, cells[1])
+        check("pairs same region: the full-size picture's stripes are about half as wide", 0.4 < a / max(r, 0.1) < 0.62,
+              f"active {a:.1f} px, reference {r:.1f} px")
+        key("z")
+        time.sleep(0.6)
+        screen.grab()
+        a, r = stripe_width(screen, cells[0]), stripe_width(screen, cells[1])
+        check("pairs z same pixel: equal stripe widths", 0.85 < a / max(r, 0.1) < 1.18,
+              f"active {a:.1f} px, reference {r:.1f} px")
+        key("l")
+        time.sleep(0.3)
+        check("pairs l on the last pair: it stays", name() == "6-stripes.png")
+
+        key("Escape")
+        check("pairs Esc: compare off", wait_for(lambda: "blik: compare off" in b.out))
+        check("pairs Esc: the list stays whole (6)", ipc.get("playlist-count") == 6)
+        key("h")
+        check("pairs closed, h: one picture back (5-stripes), a plain list", wait_for(lambda: name() == "5-stripes.png"))
+    finally:
+        b.stop()
+        errors = [line for line in b.err if "panicked" in line]
+        check("pairs: no panic on stderr", not errors, "; ".join(errors))
+
+
 def main():
     if not BLIK.exists():
         print(f"no {BLIK}: run `cargo build --release` first", file=sys.stderr)
@@ -350,6 +435,7 @@ def main():
     try:
         kb = VirtualKeyboard(rig.driver_env())
         run(rig, kb)
+        run_pairs(rig, kb)
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the test ran to the end", False, f"{type(e).__name__}: {e}")
     finally:

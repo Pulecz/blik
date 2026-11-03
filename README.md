@@ -57,7 +57,10 @@ next-image) - no sugar, raw CSV + charts in bench/.
   `shift+x` makes the active one the reference, hold `b` to flash the reference in its
   place, `v` flips side by side / stacked, `d` or Esc closes. A strip under each pane shows
   name, pixels, bytes and the date taken, the larger copy lit. Two marked pictures open as
-  the pair. Keys under `[keys.compare]`; `just compare-test` checks it headless.
+  the pair. `blik --compare-pairs A1 B1 A2 B2 ...` (or a controller's `loadlist PATH
+  compare-pairs`) opens a list as pairs: A1 the reference, B1 the active pane, and next / prev
+  move both panes to the next pair (a source frame and its copy, pair after pair). Keys under
+  `[keys.compare]`; `just compare-test` checks it headless.
 - a media library organizer (or any script) drives blik like mpv: `blik --input-ipc-server=SOCK` opens a socket
   that speaks mpv's JSON protocol (`loadlist`, `loadfile`, `playlist-next`, `set_property` /
   `get_property` / `observe_property` on playlist-pos, pause, image-display-duration,

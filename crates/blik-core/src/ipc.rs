@@ -30,6 +30,10 @@ pub enum LoadMode {
     Append,
     /// Appended; shown at once if nothing was shown (an empty list).
     AppendPlay,
+    /// blik's own (T-159, D-217): the list replaced and opened as compare pairs, pictures 1-2 the
+    /// first pair (reference, active), 3-4 the next; an odd count is refused. Real mpv refuses the
+    /// word, so a controller sends it to blik only.
+    ComparePairs,
 }
 
 impl LoadMode {
@@ -38,6 +42,7 @@ impl LoadMode {
             None | Some("replace") => Ok(LoadMode::Replace),
             Some("append") => Ok(LoadMode::Append),
             Some("append-play") => Ok(LoadMode::AppendPlay),
+            Some("compare-pairs") => Ok(LoadMode::ComparePairs),
             Some(other) => Err(format!("unknown load mode '{other}'")),
         }
     }
@@ -511,6 +516,13 @@ mod tests {
             Ok(IpcCommand::LoadList {
                 path: "/run/x.pl".into(),
                 mode: LoadMode::Replace
+            })
+        );
+        assert_eq!(
+            cmd(r#"{"command":["loadlist","/run/pairs.txt","compare-pairs"]}"#),
+            Ok(IpcCommand::LoadList {
+                path: "/run/pairs.txt".into(),
+                mode: LoadMode::ComparePairs
             })
         );
         assert_eq!(
