@@ -164,7 +164,21 @@ struct Shared {
     cv: Condvar,
     /// Cap on retained decoded pixels (`[perf] cache_mb`); the centre entry is kept even above it.
     cache_bytes: usize,
+    /// Runs on the worker after each decode lands (`set_on_landed`).
+    on_landed: Mutex<Option<OnLanded>>,
 }
+
+/// One decode that landed in the cache, for the `--verbose` stamps (T-156): which id, whether it was the
+/// window's centre (the picture on screen) or a read-ahead, whether it decoded, and its decode time.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Landed {
+    pub id: ItemId,
+    pub center: bool,
+    pub ok: bool,
+    pub decode_ms: f32,
+}
+
+type OnLanded = Arc<dyn Fn(Landed) + Send + Sync>;
 
 /// A handle to the background prefetch worker. Dropping it tells the worker to stop; the thread is DETACHED
 /// (never joined), so quitting is never blocked by the one decode that may still be in flight - it exits on
@@ -184,6 +198,7 @@ impl Prefetcher {
             want: Mutex::new(Want::default()),
             cache: Mutex::new(Cache::default()),
             cv: Condvar::new(),
+            on_landed: Mutex::new(None),
         });
         let worker_shared = Arc::clone(&shared);
         let worker = std::thread::Builder::new()
@@ -194,6 +209,12 @@ impl Prefetcher {
             shared,
             _worker: worker,
         }
+    }
+
+    /// `f` runs on the worker thread after each decode lands, before the wake (T-156: `--verbose` stamps
+    /// which read-ahead decodes finished before a bench's peak-memory read).
+    pub fn set_on_landed(&self, f: impl Fn(Landed) + Send + Sync + 'static) {
+        *self.shared.on_landed.lock().unwrap() = Some(Arc::new(f));
     }
 
     /// Set the desired prefetch window (nearest-first; `items[0]` is the center, never evicted). Always
@@ -543,17 +564,29 @@ fn publish(
     want_ids: &[ItemId],
     center: Option<ItemId>,
 ) {
-    let mut c = shared.cache.lock().unwrap();
-    match result {
-        Ok(entry) => {
-            c.failed.remove(&id);
-            c.ready.insert(id, entry);
+    let landed = Landed {
+        id,
+        center: center == Some(id),
+        ok: result.is_ok(),
+        decode_ms: result.as_ref().map_or(0.0, |r| r.decode_ms),
+    };
+    {
+        let mut c = shared.cache.lock().unwrap();
+        match result {
+            Ok(entry) => {
+                c.failed.remove(&id);
+                c.ready.insert(id, entry);
+            }
+            Err(e) => {
+                c.failed.insert(id, e);
+            }
         }
-        Err(e) => {
-            c.failed.insert(id, e);
-        }
+        evict_to_budget(&mut c, want_ids, center, shared.cache_bytes);
     }
-    evict_to_budget(&mut c, want_ids, center, shared.cache_bytes);
+    let hook = shared.on_landed.lock().unwrap().clone();
+    if let Some(f) = hook {
+        f(landed);
+    }
 }
 
 /// Drop decoded images until the retained bytes fit `cap`: images OUTSIDE the window go first, then
@@ -702,6 +735,28 @@ mod tests {
             strips: false,
         }
         .satisfied_by(&entry));
+    }
+
+    #[test]
+    fn every_landed_decode_reaches_the_hook_with_the_centre_marked() {
+        let pf = Prefetcher::new(|| {}, 1 << 20);
+        let got: Arc<Mutex<Vec<Landed>>> = Arc::default();
+        let sink = Arc::clone(&got);
+        pf.set_on_landed(move |l| sink.lock().unwrap().push(l));
+        let src = |n: u64| (n, Source::File(PathBuf::from(format!("no_such_{n}.png"))));
+        pf.set_want(vec![src(1), src(2)]);
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while got.lock().unwrap().len() < 2 && std::time::Instant::now() < end {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let got = got.lock().unwrap();
+        assert_eq!(got.len(), 2, "one call per landed decode: {got:?}");
+        assert!(got.iter().all(|l| !l.ok), "missing files land as failures");
+        assert_eq!(
+            got.iter().map(|l| (l.id, l.center)).collect::<Vec<_>>(),
+            vec![(1, true), (2, false)],
+            "the centre first, the read-ahead after it"
+        );
     }
 
     #[test]

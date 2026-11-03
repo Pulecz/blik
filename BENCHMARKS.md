@@ -52,6 +52,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-37 | 2026-11-03 | blik 0.6.53 (vendored eframe) vs e180ea7 (T-017, crates.io eframe 0.36.2) vs the same + libmpv loaded at the first video (D-214); glow, and vulkan for the last two | desktop headless | section "T-016: blik's start ... B-37": T-017 0 flagged PASS; the libmpv cut 7 flagged, all gains: window map 66.4 -> 29.9 ms, image 121.8 -> 81.6, open CPU 130 -> 90 ms, peak 196.8 -> 157.5 MB | 0202 |
 | B-38 | 2026-11-03 | bench.py as of a59a44a vs T-055's (bench_kit's probes, manifest version 2), the same blik a59a44a, glow | desktop headless | section "T-055: bench.py on bench_kit's probes ... B-38": 0 flagged PASS; its before batch against B-37's dlopen2 FAILs on the probe's delay only (image +7 ms, blik's stamps equal) | 0203 |
 | B-39 | 2026-11-03 | blik a59a44a through bench.py f4e3e83 + the strip seed; DP-1 `--quick` and the pics2 calibrate against 2026-10-11 | desktop DP-1 | section "T-016 + T-055 on DP-1 ... B-39": blik map 33.0 ms warm (T-016's bar 100 PASS); calibrate 12 of 12 found once blik's seed turns strip detection off | 0203 |
+| B-40 | 2026-11-03 (asked) | blik with T-156's stamps, formats set, the open peak split by `open_ahead_done` | testpc display (bench_kit) | pending: asked of bench_kit by handoff (T-156) | 0205 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,

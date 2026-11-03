@@ -894,6 +894,23 @@ impl App {
             },
             cache_bytes,
         );
+        if verbose {
+            // T-156: one line per decode that lands, read-ahead or the picture on screen; the bench counts
+            // the read-ahead ones that finished before its peak-memory read (bench.py `open_ahead_done`)
+            prefetch.set_on_landed(|l| {
+                let unix_ms = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis())
+                    .unwrap_or(0);
+                println!(
+                    "blik: landed unix_ms={unix_ms} id={} center={} ok={} decode_ms={:.1}",
+                    l.id,
+                    u8::from(l.center),
+                    u8::from(l.ok),
+                    l.decode_ms
+                );
+            });
+        }
         // The grid pool shares the same reactive wake (a repaint per landed thumbnail). Its width bounds peak
         // RSS (each worker holds a full-size decode); it comes from `[perf] thumb_workers` (default 6).
         let thumbs = Thumbnailer::new(move || ctx.request_repaint(), thumb_workers, thumb_cache);

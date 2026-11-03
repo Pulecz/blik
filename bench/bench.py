@@ -996,6 +996,7 @@ class Bench:
             return
         t_change, t_image, gray1, dur_max = det
         usage = tree_usage(proc.pid)  # T-123: read at once, the picture just reached the screen
+        usage_unix_ms = time.time() * 1000  # T-156: the read-ahead decodes that landed before this read
         add("open_t_map", "ms", (t_map - t0) * 1000, ident)
         add("open_t_change", "ms", ((t_change or t_image) - t0) * 1000, ident)
         add("open_t_image", "ms", (t_image - t0) * 1000, f"{ident}; probe_period_max={dur_max * 1000:.0f}ms")
@@ -1048,6 +1049,11 @@ class Bench:
                 ):
                     if key in stamps:
                         add(metric, "ms", stamps[key], desc)
+                # T-156: read-ahead decodes (blik's `landed ... center=0` lines) that landed before the peak read;
+                # testpc's formats peak falls into two modes per run, the lead being this race (B-36)
+                ahead = self.landed_before(usage_unix_ms)
+                if ahead is not None:
+                    add("open_ahead_done", "count", ahead, "read-ahead decodes landed before the open_vmhwm read (T-156)")
                 if "decode_ms" in stamps:
                     log("blik stamps: " + " ".join(f"{k}={stamps[k]:.0f}" for k in ("t_run_native", "t_event_loop", "t_window", "t_wgpu_instance", "t_wgpu_device", "t_integration", "t_egui_winit", "t_app_new", "t_first_frame", "mono_ms", "decode_ms", "scale_ms", "upload_ms") if k in stamps))
         if run == 1 and not grid:
@@ -1132,6 +1138,23 @@ class Bench:
                         return stamps
             time.sleep(0.01)
         return {}
+
+    def landed_before(self, unix_ms):
+        """How many read-ahead decodes blik reported landed (`blik: landed unix_ms=... center=0`, T-156) at or
+        before `unix_ms`; None for a blik that prints no such line (before T-156)."""
+        lines = [line for line in self.blik_out.read_bytes().decode(errors="replace").splitlines()
+                 if line.startswith("blik: landed ")]
+        if not lines:
+            return None
+        n = 0
+        for line in lines:
+            f = dict(field.partition("=")[::2] for field in line.split()[2:])
+            try:
+                if f.get("center") == "0" and float(f["unix_ms"]) <= unix_ms:
+                    n += 1
+            except (KeyError, ValueError):
+                continue
+        return n
 
     def run_next(self, viewer, cond, run, proc, gray1, dwell_ms, add, timeout=10):
         time.sleep(dwell_ms / 1000)
