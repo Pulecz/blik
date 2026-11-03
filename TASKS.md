@@ -85,7 +85,7 @@ T-065 -> T-070 -> T-077 (D-139: old rows first, then new ones).
 | T-077 | done 0133 | M | Spike S19: a WASM pixel filter and its cost | D-139, D-016, D-128, O-9 | One Rust pixel filter (a blur or levels) built to wasm32, run on a 24 MP frame under wasmtime (a JIT) and wasmi (a small interpreter), against the same filter compiled into blik: time per frame, the copy into and out of the plugin's memory, the binary weight each runtime adds, the start cost with no plugin loaded (must be 0), and a first list of host functions a plugin may call (O-9). The wasm32 standard library is an Arch package: its name and depends checked with `pacman -Si` when S19 starts, the owner installs it. The runtime stays after 1.0 unless the owner rules otherwise on the result (D-016, D-128). done when: spikes/wasm_filter RUN.md + RESULTS.md with a Verdict, and a D-row for the path |
 
 ## Next: the queue (owner rulings; 2026-11-02 split into the categories below, D-213)
-The order across the categories: T-017 (done 0201) -> T-016 -> T-055 (the plan of 2026-11-02:
+The order across the categories: T-017 (done 0201) -> T-016 (done 0202) -> T-055 (done 0203; the plan of 2026-11-02:
 D-212, eframe 0.36.2 carries the fix) -> T-163 (found by T-017, its slot UNVERIFIED) -> T-156 ->
 T-148 (D-213; its slot UNVERIFIED: the owner ruled Next, not the place) -> T-159 -> T-162 ->
 T-160 -> T-161 on S27's PASS -> T-153 -> T-127 batch 2 with T-131 -> T-126 -> T-146 -> T-147 ->
