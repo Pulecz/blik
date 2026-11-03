@@ -87,10 +87,12 @@ def one(rig, window, renderer):
         hidden = share(pid, IDLE_S)
         check(f"{renderer}: hidden CPU under {LIMIT} % of a thread", hidden < LIMIT, f"{hidden:.2f} % over {IDLE_S:.0f} s")
         print(f"  {renderer}: idle {idle:.2f} %, hidden {hidden:.2f} % of one thread")
-        # T-163: on vulkan a question to a hidden blik goes unanswered (0.6.53 too, before T-017); reported, not failed
+        # T-163 / D-215: on vulkan a question to a hidden blik goes unanswered (0.6.53 too, before T-017): egui-wgpu's
+        # pre_present_notify makes winit wait for a frame callback a hidden surface never gets, so no frame runs to
+        # answer it. A written limit, reported, not failed; the check below fails once it is gone
         answer = ask(ipc, "playlist-pos")
         if renderer == "vulkan" and answer != 0:
-            print(f"KNOWN {renderer}: blik answers its socket while hidden -- no answer in {ct.WAIT:.0f} s (T-163)")
+            print(f"KNOWN {renderer}: blik answers its socket while hidden -- no answer in {ct.WAIT:.0f} s (D-215)")
         else:
             check(f"{renderer}: blik answers its socket while hidden", answer == 0,
                   "T-163 no longer reproduces" if renderer == "vulkan" else f"got {answer!r}")

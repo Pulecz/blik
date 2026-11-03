@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0204 | 2026-11-03 | a hidden blik on vulkan answers no socket line: egui-wgpu's `pre_present_notify` makes winit wait for a frame callback a hidden Wayland surface never gets, so no frame runs; a written limit, glow answers (T-163) | (this) | D-215 |
 | 0203 | 2026-11-03 | bench.py measures through bench_kit's probes (window, region, uinput, gpumem, canaries) and writes the kit's version 2 manifest; one code path for both rigs; before / after the same blik 0 flagged (T-055, B-38) | (this) | D-115, D-117 |
 | 0202 | 2026-11-03 | blik's start: libmpv loads at the first video, no longer linked; headless the window maps 29.9 ms after launch (66.4 before), the picture 81.6 ms (121.8), 39 MB less peak (T-016, B-37) | (this) | D-214, D-182, O-13 |
 | 0201 | 2026-11-03 | blik on crates.io eframe `=0.36.2`; vendor/eframe and its start timers gone; `just idle-test` glow and vulkan 0.00 % idle and hidden; a hidden vulkan blik answers no socket question (T-163) (T-017) | (this) | D-212, O-7 |
