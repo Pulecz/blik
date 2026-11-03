@@ -48,7 +48,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-33 | 2026-10-29 | blik with T-151 (EXIF flips in place) vs 817c4fd, `scripts/memcap-test.py --formats jpg,jpg-turned` plus the 216 MP JPEG tagged orientation 3 and 5 (`--extra`) | desktop (headless) | orientation 3: 1748 -> 926 MB, shown at 1 GiB (was killed); 5: shown at 2 GiB with 1750 MB (was killed, three buffers); upright and 6 unchanged; times not results (another project's podman load, load1 8-12) | 0194 |
 | B-34 | 2026-10-29 | blik at 894e58d vs 817c4fd, `scripts/memcap-test.py --formats webp,webp-lossy`: a 12000 x 16383 WebP lossless and lossy | desktop (headless) | lossless 1728 MiB (about 2 x its 750 MiB RGBA plus the 168 MiB file), shown only at 2 GiB; lossy 821 MiB, shown at 1 GiB; both builds equal: libwebp's lossless decoder keeps its own ARGB picture (T-150 closed, stays) | - (TASKS T-150) |
 | B-35 | 2026-10-29 | blik with T-154 (quarter turns in strips) vs aff241a, `scripts/memcap-test.py --formats jpg-turned` plus the 216 MP JPEG at orientations 5 / 7 / 8 and a 17.7 MP camera photo at 6 (`--extra`), caps 512 .. 2048 MiB | desktop (headless) | 216 MP at 5 / 6 / 7 / 8: 1748 -> 1133 MiB, shown at 1.5 GiB where aff241a is killed, 1057-1071 ms against 653-709 (load1 9 -> 7 from the build before it: times indicative); the camera photo unchanged (203 vs 201 MiB, 67 ms): the whole decode below 100 MP | 0196 |
-| B-36 | 2026-10-30 | blik 0.6.52 vs 0.6.51 (tags), B-30's suite: public formats / camera / sizes, `--next` on camera and sizes, the four T-123 rows; ABBA, n = 20 a side | testpc, z20, laptop (desktop headless later, bench_kit:D-092) | section "0.6.52 against 0.6.51 ... B-36": 8 of 9 compares PASS, laptop formats FAIL on a lower open peak (311 -> 289 MiB); every time and CPU row unflagged; testpc's formats peak bimodal (T-156) | 0197 |
+| B-36 | 2026-10-30 | blik 0.6.52 vs 0.6.51 (tags), B-30's suite: public formats / camera / sizes, `--next` on camera and sizes, the four T-123 rows; ABBA, n = 20 a side | testpc, z20, laptop; desktop headless 2026-11-03 (bench_kit:D-092) | section "0.6.52 against 0.6.51 ... B-36": 8 of 9 display compares PASS, desktop headless 3 of 3 PASS, laptop formats FAIL on a lower open peak (311 -> 289 MiB); every time and CPU row unflagged; testpc's formats peak bimodal (T-156) | 0197 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -249,6 +249,9 @@ compare-b36-<set>.txt` (z20 is the host `toshiba` in the manifests).
 | laptop | formats | 1 flagged, FAIL | 176.6 / 176.3 | 311 / 289 (lower) | 220 / 220 | - | - | - |
 | laptop | camera | 0 flagged, PASS | 193.1 / 192.6 | 245 / 241 | 240 / 240 | 34.5 / 34.5 | 80 / 80 | 371 / 371 |
 | laptop | sizes | 0 flagged, PASS | 160.1 / 160.4 | 250 / 250 | 210 / 210 | 34.8 / 35.0 | 10 / 10 | 341 / 341 |
+| desktop headless | formats | 0 flagged, PASS | 106.2 / 106.2 | 223.9 / 224.3 | 110 / 110 | - | - | - |
+| desktop headless | camera | 0 flagged, PASS | 122.1 / 122.3 | 194.4 / 194.2 | 130 / 130 | 27.3 / 27.9 | 55 / 50 (iqr) | 331.4 / 332.9 |
+| desktop headless | sizes | 0 flagged, PASS | 91.2 / 91.8 | 206.1 / 206.3 | 110 / 110 | 21.4 / 21.3 | 0 / 0 | 369.8 / 369.8 |
 
 - No time and no CPU row moved on any box: 0.6.52's decode changes (T-143, T-149, T-151,
   T-154) cost nothing on these sets.
@@ -259,6 +262,16 @@ compare-b36-<set>.txt` (z20 is the host `toshiba` in the manifests).
   in no column; the cause is UNVERIFIED (T-156). testpc camera 350 -> 364 (+4 %, p 0.076,
   under the threshold).
 - laptop's sizes next CPU of 10 ms is one 10 ms tick: below the row's resolution.
+- desktop's half (bench_kit's run 2026-11-03 01:29-01:45, bench_kit journal 0108, queue
+  `nights/2026-11-03-blik-b36-headless.toml`): `--rig headless`, the same builds, order and sets,
+  driven by this repo's `bench/` at c485232 from a staged copy; 19 of 19 steps rc 0, every CSV
+  valid, foreign busy cores on the own L3 a mean of 0.38 at most. Its screen times are the
+  headless rig's, for this A/B only (bench_kit:D-031, D-040). Every other row, `open_t_map`,
+  `probe_delta_internal` and the `blik_*` stamps among them, inside the threshold. The formats
+  open peak is unimodal there on both builds (0.6.51 221-228 MiB, 0.6.52 221-227): testpc's two
+  modes do not show on desktop headless (T-156). Compares and CSVs on desktop under
+  `~/tmp/bench-desktop-2026-11-03/` (`compare-b36-<set>.txt`, `blik-b36/.../bench/results/
+  2026-11-03-desktop-public-<set>-headless-<tag>.csv`).
 
 ## T-081: big JPEGs on DP-1 (2026-10-15, blik 0.6.38, run t081-dp1 by bench_kit)
 The same chunks as baseline-public, with swayimg and qView as controls; journal 0151 has the
