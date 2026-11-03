@@ -10,7 +10,8 @@ arch=('x86_64')
 # No url: local-only project, no public repository (namcap "Missing url" is answered here;
 # 0.6.0 and earlier carried an invented github.com URL).
 license=('GPL-3.0-or-later')
-# Linked (namcap): libturbojpeg (`turbo` feature, pkg-config), libheif (`heif` feature),
+# Linked (namcap): libturbojpeg (`turbo` feature, pkg-config), libheif (`heif` feature; >= 1.19
+# for its tile API, blik's own FFI in heif_tiles.rs, T-148, D-216),
 # libdeflate (`png-squeeze`: oxipng's system-libdeflate, pkg-config).
 # dlopen'd at run time, so namcap reports them "may not be needed" - they ARE needed (libmpv.so.2
 # from mpv at the first video, `video`, T-116, D-214: linked, it cost every start 25-30 ms; the
@@ -18,7 +19,7 @@ license=('GPL-3.0-or-later')
 # libvulkan.so.1 for winit / wgpu to load; libEGL.so.1 / libGL from libglvnd for the glow
 # renderer, the default of a build with `video`, D-179). fontconfig dropped in 0.6.1: neither linked nor
 # loaded, and blik never asks resvg's fontdb for system fonts (no load_system_fonts call).
-depends=('glibc' 'libgcc' 'libjpeg-turbo' 'libheif' 'libwebp' 'libdeflate' 'libjxl'
+depends=('glibc' 'libgcc' 'libjpeg-turbo' 'libheif>=1.19' 'libwebp' 'libdeflate' 'libjxl'
          'mpv' 'wayland' 'libxkbcommon' 'vulkan-icd-loader' 'libglvnd')
 makedepends=('cargo' 'rust-wasm')
 optdepends=('vulkan-driver: [perf] renderer = "vulkan" (wgpu; the default without `video`)'

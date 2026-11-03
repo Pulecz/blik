@@ -1,0 +1,359 @@
+//! A grid HEIF / AVIF decoded tile by tile into blik's one RGBA buffer (T-148, D-216).
+//!
+//! libheif's whole-picture decode builds its own RGBA picture, which blik then copies into its buffer:
+//! a 216 MP grid HEIF held both at once, 2.24x its RGBA (1840 MiB), and was killed under a 1.5 GiB
+//! cap. Here each tile of the grid is decoded on its own and its rows are copied straight into the one
+//! buffer blik keeps; S25 (journal 0191) measured 1.37x (1129 MiB) and 0.81x today's time with one
+//! libheif context per worker on 4 workers (a shared context decodes one tile at a time), pixels equal.
+//!
+//! libheif-rs 1.1 cannot reach libheif's tile API (libheif >= 1.19), so this is blik's own FFI to the
+//! thirteen functions it needs, as `webp.rs` does for libwebp; the S25 spike's code is not reused.
+//!
+//! [`decode`] answers `Ok(None)` for every picture it leaves to the whole-picture path: one tile (most
+//! HEIF / AVIF files), a transformed picture (`irot` / `imir` / `clap`: its tiles sit in another
+//! coordinate system), tiles that do not cover the picture, or extra dimensions.
+
+use crate::{DecodeError, DecodedImage};
+use std::ffi::{c_char, c_int, c_void, CStr};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Mutex;
+
+/// Workers that decode tiles; S25: 4 match libheif's own 4 threads in time, each extra one costs
+/// 15-28 MiB on 2048 px tiles.
+const WORKERS: usize = 4;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct HeifError {
+    code: c_int,
+    subcode: c_int,
+    message: *const c_char,
+}
+
+/// `struct heif_image_tiling` (libheif/heif_tiling.h, version 1).
+#[repr(C)]
+#[derive(Default)]
+struct Tiling {
+    version: c_int,
+    num_columns: u32,
+    num_rows: u32,
+    tile_width: u32,
+    tile_height: u32,
+    image_width: u32,
+    image_height: u32,
+    top_offset: u32,
+    left_offset: u32,
+    number_of_extra_dimensions: u8,
+    extra_dimension_size: [u32; 8],
+}
+
+enum Ctx {}
+enum Handle {}
+enum Image {}
+
+const COLORSPACE_RGB: c_int = 1; // heif_colorspace_RGB
+const CHROMA_INTERLEAVED_RGBA: c_int = 11; // heif_chroma_interleaved_RGBA: 8 bits a channel, as today's path
+const CHANNEL_INTERLEAVED: c_int = 10; // heif_channel_interleaved
+
+#[link(name = "heif")]
+extern "C" {
+    fn heif_context_alloc() -> *mut Ctx;
+    fn heif_context_free(ctx: *mut Ctx);
+    fn heif_context_read_from_memory_without_copy(
+        ctx: *mut Ctx,
+        mem: *const c_void,
+        size: usize,
+        options: *const c_void,
+    ) -> HeifError;
+    fn heif_context_get_primary_image_handle(ctx: *mut Ctx, out: *mut *mut Handle) -> HeifError;
+    fn heif_image_handle_release(handle: *const Handle);
+    fn heif_image_handle_get_item_id(handle: *const Handle) -> u32;
+    fn heif_item_get_transformation_properties(
+        ctx: *const Ctx,
+        id: u32,
+        out_list: *mut u32,
+        count: c_int,
+    ) -> c_int;
+    fn heif_image_handle_get_image_tiling(
+        handle: *const Handle,
+        process_image_transformations: c_int,
+        out: *mut Tiling,
+    ) -> HeifError;
+    fn heif_image_handle_decode_image_tile(
+        handle: *const Handle,
+        out: *mut *mut Image,
+        colorspace: c_int,
+        chroma: c_int,
+        options: *const c_void,
+        tile_x: u32,
+        tile_y: u32,
+    ) -> HeifError;
+    fn heif_image_get_plane_readonly2(
+        image: *const Image,
+        channel: c_int,
+        out_stride: *mut usize,
+    ) -> *const u8;
+    fn heif_image_get_width(image: *const Image, channel: c_int) -> c_int;
+    fn heif_image_get_height(image: *const Image, channel: c_int) -> c_int;
+    fn heif_image_release(image: *const Image);
+}
+
+fn check(e: HeifError, what: &str) -> Result<(), DecodeError> {
+    if e.code == 0 {
+        return Ok(());
+    }
+    let msg = if e.message.is_null() {
+        String::new()
+    } else {
+        // SAFETY: libheif's error text is a NUL-terminated static string
+        unsafe { CStr::from_ptr(e.message) }
+            .to_string_lossy()
+            .into_owned()
+    };
+    Err(DecodeError::Format(format!("heif {what}: {msg}")))
+}
+
+/// A libheif context over bytes the caller keeps alive, and its primary picture's handle.
+struct Opened<'a> {
+    ctx: *mut Ctx,
+    handle: *mut Handle,
+    _bytes: std::marker::PhantomData<&'a [u8]>,
+}
+
+impl<'a> Opened<'a> {
+    fn new(bytes: &'a [u8]) -> Result<Self, DecodeError> {
+        // SAFETY: a fresh context; libheif reads `bytes` without copying, and `Opened` borrows them for
+        // its whole life ('a), so they outlive the context
+        let ctx = unsafe { heif_context_alloc() };
+        if ctx.is_null() {
+            return Err(DecodeError::Format("heif: no context".into()));
+        }
+        let mut opened = Opened {
+            ctx,
+            handle: std::ptr::null_mut(),
+            _bytes: std::marker::PhantomData,
+        };
+        // SAFETY: a live context and a pointer / length of live bytes
+        check(
+            unsafe {
+                heif_context_read_from_memory_without_copy(
+                    ctx,
+                    bytes.as_ptr().cast(),
+                    bytes.len(),
+                    std::ptr::null(),
+                )
+            },
+            "read",
+        )?;
+        // SAFETY: a context that read the file; the handle is released in Drop
+        check(
+            unsafe { heif_context_get_primary_image_handle(ctx, &mut opened.handle) },
+            "primary picture",
+        )?;
+        Ok(opened)
+    }
+
+    /// The grid's tiling as stored, or None when blik leaves the picture to the whole-picture path.
+    fn tiling(&self) -> Result<Option<Tiling>, DecodeError> {
+        // SAFETY: a live handle and context
+        let transforms = unsafe {
+            heif_item_get_transformation_properties(
+                self.ctx,
+                heif_image_handle_get_item_id(self.handle),
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        if transforms != 0 {
+            return Ok(None);
+        }
+        let mut t = Tiling {
+            version: 1,
+            ..Tiling::default()
+        };
+        // SAFETY: a live handle and a version-1 struct to fill
+        check(
+            unsafe { heif_image_handle_get_image_tiling(self.handle, 0, &mut t) },
+            "tiling",
+        )?;
+        let covers = u64::from(t.num_columns) * u64::from(t.tile_width) >= u64::from(t.image_width)
+            && u64::from(t.num_rows) * u64::from(t.tile_height) >= u64::from(t.image_height);
+        let plain = t.number_of_extra_dimensions == 0 && t.top_offset == 0 && t.left_offset == 0;
+        // more than one tile, and few enough to count in a u32 (a grid holds at most 256 x 256)
+        let tiles = u64::from(t.num_columns) * u64::from(t.num_rows);
+        let tiled = (2..=1 << 20).contains(&tiles) && t.tile_width > 0 && t.tile_height > 0;
+        Ok((covers && plain && tiled).then_some(t))
+    }
+
+    /// Decode tile (x, y) of the grid into a picture of its own (released when dropped).
+    fn decode_tile(&self, x: u32, y: u32) -> Result<Tile, DecodeError> {
+        let mut image = std::ptr::null_mut();
+        // SAFETY: a live handle; libheif allocates the tile's picture, which `Tile` releases
+        check(
+            unsafe {
+                heif_image_handle_decode_image_tile(
+                    self.handle,
+                    &mut image,
+                    COLORSPACE_RGB,
+                    CHROMA_INTERLEAVED_RGBA,
+                    std::ptr::null(),
+                    x,
+                    y,
+                )
+            },
+            "tile",
+        )?;
+        if image.is_null() {
+            return Err(DecodeError::Format(format!(
+                "heif tile {x},{y}: no picture"
+            )));
+        }
+        Ok(Tile(image))
+    }
+}
+
+/// One decoded tile, released once when dropped.
+struct Tile(*mut Image);
+
+impl Drop for Tile {
+    fn drop(&mut self) {
+        // SAFETY: the picture libheif gave `decode_tile`, released once
+        unsafe { heif_image_release(self.0) };
+    }
+}
+
+impl Tile {
+    /// Copy this tile, column `x` of the grid, into `band` (the picture's rows of its tile row,
+    /// `width` pixels each), clipped where the grid overhangs the picture.
+    fn paste(&self, x: u32, t: &Tiling, band: &mut [u8], width: usize) -> Result<(), DecodeError> {
+        let mut stride = 0usize;
+        // SAFETY: a live decoded picture; the plane stays valid until the picture is released
+        let data =
+            unsafe { heif_image_get_plane_readonly2(self.0, CHANNEL_INTERLEAVED, &mut stride) };
+        // SAFETY: as above
+        let (tw, th) = unsafe {
+            (
+                heif_image_get_width(self.0, CHANNEL_INTERLEAVED),
+                heif_image_get_height(self.0, CHANNEL_INTERLEAVED),
+            )
+        };
+        let (Ok(tw), Ok(th)) = (usize::try_from(tw), usize::try_from(th)) else {
+            return Err(DecodeError::Format("heif tile: no size".into()));
+        };
+        if data.is_null() || stride < tw * 4 {
+            return Err(DecodeError::Format("heif tile: no RGBA plane".into()));
+        }
+        let x0 = x as usize * t.tile_width as usize;
+        let rows_in_band = band.len() / (width * 4);
+        let cols = (t.tile_width as usize).min(width.saturating_sub(x0));
+        let rows = (t.tile_height as usize).min(rows_in_band);
+        if tw < cols || th < rows {
+            return Err(DecodeError::Format(format!(
+                "heif tile column {x}: {tw} x {th}, smaller than its {cols} x {rows} place"
+            )));
+        }
+        if rows == 0 || cols == 0 {
+            return Ok(());
+        }
+        // SAFETY: libheif's plane holds `th` rows of `stride` bytes (stride >= tw * 4); the slice
+        // covers the first `rows` rows up to `cols * 4` bytes in the last, all inside it
+        let plane = unsafe { std::slice::from_raw_parts(data, stride * (rows - 1) + cols * 4) };
+        for r in 0..rows {
+            let dst = (r * width + x0) * 4;
+            band[dst..dst + cols * 4].copy_from_slice(&plane[r * stride..r * stride + cols * 4]);
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Opened<'_> {
+    fn drop(&mut self) {
+        // SAFETY: release what `new` took, each once; a null handle (a failed read) is skipped
+        unsafe {
+            if !self.handle.is_null() {
+                heif_image_handle_release(self.handle);
+            }
+            heif_context_free(self.ctx);
+        }
+    }
+}
+
+/// The picture's rows cut in one band per tile row: disjoint slices of the one buffer, each
+/// behind its own lock, held only while a decoded tile is copied in.
+type Bands<'b> = [Mutex<&'b mut [u8]>];
+
+/// One worker's loop: take the next tile in row order, decode it, copy it into its band. Tiles,
+/// not tile rows, are handed out, so no worker idles while another finishes a row (a 12 MP phone
+/// grid has 6 rows for 4 workers). On an error the counter is pushed past the end and the others
+/// stop at their next tile.
+fn work(
+    opened: &Opened<'_>,
+    bands: &Bands<'_>,
+    next: &AtomicU32,
+    t: &Tiling,
+    width: usize,
+) -> Result<(), DecodeError> {
+    let total = t.num_columns * t.num_rows;
+    loop {
+        let i = next.fetch_add(1, Ordering::Relaxed);
+        if i >= total {
+            return Ok(());
+        }
+        let (x, y) = (i % t.num_columns, i / t.num_columns);
+        let pasted = opened.decode_tile(x, y).and_then(|tile| {
+            let mut band = bands[y as usize].lock().unwrap_or_else(|p| p.into_inner());
+            tile.paste(x, t, &mut band, width)
+        });
+        if pasted.is_err() {
+            next.store(total, Ordering::Relaxed);
+            return pasted;
+        }
+    }
+}
+
+/// The grid picture of `bytes` decoded tile by tile into one RGBA buffer, upright as stored, or
+/// `Ok(None)` when it is left to the whole-picture path (see the module note). `max_mb` is blik's
+/// decode ceiling (D-202), checked before the buffer exists.
+pub fn decode(bytes: &[u8], max_mb: usize) -> Result<Option<DecodedImage>, DecodeError> {
+    let first = Opened::new(bytes)?;
+    let Some(t) = first.tiling()? else {
+        return Ok(None);
+    };
+    crate::decode::check_size(t.image_width, t.image_height, max_mb)?;
+    let (width, height) = (t.image_width as usize, t.image_height as usize);
+    let mut rgba = vec![0u8; width * height * 4];
+    let bands: Vec<Mutex<&mut [u8]>> = rgba
+        .chunks_mut(t.tile_height as usize * width * 4)
+        .map(Mutex::new)
+        .collect();
+    let next = AtomicU32::new(0);
+    let workers = WORKERS
+        .min((t.num_columns * t.num_rows) as usize)
+        .min(std::thread::available_parallelism().map_or(1, |n| n.get()))
+        .max(1);
+    let results: Vec<Result<(), DecodeError>> = std::thread::scope(|s| {
+        // workers 1.. on their own threads, each with its own libheif context: a shared context
+        // decodes one tile at a time (S25); this thread is worker 0, on the context it already has
+        let spawned: Vec<_> = (1..workers)
+            .map(|_| {
+                let (bands, next, t) = (&bands[..], &next, &t);
+                s.spawn(move || work(&Opened::new(bytes)?, bands, next, t, width))
+            })
+            .collect();
+        let mut results = vec![work(&first, &bands, &next, &t, width)];
+        results.extend(spawned.into_iter().map(|w| {
+            w.join()
+                .unwrap_or_else(|_| Err(DecodeError::Format("heif: a tile worker panicked".into())))
+        }));
+        results
+    });
+    drop(bands);
+    for r in results {
+        r?;
+    }
+    Ok(Some(DecodedImage {
+        width: t.image_width,
+        height: t.image_height,
+        rgba,
+    }))
+}

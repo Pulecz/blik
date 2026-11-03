@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0206 | 2026-11-03 | a HEIF / AVIF grid decodes tile by tile into blik's one buffer through blik's own FFI to libheif's tile API: 216 MP 1857 -> 1053 MiB, shown under 1.5 GiB; a 12 MP phone grid 0.83x the time (T-148, B-41) | (this) | D-216 |
 | 0205 | 2026-11-03 | `--verbose` prints a line per decode that lands (`blik: landed`), the bench counts the read-ahead ones before its peak read (`open_ahead_done`); testpc's run asked of bench_kit (T-156, B-40) | (this) | D-183 |
 | 0204 | 2026-11-03 | a hidden blik on vulkan answers no socket line: egui-wgpu's `pre_present_notify` makes winit wait for a frame callback a hidden Wayland surface never gets, so no frame runs; a written limit, glow answers (T-163) | (this) | D-215 |
 | 0203 | 2026-11-03 | bench.py measures through bench_kit's probes (window, region, uinput, gpumem, canaries) and writes the kit's version 2 manifest; one code path for both rigs; before / after the same blik 0 flagged (T-055, B-38) | (this) | D-115, D-117 |

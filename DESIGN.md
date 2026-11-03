@@ -1490,6 +1490,7 @@ missing here.
 | D-213 | 2026-11-03 | T-148 (HEIF / AVIF grid pictures tile by tile) moves into Next: no task waits past the public release, so D-151 holds for every row again and D-207's "after the public release" is SUPERSEDED. Its slot: after T-156, UNVERIFIED (the owner ruled Next, not the place). TASKS's "Next, in order" is split into categories (Startup and toolkit, Pictures, Videos, Bench, Viewer and files, Comics and strips, Research) under one queue line; Plugins and "Before 1.0" stay; the "After the public release" section is gone | 19.1, TASKS | owner 2026-11-02 ("Comics related tasks can be it's own categories / More categories for next in order please, there is too many"), 2026-11-03 ("T-148 has to be moved to next, no task is planned after public release") |
 | D-214 | 2026-11-03 | libmpv.so.2 is loaded at the first video (`dlopen` + `dlsym` of blik's 20 libmpv functions, once a process), no longer linked: a linked libmpv put its ~190 libraries (ffmpeg, gnutls, pipewire, SDL3 ...) and their constructors in front of every start, 25-30 ms before main() even for a picture (`blik --version` 31.1 -> 6.4 ms, `ldd` 209 -> 25 libraries; T-016, journal 0202). The first video pays the load instead. The `mpv` package stays a runtime dependency of the package; a box without a loadable libmpv refuses a video with "cannot load libmpv.so.2 (the mpv package): <the loader's reason>" on the plate and in the grid. Amends D-182 (how libmpv is reached) | 21, T-016 | owner 2026-11-02 (the plan: every blik-side start cost of 10 ms or more gets a cut or a reason) |
 | D-215 | 2026-11-03 | A blik on `[perf] renderer = "vulkan"` (wgpu) whose Wayland window nobody shows answers no socket line until it is shown: egui-wgpu calls winit's `pre_present_notify` before each present, so winit delivers `RedrawRequested` only on the compositor's frame callback, which a hidden surface never gets; blik answers IPC in `App::logic`, inside the frame, and eframe's own invisible-window path never fires on Wayland (winit reports visible and minimized as unknown). glow (the package default, D-179) does not call it and answers. Kept as a written limit: a fix needs a patched eframe / egui-wgpu (D-212 removed the fork) or a second answering path off the window thread (a per-frame snapshot for `get_property`; commands would still wait). Revisit when a vulkan user drives blik over IPC | 15 | T-163, journal 0204: a gdb backtrace of the hidden window thread idle in winit's poller (`calloop` `Poll::poll`), not in a present (journal 0201's lead disproved); egui-wgpu 0.36.2 src/winit.rs:761 |
+| D-216 | 2026-11-03 | A HEIF / AVIF grid picture (more than one tile, no `irot` / `imir` / `clap`, no tile offsets or extra dimensions, tiles covering the picture) is decoded tile by tile into blik's one RGBA buffer through blik's own FFI to libheif's tile API (`crates/blik-core/src/heif_tiles.rs`: `heif_image_handle_get_image_tiling`, `heif_image_handle_decode_image_tile`), on up to 4 workers that take one tile at a time (whole tile rows left a worker idle: 1.11x the time on a 12 MP phone grid of 6 rows), each with its own libheif context over the same bytes (one shared context decodes one tile at a time, S25); every other picture keeps libheif's whole-picture decode. libheif-rs 1.1 cannot reach the tile API, so the FFI is blik's, as `webp.rs` is for libwebp, and the package needs libheif >= 1.19 (the API's first release; Arch has 1.23.7). A tile error fails the picture loudly, never a second try on the other path. A transformed grid keeps today's path: its tiles sit in the stored, not the shown, coordinates | 19.1 | T-148, D-213, S25 (journal 0191: 1.37x, 0.81x the time), journal 0206, image_viewer_organizator:B-41: the 216 MP grid HEIF 1857 -> 1052-1054 MiB (1.28x its RGBA), shown under a 1.5 GiB cap where 0.6.53 is killed; a 12 MP phone grid HEIC 138 -> 114.5 ms (0.83x); two committed grid fixtures (one with alpha) byte-equal to the whole-picture path |
 
 ## 12. Extensibility architecture
 
@@ -2088,14 +2089,17 @@ Status: AGREED 2026-10-25 (the owner: "Own camp, 2 GB, configurable"); built, jo
   / 4 in place and the flip of 5 / 7 (T-151; orientation 3 1748 -> 926 MB). Orientations 6 / 8
   keep a turned copy under 100 MP; from 100 MP they decode in 4 strips straight into the turned
   picture (T-154, D-209; 216 MP 1748 -> 1133 MiB at 1.6x the time; S26 found no in-place quarter
-  turn within 1.3x the time, and the owner took the strips above the size). HEIF / AVIF keep libheif's picture
-  plus blik's copy: S25 decoded grid tiles into one buffer at 1.37x RGBA and 0.81x the time on 4
-  workers, FAIL on its 1.10x bar; not before the public release (D-207, T-148; SUPERSEDED
-  2026-11-03 by D-213: T-148 is in Next). Lossless WebP
+  turn within 1.3x the time, and the owner took the strips above the size). HEIF / AVIF grid
+  pictures decode tile by tile into the one buffer (T-148, D-216, journal 0206; 216 MP 1857 ->
+  1052-1054 MiB, 1.28x RGBA, shown under 1.5 GiB; a 12 MP phone grid 0.83x the time, B-41); a
+  one-tile or transformed HEIF keeps
+  libheif's picture plus blik's copy (S25 had FAILed its 1.10x bar at 1.37x; D-207 SUPERSEDED by
+  D-213, the build ran in Next). Lossless WebP
   stays at 2x: libwebp's decoder keeps its own ARGB picture (vp8l_dec.c), lossy WebP is 1x
   (B-34, T-150 closed).
   Unchanged at about 2x their RGBA, each a row: HEIF (T-148), JPEG XL with no ceiling check
-  (T-149), lossless WebP (T-150), EXIF-turned pictures (T-151).
+  (T-149), lossless WebP (T-150), EXIF-turned pictures (T-151). (Each row since done or closed:
+  T-148 0206, T-149 0193, T-150 closed, T-151 0194.)
 
 ## 20. Strip view (T-085; D-156, D-174, D-177)
 BUILT 2026-10-16 (journal 0163). A tall strip (blik-strip-v1, D-174: on the displayed size,

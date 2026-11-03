@@ -42,7 +42,7 @@ pub fn open_image(path: &std::path::Path) -> image::ImageResult<image::DynamicIm
 
 /// Refuse a picture whose RGBA pixels alone pass the ceiling, before a decoder allocates them; the
 /// message names the size, the need, the limit and the key that moves it.
-fn check_size(width: u32, height: u32, max_mb: usize) -> Result<(), DecodeError> {
+pub(crate) fn check_size(width: u32, height: u32, max_mb: usize) -> Result<(), DecodeError> {
     let need = u64::from(width) * u64::from(height) * 4;
     if need > max_mb as u64 * 1024 * 1024 {
         return Err(DecodeError::Format(format!(
@@ -471,7 +471,20 @@ mod heif {
     use super::{DecodeError, DecodedImage};
     use libheif_rs::{ColorSpace, HeifContext, LibHeif, RgbChroma};
 
+    /// A grid picture (several tiles, untransformed) tile by tile into one buffer (T-148, D-216),
+    /// anything else through libheif's whole-picture decode.
     pub fn decode_heif(bytes: &[u8], max_mb: usize) -> Result<DecodedImage, DecodeError> {
+        match crate::heif_tiles::decode(bytes, max_mb)? {
+            Some(image) => Ok(image),
+            None => decode_heif_whole(bytes, max_mb),
+        }
+    }
+
+    /// libheif's own RGBA picture, copied into blik's buffer: both are held at once (2x the RGBA).
+    pub(super) fn decode_heif_whole(
+        bytes: &[u8],
+        max_mb: usize,
+    ) -> Result<DecodedImage, DecodeError> {
         let lib = LibHeif::new();
         let ctx = HeifContext::read_from_bytes(bytes)
             .map_err(|e| DecodeError::Format(format!("heif: {e}")))?;
@@ -889,6 +902,43 @@ mod tests {
     #[cfg(feature = "heif")]
     fn near(got: [u8; 4], want: [u8; 4]) -> bool {
         got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 12)
+    }
+
+    /// `grid-64.heic`: 200 x 130, a gradient under an 8 px checker, cut into a 4 x 3 grid of 64 px
+    /// tiles that overhang the right and bottom edges (`heif-enc --cut-tiles 64 -q 90`). The tile
+    /// path must give the whole-picture path's bytes exactly (D-051, T-148).
+    /// `grid-alpha-64.heic`: the same picture with a top-to-bottom alpha ramp (255 to 30), an alpha
+    /// grid beside the colour grid.
+    #[cfg(feature = "heif")]
+    #[test]
+    fn grid_heic_tile_by_tile_equals_the_whole_picture() {
+        for (name, corner_alpha) in [("grid-64.heic", 255), ("grid-alpha-64.heic", 30)] {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("testdata")
+                .join(name);
+            let bytes = std::fs::read(path).unwrap();
+            let tiled = crate::heif_tiles::decode(&bytes, 64)
+                .unwrap()
+                .unwrap_or_else(|| panic!("{name}: a 4 x 3 grid takes the tile path"));
+            let whole = heif::decode_heif_whole(&bytes, 64).unwrap();
+            assert_eq!((tiled.width, tiled.height), (200, 130), "{name}");
+            assert_eq!((whole.width, whole.height), (200, 130), "{name}");
+            assert!(
+                tiled.rgba == whole.rgba,
+                "{name}: tile path differs from the whole picture"
+            );
+            // the edges past the last full tile are written, not left zero
+            let a = pixel(&tiled, 199, 129)[3];
+            assert!(a.abs_diff(corner_alpha) <= 12, "{name}: corner alpha {a}");
+        }
+        // a one-tile AVIF is left to the whole-picture path
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/yuv420.avif");
+        assert!(crate::heif_tiles::decode(&std::fs::read(path).unwrap(), 64)
+            .unwrap()
+            .is_none());
+        // the ceiling is checked before the buffer: 200 x 130 x 4 = 104000 bytes > 0 MB
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/grid-64.heic");
+        assert!(crate::heif_tiles::decode(&std::fs::read(path).unwrap(), 0).is_err());
     }
 
     #[cfg(feature = "heif")]

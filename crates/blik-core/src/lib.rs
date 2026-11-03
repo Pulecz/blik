@@ -22,6 +22,8 @@ pub mod edl;
 pub mod encode;
 pub mod exif;
 pub mod fileops;
+#[cfg(feature = "heif")]
+mod heif_tiles;
 pub mod history;
 pub mod input;
 #[cfg(feature = "ipc")]
