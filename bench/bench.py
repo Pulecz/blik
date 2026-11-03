@@ -27,6 +27,7 @@ never touched.
 """
 import argparse
 import csv
+import hashlib
 import json
 import locale
 import os
@@ -247,6 +248,14 @@ class GpuLoad:
 
 # What `just bench-build` compiles in (justfile); the preflight refuses a blik without them.
 BENCH_FEATURES = ("turbo", "heif", "libwebp", "jxl")
+
+
+def seed_digest(seed):
+    """sha256 over a seed dir's relative paths and bytes: changes when any seed file does."""
+    h = hashlib.sha256()
+    for f in sorted(p for p in seed.rglob("*") if p.is_file()):
+        h.update(str(f.relative_to(seed)).encode() + b"\0" + f.read_bytes() + b"\0")
+    return h.hexdigest()
 
 
 def wait_for(pred, timeout, period=0.005):
@@ -505,11 +514,15 @@ class Bench:
             # A blik entry under another name (bench_kit's blik-d0 .. blik-d200) gets blik's seed: without it
             # every run shows the first-run chrome question over a dimmed picture (z20, 2026-10-16: fit 0.55-0.87).
             seed = HERE / "seed" / "blik"
-        if seed.exists() and not (base / ".seeded").exists():
+        # The scratch XDG dirs live across batches; `.seeded` holds the seed's digest, so a changed seed lands
+        # in the next batch (a bare marker kept the old one: strip_detect never reached blik, journal 0203).
+        stamp = base / ".seeded"
+        digest = seed_digest(seed) if seed.exists() else None
+        if digest and (not stamp.exists() or stamp.read_text().strip() != digest):
             # oculante keeps its config.json under XDG_DATA_HOME (`seed_into = "data"` in viewers.toml)
             into = env["XDG_DATA_HOME"] if viewer.spec.get("seed_into") == "data" else env["XDG_CONFIG_HOME"]
             shutil.copytree(seed, Path(into), dirs_exist_ok=True)
-            (base / ".seeded").touch()
+            stamp.write_text(digest + "\n")
         env.update(viewer.spec.get("env", {}))
         env[TOKEN_VAR] = self.token
         return env

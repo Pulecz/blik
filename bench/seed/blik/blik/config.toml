@@ -2,3 +2,9 @@
 # the first-run question away, and every published number stays `minimal`.
 [ui]
 chrome = "minimal"
+
+# Every viewer in a comparison fits the whole picture; blik opens a strip (height >= 3 x width and
+# >= 3000 px, D-156) fitted to its width, which a probe square placed on the whole-picture fit never
+# matches (pics2's 1342x11035 screenshot, DP-1 calibrate 2026-11-03, journal 0203).
+[view]
+strip_detect = false

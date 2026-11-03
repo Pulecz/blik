@@ -51,6 +51,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-36 | 2026-10-30 | blik 0.6.52 vs 0.6.51 (tags), B-30's suite: public formats / camera / sizes, `--next` on camera and sizes, the four T-123 rows; ABBA, n = 20 a side | testpc, z20, laptop; desktop headless 2026-11-03 (bench_kit:D-092) | section "0.6.52 against 0.6.51 ... B-36": 8 of 9 display compares PASS, desktop headless 3 of 3 PASS, laptop formats FAIL on a lower open peak (311 -> 289 MiB); every time and CPU row unflagged; testpc's formats peak bimodal (T-156) | 0197 |
 | B-37 | 2026-11-03 | blik 0.6.53 (vendored eframe) vs e180ea7 (T-017, crates.io eframe 0.36.2) vs the same + libmpv loaded at the first video (D-214); glow, and vulkan for the last two | desktop headless | section "T-016: blik's start ... B-37": T-017 0 flagged PASS; the libmpv cut 7 flagged, all gains: window map 66.4 -> 29.9 ms, image 121.8 -> 81.6, open CPU 130 -> 90 ms, peak 196.8 -> 157.5 MB | 0202 |
 | B-38 | 2026-11-03 | bench.py as of a59a44a vs T-055's (bench_kit's probes, manifest version 2), the same blik a59a44a, glow | desktop headless | section "T-055: bench.py on bench_kit's probes ... B-38": 0 flagged PASS; its before batch against B-37's dlopen2 FAILs on the probe's delay only (image +7 ms, blik's stamps equal) | 0203 |
+| B-39 | 2026-11-03 | blik a59a44a through bench.py f4e3e83 + the strip seed; DP-1 `--quick` and the pics2 calibrate against 2026-10-11 | desktop DP-1 | section "T-016 + T-055 on DP-1 ... B-39": blik map 33.0 ms warm (T-016's bar 100 PASS); calibrate 12 of 12 found once blik's seed turns strip detection off | 0203 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -270,6 +271,27 @@ jobs running, 8 GB swapped), which the session's CPU-only idle guard did not see
   capture 6.1 -> 5.7 ms, peak 157.4 / 157.4 MB, blik's stamps equal.
 - `bench/manifest.py --diff` from a version 1 manifest (t016-dlopen2) to version 2 (t055-after):
   "other packages changed: 0", no kernel, graphics or GPU line.
+
+## T-016 + T-055 on DP-1 (2026-11-03, B-39)
+The owner's go for these runs; the other session's pypy3 jobs stopped throughout; load1 2.4-3.6 from
+the sleeping FUSE / kworker threads only (named before each run), so `--force` after a preflight
+whose only FAIL was the load; uptime 4.6 days, 8 GB swapped (journal 0142's drift band). blik a59a44a
+(D-214), bench.py f4e3e83 (T-055). Numbers only for pics2 (the owner's pictures).
+
+- `python -I bench/bench.py --quick --force` (n 10 warm): blik map 33.0 ms, image 88.9, next 31.3;
+  qView 37.2 / 115.0 / 32.0; swayimg 105.6 / 135.6 / 38.8. T-016's bar (map under 100 ms on DP-1)
+  holds. The last quick (0.6.0, 2026-10-06: map 168.6) predates D-117's probe and does not compare.
+- `--no-net --force --set pics2 --calibrate` against 2026-10-11 (t058-dp1-pics2-calibrate): 11 of 12
+  viewers found, image and next reached, one run each; blik's window mapped (35.8 ms) but no image
+  within 15 s: since 0.6.41 blik opens pics2's 1342x11035 screenshot as a strip fitted to its width
+  (D-156, D-177), which the whole-picture probe squares never match. The bench seeds now set
+  `[view] strip_detect = false` and re-seed when a seed changes (journal 0203); blik alone again:
+  map 35.2, image 69.7, next 26.7 ms, probe delay after its first paint 16.7 ms (31.0 on 2026-10-11),
+  capture 5.7 ms. Single runs (n 1): imv's image 177 -> 279 ms and feh's 173 -> 376 ms moved,
+  unexplained; the done-when asks for found / reached, not timings.
+- CSVs `bench/results/2026-11-03-desktop-quick-t016-dp1-quick.csv`,
+  `bench/results/2026-11-03-desktop-pics2-t055-dp1-pics2-calibrate{,-blik}.csv`, the headless check
+  `bench/results/2026-11-03-desktop-pics2-headless-t055-headless-pics2-calibrate.csv`.
 
 ## 0.6.52 against 0.6.51 (2026-10-30, B-36, bench_kit)
 B-30's suite with two builds, blik only, display runs on each box's own screen: per set a

@@ -24,7 +24,7 @@ next_key = "Right"
 panel_key = "t"
 bin = "blik"
 pkg = "self"
-note = "default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived) plus the seed's `[ui] chrome = \"minimal\"` (no bars, no first-run question; T-062); prints an internal first-paint stamp the probe is validated against"
+note = "default config (fit, name sort, `[perf] cache_mb` 256 -> read-ahead derived) plus the seed's `[ui] chrome = \"minimal\"` (no bars, no first-run question; T-062) and `[view] strip_detect = false` (a strip fits whole, as in every other viewer; journal 0203); prints an internal first-paint stamp the probe is validated against"
 
 [swayimg]
 # -e runs Lua before the window: fit scale, no text overlay, no decoration, name order. adjacent=true makes a

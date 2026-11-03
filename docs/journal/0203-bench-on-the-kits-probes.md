@@ -40,6 +40,8 @@ the version 1 manifests of every earlier run.
   copies of `find_node`, `focused_pid`, `grab`, `stats`, `ncc`, `Keys`, `Probe`, `gpu_mem`,
   `device_vram`, `owner_canaries` and the dead-canary check are gone; `Probe` is the kit's
   `RegionProbe` plus T-076's capture log; the end of a batch records the headless rig's load check.
+- `bench/seed/blik*/blik/config.toml` - `[view] strip_detect = false`; `Bench.xdg` re-seeds on a
+  changed seed (`seed_digest`).
 - `bench/manifest.py` - a wrapper over `bench_kit.manifest`: blik's GPU / decode packages, each
   card's boot_vga and vbios, the DPM level at start and end (H-39), the build line, `--diff`.
 
@@ -71,6 +73,26 @@ stopped: 0 flagged, PASS (window map 31.1 / 30.1 ms, image 88.6 / 87.4, probe ca
 A first after batch at 03:08 ran at load1 16.9 and was thrown out (POSTMORTEM 2026-11-03). The
 clean before batch doubled as a repeat check of B-37's forced dlopen2 pair: the window map and
 blik's own stamps hold, the image time moved 7 ms with the probe's delay (B-37's note).
+
+## DP-1 (the plan's step 7, the owner's go)
+B-39: `--quick` puts blik's window map at 33.0 ms warm on DP-1, so T-016's bar (under 100 ms)
+holds with D-214. The pics2 calibrate found 11 of 12 viewers; blik's window mapped but the probe
+never saw the picture. Not T-055: since the strip view (0.6.41) blik opens a picture at least 3
+times taller than wide and 3000 px tall fitted to its width (D-156), and pics2's first picture is
+such a screenshot, while the bench places its probe squares on the whole picture fitted, as every
+other viewer shows it. The bench's blik seeds now turn strip detection off.
+
+That change exposed a second bench bug: a viewer's scratch config was seeded once (a bare
+`.seeded` marker) and the scratch lives across batches, so a changed seed never reached the
+viewer. `.seeded` now holds a digest of the seed and a changed seed is copied again. With both,
+blik's calibrate passes headless and on DP-1 (map 35.2, image 69.7, next 26.7 ms).
+
+Which sets it touches (counted 2026-11-03, height >= 3 x width and >= 3000 px): formats,
+public-camera, public-formats and public-sizes hold no strip; public-strips holds 3 of 4 and pics2
+its first picture. matrix.toml's t084-strips chunk (public-strips, blik against swayimg and qView)
+recorded blik before the strip view; since 0.6.41 blik there showed the strip view, and with the
+seed it measures the fitted picture again, like its first run and its controls. The strip view's
+own checks are `just strip-test`, which sets its own config.
 
 ## How to verify
 - `just bench-test` - squares, border, manifest and probetime selftests, everything compiles.
