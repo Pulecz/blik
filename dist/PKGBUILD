@@ -11,9 +11,9 @@ arch=('x86_64')
 # 0.6.0 and earlier carried an invented github.com URL).
 license=('GPL-3.0-or-later')
 # Linked (namcap): libturbojpeg (`turbo` feature, pkg-config), libheif (`heif` feature),
-# libdeflate (`png-squeeze`: oxipng's system-libdeflate, pkg-config), libmpv from mpv (`video`:
-# videos play in the window through it, T-116).
-# dlopen'd at run time, so namcap reports them "may not be needed" - they ARE needed (the
+# libdeflate (`png-squeeze`: oxipng's system-libdeflate, pkg-config).
+# dlopen'd at run time, so namcap reports them "may not be needed" - they ARE needed (libmpv.so.2
+# from mpv at the first video, `video`, T-116, D-214: linked, it cost every start 25-30 ms; the
 # binary names libwayland-client.so.0, libwayland-egl.so.1, libxkbcommon.so.0 and
 # libvulkan.so.1 for winit / wgpu to load; libEGL.so.1 / libGL from libglvnd for the glow
 # renderer, the default of a build with `video`, D-179). fontconfig dropped in 0.6.1: neither linked nor

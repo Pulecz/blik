@@ -49,6 +49,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-34 | 2026-10-29 | blik at 894e58d vs 817c4fd, `scripts/memcap-test.py --formats webp,webp-lossy`: a 12000 x 16383 WebP lossless and lossy | desktop (headless) | lossless 1728 MiB (about 2 x its 750 MiB RGBA plus the 168 MiB file), shown only at 2 GiB; lossy 821 MiB, shown at 1 GiB; both builds equal: libwebp's lossless decoder keeps its own ARGB picture (T-150 closed, stays) | - (TASKS T-150) |
 | B-35 | 2026-10-29 | blik with T-154 (quarter turns in strips) vs aff241a, `scripts/memcap-test.py --formats jpg-turned` plus the 216 MP JPEG at orientations 5 / 7 / 8 and a 17.7 MP camera photo at 6 (`--extra`), caps 512 .. 2048 MiB | desktop (headless) | 216 MP at 5 / 6 / 7 / 8: 1748 -> 1133 MiB, shown at 1.5 GiB where aff241a is killed, 1057-1071 ms against 653-709 (load1 9 -> 7 from the build before it: times indicative); the camera photo unchanged (203 vs 201 MiB, 67 ms): the whole decode below 100 MP | 0196 |
 | B-36 | 2026-10-30 | blik 0.6.52 vs 0.6.51 (tags), B-30's suite: public formats / camera / sizes, `--next` on camera and sizes, the four T-123 rows; ABBA, n = 20 a side | testpc, z20, laptop; desktop headless 2026-11-03 (bench_kit:D-092) | section "0.6.52 against 0.6.51 ... B-36": 8 of 9 display compares PASS, desktop headless 3 of 3 PASS, laptop formats FAIL on a lower open peak (311 -> 289 MiB); every time and CPU row unflagged; testpc's formats peak bimodal (T-156) | 0197 |
+| B-37 | 2026-11-03 | blik 0.6.53 (vendored eframe) vs e180ea7 (T-017, crates.io eframe 0.36.2) vs the same + libmpv loaded at the first video (D-214); glow, and vulkan for the last two | desktop headless | section "T-016: blik's start ... B-37": T-017 0 flagged PASS; the libmpv cut 7 flagged, all gains: window map 66.4 -> 29.9 ms, image 121.8 -> 81.6, open CPU 130 -> 90 ms, peak 196.8 -> 157.5 MB | 0202 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -225,6 +226,28 @@ of the tree (10 ms steps), times in ms. Read again on desktop from the kit's CSV
   before the key on laptop and after it elsewhere; the cause is UNVERIFIED (T-153).
 - swayimg's sizes next was never seen on z20 (15 of 15 runs); on laptop sway logged a
   failed page flip during it and the bench hung (T-152). The run was split there.
+
+## T-016: blik's start, headless (2026-11-03, B-37)
+`python -I bench/bench.py --rig headless --no-net --force --set public-camera --viewers blik` (n 20 warm
+plus a first run; vulkan through a scratch viewer entry with `[perf] renderer = "vulkan"`); the box idle
+(0.3-0.6 busy threads; `--force` skipped bench.py's load1 check only, which a niced `ds` thread in D state
+on its FUSE mount held over 2 with the CPU idle; the owner paused the other session's pypy3 jobs for the
+last pair). One run of each was thrown out: the jobs resumed during it (probe capture 11.6 ms against
+5.0-5.8, every internal timer up). Warm medians, ms (peak in MB); verdicts by `bench/compare.py`. CSVs
+`bench/results/2026-11-03-desktop-public-camera-headless-t016-{0653,head,dlopen2,head-vulkan,dlopen2-vulkan}.csv`.
+
+| build | renderer | window map | image | t_app_new | first frame | open CPU | peak |
+|---|---|---|---|---|---|---|---|
+| 0.6.53 (vendored eframe) | glow | 65.8 | 118.9 | 25 | 26 | 130 | 196.0 |
+| e180ea7 (T-017) | glow | 66.4 | 121.8 | 25 | 26 | 130 | 196.8 |
+| + libmpv at the first video (D-214) | glow | 29.9 | 81.6 | 17 | 18 | 90 | 157.5 |
+| e180ea7 (T-017) | vulkan | 89.2 | 147.2 | 49 | 51 | 150 | 203.6 |
+| + libmpv at the first video (D-214) | vulkan | 49.7 | 108.2 | 38 | 39 | 110 | 164.4 |
+
+- T-017 against 0.6.53: 0 flagged, PASS (image +2.9 ms, under the bar; the probe's own capture +0.7).
+- The libmpv cut: 7 flagged on glow and 7 on vulkan, every one a gain; decode (41.8 / 41.8) is the
+  unchanged control. `blik --version` 31.1 -> 6.4 ms, `ldd` 209 -> 25 libraries.
+- `t_run_native` is 0 ms on every build: blik's own start (config, list) costs nothing measurable.
 
 ## 0.6.52 against 0.6.51 (2026-10-30, B-36, bench_kit)
 B-30's suite with two builds, blik only, display runs on each box's own screen: per set a
