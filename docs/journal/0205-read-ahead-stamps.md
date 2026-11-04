@@ -44,7 +44,8 @@ fill check below the read-ahead landed about 70 ms after the first paint, after 
   Rust's stdout flushes at every newline, into a file too, and the bench counts only after its
   first-paint wait (`read_first_paint`, up to 2 s), so a decode that landed before the peak read
   is in the file by then. **Would break if:** blik's stdout were wrapped in a block buffer.
-- **Risk:** testpc's run (B-40) is bench_kit's; until it reports, the cause stays open.
+- **Risk:** testpc's run (B-40) is bench_kit's; until it reports, the cause stays open. (Superseded:
+  B-40 reported, journal 0209: one mode on 0.6.54, the lead ruled out.)
 
 ## The test run (2026-11-03)
 `just test` 468, `just test-minimal` 412, clippy 0 on both builds, `just fmt-check` clean. A
