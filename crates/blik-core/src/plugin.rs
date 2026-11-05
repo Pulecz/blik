@@ -1,8 +1,8 @@
 //! WASM plugins (T-090, DESIGN 14.1; D-143, D-160, D-167): blik's own plugins, compiled to
 //! wasm32-unknown-unknown when blik is built (build.rs) and embedded here, run under wasmtime (spike
 //! S19). Three contracts - measure (a frame in, numbers out), pixel (a frame in, the same frame
-//! changed), metadata (EXIF fields in, a string out) - and three imports, nothing else: `params_get`,
-//! `log`, `progress`. Every call gets a fresh instance, a memory cap and a deadline; a trap or the
+//! changed), metadata (EXIF fields in, a string out) - and four imports, nothing else: `params_get`,
+//! `data_get` (D-221), `log`, `progress`. Every call gets a fresh instance, a memory cap and a deadline; a trap or the
 //! deadline ends that call with an error and never blik.
 #![allow(
     let_underscore_drop,
@@ -24,6 +24,7 @@ pub const BUILT_IN: &[&str] = &[
     "phone",
     "colours",
     "screenshot",
+    "lut",
 ];
 
 /// The longest side of the copy a measure plugin gets (DESIGN 14.1: the histogram of a fit-size copy).
@@ -295,10 +296,13 @@ mod rt {
     const PHONE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/phone.wasm"));
     const COLOURS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/colours.wasm"));
     const SCREENSHOT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/screenshot.wasm"));
+    const LUT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/lut.wasm"));
 
     struct Host {
         limits: StoreLimits,
         params: Vec<(String, f64)>,
+        /// The named byte blocks this call hands the plugin (`data_get`, D-221).
+        data: Vec<(String, Vec<u8>)>,
         log: Vec<String>,
     }
 
@@ -321,6 +325,7 @@ mod rt {
                 ("phone".into(), Contract::Metadata, PHONE.to_vec()),
                 ("colours".into(), Contract::Measure, COLOURS.to_vec()),
                 ("screenshot".into(), Contract::Measure, SCREENSHOT.to_vec()),
+                ("lut".into(), Contract::Pixel, LUT.to_vec()),
             ])
         }
 
@@ -368,11 +373,12 @@ mod rt {
             Ok(m)
         }
 
-        /// A fresh store and instance with the three imports and the memory cap.
+        /// A fresh store and instance with the four imports and the memory cap.
         fn instantiate(
             &self,
             module: &Module,
             params: &[(&str, f64)],
+            data: &[(&str, &[u8])],
         ) -> Result<(Store<Host>, Instance, Memory), PluginError> {
             let host = Host {
                 limits: StoreLimitsBuilder::new()
@@ -380,6 +386,10 @@ mod rt {
                     .instances(1)
                     .build(),
                 params: params.iter().map(|(k, v)| (k.to_string(), *v)).collect(),
+                data: data
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.to_vec()))
+                    .collect(),
                 log: Vec::new(),
             };
             let mut store = Store::new(&self.engine, host);
@@ -399,6 +409,43 @@ mod rt {
                             .iter()
                             .find(|(k, _)| Some(k.as_str()) == name.as_deref())
                             .map_or(f64::NAN, |(_, v)| *v)
+                    },
+                )
+                .map_err(load)?;
+            // data_get(name, len, ptr, cap) -> n (D-221): the block's full size, copied to `ptr` only
+            // when it fits `cap`; -1 when this call has no block of that name; a pointer outside the
+            // plugin's memory traps
+            linker
+                .func_wrap(
+                    "blik",
+                    "data_get",
+                    |mut caller: Caller<'_, Host>,
+                     name: i32,
+                     len: i32,
+                     ptr: i32,
+                     cap: i32|
+                     -> wasmtime::Result<i32> {
+                        let Some(name) = read_str(&mut caller, name, len) else {
+                            return Ok(-1);
+                        };
+                        let Some(i) = caller.data().data.iter().position(|(k, _)| *k == name)
+                        else {
+                            return Ok(-1);
+                        };
+                        let n = i32::try_from(caller.data().data[i].1.len())
+                            .map_err(|_| wasmtime::Error::msg("data block over 2 GiB"))?;
+                        if n > cap {
+                            return Ok(n);
+                        }
+                        let memory = caller
+                            .get_export("memory")
+                            .and_then(|e| e.into_memory())
+                            .ok_or_else(|| wasmtime::Error::msg("no exported memory"))?;
+                        let block = std::mem::take(&mut caller.data_mut().data[i].1);
+                        let wrote = memory.write(&mut caller, ptr as u32 as usize, &block);
+                        caller.data_mut().data[i].1 = block;
+                        wrote.map_err(|e| wasmtime::Error::msg(format!("data_get: {e}")))?;
+                        Ok(n)
                     },
                 )
                 .map_err(load)?;
@@ -493,7 +540,7 @@ mod rt {
         ) -> Result<Output<Vec<f32>>, PluginError> {
             let module = self.module(name, Contract::Measure)?;
             let small = super::shrink(img, side);
-            let (mut store, instance, memory) = self.instantiate(&module, params)?;
+            let (mut store, instance, memory) = self.instantiate(&module, params, &[])?;
             let px = self.put(&mut store, &instance, &memory, &small.rgba)?;
             let out = self.put(&mut store, &instance, &memory, &vec![0u8; cap as usize * 4])?;
             let measure = instance
@@ -527,8 +574,19 @@ mod rt {
             img: &mut DecodedImage,
             params: &[(&str, f64)],
         ) -> Result<Output<()>, PluginError> {
+            self.pixel_with(name, img, params, &[])
+        }
+
+        /// The pixel contract with named byte blocks the plugin reads through `data_get` (D-221).
+        pub fn pixel_with(
+            &self,
+            name: &str,
+            img: &mut DecodedImage,
+            params: &[(&str, f64)],
+            data: &[(&str, &[u8])],
+        ) -> Result<Output<()>, PluginError> {
             let module = self.module(name, Contract::Pixel)?;
-            let (mut store, instance, memory) = self.instantiate(&module, params)?;
+            let (mut store, instance, memory) = self.instantiate(&module, params, data)?;
             let px = self.put(&mut store, &instance, &memory, &img.rgba)?;
             let pixel = instance
                 .get_typed_func::<(i32, i32, i32), i32>(&mut store, "pixel")
@@ -558,7 +616,7 @@ mod rt {
         ) -> Result<Output<String>, PluginError> {
             const CAP: i32 = 4096;
             let module = self.module(name, Contract::Metadata)?;
-            let (mut store, instance, memory) = self.instantiate(&module, params)?;
+            let (mut store, instance, memory) = self.instantiate(&module, params, &[])?;
             let inp = self.put(&mut store, &instance, &memory, fields.as_bytes())?;
             let out = self.put(&mut store, &instance, &memory, &[0u8; CAP as usize])?;
             let metadata = instance
@@ -605,6 +663,12 @@ mod rt {
                 },
                 log: out.log,
             })
+        }
+
+        /// The LUT plugin (T-093): `img` through `lut` (`lut::Lut::block`), in place; a preview, never
+        /// saved.
+        pub fn lut(&self, img: &mut DecodedImage, lut: &[u8]) -> Result<Output<()>, PluginError> {
+            self.pixel_with("lut", img, &[], &[("lut", lut)])
         }
 
         /// The screenshot-or-photo plugin (T-102) on `img`: its flat and edge shares.
@@ -912,6 +976,55 @@ mod tests {
                 Some("looks like a screenshot: 84 % flat, no camera EXIF")
             );
             assert_eq!(s.line(true), None);
+        }
+
+        #[test]
+        fn lut_identity_and_invert_give_the_expected_pixels() {
+            let rt = Runtime::new().unwrap();
+            let img = frame(64, 48, |x, y| {
+                [(x * 4) as u8, (y * 5) as u8, 255 - (x * 3) as u8, 200]
+            });
+            // identity, at two grid sizes: every pixel back as it was
+            for size in [2, 17] {
+                let id = crate::lut::build(size, |c| c);
+                let mut out = img.clone();
+                rt.lut(&mut out, &id.block()).unwrap();
+                assert_eq!(out.rgba, img.rgba, "identity {size}");
+            }
+            // invert: 255 - v per channel, alpha kept
+            let inv = crate::lut::build(2, |[r, g, b]| [1.0 - r, 1.0 - g, 1.0 - b]);
+            let mut out = img.clone();
+            rt.lut(&mut out, &inv.block()).unwrap();
+            for (o, i) in out
+                .rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(img.rgba.as_chunks::<4>().0)
+            {
+                assert_eq!(*o, [255 - i[0], 255 - i[1], 255 - i[2], i[3]]);
+            }
+            // a LUT that is not linear: a 3-point LUT squaring each channel maps 0, about half and
+            // 255 to 0, about a quarter and 255
+            let sq = crate::lut::build(3, |[r, g, b]| [r * r, g * g, b * b]);
+            let mut grey = frame(3, 1, |x, _| {
+                [[0, 0, 0, 255], [128, 128, 128, 255], [255, 255, 255, 255]][x as usize]
+            });
+            rt.lut(&mut grey, &sq.block()).unwrap();
+            assert_eq!(grey.rgba.as_chunks::<4>().0[0], [0, 0, 0, 255]);
+            assert!(grey.rgba[4].abs_diff(64) <= 1, "{:?}", &grey.rgba[4..8]);
+            assert_eq!(grey.rgba.as_chunks::<4>().0[2], [255, 255, 255, 255]);
+            // no block, or a malformed one: refused, the picture untouched
+            let mut out = img.clone();
+            assert_eq!(
+                rt.pixel("lut", &mut out, &[]).map(|o| o.value),
+                Err(PluginError::Refused(-1))
+            );
+            assert_eq!(
+                rt.lut(&mut out, &[0u8; 12]).map(|o| o.value),
+                Err(PluginError::Refused(-1))
+            );
+            assert_eq!(out.rgba, img.rgba);
         }
 
         #[test]

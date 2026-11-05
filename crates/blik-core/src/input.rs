@@ -63,6 +63,9 @@ pub enum Command {
     FramePrev,
     FrameNext,
     ToggleInfo,
+    /// The next 3D LUT of the config folder's `luts/` over the shown picture, then none (T-093): a
+    /// preview, never saved.
+    LutNext,
     /// Toggle the timed slideshow (auto-advance every `[view] slideshow_secs`).
     ToggleSlideshow,
     /// Toggle between the single-image viewer and the thumbnail grid overview (Enter). From the grid it
@@ -302,6 +305,7 @@ impl Command {
             Command::FramePrev => "frame_prev",
             Command::FrameNext => "frame_next",
             Command::ToggleInfo => "toggle_info",
+            Command::LutNext => "lut_next",
             Command::ToggleSlideshow => "toggle_slideshow",
             Command::CompareToggle => "compare",
             Command::CompareSwap => "compare_swap",
@@ -395,9 +399,9 @@ impl Command {
             | PanUp | PanDown => "navigate",
             ZoomIn | ZoomOut | Fit | ScaleFit | ScaleFill | ScaleActual | ScaleWidth
             | ScaleHeight | ScaleCycleNext | ScaleCyclePrev | RotateCW | RotateCCW | TogglePlay
-            | FramePrev | FrameNext | ToggleInfo | ToggleSlideshow | ToggleGrid | ToggleFilter
-            | ToggleFullscreen | FullscreenOff | SlideshowSlower | SlideshowFaster
-            | SlideshowShuffle | SetChrome(_) | MenuBar => "view",
+            | FramePrev | FrameNext | ToggleInfo | LutNext | ToggleSlideshow | ToggleGrid
+            | ToggleFilter | ToggleFullscreen | FullscreenOff | SlideshowSlower
+            | SlideshowFaster | SlideshowShuffle | SetChrome(_) | MenuBar => "view",
             CompareToggle | CompareSwap | ComparePromote | CompareBlink | CompareFlip
             | CompareLink | CompareLinkMode => "compare",
             CollageToggle | CollageLayout | CollageMore | CollageFewer | CollageLeft
@@ -505,6 +509,7 @@ impl FromStr for Command {
             "frame_prev" => Command::FramePrev,
             "frame_next" => Command::FrameNext,
             "toggle_info" => Command::ToggleInfo,
+            "lut_next" => Command::LutNext,
             "toggle_slideshow" => Command::ToggleSlideshow,
             "compare" => Command::CompareToggle,
             "compare_swap" => Command::CompareSwap,
@@ -1061,6 +1066,8 @@ impl Keymap {
             (p(Char(',')), FramePrev),
             (p(Char('.')), FrameNext),
             (p(Char('i')), ToggleInfo),
+            // a LUT preview over the picture (T-093): shift+l, l being next
+            (s(Char('l')), LutNext),
             (p(Char('s')), ToggleSlideshow),
             // slideshow speed and order (D-141): mpv's `[` / `]`
             (p(Char('[')), SlideshowSlower),
@@ -1834,6 +1841,7 @@ mod tests {
             Command::SlideshowSlower,
             Command::SlideshowFaster,
             Command::SlideshowShuffle,
+            Command::LutNext,
             Command::CompareToggle,
             Command::CompareSwap,
             Command::ComparePromote,

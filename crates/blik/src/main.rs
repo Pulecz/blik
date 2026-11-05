@@ -454,6 +454,18 @@ struct App {
     /// The phone-processing line of the picture it was read for (empty = a camera), or the error.
     #[cfg(feature = "wasm")]
     phone: Option<(ItemId, Result<String, String>)>,
+    /// `[plugins] wasm` and `lut` (T-093): shift+l previews the LUTs in `luts/`.
+    #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
+    show_lut: bool,
+    /// The LUTs read from `luts/` on the first shift+l (name, the plugin's block); read again
+    /// after the cycle comes back to off, so a file added meanwhile shows.
+    #[cfg(feature = "wasm")]
+    luts: Option<Vec<(String, std::sync::Arc<Vec<u8>>)>>,
+    /// The LUT shown (an index into `luts`), and the one the texture on screen was made with.
+    #[cfg(feature = "wasm")]
+    lut_on: Option<usize>,
+    #[cfg(feature = "wasm")]
+    tex_lut: Option<usize>,
     /// `[ui] picker_path_line` (D-149): Open / Open folder start with the picker's path line ready.
     picker_path_line: bool,
     /// `[clipboard]` argv templates and the copy in flight (its success message, or why it failed).
@@ -852,6 +864,7 @@ impl App {
         let show_colours = loaded.plugins_wasm && loaded.plugins_colours;
         let show_screenshot = loaded.plugins_wasm && loaded.plugins_screenshot;
         let show_xmp = loaded.plugins_xmp;
+        let show_lut = loaded.plugins_wasm && loaded.plugins_lut;
         let strip_detect = loaded.view_strip_detect;
         let picker_path_line = loaded.ui_picker_path_line;
         let open_with = loaded.open_with.clone();
@@ -1011,6 +1024,13 @@ impl App {
             colours: None,
             #[cfg(feature = "wasm")]
             screenshot: None,
+            show_lut,
+            #[cfg(feature = "wasm")]
+            luts: None,
+            #[cfg(feature = "wasm")]
+            lut_on: None,
+            #[cfg(feature = "wasm")]
+            tex_lut: None,
             picker_path_line,
             session,
             session_resume,
@@ -3140,6 +3160,121 @@ impl App {
     }
 
     /// A line that stays until the next command: a failure, a refusal, a wait (H-59).
+    /// shift+l (T-093): off, then each LUT in `luts/` by name, then off again; the status line
+    /// names it. A preview only: the file on disk never changes.
+    fn lut_next(&mut self) {
+        #[cfg(feature = "wasm")]
+        if self.show_lut {
+            let mut warn = None;
+            if self.luts.is_none() {
+                let Some(dir) = blik_core::lut::dir() else {
+                    self.alert("no LUTs: blik has no config folder");
+                    return;
+                };
+                let mut good = Vec::new();
+                let mut bad = Vec::new();
+                for (name, lut) in blik_core::lut::load_dir(&dir) {
+                    match lut {
+                        Ok(l) => good.push((name, std::sync::Arc::new(l.block()))),
+                        Err(e) => {
+                            eprintln!("blik: lut {name}: {e}");
+                            bad.push(format!("{name}: {e}"));
+                        }
+                    }
+                }
+                // loud; the good ones still cycle
+                warn = bad
+                    .first()
+                    .map(|first| format!("{} LUT(s) not read, first {first}", bad.len()));
+                if good.is_empty() {
+                    self.alert(warn.unwrap_or_else(|| {
+                        format!("no LUTs: put .cube files in {}", dir.display())
+                    }));
+                    return;
+                }
+                self.luts = Some(good);
+            }
+            let n = self.luts.as_ref().map_or(0, Vec::len);
+            self.lut_on = match self.lut_on {
+                None => Some(0),
+                Some(i) if i + 1 < n => Some(i + 1),
+                Some(_) => None,
+            };
+            match self.lut_on {
+                Some(i) => {
+                    let name = self
+                        .luts
+                        .as_ref()
+                        .map(|l| l[i].0.clone())
+                        .unwrap_or_default();
+                    let tiled = if self.tiles.is_some() {
+                        ", not on a tiled strip"
+                    } else {
+                        ""
+                    };
+                    let line = format!("LUT: {name} (preview, not saved{tiled})");
+                    match warn {
+                        Some(w) => self.alert(format!("{line}; {w}")),
+                        None => self.status = Some(line),
+                    }
+                }
+                None => {
+                    self.luts = None;
+                    self.status = Some("LUT off".to_string());
+                }
+            }
+            return;
+        }
+        self.alert("LUT preview is off: [plugins] wasm and lut");
+    }
+
+    /// The shown frame through the LUT that is on (T-093), shrunk to `max_tex` first so the plugin
+    /// works on no more pixels than the screen gets; None when no LUT is on or it failed (the
+    /// failure is said, and the LUT turned off).
+    fn lut_preview(&mut self, img: &blik_core::DecodedImage) -> Option<blik_core::DecodedImage> {
+        #[cfg(feature = "wasm")]
+        if let Some(i) = self.lut_on {
+            let (name, block) = self.luts.as_ref()?.get(i)?.clone();
+            let t = Instant::now();
+            let mut copy = if img.width > self.max_tex || img.height > self.max_tex {
+                blik_core::downscale_to_fit(img, self.max_tex)
+            } else {
+                img.clone()
+            };
+            let rt = self.plugin_rt.get_or_insert_with(|| {
+                blik_core::plugin::Runtime::new().map_err(|e| e.to_string())
+            });
+            let res = match rt {
+                Ok(rt) => rt.lut(&mut copy, &block).map_err(|e| e.to_string()),
+                Err(e) => Err(e.clone()),
+            };
+            if self.verbose {
+                println!(
+                    "blik: lut {name} {}x{} {:.1} ms{}",
+                    copy.width,
+                    copy.height,
+                    t.elapsed().as_secs_f64() * 1000.0,
+                    res.as_ref()
+                        .err()
+                        .map(|e| format!(" ({e})"))
+                        .unwrap_or_default()
+                );
+            }
+            return match res {
+                Ok(_) => Some(copy),
+                Err(e) => {
+                    self.lut_on = None;
+                    self.luts = None;
+                    self.alert(format!("LUT {name}: {e}"));
+                    None
+                }
+            };
+        }
+        #[cfg(not(feature = "wasm"))]
+        let _ = img;
+        None
+    }
+
     fn alert(&mut self, msg: impl Into<String>) {
         self.status = Some(msg.into());
         self.status_alert = true;
@@ -3404,6 +3539,7 @@ impl App {
             Command::FramePrev => self.frame_step(-1),
             Command::FrameNext => self.frame_step(1),
             Command::ToggleInfo => self.show_info = !self.show_info,
+            Command::LutNext => self.lut_next(),
             Command::ToggleSlideshow => {
                 self.slideshow_quiet = false;
                 self.slideshow = !self.slideshow;
@@ -4939,6 +5075,10 @@ impl App {
             let is_full = ready.as_ref().map(|r| r.is_full).unwrap_or(true);
             let new_image = self.tex_key.map(|(k, _, _)| k) != Some(id);
             let tile_rows = self.strip_tile_rows(&frames.frames[fidx].image, frames.frames.len());
+            #[cfg(feature = "wasm")]
+            let lut_changed = self.lut_on != self.tex_lut;
+            #[cfg(not(feature = "wasm"))]
+            let lut_changed = false;
             // Upload when the image / frame changed, or when a full entry replaced the fit copy on screen.
             // A full texture is KEPT when the entry shrinks back to its fit copy (nothing new to show).
             let upload = match self.tex_key {
@@ -4948,6 +5088,7 @@ impl App {
                         || (is_full && !tex_full)
                         || self.want_nearest != self.tex_nearest
                         || tile_rows.is_some() != self.tiles.is_some()
+                        || lut_changed
                 }
                 None => true,
             };
@@ -4972,12 +5113,18 @@ impl App {
                     });
                     (img.width, img.height)
                 } else {
+                    let previewed = self.lut_preview(img);
+                    let shown = previewed.as_ref().unwrap_or(img);
                     let (tex, tex_px) =
-                        texture_of(&ctx, "current", img, self.max_tex, self.want_nearest);
+                        texture_of(&ctx, "current", shown, self.max_tex, self.want_nearest);
                     self.tex = Some(tex);
                     self.tiles = None;
                     tex_px
                 };
+                #[cfg(feature = "wasm")]
+                {
+                    self.tex_lut = self.lut_on;
+                }
                 self.tex_nearest = self.want_nearest;
                 let upload_ms = t_upload.elapsed().as_secs_f32() * 1000.0;
                 self.tex_key = Some((id, fidx, is_full));

@@ -1775,6 +1775,21 @@ later as its own task.
     the file is opened non-blocking and read only when it is a regular file of at most 1 MiB
     (a FIFO under the name hung the reader), a label's XML entities are decoded, `'` quotes
     are read. Lightroom's `<stem>.xmp` (`DSC_0001.xmp`) is not looked for.
+- **LUT preview (T-093, pixel; D-160 D, D-221):** shift+l (`lut_next`) walks the `.cube`
+  files in `luts/` of the config folder by name: off, each LUT, off again; the status line
+  says "LUT: NAME (preview, not saved)". `[plugins] lut = false` turns it off. A preview
+  only: the file on disk never changes, and the collage, compare and grid show no LUT.
+  - blik parses the file (`lut::parse`: Adobe's Cube 1.0 as Resolve writes it, 3D only, 2
+    to 128 points a side, a regular file of at most 32 MiB) and hands the plugin the table
+    as f32s through `data_get`; the plugin interpolates each pixel between the eight grid
+    points around its colour (trilinear), alpha kept.
+  - A file that does not parse is named with its line in an amber status line and skipped;
+    the folder is read again after the cycle comes back to off, so a LUT added meanwhile
+    shows.
+  - The LUT runs on a copy of the shown frame (shrunk to the GPU's `max_tex` first), at
+    every upload of the picture, on the window thread: about 80 ms on a 17.7 MP photo's fit
+    copy, 570 ms once zoomed in to the full decode (journal 0215). A tiled strip (T-115)
+    shows none, and its status line says so.
 
 ## 15. IPC control protocol (T-063, T-064; D-015, D-131, O-3)
 

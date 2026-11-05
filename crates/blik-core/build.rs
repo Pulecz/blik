@@ -33,6 +33,7 @@ const PLUGINS: &[&str] = &[
     "phone",
     "colours",
     "screenshot",
+    "lut",
 ];
 
 /// `cargo build --release --target wasm32-unknown-unknown` of each plugin crate (no dependencies,

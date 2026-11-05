@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0215 | 2026-11-05 | LUT preview (T-093): shift+l walks the `.cube` files in `luts/`, applied by a pixel plugin that reads the table through the new `data_get` import; identity and invert give the expected pixels; never saved | (this) | D-221, D-160 |
 | 0214 | 2026-11-05 | XMP sidecars (T-096): Luminary's `read_sidecar` built in, "XMP: rated 4 of 5, label Blue" in the `i` overlay; the copy reads only a small regular file (a FIFO hung it) and decodes entities; the Luminary handoff rewritten with four defects | (this) | D-161, D-160, D-220 |
 | 0213 | 2026-11-05 | screenshot or photo (T-102): flat pixels times sharp edges past 0.006 and no camera EXIF; either share alone misread a dark JPEG photo or a JPEG'd screen; ten CC0 fixtures and generated screens classed right | (this) | D-163, D-220 |
 | 0212 | 2026-11-05 | the dominant colours (T-103): five swatches under the `i` overlay's histogram from a k-means WASM plugin with histogram seeds, the same swatches every run; plugin-test reads each box's pixels | (this) | D-163, D-220 |

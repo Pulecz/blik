@@ -27,6 +27,10 @@ focus guard. Three windows:
 - O, P (T-096, built in): a picture with an `<image>.xmp` sidecar (Rating 4, Label Blue): `i`
   reads it, the line is "XMP: rated 4 of 5, label Blue"; with `[plugins] xmp = false` it is not
   read.
+- Q, R (T-093): three `.cube` files in the scratch config's `luts/` (a 17-point invert, a broken
+  one, a 2-point identity) on the one-colour picture: shift+l three times shows the inverted
+  colour (55, 135, 195), then the picture's own, then off; the broken file is named with its
+  problem and skipped; with `[plugins] lut = false` no LUT is applied.
 
 BLIK=<a blik built with the `wasm` feature> picks the binary (default target/release/blik).
 usage: python -I scripts/plugin-test.py
@@ -77,6 +81,9 @@ class Blik:
 
     def line(self, prefix):
         return next((l for l in self.out if l.startswith(prefix)), None)
+
+    def lines(self, prefix):
+        return [l for l in self.out if l.startswith(prefix)]
 
     def stop(self):
         """By the recorded pid only (never by name)."""
@@ -254,6 +261,72 @@ def run(rig, kb):
           line is not None and line.endswith('Some("XMP: rated 4 of 5, label Blue")'), str(line))
     line, _ = window("P", "[plugins]\nxmp = false\n", rated, "blik: xmp sidecar")
     check("P: xmp = false reads no sidecar", line is None, str(line))
+    luts("Q", "", rig, kb, drv, pic)
+    luts("R", "[plugins]\nlut = false\n", rig, kb, drv, pic)
+
+
+def cube(size, f):
+    """A .cube text of `size` points a side from `f` (r, g, b in 0..1), red fastest."""
+    steps = [i / (size - 1) for i in range(size)]
+    rows = [f(r, g, b) for b in steps for g in steps for r in steps]
+    return f"LUT_3D_SIZE {size}\n" + "".join(f"{r:.6f} {g:.6f} {b:.6f}\n" for r, g, b in rows)
+
+
+def centre(drv):
+    """The screen's middle pixel, inside the one-colour picture."""
+    from PIL import Image  # noqa: PLC0415
+    shot = SCRATCH / "shot.png"
+    subprocess.run(["grim", str(shot)], env=drv, check=True)
+    img = Image.open(shot).convert("RGB")
+    shot.unlink()
+    return img.getpixel((img.width // 2, img.height // 2))
+
+
+def luts(name, plugins, rig, kb, drv, pic):
+    """T-093: shift+l walks the LUTs in luts/ by name (a broken one said, skipped), then off."""
+    env = rig.env_for(f"blik-{name}", fresh=True)
+    folder = Path(env["XDG_CONFIG_HOME"]) / "blik" / "luts"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "a-invert.cube").write_text(cube(17, lambda r, g, b: (1 - r, 1 - g, 1 - b)))
+    (folder / "b-broken.cube").write_text("LUT_3D_SIZE 2\n0 0 0\n")
+    (folder / "c-identity.cube").write_text(cube(2, lambda r, g, b: (r, g, b)))
+    conf = SCRATCH / f"{name}.toml"
+    conf.write_text('[ui]\nchrome = "minimal"\n' + plugins)
+    b = Blik(env, "--config", str(conf), str(pic))
+    on = plugins == ""
+    try:
+        check(f"{name}: first paint", wait_for(lambda: b.line("blik: first-paint"), 15))
+        if not check(f"{name}: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5)):
+            return
+        time.sleep(0.3)
+        before = centre(drv)
+        seen = []
+        for want in ("a-invert.cube", "c-identity.cube", None):
+            n = len(b.lines("blik: lut "))
+            kb.tap("shift+l")
+            if want:
+                wait_for(lambda: len(b.lines("blik: lut ")) > n and b.lines("blik: lut ")[-1].startswith(
+                    f"blik: lut {want} "), 3)
+            time.sleep(0.4)
+            seen.append(centre(drv))
+        made = [l for l in b.lines("blik: lut ") if " ms" in l]
+        if on:
+            check(f"{name}: the picture before any LUT ({before})",
+                  max(abs(a - w) for a, w in zip(before, (200, 120, 60))) <= 2, str(before))
+            check(f"{name}: the broken LUT is said, with its problem",
+                  b.line("blik: lut b-broken.cube: 1 table lines") is not None, str(b.lines("blik: lut ")))
+            check(f"{name}: invert, then identity applied, in name order ({made})",
+                  len(made) == 2 and made[0].startswith("blik: lut a-invert.cube 800x600 ")
+                  and made[1].startswith("blik: lut c-identity.cube 800x600 ") and "(" not in "".join(made), str(made))
+            wants = [(55, 135, 195), (200, 120, 60), (200, 120, 60)]
+            check(f"{name}: the screen shows invert, identity, then off ({seen})",
+                  all(max(abs(a - w) for a, w in zip(got, want)) <= 2 for got, want in zip(seen, wants)), str(seen))
+        else:
+            check(f"{name}: lut = false applies no LUT ({made})", not made, str(made))
+            check(f"{name}: the picture stays as it is ({seen})",
+                  all(max(abs(a - w) for a, w in zip(got, before)) <= 2 for got in seen), str(seen))
+    finally:
+        b.stop()
 
 
 def main():
