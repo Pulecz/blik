@@ -71,3 +71,44 @@ author = "see page (Commons: Own work)"
 sha1 = "226c01f5329f614688b385b1b80f3b3a13df1092"
 sha256 = "bc4cada3142b69cb0c65aaf9fa36b12c06a29a470cae947ac440b98e1c61b619"
 
+# Batch 2 (T-127, T-131; searched 2026-11-05 through the Commons API, `filetype:video incategory:"CC-zero"`
+# with "rain", "fireworks" and "vertical"): a Full HD clip with sound (the base of T-131's media-server
+# variants), a portrait clip with sound and flashes, and a portrait drone pass cut to 60 s.
+# PQ / HDR10 and Dolby Vision (T-131), searched 2026-11-05 through the same API: `filetype:video
+# incategory:"CC-zero" hdr` 27 hits (the first eight fractal renders), none with a PQ transfer in its
+# header (the first 256 KB of each, ffprobe: color_transfer unknown); `filetype:video "HDR10"` 5 hits, none
+# CC0 (CC BY 4.0 / CC BY-SA); `"Dolby Vision"` 0 hits, with or without the CC0 category. So no CC0
+# PQ or Dolby Vision source: batch 2 has none (HLG stays batch 1's only HDR).
+
+[[file]]
+name = "vhd-gull-rain.webm"
+role = "video"
+size = "1920x1080, 50.7 s, 229.3 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/8/8a/Herring_gull_performs_a_rain_dance_2024-01-22.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:Herring_gull_performs_a_rain_dance_2024-01-22.webm"
+license = "CC0 1.0"
+author = "Andy Li"
+sha1 = "d470648df42ebfc55e26ddd0c945bd966c3164c0"
+sha256 = "9d0b4d04a0d0042e614876bcc8b66c615a984ae156c65f3f6844629f6e9ba454"
+
+[[file]]
+name = "vport-fireworks.webm"
+role = "video"
+size = "1080x1920, 31.8 s, 51.1 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/8/8c/20250309_205922_fireworks_over_Xin_Xing_Temple.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:20250309_205922_fireworks_over_Xin_Xing_Temple.webm"
+license = "CC0 1.0"
+author = "Saimmx"
+sha1 = "bcee914fd9c1bb203e9616ced3dbfef5f25e3c8e"
+sha256 = "706103cf626a7ba31013c5f2642d02a23cfae05c799c87d40d44e371c3809df4"
+
+[[file]]
+name = "vport-puerta-drone.webm"
+role = "video"
+size = "1080x1920, 78.2 s, 36.4 MB"
+url = "https://upload.wikimedia.org/wikipedia/commons/f/fe/Puerta_saturnina_desde_un_dron_%28video_vertical%29.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+page = "https://commons.wikimedia.org/wiki/File:Puerta_saturnina_desde_un_dron_(video_vertical).webm"
+license = "CC0 1.0"
+author = "Luisalvaz"
+sha1 = "dba9333d1c088ee34583f2b42360e9d81f6be2cd"
+sha256 = "a9fded250c4e5ff0dc5ed05e17f43222ac340599d9bc549afe8cdef46cff5769"

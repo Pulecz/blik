@@ -25,6 +25,9 @@ Sets (each folder gets its files; its SET.toml is tracked and says which file op
   public-videos-1  (T-127, D-189) six CC0 videos (3 x 4K, 3 x Full HD) from SOURCES-videos.toml,
               20 s each, as their source stream and as H.264, HEVC 10-bit and AV1 (ffmpeg with
               libx264, libx265, libsvtav1); not built by default (--set public-videos-1)
+  public-videos-2  (T-127 batch 2, T-131) two portrait CC0 clips in the same four codecs, and the
+              media-server variants of a 30 s H.264 cut (chapters, two audio tracks, SRT, VobSub);
+              needs Pillow for the VobSub bitmaps; not built by default
 A set folder that already holds its files is left alone; --rebuild deletes the generated files of
 the named sets first (never anything in _sources/, never SET.toml).
 """
@@ -241,9 +244,9 @@ VIDEO_BATCH1 = ["v4k-kalem-boat", "v4k-crewe-train", "v4k-drachenberg-morning",
                 "vhd-supertree-night", "vhd-granvia-snow", "vhd-leningradskaya-aerial"]
 
 
-def video_variants(src, d, stem):
+def video_variants(src, d, stem, cut_s=VIDEO_CUT):
     """`stem`-source.webm (stream copy), -h264.mp4, -hevc10.mkv, -av1.mkv from one CC0 source."""
-    cut = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", src, "-t", VIDEO_CUT,
+    cut = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", src, "-t", cut_s,
            "-map", "0:v:0", "-map", "0:a:0?"]
     gop = ["-force_key_frames", "expr:gte(t,n_forced*2)"]
     sh(*cut, "-c", "copy", d / f"{stem}-source.webm")
@@ -270,9 +273,177 @@ def public_videos_1(d):
              "H.264, HEVC 10-bit and AV1, a keyframe every 2 s"))
 
 
+# T-127 batch 2: two portrait clips with sound, the drone pass cut to 60 s, in batch 1's four codecs.
+VIDEO_BATCH2 = [("vport-fireworks", "20"), ("vport-puerta-drone", "60")]
+# T-131 (tayang's media-server checks): re-muxes of one H.264 cut of the gull clip, 30 s.
+MEDIA_CUT = "30"
+MEDIA_CUES = [  # the session's own text (T-131): one cue per chapter or so, the last near the end
+    (1.0, 4.0, "A herring gull in the rain."),
+    (5.0, 9.0, "blik bench, batch 2: subtitle track one."),
+    (11.0, 15.5, "Two lines in one cue:\nthe second line is longer than the first."),
+    (21.0, 24.0, "Chapter 3 starts at 20 s."),
+    (26.5, 29.5, "The last cue, half a second before the end."),
+]
+MEDIA_CHAPTERS = [(0, "Rain"), (10, "Wings"), (20, "Dance")]
+
+
+def srt_text(cues):
+    def ts(t):
+        ms = round(t * 1000)
+        return f"{ms // 3600000:02}:{ms // 60000 % 60:02}:{ms // 1000 % 60:02},{ms % 1000:03}"
+    return "".join(f"{i}\n{ts(a)} --> {ts(b)}\n{text}\n\n" for i, (a, b, text) in enumerate(cues, 1))
+
+
+def spu_rle(rows):
+    """DVD subpicture run-length code of `rows` (lists of 2-bit values), one byte-aligned line each."""
+    out = bytearray()
+    for row in rows:
+        nib = []
+        x = 0
+        while x < len(row):
+            v, n = row[x], 1
+            while x + n < len(row) and row[x + n] == v and n < 255:
+                n += 1
+            code, width = (n << 2) | v, 1 if n < 4 else 2 if n < 16 else 3 if n < 64 else 4
+            nib += [(code >> (4 * k)) & 0xF for k in reversed(range(width))]
+            x += n
+        if len(nib) % 2:
+            nib.append(0)
+        out += bytes((nib[k] << 4) | nib[k + 1] for k in range(0, len(nib), 2))
+    return bytes(out)
+
+
+def spu_packet(rows, x, y, secs):
+    """One subpicture unit: the bitmap at (x, y), shown at once and hidden after `secs`."""
+    top, bottom = spu_rle(rows[0::2]), spu_rle(rows[1::2])
+    w, h = len(rows[0]), len(rows)
+    ctrl = 4 + len(top) + len(bottom)
+    seq2 = ctrl + 24
+    area = bytes([x >> 4, ((x & 0xF) << 4) | ((x + w - 1) >> 8), (x + w - 1) & 0xFF,
+                  y >> 4, ((y & 0xF) << 4) | ((y + h - 1) >> 8), (y + h - 1) & 0xFF])
+    s1 = (b"\x00\x00" + seq2.to_bytes(2, "big") + b"\x01"
+          + b"\x03\x32\x10"  # pixel values 3 2 1 0 -> palette 3 2 1 0 (1 white text, 2 black edge)
+          + b"\x04\x0F\xF0"  # alpha: 3 clear, 2 and 1 opaque, 0 clear
+          + b"\x05" + area + b"\x06" + (4).to_bytes(2, "big") + (4 + len(top)).to_bytes(2, "big") + b"\xff")
+    s2 = round(secs * 90000 / 1024).to_bytes(2, "big") + seq2.to_bytes(2, "big") + b"\x02\xff"
+    body = top + bottom + s1 + s2
+    return (4 + len(body)).to_bytes(2, "big") + ctrl.to_bytes(2, "big") + body
+
+
+def ps_packs(spu, pts):
+    """The subpicture unit in 2048-byte MPEG-2 program stream packs (private stream 1, substream 0x20)."""
+    def scr(t):
+        return bytes([0x44 | ((t >> 27) & 0x38) | ((t >> 28) & 0x03), (t >> 20) & 0xFF,
+                      ((t >> 12) & 0xF8) | 0x04 | ((t >> 13) & 0x03), (t >> 5) & 0xFF,
+                      ((t << 3) & 0xF8) | 0x04, 0x01])
+    stamp = bytes([0x21 | ((pts >> 29) & 0x0E), (pts >> 22) & 0xFF, ((pts >> 14) & 0xFE) | 1,
+                   (pts >> 7) & 0xFF, ((pts << 1) & 0xFE) | 1])
+    out, at = bytearray(), 0
+    while at < len(spu):
+        head = b"\x81\x80\x05" + stamp if at == 0 else b"\x81\x00\x00"
+        room = 2048 - 14 - 6 - len(head) - 1
+        n = min(room, len(spu) - at)
+        left = room - n
+        if 0 < left < 6:  # too small for a padding packet: carry the last bytes to the next pack
+            n -= 6 - left
+        pes = head + b"\x20" + spu[at:at + n]
+        pack = b"\x00\x00\x01\xba" + scr(pts) + b"\x01\x89\xc3\xf8" + b"\x00\x00\x01\xbd"
+        pack += len(pes).to_bytes(2, "big") + pes
+        pad = 2048 - len(pack)
+        if pad:
+            pack += b"\x00\x00\x01\xbe" + (pad - 6).to_bytes(2, "big") + b"\xff" * (pad - 6)
+        out += pack
+        at += n
+    return bytes(out)
+
+
+def vobsub(cues, size, stem):
+    """`stem`.idx + `stem`.sub: each cue drawn in DejaVu Sans Bold, white with a black edge, centred
+    above the bottom of a `size` frame. No GUI program (POSTMORTEM 2026-11-05)."""
+    from PIL import Image, ImageDraw, ImageFont
+    font = ImageFont.truetype("/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", 44)
+    sub, lines = bytearray(), []
+    for a, b, text in cues:
+        probe = ImageDraw.Draw(Image.new("L", (1, 1)))
+        box = probe.multiline_textbbox((0, 0), text, font=font, stroke_width=3, align="center")
+        l, t, r, btm = (round(v) for v in box)  # Pillow 13 gives floats
+        img = Image.new("L", (r - l + 8, btm - t + 8), 0)
+        draw = ImageDraw.Draw(img)
+        draw.fontmode = "1"  # no antialiasing: only the three values below
+        draw.multiline_text((4 - l, 4 - t), text, font=font, fill=255, stroke_width=3, stroke_fill=128,
+                            align="center")
+        w, h = img.size
+        px = img.tobytes()
+        rows = [[1 if v == 255 else 2 if v == 128 else 0 for v in px[k * w:(k + 1) * w]] for k in range(h)]
+        x, y = (size[0] - w) // 2, size[1] - 60 - h
+        ms = round(a * 1000)
+        lines.append(f"timestamp: {ms // 3600000:02}:{ms // 60000 % 60:02}:{ms // 1000 % 60:02}:{ms % 1000:03}, "
+                     f"filepos: {len(sub):09x}")
+        sub += ps_packs(spu_packet(rows, x, y, b - a), round(a * 90000))
+    pal = ", ".join(["000000", "ffffff", "000000", "808080"] + ["000000"] * 12)
+    Path(f"{stem}.sub").write_bytes(sub)
+    Path(f"{stem}.idx").write_text(
+        "# VobSub index file, v7 (do not modify this line!)\n"
+        f"size: {size[0]}x{size[1]}\norg: 0, 0\nscale: 100%, 100%\nalpha: 100%\nsmooth: OFF\n"
+        "fadein/out: 0, 0\nalign: OFF at LEFT TOP\ntime offset: 0\nforced subs: OFF\n"
+        f"palette: {pal}\ncustom colors: OFF, tridx: 0000, colors: 000000, 000000, 000000, 000000\n"
+        "langidx: 0\nid: en, index: 0\n" + "\n".join(lines) + "\n")
+
+
+def media_variants(src_path, d, stem, tmp):
+    """T-131: chapters, two audio tracks, a text and a bitmap subtitle track, each over one H.264 cut."""
+    q = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
+    base = tmp / f"{stem}-base.mkv"
+    sh(*q, "-i", src_path, "-t", MEDIA_CUT, "-map", "0:v:0", "-map", "0:a:0",
+       "-force_key_frames", "expr:gte(t,n_forced*2)", "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+       "-pix_fmt", "yuv420p", "-c:a", "copy", base)
+    meta = tmp / "chapters.txt"
+    ends = [t for t, _ in MEDIA_CHAPTERS[1:]] + [int(MEDIA_CUT)]
+    meta.write_text(";FFMETADATA1\n" + "".join(
+        f"[CHAPTER]\nTIMEBASE=1/1000\nSTART={t * 1000}\nEND={e * 1000}\ntitle={name}\n"
+        for (t, name), e in zip(MEDIA_CHAPTERS, ends)))
+    keep = ["-map", "0:v", "-map", "0:a", "-c", "copy"]
+    sh(*q, "-i", base, "-i", meta, "-map_chapters", "1", *keep, d / f"{stem}-chapters.mkv")
+    sh(*q, "-i", base, "-map", "0:v", "-map", "0:a", "-map", "0:a", "-c:v", "copy", "-c:a:0", "copy",
+       "-c:a:1", "aac", "-b:a:1", "160k", "-ac:a:1", "2", "-metadata:s:a:0", "title=Source",
+       "-metadata:s:a:1", "title=AAC stereo", "-disposition:a:0", "default", "-disposition:a:1", "0",
+       d / f"{stem}-2audio.mkv")
+    srt = tmp / f"{stem}.srt"
+    srt.write_text(srt_text(MEDIA_CUES))
+    sh(*q, "-i", base, "-i", srt, *keep, "-map", "1:s", "-c:s", "srt", "-metadata:s:s:0", "language=eng",
+       d / f"{stem}-srt.mkv")
+    vobsub(MEDIA_CUES, (1920, 1080), tmp / stem)
+    sh(*q, "-i", base, "-i", tmp / f"{stem}.idx", *keep, "-map", "1:s", "-c:s", "copy",
+       "-metadata:s:s:0", "language=eng", d / f"{stem}-dvdsub.mkv")
+
+
+def public_videos_2(d):
+    """T-127 batch 2 (D-189) with T-131's media-server variants."""
+    tmp = d / "_tmp"
+    tmp.mkdir(exist_ok=True)
+    try:
+        for stem, cut in VIDEO_BATCH2 + [("vhd-gull-rain", None)]:
+            src_path = SRC / f"{stem}.webm"
+            if not src_path.exists():
+                raise SystemExit(f"make-sets: {src_path.name} missing - python -I bench/fetch.py --manifest "
+                                 "bench/images/SOURCES-videos.toml")
+            print(f"make-sets: public-videos-2: {stem}", flush=True)
+            if cut:
+                video_variants(src_path, d, stem, cut)
+            else:
+                media_variants(src_path, d, stem, tmp)
+    finally:
+        shutil.rmtree(tmp)
+    return ("vport-fireworks-h264.mp4", "vport-fireworks-hevc10.mkv",
+            ("CC0 videos, batch 2: two portrait clips with sound (20 s, and the drone pass 60 s) in the four "
+             "codecs of batch 1; the gull clip cut to 30 s of H.264 with chapters, two audio tracks, an SRT "
+             "track and a VobSub (dvdsub) track"))
+
+
 SETS = {"jpeg-sizes": jpeg_sizes, "formats": formats, "many-10k": many,
         "public-camera": public_camera, "public-sizes": public_sizes, "public-formats": public_formats,
-        "public-strips": public_strips, "public-videos-1": public_videos_1, "public-riffle": public_riffle}
+        "public-strips": public_strips, "public-videos-1": public_videos_1, "public-videos-2": public_videos_2,
+        "public-riffle": public_riffle}
 
 
 def write_set_toml(d, name, first, second, note):

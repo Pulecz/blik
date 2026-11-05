@@ -758,7 +758,8 @@ def uosc_part(rig):
 def cc0_part(rig):
     """T-127 (D-189): every clip of a public-videos set plays in blik, a seek to 10 s lands, and the grid makes
     a frame of each. Only by name (PARTS=cc0; VIDEO_SET=public-videos-1 the default): the set is built on
-    demand. Drops and CPU are printed, not judged - those are bench_kit's run."""
+    demand. Drops and CPU are printed, not judged - those are bench_kit's run. VIDEO_SET=public-videos-2 adds
+    T-131's checks: the chapters, the second audio track and the SRT and VobSub tracks libmpv sees."""
     folder = ROOT / "bench" / "images" / os.environ.get("VIDEO_SET", "public-videos-1")
     clips = sorted(p for p in folder.iterdir() if p.suffix in (".webm", ".mp4", ".mkv"))
     check(f"{folder.name} holds clips", bool(clips), str(folder))
@@ -779,6 +780,17 @@ def cc0_part(rig):
                     f"{ipc.get('container-fps') or 0:.2f} fps, hwdec {ipc.get('hwdec-current')}, "
                     f"{d1 - d0} dropped + delayed in 3 s")
             check(f"{clip.name} plays", plays, info)
+            # T-131: the media-server variants carry what their names say, as libmpv reads them
+            tracks = ipc.get("track-list") or []
+            kinds = [(x.get("type"), x.get("codec")) for x in tracks]
+            want = {"-chapters.mkv": lambda: ipc.get("chapters") == 3,
+                    "-2audio.mkv": lambda: sum(k == "audio" for k, _ in kinds) == 2,
+                    "-srt.mkv": lambda: ("sub", "subrip") in kinds,
+                    "-dvdsub.mkv": lambda: ("sub", "dvd_subtitle") in kinds}
+            for tail, ok in want.items():
+                if clip.name.endswith(tail):
+                    check(f"{clip.name}: libmpv sees its {tail[1:-4]}", ok(),
+                          f"chapters {ipc.get('chapters')}, tracks {kinds}")
             ipc.cmd("seek", 10, "absolute")
             t = time.monotonic()
             landed = wait_for(lambda c=ipc: 10.0 <= (c.get("time-pos") or 0) < 12.0, 5)
