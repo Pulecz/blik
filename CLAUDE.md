@@ -194,7 +194,11 @@ no longer hang on a dead mount elsewhere (T-162, D-218, journal 0208) = 0.6.54 T
 formats peak one mode, T-156 done (journal 0209). a media library organizer's videos in the collage, three layouts (D-219, T-161).
 XMP sidecars, tilt / phone / colour / screenshot lines in `i` (T-099, T-095, T-103, T-102, T-096), shift+l
 LUT previews (T-093, D-221, journal 0215), the read-ahead's missing wake (T-165, journal 0216, B-42) = 0.6.55
-TAGGED (H-90).
+TAGGED (H-90). shift+l on a one-photo folder takes the fit copy (T-166, journal 0217), shift+f focus peaking
+(T-092, journal 0218), shift+l's cost (T-167, journal 0220, B-43); CC0 videos batch 2 + tayang's variants
+(T-127, T-131, journal 0219; D-222 CC0 only), the held-key riffle (T-146, journal 0221, B-44), T-110 headless
+(journal 0222, B-45: no step; HEAD a sample later, T-168), T-145 / T-152 bench parts; B-46 .. B-48 asked of
+bench_kit = 0.6.56 for H-92.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
