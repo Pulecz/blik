@@ -10,6 +10,9 @@ focus guard. Three windows:
 - C: `[plugins] wasm = false`: the same.
 - D, E (T-100): a JPEG taken at 1/8 s at 50 mm (35 mm equivalent): `i` runs the shake plugin and
   its line reads "shake risk: 1/8 s at 50 mm"; with `[plugins] shake = false` it does not run.
+- F, G (T-099): a horizon turned 3 degrees clockwise: `i` runs the tilt plugin, which measures 2.5 to
+  3.5 degrees and gives the hint "tilted 3.0 degrees clockwise"; with `[plugins] tilt = false` it
+  does not run.
 
 BLIK=<a blik built with the `wasm` feature> picks the binary (default target/release/blik).
 usage: python -I scripts/plugin-test.py
@@ -143,6 +146,20 @@ def run(rig, kb):
           str(line))
     line, _ = window("E", "[plugins]\nshake = false\n", slow, "blik: plugin shake")
     check("E: shake = false runs no shake plugin", line is None, str(line))
+    import re  # noqa: PLC0415
+    turned = SCRATCH / "turned-horizon.png"
+    level = Image.new("L", (1600, 1000), 200)
+    level.paste(70, (0, 500, 1600, 1000))
+    # PIL turns counter-clockwise for a positive angle; the middle crop leaves the filled corners out
+    level.rotate(-3, resample=Image.Resampling.BICUBIC).crop((200, 125, 1400, 875)).save(turned)
+    line, _ = window("F", "", turned, "blik: plugin tilt")
+    m = re.search(r"degrees: (-?[0-9.]+)", line or "")
+    check(f"F: the tilt plugin measures the 3 degree turn ({line})",
+          m is not None and 2.5 <= float(m.group(1)) <= 3.5, str(line))
+    check("F: its hint reads clockwise", line is not None and "tilted 3." in line and "clockwise" in line
+          and "counter" not in line, str(line))
+    line, _ = window("G", "[plugins]\ntilt = false\n", turned, "blik: plugin tilt")
+    check("G: tilt = false runs no tilt plugin", line is None, str(line))
 
 
 def main():

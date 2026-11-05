@@ -17,10 +17,16 @@ use std::time::Duration;
 pub const COMPILED: bool = cfg!(feature = "wasm");
 
 /// The plugins blik ships, by their `[plugins]` key (build.rs `PLUGINS` builds the same ones).
-pub const BUILT_IN: &[&str] = &["histogram", "shake"];
+pub const BUILT_IN: &[&str] = &["histogram", "shake", "tilt"];
 
 /// The longest side of the copy a measure plugin gets (DESIGN 14.1: the histogram of a fit-size copy).
 pub const MEASURE_SIDE: u32 = 512;
+
+/// The tilt plugin's copy (T-099): a line under a degree off level rises only a pixel or two over
+/// 512 px, so it reads level; 1024 px tells it apart. The copy is averaged (`shrink_area`): a
+/// nearest-pixel copy skips a column or row every few pixels, and in fine texture each skip is a
+/// perfectly upright or level seam that outvotes the picture's own lines.
+pub const TILT_SIDE: u32 = 1024;
 
 /// A call's memory cap and deadline (DESIGN 14.1).
 pub const MEMORY_CAP: usize = 256 << 20;
@@ -104,6 +110,34 @@ impl Histogram {
     }
 }
 
+/// A picture's tilt (T-099): degrees its dominant lines run clockwise of level or upright (negative:
+/// counter-clockwise), and how sure, 0 (no dominant lines) to 1.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tilt {
+    pub degrees: f32,
+    pub confidence: f32,
+}
+
+impl Tilt {
+    /// Below this confidence the lines are not dominant enough to tell (a field, foliage, noise).
+    pub const CONFIDENT: f32 = 0.2;
+    /// A tilt smaller than this reads as level (the measure's own spread is about 0.2 degrees).
+    pub const LEVEL: f32 = 0.4;
+
+    /// The `i` overlay's hint, e.g. "tilted 2.3 degrees clockwise"; none when level or unsure.
+    pub fn line(&self) -> Option<String> {
+        if self.confidence < Self::CONFIDENT || self.degrees.abs() < Self::LEVEL {
+            return None;
+        }
+        let way = if self.degrees > 0.0 {
+            "clockwise"
+        } else {
+            "counter-clockwise"
+        };
+        Some(format!("tilted {:.1} degrees {way}", self.degrees.abs()))
+    }
+}
+
 /// A copy of `img` whose long side is at most `side` (nearest pixel; a measure plugin's input).
 pub fn shrink(img: &DecodedImage, side: u32) -> DecodedImage {
     let long = img.width.max(img.height);
@@ -128,12 +162,57 @@ pub fn shrink(img: &DecodedImage, side: u32) -> DecodedImage {
     }
 }
 
+/// A copy of `img` whose long side is at most `side`, each pixel the average of the pixels it covers
+/// (the tilt plugin's input: no seams, unlike `shrink`).
+pub fn shrink_area(img: &DecodedImage, side: u32) -> DecodedImage {
+    let long = img.width.max(img.height);
+    if long <= side || img.width == 0 || img.height == 0 {
+        return img.clone();
+    }
+    let w = (img.width as u64 * side as u64 / long as u64).max(1) as u32;
+    let h = (img.height as u64 * side as u64 / long as u64).max(1) as u32;
+    let span = |i: u32, n: u32, of: u32| {
+        let a = (i as u64 * of as u64 / n as u64) as usize;
+        let b = ((i as u64 + 1) * of as u64 / n as u64) as usize;
+        a..b.max(a + 1)
+    };
+    let cols: Vec<_> = (0..w).map(|x| span(x, w, img.width)).collect();
+    let mut rgba = Vec::with_capacity(w as usize * h as usize * 4);
+    let mut acc = vec![[0u32; 4]; w as usize];
+    for y in 0..h {
+        let rows = span(y, h, img.height);
+        acc.iter_mut().for_each(|a| *a = [0; 4]);
+        for sy in rows.clone() {
+            let line = &img.rgba[sy * img.width as usize * 4..(sy + 1) * img.width as usize * 4];
+            for (a, c) in acc.iter_mut().zip(&cols) {
+                for p in line[c.start * 4..c.end * 4].as_chunks::<4>().0 {
+                    for k in 0..4 {
+                        a[k] += p[k] as u32;
+                    }
+                }
+            }
+        }
+        for (a, c) in acc.iter().zip(&cols) {
+            let n = (rows.len() * c.len()) as u32;
+            rgba.extend(a.iter().map(|v| (v / n) as u8));
+        }
+    }
+    DecodedImage {
+        width: w,
+        height: h,
+        rgba,
+    }
+}
+
 #[cfg(feature = "wasm")]
 pub use rt::Runtime;
 
 #[cfg(feature = "wasm")]
 mod rt {
-    use super::{Contract, Histogram, Output, PluginError, DEADLINE, MEASURE_SIDE, MEMORY_CAP};
+    use super::{
+        Contract, Histogram, Output, PluginError, Tilt, DEADLINE, MEASURE_SIDE, MEMORY_CAP,
+        TILT_SIDE,
+    };
     use crate::DecodedImage;
     use std::collections::HashMap;
     use std::sync::Mutex;
@@ -145,6 +224,7 @@ mod rt {
 
     const HISTOGRAM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/histogram.wasm"));
     const SHAKE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/shake.wasm"));
+    const TILT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tilt.wasm"));
 
     struct Host {
         limits: StoreLimits,
@@ -167,6 +247,7 @@ mod rt {
             Self::with_modules(vec![
                 ("histogram".into(), Contract::Measure, HISTOGRAM.to_vec()),
                 ("shake".into(), Contract::Metadata, SHAKE.to_vec()),
+                ("tilt".into(), Contract::Measure, TILT.to_vec()),
             ])
         }
 
@@ -325,8 +406,20 @@ mod rt {
             cap: u32,
             params: &[(&str, f64)],
         ) -> Result<Output<Vec<f32>>, PluginError> {
+            self.measure_at(name, img, MEASURE_SIDE, cap, params)
+        }
+
+        /// The measure contract on a copy of at most `side` px on its long side.
+        pub fn measure_at(
+            &self,
+            name: &str,
+            img: &DecodedImage,
+            side: u32,
+            cap: u32,
+            params: &[(&str, f64)],
+        ) -> Result<Output<Vec<f32>>, PluginError> {
             let module = self.module(name, Contract::Measure)?;
-            let small = super::shrink(img, MEASURE_SIDE);
+            let small = super::shrink(img, side);
             let (mut store, instance, memory) = self.instantiate(&module, params)?;
             let px = self.put(&mut store, &instance, &memory, &small.rgba)?;
             let out = self.put(&mut store, &instance, &memory, &vec![0u8; cap as usize * 4])?;
@@ -419,6 +512,22 @@ mod rt {
             self.metadata("shake", fields, &[])
         }
 
+        /// The tilt plugin (T-099) on `img`.
+        pub fn tilt(&self, img: &DecodedImage) -> Result<Output<Tilt>, PluginError> {
+            let small = super::shrink_area(img, TILT_SIDE);
+            let out = self.measure_at("tilt", &small, TILT_SIDE, 2, &[])?;
+            let [degrees, confidence] = out.value[..] else {
+                return Err(PluginError::Refused(out.value.len() as i32));
+            };
+            Ok(Output {
+                value: Tilt {
+                    degrees,
+                    confidence,
+                },
+                log: out.log,
+            })
+        }
+
         /// The histogram plugin (T-098) on `img`.
         pub fn histogram(&self, img: &DecodedImage) -> Result<Output<Histogram>, PluginError> {
             let out = self.measure("histogram", img, 768, &[])?;
@@ -462,6 +571,41 @@ mod tests {
         };
         let same = shrink(&small, 512);
         assert_eq!((same.width, same.height, &same.rgba), (3, 2, &small.rgba));
+    }
+
+    #[test]
+    fn shrink_area_averages_and_leaves_no_seams() {
+        // 7 columns into 3: columns of 0 and 210 alternate; each copy pixel is its columns' average
+        let img = DecodedImage {
+            width: 7,
+            height: 1,
+            rgba: (0..7)
+                .flat_map(|i| {
+                    let v = if i % 2 == 0 { 0 } else { 210 };
+                    [v, v, v, 255]
+                })
+                .collect(),
+        };
+        let s = shrink_area(&img, 3);
+        assert_eq!((s.width, s.height), (3, 1));
+        // spans of 7 / 3: columns 0..2, 2..4, 4..7 -> (0 + 210) / 2, (0 + 210) / 2, (0 + 210 + 0) / 3
+        let row: Vec<u8> = s.rgba.chunks(4).map(|p| p[0]).collect();
+        assert_eq!(row, vec![105, 105, 70]);
+        assert!(s.rgba.chunks(4).all(|p| p[3] == 255));
+        // a smooth ramp stays smooth: no step bigger than the ramp's own
+        let ramp = DecodedImage {
+            width: 1000,
+            height: 10,
+            rgba: (0..10_000)
+                .flat_map(|i| {
+                    let v = ((i % 1000) / 4) as u8;
+                    [v, v, v, 255]
+                })
+                .collect(),
+        };
+        let s = shrink_area(&ramp, 300);
+        let row: Vec<i32> = s.rgba.chunks(4).take(300).map(|p| p[0] as i32).collect();
+        assert!(row.windows(2).all(|w| (w[1] - w[0]).abs() <= 2), "{row:?}");
     }
 
     #[cfg(not(feature = "wasm"))]
@@ -535,6 +679,84 @@ mod tests {
             // a big frame is measured on its 512 px copy
             let big = frame(2048, 1024, |_, _| [9, 9, 9, 255]);
             assert_eq!(rt.histogram(&big).unwrap().value.r[9], 512 * 256);
+        }
+
+        /// A grey frame drawn by `f` (x, y in pixels, 0..255) over 3 x 3 samples per pixel, so its
+        /// edges are smooth as a camera's are.
+        fn smooth(w: u32, h: u32, f: impl Fn(f32, f32) -> f32) -> DecodedImage {
+            frame(w, h, |x, y| {
+                let mut sum = 0.0;
+                for sy in 0..3 {
+                    for sx in 0..3 {
+                        sum += f(
+                            x as f32 + (sx as f32 + 0.5) / 3.0,
+                            y as f32 + (sy as f32 + 0.5) / 3.0,
+                        );
+                    }
+                }
+                let v = (sum / 9.0).clamp(0.0, 255.0) as u8;
+                [v, v, v, 255]
+            })
+        }
+
+        /// Repeatable noise in -1..1 per whole pixel (an integer hash).
+        fn noise(x: f32, y: f32) -> f32 {
+            let mut n = (x as u32).wrapping_mul(73_856_093) ^ (y as u32).wrapping_mul(19_349_663);
+            n = (n ^ (n >> 13)).wrapping_mul(1_274_126_177);
+            ((n ^ (n >> 16)) & 0xffff) as f32 / 32_768.0 - 1.0
+        }
+
+        #[test]
+        fn tilt_finds_a_turned_horizon_and_a_turned_wall_within_half_a_degree() {
+            let rt = Runtime::new().unwrap();
+            for a in [-9.0f32, -2.3, 0.0, 0.7, 3.5, 15.0] {
+                let (s, c) = a.to_radians().sin_cos();
+                // bright sky over dark ground, the horizon through the middle turned clockwise by `a`,
+                // both with a little texture
+                let horizon = smooth(900, 600, |x, y| {
+                    let d = -(x - 450.0) * s + (y - 300.0) * c;
+                    (if d < 0.0 { 200.0 } else { 70.0 }) + noise(x, y) * 12.0
+                });
+                let t = rt.tilt(&horizon).unwrap().value;
+                assert!(
+                    (t.degrees - a).abs() <= 0.5 && t.confidence >= Tilt::CONFIDENT,
+                    "horizon at {a}: {t:?}"
+                );
+                // a wall of upright boards 50 px wide, turned the same way
+                let wall = smooth(800, 800, |x, y| {
+                    let d = (x - 400.0) * c + (y - 400.0) * s;
+                    if (d / 50.0).floor().rem_euclid(2.0) < 1.0 {
+                        180.0
+                    } else {
+                        90.0
+                    }
+                });
+                let t = rt.tilt(&wall).unwrap().value;
+                assert!(
+                    (t.degrees - a).abs() <= 0.5 && t.confidence >= Tilt::CONFIDENT,
+                    "wall at {a}: {t:?}"
+                );
+            }
+            // the hint's words
+            let t = |degrees| Tilt {
+                degrees,
+                confidence: 0.9,
+            };
+            assert_eq!(
+                t(2.34).line().as_deref(),
+                Some("tilted 2.3 degrees clockwise")
+            );
+            assert_eq!(
+                t(-0.7).line().as_deref(),
+                Some("tilted 0.7 degrees counter-clockwise")
+            );
+            assert_eq!(t(0.2).line(), None, "level");
+            // no dominant lines: noise, and a flat frame
+            let grain = smooth(600, 400, |x, y| 128.0 + noise(x, y) * 90.0);
+            let t = rt.tilt(&grain).unwrap().value;
+            assert!(t.line().is_none(), "noise: {t:?}");
+            let flat = frame(300, 200, |_, _| [90, 90, 90, 255]);
+            assert_eq!(rt.tilt(&flat).unwrap().value.line(), None);
         }
 
         #[test]

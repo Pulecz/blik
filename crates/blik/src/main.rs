@@ -425,6 +425,12 @@ struct App {
     /// The shake-risk line of the picture it was read for (empty = none), or the plugin's error.
     #[cfg(feature = "wasm")]
     shake: Option<(ItemId, Result<String, String>)>,
+    /// `[plugins] wasm` and `tilt` (T-099): the tilt hint in the `i` overlay.
+    #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
+    show_tilt: bool,
+    /// The tilt hint of the picture it was measured for (None: level or unsure), or the plugin's error.
+    #[cfg(feature = "wasm")]
+    tilt: Option<(ItemId, Result<Option<String>, String>)>,
     /// `[ui] picker_path_line` (D-149): Open / Open folder start with the picker's path line ready.
     picker_path_line: bool,
     /// `[clipboard]` argv templates and the copy in flight (its success message, or why it failed).
@@ -818,6 +824,7 @@ impl App {
         let jpeg_scaled_first_paint = loaded.jpeg_scaled_first_paint;
         let show_histogram = loaded.plugins_wasm && loaded.plugins_histogram;
         let show_shake = loaded.plugins_wasm && loaded.plugins_shake;
+        let show_tilt = loaded.plugins_wasm && loaded.plugins_tilt;
         let strip_detect = loaded.view_strip_detect;
         let picker_path_line = loaded.ui_picker_path_line;
         let open_with = loaded.open_with.clone();
@@ -963,6 +970,9 @@ impl App {
             show_shake,
             #[cfg(feature = "wasm")]
             shake: None,
+            show_tilt,
+            #[cfg(feature = "wasm")]
+            tilt: None,
             picker_path_line,
             session,
             session_resume,
@@ -5202,6 +5212,34 @@ impl App {
             }
         }
 
+        // --- tilt plugin (T-099): measured once per picture, the first time the overlay shows it ---
+        #[cfg(feature = "wasm")]
+        if self.show_info && self.show_tilt {
+            if let (Some(id), Some(r)) = (cur_id, ready.as_ref()) {
+                if self.tilt.as_ref().map(|(i, _)| *i) != Some(id) {
+                    let t = std::time::Instant::now();
+                    let rt = self.plugin_rt.get_or_insert_with(|| {
+                        blik_core::plugin::Runtime::new().map_err(|e| e.to_string())
+                    });
+                    let res = match rt {
+                        Ok(rt) => rt
+                            .tilt(&r.frames.frames[0].image)
+                            .map(|o| o.value)
+                            .map_err(|e| e.to_string()),
+                        Err(e) => Err(e.clone()),
+                    };
+                    let hint = res.as_ref().map(|t| t.line()).map_err(String::clone);
+                    if self.verbose {
+                        println!(
+                            "blik: plugin tilt {:.1} ms {res:?} {hint:?}",
+                            t.elapsed().as_secs_f64() * 1000.0
+                        );
+                    }
+                    self.tilt = Some((id, hint));
+                }
+            }
+        }
+
         // --- shake-risk plugin (T-100): read once per picture, the first time the overlay shows it ---
         #[cfg(feature = "wasm")]
         if self.show_info && self.show_shake {
@@ -5303,6 +5341,16 @@ impl App {
                         }
                         Some((id, Err(e))) if Some(*id) == cur_id => {
                             lines.push(format!("shake: {e}"));
+                        }
+                        _ => {}
+                    }
+                }
+                #[cfg(feature = "wasm")]
+                if self.show_tilt {
+                    match &self.tilt {
+                        Some((id, Ok(Some(l)))) if Some(*id) == cur_id => lines.push(l.clone()),
+                        Some((id, Err(e))) if Some(*id) == cur_id => {
+                            lines.push(format!("tilt: {e}"));
                         }
                         _ => {}
                     }

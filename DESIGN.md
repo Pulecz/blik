@@ -1720,6 +1720,22 @@ later as its own task.
     length)".
   - The line is read once per picture and sits in the `i` overlay's text panel;
     `[plugins] shake = false` turns it off.
+- **The tilt hint (T-099, measure; D-163 J):** "tilted 2.3 degrees clockwise" in the `i`
+  overlay's text panel when the picture's dominant lines run 0.4 to 20 degrees off level or
+  upright; a hint only, blik never straightens. `[plugins] tilt = false` turns it off.
+  - Its copy is 1024 px on the long side and averaged (`plugin::shrink_area`), not the
+    measure contract's 512 px nearest-pixel copy: a line under a degree off rises only a
+    pixel or two over 512 px, and a nearest-pixel copy's skipped rows and columns make
+    upright and level seams in fine texture that outvote the picture's lines (journal 0210).
+  - The plugin: Sobel edges (the top tenth, none within 1 % of the frame's edge) vote for
+    the turn that lines them up, level and upright lines alike (a Hough vote over -20..20
+    degrees, 0.1 then 0.02 degree steps); the confidence is how far the best turn stands
+    above the mean.
+  - Shown at confidence 0.2 or more: on the ten CC0 camera photos and turned copies of four
+    of them, every reading at 0.2 or more was right within 0.3 degrees, every wrong one
+    under 0.12; a short horizon and turns under a degree mostly read level (no hint).
+  - It runs on the window thread the first time `i` shows a picture, about 90 ms on a
+    17.7 MP photo (release, desktop).
 
 ## 15. IPC control protocol (T-063, T-064; D-015, D-131, O-3)
 

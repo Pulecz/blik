@@ -338,6 +338,8 @@ pub struct LoadedConfig {
     pub plugins_histogram: bool,
     /// `[plugins] shake` (default true; T-100): the "shake risk" line in the `i` info overlay.
     pub plugins_shake: bool,
+    /// `[plugins] tilt` (default true; T-099): the "tilted 2.3 degrees" hint in the `i` info overlay.
+    pub plugins_tilt: bool,
     /// `[plugins] video` (default true when compiled in; T-116, D-180): false = lists hold no videos.
     pub plugins_video: bool,
     /// `[video] at_end` (default next; T-124, D-184): what a video's end does.
@@ -424,6 +426,7 @@ impl LoadedConfig {
             plugins_wasm: true,
             plugins_histogram: true,
             plugins_shake: true,
+            plugins_tilt: true,
             plugins_video: true,
             video_at_end: VideoEnd::Next,
             plugins_ipc: true,
@@ -620,7 +623,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
     ("ui", &["chrome", "picker_path_line"]),
     (
         "plugins",
-        &["http", "ipc", "wasm", "histogram", "shake", "video"],
+        &["http", "ipc", "wasm", "histogram", "shake", "tilt", "video"],
     ),
     ("video", &["at_end"]),
     ("ipc", &["server"]),
@@ -856,6 +859,7 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     cfg.plugins_wasm = section_bool(&table, "plugins", "wasm", true, label, w);
     cfg.plugins_histogram = section_bool(&table, "plugins", "histogram", true, label, w);
     cfg.plugins_shake = section_bool(&table, "plugins", "shake", true, label, w);
+    cfg.plugins_tilt = section_bool(&table, "plugins", "tilt", true, label, w);
     cfg.plugins_video = section_bool(&table, "plugins", "video", true, label, w);
     cfg.video_at_end = video_at_end_from_toml(&table, label, w);
     cfg.ipc_server_auto =
@@ -2430,13 +2434,13 @@ mod tests {
     #[test]
     fn plugins_wasm_and_histogram_parse() {
         let cfg = parse("", "t");
-        assert!(cfg.plugins_wasm && cfg.plugins_histogram && cfg.plugins_shake);
+        assert!(cfg.plugins_wasm && cfg.plugins_histogram && cfg.plugins_shake && cfg.plugins_tilt);
         let cfg = parse(
-            "[plugins]\nwasm = false\nhistogram = false\nshake = false\nvideo = false\n",
+            "[plugins]\nwasm = false\nhistogram = false\nshake = false\ntilt = false\nvideo = false\n",
             "t",
         );
         assert!(!cfg.plugins_wasm && !cfg.plugins_histogram && !cfg.plugins_video);
-        assert!(!cfg.plugins_shake);
+        assert!(!cfg.plugins_shake && !cfg.plugins_tilt);
         assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
         let cfg = parse("[plugins]\nhistogram = 3\n", "t");
         assert!(cfg.plugins_histogram);
