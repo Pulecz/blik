@@ -2385,3 +2385,39 @@ Searches and the two tools read are in DESIGN 1 and SURVEY "Video file tools".
   of the 1080p60 H.264 clip prints at least 3 rising progress lines, the last >= 90 %, before
   the file is made; `s` says each of its 16 frames, the last at 100 %; unit tests for ffmpeg's
   progress lines; the owner's package test sees the bar fill.
+
+## 23. Bench: the held-key riffle (T-146; D-183)
+Ruled 2026-11-05 (the owner agreed the done-when in the plan's questions). Searches: none new;
+the tools are bench.py's own (bench_kit's probe and keyboard).
+- **What it asks:** how a viewer keeps up when its next key is held: how many pictures a
+  second reach the screen, how many key repeats it drops, how long it runs on after the key
+  comes up, and how much memory the riffle leaves behind.
+- **The set (`public-riffle`):** 300 distinct JPEGs cut from the ten CC0 camera photos of
+  `public-camera` (4 to 12 MP crops, quality 85 to 92, a fixed seed), so neighbours always
+  differ on screen and no viewer's cache serves one file under two names. 300, not the 200
+  first ruled: a 10 s hold at sway's 600 ms delay and 25 repeats a second makes 236 keys, and
+  blik stops at the last picture (swayimg and qView wrap), so 200 measured the folder's end
+  (B-44's first batch: blik at 200/200, 39 keys "skipped"). bench.py refuses a riffle whose
+  hold makes as many keys as the folder has pictures.
+- **How (`bench.py --riffle`):** a warm open of the first picture, 1.5 s, then the viewer's
+  next key held for 10 s through the kit's keyboard, then 3 s for it to settle (longer while
+  it still changes). The probe region (off-centre, inside the picture) is sampled throughout.
+- **Numbers, per run:**
+  - `riffle_pps`: changes of the probe region during the hold, per second. A picture shown
+    for less than one probe sample can be missed, so the probe's median sample time is in the
+    note (the resolution, not a guess);
+  - `riffle_keys`: the key events the hold makes: 1 + (10 s - delay) x rate, from sway's
+    `repeat_delay` / `repeat_rate` of the keyboard device (the client repeats, sway tells it
+    how fast). `riffle_skipped`: keys minus the changes seen (an upper bound: a change the
+    probe missed counts as skipped); for blik also its own count of pictures shown (its
+    `showing` lines) and the last one's place in the list;
+  - `riffle_late`: gaps between changes longer than two key intervals, during the hold, and
+    `riffle_gap_p95_ms`;
+  - `riffle_settle_ms`: key up until the last change (0 when nothing changed after it);
+  - `riffle_vmhwm_kb` growth (VmHWM after the settle minus before the hold) and
+    `riffle_cpu_ms` (the process tree's CPU time over the hold and the settle).
+- **Viewers:** blik, swayimg and qView headless, 10 runs each (a B-n); the fleet's screens by
+  bench_kit (handoff). A viewer whose next key is not a plain key (a modifier) is skipped with
+  a row that says so.
+- **Not measured:** frame pacing inside a picture change (the probe sees content, not
+  vsync), and the order of pictures shown (a viewer that skips shows the right ones later).

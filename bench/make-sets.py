@@ -20,8 +20,8 @@ Sets (each folder gets its files; its SET.toml is tracked and says which file op
               jpeg-sizes and formats from CC0 / public-domain sources only (the cc0-* entries and
               the PD / CC0 extras of SOURCES.toml), for published numbers and proof shots
   public-strips  (T-084) tall comic-style strips stacked from the CC0 camera frames, 1600 px wide
-  public-riffle  (T-146, DESIGN 23) 200 distinct 4-12 MP crops of the ten CC0 camera photos, for the
-              held-key riffle
+  public-riffle  (T-146, DESIGN 23) 300 distinct 4-12 MP crops of the ten CC0 camera photos, for the
+              held-key riffle (more pictures than a 10 s hold makes keys)
   public-videos-1  (T-127, D-189) six CC0 videos (3 x 4K, 3 x Full HD) from SOURCES-videos.toml,
               20 s each, as their source stream and as H.264, HEVC 10-bit and AV1 (ffmpeg with
               libx264, libx265, libsvtav1); not built by default (--set public-videos-1)
@@ -147,13 +147,13 @@ def public_camera(d):
 
 
 def public_riffle(d, jobs):
-    """T-146 (DESIGN 23): 200 distinct JPEGs for the held-key riffle, cut from the ten CC0 camera
+    """T-146 (DESIGN 23): 300 distinct JPEGs for the held-key riffle, cut from the ten CC0 camera
     photos (4 to 12 MP crops, quality 85 to 92, a fixed seed); neighbours never come from one photo."""
     masters = [src(f"cc0-camera-{i:02d}.jpg") for i in range(1, 11)]
     sizes = [vips_size(m) for m in masters]
     rng = random.Random(146)
     plan = []
-    for i in range(200):
+    for i in range(300):
         k = (i * 3) % len(masters)  # 0 3 6 9 2 5 8 1 4 7: a neighbour is always another photo
         w0, h0 = sizes[k]
         mp = rng.uniform(4.0, 12.0)
@@ -166,7 +166,7 @@ def public_riffle(d, jobs):
                      left, top, w, h])
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
         list(ex.map(lambda a: sh(*a), plan))
-    return "riffle-000.jpg", "riffle-001.jpg", "200 distinct 4-12 MP crops of the ten CC0 camera photos, quality 85-92"
+    return "riffle-000.jpg", "riffle-001.jpg", "300 distinct 4-12 MP crops of the ten CC0 camera photos, quality 85-92"
 
 
 def public_sizes(d):

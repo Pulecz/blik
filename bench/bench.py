@@ -11,6 +11,8 @@ What it measures, from OUTSIDE the viewer (so every contender is measured the sa
   zoom      (opt-in, viewers with a zoom_key) key press -> the zoomed picture on screen, per step,
             plus the process CPU time per step
   gallery   open a folder in the viewer's thumbnail mode -> first thumbnails on screen
+  riffle    (opt-in) the next key held 10 s over a 200-picture folder: pictures a second on screen, keys
+            dropped, gaps, settle after key up, memory growth (T-146, DESIGN 23)
   lut       (opt-in, blik only, the kit's rig) shift+l with an inverting LUT -> the changed picture on
             screen, on the fit copy and once zoomed in, beside blik's own `lut` stamp (T-167)
 
@@ -33,6 +35,7 @@ import hashlib
 import json
 import locale
 import os
+import re
 import shutil
 import signal
 import statistics
@@ -911,7 +914,7 @@ class Bench:
         return proc
 
     # ---------- one open run ----------
-    def run_open(self, viewer, cond, run, writer, keys=False, dwell_ms=1500, idle=False, occluded=False, grid=False, calibrate=False, zoom=False, lut=False):
+    def run_open(self, viewer, cond, run, writer, keys=False, dwell_ms=1500, idle=False, occluded=False, grid=False, calibrate=False, zoom=False, lut=False, riffle=False):
         file, dir_ = self.file1, self.img_dir
         argv = viewer.argv("grid_cmd" if grid else "cmd", file, dir_ if not grid else self.gallery_dir, index=self.index1)
         if self.args.no_net:
@@ -1092,6 +1095,8 @@ class Bench:
             self.run_zoom(viewer, run, proc, add)
         if lut and not grid and viewer.spec["pkg"] == "self":
             self.run_lut(viewer, run, proc, add)
+        if riffle and not grid:
+            self.run_riffle(viewer, run, proc, add)
         durs = self.probe.durs_since(cap_mark)
         if self.args.probe_trace:
             # T-152: the probe's own frame times, to tell a viewer that never drew from a probe that never looked
@@ -1376,6 +1381,103 @@ class Bench:
             time.sleep(0.002)
         return None
 
+    def repeat_info(self):
+        """(repeat_delay ms, repeat_rate per s) sway gives the keyboard the bench types on (T-146): the
+        kit's virtual keyboard on its rig, bench_kit's uinput device on a screen; None when sway lists
+        neither."""
+        for dev in sway_json("get_inputs"):
+            if dev.get("type") != "keyboard" or "repeat_rate" not in dev:
+                continue
+            name = (dev.get("name") or "") + " " + (dev.get("identifier") or "")
+            if ("virtual" in name.lower()) if self.kit_rig else ("bench-kit-keyboard" in name):
+                return dev["repeat_delay"], dev["repeat_rate"]
+        return None
+
+    def run_riffle(self, viewer, run, proc, add, hold=10.0, settle=3.0, timeout=20.0):
+        """T-146 (DESIGN 23): the next key held `hold` s; the probe region's changes during the hold and
+        until `settle` s pass without one (at most `timeout` s after key up)."""
+        if "+" in viewer.next_key:
+            add("riffle_pps", "per_s", "", f"next key {viewer.next_key} has a modifier: not held")
+            return
+        rep = self.repeat_info()
+        if rep:
+            # a hold that makes more keys than the folder has pictures ends at the last one for a viewer that
+            # stops there (blik; swayimg and qView wrap): the riffle would measure the folder, not the viewer
+            delay, rate = rep
+            planned = 1 + max(0, int((hold - delay / 1000) * rate))
+            pics = sum(1 for p in self.img_dir.iterdir() if p.suffix.lower() in IMAGE_SUFFIXES)
+            if planned >= pics:
+                add("riffle_pps", "per_s", "", f"the hold makes {planned} keys, the folder has {pics} pictures: "
+                    "use a bigger set (public-riffle has 300)")
+                log(f"{viewer.name} run {run}: riffle refused: {planned} keys over {pics} pictures")
+                return
+        time.sleep(1.5)
+        if kit_window.focused_pid() != proc.pid:
+            add("riffle_pps", "per_s", "", "focus guard failed before the hold")
+            return
+        before = tree_usage(proc.pid)
+        n_shown0 = self.blik_shown()[0] if viewer.spec["pkg"] == "self" else 0
+        self.probe.clear()
+        t_down = time.monotonic()
+        self.keys.tap(viewer.next_key, hold=hold)
+        t_up = time.monotonic()
+        last_change = t_up
+        changes = []  # t_mid of each sample that differs from the one before it
+        prev, seen = None, 0
+        while True:
+            samples = self.probe.snapshot()
+            for t_mid, _dur, _mean, _std, gray in samples[seen:]:
+                if prev is not None and t_mid >= t_down and float(np.abs(gray - prev).mean()) > CHANGE_TH:
+                    changes.append(t_mid)
+                    if t_mid > t_up:
+                        last_change = t_mid
+                prev = gray
+            seen = len(samples)
+            now = time.monotonic()
+            if now - max(last_change, t_up) >= settle or now - t_up >= timeout:
+                break
+            time.sleep(0.01)
+        after = tree_usage(proc.pid)
+        durs = [d for _t, d, _m, _s, _g in self.probe.snapshot()]
+        period = statistics.median(durs) * 1000 if durs else 0.0
+        during = [c for c in changes if c <= t_up]
+        held = t_up - t_down
+        add("riffle_pps", "per_s", len(during) / held,
+            f"T-146: probe changes during the {held:.1f} s hold, per s; probe sample median {period:.0f} ms")
+        if rep:
+            delay, rate = rep
+            keys = 1 + max(0, int((held - delay / 1000) * rate))
+            add("riffle_keys", "count", keys, f"key events the hold makes: repeat_delay {delay} ms, repeat_rate {rate}/s")
+            add("riffle_skipped", "count", max(0, keys - len(changes)),
+                "keys minus the changes seen (a change the probe missed counts as skipped)")
+            gaps = [b - a for a, b in zip([t_down] + during, during)]
+            late = sum(1 for g in gaps if g > 2 / rate)
+            add("riffle_late", "count", late, f"gaps over two key intervals ({2000 / rate:.0f} ms) during the hold")
+            if gaps:
+                add("riffle_gap_p95_ms", "ms", sorted(gaps)[int(0.95 * (len(gaps) - 1))] * 1000, "the gaps between changes during the hold")
+        else:
+            add("riffle_keys", "count", "", "sway lists no repeat_rate for the bench's keyboard")
+        add("riffle_settle_ms", "ms", (last_change - t_up) * 1000, "key up -> the last change (0 = none after it)")
+        if before and after:
+            add("riffle_vmhwm_kb", "kB", after[0] - before[0], f"VmHWM growth over the riffle (before {before[0]} kB)")
+            add("riffle_cpu_ms", "ms", after[1] - before[1], "CPU time of the tree over the hold and the settle")
+        if viewer.spec["pkg"] == "self":
+            n_shown, last_pos = self.blik_shown()
+            add("riffle_shown_blik", "count", n_shown - n_shown0, f"blik's own `showing` lines over the riffle; the last at {last_pos}")
+        log(f"{viewer.name} run {run}: riffle {len(during) / held:.1f}/s, {len(changes)} changes, settle "
+            f"{(last_change - t_up) * 1000:.0f} ms, keys {rep}")
+
+    def blik_shown(self):
+        """blik's `showing` lines so far (one per picture uploaded first, --verbose) and the last one's place
+        in the list ("17/200"), from its stdout file."""
+        n, pos = 0, ""
+        for line in self.blik_out.read_bytes().decode(errors="replace").splitlines():
+            if line.startswith("blik: showing "):
+                n += 1
+                m = re.search(r" \((\d+/\d+)\) ", line)
+                pos = m.group(1) if m else pos
+        return n, pos
+
     def lut_stamps(self):
         """blik's `blik: lut NAME WxH MS ms` lines (T-093, `--verbose`) as (width, height, ms)."""
         out = []
@@ -1534,7 +1636,7 @@ class Bench:
                     w.writerow(["viewer", "version", "condition", "metric", "unit", "run", "value", "valid", "note"])
                 self.probe = Probe(self.region)
                 self.probe.start()
-                if self.args.next or self.args.calibrate or self.args.zoom or self.args.panel_idle or self.args.lut:
+                if self.args.next or self.args.calibrate or self.args.zoom or self.args.panel_idle or self.args.lut or self.args.riffle:
                     if self.kit_rig:
                         from bench_kit.vkbd import VirtualKeyboard  # noqa: PLC0415
                         self.keys = VirtualKeyboard(os.environ)  # made before any contender starts
@@ -1563,7 +1665,8 @@ class Bench:
                             do_idle = self.args.idle and cond == "warm" and 1 <= run <= self.args.idle_runs
                             do_zoom = self.args.zoom and cond == "warm" and 1 <= run <= self.args.idle_runs
                             do_lut = self.args.lut and cond == "warm" and run >= 1
-                            self.run_open(v, c, run, w, keys=self.args.next, dwell_ms=self.args.dwell, idle=do_idle, occluded=do_idle and self.args.occluded, zoom=do_zoom, lut=do_lut)
+                            do_riffle = self.args.riffle and cond == "warm" and run >= 1
+                            self.run_open(v, c, run, w, keys=self.args.next, dwell_ms=self.args.dwell, idle=do_idle, occluded=do_idle and self.args.occluded, zoom=do_zoom, lut=do_lut, riffle=do_riffle)
                             fh.flush()
                             if self.probe.error:
                                 raise SystemExit(f"probe died: {self.probe.error}")
@@ -1650,6 +1753,7 @@ def parse():
     ap.add_argument("--tag", default="", help="appended to the CSV / proof names, so a spike's rows never mix with a published batch")
     ap.add_argument("--zoom", action="store_true", help="on the idle runs, also measure zoom steps for viewers with a zoom_key")
     ap.add_argument("--zoom-steps", type=int, default=10)
+    ap.add_argument("--riffle", action="store_true", help="T-146: on every warm run, the next key held 10 s (use --set public-riffle)")
     ap.add_argument("--lut", action="store_true", help="T-167, blik only, the kit's rig: on every warm run, shift+l with an inverting LUT on the fit copy and zoomed in")
     ap.add_argument("--panel-idle", action="store_true", help="on the idle runs (needs --idle), also sample idle CPU with the side panel open, for viewers with a panel_key (D-049)")
     ap.add_argument("--runs", type=int, default=20, help="warm runs per viewer (plus run 0 = first-run)")

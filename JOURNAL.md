@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0221 | 2026-11-05 | T-146 (B-44): Right held 10 s on a 300-picture CC0 set; blik, swayimg and qView all keep up at 25 repeats a second headless (23.4-23.5 a second), swayimg at 1.5 cores, blik 0.5; the first 200-picture batch measured the folder's end | (this) | D-183 |
 | 0220 | 2026-11-05 | T-167 (B-43): one shift+l costs 106 ms key to screen on public-camera's fit copy (the plugin 92 ms, about 34 ns a pixel); zoomed, the fit copy first (96 ms), the full decode's LUT at 518 ms; 0.6.55 the same there (T-166 is the one-photo case) | (this) | D-167, D-221 |
 | 0219 | 2026-11-05 | T-127 batch 2 + T-131: `public-videos-2` (two portrait CC0 clips x four codecs; a 30 s H.264 gull cut with chapters, two audio tracks, SRT and a VobSub track written by make-sets itself); no CC0 PQ / DV source; `PARTS=cc0` video-test 42/42 | (this) | D-189 |
 | 0218 | 2026-11-05 | T-092: shift+f marks in-focus edges green (a 3 x 3 Laplacian of the luma), blown highlights red and crushed shadows blue over the shown picture; a pixel plugin, a preview never saved | (this) | D-160 |
