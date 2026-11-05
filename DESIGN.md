@@ -1788,8 +1788,9 @@ later as its own task.
     shows.
   - The LUT runs on a copy of the shown frame (shrunk to the GPU's `max_tex` first), at
     every upload of the picture, on the window thread: about 80 ms on a 17.7 MP photo's fit
-    copy, 570 ms once zoomed in to the full decode (journal 0215). A tiled strip (T-115)
-    shows none, and its status line says so.
+    copy, 570 ms once zoomed in to the full decode (journal 0215), and 500 ms on every press
+    while the full frame stays the shown entry after the window grew (T-166). A tiled strip
+    (T-115) shows none, and its status line says so.
 
 ## 15. IPC control protocol (T-063, T-064; D-015, D-131, O-3)
 
