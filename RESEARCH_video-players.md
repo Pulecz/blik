@@ -6,6 +6,11 @@ repositories, shallow clones deleted after; VLC 3.0.24 from `vlc -H` and its rc 
 Changelog:
 - 2026-11-05: created for T-147 (D-183: videos against mpv, celluloid, haruna and vlc).
 - 2026-11-05: vlc-plugin-ffmpeg installed on desktop (the owner); T-147's done-when agreed.
+- 2026-11-05: VLC refuses a seek while paused (measured), so no VLC seek rows; video-bench.py
+  `--players` built (T-147, DESIGN 24): blik line PARTIAL -> HAVE.
+- 2026-11-05: the headless dry run (image_viewer_organizator:B-50, journal 0224): VLC's CPU
+  1-3 % on H.264, 4K HEVC 10-bit and VP9, 13-78 % on AV1 and 1080p HEVC 10-bit; Celluloid 18-24 %
+  at 50-60 frames a second in its main thread, Haruna 2-4 %.
 
 Findings only; the verdict goes to DESIGN and the T-147 done-when once the owner agrees it.
 bench/video-bench.py (T-130) reads every number from mpv's JSON IPC: first frame (launch until
@@ -49,9 +54,13 @@ bench/video-bench.py (T-130) reads every number from mpv's JSON IPC: first frame
   buffers played / buffers lost, input and demux bitrates. `get_time` gives whole seconds,
   `seek N` returns at once and prints `status change: ( time: Ns )`. No A/V sync figure.
 - So, for the bench: first frame = launch until `frames displayed` > 0 (polled every ~20
-  ms); drops = `frames lost` over the play window; seek = the screen probe (whole seconds
-  from rc are too coarse); A/V sync: no row (VLC's `-vv` log prints late pictures, UNVERIFIED
-  as a number); hardware decode: `--avcodec-hw` and the log, UNVERIFIED.
+  ms); drops = `frames lost` over the play window; seek: the screen probe was the plan, but
+  rc refuses a seek while paused (measured headless 2026-11-05: `pause`, then `seek 10`
+  prints "Press pause to continue." and `get_time` stays at 2 s), and on a playing video the
+  probe cannot tell a seek from the next frame, so no seek row; A/V sync: no row (VLC's
+  `-vv` log prints late pictures, UNVERIFIED as a number); hardware decode: `--avcodec-hw`
+  and the log, UNVERIFIED; the dry run's CPU (1-3 % on H.264, 13-78 % on AV1 and 1080p HEVC
+  10-bit, B-50) fits a software decode of those, still UNVERIFIED.
 - Package gap: Arch splits VLC into plugins; without `vlc-plugin-ffmpeg` it
   says "Codec `h264' ... is not supported" (HEVC the same, UNVERIFIED); AV1 (dav1d) and VP9
   (vpx) decode. The bench needs `vlc-plugin-ffmpeg` installed on every box that runs it
@@ -60,5 +69,6 @@ bench/video-bench.py (T-130) reads every number from mpv's JSON IPC: first frame
   `audio` option (PipeWire) is what a run would use, UNVERIFIED with VLC.
 
 ## blik: what this changes
-- blik: PARTIAL - video-bench.py measures blik against mpv only (T-130); Celluloid and Haruna
-  fit its method unchanged, VLC needs a second reader (rc stats + the screen probe).
+- blik: HAVE - video-bench.py `--players` measures blik against mpv, Celluloid, Haruna and VLC
+  (T-147, DESIGN 24); Celluloid and Haruna through mpv's IPC, VLC through rc stats with no
+  A/V sync and no seek rows.

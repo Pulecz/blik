@@ -2421,3 +2421,33 @@ the tools are bench.py's own (bench_kit's probe and keyboard).
   a row that says so.
 - **Not measured:** frame pacing inside a picture change (the probe sees content, not
   vsync), and the order of pictures shown (a viewer that skips shows the right ones later).
+
+## 24. Bench: videos against Celluloid, Haruna and VLC (T-147; D-183, D-190)
+Ruled 2026-11-05 (the owner agreed the done-when). Searches: DESIGN 1's 2026-11-05 line, the
+three players read in RESEARCH_video-players.md and SURVEY "Video players for the bench".
+- **What it asks:** where blik's video playback stands against the desktop players people
+  use, beside mpv (T-130's `bench/video-bench.py`, D-190's verdict stays blik against mpv).
+- **How (`video-bench.py --players blik,mpv,celluloid,haruna,vlc`):** the same clips,
+  conditions (fullscreen, a 1280 x 720 floating window) and play window (12 s), each player
+  a fresh process with scratch XDG folders; the order turns round each pair.
+  - **Celluloid and Haruna** are libmpv players and answer mpv's JSON IPC, so every number
+    is read exactly as for mpv (first frame, drops + delayed frames, A/V sync, seeks, hwdec,
+    CPU). Celluloid gets `--mpv-input-ipc-server`, `--mpv-mute=yes`,
+    `--mpv-hwdec=auto-safe`, `--mpv-keep-open=yes` and an empty settings store
+    (GSETTINGS_BACKEND=memory); Haruna has no mpv option on its command line, so a scratch
+    `custom-commands.conf` sets the same four as startup commands.
+  - **VLC** has no mpv IPC: its old rc interface on a socket (`-I dummy --extraintf oldrc
+    --rc-fake-tty --rc-unix`, `--gain 0`, `--play-and-pause`) and its `stats`. First frame =
+    launch until `frames displayed` > 0; drops = `frames lost` over the play window; frames
+    = displayed + lost over it. No A/V sync row (VLC reports no figure). No seek rows: the
+    agreed plan was the screen probe, but rc refuses a seek while paused (measured
+    2026-11-05: "Press pause to continue.", `get_time` unchanged), and on a playing video
+    the probe cannot tell a seek from the next frame. hwdec is VLC's own choice, not read.
+    Every VLC row's note says so.
+- **Verdict:** none for the desktop players; `--judge` prints their drops, CPU, first frame
+  and seeks beside D-190's blik / mpv verdict.
+- **Preflight:** each player installed (its package version), VLC's `libavcodec_plugin.so`
+  (vlc-plugin-ffmpeg: without it Arch's VLC decodes no H.264), and on a screen box no
+  running Celluloid (one process per session bus: a launch would hand its file over).
+- **Not measured:** VLC's seeks (above), and what each player's own defaults would do: the
+  bench sets the same mute and hwdec on all four mpv-IPC players.

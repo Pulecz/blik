@@ -62,6 +62,8 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-47 | 2026-11-05 | blik HEAD (ef0e0d1) vs mpv, `video-bench.py --set public-videos-2` (5 pairs, both conditions) | testpc, z20, laptop | asked of bench_kit (handoff 2026-11-05): batch 2 (T-127, T-131) as batch 1 (B-28, B-29) | - |
 | B-48 | 2026-11-05 | swayimg, `bench.py --set public-sizes --next --runs 15 --probe-trace`, sway's debug log | z20 | asked of bench_kit (handoff 2026-11-05): T-152, whether swayimg never draws its next or the probe never sees it | - |
 | B-49 | 2026-11-05 | blik 0.6.56 (the package) vs swayimg 5.7 vs qView 7.1, `bench.py --full-cold --full-cold-sudo --full-cold-runs 5 --runs 0` on public-camera (the owner's run, page cache dropped and an empty cache folder before each open) | desktop (headless) | section "T-145: a cold start ... B-49": picture on screen first-run 90.7 / 148.7 / 176.6 ms, full-cold 187.4 / 247.7 / 235.2 ms (median of 5; +97 / +99 / +59); window mapped cold 125.1 / 211.3 / 148.5 ms; blik's `t_app_new` 19 -> 69 ms, decode 41.3 -> 52.2 ms; CPU 110 / 310 / 180 ms; VmHWM 124 / 230 / 308 MiB | 0223 |
+| B-50 | 2026-11-05 | Celluloid 0.30 vs Haruna 1.9 vs VLC 3.0.24 (with vlc-plugin-ffmpeg), `video-bench.py --players celluloid,haruna,vlc --pairs 1 --conditions fullscreen --no-grid` on public-videos-1 (24 clips) | desktop (headless) | section "T-147: videos in Celluloid, Haruna and VLC ... B-50": 72 of 72 valid, 0 drops everywhere; CPU 20.7 / 3.1 / 2.6 % (VLC 13-78 % on AV1 and 1080p HEVC 10-bit); first frame 990 / 607 / 319 ms; seek 10 s 177 / 150 ms, VLC no seek rows | 0224 |
+| B-51 | 2026-11-05 | blik vs mpv vs Celluloid vs Haruna vs VLC, `video-bench.py --players blik,mpv,celluloid,haruna,vlc --pairs 1 --no-grid` on public-videos-1, both conditions | testpc, z20, laptop | asked of bench_kit (handoff 2026-11-05, rewritten): T-147's players on the fleet's screens, beside blik and mpv on one boot | - |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -267,6 +269,27 @@ last pair). One run of each was thrown out: the jobs resumed during it (probe ca
   window map (29.9 / 31.1). So the cut's map and internal numbers stand; its image gain carries
   about 7 ms of probe drift: about 33 ms, not 40. The dlopen2 pair ran at load1 5.75 / 4.91 (the
   jobs just stopped, the average still falling), past bench.py's load check with `--force`.
+
+## T-147: videos in Celluloid, Haruna and VLC, headless (2026-11-05, B-50)
+`python -I bench/video-bench.py --rig headless --players celluloid,haruna,vlc --pairs 1
+--conditions fullscreen --no-grid --tag t147` on desktop under busy.py, load1 1.74 at the
+start, swap full (8191 MB, 3 MB free); 72 runs in 17.1 min, all valid. CSV
+`bench/results/2026-11-05-desktop-videos-t147.csv`. Celluloid and Haruna are read through
+mpv's JSON IPC as mpv is; VLC through its rc `stats` (no A/V sync figure, no seek rows: rc
+refuses a seek while paused). Medians over the 24 clips:
+
+| | Celluloid 0.30 | Haruna 1.9 | VLC 3.0.24 |
+|---|---|---|---|
+| first frame | 990 ms | 607 ms | 319 ms |
+| CPU while playing | 20.7 % | 3.1 % | 2.6 % |
+| frames dropped or late | 0 | 0 | 0 lost |
+| seek 10 s / 2 s | 177 / 235 ms | 150 / 116 ms | - |
+
+Celluloid's CPU is in its main thread (18.2-23.7 % at 50-60 frames a second, 9.5-11.8 % at
+25); VLC's depends on the codec (H.264 1.1-2.5 %, AV1 13.3-77.9 %, 1080p HEVC 10-bit
+21.7-46.7 %; its decoder per clip not read). VLC starts in 303-348 ms on every clip but the
+six H.264 re-encodes (520-551 ms). blik and mpv were not in this run (B-51 asks all five on
+the fleet).
 
 ## T-145: a cold start with the page cache dropped, headless (2026-11-05, B-49)
 `BLIK_BIN=/usr/bin/blik python -I bench/bench.py --rig headless --viewers blik,swayimg,qview
