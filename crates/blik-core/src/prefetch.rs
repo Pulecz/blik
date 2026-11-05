@@ -404,6 +404,8 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
                 };
                 if let Some(fit) = full.as_ref().and_then(|r| shrink_to_fit(r, limits)) {
                     publish(&shared, *id, Ok(fit), &want_ids, center);
+                    // T-165: the app re-derives the read-ahead radius from the centre's size on a frame
+                    wake();
                     continue;
                 }
             }
@@ -426,6 +428,9 @@ fn worker_loop(shared: Arc<Shared>, wake: impl Fn()) {
             wake();
             if let Some(fit) = fit_copy {
                 publish(&shared, *id, Ok(fit), &want_ids, center);
+                // T-165: without a frame the app keeps the radius it took from the full frame (1 at
+                // 70 MB) until the next key, and the pictures past the next one wait for that key
+                wake();
             }
         }
     }
@@ -908,6 +913,43 @@ mod tests {
         assert_eq!(pf.generation(), 2, "reordered ids bump gen");
         pf.set_want(vec![src(3)]);
         assert_eq!(pf.generation(), 3, "changed ids bump gen");
+    }
+
+    /// T-165: the centre goes out full size first, then as its fit copy; each publish wakes the app, so
+    /// it sees the fit copy (and re-derives the read-ahead radius from it) without waiting for input.
+    #[test]
+    fn the_centres_fit_copy_wakes_the_app() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let wakes = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&wakes);
+        let pf = Prefetcher::new(
+            move || {
+                counter.fetch_add(1, Ordering::SeqCst);
+            },
+            1 << 20,
+        );
+        pf.set_limits(Limits {
+            fit: (8, 6),
+            max_dim: 8192,
+            scaled_jpeg: false,
+            strips: false,
+        });
+        let png = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/jxl-deep.png");
+        pf.set_want(vec![(1, Source::File(png))]);
+        let fit = poll_some(|| pf.get(1).filter(|r| !r.is_full));
+        assert_eq!(
+            fit.map(|r| (
+                r.frames.frames[0].image.width,
+                r.frames.frames[0].image.height
+            )),
+            Some((8, 6)),
+            "the fit copy replaces the full frame"
+        );
+        assert!(
+            poll_some(|| (wakes.load(Ordering::SeqCst) >= 2).then_some(())).is_some(),
+            "one wake for the full frame, one for its fit copy: {}",
+            wakes.load(Ordering::SeqCst)
+        );
     }
 
     /// Poll `f` up to ~2s for a `Some`, so the worker has time to run off-thread.

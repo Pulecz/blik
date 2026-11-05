@@ -1156,6 +1156,23 @@ class Bench:
                 continue
         return n
 
+    def picture_landed(self, n):
+        """T-153: blik's first `landed` line (T-156) for picture `n` (2, 3, ...) as (unix_ms at the end,
+        decode_ms, center): ids are minted in list order, so picture n is picture 1's id + n - 1 (picture 1 =
+        the first center=1 line); None when blik printed no such line."""
+        rows = []
+        for line in self.blik_out.read_bytes().decode(errors="replace").splitlines():
+            if line.startswith("blik: landed "):
+                f = dict(field.partition("=")[::2] for field in line.split()[2:])
+                try:
+                    rows.append((int(f["id"]), float(f["unix_ms"]), float(f["decode_ms"]), f["center"] == "1"))
+                except (KeyError, ValueError):
+                    continue
+        first = next((r for r in rows if r[3]), None)
+        if first is None:
+            return None
+        return next(((end, ms, center) for i, end, ms, center in rows if i == first[0] + n - 1), None)
+
     def run_next(self, viewer, cond, run, proc, gray1, dwell_ms, add, timeout=10):
         time.sleep(dwell_ms / 1000)
         if kit_window.focused_pid() != proc.pid:
@@ -1165,6 +1182,7 @@ class Bench:
         base = kit_region.grab(self.region)[0]
         self.probe.clear()
         before = tree_usage(proc.pid)
+        key_unix_ms = time.time() * 1000  # T-153: against blik's `landed` stamps (unix ms)
         t_key = time.monotonic()
         try:
             self.keys.tap(viewer.next_key)
@@ -1193,6 +1211,20 @@ class Bench:
         g3 = kit_region.grab(self.region)[0]
         if float(np.abs(g3 - gray2).mean()) > CHANGE_TH:
             add("next_t_image", "ms", "", "content changed again within 1 s (auto-repeat?) - run suspect")
+        # T-153: read after the 1 s settle, so a read-ahead that starts at the key has landed
+        if viewer.spec["pkg"] == "self":
+            p2 = self.picture_landed(2)
+            if p2 is not None:
+                end, decode_ms, center = p2
+                add("next_p2_start_ms", "ms", end - decode_ms - key_unix_ms,
+                    "T-153: picture 2's decode start (its landed stamp minus decode_ms) minus the key; < 0 = before")
+                add("next_p2_end_ms", "ms", end - key_unix_ms, "T-153: picture 2's decode end (landed stamp) minus the key")
+                add("next_p2_ahead", "count", 0 if center else 1,
+                    "T-153: 1 = picture 2 was decoded as read-ahead, 0 = only as the picture on screen")
+            p3 = self.picture_landed(3)
+            if p3 is not None:
+                add("next_p3_start_ms", "ms", p3[0] - p3[1] - key_unix_ms,
+                    "T-153: picture 3's read-ahead decode start minus the key; > 0 = after it, its CPU inside next_cpu_ms")
 
     def cpu_sample(self, pid, secs):
         def ticks():

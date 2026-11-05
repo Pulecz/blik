@@ -54,6 +54,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-39 | 2026-11-03 | blik a59a44a through bench.py f4e3e83 + the strip seed; DP-1 `--quick` and the pics2 calibrate against 2026-10-11 | desktop DP-1 | section "T-016 + T-055 on DP-1 ... B-39": blik map 33.0 ms warm (T-016's bar 100 PASS); calibrate 12 of 12 found once blik's seed turns strip detection off | 0203 |
 | B-40 | 2026-11-03 | blik 0.6.54 (809ad50, T-156's stamps), public-formats set, blik alone, n = 20 (+ a warm run), the open peak split by `open_ahead_done` (bench_kit, its journal 0112) | testpc display (bench_kit) | one mode: `open_vmhwm` median 307.9 MiB (306.4-309.8); all 21 runs `open_ahead_done` = 1, none near B-36's 340 MiB high mode: the read-ahead race lead ruled out; base about 320 -> 308 MiB since 0.6.51 / 0.6.52 (lead UNVERIFIED: D-214); foreign busy cores 0.65 mean | 0205, 0209 |
 | B-41 | 2026-11-03 | blik with T-148 (HEIF grids tile by tile, D-216) vs 0.6.53's package: `scripts/memcap-test.py --formats heif` (the 216 MP grid HEIF, 2048 px tiles) under 1024 / 1536 / 2048 MiB caps, and a 12 MP grid HEIC (8 x 6 tiles of 512 px) through `--selftest-decode`, 20 rounds alternating | desktop (headless) | 216 MP: 0.6.53 killed at 1024 and 1536, 1857 MiB at 2048; T-148 1052-1054 MiB (1.28x RGBA) shown at 1536 and 2048, killed at 1024 (1040), 0.81x the time; 12 MP: 138 -> 114.5 ms (0.83x; tile rows per worker had been 1.109x) | 0206 |
+| B-42 | 2026-11-05 | blik e275e7f (0.6.54 + the plugin rows) vs the same with T-165 (the fit copy wakes the app), bench.py with T-153's stamps (`next_p2_*`, `next_p3_start_ms`), `--next --runs 10` on public-sizes and public-camera, blik alone | desktop (headless) | section "T-153: when blik's next picture is decoded ... B-42": picture 2 read ahead in 50 of 50 warm runs, its decode done 1.53-1.57 s before the key (median), next 23.3 ms (sizes) / 27.2 ms (camera); picture 3's decode started 9.9 ms after the key (median), 8 decodes waited for it; with T-165 1420 ms before it, 1 decode after it; the next's CPU 50 -> 60 ms (10 ms steps, unchanged) | 0216 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -259,6 +260,28 @@ last pair). One run of each was thrown out: the jobs resumed during it (probe ca
   window map (29.9 / 31.1). So the cut's map and internal numbers stand; its image gain carries
   about 7 ms of probe drift: about 33 ms, not 40. The dlopen2 pair ran at load1 5.75 / 4.91 (the
   jobs just stopped, the average still falling), past bench.py's load check with `--force`.
+
+## T-153: when blik's next picture is decoded, headless (2026-11-05, B-42)
+`python -I bench/bench.py --rig headless --viewers blik --set SET --next --runs 10 --tag TAG` on
+desktop, each run started by a script once load1 was under 1.9 (no `--force`; a zombie `ds` thread
+asleep in FUSE adds 1.0 to load1 since 2026-10-31, handed to ds). bench.py now stamps the key in unix
+ms and reads blik's `landed` lines (T-156) after the 1 s settle: picture 2's decode start and end
+against the key, whether it was read ahead, picture 3's decode start. Pictures are found by id
+(minted in list order: picture n is picture 1's id + n - 1). CSVs
+`bench/results/2026-11-05-desktop-public-{sizes,camera}-headless-t153.csv` (blik e275e7f),
+`...-public-camera-headless-t153p3.csv` (the same build again; its picture 3 column is empty: read
+before the 1 s settle), `...-public-camera-headless-t165-{before,after}.csv`.
+
+- public-sizes (picture 2 `b-12mp.jpg`): read ahead 10 of 10; decode 29 ms, done 1567.5 ms before the
+  key (median; 1563-1875); next 23.3 ms (20.1-26.1), CPU 5 ms.
+- public-camera (17.7 MP): read ahead 10 of 10 in each of the three runs; decode 42 ms, done
+  1534-1536 ms before the key; next 27.0-27.6 ms; CPU 50-60 ms, more than the wall time: a second
+  thread works after the key.
+- That thread was the read-ahead past picture 2 (T-165). `t165-before`: picture 3's decode starts 9.9
+  ms after the key (median, 5.6-11.8), and blik's log shows pictures 3-10 (8 decodes, 46-88 ms each)
+  all after it. `t165-after`: picture 3 starts 1420.3 ms before the key (1415-1743), and one decode
+  runs after it (picture 10, the window's new end). Next 27.6 ms, CPU 60 ms: unchanged, since the
+  27 ms window holds that one decode's start either way.
 
 ## T-055: bench.py on bench_kit's probes, headless (2026-11-03, B-38)
 `python -I bench/bench.py --rig headless --no-net --force --set public-camera --viewers blik`, the
