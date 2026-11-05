@@ -1747,6 +1747,13 @@ later as its own task.
     Sony.
   - The EXIF is read once per picture for both EXIF plugins (`stats::exif_fields`, a text
     value cut at its first line break so it cannot pose as another line).
+- **The dominant colours (T-103, measure; D-163 N, D-220):** up to five swatches in a row
+  under the histogram, the largest share first, each with its share. `[plugins] colours =
+  false` turns them off. Sorting or filtering the list by colour is T-164's (D-220).
+  - k-means (k = 5) on at most 16384 of the 512 px copy's pixels, transparent ones left out;
+    the seeds are the fullest cells of a 16-level colour histogram, each at least 40 (RGB
+    distance) from the ones before, so the swatches never change between runs and a picture
+    of two colours shows two; a cluster under 0.5 % is dropped.
 
 ## 15. IPC control protocol (T-063, T-064; D-015, D-131, O-3)
 

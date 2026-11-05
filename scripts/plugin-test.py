@@ -6,7 +6,8 @@ one-colour picture (red 200, green 120, blue 60: three spikes the curves cannot 
 focus guard. Three windows:
 - A: `i` shows the overlay; blik's --verbose line says the plugin ran without an error, and a grim
   shot of the overlay's corner holds the red, green and blue curves;
-- B: `[plugins] histogram = false`: `i` shows no histogram (no line, no curves);
+- B: `[plugins] histogram = false` (and `colours = false`: a swatch of the picture's own colour
+  lies near the red curve's): `i` shows no histogram (no line, no curves);
 - C: `[plugins] wasm = false`: the same.
 - D, E (T-100): a JPEG taken at 1/8 s at 50 mm (35 mm equivalent): `i` runs the shake plugin and
   its line reads "shake risk: 1/8 s at 50 mm"; with `[plugins] shake = false` it does not run.
@@ -16,6 +17,10 @@ focus guard. Three windows:
 - H, I (T-095): a JPEG whose EXIF says Google Pixel 8a, Software "HDR+ 1.0.540532219zd": `i` runs
   the phone plugin, its line reads "phone processing: Google (HDR+ multi-frame merge)"; with
   `[plugins] phone = false` it does not run.
+- J, K (T-103): a frame of five colour bands (40, 25, 15, 12 and 8 %): `i` runs the colours plugin,
+  its line holds the five colours, and a grim shot holds each colour in its swatch box, the largest
+  share first (blik's --verbose line says where the boxes are); with `[plugins] colours = false` it
+  does not run.
 
 BLIK=<a blik built with the `wasm` feature> picks the binary (default target/release/blik).
 usage: python -I scripts/plugin-test.py
@@ -108,13 +113,29 @@ def curves(drv):
     return counts
 
 
+def swatch_pixels(drv, b):
+    """The colour inside each of the five swatch boxes, where blik's --verbose line says they are."""
+    import re  # noqa: PLC0415
+    from PIL import Image  # noqa: PLC0415
+    drawn = wait_for(lambda: b.line("blik: swatches drawn at"), 3)
+    m = re.search(r"at (\d+) (\d+), boxes \d+ x \d+ every (\d+)", drawn or "")
+    if m is None:
+        return None
+    x, y, step = (int(v) for v in m.groups())
+    shot = SCRATCH / "shot.png"
+    subprocess.run(["grim", str(shot)], env=drv, check=True)
+    img = Image.open(shot).convert("RGB")
+    shot.unlink()
+    return [img.getpixel((x + k * step + 5, y + 5)) for k in range(5)]
+
+
 def run(rig, kb):
     from PIL import Image  # noqa: PLC0415
     drv = rig.driver_env()
     pic = SCRATCH / "one-colour.png"
     Image.new("RGB", (800, 600), (200, 120, 60)).save(pic)
 
-    def window(name, plugins, shown=pic, want="blik: plugin histogram"):
+    def window(name, plugins, shown=pic, want="blik: plugin histogram", look=lambda drv, b: curves(drv)):
         env = rig.env_for(f"blik-{name}", fresh=True)
         conf = SCRATCH / f"{name}.toml"
         conf.write_text('[ui]\nchrome = "minimal"\n' + plugins)
@@ -126,14 +147,14 @@ def run(rig, kb):
             kb.tap("i")
             line = wait_for(lambda: b.line(want), 3)
             time.sleep(0.4)
-            return line, curves(drv)
+            return line, look(drv, b)
         finally:
             b.stop()
 
     line, counts = window("A", "")
     check(f"A: the histogram plugin ran, no error ({line})", line and "(" not in line, str(line))
     check("A: the overlay shows red, green and blue curves", counts and min(counts) >= 30, str(counts))
-    for name, plugins in (("B", "[plugins]\nhistogram = false\n"), ("C", "[plugins]\nwasm = false\n")):
+    for name, plugins in (("B", "[plugins]\nhistogram = false\ncolours = false\n"), ("C", "[plugins]\nwasm = false\n")):
         line, counts = window(name, plugins)
         check(f"{name}: no plugin ran", line is None, str(line))
         check(f"{name}: no curves", counts is not None and max(counts) < 50, str(counts))
@@ -174,6 +195,22 @@ def run(rig, kb):
           line is not None and 'Ok("phone processing: Google (HDR+ multi-frame merge)")' in line, str(line))
     line, _ = window("I", "[plugins]\nphone = false\n", pixel, "blik: plugin phone")
     check("I: phone = false runs no phone plugin", line is None, str(line))
+    bands = SCRATCH / "five-bands.png"
+    colours = [(200, 30, 30), (30, 160, 60), (40, 60, 200), (240, 220, 40), (20, 20, 20)]
+    img = Image.new("RGB", (1000, 400))
+    x = 0
+    for share, c in zip([400, 250, 150, 120, 80], colours):
+        img.paste(c, (x, 0, x + share, 400))
+        x += share
+    img.save(bands)
+    line, boxes = window("J", "", bands, "blik: plugin colours", swatch_pixels)
+    check(f"J: the colours plugin finds the five colours ({line})",
+          line is not None and all(f"rgb: [{r}, {g}, {b}]" in line for r, g, b in colours), str(line))
+    check(f"J: each swatch box shows its colour, the largest share first ({boxes})",
+          boxes is not None and all(max(abs(a - w) for a, w in zip(got, want)) <= 6
+                                    for got, want in zip(boxes, colours)), str(boxes))
+    line, _ = window("K", "[plugins]\ncolours = false\n", bands, "blik: plugin colours")
+    check("K: colours = false runs no colours plugin", line is None, str(line))
 
 
 def main():

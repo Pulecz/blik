@@ -431,6 +431,13 @@ struct App {
     /// The tilt hint of the picture it was measured for (None: level or unsure), or the plugin's error.
     #[cfg(feature = "wasm")]
     tilt: Option<(ItemId, Result<Option<String>, String>)>,
+    /// `[plugins] wasm` and `colours` (T-103): the dominant-colour swatches in the `i` overlay.
+    #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
+    show_colours: bool,
+    /// The swatches of the picture they were measured for, or the plugin's error; and whether
+    /// `--verbose` has said where they were drawn (plugin-test reads the boxes' pixels there).
+    #[cfg(feature = "wasm")]
+    colours: Option<(ItemId, Result<Vec<blik_core::plugin::Swatch>, String>, bool)>,
     /// `[plugins] wasm` and `phone` (T-095): the phone-processing line in the `i` overlay.
     #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
     show_phone: bool,
@@ -832,6 +839,7 @@ impl App {
         let show_shake = loaded.plugins_wasm && loaded.plugins_shake;
         let show_tilt = loaded.plugins_wasm && loaded.plugins_tilt;
         let show_phone = loaded.plugins_wasm && loaded.plugins_phone;
+        let show_colours = loaded.plugins_wasm && loaded.plugins_colours;
         let strip_detect = loaded.view_strip_detect;
         let picker_path_line = loaded.ui_picker_path_line;
         let open_with = loaded.open_with.clone();
@@ -979,10 +987,13 @@ impl App {
             shake: None,
             show_tilt,
             show_phone,
+            show_colours,
             #[cfg(feature = "wasm")]
             tilt: None,
             #[cfg(feature = "wasm")]
             phone: None,
+            #[cfg(feature = "wasm")]
+            colours: None,
             picker_path_line,
             session,
             session_resume,
@@ -5222,6 +5233,33 @@ impl App {
             }
         }
 
+        // --- colours plugin (T-103): measured once per picture, the first time the overlay shows it ---
+        #[cfg(feature = "wasm")]
+        if self.show_info && self.show_colours {
+            if let (Some(id), Some(r)) = (cur_id, ready.as_ref()) {
+                if self.colours.as_ref().map(|(i, _, _)| *i) != Some(id) {
+                    let t = std::time::Instant::now();
+                    let rt = self.plugin_rt.get_or_insert_with(|| {
+                        blik_core::plugin::Runtime::new().map_err(|e| e.to_string())
+                    });
+                    let res = match rt {
+                        Ok(rt) => rt
+                            .colours(&r.frames.frames[0].image)
+                            .map(|o| o.value)
+                            .map_err(|e| e.to_string()),
+                        Err(e) => Err(e.clone()),
+                    };
+                    if self.verbose {
+                        println!(
+                            "blik: plugin colours {:.1} ms {res:?}",
+                            t.elapsed().as_secs_f64() * 1000.0
+                        );
+                    }
+                    self.colours = Some((id, res, false));
+                }
+            }
+        }
+
         // --- tilt plugin (T-099): measured once per picture, the first time the overlay shows it ---
         #[cfg(feature = "wasm")]
         if self.show_info && self.show_tilt {
@@ -5418,6 +5456,26 @@ impl App {
                     if let Some((id, res)) = &self.histogram {
                         if Some(*id) == cur_id {
                             info_bottom = draw_histogram(painter, rect, info_bottom, res);
+                        }
+                    }
+                }
+                #[cfg(feature = "wasm")]
+                if self.show_colours {
+                    if let Some((id, res, told)) = &mut self.colours {
+                        if Some(*id) == cur_id {
+                            let row = draw_swatches(painter, rect, info_bottom, res);
+                            info_bottom = row.max.y;
+                            if self.verbose && !*told && res.is_ok() {
+                                *told = true;
+                                println!(
+                                    "blik: swatches drawn at {:.0} {:.0}, boxes {:.0} x {:.0} every {:.0}",
+                                    row.min.x + SWATCH_PAD,
+                                    row.min.y + SWATCH_PAD,
+                                    SWATCH_W,
+                                    SWATCH_H,
+                                    SWATCH_W + SWATCH_GAP
+                                );
+                            }
                         }
                     }
                 }
@@ -5718,6 +5776,76 @@ fn draw_histogram(
         }
     }
     panel.max.y
+}
+
+/// The swatch row's layout (T-103): its padding, each box's size and the gap between boxes; five
+/// boxes fill the 420 px panel the text and the histogram use.
+#[cfg(feature = "wasm")]
+const SWATCH_PAD: f32 = 8.0;
+#[cfg(feature = "wasm")]
+const SWATCH_GAP: f32 = 6.0;
+#[cfg(feature = "wasm")]
+const SWATCH_W: f32 = (420.0 - 2.0 * SWATCH_PAD - 4.0 * SWATCH_GAP) / 5.0;
+#[cfg(feature = "wasm")]
+const SWATCH_H: f32 = 30.0;
+
+/// The swatch row of the `i` overlay (T-103) under the panels above it: one box per dominant
+/// colour, the largest share first, its share in the box's corner; or the plugin's error line.
+/// Returns the row's rectangle.
+#[cfg(feature = "wasm")]
+fn draw_swatches(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    top: f32,
+    res: &Result<Vec<blik_core::plugin::Swatch>, String>,
+) -> egui::Rect {
+    let y = if top > rect.min.y {
+        top + 6.0
+    } else {
+        rect.min.y + 10.0
+    };
+    let h = if res.is_ok() {
+        SWATCH_H + 2.0 * SWATCH_PAD
+    } else {
+        34.0
+    };
+    let panel = egui::Rect::from_min_size(egui::pos2(rect.min.x + 10.0, y), egui::vec2(420.0, h));
+    painter.rect_filled(panel, 4.0, egui::Color32::from_black_alpha(170));
+    match res {
+        Ok(swatches) => {
+            for (k, s) in swatches.iter().enumerate() {
+                let min = panel.min
+                    + egui::vec2(SWATCH_PAD + k as f32 * (SWATCH_W + SWATCH_GAP), SWATCH_PAD);
+                let bx = egui::Rect::from_min_size(min, egui::vec2(SWATCH_W, SWATCH_H));
+                let [r, g, b] = s.rgb;
+                painter.rect_filled(bx, 2.0, egui::Color32::from_rgb(r, g, b));
+                // dark text on a light swatch, light on a dark one
+                let luma = 0.299 * r as f32 + 0.587 * g as f32 + 0.114 * b as f32;
+                let ink = if luma > 140.0 {
+                    egui::Color32::from_gray(20)
+                } else {
+                    egui::Color32::from_gray(235)
+                };
+                painter.text(
+                    bx.right_bottom() - egui::vec2(4.0, 3.0),
+                    egui::Align2::RIGHT_BOTTOM,
+                    format!("{:.0}%", s.share * 100.0),
+                    egui::FontId::monospace(11.0),
+                    ink,
+                );
+            }
+        }
+        Err(e) => {
+            painter.text(
+                panel.min + egui::vec2(SWATCH_PAD, SWATCH_PAD),
+                egui::Align2::LEFT_TOP,
+                format!("colours: {e}"),
+                egui::FontId::monospace(13.0),
+                egui::Color32::from_rgb(255, 190, 80),
+            );
+        }
+    }
+    panel
 }
 
 /// Human-readable byte size for the info overlay, e.g. "3.4 MiB" (1024-based, labeled as such - like

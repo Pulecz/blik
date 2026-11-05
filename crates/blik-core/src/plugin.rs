@@ -17,7 +17,7 @@ use std::time::Duration;
 pub const COMPILED: bool = cfg!(feature = "wasm");
 
 /// The plugins blik ships, by their `[plugins]` key (build.rs `PLUGINS` builds the same ones).
-pub const BUILT_IN: &[&str] = &["histogram", "shake", "tilt", "phone"];
+pub const BUILT_IN: &[&str] = &["histogram", "shake", "tilt", "phone", "colours"];
 
 /// The longest side of the copy a measure plugin gets (DESIGN 14.1: the histogram of a fit-size copy).
 pub const MEASURE_SIDE: u32 = 512;
@@ -138,6 +138,33 @@ impl Tilt {
     }
 }
 
+/// One of a picture's dominant colours (T-103): the colour and its share of the opaque pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Swatch {
+    pub rgb: [u8; 3],
+    /// 0 to 1.
+    pub share: f32,
+}
+
+/// Up to five swatches, the largest share first.
+#[cfg(feature = "wasm")]
+fn swatches_from_values(v: &[f32]) -> Option<Vec<Swatch>> {
+    if !v.len().is_multiple_of(4) || v.len() > 20 {
+        return None;
+    }
+    let byte = |x: f32| x.round().clamp(0.0, 255.0) as u8;
+    Some(
+        v.as_chunks::<4>()
+            .0
+            .iter()
+            .map(|s| Swatch {
+                rgb: [byte(s[0]), byte(s[1]), byte(s[2])],
+                share: s[3].clamp(0.0, 1.0),
+            })
+            .collect(),
+    )
+}
+
 /// A copy of `img` whose long side is at most `side` (nearest pixel; a measure plugin's input).
 pub fn shrink(img: &DecodedImage, side: u32) -> DecodedImage {
     let long = img.width.max(img.height);
@@ -210,8 +237,8 @@ pub use rt::Runtime;
 #[cfg(feature = "wasm")]
 mod rt {
     use super::{
-        Contract, Histogram, Output, PluginError, Tilt, DEADLINE, MEASURE_SIDE, MEMORY_CAP,
-        TILT_SIDE,
+        swatches_from_values, Contract, Histogram, Output, PluginError, Swatch, Tilt, DEADLINE,
+        MEASURE_SIDE, MEMORY_CAP, TILT_SIDE,
     };
     use crate::DecodedImage;
     use std::collections::HashMap;
@@ -226,6 +253,7 @@ mod rt {
     const SHAKE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/shake.wasm"));
     const TILT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tilt.wasm"));
     const PHONE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/phone.wasm"));
+    const COLOURS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/colours.wasm"));
 
     struct Host {
         limits: StoreLimits,
@@ -250,6 +278,7 @@ mod rt {
                 ("shake".into(), Contract::Metadata, SHAKE.to_vec()),
                 ("tilt".into(), Contract::Measure, TILT.to_vec()),
                 ("phone".into(), Contract::Metadata, PHONE.to_vec()),
+                ("colours".into(), Contract::Measure, COLOURS.to_vec()),
             ])
         }
 
@@ -536,6 +565,17 @@ mod rt {
             })
         }
 
+        /// The dominant-colours plugin (T-103) on `img`: up to five swatches, the largest first.
+        pub fn colours(&self, img: &DecodedImage) -> Result<Output<Vec<Swatch>>, PluginError> {
+            let out = self.measure("colours", img, 20, &[])?;
+            let value = swatches_from_values(&out.value)
+                .ok_or(PluginError::Refused(out.value.len() as i32))?;
+            Ok(Output {
+                value,
+                log: out.log,
+            })
+        }
+
         /// The histogram plugin (T-098) on `img`.
         pub fn histogram(&self, img: &DecodedImage) -> Result<Output<Histogram>, PluginError> {
             let out = self.measure("histogram", img, 768, &[])?;
@@ -712,6 +752,66 @@ mod tests {
             let mut n = (x as u32).wrapping_mul(73_856_093) ^ (y as u32).wrapping_mul(19_349_663);
             n = (n ^ (n >> 13)).wrapping_mul(1_274_126_177);
             ((n ^ (n >> 16)) & 0xffff) as f32 / 32_768.0 - 1.0
+        }
+
+        #[test]
+        fn colours_finds_the_known_colours_of_a_frame_and_their_shares() {
+            let rt = Runtime::new().unwrap();
+            // five bands across a 500 px frame: 40, 25, 15, 12 and 8 %
+            let bands: [(u32, [u8; 3]); 5] = [
+                (200, [200, 30, 30]),
+                (325, [30, 160, 60]),
+                (400, [40, 60, 200]),
+                (460, [240, 220, 40]),
+                (500, [20, 20, 20]),
+            ];
+            let want = [0.40f32, 0.25, 0.15, 0.12, 0.08];
+            let colour_at = |x: u32| bands.iter().find(|(end, _)| x < *end).unwrap().1;
+            for grain in [0.0f32, 8.0] {
+                let img = frame(500, 100, |x, y| {
+                    let c = colour_at(x);
+                    let n = noise(x as f32, y as f32) * grain;
+                    let v = |k: usize| (c[k] as f32 + n).clamp(0.0, 255.0) as u8;
+                    [v(0), v(1), v(2), 255]
+                });
+                let got = rt.colours(&img).unwrap().value;
+                assert_eq!(got.len(), 5, "grain {grain}: {got:?}");
+                for ((s, (_, c)), share) in got.iter().zip(&bands).zip(want) {
+                    let off = (0..3).map(|k| s.rgb[k].abs_diff(c[k])).max().unwrap();
+                    assert!(off <= 4, "grain {grain}: {s:?} for {c:?}");
+                    assert!(
+                        (s.share - share).abs() <= 0.02,
+                        "grain {grain}: {s:?} for {share}"
+                    );
+                }
+            }
+            // two colours give two swatches
+            let two = frame(300, 200, |x, _| {
+                if x < 100 {
+                    [250, 250, 250, 255]
+                } else {
+                    [10, 90, 10, 255]
+                }
+            });
+            let got = rt.colours(&two).unwrap().value;
+            assert_eq!(
+                got.iter().map(|s| s.rgb).collect::<Vec<_>>(),
+                [[10, 90, 10], [250, 250, 250]]
+            );
+            // transparent pixels do not count; nothing opaque gives no swatch
+            let half = frame(200, 200, |x, _| {
+                if x < 100 {
+                    [255, 0, 0, 0]
+                } else {
+                    [0, 0, 255, 255]
+                }
+            });
+            let got = rt.colours(&half).unwrap().value;
+            assert_eq!(got.len(), 1, "{got:?}");
+            assert_eq!(got[0].rgb, [0, 0, 255]);
+            assert!((got[0].share - 1.0).abs() < 1e-6);
+            let clear = frame(64, 64, |_, _| [9, 9, 9, 0]);
+            assert!(rt.colours(&clear).unwrap().value.is_empty());
         }
 
         #[test]

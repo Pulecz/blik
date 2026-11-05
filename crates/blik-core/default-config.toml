@@ -616,7 +616,8 @@ q = "quit"
 #   focal length, from EXIF); tilt = false drops the "tilted 2.3 degrees clockwise" hint (the
 #   picture's dominant lines off level or upright by 0.4 to 20 degrees; a hint only, blik never
 #   straightens); phone = false drops the "phone processing: Google (HDR+ multi-frame merge)" line
-#   (a phone's computational pipeline, from EXIF Make / Model / Software).
+#   (a phone's computational pipeline, from EXIF Make / Model / Software); colours = false drops the
+#   five dominant-colour swatches under the histogram.
 #   video = false lists no videos (builds with the `video` feature: the package). Videos play in blik's
 #   window through libmpv, the core of mpv, on renderer = "glow" (see [perf]); on a video mpv's keys,
 #   mouse and on-screen controls act, blik keeps its file keys ([keys.video]). mpv's config for it lives
@@ -629,6 +630,7 @@ q = "quit"
 # shake = true
 # tilt = true
 # phone = true
+# colours = true
 # video = true
 
 # Videos (T-124, D-184): at_end is what a video's end does. "next" (default) goes on to the next file

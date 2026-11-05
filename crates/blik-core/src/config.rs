@@ -343,6 +343,8 @@ pub struct LoadedConfig {
     /// `[plugins] phone` (default true; T-095): the "phone processing: Google (HDR+ ...)" line in
     /// the `i` info overlay.
     pub plugins_phone: bool,
+    /// `[plugins] colours` (default true; T-103): five dominant-colour swatches in the `i` overlay.
+    pub plugins_colours: bool,
     /// `[plugins] video` (default true when compiled in; T-116, D-180): false = lists hold no videos.
     pub plugins_video: bool,
     /// `[video] at_end` (default next; T-124, D-184): what a video's end does.
@@ -431,6 +433,7 @@ impl LoadedConfig {
             plugins_shake: true,
             plugins_tilt: true,
             plugins_phone: true,
+            plugins_colours: true,
             plugins_video: true,
             video_at_end: VideoEnd::Next,
             plugins_ipc: true,
@@ -635,6 +638,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "shake",
             "tilt",
             "phone",
+            "colours",
             "video",
         ],
     ),
@@ -874,6 +878,7 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     cfg.plugins_shake = section_bool(&table, "plugins", "shake", true, label, w);
     cfg.plugins_tilt = section_bool(&table, "plugins", "tilt", true, label, w);
     cfg.plugins_phone = section_bool(&table, "plugins", "phone", true, label, w);
+    cfg.plugins_colours = section_bool(&table, "plugins", "colours", true, label, w);
     cfg.plugins_video = section_bool(&table, "plugins", "video", true, label, w);
     cfg.video_at_end = video_at_end_from_toml(&table, label, w);
     cfg.ipc_server_auto =
@@ -2449,14 +2454,16 @@ mod tests {
     fn plugins_wasm_and_histogram_parse() {
         let cfg = parse("", "t");
         assert!(cfg.plugins_wasm && cfg.plugins_histogram && cfg.plugins_shake && cfg.plugins_tilt);
-        assert!(cfg.plugins_phone);
+        assert!(cfg.plugins_phone && cfg.plugins_colours);
         let cfg = parse(
             "[plugins]\nwasm = false\nhistogram = false\nshake = false\ntilt = false\nphone = false\n\
-             video = false\n",
+             colours = false\nvideo = false\n",
             "t",
         );
         assert!(!cfg.plugins_wasm && !cfg.plugins_histogram && !cfg.plugins_video);
-        assert!(!cfg.plugins_shake && !cfg.plugins_tilt && !cfg.plugins_phone);
+        assert!(
+            !cfg.plugins_shake && !cfg.plugins_tilt && !cfg.plugins_phone && !cfg.plugins_colours
+        );
         assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
         let cfg = parse("[plugins]\nhistogram = 3\n", "t");
         assert!(cfg.plugins_histogram);
