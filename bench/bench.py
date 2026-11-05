@@ -11,6 +11,8 @@ What it measures, from OUTSIDE the viewer (so every contender is measured the sa
   zoom      (opt-in, viewers with a zoom_key) key press -> the zoomed picture on screen, per step,
             plus the process CPU time per step
   gallery   open a folder in the viewer's thumbnail mode -> first thumbnails on screen
+  lut       (opt-in, blik only, the kit's rig) shift+l with an inverting LUT -> the changed picture on
+            screen, on the fit copy and once zoomed in, beside blik's own `lut` stamp (T-167)
 
 The probe is `grim` sampling one small off-centre region of the output in a loop (a sample every
 ~10-25 ms on this rig). Detection times are the mid-point of the grim call that saw the change; the
@@ -909,7 +911,7 @@ class Bench:
         return proc
 
     # ---------- one open run ----------
-    def run_open(self, viewer, cond, run, writer, keys=False, dwell_ms=1500, idle=False, occluded=False, grid=False, calibrate=False, zoom=False):
+    def run_open(self, viewer, cond, run, writer, keys=False, dwell_ms=1500, idle=False, occluded=False, grid=False, calibrate=False, zoom=False, lut=False):
         file, dir_ = self.file1, self.img_dir
         argv = viewer.argv("grid_cmd" if grid else "cmd", file, dir_ if not grid else self.gallery_dir, index=self.index1)
         if self.args.no_net:
@@ -1088,6 +1090,8 @@ class Bench:
             self.run_idle(viewer, cond, run, proc, add, occluded)
         if zoom and not grid and viewer.zoom_key:
             self.run_zoom(viewer, run, proc, add)
+        if lut and not grid and viewer.spec["pkg"] == "self":
+            self.run_lut(viewer, run, proc, add)
         durs = self.probe.durs_since(cap_mark)
         if self.args.probe_trace:
             # T-152: the probe's own frame times, to tell a viewer that never drew from a probe that never looked
@@ -1343,29 +1347,90 @@ class Bench:
             if kit_window.focused_pid() != proc.pid:
                 add("zoom_step", "ms", "", f"step {step}: focus guard failed")
                 break
-            base = kit_region.grab(self.region)[0]
-            self.probe.clear()
-            t_key = time.monotonic()
-            self.keys.tap(viewer.zoom_key)
-            seen, hit = 0, None
-            while hit is None and time.monotonic() < t_key + timeout:
-                samples = self.probe.snapshot()
-                for t_mid, _dur, _mean, _std, gray in samples[seen:]:
-                    if t_mid >= t_key and float(np.abs(gray - base).mean()) > CHANGE_TH:
-                        hit = t_mid
-                        break
-                seen = len(samples)
-                time.sleep(0.002)
-            if hit is None:
+            ms = self.key_to_change(viewer.zoom_key, timeout)
+            if ms is None:
                 add("zoom_step", "ms", "", f"step {step}: no change within {timeout}s")
                 continue
             steps += 1
-            add("zoom_step", "ms", (hit - t_key) * 1000, f"step {step}; key={viewer.zoom_key}")
+            add("zoom_step", "ms", ms, f"step {step}; key={viewer.zoom_key}")
         if steps:
             cpu_ms = (ticks() - t_cpu) / clk * 1000 / steps
             add("zoom_cpu", "ms", cpu_ms, "process CPU time per zoom step (incl. the 0.4 s settle)")
             log(f"{viewer.name} run {run}: {steps} zoom steps, cpu {cpu_ms:.0f} ms/step")
             self.add_gpu_mem("zoom", viewer, run, proc, add)
+
+    def key_to_change(self, key, timeout):
+        """Tap `key` and wait for the probe region to differ from what it showed before the key: ms from the
+        key to the mid-point of the first changed sample, None when nothing changed within `timeout` s."""
+        base = kit_region.grab(self.region)[0]
+        self.probe.clear()
+        t_key = time.monotonic()
+        self.keys.tap(key)
+        seen = 0
+        while time.monotonic() < t_key + timeout:
+            samples = self.probe.snapshot()
+            for t_mid, _dur, _mean, _std, gray in samples[seen:]:
+                if t_mid >= t_key and float(np.abs(gray - base).mean()) > CHANGE_TH:
+                    return (t_mid - t_key) * 1000
+            seen = len(samples)
+            time.sleep(0.002)
+        return None
+
+    def lut_stamps(self):
+        """blik's `blik: lut NAME WxH MS ms` lines (T-093, `--verbose`) as (width, height, ms)."""
+        out = []
+        for line in self.blik_out.read_bytes().decode(errors="replace").splitlines():
+            f = line.split()
+            if len(f) == 6 and f[:2] == ["blik:", "lut"] and f[5] == "ms" and "x" in f[3]:
+                try:
+                    w, h = (int(v) for v in f[3].split("x"))
+                    out.append((w, h, float(f[4])))
+                except ValueError:
+                    continue
+        return out
+
+    def run_lut(self, viewer, run, proc, add, timeout=5.0):
+        """T-167: shift+l with an inverting 17-point LUT, key -> the probe region changes, twice: on the fit
+        copy, then after one zoom step (`=`, past the fit copy: blik decodes the full picture). blik's own
+        stamp (the LUT's wall time on the window thread, and the size it ran on) beside each; shift+l again
+        turns it off between the two. Needs the kit's keyboard (shift); the DP-1 uinput keys send none."""
+        if not self.kit_rig:
+            add("lut_fit_ms", "ms", "", "--lut needs the kit's rig keyboard (shift+l)")
+            return
+        luts = self.scratch / "xdg" / viewer.name / "config" / "blik" / "luts"
+        luts.mkdir(parents=True, exist_ok=True)
+        cube = luts / "invert.cube"
+        if not cube.exists():
+            steps = [i / 16 for i in range(17)]
+            cube.write_text("LUT_3D_SIZE 17\n" + "".join(f"{1 - r:.6f} {1 - g:.6f} {1 - b:.6f}\n" for b in steps for g in steps for r in steps))
+        for phase in ("fit", "zoom"):
+            time.sleep(0.6)
+            if phase == "zoom":
+                if kit_window.focused_pid() != proc.pid:
+                    add("lut_zoom_ms", "ms", "", "focus guard failed before the zoom key")
+                    return
+                self.keys.tap("equal")
+                time.sleep(2.0)  # the full decode lands (about 100 ms) and uploads
+            if kit_window.focused_pid() != proc.pid:
+                add(f"lut_{phase}_ms", "ms", "", "focus guard failed before shift+l")
+                return
+            n0 = len(self.lut_stamps())
+            ms = self.key_to_change("shift+l", timeout)
+            # zoomed in, 0.6.55 puts the LUT on the fit copy first and again when the full decode lands
+            # (about 0.6 s later): every stamp of this press is a row, in order
+            time.sleep(1.5)
+            new = self.lut_stamps()[n0:]
+            sizes = ", ".join(f"{w}x{h}" for w, h, _ in new) or "none"
+            add(f"lut_{phase}_ms", "ms", "" if ms is None else ms,
+                f"T-167: shift+l -> the inverted picture on screen ({phase}); blik's stamps {sizes}")
+            for k, (w, h, sms) in enumerate(new[:2]):
+                add(f"lut_{phase}_stamp{k + 1}_ms", "ms", sms,
+                    f"T-167: blik's own LUT time on the window thread, its {k + 1}. for this press, {w}x{h}")
+            log(f"{viewer.name} run {run}: lut {phase} {'-' if ms is None else f'{ms:.0f}'} ms, stamps {new}")
+            time.sleep(0.6)
+            if kit_window.focused_pid() != proc.pid:
+                return
+            self.key_to_change("shift+l", timeout)  # off again: the plain picture back
 
     # ---------- top level ----------
     def preflight(self):
@@ -1469,7 +1534,7 @@ class Bench:
                     w.writerow(["viewer", "version", "condition", "metric", "unit", "run", "value", "valid", "note"])
                 self.probe = Probe(self.region)
                 self.probe.start()
-                if self.args.next or self.args.calibrate or self.args.zoom or self.args.panel_idle:
+                if self.args.next or self.args.calibrate or self.args.zoom or self.args.panel_idle or self.args.lut:
                     if self.kit_rig:
                         from bench_kit.vkbd import VirtualKeyboard  # noqa: PLC0415
                         self.keys = VirtualKeyboard(os.environ)  # made before any contender starts
@@ -1497,7 +1562,8 @@ class Bench:
                                 continue
                             do_idle = self.args.idle and cond == "warm" and 1 <= run <= self.args.idle_runs
                             do_zoom = self.args.zoom and cond == "warm" and 1 <= run <= self.args.idle_runs
-                            self.run_open(v, c, run, w, keys=self.args.next, dwell_ms=self.args.dwell, idle=do_idle, occluded=do_idle and self.args.occluded, zoom=do_zoom)
+                            do_lut = self.args.lut and cond == "warm" and run >= 1
+                            self.run_open(v, c, run, w, keys=self.args.next, dwell_ms=self.args.dwell, idle=do_idle, occluded=do_idle and self.args.occluded, zoom=do_zoom, lut=do_lut)
                             fh.flush()
                             if self.probe.error:
                                 raise SystemExit(f"probe died: {self.probe.error}")
@@ -1584,6 +1650,7 @@ def parse():
     ap.add_argument("--tag", default="", help="appended to the CSV / proof names, so a spike's rows never mix with a published batch")
     ap.add_argument("--zoom", action="store_true", help="on the idle runs, also measure zoom steps for viewers with a zoom_key")
     ap.add_argument("--zoom-steps", type=int, default=10)
+    ap.add_argument("--lut", action="store_true", help="T-167, blik only, the kit's rig: on every warm run, shift+l with an inverting LUT on the fit copy and zoomed in")
     ap.add_argument("--panel-idle", action="store_true", help="on the idle runs (needs --idle), also sample idle CPU with the side panel open, for viewers with a panel_key (D-049)")
     ap.add_argument("--runs", type=int, default=20, help="warm runs per viewer (plus run 0 = first-run)")
     ap.add_argument("--cold", action="store_true", help="add the file-cold condition")

@@ -107,6 +107,10 @@ Headless or DP-1 (bench_kit:D-040, the kit's O-1 closed 2026-10-13 after parity 
 - `--probe-trace` (T-152): every probe sample of every run, as (ms after the spawn, capture ms,
   region mean), and the next key's time, one JSON line per run in `<csv>.probe.jsonl`: whether a
   change was missed because the viewer never drew or because the probe was not looking.
+- `--lut` (T-167, blik only, the kit's rig keyboard): on every warm run shift+l with an inverting
+  17-point LUT, on the fit copy and after one `=` (the full decode): `lut_fit_ms` / `lut_zoom_ms` key ->
+  the inverted picture on screen, and blik's own `lut` stamps of that press (`..._stamp1_ms`,
+  `..._stamp2_ms` when the full decode lands later and gets the LUT again).
 
 ## Safety
 - Never sends q / Esc / Delete / Enter / digits; every run ends with SIGTERM then SIGKILL to the viewer's

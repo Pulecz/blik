@@ -55,6 +55,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-40 | 2026-11-03 | blik 0.6.54 (809ad50, T-156's stamps), public-formats set, blik alone, n = 20 (+ a warm run), the open peak split by `open_ahead_done` (bench_kit, its journal 0112) | testpc display (bench_kit) | one mode: `open_vmhwm` median 307.9 MiB (306.4-309.8); all 21 runs `open_ahead_done` = 1, none near B-36's 340 MiB high mode: the read-ahead race lead ruled out; base about 320 -> 308 MiB since 0.6.51 / 0.6.52 (lead UNVERIFIED: D-214); foreign busy cores 0.65 mean | 0205, 0209 |
 | B-41 | 2026-11-03 | blik with T-148 (HEIF grids tile by tile, D-216) vs 0.6.53's package: `scripts/memcap-test.py --formats heif` (the 216 MP grid HEIF, 2048 px tiles) under 1024 / 1536 / 2048 MiB caps, and a 12 MP grid HEIC (8 x 6 tiles of 512 px) through `--selftest-decode`, 20 rounds alternating | desktop (headless) | 216 MP: 0.6.53 killed at 1024 and 1536, 1857 MiB at 2048; T-148 1052-1054 MiB (1.28x RGBA) shown at 1536 and 2048, killed at 1024 (1040), 0.81x the time; 12 MP: 138 -> 114.5 ms (0.83x; tile rows per worker had been 1.109x) | 0206 |
 | B-42 | 2026-11-05 | blik e275e7f (0.6.54 + the plugin rows) vs the same with T-165 (the fit copy wakes the app), bench.py with T-153's stamps (`next_p2_*`, `next_p3_start_ms`), `--next --runs 10` on public-sizes and public-camera, blik alone | desktop (headless) | section "T-153: when blik's next picture is decoded ... B-42": picture 2 read ahead in 50 of 50 warm runs, its decode done 1.53-1.57 s before the key (median), next 23.3 ms (sizes) / 27.2 ms (camera); picture 3's decode started 9.9 ms after the key (median), 8 decodes waited for it; with T-165 1420 ms before it, 1 decode after it; the next's CPU 50 -> 60 ms (10 ms steps, unchanged) | 0216 |
+| B-43 | 2026-11-05 | blik 0.6.55 (`/usr/bin/blik`) vs HEAD d9359ef (T-166, T-092), `bench.py --lut --runs 10` on public-camera, blik alone | desktop (headless) | section "T-167: what one shift+l costs ... B-43": the same on a ten-photo folder; fit copy key to screen 109.4 / 106.4 ms (plugin 93.2 / 92.1 ms, 1888 x 1416); zoomed once 94.4 / 96.2 ms (the fit copy first), the full decode's LUT 519.4 / 518.2 ms after the key | 0220 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -260,6 +261,22 @@ last pair). One run of each was thrown out: the jobs resumed during it (probe ca
   window map (29.9 / 31.1). So the cut's map and internal numbers stand; its image gain carries
   about 7 ms of probe drift: about 33 ms, not 40. The dlopen2 pair ran at load1 5.75 / 4.91 (the
   jobs just stopped, the average still falling), past bench.py's load check with `--force`.
+
+## T-167: what one shift+l costs, key to screen, headless (2026-11-05, B-43)
+`BLIK_BIN=B python -I bench/bench.py --rig headless --viewers blik --set public-camera --lut --runs 10
+--tag t167-{0655,head}` on desktop, B = `/usr/bin/blik` (0.6.55) and `target/release/blik` (d9359ef),
+each started by a script once load1 was under 1.9 (no `--force`; the owner paused a heal run and
+another session's job for the HEAD batch). bench.py writes an inverting 17-point LUT into the run's
+config, presses shift+l on the fit copy (key -> the probe square changes), turns it off, presses `=`
+once and shift+l again; beside each it reads blik's `lut NAME WxH MS ms` lines. CSVs
+`bench/results/2026-11-05-desktop-public-camera-headless-t167-{0655,head}.csv`.
+
+- Fit copy (1888 x 1416): key to screen 109.4 ms (0.6.55) / 106.4 ms (HEAD), median of 10; the
+  plugin's own time 93.2 / 92.1 ms.
+- Zoomed once: the screen changes at 94.4 / 96.2 ms (the LUT on the fit copy first, 79.3 / 79.2
+  ms), and the full decode (4864 x 3648) gets it 519.4 / 518.2 ms after the key.
+- The builds match: T-166 changed only a one-photo folder (journal 0217: 578.7 ms -> 83-96 ms there,
+  single runs).
 
 ## T-153: when blik's next picture is decoded, headless (2026-11-05, B-42)
 `python -I bench/bench.py --rig headless --viewers blik --set SET --next --runs 10 --tag TAG` on
