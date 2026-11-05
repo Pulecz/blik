@@ -85,6 +85,12 @@ def focused_pid(drv):
     return None
 
 
+def has_focus(drv, b):
+    """Whether blik's window `b` has sway's focus, waiting up to 5 s for it: sway may focus a new window
+    after blik has logged its first picture or video (the installed run of 2026-11-05 sent no alt+x)."""
+    return wait_for(lambda: focused_pid(drv) == b.proc.pid, 5)
+
+
 def config(name, extra="", renderer="glow"):
     c = SCRATCH / f"{name}.toml"
     c.write_text(f'[ui]\nchrome = "minimal"\n\n[perf]\nrenderer = "{renderer}"\n\n'
@@ -120,7 +126,7 @@ def keys_part(rig, kb, ptr):
         wait_for(lambda: b.lines("blik: showing "), 10)
 
         def tap(k, settle=0.4):
-            if focused_pid(drv) != b.proc.pid:
+            if not has_focus(drv, b):
                 raise RuntimeError(f"blik is not focused - {k} not sent")
             kb.tap(k)
             time.sleep(settle)
@@ -217,7 +223,7 @@ def keys_part(rig, kb, ptr):
         # the right click, mpv's MBTN_RIGHT cycle pause, inside the window
         ipc.cmd("set_property", "pause", False)
         x, y = ptr.size[0] // 2, ptr.size[1] // 2
-        if focused_pid(drv) != b.proc.pid:
+        if not has_focus(drv, b):
             raise RuntimeError("blik is not focused - right click not sent")
         ptr.move_to(x, y)
         ptr.click("right")
@@ -432,7 +438,7 @@ def profile_part(rig, kb):
         check("--mpv-profile: the script it adds runs",
               wait_for(lambda: ipc.get("user-data/blik-test") == "loaded", 5), ipc.get("user-data/blik-test"))
         drv = rig.driver_env()
-        if focused_pid(drv) != b.proc.pid:
+        if not has_focus(drv, b):
             raise RuntimeError("blik is not focused - k not sent")
         ipc.cmd("set_property", "pause", False)
         kb.tap("k")
@@ -456,7 +462,7 @@ def riffle_part(rig, kb):
     drv = rig.driver_env()
 
     def hold(k, secs):
-        if focused_pid(drv) != b.proc.pid:
+        if not has_focus(drv, b):
             raise RuntimeError(f"blik is not focused - {k} not sent")
         kb.tap(k, hold=secs)
         time.sleep(0.5)
@@ -846,7 +852,7 @@ def rotated_part(rig, kb):
         Ipc(sock)
         wait_for(lambda: b.lines("blik: video load "), 10)
         for k in ("alt+x", "r"):
-            if focused_pid(drv) != b.proc.pid:
+            if not has_focus(drv, b):
                 raise RuntimeError(f"blik is not focused - {k} not sent")
             kb.tap(k)
             time.sleep(0.4)
@@ -891,7 +897,7 @@ def tools_part(rig, kb):
             ipc.cmd("set_property", "pause", True)
 
             def tap(k, settle=0.4):
-                if focused_pid(drv) != b.proc.pid:
+                if not has_focus(drv, b):
                     raise RuntimeError(f"blik is not focused - {k} not sent")
                 kb.tap(k)
                 time.sleep(settle)
@@ -1133,14 +1139,14 @@ def edl_part(rig, kb):
         check("time-pos keeps rising past the first range's end (1.5 s) into the subfolder's clip",
               crossed, ipc.get("time-pos"))
         ipc.cmd("set_property", "pause", True)
-        if focused_pid(drv) != b.proc.pid:
+        if not has_focus(drv, b):
             raise RuntimeError("blik is not focused - alt+x not sent")
         kb.tap("alt+x")
         check("alt+x on an EDL refuses with a line, no chooser",
               wait_for(lambda: b.lines("blik: video tools refused: an EDL is a list of ranges"), 5)
               and not b.lines("blik: video tools chooser up"), b.lines("blik: video tools"))
         # H-88's key: q closes blik on a playing EDL
-        if focused_pid(drv) != b.proc.pid:
+        if not has_focus(drv, b):
             raise RuntimeError("blik is not focused - q not sent")
         kb.tap("q")
         check("q closes blik on a playing EDL (H-88)", wait_for(lambda: b.proc.poll() is not None, 5))
@@ -1164,7 +1170,7 @@ def edl_part(rig, kb):
         check("an EDL naming a URL is refused before libmpv opens it (no time-pos)",
               refused and ipc.get("time-pos") is None, (b.lines("blik: edl"), ipc.get("time-pos")))
         # H-88's key: q closes blik on a refused EDL too (no libmpv core was made)
-        if focused_pid(drv) != b.proc.pid:
+        if not has_focus(drv, b):
             raise RuntimeError("blik is not focused - q not sent")
         kb.tap("q")
         check("q closes blik on a refused EDL (H-88)", wait_for(lambda: b.proc.poll() is not None, 5))
@@ -1272,7 +1278,7 @@ def containers_part(rig, kb):
             for key in keys:
                 n = len(b.lines("blik: video tool "))
                 for k in ("alt+x", key):
-                    if focused_pid(drv) != b.proc.pid:
+                    if not has_focus(drv, b):
                         raise RuntimeError(f"blik is not focused - {k} not sent")
                     kb.tap(k)
                     time.sleep(0.4)
