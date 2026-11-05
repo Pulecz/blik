@@ -188,6 +188,10 @@ blik on crates.io eframe, the vendored copy gone (T-017, journal 0201; `just idl
 IPC stall is T-163). libmpv loaded at the first video, not linked (T-016, D-214, journal 0202): the window
 maps 66 -> 30 ms headless (B-37), 33 ms on DP-1 (B-39). bench.py on bench_kit's probes, manifest v2, blik's
 seeds fit strips whole (T-055, journal 0203, B-38, B-39). T-017 + D-214 ride in 0.6.54 with T-159.
+A hidden blik on vulkan answers no socket line, a written limit (T-163, D-215, journal 0204); HEIF grids
+tile by tile (T-148, D-216, journal 0206, B-41), compare pairs (T-159, D-217, journal 0207), Delete / undo
+no longer hang on a dead mount elsewhere (T-162, D-218, journal 0208) = 0.6.54 TAGGED (H-89). B-40: testpc's
+formats peak one mode, T-156 done (journal 0209). a media library organizer's videos in the collage, three layouts (D-219, T-161).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

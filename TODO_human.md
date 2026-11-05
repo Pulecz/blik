@@ -22,13 +22,7 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-89** (2026-11-03, unblocks the v0.6.54 tag: T-159, T-162, T-148, T-016 in a package) The
-  0.6.54 package test: compare pairs, Delete + undo, a video, a tiled HEIC.
-  1. Build and install the package: `cd dist && makepkg -sircf`, then `cd ..` back to the repo root.
-  2. Run the script from the repo root: `sh h89.sh`. It makes its own pictures and clip in
-     ~/tmp/blik_test/h89 (removed at the end), explains each GUI step and waits for Enter; keys
-     used: l h b = Esc q Delete u. Answer its y / n questions.
-  3. Tell the session "done" (it reads h89.log itself).
+(none)
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no

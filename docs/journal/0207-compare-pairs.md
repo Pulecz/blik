@@ -75,6 +75,18 @@ Esc leaves 6 pictures and h moves one). `just ipc-test` 161/161 (15 new: loadlis
 1, next 3, prev 1, a jump to 2 lands on 3, an odd list refused with the list kept, loadfile
 refused, an append ends the pairs and prev then moves the active pane alone).
 
+## The owner's package test (H-89, 2026-11-05)
+0.6.54's package (T-159, T-162, T-148, T-016's libmpv at the first video): every step passed. Two
+photo pairs (a sharp PNG and a quality-6 JPEG of it) opened with `--compare-pairs`: `l` and `h`
+moved both panes a pair, `b` held showed the source in the left pane, `=` zoomed both panes (the
+owner: "same as scroll wheel", as meant). Delete showed the next photo at once and `u` brought
+the first back (the folder held 3 photos again, the scratch trash none). A 10 s clip played with
+its tone; a 12 MP HEIC cut in 512 px tiles showed whole, no seams. `just installed-test` on the
+installed package: chrome 33/33, dialog 29/29, video 150/150. The first run waited ~40 min for
+the rig's load bar (other jobs' ffmpeg encodes) and then lost one video check to the test's own
+focus guard, which read sway's focus once before sway had focused the new window; the part passed
+3 of 3 alone, the guards now wait up to 5 s (78ca4ad). v0.6.54 tagged on e4b9d17.
+
 ## How to verify
 - `blik --compare-pairs a.png a-copy.png b.png b-copy.png` - the copy left (active), the source
   right; `l` shows the next pair.
