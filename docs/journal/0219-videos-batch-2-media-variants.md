@@ -4,7 +4,7 @@
 - **Commits:** (this commit)
 - **Tier:** 2 (a new bench set, a subtitle writer, video-test checks)
 - **Decisions:** D-189 (CC0 videos from Commons, re-muxes allowed), D-190 (bench_kit runs the
-  video bench)
+  video bench), D-222 (no PQ / DV while no CC0 source exists)
 - **Done when:** T-131: the variants are in batch 2's set with their sha256 in SET.toml and the
   source of each recorded; the PQ / DV search is recorded (query, date) with its clips or "no
   CC0 source"; blik opens each variant headless with no error (`just video-test`); a journal
@@ -37,8 +37,8 @@ The Commons search API, 2026-11-05: `filetype:video incategory:"CC-zero" hdr` ga
 first 256 KB of each (enough for the header) shows no PQ transfer in any (the first eight are
 fractal renders). `filetype:video "HDR10"` gave 5, every one CC BY 4.0 or CC BY-SA. `"Dolby
 Vision"` gave 0, with the CC0 category or without. D-189 allows CC0 only, so batch 2 has no PQ
-or DV clip; HLG stays batch 1's only HDR. Taking a CC BY clip would need a D-189 amendment (the
-owner's ruling, asked in H-92).
+or DV clip; HLG stays batch 1's only HDR. Asked the same day, the owner kept CC0 only, over a
+CC BY 4.0 HDR clip or a PQ re-encode of an SDR one (D-222).
 
 ## The bitmap subtitle track, without a GUI program
 ffmpeg encodes DVD subtitles only from pictures, never from text, so a VobSub track needs a

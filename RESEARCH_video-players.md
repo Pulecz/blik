@@ -5,6 +5,7 @@ public-videos-1, scratch config folders; Haruna v1.9.0 and Celluloid v0.30 read 
 repositories, shallow clones deleted after; VLC 3.0.24 from `vlc -H` and its rc help).
 Changelog:
 - 2026-11-05: created for T-147 (D-183: videos against mpv, celluloid, haruna and vlc).
+- 2026-11-05: vlc-plugin-ffmpeg installed on desktop (the owner); T-147's done-when agreed.
 
 Findings only; the verdict goes to DESIGN and the T-147 done-when once the owner agrees it.
 bench/video-bench.py (T-130) reads every number from mpv's JSON IPC: first frame (launch until
@@ -51,9 +52,10 @@ bench/video-bench.py (T-130) reads every number from mpv's JSON IPC: first frame
   ms); drops = `frames lost` over the play window; seek = the screen probe (whole seconds
   from rc are too coarse); A/V sync: no row (VLC's `-vv` log prints late pictures, UNVERIFIED
   as a number); hardware decode: `--avcodec-hw` and the log, UNVERIFIED.
-- Package gap on this box: Arch splits VLC into plugins; without `vlc-plugin-ffmpeg` it
+- Package gap: Arch splits VLC into plugins; without `vlc-plugin-ffmpeg` it
   says "Codec `h264' ... is not supported" (HEVC the same, UNVERIFIED); AV1 (dav1d) and VP9
-  (vpx) decode. The bench needs `vlc-plugin-ffmpeg` installed on every box that runs it.
+  (vpx) decode. The bench needs `vlc-plugin-ffmpeg` installed on every box that runs it
+  (desktop: installed 2026-11-05, 3.0.24-1).
 - Its audio output in the rig failed to reach PulseAudio ("Connection refused"); the rig's
   `audio` option (PipeWire) is what a run would use, UNVERIFIED with VLC.
 
