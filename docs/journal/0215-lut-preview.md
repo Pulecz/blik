@@ -83,4 +83,12 @@ The plugin-test's 800 x 600 picture: 15-28 ms.
 ## How to verify
 - `cargo test -p blik-core --features wasm -- lut` - the parser and the pixels.
 - `just plugin-test` - checks Q and R.
-- The owner's look is in H-90 (0.6.55).
+- The owner's look was H-90 (0.6.55), below.
+
+## The owner's test (H-90, 2026-11-05, blik 0.6.55)
+Every answer yes: the tilt, phone, five colour boxes, screenshot and XMP lines in the `i`
+overlay, the panel tidy; shift+l cycled mono, warm, off, each named; zoomed in the LUT
+stayed on; the photo on disk unchanged (md5). On the press: "didn't meassure, not super
+fast, but quick enough, case for bench anyway" (that bench is T-167); on the zoom: "I didn't
+notice any stop". v0.6.55 tagged on 4dc1fb1 after `just installed-test` on the installed
+package.

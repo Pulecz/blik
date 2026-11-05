@@ -192,6 +192,9 @@ A hidden blik on vulkan answers no socket line, a written limit (T-163, D-215, j
 tile by tile (T-148, D-216, journal 0206, B-41), compare pairs (T-159, D-217, journal 0207), Delete / undo
 no longer hang on a dead mount elsewhere (T-162, D-218, journal 0208) = 0.6.54 TAGGED (H-89). B-40: testpc's
 formats peak one mode, T-156 done (journal 0209). a media library organizer's videos in the collage, three layouts (D-219, T-161).
+XMP sidecars, tilt / phone / colour / screenshot lines in `i` (T-099, T-095, T-103, T-102, T-096), shift+l
+LUT previews (T-093, D-221, journal 0215), the read-ahead's missing wake (T-165, journal 0216, B-42) = 0.6.55
+TAGGED (H-90).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

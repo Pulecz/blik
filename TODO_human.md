@@ -22,13 +22,7 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-90** (2026-11-05, unblocks the v0.6.55 tag: T-099, T-095, T-103, T-102, T-096, T-093, T-165 in a
-  package) The 0.6.55 package test: the new lines in the `i` overlay and shift+l's LUT preview.
-  1. Build and install the package: `cd dist && makepkg -sircf`, then `cd ..` back to the repo root.
-  2. Run the script from the repo root: `sh h90.sh`. It makes its own pictures, sidecar, LUTs and a
-     copy of a CC0 photo in ~/tmp/blik_test/h90 (removed at the end), explains each GUI step and
-     waits for Enter; keys used: i Right = shift+l q. Answer its y / n questions.
-  3. Tell the session "done" (it reads h90.log itself).
+(none)
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
