@@ -52,6 +52,12 @@ large image tiles frame request memory"; `pacman -Ss
 huge image low memory"` (nothing) and `gh search repos vipsdisp`; read from their own
 repositories: libvips/vipsdisp (the closest in method), libvips/libvips, GNOME/glycin,
 nomacs/nomacs, jurplel/qView, artemsen/swayimg. Rows: SURVEY "Big pictures on limited RAM".
+2026-11-05, video players for the bench (T-147): the web "linux video player benchmark dropped
+frames first frame time mpv vlc celluloid haruna" (no shared benchmark; KDE bug 513689,
+OpenBenchmarking's mpv profile); `pacman -Ss` for celluloid, haruna, vlc, smplayer, dragon,
+showtime, totem, clapper, mplayer, kodi, parole; read from their own repositories:
+invent.kde.org multimedia/haruna (v1.9.0) and celluloid-player/celluloid (v0.30), and each run
+headless. Rows: SURVEY "Video players for the bench"; findings RESEARCH_video-players.md.
 
 ## 2. Scope - IS / IS NOT
 

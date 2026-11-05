@@ -199,6 +199,18 @@ Searches in DESIGN 1. (R) = named, not read yet. Findings in RESEARCH_big-pictur
   Subsampling Scale Image View (davemorrissey, Android: a low-resolution base plus region-decoded
   tiles) (R); Tessera (bentleypark, Compose Multiplatform) (R).
 
+## Video players for the bench (searched 2026-11-05, T-147)
+Searches in DESIGN 1. D-183 names the three to measure beside mpv; the rest are rows only.
+- Celluloid 0.30 (celluloid-player/celluloid, GTK, libmpv) - READ 2026-11-05 (man page; a
+  headless run): `--mpv-input-ipc-server=` gives mpv's JSON IPC. RESEARCH_video-players.md.
+- Haruna 1.9.0 (invent.kde.org multimedia/haruna, Qt / KDE, libmpv) - READ 2026-11-05
+  (src/mpv/mpvitem.cpp, src/utilities/pathutils.cpp; a headless run): startup custom commands
+  set `input-ipc-server`. KDE bug 513689: slower than mpv at held-key seeks on 8K (R).
+- VLC 3.0.24 (videolan/vlc) - READ 2026-11-05 (`vlc -H`, the rc help, a headless run): the
+  rc socket's `stats` (displayed / lost frames), no A/V sync number.
+- Clapper, Dragon Player, Showtime, Totem, Parole, SMPlayer, MPlayer, Kodi (the Arch
+  packages) (R); OpenBenchmarking's mpv test profile (unsynchronized 1080p decode fps) (R).
+
 ## Out of scope - raster editors (for reference only)
 GIMP, Krita, Pinta, MyPaint, Drawing, KolourPaint, AzPainter, mtPaint, Pixelitor,
 PhotoFlare, and the annotation tools (Satty, Swappy, Gradia). blik defers all pixel/color
