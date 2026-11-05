@@ -444,6 +444,10 @@ struct App {
     /// The screenshot line of the picture it was measured for (None: a photo), or the error.
     #[cfg(feature = "wasm")]
     screenshot: Option<(ItemId, Result<Option<String>, String>)>,
+    /// `[plugins] xmp` (T-096): the sidecar's rating and label in the `i` overlay (built in).
+    show_xmp: bool,
+    /// The sidecar line of the picture it was read for (None: no sidecar, or nothing in it).
+    xmp: Option<(ItemId, Option<String>)>,
     /// `[plugins] wasm` and `phone` (T-095): the phone-processing line in the `i` overlay.
     #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
     show_phone: bool,
@@ -847,6 +851,7 @@ impl App {
         let show_phone = loaded.plugins_wasm && loaded.plugins_phone;
         let show_colours = loaded.plugins_wasm && loaded.plugins_colours;
         let show_screenshot = loaded.plugins_wasm && loaded.plugins_screenshot;
+        let show_xmp = loaded.plugins_xmp;
         let strip_detect = loaded.view_strip_detect;
         let picker_path_line = loaded.ui_picker_path_line;
         let open_with = loaded.open_with.clone();
@@ -996,6 +1001,8 @@ impl App {
             show_phone,
             show_colours,
             show_screenshot,
+            show_xmp,
+            xmp: None,
             #[cfg(feature = "wasm")]
             tilt: None,
             #[cfg(feature = "wasm")]
@@ -5377,6 +5384,23 @@ impl App {
             }
         }
 
+        // --- XMP sidecar (T-096): read once per picture, the first time the overlay shows it ---
+        if self.show_info && self.show_xmp {
+            let file = self
+                .playlist
+                .current()
+                .and_then(|it| it.source.path().map(Path::to_path_buf));
+            if let (Some(id), Some(path)) = (cur_id, file) {
+                if self.xmp.as_ref().map(|(i, _)| *i) != Some(id) {
+                    let line = blik_core::xmp::read_sidecar(&path).and_then(|s| s.line());
+                    if self.verbose {
+                        println!("blik: xmp sidecar {line:?}");
+                    }
+                    self.xmp = Some((id, line));
+                }
+            }
+        }
+
         // --- info overlay (toggle with `i`) ---
         let mut info_bottom = rect.min.y;
         if self.show_info {
@@ -5463,6 +5487,11 @@ impl App {
                             lines.push(format!("tilt: {e}"));
                         }
                         _ => {}
+                    }
+                }
+                if let Some((id, Some(l))) = &self.xmp {
+                    if self.show_xmp && Some(*id) == cur_id {
+                        lines.push(l.clone());
                     }
                 }
                 #[cfg(feature = "wasm")]

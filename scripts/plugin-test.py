@@ -24,6 +24,9 @@ focus guard. Three windows:
 - L, M, N (T-102): a screen drawn with PIL's font (a title bar, a sidebar, rows of text) as PNG:
   `i` says "looks like a screenshot"; the same screen as a JPEG carrying a camera's EXIF: no line
   (a camera's EXIF wins); with `[plugins] screenshot = false` the plugin does not run.
+- O, P (T-096, built in): a picture with an `<image>.xmp` sidecar (Rating 4, Label Blue): `i`
+  reads it, the line is "XMP: rated 4 of 5, label Blue"; with `[plugins] xmp = false` it is not
+  read.
 
 BLIK=<a blik built with the `wasm` feature> picks the binary (default target/release/blik).
 usage: python -I scripts/plugin-test.py
@@ -240,6 +243,17 @@ def run(rig, kb):
           line is not None and "camera true" in line and line.endswith("Ok(None)"), str(line))
     line, _ = window("N", "[plugins]\nscreenshot = false\n", shot, "blik: plugin screenshot")
     check("N: screenshot = false runs no screenshot plugin", line is None, str(line))
+    rated = SCRATCH / "rated.png"
+    Image.new("RGB", (800, 600), (70, 110, 150)).save(rated)
+    (SCRATCH / "rated.png.xmp").write_text(
+        '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF><rdf:Description rdf:about=""\n'
+        '  xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="4" xmp:Label="Blue"/>\n'
+        "</rdf:RDF></x:xmpmeta>\n")
+    line, _ = window("O", "", rated, "blik: xmp sidecar")
+    check(f"O: the sidecar's rating and label ({line})",
+          line is not None and line.endswith('Some("XMP: rated 4 of 5, label Blue")'), str(line))
+    line, _ = window("P", "[plugins]\nxmp = false\n", rated, "blik: xmp sidecar")
+    check("P: xmp = false reads no sidecar", line is None, str(line))
 
 
 def main():

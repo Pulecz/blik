@@ -1765,6 +1765,16 @@ later as its own task.
     a textured one 0.23 edges, and JPEG trades a screen's flat for edges. The product: the
     CC0 photos at most 0.0026, screens of text 0.014 and up. A drawing or a cartoon of flat
     fills and outlines reads as a screenshot: the hint says "looks like".
+- **XMP sidecars (T-096, built in, no WASM; D-160 G, D-161, D-220):** "XMP: rated 4 of 5,
+  label Blue" in the `i` overlay from an `<image>.xmp` next to the picture (xmp:Rating: -1
+  is "rejected", 1 to 5 "rated N of 5"; xmp:Label; darktable:rating_stars when xmp:Rating is
+  missing). `[plugins] xmp = false` turns it off. blik only reads (whether it writes when
+  its user marks: Luminary's answer, asked by handoff); the filter by rating or label is
+  T-164's.
+  - The reading is Luminary's `read_sidecar` (D-161's grant, header), with three changes:
+    the file is opened non-blocking and read only when it is a regular file of at most 1 MiB
+    (a FIFO under the name hung the reader), a label's XML entities are decoded, `'` quotes
+    are read. Lightroom's `<stem>.xmp` (`DSC_0001.xmp`) is not looked for.
 
 ## 15. IPC control protocol (T-063, T-064; D-015, D-131, O-3)
 

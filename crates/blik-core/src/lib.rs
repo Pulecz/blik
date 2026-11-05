@@ -54,6 +54,7 @@ pub mod tree;
 pub mod videotools;
 pub mod view;
 pub mod webp;
+pub mod xmp;
 
 pub use config::{default_info_fields, InfoField, LoadedConfig, Palette};
 pub use decode::{decode, DecodeError, Decoder, ImageDecoder};
