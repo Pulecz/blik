@@ -13,6 +13,9 @@ focus guard. Three windows:
 - F, G (T-099): a horizon turned 3 degrees clockwise: `i` runs the tilt plugin, which measures 2.5 to
   3.5 degrees and gives the hint "tilted 3.0 degrees clockwise"; with `[plugins] tilt = false` it
   does not run.
+- H, I (T-095): a JPEG whose EXIF says Google Pixel 8a, Software "HDR+ 1.0.540532219zd": `i` runs
+  the phone plugin, its line reads "phone processing: Google (HDR+ multi-frame merge)"; with
+  `[plugins] phone = false` it does not run.
 
 BLIK=<a blik built with the `wasm` feature> picks the binary (default target/release/blik).
 usage: python -I scripts/plugin-test.py
@@ -160,6 +163,17 @@ def run(rig, kb):
           and "counter" not in line, str(line))
     line, _ = window("G", "[plugins]\ntilt = false\n", turned, "blik: plugin tilt")
     check("G: tilt = false runs no tilt plugin", line is None, str(line))
+    pixel = SCRATCH / "pixel-hdr.jpg"
+    exif = Image.Exif()
+    exif[0x010F] = "Google"  # Make
+    exif[0x0110] = "Pixel 8a"  # Model
+    exif[0x0131] = "HDR+ 1.0.540532219zd"  # Software
+    Image.new("RGB", (800, 600), (40, 90, 140)).save(pixel, exif=exif.tobytes())
+    line, _ = window("H", "", pixel, "blik: plugin phone")
+    check(f"H: the phone plugin names Google's HDR+ ({line})",
+          line is not None and 'Ok("phone processing: Google (HDR+ multi-frame merge)")' in line, str(line))
+    line, _ = window("I", "[plugins]\nphone = false\n", pixel, "blik: plugin phone")
+    check("I: phone = false runs no phone plugin", line is None, str(line))
 
 
 def main():

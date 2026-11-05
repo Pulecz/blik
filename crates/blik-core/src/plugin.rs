@@ -17,7 +17,7 @@ use std::time::Duration;
 pub const COMPILED: bool = cfg!(feature = "wasm");
 
 /// The plugins blik ships, by their `[plugins]` key (build.rs `PLUGINS` builds the same ones).
-pub const BUILT_IN: &[&str] = &["histogram", "shake", "tilt"];
+pub const BUILT_IN: &[&str] = &["histogram", "shake", "tilt", "phone"];
 
 /// The longest side of the copy a measure plugin gets (DESIGN 14.1: the histogram of a fit-size copy).
 pub const MEASURE_SIDE: u32 = 512;
@@ -225,6 +225,7 @@ mod rt {
     const HISTOGRAM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/histogram.wasm"));
     const SHAKE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/shake.wasm"));
     const TILT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tilt.wasm"));
+    const PHONE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/phone.wasm"));
 
     struct Host {
         limits: StoreLimits,
@@ -248,6 +249,7 @@ mod rt {
                 ("histogram".into(), Contract::Measure, HISTOGRAM.to_vec()),
                 ("shake".into(), Contract::Metadata, SHAKE.to_vec()),
                 ("tilt".into(), Contract::Measure, TILT.to_vec()),
+                ("phone".into(), Contract::Metadata, PHONE.to_vec()),
             ])
         }
 
@@ -506,10 +508,16 @@ mod rt {
             })
         }
 
-        /// The shake-risk plugin (T-100) on a picture's EXIF lines (`stats::shake_fields`): one line,
+        /// The shake-risk plugin (T-100) on a picture's EXIF lines (`stats::exif_fields`): one line,
         /// or empty when there is no risk or not enough EXIF to tell.
         pub fn shake(&self, fields: &str) -> Result<Output<String>, PluginError> {
             self.metadata("shake", fields, &[])
+        }
+
+        /// The phone-processing plugin (T-095) on a picture's EXIF lines (`stats::exif_fields`): one
+        /// line ("phone processing: Google (HDR+ multi-frame merge)"), or empty for a camera.
+        pub fn phone(&self, fields: &str) -> Result<Output<String>, PluginError> {
+            self.metadata("phone", fields, &[])
         }
 
         /// The tilt plugin (T-099) on `img`.
@@ -859,6 +867,66 @@ mod tests {
             assert_eq!(shake("ExposureTime=1/30"), "");
             assert_eq!(shake("ExposureTime=0/1\nFocalLength=50"), "");
             assert_eq!(shake(""), "");
+        }
+
+        #[test]
+        fn phone_matches_luminarys_detect_per_vendor() {
+            let rt = Runtime::new().unwrap();
+            let phone = |make: &str, model: &str, software: &str| {
+                let f =
+                    format!("Make={make}\nModel={model}\nSoftware={software}\nExposureTime=1/30");
+                rt.phone(&f).unwrap().value
+            };
+            // Luminary's eight tests (comp_photo.rs at b36c2c1): the same vendor, detected or not
+            assert_eq!(
+                phone("Google", "Pixel 8a", "HDR+ 1.0.540532219zd"),
+                "phone processing: Google (HDR+ multi-frame merge)"
+            );
+            assert_eq!(
+                phone("Apple", "iPhone 15 Pro", "17.4.1"),
+                "phone processing: Apple (Smart HDR / Deep Fusion)"
+            );
+            assert_eq!(
+                phone("SAMSUNG", "SM-S918B", "S918BXXS4BXA1"),
+                "phone processing: Samsung (Multi-frame noise reduction)"
+            );
+            assert_eq!(
+                phone("OnePlus", "OnePlus 7 Pro", "OxygenOS 12.1"),
+                "phone processing: OnePlus"
+            );
+            assert_eq!(phone("Panasonic", "DMC-G80", ""), "");
+            assert_eq!(phone("", "", "SilverFast 8"), "");
+            assert_eq!(phone("Canon", "EOS R5", ""), "");
+            // each vendor's own signature
+            assert_eq!(
+                phone("Apple", "iPhone 15 Pro", "Apple ProRAW"),
+                "phone processing: Apple (ProRAW: demosaiced, not true raw)"
+            );
+            assert_eq!(
+                phone("samsung", "SM-G991B", "G991BXXU5 Scene Optimizer"),
+                "phone processing: Samsung (Scene Optimizer AI)"
+            );
+            assert_eq!(
+                phone("OnePlus", "IN2023", "Nightscape"),
+                "phone processing: OnePlus (Nightscape multi-frame merge)"
+            );
+            assert_eq!(phone("Google", "Pixel 8a", "Camera DNG"), "");
+            assert_eq!(
+                phone("Google", "Pixel 8a", "Google Camera 9.2"),
+                "phone processing: Google"
+            );
+            // a generic phone is named by its make
+            assert_eq!(
+                phone("Xiaomi", "23078PND5G", "MIUI"),
+                "phone processing: Xiaomi"
+            );
+            // blik's change: Sony's cameras are not phones, its Xperias are
+            assert_eq!(phone("SONY", "ILCE-7M3", "ILCE-7M3 v3.10"), "");
+            assert_eq!(phone("SONY", "DSC-RX100M7", ""), "");
+            assert_eq!(phone("SONY", "ZV-1", ""), "");
+            assert_eq!(phone("Sony", "XQ-AT51", ""), "phone processing: Sony");
+            // no EXIF at all
+            assert_eq!(rt.phone("").unwrap().value, "");
         }
 
         #[test]

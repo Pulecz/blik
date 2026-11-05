@@ -78,9 +78,11 @@ pub fn facts(path: &Path) -> Result<Facts, String> {
     Ok(f)
 }
 
-/// A picture's EXIF for the shake-risk plugin (T-100): `ExposureTime=n/d`,
-/// `FocalLengthIn35mmFilm=mm` and `FocalLength=mm` lines, each only when the file has it.
-pub fn shake_fields(path: &Path) -> String {
+/// A picture's EXIF for the metadata plugins: `Make=`, `Model=`, `Software=` (the phone plugin,
+/// T-095), `ExposureTime=n/d`, `FocalLengthIn35mmFilm=mm` and `FocalLength=mm` (shake risk, T-100)
+/// lines, each only when the file has it. A text value is cut at its first line break, so it can
+/// never pose as another line.
+pub fn exif_fields(path: &Path) -> String {
     let Some(e) = std::fs::File::open(path).ok().and_then(|file| {
         exif::Reader::new()
             .read_from_container(&mut BufReader::new(file))
@@ -89,6 +91,18 @@ pub fn shake_fields(path: &Path) -> String {
         return String::new();
     };
     let mut lines = Vec::new();
+    for (key, tag) in [
+        ("Make", exif::Tag::Make),
+        ("Model", exif::Tag::Model),
+        ("Software", exif::Tag::Software),
+    ] {
+        if let Some(v) = text(&e, tag) {
+            let v = v.lines().next().unwrap_or_default().trim();
+            if !v.is_empty() {
+                lines.push(format!("{key}={v}"));
+            }
+        }
+    }
     if let Some(exif::Value::Rational(v)) = e
         .get_field(exif::Tag::ExposureTime, exif::In::PRIMARY)
         .map(|f| &f.value)
@@ -463,13 +477,13 @@ mod tests {
             "{r}"
         );
         assert!(r.contains("aperture: f/4.0 / f/5.6 / f/8.0"), "{r}");
-        // the shake-risk plugin's input (T-100)
+        // the metadata plugins' input (T-100, T-095)
         assert_eq!(
-            shake_fields(&dir.join("a.jpg")),
-            "ExposureTime=1/30\nFocalLengthIn35mmFilm=50\nFocalLength=8.8"
+            exif_fields(&dir.join("a.jpg")),
+            "Make=Panasonic\nModel=DC-TZ200\nExposureTime=1/30\nFocalLengthIn35mmFilm=50\nFocalLength=8.8"
         );
-        assert_eq!(shake_fields(&dir.join("d.png")), "");
-        assert_eq!(shake_fields(&dir.join("e.jpg")), "");
+        assert_eq!(exif_fields(&dir.join("d.png")), "");
+        assert_eq!(exif_fields(&dir.join("e.jpg")), "");
         assert!(
             !r.contains("a.jpg") && !r.contains(dir.to_str().unwrap()),
             "no names"

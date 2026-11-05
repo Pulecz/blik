@@ -431,6 +431,12 @@ struct App {
     /// The tilt hint of the picture it was measured for (None: level or unsure), or the plugin's error.
     #[cfg(feature = "wasm")]
     tilt: Option<(ItemId, Result<Option<String>, String>)>,
+    /// `[plugins] wasm` and `phone` (T-095): the phone-processing line in the `i` overlay.
+    #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
+    show_phone: bool,
+    /// The phone-processing line of the picture it was read for (empty = a camera), or the error.
+    #[cfg(feature = "wasm")]
+    phone: Option<(ItemId, Result<String, String>)>,
     /// `[ui] picker_path_line` (D-149): Open / Open folder start with the picker's path line ready.
     picker_path_line: bool,
     /// `[clipboard]` argv templates and the copy in flight (its success message, or why it failed).
@@ -825,6 +831,7 @@ impl App {
         let show_histogram = loaded.plugins_wasm && loaded.plugins_histogram;
         let show_shake = loaded.plugins_wasm && loaded.plugins_shake;
         let show_tilt = loaded.plugins_wasm && loaded.plugins_tilt;
+        let show_phone = loaded.plugins_wasm && loaded.plugins_phone;
         let strip_detect = loaded.view_strip_detect;
         let picker_path_line = loaded.ui_picker_path_line;
         let open_with = loaded.open_with.clone();
@@ -971,8 +978,11 @@ impl App {
             #[cfg(feature = "wasm")]
             shake: None,
             show_tilt,
+            show_phone,
             #[cfg(feature = "wasm")]
             tilt: None,
+            #[cfg(feature = "wasm")]
+            phone: None,
             picker_path_line,
             session,
             session_resume,
@@ -5240,29 +5250,45 @@ impl App {
             }
         }
 
-        // --- shake-risk plugin (T-100): read once per picture, the first time the overlay shows it ---
+        // --- EXIF plugins, shake risk (T-100) and phone processing (T-095): the EXIF read once per
+        // picture, the first time the overlay shows it, for both ---
         #[cfg(feature = "wasm")]
-        if self.show_info && self.show_shake {
+        if self.show_info && (self.show_shake || self.show_phone) {
             let file = self
                 .playlist
                 .current()
                 .and_then(|it| it.source.path().map(Path::to_path_buf));
             if let (Some(id), Some(path)) = (cur_id, file) {
-                if self.shake.as_ref().map(|(i, _)| *i) != Some(id) {
-                    let rt = self.plugin_rt.get_or_insert_with(|| {
+                let need_shake =
+                    self.show_shake && self.shake.as_ref().map(|(i, _)| *i) != Some(id);
+                let need_phone =
+                    self.show_phone && self.phone.as_ref().map(|(i, _)| *i) != Some(id);
+                if need_shake || need_phone {
+                    let fields = blik_core::stats::exif_fields(&path);
+                    let rt = &*self.plugin_rt.get_or_insert_with(|| {
                         blik_core::plugin::Runtime::new().map_err(|e| e.to_string())
                     });
-                    let res = match rt {
+                    let run = |name: &str| match rt {
                         Ok(rt) => rt
-                            .shake(&blik_core::stats::shake_fields(&path))
+                            .metadata(name, &fields, &[])
                             .map(|o| o.value)
                             .map_err(|e| e.to_string()),
                         Err(e) => Err(e.clone()),
                     };
-                    if self.verbose {
-                        println!("blik: plugin shake {res:?}");
+                    let shake = need_shake.then(|| run("shake"));
+                    let phone = need_phone.then(|| run("phone"));
+                    if let Some(res) = shake {
+                        if self.verbose {
+                            println!("blik: plugin shake {res:?}");
+                        }
+                        self.shake = Some((id, res));
                     }
-                    self.shake = Some((id, res));
+                    if let Some(res) = phone {
+                        if self.verbose {
+                            println!("blik: plugin phone {res:?}");
+                        }
+                        self.phone = Some((id, res));
+                    }
                 }
             }
         }
@@ -5351,6 +5377,18 @@ impl App {
                         Some((id, Ok(Some(l)))) if Some(*id) == cur_id => lines.push(l.clone()),
                         Some((id, Err(e))) if Some(*id) == cur_id => {
                             lines.push(format!("tilt: {e}"));
+                        }
+                        _ => {}
+                    }
+                }
+                #[cfg(feature = "wasm")]
+                if self.show_phone {
+                    match &self.phone {
+                        Some((id, Ok(l))) if Some(*id) == cur_id && !l.is_empty() => {
+                            lines.push(l.clone());
+                        }
+                        Some((id, Err(e))) if Some(*id) == cur_id => {
+                            lines.push(format!("phone: {e}"));
                         }
                         _ => {}
                     }

@@ -1736,6 +1736,17 @@ later as its own task.
     under 0.12; a short horizon and turns under a degree mostly read level (no hint).
   - It runs on the window thread the first time `i` shows a picture, about 90 ms on a
     17.7 MP photo (release, desktop).
+- **The phone-processing line (T-095, metadata; D-161):** "phone processing: Google (HDR+
+  multi-frame merge)" in the `i` overlay's text panel when EXIF Make / Model / Software say
+  a phone's computational pipeline made the picture; nothing for a camera. `[plugins] phone
+  = false` turns it off.
+  - The rules are Luminary's `comp_photo::detect` (D-161's grant, the header names the file
+    and commit): Google, Apple, Samsung and OnePlus by name, then a list of phone makes; the
+    line names the vendor and the one method that tells its pipeline apart. One change: a
+    Sony camera (ILCE, DSC, ZV, ...) is not a phone, which Luminary's list says of every
+    Sony.
+  - The EXIF is read once per picture for both EXIF plugins (`stats::exif_fields`, a text
+    value cut at its first line break so it cannot pose as another line).
 
 ## 15. IPC control protocol (T-063, T-064; D-015, D-131, O-3)
 
