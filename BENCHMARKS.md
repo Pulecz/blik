@@ -58,6 +58,9 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-43 | 2026-11-05 | blik 0.6.55 (`/usr/bin/blik`) vs HEAD d9359ef (T-166, T-092), `bench.py --lut --runs 10` on public-camera, blik alone | desktop (headless) | section "T-167: what one shift+l costs ... B-43": the same on a ten-photo folder; fit copy key to screen 109.4 / 106.4 ms (plugin 93.2 / 92.1 ms, 1888 x 1416); zoomed once 94.4 / 96.2 ms (the fit copy first), the full decode's LUT 519.4 / 518.2 ms after the key | 0220 |
 | B-44 | 2026-11-05 | blik HEAD (0.6.55 + T-166, T-092), swayimg 5.7, qView 7.1, `bench.py --riffle --runs 10` on public-riffle (300 pictures; first 200, kept as `t146-set200`) | desktop (headless) | section "T-146: the held-key riffle ... B-44": Right held 10 s = 236 keys (600 ms delay, 25 a second); 23.4 / 23.4 / 23.5 pictures a second, "skipped" 2 / 1 / 1 (probe misses: blik's own count 236 of 236); gap p95 44.0 / 61.0 / 44.7 ms; settle 0 / 23.2 / 0 ms; CPU 5.4 / 15.0 / 6.8 s; VmHWM growth 184 / 143 / 345 MB | 0221 |
 | B-45 | 2026-11-05 | blik 0.6.37 and 0.6.39 (rebuilt from their tags, that era's bench-build features) vs HEAD (0.6.55 + T-166, T-092), `bench.py --next --runs 10` on public-camera, blik alone | desktop (headless) | section "T-110: the next picture's one-frame step ... B-45": next_t_image median 22.2 / 21.7 / 25.9 ms (11 runs each); DP-1's 0.6.37 -> 0.6.39 step does not show headless; HEAD 10 of 11 runs in the probe's upper group (T-168); next_vmhwm 331 / 293 / 269 MB | 0222 |
+| B-46 | 2026-11-05 | blik HEAD (ef0e0d1) vs swayimg vs qView, `bench.py --riffle --runs 10` on public-riffle (300 pictures) | testpc, z20, laptop | asked of bench_kit (handoff 2026-11-05): B-44's riffle on the fleet's screens | - |
+| B-47 | 2026-11-05 | blik HEAD (ef0e0d1) vs mpv, `video-bench.py --set public-videos-2` (5 pairs, both conditions) | testpc, z20, laptop | asked of bench_kit (handoff 2026-11-05): batch 2 (T-127, T-131) as batch 1 (B-28, B-29) | - |
+| B-48 | 2026-11-05 | swayimg, `bench.py --set public-sizes --next --runs 15 --probe-trace`, sway's debug log | z20 | asked of bench_kit (handoff 2026-11-05): T-152, whether swayimg never draws its next or the probe never sees it | - |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -299,7 +302,7 @@ Medians of 10, blik / swayimg / qView:
 - CPU over hold and settle: 5.4 / 15.0 / 6.8 s; VmHWM growth: 184 / 143 / 345 MB.
 
 All three keep up at 25 a second on desktop; they differ in cost. The fleet's slower boxes are
-go to bench_kit by handoff.
+asked of bench_kit (B-46).
 
 ## T-167: what one shift+l costs, key to screen, headless (2026-11-05, B-43)
 `BLIK_BIN=B python -I bench/bench.py --rig headless --viewers blik --set public-camera --lut --runs 10

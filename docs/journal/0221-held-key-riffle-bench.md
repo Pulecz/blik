@@ -43,7 +43,7 @@ the 10 s hold makes 236 keys. Medians of 10:
 - **What differs is the cost:** swayimg spends 15 s of CPU for 10 s of riffling (1.5 cores),
   blik 5.4 s and qView 6.8 s; swayimg's gap tail is longer (61 vs 44 ms at p95). qView keeps the
   most memory (345 MB more after the riffle), blik 184 MB (its read-ahead cache), swayimg 143 MB.
-- The fleet's slower boxes are where keeping up can fail: they go to bench_kit by handoff.
+- The fleet's slower boxes are where keeping up can fail: asked of bench_kit (B-46).
 
 **The first batch measured the folder, not blik.** The set was first 200 pictures, as ruled. At
 236 keys blik reached the last picture (200/200 in all 10 runs) and stopped, so its "19.7 a
@@ -72,7 +72,7 @@ batch is kept as `...-t146-set200.csv`.
   from different photos). **Would break if:** two crops look alike in that square; then
   `riffle_pps` undercounts, and blik's own count shows the gap.
 - **Assumed:** headless numbers rank the viewers as a screen would. **Would break if:** the
-  fleet's screen runs (bench_kit) order them differently.
+  fleet's screen runs (B-46, bench_kit) order them differently.
 
 ## How to verify
 - `python -I bench/make-sets.py --set public-riffle`, then `python -I bench/bench.py --rig
