@@ -57,6 +57,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-42 | 2026-11-05 | blik e275e7f (0.6.54 + the plugin rows) vs the same with T-165 (the fit copy wakes the app), bench.py with T-153's stamps (`next_p2_*`, `next_p3_start_ms`), `--next --runs 10` on public-sizes and public-camera, blik alone | desktop (headless) | section "T-153: when blik's next picture is decoded ... B-42": picture 2 read ahead in 50 of 50 warm runs, its decode done 1.53-1.57 s before the key (median), next 23.3 ms (sizes) / 27.2 ms (camera); picture 3's decode started 9.9 ms after the key (median), 8 decodes waited for it; with T-165 1420 ms before it, 1 decode after it; the next's CPU 50 -> 60 ms (10 ms steps, unchanged) | 0216 |
 | B-43 | 2026-11-05 | blik 0.6.55 (`/usr/bin/blik`) vs HEAD d9359ef (T-166, T-092), `bench.py --lut --runs 10` on public-camera, blik alone | desktop (headless) | section "T-167: what one shift+l costs ... B-43": the same on a ten-photo folder; fit copy key to screen 109.4 / 106.4 ms (plugin 93.2 / 92.1 ms, 1888 x 1416); zoomed once 94.4 / 96.2 ms (the fit copy first), the full decode's LUT 519.4 / 518.2 ms after the key | 0220 |
 | B-44 | 2026-11-05 | blik HEAD (0.6.55 + T-166, T-092), swayimg 5.7, qView 7.1, `bench.py --riffle --runs 10` on public-riffle (300 pictures; first 200, kept as `t146-set200`) | desktop (headless) | section "T-146: the held-key riffle ... B-44": Right held 10 s = 236 keys (600 ms delay, 25 a second); 23.4 / 23.4 / 23.5 pictures a second, "skipped" 2 / 1 / 1 (probe misses: blik's own count 236 of 236); gap p95 44.0 / 61.0 / 44.7 ms; settle 0 / 23.2 / 0 ms; CPU 5.4 / 15.0 / 6.8 s; VmHWM growth 184 / 143 / 345 MB | 0221 |
+| B-45 | 2026-11-05 | blik 0.6.37 and 0.6.39 (rebuilt from their tags, that era's bench-build features) vs HEAD (0.6.55 + T-166, T-092), `bench.py --next --runs 10` on public-camera, blik alone | desktop (headless) | section "T-110: the next picture's one-frame step ... B-45": next_t_image median 22.2 / 21.7 / 25.9 ms (11 runs each); DP-1's 0.6.37 -> 0.6.39 step does not show headless; HEAD 10 of 11 runs in the probe's upper group (T-168); next_vmhwm 331 / 293 / 269 MB | 0222 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -262,6 +263,23 @@ last pair). One run of each was thrown out: the jobs resumed during it (probe ca
   window map (29.9 / 31.1). So the cut's map and internal numbers stand; its image gain carries
   about 7 ms of probe drift: about 33 ms, not 40. The dlopen2 pair ran at load1 5.75 / 4.91 (the
   jobs just stopped, the average still falling), past bench.py's load check with `--force`.
+
+## T-110: the next picture's one-frame step, headless (2026-11-05, B-45)
+`BLIK_BIN=B python -I bench/bench.py --rig headless --viewers blik --set public-camera --next
+--runs 10 --tag t110-{v0.6.37,v0.6.39,head}` on desktop, B = 0.6.37 and 0.6.39 rebuilt from their
+tags (`git archive`, `cargo build --release -p blik --no-default-features --features
+turbo,avif-out,heif,libwebp,png-squeeze,jxl,ipc,http`, 0.6.39 plus `wasm`) and HEAD's
+`target/release/blik`; each batch started by a script once load1 was under 1.5 (no `--force`).
+CSVs `bench/results/2026-11-05-desktop-public-camera-headless-t110-{v0.6.37,v0.6.39,head}.csv`.
+
+next_t_image (key to the next picture on screen), each of the 11 runs, ms:
+- 0.6.37: 22.0 22.2 21.9 22.7 20.8 21.3 26.1 26.7 28.2 26.0 20.9 (median 22.2)
+- 0.6.39: 22.3 21.5 17.5 17.9 25.8 26.1 25.8 27.3 17.7 21.5 21.7 (median 21.7)
+- HEAD: 18.0 26.1 25.7 26.0 26.5 24.8 25.4 26.2 25.8 26.8 25.9 (median 25.9)
+
+The values fall into groups 4-5 ms apart, the probe's sample interval. bench_kit's DP-1 step
+(24.0 -> 30.4 ms, 0.6.37 -> 0.6.39, journal 0151) does not show headless: 4 of 11 runs in the upper
+group on both. HEAD has 10 of 11 there, a later change (T-168). next_vmhwm 331 / 293 / 269 MB.
 
 ## T-146: the held-key riffle, headless (2026-11-05, B-44)
 `python -I bench/bench.py --rig headless --viewers blik,swayimg,qview --set public-riffle --riffle
