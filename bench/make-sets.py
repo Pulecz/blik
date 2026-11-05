@@ -20,6 +20,8 @@ Sets (each folder gets its files; its SET.toml is tracked and says which file op
               jpeg-sizes and formats from CC0 / public-domain sources only (the cc0-* entries and
               the PD / CC0 extras of SOURCES.toml), for published numbers and proof shots
   public-strips  (T-084) tall comic-style strips stacked from the CC0 camera frames, 1600 px wide
+  public-riffle  (T-146, DESIGN 23) 200 distinct 4-12 MP crops of the ten CC0 camera photos, for the
+              held-key riffle
   public-videos-1  (T-127, D-189) six CC0 videos (3 x 4K, 3 x Full HD) from SOURCES-videos.toml,
               20 s each, as their source stream and as H.264, HEVC 10-bit and AV1 (ffmpeg with
               libx264, libx265, libsvtav1); not built by default (--set public-videos-1)
@@ -141,6 +143,29 @@ def public_camera(d):
     return "cc0-camera-01.jpg", "cc0-camera-02.jpg", "ten 17.7 MP camera JPEGs (CC0, one camera), name order; second directly follows first"
 
 
+def public_riffle(d, jobs):
+    """T-146 (DESIGN 23): 200 distinct JPEGs for the held-key riffle, cut from the ten CC0 camera
+    photos (4 to 12 MP crops, quality 85 to 92, a fixed seed); neighbours never come from one photo."""
+    masters = [src(f"cc0-camera-{i:02d}.jpg") for i in range(1, 11)]
+    sizes = [vips_size(m) for m in masters]
+    rng = random.Random(146)
+    plan = []
+    for i in range(200):
+        k = (i * 3) % len(masters)  # 0 3 6 9 2 5 8 1 4 7: a neighbour is always another photo
+        w0, h0 = sizes[k]
+        mp = rng.uniform(4.0, 12.0)
+        aspect = w0 / h0
+        h = min(h0, int((mp * 1e6 / aspect) ** 0.5))
+        w = min(w0, int(h * aspect))
+        left, top = rng.randrange(w0 - w + 1), rng.randrange(h0 - h + 1)
+        q = rng.randrange(85, 93)
+        plan.append(["vips", "extract_area", masters[k], f"{d / f'riffle-{i:03d}.jpg'}[Q={q},keep=none]",
+                     left, top, w, h])
+    with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
+        list(ex.map(lambda a: sh(*a), plan))
+    return "riffle-000.jpg", "riffle-001.jpg", "200 distinct 4-12 MP crops of the ten CC0 camera photos, quality 85-92"
+
+
 def public_sizes(d):
     """jpeg-sizes' role from CC0 sources: 1 MP to a 155 MP panorama, progressive, EXIF orientation 6."""
     sh("vips", "thumbnail", src("cc0-12mp.jpg"), f"{d / 'a-1mp.jpg'}[Q=90]", 1224)
@@ -247,7 +272,7 @@ def public_videos_1(d):
 
 SETS = {"jpeg-sizes": jpeg_sizes, "formats": formats, "many-10k": many,
         "public-camera": public_camera, "public-sizes": public_sizes, "public-formats": public_formats,
-        "public-strips": public_strips, "public-videos-1": public_videos_1}
+        "public-strips": public_strips, "public-videos-1": public_videos_1, "public-riffle": public_riffle}
 
 
 def write_set_toml(d, name, first, second, note):
@@ -286,7 +311,7 @@ def main():
             shutil.rmtree(tmp, ignore_errors=True)
             tmp.mkdir(parents=True)
             fn = SETS[name]
-            fn(tmp, args.jobs) if name == "many-10k" else fn(tmp)
+            fn(tmp, args.jobs) if name in ("many-10k", "public-riffle") else fn(tmp)
             a, b = digest_all(d), digest_all(tmp)
             same = sum(1 for k in a if b.get(k) == a[k])
             differ = sorted(k for k in a if b.get(k) != a[k])
@@ -303,7 +328,7 @@ def main():
             p.unlink()
         print(f"make-sets: {name} ...", flush=True)
         fn = SETS[name]
-        first, second, note = fn(d, args.jobs) if name == "many-10k" else fn(d)
+        first, second, note = fn(d, args.jobs) if name in ("many-10k", "public-riffle") else fn(d)
         write_set_toml(d, name, first, second, note)
         n = sum(1 for p in d.iterdir() if p.name != "SET.toml")
         mb = sum(p.stat().st_size for p in d.iterdir()) / 1e6
