@@ -130,11 +130,11 @@ class Probe(kit_region.RegionProbe):
 
     def __init__(self, region):
         super().__init__(region)
-        self.cleared = []  # (t_mid, duration) of the samples clear() dropped, oldest first
+        self.cleared = []  # (t_mid, duration, region mean) of the samples clear() dropped, oldest first
 
     def clear(self):
         with self.lock:
-            self.cleared.extend((s[0], s[1]) for s in self.samples)
+            self.cleared.extend((s[0], s[1], s[2]) for s in self.samples)
             if len(self.cleared) > 200000:
                 del self.cleared[:100000]
             self.samples.clear()
@@ -146,7 +146,13 @@ class Probe(kit_region.RegionProbe):
     def durs_since(self, mark):
         """The capture durations (s) of every sample whose middle is at or after `mark`."""
         with self.lock:
-            return [d for at, d in self.cleared if at >= mark] + [s[1] for s in self.samples if s[0] >= mark]
+            return [c[1] for c in self.cleared if c[0] >= mark] + [s[1] for s in self.samples if s[0] >= mark]
+
+    def trace_since(self, mark):
+        """T-152: every sample since `mark` as (ms after it, capture ms, region mean), oldest first."""
+        with self.lock:
+            rows = [c[:3] for c in self.cleared if c[0] >= mark] + [s[:3] for s in self.samples if s[0] >= mark]
+        return [(round((at - mark) * 1000, 1), round(d * 1000, 1), round(m, 2)) for at, d, m in rows]
 
 
 def proc_comm(pid):
@@ -952,6 +958,7 @@ class Bench:
         valid = not stray
         rows = []
         cap_mark = self.probe.dur_mark()
+        self.trace_keys = []  # T-152: (key, CLOCK_MONOTONIC s) of this run, for --probe-trace
 
         def add(metric, unit, value, extra=""):
             # A row without a value is never valid (B-30: an unseen next was written valid=yes, journal 0190).
@@ -1082,6 +1089,13 @@ class Bench:
         if zoom and not grid and viewer.zoom_key:
             self.run_zoom(viewer, run, proc, add)
         durs = self.probe.durs_since(cap_mark)
+        if self.args.probe_trace:
+            # T-152: the probe's own frame times, to tell a viewer that never drew from a probe that never looked
+            line = {"viewer": viewer.name, "cond": cond, "run": run,
+                    "keys": [(k, round((t - cap_mark) * 1000, 1)) for k, t in self.trace_keys],
+                    "samples": self.probe.trace_since(cap_mark)}
+            with open(self.csv_path.with_suffix(".probe.jsonl"), "a") as fh:
+                fh.write(json.dumps(line) + "\n")
         if durs:
             # T-076: the median grim duration of this run's samples (the last-50 max stays in the notes)
             add("probe_capture_ms", "ms", statistics.median(durs) * 1000, f"n={len(durs)}")
@@ -1194,6 +1208,7 @@ class Bench:
         before = tree_usage(proc.pid)
         key_unix_ms = time.time() * 1000  # T-153: against blik's `landed` stamps (unix ms)
         t_key = time.monotonic()
+        self.trace_keys.append(("next", t_key))
         try:
             self.keys.tap(viewer.next_key)
         except Exception as ex:  # noqa: BLE001
@@ -1577,6 +1592,7 @@ def parse():
     ap.add_argument("--full-cold-runs", type=int, default=5)
     ap.add_argument("--full-cold-sudo", action="store_true", help="T-145, the owner's own run only: bench.py runs the drop_caches sudo line itself before each full-cold run (sudo asks in the owner's terminal)")
     ap.add_argument("--next", action="store_true", help="measure next-image latency after each open")
+    ap.add_argument("--probe-trace", action="store_true", help="T-152: write every probe sample of every run (ms after the spawn, capture ms, region mean) and the next key's time to <csv>.probe.jsonl")
     ap.add_argument("--dwell", type=int, default=1500, help="ms between the image on screen and the next key")
     ap.add_argument("--idle", action="store_true", help="measure idle CPU + RSS after each warm open")
     ap.add_argument("--occluded", action="store_true", help="also measure CPU on a hidden workspace")

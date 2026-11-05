@@ -104,6 +104,9 @@ Headless or DP-1 (bench_kit:D-040, the kit's O-1 closed 2026-10-13 after parity 
   `--full-cold-sudo`, the owner's own run only, bench.py runs that sudo line itself before each run,
   sudo asking in the owner's terminal). Since T-145 every full-cold run starts with an empty
   XDG_CACHE_HOME, so the GPU's shader cache (mesa's, under it) is cold too.
+- `--probe-trace` (T-152): every probe sample of every run, as (ms after the spawn, capture ms,
+  region mean), and the next key's time, one JSON line per run in `<csv>.probe.jsonl`: whether a
+  change was missed because the viewer never drew or because the probe was not looking.
 
 ## Safety
 - Never sends q / Esc / Delete / Enter / digits; every run ends with SIGTERM then SIGKILL to the viewer's
