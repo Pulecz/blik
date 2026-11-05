@@ -17,7 +17,14 @@ use std::time::Duration;
 pub const COMPILED: bool = cfg!(feature = "wasm");
 
 /// The plugins blik ships, by their `[plugins]` key (build.rs `PLUGINS` builds the same ones).
-pub const BUILT_IN: &[&str] = &["histogram", "shake", "tilt", "phone", "colours"];
+pub const BUILT_IN: &[&str] = &[
+    "histogram",
+    "shake",
+    "tilt",
+    "phone",
+    "colours",
+    "screenshot",
+];
 
 /// The longest side of the copy a measure plugin gets (DESIGN 14.1: the histogram of a fit-size copy).
 pub const MEASURE_SIDE: u32 = 512;
@@ -138,6 +145,39 @@ impl Tilt {
     }
 }
 
+/// How much a picture looks like a screen (T-102): the share of exactly flat pixels and of sharp
+/// luma steps, both 0 to 1 (plugins/screenshot).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Screen {
+    pub flat: f32,
+    pub edges: f32,
+}
+
+impl Screen {
+    /// Flat fills crossed by sharp edges: `flat * edges` at least this. Both alone fail: a dark
+    /// photo saved small as JPEG is 0.39 flat (its blacks merge), a textured one 0.23 edges, and
+    /// JPEG trades a screen's flat for edges (ringing). The product: the CC0 camera photos at most
+    /// 0.0026; generated screens of text 0.12 drawn, 0.014 to 0.034 saved as JPEG 75 (journal
+    /// 0213). The bar sits about 2.3 times from each side.
+    pub const SCORE: f32 = 0.006;
+
+    /// A screenshot: flat fills crossed by sharp edges, and no camera EXIF (`camera`: the file has
+    /// a camera's Make, Model, exposure or focal length, `stats::camera_exif`).
+    pub fn is_screenshot(&self, camera: bool) -> bool {
+        !camera && self.flat * self.edges >= Self::SCORE
+    }
+
+    /// The `i` overlay's line, e.g. "looks like a screenshot: 84 % flat, no camera EXIF".
+    pub fn line(&self, camera: bool) -> Option<String> {
+        self.is_screenshot(camera).then(|| {
+            format!(
+                "looks like a screenshot: {:.0} % flat, no camera EXIF",
+                self.flat * 100.0
+            )
+        })
+    }
+}
+
 /// One of a picture's dominant colours (T-103): the colour and its share of the opaque pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Swatch {
@@ -237,8 +277,8 @@ pub use rt::Runtime;
 #[cfg(feature = "wasm")]
 mod rt {
     use super::{
-        swatches_from_values, Contract, Histogram, Output, PluginError, Swatch, Tilt, DEADLINE,
-        MEASURE_SIDE, MEMORY_CAP, TILT_SIDE,
+        swatches_from_values, Contract, Histogram, Output, PluginError, Screen, Swatch, Tilt,
+        DEADLINE, MEASURE_SIDE, MEMORY_CAP, TILT_SIDE,
     };
     use crate::DecodedImage;
     use std::collections::HashMap;
@@ -254,6 +294,7 @@ mod rt {
     const TILT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tilt.wasm"));
     const PHONE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/phone.wasm"));
     const COLOURS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/colours.wasm"));
+    const SCREENSHOT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/screenshot.wasm"));
 
     struct Host {
         limits: StoreLimits,
@@ -279,6 +320,7 @@ mod rt {
                 ("tilt".into(), Contract::Measure, TILT.to_vec()),
                 ("phone".into(), Contract::Metadata, PHONE.to_vec()),
                 ("colours".into(), Contract::Measure, COLOURS.to_vec()),
+                ("screenshot".into(), Contract::Measure, SCREENSHOT.to_vec()),
             ])
         }
 
@@ -565,6 +607,18 @@ mod rt {
             })
         }
 
+        /// The screenshot-or-photo plugin (T-102) on `img`: its flat and edge shares.
+        pub fn screenshot(&self, img: &DecodedImage) -> Result<Output<Screen>, PluginError> {
+            let out = self.measure("screenshot", img, 2, &[])?;
+            let [flat, edges] = out.value[..] else {
+                return Err(PluginError::Refused(out.value.len() as i32));
+            };
+            Ok(Output {
+                value: Screen { flat, edges },
+                log: out.log,
+            })
+        }
+
         /// The dominant-colours plugin (T-103) on `img`: up to five swatches, the largest first.
         pub fn colours(&self, img: &DecodedImage) -> Result<Output<Vec<Swatch>>, PluginError> {
             let out = self.measure("colours", img, 20, &[])?;
@@ -752,6 +806,112 @@ mod tests {
             let mut n = (x as u32).wrapping_mul(73_856_093) ^ (y as u32).wrapping_mul(19_349_663);
             n = (n ^ (n >> 13)).wrapping_mul(1_274_126_177);
             ((n ^ (n >> 16)) & 0xffff) as f32 / 32_768.0 - 1.0
+        }
+
+        /// A generated screen: a title bar, a sidebar and rows of glyph-like strokes in `ink` on
+        /// `bg`, the way a file manager or an editor looks.
+        fn screen(w: u32, h: u32, bg: [u8; 3], ink: [u8; 3]) -> DecodedImage {
+            let bar = [bg[0] / 2 + 40, bg[1] / 2 + 40, bg[2] / 2 + 50];
+            let side = [
+                bg[0].saturating_sub(16),
+                bg[1].saturating_sub(16),
+                bg[2].saturating_sub(12),
+            ];
+            frame(w, h, |x, y| {
+                let fill = if y < 24 {
+                    bar
+                } else if x < 160 {
+                    side
+                } else {
+                    bg
+                };
+                // text rows 16 px apart, glyph cells 7 x 11, a space about one cell in five
+                let (row, gy) = ((y.saturating_sub(30)) / 16, (y.saturating_sub(30)) % 16);
+                let (cell, gx) = ((x % 160 + 8) / 7, (x % 160 + 8) % 7);
+                let n = (row.wrapping_mul(7_919) ^ cell.wrapping_mul(104_729) ^ (x / 160))
+                    .wrapping_mul(2_654_435_761);
+                let glyph = y >= 30 && gy < 11 && gx < 6 && n % 5 != 0;
+                let stroke = (gx == 1 && n & 2 != 0)
+                    || (gx == 4 && n & 4 != 0)
+                    || (gy == 0 && n & 8 != 0)
+                    || (gy == 5 && n & 16 != 0)
+                    || (gy == 10 && n & 32 != 0);
+                let [r, g, b] = if glyph && stroke { ink } else { fill };
+                [r, g, b, 255]
+            })
+        }
+
+        /// `img` through a JPEG at `quality` and back, the way screenshots get shared.
+        fn jpeg_round_trip(img: &DecodedImage, quality: u8) -> DecodedImage {
+            let rgb: Vec<u8> = img
+                .rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .flat_map(|p| [p[0], p[1], p[2]])
+                .collect();
+            let mut buf = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, quality)
+                .encode(&rgb, img.width, img.height, image::ExtendedColorType::Rgb8)
+                .unwrap();
+            crate::decode::decode_bytes(Some("jpg"), &buf)
+                .unwrap()
+                .frames
+                .remove(0)
+                .image
+        }
+
+        #[test]
+        fn screenshot_tells_generated_screens_from_the_cc0_photos() {
+            let rt = Runtime::new().unwrap();
+            for (bg, ink) in [
+                ([255, 255, 255], [20, 20, 20]),
+                ([30, 30, 36], [220, 220, 220]),
+                ([240, 240, 235], [40, 40, 140]),
+            ] {
+                let png = screen(1280, 800, bg, ink);
+                for (how, img) in [
+                    ("drawn", png.clone()),
+                    ("JPEG 75", jpeg_round_trip(&png, 75)),
+                ] {
+                    let s = rt.screenshot(&img).unwrap().value;
+                    assert!(s.is_screenshot(false), "{how} screen on {bg:?}: {s:?}");
+                    // a camera's EXIF wins over the pixels
+                    assert!(!s.is_screenshot(true), "{how} screen on {bg:?}: {s:?}");
+                }
+            }
+            // the ten CC0 camera photos (testdata/cc0-camera-*.jpg: 384 px copies, nearest pixel as
+            // blik's own copy, JPEG 85, no EXIF; bench/images/SOURCES.toml has their source and
+            // author), judged by their pixels alone
+            for k in 1..=10 {
+                let name = format!("testdata/cc0-camera-{k:02}.jpg");
+                let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(&name);
+                let bytes = std::fs::read(&path).unwrap();
+                let img = crate::decode::decode_bytes(Some("jpg"), &bytes)
+                    .unwrap()
+                    .frames
+                    .remove(0)
+                    .image;
+                let s = rt.screenshot(&img).unwrap().value;
+                assert!(!s.is_screenshot(false), "{name}: {s:?}");
+                assert_eq!(s.line(false), None);
+            }
+            // one flat colour has no edges: no screenshot
+            let blank = frame(400, 300, |_, _| [250, 250, 250, 255]);
+            let s = rt.screenshot(&blank).unwrap().value;
+            assert!(
+                s.flat > 0.99 && s.edges == 0.0 && !s.is_screenshot(false),
+                "{s:?}"
+            );
+            let s = Screen {
+                flat: 0.836,
+                edges: 0.09,
+            };
+            assert_eq!(
+                s.line(false).as_deref(),
+                Some("looks like a screenshot: 84 % flat, no camera EXIF")
+            );
+            assert_eq!(s.line(true), None);
         }
 
         #[test]

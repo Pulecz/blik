@@ -26,7 +26,14 @@ fn main() {
 
 /// The plugins blik ships (DESIGN 14.1); src/plugin.rs `BUILT_IN` names the same ones.
 #[cfg(feature = "wasm")]
-const PLUGINS: &[&str] = &["histogram", "shake", "tilt", "phone", "colours"];
+const PLUGINS: &[&str] = &[
+    "histogram",
+    "shake",
+    "tilt",
+    "phone",
+    "colours",
+    "screenshot",
+];
 
 /// `cargo build --release --target wasm32-unknown-unknown` of each plugin crate (no dependencies,
 /// so no network) into its own target dir under OUT_DIR, then the .wasm copied to OUT_DIR/<name>.wasm.

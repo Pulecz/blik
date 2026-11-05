@@ -438,6 +438,12 @@ struct App {
     /// `--verbose` has said where they were drawn (plugin-test reads the boxes' pixels there).
     #[cfg(feature = "wasm")]
     colours: Option<(ItemId, Result<Vec<blik_core::plugin::Swatch>, String>, bool)>,
+    /// `[plugins] wasm` and `screenshot` (T-102): "looks like a screenshot" in the `i` overlay.
+    #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
+    show_screenshot: bool,
+    /// The screenshot line of the picture it was measured for (None: a photo), or the error.
+    #[cfg(feature = "wasm")]
+    screenshot: Option<(ItemId, Result<Option<String>, String>)>,
     /// `[plugins] wasm` and `phone` (T-095): the phone-processing line in the `i` overlay.
     #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
     show_phone: bool,
@@ -840,6 +846,7 @@ impl App {
         let show_tilt = loaded.plugins_wasm && loaded.plugins_tilt;
         let show_phone = loaded.plugins_wasm && loaded.plugins_phone;
         let show_colours = loaded.plugins_wasm && loaded.plugins_colours;
+        let show_screenshot = loaded.plugins_wasm && loaded.plugins_screenshot;
         let strip_detect = loaded.view_strip_detect;
         let picker_path_line = loaded.ui_picker_path_line;
         let open_with = loaded.open_with.clone();
@@ -988,12 +995,15 @@ impl App {
             show_tilt,
             show_phone,
             show_colours,
+            show_screenshot,
             #[cfg(feature = "wasm")]
             tilt: None,
             #[cfg(feature = "wasm")]
             phone: None,
             #[cfg(feature = "wasm")]
             colours: None,
+            #[cfg(feature = "wasm")]
+            screenshot: None,
             picker_path_line,
             session,
             session_resume,
@@ -5260,6 +5270,42 @@ impl App {
             }
         }
 
+        // --- screenshot plugin (T-102): measured once per picture, the first time the overlay shows
+        // it; a camera's EXIF in the file means a photo whatever the pixels say ---
+        #[cfg(feature = "wasm")]
+        if self.show_info && self.show_screenshot {
+            if let (Some(id), Some(r)) = (cur_id, ready.as_ref()) {
+                if self.screenshot.as_ref().map(|(i, _)| *i) != Some(id) {
+                    let t = std::time::Instant::now();
+                    let camera = self
+                        .playlist
+                        .current()
+                        .and_then(|it| it.source.path().map(Path::to_path_buf))
+                        .is_some_and(|p| {
+                            blik_core::stats::camera_exif(&blik_core::stats::exif_fields(&p))
+                        });
+                    let rt = self.plugin_rt.get_or_insert_with(|| {
+                        blik_core::plugin::Runtime::new().map_err(|e| e.to_string())
+                    });
+                    let res = match rt {
+                        Ok(rt) => rt
+                            .screenshot(&r.frames.frames[0].image)
+                            .map(|o| o.value)
+                            .map_err(|e| e.to_string()),
+                        Err(e) => Err(e.clone()),
+                    };
+                    let hint = res.as_ref().map(|s| s.line(camera)).map_err(String::clone);
+                    if self.verbose {
+                        println!(
+                            "blik: plugin screenshot {:.1} ms {res:?} camera {camera} {hint:?}",
+                            t.elapsed().as_secs_f64() * 1000.0
+                        );
+                    }
+                    self.screenshot = Some((id, hint));
+                }
+            }
+        }
+
         // --- tilt plugin (T-099): measured once per picture, the first time the overlay shows it ---
         #[cfg(feature = "wasm")]
         if self.show_info && self.show_tilt {
@@ -5415,6 +5461,16 @@ impl App {
                         Some((id, Ok(Some(l)))) if Some(*id) == cur_id => lines.push(l.clone()),
                         Some((id, Err(e))) if Some(*id) == cur_id => {
                             lines.push(format!("tilt: {e}"));
+                        }
+                        _ => {}
+                    }
+                }
+                #[cfg(feature = "wasm")]
+                if self.show_screenshot {
+                    match &self.screenshot {
+                        Some((id, Ok(Some(l)))) if Some(*id) == cur_id => lines.push(l.clone()),
+                        Some((id, Err(e))) if Some(*id) == cur_id => {
+                            lines.push(format!("screenshot: {e}"));
                         }
                         _ => {}
                     }

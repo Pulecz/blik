@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0213 | 2026-11-05 | screenshot or photo (T-102): flat pixels times sharp edges past 0.006 and no camera EXIF; either share alone misread a dark JPEG photo or a JPEG'd screen; ten CC0 fixtures and generated screens classed right | (this) | D-163, D-220 |
 | 0212 | 2026-11-05 | the dominant colours (T-103): five swatches under the `i` overlay's histogram from a k-means WASM plugin with histogram seeds, the same swatches every run; plugin-test reads each box's pixels | (this) | D-163, D-220 |
 | 0211 | 2026-11-05 | the phone-processing line (T-095): Luminary's `detect` as a metadata plugin, "phone processing: Google (HDR+ multi-frame merge)" in the `i` overlay; Luminary's eight tests ported; a Sony camera is no phone (Luminary's list said so of every Sony) | (this) | D-161, D-160 |
 | 0210 | 2026-11-05 | the tilt hint (T-099): "tilted 2.3 degrees clockwise" in the `i` overlay from a WASM measure plugin, within 0.03 degrees on generated frames; on real photos right at confidence 0.2+, short horizons and turns under a degree read level; its copy 1024 px and averaged | (this) | D-163, D-160 |

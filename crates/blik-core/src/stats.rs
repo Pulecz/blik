@@ -123,6 +123,18 @@ pub fn exif_fields(path: &Path) -> String {
     lines.join("\n")
 }
 
+/// Whether `exif_fields` lines carry a camera's EXIF: a Make, a Model, an exposure or a focal
+/// length (T-102: a screenshot tool writes at most a Software line).
+pub fn camera_exif(fields: &str) -> bool {
+    fields.lines().any(|l| {
+        let key = l.split_once('=').map_or("", |(k, _)| k);
+        matches!(
+            key,
+            "Make" | "Model" | "ExposureTime" | "FocalLength" | "FocalLengthIn35mmFilm"
+        )
+    })
+}
+
 fn text(e: &exif::Exif, tag: exif::Tag) -> Option<String> {
     match &e.get_field(tag, exif::In::PRIMARY)?.value {
         exif::Value::Ascii(v) => {
@@ -482,6 +494,9 @@ mod tests {
             exif_fields(&dir.join("a.jpg")),
             "Make=Panasonic\nModel=DC-TZ200\nExposureTime=1/30\nFocalLengthIn35mmFilm=50\nFocalLength=8.8"
         );
+        assert!(camera_exif(&exif_fields(&dir.join("a.jpg"))));
+        assert!(!camera_exif("Software=gnome-screenshot"));
+        assert!(!camera_exif(""));
         assert_eq!(exif_fields(&dir.join("d.png")), "");
         assert_eq!(exif_fields(&dir.join("e.jpg")), "");
         assert!(

@@ -1754,6 +1754,17 @@ later as its own task.
     the seeds are the fullest cells of a 16-level colour histogram, each at least 40 (RGB
     distance) from the ones before, so the swatches never change between runs and a picture
     of two colours shows two; a cluster under 0.5 % is dropped.
+- **Screenshot or photo (T-102, measure; D-163 M, D-220):** "looks like a screenshot: 84 %
+  flat, no camera EXIF" in the `i` overlay's text panel; nothing for a photo. `[plugins]
+  screenshot = false` turns it off; the filter that hides screenshots is T-164's (D-220).
+  - The plugin measures two shares on the 512 px copy: flat (pixels equal to their right and
+    lower neighbours, exactly) and edges (neighbour pairs whose luma steps by more than 48).
+    blik calls it a screenshot when flat times edges is 0.006 or more and the file has no
+    camera EXIF (a Make, Model, exposure or focal length; `stats::camera_exif`).
+  - Either share alone fails (journal 0213): a dark photo saved small as JPEG is 0.39 flat,
+    a textured one 0.23 edges, and JPEG trades a screen's flat for edges. The product: the
+    CC0 photos at most 0.0026, screens of text 0.014 and up. A drawing or a cartoon of flat
+    fills and outlines reads as a screenshot: the hint says "looks like".
 
 ## 15. IPC control protocol (T-063, T-064; D-015, D-131, O-3)
 

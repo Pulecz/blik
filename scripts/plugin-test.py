@@ -21,6 +21,9 @@ focus guard. Three windows:
   its line holds the five colours, and a grim shot holds each colour in its swatch box, the largest
   share first (blik's --verbose line says where the boxes are); with `[plugins] colours = false` it
   does not run.
+- L, M, N (T-102): a screen drawn with PIL's font (a title bar, a sidebar, rows of text) as PNG:
+  `i` says "looks like a screenshot"; the same screen as a JPEG carrying a camera's EXIF: no line
+  (a camera's EXIF wins); with `[plugins] screenshot = false` the plugin does not run.
 
 BLIK=<a blik built with the `wasm` feature> picks the binary (default target/release/blik).
 usage: python -I scripts/plugin-test.py
@@ -211,6 +214,32 @@ def run(rig, kb):
                                     for got, want in zip(boxes, colours)), str(boxes))
     line, _ = window("K", "[plugins]\ncolours = false\n", bands, "blik: plugin colours")
     check("K: colours = false runs no colours plugin", line is None, str(line))
+    from PIL import ImageDraw, ImageFont  # noqa: PLC0415
+    shot = SCRATCH / "text-screen.png"
+    img = Image.new("RGB", (1280, 800), (255, 255, 255))
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, 1280, 30), fill=(60, 60, 70))
+    d.rectangle((0, 30, 220, 800), fill=(238, 238, 238))
+    font = ImageFont.load_default()
+    for i in range(40):
+        d.text((240, 44 + i * 18), "The quick brown fox jumps over the lazy dog 0123456789 " * 2,
+               fill=(20, 20, 20), font=font)
+    for i in range(30):
+        d.text((12, 44 + i * 22), f"folder {i} item", fill=(20, 20, 20), font=font)
+    img.save(shot)
+    line, _ = window("L", "", shot, "blik: plugin screenshot")
+    check(f"L: a drawn text screen looks like a screenshot ({line})",
+          line is not None and "camera false" in line and 'Some("looks like a screenshot: ' in line, str(line))
+    camera = SCRATCH / "text-screen-camera.jpg"
+    exif = Image.Exif()
+    exif[0x010F] = "Panasonic"  # Make
+    exif[0x0110] = "DMC-FZ1000"  # Model
+    img.save(camera, quality=90, exif=exif.tobytes())
+    line, _ = window("M", "", camera, "blik: plugin screenshot")
+    check(f"M: a camera's EXIF wins over the pixels ({line})",
+          line is not None and "camera true" in line and line.endswith("Ok(None)"), str(line))
+    line, _ = window("N", "[plugins]\nscreenshot = false\n", shot, "blik: plugin screenshot")
+    check("N: screenshot = false runs no screenshot plugin", line is None, str(line))
 
 
 def main():
