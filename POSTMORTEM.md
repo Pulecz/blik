@@ -46,6 +46,30 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-05 - Subtitle Edit started on the owner's screen during T-131 (short)
+- What failed: to make a bitmap (dvdsub) subtitle track, the session ran `subtitleedit
+  /convert gull.srt VobSub` with its own environment, so the GUI program reached the owner's
+  Wayland session instead of bench_kit's headless rig.
+- Caught by: the owner: "it's a GUI program, you can't control that, can you?"
+- Cause: a GUI program's command-line convert mode was taken for a windowless tool without a
+  run that proved it (no display, no compositor).
+- Fix: the session stopped its own task (the pid it started); `pgrep -a -f subtitleedit`
+  listed nothing after. The dvdsub variant is made without a GUI program (T-131).
+- Lesson: a GUI program's batch or convert mode is still the GUI program: it runs only inside
+  the headless rig, or with `WAYLAND_DISPLAY` unset and an empty `XDG_RUNTIME_DIR` once a run
+  without a display has shown it opens no window (gui_lessons_learned, testing.md).
+
+## 2026-11-05 - A load check printed other processes' file paths into the session (short)
+- What failed: naming the threads behind load 16, the session listed `ps ... args`, and the
+  command lines of the owner's own batch carried paths of the owner's private files into the
+  session's output.
+- Caught by: the session itself, on reading the listing; said in chat, nothing quoted.
+- Cause: `args` prints every argument of every process; the load rule asks for the thread
+  names and states only.
+- Fix: load checks print `pid`, `stat`, `wchan` and `comm` only (`ps -eLo
+  pid,tid,stat,pcpu,wchan:20,comm`), never `args` of a process the session did not start.
+- Lesson: another process's command line is the owner's data; name it by `comm` and pid.
+
 ## 2026-11-03 - Delete and undo never ended while any mount on the machine was dead (short)
 - What failed: an undo by path (since v0.2.0) and the first Delete of a session (since v0.6.4,
   eae87ef's trash item ids) waited for good when any mount on the machine had stopped
