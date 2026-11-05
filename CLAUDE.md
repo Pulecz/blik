@@ -198,7 +198,8 @@ TAGGED (H-90). shift+l on a one-photo folder takes the fit copy (T-166, journal 
 (T-092, journal 0218), shift+l's cost (T-167, journal 0220, B-43); CC0 videos batch 2 + tayang's variants
 (T-127, T-131, journal 0219; D-222 CC0 only), the held-key riffle (T-146, journal 0221, B-44), T-110 headless
 (journal 0222, B-45: no step; HEAD a sample later, T-168), T-145 / T-152 bench parts; B-46 .. B-48 asked of
-bench_kit = 0.6.56 for H-92.
+bench_kit = 0.6.56 TAGGED (H-92). T-145 filed (journal 0223, B-49: the picture on screen with the page
+cache dropped 187 / 248 / 235 ms for blik / swayimg / qView).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

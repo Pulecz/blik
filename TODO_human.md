@@ -22,24 +22,7 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-92** (2026-11-05, closes T-092's look, checks T-166 on your screen, runs T-145; tags
-  0.6.56) blik 0.6.56: shift+f focus peaking and clipping (green sharp edges, red blown, blue
-  crushed) on two drawn pictures and a CC0 photo; shift+l on a folder with one photo, which
-  0.6.55 put on the full 17.7 MP decode (579 ms) and 0.6.56 puts on the screen-size copy (about
-  90 ms headless). Then T-145's cold-start run: blik, swayimg and qView opened with the page
-  cache dropped before each open, 5 runs each, headless (no window on your screen).
-  1. `cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h92.sh` (about 5 minutes; it
-     says what to press and asks y / n).
-  3. With the box idle (heal and other sessions' jobs paused, as on 2026-11-05; the run refuses
-     above load 2), about 10 minutes; sudo asks for your password in this terminal and drops the
-     page cache before each of the 15 opens:
-     ```
-     cd ~/playground/claude/image_viewer_organizator
-     BLIK_BIN=/usr/bin/blik python -I bench/bench.py --rig headless --viewers blik,swayimg,qview \
-         --set public-camera --full-cold --full-cold-sudo --full-cold-runs 5 --runs 0 --tag t145
-     ```
-  Report back: "done" (the session reads h92.log and the run's CSV).
+(none)
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no

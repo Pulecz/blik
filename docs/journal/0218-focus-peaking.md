@@ -67,4 +67,12 @@ of 255 levels blurred by 2 pixels is not. The numbers are the plugin's parameter
 ## How to verify
 - `cargo test -p blik-core --features wasm -- peaking`.
 - `just plugin-test` (74 checks; S and T are T-092's).
-- The owner's look: H-92 (0.6.56).
+- The owner's look was H-92 (0.6.56), below.
+
+## The owner's test (H-92, 2026-11-05, blik 0.6.56)
+Every answer yes: on the drawn pictures shift+f drew the green line on the sharp edge, the
+pink square red and the black square blue, with the status line; the blurred copy showed no
+green at all; the second shift+f turned the marks off. On a CC0 camera photo the green
+followed what is in focus, and the photo on disk did not change (the script's check). Zoomed
+in with peaking on: "almost no stop, was fast". v0.6.56 tagged on bd0b5cc; `just
+installed-test` on the package printed the release build's pass (once per version, D-188).

@@ -85,3 +85,8 @@ It never shipped (no package between the two commits).
   rig, `--verbose`: a second `landed` line, a `blik: refit` line and no `blik: full` before
   any key; shift+l's `blik: lut` line names the fit size.
 - `just plugin-test` (63 checks) and `just compare-test` (60 checks) pass.
+
+## The owner's test (H-92, 2026-11-05, blik 0.6.56)
+shift+l on the CC0 photo alone in its folder: "fast enough, I am no benchmark suite"; faster
+than in H-90: "can't tell, I guess it was"; nothing went wrong. The headless numbers above
+(95.5 ms against 0.6.55's 578.7 ms) stay the measure.

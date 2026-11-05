@@ -61,6 +61,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-46 | 2026-11-05 | blik HEAD (ef0e0d1) vs swayimg vs qView, `bench.py --riffle --runs 10` on public-riffle (300 pictures) | testpc, z20, laptop | asked of bench_kit (handoff 2026-11-05): B-44's riffle on the fleet's screens | - |
 | B-47 | 2026-11-05 | blik HEAD (ef0e0d1) vs mpv, `video-bench.py --set public-videos-2` (5 pairs, both conditions) | testpc, z20, laptop | asked of bench_kit (handoff 2026-11-05): batch 2 (T-127, T-131) as batch 1 (B-28, B-29) | - |
 | B-48 | 2026-11-05 | swayimg, `bench.py --set public-sizes --next --runs 15 --probe-trace`, sway's debug log | z20 | asked of bench_kit (handoff 2026-11-05): T-152, whether swayimg never draws its next or the probe never sees it | - |
+| B-49 | 2026-11-05 | blik 0.6.56 (the package) vs swayimg 5.7 vs qView 7.1, `bench.py --full-cold --full-cold-sudo --full-cold-runs 5 --runs 0` on public-camera (the owner's run, page cache dropped and an empty cache folder before each open) | desktop (headless) | section "T-145: a cold start ... B-49": picture on screen first-run 90.7 / 148.7 / 176.6 ms, full-cold 187.4 / 247.7 / 235.2 ms (median of 5; +97 / +99 / +59); window mapped cold 125.1 / 211.3 / 148.5 ms; blik's `t_app_new` 19 -> 69 ms, decode 41.3 -> 52.2 ms; CPU 110 / 310 / 180 ms; VmHWM 124 / 230 / 308 MiB | 0223 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -266,6 +267,31 @@ last pair). One run of each was thrown out: the jobs resumed during it (probe ca
   window map (29.9 / 31.1). So the cut's map and internal numbers stand; its image gain carries
   about 7 ms of probe drift: about 33 ms, not 40. The dlopen2 pair ran at load1 5.75 / 4.91 (the
   jobs just stopped, the average still falling), past bench.py's load check with `--force`.
+
+## T-145: a cold start with the page cache dropped, headless (2026-11-05, B-49)
+`BLIK_BIN=/usr/bin/blik python -I bench/bench.py --rig headless --viewers blik,swayimg,qview
+--set public-camera --full-cold --full-cold-sudo --full-cold-runs 5 --runs 0 --tag t145`,
+the owner's run on desktop (sudo drops the page cache before each open; every full-cold run
+gets an empty cache folder, 9d3709b), blik 0.6.56 from the package, load1 1.60 at the start,
+gpu busy 0.17 with no foreign load, sandbox drift 0; up 7.4 days with 8188 MB swapped (probe
+capture 5.5 ms median, as on a fresh boot). One first-run open and 5 full-cold opens per
+viewer, all valid. CSV `bench/results/2026-11-05-desktop-public-camera-headless-t145.csv`.
+Medians, ms:
+
+| | blik 0.6.56 | swayimg 5.7 | qView 7.1 |
+|---|---|---|---|
+| window mapped, first-run | 31.8 | 117.3 | 86.2 |
+| window mapped, full-cold | 125.1 | 211.3 | 148.5 |
+| picture on screen, first-run | 90.7 | 148.7 | 176.6 |
+| picture on screen, full-cold | 187.4 | 247.7 | 235.2 |
+| full-cold range | 184.6-197.0 | 240.4-249.3 | 234.4-247.9 |
+| CPU time to the picture, full-cold | 110 | 310 | 180 |
+| VmHWM at the picture, full-cold | 124 MiB | 230 MiB | 308 MiB |
+
+blik's own stamps, first-run -> full-cold: `t_run_native` 0 -> 13, `t_app_new` 19 -> 69,
+decode 41.3 -> 52.2. `drop_caches` keeps the pages running programs map (the rig's sway and
+X server hold Mesa's drivers), so this is a cold viewer on a running desktop, not a cold
+boot.
 
 ## T-110: the next picture's one-frame step, headless (2026-11-05, B-45)
 `BLIK_BIN=B python -I bench/bench.py --rig headless --viewers blik --set public-camera --next
