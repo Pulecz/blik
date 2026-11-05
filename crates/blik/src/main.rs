@@ -5089,6 +5089,14 @@ impl App {
             let lut_changed = self.lut_on != self.tex_lut;
             #[cfg(not(feature = "wasm"))]
             let lut_changed = false;
+            // T-166: a bigger fit copy (the window grew, `set_limits` re-fitted) replaces the smaller one
+            // on screen; compared at the size `texture_of` uploads (at most `max_tex`), so a picture past
+            // the GPU's limit never re-uploads every frame.
+            let refit = !is_full && self.tiles.is_none() && tile_rows.is_none() && {
+                let img = &frames.frames[fidx].image;
+                let (w, h) = blik_core::fit_dims(img.width, img.height, self.max_tex, self.max_tex);
+                w > self.tex_px.0 || h > self.tex_px.1
+            };
             // Upload when the image / frame changed, or when a full entry replaced the fit copy on screen.
             // A full texture is KEPT when the entry shrinks back to its fit copy (nothing new to show).
             let upload = match self.tex_key {
@@ -5099,6 +5107,7 @@ impl App {
                         || self.want_nearest != self.tex_nearest
                         || tile_rows.is_some() != self.tiles.is_some()
                         || lut_changed
+                        || refit
                 }
                 None => true,
             };
@@ -5182,6 +5191,13 @@ impl App {
                             .unwrap_or_default(),
                     );
                     self.verbose_full_id = Some(id);
+                } else if self.verbose && refit {
+                    println!(
+                        "blik: refit {} texture {}x{} upload_ms={upload_ms:.1}",
+                        src.location(),
+                        tex_px.0,
+                        tex_px.1,
+                    );
                 }
             }
             // The centre's real size is known now (first upload) or changed (its full entry shrank to the
