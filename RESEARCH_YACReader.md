@@ -6,7 +6,9 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-08-29 written; 2026-08-29 unfrozen (rule change);
+verified: 2026-11-05 (sec 3 re-read at 552c196, T-087 / T-088). Changelog: 2026-11-05 sec 3: the
+pairing rule re-read at 552c196 (visited groupings replayed, per-comic manga from the
+library type and ComicInfo.xml); 2026-08-29 written; 2026-08-29 unfrozen (rule change);
 2026-08-29 verified pass (unverified claims resolved, blik status refreshed, deepened).
 2026-09-01 blik memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024).
 Source: reference/yacreader/ (behavior + ideas only) - shallow clone (depth 1, no tags) of
@@ -145,6 +147,25 @@ shortcuts_management/shortcuts_manager.cpp:97-107].
 - Rotation `l`/`r` is per session; per-comic bookmarks (Ctrl+M set, `m` list) and last-page
   resume live in the library DB / bookmark store [shortcuts_manager.cpp:45-46,53-54;
   common/comic.h:51,90-94; common/comic.cpp:660-666].
+- Re-read 2026-11-05 at 552c196 (2026-11-04; T-087, T-088):
+  - The pair rule [YACReader/render.cpp:598-623 `currentPageIsDoublePage`]: page 0 alone while
+    `COVER_IS_SP` (default true); a page pairs with the next only when both are portrait
+    (both landscape at 90 / 270 rotation); a page not loaded yet never pairs.
+  - NEW since aa3ff2d: the groupings already visited are replayed, so going back and forth
+    keeps the same pairs [render.cpp:985-1026, `doublePageViewHistory`]; the step forward is
+    2 for a pair, 1 for a single page; the manual one-page offset is still
+    Ctrl+Shift+Left / Right [shortcuts_manager.cpp:75-76; render.cpp:876].
+  - Keys: `d` double page, `j` double manga page [shortcuts_manager.cpp:47-48].
+  - Manga per comic: the library's type (Comic, Manga, WesternManga, WebComic, Yonkoma
+    [common/yacreader_global.h:83-89]) sets the mode when a comic opens from the library:
+    Manga turns right-to-left on, WebComic continuous scroll, the rest leave it off, without
+    storing the setting [YACReader/main_window_viewer.cpp:134-157]; a comic opened on its own
+    takes the last stored mode [main_window_viewer.cpp:123-131]. The type comes from
+    ComicInfo.xml's `Manga` (`Yes` or `YesAndRightToLeft` -> Manga, read so because old files
+    meant manga by `Yes`; `No` -> Comic) [YACReaderLibrary/xml_info_parser.cpp:148-158] or is
+    set by hand on a comic or a folder [library_window_actions.cpp:149,295].
+  - Right-to-left swaps what Left and Right mean (Left = next) and the scroll zigzag; the
+    next / previous actions keep their direction [YACReader/viewer.cpp:400-424, 670-700].
 - blik: MISSING (the v0.9 compare view is a 2-up of two chosen images with linked zoom/pan,
   active + reference pane - not a page pair; page pairing is POST-1.0 with archives;
   per-image view-state restore is POST-1.0). PROPOSED: POST-1.0 - lift the "both portrait ->

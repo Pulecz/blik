@@ -6,8 +6,9 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-10-08 on-disk thumbnail cache flipped to HAVE
-(T-015, journal 0095); 2026-09-01 natural sort flipped to HAVE (v0.5 default);
+verified: 2026-11-05 (sec 3 re-read at 5b5850f, T-087 / T-088). Changelog: 2026-11-05 sec 3
+re-read at 5b5850f (unchanged rules, manga stored as the next books' default); 2026-10-08
+on-disk thumbnail cache flipped to HAVE (T-015, journal 0095); 2026-09-01 natural sort flipped to HAVE (v0.5 default);
 2026-08-29 written; 2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified
 claims resolved, blik status refreshed). 2026-09-01 blik memory-budget / decode-to-fit lines
 superseded (v0.4.2, journal 0024). Source: reference/mcomix/ (behavior + ideas only) -
@@ -102,6 +103,15 @@ but slow - 3.1.0 2024-01-21, 3.1.1 2025-09-06, 3.2.0 2026-08-20 [ChangeLog.md:1-
   matched [preferences.py:114].
 - Page keys: PageDown flips 1 or 2 pages depending on mode, Ctrl+PageDown always one,
   Shift = ten [event.py:62-85].
+- Re-read 2026-11-05 at 5b5850f (2026-09-25; T-087, T-088): the rules above hold
+  [mcomix/image_handler.py:150-182 `get_virtual_double_page`]: page 1 alone only for an
+  archive (`SHOW_DOUBLE_AS_ONE_TITLE`), a pair broken when either page is wider than tall
+  after the EXIF turn (`SHOW_DOUBLE_AS_ONE_WIDE`), both on by default
+  [preferences.py:41-42; constants.py:77], never a pair on the last page. Manga is one global
+  switch: `m` toggles it and writes it as the default for every next book
+  (`prefs['default manga mode']`, main.py:729-731), `--manga` turns it on for a start
+  [run.py:59; main.py:159-160]; no per-archive memory. It swaps the two pages' order
+  [image_tools.py:558] and the arrow and scroll directions [event.py:510-516, 644-645, 761-763].
 - blik: MISSING (the v0.9 compare view is a 2-up of two arbitrary images with linked
   zoom/pan, active + reference pane - not a page pair; the archive "portrait pair /
   landscape alone" rule is ruled POST-1.0 with archive viewing). PROPOSED: POST-1.0 - lift
