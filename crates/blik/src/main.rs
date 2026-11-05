@@ -590,6 +590,9 @@ struct App {
     cache_bytes: usize,
     /// The radius the last `refocus` used (printed under `--verbose` when it changes).
     prefetch_radius: usize,
+    /// The bounds the last frame gave the prefetch worker: the draw path asks for a full decode only for a
+    /// view past their fit copy (T-166).
+    limits: Limits,
     /// Decoded bytes of the centre entry the radius was last derived from (0 = none yet): a change (the
     /// full frame shrank to its fit copy, a full decode landed) re-derives the read-ahead radius.
     cur_bytes: usize,
@@ -1107,6 +1110,7 @@ impl App {
             max_tex,
             cache_bytes,
             prefetch_radius: 0,
+            limits: Limits::default(),
             cur_bytes: 0,
             thumbs,
             grid_scroll_y: 0.0,
@@ -4390,7 +4394,7 @@ impl eframe::App for App {
             self.want_pending = false;
             let ppp = ctx.pixels_per_point();
             let r = ctx.content_rect();
-            self.prefetch.set_limits(Limits {
+            self.limits = Limits {
                 fit: (
                     (r.width() * ppp).round().max(1.0) as u32,
                     (r.height() * ppp).round().max(1.0) as u32,
@@ -4398,7 +4402,8 @@ impl eframe::App for App {
                 max_dim: self.max_tex,
                 scaled_jpeg: self.jpeg_scaled_first_paint,
                 strips: self.strip_detect,
-            });
+            };
+            self.prefetch.set_limits(self.limits);
             self.refocus();
         }
         // T-056: what asked for this frame, per second (`blik: why: main.rs:3100=30 ...`); an idle window
@@ -4931,7 +4936,7 @@ impl App {
                 .fold((1.0f32, 1.0f32), |(w, h), p| (w.max(p.w), h.max(p.h))),
             None => (rect.width(), rect.height()),
         };
-        self.prefetch.set_limits(Limits {
+        self.limits = Limits {
             fit: (
                 (fit_w * ppp).round().max(1.0) as u32,
                 (fit_h * ppp).round().max(1.0) as u32,
@@ -4943,7 +4948,12 @@ impl App {
             scaled_jpeg: collage_rects.is_some() || self.jpeg_scaled_first_paint,
             // T-085: a tall strip is kept at the window's width, not as a fit sliver.
             strips: self.strip_detect && collage_rects.is_none(),
-        });
+        };
+        // T-166: a grown region re-fits now; before, nothing asked until a key or the draw path's full
+        // request below, whose full frame then stayed the entry (70 MB, radius 1, a LUT on 17.7 MP).
+        if self.prefetch.set_limits(self.limits) {
+            self.refocus();
+        }
         let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
         // A video plays in the whole area; the mouse is mpv's (T-116, D-180).
         #[cfg(feature = "video")]
@@ -5213,12 +5223,16 @@ impl App {
                 view_rect.width(),
                 view_rect.height(),
             ) * self.view.zoom;
-            // Zoomed past the fit copy: the view draws more device pixels than the texture holds. Ask for
-            // the full decode (a no-op once requested); it lands ~one decode later and re-uploads.
+            // Zoomed past the fit copy: the view draws more device pixels than the texture holds AND than
+            // this region's fit copy holds. Ask for the full decode (a no-op once requested); it lands ~one
+            // decode later and re-uploads. A texture smaller than the region's fit copy alone (the window
+            // grew) is the re-fit's job, asked by `set_limits` above (T-166).
             let tex_full = self.tex_key.map(|(_, _, f)| f).unwrap_or(true);
             if !tex_full {
                 let need = ((w as f32 * scale * ppp), (h as f32 * scale * ppp));
-                if need.0 > self.tex_px.0 as f32 + 0.5 || need.1 > self.tex_px.1 as f32 + 0.5 {
+                let fit = self.limits.wanted(w, h);
+                let have = (self.tex_px.0.max(fit.0), self.tex_px.1.max(fit.1));
+                if need.0 > have.0 as f32 + 0.5 || need.1 > have.1 as f32 + 0.5 {
                     if let Some(id) = cur_id {
                         self.prefetch.want_full(id);
                     }

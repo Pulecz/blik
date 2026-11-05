@@ -125,7 +125,8 @@ pub struct Limits {
 
 impl Limits {
     /// The size the cached copy of a `w` x `h` still must have: fit-size under `fit`, else the max-dim clamp.
-    fn wanted(&self, w: u32, h: u32) -> (u32, u32) {
+    /// The app compares a zoom against it: only a view past this size needs the full decode (T-166).
+    pub fn wanted(&self, w: u32, h: u32) -> (u32, u32) {
         if self.strips && crate::view::is_strip(w, h) {
             // the full-size request (no fit bound) keeps a strip whole too, its width within max_dim
             let width = if self.fit.0 > 0 {
@@ -245,10 +246,14 @@ impl Prefetcher {
     /// where there was none (the entries decoded before it - the app's first window goes out before its
     /// first frame sizes the draw region - are full-size, and the worker's next pass shrinks them to their
     /// fit copies from the cached frame, no re-decode). A bound shrinking never wakes anything.
-    pub fn set_limits(&self, limits: Limits) {
+    ///
+    /// Returns `true` when the window was marked dirty: the caller then calls `set_want` so the worker
+    /// re-fits now (T-166: a grown window waited for a key or a zoom's full decode, and the full frame then
+    /// stayed the entry).
+    pub fn set_limits(&self, limits: Limits) -> bool {
         let mut w = self.shared.want.lock().unwrap();
         if w.limits == limits {
-            return;
+            return false;
         }
         let old = w.limits;
         let grew = |new: u32, old: u32| old != 0 && new > old;
@@ -257,9 +262,11 @@ impl Prefetcher {
         // A max_dim appearing or growing can only matter when no fit is set (then full = clamped).
         let clamp_grew = old.fit == (0, 0) && limits.fit == (0, 0) && limits.max_dim > old.max_dim;
         w.limits = limits;
-        if fit_grew || fit_appeared || clamp_grew {
+        let dirty = fit_grew || fit_appeared || clamp_grew;
+        if dirty {
             w.dirty = true;
         }
+        dirty
     }
 
     /// Ask for `id` at full size (the view draws more pixels than its fit copy holds). A no-op when the
@@ -770,32 +777,32 @@ mod tests {
         let src = |n: u64| (n, Source::File(PathBuf::from(format!("no_such_{n}.png"))));
         pf.set_want(vec![src(1)]);
         let g = pf.generation();
-        pf.set_limits(Limits {
+        assert!(pf.set_limits(Limits {
             fit: (1920, 1080),
             max_dim: 8192,
             scaled_jpeg: false,
             strips: false,
-        });
+        }));
         pf.set_want(vec![src(1)]);
         assert_eq!(
             pf.generation(),
             g + 1,
             "a fit bound appearing dirties the window: full entries decoded before it get shrunk"
         );
-        pf.set_limits(Limits {
+        assert!(!pf.set_limits(Limits {
             fit: (1280, 720),
             max_dim: 8192,
             scaled_jpeg: false,
             strips: false,
-        });
+        }));
         pf.set_want(vec![src(1)]);
         assert_eq!(pf.generation(), g + 1, "shrinking never wakes");
-        pf.set_limits(Limits {
+        assert!(pf.set_limits(Limits {
             fit: (3440, 1416),
             max_dim: 8192,
             scaled_jpeg: false,
             strips: false,
-        });
+        }));
         pf.set_want(vec![src(1)]);
         assert_eq!(
             pf.generation(),
