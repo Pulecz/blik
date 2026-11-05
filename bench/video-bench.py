@@ -43,6 +43,7 @@ BLIK=<a blik> (default target/release/blik), MPV=<an mpv> (default mpv).
 
 import argparse
 import atexit
+import ctypes.util
 import fnmatch
 import hashlib
 import json
@@ -308,9 +309,11 @@ def preflight(args):
     ldd = (subprocess.run(["ldd", str(BLIK)], capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
            if ok else None)
     libs = [x.strip() for x in (ldd.stdout.splitlines() if ldd else [])]
-    lib = [x for x in libs if "libmpv" in x]
-    rows.append(Check("libmpv", bool(lib) and all("not found" not in x for x in lib), "fail",
-                      lib[0] if lib else "blik links no libmpv", "pacman -S mpv (it brings libmpv)"))
+    # blik loads libmpv.so.2 at its first video, not at start (D-214), so ldd does not list it: ask the loader
+    so = ctypes.util.find_library("mpv")
+    rows.append(Check("libmpv", so == "libmpv.so.2", "fail", "libmpv.so.2 on the loader's path" if so == "libmpv.so.2"
+                      else f"blik loads libmpv.so.2; the loader has {so or 'no libmpv'}",
+                      "pacman -S mpv (it brings libmpv.so.2)"))
     # a box that never had blik may lack its other libraries (libheif, libjxl, libturbojpeg, libwebp, ...)
     lost = [x.split()[0] for x in libs if "not found" in x]
     rows.append(Check("libraries", ok and not lost, "fail", "every library blik links is found" if ok and not lost
