@@ -25,6 +25,7 @@ pub const BUILT_IN: &[&str] = &[
     "colours",
     "screenshot",
     "lut",
+    "peaking",
 ];
 
 /// The longest side of the copy a measure plugin gets (DESIGN 14.1: the histogram of a fit-size copy).
@@ -297,6 +298,7 @@ mod rt {
     const COLOURS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/colours.wasm"));
     const SCREENSHOT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/screenshot.wasm"));
     const LUT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/lut.wasm"));
+    const PEAKING: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/peaking.wasm"));
 
     struct Host {
         limits: StoreLimits,
@@ -326,6 +328,7 @@ mod rt {
                 ("colours".into(), Contract::Measure, COLOURS.to_vec()),
                 ("screenshot".into(), Contract::Measure, SCREENSHOT.to_vec()),
                 ("lut".into(), Contract::Pixel, LUT.to_vec()),
+                ("peaking".into(), Contract::Pixel, PEAKING.to_vec()),
             ])
         }
 
@@ -671,6 +674,12 @@ mod rt {
             self.pixel_with("lut", img, &[], &[("lut", lut)])
         }
 
+        /// The focus peaking and clipping plugin (T-092): in-focus edges green, blown highlights red,
+        /// crushed shadows blue, in place; a preview, never saved.
+        pub fn peaking(&self, img: &mut DecodedImage) -> Result<Output<()>, PluginError> {
+            self.pixel("peaking", img, &[])
+        }
+
         /// The screenshot-or-photo plugin (T-102) on `img`: its flat and edge shares.
         pub fn screenshot(&self, img: &DecodedImage) -> Result<Output<Screen>, PluginError> {
             let out = self.measure("screenshot", img, 2, &[])?;
@@ -976,6 +985,73 @@ mod tests {
                 Some("looks like a screenshot: 84 % flat, no camera EXIF")
             );
             assert_eq!(s.line(true), None);
+        }
+
+        #[test]
+        fn peaking_marks_a_sharp_edge_and_not_a_blurred_one() {
+            let rt = Runtime::new().unwrap();
+            let green = [0, 255, 0];
+            let count = |img: &DecodedImage, c: [u8; 3]| {
+                img.rgba
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .filter(|p| p[..3] == c)
+                    .count()
+            };
+            // a step from grey 60 to grey 190 at x = 60, with a blown and a crushed patch
+            let sharp = frame(120, 40, |x, y| {
+                if (5..8).contains(&x) && (5..8).contains(&y) {
+                    [254, 100, 100, 255]
+                } else if (10..13).contains(&x) && (20..23).contains(&y) {
+                    [1, 2, 2, 255]
+                } else if x < 60 {
+                    [60, 60, 60, 200]
+                } else {
+                    [190, 190, 190, 200]
+                }
+            });
+            let mut out = sharp.clone();
+            rt.peaking(&mut out).unwrap();
+            // the two columns either side of the step, every row but the first and the last
+            for y in 1..39 {
+                for x in [59, 60] {
+                    let i = ((y * 120 + x) * 4) as usize;
+                    assert_eq!(out.rgba[i..i + 3], green, "edge at {x},{y}");
+                    assert_eq!(out.rgba[i + 3], 200, "alpha kept");
+                }
+            }
+            assert_eq!(count(&out, [255, 0, 0]), 9, "the blown patch");
+            assert_eq!(count(&out, [0, 64, 255]), 9, "the crushed patch");
+            // flat grey far from any edge stays as it was
+            let i = ((30 * 120 + 100) * 4) as usize;
+            assert_eq!(out.rgba[i..i + 4], [190, 190, 190, 200]);
+            // the same step blurred by a Gaussian of 3 pixels: no green anywhere
+            let phi = |z: f64| 0.5 * (1.0 + erf(z / std::f64::consts::SQRT_2));
+            let soft = frame(120, 40, |x, _| {
+                let v = (60.0 + 130.0 * phi((x as f64 - 59.5) / 3.0)).round() as u8;
+                [v, v, v, 255]
+            });
+            let mut out = soft.clone();
+            rt.peaking(&mut out).unwrap();
+            assert_eq!(count(&out, green), 0, "a blurred edge is not in focus");
+            assert_eq!(out.rgba, soft.rgba);
+        }
+
+        /// The error function (Abramowitz and Stegun 7.1.26, error under 1.5e-7): enough for a test
+        /// picture's blurred step.
+        fn erf(x: f64) -> f64 {
+            let s = x.signum();
+            let x = x.abs();
+            let t = 1.0 / (1.0 + 0.327_591_1 * x);
+            let y = 1.0
+                - (((((1.061_405_429 * t - 1.453_152_027) * t) + 1.421_413_741) * t
+                    - 0.284_496_736)
+                    * t
+                    + 0.254_829_592)
+                    * t
+                    * (-x * x).exp();
+            s * y
         }
 
         #[test]

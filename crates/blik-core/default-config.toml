@@ -23,7 +23,7 @@
 #   row by default) | rotate_cw rotate_ccw | write_rotate_cw write_rotate_ccw write_flip_horizontal
 #   write_flip_vertical crop (change the FILE on disk - see [edit] below) | shrink shrink_prompt convert (copies
 #   into [batch] export_dir; convert first asks the format: j jpeg, p png, w webp, a avif) | toggle_play | frame_prev frame_next | toggle_info |
-#   lut_next (a preview only, see [plugins] lut) |
+#   lut_next peaking_toggle (previews only, see [plugins] lut and peaking) |
 #   toggle_slideshow slideshow_slower slideshow_faster slideshow_shuffle | toggle_grid | compare (and
 #   under [keys.compare]: compare_swap compare_promote compare_blink compare_flip compare_link
 #   compare_link_mode) | collage (and under [keys.collage]: collage_left collage_right collage_up
@@ -101,6 +101,9 @@ i = "toggle_info"
 
 # the next colour LUT from luts/ in the config folder, a preview never saved ([plugins] lut)
 "shift+l" = "lut_next"
+# focus peaking: in-focus edges green, blown highlights red, crushed shadows blue; a preview never
+# saved ([plugins] peaking)
+"shift+f" = "peaking_toggle"
 
 # slideshow (auto-advance; interval is [view] slideshow_secs below): [ slower, ] faster by
 # [view] slideshow_step, shift+s shuffles; p pauses it together with an animation
@@ -627,6 +630,9 @@ q = "quit"
 #   picture (Luminary, darktable, digiKam, Lightroom write them; blik only reads; no WASM needed).
 #   lut = false turns off the LUT preview: shift+l (lut_next) puts the shown picture through the next
 #   3D LUT of ~/.config/blik/luts/*.cube (by name), then none; a preview only, never saved.
+#   peaking = false turns off focus peaking: shift+f (peaking_toggle) marks the shown picture's sharp
+#   edges green, its blown highlights (a channel at 253 or more) red and crushed shadows (every channel
+#   at 2 or less) blue, over a LUT when one is on; a preview only, never saved.
 #   video = false lists no videos (builds with the `video` feature: the package). Videos play in blik's
 #   window through libmpv, the core of mpv, on renderer = "glow" (see [perf]); on a video mpv's keys,
 #   mouse and on-screen controls act, blik keeps its file keys ([keys.video]). mpv's config for it lives
@@ -643,6 +649,7 @@ q = "quit"
 # screenshot = true
 # xmp = true
 # lut = true
+# peaking = true
 # video = true
 
 # Videos (T-124, D-184): at_end is what a video's end does. "next" (default) goes on to the next file

@@ -466,6 +466,14 @@ struct App {
     lut_on: Option<usize>,
     #[cfg(feature = "wasm")]
     tex_lut: Option<usize>,
+    /// `[plugins] wasm` and `peaking` (T-092): shift+f marks focus and clipping.
+    #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
+    show_peaking: bool,
+    /// Peaking is on, and whether the texture on screen was made with it.
+    #[cfg(feature = "wasm")]
+    peaking_on: bool,
+    #[cfg(feature = "wasm")]
+    tex_peaking: bool,
     /// `[ui] picker_path_line` (D-149): Open / Open folder start with the picker's path line ready.
     picker_path_line: bool,
     /// `[clipboard]` argv templates and the copy in flight (its success message, or why it failed).
@@ -868,6 +876,7 @@ impl App {
         let show_screenshot = loaded.plugins_wasm && loaded.plugins_screenshot;
         let show_xmp = loaded.plugins_xmp;
         let show_lut = loaded.plugins_wasm && loaded.plugins_lut;
+        let show_peaking = loaded.plugins_wasm && loaded.plugins_peaking;
         let strip_detect = loaded.view_strip_detect;
         let picker_path_line = loaded.ui_picker_path_line;
         let open_with = loaded.open_with.clone();
@@ -1034,6 +1043,11 @@ impl App {
             lut_on: None,
             #[cfg(feature = "wasm")]
             tex_lut: None,
+            show_peaking,
+            #[cfg(feature = "wasm")]
+            peaking_on: false,
+            #[cfg(feature = "wasm")]
+            tex_peaking: false,
             picker_path_line,
             session,
             session_resume,
@@ -3279,6 +3293,77 @@ impl App {
         None
     }
 
+    /// shift+f (T-092): focus peaking and clipping on / off; the status line says which colour is what.
+    /// A preview only: the file on disk never changes.
+    fn peaking_toggle(&mut self) {
+        #[cfg(feature = "wasm")]
+        if self.show_peaking {
+            self.peaking_on = !self.peaking_on;
+            self.status = Some(if self.peaking_on {
+                let tiled = if self.tiles.is_some() {
+                    ", not on a tiled strip"
+                } else {
+                    ""
+                };
+                format!(
+                    "Focus peaking: sharp edges green, blown red, crushed blue (preview, not saved{tiled})"
+                )
+            } else {
+                "Focus peaking off".to_string()
+            });
+            return;
+        }
+        self.alert("Focus peaking is off: [plugins] wasm and peaking");
+    }
+
+    /// `img` (the shown frame, or its LUT preview) with focus peaking and clipping marked (T-092),
+    /// shrunk to `max_tex` first; None when peaking is off or failed (the failure is said, and
+    /// peaking turned off).
+    fn peaking_preview(
+        &mut self,
+        img: &blik_core::DecodedImage,
+    ) -> Option<blik_core::DecodedImage> {
+        #[cfg(feature = "wasm")]
+        if self.peaking_on {
+            let t = Instant::now();
+            let mut copy = if img.width > self.max_tex || img.height > self.max_tex {
+                blik_core::downscale_to_fit(img, self.max_tex)
+            } else {
+                img.clone()
+            };
+            let rt = self.plugin_rt.get_or_insert_with(|| {
+                blik_core::plugin::Runtime::new().map_err(|e| e.to_string())
+            });
+            let res = match rt {
+                Ok(rt) => rt.peaking(&mut copy).map_err(|e| e.to_string()),
+                Err(e) => Err(e.clone()),
+            };
+            if self.verbose {
+                println!(
+                    "blik: peaking {}x{} {:.1} ms{}",
+                    copy.width,
+                    copy.height,
+                    t.elapsed().as_secs_f64() * 1000.0,
+                    res.as_ref()
+                        .err()
+                        .map(|e| format!(" ({e})"))
+                        .unwrap_or_default()
+                );
+            }
+            return match res {
+                Ok(_) => Some(copy),
+                Err(e) => {
+                    self.peaking_on = false;
+                    self.alert(format!("Focus peaking: {e}"));
+                    None
+                }
+            };
+        }
+        #[cfg(not(feature = "wasm"))]
+        let _ = img;
+        None
+    }
+
     fn alert(&mut self, msg: impl Into<String>) {
         self.status = Some(msg.into());
         self.status_alert = true;
@@ -3544,6 +3629,7 @@ impl App {
             Command::FrameNext => self.frame_step(1),
             Command::ToggleInfo => self.show_info = !self.show_info,
             Command::LutNext => self.lut_next(),
+            Command::PeakingToggle => self.peaking_toggle(),
             Command::ToggleSlideshow => {
                 self.slideshow_quiet = false;
                 self.slideshow = !self.slideshow;
@@ -5086,7 +5172,7 @@ impl App {
             let new_image = self.tex_key.map(|(k, _, _)| k) != Some(id);
             let tile_rows = self.strip_tile_rows(&frames.frames[fidx].image, frames.frames.len());
             #[cfg(feature = "wasm")]
-            let lut_changed = self.lut_on != self.tex_lut;
+            let lut_changed = self.lut_on != self.tex_lut || self.peaking_on != self.tex_peaking;
             #[cfg(not(feature = "wasm"))]
             let lut_changed = false;
             // T-166: a bigger fit copy (the window grew, `set_limits` re-fitted) replaces the smaller one
@@ -5133,6 +5219,9 @@ impl App {
                     (img.width, img.height)
                 } else {
                     let previewed = self.lut_preview(img);
+                    // T-092: peaking marks over the LUT's colours when both are on
+                    let marked = self.peaking_preview(previewed.as_ref().unwrap_or(img));
+                    let previewed = marked.or(previewed);
                     let shown = previewed.as_ref().unwrap_or(img);
                     let (tex, tex_px) =
                         texture_of(&ctx, "current", shown, self.max_tex, self.want_nearest);
@@ -5143,6 +5232,7 @@ impl App {
                 #[cfg(feature = "wasm")]
                 {
                     self.tex_lut = self.lut_on;
+                    self.tex_peaking = self.peaking_on;
                 }
                 self.tex_nearest = self.want_nearest;
                 let upload_ms = t_upload.elapsed().as_secs_f32() * 1000.0;

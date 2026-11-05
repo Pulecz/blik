@@ -34,6 +34,7 @@ const PLUGINS: &[&str] = &[
     "colours",
     "screenshot",
     "lut",
+    "peaking",
 ];
 
 /// `cargo build --release --target wasm32-unknown-unknown` of each plugin crate (no dependencies,

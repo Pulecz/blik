@@ -31,6 +31,11 @@ focus guard. Three windows:
   one, a 2-point identity) on the one-colour picture: shift+l three times shows the inverted
   colour (55, 135, 195), then the picture's own, then off; the broken file is named with its
   problem and skipped; with `[plugins] lut = false` no LUT is applied.
+- S, T (T-092): a folder of two pictures, a sharp step from grey 60 to grey 190 with a blown and
+  a crushed patch, then the same step blurred by a Gaussian of 3 pixels: shift+f puts green on the
+  sharp edge, red on the blown patch, blue on the crushed one; Right shows the blurred step with
+  no green; shift+f again and Left: the sharp step without marks. With `[plugins] peaking = false`
+  shift+f marks nothing.
 
 BLIK=<a blik built with the `wasm` feature> picks the binary (default target/release/blik).
 usage: python -I scripts/plugin-test.py
@@ -263,6 +268,18 @@ def run(rig, kb):
     check("P: xmp = false reads no sidecar", line is None, str(line))
     luts("Q", "", rig, kb, drv, pic)
     luts("R", "[plugins]\nlut = false\n", rig, kb, drv, pic)
+    from PIL import ImageFilter  # noqa: PLC0415
+    steps = SCRATCH / "peaking"
+    steps.mkdir(exist_ok=True)
+    sharp = Image.new("RGB", (800, 600), (60, 60, 60))
+    sharp.paste((190, 190, 190), (400, 0, 800, 600))
+    soft = sharp.filter(ImageFilter.GaussianBlur(3))
+    sharp.paste((255, 120, 120), (100, 100, 160, 160))
+    sharp.paste((1, 1, 2), (100, 400, 160, 460))
+    sharp.save(steps / "a-sharp.png")
+    soft.save(steps / "b-soft.png")
+    peaking("S", "", rig, kb, drv, steps / "a-sharp.png")
+    peaking("T", "[plugins]\npeaking = false\n", rig, kb, drv, steps / "a-sharp.png")
 
 
 def cube(size, f):
@@ -325,6 +342,64 @@ def luts(name, plugins, rig, kb, drv, pic):
             check(f"{name}: lut = false applies no LUT ({made})", not made, str(made))
             check(f"{name}: the picture stays as it is ({seen})",
                   all(max(abs(a - w) for a, w in zip(got, before)) <= 2 for got in seen), str(seen))
+    finally:
+        b.stop()
+
+
+def marks(drv):
+    """The screen's pixels in the peaking colours: (green, red, blue) counts."""
+    from PIL import Image  # noqa: PLC0415
+    shot = SCRATCH / "shot.png"
+    subprocess.run(["grim", str(shot)], env=drv, check=True)
+    img = Image.open(shot).convert("RGB")
+    shot.unlink()
+    g = r = b = 0
+    for pr, pg, pb in img.getdata():
+        if pg > 200 and pr < 80 and pb < 80:
+            g += 1
+        elif pr > 200 and pg < 80 and pb < 80:
+            r += 1
+        elif pb > 200 and pr < 80 and pg < 120:
+            b += 1
+    return g, r, b
+
+
+def peaking(name, plugins, rig, kb, drv, pic):
+    """T-092: shift+f marks focus and clipping on the sharp picture, nothing on its blurred copy."""
+    env = rig.env_for(f"blik-{name}", fresh=True)
+    conf = SCRATCH / f"{name}.toml"
+    conf.write_text('[ui]\nchrome = "minimal"\n' + plugins)
+    b = Blik(env, "--config", str(conf), str(pic))
+    on = plugins == ""
+    try:
+        check(f"{name}: first paint", wait_for(lambda: b.line("blik: first-paint"), 15))
+        if not check(f"{name}: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5)):
+            return
+        time.sleep(0.3)
+        before = marks(drv)
+        seen = []
+        for key in ("shift+f", "Right", "shift+f", "Left"):
+            if focused_pid(drv) != b.proc.pid:
+                check(f"{name}: blik kept the focus before {key}", False)
+                return
+            kb.tap(key)
+            time.sleep(0.8)
+            seen.append(marks(drv))
+        made = b.lines("blik: peaking ")
+        check(f"{name}: no peaking colours before shift+f ({before})", before == (0, 0, 0), str(before))
+        if on:
+            sharp, soft, off_soft, off_sharp = seen
+            check(f"{name}: green on the sharp edge, red on the blown patch, blue on the crushed one ({sharp})",
+                  sharp[0] >= 600 and sharp[1] >= 2500 and sharp[2] >= 2500, str(sharp))
+            check(f"{name}: no green on the blurred step ({soft})", soft[0] == 0, str(soft))
+            check(f"{name}: off again, then the sharp step without marks ({off_soft}, {off_sharp})",
+                  off_soft == (0, 0, 0) and off_sharp == (0, 0, 0), str((off_soft, off_sharp)))
+            check(f"{name}: the plugin ran on both pictures at their size, no error ({made})",
+                  len(made) == 2 and all(l.startswith("blik: peaking 800x600 ") and "(" not in l for l in made),
+                  str(made))
+        else:
+            check(f"{name}: peaking = false marks nothing ({seen})",
+                  all(s == (0, 0, 0) for s in seen) and not made, str((seen, made)))
     finally:
         b.stop()
 

@@ -1792,6 +1792,20 @@ later as its own task.
     longer leaves the full frame as the shown entry (T-166, journal 0217: 579 -> 95 ms on a
     one-photo folder headless). A tiled strip
     (T-115) shows none, and its status line says so.
+- **Focus peaking and clipping (T-092, pixel; D-160 B):** shift+f (`peaking_toggle`) marks
+  the shown picture: in-focus edges green, blown highlights (a channel at 253 or more) red,
+  crushed shadows (every channel at 2 or less) blue; clipping wins over an edge. The status
+  line names the colours, "(preview, not saved)". `[plugins] peaking = false` turns it off.
+  The collage, compare and grid show no marks, nor does a tiled strip.
+  - An edge is where the 3 x 3 Laplacian of the luma (Rec. 601 weights) is at least 40. The
+    Laplacian, not the slope (Sobel): a step blurred by a Gaussian of 2 pixels keeps about
+    1/18 of its Laplacian but 1/5 of its slope, so a soft edge of high contrast stays
+    unmarked while a sharp one of 40 levels is marked (the plugin's `threshold`, `blown`
+    and `crushed` parameters; no config keys).
+  - It runs like the LUT: on a copy of the shown frame (at most `max_tex`), at every upload,
+    on the window thread, after the LUT when both are on (the marks over the LUT's
+    colours). 19 ms the first time on an 800 x 600 picture (the module compiles), 3 ms after
+    (plugin-test S).
 
 ## 15. IPC control protocol (T-063, T-064; D-015, D-131, O-3)
 

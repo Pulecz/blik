@@ -3,6 +3,8 @@
 Last verified: 2026-10-13 (three web searches 2026-10-12; Luminary's code read 2026-10-13;
 the rest of the survey is marked UNVERIFIED where it comes from memory).
 Changelog:
+- 2026-11-05: B (focus peaking + clipping) built as T-092 (journal 0218): a 3 x 3 Laplacian of the
+  luma, not a Sobel slope, so a blurred edge of the same contrast stays unmarked.
 - 2026-10-13: section 6, the ruling (H-66, D-160: all eight) and what Luminary (../luminer)
   already computes; its functions relicensed for blik (D-161).
 - 2026-10-12: created for the owner's "plan more wasm plugins, 3 new, brainstorm, research, what

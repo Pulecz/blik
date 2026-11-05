@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0218 | 2026-11-05 | T-092: shift+f marks in-focus edges green (a 3 x 3 Laplacian of the luma), blown highlights red and crushed shadows blue over the shown picture; a pixel plugin, a preview never saved | (this) | D-160 |
 | 0217 | 2026-11-05 | T-166: a grown window gets a bigger fit copy, not the full photo; the draw path asks for the full decode only past the window's fit copy, and `set_limits` makes the re-fit happen at once (one-photo folder headless: LUT 579 -> 95 ms, radius stays 8) | (this) | D-162, D-010 |
 | 0216 | 2026-11-05 | T-153 on desktop headless (B-42): picture 2 is read ahead 1.5 s before the key in every run, on both sets; the read-ahead past it waited for the first key, because the fit copy's publish woke nothing (T-165, fixed: picture 3 starts 1.42 s before the key) | (this) | D-162, D-010 |
 | 0215 | 2026-11-05 | LUT preview (T-093): shift+l walks the `.cube` files in `luts/`, applied by a pixel plugin that reads the table through the new `data_get` import; identity and invert give the expected pixels; never saved | (this) | D-221, D-160 |
