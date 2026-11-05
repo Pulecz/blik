@@ -926,8 +926,18 @@ class Bench:
                 if res and res[0] != "0":
                     log(f"WARNING {f.name} still has {res[0]} bytes resident after nocache")
         elif cond == "full-cold":
-            print("\n>>> owner step: run   sudo sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches'   then press Enter here", flush=True)
-            input()
+            # T-145: an empty cache folder per run, so the GPU's shader cache (mesa keeps it under
+            # XDG_CACHE_HOME) and the viewer's own caches start cold too, not only the page cache
+            cache = Path(env["XDG_CACHE_HOME"])
+            self.scratch_rmtree(cache)
+            cache.mkdir(parents=True)
+            if self.args.full_cold_sudo:
+                # the owner's own run in their terminal: sudo asks for the password once per its timeout
+                if subprocess.run(["sudo", "sh", "-c", "sync; echo 3 > /proc/sys/vm/drop_caches"]).returncode != 0:
+                    raise SystemExit("bench: sudo drop_caches failed; the full-cold run stops")
+            else:
+                print("\n>>> owner step: run   sudo sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches'   then press Enter here", flush=True)
+                input()
         else:
             for f in (self.file1, self.file2):
                 f.read_bytes()
@@ -1565,6 +1575,7 @@ def parse():
     ap.add_argument("--cold-runs", type=int, default=10)
     ap.add_argument("--full-cold", action="store_true", help="add the owner-assisted full-cold condition (drop_caches between runs)")
     ap.add_argument("--full-cold-runs", type=int, default=5)
+    ap.add_argument("--full-cold-sudo", action="store_true", help="T-145, the owner's own run only: bench.py runs the drop_caches sudo line itself before each full-cold run (sudo asks in the owner's terminal)")
     ap.add_argument("--next", action="store_true", help="measure next-image latency after each open")
     ap.add_argument("--dwell", type=int, default=1500, help="ms between the image on screen and the next key")
     ap.add_argument("--idle", action="store_true", help="measure idle CPU + RSS after each warm open")

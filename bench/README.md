@@ -100,7 +100,10 @@ Headless or DP-1 (bench_kit:D-040, the kit's O-1 closed 2026-10-13 after parity 
 - The probe's own latency is measured, not guessed: blik prints `first-paint unix_ms=` under `--verbose`,
   the harness logs `probe_delta_internal` = external detection minus that stamp.
 - Warm = file read once before spawn; file-cold = `dd iflag=nocache` on the two images + `fincore` check;
-  full-cold = owner-assisted (`--full-cold` prints the drop_caches sudo line and waits).
+  full-cold = owner-assisted (`--full-cold` prints the drop_caches sudo line and waits; with
+  `--full-cold-sudo`, the owner's own run only, bench.py runs that sudo line itself before each run,
+  sudo asking in the owner's terminal). Since T-145 every full-cold run starts with an empty
+  XDG_CACHE_HOME, so the GPU's shader cache (mesa's, under it) is cold too.
 
 ## Safety
 - Never sends q / Esc / Delete / Enter / digits; every run ends with SIGTERM then SIGKILL to the viewer's
