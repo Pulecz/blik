@@ -213,7 +213,8 @@ T-169 a socket per tile, T-170 centre / best, T-171 a later try of the collage's
 --input-ipc-server=OWN`, blik answers `focused` per tile; `PARTS=tilesock just video-test`) = 0.6.59 TAGGED
 (H-95); the agent builds the package, the owner installs it (D-228). The fleet's B-54 / B-47 / B-46 / B-48
 filed (journal 0231): T-126 done, T-172 .. T-175 opened, bench.py's preflight without blik fixed; B-51 waits on
-H-96. T-170 the tiles' layouts centre / best, alt+l, `blik-tiles-layout` (D-229, journal 0232) = 0.6.60 for H-97.
+H-96. T-170 the tiles' layouts centre / best, alt+l, `blik-tiles-layout` (D-229, journal 0232) = 0.6.60 TAGGED
+(H-97; the layout's name on a screen is T-177).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
@@ -294,7 +295,9 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   packaged binary it built before the owner's install (D-228), never
   the owner (owner 2026-10-17: "I don't want to wait 300s when I have to verify the funcionalit").
   Every key route is replayed headless before handing over; a count the owner may repeat is
-  checked with `>=`.
+  checked with `>=`. A version mismatch stops the script (exit 1) with the `sudo pacman -U`
+  line to run first. Reason: h97 went on past its failed check, and the GUI step on the old
+  binary read as "h97 broken" (POSTMORTEM 2026-11-06).
   The log filter passes whole lines only, so a question ends with a newline. A helper that
   forks into the background (wl-copy) gets `> /dev/null 2>&1`, or it holds the log pipe and
   `tee` waits. The redaction matches path tokens only: `(^| )/[^ ]+`. Reason: h34 hid its

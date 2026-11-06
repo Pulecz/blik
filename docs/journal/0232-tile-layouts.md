@@ -104,7 +104,18 @@ takes the set, and the whole window follows.
 - **Risk:** the `show-text` name goes to the focused tile's mpv only. While that tile is starting
   (no core yet) nothing shows; the layout still changes.
 
+## The owner's package test (H-97, 2026-11-06)
+- First run: the version check FAILed (0.6.59; the `pacman -U` step had not run, pacman.log has no
+  0.6.60 line), and h97.sh went on: 0.6.59 refuses `--tiles=centre` with a usage error, so the GUI
+  step printed "blik exited with 2" and the owner answered n. The script now stops at a version
+  mismatch (POSTMORTEM 2026-11-06).
+- Second run, after the install at 18:28: the installed package 0.6.60-1 (its /usr/bin/blik
+  sha256 e190847e... is the binary the installed-test ran on, D-228), three CC0 1080p clips:
+  two CHECK ok (the version, three clips); centre, best and grid answered yes; the name `layout:
+  best` on the outlined tile was NOT seen ("I did not see 'layout: best'"); notes "no". The owner:
+  "0.6.60. installed H-97 ran fine". Tagged v0.6.60; the missing name is T-177.
+
 ## How to verify
 - `PARTS=tiles just video-test` (29 checks), `PARTS=tilesock just video-test` (18).
 - `cargo test -p blik-core collage` (13), `config::` (49).
-- On a screen: the owner's H-97 (h97.sh).
+- On a screen: the owner's H-97 (h97.sh): passed 2026-11-06 but for the layout's name (T-177).

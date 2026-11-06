@@ -46,6 +46,18 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-06 - h97.sh went on past a failed version check (short)
+- What failed: the owner ran h97.sh before the package install; its version check printed
+  `CHECK FAIL: blik --version (expected 0.6.60, got 0.6.59)` and the script went on to the GUI
+  step, where 0.6.59 refused `--tiles=centre` (exit 2). The owner answered n to every question.
+- Caught by: the owner, "h97 broken blik exited with 2".
+- Cause: hNN.sh's `check` only prints, and `set -e` does not stop on a printed FAIL; nothing
+  said that step 1 (`sudo pacman -U`) had not run.
+- Fix: this commit: CLAUDE.md's owner-test rule says a version mismatch stops the script with the
+  `pacman -U` line; h98.sh and later scripts exit 1 there.
+- Lesson: a check that every later step depends on stops the script, and it names the step to run
+  first.
+
 ## 2026-11-06 - bench.py's preflight died on a blik binary the run did not use (short)
 - What failed: bench_kit's `--viewers swayimg` step of B-46 on laptop raised
   `FileNotFoundError` in bench.py's preflight, so laptop's swayimg rows were missing and needed
