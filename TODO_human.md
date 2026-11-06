@@ -75,25 +75,18 @@ session chases it until the owner moves it back to Run now or Decide.
   Done when: your pick is a D-row, then the code with a video-test check.
 
 ## Decide
-- **H-96** (2026-11-06, two bench runs that bench_kit could not start alone; journal 0231)
-  1. B-51 (Celluloid, Haruna and VLC beside blik and mpv on the fleet's screens, T-147) did not
-     run: none of the three players is installed on testpc, z20 or laptop. Headless on desktop
-     (B-50) none of them dropped a frame; Celluloid took 20.7 % CPU, Haruna 3.1 %, VLC 2.6 %
-     (13-78 % on AV1 and 1080p HEVC 10-bit).
-     - a) Install celluloid, haruna, vlc and vlc-plugin-ffmpeg on the three boxes (exarch's
+- **H-96** (2026-11-06, a bench run bench_kit could not start alone; journal 0231) B-51
+  (Celluloid, Haruna and VLC beside blik and mpv on the fleet's screens, T-147) did not run:
+  none of the three players is installed on testpc, z20 or laptop. Headless on desktop (B-50)
+  none of them dropped a frame; Celluloid took 20.7 % CPU, Haruna 3.1 %, VLC 2.6 % (13-78 % on
+  AV1 and 1080p HEVC 10-bit).
+  - a) Install celluloid, haruna, vlc and vlc-plugin-ffmpeg on the three boxes (exarch's
        install, as it did for qview), then bench_kit runs B-51. (Recommended: the fleet is
        where B-29 and B-54 found blik's real differences from mpv.) Against: four packages and
        their dependencies on each box, about an hour of kit time on each screen.
-     - b) Drop B-51; B-50's headless numbers stand for T-147. Against: no screen numbers for the
+  - b) Drop B-51; B-50's headless numbers stand for T-147. Against: no screen numbers for the
        three players, and no testpc / z20 numbers at all.
-  2. B-46's swayimg rows on laptop are missing (bench.py's preflight raised on the missing
-     blik binary; fixed in this repo, and the kit now exports `BLIK_BIN`). bench_kit has a
-     swayimg-only rerun ready.
-     - a) Give bench_kit the go for it (about 10 minutes on laptop's screen). (Recommended:
-       it completes the testpc / laptop comparison.) Against: one more screen-taking run on
-       laptop.
-     - b) Skip it. Against: laptop's riffle table keeps a missing column.
-  Done when: your two answers; the agent sends bench_kit the asks by handoff.
+  Done when: your answer; on a) the agent sends bench_kit the ask by handoff.
 - **H-91** (2026-11-05, rules how blik's comic archives show pages, T-087 + T-088; nothing is
   built before T-086 opens archives) Two choices, read from mcomix 5b5850f and YACReader
   552c196:
