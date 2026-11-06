@@ -75,6 +75,14 @@ black until it arrives (the owner: "Black until frame (Recommended)").
   paused or resized video in 0.6.43 .. 0.6.62 showed exactly this, so H-87 may be the same
   fault. It stays parked until the owner looks again with 0.6.63.
 
+## The owner's package test (H-100, 2026-11-06)
+- The installed package 0.6.63-1: `blik --version` CHECK ok; /usr/bin/blik sha256
+  2852f614... is the binary the installed-test ran on (D-228).
+- On DP-1, "any garbage?": blik's tiles window with five tiles added one by one, alt+l three
+  times and q twice: no; a paused clip whose window was resized twice: no; a media library organizer's tiles test
+  as at 20:58 the same day: no. Notes: none. The owner: "H100 done". Tagged v0.6.63; the
+  repo's tmp/ with the a media library organizer screenshots deleted (the owner's ruling).
+
 ## How to verify
 - `PARTS=redraw just video-test` (8 checks, about 15 s).
 - On a screen: the owner's H-100 (h100.sh): blik's own tiles and a paused clip, then a media library organizer's

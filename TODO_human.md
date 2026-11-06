@@ -22,20 +22,7 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-100** (2026-11-06, tags 0.6.63; closes T-179) blik 0.6.63: a tile or the viewer's video
-  area that changes size is cleared and drawn again at once. Before, it showed the GPU's
-  leftovers (pieces of other pictures, green / magenta noise) until mpv's next frame, which is
-  what your a media library organizer recording showed. The session checked it headless (2 of 8 before the fix,
-  8 of 8 after) and built the package itself (D-228); you install it and look.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.63-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h100.sh` (about 3 minutes; it stops
-     at once if 0.6.63 is not installed). It makes test media from the CC0 pictures in
-     ~/tmp/blik_test/h100 (removed at the end), then: blik's tiles window with five tiles
-     added one by one, then alt+l three times and q twice (garbage? y/n); a paused clip whose
-     window the script resizes twice (garbage? y/n); your a media library organizer tiles test as at 20:58 today
-     (garbage? y/n); a notes line.
-  Report back: "done" (the session reads h100.log). On your "done" the session also deletes
-  the repo's tmp/ with the a media library organizer screenshots (your ruling).
+(none)
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no

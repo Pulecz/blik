@@ -220,7 +220,8 @@ journal 0233 = 0.6.61 TAGGED (H-98). D-231: the release's video suite stays here
 its own HTTP header fields and duration for a media library organizer's picture tiles (T-178, D-232, journal 0234) =
 0.6.62 TAGGED (H-99).
 A tile or video area that changes size is cleared and drawn again at once (T-179, journal 0236: reshaped
-tiles showed the GPU's leftovers since 0.6.43; `PARTS=redraw just video-test`).
+tiles showed the GPU's leftovers since 0.6.43; `PARTS=redraw just video-test`) = 0.6.63
+TAGGED (H-100).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
