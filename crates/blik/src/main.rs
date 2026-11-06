@@ -7453,6 +7453,8 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...>
                    over them); Tab / alt+arrows move the focus, double click fills, q closes a tile,
                    alt+l the next layout; with
                    --input-ipc-server=SOCK and no file the window waits for tiles (--tile-into)
+  --tile-sound=all|focused  whose sound the tiles in this window play, over [video] tile_sound
+                   (all: every tile; focused: the outlined one); a --tile-into helper passes it on
   --tile-into=SOCK [--input-ipc-server=OWN] [FILE ...]  a new tile in the tiles window answering on
                    SOCK (started when nothing answers there), its own socket OWN; waits until the
                    tile closes (a controller starts this in place of a player)
@@ -7599,6 +7601,17 @@ fn tiles_layout(name: &str) -> blik_core::collage::Layout {
         })
 }
 
+/// `--tile-sound=all|focused` (T-176, D-230): this window's tile sound, or a usage error naming them.
+fn parse_tile_sound(name: &str) -> blik_core::config::TileSound {
+    use blik_core::config::TileSound;
+    TileSound::from_name(name).unwrap_or_else(|| {
+        usage_error(&format!(
+            "--tile-sound: '{name}' is not one of {}",
+            TileSound::NAMES.join(" | ")
+        ))
+    })
+}
+
 /// `--keys NAME`: a known key profile, or a usage error naming the profiles.
 fn key_profile(name: &str) -> KeyProfile {
     name.parse()
@@ -7637,6 +7650,8 @@ fn main() -> eframe::Result<()> {
     let mut tiles: Option<Option<blik_core::collage::Layout>> = None;
     // `--tile-into=SOCK` (T-169, D-227): a helper asking the tiles window on SOCK for a tile
     let mut tile_into: Option<PathBuf> = None;
+    // `--tile-sound=all|focused` (T-176, D-230): over `[video] tile_sound` for this window
+    let mut tile_sound: Option<blik_core::config::TileSound> = None;
     let mut verbose = false;
     let mut no_gpu = false;
     let mut keys: Option<KeyProfile> = None;
@@ -7657,6 +7672,10 @@ fn main() -> eframe::Result<()> {
         }
         if let Some(path) = a.strip_prefix("--tile-into=") {
             tile_into = Some(PathBuf::from(path));
+            continue;
+        }
+        if let Some(name) = a.strip_prefix("--tile-sound=") {
+            tile_sound = Some(parse_tile_sound(name));
             continue;
         }
         // mpv's `--name=value` spelling (T-063): what a controller that drives mpv passes.
@@ -7686,6 +7705,10 @@ fn main() -> eframe::Result<()> {
             "--tile-into" => match args.next() {
                 Some(p) => tile_into = Some(PathBuf::from(p)),
                 None => usage_error("--tile-into needs the tiles window's socket"),
+            },
+            "--tile-sound" => match args.next() {
+                Some(name) => tile_sound = Some(parse_tile_sound(&name)),
+                None => usage_error("--tile-sound needs all or focused"),
             },
             "--verbose" | "-v" => verbose = true,
             "--no-gpu" => no_gpu = true,
@@ -7748,6 +7771,9 @@ fn main() -> eframe::Result<()> {
         }
     }
 
+    if tile_sound.is_some() && !cfg!(feature = "video") {
+        usage_error("--tile-sound: videos not compiled in (cargo feature `video`)");
+    }
     // `--tile-into` (T-169, D-227): the helper; no window, no player of its own.
     if let Some(window) = tile_into {
         if window.as_os_str().is_empty() {
@@ -8179,6 +8205,9 @@ fn main() -> eframe::Result<()> {
                     dir: mpv.mpv_config.clone(),
                     profile: mpv.mpv_profile.clone(),
                 };
+                if let Some(sound) = tile_sound {
+                    app.tiles_cfg.sound = sound;
+                }
                 // the cores start in the first frame (T-161)
                 if let Some(layout) = tiles {
                     if let Some(l) = layout {

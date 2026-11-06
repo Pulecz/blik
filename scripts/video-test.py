@@ -1225,7 +1225,8 @@ def tiles_part(rig, kb, ptr):
     over 6 tiles: tiles 1 and 2 play two each), laid out by the grid; every tile plays on a hardware
     decoder with no dropped frame; the sound follows the focus; Tab / alt+arrows / a click move the
     focus, a double click fills and returns; the window socket answers for the focused tile; q closes
-    tiles until the last quits blik; `tile_sound = "all"`; shift+w from the viewer and back; wgpu
+    tiles until the last quits blik; `tile_sound = "all"` and `--tile-sound` over it; the layouts and
+    alt+l's name on the plate; shift+w from the viewer and back; wgpu
     refuses."""
     folder = SCRATCH / "tiles"
     shutil.rmtree(folder, ignore_errors=True)
@@ -1385,6 +1386,20 @@ def tiles_part(rig, kb, ptr):
               and all(x.endswith("mute no") for x in ups), ups)
     finally:
         b.stop()
+    # T-176, D-230: --tile-sound over the config's tile_sound; a word outside the two exits 2
+    b = Proc([str(BLIK), "--verbose", "--tiles", "--tile-sound=focused", "--config",
+              str(config("tiles-all", '\n[video]\ntile_sound = "all"\n'))] + [str(n) for n in names[:3]],
+             rig.env_for("blik-video-tiles-all", fresh=True))
+    try:
+        wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ up")) >= 3, 15)
+        mutes = [x.rsplit(" ", 1)[-1] for x in tile_lines(b, r"blik: tile \d+ up")]
+        bad = Proc([str(BLIK), "--tiles", "--tile-sound=loud", str(names[0])], rig.env_for("blik-video-tiles-all"))
+        code = exit_code(bad.proc, 5)
+        bad.stop()
+        check('--tile-sound=focused over a config "all": only tile 1 unmuted; --tile-sound=loud exits 2',
+              mutes == ["no", "yes", "yes"] and code == 2, (mutes, code, bad.out[:1]))
+    finally:
+        b.stop()
 
     # T-170, D-229: `--tiles=best`, alt+l's cycle, the window socket's `blik-tiles-layout`, the config key
     lsock = SCRATCH / "tiles-layout.sock"
@@ -1417,6 +1432,7 @@ def tiles_part(rig, kb, ptr):
         # centre and best). The start hint fades first, so a lit plate after alt+l is the name's.
         wx, wy, ww, wh = window_rect(drv, b.proc.pid)
         wait_for(lambda: b.lines("blik: status faded"), 8)
+        time.sleep(0.3)  # the line prints in the frame that drops it; the next frame shows that
         dark = pixels(drv, wx, wy + wh - 40, 400, 40)
         names_seen = []
         for want in ["grid", "centre", "best"]:
@@ -1543,7 +1559,8 @@ def tilesock_part(rig, kb):
     its `keybind` acts only while it has the focus, an EDL with a URL is refused, `quit` closes only that
     tile (its `shutdown`, its socket gone, its helper exits 0), as do q and its helper's end; a plain
     viewer refuses; the refused flags exit 2. Six helpers started at once into no window: one window in
-    a session of its own, six tiles; the window quits at its last tile's close. The helpers' memory."""
+    a session of its own, six tiles; the window quits at its last tile's close. The helpers' memory.
+    Helpers with `--tile-sound=all` (T-176): every tile unmuted, and a controller's mute holds."""
     drv = rig.driver_env()
     folder = SCRATCH / "tilesock"
     shutil.rmtree(folder, ignore_errors=True)
@@ -1737,6 +1754,47 @@ def tilesock_part(rig, kb):
             r_.stop()
         # a window left by a failed run: its pid, proven this run's own by its scratch socket path
         for pid in own_window_pids(win2):
+            os.kill(pid, signal.SIGTERM)
+
+    # T-176, D-230: helpers with --tile-sound=all start a window whose tiles all play their sound;
+    # blik leaves `mute` alone over Tab, so a controller's own mute holds
+    win3 = folder / "w3.sock"
+    socks3 = [folder / f"a{k}.sock" for k in range(1, 3)]
+    alls = [Proc([str(BLIK), f"--tile-into={win3}", "--tile-sound=all", "--config", cfg,
+                  f"--input-ipc-server={socks3[k]}", str(clips[k])], env) for k in range(2)]
+    aips = []
+    try:
+        ok = wait_for(lambda: all(s_.exists() for s_ in socks3), 20)
+        aips = [Ipc(s_, timeout=10) for s_ in socks3] if ok else []
+        pids = own_window_pids(win3)
+        up = bool(aips) and wait_for(lambda: all((ip.get("time-pos") or 0) > 0.3 for ip in aips), 10)
+        start = [ip.get("mute") for ip in aips]
+        focused = len(pids) == 1 and wait_for(lambda: focused_pid(drv) == pids[0], 5)
+        if focused:
+            kb.tap("Tab")
+        time.sleep(0.5)
+        after_tab = [ip.get("mute") for ip in aips]
+        check("helpers with --tile-sound=all: one window, both tiles unmuted, still unmuted after Tab",
+              up and focused and start == [False, False] and after_tab == [False, False],
+              (ok, pids, focused, start, after_tab))
+        aips[0].cmd("set_property", "mute", "yes")
+        for _ in range(2):
+            if focused_pid(drv) == pids[0]:
+                kb.tap("Tab")
+            time.sleep(0.4)
+        held = [ip.get("mute") for ip in aips]
+        check("--tile-sound=all: a `mute yes` on tile 1's socket holds over two Tabs", held == [True, False], held)
+        for ip in aips:
+            ip.cmd("quit")
+        for a_ in alls:
+            exit_code(a_.proc, 8)
+        wait_for(lambda: not own_window_pids(win3), 8)
+    finally:
+        for ip in aips:
+            ip.close()
+        for a_ in alls:
+            a_.stop()
+        for pid in own_window_pids(win3):
             os.kill(pid, signal.SIGTERM)
 
 

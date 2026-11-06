@@ -21,13 +21,14 @@ const START_WAIT: Duration = Duration::from_secs(10);
 const AFTER_EXIT_WAIT: Duration = Duration::from_secs(1);
 
 /// The flags with a value in the next argument that the window takes from the helper.
-const VALUE_FLAGS: [&str; 6] = [
+const VALUE_FLAGS: [&str; 7] = [
     "--config",
     "--keys",
     "--image-display-duration",
     "--http-header-fields",
     "--mpv-config",
     "--mpv-profile",
+    "--tile-sound",
 ];
 
 /// The tiles window's command line from the helper's arguments: `--tiles --input-ipc-server=WINDOW`
@@ -208,21 +209,22 @@ mod tests {
     #[test]
     fn the_window_takes_the_helpers_flags_but_not_its_tile() {
         let w = Path::new("/run/w.sock");
-        // a media library organizer's form: its socket, its key profile and mpv folder go along; the socket stays the tile's
+        // a media library organizer's form: its socket, its key profile, mpv folder and tile sound go along; the socket
+        // stays the tile's
         assert_eq!(
             window_args(
-                &words("--tile-into=/run/w.sock --input-ipc-server=/run/t1.sock --keys=mpv --mpv-config=/m --mpv-profile=a media library organizer"),
+                &words("--tile-into=/run/w.sock --input-ipc-server=/run/t1.sock --keys=mpv --mpv-config=/m --mpv-profile=a media library organizer --tile-sound=all"),
                 w
             ),
-            words("--tiles --input-ipc-server=/run/w.sock --keys=mpv --mpv-config=/m --mpv-profile=a media library organizer")
+            words("--tiles --input-ipc-server=/run/w.sock --keys=mpv --mpv-config=/m --mpv-profile=a media library organizer --tile-sound=all")
         );
         // the spaced forms, a config file and --no-gpu; files and --verbose stay out
         assert_eq!(
             window_args(
-                &words("--tile-into /run/w.sock --input-ipc-server /run/t2.sock --config c.toml -v --no-gpu a.mp4 b.mkv"),
+                &words("--tile-into /run/w.sock --input-ipc-server /run/t2.sock --config c.toml --tile-sound all -v --no-gpu a.mp4 b.mkv"),
                 w
             ),
-            words("--tiles --input-ipc-server=/run/w.sock --config c.toml --no-gpu")
+            words("--tiles --input-ipc-server=/run/w.sock --config c.toml --tile-sound all --no-gpu")
         );
     }
 }

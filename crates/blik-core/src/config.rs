@@ -937,18 +937,16 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         w,
     ))
     .unwrap_or(crate::collage::Layout::Grid);
-    cfg.video_tile_sound = match section_choice(
+    cfg.video_tile_sound = TileSound::from_name(section_choice(
         &table,
         "video",
         "tile_sound",
-        &["focused", "all"],
+        &TileSound::NAMES,
         "focused",
         label,
         w,
-    ) {
-        "all" => TileSound::All,
-        _ => TileSound::Focused,
-    };
+    ))
+    .unwrap_or(TileSound::Focused);
     cfg.grid_video_slideshow = grid_slideshow_from_toml(&table, label, w);
     cfg.ipc_server_auto =
         section_choice(&table, "ipc", "server", &["off", "auto"], "off", label, w) == "auto";
@@ -1699,6 +1697,20 @@ pub enum TileSound {
     Focused,
     /// Every tile, mixed (a media library organizer's setting).
     All,
+}
+
+impl TileSound {
+    /// The names `[video] tile_sound` and `--tile-sound` (T-176, D-230) take.
+    pub const NAMES: [&'static str; 2] = ["focused", "all"];
+
+    /// The setting a name stands for; None for any other word.
+    pub fn from_name(name: &str) -> Option<TileSound> {
+        match name {
+            "focused" => Some(TileSound::Focused),
+            "all" => Some(TileSound::All),
+            _ => None,
+        }
+    }
 }
 
 /// `[grid] video_slideshow` (T-139, D-224): which grid cell of a video flips through its keyframes.
@@ -3049,6 +3061,19 @@ mod tests {
         let pics = parse("[collage]\nlayouts = [\"centre\", \"grid\"]\n", "t");
         assert_eq!(pics.collage.layouts, vec![crate::collage::Layout::Grid]);
         assert_eq!(pics.warnings.len(), 1, "{:?}", pics.warnings);
+    }
+
+    #[test]
+    fn tile_sound_names_round_trip_and_refuse_others() {
+        // `--tile-sound` (T-176, D-230) and `[video] tile_sound` take the same two words
+        assert_eq!(TileSound::from_name("all"), Some(TileSound::All));
+        assert_eq!(TileSound::from_name("focused"), Some(TileSound::Focused));
+        for bad in ["All", "one", "", "mute"] {
+            assert_eq!(TileSound::from_name(bad), None, "{bad}");
+        }
+        assert!(TileSound::NAMES
+            .iter()
+            .all(|n| TileSound::from_name(n).is_some()));
     }
 
     #[test]

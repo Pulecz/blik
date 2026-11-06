@@ -2489,7 +2489,8 @@ three players read in RESEARCH_video-players.md and SURVEY "Video players for th
 RULED 2026-11-06 (D-226, D-227, D-229; the done-whens of T-161, T-169 and T-170 agreed); T-161 BUILT the
 same day (journal 0229, 0.6.58; `PARTS=tiles just video-test`, 23 checks); T-169 BUILT the same day
 (journal 0230, 0.6.59; `PARTS=tilesock just video-test`, 17 checks); T-170 BUILT the same day (journal
-0232, 0.6.60; tiles 29 checks, tilesock 18). Several videos play side by side in one
+0232, 0.6.60; tiles 29 checks, tilesock 18); T-176 and T-177 BUILT the same day (journal 0233;
+tiles 31 checks, tilesock 20). Several videos play side by side in one
 blik window, for a media library organizer (its T-530: "each tile with its own list ... each tile driven as one mpv
 is today") and for the owner's own lists. Spike S27 PASSed first (D-225, journal 0228: six
 1080p tiles with sound in one glow window, 0 drops, 0.74x the CPU of six bliks placed by

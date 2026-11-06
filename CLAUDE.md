@@ -215,6 +215,8 @@ T-169 a socket per tile, T-170 centre / best, T-171 a later try of the collage's
 filed (journal 0231): T-126 done, T-172 .. T-175 opened, bench.py's preflight without blik fixed; B-51 waits on
 H-96. T-170 the tiles' layouts centre / best, alt+l, `blik-tiles-layout` (D-229, journal 0232) = 0.6.60 TAGGED
 (H-97; the layout's name on a screen is T-177).
+The tiles' sound as a flag for a media library organizer (T-176, D-230) and the layout's name on the status plate (T-177),
+journal 0233.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
