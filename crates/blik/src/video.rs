@@ -473,7 +473,12 @@ struct Wake {
 unsafe extern "C" fn on_update(data: *mut c_void) {
     let w = unsafe { &*(data as *const Wake) };
     w.pending.store(true, Ordering::Release);
-    w.ctx.request_repaint();
+    // One frame per mpv update (T-126): egui's `request_repaint()` asks for a second, "settle" frame
+    // after each request (egui 0.36.1 context.rs, `outstanding = 1` for a zero delay), which drew
+    // every video frame twice (120 frames a second on a 60 fps clip). Any delay under egui's
+    // predicted frame time is an immediate repaint, so 1 ms is "now, once".
+    w.ctx
+        .request_repaint_after(std::time::Duration::from_millis(1));
 }
 
 type ProcFn<'a> = &'a (dyn Fn(&CStr) -> *const c_void + Send + Sync);

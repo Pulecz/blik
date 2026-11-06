@@ -2312,8 +2312,13 @@ the core of the mpv program, so a folder of pictures and videos is one list (D-1
   turns them by the file's rotation flag itself (D-198): libmpv 0.41's software renderer
   aborted the whole process on a clip flagged 90 or 270 degrees (every portrait phone video),
   0.6.43 to 0.6.47 (journal 0179).
+- **One frame per video frame (T-126, journal 0226):** libmpv's update callback asks egui for
+  `request_repaint_after(1 ms)`, never `request_repaint()`: egui answers a zero-delay request with
+  a second "settle" frame, so until then blik drew every video frame twice (120 frames a second
+  on a 60 fps clip). `--verbose`'s `blik: why:` line ends with the frames and egui passes drawn
+  that second, which shows a frame no cause asked for.
 - **Later (TASKS):** a keyframe slideshow in thumbnails (spike S23 PASS, D-201: 6 keyframes of a
-  4K HEVC clip in under 0.5 s on 2 decoder threads; the feature waits on the owner's ruling); the
+  4K HEVC clip in under 0.5 s on 2 decoder threads; ruled D-224: in the selected cell, T-139); the
   grid core's own decoder threads and memory (T-138); the video file tools (T-118, T-120, T-121,
   T-122) are DESIGN 22.
 

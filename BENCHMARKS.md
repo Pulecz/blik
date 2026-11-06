@@ -65,6 +65,8 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-50 | 2026-11-05 | Celluloid 0.30 vs Haruna 1.9 vs VLC 3.0.24 (with vlc-plugin-ffmpeg), `video-bench.py --players celluloid,haruna,vlc --pairs 1 --conditions fullscreen --no-grid` on public-videos-1 (24 clips) | desktop (headless) | section "T-147: videos in Celluloid, Haruna and VLC ... B-50": 72 of 72 valid, 0 drops everywhere; CPU 20.7 / 3.1 / 2.6 % (VLC 13-78 % on AV1 and 1080p HEVC 10-bit); first frame 990 / 607 / 319 ms; seek 10 s 177 / 150 ms, VLC no seek rows | 0224 |
 | B-51 | 2026-11-05 | blik vs mpv vs Celluloid vs Haruna vs VLC, `video-bench.py --players blik,mpv,celluloid,haruna,vlc --pairs 1 --no-grid` on public-videos-1, both conditions | testpc, z20, laptop | asked of bench_kit (handoff 2026-11-05, rewritten): T-147's players on the fleet's screens, beside blik and mpv on one boot | - |
 | B-52 | 2026-11-06 | blik HEAD (7e649ce) built without `video` (vulkan) vs with it (glow, D-179), `bench.py --next --runs 10` on public-camera, blik alone | desktop (headless) | section "T-168: HEAD's next picture on vulkan and on glow ... B-52": next_t_image median 22.2 / 27.0 ms, 4 / 7 of 11 runs in the probe's upper group; vulkan lands with 0.6.37 / 0.6.39 (B-45), so B-45's later HEAD is the renderer, not a release; next_vmhwm 325 / 313 MB | 0225 |
+| B-53 | 2026-11-06 | blik 7e649ce vs the fix (one frame per video frame, T-126), each against mpv, `video-bench.py --players blik,mpv --pairs 1 --conditions fullscreen --no-grid` on public-videos-1, and `PARTS=load just video-test` | desktop (headless) | section "T-126: one frame per video frame ... B-53": frames a second 120 -> 60 on a 60 fps clip; video-test load 1.81 / 1.41 / 1.37x -> 1.28 / 1.33 / 0.88x mpv's CPU; video-bench blik median 3.7 -> 3.7 %, ratio median 1.49 -> 1.30, D-187 fails 3 -> 0 of 24, 0 drops (single pairs, within the run spread) | 0226 |
+| B-54 | 2026-11-06 | blik at the T-126 fix vs mpv, `video-bench.py --tag b54` on public-videos-1 (5 pairs, both conditions) | testpc, z20, laptop | asked of bench_kit (handoff 2026-11-06): T-126's verdict, batch 1 as B-28 / B-29 | - |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -270,6 +272,21 @@ last pair). One run of each was thrown out: the jobs resumed during it (probe ca
   window map (29.9 / 31.1). So the cut's map and internal numbers stand; its image gain carries
   about 7 ms of probe drift: about 33 ms, not 40. The dlopen2 pair ran at load1 5.75 / 4.91 (the
   jobs just stopped, the average still falling), past bench.py's load check with `--force`.
+
+## T-126: one frame per video frame, headless (2026-11-06, B-53)
+blik asked egui for `request_repaint()` on each libmpv update, and egui answers that with a second
+frame, so every video frame was drawn twice (`--verbose`: 120 frames a second on a 60 fps clip, 50
+on a 25 fps one); the fix asks `request_repaint_after(1 ms)` (journal 0226). desktop, quiet box.
+
+- `PARTS=load just video-test` (S22 clips, medians of 3 alternating pairs), blik / mpv CPU %:
+  hevc-2160p60 6.3 / 3.5 -> 3.8 / 3.0 (1.81x -> 1.28x), av1-2160p60 4.0 / 2.8 -> 3.0 / 2.2 (1.41x
+  -> 1.33x), h264-1080p60 4.0 / 2.9 -> 3.2 / 3.6 (1.37x -> 0.88x); 0 drops.
+- `BLIK=B python -I bench/video-bench.py --rig headless --players blik,mpv --pairs 1 --conditions
+  fullscreen --no-grid --tag t126-{before,after}`, B = 7e649ce's build and the fix, 24 clips, one
+  run each: blik's CPU median 3.7 -> 3.7 %, its window thread 1.75 -> 1.7 %; the ratio to mpv's
+  median 1.49 -> 1.30 (after 0.80-1.87; mpv's own runs moved as much), D-187's bar failed on 3 clips
+  before and none after; 0 drops; blik's first frame 494 -> 490 ms (mpv 126), seek 10 s 361 -> 384
+  ms (mpv 154). CSVs `bench/results/2026-11-06-desktop-videos-t126-{before,after}.csv`.
 
 ## T-168: HEAD's next picture on vulkan and on glow, headless (2026-11-06, B-52)
 `BLIK_BIN=B python -I bench/bench.py --rig headless --viewers blik --set public-camera --next

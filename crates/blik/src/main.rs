@@ -4499,7 +4499,8 @@ impl eframe::App for App {
                 let file = c.file.rsplit('/').next().unwrap_or(c.file);
                 self.repaint_tally.add(format!("{file}:{}", c.line));
             }
-            if let Some(line) = self.repaint_tally.flush(Instant::now()) {
+            let nr = (ctx.cumulative_frame_nr(), ctx.cumulative_pass_nr());
+            if let Some(line) = self.repaint_tally.flush(Instant::now(), nr) {
                 println!("blik: why: {line}");
             }
         }
@@ -5954,10 +5955,15 @@ impl App {
 }
 
 /// Repaint causes counted per second (T-056): `add` each cause of a frame, `flush` once a second has
-/// passed gives `file:line=count ...` (most frequent first) or nothing when no cause came in.
+/// passed gives `file:line=count ... (frames F, passes P)` (most frequent first; the frames and egui
+/// passes drawn since the last line, T-126) or nothing when no cause came in. A frame egui adds by
+/// itself (the second "settle" frame of a `request_repaint()`) has no cause of its own: only the
+/// frame count shows it.
 struct RepaintTally {
     since: Instant,
     counts: BTreeMap<String, u32>,
+    /// egui's cumulative frame and pass numbers at the last line.
+    nr: (u64, u64),
 }
 
 impl RepaintTally {
@@ -5965,6 +5971,7 @@ impl RepaintTally {
         RepaintTally {
             since: now,
             counts: BTreeMap::new(),
+            nr: (0, 0),
         }
     }
 
@@ -5972,22 +5979,28 @@ impl RepaintTally {
         *self.counts.entry(cause).or_insert(0) += 1;
     }
 
-    fn flush(&mut self, now: Instant) -> Option<String> {
+    /// `nr`: egui's `cumulative_frame_nr()` and `cumulative_pass_nr()` now.
+    fn flush(&mut self, now: Instant, nr: (u64, u64)) -> Option<String> {
         if now.saturating_duration_since(self.since) < Duration::from_secs(1) {
             return None;
         }
         self.since = now;
+        let (frames, passes) = (
+            nr.0.saturating_sub(self.nr.0),
+            nr.1.saturating_sub(self.nr.1),
+        );
+        self.nr = nr;
         if self.counts.is_empty() {
             return None;
         }
         let mut v: Vec<(String, u32)> = std::mem::take(&mut self.counts).into_iter().collect();
         v.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        Some(
-            v.iter()
-                .map(|(k, n)| format!("{k}={n}"))
-                .collect::<Vec<_>>()
-                .join(" "),
-        )
+        let causes = v
+            .iter()
+            .map(|(k, n)| format!("{k}={n}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        Some(format!("{causes} (frames {frames}, passes {passes})"))
     }
 }
 
@@ -8283,18 +8296,25 @@ mod tests {
         t.add("main.rs:10".into());
         t.add("ipc.rs:5".into());
         assert_eq!(
-            t.flush(t0 + Duration::from_millis(500)),
+            t.flush(t0 + Duration::from_millis(500), (1, 1)),
             None,
             "not a second yet"
         );
+        // 4 frames since the start, one of them drawn twice (egui's second pass)
         assert_eq!(
-            t.flush(t0 + Duration::from_secs(1)).as_deref(),
-            Some("main.rs:10=2 ipc.rs:5=1")
+            t.flush(t0 + Duration::from_secs(1), (4, 5)).as_deref(),
+            Some("main.rs:10=2 ipc.rs:5=1 (frames 4, passes 5)")
         );
         assert_eq!(
-            t.flush(t0 + Duration::from_secs(3)),
+            t.flush(t0 + Duration::from_secs(3), (5, 6)),
             None,
             "an idle second prints nothing"
+        );
+        // the counts run from the last line, also over a second that printed nothing
+        t.add("video.rs:476".into());
+        assert_eq!(
+            t.flush(t0 + Duration::from_secs(4), (8, 9)).as_deref(),
+            Some("video.rs:476=1 (frames 3, passes 3)")
         );
     }
 

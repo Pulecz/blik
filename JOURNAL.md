@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0226 | 2026-11-06 | T-126 (B-53): blik drew every video frame twice (egui's settle frame after `request_repaint()`); libmpv's update asks `request_repaint_after(1 ms)`; `--verbose` counts frames and passes; desktop headless: frames halved, video-test load passes, video-bench's single pairs within the spread; the fleet's B-54 asked | (this) | D-179, D-187 |
 | 0225 | 2026-11-06 | T-168 (B-52): HEAD's next picture one probe sample later than 0.6.39 is the glow renderer of a `video` build (D-179), not a release: HEAD on vulkan 22.2 ms, on glow 27.0; journal 0222's claim superseded | (this) | D-179 |
 | 0224 | 2026-11-05 | T-147 (B-50): video-bench.py `--players` adds Celluloid, Haruna (both through mpv's IPC) and VLC (rc stats); headless none drops a frame, Celluloid costs 20.7 % CPU in its main thread, Haruna 3.1 %, VLC 2.6 % but up to 78 % on AV1; VLC has no seek rows (rc refuses a seek while paused) | (this) | D-183, D-190 |
 | 0223 | 2026-11-05 | T-145 (B-49): the owner's cold-start run, the page cache dropped before each open; the picture on screen 187 / 248 / 235 ms for blik / swayimg / qView (+97 / +99 / +59 over the first-run open), blik's lead over qView 86 -> 48 ms | (this) | D-183 |
