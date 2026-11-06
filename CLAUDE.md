@@ -443,7 +443,7 @@ file in the KB's root: the KB pulls it with `make intake`.
   milestone gets its `chore(release)` bump unasked (Cargo.toml + Cargo.lock + dist/PKGBUILD
   pkgver, pkgrel=1; packaging-only change = pkgrel + 1) -> the agent runs `just test-package`
   (release-mode and pty tests, as makepkg's check() runs them), `namcap dist/PKGBUILD`,
-  then `just build` (D-228: `just dist`, then `makepkg -f -C` in dist/, no root; only the
+  then `just build` (D-228: `just dist`, then `makepkg -f -C -c` in dist/, no root; only the
   agent runs makepkg there, since two runs in one dist/ clobbered each other on 2026-09-01),
   namcap on the built package and `just installed-test` on its binary -> the OWNER runs only
   `sudo pacman -U` on the named package and tests it -> the agent checks /usr/bin/blik is
@@ -513,7 +513,7 @@ first, then only the DESIGN sections the current step names.
   version; the agent's, on the packaged binary before the owner's install (D-188, D-228).
 - `just clean` - the workspace, every spike's own target/ (nested ones too) and bench/scratch.
 - `just dist` - the committed tree into dist/blik-<ver>.tar.gz (refuses dirty / drifted;
-  `ALLOW_DIRTY=1 just dist`); `just build` (dist + `makepkg -f -C`) and `just install` (build +
+  `ALLOW_DIRTY=1 just dist`); `just build` (dist + `makepkg -f -C -c`) and `just install` (build +
   PRINT the `sudo pacman -U` line) are the agent's (D-228); the install is the owner's.
 - `just bench` - PRINTS the benchmark commands (owner's go per run).
 
