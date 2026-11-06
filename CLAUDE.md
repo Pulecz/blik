@@ -478,6 +478,10 @@ file in the KB's root: the KB pulls it with `make intake`.
   playback against mpv, about half the suite) only by name, `PARTS=load just video-test`, when
   how a video plays changes (video.rs's render path, the repaint over a video, eframe / glow).
   Reason: the owner, 2026-10-24: "8 minutes for video test, that's rough".
+- The release's video suite (`just installed-test`'s video part) runs on this PC while it takes
+  under 5 minutes (D-231; 0.6.61: 247 s); past that, trim it or ask the owner. Reason: the
+  owner, 2026-11-06: "keep running video tests for next releases here, as long as it takes less
+  than 5 minutes it's fine".
 - A decoder behind a cargo feature ships with fixture tests that `just test` runs (D-051).
   Reason: v0.4.2-v0.6.0 refused every HEIF/AVIF; the guard was only compile-checked
   (POSTMORTEM 2026-10-06).
