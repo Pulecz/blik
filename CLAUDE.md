@@ -217,7 +217,8 @@ H-96. T-170 the tiles' layouts centre / best, alt+l, `blik-tiles-layout` (D-229,
 (H-97; the layout's name on a screen is T-177).
 The tiles' sound as a flag for a media library organizer (T-176, D-230) and the layout's name on the status plate (T-177),
 journal 0233 = 0.6.61 TAGGED (H-98). D-231: the release's video suite stays here under 5 min. Each tile
-its own HTTP header fields and duration for a media library organizer's picture tiles (T-178, D-232, journal 0234).
+its own HTTP header fields and duration for a media library organizer's picture tiles (T-178, D-232, journal 0234) =
+0.6.62 TAGGED (H-99).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

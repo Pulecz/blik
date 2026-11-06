@@ -107,6 +107,11 @@ a URL given to the helper became `/folder/http:/host/...`. URLs now pass as they
   window reads the option words as files. Both come from the same installed blik, so only
   a window left running across an upgrade meets it.
 
+## The owner's package test (H-99, 2026-11-06)
+- The installed package 0.6.62-1: `blik --version` CHECK ok; /usr/bin/blik sha256
+  3b667ea4... is the binary the installed-test ran on (D-228). No GUI step (a media library organizer tests the
+  tiles with its own pictures). The owner: "h99 done". Tagged v0.6.62.
+
 ## How to verify
 - `PARTS=tilehttp just video-test` (6 checks), `PARTS=tilesock just video-test` (20).
 - `cargo test -p blik-core ipc::`, `cargo test -p blik tile_into`.
