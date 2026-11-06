@@ -278,14 +278,6 @@ impl IpcState {
     }
 }
 
-impl IpcState {
-    /// `--http-header-fields`, for a tile's own socket (T-169).
-    #[cfg(feature = "video")]
-    pub fn headers(&self) -> Arc<[(String, String)]> {
-        Arc::clone(&self.headers)
-    }
-}
-
 /// Whom a request is for (T-169, D-227): the window's socket, or a video tile's own (its number).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Target {
@@ -523,7 +515,11 @@ impl App {
             }
             // T-169, D-227: a new tile; its socket's lines run from its core's start
             #[cfg(feature = "video")]
-            IpcCommand::TileOpen { socket, files } => self.tiles_add(&socket, files, client, ctx),
+            IpcCommand::TileOpen {
+                socket,
+                flags,
+                files,
+            } => self.tiles_add(&socket, flags, files, client, ctx),
             #[cfg(not(feature = "video"))]
             IpcCommand::TileOpen { .. } => {
                 Err("blik-tile-open: videos not compiled in (cargo feature `video`)".to_string())

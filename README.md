@@ -38,7 +38,8 @@ it headless. A controller adds tiles one by one with
 `blik --tile-into=WINDOW_SOCKET --input-ipc-server=TILE_SOCKET`: the tiles window starts when
 none answers, each tile answers its own socket as one mpv would, and the command ends when its
 tile closes (`PARTS=tilesock just video-test`); `blik-tiles-layout` on any of the sockets sets
-the layout.
+the layout. Each tile keeps its helper's own `--http-header-fields` and
+`--image-display-duration` (`PARTS=tilehttp just video-test`).
 All keys are a TOML-configurable command map;
 the mouse is optional: `[ui] chrome` adds a menu bar, an icon toolbar or both (the first start
 asks once; F10 shows the menu bar anywhere). File > Open (ctrl+o), Open folder (ctrl+shift+o,

@@ -214,12 +214,80 @@ pub enum IpcCommand {
     Quit,
     /// `blik NAME`: any named command of blik's keymap registry.
     Blik(Command),
-    /// `blik-tile-open SOCK FILE...` (T-169, D-227): a new video tile in this window, answering on
-    /// SOCK (`""` = no socket of its own), its list the files (none = empty until a `loadlist`).
+    /// `blik-tile-open SOCK [OPTION...] [--] FILE...` (T-169, D-227; options T-178, D-232): a new video
+    /// tile in this window, answering on SOCK (`""` = no socket of its own), with its own mpv flags,
+    /// its list the files (none = empty until a `loadlist`).
     TileOpen {
         socket: String,
+        flags: TileFlags,
         files: Vec<String>,
     },
+}
+
+/// A tile's own mpv flags (T-178, D-232): what its helper was started with, never the window's.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TileFlags {
+    /// `--http-header-fields`: sent with every URL the tile's core loads.
+    pub headers: Vec<(String, String)>,
+    /// `--image-display-duration`: `Some(None)` = inf (hold), `None` = not named (mpv's default).
+    pub duration: Option<Option<f32>>,
+}
+
+impl TileFlags {
+    /// The option words `blik-tile-open` carries (a helper's side), `--` after them when any.
+    pub fn words(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if !self.headers.is_empty() {
+            let fields: Vec<String> = self
+                .headers
+                .iter()
+                .map(|(n, v)| format!("{n}: {v}"))
+                .collect();
+            out.push(format!("--http-header-fields={}", fields.join(",")));
+        }
+        match self.duration {
+            Some(Some(secs)) => out.push(format!("--image-display-duration={secs}")),
+            Some(None) => out.push("--image-display-duration=inf".to_string()),
+            None => {}
+        }
+        if !out.is_empty() {
+            out.push("--".to_string());
+        }
+        out
+    }
+
+    /// The leading option words of `blik-tile-open`'s rest (after SOCK) and the files after them. A word
+    /// that starts with `--` is an option until a bare `--` ends them; an unknown one is refused (fail
+    /// loudly: a typo would otherwise open a file named like the flag).
+    pub fn parse(rest: &[String]) -> Result<(TileFlags, Vec<String>), String> {
+        let mut flags = TileFlags::default();
+        let mut i = 0;
+        while let Some(w) = rest.get(i) {
+            if !w.starts_with("--") {
+                break;
+            }
+            i += 1;
+            if w == "--" {
+                break;
+            }
+            let (name, value) = w.split_once('=').unwrap_or((w.as_str(), ""));
+            match name {
+                "--http-header-fields" => flags
+                    .headers
+                    .extend(crate::source::parse_header_fields(value)?),
+                "--image-display-duration" => {
+                    flags.duration = Some(crate::source::parse_display_duration(value)?)
+                }
+                _ => {
+                    return Err(format!(
+                        "blik-tile-open: unknown option '{name}' (--http-header-fields=, \
+                         --image-display-duration=, or -- before a file named --...)"
+                    ))
+                }
+            }
+        }
+        Ok((flags, rest[i..].to_vec()))
+    }
 }
 
 /// A parsed request line: its id (0 when the line had none, as mpv answers) and the command, or the
@@ -320,10 +388,16 @@ pub fn parse_command(args: &[Value]) -> Result<IpcCommand, String> {
             let cmd = word(arg(1)?)?;
             IpcCommand::Blik(Command::from_str(&cmd)?)
         }
-        "blik-tile-open" => IpcCommand::TileOpen {
-            socket: word(arg(1)?)?,
-            files: args[2..].iter().map(word).collect::<Result<_, _>>()?,
-        },
+        "blik-tile-open" => {
+            let socket = word(arg(1)?)?;
+            let rest: Vec<String> = args[2..].iter().map(word).collect::<Result<_, _>>()?;
+            let (flags, files) = TileFlags::parse(&rest)?;
+            IpcCommand::TileOpen {
+                socket,
+                flags,
+                files,
+            }
+        }
         "" => return Err(ERR_PARAM.to_string()),
         other => return Err(format!("unknown command '{other}'")),
     })
@@ -610,6 +684,7 @@ mod tests {
             cmd(r#"{"command":["blik-tile-open","/run/t1.sock","a.mp4","b.mkv"]}"#),
             Ok(IpcCommand::TileOpen {
                 socket: "/run/t1.sock".to_string(),
+                flags: TileFlags::default(),
                 files: vec!["a.mp4".to_string(), "b.mkv".to_string()],
             })
         );
@@ -617,12 +692,43 @@ mod tests {
             cmd(r#"{"command":["blik-tile-open",""]}"#),
             Ok(IpcCommand::TileOpen {
                 socket: String::new(),
+                flags: TileFlags::default(),
                 files: Vec::new(),
             })
         );
         assert_eq!(
             cmd(r#"{"command":["blik-tile-open"]}"#),
             Err("blik-tile-open: argument 1 missing".to_string())
+        );
+        // T-178, D-232: the tile's own header fields and duration before the files, `--` ends them
+        assert_eq!(
+            cmd(
+                r#"{"command":["blik-tile-open","/run/t1.sock","--http-header-fields=Authorization: Bearer t1","--image-display-duration=inf","--","--odd.png","b.png"]}"#
+            ),
+            Ok(IpcCommand::TileOpen {
+                socket: "/run/t1.sock".to_string(),
+                flags: TileFlags {
+                    headers: vec![("Authorization".into(), "Bearer t1".into())],
+                    duration: Some(None),
+                },
+                files: vec!["--odd.png".to_string(), "b.png".to_string()],
+            })
+        );
+        // an unknown option, a bad value: refused, never opened as files
+        assert!(
+            cmd(r#"{"command":["blik-tile-open","","--loop=inf","a.gif"]}"#)
+                .unwrap_err()
+                .contains("unknown option '--loop'")
+        );
+        assert!(
+            cmd(r#"{"command":["blik-tile-open","","--image-display-duration=0","a.png"]}"#)
+                .unwrap_err()
+                .contains("seconds (> 0) or inf")
+        );
+        assert!(
+            cmd(r#"{"command":["blik-tile-open","","--http-header-fields=nocolon","a.png"]}"#)
+                .unwrap_err()
+                .contains("is not 'Name: value'")
         );
         assert_eq!(
             cmd(r#"{"command":["blik","move_to_3"]}"#),
@@ -817,5 +923,30 @@ mod tests {
                 "info".into()
             ]))
         );
+    }
+
+    #[test]
+    fn tile_flags_round_trip_through_their_words() {
+        let flags = TileFlags {
+            headers: vec![
+                ("Authorization".into(), "Bearer t2".into()),
+                ("X-A".into(), "1".into()),
+            ],
+            duration: Some(Some(5.0)),
+        };
+        let mut words = flags.words();
+        assert_eq!(words.last().map(String::as_str), Some("--"));
+        words.push("/abs/a.png".to_string());
+        assert_eq!(
+            TileFlags::parse(&words),
+            Ok((flags, vec!["/abs/a.png".to_string()]))
+        );
+        // no flags: no words at all, so a helper without them sends what 0.6.61 sent
+        assert!(TileFlags::default().words().is_empty());
+        let inf = TileFlags {
+            duration: Some(None),
+            ..TileFlags::default()
+        };
+        assert_eq!(inf.words(), vec!["--image-display-duration=inf", "--"]);
     }
 }

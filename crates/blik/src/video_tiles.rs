@@ -36,6 +36,44 @@ pub(crate) struct TilesCfg {
     pub(crate) sound: TileSound,
 }
 
+/// A tile's own mpv flags (T-178, D-232): the window's command line for its first tiles, a helper's
+/// `blik-tile-open` options for the tile it asked for; never another tile's.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct OwnFlags {
+    /// `--http-header-fields`: sent with every URL the tile's core loads (a media library organizer's credential).
+    pub(crate) headers: std::sync::Arc<[(String, String)]>,
+    /// `--image-display-duration`: `Some(None)` = inf, `None` = mpv's default.
+    pub(crate) duration: Option<Option<f32>>,
+}
+
+impl OwnFlags {
+    /// Set on a core before its list loads: one `http-header-fields` entry per field (mpv's
+    /// `change-list ... append` takes one entry whole, so a comma in a value stays in it).
+    fn apply(&self, v: &video::Video) -> Result<(), String> {
+        for (name, value) in self.headers.iter() {
+            let field = format!("{name}: {value}");
+            let r = v.command(&["change-list", "http-header-fields", "append", &field]);
+            if r < 0 {
+                return Err(format!(
+                    "tile header field {name}: {}",
+                    video::error_text(r)
+                ));
+            }
+        }
+        if let Some(d) = self.duration {
+            let secs = d.map_or_else(|| "inf".to_string(), |s| s.to_string());
+            let r = v.set("image-display-duration", &secs);
+            if r < 0 {
+                return Err(format!(
+                    "tile image-display-duration {secs}: {}",
+                    video::error_text(r)
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// One tile: its core (made in the first frame, where eframe's OpenGL context is current), its list,
 /// the texture its core draws into and where it sat last frame.
 struct Tile {
@@ -54,6 +92,8 @@ struct Tile {
     ipc: Option<crate::ipc::IpcState>,
     /// The window socket's client that asked for it (a `--tile-into` helper): told when it closes.
     owner: Option<u64>,
+    /// Its own header fields and duration (T-178), set on its core before the list.
+    flags: OwnFlags,
 }
 
 impl Tile {
@@ -69,6 +109,7 @@ impl Tile {
             #[cfg(feature = "ipc")]
             ipc: None,
             owner: None,
+            flags: OwnFlags::default(),
         }
     }
 
@@ -260,7 +301,12 @@ impl App {
         let tiles: Vec<Tile> = tiles::deal(files.len(), n)
             .into_iter()
             .enumerate()
-            .map(|(i, idx)| Tile::new(i + 1, idx.iter().map(|j| files[*j].clone()).collect()))
+            .map(|(i, idx)| {
+                let mut tile = Tile::new(i + 1, idx.iter().map(|j| files[*j].clone()).collect());
+                // the window's own tiles take the window's flags (D-232)
+                tile.flags = self.tiles_flags.clone();
+                tile
+            })
             .collect();
         if self.verbose {
             println!(
@@ -368,7 +414,10 @@ impl App {
                         let mute = cfg.sound == TileSound::Focused && i != t.focus;
                         // before the list: no tile plays a moment of sound it should not
                         v.set("mute", if mute { "yes" } else { "no" });
-                        if let Some(first) = tile.files.first() {
+                        // before the list too: its first URL already carries its own header (D-232)
+                        if let Err(e) = tile.flags.apply(&v) {
+                            errors.push(e);
+                        } else if let Some(first) = tile.files.first() {
                             if !v.load_list(&tile.files) {
                                 errors.push(format!("cannot open: {first}"));
                             }
@@ -685,11 +734,11 @@ mod socket {
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
 
-    use blik_core::ipc::{self as proto, IpcCommand, LoadMode, Prop, SetProp};
+    use blik_core::ipc::{self as proto, IpcCommand, LoadMode, Prop, SetProp, TileFlags};
     use eframe::egui;
     use serde_json::{json, Value};
 
-    use super::{edl_ok, Tile, NO_TILES};
+    use super::{edl_ok, OwnFlags, Tile, NO_TILES};
     use crate::ipc::{IpcState, Server, Target};
     use crate::{video, App};
 
@@ -761,14 +810,17 @@ mod socket {
         pub(crate) fn tiles_add(
             &mut self,
             socket: &str,
+            flags: TileFlags,
             files: Vec<String>,
             owner: Option<u64>,
             ctx: &egui::Context,
         ) -> Result<Value, String> {
-            let headers = self
-                .ipc
-                .as_ref()
-                .map_or_else(|| Arc::from(Vec::new()), IpcState::headers);
+            // the tile's own header fields, never the window's (D-232: a media library organizer revokes a credential
+            // at its player's end); its socket's URLs carry the same
+            let own = OwnFlags {
+                headers: Arc::from(flags.headers),
+                duration: flags.duration,
+            };
             let verbose = self.verbose;
             let Some(t) = self.video_tiles.as_mut() else {
                 return Err(NO_TILES.to_string());
@@ -798,7 +850,7 @@ mod socket {
                     .map_err(|e| e.replacen("--input-ipc-server", "blik-tile-open", 1))?;
                 let wake = ctx.clone();
                 let server = Server::start(listener, path, move || wake.request_repaint());
-                Some(IpcState::new(server, headers))
+                Some(IpcState::new(server, Arc::clone(&own.headers)))
             };
             let n = t.next_n;
             t.next_n += 1;
@@ -809,11 +861,21 @@ mod socket {
                 } else {
                     format!(", socket {socket}")
                 };
-                println!("blik: tile {n} added, {} files{sock}", files.len());
+                println!(
+                    "blik: tile {n} added, {} files{sock}, {} header field(s), duration {}",
+                    files.len(),
+                    own.headers.len(),
+                    match own.duration {
+                        Some(Some(s)) => format!("{s} s"),
+                        Some(None) => "inf".to_string(),
+                        None => "mpv's".to_string(),
+                    }
+                );
             }
             let mut tile = Tile::new(n, files);
             tile.ipc = ipc;
             tile.owner = owner;
+            tile.flags = own;
             t.tiles.push(tile);
             ctx.request_repaint();
             Ok(json!(n))

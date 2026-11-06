@@ -549,6 +549,9 @@ struct App {
     /// Where the mpv config comes from (`--mpv-config`, `--mpv-profile`).
     #[cfg(feature = "video")]
     mpv_cfg: video::MpvConfig,
+    /// The window's `--http-header-fields` and `--image-display-duration` for its own tiles (D-232).
+    #[cfg(feature = "video")]
+    tiles_flags: video_tiles::OwnFlags,
     /// Why videos cannot play (no glow, libmpv refused): shown on the video's plate.
     #[cfg(feature = "video")]
     video_err: Option<String>,
@@ -1121,6 +1124,8 @@ impl App {
             video: None,
             #[cfg(feature = "video")]
             mpv_cfg: video::MpvConfig::default(),
+            #[cfg(feature = "video")]
+            tiles_flags: video_tiles::OwnFlags::default(),
             #[cfg(feature = "video")]
             video_err: None,
             #[cfg(feature = "video")]
@@ -7507,15 +7512,10 @@ impl MpvFlags {
                 }
                 self.ipc = Some(PathBuf::from(value));
             }
-            "--image-display-duration" => {
-                self.duration = Some(match value.as_str() {
-                    "inf" => None,
-                    v => match v.parse::<f32>() {
-                        Ok(s) if s > 0.0 && s.is_finite() => Some(s),
-                        _ => usage_error("--image-display-duration needs seconds (> 0) or inf"),
-                    },
-                })
-            }
+            "--image-display-duration" => match blik_core::source::parse_display_duration(&value) {
+                Ok(d) => self.duration = Some(d),
+                Err(e) => usage_error(&e),
+            },
             "--http-header-fields" => match blik_core::source::parse_header_fields(&value) {
                 Ok(h) => self.headers.extend(h),
                 Err(e) => usage_error(&e),
@@ -7797,10 +7797,16 @@ fn main() -> eframe::Result<()> {
         #[cfg(all(feature = "ipc", feature = "video"))]
         {
             let all: Vec<String> = std::env::args().skip(1).collect();
+            // the tile's own header fields and duration go with its open (D-232)
+            let flags = blik_core::ipc::TileFlags {
+                headers: mpv.headers.clone(),
+                duration: mpv.duration,
+            };
             std::process::exit(tile_into::run(
                 &window,
                 mpv.ipc.as_deref(),
                 &paths,
+                &flags,
                 &all,
                 verbose,
             ));
@@ -8208,6 +8214,10 @@ fn main() -> eframe::Result<()> {
                 if let Some(sound) = tile_sound {
                     app.tiles_cfg.sound = sound;
                 }
+                app.tiles_flags = video_tiles::OwnFlags {
+                    headers: std::sync::Arc::clone(&headers),
+                    duration: mpv.duration,
+                };
                 // the cores start in the first frame (T-161)
                 if let Some(layout) = tiles {
                     if let Some(l) = layout {

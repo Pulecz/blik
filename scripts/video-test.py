@@ -1798,6 +1798,156 @@ def tilesock_part(rig, kb):
             os.kill(pid, signal.SIGTERM)
 
 
+def tilehttp_part(rig, kb):
+    """T-178, D-232: each tile its own header fields and duration. A local HTTP server answers a picture
+    only to a token it holds (a media library organizer's /blob/ URLs and its per-player credential, a media library organizer D-166) and logs the
+    token of each request. Two helpers on two tokens: each tile's requests carry only its own; after
+    helper 1 ends and its token is revoked, tile 2 loads a new URL on its own; a helper with no header
+    sends none (refused). Tile 1's `--image-display-duration=inf` holds picture 1 while tile 2's own 1 s
+    moves on, and a tile with none keeps mpv's default (5 s); `loop-file inf` set on a tile's socket keeps
+    a GIF on entry 1."""
+    import http.server
+    import threading
+
+    folder = SCRATCH / "tilehttp"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    for name, src in (("red.png", "color=c=red"), ("blue.png", "color=c=blue"), ("green.png", "color=c=green")):
+        subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i", f"{src}:size=320x180",
+                        "-frames:v", "1", str(folder / name)], check=True, stdin=subprocess.DEVNULL)
+    gif = folder / "anim.gif"
+    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i",
+                    "testsrc2=size=320x180:rate=10:duration=1", str(gif)], check=True, stdin=subprocess.DEVNULL)
+    # each URL name maps to a picture; the first letter names the tile it is for (a, b, c)
+    blobs = {"a1": "red.png", "a2": "blue.png", "b1": "green.png", "b2": "red.png", "b3": "blue.png",
+             "b9": "green.png", "c1": "red.png"}
+    valid = {"Bearer tok-a", "Bearer tok-b"}
+    log = []  # (monotonic s, blob name, the Authorization header or "", status)
+    lock = threading.Lock()
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802 - the stdlib's name
+            name = self.path.rsplit("/", 1)[-1]
+            auth = self.headers.get("Authorization", "")
+            with lock:
+                ok = auth in valid and name in blobs
+            status = 200 if ok else 401
+            with lock:
+                log.append((time.monotonic(), name, auth, status))
+            if not ok:
+                self.send_response(401)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            body = (folder / blobs[name]).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}/blob/"
+
+    def seen(prefix):
+        with lock:
+            return [(a, st) for _t, n, a, st in log if n.startswith(prefix)]
+
+    env = rig.env_for("blik-video-tilehttp", fresh=True)
+    cfg = str(config("tilehttp"))
+    win = folder / "w.sock"
+    socks = [folder / f"t{k}.sock" for k in range(1, 5)]
+    procs, ipcs = [], []
+
+    def helper(k, *args):
+        h = Proc([str(BLIK), f"--tile-into={win}", "--config", cfg, f"--input-ipc-server={socks[k - 1]}",
+                  *args], env)
+        procs.append(h)
+        return h
+
+    def dial(path):
+        ip = Ipc(path, timeout=10)
+        ipcs.append(ip)
+        return ip
+
+    try:
+        h1 = helper(1, "--http-header-fields=Authorization: Bearer tok-a", "--image-display-duration=inf",
+                    base + "a1", base + "a2")
+        t1 = dial(socks[0])
+        h2 = helper(2, "--http-header-fields=Authorization: Bearer tok-b", "--image-display-duration=1",
+                    base + "b1", base + "b2", base + "b3")
+        t2 = dial(socks[1])
+        up1 = wait_for(lambda: t1.get("width") == 320 and t1.get("playlist-pos") == 0, 10)
+        up2 = wait_for(lambda: t2.get("width") == 320, 10)
+        a, b = seen("a"), seen("b")
+        check("two helpers on two tokens: each tile's requests carry only its own token, and both show",
+              up1 and up2 and a and b and all(x == ("Bearer tok-a", 200) for x in a)
+              and all(x[0] == "Bearer tok-b" for x in b) and ("Bearer tok-b", 200) in b, (up1, up2, a, b))
+        # the duration: tile 1 (inf) holds picture 1, tile 2 (its own 1 s) moves on
+        t0 = time.monotonic()
+        moved2 = wait_for(lambda: (t2.get("playlist-pos") or 0) >= 1, 4)
+        while time.monotonic() - t0 < 3.0:
+            time.sleep(0.1)
+        pos1 = t1.get("playlist-pos")
+        check("each tile its own duration: tile 1 (inf) holds picture 1 over 3 s, tile 2 (1 s) moves on",
+              pos1 == 0 and moved2 and t1.get("playlist-count") == 2,
+              (pos1, moved2, [(k, t1.get(k), t2.get(k)) for k in ("playlist-pos", "image-display-duration", "pause",
+                                                                  "eof-reached", "time-pos", "duration")]))
+        # helper 1 ends (quit on its tile), its token revoked as a media library organizer does; tile 2 loads a new URL on its own
+        t1.cmd("quit")
+        code1 = exit_code(h1.proc, 5)
+        with lock:
+            valid.discard("Bearer tok-a")
+            revoked_at = time.monotonic()
+        r = t2.cmd("loadfile", base + "b9", "replace")
+        shown = wait_for(lambda: (t2.get("path") or "").endswith("/b9") and t2.get("width") == 320, 8)
+        with lock:
+            after = [(n, au, st) for t_, n, au, st in log if t_ >= revoked_at]
+        check("after helper 1 ends and its token is revoked, tile 2 loads a new URL on its own token",
+              code1 == 0 and r.get("error") == "success" and shown and after
+              and all(au == "Bearer tok-b" for _n, au, _st in after), (code1, r, shown, after))
+        # a helper with no header: its tile sends none, so the server refuses it
+        helper(3, base + "c1")
+        t3 = dial(socks[2])
+        wait_for(lambda: seen("c"), 8)
+        time.sleep(1.0)
+        c = seen("c")
+        check("a helper with no header sends none: its picture is refused (401), nothing shown",
+              c and all(x == ("", 401) for x in c) and t3.get("width") is None, (c, t3.get("width")))
+        # loop-file inf on a tile's socket keeps a GIF (1 s) on entry 1; off, it moves on
+        helper(4)
+        t4 = dial(socks[3])
+        idd4 = t4.get("image-display-duration")
+        check("a tile whose helper named no duration keeps mpv's own default (5 s in mpv 0.41)",
+              idd4 == 5.0, idd4)
+        r_loop = t4.cmd("set_property", "loop-file", "inf")
+        t4.cmd("loadfile", str(gif), "replace")
+        t4.cmd("loadfile", str(folder / "red.png"), "append")
+        started = wait_for(lambda: (t4.get("time-pos") or 0) > 0, 8)
+        time.sleep(2.5)
+        pos_held = t4.get("playlist-pos")
+        t4.cmd("set_property", "loop-file", "no")
+        moved4 = wait_for(lambda: t4.get("playlist-pos") == 1, 4)
+        check("set_property loop-file inf on a tile's socket keeps a 1 s GIF on entry 1 over 2.5 s; off, it moves on",
+              r_loop.get("error") == "success" and started and pos_held == 0 and moved4,
+              (r_loop, started, pos_held, t4.get("playlist-pos")))
+        for ip in ipcs:
+            ip.cmd("quit")
+        wait_for(lambda: not own_window_pids(win), 8)
+    finally:
+        for ip in ipcs:
+            ip.close()
+        for pr in procs:
+            pr.stop()
+        for pid in own_window_pids(win):
+            os.kill(pid, signal.SIGTERM)
+        server.shutdown()
+
+
 def edl_part(rig, kb):
     """T-157 (D-211): an mpv EDL plays as one video. Two generated clips (one in a subfolder, named
     relative to the EDL) and an EDL of three ranges: it plays, `duration` is the sum of the ranges,
@@ -2050,6 +2200,7 @@ def main():
                  "tools": lambda: tools_part(rig, kb), "rotated": lambda: rotated_part(rig, kb),
                  "containers": lambda: containers_part(rig, kb), "edl": lambda: edl_part(rig, kb),
                  "tiles": lambda: tiles_part(rig, kb, ptr), "tilesock": lambda: tilesock_part(rig, kb),
+                 "tilehttp": lambda: tilehttp_part(rig, kb),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0 and load run only by
         # name: load plays 18 runs of 12 s against mpv, for a change to how a video plays (D-199)

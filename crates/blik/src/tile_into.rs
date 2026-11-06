@@ -61,6 +61,21 @@ pub fn window_args(args: &[String], window: &Path) -> Vec<String> {
     out
 }
 
+/// `blik-tile-open`'s words after SOCK: the tile's own options (`--` after them) and its files, each
+/// a path the window can open from its own folder, or a URL as it is.
+fn open_words(flags: &blik_core::ipc::TileFlags, files: &[PathBuf]) -> Vec<String> {
+    let mut out = flags.words();
+    out.extend(files.iter().map(|f| {
+        let s = f.to_string_lossy();
+        if blik_core::source::is_url(&s) {
+            s.into_owned()
+        } else {
+            absolute(f).to_string_lossy().into_owned()
+        }
+    }));
+    out
+}
+
 /// A path the window can open from its own folder (it may have started in another).
 fn absolute(p: &Path) -> PathBuf {
     std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf())
@@ -71,6 +86,7 @@ pub fn run(
     window: &Path,
     own: Option<&Path>,
     files: &[PathBuf],
+    flags: &blik_core::ipc::TileFlags,
     args: &[String],
     verbose: bool,
 ) -> i32 {
@@ -87,7 +103,8 @@ pub fn run(
     };
     let socket = own.map_or_else(String::new, |p| absolute(p).to_string_lossy().into_owned());
     let mut words = vec![json!("blik-tile-open"), json!(socket)];
-    words.extend(files.iter().map(|f| json!(absolute(f).to_string_lossy())));
+    // the tile's own header fields and duration (D-232), then `--` and its files
+    words.extend(open_words(flags, files).into_iter().map(Value::String));
     let line = json!({"command": words, "request_id": 1}).to_string() + "\n";
     if let Err(e) = (&conn).write_all(line.as_bytes()) {
         eprintln!("blik: --tile-into: {}: {e}", window.display());
@@ -225,6 +242,31 @@ mod tests {
                 w
             ),
             words("--tiles --input-ipc-server=/run/w.sock --config c.toml --tile-sound all --no-gpu")
+        );
+    }
+
+    #[test]
+    fn the_tile_open_carries_the_helpers_own_header_and_duration() {
+        // T-178, D-232: the helper's own flags, `--`, then its files (URLs as they are)
+        let flags = blik_core::ipc::TileFlags {
+            headers: vec![("Authorization".into(), "Bearer t1".into())],
+            duration: Some(None),
+        };
+        let files = [PathBuf::from("/p/a.png"), PathBuf::from("http://h/blob/1")];
+        assert_eq!(
+            open_words(&flags, &files),
+            vec![
+                "--http-header-fields=Authorization: Bearer t1".to_string(),
+                "--image-display-duration=inf".to_string(),
+                "--".to_string(),
+                "/p/a.png".to_string(),
+                "http://h/blob/1".to_string(),
+            ]
+        );
+        // no flags: the words 0.6.61 sent
+        assert_eq!(
+            open_words(&blik_core::ipc::TileFlags::default(), &files[..1]),
+            vec!["/p/a.png".to_string()]
         );
     }
 }

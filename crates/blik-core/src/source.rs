@@ -145,6 +145,17 @@ pub fn parse_header_fields(s: &str) -> Result<Vec<(String, String)>, String> {
     Ok(out)
 }
 
+/// mpv's `--image-display-duration`: seconds (> 0, finite) per picture, or `inf` (hold) = `None`.
+pub fn parse_display_duration(s: &str) -> Result<Option<f32>, String> {
+    if s == "inf" {
+        return Ok(None);
+    }
+    match s.parse::<f32>() {
+        Ok(secs) if secs > 0.0 && secs.is_finite() => Ok(Some(secs)),
+        _ => Err("--image-display-duration needs seconds (> 0) or inf".to_string()),
+    }
+}
+
 /// The last non-empty path segment of a URL (query and fragment dropped), else its host.
 fn url_last_segment(url: &str) -> &str {
     let rest = url.split_once("://").map_or(url, |(_, r)| r);
@@ -274,6 +285,16 @@ mod tests {
         assert!(parse_header_fields("Authorization Bearer abc").is_err());
         assert!(parse_header_fields(": x").is_err());
         assert!(parse_header_fields("Bad Name: x").is_err());
+    }
+
+    #[test]
+    fn display_duration_takes_seconds_or_inf() {
+        assert_eq!(parse_display_duration("5"), Ok(Some(5.0)));
+        assert_eq!(parse_display_duration("0.5"), Ok(Some(0.5)));
+        assert_eq!(parse_display_duration("inf"), Ok(None));
+        for bad in ["0", "-1", "nan", "infinity", "", "5s"] {
+            assert!(parse_display_duration(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]
