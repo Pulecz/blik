@@ -209,7 +209,8 @@ S27 PASS (D-225, journal 0228): six 1080p tiles with sound in one window, 0 drop
 bliks placed by a media library organizer. T-161 ruled (D-226: each tile an mpv with its own list; split into T-161 tiles,
 T-169 a socket per tile, T-170 centre / best, T-171 a later try of the collage's cells) and built
 (journal 0229: `--tiles` / shift+w, `[keys.tiles]`, `[video] tile_sound`; `PARTS=tiles just video-test`)
-= 0.6.58 TAGGED (H-94).
+= 0.6.58 TAGGED (H-94). T-169 a socket per tile (D-227, journal 0230: `blik --tile-into=W
+--input-ipc-server=OWN`, blik answers `focused` per tile; `PARTS=tilesock just video-test`) = 0.6.59.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

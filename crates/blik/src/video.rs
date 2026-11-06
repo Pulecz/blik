@@ -152,7 +152,6 @@ mod ffi {
             unsafe extern "C" fn(*mut mpv_handle, *const c_char, c_int, *mut c_void) -> c_int,
         #[cfg(feature = "ipc")]
         mpv_free_node_contents: unsafe extern "C" fn(*mut Node),
-        #[cfg(feature = "ipc")]
         mpv_set_property_string:
             unsafe extern "C" fn(*mut mpv_handle, *const c_char, *const c_char) -> c_int,
         mpv_command: unsafe extern "C" fn(*mut mpv_handle, *mut *const c_char) -> c_int,
@@ -218,7 +217,6 @@ mod ffi {
             mpv_get_property: sym(h, c"mpv_get_property")?,
             #[cfg(feature = "ipc")]
             mpv_free_node_contents: sym(h, c"mpv_free_node_contents")?,
-            #[cfg(feature = "ipc")]
             mpv_set_property_string: sym(h, c"mpv_set_property_string")?,
             mpv_command: sym(h, c"mpv_command")?,
             mpv_get_property_string: sym(h, c"mpv_get_property_string")?,
@@ -307,7 +305,6 @@ mod ffi {
         unsafe { (lib().mpv_free_node_contents)(node) }
     }
 
-    #[cfg(feature = "ipc")]
     pub unsafe fn mpv_set_property_string(
         ctx: *mut mpv_handle,
         name: *const c_char,
@@ -765,6 +762,19 @@ impl Video {
         true
     }
 
+    /// More files at the end of a tile's list (`loadlist` / `loadfile` append on its socket, T-169);
+    /// `play` starts the first when nothing plays (mpv's `append-play`).
+    #[cfg(feature = "ipc")]
+    pub fn append_list(&mut self, files: &[String], play: bool) {
+        let mode = if play { "append-play" } else { "append" };
+        for f in files {
+            self.command(&["loadfile", f, mode]);
+        }
+        if self.verbose {
+            println!("blik: tile list +{} ({mode})", files.len());
+        }
+    }
+
     /// Whether `path` is the file loaded now (a `load` of it would be a no-op).
     pub fn is_current(&self, path: &Path) -> bool {
         self.current.as_deref() == Some(path)
@@ -871,7 +881,6 @@ impl Video {
     }
 
     /// Set a property from its string form; libmpv's code.
-    #[cfg(feature = "ipc")]
     pub fn set(&self, name: &str, value: &str) -> i32 {
         let (Ok(n), Ok(v)) = (CString::new(name), CString::new(value)) else {
             return INVALID_PARAMETER;

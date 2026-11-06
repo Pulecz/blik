@@ -16,6 +16,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -1425,6 +1426,239 @@ def tiles_part(rig, kb, ptr):
     b.stop()
 
 
+def own_window_pids(sock):
+    """The pids of tiles windows serving `sock`: this run's own scratch path proves they are its own."""
+    want = f"--input-ipc-server={sock}".encode()
+    pids = []
+    for d in Path("/proc").iterdir():
+        if not d.name.isdigit():
+            continue
+        try:
+            argv = (d / "cmdline").read_bytes().split(b"\0")
+        except OSError:
+            continue
+        if want in argv and b"--tiles" in argv:
+            pids.append(int(d.name))
+    return pids
+
+
+def session_of(pid):
+    """Field 6 of /proc/PID/stat, the session id (the fields after the name in parentheses)."""
+    return int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[3])
+
+
+def rss_kb(pid):
+    for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+        if line.startswith("VmRSS:"):
+            return int(line.split()[1])
+    return None
+
+
+def exit_code(proc, secs):
+    try:
+        return proc.wait(secs)
+    except subprocess.TimeoutExpired:
+        return None
+
+
+def last_focused(ipc):
+    """The last `focused` value an observer got on this socket (None before the first)."""
+    with ipc.lock:
+        ev = [e for e in ipc.events if e.get("name") == "focused"]
+    return ev[-1].get("data") if ev else None
+
+
+def tilesock_part(rig, kb):
+    """T-169, D-227: a socket per tile. `blik --tile-into=WINDOW --input-ipc-server=OWN` asks the tiles
+    window for a tile: `loadlist` over OWN plays it, `focused` is true only on the outlined tile's socket,
+    its `keybind` acts only while it has the focus, an EDL with a URL is refused, `quit` closes only that
+    tile (its `shutdown`, its socket gone, its helper exits 0), as do q and its helper's end; a plain
+    viewer refuses; the refused flags exit 2. Six helpers started at once into no window: one window in
+    a session of its own, six tiles; the window quits at its last tile's close. The helpers' memory."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "tilesock"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    clips = []
+    for i, src in enumerate(["h264-1080p60", "hevc-1080p60", "av1-1080p60", "h264-1080p60"]):
+        n = folder / f"s{i + 1}-{src}.mkv"
+        os.link(CLIPS / f"{src}.mkv", n)
+        clips.append(n)
+    (folder / "list.txt").write_text(f"{clips[0].name}\n{clips[1].name}\n")  # relative to the list
+    (folder / "url.edl").write_text("# mpv EDL v0\nhttps://example.invalid/a.mkv,0,2\n")
+    (folder / "bad.txt").write_text("url.edl\n")
+    env = rig.env_for("blik-video-tilesock", fresh=True)
+    cfg = str(config("tilesock"))
+    win = folder / "w.sock"
+    socks = [folder / f"t{k}.sock" for k in range(1, 7)]
+    procs, ipcs = [], []
+
+    def helper(k, *files, into=win):
+        h = Proc([str(BLIK), f"--tile-into={into}", "--config", cfg, f"--input-ipc-server={socks[k - 1]}"]
+                 + [str(f) for f in files], env)
+        procs.append(h)
+        return h
+
+    def dial(path):
+        ip = Ipc(path, timeout=10)
+        ipcs.append(ip)
+        return ip
+
+    def tap(b, k):
+        if not has_focus(drv, b):
+            raise RuntimeError(f"blik is not focused - {k} not sent")
+        kb.tap(k)
+
+    w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
+    procs.append(w)
+    try:
+        wipc = dial(win)
+        time.sleep(1.5)
+        frames = [int(m.group(1)) for x in w.lines("blik: why: ") for m in [re.search(r"frames (\d+)", x)] if m]
+        check("--tiles with a socket and no file opens a window that waits for tiles, idle (no frame loop)",
+              w.proc.poll() is None and w.lines("blik: tiles open 0 for 0 files")
+              and max(frames, default=0) < 20, (frames, w.out[-2:]))
+        h1 = helper(1)
+        t1 = dial(socks[0])
+        r = t1.cmd("loadlist", str(folder / "list.txt"), "replace")
+        plays = wait_for(lambda: (t1.get("time-pos") or 0) > 0.5, 8)
+        check("a helper adds tile 1 with its own socket; loadlist over it plays (paths relative to the list)",
+              r.get("error") == "success" and plays and Path(t1.get("path") or "").name == clips[0].name
+              and t1.get("playlist-count") == 2, (r, t1.get("path"), t1.get("playlist-count")))
+        h2 = helper(2, clips[2])
+        t2 = dial(socks[1])
+        check("a helper with a file adds tile 2, playing that file",
+              wait_for(lambda: Path(t2.get("path") or "").name == clips[2].name, 8)
+              and wait_for(lambda: len(tile_rects(w)[2]) == 2, 5), (t2.get("path"), tile_rects(w)))
+        # `focused`: observed per tile, true only on the outlined tile's socket
+        t1.cmd("observe_property", 4, "focused")
+        t2.cmd("observe_property", 4, "focused")
+        has_focus(drv, w)
+        first = wait_for(lambda: last_focused(t1) is True and last_focused(t2) is False, 3)
+        before = (last_focused(t1), last_focused(t2))
+        tap(w, "Tab")
+        moved = wait_for(lambda: last_focused(t1) is False and last_focused(t2) is True, 3)
+        check("`focused` is true only on the outlined tile's socket and follows Tab (observed)",
+              first and moved, (before, last_focused(t1), last_focused(t2)))
+        check("the window's socket keeps the window's `focused`", wipc.get("focused") is True,
+              wipc.get("focused"))
+        # tile 2 (focused) binds x; x reaches tile 2's socket only, and only while tile 2 has the focus
+        t2.cmd("keybind", "x", "script-message tile2 x")
+        t0 = time.monotonic()
+        tap(w, "x")
+        got2 = t2.event_after(t0, "client-message", 3)
+        got1 = t1.event_after(t0, "client-message", 0.5)
+        tap(w, "Tab")
+        wait_for(lambda: tile_rects(w)[0] == 1, 3)
+        t3 = time.monotonic()
+        tap(w, "x")
+        again = t2.event_after(t3, "client-message", 0.8)
+        check("a tile's keybind fires on its own socket only, while that tile has the focus",
+              got2 is not None and got1 is None and again is None, (got2, got1, again))
+        # an EDL naming a URL stays out of a tile's list (D-211), on its socket and on the window's
+        r1 = t1.cmd("loadlist", str(folder / "bad.txt"), "append")
+        rw = wipc.cmd("loadlist", str(folder / "bad.txt"), "append")
+        check("a URL EDL in a tile's loadlist is refused (its socket and the window's)",
+              r1.get("error") != "success" and rw.get("error") != "success" and t1.get("playlist-count") == 2
+              and len(tile_lines(w, r"blik: tile 1: 1 EDL file\(s\) refused")) == 2, (r1, rw, t1.get("playlist-count")))
+        # quit on tile 2's socket: only tile 2 closes
+        t0 = time.monotonic()
+        r = t2.cmd("quit")
+        shut = t2.event_after(t0, "shutdown", 3)
+        code2 = exit_code(h2.proc, 5)
+        check("quit on tile 2's socket closes only it: its shutdown, its socket gone, its helper exits 0",
+              r.get("error") == "success" and shut is not None and wait_for(lambda: not socks[1].exists(), 3)
+              and code2 == 0 and w.proc.poll() is None and wait_for(lambda: len(tile_rects(w)[2]) == 1, 3),
+              (r, shut, code2, tile_rects(w)[2]))
+        # a helper killed by its recorded pid: its tile closes
+        h3 = helper(3, clips[3])
+        t3s = dial(socks[2])
+        wait_for(lambda: t3s.get("path"), 8)
+        h3.stop()
+        check("a helper killed by its pid closes its tile, and its socket goes",
+              wait_for(lambda: w.lines("blik: tile 3 owner gone") and not socks[2].exists(), 5)
+              and wait_for(lambda: len(tile_rects(w)[2]) == 1, 3), tile_lines(w, r"blik: tile 3 "))
+        # q on the focused tile ends its helper
+        h4 = helper(4, clips[0])
+        t4 = dial(socks[3])
+        wait_for(lambda: t4.get("path"), 8)
+        tap(w, "Tab")
+        wait_for(lambda: tile_rects(w)[0] == 4, 3)
+        tap(w, "q")
+        code4 = exit_code(h4.proc, 5)
+        check("q on the focused tile (4) closes it and its helper exits 0",
+              code4 == 0 and not socks[3].exists() and w.proc.poll() is None, (code4, tile_rects(w)))
+        # the last tile's quit: the window quits too
+        t1.cmd("quit")
+        code1, codew = exit_code(h1.proc, 5), exit_code(w.proc, 8)
+        check("quit on the last tile: its helper exits 0, the window quits (exit 0)",
+              code1 == 0 and codew == 0 and not win.exists(), (code1, codew))
+    finally:
+        for ip in ipcs:
+            ip.close()
+        ipcs.clear()
+        for pr in procs:
+            pr.stop()
+        procs.clear()
+        (SCRATCH / "tilesock.out").write_text("\n".join(w.out) + "\n")
+
+    # a plain viewer refuses; the refused flags exit 2 before anything starts
+    vsock = folder / "v.sock"
+    v = Proc([str(BLIK), "--config", cfg, f"--input-ipc-server={vsock}", str(PICS / "cc0-camera-01.jpg")], env)
+    try:
+        Ipc(vsock).close()
+        h = helper(5, clips[0], into=vsock)
+        code = exit_code(h.proc, 8)
+        time.sleep(0.2)
+        check("a plain viewer refuses blik-tile-open: the helper exits 1 with its line",
+              code == 1 and any("this window shows no tiles" in x for x in h.out), (code, h.out[-2:]))
+        codes = []
+        for flag in ("--tiles", "--grid", "--compare-pairs", "--single"):
+            pr = Proc([str(BLIK), f"--tile-into={win}", flag, str(clips[0])], env)
+            codes.append(exit_code(pr.proc, 5))
+            pr.stop()
+        check("--tile-into with --tiles / --grid / --compare-pairs / --single exits 2", codes == [2] * 4, codes)
+    finally:
+        for pr in procs:
+            pr.stop()
+        procs.clear()
+        v.stop()
+
+    # six helpers at once into no window: one window (the others' bind refused), six tiles, each its socket
+    win2 = folder / "w2.sock"
+    socks2 = [folder / f"r{k}.sock" for k in range(1, 7)]
+    racers = [Proc([str(BLIK), f"--tile-into={win2}", "--config", cfg, f"--input-ipc-server={socks2[k]}",
+                    str(clips[k % 4])], env) for k in range(6)]
+    rips = []
+    try:
+        ok = wait_for(lambda: all(s_.exists() for s_ in socks2), 20)
+        time.sleep(1.0)
+        pids = own_window_pids(win2)
+        alive = [r_.proc.poll() is None for r_ in racers]
+        rips = [Ipc(s_, timeout=10) for s_ in socks2] if ok else []
+        playing = bool(rips) and wait_for(lambda: all((ip.get("time-pos") or 0) > 0.3 for ip in rips), 10)
+        check("six helpers at once into no window: one window, six tiles, each playing on its own socket",
+              ok and len(pids) == 1 and all(alive) and playing, (ok, pids, alive))
+        check("the window a helper starts runs in a session of its own (it outlives the helper)",
+              len(pids) == 1 and session_of(pids[0]) == pids[0], [(p_, session_of(p_)) for p_ in pids])
+        rss = sorted(rss_kb(r_.proc.pid) or 0 for r_ in racers)
+        print(f"note  the helpers' memory (VmRSS, kB): {rss}", flush=True)
+        check("each helper is small: VmRSS under 64 MB", all(0 < x < 65536 for x in rss), rss)
+        for ip in rips:
+            ip.cmd("quit")
+        codes = [exit_code(r_.proc, 8) for r_ in racers]
+        check("quit on every tile: every helper exits 0, then the window quits",
+              codes == [0] * 6 and wait_for(lambda: not own_window_pids(win2), 8), (codes, own_window_pids(win2)))
+    finally:
+        for ip in rips:
+            ip.close()
+        for r_ in racers:
+            r_.stop()
+        # a window left by a failed run: its pid, proven this run's own by its scratch socket path
+        for pid in own_window_pids(win2):
+            os.kill(pid, signal.SIGTERM)
+
+
 def edl_part(rig, kb):
     """T-157 (D-211): an mpv EDL plays as one video. Two generated clips (one in a subfolder, named
     relative to the EDL) and an EDL of three ranges: it plays, `duration` is the sum of the ranges,
@@ -1676,7 +1910,7 @@ def main():
                  "slideshow_video": lambda: slideshow_video_part(rig), "uosc": lambda: uosc_part(rig),
                  "tools": lambda: tools_part(rig, kb), "rotated": lambda: rotated_part(rig, kb),
                  "containers": lambda: containers_part(rig, kb), "edl": lambda: edl_part(rig, kb),
-                 "tiles": lambda: tiles_part(rig, kb, ptr),
+                 "tiles": lambda: tiles_part(rig, kb, ptr), "tilesock": lambda: tilesock_part(rig, kb),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0 and load run only by
         # name: load plays 18 runs of 12 s against mpv, for a change to how a video plays (D-199)

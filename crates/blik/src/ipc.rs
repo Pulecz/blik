@@ -177,6 +177,15 @@ impl Server {
         }
     }
 
+    /// Send `shutdown` to one client and end its writer (T-169: the helper that asked for a tile, its
+    /// tile closed); the helper reads the line and exits, which ends its reader here.
+    #[cfg(feature = "video")]
+    pub fn close(&self, client: u64) {
+        if let Some(tx) = self.lock().remove(&client) {
+            let _ = tx.send(blik_core::ipc::event_shutdown());
+        }
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<u64, Sender<String>>> {
         self.clients.lock().unwrap_or_else(|p| p.into_inner())
     }
@@ -269,58 +278,130 @@ impl IpcState {
     }
 }
 
-/// At most this many lines per frame; the rest wait one repaint (a flood cannot freeze the window).
+impl IpcState {
+    /// `--http-header-fields`, for a tile's own socket (T-169).
+    #[cfg(feature = "video")]
+    pub fn headers(&self) -> Arc<[(String, String)]> {
+        Arc::clone(&self.headers)
+    }
+}
+
+/// Whom a request is for (T-169, D-227): the window's socket, or a video tile's own (its number).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Target {
+    Window,
+    #[cfg(feature = "video")]
+    Tile(usize),
+}
+
+/// At most this many lines per frame per socket; the rest wait one repaint (a flood cannot freeze the
+/// window).
 const LINES_PER_FRAME: usize = 256;
 
 impl App {
-    /// Run what the controllers sent, reply to each, then send the property changes (`App::logic`).
+    /// The socket state of `target`: the window's, or a tile's own (T-169).
+    pub(crate) fn ipc_at(&self, target: Target) -> Option<&IpcState> {
+        match target {
+            Target::Window => self.ipc.as_ref(),
+            #[cfg(feature = "video")]
+            Target::Tile(n) => self.tile_ipc(n),
+        }
+    }
+
+    fn ipc_at_mut(&mut self, target: Target) -> Option<&mut IpcState> {
+        match target {
+            Target::Window => self.ipc.as_mut(),
+            #[cfg(feature = "video")]
+            Target::Tile(n) => self.tile_ipc_mut(n),
+        }
+    }
+
+    /// Run what the controllers sent, reply to each, then send the property changes (`App::logic`):
+    /// the window's socket first, then each tile's own whose core is up (T-169; a tile's lines wait in
+    /// its socket until its core starts, in the frame after `blik-tile-open`).
     pub(crate) fn ipc_logic(&mut self, ctx: &egui::Context) {
+        let window_full = self.ipc_drain(Target::Window, ctx);
+        #[cfg(feature = "video")]
+        let tiles_full = {
+            let mut full = false;
+            for n in self.tiles_sockets_up() {
+                full |= self.ipc_drain(Target::Tile(n), ctx);
+            }
+            self.tiles_release_owners();
+            full
+        };
+        #[cfg(not(feature = "video"))]
+        let tiles_full = false;
+        if window_full || tiles_full {
+            ctx.request_repaint();
+        }
+        self.ipc_sync_all(ctx);
+    }
+
+    /// The property changes of every socket: the window's and each tile's own (T-169).
+    pub(crate) fn ipc_sync_all(&mut self, ctx: &egui::Context) {
+        self.ipc_sync(Target::Window, ctx);
+        #[cfg(feature = "video")]
+        for n in self.tiles_sockets_up() {
+            self.ipc_sync(Target::Tile(n), ctx);
+        }
+    }
+
+    /// Up to `LINES_PER_FRAME` lines of one socket; true = more may wait.
+    fn ipc_drain(&mut self, target: Target, ctx: &egui::Context) -> bool {
         for _ in 0..LINES_PER_FRAME {
-            let Some(incoming) = self.ipc.as_ref().and_then(|st| st.server.try_recv()) else {
-                self.ipc_sync(ctx);
-                return;
+            let Some(incoming) = self.ipc_at(target).and_then(|st| st.server.try_recv()) else {
+                return false;
             };
             match incoming {
                 Incoming::Line { client, line } => {
                     let req = proto::parse_request(&line);
                     // a video takes what blik does not answer itself (T-116, D-180)
                     #[cfg(feature = "video")]
-                    let passed = self.video_ipc(&line, &req.cmd);
+                    let passed = self.video_ipc(target, &line, &req.cmd);
                     #[cfg(not(feature = "video"))]
                     let passed: Option<Result<Value, String>> = None;
                     let result = match (passed, req.cmd) {
                         (Some(r), _) => r,
-                        (None, Ok(cmd)) => self.ipc_run(cmd, Some(client), ctx),
+                        (None, Ok(cmd)) => self.ipc_run(cmd, target, Some(client), ctx),
                         (None, Err(e)) => Err(e),
                     };
-                    if let Some(st) = &self.ipc {
+                    if let Some(st) = self.ipc_at(target) {
                         st.server.send(client, proto::reply(req.id, result));
                     }
                 }
                 Incoming::Closed { client } => {
-                    if let Some(st) = &mut self.ipc {
+                    if let Some(st) = self.ipc_at_mut(target) {
                         st.observers.retain(|o| o.client != client);
+                    }
+                    // the helper that asked for a tile went: its tile closes (T-169)
+                    #[cfg(feature = "video")]
+                    if target == Target::Window {
+                        self.tiles_owner_gone(client);
                     }
                 }
             }
         }
-        ctx.request_repaint();
-        self.ipc_sync(ctx);
+        true
     }
 
     /// A `property-change` for every observed property whose value moved since it was last sent (the
     /// first one at once, as mpv does on `observe_property`).
-    pub(crate) fn ipc_sync(&mut self, ctx: &egui::Context) {
-        let Some(st) = &self.ipc else { return };
+    fn ipc_sync(&mut self, target: Target, ctx: &egui::Context) {
+        let Some(st) = self.ipc_at(target) else {
+            return;
+        };
         if st.observers.is_empty() {
             return;
         }
         let values: Vec<Value> = st
             .observers
             .iter()
-            .map(|o| self.prop_value(&o.prop, ctx))
+            .map(|o| self.prop_value(target, &o.prop, ctx))
             .collect();
-        let Some(st) = &mut self.ipc else { return };
+        let Some(st) = self.ipc_at_mut(target) else {
+            return;
+        };
         let IpcState {
             server, observers, ..
         } = st;
@@ -332,13 +413,18 @@ impl App {
         }
     }
 
-    /// A key a controller bound: run its command and report true (the key is used up).
+    /// A key a controller bound: run its command and report true (the key is used up). The focused
+    /// tile's own bindings come first (T-169: a tile's `keybind` acts while it has the focus).
     pub(crate) fn ipc_key(&mut self, chord: &KeyChord, repeat: bool, ctx: &egui::Context) -> bool {
-        let Some(cmd) = self
-            .ipc
-            .as_ref()
-            .and_then(|st| st.binds.get(chord))
-            .cloned()
+        let bound = |st: Option<&IpcState>| st.and_then(|st| st.binds.get(chord)).cloned();
+        #[cfg(feature = "video")]
+        let tile = self
+            .tiles_focused_number()
+            .and_then(|n| bound(self.ipc_at(Target::Tile(n))).map(|c| (Target::Tile(n), c)));
+        #[cfg(not(feature = "video"))]
+        let tile: Option<(Target, String)> = None;
+        let Some((target, cmd)) =
+            tile.or_else(|| bound(self.ipc.as_ref()).map(|c| (Target::Window, c)))
         else {
             return false;
         };
@@ -346,20 +432,42 @@ impl App {
         if repeat || words.is_empty() || cmd.trim() == "ignore" {
             return true;
         }
-        let outcome = proto::parse_command(&words).and_then(|c| self.ipc_run(c, None, ctx));
+        let outcome = match proto::parse_command(&words) {
+            Ok(c) => self.ipc_run(c, target, None, ctx),
+            // a tile's binding may name any mpv command (`seek 5`): its core runs what blik does not know
+            #[cfg(feature = "video")]
+            Err(_) if matches!(target, Target::Tile(_)) => self.tile_words(target, &words),
+            Err(e) => Err(e),
+        };
         if let Err(e) = outcome {
             self.alert(format!("keybind {}: {e}", chord.config_name()));
         }
         true
     }
 
-    /// One command, from a client (`Some(client)`) or a bound key (`None`).
+    /// One command, from a client (`Some(client)`) or a bound key (`None`), for `target`'s socket.
     fn ipc_run(
         &mut self,
         cmd: IpcCommand,
+        target: Target,
         client: Option<u64>,
         ctx: &egui::Context,
     ) -> Result<Value, String> {
+        // A tile's own socket (T-169), and a list sent to the window's socket while tiles play (the
+        // focused tile's list, through the same EDL check): blik answers for that tile.
+        #[cfg(feature = "video")]
+        if let Target::Tile(n) = target {
+            return self.tile_run(n, cmd, client, ctx);
+        }
+        #[cfg(feature = "video")]
+        if let (true, IpcCommand::LoadList { .. } | IpcCommand::LoadFile { .. }) =
+            (self.video_tiles.is_some(), &cmd)
+        {
+            let n = self
+                .tiles_focused_number()
+                .ok_or_else(|| proto::ERR_UNAVAILABLE.to_string())?;
+            return self.tile_run(n, cmd, client, ctx);
+        }
         match cmd {
             IpcCommand::LoadList { path, mode } => {
                 let text =
@@ -386,37 +494,11 @@ impl App {
                 Some(v) => Ok(v),
                 None => Err(proto::ERR_UNAVAILABLE.to_string()),
             },
-            IpcCommand::Get(prop) => Ok(self.prop_value(&prop, ctx)),
-            IpcCommand::Observe { id, prop } => {
-                if let (Some(client), Some(st)) = (client, &mut self.ipc) {
-                    st.observers.push(Observer {
-                        client,
-                        id,
-                        prop,
-                        last: None,
-                    });
-                }
-                Ok(Value::Null)
-            }
-            IpcCommand::Unobserve { id } => {
-                if let Some(st) = &mut self.ipc {
-                    st.observers
-                        .retain(|o| !(Some(o.client) == client && o.id == id));
-                }
-                Ok(Value::Null)
-            }
-            IpcCommand::KeyBind { key, cmd } => {
-                if let Some(st) = &mut self.ipc {
-                    st.binds.insert(key, cmd);
-                }
-                Ok(Value::Null)
-            }
-            IpcCommand::ScriptMessage(args) => {
-                if let Some(st) = &self.ipc {
-                    st.server.broadcast(&proto::event_client_message(&args));
-                }
-                Ok(Value::Null)
-            }
+            IpcCommand::Get(prop) => Ok(self.prop_value(target, &prop, ctx)),
+            c @ (IpcCommand::Observe { .. }
+            | IpcCommand::Unobserve { .. }
+            | IpcCommand::KeyBind { .. }
+            | IpcCommand::ScriptMessage(_)) => Ok(self.ipc_local(c, target, client)),
             IpcCommand::ShowText { text, ms } => {
                 let ms = Duration::from_millis(ms);
                 self.osd_text = Some((text, Instant::now() + ms));
@@ -438,7 +520,50 @@ impl App {
                 self.execute(cmd, ctx);
                 Ok(Value::Null)
             }
+            // T-169, D-227: a new tile; its socket's lines run from its core's start
+            #[cfg(feature = "video")]
+            IpcCommand::TileOpen { socket, files } => self.tiles_add(&socket, files, client, ctx),
+            #[cfg(not(feature = "video"))]
+            IpcCommand::TileOpen { .. } => {
+                Err("blik-tile-open: videos not compiled in (cargo feature `video`)".to_string())
+            }
         }
+    }
+
+    /// A socket's own observers, bindings and messages: the window's, or a tile's (T-169).
+    pub(crate) fn ipc_local(
+        &mut self,
+        cmd: IpcCommand,
+        target: Target,
+        client: Option<u64>,
+    ) -> Value {
+        let Some(st) = self.ipc_at_mut(target) else {
+            return Value::Null;
+        };
+        match cmd {
+            IpcCommand::Observe { id, prop } => {
+                if let Some(client) = client {
+                    st.observers.push(Observer {
+                        client,
+                        id,
+                        prop,
+                        last: None,
+                    });
+                }
+            }
+            IpcCommand::Unobserve { id } => {
+                st.observers
+                    .retain(|o| !(Some(o.client) == client && o.id == id));
+            }
+            IpcCommand::KeyBind { key, cmd } => {
+                st.binds.insert(key, cmd);
+            }
+            IpcCommand::ScriptMessage(args) => {
+                st.server.broadcast(&proto::event_client_message(&args));
+            }
+            _ => {}
+        }
+        Value::Null
     }
 
     /// A playlist entry: a URL with the `--http-header-fields`, else a path (relative to the
@@ -538,7 +663,24 @@ impl App {
     }
 
     /// A property's current value, in mpv's JSON types.
-    fn prop_value(&self, prop: &Prop, ctx: &egui::Context) -> Value {
+    pub(crate) fn prop_value(&self, target: Target, prop: &Prop, ctx: &egui::Context) -> Value {
+        #[cfg(not(feature = "video"))]
+        let _ = target;
+        // A tile's own socket (T-169, D-227): `focused` while the window has the keyboard and the tile
+        // the outline, no collage, the rest its core's.
+        #[cfg(feature = "video")]
+        if let Target::Tile(n) = target {
+            return match prop {
+                Prop::Focused => {
+                    json!(ctx.input(|i| i.focused) && self.tiles_focused_number() == Some(n))
+                }
+                Prop::Collage => Value::Null,
+                other => self
+                    .tile_video(n)
+                    .and_then(|v| v.get_json(other.name()))
+                    .unwrap_or(Value::Null),
+            };
+        }
         // Video tiles (T-161, D-226): the window socket answers for the focused tile, whose mpv has
         // its own list; only `focused` (the window's) and the collage's cells stay blik's.
         #[cfg(feature = "video")]
@@ -592,12 +734,35 @@ impl App {
     #[cfg(feature = "video")]
     fn video_ipc(
         &mut self,
+        target: Target,
         line: &str,
         parsed: &Result<IpcCommand, String>,
     ) -> Option<Result<Value, String>> {
+        // A tile's own socket (T-169, D-227): every line goes to that tile's mpv, its OSD text too,
+        // except what blik answers for the tile (`tile_run`): `focused`, observing, key bindings,
+        // messages, its list (the EDL check), `quit` (that tile) and blik's own commands.
+        if let Target::Tile(n) = target {
+            if let Ok(
+                IpcCommand::Get(Prop::Focused | Prop::Collage)
+                | IpcCommand::Observe { .. }
+                | IpcCommand::Unobserve { .. }
+                | IpcCommand::KeyBind { .. }
+                | IpcCommand::ScriptMessage(_)
+                | IpcCommand::LoadList { .. }
+                | IpcCommand::LoadFile { .. }
+                | IpcCommand::Quit
+                | IpcCommand::Blik(_)
+                | IpcCommand::TileOpen { .. },
+            ) = parsed
+            {
+                return None;
+            }
+            let v = self.tile_video(n)?;
+            return mpv_line(v, line);
+        }
         // Video tiles (T-161, D-226): every line goes to the focused tile's mpv (its list, its
         // playback), except what is the window's: `focused`, observing, key bindings, messages, the
-        // OSD text blik draws, `quit` and blik's own commands.
+        // OSD text blik draws, `quit`, blik's own commands and a list (the focused tile's, checked).
         let tiles = self.video_tiles.is_some();
         let v = if tiles {
             self.tiles_focused_video()?
@@ -626,41 +791,57 @@ impl App {
                 | IpcCommand::ShowText { .. }
                 | IpcCommand::OsdOverlay { .. }
                 | IpcCommand::Quit
-                | IpcCommand::Blik(_),
+                | IpcCommand::Blik(_)
+                | IpcCommand::TileOpen { .. },
             ) => return None,
+            Ok(IpcCommand::LoadList { .. } | IpcCommand::LoadFile { .. }) if tiles => return None,
             Ok(_) if tiles => {}
             Ok(_) => return None,
             Err(_) => {}
         }
-        let req: Value = serde_json::from_str(line).ok()?;
-        let words: Vec<String> = req
-            .get("command")?
-            .as_array()?
-            .iter()
-            .map(|w| match w {
-                Value::String(s) => s.clone(),
-                Value::Bool(b) => if *b { "yes" } else { "no" }.to_string(),
-                other => other.to_string(),
-            })
-            .collect();
-        let name = words.first()?.as_str();
-        Some(match name {
-            "set_property" | "set" | "set_property_string" if words.len() >= 3 => {
-                code(v.set(&words[1], &words[2]))
-            }
-            "get_property" if words.len() >= 2 => v
-                .get_json(&words[1])
-                .ok_or_else(|| proto::ERR_UNAVAILABLE.to_string()),
-            "get_property_string" if words.len() >= 2 => v
-                .get(&words[1])
-                .map(Value::String)
-                .ok_or_else(|| proto::ERR_UNAVAILABLE.to_string()),
-            _ => {
-                let args: Vec<&str> = words.iter().map(String::as_str).collect();
-                code(v.command(&args))
-            }
-        })
+        mpv_line(v, line)
     }
+}
+
+/// A request line run by a video's core as mpv runs it: `set_property` / `get_property` /
+/// `get_property_string` by name, any other command by its words. None = not a command line.
+#[cfg(feature = "video")]
+fn mpv_line(v: &video::Video, line: &str) -> Option<Result<Value, String>> {
+    let code = |r: i32| {
+        if r < 0 {
+            Err(video::error_text(r))
+        } else {
+            Ok(Value::Null)
+        }
+    };
+    let req: Value = serde_json::from_str(line).ok()?;
+    let words: Vec<String> = req
+        .get("command")?
+        .as_array()?
+        .iter()
+        .map(|w| match w {
+            Value::String(s) => s.clone(),
+            Value::Bool(b) => if *b { "yes" } else { "no" }.to_string(),
+            other => other.to_string(),
+        })
+        .collect();
+    let name = words.first()?.as_str();
+    Some(match name {
+        "set_property" | "set" | "set_property_string" if words.len() >= 3 => {
+            code(v.set(&words[1], &words[2]))
+        }
+        "get_property" if words.len() >= 2 => v
+            .get_json(&words[1])
+            .ok_or_else(|| proto::ERR_UNAVAILABLE.to_string()),
+        "get_property_string" if words.len() >= 2 => v
+            .get(&words[1])
+            .map(Value::String)
+            .ok_or_else(|| proto::ERR_UNAVAILABLE.to_string()),
+        _ => {
+            let args: Vec<&str> = words.iter().map(String::as_str).collect();
+            code(v.command(&args))
+        }
+    })
 }
 
 #[cfg(test)]

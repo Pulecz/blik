@@ -1,0 +1,228 @@
+//! `blik --tile-into=WINDOW_SOCK [--input-ipc-server=SOCK] [FILE ...]` (T-169, D-227): the helper a
+//! controller starts in place of a player. It asks the tiles window answering on WINDOW_SOCK for a new
+//! tile (`blik-tile-open`), starts that window when nothing answers there, and waits until its tile
+//! closes, so the controller's code for one player (spawn, dial SOCK, reap on the exit) runs unchanged.
+//! It opens no window and no player of its own.
+
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+
+/// How long a helper waits for the tiles window it started to answer.
+const START_WAIT: Duration = Duration::from_secs(10);
+
+/// After the window this helper started has exited (another helper's won the socket, or it refused),
+/// how long another window may take to answer before the helper gives up.
+const AFTER_EXIT_WAIT: Duration = Duration::from_secs(1);
+
+/// The flags with a value in the next argument that the window takes from the helper.
+const VALUE_FLAGS: [&str; 6] = [
+    "--config",
+    "--keys",
+    "--image-display-duration",
+    "--http-header-fields",
+    "--mpv-config",
+    "--mpv-profile",
+];
+
+/// The tiles window's command line from the helper's arguments: `--tiles --input-ipc-server=WINDOW`
+/// and the helper's own config, key and mpv flags, without its `--tile-into`, its own socket and its
+/// files (they go into the tile).
+pub fn window_args(args: &[String], window: &Path) -> Vec<String> {
+    let mut out = vec![
+        "--tiles".to_string(),
+        format!("--input-ipc-server={}", window.display()),
+    ];
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        if a == "--tile-into" || a == "--input-ipc-server" {
+            it.next();
+            continue;
+        }
+        if a.starts_with("--tile-into=") || a.starts_with("--input-ipc-server=") {
+            continue;
+        }
+        if VALUE_FLAGS.contains(&a.as_str()) {
+            out.push(a.clone());
+            if let Some(v) = it.next() {
+                out.push(v.clone());
+            }
+        } else if a == "--no-gpu" || (a.starts_with("--") && a.contains('=')) {
+            out.push(a.clone());
+        }
+        // anything else is a file (the tile's) or `--verbose` (the window's output goes nowhere)
+    }
+    out
+}
+
+/// A path the window can open from its own folder (it may have started in another).
+fn absolute(p: &Path) -> PathBuf {
+    std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf())
+}
+
+/// Run the helper; its exit code: 0 when its tile closed, 1 when the window refused or never answered.
+pub fn run(
+    window: &Path,
+    own: Option<&Path>,
+    files: &[PathBuf],
+    args: &[String],
+    verbose: bool,
+) -> i32 {
+    let window = absolute(window);
+    let conn = match UnixStream::connect(&window) {
+        Ok(c) => c,
+        Err(_) => match start_window(&window, &window_args(args, &window), verbose) {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("blik: --tile-into: {e}");
+                return 1;
+            }
+        },
+    };
+    let socket = own.map_or_else(String::new, |p| absolute(p).to_string_lossy().into_owned());
+    let mut words = vec![json!("blik-tile-open"), json!(socket)];
+    words.extend(files.iter().map(|f| json!(absolute(f).to_string_lossy())));
+    let line = json!({"command": words, "request_id": 1}).to_string() + "\n";
+    if let Err(e) = (&conn).write_all(line.as_bytes()) {
+        eprintln!("blik: --tile-into: {}: {e}", window.display());
+        return 1;
+    }
+    let mut opened = false;
+    for line in BufReader::new(&conn).lines() {
+        let Ok(line) = line else { break };
+        let Ok(v) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        if v.get("request_id").and_then(Value::as_i64) == Some(1) {
+            match v.get("error").and_then(Value::as_str) {
+                Some("success") => {
+                    opened = true;
+                    if verbose {
+                        let n = v.get("data").map_or_else(String::new, Value::to_string);
+                        println!("blik: tile {n} open in {}", window.display());
+                    }
+                }
+                Some(e) => {
+                    eprintln!("blik: --tile-into: {e}");
+                    return 1;
+                }
+                None => {
+                    eprintln!(
+                        "blik: --tile-into: {} answered no error field",
+                        window.display()
+                    );
+                    return 1;
+                }
+            }
+        } else if v.get("event").and_then(Value::as_str) == Some("shutdown") {
+            break;
+        }
+    }
+    if !opened {
+        eprintln!(
+            "blik: --tile-into: {} closed before it answered",
+            window.display()
+        );
+        return 1;
+    }
+    if verbose {
+        println!("blik: tile closed");
+    }
+    0
+}
+
+/// Start the tiles window in a session of its own (it outlives this helper and its terminal) and wait
+/// until a window answers on `window`: this one, or the one another helper started at the same moment
+/// (the loser's bind refuses a socket that answers, and it exits).
+fn start_window(window: &Path, args: &[String], verbose: bool) -> Result<UnixStream, String> {
+    let exe = std::env::current_exe().map_err(|e| format!("cannot find blik itself: {e}"))?;
+    let mut cmd = Command::new(exe);
+    cmd.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    // SAFETY: only setsid runs between fork and exec; its failure comes back as the spawn's error.
+    unsafe {
+        cmd.pre_exec(|| {
+            if libc::setsid() < 0 {
+                Err(std::io::Error::last_os_error())
+            } else {
+                Ok(())
+            }
+        });
+    }
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("cannot start the tiles window: {e}"))?;
+    if verbose {
+        println!("blik: tiles window started, pid {}", child.id());
+    }
+    let deadline = Instant::now() + START_WAIT;
+    let mut exited: Option<(std::process::ExitStatus, Instant)> = None;
+    loop {
+        if let Ok(c) = UnixStream::connect(window) {
+            return Ok(c);
+        }
+        if exited.is_none() {
+            if let Ok(Some(status)) = child.try_wait() {
+                exited = Some((status, Instant::now()));
+            }
+        }
+        let now = Instant::now();
+        let gave_up = match exited {
+            Some((_, at)) => now >= at + AFTER_EXIT_WAIT,
+            None => now >= deadline,
+        };
+        if gave_up {
+            return Err(match exited {
+                Some((status, _)) => format!(
+                    "the tiles window exited ({status}) and nothing answers on {}; `blik --tiles \
+                     --input-ipc-server={}` says why",
+                    window.display(),
+                    window.display()
+                ),
+                None => format!(
+                    "nothing answered on {} within {} s",
+                    window.display(),
+                    START_WAIT.as_secs()
+                ),
+            });
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(s: &str) -> Vec<String> {
+        s.split(' ').map(str::to_string).collect()
+    }
+
+    #[test]
+    fn the_window_takes_the_helpers_flags_but_not_its_tile() {
+        let w = Path::new("/run/w.sock");
+        // a media library organizer's form: its socket, its key profile and mpv folder go along; the socket stays the tile's
+        assert_eq!(
+            window_args(
+                &words("--tile-into=/run/w.sock --input-ipc-server=/run/t1.sock --keys=mpv --mpv-config=/m --mpv-profile=a media library organizer"),
+                w
+            ),
+            words("--tiles --input-ipc-server=/run/w.sock --keys=mpv --mpv-config=/m --mpv-profile=a media library organizer")
+        );
+        // the spaced forms, a config file and --no-gpu; files and --verbose stay out
+        assert_eq!(
+            window_args(
+                &words("--tile-into /run/w.sock --input-ipc-server /run/t2.sock --config c.toml -v --no-gpu a.mp4 b.mkv"),
+                w
+            ),
+            words("--tiles --input-ipc-server=/run/w.sock --config c.toml --no-gpu")
+        );
+    }
+}

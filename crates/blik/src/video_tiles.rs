@@ -1,7 +1,8 @@
 //! Video tiles (T-161, D-226, DESIGN 25): several videos in one window, each tile its own mpv (a
 //! libmpv core with its own render context and its own list), laid out by the collage's functions.
 //! The focus, fill and close keys are blik's (`[keys.tiles]`); every other key goes to the focused
-//! tile's mpv, and the mouse over a tile to that tile's.
+//! tile's mpv, and the mouse over a tile to that tile's. A tile may answer its own socket, served by
+//! blik (T-169, D-227): `blik-tile-open` on the window's socket adds one, `--tile-into` asks for it.
 
 use eframe::egui;
 
@@ -17,6 +18,11 @@ const UNKNOWN_ASPECT: f32 = 16.0 / 9.0;
 
 /// Points between two tiles.
 const GAP: f32 = collage::GAP;
+
+/// `blik-tile-open` in a window without tiles (T-169).
+#[cfg(feature = "ipc")]
+pub(crate) const NO_TILES: &str =
+    "blik-tile-open: this window shows no tiles (start it with --tiles)";
 
 /// The refusal on wgpu (videos play on the OpenGL renderer, D-179).
 pub(crate) const NEED_GLOW: &str =
@@ -39,6 +45,43 @@ struct Tile {
     files: Vec<String>,
     tex: Option<egui::TextureId>,
     rect: egui::Rect,
+    /// Its core starts in the next frame (`--tiles`, shift+w, `blik-tile-open`).
+    pending: bool,
+    /// `quit` on its socket, or its helper gone: it closes in the next frame, after the reply went.
+    closing: bool,
+    /// Its own socket (T-169, D-227), served by blik: None without one.
+    #[cfg(feature = "ipc")]
+    ipc: Option<crate::ipc::IpcState>,
+    /// The window socket's client that asked for it (a `--tile-into` helper): told when it closes.
+    owner: Option<u64>,
+}
+
+impl Tile {
+    fn new(n: usize, files: Vec<String>) -> Tile {
+        Tile {
+            n,
+            video: None,
+            files,
+            tex: None,
+            rect: egui::Rect::NOTHING,
+            pending: true,
+            closing: false,
+            #[cfg(feature = "ipc")]
+            ipc: None,
+            owner: None,
+        }
+    }
+
+    /// Its core quit (a binding, a script, `quit` on its own), would not start, or blik closes it.
+    fn ended(&self) -> bool {
+        !self.pending && (self.closing || self.video.as_ref().is_none_or(video::Video::shut_down))
+    }
+}
+
+/// A file blik lets into a tile: anything but an EDL its check refuses (D-211).
+fn edl_ok(f: &str) -> bool {
+    let p = std::path::Path::new(f);
+    !blik_core::edl::is_edl(p) || blik_core::edl::check(p).is_ok()
 }
 
 /// The tiles on screen.
@@ -49,7 +92,13 @@ pub(crate) struct Tiles {
     filled: bool,
     /// Opened by shift+w over blik's list: the last close goes back there; `--tiles` quits instead.
     from_viewer: bool,
-    started: bool,
+    /// A tile was open (a window started with none waits for its first, T-169).
+    had_tiles: bool,
+    /// The next tile's number (`blik-tile-open`).
+    #[cfg(feature = "ipc")]
+    next_n: usize,
+    /// The helpers of tiles that closed, told on the window's socket (T-169).
+    gone_owners: Vec<u64>,
     /// The last tile closed and blik is quitting (`--tiles`): nothing starts any more, not even the
     /// viewer's core on blik's list, which the tiles still cover until the window goes.
     quitting: bool,
@@ -88,11 +137,19 @@ impl Tiles {
         (0..self.tiles.len()).find(|i| self.shown(*i, area).is_some_and(|r| r.contains(at)))
     }
 
-    /// Close tile `i`'s core (inside a frame or `on_exit`: its renderer needs the OpenGL context).
+    /// Close tile `i`'s core (inside a frame or `on_exit`: its renderer needs the OpenGL context), its
+    /// socket (`shutdown` to its clients, the file removed) and tell its helper.
     fn close(&mut self, i: usize, verbose: bool) {
         let mut t = self.tiles.remove(i);
         if let Some(v) = t.video.as_mut() {
             v.close();
+        }
+        #[cfg(feature = "ipc")]
+        if let Some(st) = t.ipc.take() {
+            st.server.shutdown(std::time::Duration::from_millis(100));
+        }
+        if let Some(o) = t.owner {
+            self.gone_owners.push(o);
         }
         if verbose {
             println!("blik: tile {} closed", t.n);
@@ -119,6 +176,20 @@ impl App {
     /// The focused tile's core, once it started: the window socket answers for it (D-226).
     pub(crate) fn tiles_focused_video(&self) -> Option<&video::Video> {
         self.video_tiles.as_ref()?.focused()?.video.as_ref()
+    }
+
+    /// The focused tile's number, once its core started.
+    #[cfg(feature = "ipc")]
+    pub(crate) fn tiles_focused_number(&self) -> Option<usize> {
+        let f = self.video_tiles.as_ref()?.focused()?;
+        f.video.as_ref().map(|_| f.n)
+    }
+
+    /// Tile `n`'s core, once it started.
+    #[cfg(feature = "ipc")]
+    pub(crate) fn tile_video(&self, n: usize) -> Option<&video::Video> {
+        let t = self.video_tiles.as_ref()?;
+        t.tiles.iter().find(|x| x.n == n)?.video.as_ref()
     }
 
     /// shift+w (`tiles`): the marked videos, else the list's videos from the cursor on, as tiles;
@@ -161,28 +232,17 @@ impl App {
     /// blik's check refuses never reaches libmpv (D-211).
     pub(crate) fn tiles_open(&mut self, files: Vec<String>, from_viewer: bool) {
         let total = files.len();
-        let files: Vec<String> = files
-            .into_iter()
-            .filter(|f| {
-                let p = std::path::Path::new(f);
-                !blik_core::edl::is_edl(p) || blik_core::edl::check(p).is_ok()
-            })
-            .collect();
+        let files: Vec<String> = files.into_iter().filter(|f| edl_ok(f)).collect();
         let refused = total - files.len();
         let n = tiles::count(files.len(), self.tiles_cfg.count);
-        if n == 0 {
+        // none named (`--tiles --input-ipc-server=SOCK`): the window waits for `blik-tile-open`
+        if n == 0 && total > 0 {
             return self.alert(format!("tiles: cannot open: {refused} EDL file(s) refused"));
         }
         let tiles: Vec<Tile> = tiles::deal(files.len(), n)
             .into_iter()
             .enumerate()
-            .map(|(i, idx)| Tile {
-                n: i + 1,
-                video: None,
-                files: idx.iter().map(|j| files[*j].clone()).collect(),
-                tex: None,
-                rect: egui::Rect::NOTHING,
-            })
+            .map(|(i, idx)| Tile::new(i + 1, idx.iter().map(|j| files[*j].clone()).collect()))
             .collect();
         if self.verbose {
             println!(
@@ -194,19 +254,27 @@ impl App {
         }
         self.mode = Mode::Viewer;
         self.crop = None;
+        #[cfg(feature = "ipc")]
+        let next_n = tiles.len() + 1;
+        let had_tiles = !tiles.is_empty();
         self.video_tiles = Some(Tiles {
             tiles,
             focus: 0,
             filled: false,
             from_viewer,
-            started: false,
+            had_tiles,
+            #[cfg(feature = "ipc")]
+            next_n,
+            gone_owners: Vec::new(),
             quitting: false,
             sound_for: None,
             pressed: None,
             area: None,
             printed: String::new(),
         });
-        self.status = Some(if refused > 0 {
+        self.status = Some(if !had_tiles {
+            "tiles: waiting for a tile (blik --tile-into=THIS_SOCKET)".to_string()
+        } else if refused > 0 {
             format!("tiles: {refused} EDL file(s) refused; Tab / alt+arrows move the focus, double click fills, q closes a tile")
         } else {
             "tiles: Tab / alt+arrows move the focus, double click fills, q closes a tile, shift+w goes back"
@@ -218,6 +286,8 @@ impl App {
     fn tiles_end(&mut self, why: &str) {
         if let Some(mut t) = self.video_tiles.take() {
             t.close_all(self.verbose);
+            #[cfg(feature = "ipc")]
+            self.release_owners(std::mem::take(&mut t.gone_owners));
         }
         if self.verbose {
             println!("blik: tiles off");
@@ -263,20 +333,26 @@ impl App {
         if t.quitting {
             return;
         }
-        if !t.started {
-            t.started = true;
+        // the cores of new tiles (all at the first frame, one added by `blik-tile-open` in the next)
+        if t.tiles.iter().any(|tile| tile.pending) {
             let Some(setup) = self.video_setup.as_ref() else {
                 self.video_tiles = None;
                 return self.alert(NEED_GLOW);
             };
             for (i, tile) in t.tiles.iter_mut().enumerate() {
+                if !tile.pending {
+                    continue;
+                }
+                tile.pending = false;
                 match video::Video::new(setup, ctx, &self.mpv_cfg, video::Role::Tile, verbose) {
                     Ok(mut v) => {
                         let mute = cfg.sound == TileSound::Focused && i != t.focus;
                         // before the list: no tile plays a moment of sound it should not
                         v.set("mute", if mute { "yes" } else { "no" });
-                        if !v.load_list(&tile.files) {
-                            errors.push(format!("cannot open: {}", tile.files[0]));
+                        if let Some(first) = tile.files.first() {
+                            if !v.load_list(&tile.files) {
+                                errors.push(format!("cannot open: {first}"));
+                            }
                         }
                         if verbose {
                             println!(
@@ -291,16 +367,15 @@ impl App {
                     Err(e) => errors.push(e),
                 }
             }
-            t.tiles.retain(|tile| tile.video.is_some());
             t.sound_for = t.focused().map(|f| f.n);
         }
-        // a core that quit by itself (a binding, a script, `quit` on its own) closes its tile
-        while let Some(i) = t
-            .tiles
-            .iter()
-            .position(|tile| tile.video.as_ref().is_none_or(|v| v.shut_down()))
-        {
+        // a core that quit by itself, would not start, or a tile blik closes (`quit`, its helper gone)
+        while let Some(i) = t.tiles.iter().position(Tile::ended) {
             t.close(i, verbose);
+        }
+        if t.tiles.is_empty() && !t.had_tiles {
+            // started with none (`--tiles --input-ipc-server`): waits for its first like mpv's --idle
+            return;
         }
         if t.tiles.is_empty() {
             // none left (closed, or no core would start): the last close's rule, the reason shown
@@ -491,14 +566,26 @@ impl App {
                 );
             }
         }
-        if !t.started {
+        let starting = t.tiles.iter().any(|tile| tile.pending);
+        let waiting = if starting {
+            Some("starting the tiles")
+        } else if t.tiles.is_empty() {
+            Some("no tiles yet: blik --tile-into=THIS_SOCKET adds one")
+        } else {
+            None
+        };
+        if let Some(text) = waiting {
             painter.text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
-                "starting the tiles",
+                text,
                 egui::FontId::proportional(18.0),
                 accent,
             );
+        }
+        // a starting tile draws in the next frame; a window waiting for its first tile sleeps (the
+        // socket's line wakes it)
+        if starting {
             ctx.request_repaint();
         }
         // a click focuses, a double click fills (egui reports both on the release)
@@ -565,6 +652,306 @@ impl App {
     }
 }
 
+/// A tile's own socket (T-169, D-227): what blik answers for one tile.
+#[cfg(feature = "ipc")]
+mod socket {
+    use std::path::{Path, PathBuf};
+    use std::sync::Arc;
+
+    use blik_core::ipc::{self as proto, IpcCommand, LoadMode, Prop, SetProp};
+    use eframe::egui;
+    use serde_json::{json, Value};
+
+    use super::{edl_ok, Tile, NO_TILES};
+    use crate::ipc::{IpcState, Server, Target};
+    use crate::{video, App};
+
+    /// A playlist line for a tile: a URL as it is, a path relative to the list's folder (mpv's rule).
+    fn entry(line: &str, base: Option<&Path>) -> String {
+        if blik_core::source::is_url(line) || Path::new(line).is_absolute() {
+            return line.to_string();
+        }
+        base.map_or_else(
+            || line.to_string(),
+            |b| b.join(line).to_string_lossy().into_owned(),
+        )
+    }
+
+    /// A blik property write as mpv's name and string value (a tile's binding, T-169).
+    fn mpv_set(set: &SetProp) -> (&'static str, String) {
+        match set {
+            SetProp::PlaylistPos(i) => ("playlist-pos", i.to_string()),
+            SetProp::Pause(p) => ("pause", if *p { "yes" } else { "no" }.to_string()),
+            SetProp::ImageDisplayDuration(None) => ("image-display-duration", "inf".to_string()),
+            SetProp::ImageDisplayDuration(Some(s)) => ("image-display-duration", s.to_string()),
+            SetProp::ForceMediaTitle(t) => ("force-media-title", t.clone()),
+            SetProp::LoopFile(hold) => ("loop-file", if *hold { "inf" } else { "no" }.to_string()),
+        }
+    }
+
+    fn code(r: i32) -> Result<Value, String> {
+        if r < 0 {
+            Err(video::error_text(r))
+        } else {
+            Ok(Value::Null)
+        }
+    }
+
+    impl App {
+        fn tile_mut(&mut self, n: usize) -> Option<&mut Tile> {
+            self.video_tiles
+                .as_mut()?
+                .tiles
+                .iter_mut()
+                .find(|x| x.n == n)
+        }
+
+        pub(crate) fn tile_ipc(&self, n: usize) -> Option<&IpcState> {
+            let t = self.video_tiles.as_ref()?;
+            t.tiles.iter().find(|x| x.n == n)?.ipc.as_ref()
+        }
+
+        pub(crate) fn tile_ipc_mut(&mut self, n: usize) -> Option<&mut IpcState> {
+            self.tile_mut(n)?.ipc.as_mut()
+        }
+
+        /// The tiles whose own socket answers now: its core is up and it is not closing.
+        pub(crate) fn tiles_sockets_up(&self) -> Vec<usize> {
+            self.video_tiles.as_ref().map_or_else(Vec::new, |t| {
+                t.tiles
+                    .iter()
+                    .filter(|x| x.ipc.is_some() && x.video.is_some() && !x.closing)
+                    .map(|x| x.n)
+                    .collect()
+            })
+        }
+
+        /// `blik-tile-open SOCK FILE...` on the window's socket: a new tile (its core starts in the next
+        /// frame, its socket's lines wait until then); the reply's data is its number. `owner` is the
+        /// client that asked (a `--tile-into` helper), told when the tile closes.
+        pub(crate) fn tiles_add(
+            &mut self,
+            socket: &str,
+            files: Vec<String>,
+            owner: Option<u64>,
+            ctx: &egui::Context,
+        ) -> Result<Value, String> {
+            let headers = self
+                .ipc
+                .as_ref()
+                .map_or_else(|| Arc::from(Vec::new()), IpcState::headers);
+            let verbose = self.verbose;
+            let Some(t) = self.video_tiles.as_mut() else {
+                return Err(NO_TILES.to_string());
+            };
+            if t.quitting {
+                return Err("blik-tile-open: the window is closing".to_string());
+            }
+            if t.tiles.len() >= blik_core::tiles::MOST {
+                return Err(format!(
+                    "blik-tile-open: {} tiles at most",
+                    blik_core::tiles::MOST
+                ));
+            }
+            let total = files.len();
+            let files: Vec<String> = files.into_iter().filter(|f| edl_ok(f)).collect();
+            if files.len() < total {
+                return Err(format!(
+                    "blik-tile-open: {} EDL file(s) refused",
+                    total - files.len()
+                ));
+            }
+            let ipc = if socket.is_empty() {
+                None
+            } else {
+                let path = PathBuf::from(socket);
+                let listener = crate::ipc::bind(&path)
+                    .map_err(|e| e.replacen("--input-ipc-server", "blik-tile-open", 1))?;
+                let wake = ctx.clone();
+                let server = Server::start(listener, path, move || wake.request_repaint());
+                Some(IpcState::new(server, headers))
+            };
+            let n = t.next_n;
+            t.next_n += 1;
+            t.had_tiles = true;
+            if verbose {
+                let sock = if socket.is_empty() {
+                    String::new()
+                } else {
+                    format!(", socket {socket}")
+                };
+                println!("blik: tile {n} added, {} files{sock}", files.len());
+            }
+            let mut tile = Tile::new(n, files);
+            tile.ipc = ipc;
+            tile.owner = owner;
+            t.tiles.push(tile);
+            ctx.request_repaint();
+            Ok(json!(n))
+        }
+
+        /// The window socket's client `client` went: the tiles it asked for close (T-169).
+        pub(crate) fn tiles_owner_gone(&mut self, client: u64) {
+            let verbose = self.verbose;
+            let Some(t) = self.video_tiles.as_mut() else {
+                return;
+            };
+            for tile in t.tiles.iter_mut().filter(|x| x.owner == Some(client)) {
+                tile.owner = None;
+                tile.closing = true;
+                if verbose {
+                    println!("blik: tile {} owner gone", tile.n);
+                }
+            }
+        }
+
+        /// Tell the helpers of closed tiles (their connection gets `shutdown`).
+        pub(crate) fn tiles_release_owners(&mut self) {
+            let owners = self
+                .video_tiles
+                .as_mut()
+                .map(|t| std::mem::take(&mut t.gone_owners))
+                .unwrap_or_default();
+            self.release_owners(owners);
+        }
+
+        pub(crate) fn release_owners(&self, owners: Vec<u64>) {
+            if let Some(st) = &self.ipc {
+                for c in owners {
+                    st.server.close(c);
+                }
+            }
+        }
+
+        /// What blik answers on tile `n`'s socket (a socket line, or a binding's words): its list,
+        /// `quit`, its properties; the rest of mpv's commands its core runs.
+        pub(crate) fn tile_run(
+            &mut self,
+            n: usize,
+            cmd: IpcCommand,
+            client: Option<u64>,
+            ctx: &egui::Context,
+        ) -> Result<Value, String> {
+            let target = Target::Tile(n);
+            match cmd {
+                IpcCommand::LoadList { path, mode } => {
+                    let text = std::fs::read_to_string(&path)
+                        .map_err(|e| format!("loadlist {path}: {e}"))?;
+                    let base = Path::new(&path).parent().map(Path::to_path_buf);
+                    let files = proto::playlist_lines(&text)
+                        .iter()
+                        .map(|l| entry(l, base.as_deref()))
+                        .collect();
+                    self.tile_load(n, files, mode)
+                }
+                IpcCommand::LoadFile { target: f, mode } => self.tile_load(n, vec![f], mode),
+                IpcCommand::Get(Prop::Other(name)) => self
+                    .tile_video(n)
+                    .and_then(|v| v.get_json(&name))
+                    .ok_or_else(|| proto::ERR_UNAVAILABLE.to_string()),
+                IpcCommand::Get(prop) => Ok(self.prop_value(target, &prop, ctx)),
+                c @ (IpcCommand::Observe { .. }
+                | IpcCommand::Unobserve { .. }
+                | IpcCommand::KeyBind { .. }
+                | IpcCommand::ScriptMessage(_)) => Ok(self.ipc_local(c, target, client)),
+                IpcCommand::Quit => {
+                    if let Some(tile) = self.tile_mut(n) {
+                        tile.closing = true;
+                    }
+                    if self.verbose {
+                        println!("blik: tile {n} quit");
+                    }
+                    ctx.request_repaint();
+                    Ok(Value::Null)
+                }
+                IpcCommand::Blik(c) => {
+                    self.execute(c, ctx);
+                    Ok(Value::Null)
+                }
+                IpcCommand::TileOpen { .. } => {
+                    Err("blik-tile-open: send it to the window's socket, not a tile's".to_string())
+                }
+                // a tile's binding in blik's words (a socket line went to the core whole)
+                IpcCommand::PlaylistNext => self.tile_cmd(n, &["playlist-next"]),
+                IpcCommand::PlaylistPrev => self.tile_cmd(n, &["playlist-prev"]),
+                IpcCommand::CyclePause => self.tile_cmd(n, &["cycle", "pause"]),
+                IpcCommand::Set(set) => {
+                    let (name, value) = mpv_set(&set);
+                    let v = self.tile_video(n).ok_or(proto::ERR_UNAVAILABLE)?;
+                    code(v.set(name, &value))
+                }
+                IpcCommand::ShowText { text, ms } => {
+                    self.tile_cmd(n, &["show-text", &text, &ms.to_string()])
+                }
+                IpcCommand::OsdOverlay { .. } => {
+                    Err("osd-overlay: send it on the tile's socket, not from a binding".to_string())
+                }
+            }
+        }
+
+        fn tile_cmd(&self, n: usize, args: &[&str]) -> Result<Value, String> {
+            let v = self.tile_video(n).ok_or(proto::ERR_UNAVAILABLE)?;
+            code(v.command(args))
+        }
+
+        /// A tile's binding that names an mpv command blik does not know (`seek 5`): its core runs it.
+        pub(crate) fn tile_words(&self, target: Target, words: &[Value]) -> Result<Value, String> {
+            let Target::Tile(n) = target else {
+                return Err(proto::ERR_COMMAND.to_string());
+            };
+            let words: Vec<String> = words
+                .iter()
+                .map(|w| match w {
+                    Value::String(s) => s.clone(),
+                    other => other.to_string(),
+                })
+                .collect();
+            let args: Vec<&str> = words.iter().map(String::as_str).collect();
+            self.tile_cmd(n, &args)
+        }
+
+        /// Tile `n`'s list from a `loadlist` / `loadfile`: an EDL blik's check refuses stays out
+        /// (D-211); replace plays the first, append adds to mpv's own playlist.
+        fn tile_load(
+            &mut self,
+            n: usize,
+            files: Vec<String>,
+            mode: LoadMode,
+        ) -> Result<Value, String> {
+            if mode == LoadMode::ComparePairs {
+                return Err("compare pairs: not in a video tile".to_string());
+            }
+            let total = files.len();
+            let files: Vec<String> = files.into_iter().filter(|f| edl_ok(f)).collect();
+            let refused = total - files.len();
+            if refused > 0 {
+                let why = format!("tile {n}: {refused} EDL file(s) refused");
+                if self.verbose {
+                    println!("blik: {why}");
+                }
+                self.alert(why);
+            }
+            let tile = self.tile_mut(n).ok_or(proto::ERR_UNAVAILABLE)?;
+            let replace = mode == LoadMode::Replace;
+            match tile.video.as_mut() {
+                Some(_) if files.is_empty() => {}
+                Some(v) if replace => {
+                    if !v.load_list(&files) {
+                        return Err(proto::ERR_COMMAND.to_string());
+                    }
+                }
+                Some(v) => v.append_list(&files, mode == LoadMode::AppendPlay),
+                None if replace => tile.files = files,
+                None => tile.files.extend(files),
+            }
+            if refused > 0 && total == refused {
+                return Err(format!("{refused} EDL file(s) refused"));
+            }
+            Ok(Value::Null)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -574,18 +961,19 @@ mod tests {
             tiles: rects
                 .iter()
                 .enumerate()
-                .map(|(i, r)| Tile {
-                    n: i + 1,
-                    video: None,
-                    files: vec![format!("{i}.mkv")],
-                    tex: None,
-                    rect: *r,
+                .map(|(i, r)| {
+                    let mut t = Tile::new(i + 1, vec![format!("{i}.mkv")]);
+                    t.rect = *r;
+                    t
                 })
                 .collect(),
             focus: 0,
             filled: false,
             from_viewer: true,
-            started: true,
+            had_tiles: true,
+            #[cfg(feature = "ipc")]
+            next_n: rects.len() + 1,
+            gone_owners: Vec::new(),
             quitting: false,
             sound_for: None,
             pressed: None,
@@ -638,5 +1026,25 @@ mod tests {
         assert!(!t.filled);
         t.close(0, false);
         assert!(t.tiles.is_empty());
+    }
+
+    #[test]
+    fn a_tile_ends_once_started_and_its_helper_is_told() {
+        // T-169: a tile whose core has not started is not ended (it waits for the next frame); a
+        // started tile without a core, or one blik closes, is
+        let mut tile = Tile::new(1, Vec::new());
+        assert!(!tile.ended());
+        tile.pending = false;
+        assert!(tile.ended());
+        let mut t = tiles_of(&[r(0.0, 0.0, 10.0, 10.0), r(10.0, 0.0, 10.0, 10.0)]);
+        t.tiles[1].owner = Some(7);
+        t.tiles[1].pending = false;
+        t.tiles[1].closing = true;
+        assert!(t.tiles[1].ended());
+        assert!(!t.tiles[0].ended());
+        t.close(1, false);
+        t.close(0, false);
+        // only the helper that asked for a tile is told, once
+        assert_eq!(t.gone_owners, vec![7]);
     }
 }

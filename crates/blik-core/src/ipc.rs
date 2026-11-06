@@ -202,6 +202,12 @@ pub enum IpcCommand {
     Quit,
     /// `blik NAME`: any named command of blik's keymap registry.
     Blik(Command),
+    /// `blik-tile-open SOCK FILE...` (T-169, D-227): a new video tile in this window, answering on
+    /// SOCK (`""` = no socket of its own), its list the files (none = empty until a `loadlist`).
+    TileOpen {
+        socket: String,
+        files: Vec<String>,
+    },
 }
 
 /// A parsed request line: its id (0 when the line had none, as mpv answers) and the command, or the
@@ -302,6 +308,10 @@ pub fn parse_command(args: &[Value]) -> Result<IpcCommand, String> {
             let cmd = word(arg(1)?)?;
             IpcCommand::Blik(Command::from_str(&cmd)?)
         }
+        "blik-tile-open" => IpcCommand::TileOpen {
+            socket: word(arg(1)?)?,
+            files: args[2..].iter().map(word).collect::<Result<_, _>>()?,
+        },
         "" => return Err(ERR_PARAM.to_string()),
         other => return Err(format!("unknown command '{other}'")),
     })
@@ -574,6 +584,25 @@ mod tests {
             })
         );
         assert_eq!(cmd(r#"{"command":["quit"]}"#), Ok(IpcCommand::Quit));
+        // T-169, D-227: a tile's socket and its files; no socket word is an error, no file an empty list
+        assert_eq!(
+            cmd(r#"{"command":["blik-tile-open","/run/t1.sock","a.mp4","b.mkv"]}"#),
+            Ok(IpcCommand::TileOpen {
+                socket: "/run/t1.sock".to_string(),
+                files: vec!["a.mp4".to_string(), "b.mkv".to_string()],
+            })
+        );
+        assert_eq!(
+            cmd(r#"{"command":["blik-tile-open",""]}"#),
+            Ok(IpcCommand::TileOpen {
+                socket: String::new(),
+                files: Vec::new(),
+            })
+        );
+        assert_eq!(
+            cmd(r#"{"command":["blik-tile-open"]}"#),
+            Err("blik-tile-open: argument 1 missing".to_string())
+        );
         assert_eq!(
             cmd(r#"{"command":["blik","move_to_3"]}"#),
             Ok(IpcCommand::Blik(Command::MoveToTarget(3)))

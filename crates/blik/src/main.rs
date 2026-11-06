@@ -50,6 +50,8 @@ mod dialog;
 mod grid;
 #[cfg(feature = "ipc")]
 mod ipc;
+#[cfg(all(feature = "ipc", feature = "video"))]
+mod tile_into;
 mod tree;
 #[cfg(feature = "video")]
 mod video;
@@ -5059,7 +5061,7 @@ impl eframe::App for App {
         self.poll_edit(&ctx);
         // Keys and the slideshow may have moved what a controller observes (T-063).
         #[cfg(feature = "ipc")]
-        self.ipc_sync(&ctx);
+        self.ipc_sync_all(&ctx);
         self.settle_status(&ctx);
     }
 }
@@ -7447,7 +7449,11 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...>
                    active pane, next / prev move both to the next pair (an even count of files)
   --tiles[=grid]   play the videos among the files side by side in this window, each tile its own
                    mpv with its own list ([video] tiles = 6 at most, more files dealt over them);
-                   Tab / alt+arrows move the focus, double click fills, q closes a tile
+                   Tab / alt+arrows move the focus, double click fills, q closes a tile; with
+                   --input-ipc-server=SOCK and no file the window waits for tiles (--tile-into)
+  --tile-into=SOCK [--input-ipc-server=OWN] [FILE ...]  a new tile in the tiles window answering on
+                   SOCK (started when nothing answers there), its own socket OWN; waits until the
+                   tile closes (a controller starts this in place of a player)
   --keys=mpv       mpv's keys where they show on a picture (> < Enter, f, Esc leaves fullscreen,
                    Space pause, Alt+arrows pan, F8 / Shift+Enter grid); blik's own keys stay
                    on the rest
@@ -7621,6 +7627,8 @@ fn main() -> eframe::Result<()> {
     let mut compare_pairs = false;
     // `--tiles[=LAYOUT]` (T-161, D-226): Some(None) = the config's `[video] tiles_layout`
     let mut tiles: Option<Option<blik_core::collage::Layout>> = None;
+    // `--tile-into=SOCK` (T-169, D-227): a helper asking the tiles window on SOCK for a tile
+    let mut tile_into: Option<PathBuf> = None;
     let mut verbose = false;
     let mut no_gpu = false;
     let mut keys: Option<KeyProfile> = None;
@@ -7637,6 +7645,10 @@ fn main() -> eframe::Result<()> {
         // `--tiles=LAYOUT`: before mpv's `--name=value` below, which would take it as an mpv option.
         if let Some(name) = a.strip_prefix("--tiles=") {
             tiles = Some(Some(tiles_layout(name)));
+            continue;
+        }
+        if let Some(path) = a.strip_prefix("--tile-into=") {
+            tile_into = Some(PathBuf::from(path));
             continue;
         }
         // mpv's `--name=value` spelling (T-063): what a controller that drives mpv passes.
@@ -7663,6 +7675,10 @@ fn main() -> eframe::Result<()> {
             "--grid" => start_grid = true,
             "--compare-pairs" => compare_pairs = true,
             "--tiles" => tiles = Some(None),
+            "--tile-into" => match args.next() {
+                Some(p) => tile_into = Some(PathBuf::from(p)),
+                None => usage_error("--tile-into needs the tiles window's socket"),
+            },
             "--verbose" | "-v" => verbose = true,
             "--no-gpu" => no_gpu = true,
             "--keys" => match args.next() {
@@ -7724,6 +7740,40 @@ fn main() -> eframe::Result<()> {
         }
     }
 
+    // `--tile-into` (T-169, D-227): the helper; no window, no player of its own.
+    if let Some(window) = tile_into {
+        if window.as_os_str().is_empty() {
+            usage_error("--tile-into needs the tiles window's socket");
+        }
+        if tiles.is_some()
+            || start_grid
+            || compare_pairs
+            || single
+            || init
+            || selftest
+            || selftest_cull
+            || selftest_thumbs
+            || selftest_collage
+            || selftest_decode
+        {
+            usage_error(
+                "--tile-into takes no --tiles, --grid, --compare-pairs, --single or selftest",
+            );
+        }
+        #[cfg(all(feature = "ipc", feature = "video"))]
+        {
+            let all: Vec<String> = std::env::args().skip(1).collect();
+            std::process::exit(tile_into::run(
+                &window,
+                mpv.ipc.as_deref(),
+                &paths,
+                &all,
+                verbose,
+            ));
+        }
+        #[cfg(not(all(feature = "ipc", feature = "video")))]
+        usage_error("--tile-into: needs the cargo features `ipc` and `video`");
+    }
     // `blik init` seeds the user config with the complete defaults (explicit, opt-in - never automatic).
     if init {
         use blik_core::config::InitResult;
@@ -7767,8 +7817,11 @@ fn main() -> eframe::Result<()> {
         if compare_pairs || start_grid {
             usage_error("--tiles takes no --compare-pairs or --grid");
         }
-        if paths.is_empty() {
-            usage_error("--tiles needs the videos to play");
+        // with a socket and no file the window waits for `blik --tile-into` (T-169)
+        if paths.is_empty() && mpv.ipc.is_none() {
+            usage_error(
+                "--tiles needs the videos to play (or --input-ipc-server=SOCK to wait for tiles)",
+            );
         }
     }
     // An IPC socket with nothing named waits for its controller's `loadlist`, like mpv's --idle (T-063).
@@ -8073,7 +8126,7 @@ fn main() -> eframe::Result<()> {
             Some("videos are off ([plugins] video = false)")
         } else if !(gpu && renderer == blik_core::config::Renderer::Glow) {
             Some(video_tiles::NEED_GLOW)
-        } else if tile_files.is_empty() {
+        } else if tile_files.is_empty() && !idle {
             Some("none of the files is a video")
         } else {
             None

@@ -2484,7 +2484,8 @@ three players read in RESEARCH_video-players.md and SURVEY "Video players for th
 
 ## 25. Video tiles (T-161, T-169, T-170; D-210, D-219, D-225, D-226)
 RULED 2026-11-06 (D-226, D-227; the done-whens of T-161 and T-169 agreed); T-161 BUILT the same day (journal 0229,
-0.6.58; `PARTS=tiles just video-test`, 23 checks). Several videos play side by side in one
+0.6.58; `PARTS=tiles just video-test`, 23 checks); T-169 BUILT the same day (journal 0230, 0.6.59;
+`PARTS=tilesock just video-test`, 17 checks). Several videos play side by side in one
 blik window, for a media library organizer (its T-530: "each tile with its own list ... each tile driven as one mpv
 is today") and for the owner's own lists. Spike S27 PASSed first (D-225, journal 0228: six
 1080p tiles with sound in one glow window, 0 drops, 0.74x the CPU of six bliks placed by
@@ -2544,6 +2545,9 @@ a media library organizer). Searches: DESIGN 1's 2026-11-06 line, SURVEY "Severa
     (killed, or its connection gone): its socket sends `shutdown`, the socket file goes, and
     its helper gets `shutdown` and exits. A tiles window started with no files waits like
     mpv's `--idle` and quits at the close of its last tile.
+  - A tile's socket answers from its core's start, in the drawn frame after `blik-tile-open`; a
+    window on another workspace draws no frame, so a tile added there answers once it shows
+    (a written limit). Each helper holds about 15 MB (VmRSS, journal 0230).
 - **Limits:** a closed tile's texture stays eframe's (eframe 0.36.2 has no call to free a
   registered texture): blik shrinks it to 1 x 1 pixel; each core keeps a few bytes of wake
   state for the process. Not measured: 4K tiles, more than six, a slower GPU (S27 ran on

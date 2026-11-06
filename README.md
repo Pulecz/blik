@@ -32,7 +32,10 @@ with its own list (more files are dealt over `[video] tiles` = 6 tiles), laid ou
 each video's shape; Tab / shift+Tab and alt+arrows move the focus, every other key goes to the
 focused tile's mpv, a double click fills the window with a tile, q closes one, and `[video]
 tile_sound` plays the focused tile's sound (the default) or all of them; `PARTS=tiles just
-video-test` checks it headless.
+video-test` checks it headless. A controller adds tiles one by one with `blik
+--tile-into=WINDOW_SOCKET --input-ipc-server=TILE_SOCKET`: the tiles window starts when none
+answers, each tile answers its own socket as one mpv would, and the command ends when its tile
+closes (`PARTS=tilesock just video-test`).
 All keys are a TOML-configurable command map;
 the mouse is optional: `[ui] chrome` adds a menu bar, an icon toolbar or both (the first start
 asks once; F10 shows the menu bar anywhere). File > Open (ctrl+o), Open folder (ctrl+shift+o,
