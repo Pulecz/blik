@@ -112,12 +112,19 @@ Headless or DP-1 (bench_kit:D-040, the kit's O-1 closed 2026-10-13 after parity 
   probe's sample time in the note), `riffle_keys` / `riffle_skipped` (from sway's repeat_delay and
   repeat_rate for the bench's keyboard), `riffle_late` and `riffle_gap_p95_ms`, `riffle_settle_ms`,
   `riffle_vmhwm_kb` growth, `riffle_cpu_ms`; blik also `riffle_shown_blik` (its own `showing` lines).
+  T-175: each riffle also appends one JSON line to `<csv>.riffle.jsonl`, numbers only: the probe's
+  change times (ms after key down) for every viewer, and for blik its `landed` decodes (ms after key
+  down, center = the picture on screen, so a read-ahead miss, ok, decode_ms) and its `showing` lines
+  in order (place in the list, decode / scale / upload ms; the location is never kept).
 - `--lut` (T-167, blik only, the kit's rig keyboard): on every warm run shift+l with an inverting
   17-point LUT, on the fit copy and after one `=` (the full decode): `lut_fit_ms` / `lut_zoom_ms` key ->
   the inverted picture on screen, and blik's own `lut` stamps of that press (`..._stamp1_ms`,
   `..._stamp2_ms` when the full decode lands later and gets the LUT again).
 
 ## Safety
+- A probe grab that times out (grim gave no frame within 2 s) is tried once more after 1 s; a second
+  timeout ends only that run, recorded as one `open_t_map` row with valid=no and the reason "run
+  lost: ...", and the batch goes on (T-174: on z20 one timeout had ended B-46's and B-48's batches).
 - Never sends q / Esc / Delete / Enter / digits; every run ends with SIGTERM then SIGKILL to the viewer's
   whole process group (each viewer starts in its own session, so wrappers such as `/usr/bin/imv` and forked
   helpers die with it); then stragglers PROVEN ours - every contender's environment carries the batch's

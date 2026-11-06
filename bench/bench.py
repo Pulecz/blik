@@ -60,6 +60,7 @@ IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp", ".avif", ".heic", ".heif", "
                   ".bmp", ".svg")  # T-022 added tif / bmp / svg (the formats set)
 STDDEV_TH = 8.0  # grayscale stddev above which a region holds "content"
 CHANGE_TH = 6.0  # mean abs diff vs the baseline / previous image above which "something changed"
+GRAB_RETRY_PAUSE_S = 1.0  # T-174: one grim timeout waits this long, then the grab is tried once more
 # D-120: today's probe squares stay unless images 1 and 2, in every way a viewer may draw them, keep
 # this margin there (stddev above KEEP_STD, image 1 vs 2 mean difference above KEEP_DIFF).
 KEEP_STD = STDDEV_TH + 2.0
@@ -126,6 +127,11 @@ def prev_border(config):
 def blocks(gray, n=12):
     h, w = gray.shape
     return gray[: h - h % n, : w - w % n].reshape(h // n, n, w // n, n).mean(axis=(1, 3))
+
+
+class GrabLost(RuntimeError):
+    """T-174: a probe grab timed out twice in a row (grim gave no frame). The run it happened in is
+    recorded invalid with this reason and the batch goes on with the next run."""
 
 
 class Probe(kit_region.RegionProbe):
@@ -844,10 +850,23 @@ class Bench:
         return ""
 
     # ---------- probes ----------
+    def grab(self, region):
+        """kit_region.grab with one retry (T-174): on z20 grim gave no frame within 2 s right after a
+        swayimg run, twice in B-46 / B-48, and the whole batch ended. A second timeout raises GrabLost."""
+        try:
+            return kit_region.grab(region)
+        except RuntimeError as first:
+            log(f"grab failed ({first}); retrying once in {GRAB_RETRY_PAUSE_S:.1f} s")
+            time.sleep(GRAB_RETRY_PAUSE_S)
+            try:
+                return kit_region.grab(region)
+            except RuntimeError as second:
+                raise GrabLost(f"{first}; the retry: {second}") from second
+
     def baseline(self, n=5):
         s = []
         for _ in range(n):
-            g, _, _ = kit_region.grab(self.region)
+            g, _, _ = self.grab(self.region)
             s.append(g)
         return np.median(np.stack(s), axis=0)
 
@@ -873,7 +892,7 @@ class Bench:
                     content = float(np.abs(gray - prev_image).mean()) > CHANGE_TH
                 streak = streak + 1 if content else 0
                 if streak >= 2:
-                    cg, _, _ = kit_region.grab(self.confirm_region)
+                    cg, _, _ = self.grab(self.confirm_region)
                     if cg.std() > STDDEV_TH:
                         return t_change, t_mid, gray, max(s[1] for s in samples[-50:])
                     streak = 0
@@ -916,6 +935,24 @@ class Bench:
         return proc
 
     # ---------- one open run ----------
+    def run_open_guarded(self, viewer, cond, run, writer, **kw):
+        """run_open; a GrabLost inside it (T-174) ends only that run: the viewer stopped, the batch's own
+        processes swept, the sandbox checked, one invalid row with the reason, and the batch goes on."""
+        self.live = None
+        try:
+            self.run_open(viewer, cond, run, writer, **kw)
+        except GrabLost as e:
+            log(f"{viewer.name} run {run}: run lost: {e}")
+            self.probe.resume()
+            if self.live is not None:
+                self.terminate(self.live, viewer)
+            self.sweep("grab lost")
+            self.check_sandbox()
+            writer.writerow([viewer.name, viewer.version(), cond, "open_t_map", "ms", run, "", "no",
+                             f"run lost: {e}"])
+        finally:
+            self.live = None
+
     def run_open(self, viewer, cond, run, writer, keys=False, dwell_ms=1500, idle=False, occluded=False, grid=False, calibrate=False, zoom=False, lut=False, riffle=False):
         file, dir_ = self.file1, self.img_dir
         argv = viewer.argv("grid_cmd" if grid else "cmd", file, dir_ if not grid else self.gallery_dir, index=self.index1)
@@ -983,6 +1020,7 @@ class Bench:
             # opened fresh per launch (a relaunch starts an empty stamp file); blik keeps its own descriptor
             proc_out = open(self.blik_out, "wb") if to_file else subprocess.DEVNULL
             proc = self.launch(argv, env, proc_out)
+            self.live = proc  # T-174: what run_open_guarded stops when a grab is lost
             if to_file:
                 proc_out.close()
             node, t_map = self.window_of(proc, timeout)
@@ -1214,7 +1252,7 @@ class Bench:
             log(f"{viewer.name} run {run}: focus is not on the viewer - no key sent")
             add("next_t_image", "ms", "", f"dwell={dwell_ms}; focus guard failed")
             return
-        base = kit_region.grab(self.region)[0]
+        base = self.grab(self.region)[0]
         self.probe.clear()
         before = tree_usage(proc.pid)
         key_unix_ms = time.time() * 1000  # T-153: against blik's `landed` stamps (unix ms)
@@ -1244,7 +1282,7 @@ class Bench:
         log(f"{viewer.name} {cond} run {run}: next {((t_img - t_key) * 1000):.0f} ms (dwell {dwell_ms})")
         # A third image within 1 s would mean auto-repeat / a double advance.
         time.sleep(1.0)
-        g3 = kit_region.grab(self.region)[0]
+        g3 = self.grab(self.region)[0]
         if float(np.abs(g3 - gray2).mean()) > CHANGE_TH:
             add("next_t_image", "ms", "", "content changed again within 1 s (auto-repeat?) - run suspect")
         # T-153: read after the 1 s settle, so a read-ahead that starts at the key has landed
@@ -1369,7 +1407,7 @@ class Bench:
     def key_to_change(self, key, timeout):
         """Tap `key` and wait for the probe region to differ from what it showed before the key: ms from the
         key to the mid-point of the first changed sample, None when nothing changed within `timeout` s."""
-        base = kit_region.grab(self.region)[0]
+        base = self.grab(self.region)[0]
         self.probe.clear()
         t_key = time.monotonic()
         self.keys.tap(key)
@@ -1418,9 +1456,12 @@ class Bench:
             add("riffle_pps", "per_s", "", "focus guard failed before the hold")
             return
         before = tree_usage(proc.pid)
-        n_shown0 = self.blik_shown()[0] if viewer.spec["pkg"] == "self" else 0
+        is_blik = viewer.spec["pkg"] == "self"
+        n_shown0 = self.blik_shown()[0] if is_blik else 0
+        out_at = self.blik_out.stat().st_size if is_blik else 0  # T-175: blik's lines from here on
         self.probe.clear()
         t_down = time.monotonic()
+        unix_down_ms = time.time() * 1000
         self.keys.tap(viewer.next_key, hold=hold)
         t_up = time.monotonic()
         last_change = t_up
@@ -1466,6 +1507,15 @@ class Bench:
         if viewer.spec["pkg"] == "self":
             n_shown, last_pos = self.blik_shown()
             add("riffle_shown_blik", "count", n_shown - n_shown0, f"blik's own `showing` lines over the riffle; the last at {last_pos}")
+        # T-175: the per-picture record beside the CSV (counts and timings only, never a path)
+        line = {"viewer": viewer.name, "run": run, "held_s": round(held, 3), "repeat": list(rep) if rep else None,
+                "changes_ms": [round((c - t_down) * 1000, 1) for c in changes]}
+        if is_blik:
+            with open(self.blik_out, "rb") as fh:
+                fh.seek(out_at)
+                line["blik"] = riffle_lines(fh.read().decode(errors="replace"), unix_down_ms)
+        with open(self.csv_path.with_suffix(".riffle.jsonl"), "a") as fh:
+            fh.write(json.dumps(line) + "\n")
         log(f"{viewer.name} run {run}: riffle {len(during) / held:.1f}/s, {len(changes)} changes, settle "
             f"{(last_change - t_up) * 1000:.0f} ms, keys {rep}")
 
@@ -1582,7 +1632,11 @@ class Bench:
         for v in self.viewers.values():
             log(f"  {v.name:10} {'ok ' if v.installed() else 'ABSENT'} {v.version()}")
         # False-positive check: 5 s of probe on the empty workspace must show no change.
-        base = self.baseline()
+        try:
+            base = self.baseline()
+        except GrabLost as e:
+            log(f"FAIL: the probe's grab timed out twice on the empty workspace: {e}")
+            return False
         p = Probe(self.region)
         p.start()
         time.sleep(5)
@@ -1653,7 +1707,7 @@ class Bench:
                     self.keys = None
                 if self.args.calibrate:
                     for v in vs:
-                        self.run_open(v, "calibrate", 0, w, keys=True, dwell_ms=self.args.dwell, calibrate=True)
+                        self.run_open_guarded(v, "calibrate", 0, w, keys=True, dwell_ms=self.args.dwell, calibrate=True)
                         fh.flush()
                     return 0
                 conds = ["warm"]
@@ -1673,7 +1727,7 @@ class Bench:
                             do_zoom = self.args.zoom and cond == "warm" and 1 <= run <= self.args.idle_runs
                             do_lut = self.args.lut and cond == "warm" and run >= 1
                             do_riffle = self.args.riffle and cond == "warm" and run >= 1
-                            self.run_open(v, c, run, w, keys=self.args.next, dwell_ms=self.args.dwell, idle=do_idle, occluded=do_idle and self.args.occluded, zoom=do_zoom, lut=do_lut, riffle=do_riffle)
+                            self.run_open_guarded(v, c, run, w, keys=self.args.next, dwell_ms=self.args.dwell, idle=do_idle, occluded=do_idle and self.args.occluded, zoom=do_zoom, lut=do_lut, riffle=do_riffle)
                             fh.flush()
                             if self.probe.error:
                                 raise SystemExit(f"probe died: {self.probe.error}")
@@ -1681,7 +1735,7 @@ class Bench:
                     for run in range(0, self.args.gallery_runs + 1):
                         for v in vs:
                             if v.spec.get("grid_cmd"):
-                                self.run_open(v, "gallery-first-run" if run == 0 else "gallery-warm", run, w, grid=True)
+                                self.run_open_guarded(v, "gallery-first-run" if run == 0 else "gallery-warm", run, w, grid=True)
                                 fh.flush()
                 self.probe.stop.set()
             log(f"results appended to {self.csv_path}")
@@ -1847,6 +1901,118 @@ def selftest_squares():
     return 1 if bad else 0
 
 
+def selftest_grab():
+    """T-174 without a display: a grab that times out once is retried and returns; twice, it raises
+    GrabLost, and run_open_guarded turns that into one invalid row and returns (the batch goes on)."""
+    global GRAB_RETRY_PAUSE_S, log
+    real, pause, saved = kit_region.grab, GRAB_RETRY_PAUSE_S, log
+    GRAB_RETRY_PAUSE_S = 0.0
+    said = []
+    log = said.append
+    fails = {"left": 0}
+
+    def fake(_region):
+        if fails["left"] > 0:
+            fails["left"] -= 1
+            raise RuntimeError("grim gave no frame for 1,1 2x2 within 2.0 s")
+        return np.zeros((2, 2)), 0.0, 0.0
+
+    class Stub:
+        def __init__(self):
+            self.calls = []
+
+        def __getattr__(self, name):
+            return lambda *a, **k: self.calls.append(name)
+
+    class Viewer:
+        name = "fake"
+
+        def version(self):
+            return "0"
+
+    class Rows:
+        def __init__(self):
+            self.rows = []
+
+        def writerow(self, r):
+            self.rows.append(r)
+
+    bad = []
+    try:
+        kit_region.grab = fake
+        b = Bench.__new__(Bench)
+        b.region = (1, 1, 2, 2)
+        fails["left"] = 1
+        got = b.grab(b.region)
+        if got[0].shape != (2, 2) or not any("retrying once" in m for m in said):
+            bad.append("one timeout was not retried")
+        fails["left"] = 2
+        try:
+            b.grab(b.region)
+            bad.append("two timeouts did not raise GrabLost")
+        except GrabLost as e:
+            if "the retry" not in str(e):
+                bad.append(f"GrabLost without both reasons: {e}")
+        b.probe = Stub()
+        b.terminate = lambda proc, viewer: said.append("terminated")
+        b.sweep = lambda why: said.append(f"swept {why}")
+        b.check_sandbox = lambda: []
+        out = Rows()
+
+        def lost_run(viewer, cond, run, writer, **_kw):
+            b.live = "proc"
+            fails["left"] = 2
+            b.baseline()
+
+        b.run_open = lost_run
+        b.run_open_guarded(Viewer(), "warm", 3, out)
+        row = out.rows[0] if len(out.rows) == 1 else None
+        if row is None or row[3] != "open_t_map" or row[6] != "" or row[7] != "no" or not row[8].startswith("run lost: "):
+            bad.append(f"the lost run's row: {out.rows}")
+        if "terminated" not in said or "swept grab lost" not in said or b.probe.calls != ["resume"] or b.live is not None:
+            bad.append(f"the lost run was not cleaned up: {said[-3:]}, probe {b.probe.calls}")
+    finally:
+        kit_region.grab, GRAB_RETRY_PAUSE_S, log = real, pause, saved
+    print(f"grab selftest: {'ok' if not bad else 'FAIL ' + '; '.join(bad)} (3 cases)")
+    return 1 if bad else 0
+
+
+LANDED_RE = re.compile(r"^blik: landed unix_ms=(\d+) id=\d+ center=([01]) ok=([01]) decode_ms=([\d.]+)")
+SHOWING_RE = re.compile(r"^blik: showing .* \((\d+)/(\d+)\) .* decode_ms=([\d.]+) scale_ms=([\d.]+) upload_ms=([\d.]+)")
+
+
+def riffle_lines(text, unix_down_ms):
+    """T-175: blik's own per-picture lines of one riffle, numbers only (the location in a `showing` line is
+    never kept). `landed`: [ms after key down, center (1 = the picture on screen, a read-ahead miss), ok,
+    decode_ms] per decode that landed; `showing`: [place in the list, decode_ms, scale_ms, upload_ms] per
+    picture blik put on screen, in order (the line has no time of its own)."""
+    landed, showing = [], []
+    for ln in text.splitlines():
+        m = LANDED_RE.match(ln)
+        if m:
+            landed.append([round(int(m.group(1)) - unix_down_ms, 1), int(m.group(2)), int(m.group(3)),
+                           float(m.group(4))])
+            continue
+        m = SHOWING_RE.match(ln)
+        if m:
+            showing.append([int(m.group(1)), float(m.group(3)), float(m.group(4)), float(m.group(5))])
+    return {"landed": landed, "showing": showing}
+
+
+def selftest_riffle_lines():
+    """T-175 on synthetic blik lines: the numbers kept, the location dropped, other lines ignored."""
+    text = ("blik: landed unix_ms=1000250 id=7 center=0 ok=1 decode_ms=12.5\n"
+            "blik: showing /tmp/x/p 1 (a).jpg (18/300) 1920x1080 texture 1920x1080 fit decode_ms=12.5 "
+            "scale_ms=1.2 upload_ms=0.8\n"
+            "blik: landed unix_ms=1000400 id=8 center=1 ok=0 decode_ms=40.0\n"
+            "blik: why: frames 3\n")
+    got = riffle_lines(text, 1000000.0)
+    want = {"landed": [[250.0, 0, 1, 12.5], [400.0, 1, 0, 40.0]], "showing": [[18, 12.5, 1.2, 0.8]]}
+    bad = got != want or "/tmp" in json.dumps(got)
+    print(f"riffle lines selftest: {'FAIL ' + json.dumps(got) if bad else 'ok'} (2 landed, 1 showing)")
+    return 1 if bad else 0
+
+
 def selftest_border():
     """D-122's restore value, no sway needed: none set = normal, the last line wins, comments ignored."""
     cases = [("", "normal"), ("font pango:monospace 12\n", "normal"),
@@ -1863,4 +2029,8 @@ if __name__ == "__main__":
         sys.exit(selftest_squares())
     if sys.argv[1:] == ["--selftest-border"]:
         sys.exit(selftest_border())
+    if sys.argv[1:] == ["--selftest-grab"]:
+        sys.exit(selftest_grab())
+    if sys.argv[1:] == ["--selftest-riffle-lines"]:
+        sys.exit(selftest_riffle_lines())
     sys.exit(Bench(parse()).main())
