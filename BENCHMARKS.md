@@ -57,13 +57,14 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-42 | 2026-11-05 | blik e275e7f (0.6.54 + the plugin rows) vs the same with T-165 (the fit copy wakes the app), bench.py with T-153's stamps (`next_p2_*`, `next_p3_start_ms`), `--next --runs 10` on public-sizes and public-camera, blik alone | desktop (headless) | section "T-153: when blik's next picture is decoded ... B-42": picture 2 read ahead in 50 of 50 warm runs, its decode done 1.53-1.57 s before the key (median), next 23.3 ms (sizes) / 27.2 ms (camera); picture 3's decode started 9.9 ms after the key (median), 8 decodes waited for it; with T-165 1420 ms before it, 1 decode after it; the next's CPU 50 -> 60 ms (10 ms steps, unchanged) | 0216 |
 | B-43 | 2026-11-05 | blik 0.6.55 (`/usr/bin/blik`) vs HEAD d9359ef (T-166, T-092), `bench.py --lut --runs 10` on public-camera, blik alone | desktop (headless) | section "T-167: what one shift+l costs ... B-43": the same on a ten-photo folder; fit copy key to screen 109.4 / 106.4 ms (plugin 93.2 / 92.1 ms, 1888 x 1416); zoomed once 94.4 / 96.2 ms (the fit copy first), the full decode's LUT 519.4 / 518.2 ms after the key | 0220 |
 | B-44 | 2026-11-05 | blik HEAD (0.6.55 + T-166, T-092), swayimg 5.7, qView 7.1, `bench.py --riffle --runs 10` on public-riffle (300 pictures; first 200, kept as `t146-set200`) | desktop (headless) | section "T-146: the held-key riffle ... B-44": Right held 10 s = 236 keys (600 ms delay, 25 a second); 23.4 / 23.4 / 23.5 pictures a second, "skipped" 2 / 1 / 1 (probe misses: blik's own count 236 of 236); gap p95 44.0 / 61.0 / 44.7 ms; settle 0 / 23.2 / 0 ms; CPU 5.4 / 15.0 / 6.8 s; VmHWM growth 184 / 143 / 345 MB | 0221 |
-| B-45 | 2026-11-05 | blik 0.6.37 and 0.6.39 (rebuilt from their tags, that era's bench-build features) vs HEAD (0.6.55 + T-166, T-092), `bench.py --next --runs 10` on public-camera, blik alone | desktop (headless) | section "T-110: the next picture's one-frame step ... B-45": next_t_image median 22.2 / 21.7 / 25.9 ms (11 runs each); DP-1's 0.6.37 -> 0.6.39 step does not show headless; HEAD 10 of 11 runs in the probe's upper group (T-168); next_vmhwm 331 / 293 / 269 MB | 0222 |
+| B-45 | 2026-11-05 | blik 0.6.37 and 0.6.39 (rebuilt from their tags, that era's bench-build features) vs HEAD (0.6.55 + T-166, T-092), `bench.py --next --runs 10` on public-camera, blik alone | desktop (headless) | section "T-110: the next picture's one-frame step ... B-45": next_t_image median 22.2 / 21.7 / 25.9 ms (11 runs each); DP-1's 0.6.37 -> 0.6.39 step does not show headless; HEAD 10 of 11 runs in the probe's upper group (T-168; the glow renderer, not a release, B-52); next_vmhwm 331 / 293 / 269 MB | 0222 |
 | B-46 | 2026-11-05 | blik HEAD (ef0e0d1) vs swayimg vs qView, `bench.py --riffle --runs 10` on public-riffle (300 pictures) | testpc, z20, laptop | asked of bench_kit (handoff 2026-11-05): B-44's riffle on the fleet's screens | - |
 | B-47 | 2026-11-05 | blik HEAD (ef0e0d1) vs mpv, `video-bench.py --set public-videos-2` (5 pairs, both conditions) | testpc, z20, laptop | asked of bench_kit (handoff 2026-11-05): batch 2 (T-127, T-131) as batch 1 (B-28, B-29) | - |
 | B-48 | 2026-11-05 | swayimg, `bench.py --set public-sizes --next --runs 15 --probe-trace`, sway's debug log | z20 | asked of bench_kit (handoff 2026-11-05): T-152, whether swayimg never draws its next or the probe never sees it | - |
 | B-49 | 2026-11-05 | blik 0.6.56 (the package) vs swayimg 5.7 vs qView 7.1, `bench.py --full-cold --full-cold-sudo --full-cold-runs 5 --runs 0` on public-camera (the owner's run, page cache dropped and an empty cache folder before each open) | desktop (headless) | section "T-145: a cold start ... B-49": picture on screen first-run 90.7 / 148.7 / 176.6 ms, full-cold 187.4 / 247.7 / 235.2 ms (median of 5; +97 / +99 / +59); window mapped cold 125.1 / 211.3 / 148.5 ms; blik's `t_app_new` 19 -> 69 ms, decode 41.3 -> 52.2 ms; CPU 110 / 310 / 180 ms; VmHWM 124 / 230 / 308 MiB | 0223 |
 | B-50 | 2026-11-05 | Celluloid 0.30 vs Haruna 1.9 vs VLC 3.0.24 (with vlc-plugin-ffmpeg), `video-bench.py --players celluloid,haruna,vlc --pairs 1 --conditions fullscreen --no-grid` on public-videos-1 (24 clips) | desktop (headless) | section "T-147: videos in Celluloid, Haruna and VLC ... B-50": 72 of 72 valid, 0 drops everywhere; CPU 20.7 / 3.1 / 2.6 % (VLC 13-78 % on AV1 and 1080p HEVC 10-bit); first frame 990 / 607 / 319 ms; seek 10 s 177 / 150 ms, VLC no seek rows | 0224 |
 | B-51 | 2026-11-05 | blik vs mpv vs Celluloid vs Haruna vs VLC, `video-bench.py --players blik,mpv,celluloid,haruna,vlc --pairs 1 --no-grid` on public-videos-1, both conditions | testpc, z20, laptop | asked of bench_kit (handoff 2026-11-05, rewritten): T-147's players on the fleet's screens, beside blik and mpv on one boot | - |
+| B-52 | 2026-11-06 | blik HEAD (7e649ce) built without `video` (vulkan) vs with it (glow, D-179), `bench.py --next --runs 10` on public-camera, blik alone | desktop (headless) | section "T-168: HEAD's next picture on vulkan and on glow ... B-52": next_t_image median 22.2 / 27.0 ms, 4 / 7 of 11 runs in the probe's upper group; vulkan lands with 0.6.37 / 0.6.39 (B-45), so B-45's later HEAD is the renderer, not a release; next_vmhwm 325 / 313 MB | 0225 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -270,6 +271,21 @@ last pair). One run of each was thrown out: the jobs resumed during it (probe ca
   about 7 ms of probe drift: about 33 ms, not 40. The dlopen2 pair ran at load1 5.75 / 4.91 (the
   jobs just stopped, the average still falling), past bench.py's load check with `--force`.
 
+## T-168: HEAD's next picture on vulkan and on glow, headless (2026-11-06, B-52)
+`BLIK_BIN=B python -I bench/bench.py --rig headless --viewers blik --set public-camera --next
+--runs 10 --tag t168-{novideo,video}` on desktop, B = HEAD (7e649ce) built with `cargo build
+--release -p blik --no-default-features --features
+turbo,avif-out,heif,libwebp,png-squeeze,jxl,ipc,http,chrome-icons,wasm`, once as it is (vulkan) and
+once plus `video` (glow, D-179); load1 1.66 and 1.30 at the starts (no `--force`). CSVs
+`bench/results/2026-11-06-desktop-public-camera-headless-t168-{novideo,video}.csv`.
+
+next_t_image, each of the 11 runs, ms:
+- vulkan: 22.2 17.1 28.5 27.9 29.8 22.1 17.2 29.5 20.4 22.7 22.1 (median 22.2, 4 of 11 above 23.5)
+- glow: 21.4 20.5 27.3 27.0 27.0 29.3 27.1 12.1 27.4 23.1 29.3 (median 27.0, 7 of 11 above 23.5)
+
+On vulkan HEAD lands where 0.6.37 and 0.6.39 did in B-45 (4 of 11 in the upper group); glow is one
+probe sample later, the cost D-179 accepted (T-117: the next picture +11 %). next_vmhwm 325 / 313 MB.
+
 ## T-147: videos in Celluloid, Haruna and VLC, headless (2026-11-05, B-50)
 `python -I bench/video-bench.py --rig headless --players celluloid,haruna,vlc --pairs 1
 --conditions fullscreen --no-grid --tag t147` on desktop under busy.py, load1 1.74 at the
@@ -332,6 +348,8 @@ next_t_image (key to the next picture on screen), each of the 11 runs, ms:
 The values fall into groups 4-5 ms apart, the probe's sample interval. bench_kit's DP-1 step
 (24.0 -> 30.4 ms, 0.6.37 -> 0.6.39, journal 0151) does not show headless: 4 of 11 runs in the upper
 group on both. HEAD has 10 of 11 there, a later change (T-168). next_vmhwm 331 / 293 / 269 MB.
+Superseded in part by B-52 (journal 0225): HEAD was built with `video` and so drew on glow (D-179),
+the old builds on vulkan; HEAD on vulkan lands with them.
 
 ## T-146: the held-key riffle, headless (2026-11-05, B-44)
 `python -I bench/bench.py --rig headless --viewers blik,swayimg,qview --set public-riffle --riffle

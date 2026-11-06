@@ -40,9 +40,12 @@ the upper group; HEAD has 10 of 11.
 - **HEAD is one probe sample later than both** (25.9 vs 21.7-22.2 ms, 10 of 11 runs in the upper
   group). Not T-110's frame, a new one between 0.6.39 and 0.6.55: its own row, T-168 (S): bisect
   the tags headless. B-42 (journal 0216) measured the same 27 ms on HEAD's camera next; T-165's
-  read-ahead wake is one candidate, the egui / eframe update (T-017) another.
+  read-ahead wake is one candidate, the egui / eframe update (T-017) another. SUPERSEDED by
+  journal 0225 (B-52): HEAD had `video` and so drew on glow (D-179), the old builds on vulkan;
+  HEAD on vulkan lands with them, no release moved it.
 - Memory over the next (`next_vmhwm`): 331 / 293 / 269 MB, falling with each release (T-050's
-  thumbnails, T-143's single buffer).
+  thumbnails, T-143's single buffer). SUPERSEDED by journal 0225: the same code gave 313 MB a day
+  later, so the spread between days is larger than these steps.
 
 ## Key files walked
 - `bench/bench.py` - `BLIK_BIN` (unchanged); the builds live in the session's scratch.

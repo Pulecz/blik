@@ -46,6 +46,16 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-06 - A renderer difference reported as a regression between releases (short)
+- What failed: journal 0222 (B-45) and the session's report told the owner HEAD's next picture had
+  got one probe sample slower "between 0.6.39 and 0.6.55" and opened T-168 to bisect the tags.
+- Caught by: the session, before bisecting, reading the runs' manifests (2026-11-06).
+- Cause: the old releases were built without `video`, HEAD with it (`just bench-build`), so HEAD
+  drew on glow and the old ones on vulkan (D-179); the manifests listed the features, unread.
+- Fix: journal 0225 (B-52): HEAD on vulkan lands with 0.6.37 / 0.6.39; 0222's claim superseded.
+- Lesson: builds compared across releases get one feature list, checked in their manifests'
+  `tested.version` before a difference is called a regression.
+
 ## 2026-11-05 - Subtitle Edit started on the owner's screen during T-131 (short)
 - What failed: to make a bitmap (dvdsub) subtitle track, the session ran `subtitleedit
   /convert gull.srt VobSub` with its own environment, so the GUI program reached the owner's

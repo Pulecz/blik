@@ -201,6 +201,8 @@ TAGGED (H-90). shift+l on a one-photo folder takes the fit copy (T-166, journal 
 bench_kit = 0.6.56 TAGGED (H-92). T-145 filed (journal 0223, B-49: the picture on screen with the page
 cache dropped 187 / 248 / 235 ms for blik / swayimg / qView). T-147 `--players` (Celluloid, Haruna, VLC;
 journal 0224, B-50: none drops a frame headless, Celluloid 21 % CPU, VLC no seek rows); its fleet run B-51 asked.
+VLC keeps no seek rows (D-223); T-139 plays in the selected grid cell (D-224). T-168 closed (journal 0225,
+B-52): HEAD's later next picture is the glow renderer of a `video` build (D-179), not a release.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
