@@ -1,6 +1,8 @@
 #!/usr/bin/env python
 """Spike S27 driver (RUN.md, D-225): six 1080p clips with sound as six tiles in the spike's one glow
-window, against the same clips in six mpv windows placed in the same 3 x 2 grid, inside bench_kit's
+window, against the same clips in six blik windows placed in the same 3 x 2 grid the way a media library organizer places
+them today (floating, no border, by pid; a media library organizer internal/mpv/tile.go), optionally six mpv windows too
+(reported, not judged), inside bench_kit's
 private headless sway with its private PipeWire (never the owner's screen or sound). Every core is read
 over its own mpv JSON socket: dropped and delayed frames, hardware decode, audio output; the processes'
 CPU from /proc and VRAM from fdinfo (bench_kit's gpumem probe, as bench.py).
@@ -9,6 +11,7 @@ usage (from blik's root, ONLY on the owner's word; after `cargo build --release 
 spikes/video_tiles):
     python -I ../bench_kit/tools/busy.py -- python -I spikes/video_tiles/run.py --dry
     python -I ../bench_kit/tools/busy.py -- python -I spikes/video_tiles/run.py [--runs 3] [--secs 30]
+        [--players tiles,bliks[,mpv]] [BLIK=/usr/bin/blik]
 Prints one `RUN {json}` line per run, writes results/<date>-<tag>.csv and the bar's lines.
 """
 
@@ -26,6 +29,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
 SPIKE = ROOT / "spikes" / "video_tiles" / "target" / "release" / "blik-video-tiles-spike"
+BLIK = Path(os.environ.get("BLIK", "/usr/bin/blik"))
 SCRATCH = ROOT / "bench" / "scratch" / "s27"
 RESULTS = ROOT / "spikes" / "video_tiles" / "results"
 VIDEOS = ROOT / "bench" / "images" / "public-videos-1"
@@ -59,9 +63,31 @@ def wait_quiet(limit=120):
     return True
 
 
+def blik_argv(i, clip, sock, sound):
+    """One blik as a media library organizer starts it for a video (its socket; mpv options only through `--mpv-config`,
+    a media library organizer internal/mpv/mpv.go blikArgs), the clip alone (`--single`), minimal chrome, looped."""
+    d = SCRATCH / "bliks"
+    conf = d / "blik.toml"
+    conf.write_text('[ui]\nchrome = "minimal"\n')
+    mpvdir = d / f"mpv-{i}"
+    mpvdir.mkdir(parents=True, exist_ok=True)
+    mute = "no" if sound == "all" or i == 0 else "yes"
+    (mpvdir / "mpv.conf").write_text(f"loop-file=inf\nhwdec=auto-safe\nmute={mute}\n"
+                                     f"audio-client-name=blik-{i}\n")
+    return [str(BLIK), "--config", str(conf), f"--mpv-config={mpvdir}", f"--input-ipc-server={sock}",
+            "--single", str(clip)]
+
+
+def mpv_argv(i, clip, sock, sound):
+    return ["mpv", "--no-config", "--vo=gpu", "--hwdec=auto-safe", "--loop-file=inf", "--osc=no",
+            "--terminal=no", f"--input-ipc-server={sock}", f"--audio-client-name=mpv-{i}",
+            f"--mute={'no' if sound == 'all' or i == 0 else 'yes'}", str(clip)]
+
+
 def launch(rig, player, clips, sound):
-    """The processes and one socket per tile. `tiles`: the spike, one process; `mpv`: six mpv windows,
-    each floated into its cell of the same 3 x 2 grid the spike draws."""
+    """The processes and one socket per tile. `tiles`: the spike, one process; `bliks` (the baseline,
+    D-225) and `mpv`: one window per clip, each floated without a border into its cell of the same
+    3 x 2 grid the spike draws, by pid, as a media library organizer's swayTiler does."""
     socks = [SCRATCH / player / f"tile-{i}.sock" for i in range(len(clips))]
     (SCRATCH / player).mkdir(parents=True, exist_ok=True)
     for s in socks:
@@ -77,15 +103,13 @@ def launch(rig, player, clips, sound):
     w, h = ow // cols, oh // rows
     procs = []
     for i, (clip, sock) in enumerate(zip(clips, socks)):
-        argv = ["mpv", "--no-config", "--vo=gpu", "--hwdec=auto-safe", "--loop-file=inf", "--osc=no",
-                "--terminal=no", f"--input-ipc-server={sock}", f"--audio-client-name=mpv-{i}",
-                f"--mute={'no' if sound == 'all' or i == 0 else 'yes'}", str(clip)]
+        argv = (blik_argv if player == "bliks" else mpv_argv)(i, clip, sock, sound)
         p = Proc(argv, env, cwd=SCRATCH)
         procs.append(p)
         pid = p.proc.pid
         mapped = wait_for(lambda pid=pid: f'"pid": {pid}' in swaymsg(drv, "-t", "get_tree").stdout, 10)
         if not mapped:
-            raise RuntimeError(f"mpv {i} mapped no window")
+            raise RuntimeError(f"{player} {i} mapped no window")
         x, y = ox + (i % cols) * w, oy + (i // cols) * h
         swaymsg(drv, f"[pid={pid}] floating enable, border none, resize set {w} {h}, "
                      f"move absolute position {x} {y}")
@@ -130,7 +154,7 @@ def one(rig, player, run, clips, secs, sound):
     except Exception as e:  # noqa: BLE001 - recorded in the run line
         res["error"] = f"{type(e).__name__}: {e}"
     finally:
-        # the spike closes its window on its tile 0's quit; mpv quits per socket
+        # the spike closes its window on its tile 0's quit; a blik or an mpv quits per socket
         for ipc in ipcs[: 1 if player == "tiles" else len(ipcs)]:
             ipc.cmd("quit", timeout=2)
         for ipc in ipcs:
@@ -149,26 +173,37 @@ def one(rig, player, run, clips, secs, sound):
 
 
 def bar(runs, n):
-    """D-225's lines from the judged runs: PASS needs every one."""
+    """D-225's lines from the judged runs, the spike against six bliks: PASS needs every one. Six mpv
+    windows, when run, are printed beside as a reference only."""
     ok = [r for r in runs if "error" not in r]
     tiles = [r for r in ok if r["player"] == "tiles"]
-    mpv = [r for r in ok if r["player"] == "mpv"]
+    base = [r for r in ok if r["player"] == "bliks"]
     lines = []
-    if not tiles or not mpv:
-        return [("runs without an error for both players", False, f"tiles {len(tiles)}, mpv {len(mpv)}")]
+    if not tiles or not base:
+        return [("runs without an error for the spike and the bliks", False,
+                 f"tiles {len(tiles)}, bliks {len(base)}")]
     drops = [t["frame-drop-count"] for r in tiles for t in r["tiles"]]
     lines.append(("0 dropped frames in every tile", len(drops) == n * len(tiles) and max(drops) == 0,
                   f"max {max(drops)}; delayed {[t['vo-delayed-frame-count'] for r in tiles for t in r['tiles']]}"))
-    cpu_t, cpu_m = statistics.median(r["cpu_pct"] for r in tiles), statistics.median(r["cpu_pct"] for r in mpv)
-    lines.append(("CPU at most 1.5x or 2 points over six mpv", cpu_t <= 1.5 * cpu_m or cpu_t - cpu_m <= 2.0,
-                  f"tiles {cpu_t:.1f} % against mpv {cpu_m:.1f} % ({cpu_t / max(cpu_m, 0.1):.2f}x)"))
-    v_t, v_m = statistics.median(r["vram_kib"] for r in tiles), statistics.median(r["vram_kib"] for r in mpv)
-    lines.append(("VRAM at most 1.5x six mpv", v_m > 0 and v_t <= 1.5 * v_m,
-                  f"tiles {v_t / 1024:.0f} MB against mpv {v_m / 1024:.0f} MB ({v_t / max(v_m, 1):.2f}x)"))
+    cpu_t = statistics.median(r["cpu_pct"] for r in tiles)
+    cpu_b = statistics.median(r["cpu_pct"] for r in base)
+    lines.append(("CPU at most 1.5x or 2 points over six bliks", cpu_t <= 1.5 * cpu_b or cpu_t - cpu_b <= 2.0,
+                  f"tiles {cpu_t:.1f} % against bliks {cpu_b:.1f} % ({cpu_t / max(cpu_b, 0.1):.2f}x)"))
+    v_t, v_b = statistics.median(r["vram_kib"] for r in tiles), statistics.median(r["vram_kib"] for r in base)
+    lines.append(("VRAM at most 1.5x six bliks", v_b > 0 and v_t <= 1.5 * v_b,
+                  f"tiles {v_t / 1024:.0f} MB against bliks {v_b / 1024:.0f} MB ({v_t / max(v_b, 1):.2f}x)"))
+    base_drops = [t["frame-drop-count"] for r in base for t in r["tiles"]]
+    lines.append(("(reference) the six bliks' own dropped frames", True, f"max {max(base_drops, default=0)}"))
+    ref = [r for r in ok if r["player"] == "mpv"]
+    if ref:
+        lines.append(("(reference) six mpv windows", True,
+                      f"cpu {statistics.median(r['cpu_pct'] for r in ref):.1f} %, vram "
+                      f"{statistics.median(r['vram_kib'] for r in ref) / 1024:.0f} MB"))
     hw = [t["hwdec"] for r in tiles for t in r["tiles"]]
     lines.append(("hardware decode on every core", all(h and h != "no" for h in hw), sorted(set(map(str, hw)))))
     ao = [(t["ao"], t["mute"]) for r in tiles for t in r["tiles"]]
-    lines.append(("six live audio outputs, none muted", all(a and m is False for a, m in ao), sorted(set(map(str, ao)))))
+    lines.append(("six live audio outputs, none muted", all(a and m is False for a, m in ao),
+                  sorted(set(map(str, ao)))))
     return lines
 
 
@@ -179,7 +214,15 @@ def main():
     ap.add_argument("--sound", choices=("all", "focused"), default="all")
     ap.add_argument("--dry", action="store_true", help="2 tiles, 1 run, 8 s: does every core answer")
     ap.add_argument("--tag", default="s27")
+    ap.add_argument("--players", default="tiles,bliks", help="tiles,bliks[,mpv]: the spike, the baseline, a reference")
     a = ap.parse_args()
+    players = [p for p in a.players.split(",") if p]
+    if not set(players) <= {"tiles", "bliks", "mpv"} or "tiles" not in players:
+        print(f"--players {a.players}: tiles plus any of bliks, mpv", file=sys.stderr)
+        return 2
+    if "bliks" in players and not BLIK.exists():
+        print(f"no {BLIK} (BLIK= picks another blik with `video`)", file=sys.stderr)
+        return 2
     if not SPIKE.exists():
         print(f"no {SPIKE}: cargo build --release --offline in spikes/video_tiles", file=sys.stderr)
         return 2
@@ -201,7 +244,7 @@ def main():
     out = []
     try:
         for run in range(runs):
-            order = ("tiles", "mpv") if run % 2 == 0 else ("mpv", "tiles")
+            order = players if run % 2 == 0 else players[::-1]
             for player in order:
                 if not wait_quiet():
                     print(f"FAIL  load1 {os.getloadavg()[0]:.2f} stayed above {LOAD_MAX} for 120 s: stopped",

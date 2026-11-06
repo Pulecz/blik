@@ -6,22 +6,27 @@ benchmark later". The build and the runs below start only on the owner's word.
 
 **Risk (T-160, D-210, D-219):** a media library organizer's tiles (T-161) put several videos in one blik window, each
 its own libmpv core and OpenGL render context drawn by blik's one glow window. Does one window
-thread rendering six of them keep every frame, at a CPU and VRAM cost near six separate mpv
-windows'? No tool found by the searches (DESIGN 1, 2026-11-06; SURVEY "Several videos in one
-window") does this with libmpv: GridPlayer (the closest in feature) runs libVLC in worker
-processes.
+thread rendering six of them keep every frame, at a CPU and VRAM cost near six blik windows',
+which a media library organizer already places on sway and which play fine (the owner, 2026-11-06: "the issue is the
+organizing of each window in that player")? What one window adds is organising the tiles inside
+blik (T-161); this spike checks it costs no playback. No tool found by the searches (DESIGN 1,
+2026-11-06; SURVEY "Several videos in one window") does this with libmpv: GridPlayer (the
+closest in feature) runs libVLC in worker processes.
 
 **Criterion (D-225, written before the run, the owner's bar of 2026-11-06):** six CC0 1080p
 clips with sound (public-videos-1: granvia-snow and supertree-night, each H.264, HEVC 10-bit
 and AV1, 59.94 fps, 20 s, looped) as six tiles (3 x 2) in one 3440x1440 glow window, each its
 own core and render context, `hwdec=auto-safe`, all six with sound, against the same clips in
-six mpv windows (`--vo=gpu --hwdec=auto-safe --no-config`) floated into the same 3 x 2 grid;
-headless on bench_kit's rig (its output copies DP-1's mode; its own PipeWire), 30 s of play
-after all six have started, 3 runs alternating the order. PASS needs all of:
+six blik windows (/usr/bin/blik 0.6.57, as a media library organizer starts it: its socket, `--mpv-config` with
+`loop-file=inf`, `hwdec=auto-safe`, `mute=no`; `--single`, minimal chrome) floated without a
+border into the same 3 x 2 grid by pid, as a media library organizer's swayTiler does (six mpv windows,
+`--players tiles,bliks,mpv`, are a reference only); headless on bench_kit's rig (its output
+copies DP-1's mode; its own PipeWire), 30 s of play after all six have started, 3 runs
+alternating the order. PASS needs all of:
 - 0 dropped frames in every tile (`frame-drop-count`; `vo-delayed-frame-count` and
   `decoder-frame-drop-count` reported);
-- the spike's CPU at most 1.5x, or at most 2 points over, the six mpv processes' sum (medians);
-- the spike's VRAM (fdinfo, mid-run) at most 1.5x the six mpv processes' sum (medians);
+- the spike's CPU at most 1.5x, or at most 2 points over, the six blik processes' sum (medians);
+- the spike's VRAM (fdinfo, mid-run) at most 1.5x the six blik processes' sum (medians);
 - `hwdec-current` set and not "no" on every core;
 - six live audio outputs (`current-ao` set, `mute` false on every core).
 
