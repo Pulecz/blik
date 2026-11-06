@@ -126,16 +126,19 @@ impl Tiles {
         self.tiles.get(self.focus)
     }
 
-    /// Lay the tiles out by `layout` from the next frame; the focused tile's mpv shows its name.
-    pub(crate) fn set_layout(&mut self, layout: Layout, verbose: bool) {
-        self.layout = layout;
-        let text = format!("layout: {}", layout.name());
-        if let Some(v) = self.tiles.get(self.focus).and_then(|t| t.video.as_ref()) {
-            v.command(&["show-text", &text, "1500"]);
+    /// Lay the tiles out by `layout` from the next frame. Returns the status plate's line when the
+    /// layout changed (T-177): the plate (D-150), not the focused tile's mpv `show-text`, which on
+    /// the owner's screen was a 14 px corner text for 1.5 s over a bright clip and went unseen (H-97).
+    /// A set to the layout already shown says nothing (a media library organizer sets it once per tile).
+    pub(crate) fn set_layout(&mut self, layout: Layout, verbose: bool) -> Option<String> {
+        if layout == self.layout {
+            return None;
         }
+        self.layout = layout;
         if verbose {
             println!("blik: tiles layout {}", layout.name());
         }
+        Some(format!("tiles: layout {}", layout.name()))
     }
 
     /// Where tile `i` shows now: the whole area when it fills the window, else its layout cell.
@@ -521,7 +524,11 @@ impl App {
             }
             Command::TilesLayout => {
                 let next = t.layout.next_tile_layout();
-                t.set_layout(next, verbose);
+                if let Some(line) = t.set_layout(next, verbose) {
+                    self.status = Some(line);
+                }
+                ctx.request_repaint();
+                return;
             }
             Command::TileClose => {
                 let i = t.focus;

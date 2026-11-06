@@ -698,7 +698,9 @@ impl App {
             let layout = Layout::from_name(name)
                 .filter(|l| Layout::TILES.contains(l))
                 .ok_or_else(|| proto::ERR_PARAM.to_string())?;
-            t.set_layout(layout, verbose);
+            if let Some(line) = t.set_layout(layout, verbose) {
+                self.status = Some(line);
+            }
             Ok(Value::Null)
         }
         #[cfg(not(feature = "video"))]

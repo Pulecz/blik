@@ -46,6 +46,20 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-06 - alt+l's layout name went unseen on the owner's screen (short)
+- What failed: 0.6.60 showed the tiles' layout name as the focused tile's mpv `show-text` for
+  1.5 s. In H-97 the owner did not see it ("I did not see 'layout: best'").
+- Caught by: the owner, in H-97. It was the one part of T-170 that no headless check covered.
+- Cause: the text works, but it is hard to see. A headless shot at +0.3 s shows `layout: centre`
+  in the tile's top-left corner, about 85x14 px of white with a thin outline: mpv's OSD font
+  (30 at 720 lines) is scaled to the tile's height. It sat over a bright clip (snow) for 1.5 s,
+  while the eye followed the tiles moving.
+- Fix: this commit (T-177): the name goes on blik's own status plate (D-150: a dark plate,
+  fades in 5 s), only when the layout changes. A video-test check sees the plate light up after
+  alt+l, after the start hint has faded.
+- Lesson: feedback for a key goes where blik's other feedback goes (the plate), and every
+  visible part of a done-when gets a headless screenshot check before the owner's look.
+
 ## 2026-11-06 - h97.sh went on past a failed version check (short)
 - What failed: the owner ran h97.sh before the package install; its version check printed
   `CHECK FAIL: blik --version (expected 0.6.60, got 0.6.59)` and the script went on to the GUI

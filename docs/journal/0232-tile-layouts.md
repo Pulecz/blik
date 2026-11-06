@@ -48,8 +48,9 @@ takes the set, and the whole window follows.
 
 ## The key and the property
 - alt+l (`[keys.tiles]`, command `tiles_layout`) moves to the next of grid, centre, best. The
-  focused tile's mpv shows `layout: centre` for 1.5 s (its `show-text`), and `--verbose` prints
-  `blik: tiles layout centre`.
+  focused tile's mpv shows `layout: centre` for 1.5 s (its `show-text`; SUPERSEDED 2026-11-06 by
+  T-177: the owner did not see it in H-97, so the name goes on blik's status plate, POSTMORTEM),
+  and `--verbose` prints `blik: tiles layout centre`.
 - `blik-tiles-layout` reads the layout's name on the window's socket and on every tile's socket
   (null without tiles), takes a set there (a name outside the three is "invalid parameter", and
   the line never reaches a tile's mpv), and observers see each change.
@@ -102,7 +103,8 @@ takes the set, and the whole window follows.
   belongs to the selection, not to one player). **Would break if:** two controllers drive one
   tiles window with different templates: the last set wins.
 - **Risk:** the `show-text` name goes to the focused tile's mpv only. While that tile is starting
-  (no core yet) nothing shows; the layout still changes.
+  (no core yet) nothing shows; the layout still changes. (It broke the other way: the name showed
+  but too small to see, T-177.)
 
 ## The owner's package test (H-97, 2026-11-06)
 - First run: the version check FAILed (0.6.59; the `pacman -U` step had not run, pacman.log has no

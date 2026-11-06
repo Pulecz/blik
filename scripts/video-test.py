@@ -1413,6 +1413,11 @@ def tiles_part(rig, kb, ptr):
         ipc = Ipc(lsock)
         check("the window socket's blik-tiles-layout reads best", ipc.get("blik-tiles-layout") == "best",
               ipc.get("blik-tiles-layout"))
+        # T-177: the layout's name goes on blik's status plate (bottom left, below the tiles in
+        # centre and best). The start hint fades first, so a lit plate after alt+l is the name's.
+        wx, wy, ww, wh = window_rect(drv, b.proc.pid)
+        wait_for(lambda: b.lines("blik: status faded"), 8)
+        dark = pixels(drv, wx, wy + wh - 40, 400, 40)
         names_seen = []
         for want in ["grid", "centre", "best"]:
             tap(b, "alt+l")
@@ -1423,6 +1428,11 @@ def tiles_part(rig, kb, ptr):
         check("alt+l cycles the layout: grid -> centre -> best", names_seen == ["grid", "centre", "best"]
               and [x.split()[-1] for x in b.lines("blik: tiles layout ")] == ["grid", "centre", "best"],
               (names_seen, b.lines("blik: tiles layout ")))
+        time.sleep(0.3)
+        lit = pixels(drv, wx, wy + wh - 40, 400, 40)
+        bright = (sum(1 for v in dark if v > 150), sum(1 for v in lit if v > 150))
+        check("alt+l puts the layout's name on the status plate (bottom left, dark before it)",
+              bright[0] < 20 and bright[1] > 200, bright)
         middle = rc[0][0] + rc[0][2] <= rc[1][0] + 1 and rc[1][0] + rc[1][2] <= rc[2][0] + 1
         check("centre: tile 2 in the middle at twice a side tile's width, tiles 1 and 3 at the top corners",
               middle and abs(rc[1][2] - 2 * rc[0][2]) < 2 and abs(rc[0][1] - rc[2][1]) < 1, rc)
