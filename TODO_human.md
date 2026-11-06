@@ -22,7 +22,15 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-(nothing)
+- **H-95** (2026-11-06, closes T-169 with your look; tags 0.6.59) blik 0.6.59: a socket per
+  video tile (T-169, D-227). `blik --tile-into=WINDOW --input-ipc-server=OWN FILE` adds a tile to
+  the tiles window answering on WINDOW, starting that window when none answers, and waits until
+  its tile closes, as a media library organizer will start it in place of a player. The session built the package
+  itself (D-228); you only install it.
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.59-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h95.sh` (about 2 minutes; it says
+     what to press and asks y / n).
+  Report back: "done" (the session reads h95.log).
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
