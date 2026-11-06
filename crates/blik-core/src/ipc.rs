@@ -63,6 +63,9 @@ pub enum Prop {
     /// The playlist indexes the collage draws, in placement order; `[]` without a collage page
     /// (T-158, D-211). Read-only.
     Collage,
+    /// The video tiles' layout, `grid` | `centre` | `best`, on the window's and every tile's socket;
+    /// null without tiles (T-170, D-229).
+    TilesLayout,
     Other(String),
 }
 
@@ -78,6 +81,7 @@ impl Prop {
             "force-media-title" => Prop::ForceMediaTitle,
             "loop-file" => Prop::LoopFile,
             "blik-collage" => Prop::Collage,
+            "blik-tiles-layout" => Prop::TilesLayout,
             other => Prop::Other(other.to_string()),
         }
     }
@@ -93,6 +97,7 @@ impl Prop {
             Prop::ForceMediaTitle => "force-media-title",
             Prop::LoopFile => "loop-file",
             Prop::Collage => "blik-collage",
+            Prop::TilesLayout => "blik-tiles-layout",
             Prop::Other(n) => n,
         }
     }
@@ -108,6 +113,9 @@ pub enum SetProp {
     ForceMediaTitle(String),
     /// `inf` (true) holds the slideshow on the item; `no` (false) lets it advance.
     LoopFile(bool),
+    /// A layout's name for the video tiles (T-170, D-229), checked where it is set (a wrong one is
+    /// "invalid parameter" from blik, never a line passed on to a tile's mpv).
+    TilesLayout(String),
 }
 
 impl SetProp {
@@ -134,6 +142,10 @@ impl SetProp {
                     n => n.parse::<i64>().map_err(|_| ERR_PARAM)? != 0,
                 },
                 _ => return Err(ERR_PARAM),
+            }),
+            Prop::TilesLayout => SetProp::TilesLayout(match value {
+                Value::String(s) => s.clone(),
+                other => other.to_string(),
             }),
             Prop::PlaylistCount | Prop::Path | Prop::Focused | Prop::Collage => {
                 return Err(ERR_UNAVAILABLE)
@@ -557,6 +569,15 @@ mod tests {
         assert_eq!(
             cmd(r#"{"command":["set_property","loop-file","no"]}"#),
             Ok(IpcCommand::Set(SetProp::LoopFile(false)))
+        );
+        // the tiles' layout (D-229): get and set by name, checked by blik where it is set
+        assert_eq!(
+            cmd(r#"{"command":["get_property","blik-tiles-layout"]}"#),
+            Ok(IpcCommand::Get(Prop::TilesLayout))
+        );
+        assert_eq!(
+            cmd(r#"{"command":["set_property","blik-tiles-layout","centre"]}"#),
+            Ok(IpcCommand::Set(SetProp::TilesLayout("centre".to_string())))
         );
         assert_eq!(
             cmd(r#"{"command":["show-text","playing 3",4000]}"#),

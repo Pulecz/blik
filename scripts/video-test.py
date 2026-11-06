@@ -1386,6 +1386,65 @@ def tiles_part(rig, kb, ptr):
     finally:
         b.stop()
 
+    # T-170, D-229: `--tiles=best`, alt+l's cycle, the window socket's `blik-tiles-layout`, the config key
+    lsock = SCRATCH / "tiles-layout.sock"
+    lsock.unlink(missing_ok=True)
+    b = Proc([str(BLIK), "--verbose", "--tiles=best", "--config", str(config("tiles-best")),
+              f"--input-ipc-server={lsock}"] + [str(n) for n in names[:3]],
+             rig.env_for("blik-video-tiles-best", fresh=True))
+    ipc = None
+
+    def laid(b, layout):
+        """The last layout line names `layout` and holds 3 rects past 90 % of the window's width."""
+        lines = [x for x in b.lines("blik: tiles 3 ") if " focus " in x]
+        return lines and lines[-1].split()[3] == layout and len(tile_rects(b)[2]) == 3 \
+            and max(r[0] + r[2] for r in tile_rects(b)[2]) > b.ww * 0.9
+
+    try:
+        wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ up")) >= 3, 15)
+        has_focus(drv, b)
+        b.ww = window_rect(drv, b.proc.pid)[2]
+        wait_for(lambda: laid(b, "best"), 5)
+        _, _, r = tile_rects(b)
+        stacked = abs(r[1][0] - r[2][0]) < 1 and r[1][0] >= r[0][0] + r[0][2] - 1 and r[1][1] < r[2][1]
+        check("--tiles=best with 3 videos: tile 1 big, tiles 2 and 3 stacked on its right, 16:9 each",
+              b.lines("blik: tiles open 3 for 3 files (best)") and stacked
+              and r[0][2] > 1.4 * r[1][2] and all(abs(x[2] / x[3] - 16 / 9) < 0.02 for x in r), r)
+        ipc = Ipc(lsock)
+        check("the window socket's blik-tiles-layout reads best", ipc.get("blik-tiles-layout") == "best",
+              ipc.get("blik-tiles-layout"))
+        names_seen = []
+        for want in ["grid", "centre", "best"]:
+            tap(b, "alt+l")
+            ok = wait_for(lambda: laid(b, want), 3)
+            names_seen.append(want if ok else tile_rects(b))
+            if want == "centre":
+                _, _, rc = tile_rects(b)
+        check("alt+l cycles the layout: grid -> centre -> best", names_seen == ["grid", "centre", "best"]
+              and [x.split()[-1] for x in b.lines("blik: tiles layout ")] == ["grid", "centre", "best"],
+              (names_seen, b.lines("blik: tiles layout ")))
+        middle = rc[0][0] + rc[0][2] <= rc[1][0] + 1 and rc[1][0] + rc[1][2] <= rc[2][0] + 1
+        check("centre: tile 2 in the middle at twice a side tile's width, tiles 1 and 3 at the top corners",
+              middle and abs(rc[1][2] - 2 * rc[0][2]) < 2 and abs(rc[0][1] - rc[2][1]) < 1, rc)
+        r_set = ipc.cmd("set_property", "blik-tiles-layout", "centre")
+        r_bad = ipc.cmd("set_property", "blik-tiles-layout", "masonry")
+        check("set_property blik-tiles-layout on the window socket lays the tiles out; masonry is refused",
+              r_set.get("error") == "success" and wait_for(lambda: laid(b, "centre"), 3)
+              and r_bad.get("error") == "invalid parameter" and ipc.get("blik-tiles-layout") == "centre",
+              (r_set, r_bad, ipc.get("blik-tiles-layout")))
+    finally:
+        if ipc:
+            ipc.close()
+        b.stop()
+    b = Proc([str(BLIK), "--verbose", "--tiles", "--config",
+              str(config("tiles-centre", '\n[video]\ntiles_layout = "centre"\n'))] + [str(n) for n in names[:3]],
+             rig.env_for("blik-video-tiles-centre", fresh=True))
+    try:
+        check('[video] tiles_layout = "centre" opens the tiles in centre',
+              wait_for(lambda: b.lines("blik: tiles open 3 for 3 files (centre)"), 10), b.lines("blik: tiles open"))
+    finally:
+        b.stop()
+
     # shift+w from the viewer on the first picture: the folder's videos from the cursor on (all three,
     # the two pictures stay out), and shift+w goes back
     mixed = SCRATCH / "tiles-mixed"
@@ -1461,10 +1520,10 @@ def exit_code(proc, secs):
         return None
 
 
-def last_focused(ipc):
-    """The last `focused` value an observer got on this socket (None before the first)."""
+def last_focused(ipc, name="focused"):
+    """The last `focused` (or `name`) value an observer got on this socket (None before the first)."""
     with ipc.lock:
-        ev = [e for e in ipc.events if e.get("name") == "focused"]
+        ev = [e for e in ipc.events if e.get("name") == name]
     return ev[-1].get("data") if ev else None
 
 
@@ -1542,6 +1601,18 @@ def tilesock_part(rig, kb):
               first and moved, (before, last_focused(t1), last_focused(t2)))
         check("the window's socket keeps the window's `focused`", wipc.get("focused") is True,
               wipc.get("focused"))
+        # T-170, D-229: blik-tiles-layout set on one tile's socket lays out the whole window; another
+        # tile's observer sees it; a name outside the three is refused there too
+        t2.cmd("observe_property", 9, "blik-tiles-layout")
+        wait_for(lambda: last_focused(t2, "blik-tiles-layout") == "grid", 3)
+        r_set = t1.cmd("set_property", "blik-tiles-layout", "best")
+        r_bad = t1.cmd("set_property", "blik-tiles-layout", "mosaic")
+        check("set_property blik-tiles-layout on tile 1's socket lays the window out; tile 2 observes it",
+              r_set.get("error") == "success" and wait_for(lambda: w.lines("blik: tiles layout best"), 3)
+              and wait_for(lambda: last_focused(t2, "blik-tiles-layout") == "best", 3)
+              and wipc.get("blik-tiles-layout") == "best" and r_bad.get("error") == "invalid parameter",
+              (r_set, r_bad, last_focused(t2, "blik-tiles-layout"), wipc.get("blik-tiles-layout")))
+        t1.cmd("set_property", "blik-tiles-layout", "grid")
         # tile 2 (focused) binds x; x reaches tile 2's socket only, and only while tile 2 has the focus
         t2.cmd("keybind", "x", "script-message tile2 x")
         t0 = time.monotonic()

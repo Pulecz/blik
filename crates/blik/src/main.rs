@@ -3561,7 +3561,8 @@ impl App {
             | Command::TileUp
             | Command::TileDown
             | Command::TileFill
-            | Command::TileClose => {
+            | Command::TileClose
+            | Command::TilesLayout => {
                 #[cfg(feature = "video")]
                 self.tiles_command(cmd, ctx);
                 #[cfg(not(feature = "video"))]
@@ -7447,9 +7448,10 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...>
   --grid           start in the thumbnail grid instead of the viewer
   --compare-pairs A1 B1 A2 B2 ...  open the files as compare pairs: A1 the reference, B1 the
                    active pane, next / prev move both to the next pair (an even count of files)
-  --tiles[=grid]   play the videos among the files side by side in this window, each tile its own
-                   mpv with its own list ([video] tiles = 6 at most, more files dealt over them);
-                   Tab / alt+arrows move the focus, double click fills, q closes a tile; with
+  --tiles[=grid|centre|best]  play the videos among the files side by side in this window, each
+                   tile its own mpv with its own list ([video] tiles = 6 at most, more files dealt
+                   over them); Tab / alt+arrows move the focus, double click fills, q closes a tile,
+                   alt+l the next layout; with
                    --input-ipc-server=SOCK and no file the window waits for tiles (--tile-into)
   --tile-into=SOCK [--input-ipc-server=OWN] [FILE ...]  a new tile in the tiles window answering on
                    SOCK (started when nothing answers there), its own socket OWN; waits until the
@@ -7583,12 +7585,18 @@ fn usage_error(msg: &str) -> ! {
     std::process::exit(2);
 }
 
-/// `--tiles=LAYOUT` (T-161, D-226): a tile layout, or a usage error naming them.
+/// `--tiles=LAYOUT` (T-161, D-226; centre and best D-229): a tile layout, or a usage error naming them.
 fn tiles_layout(name: &str) -> blik_core::collage::Layout {
-    match name {
-        "grid" => blik_core::collage::Layout::Grid,
-        other => usage_error(&format!("--tiles: layout '{other}' is not one of grid")),
-    }
+    use blik_core::collage::Layout;
+    Layout::from_name(name)
+        .filter(|l| Layout::TILES.contains(l))
+        .unwrap_or_else(|| {
+            let names: Vec<&str> = Layout::TILES.iter().map(|l| l.name()).collect();
+            usage_error(&format!(
+                "--tiles: layout '{name}' is not one of {}",
+                names.join(" | ")
+            ))
+        })
 }
 
 /// `--keys NAME`: a known key profile, or a usage error naming the profiles.

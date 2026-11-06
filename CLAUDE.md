@@ -211,7 +211,9 @@ T-169 a socket per tile, T-170 centre / best, T-171 a later try of the collage's
 (journal 0229: `--tiles` / shift+w, `[keys.tiles]`, `[video] tile_sound`; `PARTS=tiles just video-test`)
 = 0.6.58 TAGGED (H-94). T-169 a socket per tile (D-227, journal 0230: `blik --tile-into=W
 --input-ipc-server=OWN`, blik answers `focused` per tile; `PARTS=tilesock just video-test`) = 0.6.59 TAGGED
-(H-95); the agent builds the package, the owner installs it (D-228).
+(H-95); the agent builds the package, the owner installs it (D-228). The fleet's B-54 / B-47 / B-46 / B-48
+filed (journal 0231): T-126 done, T-172 .. T-175 opened, bench.py's preflight without blik fixed; B-51 waits on
+H-96. T-170 the tiles' layouts centre / best, alt+l, `blik-tiles-layout` (D-229, journal 0232) = 0.6.60 for H-97.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

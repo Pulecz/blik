@@ -11,7 +11,11 @@ pub const GAP: f32 = 4.0;
 /// The aspect ratio assumed for a picture whose size is not known yet (a camera's 3:2).
 pub const UNKNOWN_ASPECT: f32 = 1.5;
 
-/// A collage layout (the `v` key cycles `[collage] layouts`).
+/// The shape the video tiles' `centre` and `best` cells are made for (a media library organizer's `TileAspect`, D-229): most
+/// videos are 16:9; another shape is fit inside its cell.
+pub const TILE_ASPECT: f32 = 16.0 / 9.0;
+
+/// A collage layout (the `v` key cycles `[collage] layouts`; alt+l the tiles', D-229).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Layout {
     /// Rows of equal height, each picture at its own aspect, no cropping (Flickr / Google Photos).
@@ -22,14 +26,33 @@ pub enum Layout {
     Masonry,
     /// One large picture plus a strip of the next ones.
     Featured,
+    /// Video tiles (T-170, D-229, a media library organizer's template): #2 in the middle at twice a side's width, #1 left top,
+    /// #3 right top, then down the sides.
+    Centre,
+    /// Video tiles (T-170, D-229, a media library organizer's `TileLayout`): of the grids and one big with the rest stacked
+    /// beside it, the layout whose smallest tile is biggest.
+    Best,
 }
 
 impl Layout {
+    /// The picture collage's layouts (its `[collage] layouts`).
     pub const ALL: [Layout; 4] = [
         Layout::Justified,
         Layout::Grid,
         Layout::Masonry,
         Layout::Featured,
+    ];
+
+    /// The video tiles' layouts, in alt+l's order (`--tiles=LAYOUT`, `[video] tiles_layout`, D-229).
+    pub const TILES: [Layout; 3] = [Layout::Grid, Layout::Centre, Layout::Best];
+
+    const EVERY: [Layout; 6] = [
+        Layout::Justified,
+        Layout::Grid,
+        Layout::Masonry,
+        Layout::Featured,
+        Layout::Centre,
+        Layout::Best,
     ];
 
     pub fn name(self) -> &'static str {
@@ -38,11 +61,22 @@ impl Layout {
             Layout::Grid => "grid",
             Layout::Masonry => "masonry",
             Layout::Featured => "featured",
+            Layout::Centre => "centre",
+            Layout::Best => "best",
         }
     }
 
+    /// Any layout by its name; the callers keep to their own list ([`Layout::ALL`], [`Layout::TILES`]).
     pub fn from_name(s: &str) -> Option<Layout> {
-        Layout::ALL.into_iter().find(|l| l.name() == s)
+        Layout::EVERY.into_iter().find(|l| l.name() == s)
+    }
+
+    /// The next tile layout after this one (alt+l); a picture layout starts the cycle at `grid`.
+    pub fn next_tile_layout(self) -> Layout {
+        let i = Layout::TILES.iter().position(|l| *l == self);
+        i.map_or(Layout::Grid, |i| {
+            Layout::TILES[(i + 1) % Layout::TILES.len()]
+        })
     }
 }
 
@@ -57,6 +91,8 @@ pub fn layout(kind: Layout, area: Pane, aspects: &[f32], gap: f32) -> Vec<Pane> 
         Layout::Grid => grid(area, &aspects, gap),
         Layout::Masonry => masonry(area, &aspects, gap),
         Layout::Featured => featured(area, &aspects, gap),
+        Layout::Centre => centre(area, &aspects, gap),
+        Layout::Best => best_tiles(area, &aspects, gap),
     }
 }
 
@@ -251,6 +287,140 @@ fn featured(area: Pane, aspects: &[f32], gap: f32) -> Vec<Pane> {
     }))
 }
 
+/// The biggest `aspect`-shaped size inside `w` x `h`.
+fn fit_size(w: f32, h: f32, aspect: f32) -> (f32, f32) {
+    let (w, h) = (w.max(0.0), h.max(0.0));
+    if w / aspect <= h {
+        (w, w / aspect)
+    } else {
+        (h * aspect, h)
+    }
+}
+
+/// The videos fit inside their cells, in order.
+fn fit_cells(cells: &[Pane], aspects: &[f32]) -> Vec<Pane> {
+    cells
+        .iter()
+        .zip(aspects)
+        .map(|(c, a)| fit_in(*c, *a))
+        .collect()
+}
+
+/// `centre` (D-229, a media library organizer's `centreLayout`): the second tile in the middle at twice a side tile's width,
+/// vertically centred; the first at the left top, the third at the right top, then down the sides in
+/// turn (4 under 1, 5 under 3, 6 under 4, ...). A side cell is a quarter of the width, or less when its
+/// column holds more rows; the whole is centred across the area. Cells are 16:9 ([`TILE_ASPECT`]).
+fn centre(area: Pane, aspects: &[f32], gap: f32) -> Vec<Pane> {
+    let n = aspects.len();
+    if n == 1 {
+        return vec![fit_in(area, aspects[0])];
+    }
+    let rows = n / 2; // the left column: 1, 4, 6, ... (n = 2: 1 row; n = 7: 3)
+    let cols_gaps = if n >= 3 { 2.0 } else { 1.0 };
+    let (sw, sh) = fit_size(
+        (area.w - gap * cols_gaps) / 4.0,
+        (area.h - gap * (rows as f32 - 1.0)) / rows as f32,
+        TILE_ASPECT,
+    );
+    let (cw, ch) = fit_size(2.0 * sw, area.h, TILE_ASPECT);
+    let total = sw + gap + cw + if n >= 3 { gap + sw } else { 0.0 };
+    let x0 = area.x + (area.w - total) / 2.0;
+    let mut cells = vec![Pane::new(0.0, 0.0, 0.0, 0.0); n];
+    cells[1] = Pane::new(x0 + sw + gap, area.y + (area.h - ch) / 2.0, cw, ch);
+    let (mut left, mut right) = (0.0f32, 0.0f32);
+    for (i, cell) in cells.iter_mut().enumerate() {
+        if i == 1 {
+            continue;
+        }
+        if i == 0 || (i >= 3 && i % 2 == 1) {
+            *cell = Pane::new(x0, area.y + left * (sh + gap), sw, sh);
+            left += 1.0;
+        } else {
+            *cell = Pane::new(
+                x0 + sw + gap + cw + gap,
+                area.y + right * (sh + gap),
+                sw,
+                sh,
+            );
+            right += 1.0;
+        }
+    }
+    fit_cells(&cells, aspects)
+}
+
+/// `rows` rows of equal 16:9 cells, `ceil(n / rows)` a row, a shorter last row centred; `None` when a row
+/// would be empty (a media library organizer's `gridLayout`).
+fn tile_grid(area: Pane, n: usize, rows: usize, gap: f32) -> Option<Vec<Pane>> {
+    let cols = n.div_ceil(rows);
+    if (rows - 1) * cols >= n {
+        return None;
+    }
+    let (w, h) = fit_size(
+        (area.w - gap * (cols as f32 - 1.0)) / cols as f32,
+        (area.h - gap * (rows as f32 - 1.0)) / rows as f32,
+        TILE_ASPECT,
+    );
+    let top = area.y + (area.h - (rows as f32 * h + gap * (rows as f32 - 1.0))) / 2.0;
+    let mut cells = Vec::with_capacity(n);
+    for r in 0..rows {
+        let in_row = cols.min(n - r * cols);
+        let left = area.x + (area.w - (in_row as f32 * w + gap * (in_row as f32 - 1.0))) / 2.0;
+        for c in 0..in_row {
+            cells.push(Pane::new(
+                left + c as f32 * (w + gap),
+                top + r as f32 * (h + gap),
+                w,
+                h,
+            ));
+        }
+    }
+    Some(cells)
+}
+
+/// One big 16:9 cell on the left and the other n - 1 stacked on its right, each as tall as the area
+/// allows; `None` when the big one would not be wider than the small ones (a media library organizer's `bigLayout`).
+fn tile_big(area: Pane, n: usize, gap: f32) -> Option<Vec<Pane>> {
+    let k = n - 1;
+    let (sw, sh) = fit_size(
+        area.w,
+        (area.h - gap * (k as f32 - 1.0)) / k as f32,
+        TILE_ASPECT,
+    );
+    let (bw, bh) = fit_size(area.w - sw - gap, area.h, TILE_ASPECT);
+    if bw <= sw {
+        return None;
+    }
+    let left = area.x + (area.w - bw - gap - sw) / 2.0;
+    let top = area.y + (area.h - (k as f32 * sh + gap * (k as f32 - 1.0))) / 2.0;
+    let mut cells = vec![Pane::new(left, area.y + (area.h - bh) / 2.0, bw, bh)];
+    cells.extend((0..k).map(|i| Pane::new(left + bw + gap, top + i as f32 * (sh + gap), sw, sh)));
+    Some(cells)
+}
+
+/// `best` (D-229, a media library organizer's `TileLayout`): of the grids (1 to n rows) and, from three tiles, the one big
+/// with the rest stacked beside it, the layout whose smallest video is biggest; on a tie (within a
+/// square point) the one that covers the most. The first tile takes the big place.
+fn best_tiles(area: Pane, aspects: &[f32], gap: f32) -> Vec<Pane> {
+    let n = aspects.len();
+    let smallest = |r: &[Pane]| r.iter().map(|p| p.w * p.h).fold(f32::INFINITY, f32::min);
+    let mut best: Option<(f32, f32, Vec<Pane>)> = None;
+    let candidates = (1..=n)
+        .filter_map(|rows| tile_grid(area, n, rows, gap))
+        .chain((n >= 3).then(|| tile_big(area, n, gap)).flatten());
+    for cells in candidates {
+        let rects = fit_cells(&cells, aspects);
+        let (lo, sum) = (smallest(&rects), covered(&rects));
+        let better = match &best {
+            None => true,
+            Some((blo, bsum, _)) => lo > blo + 1.0 || ((lo - blo).abs() <= 1.0 && sum > *bsum),
+        };
+        if better {
+            best = Some((lo, sum, rects));
+        }
+    }
+    best.map(|b| b.2).unwrap_or_default()
+}
+
 /// A direction for the cursor (up / down / left / right on the screen).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dir {
@@ -344,7 +514,7 @@ mod tests {
     #[test]
     fn every_layout_keeps_inside_apart_and_at_aspect() {
         let portrait = Pane::new(0.0, 0.0, 1080.0, 1920.0);
-        for kind in Layout::ALL {
+        for kind in Layout::EVERY {
             for m in mixes() {
                 check(kind, AREA, &m);
                 check(kind, portrait, &m);
@@ -391,10 +561,93 @@ mod tests {
 
     #[test]
     fn names_round_trip() {
-        for kind in Layout::ALL {
+        for kind in Layout::EVERY {
             assert_eq!(Layout::from_name(kind.name()), Some(kind));
         }
         assert_eq!(Layout::from_name("mosaic"), None);
+        // alt+l's cycle (D-229)
+        assert_eq!(Layout::Grid.next_tile_layout(), Layout::Centre);
+        assert_eq!(Layout::Centre.next_tile_layout(), Layout::Best);
+        assert_eq!(Layout::Best.next_tile_layout(), Layout::Grid);
+        assert_eq!(Layout::Masonry.next_tile_layout(), Layout::Grid);
+    }
+
+    /// a media library organizer's screen and its windows' shape, no gap: its own table tests' numbers (`internal/mpv/tile.go`).
+    const WIDE: Pane = Pane {
+        x: 0.0,
+        y: 0.0,
+        w: 3440.0,
+        h: 1440.0,
+    };
+
+    fn hd(n: usize) -> Vec<f32> {
+        vec![TILE_ASPECT; n]
+    }
+
+    /// x, y, w, h within a point of the expected (a media library organizer floors to whole pixels).
+    fn near(r: Pane, x: f32, y: f32, w: f32, h: f32) {
+        assert!(
+            (r.x - x).abs() <= 1.0
+                && (r.y - y).abs() <= 1.0
+                && (r.w - w).abs() <= 1.0
+                && (r.h - h).abs() <= 1.0,
+            "{r:?} is not {x},{y} {w}x{h}"
+        );
+    }
+
+    #[test]
+    fn best_matches_arus_one_big_and_two_stacked() {
+        // three 16:9 on 3440x1440: one 2160x1215 and two 1280x720 beside it (a media library organizer D-224)
+        let r = layout(Layout::Best, WIDE, &hd(3), 0.0);
+        near(r[0], 0.0, 112.5, 2160.0, 1215.0);
+        near(r[1], 2160.0, 0.0, 1280.0, 720.0);
+        near(r[2], 2160.0, 720.0, 1280.0, 720.0);
+        // two: side by side at half the width each (one big needs three)
+        let r = layout(Layout::Best, WIDE, &hd(2), 0.0);
+        near(r[0], 0.0, 236.25, 1720.0, 967.5);
+        near(r[1], 1720.0, 236.25, 1720.0, 967.5);
+    }
+
+    #[test]
+    fn best_gives_the_oldest_tile_the_big_place() {
+        for n in 2..=9 {
+            let r = layout(Layout::Best, WIDE, &hd(n), GAP);
+            let first = r[0].w * r[0].h;
+            assert!(r.iter().all(|o| o.w * o.h <= first + 1.0), "{n}: {r:?}");
+        }
+    }
+
+    #[test]
+    fn centre_matches_arus_numbers() {
+        // three: 860x483, 1720x967, 860x483 (a media library organizer T-586, whole pixels)
+        let r = layout(Layout::Centre, WIDE, &hd(3), 0.0);
+        near(r[0], 0.0, 0.0, 860.0, 483.75);
+        near(r[1], 860.0, 236.25, 1720.0, 967.5);
+        near(r[2], 2580.0, 0.0, 860.0, 483.75);
+        // seven: side tiles 853x480, three down each side (1, 4, 6 left; 3, 5, 7 right)
+        let r = layout(Layout::Centre, WIDE, &hd(7), 0.0);
+        for i in [0, 2, 3, 4, 5, 6] {
+            near(r[i], r[i].x, r[i].y, 853.33, 480.0);
+        }
+        // the whole (3413 wide) centred across the 3440
+        let x0 = r[0].x;
+        assert!((x0 - 13.33).abs() <= 1.0, "{r:?}");
+        near(r[1], x0 + 853.33, 240.0, 1706.67, 960.0);
+        let lefts: Vec<usize> = (0..7).filter(|i| (r[*i].x - x0).abs() < 1.0).collect();
+        assert_eq!(lefts, vec![0, 3, 5], "{r:?}");
+        near(r[3], x0, 480.0, 853.33, 480.0);
+    }
+
+    #[test]
+    fn centre_keeps_going_down_the_sides_past_seven() {
+        for n in [8, 9] {
+            let r = layout(Layout::Centre, WIDE, &hd(n), GAP);
+            let x0 = r[0].x;
+            let left = r.iter().filter(|p| (p.x - x0).abs() < 1.0).count();
+            assert_eq!(left, 4, "{n}: {r:?}");
+            let middle = r[1].w * r[1].h;
+            assert!(r.iter().all(|o| o.w * o.h <= middle + 1.0), "{n}: {r:?}");
+        }
     }
 
     #[test]

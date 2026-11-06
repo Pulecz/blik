@@ -2485,9 +2485,10 @@ three players read in RESEARCH_video-players.md and SURVEY "Video players for th
   bench sets the same mute and hwdec on all four mpv-IPC players.
 
 ## 25. Video tiles (T-161, T-169, T-170; D-210, D-219, D-225, D-226, D-227, D-229)
-RULED 2026-11-06 (D-226, D-227; the done-whens of T-161 and T-169 agreed); T-161 BUILT the same day (journal 0229,
-0.6.58; `PARTS=tiles just video-test`, 23 checks); T-169 BUILT the same day (journal 0230, 0.6.59;
-`PARTS=tilesock just video-test`, 17 checks). Several videos play side by side in one
+RULED 2026-11-06 (D-226, D-227, D-229; the done-whens of T-161, T-169 and T-170 agreed); T-161 BUILT the
+same day (journal 0229, 0.6.58; `PARTS=tiles just video-test`, 23 checks); T-169 BUILT the same day
+(journal 0230, 0.6.59; `PARTS=tilesock just video-test`, 17 checks); T-170 BUILT the same day (journal
+0232, 0.6.60; tiles 29 checks, tilesock 18). Several videos play side by side in one
 blik window, for a media library organizer (its T-530: "each tile with its own list ... each tile driven as one mpv
 is today") and for the owner's own lists. Spike S27 PASSed first (D-225, journal 0228: six
 1080p tiles with sound in one glow window, 0 drops, 0.74x the CPU of six bliks placed by
@@ -2507,7 +2508,7 @@ a media library organizer). Searches: DESIGN 1's 2026-11-06 line, SURVEY "Severa
   on wgpu `--tiles` refuses with a line.
 - **Layout:** T-161 has `grid` (the collage's grid: equal cells, the column count that gives
   the best result, each video at its own shape, 16:9 until the core reports it). T-170 (D-229,
-  RULED 2026-11-06) adds a media library organizer's two templates (its `internal/mpv/tile.go`):
+  RULED 2026-11-06) adds a media library organizer's two templates (its `internal/mpv/tile.go`), BUILT (journal 0232):
   - `centre`: tile 2 in the middle at twice a side tile's width, tile 1 left top, tile 3 right
     top, then down the sides (4 under 1, 5 under 3, ...); a side tile is a quarter of the width,
     or less when its column holds more; 8 or 9 tiles keep going down the sides (a media library organizer stops at

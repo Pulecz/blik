@@ -488,6 +488,7 @@ impl App {
             }
             IpcCommand::PlaylistNext => self.ipc_step(1),
             IpcCommand::PlaylistPrev => self.ipc_step(-1),
+            IpcCommand::Set(SetProp::TilesLayout(name)) => self.tiles_layout_set(&name, ctx),
             IpcCommand::Set(set) => self.ipc_set(set),
             IpcCommand::CyclePause => self.ipc_set(SetProp::Pause(!self.paused)),
             IpcCommand::Get(Prop::Other(name)) => match self.video_prop(&name) {
@@ -658,8 +659,53 @@ impl App {
                     self.slide_timer.restart(Instant::now());
                 }
             }
+            // ipc_run sets it (it needs the frame's context)
+            SetProp::TilesLayout(name) => return self.tiles_layout_set_later(&name),
         }
         Ok(Value::Null)
+    }
+
+    /// `blik-tiles-layout` (T-170, D-229): the tiles' layout by name; null without tiles.
+    fn tiles_layout_value(&self) -> Value {
+        #[cfg(feature = "video")]
+        if let Some(t) = self.video_tiles.as_ref() {
+            return json!(t.layout.name());
+        }
+        Value::Null
+    }
+
+    /// A set of `blik-tiles-layout` from the window's or a tile's socket: the whole window's layout,
+    /// from the next frame. A name outside grid / centre / best is "invalid parameter"; without tiles
+    /// the property is unavailable.
+    pub(crate) fn tiles_layout_set(
+        &mut self,
+        name: &str,
+        ctx: &egui::Context,
+    ) -> Result<Value, String> {
+        let r = self.tiles_layout_set_later(name);
+        ctx.request_repaint();
+        r
+    }
+
+    fn tiles_layout_set_later(&mut self, name: &str) -> Result<Value, String> {
+        #[cfg(feature = "video")]
+        {
+            use blik_core::collage::Layout;
+            let verbose = self.verbose;
+            let Some(t) = self.video_tiles.as_mut() else {
+                return Err(proto::ERR_UNAVAILABLE.to_string());
+            };
+            let layout = Layout::from_name(name)
+                .filter(|l| Layout::TILES.contains(l))
+                .ok_or_else(|| proto::ERR_PARAM.to_string())?;
+            t.set_layout(layout, verbose);
+            Ok(Value::Null)
+        }
+        #[cfg(not(feature = "video"))]
+        {
+            let _ = name;
+            Err(proto::ERR_UNAVAILABLE.to_string())
+        }
     }
 
     /// A property's current value, in mpv's JSON types.
@@ -675,6 +721,7 @@ impl App {
                     json!(ctx.input(|i| i.focused) && self.tiles_focused_number() == Some(n))
                 }
                 Prop::Collage => Value::Null,
+                Prop::TilesLayout => self.tiles_layout_value(),
                 other => self
                     .tile_video(n)
                     .and_then(|v| v.get_json(other.name()))
@@ -684,7 +731,9 @@ impl App {
         // Video tiles (T-161, D-226): the window socket answers for the focused tile, whose mpv has
         // its own list; only `focused` (the window's) and the collage's cells stay blik's.
         #[cfg(feature = "video")]
-        if self.video_tiles.is_some() && !matches!(prop, Prop::Focused | Prop::Collage) {
+        if self.video_tiles.is_some()
+            && !matches!(prop, Prop::Focused | Prop::Collage | Prop::TilesLayout)
+        {
             return self
                 .tiles_focused_video()
                 .and_then(|v| v.get_json(prop.name()))
@@ -709,6 +758,7 @@ impl App {
             Prop::LoopFile if self.loop_hold => json!("inf"),
             Prop::LoopFile => json!(false),
             Prop::Collage => json!(self.collage_indexes()),
+            Prop::TilesLayout => self.tiles_layout_value(),
             Prop::Other(name) => self.video_prop(name).unwrap_or(Value::Null),
         }
     }
@@ -743,7 +793,8 @@ impl App {
         // messages, its list (the EDL check), `quit` (that tile) and blik's own commands.
         if let Target::Tile(n) = target {
             if let Ok(
-                IpcCommand::Get(Prop::Focused | Prop::Collage)
+                IpcCommand::Get(Prop::Focused | Prop::Collage | Prop::TilesLayout)
+                | IpcCommand::Set(SetProp::TilesLayout(_))
                 | IpcCommand::Observe { .. }
                 | IpcCommand::Unobserve { .. }
                 | IpcCommand::KeyBind { .. }
@@ -783,7 +834,8 @@ impl App {
             }
             Ok(IpcCommand::CyclePause) => return Some(code(v.command(&["cycle", "pause"]))),
             Ok(
-                IpcCommand::Get(Prop::Focused | Prop::Collage)
+                IpcCommand::Get(Prop::Focused | Prop::Collage | Prop::TilesLayout)
+                | IpcCommand::Set(SetProp::TilesLayout(_))
                 | IpcCommand::Observe { .. }
                 | IpcCommand::Unobserve { .. }
                 | IpcCommand::KeyBind { .. }

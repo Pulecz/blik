@@ -121,6 +121,8 @@ pub enum Command {
     TileFill,
     /// Close the focused tile; the last one quits blik (or returns to the viewer after shift+w).
     TileClose,
+    /// The tiles' next layout: grid -> centre -> best (T-170, D-229).
+    TilesLayout,
     /// The slideshow interval `[view] slideshow_step` seconds longer / shorter (mpv's `[` / `]`).
     SlideshowSlower,
     SlideshowFaster,
@@ -353,6 +355,7 @@ impl Command {
             Command::TileDown => "tile_down",
             Command::TileFill => "tile_fill",
             Command::TileClose => "tile_close",
+            Command::TilesLayout => "tiles_layout",
             Command::SlideshowSlower => "slideshow_slower",
             Command::SlideshowFaster => "slideshow_faster",
             Command::SlideshowShuffle => "slideshow_shuffle",
@@ -435,7 +438,7 @@ impl Command {
             | CollageRight | CollageUp | CollageDown | CollagePageNext | CollagePagePrev
             | CollageSlideshowMode | CollageOpen => "collage",
             TilesToggle | TileNext | TilePrev | TileLeft | TileRight | TileUp | TileDown
-            | TileFill | TileClose => "tiles",
+            | TileFill | TileClose | TilesLayout => "tiles",
             Trash | DeletePermanent | MarkToggle | MarkClear | ToggleCullArm | MoveToTarget(_)
             | CopyToTarget(_) | Undo | Redo => "cull",
             WriteRotateCW | WriteRotateCCW | WriteFlipHorizontal | WriteFlipVertical | Crop => {
@@ -570,6 +573,7 @@ impl FromStr for Command {
             "tile_down" => Command::TileDown,
             "tile_fill" => Command::TileFill,
             "tile_close" => Command::TileClose,
+            "tiles_layout" => Command::TilesLayout,
             "slideshow_slower" => Command::SlideshowSlower,
             "slideshow_faster" => Command::SlideshowFaster,
             "slideshow_shuffle" => Command::SlideshowShuffle,
@@ -1433,6 +1437,8 @@ impl Keymap {
             (a(Down), TileDown),
             (a(Enter), TileFill),
             (p(Char('q')), TileClose),
+            // mpv 0.41 binds no Alt+l (D-229)
+            (a(Char('l')), TilesLayout),
             (s(Char('w')), TilesToggle),
             (p(F(10)), MenuBar),
             (p(F(11)), ToggleFullscreen),
@@ -1693,6 +1699,7 @@ mod tests {
         assert_eq!(look(alt(Key::Down)), Some(Command::TileDown));
         assert_eq!(look(alt(Key::Enter)), Some(Command::TileFill));
         assert_eq!(look(p(Key::Char('q'))), Some(Command::TileClose));
+        assert_eq!(look(alt(Key::Char('l'))), Some(Command::TilesLayout));
         assert_eq!(look(shift(Key::Char('w'))), Some(Command::TilesToggle));
         // mpv's keys reach the tile: arrows, space, m, <, >, digits, Enter
         for k in [
@@ -1726,6 +1733,7 @@ mod tests {
             Command::TileDown,
             Command::TileFill,
             Command::TileClose,
+            Command::TilesLayout,
         ] {
             assert_eq!(c.name().parse::<Command>(), Ok(c), "{}", c.name());
             assert_eq!(c.group(), "tiles");

@@ -90,6 +90,9 @@ pub(crate) struct Tiles {
     focus: usize,
     /// The focused tile fills the window.
     filled: bool,
+    /// The layout now (`[video] tiles_layout` or `--tiles=LAYOUT` at the open; alt+l and the socket's
+    /// `blik-tiles-layout` change it, D-229).
+    pub(crate) layout: Layout,
     /// Opened by shift+w over blik's list: the last close goes back there; `--tiles` quits instead.
     from_viewer: bool,
     /// A tile was open (a window started with none waits for its first, T-169).
@@ -121,6 +124,18 @@ fn to_rect(p: Pane) -> egui::Rect {
 impl Tiles {
     fn focused(&self) -> Option<&Tile> {
         self.tiles.get(self.focus)
+    }
+
+    /// Lay the tiles out by `layout` from the next frame; the focused tile's mpv shows its name.
+    pub(crate) fn set_layout(&mut self, layout: Layout, verbose: bool) {
+        self.layout = layout;
+        let text = format!("layout: {}", layout.name());
+        if let Some(v) = self.tiles.get(self.focus).and_then(|t| t.video.as_ref()) {
+            v.command(&["show-text", &text, "1500"]);
+        }
+        if verbose {
+            println!("blik: tiles layout {}", layout.name());
+        }
     }
 
     /// Where tile `i` shows now: the whole area when it fills the window, else its layout cell.
@@ -261,6 +276,7 @@ impl App {
             tiles,
             focus: 0,
             filled: false,
+            layout: self.tiles_cfg.layout,
             from_viewer,
             had_tiles,
             #[cfg(feature = "ipc")]
@@ -412,7 +428,7 @@ impl App {
                     .unwrap_or(UNKNOWN_ASPECT)
             })
             .collect();
-        let panes = collage::layout(cfg.layout, to_pane(area), &aspects, GAP);
+        let panes = collage::layout(t.layout, to_pane(area), &aspects, GAP);
         for (tile, p) in t.tiles.iter_mut().zip(&panes) {
             tile.rect = to_rect(*p);
         }
@@ -421,7 +437,7 @@ impl App {
             let line = format!(
                 "blik: tiles {} {} focus {n}{}: {}",
                 t.tiles.len(),
-                cfg.layout.name(),
+                t.layout.name(),
                 if t.filled { " filled" } else { "" },
                 panes
                     .iter()
@@ -502,6 +518,10 @@ impl App {
                 if verbose {
                     println!("blik: tile fill {}", if t.filled { "on" } else { "off" });
                 }
+            }
+            Command::TilesLayout => {
+                let next = t.layout.next_tile_layout();
+                t.set_layout(next, verbose);
             }
             Command::TileClose => {
                 let i = t.focus;
@@ -686,6 +706,8 @@ mod socket {
             SetProp::ImageDisplayDuration(Some(s)) => ("image-display-duration", s.to_string()),
             SetProp::ForceMediaTitle(t) => ("force-media-title", t.clone()),
             SetProp::LoopFile(hold) => ("loop-file", if *hold { "inf" } else { "no" }.to_string()),
+            // blik's own (tile_run sets it), never a core's
+            SetProp::TilesLayout(name) => ("blik-tiles-layout", name.clone()),
         }
     }
 
@@ -875,6 +897,7 @@ mod socket {
                 IpcCommand::PlaylistNext => self.tile_cmd(n, &["playlist-next"]),
                 IpcCommand::PlaylistPrev => self.tile_cmd(n, &["playlist-prev"]),
                 IpcCommand::CyclePause => self.tile_cmd(n, &["cycle", "pause"]),
+                IpcCommand::Set(SetProp::TilesLayout(name)) => self.tiles_layout_set(&name, ctx),
                 IpcCommand::Set(set) => {
                     let (name, value) = mpv_set(&set);
                     let v = self.tile_video(n).ok_or(proto::ERR_UNAVAILABLE)?;
@@ -969,6 +992,7 @@ mod tests {
                 .collect(),
             focus: 0,
             filled: false,
+            layout: Layout::Grid,
             from_viewer: true,
             had_tiles: true,
             #[cfg(feature = "ipc")]

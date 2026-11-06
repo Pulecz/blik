@@ -926,12 +926,12 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         label,
         w,
     );
-    // T-170 adds centre and best; until then grid is the only tile layout
+    // grid, centre, best (T-170, D-229)
     cfg.video_tiles_layout = crate::collage::Layout::from_name(section_choice(
         &table,
         "video",
         "tiles_layout",
-        &["grid"],
+        &crate::collage::Layout::TILES.map(crate::collage::Layout::name),
         "grid",
         label,
         w,
@@ -1216,7 +1216,12 @@ fn collage_from_toml(table: &toml::Table, label: &str, w: &mut Vec<String>) -> C
     let names: Vec<&str> = Layout::ALL.iter().map(|l| l.name()).collect();
     let mut layouts = Vec::new();
     for item in v.as_array().map(Vec::as_slice).unwrap_or_default() {
-        match item.as_str().and_then(Layout::from_name) {
+        // the picture collage's four only: centre and best are the video tiles' (D-229)
+        match item
+            .as_str()
+            .and_then(Layout::from_name)
+            .filter(|l| Layout::ALL.contains(l))
+        {
             Some(l) if !layouts.contains(&l) => layouts.push(l),
             Some(_) => {}
             None => w.push(format!(
@@ -3021,9 +3026,18 @@ mod tests {
         assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
         assert_eq!(cfg.video_tiles, 4);
         assert_eq!(cfg.video_tile_sound, TileSound::All);
-        // out of 1 ..= 9, a layout T-170 has not added yet, a wrong sound: each warns, defaults kept
+        // T-170's two (D-229)
+        for (name, kind) in [
+            ("centre", crate::collage::Layout::Centre),
+            ("best", crate::collage::Layout::Best),
+        ] {
+            let cfg = parse(&format!("[video]\ntiles_layout = \"{name}\"\n"), "t");
+            assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+            assert_eq!(cfg.video_tiles_layout, kind);
+        }
+        // out of 1 ..= 9, a picture collage layout, a wrong sound: each warns, defaults kept
         let bad = parse(
-            "[video]\ntiles = 12\ntiles_layout = \"centre\"\ntile_sound = \"one\"\n",
+            "[video]\ntiles = 12\ntiles_layout = \"masonry\"\ntile_sound = \"one\"\n",
             "t",
         );
         assert_eq!(bad.warnings.len(), 3, "{:?}", bad.warnings);
@@ -3031,6 +3045,10 @@ mod tests {
         assert_eq!(bad.video_tiles_layout, crate::collage::Layout::Grid);
         assert_eq!(bad.video_tile_sound, TileSound::Focused);
         assert_eq!(parse("[video]\ntiles = 0\n", "t").warnings.len(), 1);
+        // the picture collage keeps its four: a tile layout there warns and is left out
+        let pics = parse("[collage]\nlayouts = [\"centre\", \"grid\"]\n", "t");
+        assert_eq!(pics.collage.layouts, vec![crate::collage::Layout::Grid]);
+        assert_eq!(pics.warnings.len(), 1, "{:?}", pics.warnings);
     }
 
     #[test]
