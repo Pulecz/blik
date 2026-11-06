@@ -73,6 +73,12 @@ def differ(a, b):
     return sum(abs(a[i] - b[i]) for i in range(0, n, 5)) / max(1, len(range(0, n, 5)))
 
 
+def moved(a, b):
+    """How many bytes of two equal regions differ by more than 40 (a moving detail in a small cell,
+    which a mean over the whole region misses)."""
+    return sum(1 for x, y in zip(a, b) if abs(x - y) > 40)
+
+
 def focused_pid(drv):
     tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=drv, capture_output=True, text=True,
                                      check=True).stdout)
@@ -568,6 +574,92 @@ def grid_part(rig):
     finally:
         b.stop()
         (SCRATCH / "grid.out").write_text("\n".join(b.out) + "\n")
+
+
+def slideshow_threads(pid):
+    """How many `blik-slideshow` threads (one per active grid cell, T-139) the process has."""
+    n = 0
+    for t in Path(f"/proc/{pid}/task").iterdir():
+        try:
+            n += (t / "comm").read_text().strip() == "blik-slideshow"
+        except OSError:
+            pass  # a thread that ended while listed
+    return n
+
+
+def gridshow_part(rig, kb):
+    """T-139, D-224: the selected video cell flips through its keyframes (>= 5 different frames in 5 s,
+    the first change on the 4K HEVC clip within 0.6 s) and stops when the cursor leaves it; no worker,
+    no core and no repaint while no video cell is selected; `video_slideshow = "off"` starts none."""
+    folder = SCRATCH / "gridshow"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    shutil.copy(PICS / "cc0-camera-01.jpg", folder / "a-photo.jpg")
+    os.link(CLIPS / "hevc-2160p60.mkv", folder / "b-hevc-2160p60.mkv")
+    drv = rig.driver_env()
+
+    def tap(b, k):
+        if not has_focus(drv, b):
+            raise RuntimeError(f"blik is not focused - {k} not sent")
+        kb.tap(k)
+
+    for mode in ("selected", "off"):
+        extra = f'\n[grid]\nvideo_slideshow = "{mode}"\n'
+        b = Proc([str(BLIK), "--verbose", "--grid", "--config", str(config(f"gridshow-{mode}", extra)),
+                  str(folder)], rig.env_for(f"blik-video-gridshow-{mode}", fresh=True))
+        try:
+            wait_for(lambda b=b: b.lines("blik: video thumb "), 15)
+            time.sleep(1.0)
+            if mode == "off":
+                tap(b, "Right")
+                time.sleep(2.0)
+                check('video_slideshow = "off": the selected video cell starts no slideshow',
+                      not b.lines("blik: slideshow") and slideshow_threads(b.proc.pid) == 0, b.out[-2:])
+                continue
+            check("the cursor on a picture: no slideshow worker",
+                  not b.lines("blik: slideshow") and slideshow_threads(b.proc.pid) == 0, b.out[-2:])
+            x, y, _, _ = window_rect(drv, b.proc.pid)
+            # the clip is the second cell of the first row (160-point cells; inside the cursor ring)
+            region = (x + 160 + 12, y + 12, 136, 136)
+            base = pixels(drv, *region)
+            tap(b, "Right")
+            t0 = time.monotonic()
+            seen, first, threads = [base], None, 0
+            while time.monotonic() - t0 < 5.0:
+                img = pixels(drv, *region)
+                if first is None and moved(img, base) > 60:
+                    first = time.monotonic() - t0
+                if all(moved(img, s) > 60 for s in seen):
+                    seen.append(img)
+                threads = max(threads, slideshow_threads(b.proc.pid))
+                time.sleep(0.1)
+            starts = b.lines("blik: slideshow frame ")
+            margin = min((moved(p, q) for i, p in enumerate(seen) for q in seen[:i]), default=0)
+            check("the selected 4K HEVC cell takes >= 5 different frames in 5 s", len(seen) >= 5,
+                  f"{len(seen)} frames (the closest two {margin} bytes apart), keyframes "
+                  f"{[x.split(' at ')[1] for x in starts]}")
+            check("its first change comes within 0.6 s", first is not None and first <= 0.6,
+                  f"{first if first is None else round(first, 2)} s; {starts[:1]}")
+            # libmpv's and the decoder's threads inherit the worker's name, so count the starts
+            check("one slideshow for the one cell, its worker running",
+                  len(b.lines("blik: slideshow start ")) == 1 and threads >= 1, f"{threads} named threads")
+            # the cycle draws one frame a switch (0.7 s), not a frame a refresh: <= 3 a second
+            fps = [int(m.group(1)) for x in b.lines("blik: why:") if (m := re.search(r"\(frames (\d+),", x))]
+            check("the cycle draws at most 3 frames a second once its keyframes are in", max(fps[-2:]) <= 3,
+                  fps)
+            tap(b, "Left")
+            gone = wait_for(lambda b=b: slideshow_threads(b.proc.pid) == 0, 3)
+            check("the cursor back on the picture: the slideshow stops, its worker ends",
+                  b.lines("blik: slideshow stop ") and gone, b.out[-3:])
+            time.sleep(1.0)
+            whys, still = len(b.lines("blik: why:")), pixels(drv, *region)
+            time.sleep(2.0)
+            check("then the cell stays still and blik draws no frame for 2 s",
+                  moved(pixels(drv, *region), still) <= 60 and len(b.lines("blik: why:")) == whys,
+                  b.lines("blik: why:")[whys:][:2])
+        finally:
+            b.stop()
+            (SCRATCH / f"gridshow-{mode}.out").write_text("\n".join(b.out) + "\n")
 
 
 def end_part(rig):
@@ -1357,7 +1449,8 @@ def main():
                  "load": lambda: load_part(rig),
                  "off": lambda: off_part(rig), "profile": lambda: profile_part(rig, kb),
                  "end": lambda: end_part(rig), "riffle": lambda: riffle_part(rig, kb),
-                 "grid": lambda: grid_part(rig), "loadlist": lambda: loadlist_part(rig),
+                 "grid": lambda: grid_part(rig), "gridshow": lambda: gridshow_part(rig, kb),
+                 "loadlist": lambda: loadlist_part(rig),
                  "vulkan": lambda: vulkan_part(rig), "slideshow": lambda: slideshow_part(rig),
                  "slideshow_video": lambda: slideshow_video_part(rig), "uosc": lambda: uosc_part(rig),
                  "tools": lambda: tools_part(rig, kb), "rotated": lambda: rotated_part(rig, kb),

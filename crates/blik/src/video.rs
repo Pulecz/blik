@@ -1141,8 +1141,23 @@ struct ThumbCore {
     rot: f64,
 }
 
+/// The options a core that gathers keyframes adds (D-201, spike S23: thumbfast's; 6 keyframes of a
+/// 4K HEVC clip in 427 ms against 779 with the grid core's own).
+const KEYFRAME_OPTIONS: [(&str, &str); 5] = [
+    ("vd-lavc-skiploopfilter", "all"),
+    ("vd-lavc-fast", "yes"),
+    ("demuxer-readahead-secs", "0"),
+    ("demuxer-max-bytes", "128KiB"),
+    ("sws-scaler", "fast-bilinear"),
+];
+
 impl ThumbCore {
     fn new() -> Result<ThumbCore, String> {
+        Self::with_options(&[])
+    }
+
+    /// A core with `extra` options set after the grid core's own.
+    fn with_options(extra: &[(&str, &str)]) -> Result<ThumbCore, String> {
         ffi::load()?;
         // SAFETY: plain constructor; null on failure
         let h = unsafe { ffi::mpv_create() };
@@ -1174,7 +1189,7 @@ impl ThumbCore {
             // frames; on the S22 clips the grid's peak fell 2520 -> 1040 MB and a frame came sooner
             ("vd-lavc-threads", "2"),
         ];
-        for (k, v) in opts {
+        for &(k, v) in opts.iter().chain(extra) {
             let (kc, vc) = (CString::new(k).unwrap(), CString::new(v).unwrap());
             // SAFETY: valid handle, NUL-terminated strings
             let r = unsafe { ffi::mpv_set_option_string(h, kc.as_ptr(), vc.as_ptr()) };
@@ -1230,6 +1245,35 @@ impl ThumbCore {
     /// The frame at 10 % of `path` (the keyframe before it), or exactly at `at` seconds (a video
     /// sheet, T-120: per-file options for this load only), fit into 256 px.
     fn frame(&mut self, path: &Path, at: Option<f64>) -> Result<blik_core::DecodedImage, String> {
+        self.load(path, at.map(|t| format!("start={t:.3},hr-seek=yes")))?;
+        self.take_frame(true)
+    }
+
+    /// `path` loaded at the keyframe before `percent` of its length, that frame fit into 256 px
+    /// (the first of a grid slideshow, T-139: no length needed up front).
+    fn keyframe_first(
+        &mut self,
+        path: &Path,
+        percent: f64,
+    ) -> Result<blik_core::DecodedImage, String> {
+        self.load(path, Some(format!("start={percent:.4}%")))?;
+        self.take_frame(true)
+    }
+
+    /// The loaded file's keyframe before `percent` of its length (the next of a slideshow).
+    fn keyframe_seek(&mut self, percent: f64) -> Result<blik_core::DecodedImage, String> {
+        // a frame the core still holds out would block the seek's frame
+        self.take_pending()?;
+        let at = format!("{percent:.4}");
+        let r = command(self.h, &["seek", &at, "absolute-percent+keyframes"]);
+        if r < 0 {
+            return Err(format!("seek: {}", err(r)));
+        }
+        self.take_frame(false)
+    }
+
+    /// `loadfile path replace` with per-file `opts` (mpv 0.38's fourth argument), if any.
+    fn load(&mut self, path: &Path, opts: Option<String>) -> Result<(), String> {
         use std::os::unix::ffi::OsStrExt;
         let file = CString::new(path.as_os_str().as_bytes())
             .map_err(|_| "a NUL in the path".to_string())?;
@@ -1237,7 +1281,7 @@ impl ThumbCore {
         self.take_pending()?;
         let cmd = CString::new("loadfile").unwrap();
         let (flags, index) = (c"replace", c"-1");
-        let opts = at.map(|t| CString::new(format!("start={t:.3},hr-seek=yes")).unwrap());
+        let opts = opts.map(|o| CString::new(o).unwrap());
         let mut args = match &opts {
             // loadfile <url> <flags> <index> <options> (mpv 0.38 on)
             Some(o) => [
@@ -1262,12 +1306,18 @@ impl ThumbCore {
         if r < 0 {
             return Err(format!("loadfile: {}", err(r)));
         }
+        Ok(())
+    }
+
+    /// The next real frame, fit into 256 px at the video's aspect: after a load
+    /// (`after_load`: only once this file's START_FILE came) or after a seek.
+    fn take_frame(&mut self, after_load: bool) -> Result<blik_core::DecodedImage, String> {
         // Nothing here waits on the core: while a frame is out, the core thread waits in vo_libmpv's
         // flip_page until it is rendered (200 ms at most), so a property read would wait with it
         // (render.h, "Threading"). The size comes as observed-property events instead; this file's
-        // START_FILE drops what is left of the one before; its first frame is the one at 10 %.
+        // START_FILE drops what is left of the one before; its first frame is the one asked for.
         let deadline = std::time::Instant::now() + THUMB_TIMEOUT;
-        let (mut started, mut taken) = (false, false);
+        let (mut started, mut taken) = (!after_load, false);
         loop {
             let left = deadline.saturating_duration_since(std::time::Instant::now());
             if left.is_zero() {
@@ -1606,9 +1656,228 @@ pub fn grid_frame(path: &Path, verbose: bool) -> Result<blik_core::DecodedImage,
     result.map_err(|e| DecodeError::Format(format!("video frame: {e}")))
 }
 
+/// Where a grid cell's slideshow takes its keyframes (T-139, D-224), in percent of the clip: the
+/// keyframes before 3, 5, 7, 9, 11 and 1 twelfths. The grid frame is the keyframe before 10 %, so
+/// the cycle starts at 25 % and the cell changes at once.
+pub const SLIDESHOW_POINTS: [f64; 6] = [
+    300.0 / 12.0,
+    500.0 / 12.0,
+    700.0 / 12.0,
+    900.0 / 12.0,
+    1100.0 / 12.0,
+    100.0 / 12.0,
+];
+/// How long each keyframe of a grid slideshow shows.
+pub const SLIDESHOW_STEP: std::time::Duration = std::time::Duration::from_millis(700);
+
+/// One grid cell's keyframe gatherer (T-139): a worker thread with its own software core
+/// (D-201's options) that sends each keyframe as it lands and ends after the last one, its core
+/// with it. Dropping this asks the worker to stop before its next keyframe; it is never joined
+/// (a keyframe can take up to `THUMB_TIMEOUT`, the window thread never waits for it).
+struct Slideshow {
+    stop: Arc<AtomicBool>,
+    rx: std::sync::mpsc::Receiver<blik_core::DecodedImage>,
+}
+
+impl Slideshow {
+    fn start(path: PathBuf, ctx: egui::Context, verbose: bool) -> Result<Slideshow, String> {
+        let stop = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let flag = Arc::clone(&stop);
+        std::thread::Builder::new()
+            .name("blik-slideshow".into())
+            .spawn(move || {
+                let t0 = std::time::Instant::now();
+                let gathered = (|| -> Result<usize, String> {
+                    let mut core = ThumbCore::with_options(&KEYFRAME_OPTIONS)?;
+                    for (n, &p) in SLIDESHOW_POINTS.iter().enumerate() {
+                        if flag.load(Ordering::Acquire) {
+                            return Ok(n);
+                        }
+                        let img = if n == 0 {
+                            core.keyframe_first(&path, p)?
+                        } else {
+                            core.keyframe_seek(p)?
+                        };
+                        if verbose {
+                            println!(
+                                "blik: slideshow frame {} at {p:.0} % {:.1} ms",
+                                n + 1,
+                                t0.elapsed().as_secs_f64() * 1000.0
+                            );
+                        }
+                        if tx.send(img).is_err() {
+                            return Ok(n + 1);
+                        }
+                        // one frame per keyframe (the GUI KB: a waker asks 1 ms, never a bare repaint)
+                        ctx.request_repaint_after(std::time::Duration::from_millis(1));
+                    }
+                    Ok(SLIDESHOW_POINTS.len())
+                })();
+                // the core is gone here (it lived inside the closure)
+                if verbose {
+                    match gathered {
+                        Ok(n) => {
+                            println!("blik: slideshow worker done, {n} keyframes, core closed")
+                        }
+                        Err(e) => println!("blik: slideshow worker failed: {e}"),
+                    }
+                }
+            })
+            .map_err(|e| format!("slideshow thread: {e}"))?;
+        Ok(Slideshow { stop, rx })
+    }
+}
+
+impl Drop for Slideshow {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+    }
+}
+
+/// One active grid cell: its worker and the keyframes it sent, as textures.
+struct GridShow {
+    id: blik_core::ItemId,
+    show: Slideshow,
+    frames: Vec<egui::TextureHandle>,
+    /// When the first keyframe showed; the cycle runs from here.
+    since: Option<std::time::Instant>,
+}
+
+/// The grid's keyframe slideshows (T-139, D-224): at most one per active video cell (the
+/// cursor's, the pointer's). No active cell = no worker, no core and no repaint.
+#[derive(Default)]
+pub struct GridShows {
+    cells: Vec<GridShow>,
+}
+
+impl GridShows {
+    /// Upload the keyframes that landed since the last frame (before the cells paint, so a
+    /// keyframe shows on the frame its worker woke).
+    pub fn take(&mut self, ctx: &egui::Context) {
+        let now = std::time::Instant::now();
+        for c in &mut self.cells {
+            while let Ok(img) = c.show.rx.try_recv() {
+                let color = egui::ColorImage::from_rgba_unmultiplied(
+                    [img.width as usize, img.height as usize],
+                    &img.rgba,
+                );
+                let n = c.frames.len();
+                c.frames.push(ctx.load_texture(
+                    format!("slideshow{}-{n}", c.id),
+                    color,
+                    egui::TextureOptions::LINEAR,
+                ));
+                c.since.get_or_insert(now);
+            }
+        }
+    }
+
+    /// Keep a slideshow for exactly the `want` cells (id, file): start the new ones, drop the
+    /// others, and ask one repaint for the next switch of a cell that has two keyframes or more.
+    pub fn sync(
+        &mut self,
+        want: &[(blik_core::ItemId, PathBuf)],
+        ctx: &egui::Context,
+        verbose: bool,
+    ) {
+        self.cells.retain(|c| {
+            let keep = want.iter().any(|(id, _)| *id == c.id);
+            if !keep && verbose {
+                println!("blik: slideshow stop {}", c.id);
+            }
+            keep
+        });
+        for (id, path) in want {
+            if self.cells.iter().any(|c| c.id == *id) {
+                continue;
+            }
+            match Slideshow::start(path.clone(), ctx.clone(), verbose) {
+                Ok(show) => {
+                    if verbose {
+                        println!("blik: slideshow start {id}");
+                    }
+                    self.cells.push(GridShow {
+                        id: *id,
+                        show,
+                        frames: Vec::new(),
+                        since: None,
+                    });
+                }
+                Err(e) => eprintln!("blik: {e}"),
+            }
+        }
+        let now = std::time::Instant::now();
+        // egui wakes a delayed repaint one predicted frame early (0.36.2 context.rs: `delay
+        // .saturating_sub(predicted_frame_time)`); a timer that lands before the switch draws the
+        // old keyframe and asks again, ~10 frames a switch. The frame time plus 2 ms lands after it.
+        let lead = f64::from(ctx.input(|i| i.predicted_dt)) + 0.002;
+        for c in &self.cells {
+            if let (Some(since), true) = (c.since, c.frames.len() > 1) {
+                let step = SLIDESHOW_STEP.as_secs_f64();
+                let into = now.duration_since(since).as_secs_f64() % step;
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64(step - into + lead));
+            }
+        }
+    }
+
+    /// The keyframe `id`'s cell shows now, if it has a slideshow with one.
+    pub fn texture(&self, id: blik_core::ItemId) -> Option<&egui::TextureHandle> {
+        let c = self.cells.iter().find(|c| c.id == id)?;
+        let since = c.since?;
+        let i = cycle_index(since.elapsed(), c.frames.len());
+        c.frames.get(i)
+    }
+
+    /// Leaving the grid: every slideshow stops.
+    pub fn clear(&mut self, verbose: bool) {
+        if verbose {
+            for c in &self.cells {
+                println!("blik: slideshow stop {}", c.id);
+            }
+        }
+        self.cells.clear();
+    }
+}
+
+/// Which of `len` keyframes shows `elapsed` after the first one did: one per `SLIDESHOW_STEP`,
+/// round and round.
+fn cycle_index(elapsed: std::time::Duration, len: usize) -> usize {
+    if len == 0 {
+        return 0;
+    }
+    (elapsed.as_millis() / SLIDESHOW_STEP.as_millis()) as usize % len
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_slideshow_takes_the_odd_twelfths_from_a_quarter_on() {
+        let mut p = SLIDESHOW_POINTS.to_vec();
+        assert_eq!(
+            p[0], 25.0,
+            "the cycle starts at 25 %, past the grid frame's 10 %"
+        );
+        p.sort_by(f64::total_cmp);
+        let want: Vec<f64> = (0..6)
+            .map(|k| f64::from(2 * k + 1) * 100.0 / 12.0)
+            .collect();
+        assert_eq!(p, want);
+    }
+
+    #[test]
+    fn the_cycle_moves_one_keyframe_per_step_and_wraps() {
+        let ms = std::time::Duration::from_millis;
+        assert_eq!(cycle_index(ms(0), 6), 0);
+        assert_eq!(cycle_index(ms(699), 6), 0);
+        assert_eq!(cycle_index(ms(700), 6), 1);
+        assert_eq!(cycle_index(ms(5 * 700 + 10), 6), 5);
+        assert_eq!(cycle_index(ms(6 * 700), 6), 0, "wraps");
+        assert_eq!(cycle_index(ms(1400), 1), 0, "one keyframe stays");
+        assert_eq!(cycle_index(ms(1400), 0), 0, "none yet");
+    }
 
     #[test]
     fn a_profile_loads_only_the_scripts_it_added() {

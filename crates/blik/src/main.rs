@@ -524,6 +524,12 @@ struct App {
     /// `[video] at_end` (D-184): a video's end goes on to the next file, or stays.
     #[cfg(feature = "video")]
     video_at_end: blik_core::config::VideoEnd,
+    /// `[grid] video_slideshow` (T-139, D-224): which grid cells cycle a video's keyframes.
+    #[cfg(feature = "video")]
+    grid_slideshow: blik_core::config::GridSlideshow,
+    /// The grid cells' keyframe slideshows; empty outside the grid and with no active video cell.
+    #[cfg(feature = "video")]
+    grid_shows: video::GridShows,
     /// What the mpv core needs from eframe's OpenGL renderer; None on wgpu (videos need glow).
     #[cfg(feature = "video")]
     video_setup: Option<video::GlSetup>,
@@ -840,6 +846,8 @@ impl App {
         let plugins_video = loaded.plugins_video;
         #[cfg(feature = "video")]
         let video_at_end = loaded.video_at_end;
+        #[cfg(feature = "video")]
+        let grid_slideshow = loaded.grid_video_slideshow;
         // Videos play through libmpv on eframe's OpenGL renderer (D-179): keep what it needs.
         #[cfg(feature = "video")]
         let video_setup = video_setup(cc);
@@ -1083,6 +1091,10 @@ impl App {
             videos_on: cfg!(feature = "video") && plugins_video,
             #[cfg(feature = "video")]
             video_at_end,
+            #[cfg(feature = "video")]
+            grid_slideshow,
+            #[cfg(feature = "video")]
+            grid_shows: video::GridShows::default(),
             #[cfg(feature = "video")]
             video_setup,
             #[cfg(feature = "video")]
@@ -5003,6 +5015,9 @@ impl App {
             grid::draw(self, ui, &ctx);
             return;
         }
+        // the grid's keyframe slideshows end with the grid (T-139)
+        #[cfg(feature = "video")]
+        self.grid_shows.clear(self.verbose);
 
         // --- draw region: reserve it so drag = pan and scroll = zoom ---
         let rect = ui.max_rect();

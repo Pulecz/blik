@@ -204,6 +204,7 @@ journal 0224, B-50: none drops a frame headless, Celluloid 21 % CPU, VLC no seek
 VLC keeps no seek rows (D-223); T-139 plays in the selected grid cell (D-224). T-168 closed (journal 0225,
 B-52): HEAD's later next picture is the glow renderer of a `video` build (D-179), not a release.
 T-126: blik drew every video frame twice, fixed (journal 0226, B-53); the fleet's verdict B-54 asked.
+T-139: the selected video cell in the grid flips through six keyframes (D-224, journal 0227).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

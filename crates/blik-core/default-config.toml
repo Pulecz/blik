@@ -658,6 +658,12 @@ q = "quit"
 # [video]
 # at_end = "next"
 
+# The grid's videos (T-139, D-224): video_slideshow is which video cell flips through six of its
+#   keyframes, one every 0.7 s: "selected" (default) the cell under the keyboard cursor, "hover" the
+#   one under the mouse pointer, "both" of them, or "off" (every video keeps its one grid frame).
+# [grid]
+# video_slideshow = "selected"
+
 # The control socket (mpv's JSON protocol: a media library organizer or a script drives blik). `server = "auto"` opens one
 #   on every start at $XDG_RUNTIME_DIR/blik/blik-<pid>.sock, owner-only, removed on exit; "off" (the
 #   default) opens one only when `--input-ipc-server=PATH` asks.

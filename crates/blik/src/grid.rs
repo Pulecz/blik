@@ -107,6 +107,11 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
 
     // --- paint only the rows inside the live viewport rect ---
     let mut click: Option<(GridClick, usize)> = None;
+    // the cell under the pointer and the cells on screen, for the keyframe slideshows (T-139)
+    let mut hovered: Option<usize> = None;
+    let mut on_screen = 0..0;
+    #[cfg(feature = "video")]
+    app.grid_shows.take(ctx);
     let out = egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show_viewport(ui, |ui, viewport| {
@@ -174,9 +179,11 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             if scroll_to_cursor {
                 ui.scroll_to_rect(cell_at(cursor), None);
             }
+            hovered = resp.hover_pos().and_then(idx_at);
             let painter = ui.painter();
             let fr = (viewport.min.y / CELL).floor().max(0.0) as usize;
             let lr = ((viewport.max.y / CELL).ceil() as usize).min(rows);
+            on_screen = (fr * cols).min(n)..(lr * cols).min(n);
             for row in fr..lr {
                 for c in 0..cols {
                     let idx = row * cols + c;
@@ -201,6 +208,36 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         }
         ctx.request_repaint();
     }
+
+    // The video cells that flip through their keyframes (T-139, D-224): after the click, so a
+    // clicked video starts now; none once a double click left the grid.
+    #[cfg(feature = "video")]
+    {
+        let items = app.playlist.items();
+        let video_at = |idx: usize| -> Option<std::path::PathBuf> {
+            let p = items.get(idx)?.source.path()?;
+            // an EDL plays as one video but gets no slideshow (its parts are other files)
+            (blik_core::scan::is_video(p) && !blik_core::edl::is_edl(p)).then(|| p.to_path_buf())
+        };
+        let cells = if app.videos_on && app.mode == crate::Mode::Grid {
+            slideshow_cells(
+                app.grid_slideshow,
+                app.playlist.cursor(),
+                hovered,
+                on_screen,
+                |i| video_at(i).is_some(),
+            )
+        } else {
+            Vec::new()
+        };
+        let want: Vec<(ItemId, std::path::PathBuf)> = cells
+            .into_iter()
+            .filter_map(|i| Some((items.get(i)?.id, video_at(i)?)))
+            .collect();
+        app.grid_shows.sync(&want, ctx, app.verbose);
+    }
+    #[cfg(not(feature = "video"))]
+    let _ = (hovered, on_screen);
 
     // --- HUD (on top): cursor position or cull status bottom-left, marked count bottom-right ---
     let painter = ui.painter();
@@ -259,6 +296,30 @@ pub fn geometry(avail_w: f32, avail_h: f32) -> Option<(usize, usize)> {
     Some((cols, vis_rows))
 }
 
+/// The grid cells whose video flips through its keyframes (T-139, D-224): the cursor's cell
+/// (`selected`, `both`) and the pointer's (`hover`, `both`), each only when it is on screen and a
+/// video; at most two, never the same cell twice.
+#[cfg(feature = "video")]
+fn slideshow_cells(
+    mode: blik_core::config::GridSlideshow,
+    cursor: usize,
+    hovered: Option<usize>,
+    on_screen: std::ops::Range<usize>,
+    is_video: impl Fn(usize) -> bool,
+) -> Vec<usize> {
+    let mut out = Vec::new();
+    let picks = [
+        mode.selected().then_some(cursor),
+        hovered.filter(|_| mode.hover()),
+    ];
+    for i in picks.into_iter().flatten() {
+        if on_screen.contains(&i) && is_video(i) && !out.contains(&i) {
+            out.push(i);
+        }
+    }
+    out
+}
+
 /// Upload a texture for each visible thumbnail that is ready and not yet uploaded; drop every texture outside
 /// the visible window (RAII drop frees the GPU texture). Keyed by stable `ItemId` so a cull never mis-keys.
 fn sync_textures(app: &mut App, ctx: &egui::Context, vis: std::ops::Range<usize>) {
@@ -293,7 +354,15 @@ fn draw_cell(painter: &egui::Painter, cell: egui::Rect, idx: usize, cursor: usiz
     };
     // where the picture sits in the cell (the play mark goes on its corner)
     let mut shown = inner;
-    if let Some(tex) = app.grid_tex.get(&it.id) {
+    // a video cell in its keyframe slideshow shows that keyframe instead of its grid frame (T-139)
+    #[cfg(feature = "video")]
+    let tex = app
+        .grid_shows
+        .texture(it.id)
+        .or_else(|| app.grid_tex.get(&it.id));
+    #[cfg(not(feature = "video"))]
+    let tex = app.grid_tex.get(&it.id);
+    if let Some(tex) = tex {
         let size = tex.size();
         let (tw, th) = (size[0] as f32, size[1] as f32);
         let scale = (inner.width() / tw).min(inner.height() / th);
@@ -370,4 +439,48 @@ fn shadow_text(
         egui::Color32::from_black_alpha(200),
     );
     painter.text(at, anchor, text, font, color);
+}
+
+#[cfg(all(test, feature = "video"))]
+mod tests {
+    use super::slideshow_cells;
+    use blik_core::config::GridSlideshow;
+
+    /// Cells 0..10 on screen, the even ones videos.
+    fn cells(mode: GridSlideshow, cursor: usize, hovered: Option<usize>) -> Vec<usize> {
+        slideshow_cells(mode, cursor, hovered, 0..10, |i| i % 2 == 0)
+    }
+
+    #[test]
+    fn the_active_cells_follow_the_mode() {
+        assert_eq!(cells(GridSlideshow::Selected, 2, Some(4)), vec![2]);
+        assert_eq!(cells(GridSlideshow::Hover, 2, Some(4)), vec![4]);
+        assert_eq!(cells(GridSlideshow::Both, 2, Some(4)), vec![2, 4]);
+        assert_eq!(cells(GridSlideshow::Off, 2, Some(4)), Vec::<usize>::new());
+        assert_eq!(
+            cells(GridSlideshow::Hover, 2, None),
+            Vec::<usize>::new(),
+            "no pointer"
+        );
+    }
+
+    #[test]
+    fn only_a_video_on_screen_flips_and_never_twice() {
+        assert_eq!(
+            cells(GridSlideshow::Both, 3, Some(5)),
+            Vec::<usize>::new(),
+            "pictures"
+        );
+        assert_eq!(
+            cells(GridSlideshow::Both, 2, Some(2)),
+            vec![2],
+            "one cell once"
+        );
+        assert_eq!(
+            cells(GridSlideshow::Selected, 12, None),
+            Vec::<usize>::new(),
+            "off screen"
+        );
+        assert_eq!(cells(GridSlideshow::Both, 12, Some(6)), vec![6]);
+    }
 }

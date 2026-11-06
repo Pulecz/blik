@@ -359,6 +359,9 @@ pub struct LoadedConfig {
     pub plugins_video: bool,
     /// `[video] at_end` (default next; T-124, D-184): what a video's end does.
     pub video_at_end: VideoEnd,
+    /// `[grid] video_slideshow` (default selected; T-139, D-224): which video cell flips through
+    /// its keyframes.
+    pub grid_video_slideshow: GridSlideshow,
     /// `[ipc] server = "auto"` (T-066, D-132; default "off"): every start opens a socket at
     /// `$XDG_RUNTIME_DIR/blik/blik-<pid>.sock` without the flag.
     pub ipc_server_auto: bool,
@@ -450,6 +453,7 @@ impl LoadedConfig {
             plugins_peaking: true,
             plugins_video: true,
             video_at_end: VideoEnd::Next,
+            grid_video_slideshow: GridSlideshow::Selected,
             plugins_ipc: true,
             ipc_server_auto: false,
             ui_chrome: crate::chrome::Chrome::Minimal,
@@ -661,6 +665,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
         ],
     ),
     ("video", &["at_end"]),
+    ("grid", &["video_slideshow"]),
     ("ipc", &["server"]),
     ("http", &["max_mb"]),
     ("clipboard", &["image_command", "text_command"]),
@@ -903,6 +908,7 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     cfg.plugins_peaking = section_bool(&table, "plugins", "peaking", true, label, w);
     cfg.plugins_video = section_bool(&table, "plugins", "video", true, label, w);
     cfg.video_at_end = video_at_end_from_toml(&table, label, w);
+    cfg.grid_video_slideshow = grid_slideshow_from_toml(&table, label, w);
     cfg.ipc_server_auto =
         section_choice(&table, "ipc", "server", &["off", "auto"], "off", label, w) == "auto";
     cfg.http_max_mb = section_integer(
@@ -1636,6 +1642,73 @@ fn video_at_end_from_toml(
                 "config: {label} [video] at_end must be a string (next | stay), using next"
             ));
             VideoEnd::Next
+        }
+    }
+}
+
+/// `[grid] video_slideshow` (T-139, D-224): which grid cell of a video flips through its keyframes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GridSlideshow {
+    /// The cell under the keyboard cursor (the default).
+    Selected,
+    /// The cell under the mouse pointer.
+    Hover,
+    /// Both of those (two at most).
+    Both,
+    /// No cell: every video keeps its one grid frame.
+    Off,
+}
+
+impl GridSlideshow {
+    /// Whether the cursor's cell flips.
+    pub fn selected(self) -> bool {
+        matches!(self, GridSlideshow::Selected | GridSlideshow::Both)
+    }
+    /// Whether the pointer's cell flips.
+    pub fn hover(self) -> bool {
+        matches!(self, GridSlideshow::Hover | GridSlideshow::Both)
+    }
+}
+
+impl FromStr for GridSlideshow {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "selected" => Ok(GridSlideshow::Selected),
+            "hover" => Ok(GridSlideshow::Hover),
+            "both" => Ok(GridSlideshow::Both),
+            "off" => Ok(GridSlideshow::Off),
+            other => Err(format!(
+                "video_slideshow '{other}' is not one of selected | hover | both | off"
+            )),
+        }
+    }
+}
+
+/// Parse `[grid] video_slideshow` (default selected). A wrong value warns and keeps selected.
+fn grid_slideshow_from_toml(
+    table: &toml::Table,
+    label: &str,
+    warnings: &mut Vec<String>,
+) -> GridSlideshow {
+    let Some(v) = table
+        .get("grid")
+        .and_then(|e| e.as_table())
+        .and_then(|e| e.get("video_slideshow"))
+    else {
+        return GridSlideshow::Selected;
+    };
+    match v.as_str() {
+        Some(s) => s.parse().unwrap_or_else(|e: String| {
+            warnings.push(format!("config: {label} [grid] {e}, using selected"));
+            GridSlideshow::Selected
+        }),
+        None => {
+            warnings.push(format!(
+                "config: {label} [grid] video_slideshow must be a string (selected | hover | both | \
+                 off), using selected"
+            ));
+            GridSlideshow::Selected
         }
     }
 }
@@ -2844,6 +2917,45 @@ mod tests {
         let bad = parse("[perf]\ngpu = \"no\"\n", "t");
         assert!(bad.perf_gpu, "a bad value keeps the default");
         assert_eq!(bad.warnings.len(), 1, "{:?}", bad.warnings);
+    }
+
+    #[test]
+    fn grid_video_slideshow_parses_defaults_and_warns() {
+        let mut w = Vec::new();
+        let get = |text: &str, w: &mut Vec<String>| grid_slideshow_from_toml(&table(text), "t", w);
+        assert_eq!(get("", &mut w), GridSlideshow::Selected);
+        for (v, want) in [
+            ("selected", GridSlideshow::Selected),
+            ("Hover", GridSlideshow::Hover),
+            ("both", GridSlideshow::Both),
+            ("off", GridSlideshow::Off),
+        ] {
+            let text = format!("[grid]\nvideo_slideshow = \"{v}\"\n");
+            assert_eq!(get(&text, &mut w), want, "{v}");
+        }
+        assert!(w.is_empty(), "{w:?}");
+        assert_eq!(
+            get("[grid]\nvideo_slideshow = \"always\"\n", &mut w),
+            GridSlideshow::Selected
+        );
+        assert_eq!(
+            get("[grid]\nvideo_slideshow = true\n", &mut w),
+            GridSlideshow::Selected
+        );
+        assert_eq!(w.len(), 2, "{w:?}");
+        assert!(
+            w[0].contains("'always'") && w[0].contains("using selected"),
+            "{w:?}"
+        );
+        // which cells flip per value
+        assert!(GridSlideshow::Selected.selected() && !GridSlideshow::Selected.hover());
+        assert!(!GridSlideshow::Hover.selected() && GridSlideshow::Hover.hover());
+        assert!(GridSlideshow::Both.selected() && GridSlideshow::Both.hover());
+        assert!(!GridSlideshow::Off.selected() && !GridSlideshow::Off.hover());
+        // the whole parse: a known table and key, no unknown-key warning
+        let cfg = parse("[grid]\nvideo_slideshow = \"off\"\n", "t");
+        assert_eq!(cfg.grid_video_slideshow, GridSlideshow::Off);
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
     }
 
     #[test]

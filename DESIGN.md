@@ -2317,10 +2317,20 @@ the core of the mpv program, so a folder of pictures and videos is one list (D-1
   a second "settle" frame, so until then blik drew every video frame twice (120 frames a second
   on a 60 fps clip). `--verbose`'s `blik: why:` line ends with the frames and egui passes drawn
   that second, which shows a frame no cause asked for.
-- **Later (TASKS):** a keyframe slideshow in thumbnails (spike S23 PASS, D-201: 6 keyframes of a
-  4K HEVC clip in under 0.5 s on 2 decoder threads; ruled D-224: in the selected cell, T-139); the
-  grid core's own decoder threads and memory (T-138); the video file tools (T-118, T-120, T-121,
-  T-122) are DESIGN 22.
+- **Grid keyframe slideshow (T-139, D-201, D-224):** `[grid] video_slideshow` = `selected`
+  (default: the cursor's cell), `hover` (the pointer's), `both`, `off`. An active video cell gets
+  its own worker (`blik-slideshow`) with its own software core and D-201's options (thumbfast's,
+  2 decoder threads): the keyframes before 3, 5, 7, 9, 11 and 1 twelfths of the clip (the grid
+  frame is the one before 10 %, so the cycle starts at 25 % and changes at once), each handed
+  over as it lands with one repaint. The cell shows the first keyframe as it lands, then cycles
+  through those landed every 0.7 s, one repaint per switch (asked a frame time plus 2 ms late:
+  egui wakes a delayed repaint one predicted frame early). Leaving the cell (or the grid) stops
+  the worker: its core ends with it, its textures go, the grid frame shows again; with no
+  active video cell there is no worker, no core and no repaint. At most two cells (`both`). An
+  EDL gets none. Measured (journal 0227): the 4K HEVC clip's six keyframes in 0.41 s on
+  desktop, the cell's first change 0.13 s after the key.
+- **Later (TASKS):** the grid core's own decoder threads and memory (T-138); the video file
+  tools (T-118, T-120, T-121, T-122) are DESIGN 22.
 
 ## 22. Video file tools (T-118, T-120, T-121, T-122; D-182, D-197)
 BUILT 2026-10-24 (journal 0179; the owner's pick; the plan's approval agreed the keys and the

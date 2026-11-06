@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0227 | 2026-11-06 | T-139: the selected video cell in the grid flips through six keyframes every 0.7 s (`[grid] video_slideshow`, D-224); a worker with its own software core per cell, gone when the cursor leaves; 4K HEVC: keyframes in 0.41 s, first change 0.13 s; egui wakes a delayed repaint a frame early, the switch timer adds it back | (this) | D-201, D-224 |
 | 0226 | 2026-11-06 | T-126 (B-53): blik drew every video frame twice (egui's settle frame after `request_repaint()`); libmpv's update asks `request_repaint_after(1 ms)`; `--verbose` counts frames and passes; desktop headless: frames halved, video-test load passes, video-bench's single pairs within the spread; the fleet's B-54 asked | (this) | D-179, D-187 |
 | 0225 | 2026-11-06 | T-168 (B-52): HEAD's next picture one probe sample later than 0.6.39 is the glow renderer of a `video` build (D-179), not a release: HEAD on vulkan 22.2 ms, on glow 27.0; journal 0222's claim superseded | (this) | D-179 |
 | 0224 | 2026-11-05 | T-147 (B-50): video-bench.py `--players` adds Celluloid, Haruna (both through mpv's IPC) and VLC (rc stats); headless none drops a frame, Celluloid costs 20.7 % CPU in its main thread, Haruna 3.1 %, VLC 2.6 % but up to 78 % on AV1; VLC has no seek rows (rc refuses a seek while paused) | (this) | D-183, D-190 |
