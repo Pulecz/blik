@@ -87,6 +87,14 @@ keyboard (its `vo_libmpv.c` has no focus request), and a media library organizer
 - The empty tiles window first asked for a new frame each frame (202 frames in 1.5 s for a line
   of text); the test caught it and now checks the window stays idle.
 
+## The owner's package test (H-95, 2026-11-06)
+- The installed package 0.6.59-1 (its /usr/bin/blik sha256 48f565b8... is the binary the
+  installed-test ran on, D-228), three CC0 1080p clips, each started by its own `blik --tile-into`
+  a second apart, as a media library organizer will (h95.log): six CHECK ok (the version, three helpers waiting, two
+  after one q, none after the last); one window with three tiles playing, q closed only the
+  outlined tile and the other two filled the room, the window closed with its last tile: three
+  answers yes; notes "n". Tagged v0.6.59.
+
 ## Concepts explained
 - **A helper process.** A tiny program whose only job is to stand in for something else: here
   it stands in for a player, so a media library organizer's "a player is a process" stays true while the picture lives
@@ -130,4 +138,4 @@ keyboard (its `vo_libmpv.c` has no focus request), and a media library organizer
 - `PARTS=tilesock just video-test` (about 6 s): 17 checks; `PARTS=tiles just video-test` 23.
 - `just ipc-test`, `just test`, `just test-minimal`, clippy with the package features and with
   `--no-default-features`, `just fmt-check`.
-- On a screen: the owner's H-95 (h95.sh).
+- On a screen: the owner's H-95 (h95.sh): passed 2026-11-06.

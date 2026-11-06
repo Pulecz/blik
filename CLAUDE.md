@@ -210,8 +210,8 @@ bliks placed by a media library organizer. T-161 ruled (D-226: each tile an mpv 
 T-169 a socket per tile, T-170 centre / best, T-171 a later try of the collage's cells) and built
 (journal 0229: `--tiles` / shift+w, `[keys.tiles]`, `[video] tile_sound`; `PARTS=tiles just video-test`)
 = 0.6.58 TAGGED (H-94). T-169 a socket per tile (D-227, journal 0230: `blik --tile-into=W
---input-ipc-server=OWN`, blik answers `focused` per tile; `PARTS=tilesock just video-test`) = 0.6.59 for H-95;
-the agent builds the package, the owner installs it (D-228).
+--input-ipc-server=OWN`, blik answers `focused` per tile; `PARTS=tilesock just video-test`) = 0.6.59 TAGGED
+(H-95); the agent builds the package, the owner installs it (D-228).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
