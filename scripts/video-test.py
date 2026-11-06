@@ -1948,6 +1948,151 @@ def tilehttp_part(rig, kb):
         server.shutdown()
 
 
+def two_tone(path, size, left, right, secs=None):
+    """A picture (or with `secs` an H.264 clip) of `size` WxH: its left half `left`, its right half
+    `right` (ffmpeg colour names). Two halves, not one colour: a texture left over from another size
+    shows them sheared or swapped, which one solid colour would hide."""
+    w, h = (int(v) for v in size.split("x"))
+    rate = f":r=30:d={secs}" if secs else ""
+    graph = (f"color=c={left}:s={w // 2}x{h}{rate}[a];color=c={right}:s={w // 2}x{h}{rate}[b];"
+             f"[a][b]hstack,format={'yuv420p' if secs else 'rgb24'}[out0]")
+    enc = ["-c:v", "libx264", "-preset", "veryfast", "-g", "30"] if secs else ["-frames:v", "1"]
+    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i", graph, *enc, str(path)],
+                   check=True, stdin=subprocess.DEVNULL)
+
+
+RGB = {"red": (255, 0, 0), "white": (255, 255, 255), "blue": (0, 0, 255), "lime": (0, 255, 0),
+       "yellow": (255, 255, 0)}
+
+
+def share(img, rgb, tol=48, step=4):
+    """The share of a region's pixels (every `step`th) within `tol` of `rgb` on each channel."""
+    n = ok = 0
+    for i in range(0, len(img) - 2, 3 * step):
+        n += 1
+        ok += abs(img[i] - rgb[0]) <= tol and abs(img[i + 1] - rgb[1]) <= tol and abs(img[i + 2] - rgb[2]) <= tol
+    return ok / max(1, n)
+
+
+def halves_shown(drv, rect, left, right):
+    """(left share, right share) of a two-tone picture drawn over `rect` (screen x, y, w, h): its left
+    and right thirds, from 10 % to 70 % of its height (clear of the focus outline, uosc's bar, the plate)."""
+    x, y, w, h = rect
+    y0, hh = int(y + h * 0.10), max(1, int(h * 0.60))
+    a = pixels(drv, int(x + w * 0.08), y0, max(1, int(w * 0.34)), hh)
+    b = pixels(drv, int(x + w * 0.58), y0, max(1, int(w * 0.34)), hh)
+    return round(share(a, RGB[left]), 3), round(share(b, RGB[right]), 3)
+
+
+def redraw_part(rig, kb, ptr):
+    """T-179: a tile or the viewer's video area whose size changes is drawn again at once, never left
+    with the GPU's leftovers until mpv's next frame (a media library organizer's picture tiles held garbage for their 5 s,
+    2026-11-06). Two two-tone pictures as helpers' tiles with `--image-display-duration=inf` (they never
+    get a new frame), reshaped by a clip a helper adds, alt+l twice and that clip's tile quitting; a paused
+    clip in the viewer, its window resized twice. Each state: >= 95 % of each half its own colour."""
+    folder = SCRATCH / "redraw"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    media = {"rw.png": ("640x360", "red", "white", None), "bw.png": ("360x640", "blue", "white", None),
+             "lw.mkv": ("480x480", "lime", "white", 20), "yb.mkv": ("640x360", "yellow", "blue", 20)}
+    for name, (size, left, right, secs) in media.items():
+        two_tone(folder / name, size, left, right, secs)
+    drv = rig.driver_env()
+    env = rig.env_for("blik-video-redraw", fresh=True)
+    cfg = str(config("redraw"))
+    win = folder / "w.sock"
+    socks = [folder / f"t{k}.sock" for k in (1, 2, 3)]
+    procs = []
+
+    def helper(k, *args):
+        """A tile through the helper, as a media library organizer adds its pictures (`--tiles` itself takes videos only)."""
+        procs.append(Proc([str(BLIK), f"--tile-into={win}", "--config", cfg,
+                           f"--input-ipc-server={socks[k - 1]}", *args], env))
+
+    def tap(b, k):
+        if not has_focus(drv, b):
+            raise RuntimeError(f"blik is not focused - {k} not sent")
+        kb.tap(k)
+
+    def tiles_shown(b, tones):
+        """Each tile's (left, right) shares, tile by tile, from the last layout line."""
+        wx, wy, _, _ = window_rect(drv, b.proc.pid)
+        rects = tile_rects(b)[2]
+        return [halves_shown(drv, (wx + r[0], wy + r[1], r[2], r[3]), *t) for r, t in zip(rects, tones)]
+
+    def settled(b, n, label, tones):
+        laid = wait_for(lambda: len(tile_rects(b)[2]) == n, 8)
+        time.sleep(1.5)
+        got = tiles_shown(b, tones)
+        check(f"redraw: {label}: every tile drawn at its new shape (>= 95 % of each half its colour)",
+              laid and len(got) == n and all(min(s) >= 0.95 for s in got), got)
+
+    b = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
+    procs.append(b)
+    ipc3 = None
+    try:
+        wait_for(lambda: win.exists(), 10)
+        helper(1, "--image-display-duration=inf", str(folder / "rw.png"))
+        wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ up")) >= 1, 15)
+        helper(2, "--image-display-duration=inf", str(folder / "bw.png"))
+        wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ up")) >= 2, 15)
+        has_focus(drv, b)
+        wx, wy, ww, wh = window_rect(drv, b.proc.pid)
+        ptr.move_to(wx + 2, wy + wh - 2)  # the pointer off the tiles: no OSC over them
+        pics = [("red", "white"), ("blue", "white")]
+        # the portrait picture reports its shape after the layout's first 16:9 guess: both tiles reshape
+        wait_for(lambda: any(r[2] < r[3] for r in tile_rects(b)[2]), 8)
+        settled(b, 2, "two pictures, the second's shape known", pics)
+        helper(3, str(folder / "lw.mkv"))
+        ipc3 = Ipc(socks[2], timeout=10)
+        settled(b, 3, "a helper adds a clip", pics + [("lime", "white")])
+        for k in range(2):
+            tap(b, "alt+l")
+            time.sleep(0.5)
+            settled(b, 3, f"alt+l ({k + 1})", pics + [("lime", "white")])
+        ipc3.cmd("quit")
+        settled(b, 2, "the clip's tile quits", pics)
+    finally:
+        if ipc3:
+            ipc3.close()
+        for p in procs:
+            p.stop()
+        for pid in own_window_pids(win):
+            os.kill(pid, signal.SIGTERM)
+        (folder / "tiles.out").write_text("\n".join(b.out) + "\n")
+    vs = folder / "v.sock"
+    v = Proc([str(BLIK), "--verbose", "--config", cfg, f"--input-ipc-server={vs}", str(folder / "yb.mkv")], env)
+    ipc = None
+    try:
+        wait_for(lambda: vs.exists(), 10)
+        ipc = Ipc(vs, timeout=10)
+        wait_for(lambda: (ipc.get("time-pos") or 0) > 0.5, 10)
+        ipc.cmd("set_property", "pause", True)
+        has_focus(drv, v)
+
+        def video_shown():
+            """The two halves of the paused 16:9 clip, letterboxed and centred in the window."""
+            x, y, w, h = window_rect(drv, v.proc.pid)
+            vw = min(w, h * 16 / 9)
+            vh = vw * 9 / 16
+            return halves_shown(drv, (x + (w - vw) / 2, y + (h - vh) / 2, vw, vh), "yellow", "blue")
+
+        time.sleep(1.0)
+        check("redraw: the paused clip in the viewer", min(video_shown()) >= 0.95, video_shown())
+        for size in ("1600 900", "1200 1000"):
+            subprocess.run(["swaymsg", f"[pid={v.proc.pid}] floating enable, resize set {size}"], env=drv,
+                           capture_output=True, check=True)
+            time.sleep(1.5)
+            got = video_shown()
+            check(f"redraw: the paused clip, its window resized to {size.replace(' ', 'x')}: drawn at the new "
+                  "size", min(got) >= 0.95 and ipc.get("pause") is True, (got, window_rect(drv, v.proc.pid)))
+    finally:
+        if ipc:
+            ipc.close()
+        v.stop()
+        (folder / "viewer.out").write_text("\n".join(v.out) + "\n")
+
+
 def edl_part(rig, kb):
     """T-157 (D-211): an mpv EDL plays as one video. Two generated clips (one in a subfolder, named
     relative to the EDL) and an EDL of three ranges: it plays, `duration` is the sum of the ranges,
@@ -2201,6 +2346,7 @@ def main():
                  "containers": lambda: containers_part(rig, kb), "edl": lambda: edl_part(rig, kb),
                  "tiles": lambda: tiles_part(rig, kb, ptr), "tilesock": lambda: tilesock_part(rig, kb),
                  "tilehttp": lambda: tilehttp_part(rig, kb),
+                 "redraw": lambda: redraw_part(rig, kb, ptr),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0 and load run only by
         # name: load plays 18 runs of 12 s against mpv, for a change to how a video plays (D-199)

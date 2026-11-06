@@ -46,6 +46,22 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-06 - Reshaped video and picture tiles showed the GPU's leftovers (short)
+- What failed: a video tile, a picture tile or the viewer's video area that changed size
+  showed blocks of other tiles' pictures and green / magenta noise until mpv's next frame; a
+  picture under a media library organizer's 5 s duration kept it for all 5 s, a paused video until it played on.
+  Shipped since T-116 (d65ce1a, 0.6.43) in the viewer, in tiles since T-161 (0.6.58),
+  pictures in tiles since T-169 (0.6.59).
+- Caught by: the owner, on a media library organizer's tests on DP-1: "both images and videos render with such
+  artefacts, unacceptable, has to be fixed"; seen in blik alone too.
+- Cause: `Video::target` gave a resized texture new storage without content and
+  `Video::frame` drew only when mpv reported a new frame, which a resize never is.
+- Fix: (this commit) new storage is cleared to black and drawn at once; `PARTS=redraw just
+  video-test` 2/8 before, 8/8 after.
+- Lesson: a reallocated GL texture is undefined until drawn; the app redraws an mpv render
+  target on its own size change. Checks of a picture on screen use two-tone media, reshaped
+  while still, not only playing clips (journal 0236, the GUI KB lesson).
+
 ## 2026-11-06 - installed-test's video suite refused on load after ten minutes (short)
 - What failed: 0.6.61's `just installed-test` ran chrome and dialog (about ten minutes), and then
   the video suite's rig refused the busy box. A retry waited again, and the owner stopped it:

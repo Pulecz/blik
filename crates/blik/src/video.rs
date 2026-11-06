@@ -500,6 +500,24 @@ unsafe extern "C" fn get_proc(ctx: *mut c_void, name: *const c_char) -> *mut c_v
     f(unsafe { CStr::from_ptr(name) }) as *mut c_void
 }
 
+/// Clear our framebuffer `fbo` to opaque black, whatever egui's scissor and mask state is, and bind
+/// eframe's own framebuffer back.
+fn clear_black(gl: &glow::Context, fbo: glow::Framebuffer) {
+    // SAFETY: our own framebuffer on the current context; the scissor test is put back as found
+    unsafe {
+        let scissor = gl.is_enabled(glow::SCISSOR_TEST);
+        gl.disable(glow::SCISSOR_TEST);
+        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+        gl.color_mask(true, true, true, true);
+        gl.clear_color(0.0, 0.0, 0.0, 1.0);
+        gl.clear(glow::COLOR_BUFFER_BIT);
+        gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+        if scissor {
+            gl.enable(glow::SCISSOR_TEST);
+        }
+    }
+}
+
 /// The framebuffer libmpv draws into, the size of the video's area in pixels.
 struct Target {
     fbo: glow::Framebuffer,
@@ -933,55 +951,65 @@ impl Video {
     pub fn frame(&mut self, frame: &mut eframe::Frame, size: (i32, i32)) -> egui::TextureId {
         // SAFETY: valid render context; tells libmpv a frame was presented (its timing)
         unsafe { ffi::mpv_render_context_report_swap(self.rc) };
-        let (fbo, id) = {
-            let t = self.target(frame, size);
-            (t.fbo, t.id)
+        let (fbo, id, fresh) = {
+            let (t, fresh) = self.target(frame, size);
+            (t.fbo, t.id, fresh)
         };
+        // a new or resized texture holds only black (cleared in `target`): draw mpv's current frame
+        // into it now, since a resize is no new frame and mpv sets no UPDATE_FRAME for it; a picture
+        // or a paused video would show black (before T-179 the GPU's leftovers) until its next frame
+        let mut draw = fresh;
         if self.wake.pending.swap(false, Ordering::AcqRel) {
             // SAFETY: valid render context
             let flags = unsafe { ffi::mpv_render_context_update(self.rc) };
-            if flags & ffi::UPDATE_FRAME != 0 {
-                let mut f = ffi::mpv_opengl_fbo {
-                    fbo: fbo.0.get() as c_int,
-                    w: size.0,
-                    h: size.1,
-                    internal_format: 0,
-                };
-                let mut flip: c_int = 0;
-                // never wait for the frame's display time on the window thread (S22)
-                let mut block: c_int = 0;
-                let mut rp = [
-                    ffi::mpv_render_param {
-                        type_: ffi::PARAM_BLOCK_FOR_TARGET_TIME,
-                        data: (&mut block as *mut c_int).cast(),
-                    },
-                    ffi::mpv_render_param {
-                        type_: ffi::PARAM_OPENGL_FBO,
-                        data: (&mut f as *mut ffi::mpv_opengl_fbo).cast(),
-                    },
-                    ffi::mpv_render_param {
-                        type_: ffi::PARAM_FLIP_Y,
-                        data: (&mut flip as *mut c_int).cast(),
-                    },
-                    ffi::mpv_render_param {
-                        type_: ffi::PARAM_INVALID,
-                        data: std::ptr::null_mut(),
-                    },
-                ];
-                // SAFETY: valid render context, params alive through the call
-                let r = unsafe { ffi::mpv_render_context_render(self.rc, rp.as_mut_ptr()) };
-                // SAFETY: back to eframe's own framebuffer
-                unsafe { self.gl.bind_framebuffer(glow::FRAMEBUFFER, None) };
-                if r < 0 {
-                    eprintln!("blik: video render: {}", err(r));
-                }
+            draw |= flags & ffi::UPDATE_FRAME != 0;
+        }
+        if draw {
+            let mut f = ffi::mpv_opengl_fbo {
+                fbo: fbo.0.get() as c_int,
+                w: size.0,
+                h: size.1,
+                internal_format: 0,
+            };
+            let mut flip: c_int = 0;
+            // never wait for the frame's display time on the window thread (S22)
+            let mut block: c_int = 0;
+            let mut rp = [
+                ffi::mpv_render_param {
+                    type_: ffi::PARAM_BLOCK_FOR_TARGET_TIME,
+                    data: (&mut block as *mut c_int).cast(),
+                },
+                ffi::mpv_render_param {
+                    type_: ffi::PARAM_OPENGL_FBO,
+                    data: (&mut f as *mut ffi::mpv_opengl_fbo).cast(),
+                },
+                ffi::mpv_render_param {
+                    type_: ffi::PARAM_FLIP_Y,
+                    data: (&mut flip as *mut c_int).cast(),
+                },
+                ffi::mpv_render_param {
+                    type_: ffi::PARAM_INVALID,
+                    data: std::ptr::null_mut(),
+                },
+            ];
+            // SAFETY: valid render context, params alive through the call
+            let r = unsafe { ffi::mpv_render_context_render(self.rc, rp.as_mut_ptr()) };
+            // SAFETY: back to eframe's own framebuffer
+            unsafe { self.gl.bind_framebuffer(glow::FRAMEBUFFER, None) };
+            if r < 0 {
+                eprintln!("blik: video render: {}", err(r));
             }
         }
         id
     }
 
-    fn target(&mut self, frame: &mut eframe::Frame, size: (i32, i32)) -> &Target {
+    /// The framebuffer at `size`, and whether its storage is new (made or resized this call). New
+    /// storage is cleared to black at once: `tex_image_2d` without data leaves it undefined, and on
+    /// amdgpu that is VRAM the process used before (other tiles' pictures, noise), shown until mpv
+    /// draws into it (T-179).
+    fn target(&mut self, frame: &mut eframe::Frame, size: (i32, i32)) -> (&Target, bool) {
         let size = (size.0.max(1), size.1.max(1));
+        let mut fresh = false;
         // eframe owns a registered texture and has no call to free one: a new size reallocates the
         // same texture's storage, so the TextureId stays
         if let Some(t) = self.target.as_mut().filter(|t| t.size != size) {
@@ -1002,7 +1030,8 @@ impl Video {
                 self.gl.bind_texture(glow::TEXTURE_2D, None);
             }
             t.size = size;
-            self.wake.pending.store(true, Ordering::Release);
+            clear_black(&self.gl, t.fbo);
+            fresh = true;
         }
         if self.target.is_none() {
             let gl = &self.gl;
@@ -1040,12 +1069,12 @@ impl Video {
                 gl.bind_texture(glow::TEXTURE_2D, None);
                 (tex, fbo)
             };
+            clear_black(gl, fbo);
             let id = frame.register_native_glow_texture(tex);
             self.target = Some(Target { fbo, tex, id, size });
-            // a new target: draw the current frame into it at once
-            self.wake.pending.store(true, Ordering::Release);
+            fresh = true;
         }
-        self.target.as_ref().expect("made above")
+        (self.target.as_ref().expect("made above"), fresh)
     }
 
     /// Close the core: the renderer first (on the current OpenGL context, eframe's `on_exit`), then
