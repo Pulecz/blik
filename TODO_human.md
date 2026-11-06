@@ -75,30 +75,4 @@ session chases it until the owner moves it back to Run now or Decide.
   Done when: your pick is a D-row, then the code with a video-test check.
 
 ## Decide
-- **H-91** (2026-11-05, rules how blik's comic archives show pages, T-087 + T-088; nothing is
-  built before T-086 opens archives) Two choices, read from mcomix 5b5850f and YACReader
-  552c196:
-  1. Two-page spreads (T-087). Both readers pair pages by the same rule: a page pairs with the
-     next only when both are portrait; a landscape page (usually a scanned spread already)
-     shows alone; the first page of an archive (the cover) shows alone; never a pair on the
-     last page. YACReader also keeps the pairs you already saw when you go back, and has a key
-     that shifts the pairing by one page when it is wrong (Ctrl+Shift+Left / Right).
-     - a) One page by default, the spread on a key (as D-157 says), with that rule, the cover
-       alone, the pairs kept when going back, and a one-page shift key. (Recommended.)
-       Against: someone reading many comics presses the key in every archive.
-     - b) Spreads by default inside archives only, one page in folders. Against: a phone
-       screen or a portrait monitor gets two tiny pages; photos in an archive pair too.
-     - c) Spreads by default for archives and for folders of portrait pages. Against: a
-       folder of portrait photos turns into pairs, which a culling viewer must never do.
-  2. Manga right-to-left (T-088). mcomix: one global switch (`m`), remembered for every next
-     book. YACReader: per comic, from the archive's own ComicInfo.xml (`Manga` = `Yes` or
-     `YesAndRightToLeft`) or a type set in its library; a key (`j`) for the rest. Both swap
-     the two pages' order and what Left / Right mean; next and previous keep their direction.
-     - a) Right-to-left from the archive's ComicInfo.xml when it says so, plus a key for the
-       session; nothing stored by blik. (Recommended.) Against: archives without ComicInfo
-       need the key every time.
-     - b) As a), and blik remembers the key's choice per archive in its state (as resume,
-       D-088). Against: one more state file entry to keep and clean.
-     - c) One global switch remembered for every archive (mcomix). Against: a mixed
-       collection flips the wrong way for half of it.
-  Done when: your two answers, written into DESIGN as D-rows for T-086's comics section.
+(none)
