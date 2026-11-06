@@ -2482,7 +2482,8 @@ three players read in RESEARCH_video-players.md and SURVEY "Video players for th
   bench sets the same mute and hwdec on all four mpv-IPC players.
 
 ## 25. Video tiles (T-161, T-169, T-170; D-210, D-219, D-225, D-226)
-RULED 2026-11-06 (D-226; T-161's done-when agreed). Several videos play side by side in one
+RULED 2026-11-06 (D-226; T-161's done-when agreed); T-161 BUILT the same day (journal 0229,
+0.6.58; `PARTS=tiles just video-test`, 22 checks). Several videos play side by side in one
 blik window, for a media library organizer (its T-530: "each tile with its own list ... each tile driven as one mpv
 is today") and for the owner's own lists. Spike S27 PASSed first (D-225, journal 0228: six
 1080p tiles with sound in one glow window, 0 drops, 0.74x the CPU of six bliks placed by

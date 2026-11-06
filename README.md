@@ -26,7 +26,13 @@ none. On a video, alt+x opens the video tools (ffmpeg): cut mpv's A-B range fast
 keyframe before A, no re-encode) or exact, save it as an animated WebP or GIF, turn the
 rotation flag, MKV <-> MP4, a copy without sound, a contact sheet of 16 frames; each writes a
 new file beside the video, never over one, with its progress on the status line, and u
-trashes it.
+trashes it. Several videos play side by side in one window as tiles (`blik --tiles FILES`, or
+shift+w on the marked videos, else the videos from the cursor on): each tile is its own mpv
+with its own list (more files are dealt over `[video] tiles` = 6 tiles), laid out in a grid at
+each video's shape; Tab / shift+Tab and alt+arrows move the focus, every other key goes to the
+focused tile's mpv, a double click fills the window with a tile, q closes one, and `[video]
+tile_sound` plays the focused tile's sound (the default) or all of them; `PARTS=tiles just
+video-test` checks it headless.
 All keys are a TOML-configurable command map;
 the mouse is optional: `[ui] chrome` adds a menu bar, an icon toolbar or both (the first start
 asks once; F10 shows the menu bar anywhere). File > Open (ctrl+o), Open folder (ctrl+shift+o,

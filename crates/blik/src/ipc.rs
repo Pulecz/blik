@@ -539,6 +539,15 @@ impl App {
 
     /// A property's current value, in mpv's JSON types.
     fn prop_value(&self, prop: &Prop, ctx: &egui::Context) -> Value {
+        // Video tiles (T-161, D-226): the window socket answers for the focused tile, whose mpv has
+        // its own list; only `focused` (the window's) and the collage's cells stay blik's.
+        #[cfg(feature = "video")]
+        if self.video_tiles.is_some() && !matches!(prop, Prop::Focused | Prop::Collage) {
+            return self
+                .tiles_focused_video()
+                .and_then(|v| v.get_json(prop.name()))
+                .unwrap_or(Value::Null);
+        }
         match prop {
             Prop::PlaylistPos if self.playlist.is_empty() => json!(-1),
             Prop::PlaylistPos => json!(self.playlist.cursor()),
@@ -562,8 +571,13 @@ impl App {
         }
     }
 
-    /// A property of the video on screen, in mpv's JSON types; None without one (T-116).
+    /// A property of the video on screen (or the focused tile's, T-161), in mpv's JSON types; None
+    /// without one (T-116).
     fn video_prop(&self, name: &str) -> Option<Value> {
+        #[cfg(feature = "video")]
+        if self.video_tiles.is_some() {
+            return self.tiles_focused_video()?.get_json(name);
+        }
         #[cfg(feature = "video")]
         if self.video_shown().is_some() {
             return self.video.as_ref()?.get_json(name);
@@ -581,8 +595,16 @@ impl App {
         line: &str,
         parsed: &Result<IpcCommand, String>,
     ) -> Option<Result<Value, String>> {
-        self.video_shown()?;
-        let v = self.video.as_ref()?;
+        // Video tiles (T-161, D-226): every line goes to the focused tile's mpv (its list, its
+        // playback), except what is the window's: `focused`, observing, key bindings, messages, the
+        // OSD text blik draws, `quit` and blik's own commands.
+        let tiles = self.video_tiles.is_some();
+        let v = if tiles {
+            self.tiles_focused_video()?
+        } else {
+            self.video_shown()?;
+            self.video.as_ref()?
+        };
         let code = |r: i32| {
             if r < 0 {
                 Err(video::error_text(r))
@@ -595,6 +617,18 @@ impl App {
                 return Some(code(v.set("pause", if *p { "yes" } else { "no" })))
             }
             Ok(IpcCommand::CyclePause) => return Some(code(v.command(&["cycle", "pause"]))),
+            Ok(
+                IpcCommand::Get(Prop::Focused | Prop::Collage)
+                | IpcCommand::Observe { .. }
+                | IpcCommand::Unobserve { .. }
+                | IpcCommand::KeyBind { .. }
+                | IpcCommand::ScriptMessage(_)
+                | IpcCommand::ShowText { .. }
+                | IpcCommand::OsdOverlay { .. }
+                | IpcCommand::Quit
+                | IpcCommand::Blik(_),
+            ) => return None,
+            Ok(_) if tiles => {}
             Ok(_) => return None,
             Err(_) => {}
         }

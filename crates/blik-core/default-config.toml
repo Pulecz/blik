@@ -28,7 +28,8 @@
 #   under [keys.compare]: compare_swap compare_promote compare_blink compare_flip compare_link
 #   compare_link_mode) | collage (and under [keys.collage]: collage_left collage_right collage_up
 #   collage_down collage_page_next collage_page_prev collage_more collage_fewer collage_layout
-#   collage_slideshow_mode collage_open) |
+#   collage_slideshow_mode collage_open) | tiles (and under [keys.tiles]: tile_next tile_prev
+#   tile_left tile_right tile_up tile_down tile_fill tile_close) |
 #   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
 #   pan_left pan_right pan_up pan_down | trash delete_permanent undo redo | mark_toggle mark_clear |
 #   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | copy_image copy_path |
@@ -114,6 +115,9 @@ s = "toggle_slideshow"
 
 # collage: the folder (or the marked pictures) several to a page; its keys are under [keys.collage]
 w = "collage"
+# video tiles: the marked videos (else the folder's videos from the cursor on), each its own mpv in a
+# tile of this window; their keys are under [keys.tiles]
+"shift+w" = "tiles"
 
 # compare view (as `vim -d`): the shown picture becomes the reference; its keys are under [keys.compare]
 d = "compare"
@@ -199,12 +203,35 @@ f1 = "help"
 q = "quit"
 escape = "quit"
 
+# Video tiles keymap (T-161, D-226): ONLY these keys stay blik's while the tiles are open; every other
+# key goes to the focused tile's mpv (its arrows seek, space pauses, m mutes, < > its own playlist), as
+# [keys.video] above does for one video. Tab / shift+tab and alt+arrows move the focus, a click focuses
+# a tile (and goes to its mpv), a double click or alt+enter fills the window with it and back; q closes
+# the focused tile as q closes an mpv window, the last one quits blik (or, opened with shift+w, goes back
+# to the viewer). Each tile is its own mpv with its own list: blik's marks and cull keys stay outside.
+[keys.tiles]
+tab = "tile_next"
+"shift+tab" = "tile_prev"
+"alt+left" = "tile_left"
+"alt+right" = "tile_right"
+"alt+up" = "tile_up"
+"alt+down" = "tile_down"
+"alt+enter" = "tile_fill"
+q = "tile_close"
+"shift+w" = "tiles"
+f10 = "menu_bar"
+f11 = "toggle_fullscreen"
+"?" = "help"
+f1 = "help"
+escape = "quit"
+
 # Grid overview keymap (active in the thumbnail grid). The grid cursor IS the playlist cursor: left/right
 # (h/l) step one cell, up/down (k/j) one row, PageUp/PageDown a page; Enter returns to the viewer at the
 # selected cell. Cull keys mirror the viewer and act on the marked-or-current set (bare digit MOVES into
 # slot N, shift+digit COPIES); target dirs come from [targets] below, same as in the viewer.
 [keys.grid]
 enter = "toggle_grid"
+"shift+w" = "tiles"
 right = "next"
 l = "next"
 left = "prev"
@@ -655,8 +682,15 @@ q = "quit"
 # Videos (T-124, D-184): at_end is what a video's end does. "next" (default) goes on to the next file
 #   by itself, as a playlist does; "stay" holds the last frame and Right moves on. Pictures and animated
 #   GIF / WebP never move on by themselves (the slideshow does that).
+# Video tiles (T-161, D-226; `blik --tiles FILES` or shift+w): `tiles` is how many tiles open at
+#   most (1 .. 9; more files are dealt over them: tile 1 plays files 1, 1 + N, ...), `tiles_layout` how
+#   they are laid out ("grid": equal cells, each video at its own shape), `tile_sound` which tiles play
+#   their sound: "focused" (default, only the tile with the keyboard) or "all" (every tile, mixed).
 # [video]
 # at_end = "next"
+# tiles = 6
+# tiles_layout = "grid"
+# tile_sound = "focused"
 
 # The grid's videos (T-139, D-224): video_slideshow is which video cell flips through six of its
 #   keyframes, one every 0.7 s: "selected" (default) the cell under the keyboard cursor, "hover" the

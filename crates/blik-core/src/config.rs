@@ -359,6 +359,12 @@ pub struct LoadedConfig {
     pub plugins_video: bool,
     /// `[video] at_end` (default next; T-124, D-184): what a video's end does.
     pub video_at_end: VideoEnd,
+    /// `[video] tiles` (1 ..= 9, default 6; T-161, D-226): the most tiles that open.
+    pub video_tiles: usize,
+    /// `[video] tiles_layout` (default grid; T-161, D-226): how the tiles are laid out.
+    pub video_tiles_layout: crate::collage::Layout,
+    /// `[video] tile_sound` (default focused; D-210): which tiles play their sound.
+    pub video_tile_sound: TileSound,
     /// `[grid] video_slideshow` (default selected; T-139, D-224): which video cell flips through
     /// its keyframes.
     pub grid_video_slideshow: GridSlideshow,
@@ -453,6 +459,9 @@ impl LoadedConfig {
             plugins_peaking: true,
             plugins_video: true,
             video_at_end: VideoEnd::Next,
+            video_tiles: crate::tiles::DEFAULT_TILES,
+            video_tiles_layout: crate::collage::Layout::Grid,
+            video_tile_sound: TileSound::Focused,
             grid_video_slideshow: GridSlideshow::Selected,
             plugins_ipc: true,
             ipc_server_auto: false,
@@ -664,7 +673,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "video",
         ],
     ),
-    ("video", &["at_end"]),
+    ("video", &["at_end", "tiles", "tiles_layout", "tile_sound"]),
     ("grid", &["video_slideshow"]),
     ("ipc", &["server"]),
     ("http", &["max_mb"]),
@@ -908,6 +917,38 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     cfg.plugins_peaking = section_bool(&table, "plugins", "peaking", true, label, w);
     cfg.plugins_video = section_bool(&table, "plugins", "video", true, label, w);
     cfg.video_at_end = video_at_end_from_toml(&table, label, w);
+    cfg.video_tiles = section_integer(
+        &table,
+        "video",
+        "tiles",
+        &(1..=crate::tiles::MOST as i64),
+        crate::tiles::DEFAULT_TILES,
+        label,
+        w,
+    );
+    // T-170 adds centre and best; until then grid is the only tile layout
+    cfg.video_tiles_layout = crate::collage::Layout::from_name(section_choice(
+        &table,
+        "video",
+        "tiles_layout",
+        &["grid"],
+        "grid",
+        label,
+        w,
+    ))
+    .unwrap_or(crate::collage::Layout::Grid);
+    cfg.video_tile_sound = match section_choice(
+        &table,
+        "video",
+        "tile_sound",
+        &["focused", "all"],
+        "focused",
+        label,
+        w,
+    ) {
+        "all" => TileSound::All,
+        _ => TileSound::Focused,
+    };
     cfg.grid_video_slideshow = grid_slideshow_from_toml(&table, label, w);
     cfg.ipc_server_auto =
         section_choice(&table, "ipc", "server", &["off", "auto"], "off", label, w) == "auto";
@@ -1646,6 +1687,15 @@ fn video_at_end_from_toml(
     }
 }
 
+/// `[video] tile_sound` (D-210, D-226): which video tiles play their sound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TileSound {
+    /// Only the tile with the keyboard focus (the default).
+    Focused,
+    /// Every tile, mixed (a media library organizer's setting).
+    All,
+}
+
 /// `[grid] video_slideshow` (T-139, D-224): which grid cell of a video flips through its keyframes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GridSlideshow {
@@ -1963,6 +2013,7 @@ fn apply_keys(keymap: &mut Keymap, table: &toml::Table, label: &str) -> Vec<Stri
                 "compare" => Mode::Compare,
                 "collage" => Mode::Collage,
                 "video" => Mode::Video,
+                "tiles" => Mode::Tiles,
                 other => {
                     warnings.push(format!(
                         "config: {label} unknown mode '[keys.{other}]' ignored"
@@ -2263,6 +2314,9 @@ mod tests {
         // stays apart.
         assert!(cfg.open_folder_recursive);
         assert_eq!(cfg.video_at_end, VideoEnd::Next);
+        assert_eq!(cfg.video_tiles, crate::tiles::DEFAULT_TILES);
+        assert_eq!(cfg.video_tiles_layout, crate::collage::Layout::Grid);
+        assert_eq!(cfg.video_tile_sound, TileSound::Focused);
         let off = parse("[view]\nopen_folder_recursive = false\n", "t");
         assert!(!off.open_folder_recursive && !off.view_recursive);
         // D-148: the Open folder guard, 0 = off; a negative limit warns and keeps the default.
@@ -2956,6 +3010,27 @@ mod tests {
         let cfg = parse("[grid]\nvideo_slideshow = \"off\"\n", "t");
         assert_eq!(cfg.grid_video_slideshow, GridSlideshow::Off);
         assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+    }
+
+    #[test]
+    fn video_tiles_keys_parse_and_warn() {
+        let cfg = parse(
+            "[video]\ntiles = 4\ntiles_layout = \"grid\"\ntile_sound = \"all\"\n",
+            "t",
+        );
+        assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
+        assert_eq!(cfg.video_tiles, 4);
+        assert_eq!(cfg.video_tile_sound, TileSound::All);
+        // out of 1 ..= 9, a layout T-170 has not added yet, a wrong sound: each warns, defaults kept
+        let bad = parse(
+            "[video]\ntiles = 12\ntiles_layout = \"centre\"\ntile_sound = \"one\"\n",
+            "t",
+        );
+        assert_eq!(bad.warnings.len(), 3, "{:?}", bad.warnings);
+        assert_eq!(bad.video_tiles, crate::tiles::DEFAULT_TILES);
+        assert_eq!(bad.video_tiles_layout, crate::collage::Layout::Grid);
+        assert_eq!(bad.video_tile_sound, TileSound::Focused);
+        assert_eq!(parse("[video]\ntiles = 0\n", "t").warnings.len(), 1);
     }
 
     #[test]

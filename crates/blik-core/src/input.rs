@@ -106,6 +106,21 @@ pub enum Command {
     CollageSlideshowMode,
     /// The cursor's picture full size, and back to the collage.
     CollageOpen,
+    /// Video tiles (T-161, D-226, DESIGN 25): the marked videos (else the folder's videos from the
+    /// cursor on) as tiles, each its own mpv; again closes them.
+    TilesToggle,
+    /// The keyboard focus to the next / previous tile.
+    TileNext,
+    TilePrev,
+    /// The keyboard focus to the neighbouring tile on the screen.
+    TileLeft,
+    TileRight,
+    TileUp,
+    TileDown,
+    /// The focused tile fills the window, and back.
+    TileFill,
+    /// Close the focused tile; the last one quits blik (or returns to the viewer after shift+w).
+    TileClose,
     /// The slideshow interval `[view] slideshow_step` seconds longer / shorter (mpv's `[` / `]`).
     SlideshowSlower,
     SlideshowFaster,
@@ -329,6 +344,15 @@ impl Command {
             Command::CollagePagePrev => "collage_page_prev",
             Command::CollageSlideshowMode => "collage_slideshow_mode",
             Command::CollageOpen => "collage_open",
+            Command::TilesToggle => "tiles",
+            Command::TileNext => "tile_next",
+            Command::TilePrev => "tile_prev",
+            Command::TileLeft => "tile_left",
+            Command::TileRight => "tile_right",
+            Command::TileUp => "tile_up",
+            Command::TileDown => "tile_down",
+            Command::TileFill => "tile_fill",
+            Command::TileClose => "tile_close",
             Command::SlideshowSlower => "slideshow_slower",
             Command::SlideshowFaster => "slideshow_faster",
             Command::SlideshowShuffle => "slideshow_shuffle",
@@ -410,6 +434,8 @@ impl Command {
             CollageToggle | CollageLayout | CollageMore | CollageFewer | CollageLeft
             | CollageRight | CollageUp | CollageDown | CollagePageNext | CollagePagePrev
             | CollageSlideshowMode | CollageOpen => "collage",
+            TilesToggle | TileNext | TilePrev | TileLeft | TileRight | TileUp | TileDown
+            | TileFill | TileClose => "tiles",
             Trash | DeletePermanent | MarkToggle | MarkClear | ToggleCullArm | MoveToTarget(_)
             | CopyToTarget(_) | Undo | Redo => "cull",
             WriteRotateCW | WriteRotateCCW | WriteFlipHorizontal | WriteFlipVertical | Crop => {
@@ -428,11 +454,12 @@ impl Command {
     }
 
     /// The help overlay's sections, in display order.
-    pub const GROUPS: [&'static str; 10] = [
+    pub const GROUPS: [&'static str; 11] = [
         "navigate",
         "view",
         "compare",
         "collage",
+        "tiles",
         "cull",
         "edit the file",
         "export copies",
@@ -534,6 +561,15 @@ impl FromStr for Command {
             "collage_page_prev" => Command::CollagePagePrev,
             "collage_slideshow_mode" => Command::CollageSlideshowMode,
             "collage_open" => Command::CollageOpen,
+            "tiles" => Command::TilesToggle,
+            "tile_next" => Command::TileNext,
+            "tile_prev" => Command::TilePrev,
+            "tile_left" => Command::TileLeft,
+            "tile_right" => Command::TileRight,
+            "tile_up" => Command::TileUp,
+            "tile_down" => Command::TileDown,
+            "tile_fill" => Command::TileFill,
+            "tile_close" => Command::TileClose,
             "slideshow_slower" => Command::SlideshowSlower,
             "slideshow_faster" => Command::SlideshowFaster,
             "slideshow_shuffle" => Command::SlideshowShuffle,
@@ -861,6 +897,9 @@ pub enum Mode {
     /// A video is the current file (T-116, D-180): ONLY these keys stay blik's (its file actions);
     /// every other key goes to libmpv, whose own bindings (mpv's defaults, input.conf) act on it.
     Video,
+    /// Video tiles (T-161, D-226): ONLY these keys stay blik's (the focus, fill, close); every other
+    /// key goes to the focused tile's mpv.
+    Tiles,
     // Command (palette) - reserved for later.
 }
 
@@ -874,6 +913,7 @@ impl Mode {
             Mode::Compare => "compare",
             Mode::Collage => "collage",
             Mode::Video => "video",
+            Mode::Tiles => "tiles",
         }
     }
 }
@@ -966,6 +1006,8 @@ pub struct Keymap {
     collage: HashMap<KeyChord, Command>,
     /// blik's keys on a video (D-180); no fall-through: the rest is mpv's.
     video: HashMap<KeyChord, Command>,
+    /// blik's keys over video tiles (D-226); no fall-through: the rest is the focused tile's mpv.
+    tiles: HashMap<KeyChord, Command>,
 }
 
 impl Keymap {
@@ -1081,6 +1123,8 @@ impl Keymap {
             (s(Char('s')), SlideshowShuffle),
             // collage (T-065, D-141): w for wall; its own keys are in the collage table below
             (p(Char('w')), CollageToggle),
+            // video tiles (T-161, D-226): the videos as tiles, each its own mpv
+            (s(Char('w')), TilesToggle),
             // compare view (T-051, D-136): d as in `vim -d`; its own keys are in the compare table below
             (p(Char('d')), CompareToggle),
             (p(Char('n')), ToggleFilter),
@@ -1160,6 +1204,8 @@ impl Keymap {
         // page. Cull keys mirror the viewer - they act on the marked-or-current set, same as in the viewer.
         let grid_binds: &[(KeyChord, Command)] = &[
             (p(Enter), ToggleGrid),
+            // video tiles (T-161, D-226): the marked videos, else the videos from the cursor on
+            (s(Char('w')), TilesToggle),
             // cell + row + page nav
             (p(Right), Next),
             (p(Char('l')), Next),
@@ -1376,6 +1422,26 @@ impl Keymap {
             video.insert(KeyChord::plain(Key::Char(c)), Command::MoveToTarget(n));
             video.insert(s(Key::Char(c)), Command::CopyToTarget(n));
         }
+        // Video tiles (T-161, D-226): the focus, fill and close stay blik's, mpv gets every other key
+        // of the focused tile. q closes one tile as q closes an mpv window.
+        let tiles: HashMap<KeyChord, Command> = [
+            (p(Tab), TileNext),
+            (s(Tab), TilePrev),
+            (a(Left), TileLeft),
+            (a(Right), TileRight),
+            (a(Up), TileUp),
+            (a(Down), TileDown),
+            (a(Enter), TileFill),
+            (p(Char('q')), TileClose),
+            (s(Char('w')), TilesToggle),
+            (p(F(10)), MenuBar),
+            (p(F(11)), ToggleFullscreen),
+            (p(Char('?')), Help),
+            (p(F(1)), Help),
+            (p(Esc), Quit),
+        ]
+        .into_iter()
+        .collect();
         Keymap {
             viewer,
             grid,
@@ -1383,6 +1449,7 @@ impl Keymap {
             compare,
             collage,
             video,
+            tiles,
         }
     }
 
@@ -1394,6 +1461,7 @@ impl Keymap {
             Mode::Compare => &mut self.compare,
             Mode::Collage => &mut self.collage,
             Mode::Video => &mut self.video,
+            Mode::Tiles => &mut self.tiles,
         }
     }
 
@@ -1414,6 +1482,7 @@ impl Keymap {
                 .or_else(|| self.viewer.get(chord))
                 .copied(),
             Mode::Video => self.video.get(chord).copied(),
+            Mode::Tiles => self.tiles.get(chord).copied(),
         }
     }
 
@@ -1426,6 +1495,7 @@ impl Keymap {
             Mode::Grid => &self.grid,
             Mode::Tree => &self.tree,
             Mode::Video => &self.video,
+            Mode::Tiles => &self.tiles,
         };
         // Compare and the collage: their own keys, then the viewer's they do not cover.
         let own = match mode {
@@ -1588,6 +1658,78 @@ mod tests {
                 Some(Command::Next),
                 "{mode:?}"
             );
+        }
+    }
+
+    #[test]
+    fn tiles_keep_only_focus_fill_and_close() {
+        // D-226: Tab / shift+Tab, alt+arrows, alt+enter, q are blik's; the rest is the focused mpv's
+        let km = Keymap::defaults();
+        let look = |k: KeyChord| km.lookup(Mode::Tiles, &k);
+        let p = KeyChord::plain;
+        let shift = |k: Key| {
+            KeyChord::new(
+                k,
+                Mods {
+                    shift: true,
+                    ..Mods::NONE
+                },
+            )
+        };
+        let alt = |k: Key| {
+            KeyChord::new(
+                k,
+                Mods {
+                    alt: true,
+                    ..Mods::NONE
+                },
+            )
+        };
+        assert_eq!(look(p(Key::Tab)), Some(Command::TileNext));
+        assert_eq!(look(shift(Key::Tab)), Some(Command::TilePrev));
+        assert_eq!(look(alt(Key::Left)), Some(Command::TileLeft));
+        assert_eq!(look(alt(Key::Right)), Some(Command::TileRight));
+        assert_eq!(look(alt(Key::Up)), Some(Command::TileUp));
+        assert_eq!(look(alt(Key::Down)), Some(Command::TileDown));
+        assert_eq!(look(alt(Key::Enter)), Some(Command::TileFill));
+        assert_eq!(look(p(Key::Char('q'))), Some(Command::TileClose));
+        assert_eq!(look(shift(Key::Char('w'))), Some(Command::TilesToggle));
+        // mpv's keys reach the tile: arrows, space, m, <, >, digits, Enter
+        for k in [
+            Key::Left,
+            Key::Right,
+            Key::Space,
+            Key::Char('m'),
+            Key::Char('<'),
+            Key::Char('>'),
+            Key::Char('1'),
+            Key::Enter,
+            Key::Char('w'),
+        ] {
+            assert_eq!(look(p(k)), None, "{k:?}");
+        }
+        // shift+w opens the tiles from the viewer and the grid
+        for mode in [Mode::Viewer, Mode::Grid] {
+            assert_eq!(
+                km.lookup(mode, &shift(Key::Char('w'))),
+                Some(Command::TilesToggle),
+                "{mode:?}"
+            );
+        }
+        for c in [
+            Command::TilesToggle,
+            Command::TileNext,
+            Command::TilePrev,
+            Command::TileLeft,
+            Command::TileRight,
+            Command::TileUp,
+            Command::TileDown,
+            Command::TileFill,
+            Command::TileClose,
+        ] {
+            assert_eq!(c.name().parse::<Command>(), Ok(c), "{}", c.name());
+            assert_eq!(c.group(), "tiles");
+            assert!(!c.repeats(), "{}", c.name());
         }
     }
 

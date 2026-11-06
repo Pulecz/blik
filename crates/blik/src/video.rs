@@ -21,7 +21,7 @@ use eframe::egui;
 use eframe::glow::{self, HasContext};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 
 use blik_core::DecodeError;
@@ -461,6 +461,20 @@ impl MpvConfig {
     }
 }
 
+/// How a core starts (T-161, D-226).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    /// The viewer's one core: blik's end rule decides what follows a file (keep-open always, D-184).
+    Viewer,
+    /// A video tile, an mpv of its own: mpv's playlist plays the tile's list through and holds the
+    /// last file's last frame. Its sound (`[video] tile_sound`) is set after the start, so a config
+    /// file read at `mpv_initialize` cannot undo it.
+    Tile,
+}
+
+/// The observe id of `video-params/aspect` (the layout's shape of a tile).
+const ASPECT_ID: u64 = 1;
+
 /// Set by libmpv's update callback (which may not call back into mpv): a frame or a redraw is due.
 struct Wake {
     pending: AtomicBool,
@@ -525,6 +539,8 @@ pub struct Video {
     pos: i64,
     /// blik's previous and next items, added to libmpv's playlist once the file plays (T-129).
     near: Option<(Option<String>, Option<String>)>,
+    /// The video's display aspect (width / height) as f32 bits, 0 until mpv reports it (T-161).
+    aspect: Arc<AtomicU32>,
     verbose: bool,
 }
 
@@ -535,6 +551,7 @@ impl Video {
         setup: &GlSetup,
         ctx: &egui::Context,
         cfg: &MpvConfig,
+        role: Role,
         verbose: bool,
     ) -> Result<Video, String> {
         ffi::load()?;
@@ -546,13 +563,18 @@ impl Video {
         let dir = cfg.dir.clone().or_else(MpvConfig::default_dir);
         let dir_s = dir.as_ref().map(|d| d.to_string_lossy().into_owned());
         let interop = hwdec_interop();
+        // "always": the end holds even with blik's neighbours after it in the playlist (T-129);
+        // D-184's end rule decides what comes next. A tile is an mpv: its playlist plays through and
+        // the last file holds (T-161, D-226).
+        let keep_open = match role {
+            Role::Viewer => "always",
+            Role::Tile => "yes",
+        };
         let mut opts: Vec<(&str, &str)> = vec![
             ("vo", "libmpv"),
             ("hwdec", "auto-safe"),
             ("gpu-hwdec-interop", interop),
-            // "always": the end holds even with blik's neighbours after it in the playlist (T-129);
-            // D-184's end rule decides what comes next
-            ("keep-open", "always"),
+            ("keep-open", keep_open),
             ("idle", "yes"),
             ("terminal", "no"),
             // libmpv's embedding profile switches these off; mpv's own controls back on (D-180)
@@ -638,10 +660,24 @@ impl Video {
         let name = CString::new("eof-reached").expect("no NUL");
         // SAFETY: valid handle, a NUL-terminated name
         unsafe { ffi::mpv_observe_property(handle.0, 0, name.as_ptr(), ffi::FORMAT_FLAG_OBSERVE) };
+        // the tiles' layout takes each video's own shape (T-161): read on the event thread, never by
+        // a blocking get on the window thread
+        let aspect = Arc::new(AtomicU32::new(0));
+        let name = CString::new("video-params/aspect").expect("no NUL");
+        // SAFETY: valid handle, a NUL-terminated name
+        unsafe {
+            ffi::mpv_observe_property(
+                handle.0,
+                ASPECT_ID,
+                name.as_ptr(),
+                ffi::FORMAT_DOUBLE_OBSERVE,
+            )
+        };
         let events = {
             let h = Arc::clone(&handle);
             let flag = Arc::clone(&shutdown);
             let playing = Arc::clone(&started);
+            let shape = Arc::clone(&aspect);
             let ctx = ctx.clone();
             std::thread::Builder::new()
                 .name("blik-mpv-events".into())
@@ -656,6 +692,19 @@ impl Video {
                     match ev.event_id {
                         ffi::EVENT_START_FILE => playing.store(false, Ordering::Release),
                         ffi::EVENT_PLAYBACK_RESTART => playing.store(true, Ordering::Release),
+                        ffi::EVENT_PROPERTY_CHANGE if ev.reply_userdata == ASPECT_ID => {
+                            // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
+                            let prop = unsafe { &*(ev.data as *const ffi::mpv_event_property) };
+                            let v = if prop.format == ffi::FORMAT_DOUBLE_OBSERVE
+                                && !prop.data.is_null()
+                            {
+                                // SAFETY: a DOUBLE's data points at a double
+                                unsafe { *(prop.data as *const f64) as f32 }
+                            } else {
+                                0.0
+                            };
+                            shape.store(v.to_bits(), Ordering::Release);
+                        }
                         _ => {}
                     }
                     if ev.event_id != ffi::EVENT_NONE {
@@ -684,8 +733,36 @@ impl Video {
             end_taken: false,
             pos: 0,
             near: None,
+            aspect,
             verbose,
         })
+    }
+
+    /// The video's display aspect (width / height), None until mpv reports it (T-161).
+    pub fn aspect(&self) -> Option<f32> {
+        let a = f32::from_bits(self.aspect.load(Ordering::Acquire));
+        (a.is_finite() && a > 0.0).then_some(a)
+    }
+
+    /// A tile's list (T-161, D-226): the first file replaces what plays, the rest follow in mpv's own
+    /// playlist, which plays them through as mpv does. False when mpv refused the first.
+    pub fn load_list(&mut self, files: &[String]) -> bool {
+        let Some(first) = files.first() else {
+            return false;
+        };
+        if self.command(&["loadfile", first, "replace"]) < 0 {
+            return false;
+        }
+        for f in &files[1..] {
+            self.command(&["loadfile", f, "append"]);
+        }
+        self.current = Some(PathBuf::from(first));
+        self.end_taken = false;
+        self.near = None;
+        if self.verbose {
+            println!("blik: tile list of {} loaded", files.len());
+        }
+        true
     }
 
     /// Whether `path` is the file loaded now (a `load` of it would be a no-op).
@@ -971,8 +1048,25 @@ impl Video {
             self.rc = std::ptr::null_mut();
         }
         if let Some(t) = self.target.take() {
-            // SAFETY: our own framebuffer; the texture is eframe's since it was registered
-            unsafe { self.gl.delete_framebuffer(t.fbo) };
+            // SAFETY: our own framebuffer; the texture is eframe's since it was registered, and
+            // eframe 0.36.2 has no call to free one: its storage shrinks to one pixel, so a closed
+            // tile (T-161) keeps only the name
+            unsafe {
+                self.gl.delete_framebuffer(t.fbo);
+                self.gl.bind_texture(glow::TEXTURE_2D, Some(t.tex));
+                self.gl.tex_image_2d(
+                    glow::TEXTURE_2D,
+                    0,
+                    glow::RGBA8 as i32,
+                    1,
+                    1,
+                    0,
+                    glow::RGBA,
+                    glow::UNSIGNED_BYTE,
+                    glow::PixelUnpackData::Slice(None),
+                );
+                self.gl.bind_texture(glow::TEXTURE_2D, None);
+            }
         }
         if let Some(ev) = self.events.take() {
             if !self.shut_down() {

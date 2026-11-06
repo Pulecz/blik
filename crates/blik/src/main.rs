@@ -53,6 +53,8 @@ mod ipc;
 mod tree;
 #[cfg(feature = "video")]
 mod video;
+#[cfg(feature = "video")]
+mod video_tiles;
 
 use tree::Focus;
 
@@ -530,6 +532,12 @@ struct App {
     /// The grid cells' keyframe slideshows; empty outside the grid and with no active video cell.
     #[cfg(feature = "video")]
     grid_shows: video::GridShows,
+    /// Video tiles (T-161, D-226): several videos, each its own mpv, in this window.
+    #[cfg(feature = "video")]
+    video_tiles: Option<video_tiles::Tiles>,
+    /// `[video] tiles`, `tiles_layout`, `tile_sound`.
+    #[cfg(feature = "video")]
+    tiles_cfg: video_tiles::TilesCfg,
     /// What the mpv core needs from eframe's OpenGL renderer; None on wgpu (videos need glow).
     #[cfg(feature = "video")]
     video_setup: Option<video::GlSetup>,
@@ -848,6 +856,12 @@ impl App {
         let video_at_end = loaded.video_at_end;
         #[cfg(feature = "video")]
         let grid_slideshow = loaded.grid_video_slideshow;
+        #[cfg(feature = "video")]
+        let tiles_cfg = video_tiles::TilesCfg {
+            count: loaded.video_tiles,
+            layout: loaded.video_tiles_layout,
+            sound: loaded.video_tile_sound,
+        };
         // Videos play through libmpv on eframe's OpenGL renderer (D-179): keep what it needs.
         #[cfg(feature = "video")]
         let video_setup = video_setup(cc);
@@ -1095,6 +1109,10 @@ impl App {
             grid_slideshow,
             #[cfg(feature = "video")]
             grid_shows: video::GridShows::default(),
+            #[cfg(feature = "video")]
+            video_tiles: None,
+            #[cfg(feature = "video")]
+            tiles_cfg,
             #[cfg(feature = "video")]
             video_setup,
             #[cfg(feature = "video")]
@@ -2024,6 +2042,7 @@ impl App {
     /// collage or a crop): it plays through libmpv (T-116).
     fn video_shown(&self) -> Option<PathBuf> {
         if !self.videos_on
+            || self.tiles_on()
             || self.mode != Mode::Viewer
             || self.compare.is_some()
             || self.collage.is_some()
@@ -2035,6 +2054,14 @@ impl App {
             .current()
             .and_then(|it| video_path(&it.source))
             .map(Path::to_path_buf)
+    }
+
+    /// Video tiles are open (T-161, D-226): the viewer's one core and its keys stand aside.
+    fn tiles_on(&self) -> bool {
+        #[cfg(feature = "video")]
+        return self.video_tiles.is_some();
+        #[cfg(not(feature = "video"))]
+        return false;
     }
 
     /// Before the frame draws: start the mpv core on the first video, load the current one, draw its
@@ -2079,7 +2106,9 @@ impl App {
                     "videos play on the OpenGL renderer: set [perf] renderer = \"glow\""
                         .to_string(),
                 ),
-                Some(setup) => video::Video::new(setup, ctx, &self.mpv_cfg, self.verbose),
+                Some(setup) => {
+                    video::Video::new(setup, ctx, &self.mpv_cfg, video::Role::Viewer, self.verbose)
+                }
             };
             match made {
                 Ok(v) => self.video = Some(v),
@@ -3522,6 +3551,20 @@ impl App {
             | Command::CollagePagePrev
             | Command::CollageSlideshowMode
             | Command::CollageOpen => self.collage_command(cmd),
+            Command::TilesToggle
+            | Command::TileNext
+            | Command::TilePrev
+            | Command::TileLeft
+            | Command::TileRight
+            | Command::TileUp
+            | Command::TileDown
+            | Command::TileFill
+            | Command::TileClose => {
+                #[cfg(feature = "video")]
+                self.tiles_command(cmd, ctx);
+                #[cfg(not(feature = "video"))]
+                self.alert(format!("{}: this build plays no videos", cmd.name()));
+            }
             Command::SlideshowSlower | Command::SlideshowFaster => {
                 let faster = cmd == Command::SlideshowFaster;
                 self.slideshow_secs = blik_core::slideshow::stepped(
@@ -3603,7 +3646,9 @@ impl App {
             Command::SetChrome(c) => self.set_chrome(c),
             Command::MenuBar => self.toggle_menu_bar(ctx),
             Command::Help => {
-                self.help = Some(if self.tree.focused() {
+                self.help = Some(if self.tiles_on() {
+                    Mode::Tiles
+                } else if self.tree.focused() {
                     Mode::Tree
                 } else if self.video_shown().is_some() {
                     Mode::Video
@@ -4461,6 +4506,8 @@ impl eframe::App for App {
         if let Some(v) = self.video.as_mut() {
             v.close();
         }
+        #[cfg(feature = "video")]
+        self.tiles_exit();
         // IPC (T-063): `shutdown` to every controller, then the socket file goes.
         #[cfg(feature = "ipc")]
         if let Some(st) = &self.ipc {
@@ -4483,6 +4530,9 @@ impl eframe::App for App {
         // A video's frame, drawn into its texture before anything else paints (T-116).
         #[cfg(feature = "video")]
         self.video_frame(&ctx, frame);
+        // the tiles' cores, each drawing into its own texture (T-161)
+        #[cfg(feature = "video")]
+        self.tiles_frame(&ctx, frame);
         #[cfg(not(feature = "video"))]
         let _ = frame;
         // The first frame knows the window: bound the first decodes by it before asking for any, so a
@@ -4827,7 +4877,9 @@ impl eframe::App for App {
             }
         }
         // The tree's own table while the panel has the focus; the content's table otherwise.
-        let key_mode = if self.tree.focused() {
+        let key_mode = if self.tiles_on() {
+            Mode::Tiles
+        } else if self.tree.focused() {
             Mode::Tree
         } else if self.video_shown().is_some() {
             Mode::Video
@@ -4870,6 +4922,11 @@ impl eframe::App for App {
                 if self.quit_confirmed {
                     return;
                 }
+                continue;
+            }
+            // Video tiles (T-161, D-226): the focused tile's mpv takes every key blik does not keep.
+            #[cfg(feature = "video")]
+            if key_mode == Mode::Tiles && self.tiles_key(&chord) {
                 continue;
             }
             // A video (T-116, D-180): mpv takes every key blik does not keep.
@@ -4955,7 +5012,9 @@ impl eframe::App for App {
         });
         // The menu bar and the toolbar (T-062) above the tree and the content.
         self.draw_chrome(ui, &ctx);
-        if self.tree.open {
+        // the tiles take the whole window (T-161): the tree stays hidden under them
+        let tree_shown = self.tree.open && !self.tiles_on();
+        if tree_shown {
             let inner = egui::Panel::left(egui::Id::new("tree_panel"))
                 .resizable(true)
                 .default_size(self.tree.width)
@@ -4974,7 +5033,7 @@ impl eframe::App for App {
         let inner = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| self.content(ui, &ctx));
-        if self.tree.open && pressed_at.is_some_and(|p| inner.response.rect.contains(p)) {
+        if tree_shown && pressed_at.is_some_and(|p| inner.response.rect.contains(p)) {
             self.tree.focus = Focus::Content;
         }
         tree::draw_drag_ghost(&ctx);
@@ -5057,6 +5116,14 @@ impl App {
             self.refocus();
         }
         let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
+        // Video tiles (T-161, D-226): each tile's frame in its cell, the mouse to the tile under it.
+        #[cfg(feature = "video")]
+        if self.video_tiles.is_some() {
+            self.tiles_content(ui, &ctx, rect, &resp);
+            self.draw_ipc_text(ui.painter(), rect, rect.min.y + 10.0);
+            self.draw_status_line(ui.painter(), rect);
+            return;
+        }
         // A video plays in the whole area; the mouse is mpv's (T-116, D-180).
         #[cfg(feature = "video")]
         if collage_rects.is_none() && self.video_shown().is_some() {
@@ -7378,6 +7445,9 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...>
   --grid           start in the thumbnail grid instead of the viewer
   --compare-pairs A1 B1 A2 B2 ...  open the files as compare pairs: A1 the reference, B1 the
                    active pane, next / prev move both to the next pair (an even count of files)
+  --tiles[=grid]   play the videos among the files side by side in this window, each tile its own
+                   mpv with its own list ([video] tiles = 6 at most, more files dealt over them);
+                   Tab / alt+arrows move the focus, double click fills, q closes a tile
   --keys=mpv       mpv's keys where they show on a picture (> < Enter, f, Esc leaves fullscreen,
                    Space pause, Alt+arrows pan, F8 / Shift+Enter grid); blik's own keys stay
                    on the rest
@@ -7507,6 +7577,14 @@ fn usage_error(msg: &str) -> ! {
     std::process::exit(2);
 }
 
+/// `--tiles=LAYOUT` (T-161, D-226): a tile layout, or a usage error naming them.
+fn tiles_layout(name: &str) -> blik_core::collage::Layout {
+    match name {
+        "grid" => blik_core::collage::Layout::Grid,
+        other => usage_error(&format!("--tiles: layout '{other}' is not one of grid")),
+    }
+}
+
 /// `--keys NAME`: a known key profile, or a usage error naming the profiles.
 fn key_profile(name: &str) -> KeyProfile {
     name.parse()
@@ -7541,6 +7619,8 @@ fn main() -> eframe::Result<()> {
     let mut recursive_flag = false;
     let mut start_grid = false;
     let mut compare_pairs = false;
+    // `--tiles[=LAYOUT]` (T-161, D-226): Some(None) = the config's `[video] tiles_layout`
+    let mut tiles: Option<Option<blik_core::collage::Layout>> = None;
     let mut verbose = false;
     let mut no_gpu = false;
     let mut keys: Option<KeyProfile> = None;
@@ -7552,6 +7632,11 @@ fn main() -> eframe::Result<()> {
         // `--keys=NAME`: a key profile over the config's keys (T-080, D-154).
         if let Some(name) = a.strip_prefix("--keys=") {
             keys = Some(key_profile(name));
+            continue;
+        }
+        // `--tiles=LAYOUT`: before mpv's `--name=value` below, which would take it as an mpv option.
+        if let Some(name) = a.strip_prefix("--tiles=") {
+            tiles = Some(Some(tiles_layout(name)));
             continue;
         }
         // mpv's `--name=value` spelling (T-063): what a controller that drives mpv passes.
@@ -7577,6 +7662,7 @@ fn main() -> eframe::Result<()> {
             "--recursive" | "-r" => recursive_flag = true,
             "--grid" => start_grid = true,
             "--compare-pairs" => compare_pairs = true,
+            "--tiles" => tiles = Some(None),
             "--verbose" | "-v" => verbose = true,
             "--no-gpu" => no_gpu = true,
             "--keys" => match args.next() {
@@ -7672,6 +7758,17 @@ fn main() -> eframe::Result<()> {
                 "--compare-pairs: {} is a folder - name its pictures",
                 dir.display()
             ));
+        }
+    }
+    if tiles.is_some() {
+        if !cfg!(feature = "video") {
+            usage_error("--tiles: videos not compiled in (cargo feature `video`)");
+        }
+        if compare_pairs || start_grid {
+            usage_error("--tiles takes no --compare-pairs or --grid");
+        }
+        if paths.is_empty() {
+            usage_error("--tiles needs the videos to play");
         }
     }
     // An IPC socket with nothing named waits for its controller's `loadlist`, like mpv's --idle (T-063).
@@ -7962,6 +8059,30 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
     let playlist = Playlist::new(sources, start);
+    // `--tiles` (T-161, D-226): the videos among the files, refused before a window opens
+    #[cfg(feature = "video")]
+    let tile_files: Vec<String> = playlist
+        .items()
+        .iter()
+        .filter_map(|it| video_path(&it.source))
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
+    #[cfg(feature = "video")]
+    if tiles.is_some() {
+        let why = if !loaded.plugins_video {
+            Some("videos are off ([plugins] video = false)")
+        } else if !(gpu && renderer == blik_core::config::Renderer::Glow) {
+            Some(video_tiles::NEED_GLOW)
+        } else if tile_files.is_empty() {
+            Some("none of the files is a video")
+        } else {
+            None
+        };
+        if let Some(why) = why {
+            eprintln!("blik: --tiles: {why}");
+            std::process::exit(2);
+        }
+    }
     // O-13 stamps: blik's own start ends here; the toolkit's start runs until App::new prints t_app_new
     // (the vendored eframe's inner stamps left with it, T-017, D-212).
     if verbose {
@@ -7997,6 +8118,13 @@ fn main() -> eframe::Result<()> {
                     dir: mpv.mpv_config.clone(),
                     profile: mpv.mpv_profile.clone(),
                 };
+                // the cores start in the first frame (T-161)
+                if let Some(layout) = tiles {
+                    if let Some(l) = layout {
+                        app.tiles_cfg.layout = l;
+                    }
+                    app.tiles_open(tile_files, false);
+                }
             }
             #[cfg(feature = "ipc")]
             if let Some((listener, path)) = ipc_listener {

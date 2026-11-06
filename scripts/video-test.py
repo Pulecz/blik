@@ -1204,6 +1204,221 @@ CONTAINERS = (
 )
 
 
+def tile_rects(b):
+    """The last `blik: tiles N LAYOUT focus K[ filled]: x,y,w,h ...` line: (focus, filled, rects)."""
+    lines = [x for x in b.lines("blik: tiles ") if " focus " in x]
+    if not lines:
+        return None, False, []
+    m = re.match(r"blik: tiles \d+ \w+ focus (\d+)( filled)?: (.*)$", lines[-1])
+    rects = [tuple(float(v) for v in r.split(",")) for r in m.group(3).split()]
+    return int(m.group(1)), bool(m.group(2)), rects
+
+
+def tile_lines(b, pattern):
+    """blik's verbose lines matching `pattern` (a regular expression from the line's start)."""
+    return [x for x in b.out if re.match(pattern, x)]
+
+
+def tiles_part(rig, kb, ptr):
+    """T-161, D-226: `--tiles` opens the videos as tiles, each its own mpv with its own list (8 files
+    over 6 tiles: tiles 1 and 2 play two each), laid out by the grid; every tile plays on a hardware
+    decoder with no dropped frame; the sound follows the focus; Tab / alt+arrows / a click move the
+    focus, a double click fills and returns; the window socket answers for the focused tile; q closes
+    tiles until the last quits blik; `tile_sound = "all"`; shift+w from the viewer and back; wgpu
+    refuses."""
+    folder = SCRATCH / "tiles"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    names = []
+    for i, src in enumerate(["h264-1080p60", "hevc-1080p60", "av1-1080p60"] * 3):
+        if i == 8:
+            break
+        n = folder / f"t{i + 1}-{src}.mkv"
+        os.link(CLIPS / f"{src}.mkv", n)
+        names.append(n)
+    drv = rig.driver_env()
+    sock = SCRATCH / "tiles.sock"
+    sock.unlink(missing_ok=True)
+
+    def tap(b, k):
+        if not has_focus(drv, b):
+            raise RuntimeError(f"blik is not focused - {k} not sent")
+        kb.tap(k)
+
+    def focus_is(b, n):
+        return wait_for(lambda: tile_rects(b)[0] == n, 3)
+
+    b = Proc([str(BLIK), "--verbose", "--tiles", "--config", str(config("tiles")),
+              f"--input-ipc-server={sock}"] + [str(n) for n in names],
+             rig.env_for("blik-video-tiles", fresh=True))
+    ipc = None
+    try:
+        up = wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ up")) >= 6, 15)
+        ups = tile_lines(b, r"blik: tile \d+ up")
+        check("--tiles with 8 videos opens 6 tiles", up and len(ups) == 6
+              and b.lines("blik: tiles open 6 for 8 files"), ups)
+        files = [int(re.search(r"up, (\d+) files", x).group(1)) for x in ups]
+        check("the 8 files are dealt as a media library organizer deals: tiles 1 and 2 hold 2, tiles 3-6 hold 1",
+              files == [2, 2, 1, 1, 1, 1], files)
+        mutes = [x.rsplit(" ", 1)[-1] for x in ups]
+        check('tile_sound "focused": only tile 1 starts unmuted', mutes == ["no"] + ["yes"] * 5, mutes)
+        has_focus(drv, b)
+        x, y, ww, wh = window_rect(drv, b.proc.pid)
+        # the first frame lays out for eframe's first window size; the next ones for the window's own
+        wait_for(lambda: len(tile_rects(b)[2]) == 6 and max(r[0] + r[2] for r in tile_rects(b)[2]) > ww * 0.9, 5)
+        focus, filled, rects = tile_rects(b)
+        inside = all(r[0] >= 0 and r[1] >= 0 and r[0] + r[2] <= ww + 1 and r[1] + r[3] <= wh + 1 for r in rects)
+        apart = all(a[0] + a[2] <= c[0] + 1 or c[0] + c[2] <= a[0] + 1 or a[1] + a[3] <= c[1] + 1
+                    or c[1] + c[3] <= a[1] + 1 for i, a in enumerate(rects) for c in rects[i + 1:])
+        rows = sorted({round(r[1]) for r in rects})
+        check("the grid lays 6 tiles out 3 x 2, inside the window, none overlapping, 16:9 each",
+              focus == 1 and len(rows) == 2 and inside and apart
+              and all(abs(r[2] / r[3] - 16 / 9) < 0.02 for r in rects), (rects, ww, wh))
+        ipc = Ipc(sock)
+        time.sleep(2.0)
+        # every tile through the window socket (it answers for the focused tile), Tab by Tab
+        seen = []
+        for k in range(6):
+            if k:
+                tap(b, "Tab")
+                focus_is(b, k + 1)
+            t0 = ipc.get("time-pos") or 0
+            seen.append({"tile": tile_rects(b)[0], "path": ipc.get("path"), "hwdec": ipc.get("hwdec-current"),
+                         "mute": ipc.get("mute"), "drops": ipc.get("frame-drop-count"), "t0": t0})
+        time.sleep(0.6)
+        check("Tab moves the focus through tiles 1 .. 6", [s_["tile"] for s_ in seen] == [1, 2, 3, 4, 5, 6],
+              [s_["tile"] for s_ in seen])
+        check("the socket answers for the focused tile: its own file (tile k plays file k)",
+              [Path(s_["path"] or "").name for s_ in seen] == [n.name for n in names[:6]],
+              [s_["path"] for s_ in seen])
+        check("every tile decodes on the hardware (hwdec-current not no)",
+              all(s_["hwdec"] not in (None, "no", "") for s_ in seen), [s_["hwdec"] for s_ in seen])
+        check("the sound follows the focus: the focused tile unmuted each time",
+              all(s_["mute"] is False for s_ in seen) and len(tile_lines(b, r"blik: tile \d+ sound$")) >= 5,
+              [s_["mute"] for s_ in seen])
+        check("every tile plays (time-pos past 1 s)", all(s_["t0"] > 1.0 for s_ in seen),
+              [round(s_["t0"], 2) for s_ in seen])
+        time.sleep(10.0)
+        drops = []
+        for k in range(6):
+            tap(b, "Tab")
+            focus_is(b, k + 1)
+            drops.append(ipc.get("frame-drop-count"))
+        # Tab from tile 6 went to 1, then 2 .. 6
+        before = [s_["drops"] for s_ in seen]
+        check("no tile dropped a frame over 10 s", None not in drops and None not in before
+              and all(a - c == 0 for a, c in zip(drops, before)), (before, drops))
+        # alt+arrows: tile 1 (top left) -> right is tile 2 -> down is tile 5
+        tap(b, "Tab")
+        focus_is(b, 1)
+        tap(b, "alt+Right")
+        right = focus_is(b, 2)
+        tap(b, "alt+Down")
+        down = focus_is(b, 5)
+        check("alt+Right from tile 1 focuses tile 2, alt+Down from it tile 5", right and down,
+              b.lines("blik: tile focus")[-2:])
+        # a double click on tile 3 focuses and fills it; again returns
+        _, _, rects = tile_rects(b)
+        cx, cy = x + rects[2][0] + rects[2][2] / 2, y + rects[2][1] + rects[2][3] / 2
+        if not has_focus(drv, b):
+            raise RuntimeError("blik is not focused - double click not sent")
+        ptr.move_to(cx, cy)
+        ptr.click("left")
+        time.sleep(0.08)
+        ptr.click("left")
+        fill = wait_for(lambda: tile_rects(b)[:2] == (3, True), 3)
+        check("a double click on tile 3 focuses it and fills the window", fill, tile_rects(b)[:2])
+        check("filled: the socket answers for tile 3", Path(ipc.get("path") or "").name == names[2].name,
+              ipc.get("path"))
+        # apart from the first pair by more than egui's double-click time, or it counts a triple click
+        time.sleep(0.6)
+        ptr.move_to(x + ww / 2, y + wh / 2)
+        ptr.click("left")
+        time.sleep(0.08)
+        ptr.click("left")
+        check("a double click again returns to the grid", wait_for(lambda: tile_rects(b)[:2] == (3, False), 3),
+              tile_rects(b)[:2])
+        # a single click on tile 6 focuses it
+        cx, cy = x + rects[5][0] + rects[5][2] / 2, y + rects[5][1] + rects[5][3] / 2
+        time.sleep(0.5)
+        ptr.move_to(cx, cy)
+        ptr.click("left")
+        check("a click on tile 6 focuses it", focus_is(b, 6), tile_rects(b)[0])
+        # q closes the focused tile; the rest lay out again
+        tap(b, "q")
+        closed = wait_for(lambda: b.lines("blik: tile 6 closed") and len(tile_rects(b)[2]) == 5, 3)
+        check("q closes the focused tile (6), five tiles laid out again", closed, tile_rects(b))
+        for _ in range(5):
+            tap(b, "q")
+            time.sleep(0.3)
+        try:
+            code = b.proc.wait(5)
+        except subprocess.TimeoutExpired:
+            code = None
+        check("the last tile's q quits blik (exit 0)",
+              code == 0 and len(tile_lines(b, r"blik: tile \d+ closed$")) == 6, (code, b.out[-3:]))
+        # the six tiles' cores print "video core up" too; the viewer's would load a file of blik's list
+        check("and starts no viewer core on the way out",
+              len(b.lines("blik: video core up")) == 6 and not b.lines("blik: video load "),
+              b.lines("blik: video load ")[:2])
+    finally:
+        if ipc:
+            ipc.close()
+        b.stop()
+        (SCRATCH / "tiles.out").write_text("\n".join(b.out) + "\n")
+
+    # tile_sound "all": every tile starts unmuted
+    b = Proc([str(BLIK), "--verbose", "--tiles", "--config",
+              str(config("tiles-all", '\n[video]\ntile_sound = "all"\n'))] + [str(n) for n in names[:3]],
+             rig.env_for("blik-video-tiles-all", fresh=True))
+    try:
+        wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ up")) >= 3, 15)
+        ups = tile_lines(b, r"blik: tile \d+ up")
+        check('tile_sound "all": three tiles, all unmuted', len(ups) == 3
+              and all(x.endswith("mute no") for x in ups), ups)
+    finally:
+        b.stop()
+
+    # shift+w from the viewer on the first picture: the folder's videos from the cursor on (all three,
+    # the two pictures stay out), and shift+w goes back
+    mixed = SCRATCH / "tiles-mixed"
+    shutil.rmtree(mixed, ignore_errors=True)
+    mixed.mkdir(parents=True)
+    shutil.copy(PICS / "cc0-camera-01.jpg", mixed / "a-photo.jpg")
+    shutil.copy(PICS / "cc0-camera-02.jpg", mixed / "b-photo.jpg")
+    for i, n in enumerate(names[:3]):
+        os.link(n, mixed / f"c{i}-clip.mkv")
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("tiles-viewer")), str(mixed / "a-photo.jpg")],
+             rig.env_for("blik-video-tiles-viewer", fresh=True))
+    try:
+        wait_for(lambda: b.lines("blik: first-paint "), 10)
+        time.sleep(1.0)
+        tap(b, "shift+w")
+        opened = wait_for(lambda: b.lines("blik: tiles open 3 for 3 files")
+                          and len(tile_lines(b, r"blik: tile \d+ up")) == 3, 10)
+        check("shift+w in the viewer opens the folder's 3 videos as tiles (the pictures stay out)", opened,
+              b.lines("blik: tiles open"))
+        time.sleep(1.0)
+        tap(b, "shift+w")
+        back = wait_for(lambda: b.lines("blik: tiles off"), 3)
+        time.sleep(0.5)
+        check("shift+w again closes the tiles, blik stays up", back and b.proc.poll() is None, b.out[-3:])
+    finally:
+        b.stop()
+
+    # wgpu refuses before a window opens
+    b = Proc([str(BLIK), "--tiles", "--config", str(config("tiles-vulkan", renderer="vulkan")), str(names[0])],
+             rig.env_for("blik-video-tiles-vulkan", fresh=True))
+    try:
+        code = b.proc.wait(10)
+    except subprocess.TimeoutExpired:
+        code = None
+    time.sleep(0.2)
+    check("--tiles on wgpu refuses with a line (exit 2)",
+          code == 2 and any("--tiles: tiles play on the OpenGL renderer" in x for x in b.out), (code, b.out[-2:]))
+    b.stop()
+
+
 def edl_part(rig, kb):
     """T-157 (D-211): an mpv EDL plays as one video. Two generated clips (one in a subfolder, named
     relative to the EDL) and an EDL of three ranges: it plays, `duration` is the sum of the ranges,
@@ -1455,6 +1670,7 @@ def main():
                  "slideshow_video": lambda: slideshow_video_part(rig), "uosc": lambda: uosc_part(rig),
                  "tools": lambda: tools_part(rig, kb), "rotated": lambda: rotated_part(rig, kb),
                  "containers": lambda: containers_part(rig, kb), "edl": lambda: edl_part(rig, kb),
+                 "tiles": lambda: tiles_part(rig, kb, ptr),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0 and load run only by
         # name: load plays 18 runs of 12 s against mpv, for a change to how a video plays (D-199)
