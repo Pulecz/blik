@@ -58,6 +58,12 @@ OpenBenchmarking's mpv profile); `pacman -Ss` for celluloid, haruna, vlc, smplay
 showtime, totem, clapper, mplayer, kodi, parole; read from their own repositories:
 invent.kde.org multimedia/haruna (v1.9.0) and celluloid-player/celluloid (v0.30), and each run
 headless. Rows: SURVEY "Video players for the bench"; findings RESEARCH_video-players.md.
+2026-11-06, several videos in one window (T-160, spike S27): the web "play several videos in
+one window grid libmpv multiple render contexts" and "video wall player linux multiple videos
+grid mpv open source"; `pacman -Ss 'gridplayer|mosaic|videowall|video-wall|multiview|
+multivideo'` (only MultiViewer for F1); `gh search repos` "libmpv grid videos" (nothing),
+"gridplayer", "mpv video wall"; read from its own repository: vzhd1701/gridplayer (the closest
+in feature, libVLC). Rows: SURVEY "Several videos in one window".
 
 ## 2. Scope - IS / IS NOT
 
@@ -1507,6 +1513,7 @@ missing here.
 | D-222 | 2026-11-05 | No PQ / HDR10 or Dolby Vision clip in the bench's videos while no CC0 source exists: D-189 stays CC0 only (the owner, 2026-11-05, "Keep CC0 only" over allowing CC BY 4.0 for HDR or a PQ re-encode of an SDR clip). The search of 2026-11-05 (Commons API: `filetype:video incategory:"CC-zero" hdr` 27 hits, none tagged PQ in its header; `filetype:video "HDR10"` 5, all CC BY 4.0 / CC BY-SA; `"Dolby Vision"` 0) is in bench/images/SOURCES-videos.toml and is repeated before each video batch. | CC BY 4.0 would put an attribution duty on every published proof shot and split the sets' licence; a PQ re-encode of SDR content tests the pipeline, not HDR. Cost: tayang's PQ tone mapping has no real clip. | journal 0219 |
 | D-223 | 2026-11-06 | video-bench gives VLC no seek rows (the owner, 2026-11-06, option a): VLC's rc refuses a seek while paused, and on a playing video the screen probe cannot tell a seek from the next frame. Turned down: a NEW CC0 clip with one flat colour per second, read by the probe for all five players; rc's `get_time`. | A seek clip is a new set and a second seek method beside mpv's own `seeking` event, so its numbers would not be the same measurement; `get_time` counts whole seconds, useless for a figure near 100 ms. Cost: VLC's seek time stays unknown. | journal 0224 |
 | D-224 | 2026-11-06 | T-139's keyframe slideshow plays in the selected grid cell: `[grid] video_slideshow = "selected"` by default, `"hover"`, `"both"` and `"off"` the other values (the owner, 2026-11-06, over hover or both by default); its done-when as T-139's row; queued after T-126. | The keyboard cursor is how a culling view moves, and one moving cell costs one extra core. Cost: a mouse user sees nothing until a click selects a cell. | TASKS T-139 |
+| D-225 | 2026-11-06 | Spike S27's bar (T-160): six 1080p clips with sound (CC0 public-videos-1: granvia-snow and supertree-night, each H.264, HEVC 10-bit and AV1, 59.94 fps), six tiles (3 x 2) in one 3440x1440 glow window, each its own libmpv core and render context, `hwdec=auto-safe`, all six with sound, against the same clips in six mpv windows (`--vo=gpu --hwdec=auto-safe --no-config`); headless on the rig, 30 s of play after all six started, 3 runs alternating. PASS needs all: 0 dropped frames in every tile; the spike's CPU at most 1.5x (or 2 points over) the six mpv processes' sum; its VRAM (fdinfo) at most 1.5x theirs; hardware decode on every core; six live audio outputs. The draft's 2, 3 and 4 tiles and focused-only sound replaced. The spike is written now; its build and runs wait for the owner's word (the PC and bench_kit's fleet busy) | T-160, T-161, 16 | the owner, 2026-11-06 ("T-160 S27, 6 full hd videos, all with sound"; "Run the spikes only when I tell you, pc will be busy, bench_fleet is busy too, worthy point to benchmark later") |
 
 ## 12. Extensibility architecture
 

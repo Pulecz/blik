@@ -211,6 +211,27 @@ Searches in DESIGN 1. D-183 names the three to measure beside mpv; the rest are 
 - Clapper, Dragon Player, Showtime, Totem, Parole, SMPlayer, MPlayer, Kodi (the Arch
   packages) (R); OpenBenchmarking's mpv test profile (unsynchronized 1080p decode fps) (R).
 
+## Several videos in one window (searched 2026-11-06, T-160 S27)
+Searches in DESIGN 1. (R) = named, not read yet. None found plays several libmpv render
+contexts in one window; S27 measures that path itself.
+- GridPlayer (vzhd1701/gridplayer, GPL-3.0, Python / Qt, libVLC) - READ 2026-11-06
+  (vlc_player/instance.py, multiprocess/process_manager.py, vlc_player/rgb_buffer.py,
+  params/static.py, settings.py). The closest in feature: any number of videos in one grid
+  window. Its method: libVLC instances in worker processes, 4 players per process by default
+  (`player/video_driver_players`); `VLC_HW` (the default: VLC draws into each cell's own
+  native window) or `VLC_SW` (RGB32 frames through shared memory, painted by Qt), each with a
+  single-process variant (`_SP`, the default in one build); every player its own audio output
+  (`--aout=pulse,any`). Taken for S27: the comparison is one process against several, and
+  every tile's sound is its own stream (the owner's "all with sound").
+- coomplexer (PyPI, MIT): one mpv process per tile, the screen split into a grid of windows,
+  commands to all over mpv's IPC (R; read from its PyPI page only).
+- grid-player (info-beamer/grid-player): video walls over several screens (R).
+- raspi_watch (chessleensingh/raspi_watch): a 2 x 2 wall of mpv windows (R).
+- MultiViewer for F1 (f1multiviewer-bin, Arch custom repository, closed source): several
+  streams, each in its own window; its player not checked (R).
+- mpv's own `--lavfi-complex` with `xstack`: several inputs composed by ffmpeg filters into
+  one output, one mixed audio; no tile can seek or pause on its own (R).
+
 ## Out of scope - raster editors (for reference only)
 GIMP, Krita, Pinta, MyPaint, Drawing, KolourPaint, AzPainter, mtPaint, Pixelitor,
 PhotoFlare, and the annotation tools (Satty, Swappy, Gradia). blik defers all pixel/color
