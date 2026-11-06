@@ -33,10 +33,23 @@ BLIK = Path(os.environ.get("BLIK", "/usr/bin/blik"))
 SCRATCH = ROOT / "bench" / "scratch" / "s27"
 RESULTS = ROOT / "spikes" / "video_tiles" / "results"
 VIDEOS = ROOT / "bench" / "images" / "public-videos-1"
-# D-225: six CC0 1080p clips with sound, 59.94 fps, 20 s each (looped)
+# D-225: six CC0 1080p clips with sound, 59.94 fps, 20 s each. Played as 60 s stream copies (LONG): mpv
+# resets its drop counters when a file loops, so a 20 s clip looping inside the 30 s window hid drops
+# (the first judged run, 2026-11-06: deltas below 0)
 CLIPS = ["vhd-granvia-snow-h264.mp4", "vhd-granvia-snow-hevc10.mkv", "vhd-granvia-snow-av1.mkv",
          "vhd-supertree-night-h264.mp4", "vhd-supertree-night-hevc10.mkv", "vhd-supertree-night-av1.mkv"]
 COUNTERS = ("frame-drop-count", "decoder-frame-drop-count", "vo-delayed-frame-count")
+LONG = SCRATCH / "clips"
+
+
+def long_copy(clip):
+    """`clip` three times over, stream copied (no encode): 60 s, so no loop falls in a run's window."""
+    out = LONG / clip.name
+    if not out.exists():
+        LONG.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-stream_loop", "2", "-i", str(clip),
+                        "-c", "copy", str(out)], stdin=subprocess.DEVNULL, check=True)
+    return out
 TICK = os.sysconf("SC_CLK_TCK")
 LOAD_MAX = 2.0
 sys.path.insert(0, str(ROOT / "bench"))
@@ -118,16 +131,18 @@ def launch(rig, player, clips, sound):
 
 def one(rig, player, run, clips, secs, sound):
     res = {"player": player, "run": run, "tiles": []}
+    t0 = time.monotonic()
     procs, socks = launch(rig, player, clips, sound)
     ipcs = []
     try:
-        t0 = time.monotonic()
         ipcs = [Ipc(s, timeout=20) for s in socks]
-        started = [ipc.event_after(t0, "playback-restart", 30) for ipc in ipcs]
+        # playing = the position past 0.5 s (blik's socket and mpv's both answer it; an event can come
+        # before the socket is connected while the windows are being placed)
+        started = [wait_for(lambda ipc=ipc: (ipc.get("time-pos") or 0) > 0.5, 30) for ipc in ipcs]
         if not all(started):
-            res["error"] = f"tiles without playback-restart in 30 s: {[i for i, t in enumerate(started) if not t]}"
+            res["error"] = f"tiles not playing in 30 s: {[i for i, t in enumerate(started) if not t]}"
             return res
-        res["all_started_ms"] = round((max(started) - t0) * 1000, 1)
+        res["all_started_ms"] = round((time.monotonic() - t0) * 1000, 1)
         time.sleep(2.0)
         pids = [p.proc.pid for p in procs]
         c0, w0 = sum(cpu_ticks(p) for p in pids), time.monotonic()
@@ -144,6 +159,9 @@ def one(rig, player, run, clips, secs, sound):
         res["cpu_pct"] = round((c1 - c0) / TICK / (w1 - w0) * 100, 1)
         res["vram_kib"], res["gtt_kib"] = vram, gtt
         res["secs"] = round(w1 - w0, 2)
+        back = [(i, k) for i in range(len(ipcs)) for k in COUNTERS if d1[i][k] < d0[i][k]]
+        if back:
+            res["error"] = f"a counter went back (a loop or reload inside the window): {back}"
         for i, ipc in enumerate(ipcs):
             res["tiles"].append({
                 "tile": i, "clip": clips[i].name,
@@ -168,6 +186,8 @@ def one(rig, player, run, clips, secs, sound):
         log = [x for p in procs for x in p.out if x.startswith("spike: tile") and "renders" in x]
         if log:
             res["renders"] = log
+        if "error" in res:
+            res["log"] = [x for p in procs for x in p.out[-3:]]
         time.sleep(1.0)
     return res
 
@@ -231,6 +251,7 @@ def main():
     if missing:
         print(f"missing clips {missing}: the public-videos-1 set (bench/make-sets.py)", file=sys.stderr)
         return 2
+    clips = [long_copy(c) for c in clips]
     runs, secs = (1, 8.0) if a.dry else (a.runs, a.secs)
     if a.dry:
         clips = clips[:2]

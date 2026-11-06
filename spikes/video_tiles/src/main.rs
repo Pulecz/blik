@@ -36,6 +36,11 @@ struct Handle(*mut ffi::mpv_handle);
 unsafe impl Send for Handle {}
 
 impl Handle {
+    /// The pointer, through a method so a closure moves the whole (Send) `Handle`, not its field.
+    fn raw(self) -> *mut ffi::mpv_handle {
+        self.0
+    }
+
     fn command(self, args: &[&str]) -> i32 {
         let owned: Vec<CString> = args.iter().map(|a| CString::new(*a).unwrap()).collect();
         let mut ptrs: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();
@@ -145,7 +150,7 @@ fn event_thread(
         .name(format!("tile-{i}-events"))
         .spawn(move || loop {
             // SAFETY: the handle lives until this thread has ended (`on_exit` joins it first)
-            let ev = unsafe { &*ffi::mpv_wait_event(h.0, 1.0) };
+            let ev = unsafe { &*ffi::mpv_wait_event(h.raw(), 1.0) };
             let ms = t0.elapsed().as_secs_f64() * 1000.0;
             match ev.event_id {
                 ffi::EVENT_FILE_LOADED => println!("spike: tile {i} file-loaded {ms:.1}"),

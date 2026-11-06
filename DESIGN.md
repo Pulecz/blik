@@ -1934,7 +1934,10 @@ IPC, or an image set. Cull keys inside a collage wait until the owner has used i
     is one function and its test.
   - videos (D-219, T-161 after spike S27): a list that holds videos opens as the collage of
     playing tiles, `grid` by default, with two layouts of a media library organizer's beside it: `centre` (#2 big
-    in the middle, the rest at the sides) and `best` (the biggest smallest tile).
+    in the middle, the rest at the sides) and `best` (the biggest smallest tile). S27 PASS
+    (journal 0228, D-225): six 1080p tiles with sound in one glow window, one libmpv core and
+    render context each, drop no frame at 0.74x the CPU and 0.86x the VRAM of six blik
+    windows placed by a media library organizer; what one window adds is organising the tiles inside blik.
 - **How many:** `[collage] count = 6`, changed by keys; provisional until the owner has
   tested it ("have to test, not settled"); a layout may fit fewer when pictures are very
   wide or tall.
