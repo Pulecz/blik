@@ -20,7 +20,7 @@ what asked for each frame (T-056) then gained two counts, the frames and egui pa
 each second, and they showed the cause: 120 frames a second on a 60 fps clip and 50 on a 25
 fps one, two per video frame, one pass each.
 
-The reason is in egui (0.36.1, `context.rs`): a repaint asked with no delay
+The reason is in egui (0.36.2, `context.rs`): a repaint asked with no delay
 (`request_repaint()`) is answered with the frame and then a second "settle" frame, "to give
 some things time to settle". libmpv calls blik's update function once per new video frame,
 and that function asked exactly that, so every video frame was drawn twice. It now asks
