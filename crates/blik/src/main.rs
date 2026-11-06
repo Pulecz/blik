@@ -3505,6 +3505,35 @@ impl App {
             ));
             return;
         }
+        // A page inside a comic archive is view-only (T-086, DESIGN 26): nothing to send, trash, write
+        // back or export (a book opens alone, so the current page speaks for the marks too).
+        if self
+            .playlist
+            .current()
+            .is_some_and(|it| it.source.is_page())
+            && matches!(
+                cmd,
+                Command::Trash
+                    | Command::DeletePermanent
+                    | Command::MoveToTarget(_)
+                    | Command::CopyToTarget(_)
+                    | Command::WriteRotateCW
+                    | Command::WriteRotateCCW
+                    | Command::WriteFlipHorizontal
+                    | Command::WriteFlipVertical
+                    | Command::Crop
+                    | Command::Shrink
+                    | Command::ShrinkPrompt
+                    | Command::Convert
+                    | Command::VideoTools
+            )
+        {
+            if self.verbose {
+                println!("blik: {}: {}", cmd.name(), blik_core::archive::VIEW_ONLY);
+            }
+            self.alert(format!("{}: {}", cmd.name(), blik_core::archive::VIEW_ONLY));
+            return;
+        }
         let last = self.playlist.len().saturating_sub(1);
         match cmd {
             Command::Next => self.go((self.playlist.cursor() + 1).min(last)),
@@ -7448,6 +7477,7 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...>
 
   one file  opens its folder positioned at it (riffle); several files = a playlist; a dir = its images
   no argument  reopens the last folder at the last image; a dir returns to its last image ([session])
+  BOOK.cbz     a comic archive (.cbz / .cbr / .cbt / .cb7, the format from its content): its pages, view-only
   --recursive, -r  a directory loads its subfolders too (own images first, then each subfolder)
   --single         open just the one file, no folder scan (fast on a huge or slow folder)
   --grid           start in the thumbnail grid instead of the viewer
@@ -7554,6 +7584,7 @@ fn features_line() -> String {
         ("chrome-icons", cfg!(feature = "chrome-icons")),
         ("wasm", cfg!(feature = "wasm")),
         ("video", cfg!(feature = "video")),
+        ("comics", cfg!(feature = "comics")),
     ];
     let on: Vec<&str> = all.iter().filter(|(_, on)| *on).map(|(n, _)| *n).collect();
     if on.is_empty() {
@@ -7989,7 +8020,48 @@ fn main() -> eframe::Result<()> {
 
     let recursive = recursive_flag || loaded.view_recursive;
     let headers: std::sync::Arc<[(String, String)]> = std::mem::take(&mut mpv.headers).into();
-    let (sources, start, cur_dir, started_on_dir) = if idle || url_list {
+    // A comic archive (T-086, DESIGN 26): one argument named .cbz / .cbr / .cbt / .cb7, its pages
+    // in natural order, read from the book (the format from its content).
+    let book = paths
+        .iter()
+        .any(|p| blik_core::archive::is_book_name(p) && p.is_file());
+    if book && paths.len() > 1 {
+        usage_error("a comic archive opens alone (one book, no other files)");
+    }
+    let (sources, start, cur_dir, started_on_dir) = if book {
+        if !cfg!(feature = "comics") {
+            usage_error(blik_core::archive::NOTE_NO_COMICS);
+        }
+        let path = std::path::absolute(&paths[0]).unwrap_or_else(|_| paths[0].clone());
+        let pages = blik_core::archive::pages(&path).unwrap_or_else(|e| {
+            eprintln!("blik: {e}");
+            std::process::exit(1);
+        });
+        if pages.is_empty() {
+            eprintln!("blik: no pictures in {}", path.display());
+            std::process::exit(1);
+        }
+        if verbose {
+            println!("blik: book {} pages {}:", path.display(), pages.len());
+            for (i, p) in pages.iter().enumerate() {
+                println!("  {i}: {}", p.name);
+            }
+        }
+        let book = std::sync::Arc::new(path.clone());
+        let sources = pages
+            .into_iter()
+            .map(|p| Source::Archive {
+                book: std::sync::Arc::clone(&book),
+                entry: p.entry,
+                name: p.name.into(),
+            })
+            .collect();
+        let dir = path
+            .parent()
+            .map(absolute_dir)
+            .unwrap_or_else(|| absolute_dir(Path::new(".")));
+        (sources, 0, dir, false)
+    } else if idle || url_list {
         if url_list && !cfg!(feature = "http") {
             usage_error(blik_core::source::NOTE_NO_HTTP);
         }

@@ -1,7 +1,8 @@
 //! The decode INPUT abstraction (DESIGN.md section 4). blik must NOT assume a filesystem path: a media library organizer's
 //! packed images are `/blob/<blake3>` HTTP URLs needing an `Authorization: Bearer` header, and stdin /
 //! raw-bytes pipelines exist too. `File` and `Url` (T-074, D-135: `http://`; T-064, D-134: `https://`;
-//! fetched into memory, never written to disk) are wired; bytes and stdin are the declared seam.
+//! fetched into memory, never written to disk) and `Archive` (a page of a comic archive, T-086, DESIGN 26:
+//! read into memory from the book, never written to disk) are wired; bytes and stdin are the declared seam.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -39,6 +40,13 @@ pub enum Source {
         url: String,
         headers: Arc<[(String, String)]>,
     },
+    /// A page of a comic archive (T-086, DESIGN 26): entry number `entry` of `book`, named `name`
+    /// inside it; read into memory on each read (D-236), never written to disk. View-only: no path.
+    Archive {
+        book: Arc<PathBuf>,
+        entry: u32,
+        name: Arc<str>,
+    },
     // Planned, not yet wired (pipelines):
     //   Bytes(std::sync::Arc<[u8]>),
     //   Stdin,
@@ -70,6 +78,7 @@ impl Source {
                 }
                 http_get(url, headers, HTTP_MAX_BYTES.load(Ordering::Relaxed))
             }
+            Source::Archive { book, entry, name } => crate::archive::read_page(book, *entry, name),
         }
     }
 
@@ -82,6 +91,7 @@ impl Source {
                 .unwrap_or("?")
                 .to_string(),
             Source::Url { url, .. } => url_last_segment(url).to_string(),
+            Source::Archive { name, .. } => name.rsplit('/').next().unwrap_or(name).to_string(),
         }
     }
 
@@ -90,16 +100,24 @@ impl Source {
         match self {
             Source::File(p) => p.display().to_string(),
             Source::Url { url, .. } => url.clone(),
+            Source::Archive { book, name, .. } => format!("{}:{name}", book.display()),
         }
     }
 
     /// The filesystem path, if this is a `File` source - needed by cull file operations (move/trash).
-    /// `None` for a URL (view-only, D-134: nothing to move, trash or write back).
+    /// `None` for a URL (view-only, D-134: nothing to move, trash or write back) and a page of a comic
+    /// archive (DESIGN 26).
     pub fn path(&self) -> Option<&std::path::Path> {
         match self {
             Source::File(p) => Some(p.as_path()),
-            Source::Url { .. } => None,
+            Source::Url { .. } | Source::Archive { .. } => None,
         }
+    }
+
+    /// Whether this is a page inside a comic archive (T-086): the cull keys and Delete refuse it with
+    /// [`crate::archive::VIEW_ONLY`].
+    pub fn is_page(&self) -> bool {
+        matches!(self, Source::Archive { .. })
     }
 
     /// The lowercase file extension, if any - a hint for decode-backend dispatch (decode sniffs the
@@ -116,6 +134,10 @@ impl Source {
                     .map(|(_, e)| e.to_ascii_lowercase())
                     .filter(|e| !e.is_empty() && e.len() <= 5)
             }
+            Source::Archive { name, .. } => std::path::Path::new(&**name)
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_ascii_lowercase()),
         }
     }
 }

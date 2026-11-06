@@ -110,6 +110,10 @@ http = ["dep:ureq", "dep:rustls"]
 # plugins/ to wasm32-unknown-unknown by build.rs (needs the `rust-wasm` package) and embedded.
 # Off = `[plugins] histogram` says "not compiled in". Not in the default set: the package's `all`.
 wasm = ["dep:wasmtime"]
+# Comic archives (T-086, D-157, DESIGN 26): .cbz / .cbr / .cbt / .cb7 books through the system
+# libarchive, opened with dlopen at the first book (blik's own FFI, src/archive.rs; no build-time
+# library). Off = a book refuses "comic archives not compiled in".
+comics = []
 
 [lints]
 workspace = true

@@ -15,11 +15,14 @@ a 201 MB reply (errors, blik keeps running); an https:// line to a closed port i
 error (https itself: scripts/url-test.py, T-064); `--version` names the features, `[plugins] ipc =
 false` refuses the flag and `[ipc] server = "auto"` opens a socket per pid (T-066); `loadlist ...
 compare-pairs` opens pairs, next / prev / a jump move one pair, an odd list and `loadfile` are
-refused, an append ends the pairs (T-159); nothing is written under the scratch HOME. Prints PASS / FAIL per check and exits non-zero on any FAIL.
+refused, an append ends the pairs (T-159); a comic archive (T-086, DESIGN 26): its page count, the
+pages in natural order named BOOK:PAGE, next, the cull keys and Delete refused with blik's line, the
+grid's thumbnails drawn, the book unchanged; nothing is written under the scratch HOME. Prints PASS / FAIL per check and exits non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
 """
 
+import hashlib
 import http.server
 import json
 import os
@@ -594,9 +597,89 @@ def run(rig, kb):
         cz.ok("Z: quit", "quit")
         check("Z: exits", wait_for(lambda: z.proc.poll() is not None, timeout=5))
 
+        # ---- T-086 (DESIGN 26): a comic archive, its pages over the socket, view-only, the grid ----
+        src = SCRATCH / "book" / "src"
+        src.mkdir(parents=True, exist_ok=True)
+        # Stored out of order with a ComicInfo.xml; the pages are p1, p2, p10 (red, green, blue).
+        for name, pic in (("p1.jpg", pics[0]), ("p2.jpg", pics[1]), ("p10.jpg", pics[2])):
+            (src / name).write_bytes(pic.read_bytes())
+        (src / "ComicInfo.xml").write_text("<ComicInfo/>\n")
+        book = SCRATCH / "book" / "book.cbz"
+        book.unlink(missing_ok=True)
+        subprocess.run(["bsdtar", "-c", "-f", str(book), "--format", "zip", "p10.jpg", "p2.jpg", "p1.jpg",
+                        "ComicInfo.xml"], cwd=src, check=True)
+        book_sum = hashlib.sha256(book.read_bytes()).hexdigest()
+        sock_k = rt / "blik-k.sock"
+        k = start(sock_k, str(book))
+        ck = Client(sock_k)
+        _, n = ck.ok("book: get_property playlist-count", "get_property", "playlist-count")
+        check("book: a book of 3 pictures and a ComicInfo.xml has 3 pages", n == 3, str(n))
+        want = [f"{book}:{x}" for x in ("p1.jpg", "p2.jpg", "p10.jpg")]
+        check("book: the first page is shown", wait_for(lambda: k.showing(want[0]), timeout=20), str(k.out[-3:]))
+        order = []
+        for i in range(3):
+            ck.cmd("set_property", "playlist-pos", i)
+            order.append(ck.cmd("get_property", "path").get("data"))
+        check("book: the pages in natural order, each path BOOK:PAGE", order == want, str(order))
+        ck.ok("book: back to page 1", "set_property", "playlist-pos", 0)
+        m = ck.mark()
+        ck.ok("book: observe playlist-pos", "observe_property", 1, "playlist-pos")
+        ck.ok("book: playlist-next", "playlist-next")
+        check("book: next -> page 2 (playlist-pos 1, shown)", ck.prop("playlist-pos", 1, m)
+              and wait_for(lambda: k.showing(want[1])))
+        if not check("book: focus guard before keys", wait_for(
+                lambda: ck.cmd("get_property", "focused").get("data") is True)):
+            raise RuntimeError("the book window is not focused - no key sent")
+        line = "a page inside a comic archive is view-only"
+        for key in ("1", "Delete"):
+            before = sum(line in x for x in k.out)
+            kb.tap(key)
+            check(f"book: {key} on a page is refused with blik's line",
+                  wait_for(lambda b=before: sum(line in x for x in k.out) > b, timeout=5), str(k.out[-3:]))
+        check("book: still 3 pages, page 2 shown", ck.cmd("get_property", "playlist-count").get("data") == 3
+              and ck.cmd("get_property", "path").get("data") == want[1])
+        kb.tap("Return")
+        check("book: Enter opens the grid", wait_for(lambda: "blik: grid on" in k.out, timeout=5), str(k.out[-3:]))
+        node = sway_node(drv, k.proc.pid)
+        r = node["rect"] if node else {"x": 0, "y": 0, "width": 0, "height": 0}
+
+        def shares():
+            img = subprocess.run(["grim", "-t", "ppm", "-g", f"{r['x']},{r['y']} {r['width']}x{r['height']}", "-"],
+                                 env=drv, capture_output=True, check=True).stdout.split(b"\n", 3)[3]
+            out = []
+            for rgb in ((200, 40, 40), (40, 200, 40), (40, 40, 200)):
+                n_px = hit = 0
+                for i in range(0, len(img) - 2, 3 * 7):
+                    n_px += 1
+                    hit += all(abs(img[i + c] - rgb[c]) <= 40 for c in range(3))
+                out.append(hit / max(1, n_px))
+            return out
+        got = wait_for(lambda: (lambda s: s if min(s) > 0.002 else None)(shares()), timeout=10) or shares()
+        check("book: the grid draws each page's thumbnail (red, green, blue each on screen)",
+              min(got) > 0.002, " ".join(f"{x:.4f}" for x in got))
+        ck.ok("book: quit", "quit")
+        check("book: exits", wait_for(lambda: k.proc.poll() is not None, timeout=5))
+        check("book: the book is unchanged", hashlib.sha256(book.read_bytes()).hexdigest() == book_sum)
+        for bad, words in ((SCRATCH / "book" / "junk.cbz", "blik cannot read this comic archive"),
+                           (SCRATCH / "book" / "none.cbz", "no pictures in")):
+            if "junk" in bad.name:
+                bad.write_bytes(b"not an archive, only words\n")
+            else:
+                bad.unlink(missing_ok=True)
+                subprocess.run(["bsdtar", "-c", "-f", str(bad), "--format", "zip", "ComicInfo.xml"], cwd=src,
+                               check=True)
+            r2 = subprocess.run([str(BLIK), str(bad)], env=env, capture_output=True, text=True, timeout=10)
+            check(f"{bad.name}: refused at the start (exit 1, blik's words)",
+                  r2.returncode == 1 and words in r2.stderr, r2.stderr.strip()[:200])
+        r2 = subprocess.run([str(BLIK), str(book), str(pics[0])], env=env, capture_output=True, text=True,
+                            timeout=10)
+        check("a book among other files is refused (exit 2)",
+              r2.returncode == 2 and "a comic archive opens alone" in r2.stderr, r2.stderr.strip()[:200])
+
         # ---- T-066: --version names the features; [plugins] ipc = false; [ipc] server = "auto" ----
         ver = subprocess.run([str(BLIK), "--version"], env=env, capture_output=True, text=True, timeout=10).stdout
-        check("--version names the build's features", "features:" in ver and " ipc" in ver, ver.strip())
+        check("--version names the build's features", "features:" in ver and " ipc" in ver and " comics" in ver,
+              ver.strip())
         off = SCRATCH / "ipc-off.toml"
         off.write_text("[plugins]\nipc = false\n")
         sock_off = rt / "blik-off.sock"

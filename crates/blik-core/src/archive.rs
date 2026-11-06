@@ -1,0 +1,656 @@
+//! Comic archives (T-086, DESIGN 26): a `.cbz` / `.cbr` / `.cbt` / `.cb7` book read through the
+//! system libarchive with blik's own small FFI. libarchive is opened with `dlopen` at the first book,
+//! not linked: linking it maps a dozen more libraries (libcrypto, libxml2, ICU) on every start, about
+//! 1.3 ms, for a feature most starts never use (D-214's way for libmpv; the Rust KB's lesson).
+//!
+//! The page list is made once in one pass over the headers; every page read opens the book again
+//! and reads forward to the page's entry (D-236), so the read-ahead's workers share nothing. Nothing
+//! is written to disk. The format comes from the content, never the name (a `.cbr` may be a zip).
+
+use std::path::Path;
+
+/// The names blik takes as a book (any case). The format inside comes from the content.
+pub const BOOK_EXTS: &[&str] = &["cbz", "cbr", "cbt", "cb7"];
+
+/// What a book says when blik was built without the `comics` feature.
+pub const NOTE_NO_COMICS: &str = "comic archives not compiled in (cargo feature `comics`)";
+
+/// What the cull keys, Delete and the bulk tools say on a page (DESIGN 26).
+pub const VIEW_ONLY: &str = "a page inside a comic archive is view-only";
+
+/// A page over this many bytes is refused (DESIGN 26).
+pub const PAGE_MAX_BYTES: u64 = 1 << 30;
+
+/// Whether `p` is named as a book (`.cbz`, `.cbr`, `.cbt`, `.cb7`, any case).
+pub fn is_book_name(p: &Path) -> bool {
+    p.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| BOOK_EXTS.iter().any(|b| e.eq_ignore_ascii_case(b)))
+}
+
+/// One page of a book: its entry number in the archive (counted from 0 over every header) and its
+/// name inside the archive.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Page {
+    pub entry: u32,
+    pub name: String,
+}
+
+/// Whether an entry name inside a book is a page: a picture blik lists, not hidden (no component
+/// starting with `.`), not under macOS's `__MACOSX/` resource folder.
+pub fn is_page_name(name: &str) -> bool {
+    let hidden = name
+        .split('/')
+        .any(|c| c.starts_with('.') || c == "__MACOSX");
+    !hidden && crate::scan::is_image(Path::new(name))
+}
+
+/// Sort pages by blik's natural order on the whole name inside the archive.
+pub fn sort_pages(pages: &mut [Page]) {
+    pages.sort_by(|a, b| crate::scan::natural_cmp(&a.name, &b.name).then(a.entry.cmp(&b.entry)));
+}
+
+#[cfg(feature = "comics")]
+pub use imp::{pages, read_page};
+
+/// Without the `comics` feature a book is refused with [`NOTE_NO_COMICS`].
+#[cfg(not(feature = "comics"))]
+pub fn pages(_book: &Path) -> Result<Vec<Page>, String> {
+    Err(NOTE_NO_COMICS.to_string())
+}
+
+/// Without the `comics` feature no page is read.
+#[cfg(not(feature = "comics"))]
+pub fn read_page(_book: &Path, _entry: u32, _name: &str) -> std::io::Result<Vec<u8>> {
+    Err(std::io::Error::other(NOTE_NO_COMICS))
+}
+
+#[cfg(feature = "comics")]
+mod imp {
+    use super::{is_page_name, sort_pages, Page, PAGE_MAX_BYTES};
+    use std::ffi::{c_char, c_int, c_void, CStr, CString};
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::Path;
+    use std::sync::OnceLock;
+
+    // archive.h's return codes and archive_entry.h's file type of a regular file.
+    const ARCHIVE_EOF: c_int = 1;
+    const ARCHIVE_OK: c_int = 0;
+    const ARCHIVE_RETRY: c_int = -10;
+    const ARCHIVE_WARN: c_int = -20;
+    const AE_IFREG: u32 = 0o100000;
+    /// libarchive's own block size for `archive_read_open_filename`.
+    const BLOCK: usize = 64 * 1024;
+
+    /// The functions blik calls, looked up once at the first book.
+    struct Lib {
+        read_new: unsafe extern "C" fn() -> *mut c_void,
+        support_filter_all: unsafe extern "C" fn(*mut c_void) -> c_int,
+        support_format_all: unsafe extern "C" fn(*mut c_void) -> c_int,
+        open_filename: unsafe extern "C" fn(*mut c_void, *const c_char, usize) -> c_int,
+        next_header: unsafe extern "C" fn(*mut c_void, *mut *mut c_void) -> c_int,
+        read_data: unsafe extern "C" fn(*mut c_void, *mut c_void, usize) -> isize,
+        read_free: unsafe extern "C" fn(*mut c_void) -> c_int,
+        error_string: unsafe extern "C" fn(*mut c_void) -> *const c_char,
+        entry_pathname_utf8: unsafe extern "C" fn(*mut c_void) -> *const c_char,
+        entry_pathname: unsafe extern "C" fn(*mut c_void) -> *const c_char,
+        entry_size: unsafe extern "C" fn(*mut c_void) -> i64,
+        entry_size_is_set: unsafe extern "C" fn(*mut c_void) -> c_int,
+        entry_filetype: unsafe extern "C" fn(*mut c_void) -> u32,
+        entry_is_encrypted: unsafe extern "C" fn(*mut c_void) -> c_int,
+    }
+
+    static LIB: OnceLock<Result<Lib, String>> = OnceLock::new();
+
+    fn lib() -> Result<&'static Lib, String> {
+        LIB.get_or_init(open_lib).as_ref().map_err(Clone::clone)
+    }
+
+    fn open_lib() -> Result<Lib, String> {
+        // SAFETY: a NUL-terminated name; the handle stays open for the life of the process
+        let h = unsafe {
+            libc::dlopen(
+                c"libarchive.so.13".as_ptr(),
+                libc::RTLD_NOW | libc::RTLD_LOCAL,
+            )
+        };
+        if h.is_null() {
+            return Err(format!(
+                "cannot load libarchive.so.13 (the libarchive package): {}",
+                dlerror()
+            ));
+        }
+        Ok(Lib {
+            read_new: sym(h, c"archive_read_new")?,
+            support_filter_all: sym(h, c"archive_read_support_filter_all")?,
+            support_format_all: sym(h, c"archive_read_support_format_all")?,
+            open_filename: sym(h, c"archive_read_open_filename")?,
+            next_header: sym(h, c"archive_read_next_header")?,
+            read_data: sym(h, c"archive_read_data")?,
+            read_free: sym(h, c"archive_read_free")?,
+            error_string: sym(h, c"archive_error_string")?,
+            entry_pathname_utf8: sym(h, c"archive_entry_pathname_utf8")?,
+            entry_pathname: sym(h, c"archive_entry_pathname")?,
+            entry_size: sym(h, c"archive_entry_size")?,
+            entry_size_is_set: sym(h, c"archive_entry_size_is_set")?,
+            entry_filetype: sym(h, c"archive_entry_filetype")?,
+            entry_is_encrypted: sym(h, c"archive_entry_is_encrypted")?,
+        })
+    }
+
+    /// One libarchive symbol as a function pointer of type `T`.
+    fn sym<T: Copy>(h: *mut c_void, name: &CStr) -> Result<T, String> {
+        assert_eq!(size_of::<T>(), size_of::<*mut c_void>());
+        // SAFETY: a live handle from dlopen and a NUL-terminated name
+        let p = unsafe { libc::dlsym(h, name.as_ptr()) };
+        if p.is_null() {
+            return Err(format!(
+                "libarchive.so.13 has no {}: {}",
+                name.to_string_lossy(),
+                dlerror()
+            ));
+        }
+        // SAFETY: T is the function pointer type archive.h / archive_entry.h give this symbol
+        Ok(unsafe { std::mem::transmute_copy::<*mut c_void, T>(&p) })
+    }
+
+    fn dlerror() -> String {
+        // SAFETY: dlerror's text is NUL-terminated and valid until the next dl call on this thread
+        let e = unsafe { libc::dlerror() };
+        if e.is_null() {
+            "no reason given".into()
+        } else {
+            // SAFETY: non-null, NUL-terminated (above)
+            unsafe { CStr::from_ptr(e) }.to_string_lossy().into_owned()
+        }
+    }
+
+    /// This thread reads in a UTF-8 character type while it is alive (the Rust KB: a Rust binary
+    /// runs C libraries in the "C" locale, and libarchive then drops every 7z name and every name of
+    /// a UTF-8-flagged zip it cannot convert). Per thread (`uselocale`), so the process's locale and
+    /// the other threads (libmpv's) are untouched.
+    struct Utf8Ctype {
+        old: libc::locale_t,
+    }
+
+    impl Utf8Ctype {
+        fn set() -> Option<Utf8Ctype> {
+            static LOC: OnceLock<usize> = OnceLock::new();
+            let loc = *LOC.get_or_init(|| {
+                // SAFETY: a NUL-terminated name; a null base makes the other categories "C". Kept
+                // for the life of the process (one object, shared read-only by every thread).
+                (unsafe {
+                    libc::newlocale(
+                        libc::LC_CTYPE_MASK,
+                        c"C.UTF-8".as_ptr(),
+                        std::ptr::null_mut(),
+                    )
+                }) as usize
+            });
+            if loc == 0 {
+                return None;
+            }
+            // SAFETY: a live locale object from newlocale (never freed)
+            let old = unsafe { libc::uselocale(loc as libc::locale_t) };
+            Some(Utf8Ctype { old })
+        }
+    }
+
+    impl Drop for Utf8Ctype {
+        fn drop(&mut self) {
+            // SAFETY: the locale this thread had before `set` (LC_GLOBAL_LOCALE or a live object)
+            unsafe { libc::uselocale(self.old) };
+        }
+    }
+
+    /// One open reader on a book, freed on drop.
+    struct Reader {
+        lib: &'static Lib,
+        a: *mut c_void,
+        _ctype: Option<Utf8Ctype>,
+    }
+
+    /// What a failed listing was: an encrypted book or anything else.
+    enum Fail {
+        Encrypted,
+        Other(String),
+    }
+
+    impl Reader {
+        fn open(book: &Path) -> Result<Reader, Fail> {
+            let lib = lib().map_err(Fail::Other)?;
+            let ctype = Utf8Ctype::set();
+            let path = CString::new(book.as_os_str().as_bytes())
+                .map_err(|_| Fail::Other("the path holds a NUL byte".into()))?;
+            // SAFETY: plain constructor; checked for null below
+            let a = unsafe { (lib.read_new)() };
+            if a.is_null() {
+                return Err(Fail::Other("libarchive could not make a reader".into()));
+            }
+            let r = Reader {
+                lib,
+                a,
+                _ctype: ctype,
+            };
+            // SAFETY: a live reader; a NUL-terminated path that outlives the call
+            unsafe {
+                (lib.support_filter_all)(a);
+                (lib.support_format_all)(a);
+                if (lib.open_filename)(a, path.as_ptr(), BLOCK) != ARCHIVE_OK {
+                    return Err(r.fail());
+                }
+            }
+            Ok(r)
+        }
+
+        /// libarchive's own text for the last failure.
+        fn error(&self) -> String {
+            // SAFETY: a live reader; the text is NUL-terminated and lives until the next call
+            let e = unsafe { (self.lib.error_string)(self.a) };
+            if e.is_null() {
+                "no reason given".into()
+            } else {
+                // SAFETY: non-null, NUL-terminated (above)
+                unsafe { CStr::from_ptr(e) }.to_string_lossy().into_owned()
+            }
+        }
+
+        /// The last failure, told apart: libarchive names encryption in each of its texts for an
+        /// encrypted header (rar4, rar5, 7z; bag's S5), never for a damaged book.
+        fn fail(&self) -> Fail {
+            let text = self.error();
+            if text.to_ascii_lowercase().contains("encrypt") {
+                Fail::Encrypted
+            } else {
+                Fail::Other(text)
+            }
+        }
+
+        /// The next entry header, `None` at the end. Warnings are not failures (zathura-cb's way: a
+        /// name it could not convert is a warning, and that entry has no name).
+        fn next(&mut self) -> Result<Option<*mut c_void>, Fail> {
+            loop {
+                let mut e: *mut c_void = std::ptr::null_mut();
+                // SAFETY: a live reader and an out pointer for the entry it owns
+                let r = unsafe { (self.lib.next_header)(self.a, &mut e) };
+                match r {
+                    ARCHIVE_EOF => return Ok(None),
+                    ARCHIVE_RETRY => continue,
+                    r if r < ARCHIVE_WARN => return Err(self.fail()),
+                    _ => return Ok(Some(e)),
+                }
+            }
+        }
+
+        /// The entry's name: UTF-8 when libarchive has it, else its raw bytes made lossy.
+        fn name(&self, e: *mut c_void) -> Option<String> {
+            // SAFETY: a live entry of this reader; the texts are NUL-terminated and owned by it
+            unsafe {
+                let p = (self.lib.entry_pathname_utf8)(e);
+                let p = if p.is_null() {
+                    (self.lib.entry_pathname)(e)
+                } else {
+                    p
+                };
+                (!p.is_null()).then(|| CStr::from_ptr(p).to_string_lossy().into_owned())
+            }
+        }
+
+        fn is_file(&self, e: *mut c_void) -> bool {
+            // SAFETY: a live entry of this reader
+            unsafe { (self.lib.entry_filetype)(e) == AE_IFREG }
+        }
+
+        fn is_encrypted(&self, e: *mut c_void) -> bool {
+            // SAFETY: a live entry of this reader
+            unsafe { (self.lib.entry_is_encrypted)(e) == 1 }
+        }
+
+        fn size(&self, e: *mut c_void) -> Option<u64> {
+            // SAFETY: a live entry of this reader
+            unsafe {
+                ((self.lib.entry_size_is_set)(e) != 0)
+                    .then(|| (self.lib.entry_size)(e).max(0) as u64)
+            }
+        }
+
+        /// The current entry's data, at most `max` bytes.
+        fn data(&mut self, max: u64) -> Result<Vec<u8>, String> {
+            let mut out = Vec::new();
+            let mut buf = vec![0u8; BLOCK];
+            loop {
+                // SAFETY: a live reader and a buffer of buf.len() writable bytes
+                let n = unsafe {
+                    (self.lib.read_data)(self.a, buf.as_mut_ptr().cast::<c_void>(), buf.len())
+                };
+                match n {
+                    0 => return Ok(out),
+                    n if n == ARCHIVE_RETRY as isize => continue,
+                    n if n < 0 => return Err(self.error()),
+                    n => {
+                        out.extend_from_slice(&buf[..n as usize]);
+                        if out.len() as u64 > max {
+                            return Err(too_big());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    impl Drop for Reader {
+        fn drop(&mut self) {
+            // SAFETY: a live reader, freed once
+            unsafe { (self.lib.read_free)(self.a) };
+        }
+    }
+
+    fn too_big() -> String {
+        format!("the page is more than {} MB", PAGE_MAX_BYTES >> 20)
+    }
+
+    fn encrypted(book: &Path) -> String {
+        format!(
+            "{}: the comic archive is encrypted (blik opens no password-protected books)",
+            book.display()
+        )
+    }
+
+    fn damaged(book: &Path, text: &str) -> String {
+        format!(
+            "{}: blik cannot read this comic archive (damaged, or a format libarchive does not read; \
+             libarchive: {text})",
+            book.display()
+        )
+    }
+
+    /// The book's pages in natural order (DESIGN 26), or a refusal in blik's words that names the
+    /// book. An encrypted page refuses the whole book.
+    pub fn pages(book: &Path) -> Result<Vec<Page>, String> {
+        let mut pages = entries_where(book, &is_page_name)?;
+        sort_pages(&mut pages);
+        Ok(pages)
+    }
+
+    /// The regular files whose name `keep` takes, in the archive's own order; an encrypted one
+    /// refuses the book.
+    pub(super) fn entries_where(
+        book: &Path,
+        keep: &dyn Fn(&str) -> bool,
+    ) -> Result<Vec<Page>, String> {
+        let refuse = |f: Fail| match f {
+            Fail::Encrypted => encrypted(book),
+            Fail::Other(t) => damaged(book, &t),
+        };
+        let mut r = Reader::open(book).map_err(refuse)?;
+        let mut pages = Vec::new();
+        let mut entry: u32 = 0;
+        while let Some(e) = r.next().map_err(refuse)? {
+            let name = r.is_file(e).then(|| r.name(e)).flatten();
+            if let Some(name) = name.filter(|n| keep(n)) {
+                if r.is_encrypted(e) {
+                    return Err(encrypted(book));
+                }
+                pages.push(Page { entry, name });
+            }
+            entry += 1;
+        }
+        Ok(pages)
+    }
+
+    /// One page's bytes: the book opened again and read forward to entry `entry`, whose name must
+    /// still be `name` (D-236).
+    pub fn read_page(book: &Path, entry: u32, name: &str) -> std::io::Result<Vec<u8>> {
+        fn err(t: impl Into<String>) -> std::io::Error {
+            std::io::Error::other(t.into())
+        }
+        let text = |f: Fail| match f {
+            Fail::Encrypted => "the comic archive is encrypted".to_string(),
+            Fail::Other(t) => t,
+        };
+        let mut r = Reader::open(book).map_err(|f| err(text(f)))?;
+        let mut n: u32 = 0;
+        while let Some(e) = r.next().map_err(|f| err(text(f)))? {
+            if n == entry {
+                if r.name(e).as_deref() != Some(name) {
+                    return Err(err("the comic archive changed since it was opened"));
+                }
+                if r.is_encrypted(e) {
+                    return Err(err("the page is encrypted"));
+                }
+                if r.size(e).is_some_and(|s| s > PAGE_MAX_BYTES) {
+                    return Err(err(too_big()));
+                }
+                return r.data(PAGE_MAX_BYTES).map_err(err);
+            }
+            n += 1;
+        }
+        Err(err(
+            "the comic archive changed since it was opened (the page is gone)",
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn books_are_told_by_name_and_pages_by_picture_name() {
+        assert!(is_book_name(Path::new("/b/Vol 1.cbz")));
+        assert!(is_book_name(Path::new("x.CBR")));
+        assert!(is_book_name(Path::new("x.cbt")));
+        assert!(is_book_name(Path::new("x.cb7")));
+        assert!(!is_book_name(Path::new("x.zip")));
+        assert!(!is_book_name(Path::new("cbz")));
+        assert!(is_page_name("001.jpg"));
+        assert!(is_page_name("ch1/p02.PNG"));
+        assert!(!is_page_name("ComicInfo.xml"));
+        assert!(!is_page_name(".cover.jpg"));
+        assert!(!is_page_name("__MACOSX/._001.jpg"));
+        assert!(!is_page_name("a/.hidden/p.jpg"));
+        assert!(!is_page_name("clip.mp4"));
+        let mut p: Vec<Page> = ["p10.png", "p2.png", "p1.png", "a/p9.png"]
+            .iter()
+            .enumerate()
+            .map(|(i, n)| Page {
+                entry: i as u32,
+                name: (*n).to_string(),
+            })
+            .collect();
+        sort_pages(&mut p);
+        let names: Vec<&str> = p.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["a/p9.png", "p1.png", "p2.png", "p10.png"]);
+    }
+
+    #[cfg(feature = "comics")]
+    mod books {
+        use super::super::imp::entries_where;
+        use super::super::*;
+        use crate::source::Source;
+        use std::path::PathBuf;
+        use std::process::Command;
+        use std::sync::Arc;
+
+        /// libarchive's own rar / 7z test files (D-235).
+        fn fixture(name: &str) -> PathBuf {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/libarchive")
+                .join(name)
+        }
+
+        /// A fresh scratch folder for one test (pid + name: parallel tests never collide).
+        fn scratch(test: &str) -> PathBuf {
+            let d =
+                std::env::temp_dir().join(format!("blik_archive_{}_{test}", std::process::id()));
+            if d.exists() {
+                std::fs::remove_dir_all(&d).unwrap();
+            }
+            std::fs::create_dir_all(d.join("src/ch")).unwrap();
+            d
+        }
+
+        /// Pictures of different sizes (so a page is told by its size) plus a ComicInfo.xml.
+        fn pictures(d: &Path, names: &[&str]) {
+            for (i, n) in names.iter().enumerate() {
+                let w = 4 + i as u32;
+                image::RgbImage::from_pixel(w, 3, image::Rgb([200, 10, 10]))
+                    .save(d.join("src").join(n))
+                    .unwrap();
+            }
+            std::fs::write(d.join("src/ComicInfo.xml"), "<ComicInfo/>").unwrap();
+        }
+
+        /// bsdtar (libarchive's own tool) writes `book` from the files in `src`, in that order.
+        fn bsdtar(d: &Path, book: &str, opts: &[&str], files: &[&str]) -> PathBuf {
+            let out = d.join(book);
+            let st = Command::new("bsdtar")
+                .env("LC_ALL", "C.UTF-8")
+                .current_dir(d.join("src"))
+                .arg("-c")
+                .arg("-f")
+                .arg(&out)
+                .args(opts)
+                .args(files)
+                .status()
+                .expect("bsdtar (the libarchive package) runs");
+            assert!(st.success(), "bsdtar {book}");
+            out
+        }
+
+        fn names(pages: &[Page]) -> Vec<&str> {
+            pages.iter().map(|p| p.name.as_str()).collect()
+        }
+
+        #[test]
+        fn books_written_by_bsdtar_list_their_pictures_in_natural_order_and_read_back() {
+            let d = scratch("bsdtar");
+            let files = ["p10.png", "p2.png", "p1.png", "ch/p3.png"];
+            pictures(&d, &files);
+            let mut all: Vec<&str> = files.to_vec();
+            all.push("ComicInfo.xml");
+            let books = [
+                bsdtar(
+                    &d,
+                    "stored.cbz",
+                    &["--format", "zip", "--options", "zip:compression=store"],
+                    &all,
+                ),
+                bsdtar(&d, "deflate.cbz", &["--format", "zip"], &all),
+                bsdtar(&d, "plain.cbt", &["--format", "ustar"], &all),
+                bsdtar(
+                    &d,
+                    "lzma2.cb7",
+                    &["--format", "7zip", "--options", "7zip:compression=lzma2"],
+                    &all,
+                ),
+                bsdtar(&d, "default.cb7", &["--format", "7zip"], &all),
+                // A zip with a .cbr name (2 of the owner's 6 .cbr were): the content decides.
+                bsdtar(&d, "zip-inside.cbr", &["--format", "zip"], &all),
+            ];
+            for book in &books {
+                let pages = pages(book).unwrap_or_else(|e| panic!("{e}"));
+                assert_eq!(
+                    names(&pages),
+                    ["ch/p3.png", "p1.png", "p2.png", "p10.png"],
+                    "{}",
+                    book.display()
+                );
+                for p in &pages {
+                    let want = std::fs::read(d.join("src").join(&p.name)).unwrap();
+                    let src = Source::Archive {
+                        book: Arc::new(book.clone()),
+                        entry: p.entry,
+                        name: p.name.as_str().into(),
+                    };
+                    let got = src.read_bytes().unwrap();
+                    assert_eq!(got, want, "{} {}", book.display(), p.name);
+                    let img = image::load_from_memory(&got).unwrap();
+                    assert_eq!(img.height(), 3);
+                    assert_eq!(src.label(), p.name.rsplit('/').next().unwrap());
+                    assert_eq!(src.ext().as_deref(), Some("png"));
+                    assert!(src.path().is_none() && src.is_page());
+                    assert_eq!(src.location(), format!("{}:{}", book.display(), p.name));
+                }
+                // The entry's name is checked: a book changed under blik reads no wrong page.
+                let e = read_page(book, pages[0].entry, "other.png")
+                    .unwrap_err()
+                    .to_string();
+                assert!(e.contains("changed since it was opened"), "{e}");
+            }
+            std::fs::remove_dir_all(&d).unwrap();
+        }
+
+        #[test]
+        fn a_7z_name_outside_ascii_survives_the_c_locale() {
+            // The Rust KB: in the "C" locale libarchive drops a 7z's names it cannot convert.
+            let d = scratch("utf8");
+            let name = "strana-\u{10d}.png";
+            pictures(&d, &[name]);
+            let book = bsdtar(&d, "utf8.cb7", &["--format", "7zip"], &[name]);
+            assert_eq!(names(&pages(&book).unwrap()), [name]);
+            std::fs::remove_dir_all(&d).unwrap();
+        }
+
+        #[test]
+        fn libarchives_rar4_and_rar5_files_read_whole() {
+            let any = |_: &str| true;
+            for (file, name, size) in [
+                ("test_read_format_rar.rar", "testdir/test.txt", 20),
+                ("test_read_format_rar5_stored.rar", "helloworld.txt", 29),
+                ("test_read_format_rar5_compressed.rar", "test.bin", 1200),
+                ("test_read_format_rar5_solid.rar", "test4.bin", 4096),
+            ] {
+                let book = fixture(file);
+                let list = entries_where(&book, &any).unwrap_or_else(|e| panic!("{e}"));
+                let p = list.iter().find(|p| p.name == name).expect(name);
+                assert_eq!(
+                    read_page(&book, p.entry, name).unwrap().len(),
+                    size,
+                    "{file}"
+                );
+                // No picture inside: a book of no pages, not a refusal.
+                assert!(pages(&book).unwrap().is_empty(), "{file}");
+            }
+        }
+
+        #[test]
+        fn encrypted_books_are_refused_in_blik_words() {
+            let any = |_: &str| true;
+            for file in [
+                "test_read_format_rar_encryption_data.rar",
+                "test_read_format_rar_encryption_partially.rar",
+                "test_read_format_rar_encryption_header.rar",
+                "test_read_format_rar5_encrypted.rar",
+                "test_read_format_rar5_encrypted_filenames.rar",
+                "test_read_format_7zip_encryption.7z",
+                "test_read_format_7zip_encryption_header.7z",
+            ] {
+                let e = entries_where(&fixture(file), &any).unwrap_err();
+                assert!(
+                    e.contains(
+                        "the comic archive is encrypted (blik opens no password-protected books)"
+                    ),
+                    "{file}: {e}"
+                );
+            }
+        }
+
+        #[test]
+        fn damaged_and_multi_volume_books_are_refused_in_blik_words() {
+            let d = scratch("damaged");
+            let junk = d.join("junk.cbz");
+            std::fs::write(&junk, b"not an archive at all, only words").unwrap();
+            let one_part = fixture("test_read_format_rar5_multiarchive.part01.rar");
+            let any = |_: &str| true;
+            for book in [junk.as_path(), one_part.as_path()] {
+                let e = entries_where(book, &any).unwrap_err();
+                assert!(e.contains("blik cannot read this comic archive"), "{e}");
+                assert!(e.contains("libarchive: "), "{e}");
+            }
+            let e = pages(&d.join("missing.cbz")).unwrap_err();
+            assert!(e.contains("blik cannot read this comic archive"), "{e}");
+            std::fs::remove_dir_all(&d).unwrap();
+        }
+    }
+}

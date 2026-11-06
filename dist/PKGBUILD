@@ -14,13 +14,14 @@ license=('GPL-3.0-or-later')
 # for its tile API, blik's own FFI in heif_tiles.rs, T-148, D-216),
 # libdeflate (`png-squeeze`: oxipng's system-libdeflate, pkg-config).
 # dlopen'd at run time, so namcap reports them "may not be needed" - they ARE needed (libmpv.so.2
-# from mpv at the first video, `video`, T-116, D-214: linked, it cost every start 25-30 ms; the
+# from mpv at the first video, `video`, T-116, D-214: linked, it cost every start 25-30 ms;
+# libarchive.so.13 at the first comic book, `comics`, T-086: linked, about 1.3 ms a start; the
 # binary names libwayland-client.so.0, libwayland-egl.so.1, libxkbcommon.so.0 and
 # libvulkan.so.1 for winit / wgpu to load; libEGL.so.1 / libGL from libglvnd for the glow
 # renderer, the default of a build with `video`, D-179). fontconfig dropped in 0.6.1: neither linked nor
 # loaded, and blik never asks resvg's fontdb for system fonts (no load_system_fonts call).
 depends=('glibc' 'libgcc' 'libjpeg-turbo' 'libheif>=1.19' 'libwebp' 'libdeflate' 'libjxl'
-         'mpv' 'wayland' 'libxkbcommon' 'vulkan-icd-loader' 'libglvnd')
+         'mpv' 'libarchive' 'wayland' 'libxkbcommon' 'vulkan-icd-loader' 'libglvnd')
 makedepends=('cargo' 'rust-wasm')
 optdepends=('vulkan-driver: [perf] renderer = "vulkan" (wgpu; the default without `video`)'
             'wl-clipboard: ctrl+c / ctrl+shift+c copy to the clipboard ([clipboard] in the config)'
@@ -35,7 +36,7 @@ options=('!debug' '!lto')
 #   default  cargo's default set: all but heif and libwebp (libheif, libwebp may then be dropped
 #            from depends)
 #   minimal  no optional feature: the pure-Rust viewer (libjpeg-turbo, libheif, libwebp,
-#            libdeflate, libjxl, mpv and libglvnd may then be dropped from depends)
+#            libdeflate, libjxl, mpv, libarchive and libglvnd may then be dropped from depends)
 # or list features in _features=( ) to build exactly those (it overrides the preset). The features:
 #   turbo     lossless JPEG rotate / flip / crop through the system libjpeg-turbo
 #   avif-out  AVIF output (convert --to avif; the rav1e encoder, 3.4 MB of the binary)
@@ -50,11 +51,13 @@ options=('!debug' '!lto')
 #             compiles blik's plugins with rust-wasm, a makedepend)
 #   video     videos in the list play in blik's window through libmpv (mpv's keys, OSC and config
 #             from ~/.config/blik/mpv; T-116); glow becomes the default renderer
+#   comics    .cbz / .cbr / .cbt / .cb7 books through the system libarchive, opened at the first
+#             book (T-086; namcap calls libarchive "not needed": it is dlopened, not linked)
 # `blik --version` names the features a build has.
 _preset=all
 _features=()
-_all=(turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons wasm video)
-_default=(turbo avif-out png-squeeze jxl ipc http chrome-icons video)
+_all=(turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons wasm video comics)
+_default=(turbo avif-out png-squeeze jxl ipc http chrome-icons video comics)
 if (( ! ${#_features[@]} )); then
 	case $_preset in
 		all) _features=("${_all[@]}") ;;

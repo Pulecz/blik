@@ -221,7 +221,9 @@ its own HTTP header fields and duration for a media library organizer's picture 
 0.6.62 TAGGED (H-99).
 A tile or video area that changes size is cleared and drawn again at once (T-179, journal 0236: reshaped
 tiles showed the GPU's leftovers since 0.6.43; `PARTS=redraw just video-test`) = 0.6.63
-TAGGED (H-100).
+TAGGED (H-100). Comic archives on the command line (T-086, DESIGN 26, D-235, D-236, journal 0237:
+`blik BOOK.cbz`, libarchive opened at the first book, pages view-only; the `book:` checks in `just
+ipc-test`).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

@@ -6,7 +6,8 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-11-05 (sec 3 re-read at 552c196, T-087 / T-088). Changelog: 2026-11-05 sec 3: the
+verified: 2026-11-06 (archives flipped, T-086). Changelog: 2026-11-06 archive viewing flipped
+to PARTIAL (T-086, journal 0237); 2026-11-05 sec 3: the
 pairing rule re-read at 552c196 (visited groupings replayed, per-comic manga from the
 library type and ComicInfo.xml); 2026-08-29 written; 2026-08-29 unfrozen (rule change);
 2026-08-29 verified pass (unverified claims resolved, blik status refreshed, deepened).
@@ -78,8 +79,9 @@ shortcuts_management/shortcuts_manager.cpp:97-107].
   unified in 10.2.0) [common/comic.cpp:636-639; CHANGELOG.md:65]. A comic's identity is SHA1
   of its first 512 KB plus the byte size [YACReaderLibrary/db/data_base_management.cpp:500;
   YACReaderLibrary/library_creator.cpp:397-401].
-- blik: MISSING (v0.4.1 has no archive support; archive/cbz viewing is ruled POST-1.0).
-  PROPOSED: POST-1.0 per the ruling, zip/tar first; REJECT the runtime-loaded 7-Zip route
+- blik: PARTIAL (0.6.64, T-086, DESIGN 26): `blik BOOK.cbz|cbr|cbt|cb7` through the system
+  libarchive, one page at a time, view-only; no library, no reading progress, no PDF.
+  Earlier: PROPOSED: POST-1.0 per the ruling, zip/tar first; REJECT the runtime-loaded 7-Zip route
   and any PDF backend; NOTE the libarchive no-random-access trap is documented by them too
   (pqiv had the same) - blik's archive reader must be a random-access zip crate, not
   libarchive.

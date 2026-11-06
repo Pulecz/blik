@@ -39,7 +39,7 @@ egui-phosphor = { version = "=0.14.0", default-features = false, features = ["re
 raw-window-handle = { version = "=0.6.2", optional = true }
 
 [features]
-default = ["turbo", "avif-out", "png-squeeze", "jxl", "ipc", "http", "chrome-icons", "video"]
+default = ["turbo", "avif-out", "png-squeeze", "jxl", "ipc", "http", "chrome-icons", "video", "comics"]
 # Pass-throughs to blik-core (D-087): lossless JPEG edits via the system libjpeg-turbo, and AVIF
 # output (rav1e). `--no-default-features` drops both: the minimal / pure-Rust build.
 turbo = ["blik-core/turbo"]
@@ -64,6 +64,9 @@ wasm = ["blik-core/wasm"]
 # Videos in blik's window through libmpv, the core of mpv (T-116, D-180, D-182): the system `mpv`
 # package (libmpv.so.2). `--no-default-features` drops it: the minimal build lists no videos.
 video = ["dep:raw-window-handle"]
+# Pass-through: comic archives through the system libarchive, opened at the first book (T-086,
+# DESIGN 26). `--no-default-features` drops it: a book refuses with a line.
+comics = ["blik-core/comics"]
 # Bench-only knobs (D-176), never in the package or `just bench-build`: BLIK_BENCH_PRESENT_DELAY_MS=X
 # holds the first frame X ms after its first-paint stamp, so bench_kit can prove the stamp tracks the
 # screen (its trust row C-11). `just bench-build-knobs` builds it into target/bench-knobs/.

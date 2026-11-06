@@ -45,7 +45,7 @@ bench_kit.require("0.2")
 GPU_PACKAGES = ["libglvnd", "llvm-libs", "spirv-tools", "wayland", "pixman", "grim"]
 DECODE_PACKAGES = ["libjpeg-turbo", "libpng", "libwebp", "libavif", "dav1d", "aom", "libheif", "libjxl", "giflib",
                    "librsvg", "libtiff", "gdk-pixbuf2", "imlib2", "glycin", "gtk3", "gtk4", "qt5-base", "qt6-base"]
-BUILD = "just bench-build (turbo, avif-out, heif, libwebp, png-squeeze, jxl, ipc, http, wasm, video)"
+BUILD = "just bench-build (turbo, avif-out, heif, libwebp, png-squeeze, jxl, ipc, http, wasm, video, comics)"
 
 
 def _out(argv):

@@ -89,6 +89,12 @@ next-image) - no sugar, raw CSV + charts in bench/.
   never written to disk; they are view-only. https checks the server against the system's
   certificates; `[http] max_mb` (200) caps a picture and `[plugins] http = false` turns URLs
   off. `just ipc-test` and `just url-test` check it all in a private headless sway.
+- `blik BOOK.cbz` (also `.cbr`, `.cbt`, `.cb7`; the format is read from the content, so a zip
+  named `.cbr` opens) shows a comic archive's pictures in natural order, one page at a time,
+  and as thumbnails in the grid (Enter). Pages are read from the book into memory, never
+  unpacked to disk, and are view-only: the cull keys, Delete, rotate, crop and the file tools
+  refuse with a line. An encrypted or damaged book is refused at the start. It needs the
+  system libarchive, opened at the first book (the `comics` feature).
 - `cargo build --release --features heif,libwebp` adds HEIC/AVIF decoding (the system
   `libheif`) and lossy WebP output (the system `libwebp`); the default build has lossless
   JPEG edits (libjpeg-turbo), AVIF output (`avif-out`), JPEG XL viewing (`jxl`, the system libjxl),
@@ -101,8 +107,8 @@ next-image) - no sugar, raw CSV + charts in bench/.
 
   | `dist/PKGBUILD` `_preset=` | features | needs besides the toolkit |
   |---|---|---|
-  | `all` (the default) | turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons | libjpeg-turbo, libheif, libwebp, libdeflate |
-  | `default` | cargo's default: all but heif and libwebp | libjpeg-turbo, libdeflate |
+  | `all` (the default) | turbo avif-out heif libwebp png-squeeze jxl ipc http chrome-icons wasm video comics | libjpeg-turbo, libheif, libwebp, libdeflate, libjxl, mpv, libarchive |
+  | `default` | cargo's default: all but heif, libwebp and wasm | libjpeg-turbo, libdeflate, libjxl, mpv, libarchive |
   | `minimal` | none: the pure-Rust viewer | nothing |
 
   `_features=(...)` lists features exactly and overrides the preset.
