@@ -1505,6 +1505,8 @@ missing here.
 | D-220 | 2026-11-05 | The filters of three plugin rows split off: T-096 (XMP rating / label), T-102 (screenshot or photo) and T-103 (dominant colours) close on their `i` overlay line and unit tests; one shared row, T-164 (M), filters or sorts the list by a plugin's result (rating, label, screenshot, colour), its keys ruled with its done-when. blik has no list filter today (its only sort is `scan::SortKey`: name, size, date) | 14.1, T-096, T-102, T-103, T-164 | owner 2026-11-05 (chat answer: "Split, one filter row (Recommended)") |
 | D-221 | 2026-11-05 | Plugins gain one import, `data_get(name, len, ptr, cap) -> n`: the plugin copies a named byte block that blik hands the call (for T-093 the parsed LUT as f32s) into its own memory; n is the block's full size (more than cap: nothing copied, the plugin may ask again with room), -1 when blik gave no block of that name. The other rules stand: no files, network, clock or WASI, a fresh instance per call. Reason: `params_get` passes single numbers by name, and a 33-point .cube LUT holds 35,937 colour entries | 14.1, T-093 | owner 2026-11-05 (chat answer: "Add a data import (Recommended)") |
 | D-222 | 2026-11-05 | No PQ / HDR10 or Dolby Vision clip in the bench's videos while no CC0 source exists: D-189 stays CC0 only (the owner, 2026-11-05, "Keep CC0 only" over allowing CC BY 4.0 for HDR or a PQ re-encode of an SDR clip). The search of 2026-11-05 (Commons API: `filetype:video incategory:"CC-zero" hdr` 27 hits, none tagged PQ in its header; `filetype:video "HDR10"` 5, all CC BY 4.0 / CC BY-SA; `"Dolby Vision"` 0) is in bench/images/SOURCES-videos.toml and is repeated before each video batch. | CC BY 4.0 would put an attribution duty on every published proof shot and split the sets' licence; a PQ re-encode of SDR content tests the pipeline, not HDR. Cost: tayang's PQ tone mapping has no real clip. | journal 0219 |
+| D-223 | 2026-11-06 | video-bench gives VLC no seek rows (the owner, 2026-11-06, option a): VLC's rc refuses a seek while paused, and on a playing video the screen probe cannot tell a seek from the next frame. Turned down: a NEW CC0 clip with one flat colour per second, read by the probe for all five players; rc's `get_time`. | A seek clip is a new set and a second seek method beside mpv's own `seeking` event, so its numbers would not be the same measurement; `get_time` counts whole seconds, useless for a figure near 100 ms. Cost: VLC's seek time stays unknown. | journal 0224 |
+| D-224 | 2026-11-06 | T-139's keyframe slideshow plays in the selected grid cell: `[grid] video_slideshow = "selected"` by default, `"hover"`, `"both"` and `"off"` the other values (the owner, 2026-11-06, over hover or both by default); its done-when as T-139's row; queued after T-126. | The keyboard cursor is how a culling view moves, and one moving cell costs one extra core. Cost: a mouse user sees nothing until a click selects a cell. | TASKS T-139 |
 
 ## 12. Extensibility architecture
 
@@ -2422,7 +2424,7 @@ the tools are bench.py's own (bench_kit's probe and keyboard).
 - **Not measured:** frame pacing inside a picture change (the probe sees content, not
   vsync), and the order of pictures shown (a viewer that skips shows the right ones later).
 
-## 24. Bench: videos against Celluloid, Haruna and VLC (T-147; D-183, D-190)
+## 24. Bench: videos against Celluloid, Haruna and VLC (T-147; D-183, D-190, D-223)
 Ruled 2026-11-05 (the owner agreed the done-when). Searches: DESIGN 1's 2026-11-05 line, the
 three players read in RESEARCH_video-players.md and SURVEY "Video players for the bench".
 - **What it asks:** where blik's video playback stands against the desktop players people
@@ -2443,11 +2445,11 @@ three players read in RESEARCH_video-players.md and SURVEY "Video players for th
     agreed plan was the screen probe, but rc refuses a seek while paused (measured
     2026-11-05: "Press pause to continue.", `get_time` unchanged), and on a playing video
     the probe cannot tell a seek from the next frame. hwdec is VLC's own choice, not read.
-    Every VLC row's note says so.
+    Every VLC row's note says so. The owner kept it so (D-223).
 - **Verdict:** none for the desktop players; `--judge` prints their drops, CPU, first frame
   and seeks beside D-190's blik / mpv verdict.
 - **Preflight:** each player installed (its package version), VLC's `libavcodec_plugin.so`
   (vlc-plugin-ffmpeg: without it Arch's VLC decodes no H.264), and on a screen box no
   running Celluloid (one process per session bus: a launch would hand its file over).
-- **Not measured:** VLC's seeks (above), and what each player's own defaults would do: the
+- **Not measured:** VLC's seeks (above, D-223), and what each player's own defaults would do: the
   bench sets the same mute and hwdec on all four mpv-IPC players.

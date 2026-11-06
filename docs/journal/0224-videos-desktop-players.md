@@ -26,8 +26,8 @@ VLC's seeks were to be timed by the screen probe: pause, seek, and wait for the 
 picture to change. VLC's rc refuses a seek while paused: it prints "Press pause to
 continue." and its clock stays where it was (measured headless 2026-11-05). On a playing
 video every frame changes the screen, so the probe cannot tell a seek from the next frame.
-So VLC has no seek rows, and every VLC row's note says why. Ways to get them back are the
-owner's choice (the session's final report).
+So VLC has no seek rows, and every VLC row's note says why. The owner kept it so on
+2026-11-06 (D-223), over a generated seek clip read by the probe and rc's whole-second clock.
 
 ## Measured (B-50; the dry run, desktop headless)
 `python -I ../bench_kit/tools/busy.py -- python -I bench/video-bench.py --rig headless
