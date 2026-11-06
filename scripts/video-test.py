@@ -1308,9 +1308,15 @@ def tiles_part(rig, kb, ptr):
         before = [s_["drops"] for s_ in seen]
         check("no tile dropped a frame over 10 s", None not in drops and None not in before
               and all(a - c == 0 for a, c in zip(drops, before)), (before, drops))
-        # alt+arrows: tile 1 (top left) -> right is tile 2 -> down is tile 5
+        # Space is the focused tile's mpv's pause (every key blik does not keep goes there)
         tap(b, "Tab")
         focus_is(b, 1)
+        tap(b, "space")
+        paused = wait_for(lambda: ipc.get("pause") is True, 2)
+        tap(b, "space")
+        check("Space pauses and resumes the focused tile (mpv's key)",
+              paused and wait_for(lambda: ipc.get("pause") is False, 2), ipc.get("pause"))
+        # alt+arrows: tile 1 (top left) -> right is tile 2 -> down is tile 5
         tap(b, "alt+Right")
         right = focus_is(b, 2)
         tap(b, "alt+Down")

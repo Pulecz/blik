@@ -54,6 +54,9 @@ observing, key bindings, messages, the on-screen text and `quit` stay the window
   tile's file; q closed the six tiles one by one and blik exited 0; `tile_sound = "all"` started
   three tiles unmuted; shift+w from a folder of two pictures and three videos opened three tiles
   and shift+w closed them; `--tiles` with `renderer = "vulkan"` exited 2 with its line.
+- Then Space (the focused tile's mpv pauses and resumes) joined the part for the owner's test
+  (H-94 presses it): 23 of 23 PASS; `just installed-test target/release/blik` on 0.6.58: chrome
+  33, dialog 29, video 180 (158 + the 22 above) PASS.
 - The single-video parts (keys, end, riffle, grid, loadlist, slideshow_video, uosc, edl): 71 of
   71 PASS, since `Video::new` gained its `Role`.
 - `just test` 501 PASS, `just test-minimal` 432 PASS, clippy zero warnings both ways, fmt clean.
@@ -103,7 +106,7 @@ observing, key bindings, messages, the on-screen text and `quit` stay the window
   `--compare-pairs` and `--grid` are refused.
 
 ## How to verify
-- `PARTS=tiles just video-test` (about 20 s): 22 checks.
+- `PARTS=tiles just video-test` (about 20 s): 23 checks.
 - `just test`, `just test-minimal`, clippy with the package features and with
   `--no-default-features`, `just fmt-check`.
 - On a screen: the owner's H-94 (h94.sh).
