@@ -58,15 +58,15 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-43 | 2026-11-05 | blik 0.6.55 (`/usr/bin/blik`) vs HEAD d9359ef (T-166, T-092), `bench.py --lut --runs 10` on public-camera, blik alone | desktop (headless) | section "T-167: what one shift+l costs ... B-43": the same on a ten-photo folder; fit copy key to screen 109.4 / 106.4 ms (plugin 93.2 / 92.1 ms, 1888 x 1416); zoomed once 94.4 / 96.2 ms (the fit copy first), the full decode's LUT 519.4 / 518.2 ms after the key | 0220 |
 | B-44 | 2026-11-05 | blik HEAD (0.6.55 + T-166, T-092), swayimg 5.7, qView 7.1, `bench.py --riffle --runs 10` on public-riffle (300 pictures; first 200, kept as `t146-set200`) | desktop (headless) | section "T-146: the held-key riffle ... B-44": Right held 10 s = 236 keys (600 ms delay, 25 a second); 23.4 / 23.4 / 23.5 pictures a second, "skipped" 2 / 1 / 1 (probe misses: blik's own count 236 of 236); gap p95 44.0 / 61.0 / 44.7 ms; settle 0 / 23.2 / 0 ms; CPU 5.4 / 15.0 / 6.8 s; VmHWM growth 184 / 143 / 345 MB | 0221 |
 | B-45 | 2026-11-05 | blik 0.6.37 and 0.6.39 (rebuilt from their tags, that era's bench-build features) vs HEAD (0.6.55 + T-166, T-092), `bench.py --next --runs 10` on public-camera, blik alone | desktop (headless) | section "T-110: the next picture's one-frame step ... B-45": next_t_image median 22.2 / 21.7 / 25.9 ms (11 runs each); DP-1's 0.6.37 -> 0.6.39 step does not show headless; HEAD 10 of 11 runs in the probe's upper group (T-168; the glow renderer, not a release, B-52); next_vmhwm 331 / 293 / 269 MB | 0222 |
-| B-46 | 2026-11-05 | blik HEAD (ef0e0d1) vs swayimg vs qView, `bench.py --riffle --runs 10` on public-riffle (300 pictures) | testpc, z20, laptop | asked of bench_kit (handoff 2026-11-05): B-44's riffle on the fleet's screens | - |
-| B-47 | 2026-11-05 | blik HEAD (ef0e0d1) vs mpv, `video-bench.py --set public-videos-2` (5 pairs, both conditions) | testpc, z20, laptop | asked of bench_kit (handoff 2026-11-05): batch 2 (T-127, T-131) as batch 1 (B-28, B-29) | - |
-| B-48 | 2026-11-05 | swayimg, `bench.py --set public-sizes --next --runs 15 --probe-trace`, sway's debug log | z20 | asked of bench_kit (handoff 2026-11-05): T-152, whether swayimg never draws its next or the probe never sees it | - |
+| B-46 | 2026-11-05 | blik HEAD (ef0e0d1) vs swayimg vs qView, `bench.py --riffle --runs 10` on public-riffle (300 pictures) | testpc, z20, laptop | section "The fleet's runs of 2026-11-06 ... B-54, B-47, B-46, B-48": blik 0091d6e (0.6.58); pictures a second testpc 17.9 / 16.6 / 10.9, laptop 18.6 / 22.1 / - (swayimg not run: bench.py's preflight, fixed); blik's own count 182 / 190 of 236 (B-44 headless 236); z20 blik 1.5-1.8 a second, 16-19 shown, ended by a grim timeout (T-174, T-175) | journal 0231 |
+| B-47 | 2026-11-05 | blik HEAD (ef0e0d1) vs mpv, `video-bench.py --set public-videos-2` (5 pairs, both conditions) | testpc, z20, laptop | same section: blik 0091d6e (0.6.58); PASS / FAIL / BOTH-DROP of 24: laptop 24 / 0 / 0 (1.19-1.37x), testpc 16 / 0 / 8 (the 60 fps clip on a 57.7 Hz panel), z20 13 / 2 / 9 (puerta-drone h264 / source fullscreen: blik drops 8 / 5, 1.58 / 1.63x, T-172); the re-mux sanity 8 of 8 PASS on each box | journal 0231 |
+| B-48 | 2026-11-05 | swayimg, `bench.py --set public-sizes --next --runs 15 --probe-trace`, sway's debug log | z20 | same section: one run; the probe sampled every 18-20 ms to 12.3 s and the region never changed; sway toggled direct scan-out at each grab (623), `Failed to get DMA-BUF from buffer` at 5.1 s; the 15 runs refused after a grim timeout (T-174); cause still open, next `WAYLAND_DEBUG=1` on swayimg (T-152) | journal 0231 |
 | B-49 | 2026-11-05 | blik 0.6.56 (the package) vs swayimg 5.7 vs qView 7.1, `bench.py --full-cold --full-cold-sudo --full-cold-runs 5 --runs 0` on public-camera (the owner's run, page cache dropped and an empty cache folder before each open) | desktop (headless) | section "T-145: a cold start ... B-49": picture on screen first-run 90.7 / 148.7 / 176.6 ms, full-cold 187.4 / 247.7 / 235.2 ms (median of 5; +97 / +99 / +59); window mapped cold 125.1 / 211.3 / 148.5 ms; blik's `t_app_new` 19 -> 69 ms, decode 41.3 -> 52.2 ms; CPU 110 / 310 / 180 ms; VmHWM 124 / 230 / 308 MiB | 0223 |
 | B-50 | 2026-11-05 | Celluloid 0.30 vs Haruna 1.9 vs VLC 3.0.24 (with vlc-plugin-ffmpeg), `video-bench.py --players celluloid,haruna,vlc --pairs 1 --conditions fullscreen --no-grid` on public-videos-1 (24 clips) | desktop (headless) | section "T-147: videos in Celluloid, Haruna and VLC ... B-50": 72 of 72 valid, 0 drops everywhere; CPU 20.7 / 3.1 / 2.6 % (VLC 13-78 % on AV1 and 1080p HEVC 10-bit); first frame 990 / 607 / 319 ms; seek 10 s 177 / 150 ms, VLC no seek rows | 0224 |
 | B-51 | 2026-11-05 | blik vs mpv vs Celluloid vs Haruna vs VLC, `video-bench.py --players blik,mpv,celluloid,haruna,vlc --pairs 1 --no-grid` on public-videos-1, both conditions | testpc, z20, laptop | asked of bench_kit (handoff 2026-11-05, rewritten): T-147's players on the fleet's screens, beside blik and mpv on one boot | - |
 | B-52 | 2026-11-06 | blik HEAD (7e649ce) built without `video` (vulkan) vs with it (glow, D-179), `bench.py --next --runs 10` on public-camera, blik alone | desktop (headless) | section "T-168: HEAD's next picture on vulkan and on glow ... B-52": next_t_image median 22.2 / 27.0 ms, 4 / 7 of 11 runs in the probe's upper group; vulkan lands with 0.6.37 / 0.6.39 (B-45), so B-45's later HEAD is the renderer, not a release; next_vmhwm 325 / 313 MB | 0225 |
 | B-53 | 2026-11-06 | blik 7e649ce vs the fix (one frame per video frame, T-126), each against mpv, `video-bench.py --players blik,mpv --pairs 1 --conditions fullscreen --no-grid` on public-videos-1, and `PARTS=load just video-test` | desktop (headless) | section "T-126: one frame per video frame ... B-53": frames a second 120 -> 60 on a 60 fps clip; video-test load 1.81 / 1.41 / 1.37x -> 1.28 / 1.33 / 0.88x mpv's CPU; video-bench blik median 3.7 -> 3.7 %, ratio median 1.49 -> 1.30, D-187 fails 3 -> 0 of 24, 0 drops (single pairs, within the run spread) | 0226 |
-| B-54 | 2026-11-06 | blik at the T-126 fix vs mpv, `video-bench.py --tag b54` on public-videos-1 (5 pairs, both conditions) | testpc, z20, laptop | asked of bench_kit (handoff 2026-11-06): T-126's verdict, batch 1 as B-28 / B-29 | - |
+| B-54 | 2026-11-06 | blik at the T-126 fix vs mpv, `video-bench.py --tag b54` on public-videos-1 (5 pairs, both conditions) | testpc, z20, laptop | same section: blik 0091d6e (0.6.58); PASS / FAIL / BOTH-DROP of 48: testpc 24 / 0 / 24, z20 4 / 3 / 41, laptop 47 / 1 / 0; T-126's bar met: laptop 24 of 24 4K PASS (1.13-1.32x), testpc 16 PASS (1.03-1.39x) and 8 BOTH-DROP, z20 no 4K verdict (software decode for both); FAILs: z20 1080p H.264 fullscreen 1.53-1.62x (T-172), laptop granvia-snow-av1 fullscreen drops 11-12 when blik plays first (T-173) | journal 0231 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -272,6 +272,68 @@ last pair). One run of each was thrown out: the jobs resumed during it (probe ca
   window map (29.9 / 31.1). So the cut's map and internal numbers stand; its image gain carries
   about 7 ms of probe drift: about 33 ms, not 40. The dlopen2 pair ran at load1 5.75 / 4.91 (the
   jobs just stopped, the average still falling), past bench.py's load check with `--force`.
+
+## The fleet's runs of 2026-11-06 on the boxes' screens (B-54, B-47, B-46, B-48)
+bench_kit ran blik 0091d6e (0.6.58, the bench-build features, built on desktop) on testpc, z20 and
+laptop, each on its own screen, after full upgrades (mesa 26.2.6, mpv 0.41.0-7, swayimg 5.7-1,
+qView 7.1-2 everywhere; z20 kernel 7.2.11 -> 7.2.14); bench_kit journal 0117, its CSVs on desktop
+under `~/tmp/bench-2026-11-06-blik/`. Verdicts are the long step's own `--judge` output, which the
+kit got again from each CSV.
+
+B-54, public-videos-1 (5 pairs, both conditions, 4184 rows a box, 0 errors):
+- PASS / FAIL / BOTH-DROP of 48: testpc 24 / 0 / 24, z20 4 / 3 / 41, laptop 47 / 1 / 0.
+- 4K (T-126's bar, D-187): laptop 24 of 24 PASS, 0 drops, 1.13-1.32x (median 1.22x, B-29
+  1.33x); testpc 16 PASS, 0 drops, 1.03-1.39x (median of 24 1.21x, B-29 1.29x), the other 8 one 60
+  fps clip on its 57.7 Hz panel (22-23 of 719 lost by each player, blik 1.15-1.23x); z20 all 24
+  BOTH-DROP (AV1, HEVC 10-bit, VP9 with `hwdec no`, 250-365 % CPU for both; 4K H.264 drops for both
+  on vaapi).
+- FAILs: z20 1080p H.264 fullscreen, granvia-snow 1.62x, leningradskaya-aerial 1.58x,
+  supertree-night 1.53x, +5.4 to +9.7 points, 0 drops (windowed 1.39-1.46x PASS; blik's window
+  thread 12 %, mpv's vo 7.3 %; BOTH-DROP in B-29, before z20's upgrade); laptop
+  vhd-granvia-snow-av1 fullscreen, blik drops 12 / 0 / 12 / 0 / 11 in pairs 1-5 (blik first in 1, 3,
+  5), mpv 0, 1.24x (B-29 PASS 1.22x).
+- Medians blik / mpv ms (B-29): first frame testpc 560 / 222 (587 / 228), z20 1173 / 1021 (1330 /
+  1134), laptop 539 / 253 (603 / 254); seek 10 s testpc 381 / 171 (407 / 179), z20 225 / 46 (408
+  / 42), laptop 323 / 118 (323 / 113); grid frame testpc 156 (294), z20 1332 (1848), laptop 139
+  (214).
+
+B-47, public-videos-2 (5 pairs, both conditions, 2172 rows a box, 0 errors):
+- the four re-muxes, one pair: 8 of 8 PASS on each box, 0 drops;
+- PASS / FAIL / BOTH-DROP of 24: laptop 24 / 0 / 0 (0 drops, 1.19-1.37x); testpc 16 / 0 / 8 (the 8
+  vport-puerta-drone, 60 fps on 57.7 Hz, 25-28 of 720 lost by each); z20 13 / 2 / 9, the FAILs
+  vport-puerta-drone-h264 fullscreen (blik drops 8, mpv 0, 1.58x) and -source fullscreen (5 / 0,
+  1.63x);
+- z20, BOTH-DROP where only mpv drops: vport-fireworks av1 / hevc10 / source windowed (mpv 34-82 of
+  1440 at 288-351 % CPU, blik 0 at 121-136 %), puerta-drone h264 / source windowed (mpv 257-258,
+  blik 0); both players drop on puerta-drone av1 / hevc10;
+- medians blik / mpv ms: first frame testpc 574 / 213, z20 859 / 644, laptop 578 / 222; seek 10 s
+  testpc 268 / 51, z20 312 / 47, laptop 260 / 52.
+
+B-46, public-riffle, `--runs 10`, 236 keys a run. Medians, blik / qView / swayimg:
+- testpc (569 rows): pictures a second 17.9 / 16.6 / 10.9; skipped 56 / 68.5 / 124.5; late 3 /
+  20.5 / 50.5; gap p95 52.3 / 89.6 / 173.1 ms; settle 2.4 / 50.3 / 91.9 ms; VmHWM 172 / 361 / 128 MB;
+  CPU 8.65 / 12.29 / 18.07 s; blik's own count 182 (182-183) of 236.
+- laptop (412 rows, swayimg not run: bench.py's preflight raised on the missing blik binary,
+  fixed in journal 0231): 18.6 / 22.1 / -; skipped 48.5 / 13; late 3 / 4.5; gap p95 50.5 / 67.0 ms;
+  settle 20.2 / 19.4 ms; VmHWM 213 / 381 MB; CPU 6.35 / 12.53 s; blik's own count 190 of 236.
+- z20: sanity blik 1.5 a second (16 of 236 shown), qView 5.3, swayimg 0.1; the long run gave blik
+  1.8 (19 shown) and swayimg 0.1, then qView's baseline grab hit `grim gave no frame of
+  96x96+1472+448 within 2.0 s` and the run ended (68 rows, none for qView).
+- blik's gap p95 is about three refreshes of each panel; B-44 headless on desktop had 236 of 236 at
+  23.4 a second (T-175).
+
+B-48, z20, swayimg on public-sizes, `--runs 15 --probe-trace`, sway at `-d` (exarch:D-129):
+- swayimg's first run: `next-image not detected (no change within 10s)`; the second run's baseline
+  grab timed out, so the 15 runs were refused.
+- The probe: 620 samples from 7.8 to 12261 ms after the spawn, every 18-20 ms; the next key at
+  2196.6 ms; the region mean 156.05 from 410 ms and 156.26 from 2369 ms to the end, never the next
+  picture's.
+- sway's log: a direct scan-out on / lock / off triple per probe grab (623); at 5.138 s `Failed to
+  get DMA-BUF from buffer` and `connector eDP-1: Failed to import buffer for scan-out`; at 12.251 s
+  `Atomic commit failed: Device or resource busy` and `Page-flip failed on output eDP-1` (B-30's
+  laptop line). No surface commits in the log, so whether swayimg sent a buffer is open (T-152).
+
+B-51 did not run: Celluloid, Haruna and VLC are on no fleet box (H-96).
 
 ## T-126: one frame per video frame, headless (2026-11-06, B-53)
 blik asked egui for `request_repaint()` on each libmpv update, and egui answers that with a second
