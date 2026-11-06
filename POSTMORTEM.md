@@ -46,6 +46,17 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-06 - bench.py's preflight died on a blik binary the run did not use (short)
+- What failed: bench_kit's `--viewers swayimg` step of B-46 on laptop raised
+  `FileNotFoundError` in bench.py's preflight, so laptop's swayimg rows were missing and needed
+  a second sitting 4.5 h later with the owner's go.
+- Caught by: bench_kit, reading the step log (its handoff 2026-11-06, bench.py:1576 -> :344).
+- Cause: the preflight FAILed on a missing blik binary for any viewer list and then ran `blik
+  --version` while listing every configured viewer's version, which raised instead of printing.
+- Fix: 9dba5d1: blik's check runs only when blik is in `--viewers`; its version reads `missing`.
+- Lesson: a preflight checks what the run will use, and a tool it cannot run is a FAIL line,
+  never a traceback (python_lesson_learned processes.md).
+
 ## 2026-11-06 - A renderer difference reported as a regression between releases (short)
 - What failed: journal 0222 (B-45) and the session's report told the owner HEAD's next picture had
   got one probe sample slower "between 0.6.39 and 0.6.55" and opened T-168 to bisect the tags.
