@@ -341,6 +341,8 @@ class Viewer:
 
     def version(self):
         if self.spec["pkg"] == "self":
+            if not self.blik_bin.exists():
+                return "missing"
             return sh([str(self.blik_bin), "--version"]).stdout.strip()
         r = sh(["pacman", "-Q", self.spec["pkg"]])
         return r.stdout.strip() if r.returncode == 0 else "?"
@@ -1561,7 +1563,12 @@ class Bench:
         if running:
             log(f"FAIL: contenders already running: {running} (single-instance handoff would time a no-op)")
             ok = False
-        if not self.blik_bin.exists():
+        # blik is needed only when it runs: a `--viewers swayimg` batch goes on without it (bench_kit's
+        # B-46 on laptop, 2026-11-06: the preflight raised FileNotFoundError on the missing binary).
+        names = self.args.viewers.split(",") if self.args.viewers else list(self.viewers)
+        if "blik" not in names:
+            pass
+        elif not self.blik_bin.exists():
             log(f"FAIL: {self.blik_bin} missing (just bench-build)")
             ok = False
         else:
