@@ -53,6 +53,47 @@ pub fn sort_pages(pages: &mut [Page]) {
 #[cfg(feature = "comics")]
 pub use imp::{pages, read_page};
 
+/// Page counts of the books whose cover was read, by path, with the file's mtime then (T-182: the
+/// viewer's status line names a book's page count without opening it on the window thread).
+static COUNTS: std::sync::Mutex<
+    Option<std::collections::HashMap<std::path::PathBuf, (std::time::SystemTime, usize)>>,
+> = std::sync::Mutex::new(None);
+
+fn mtime(p: &Path) -> Option<std::time::SystemTime> {
+    std::fs::metadata(p).and_then(|m| m.modified()).ok()
+}
+
+/// A book's cover (T-182, DESIGN 26.1): its first page's bytes, in natural order. Keeps the page
+/// count for [`page_count`]. A book with no picture is an error.
+pub fn cover(book: &Path) -> std::io::Result<Vec<u8>> {
+    let pages = pages(book).map_err(std::io::Error::other)?;
+    if let Some(t) = mtime(book) {
+        let mut counts = COUNTS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        counts
+            .get_or_insert_with(Default::default)
+            .insert(book.to_path_buf(), (t, pages.len()));
+    }
+    let first = pages
+        .first()
+        .ok_or_else(|| std::io::Error::other("no pictures in the comic book"))?;
+    read_page(book, first.entry, &first.name)
+}
+
+/// The page count of a book whose cover was read, while the file is unchanged; else `None`.
+pub fn page_count(book: &Path) -> Option<usize> {
+    let t = mtime(book)?;
+    let counts = COUNTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    counts
+        .as_ref()?
+        .get(book)
+        .filter(|(seen, _)| *seen == t)
+        .map(|(_, n)| *n)
+}
+
 /// Without the `comics` feature a book is refused with [`NOTE_NO_COMICS`].
 #[cfg(not(feature = "comics"))]
 pub fn pages(_book: &Path) -> Result<Vec<Page>, String> {
@@ -578,6 +619,27 @@ mod tests {
                     .to_string();
                 assert!(e.contains("changed since it was opened"), "{e}");
             }
+            std::fs::remove_dir_all(&d).unwrap();
+        }
+
+        #[test]
+        fn a_books_cover_is_its_first_page_and_its_count_is_kept() {
+            let d = scratch("cover");
+            let files = ["p10.png", "p2.png", "p1.png"];
+            pictures(&d, &files);
+            let book = bsdtar(&d, "c.cbz", &["--format", "zip"], &files);
+            assert_eq!(page_count(&book), None);
+            let want = std::fs::read(d.join("src/p1.png")).unwrap();
+            assert_eq!(cover(&book).unwrap(), want);
+            assert_eq!(page_count(&book), Some(3));
+            // Through the list's source: a book in a folder is a file whose bytes are its cover.
+            let src = Source::File(book.clone());
+            assert!(src.is_book() && src.path().is_some() && !src.is_page());
+            assert_eq!(src.read_bytes().unwrap(), want);
+            let empty = bsdtar(&d, "empty.cbz", &["--format", "zip"], &["ComicInfo.xml"]);
+            let e = cover(&empty).unwrap_err().to_string();
+            assert!(e.contains("no pictures in the comic book"), "{e}");
+            assert_eq!(page_count(&empty), Some(0));
             std::fs::remove_dir_all(&d).unwrap();
         }
 

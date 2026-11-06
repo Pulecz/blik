@@ -33,7 +33,8 @@
 #   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
 #   pan_left pan_right pan_up pan_down | trash delete_permanent undo redo | mark_toggle mark_clear |
 #   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | copy_image copy_path |
-#   open_with open_with_1..open_with_9 | open_file open_folder save_copy | help (the key list) |
+#   open_with open_with_1..open_with_9 | open_file open_folder save_copy | leave_book (a comic book back
+#   to its folder) | help (the key list) |
 #   menu_bar chrome_minimal chrome_menus chrome_toolbar chrome_full ([ui] below) | quit
 # Held keys auto-repeat only for movement (next/prev, grid moves, zoom, pan, frame steps) - never for cull.
 
@@ -193,6 +194,8 @@ enter = "toggle_grid"
 t = "toggle_tree"
 tab = "tree_hop"
 "ctrl+r" = "recent"
+# a comic book opened from its folder (Enter on the book): alt+Up goes back to it there
+"alt+up" = "leave_book"
 
 # key help: every binding of the current mode
 "?" = "help"
@@ -284,6 +287,8 @@ c = "toggle_cull_arm"
 t = "toggle_tree"
 tab = "tree_hop"
 "ctrl+r" = "recent"
+# a comic book opened from its folder (Enter on the book): alt+Up goes back to it there
+"alt+up" = "leave_book"
 f11 = "toggle_fullscreen"
 f10 = "menu_bar"
 "ctrl+c" = "copy_image"

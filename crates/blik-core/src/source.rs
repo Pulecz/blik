@@ -71,6 +71,8 @@ impl Source {
     /// the same code path; the streaming/scaled-decode fast path is O-8, deferred.
     pub fn read_bytes(&self) -> std::io::Result<Vec<u8>> {
         match self {
+            // A comic book in a folder's list (T-182): its cover, the first page.
+            Source::File(p) if crate::archive::is_book_name(p) => crate::archive::cover(p),
             Source::File(p) => std::fs::read(p),
             Source::Url { url, headers } => {
                 if !HTTP_ON.load(Ordering::Relaxed) {
@@ -118,6 +120,12 @@ impl Source {
     /// [`crate::archive::VIEW_ONLY`].
     pub fn is_page(&self) -> bool {
         matches!(self, Source::Archive { .. })
+    }
+
+    /// Whether this is a comic book file in a folder's list (T-182, D-237): shown by its cover,
+    /// opened by Enter, culled as a file, refused by the picture tools.
+    pub fn is_book(&self) -> bool {
+        matches!(self, Source::File(p) if crate::archive::is_book_name(p))
     }
 
     /// The lowercase file extension, if any - a hint for decode-backend dispatch (decode sniffs the

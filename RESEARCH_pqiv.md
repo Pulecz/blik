@@ -6,7 +6,8 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-11-06 (archives flipped, T-086). Changelog: 2026-11-06 archive viewing flipped
+verified: 2026-11-07 (books in a folder, T-182). Changelog: 2026-11-07 books in a folder's
+list, Enter opens, alt+Up back (T-182, journal 0238); 2026-11-06 archive viewing flipped
 to PARTIAL (T-086, journal 0237); 2026-09-01 [keys.tree] landed (v0.5); 2026-09-01 natural
 sort flipped to HAVE (v0.5 default); 2026-09-01 measured section replaced by the published
 2026-09-01 numbers (--browse); 2026-08-27 written; 2026-08-29 unfrozen (rule change);
@@ -53,9 +54,10 @@ KEEP` (slices per blik-truth.md).
   (libarchive is streaming, no random access). `archive.c`: generic + recursive - each entry
   is re-dispatched through the full backend matcher, so zip-in-zip / PDF-in-zip resolve
   [backends/archive.c:156,176]. Archives count as "logical directories" for next/prev-dir
-  jumps, split on `/` or `#` [pqiv.1:456-461; pqiv.c:3344-3391]. blik: PARTIAL (0.6.64, T-086,
-  DESIGN 26): one book on the command line, its pages named `BOOK:PAGE`, view-only; no
-  archive-in-archive, no next / previous book (T-182). Earlier: viewing ruled POST-1.0.
+  jumps, split on `/` or `#` [pqiv.1:456-461; pqiv.c:3344-3391]. blik: PARTIAL (0.6.65, T-086,
+  T-182, DESIGN 26): a book on the command line or in a folder's list (its cover, Enter opens
+  it, alt+Up back), its pages named `BOOK:PAGE`, view-only; no archive-in-archive, no next /
+  previous book from inside one. Earlier: viewing ruled POST-1.0.
   PROPOSED: POST-1.0 - when it lands: virtual `<archive>#<entry>` nodes in the one list,
   zip/tar via Rust crates with random-access by index (fixes pqiv's O(N^2)), rar/7z behind a
   feature, no recursive archive-in-archive. REJECT whole-archive-in-RAM + linear rescan.

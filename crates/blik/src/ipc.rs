@@ -603,6 +603,7 @@ impl App {
         match mode {
             LoadMode::Replace | LoadMode::ComparePairs => {
                 self.playlist.replace(sources, 0);
+                self.book_return = None; // a new list: alt+Up has no book to leave (T-182)
                 self.prefetch.clear();
                 self.thumbs.clear();
                 self.grid_tex.clear();

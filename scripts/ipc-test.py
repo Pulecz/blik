@@ -17,7 +17,10 @@ false` refuses the flag and `[ipc] server = "auto"` opens a socket per pid (T-06
 compare-pairs` opens pairs, next / prev / a jump move one pair, an odd list and `loadfile` are
 refused, an append ends the pairs (T-159); a comic archive (T-086, DESIGN 26): its page count, the
 pages in natural order named BOOK:PAGE, next, the cull keys and Delete refused with blik's line, the
-grid's thumbnails drawn, the book unchanged; nothing is written under the scratch HOME. Prints PASS / FAIL per check and exits non-zero on any FAIL.
+grid's thumbnails drawn, the book unchanged; books in a folder's list (T-182, D-237): beside the
+pictures in natural order, the cover's line, Enter opens one (viewer and grid, the mode kept), alt+Up
+back at it, alt+r refused, c then 1 moves the book and u brings it back; nothing is written under the
+scratch HOME. Prints PASS / FAIL per check and exits non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
 """
@@ -679,6 +682,97 @@ def run(rig, kb):
                             timeout=10)
         check("a book among other files is refused (exit 2)",
               r2.returncode == 2 and "a comic archive opens alone" in r2.stderr, r2.stderr.strip()[:200])
+
+        # ---- T-182 (D-237): books in a folder's list - Enter opens, alt+Up back, the cull keys move it ----
+        shelf, shelf_t = SCRATCH / "shelf", SCRATCH / "shelf-target"
+        for d in (shelf, shelf_t):
+            if d.exists():
+                for f in d.iterdir():
+                    f.unlink()
+                d.rmdir()
+            d.mkdir(parents=True)
+        (shelf / "a1.jpg").write_bytes(pics[0].read_bytes())
+        (shelf / "a10.jpg").write_bytes(pics[1].read_bytes())
+        (shelf / "a2.cbz").write_bytes(book.read_bytes())
+        (shelf / "a3.cbr").write_bytes(book.read_bytes())  # a zip named .cbr, as two of the owner's are
+        shelf_cfg = SCRATCH / "shelf.toml"
+        shelf_cfg.write_text(f'[targets]\n1 = "{shelf_t}"\n')
+        sock_s = rt / "blik-shelf.sock"
+        sh = start(sock_s, "--config", str(shelf_cfg), str(shelf))
+        cs = Client(sock_s)
+        names = ["a1.jpg", "a2.cbz", "a3.cbr", "a10.jpg"]
+        check("shelf: the list holds 2 pictures and 2 books", wait_for(
+            lambda: cs.cmd("get_property", "playlist-count").get("data") == 4, timeout=20))
+        order = []
+        for i in range(4):
+            cs.cmd("set_property", "playlist-pos", i)
+            order.append(cs.cmd("get_property", "path").get("data"))
+        check("shelf: books beside the pictures in natural order", order == [str(shelf / x) for x in names],
+              str(order))
+        cs.ok("shelf: to the .cbz", "set_property", "playlist-pos", 1)
+        check("shelf: the book is shown by its cover (page 1)",
+              wait_for(lambda: sh.showing(shelf / "a2.cbz"), timeout=20), str(sh.out[-3:]))
+        check("shelf: the book's line names it and its pages",
+              wait_for(lambda: "blik: book line a2.cbz: a comic book, 3 pages - Enter opens it" in sh.out,
+                       timeout=5), str(sh.out[-3:]))
+        if not check("shelf: focus guard before keys", wait_for(
+                lambda: cs.cmd("get_property", "focused").get("data") is True)):
+            raise RuntimeError("the shelf window is not focused - no key sent")
+
+        def path_now():
+            return cs.cmd("get_property", "path").get("data")
+
+        def count_now():
+            return cs.cmd("get_property", "playlist-count").get("data")
+        kb.tap("Return")
+        check("shelf: Enter on a book opens it (3 pages, page 1)", wait_for(
+            lambda: count_now() == 3 and path_now() == f"{shelf / 'a2.cbz'}:p1.jpg", timeout=10),
+            str(sh.out[-3:]))
+        check("shelf: Enter on a book does not toggle the grid", "blik: grid on" not in sh.out)
+        kb.tap("alt+Up")
+        check("shelf: alt+Up leaves the book, the cursor on it", wait_for(
+            lambda: count_now() == 4 and path_now() == str(shelf / "a2.cbz"), timeout=10), str(sh.out[-3:]))
+        cs.ok("shelf: to the last picture", "set_property", "playlist-pos", 3)
+        kb.tap("Return")
+        check("shelf: Enter on a picture still toggles the grid",
+              wait_for(lambda: "blik: grid on" in sh.out, timeout=5), str(sh.out[-3:]))
+        m = cs.mark()
+        cs.ok("shelf: observe playlist-pos", "observe_property", 1, "playlist-pos")
+        kb.tap("Left")
+        check("shelf: the grid's Left to the .cbr", cs.prop("playlist-pos", 2, m, timeout=5))
+        kb.tap("Return")
+        check("shelf: Enter on a book in the grid opens it, the grid kept", wait_for(
+            lambda: count_now() == 3 and path_now() == f"{shelf / 'a3.cbr'}:p1.jpg", timeout=10)
+            and "blik: grid off" not in sh.out, str(sh.out[-3:]))
+        kb.tap("alt+Up")
+        check("shelf: alt+Up from the grid lands on the .cbr", wait_for(
+            lambda: count_now() == 4 and path_now() == str(shelf / "a3.cbr"), timeout=10)
+            and "blik: grid off" not in sh.out, str(sh.out[-3:]))
+        kb.tap("alt+Up")
+        check("shelf: alt+Up outside a book says so",
+              wait_for(lambda: "blik: leave_book: not inside a comic book" in sh.out, timeout=5), str(sh.out[-3:]))
+        kb.tap("Right")
+        kb.tap("Return")
+        check("shelf: Enter on the picture leaves the grid", wait_for(lambda: "blik: grid off" in sh.out, timeout=5))
+        cs.ok("shelf: to the .cbz again", "set_property", "playlist-pos", 1)
+        wait_for(lambda: path_now() == str(shelf / "a2.cbz"), timeout=5)
+        before = sum("is a comic book, not a picture" in x for x in sh.out)
+        kb.tap("alt+r")
+        check("shelf: alt+r (write rotate) on a book is refused with blik's line", wait_for(
+            lambda: sum("blik: write_rotate_cw: a2.cbz is a comic book, not a picture" in x for x in sh.out) > before,
+            timeout=5), str(sh.out[-3:]))
+        kb.tap("c")
+        kb.tap("1")
+        check("shelf: c then 1 moves the book into target 1", wait_for(
+            lambda: (shelf_t / "a2.cbz").exists() and not (shelf / "a2.cbz").exists(), timeout=10))
+        check("shelf: the list holds 3 after the move", wait_for(lambda: count_now() == 3, timeout=5))
+        kb.tap("u")
+        check("shelf: u brings the book back", wait_for(
+            lambda: (shelf / "a2.cbz").exists() and not (shelf_t / "a2.cbz").exists(), timeout=10))
+        check("shelf: the book is unchanged after the round trip",
+              hashlib.sha256((shelf / "a2.cbz").read_bytes()).hexdigest() == book_sum)
+        cs.ok("shelf: quit", "quit")
+        check("shelf: exits", wait_for(lambda: sh.proc.poll() is not None, timeout=5))
 
         # ---- T-066: --version names the features; [plugins] ipc = false; [ipc] server = "auto" ----
         ver = subprocess.run([str(BLIK), "--version"], env=env, capture_output=True, text=True, timeout=10).stdout

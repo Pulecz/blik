@@ -198,6 +198,9 @@ pub enum Command {
     TreeToggleCounts,
     /// Open the recent-folders picker (bound in every table).
     Recent,
+    /// Leave a comic book opened from its folder: that folder again, the cursor on the book (T-182,
+    /// D-237).
+    LeaveBook,
     /// Cycle the texture filter: auto (smooth up to 200 %, sharp pixels above) -> nearest ->
     /// linear (T-013).
     ToggleFilter,
@@ -399,6 +402,7 @@ impl Command {
             Command::TreeToggleHidden => "tree_toggle_hidden",
             Command::TreeToggleCounts => "tree_toggle_counts",
             Command::Recent => "recent",
+            Command::LeaveBook => "leave_book",
             Command::ToggleFilter => "toggle_filter",
             Command::ToggleFullscreen => "toggle_fullscreen",
             Command::FullscreenOff => "fullscreen_off",
@@ -451,7 +455,7 @@ impl Command {
             ToggleTree | TreeHop | TreeUp | TreeDown | TreePageUp | TreePageDown | TreeHome
             | TreeEnd | TreeExpand | TreeCollapse | TreeToggleExpand | TreeOpen
             | TreeOpenRecursive | SetTarget(_) | TreeNewFolder | TreeToggleHidden
-            | TreeToggleCounts | Recent | OpenFile | OpenFolder => "folders",
+            | TreeToggleCounts | Recent | OpenFile | OpenFolder | LeaveBook => "folders",
             Help | Quit => "app",
         }
     }
@@ -612,6 +616,7 @@ impl FromStr for Command {
             "tree_toggle_hidden" => Command::TreeToggleHidden,
             "tree_toggle_counts" => Command::TreeToggleCounts,
             "recent" => Command::Recent,
+            "leave_book" => Command::LeaveBook,
             "toggle_filter" => Command::ToggleFilter,
             "toggle_fullscreen" => Command::ToggleFullscreen,
             "fullscreen_off" => Command::FullscreenOff,
@@ -1173,6 +1178,8 @@ impl Keymap {
             (p(Char('t')), ToggleTree),
             (p(Tab), TreeHop),
             (c(Char('r')), Recent),
+            // a comic book opened from its folder (T-182, D-237): alt+Up goes back to it there
+            (a(Up), LeaveBook),
             // open with (T-021, D-089): o = the chooser, e = [open_with] entry 1 (the editor)
             (p(Char('o')), OpenWithMenu),
             (p(Char('e')), OpenWith(1)),
@@ -1266,6 +1273,8 @@ impl Keymap {
             (p(Char('t')), ToggleTree),
             (p(Tab), TreeHop),
             (c(Char('r')), Recent),
+            // a comic book opened from its folder (T-182, D-237): alt+Up goes back to it there
+            (a(Up), LeaveBook),
             // open with (T-021, D-089): o = the chooser, e = [open_with] entry 1 (the editor)
             (p(Char('o')), OpenWithMenu),
             (p(Char('e')), OpenWith(1)),
@@ -2068,6 +2077,7 @@ mod tests {
             Command::TreeToggleHidden,
             Command::TreeToggleCounts,
             Command::Recent,
+            Command::LeaveBook,
         ] {
             assert_eq!(c.name().parse::<Command>().unwrap(), c);
         }

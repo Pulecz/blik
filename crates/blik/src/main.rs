@@ -712,6 +712,8 @@ struct App {
     session_remember: usize,
     /// The shown folder was loaded with its subfolders (remembered with the session).
     cur_recursive: bool,
+    /// Inside a comic book (T-182, D-237): the folder list it was opened from, for alt+Up.
+    book_return: Option<BookReturn>,
     /// `[open_with]` (T-021, D-089): the user's programs; `e` runs the first.
     open_with: Vec<blik_core::open_with::Entry>,
     /// The "Open with..." chooser while it is up (it owns the keyboard: 1-9 / a-z pick, Esc).
@@ -754,6 +756,14 @@ const STATUS_FADE: Duration = Duration::from_secs(5);
 /// The time left before an information line fades, or None once it is due.
 fn fade_left(age: Duration) -> Option<Duration> {
     STATUS_FADE.checked_sub(age).filter(|d| !d.is_zero())
+}
+
+/// Where alt+Up goes from inside a comic book (T-182, D-237): the folder list the book was opened
+/// from (recursive as it was) and the book itself, for the cursor.
+struct BookReturn {
+    dir: PathBuf,
+    recursive: bool,
+    book: PathBuf,
 }
 
 /// A file an external program may rewrite (T-021): polled every 500 ms while it is the shown image.
@@ -816,7 +826,6 @@ fn mtime_of(path: &Path) -> Option<std::time::SystemTime> {
 }
 
 /// A path's last component for a status line (the whole path when it has none).
-#[cfg(feature = "video")]
 fn file_name_of(path: &Path) -> String {
     path.file_name().map_or_else(
         || path.display().to_string(),
@@ -1080,6 +1089,7 @@ impl App {
             session_resume,
             session_remember,
             cur_recursive: false,
+            book_return: None,
             open_with,
             open_menu: None,
             watch: None,
@@ -1383,6 +1393,8 @@ impl App {
         match paths.as_slice() {
             [] => {}
             [p] if p.is_dir() => self.open_folder(p.clone(), self.view_recursive),
+            // Open (ctrl+o) on a comic book opens it as Enter does (T-182, D-237).
+            [p] if p.is_file() && blik_core::archive::is_book_name(p) => self.open_book(p.clone()),
             [p] if p.is_file() => {
                 let dir = p
                     .parent()
@@ -1408,16 +1420,7 @@ impl App {
                     let n = files.len();
                     self.playlist
                         .replace(files.into_iter().map(Source::File), start);
-                    self.prefetch.clear();
-                    self.thumbs.clear();
-                    self.grid_tex.clear();
-                    self.tex = None;
-                    self.tiles = None;
-                    self.tex_key = None;
-                    self.title_text.clear();
-                    self.history.detach_all();
-                    self.grid_scroll_y = 0.0;
-                    self.grid_scroll_to_cursor = true;
+                    self.forget_list();
                     self.status = Some(format!("{n} dropped images"));
                     self.on_current_changed();
                 }
@@ -1626,17 +1629,7 @@ impl App {
             .unwrap_or(0);
         self.playlist
             .replace(files.into_iter().map(Source::File), start);
-        self.prefetch.clear();
-        self.thumbs.clear();
-        self.grid_tex.clear();
-        self.tex = None;
-        self.tiles = None;
-        self.tex_key = None;
-        self.title_text.clear();
-        // The history stays (files can still go back on disk), detached from this new list.
-        self.history.detach_all();
-        self.grid_scroll_y = 0.0;
-        self.grid_scroll_to_cursor = true;
+        self.forget_list();
         self.status = Some(format!(
             "{}: {n} image{}{}",
             dir.display(),
@@ -1652,6 +1645,117 @@ impl App {
         self.cur_dir = dir;
         self.cur_recursive = recursive;
         self.on_current_changed();
+    }
+
+    /// A new list replaced the old one: drop every id-keyed cache (prefetch, thumbs, grid textures, the
+    /// viewer texture) and the way back out of a book. The history stays (files can still go back on
+    /// disk), detached from this new list.
+    fn forget_list(&mut self) {
+        self.prefetch.clear();
+        self.thumbs.clear();
+        self.grid_tex.clear();
+        self.tex = None;
+        self.tiles = None;
+        self.tex_key = None;
+        self.title_text.clear();
+        self.history.detach_all();
+        self.grid_scroll_y = 0.0;
+        self.grid_scroll_to_cursor = true;
+        self.book_return = None;
+    }
+
+    /// Open a comic book from a folder's list, the Open dialog or the start (T-182, D-237): its pages
+    /// replace the list, the mode stays. alt+Up goes back to the list the book sat in (recursive as it
+    /// was), else to the book's own folder. A book blik cannot read leaves the list as it was.
+    fn open_book(&mut self, book: PathBuf) {
+        if self.disk_busy() {
+            return;
+        }
+        let book = std::path::absolute(&book).unwrap_or(book);
+        let pages = match book_sources(&book) {
+            Ok(pages) => pages,
+            Err(e) => {
+                if self.verbose {
+                    println!("blik: open_book refused: {e}");
+                }
+                self.alert(e);
+                return;
+            }
+        };
+        let parent = book
+            .parent()
+            .map(absolute_dir)
+            .unwrap_or_else(|| absolute_dir(Path::new(".")));
+        let listed = self
+            .playlist
+            .items()
+            .iter()
+            .any(|it| it.source.path() == Some(book.as_path()));
+        let back = if listed && self.book_return.is_none() {
+            BookReturn {
+                dir: self.cur_dir.clone(),
+                recursive: self.cur_recursive,
+                book: book.clone(),
+            }
+        } else {
+            BookReturn {
+                dir: parent.clone(),
+                recursive: false,
+                book: book.clone(),
+            }
+        };
+        // The folder at the book first, so a quit inside the book resumes at it (T-012).
+        self.note_session();
+        let n = pages.len();
+        self.playlist.replace(pages, 0);
+        self.forget_list();
+        self.book_return = Some(back);
+        self.status = Some(format!("{}: {n} pages", file_name_of(&book)));
+        if self.verbose {
+            println!("blik: open_book {} ({n} pages)", book.display());
+        }
+        self.cur_dir = parent;
+        self.cur_recursive = false;
+        self.on_current_changed();
+    }
+
+    /// alt+Up (T-182, D-237): leave the book for its folder's list, the cursor on the book.
+    fn leave_book(&mut self) {
+        if self.disk_busy() {
+            return;
+        }
+        let Some(back) = self.book_return.take() else {
+            if self.verbose {
+                println!("blik: leave_book: not inside a comic book");
+            }
+            self.alert("not inside a comic book");
+            return;
+        };
+        self.load_dir(back.dir, back.recursive);
+        let at = self
+            .playlist
+            .items()
+            .iter()
+            .position(|it| it.source.path() == Some(back.book.as_path()));
+        match at {
+            Some(i) => {
+                self.playlist.go(i);
+                self.on_current_changed();
+                if self.verbose {
+                    println!(
+                        "blik: leave_book at {} ({}/{})",
+                        back.book.display(),
+                        i + 1,
+                        self.playlist.len()
+                    );
+                }
+            }
+            None => self.alert(format!(
+                "{} is no longer in {}",
+                file_name_of(&back.book),
+                self.cur_dir.display()
+            )),
+        }
     }
 
     /// Remember where the viewer is (T-012, D-088): the shown file becomes the newest place and its
@@ -2043,6 +2147,19 @@ impl App {
         // image-display-duration counts per picture; a controller moves the cursor too).
         self.slide_timer.restart(Instant::now());
         self.refocus();
+    }
+
+    /// The current item when it is a comic book in a folder's list and the plain viewer or grid shows it
+    /// (T-182): Enter opens it there. The compare view, the collage and the tiles keep Enter's own use.
+    fn book_under_cursor(&self) -> Option<PathBuf> {
+        if self.compare.is_some() || self.collage.is_some() || self.tiles_on() {
+            return None;
+        }
+        self.playlist
+            .current()
+            .filter(|it| it.source.is_book())
+            .and_then(|it| it.source.path())
+            .map(Path::to_path_buf)
     }
 
     /// The current file when it is a video the viewer shows whole (not the grid, the compare view, the
@@ -3534,6 +3651,37 @@ impl App {
             self.alert(format!("{}: {}", cmd.name(), blik_core::archive::VIEW_ONLY));
             return;
         }
+        // A comic book in a folder's list is a file to cull, not a picture to edit or copy out
+        // (T-182, D-237): its read gives the cover's bytes, which no write-back or copy may take for
+        // the book's.
+        if matches!(
+            cmd,
+            Command::WriteRotateCW
+                | Command::WriteRotateCCW
+                | Command::WriteFlipHorizontal
+                | Command::WriteFlipVertical
+                | Command::Crop
+                | Command::Shrink
+                | Command::ShrinkPrompt
+                | Command::Convert
+                | Command::VideoTools
+                | Command::CopyImage
+                | Command::SaveCopy
+        ) {
+            if let Some(name) = self
+                .playlist
+                .current()
+                .filter(|it| it.source.is_book())
+                .map(|it| it.source.label())
+            {
+                let line = format!("{}: {name} is a comic book, not a picture", cmd.name());
+                if self.verbose {
+                    println!("blik: {line}");
+                }
+                self.alert(line);
+                return;
+            }
+        }
         let last = self.playlist.len().saturating_sub(1);
         match cmd {
             Command::Next => self.go((self.playlist.cursor() + 1).min(last)),
@@ -3799,7 +3947,13 @@ impl App {
                 self.playlist.clear_marks();
                 self.status = Some("marks cleared".to_string());
             }
-            Command::ToggleGrid => self.toggle_grid(),
+            // Enter on a comic book in a folder's list opens it, on a picture it toggles the grid
+            // (T-182, D-237: the owner's choice of two meanings for one key).
+            Command::ToggleGrid => match self.book_under_cursor() {
+                Some(book) => self.open_book(book),
+                None => self.toggle_grid(),
+            },
+            Command::LeaveBook => self.leave_book(),
             // --- folder tree (v0.5) ---
             Command::ToggleTree => {
                 let dir = self.cur_dir.clone();
@@ -5367,6 +5521,16 @@ impl App {
                     .map(|r| (r.decode_ms, r.scale_ms))
                     .unwrap_or((0.0, 0.0));
                 self.note_first_paint(Some((decode_ms, scale_ms, upload_ms)));
+                if new_image {
+                    if let Some(book) = src.path().filter(|_| src.is_book()) {
+                        // T-182: the cover's line, its page count kept by the cover's read.
+                        let line = book_line(book);
+                        if self.verbose {
+                            println!("blik: book line {line}");
+                        }
+                        self.status = Some(line);
+                    }
+                }
                 if self.verbose && self.verbose_id != Some(id) {
                     println!(
                         "blik: showing {} ({}/{}) {}x{} texture {}x{}{}{} decode_ms={decode_ms:.1} \
@@ -7454,6 +7618,34 @@ fn resolve_sources(
 /// `dir` made absolute (a relative CLI path resolved against the current directory), for the tree to
 /// reveal and the title to name. `std::path::absolute` does not touch the disk; a path that cannot be
 /// made absolute is used as given.
+/// A comic book's line in the viewer (T-182, D-237): its name, its page count once the cover was read.
+fn book_line(book: &Path) -> String {
+    let name = file_name_of(book);
+    match blik_core::archive::page_count(book) {
+        Some(1) => format!("{name}: a comic book, 1 page - Enter opens it"),
+        Some(n) => format!("{name}: a comic book, {n} pages - Enter opens it"),
+        None => format!("{name}: a comic book - Enter opens it"),
+    }
+}
+
+/// A comic book's pages as sources, in natural order (T-086, T-182): blik's own words for a book it
+/// cannot read, or one with no pictures.
+fn book_sources(book: &Path) -> Result<Vec<Source>, String> {
+    let pages = blik_core::archive::pages(book)?;
+    if pages.is_empty() {
+        return Err(format!("no pictures in {}", book.display()));
+    }
+    let shared = std::sync::Arc::new(book.to_path_buf());
+    Ok(pages
+        .into_iter()
+        .map(|p| Source::Archive {
+            book: std::sync::Arc::clone(&shared),
+            entry: p.entry,
+            name: p.name.into(),
+        })
+        .collect())
+}
+
 fn absolute_dir(dir: &Path) -> PathBuf {
     std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf())
 }
@@ -7986,6 +8178,8 @@ fn main() -> eframe::Result<()> {
     }
     // Videos (T-116, D-180): lists hold them beside the pictures when this build plays them.
     blik_core::scan::set_list_videos(cfg!(feature = "video") && loaded.plugins_video);
+    // Comic books (T-182, D-237): a folder's list holds them, shown by their first page.
+    blik_core::scan::set_list_books(cfg!(feature = "comics"));
     // URL pictures (T-064, D-134, D-128): `[plugins] http` and `[http] max_mb`, before any list is read.
     blik_core::source::configure_http(loaded.plugins_http, loaded.http_max_mb as u64);
     // Runtime targets saved from the tree (v0.5) sit OVER the config [targets], slot by slot.
@@ -8028,34 +8222,25 @@ fn main() -> eframe::Result<()> {
     if book && paths.len() > 1 {
         usage_error("a comic archive opens alone (one book, no other files)");
     }
+    let mut start_book = None;
     let (sources, start, cur_dir, started_on_dir) = if book {
         if !cfg!(feature = "comics") {
             usage_error(blik_core::archive::NOTE_NO_COMICS);
         }
         let path = std::path::absolute(&paths[0]).unwrap_or_else(|_| paths[0].clone());
-        let pages = blik_core::archive::pages(&path).unwrap_or_else(|e| {
+        let sources = book_sources(&path).unwrap_or_else(|e| {
             eprintln!("blik: {e}");
             std::process::exit(1);
         });
-        if pages.is_empty() {
-            eprintln!("blik: no pictures in {}", path.display());
-            std::process::exit(1);
-        }
         if verbose {
-            println!("blik: book {} pages {}:", path.display(), pages.len());
-            for (i, p) in pages.iter().enumerate() {
-                println!("  {i}: {}", p.name);
+            println!("blik: book {} pages {}:", path.display(), sources.len());
+            for (i, p) in sources.iter().enumerate() {
+                if let Source::Archive { name, .. } = p {
+                    println!("  {i}: {name}");
+                }
             }
         }
-        let book = std::sync::Arc::new(path.clone());
-        let sources = pages
-            .into_iter()
-            .map(|p| Source::Archive {
-                book: std::sync::Arc::clone(&book),
-                entry: p.entry,
-                name: p.name.into(),
-            })
-            .collect();
+        start_book = Some(path.clone());
         let dir = path
             .parent()
             .map(absolute_dir)
@@ -8259,6 +8444,12 @@ fn main() -> eframe::Result<()> {
         Box::new(move |cc| {
             let mut app = App::new(cc, playlist, loaded, cur_dir, verbose, start_grid, started);
             app.cur_recursive = started_on_dir && recursive;
+            // alt+Up from a book on the command line loads its folder (T-182, D-237).
+            app.book_return = start_book.map(|book| BookReturn {
+                dir: app.cur_dir.clone(),
+                recursive: false,
+                book,
+            });
             app.first_run = ask_chrome;
             if ask_chrome && verbose {
                 println!("blik: first-run: asking the chrome mode");

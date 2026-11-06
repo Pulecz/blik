@@ -6,7 +6,8 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-11-06 (archives flipped, T-086). Changelog: 2026-11-06 archive viewing flipped
+verified: 2026-11-07 (books in a folder, T-182). Changelog: 2026-11-07 books in a folder's
+list, Enter opens, alt+Up back (T-182, journal 0238); 2026-11-06 archive viewing flipped
 to PARTIAL (T-086, journal 0237); 2026-11-05 sec 3
 re-read at 5b5850f (unchanged rules, manga stored as the next books' default); 2026-10-08
 on-disk thumbnail cache flipped to HAVE (T-015, journal 0095); 2026-09-01 natural sort flipped to HAVE (v0.5 default);
@@ -56,9 +57,11 @@ but slow - 3.1.0 2024-01-21, 3.1.1 2025-09-06, 3.2.0 2026-08-20 [ChangeLog.md:1-
 - Archive-in-archive is flattened transparently (RecursiveArchive re-dispatches members that
   are archives) [mcomix/archive/archive_recursive.py:3,11-27]. Encrypted archives prompt for
   a password [archive/archive_base.py:118-131; archive/password.py:8].
-- blik: PARTIAL (0.6.64, T-086, DESIGN 26): `blik BOOK.cbz|cbr|cbt|cb7` opens a book's pictures
-  through the system libarchive, format from the content, view-only; encrypted books refused,
-  never a password asked; no archive-in-archive; the tree / Open / a folder's list are T-182.
+- blik: PARTIAL (0.6.65, T-086, T-182, DESIGN 26): `blik BOOK.cbz|cbr|cbt|cb7` opens a book's
+  pictures through the system libarchive, format from the content, view-only; a folder's list
+  holds books by their cover (Enter opens, alt+Up back, the cull keys move the book file), and
+  Open opens one; encrypted books refused, never a password asked; no archive-in-archive; no
+  book in the folder tree (D-237).
   Earlier: PROPOSED: POST-1.0 - zip/tar as virtual nodes with viewing-order extraction, per the
   ruling; REJECT the external-process backends (unrar is non-free, 7z/mutool are fat runtime
   deps) - cbr/cb7/pdf stay out.

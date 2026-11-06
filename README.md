@@ -93,8 +93,11 @@ next-image) - no sugar, raw CSV + charts in bench/.
   named `.cbr` opens) shows a comic archive's pictures in natural order, one page at a time,
   and as thumbnails in the grid (Enter). Pages are read from the book into memory, never
   unpacked to disk, and are view-only: the cull keys, Delete, rotate, crop and the file tools
-  refuse with a line. An encrypted or damaged book is refused at the start. It needs the
-  system libarchive, opened at the first book (the `comics` feature).
+  refuse with a line. An encrypted or damaged book is refused at the start. In a folder, each
+  book sits in the list beside the pictures, shown by its first page: Enter opens it (Open,
+  ctrl+o, too), alt+Up goes back to the folder at the book, and the cull keys, Delete and undo
+  move the book file like a picture. It needs the system libarchive, opened at the first book
+  (the `comics` feature).
 - `cargo build --release --features heif,libwebp` adds HEIC/AVIF decoding (the system
   `libheif`) and lossy WebP output (the system `libwebp`); the default build has lossless
   JPEG edits (libjpeg-turbo), AVIF output (`avif-out`), JPEG XL viewing (`jxl`, the system libjxl),

@@ -99,9 +99,22 @@ pub fn set_list_videos(on: bool) {
     LIST_VIDEOS.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Whether a scan lists `p`: a picture, or a video once [`set_list_videos`] is on.
+/// Whether scans list comic books too (T-182, D-237): the GUI turns it on at start in a build with
+/// `comics`; the CLI's batch commands never do, so they never meet a book.
+static LIST_BOOKS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Let every later scan list comic books beside the pictures (the GUI, once, at start).
+pub fn set_list_books(on: bool) {
+    LIST_BOOKS.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether a scan lists `p`: a picture, a video once [`set_list_videos`] is on, a comic book once
+/// [`set_list_books`] is on.
 pub fn is_listed(p: &Path) -> bool {
-    is_image(p) || (LIST_VIDEOS.load(std::sync::atomic::Ordering::Relaxed) && is_video(p))
+    is_image(p)
+        || (LIST_VIDEOS.load(std::sync::atomic::Ordering::Relaxed) && is_video(p))
+        || (LIST_BOOKS.load(std::sync::atomic::Ordering::Relaxed)
+            && crate::archive::is_book_name(p))
 }
 
 /// List image files in `root` - the immediate directory only (non-recursive), staying on ONE filesystem
@@ -281,6 +294,17 @@ mod tests {
         super::set_list_videos(false);
         assert!(on);
         assert!(!super::is_listed(Path::new("clip.mp4")));
+    }
+
+    #[test]
+    fn books_are_listed_only_once_the_gui_says_so() {
+        // the CLI's default: no books (the batch tools never meet one)
+        assert!(!super::is_listed(Path::new("vol1.cbz")));
+        super::set_list_books(true);
+        let on = super::is_listed(Path::new("vol1.cbz")) && super::is_listed(Path::new("v.CBR"));
+        super::set_list_books(false);
+        assert!(on);
+        assert!(!super::is_listed(Path::new("vol1.cbz")));
     }
 
     #[test]

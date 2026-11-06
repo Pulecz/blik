@@ -16,7 +16,8 @@ the list kept (D-148); ctrl+s saves the shown picture's bytes unchanged under it
 folder, the list and the shown picture unchanged; the same name again is refused by the picker (it
 comes back) and nothing is overwritten; `u` sends the copy to the trash and `U` brings it back; a
 URL picture behind a login header (an a media library organizer-like `/blob/<hash>`, no extension) saves its bytes as
-`<hash>.png` into Pictures; blik's keys do nothing while the picker is up. Prints PASS / FAIL per
+`<hash>.png` into Pictures; blik's keys do nothing while the picker is up; a comic book's path opens
+the book and alt+Up then loads its folder at it (T-182, D-237). Prints PASS / FAIL per
 check and exits non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
@@ -28,6 +29,7 @@ import json
 import sys
 import threading
 import time
+import zipfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # importing compare-test's helpers leaves no __pycache__ in scripts/
@@ -81,7 +83,8 @@ def run(rig, kb):
     home = Path(env["HOME"])
     base = SCRATCH / "rig"
     a, other, out, nest = base / "a", base / "other", base / "out", base / "nest"
-    for d in (a, other, out, nest):
+    books = base / "books"
+    for d in (a, other, out, nest, books):
         if d.exists():
             rig.scratch_rmtree(d)
     make_pictures(a, [(200, 40, 40), (40, 200, 40), (40, 40, 200)])
@@ -89,6 +92,11 @@ def run(rig, kb):
     make_pictures(nest, [(90, 90, 90)])
     make_pictures(nest / "sub", [(160, 160, 160)])
     out.mkdir(parents=True)
+    books.mkdir(parents=True)
+    book = books / "b.cbz"
+    with zipfile.ZipFile(book, "w") as z:  # T-182: a comic book of other's 2.png and 1.png, stored out of order
+        for name in ("2.png", "1.png"):
+            z.write(other / name, name)
     cfg = SCRATCH / "dialog.toml"
     cfg.write_text("# T-079 test: every default\n")
     sock = rt / "dialog.sock"
@@ -155,6 +163,20 @@ def run(rig, kb):
         key("Return")
         check("a picture's path typed into the path line opens it within its folder (other/3.png)",
               wait_for(lambda: path().endswith("/other/3.png")) and ipc.get("playlist-count") == 3, path())
+
+        # ---- Open: a comic book's path opens the book, as Enter on it does (T-182, D-237) ----
+        n = len(b.out)
+        key("ctrl+o")
+        wait_for(lambda: "blik: dialog path line ready" in b.out[n:])
+        time.sleep(0.4)
+        key("ctrl+a")
+        type_text(str(book))
+        key("Return")
+        check("a comic book's path opens the book (2 pages, page 1.png first)",
+              wait_for(lambda: path() == f"{book}:1.png" and ipc.get("playlist-count") == 2), path())
+        key("alt+Up")
+        check("alt+Up from it loads the book's folder, the cursor on the book",
+              wait_for(lambda: path() == str(book) and ipc.get("playlist-count") == 1), path())
 
         # ---- Open folder: with its subfolders by default (D-146) ----
         n = len(b.out)

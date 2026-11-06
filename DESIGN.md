@@ -2650,7 +2650,7 @@ tree, Open and a folder's list are T-182, spreads T-180 (D-233), manga T-181 (D-
   named .cbr) and reads libarchive's rar4 / rar5 fixtures (D-235); `just ipc-test` opens a
   book over the socket on the rig (page count, names, next, a refused cull key).
 
-### 26.1 Books in a folder (T-182, D-237; ruled 2026-11-07)
+### 26.1 Books in a folder (T-182, D-237; ruled 2026-11-07, BUILT 2026-11-07)
 - **Listed by the GUI only:** `scan::set_list_books`, a process-wide switch like
   `set_list_videos`, set at the GUI start after the config (a build with `comics`); `is_listed`
   then takes books. The batch CLI tools (check, shrink, convert, pack, ...) run before it, so
@@ -2663,12 +2663,19 @@ tree, Open and a folder's list are T-182, spreads T-180 (D-233), manga T-181 (D-
   book, N pages - Enter opens it" (the count once the cover is read).
 - **Open:** Enter on a book (viewer or grid) opens it, as `blik BOOK.cbz` does: the pages
   replace the list, the mode is kept, the session remembers the folder at the book first.
-  Open (ctrl+o) on a book opens it the same way. `--keys=mpv` maps Enter to next (D-154), so
-  that profile opens no book from a folder (a written limit; a media library organizer opens no books).
+  Open (ctrl+o) on a book opens it the same way. Built as the grid toggle's command
+  (`toggle_grid`) on a book, so the key bound to it opens the book: Enter by default; in
+  `--keys=mpv` Enter is next (D-154) and Shift+Enter / F8 toggle the grid (D-155), so there
+  those open a book. In the viewer on a book the grid is one step away (move off the book
+  first; a written limit of Enter's two meanings). The compare view, the collage and the tiles
+  keep their own Enter.
+- **The return spot:** a book opened from the list it sits in goes back to that list (its
+  folder, recursive as it was); a book opened by Open or on the command line goes back to its
+  own folder. Any other new list (a folder, a socket's loadlist) forgets the return spot.
 - **Back:** alt+Up (`leave_book`, in `[keys.viewer]` and `[keys.grid]`) loads the book's folder
   (recursive as it was) with the cursor on the book; after `blik BOOK.cbz` it loads the book's
   folder. Outside a book: "not inside a comic book".
 - **Cull:** the cull keys, Delete and undo act on the book file as on a picture. Rotate, flip,
-  crop, shrink, convert, the video tools and copy image refuse it: "NAME is a comic book, not a
-  picture". A marked book inside a bulk rotate or an export fails as a file those tools cannot
-  read (a written limit).
+  crop, shrink, convert, the video tools, copy image and save a copy refuse it (a book's read
+  gives its cover's bytes): "NAME is a comic book, not a picture". A marked book inside a bulk
+  rotate or an export fails as a file those tools cannot read (a written limit).
