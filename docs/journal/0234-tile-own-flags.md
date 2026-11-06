@@ -72,6 +72,10 @@ a URL given to the helper became `/folder/http:/host/...`. URLs now pass as they
   changed for every tile), `just ipc-test` 161 of 161.
 - `just test` 511, `just test-minimal` 438, clippy with the package features and with
   `--no-default-features` (0 warnings), `just fmt-check`.
+- The package (dist/blik-0.6.62-1, makepkg's check() 511 passed; binary sha256 3b667ea4...):
+  `just installed-test` on its extracted binary, chrome 33 of 33, dialog 29 of 29, video 215
+  of 215 (the new `tilehttp` part among them); the three suites ran in about 5 minutes
+  together, so the video part is inside D-231's 5 minutes.
 
 ## Concepts explained
 - **Option words and `--`.** A list of words where some are options and some are file names

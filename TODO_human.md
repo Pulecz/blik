@@ -22,6 +22,16 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-99** (2026-11-06, tags 0.6.62; a media library organizer's T-690 gates on it) blik 0.6.62: each video tile
+  sends its own helper's login header with every picture URL, and takes its own picture
+  duration (T-178, D-232), so a media library organizer can show picture lists as tiles in one window. The session
+  checked it headless (6 checks against a local server with two tokens) and built the package
+  itself (D-228); you only install it. There is no GUI step: a media library organizer tests the tiles with its own
+  pictures.
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.62-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h99.sh` (a few seconds; it checks the
+     installed version and stops at once if 0.6.62 is not installed).
+  Report back: "done" (the session reads h99.log).
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
