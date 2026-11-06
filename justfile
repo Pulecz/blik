@@ -121,7 +121,7 @@ _check-pkgver:
 
 # the agent's: build the package with makepkg inside dist/, no root (D-228; only the agent runs it there)
 build: dist
-    cd {{DIST}} && makepkg -f -C
+    cd {{DIST}} && makepkg -f -C -c
 
 # build, then PRINT the pacman install command (never runs sudo)
 install: build
