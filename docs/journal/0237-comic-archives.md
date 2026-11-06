@@ -101,6 +101,14 @@ ordinary 7z (bag's S5); a "solid" 7z made with the older LZMA method is slow lat
 - On a screen: the owner's H-101 (h101.sh): a CC0 book made by the script, pages, the grid, a
   refused cull key.
 
+## The owner's package test (H-101, 2026-11-07)
+- The installed package 0.6.64-1: `blik --version` CHECK ok, comics in the build; /usr/bin/blik
+  sha256 8f9c3d76... is the binary the installed-test ran on (D-228).
+- On screen, a 10-page CC0 book: pages in order page-1 .. page-10, each a photo: yes; 1 and
+  Delete showed the view-only line, the page staying: yes; the grid's ten thumbnails: yes; the
+  same zip named .cbr opened on page 1: yes. The book unchanged and nothing new beside it (CHECK
+  ok). Notes: none. The owner: "H101 done". Tagged v0.6.64.
+
 ## Rust KB feedback
 - os-services.md, "A C library in a Rust binary runs in the C locale": confirmed in a second
   repo (blik, libarchive through dlopen): a 7z page named outside ASCII vanished from the
