@@ -64,6 +64,12 @@ grid mpv open source"; `pacman -Ss 'gridplayer|mosaic|videowall|video-wall|multi
 multivideo'` (only MultiViewer for F1); `gh search repos` "libmpv grid videos" (nothing),
 "gridplayer", "mpv video wall"; read from its own repository: vzhd1701/gridplayer (the closest
 in feature, libVLC). Rows: SURVEY "Several videos in one window".
+2026-11-06, comic archives (T-086, DESIGN 26): the web "comic book reader linux cbz cbr open
+source"; `pacman -Ss 'comic|cbz|cbr|manga'` (komikku, zathura-cb, evince); `gh search repos
+"comic book reader cbz cbr"`, `gh search repos "comic reader" --sort stars` and `gh search repos
+"cbz viewer" --sort stars`; read from its own repository: pwmt/zathura-cb (document.c,
+render.c, utils.c; the closest in method: libarchive, pages sorted by file name), with mcomix,
+YACReader and pqiv read before (RESEARCH files). Rows: SURVEY "Comic readers".
 
 ## 2. Scope - IS / IS NOT
 

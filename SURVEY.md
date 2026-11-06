@@ -232,6 +232,31 @@ contexts in one window; S27 measures that path itself.
 - mpv's own `--lavfi-complex` with `xstack`: several inputs composed by ffmpeg filters into
   one output, one mixed audio; no tile can seek or pause on its own (R).
 
+## Comic readers (searched 2026-11-06, T-086)
+Searches in DESIGN 1. (R) = named, not read yet. mcomix, YACReader and pqiv are rows above
+(STUDIED).
+- zathura-cb (pwmt/zathura-cb, Zlib, C, the zathura plugin; Arch extra) - READ 2026-11-06
+  (zathura-cb/document.c, render.c, utils.c). The closest in method: system libarchive with
+  `archive_read_support_filter_all` + `archive_read_support_format_all`; the page list is the
+  archive's regular files whose extension a picture loader knows, sorted by a case-folded
+  file-name collation (numbers in order); each page read by opening the archive again and
+  reading forward to that name. Avoid: it decodes every page's header at open to learn its
+  size (a long book opens slowly); no encrypted-archive check (a failing read shows nothing).
+- Komikku (GNOME, Python / GTK; Arch extra): a manga reader for online sources plus local
+  cbz / cbr (R).
+- Evince (GNOME document viewer; Arch extra): opens cbr / cbz as documents (R).
+- Comical (C++ / wxWidgets, GPL-2.0): cbr / cbz, password-protected archives; old (R).
+- ACBR, binarynonsense's Comic Book Reader (Electron, Flathub): cbz / cbr / cb7 / pdf / epub,
+  ComicInfo.xml editing (R).
+- CDisplayEx (Windows, discontinued per AlternativeTo) (R).
+- pynocchio (mstuttgart/pynocchio, Python / Qt): a minimalist comic reader (R).
+- Kaori (riyaniii/Kaori, Python): a desktop comic reader (R).
+- Sequential (chuchusoft/Sequential, Objective-C, macOS) and OpenComicOSX (SwiftUI, macOS):
+  macOS only (R).
+- fbpdf (aligrudi/fbpdf, C): a framebuffer viewer for pdf / djvu / epub / cbz (R).
+- Web readers: jangrewe/cbreader, afzafri/Web-Comic-Reader (JavaScript, cbr / cbz / cbt in a
+  browser) (R).
+
 ## Out of scope - raster editors (for reference only)
 GIMP, Krita, Pinta, MyPaint, Drawing, KolourPaint, AzPainter, mtPaint, Pixelitor,
 PhotoFlare, and the annotation tools (Satty, Swappy, Gradia). blik defers all pixel/color
