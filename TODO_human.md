@@ -22,15 +22,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-98** (2026-11-06, closes T-177 with your look; tags 0.6.61) blik 0.6.61: after alt+l the
-  tiles' layout name now shows on blik's dark status plate at the bottom left (T-177; in H-97
-  the small text in the tile's corner went unseen), and a media library organizer can give its tiles every tile's
-  sound with `--tile-sound=all` (T-176, D-230; checked headless). The session built the package
-  itself (D-228); you only install it.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.61-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h98.sh` (about 1 minute; it stops at
-     once if 0.6.61 is not installed, says what to press and asks y / n).
-  Report back: "done" (the session reads h98.log).
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no

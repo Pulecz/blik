@@ -106,6 +106,12 @@ carries it.
 - **Risk:** the plate is 13 px text at the bottom left. If the owner looks only at the
   tiles, a 5 s plate may still go unread. H-98 asks.
 
+## The owner's package test (H-98, 2026-11-06)
+- The installed package 0.6.61-1 (its /usr/bin/blik sha256 efa1ea42... is the binary the
+  installed-test ran on, D-228), three CC0 1080p clips as tiles: two CHECK ok (the version,
+  three clips); after alt+l, "tiles: layout best" on the plate answered yes (T-177 closed);
+  notes "no". The owner: "h98 done". Tagged v0.6.61.
+
 ## How to verify
 - `PARTS=tiles just video-test` (31 checks), `PARTS=tilesock just video-test` (20).
 - `cargo test -p blik-core tile_sound`, `cargo test -p blik tile_into`.
