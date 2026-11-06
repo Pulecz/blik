@@ -51,7 +51,7 @@ memcap-test OTHER="" FORMATS="": bench-build
     python -I scripts/memcap-test.py --blik this=target/release/blik {{ if OTHER != "" { "--blik " + OTHER } else { "" } }} {{ if FORMATS != "" { "--formats " + FORMATS } else { "" } }}
 
 # D-188: chrome, dialog and video tests against a built or installed blik (default /usr/bin/blik), once per
-# version; the agent runs it before `just dist` and after the owner's install, never an owner script
+# version; the agent runs it on the packaged binary before the owner's install (D-228), never an owner script
 installed-test BLIK="/usr/bin/blik":
     sh scripts/installed-test.sh {{BLIK}}
 
@@ -113,13 +113,13 @@ dist: _check-pkgver
     fi
     mkdir -p "{{DIST}}"
     git ls-files -z | tar --null --files-from=- --transform 's,^,{{PKGNAME}}-{{PKGVER}}/,' -czf "{{TARBALL}}"
-    echo "wrote {{TARBALL}}; build + install: cd {{DIST}} && makepkg -sircf"
+    echo "wrote {{TARBALL}}; build: just build (the agent's, D-228); install: just install prints it"
 
 _check-pkgver:
     @grep -qx 'pkgver={{PKGVER}}' {{DIST}}/PKGBUILD || { \
         echo "ERROR: Cargo.toml version ({{PKGVER}}) != dist/PKGBUILD pkgver - bump both."; exit 1; }
 
-# OWNER's: build the package with makepkg inside dist/ (the agent only runs dist, D-052)
+# the agent's: build the package with makepkg inside dist/, no root (D-228; only the agent runs it there)
 build: dist
     cd {{DIST}} && makepkg -f -C
 

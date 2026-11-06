@@ -210,7 +210,8 @@ bliks placed by a media library organizer. T-161 ruled (D-226: each tile an mpv 
 T-169 a socket per tile, T-170 centre / best, T-171 a later try of the collage's cells) and built
 (journal 0229: `--tiles` / shift+w, `[keys.tiles]`, `[video] tile_sound`; `PARTS=tiles just video-test`)
 = 0.6.58 TAGGED (H-94). T-169 a socket per tile (D-227, journal 0230: `blik --tile-into=W
---input-ipc-server=OWN`, blik answers `focused` per tile; `PARTS=tilesock just video-test`) = 0.6.59.
+--input-ipc-server=OWN`, blik answers `focused` per tile; `PARTS=tilesock just video-test`) = 0.6.59 for H-95;
+the agent builds the package, the owner installs it (D-228).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
@@ -288,7 +289,7 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   (owner 2026-10-07). Reason: copy-pasting commands from chat cost the owner six items a day.
   An hNN.sh holds only the version check and the owner's GUI steps (D-188): the headless suites
   are `just installed-test` (chrome, dialog, video; once per version), which the AGENT runs on the
-  release build before `just dist` and on the installed package after the owner's install, never
+  packaged binary it built before the owner's install (D-228), never
   the owner (owner 2026-10-17: "I don't want to wait 300s when I have to verify the funcionalit").
   Every key route is replayed headless before handing over; a count the owner may repeat is
   checked with `>=`.
@@ -441,11 +442,12 @@ file in the KB's root: the KB pulls it with `make intake`.
 - Release (D-032, D-052, /pkgbuild skill + make-dist.md): a shipped-bug fix or finished
   milestone gets its `chore(release)` bump unasked (Cargo.toml + Cargo.lock + dist/PKGBUILD
   pkgver, pkgrel=1; packaging-only change = pkgrel + 1) -> the agent runs `just test-package`
-  (release-mode and pty tests, as makepkg's check() runs them), `namcap dist/PKGBUILD` and
-  `just dist` (never makepkg: two runs in one dist/ clobbered each other,
-  2026-09-01) -> the OWNER runs `cd dist && makepkg -sircf` and tests the package -> the
-  agent runs namcap on the built package only when packaging changed (D-062) -> tag vX.Y.Z
-  on the owner's confirm. Never tag on `cargo run` alone
+  (release-mode and pty tests, as makepkg's check() runs them), `namcap dist/PKGBUILD`,
+  then `just build` (D-228: `just dist`, then `makepkg -f -C` in dist/, no root; only the
+  agent runs makepkg there, since two runs in one dist/ clobbered each other on 2026-09-01),
+  namcap on the built package and `just installed-test` on its binary -> the OWNER runs only
+  `sudo pacman -U` on the named package and tests it -> the agent checks /usr/bin/blik is
+  that binary (sha256) -> tag vX.Y.Z on the owner's confirm. Never tag on `cargo run` alone
   (v0.4.2 was tagged before its package existed). Reason for 'unasked': the T-001 fix sat
   behind a 0.6.0 `make dist` (journal 0040; now `just dist`). Risky directions branch from a tag.
 
@@ -508,11 +510,11 @@ first, then only the DESIGN sections the current step names.
   run (it chmods, TODO_human).
 - `just ascii-check` - non-ASCII in tracked *.rs / *.md / *.toml fails.
 - `just installed-test [BLIK]` - the headless suites against /usr/bin/blik (or BLIK), once per
-  version; the agent's, before `just dist` and after the owner's install (D-188).
+  version; the agent's, on the packaged binary before the owner's install (D-188, D-228).
 - `just clean` - the workspace, every spike's own target/ (nested ones too) and bench/scratch.
 - `just dist` - the committed tree into dist/blik-<ver>.tar.gz (refuses dirty / drifted;
-  `ALLOW_DIRTY=1 just dist`); the owner then runs `cd dist && makepkg -sircf`; `just build` /
-  `just install` are the owner's too.
+  `ALLOW_DIRTY=1 just dist`); `just build` (dist + `makepkg -f -C`) and `just install` (build +
+  PRINT the `sudo pacman -U` line) are the agent's (D-228); the install is the owner's.
 - `just bench` - PRINTS the benchmark commands (owner's go per run).
 
 ## Layout
