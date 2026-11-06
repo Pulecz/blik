@@ -46,6 +46,20 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-06 - installed-test's video suite refused on load after ten minutes (short)
+- What failed: 0.6.61's `just installed-test` ran chrome and dialog (about ten minutes), and then
+  the video suite's rig refused the busy box. A retry waited again, and the owner stopped it:
+  "stop the stupid video suite, leave that for behch_kit this pc will never be fully idle", then
+  "not that you run for 10 minutes and then realize the load was too high!".
+- Caught by: the owner, watching the session wait.
+- Cause: each suite's rig checks bench_kit's load guard only when it starts (foreign busy cores
+  on the contenders' L3, bar 1.5). The session waited on load1 < 2, which is a different
+  measure, and only before the chain.
+- Fix: 03a2966: `scripts/rig-preflight.py` reads the rig's own check before the first suite, and
+  installed-test stops on its FAIL line. The video part, rerun alone on a free box: 209 of 209.
+- Lesson: read the gate a chain will meet once, before it starts, with the gate's own measure
+  (python_lesson_learned processes.md).
+
 ## 2026-11-06 - alt+l's layout name went unseen on the owner's screen (short)
 - What failed: 0.6.60 showed the tiles' layout name as the focused tile's mpv `show-text` for
   1.5 s. In H-97 the owner did not see it ("I did not see 'layout: best'").
