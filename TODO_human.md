@@ -22,7 +22,21 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-(none)
+- **H-102** (2026-11-07, tags 0.6.65; closes T-182) blik 0.6.65: comic books in a folder's
+  list. Each .cbz / .cbr / .cbt / .cb7 sits beside the pictures, shown by its first page; Enter
+  opens a book, alt+Up goes back to the folder with the cursor on the book; armed 1-9, Delete
+  and u act on the book file like a picture. The session checked it headless (`just ipc-test`
+  208/208, `just dialog-test` 31/31 and the installed-test on this package) and built the
+  package itself (D-228); you install it and look.
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.65-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h102.sh` (about 3 minutes; it stops
+     at once if 0.6.65 is not installed). It makes a folder in ~/tmp/blik_test/h102 (removed at
+     the end) of 3 CC0 photos, a 5-page .cbz and a 3-page zip named .cbr, and a target folder of
+     its own (none of your targets is touched). Then in blik: Enter for the grid with the books'
+     covers, Enter opens a book, alt+Up back on it (both books), Enter on a photo for the viewer,
+     Left to the .cbr (its line "d-book.cbr: a comic book, 3 pages - Enter opens it"), Enter /
+     Right / alt+Up, c then 1 moves the book, u brings it back, q (five y/n); a notes line.
+  Report back: "done" (the session reads h102.log).
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
