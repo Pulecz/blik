@@ -1517,6 +1517,7 @@ missing here.
 | D-226 | 2026-11-06 | The video tiles (T-161, DESIGN 25): a tile is an mpv, its own libmpv core and render context with its own list (a media library organizer's ask, its journal 0304), not a cell of blik's list; the layouts stay the collage's functions, so D-219's "the collage itself" becomes "the collage's layouts". Opened by `blik --tiles[=LAYOUT] FILES` or shift+w (the marked videos, else the folder's videos from the cursor), N = least of the videos, `[video] tiles` (6) and 9, more files dealt as a media library organizer deals (tile k plays k, k+N, ...). Keys in `[keys.tiles]`: Tab / shift+Tab and alt+arrows move the focus, a click focuses and goes to the tile's mpv, a double click or alt+enter fills the window, q closes the focused tile (the last quits blik, or returns to the viewer after shift+w); every other key to the focused tile's mpv. `[video] tile_sound` per D-210. Until T-169 the window socket answers for the focused tile. Split by rule 30, in this order: T-161 the tiles with `grid` (M, 0.6.58), T-169 a socket per tile, `focused` per tile, a closed tile's end, `--tile-into SOCKET` (M), T-170 the layouts `centre` and `best` with a cycle key (S); T-171 tries the collage's cells as playing tiles over one list, later | 25, 16, T-161, T-169 .. T-171 | the owner, 2026-11-06 (chat answers: "Each tile an mpv as you recommend and task to try out \"Cells of one list\" later."; "Tab, alt+arrows, q"; "--tiles=LAYOUT"; "Tiles, sockets, layouts") |
 | D-227 | 2026-11-06 | A socket per video tile (T-169, DESIGN 25): blik serves each tile's socket itself, since mpv's own socket in a libmpv core cannot answer `focused` (mpv 0.41 `vo_libmpv.c` has no focus request) and a media library organizer gates its watch time on `focused`. The window socket takes `blik-tile-open SOCK FILE ...`; `blik --tile-into=WINDOW_SOCK [--input-ipc-server=SOCK] [FILE ...]` asks for a tile, starts the window when nothing answers there, and waits until its tile closes, so a media library organizer changes only its launch line. A tile's socket is one mpv: everything to its core, except `focused` (window focus and the outline), `quit` (that tile), `keybind` / `script-message` / `observe_property` (the tile's own), `loadlist` / `loadfile` (through D-211's check); a closed tile sends `shutdown`, removes its socket and ends its helper; a window started empty waits and quits at its last tile's close. Case against, accepted: one idle blik process per tile (memory measured in T-169's test), a start race of several helpers (settled by the bind refusal, tested), two ways in. New files outside the repo: the tile sockets at the paths a controller names (owner-only, `ipc::bind`) | 25, T-169 | the owner, 2026-11-06 (chat answer: "Helper + command (Recommended)") |
 | D-228 | 2026-11-06 | The agent builds the package, the owner installs it: after `just dist` the agent runs `just build` (`makepkg -f -C -c` in dist/: build and check(), no -s / -i / -r, so no root while every depends / makedepends is installed; a missing one stops it and the agent hands over the `pacman -S` line), namcap on the built package, and `just installed-test` on the packaged binary (extracted from the .pkg.tar.zst into bench/scratch) before handing over; the owner runs only `sudo pacman -U` on the named package, then the hNN.sh test; after the install the agent checks /usr/bin/blik is that binary (sha256). Only the agent runs makepkg in dist/, so the 2026-09-01 clobber (two runs in one dist/) cannot recur. Amends D-032 ("owner runs makepkg (agent never)"; the owner 2026-09-01: "you only run `make dist` I run `makepkg -sircf` myself"), D-062 (namcap on the built package every release now: the agent built it) and D-188 (the suites run on the package before the install) | CLAUDE.md Git, Commands; justfile `dist`, `build` | the owner, 2026-11-06: "if you're building blik why do I have to build each time myself `cd dist && makepkg -sircf` ?", then the answer "I build, you install (Recommended)" |
+| D-229 | 2026-11-06 | The tiles' layouts `centre` and `best` (T-170, DESIGN 25), a media library organizer's T-586 templates: `--tiles=centre|best` and `[video] tiles_layout` take them beside `grid`; alt+l (`[keys.tiles]`, command `tiles_layout`; mpv 0.41 binds no Alt+l) cycles grid -> centre -> best over the open tiles, the focused tile's mpv showing the name for a moment. centre: tile 2 in the middle at twice a side tile's width, tile 1 left top, tile 3 right top, then down the sides (4 under 1, 5 under 3, ...), 8 or 9 tiles keep going down the sides (a media library organizer's limit of 7 is its own). best: of the grids and "one big, the rest stacked beside it", the layout whose smallest tile is biggest, ties to the most screen covered, the oldest tile in the big place. Cells sized for 16:9 as a media library organizer's are, each video fit inside its cell, so one list looks the same in one blik window and in a media library organizer's several (D-219). Pure functions in blik-core `collage`; the picture collage keeps its four layouts. A property `blik-tiles-layout` (get / set / observe; grid | centre | best) on the window's socket and on every tile's socket sets the whole window's layout, so a media library organizer picks a selection's template from its player code; its case against (one more blik word, a set on one tile's socket changes every tile) accepted | 25, T-170 | the owner, 2026-11-06 (chat answers: "Plus socket property (Recommended)"; "alt+l (Recommended)") |
 
 ## 12. Extensibility architecture
 
@@ -2483,7 +2484,7 @@ three players read in RESEARCH_video-players.md and SURVEY "Video players for th
 - **Not measured:** VLC's seeks (above, D-223), and what each player's own defaults would do: the
   bench sets the same mute and hwdec on all four mpv-IPC players.
 
-## 25. Video tiles (T-161, T-169, T-170; D-210, D-219, D-225, D-226)
+## 25. Video tiles (T-161, T-169, T-170; D-210, D-219, D-225, D-226, D-227, D-229)
 RULED 2026-11-06 (D-226, D-227; the done-whens of T-161 and T-169 agreed); T-161 BUILT the same day (journal 0229,
 0.6.58; `PARTS=tiles just video-test`, 23 checks); T-169 BUILT the same day (journal 0230, 0.6.59;
 `PARTS=tilesock just video-test`, 17 checks). Several videos play side by side in one
@@ -2505,10 +2506,23 @@ a media library organizer). Searches: DESIGN 1's 2026-11-06 line, SURVEY "Severa
   `Deal`): tile k plays files k, k+N, k+2N, ... Needs the OpenGL renderer (videos do, D-179):
   on wgpu `--tiles` refuses with a line.
 - **Layout:** T-161 has `grid` (the collage's grid: equal cells, the column count that gives
-  the best result, each video at its own shape, 16:9 until the core reports it). T-170 adds
-  `centre` (#2 big in the middle at twice a side tile's width, #1 left top, #3 right top, #4
-  under #1, ..., 7 at most) and `best` (the layout whose smallest tile is biggest, ties to the
-  most screen covered, the oldest tile keeps the big place), with a key that cycles them.
+  the best result, each video at its own shape, 16:9 until the core reports it). T-170 (D-229,
+  RULED 2026-11-06) adds a media library organizer's two templates (its `internal/mpv/tile.go`):
+  - `centre`: tile 2 in the middle at twice a side tile's width, tile 1 left top, tile 3 right
+    top, then down the sides (4 under 1, 5 under 3, ...); a side tile is a quarter of the width,
+    or less when its column holds more; 8 or 9 tiles keep going down the sides (a media library organizer stops at
+    7, its own limit); the whole centred across the window.
+  - `best`: of the grids (1 to N rows, a short last row centred) and "one big, the rest stacked
+    beside it", the layout whose smallest tile is biggest, ties to the most screen covered; the
+    oldest tile takes the big place; a closed tile lays the rest out again.
+  - Both size their cells for 16:9, as a media library organizer's windows are, and fit each video inside its cell,
+    so a list looks the same in one blik window and in a media library organizer's several (D-219).
+  - alt+l (`[keys.tiles]`, command `tiles_layout`) cycles grid -> centre -> best; the focused
+    tile's mpv shows the layout's name for a moment. `--tiles=LAYOUT` and `[video]
+    tiles_layout` take the three. The picture collage keeps its four layouts.
+  - The property `blik-tiles-layout` (get / set / observe, grid | centre | best) answers on the
+    window's socket and on every tile's socket, and a set changes the whole window's layout: a media library organizer
+    sets its selection's template from the code it has for a player.
 - **Focus and keys (`[keys.tiles]`):** Tab / shift+Tab focus the next / previous tile,
   alt+arrows the neighbour in that direction, a click focuses a tile and also goes to its mpv
   (its OSC and uosc's buttons work); the focused tile has an accent outline when there are two
