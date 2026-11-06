@@ -22,7 +22,17 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-(none)
+- **H-94** (2026-11-06, closes T-161 with your look; tags 0.6.58) blik 0.6.58: several videos
+  side by side in one window as tiles (T-161, D-226). `blik --tiles FILES` (or shift+w on the
+  marked videos, else the videos from the cursor on) opens each video in a tile of its own, each
+  its own mpv with its own list; Tab / shift+Tab and alt+arrows move the focus (an outline), a
+  click focuses, a double click fills the window and back, q closes a tile; every other key goes
+  to the outlined tile's mpv; only the outlined tile plays its sound (`[video] tile_sound =
+  "all"` plays every one).
+  1. `cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h94.sh` (about 4 minutes; it says
+     what to press and asks y / n).
+  Report back: "done" (the session reads h94.log).
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
