@@ -517,7 +517,8 @@ first, then only the DESIGN sections the current step names.
   run (it chmods, TODO_human).
 - `just ascii-check` - non-ASCII in tracked *.rs / *.md / *.toml fails.
 - `just installed-test [BLIK]` - the headless suites against /usr/bin/blik (or BLIK), once per
-  version; the agent's, on the packaged binary before the owner's install (D-188, D-228).
+  version; the agent's, on the packaged binary before the owner's install (D-188, D-228). It
+  reads the rig's load check first (`scripts/rig-preflight.py`: foreign busy cores, not load1).
 - `just clean` - the workspace, every spike's own target/ (nested ones too) and bench/scratch.
 - `just dist` - the committed tree into dist/blik-<ver>.tar.gz (refuses dirty / drifted;
   `ALLOW_DIRTY=1 just dist`); `just build` (dist + `makepkg -f -C -c`) and `just install` (build +

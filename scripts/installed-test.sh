@@ -14,6 +14,8 @@ if [ -f "$mark" ]; then
     echo "CHECK ok: chrome, dialog and video tests passed for blik $v on $(cat "$mark"); not run again"
     exit 0
 fi
+# the rig's own load check before the first suite: a busy box stops here, not after ten minutes
+python -I scripts/rig-preflight.py || exit 1
 fail=0
 for t in chrome dialog video; do
     out="bench/scratch/installed-test-$t.out"

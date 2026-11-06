@@ -69,6 +69,13 @@ carries it.
   - alt+l puts the layout's name on the plate (T-177).
 - `just test` 508, `just test-minimal` 437, `just ipc-test` 161 of 161, clippy with the
   package features and with `--no-default-features` (0 warnings), `just fmt-check`.
+- The package (dist/blik-0.6.61-1, makepkg's check() 508 passed; binary sha256 efa1ea42...):
+  `just installed-test` on its extracted binary, chrome 33 of 33 and dialog 29 of 29. Its
+  video part was refused by the rig's load guard (2.26 foreign busy cores, bar 1.5) after
+  those two had run for about ten minutes. Rerun alone once the box was free: 209 of 209.
+  installed-test now reads the rig's load check first (`scripts/rig-preflight.py`), so a busy
+  box stops it in a second (the owner: "not that you run for 10 minutes and then realize the
+  load was too high!").
 
 ## Concepts explained
 - **Flag order.** blik takes mpv's own flags in their `--name=value` form, so a controller
