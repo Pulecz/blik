@@ -1515,6 +1515,7 @@ missing here.
 | D-224 | 2026-11-06 | T-139's keyframe slideshow plays in the selected grid cell: `[grid] video_slideshow = "selected"` by default, `"hover"`, `"both"` and `"off"` the other values (the owner, 2026-11-06, over hover or both by default); its done-when as T-139's row; queued after T-126. | The keyboard cursor is how a culling view moves, and one moving cell costs one extra core. Cost: a mouse user sees nothing until a click selects a cell. | TASKS T-139 |
 | D-225 | 2026-11-06 | Spike S27's bar (T-160): six 1080p clips with sound (CC0 public-videos-1: granvia-snow and supertree-night, each H.264, HEVC 10-bit and AV1, 59.94 fps), six tiles (3 x 2) in one 3440x1440 glow window, each its own libmpv core and render context, `hwdec=auto-safe`, all six with sound, against the same clips in six blik windows placed as a media library organizer places them today (floating, no border, by pid through swaymsg; a media library organizer:D-224), six mpv windows reported beside, not judged; headless on the rig, 30 s of play after all six started, 3 runs alternating. PASS needs all: 0 dropped frames in every tile; the spike's CPU at most 1.5x (or 2 points over) the six blik processes' sum; its VRAM (fdinfo) at most 1.5x theirs; hardware decode on every core; six live audio outputs. The draft's 2, 3 and 4 tiles and focused-only sound replaced; the baseline was six mpv windows until the owner's note the same day: six bliks already play fine in a media library organizer's windows, what one window adds is organising the tiles inside blik, so the spike measures one window against that. The spike is written now; its build and runs wait for the owner's word (the PC and bench_kit's fleet busy) | T-160, T-161, 16 | the owner, 2026-11-06 ("T-160 S27, 6 full hd videos, all with sound"; "Run the spikes only when I tell you, pc will be busy, bench_fleet is busy too, worthy point to benchmark later"; "a media library organizer handles multiple blik windows in sway quite fine already, disables the border and it plays fine, the issue is the organizing of each window in that player"; picked "Against six bliks") |
 | D-226 | 2026-11-06 | The video tiles (T-161, DESIGN 25): a tile is an mpv, its own libmpv core and render context with its own list (a media library organizer's ask, its journal 0304), not a cell of blik's list; the layouts stay the collage's functions, so D-219's "the collage itself" becomes "the collage's layouts". Opened by `blik --tiles[=LAYOUT] FILES` or shift+w (the marked videos, else the folder's videos from the cursor), N = least of the videos, `[video] tiles` (6) and 9, more files dealt as a media library organizer deals (tile k plays k, k+N, ...). Keys in `[keys.tiles]`: Tab / shift+Tab and alt+arrows move the focus, a click focuses and goes to the tile's mpv, a double click or alt+enter fills the window, q closes the focused tile (the last quits blik, or returns to the viewer after shift+w); every other key to the focused tile's mpv. `[video] tile_sound` per D-210. Until T-169 the window socket answers for the focused tile. Split by rule 30, in this order: T-161 the tiles with `grid` (M, 0.6.58), T-169 a socket per tile, `focused` per tile, a closed tile's end, `--tile-into SOCKET` (M), T-170 the layouts `centre` and `best` with a cycle key (S); T-171 tries the collage's cells as playing tiles over one list, later | 25, 16, T-161, T-169 .. T-171 | the owner, 2026-11-06 (chat answers: "Each tile an mpv as you recommend and task to try out \"Cells of one list\" later."; "Tab, alt+arrows, q"; "--tiles=LAYOUT"; "Tiles, sockets, layouts") |
+| D-227 | 2026-11-06 | A socket per video tile (T-169, DESIGN 25): blik serves each tile's socket itself, since mpv's own socket in a libmpv core cannot answer `focused` (mpv 0.41 `vo_libmpv.c` has no focus request) and a media library organizer gates its watch time on `focused`. The window socket takes `blik-tile-open SOCK FILE ...`; `blik --tile-into=WINDOW_SOCK [--input-ipc-server=SOCK] [FILE ...]` asks for a tile, starts the window when nothing answers there, and waits until its tile closes, so a media library organizer changes only its launch line. A tile's socket is one mpv: everything to its core, except `focused` (window focus and the outline), `quit` (that tile), `keybind` / `script-message` / `observe_property` (the tile's own), `loadlist` / `loadfile` (through D-211's check); a closed tile sends `shutdown`, removes its socket and ends its helper; a window started empty waits and quits at its last tile's close. Case against, accepted: one idle blik process per tile (memory measured in T-169's test), a start race of several helpers (settled by the bind refusal, tested), two ways in. New files outside the repo: the tile sockets at the paths a controller names (owner-only, `ipc::bind`) | 25, T-169 | the owner, 2026-11-06 (chat answer: "Helper + command (Recommended)") |
 
 ## 12. Extensibility architecture
 
@@ -2482,7 +2483,7 @@ three players read in RESEARCH_video-players.md and SURVEY "Video players for th
   bench sets the same mute and hwdec on all four mpv-IPC players.
 
 ## 25. Video tiles (T-161, T-169, T-170; D-210, D-219, D-225, D-226)
-RULED 2026-11-06 (D-226; T-161's done-when agreed); T-161 BUILT the same day (journal 0229,
+RULED 2026-11-06 (D-226, D-227; the done-whens of T-161 and T-169 agreed); T-161 BUILT the same day (journal 0229,
 0.6.58; `PARTS=tiles just video-test`, 23 checks). Several videos play side by side in one
 blik window, for a media library organizer (its T-530: "each tile with its own list ... each tile driven as one mpv
 is today") and for the owner's own lists. Spike S27 PASSed first (D-225, journal 0228: six
@@ -2517,12 +2518,32 @@ a media library organizer). Searches: DESIGN 1's 2026-11-06 line, SURVEY "Severa
 - **Sound:** `[video] tile_sound = "focused"` (the default: only the focused tile unmuted;
   blik sets each core's `mute` when the focus moves, a tile's own `m` holds until the next
   move) or `"all"` (every tile, mixed by PipeWire; a media library organizer's setting) (D-210).
-- **Socket:** until T-169 the window's `--input-ipc-server` answers for the focused tile:
-  every line goes to that tile's core, except `focused` (blik's window focus) and `quit`
-  (quits blik). T-169 gives each tile its own socket (a media library organizer's code for a player unchanged), a
-  `focused` true only for the tile with the keyboard (mpv's own `focused` "might not be
-  supported by all VOs", UNVERIFIED for libmpv), the end of a closed tile, and `--tile-into
-  SOCKET` (a list into a new tile of a running window).
+- **Socket:** the window's `--input-ipc-server` answers for the focused tile: every line
+  goes to that tile's core, except `focused` (blik's window focus) and `quit` (quits blik).
+- **A socket per tile (T-169, D-227, RULED 2026-11-06):** blik serves each tile's socket
+  itself. mpv's own socket in a tile's core cannot: mpv 0.41's `vo_libmpv.c` control() has no
+  focus request (only reset, pause, panscan, render options, screenshot, performance data), so
+  `focused` is unavailable under libmpv, and a media library organizer counts watch time only while `focused` is
+  true (its `internal/mpv/mpv.go`, the engagement gate).
+  - The window's socket takes `blik-tile-open SOCK FILE ...` (`["blik-tile-open", SOCK,
+    ...]`): a new tile whose list is the files (empty until a `loadlist`), answering on SOCK
+    (`""` = no socket of its own). A plain viewer (no tiles) refuses it with a line.
+  - `blik --tile-into=WINDOW_SOCK [--input-ipc-server=SOCK] [FILE ...]` is the helper a media library organizer
+    starts in place of a player: it sends `blik-tile-open`; when nothing answers on
+    WINDOW_SOCK it starts that window itself (`blik --tiles --input-ipc-server=WINDOW_SOCK`
+    with the helper's own config / keys / mpv flags), and of several helpers started at once
+    one window wins the bind and the others connect to it; then it waits until its tile
+    closes and exits 0 (a refusal: exit 1 and its line). So a media library organizer's spawn, dial, observe,
+    keybind, loadlist and reap-on-exit stay what they are for one player.
+  - A tile's socket speaks as one mpv: every line goes to the tile's core, except `focused`
+    (true only while the window has the keyboard and the tile the outline), `quit` (closes
+    that tile), `keybind` and `script-message` (the tile's own, a bound key acting while the
+    tile has the focus), `observe_property` (the tile's own observers, polled each frame) and
+    `loadlist` / `loadfile` (the tile's list, through blik's EDL check, D-211).
+  - A tile closes by q, by `quit` on its socket, by its core quitting, or by its helper's end
+    (killed, or its connection gone): its socket sends `shutdown`, the socket file goes, and
+    its helper gets `shutdown` and exits. A tiles window started with no files waits like
+    mpv's `--idle` and quits at the close of its last tile.
 - **Limits:** a closed tile's texture stays eframe's (eframe 0.36.2 has no call to free a
   registered texture): blik shrinks it to 1 x 1 pixel; each core keeps a few bytes of wake
   state for the process. Not measured: 4K tiles, more than six, a slower GPU (S27 ran on
