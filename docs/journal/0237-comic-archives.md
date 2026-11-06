@@ -100,3 +100,12 @@ ordinary 7z (bag's S5); a "solid" 7z made with the older LZMA method is slow lat
   video 223/223 in 279 s (D-231's limit is 300 s).
 - On a screen: the owner's H-101 (h101.sh): a CC0 book made by the script, pages, the grid, a
   refused cull key.
+
+## Rust KB feedback
+- os-services.md, "A C library in a Rust binary runs in the C locale": confirmed in a second
+  repo (blik, libarchive through dlopen): a 7z page named outside ASCII vanished from the
+  listing with the guard off, came back with it on. A variant the lesson could name: where the
+  library is only called from known code paths, `newlocale(LC_CTYPE_MASK, "C.UTF-8", null)`
+  once plus `uselocale` around each use (restored on drop) fixes it per thread, with no
+  process-wide setlocale and no first-statement-of-main constraint; libarchive honours the
+  thread's locale (its conversions use the C library's per-thread state).
