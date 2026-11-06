@@ -70,9 +70,10 @@ ordinary 7z (bag's S5); a "solid" 7z made with the older LZMA method is slow lat
 - `just test` 517 passed (6 new: books by bsdtar in six forms, the 7z name, rar4 / rar5 read
   whole, seven encrypted books refused, damaged and one multi-volume part refused);
   `just test-minimal` 439; clippy zero warnings both ways.
-- `just ipc-test` 181/181 on the headless rig, 20 of them the book's: 3 pages from 3 pictures
-  and a ComicInfo.xml, the paths `BOOK:p1.jpg`, `BOOK:p2.jpg`, `BOOK:p10.jpg` in that order,
-  next shows page 2, `1` and Delete refused with the line, Enter's grid draws all three
+- `just ipc-test` 183/183 on the headless rig (the packaged 0.6.64 binary, 22 s), 22 of them
+  the book's: 3 pages from 3 pictures and a ComicInfo.xml, the paths `BOOK:p1.jpg`,
+  `BOOK:p2.jpg`, `BOOK:p10.jpg` in that order, next shows page 2, Right / Left move a page,
+  `1` and Delete refused with the line, Enter's grid draws all three
   thumbnails (each colour on screen), the book's sha256 unchanged after; a junk `.cbz` and a
   book with no picture refused at the start (exit 1), a book with another file (exit 2).
 
@@ -95,5 +96,7 @@ ordinary 7z (bag's S5); a "solid" 7z made with the older LZMA method is slow lat
 ## How to verify
 - `cargo test -p blik-core --features comics archive` (6 tests).
 - `just ipc-test` (the `book:` checks).
+- The release's `just installed-test` on the packaged binary: chrome 33/33, dialog 29/29,
+  video 223/223 in 279 s (D-231's limit is 300 s).
 - On a screen: the owner's H-101 (h101.sh): a CC0 book made by the script, pages, the grid, a
   refused cull key.

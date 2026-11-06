@@ -636,6 +636,10 @@ def run(rig, kb):
             kb.tap(key)
             check(f"book: {key} on a page is refused with blik's line",
                   wait_for(lambda b=before: sum(line in x for x in k.out) > b, timeout=5), str(k.out[-3:]))
+        for key, pos in (("Right", 2), ("Left", 1)):
+            m = ck.mark()
+            kb.tap(key)
+            check(f"book: {key} -> page {pos + 1} (playlist-pos {pos})", ck.prop("playlist-pos", pos, m, timeout=5))
         check("book: still 3 pages, page 2 shown", ck.cmd("get_property", "playlist-count").get("data") == 3
               and ck.cmd("get_property", "path").get("data") == want[1])
         kb.tap("Return")

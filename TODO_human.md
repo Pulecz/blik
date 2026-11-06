@@ -22,7 +22,19 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-(none)
+- **H-101** (2026-11-07, tags 0.6.64; closes T-086) blik 0.6.64: comic archives on the command
+  line. `blik BOOK.cbz` (also .cbr / .cbt / .cb7; what is inside decides, so a zip named .cbr
+  opens) shows the book's pictures in name order, one page at a time and in the grid (Enter);
+  pages are read into memory, never unpacked, and are view-only. The session checked it
+  headless (`just ipc-test` 183/183 and the installed-test on this package) and built the
+  package itself (D-228); you install it and look.
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.64-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h101.sh` (about 2 minutes; it stops
+     at once if 0.6.64 is not installed). It makes a 10-page book from the CC0 pictures in
+     ~/tmp/blik_test/h101 (removed at the end), then: the book in blik, Right / Left through
+     the pages, 1 and Delete (each shows "a page inside a comic archive is view-only"), Enter
+     for the grid, q (three y/n); the same zip named .cbr (y/n); a notes line.
+  Report back: "done" (the session reads h101.log).
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
