@@ -1529,6 +1529,8 @@ missing here.
 | D-232 | 2026-11-06 | Each tile its own HTTP header fields and picture duration (T-178, DESIGN 25), a media library organizer's ask of 2026-11-06 (a media library organizer T-690): the helper `blik --tile-into` sends its own `--http-header-fields` and `--image-display-duration` with `blik-tile-open`, as option words before the files (`--http-header-fields=Name: value,...`, `--image-display-duration=SECS|inf`); any other option word is refused with a line. A tile's core gets its own header fields (one entry per field) and duration before its list loads; a tile whose helper passed none sends none, as before, and never falls back to the window's (a media library organizer mints one credential per player and revokes it at that player's end, a media library organizer:D-166). The window's own first tiles (`blik --tiles ... FILES`) take the window's flags. Not taken: the helper setting the properties on the tile's socket after the open (the list starts loading at the core's start, before that line arrives, so the first URL would go without the header); every tile taking the window's flags (tile 2's pictures would ride tile 1's revoked credential) | D-226, D-227, D-134 | a media library organizer's handoff 2026-11-06 (the owner in a media library organizer: "This has to work for one grid and when I select videos and images playlist as well"); the owner 2026-11-06: "Agree (Recommended)" |
 | D-233 | 2026-11-06 | Comic spreads (T-180, after T-086): one page at a time by default, in books and folders alike; a two-page spread on a key, by the rule mcomix and YACReader share: a page pairs with the next only when both are portrait, a landscape page shows alone, the first page (the cover) shows alone, the last page never pairs; the pairs already seen stay when going back (YACReader); a key shifts the pairing by one page when it is wrong. Not taken: spreads by default inside archives (a phone or a portrait monitor gets two tiny pages; photos inside an archive pair too); spreads by default for folders of portrait pages as well (a culling viewer must never pair a folder of photos) | D-157, D-003 | H-91 (research T-087, RESEARCH_mcomix / RESEARCH_YACReader sec 3); the owner 2026-11-06: "One page, spread on a key (Recommended)" |
 | D-234 | 2026-11-06 | Manga right-to-left (T-181, after T-086): a book reads right to left when its own ComicInfo.xml says `Manga` = `Yes` or `YesAndRightToLeft` (YACReader's rule), plus a key that flips the reading order for the session; blik stores nothing per book. Right-to-left swaps the two pages of a spread and what Left / Right mean; next and previous keep their direction. Not taken: the key's choice remembered per book in blik's state (one more state entry to keep and clean); one global switch remembered for every book (mcomix; a mixed collection flips the wrong way for half of it) | D-157, D-233 | H-91 (research T-088); the owner 2026-11-06: "ComicInfo + session key (Recommended)" |
+| D-235 | 2026-11-06 | libarchive's own rar test files in the repo (T-086, DESIGN 26): the rar4 and rar5 fixtures `just test` reads (plain, solid, stored, compressed, data encrypted, header / names encrypted) are copied from libarchive v3.8.10 (`libarchive/test/*.rar.uu`, decoded) into `crates/blik-core/tests/fixtures/libarchive/` with libarchive's COPYING (BSD-2-Clause, its test files under the same terms); no rar writer is free to install (rar is closed, D-157 never unrar). Not taken: fetching them at test time (a network call in `just test`, and a moved upstream file breaks the build's check); testing rar only on the owner's own books (private data, H-9) | D-157, D-159 | the owner 2026-11-06, T-086's done-when (5): "libarchive's own rar4 / rar5 test files copied into the repo with their BSD licence (a new ledger row)"; bag's S5 used the same files (archive_tool:D-047) |
+| D-236 | 2026-11-06 | How blik reads a page of a book (T-086, DESIGN 26): every read opens the archive again and reads forward to the page's entry (as zathura-cb does), so the read-ahead's workers read pages side by side with no shared state; the page list is made once at the start in one pass over the headers. Cost (bag's S5): 1 to 5 ms a page in zip, tar, rar and non-solid 7z; a solid 7z decodes every page before the one asked, about 0.4 ms a skipped page with LZMA2 and 44 ms with LZMA1 (page 100: 4.4 s), a written limit. Not taken: one reader kept reading forward, reopened only on a jump back (bag's advice; it serializes the workers and keeps an open archive per book across threads; worth it only for solid LZMA1, which no book of the owner's is, H-9); unpacking the book to disk (T-086's done-when: no page is written to disk) | D-157, D-235 | the session 2026-11-06 (T-086 design), from archive_tool S5 RESULTS.md and pwmt/zathura-cb render.c |
 
 ## 12. Extensibility architecture
 
@@ -2593,3 +2595,50 @@ a media library organizer). Searches: DESIGN 1's 2026-11-06 line, SURVEY "Severa
   registered texture): blik shrinks it to 1 x 1 pixel; each core keeps a few bytes of wake
   state for the process. Not measured: 4K tiles, more than six, a slower GPU (S27 ran on
   desktop's RX 9070).
+
+## 26. Comic archives (T-086; D-157, D-233 .. D-236)
+Ruled 2026-11-06 (the owner agreed T-086's done-when: "Split, T-086 first (Recommended)").
+Searches: DESIGN 1's 2026-11-06 comics line. T-086 is the command line only; books in the
+tree, Open and a folder's list are T-182, spreads T-180 (D-233), manga T-181 (D-234).
+- **Build:** a cargo feature `comics` (blik-core and blik), in the package and in `just
+  test`; the PKGBUILD's preset can drop it. blik-core's build.rs finds the system libarchive
+  with pkg-config, as libwebp; blik's own small FFI (`blik_core::archive`), no -sys crate:
+  `archive_read_new`, `_support_filter_all`, `_support_format_all`, `_open_filename`,
+  `_next_header`, `_read_data`, `_free`, `archive_error_string`, `archive_format_name`,
+  `archive_entry_pathname_utf8`, `_size`, `_filetype`, `_is_encrypted`.
+- **Which argument is a book:** one argument, a file whose name ends in `.cbz`, `.cbr`, `.cbt`
+  or `.cb7` (any case). The format comes from its content (`support_format_all`): a `.cbr`
+  that is a zip inside opens (2 of the owner's 6 were, bag's H-9). A book among other
+  arguments is refused with a line (one book at a time). A build without `comics` refuses it:
+  "comic archives not compiled in (cargo feature `comics`)".
+- **The page list:** one pass over the headers at the start. A page is a regular file whose
+  name blik lists as a picture (scan's picture extensions; videos and everything else,
+  ComicInfo.xml included, skipped), not hidden, not under `__MACOSX/`; sorted by blik's
+  natural order on the whole name inside the archive (`page2` before `page10`, folders in
+  order). Each page is a `Source::Archive` (book path, entry number, name). A book with no
+  page: "no pictures in BOOK". The book's folder is the current folder; nothing is written to
+  the session (a page has no path, the resume's gate).
+- **Reading a page (D-236):** open the archive again, read forward to the page's entry number
+  (its name checked), refuse it when the entry is encrypted, read its data into memory; a
+  page over 1 GiB is refused. Nothing goes to disk: the disk thumbnail cache keys on a file
+  path, which a page has none of.
+- **Refusals, blik's own words** (libarchive's rar4 texts mislead, bag's S5):
+  - encrypted (an entry flagged, or a first header that fails on an encrypted header): "BOOK:
+    the comic archive is encrypted (blik opens no password-protected books)"; any encrypted
+    page refuses the whole book at the start;
+  - anything else that fails to list: "BOOK: blik cannot read this comic archive (damaged, or
+    a format libarchive does not read; libarchive: TEXT)".
+  A page that fails later (a damaged entry) shows the viewer's usual cannot-open plate.
+- **View-only, like a URL picture (D-134):** a page has no path. Write-back (rotate / flip),
+  crop, open with and the file tools already refuse with "... needs a file on disk"; the cull
+  keys (1-9 and their copies), Delete / trash and the bulk tools refuse with "a page inside
+  a comic archive is view-only".
+- **Labels:** a page's label is its file name; its location (logs, the socket's `path` and
+  `playlist`) is `BOOK:NAME`. The grid shows each page's thumbnail through the same read.
+- **Written limits:** a solid cb7 with LZMA1 is slow late in the book (D-236: page 100 about
+  4.4 s); multi-volume books are refused as damaged (libarchive needs every part named in
+  order, bag's S5); encrypted books are refused, never asked a password; no `.zip` / `.rar` /
+  `.7z` / `.tar` name is taken as a book (T-182 may widen it).
+- **Tests:** `just test` makes books with bsdtar (cbz stored and deflated, cbt, cb7, a zip
+  named .cbr) and reads libarchive's rar4 / rar5 fixtures (D-235); `just ipc-test` opens a
+  book over the socket on the rig (page count, names, next, a refused cull key).
