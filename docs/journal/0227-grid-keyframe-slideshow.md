@@ -95,6 +95,13 @@ after it: one frame per switch.
 - **Risk:** a clip with keyframes far apart (one every 10 s) gives fewer different pictures;
   the cycle then repeats the same ones. Not a fault, the clip has no more.
 
+## The owner's test (H-93, 2026-11-06, package 0.6.57)
+`h93.sh` on the installed package, CC0 clips: the selected cell flips about every 0.7 s, the
+first change almost at once, it stops when the cursor leaves, nothing moves with the cursor on
+the photo, a video plays as before; the pace "seems fine". Hover: the cell under the mouse
+flips and stops (the log's blank answer was a double Enter, the owner: "It worked fine"), and
+the keyboard cursor alone leaves the videos still. v0.6.57 tagged.
+
 ## How to verify
 - `PARTS=gridshow just video-test` (8 checks).
 - `blik --verbose --grid DIR` on a folder of videos: `blik: slideshow start N`, six

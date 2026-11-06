@@ -22,16 +22,7 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-93** (2026-11-06, closes T-139 with your look; tags 0.6.57) blik 0.6.57: in the grid, the
-  video cell under the keyboard cursor flips through six pictures from across the clip, one
-  about every 0.7 s, and goes back to its one picture when the cursor leaves (T-139,
-  `[grid] video_slideshow`, default "selected"); the "hover" value follows the mouse instead.
-  Also in 0.6.57: every video frame is drawn once, not twice (T-126), so a video plays as
-  before, at half the window frames.
-  1. `cd ~/playground/claude/image_viewer_organizator/dist && makepkg -sircf`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h93.sh` (about 3 minutes; it says
-     what to press and asks y / n).
-  Report back: "done" (the session reads h93.log).
+(none)
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
