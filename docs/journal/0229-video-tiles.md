@@ -61,6 +61,18 @@ observing, key bindings, messages, the on-screen text and `quit` stay the window
   71 PASS, since `Video::new` gained its `Role`.
 - `just test` 501 PASS, `just test-minimal` 432 PASS, clippy zero warnings both ways, fmt clean.
 
+## The owner's package test (H-94, 2026-11-06)
+- The installed package 0.6.58-1, six CC0 1080p clips with sound as tiles (h94.log): one sound,
+  the outline, Tab, alt+Right / alt+Down, Space only in the outlined tile, double click fill,
+  click focus, q tile by tile until blik closed, smooth side by side, shift+w from the photo and
+  back: nine answers yes; notes "no". Tagged v0.6.58.
+- `just installed-test` on the installed binary (it has `chrome-icons`, the release build did
+  not, so it ran again): chrome 33, dialog 29 PASS; video 180 of 181, the one FAIL "a video's
+  grid frame takes at most 150 ms (median)": 165 ms. It ran at 06:43:10, 54 s after the owner
+  started a game at 06:42:16 (787 % CPU with a screen recorder, load1 16.6), and passed on the
+  release build earlier the same day: the owner's load, not blik; the grid part runs again on an
+  idle box with T-169's checks (journal 0230).
+
 ## Found while testing
 - After the last tile's q under `--tiles`, the window still drew a frame or two before it
   closed, and in those frames the viewer saw blik's list (the same files) and started its own
