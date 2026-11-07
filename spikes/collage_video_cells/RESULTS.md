@@ -1,14 +1,51 @@
 # S28 - collage_video_cells: RESULTS
 
-**Verdict: FAIL (2026-11-07)** by the bar written before the run: "0 dropped frames in every
-cell in cells mode" failed in run 0, where all six cells dropped 4-5 frames (26 in all);
-runs 1 and 2 of the cells dropped none, and the tiles none in any run. Every other line
-passed: the cells' CPU 1.10x the tiles' (15.1 against 13.7 % of a core, medians), RSS 1.00x
-(370 against 372 MB), VRAM 1.02x (921 against 901 MB), vaapi on every core. The switch to a
-cell's next clip took the same time in both modes (median 59 ms, end-file to the next first
-frame, 18 switches each). What the cells cost beside the tiles is within the bar; the one
-FAIL is a single cold run on a loaded box, its cause not measured (below). The ruling is the
-owner's.
+**Verdict: PASS (2026-11-07, bar 2)** for the collage's cells over one list beside D-226's
+tiles: after one unrecorded warm-up run per mode, six 1080p cells with sound dropped and
+delayed no frame in 3 judged runs of 30 s, at 1.02x the tiles' CPU (13.4 against 13.1 % of a
+core, medians), 1.01x their RSS (375 against 372 MB) and 1.02x their VRAM (921 against 901
+MB), vaapi on every core; a cell reached its next clip's first frame in the same time as a
+tile (median 59 ms both ways, max 75 / 74 ms, 18 switches each). Walking blik's one list
+from the host costs nothing measurable beside mpv's own playlist. Whether the cells become a
+feature is the owner's ruling (T-171).
+
+Bar 1 (the first series, the same day) FAILed: its first cells run, on a box at load1 21.8,
+dropped 4-5 frames in all six cells; the rest of that series dropped none. Bar 2 (RUN.md,
+written before it ran) added the warm-ups and a time on every drop; its two cold warm-ups
+(cells at load1 6.1, tiles at 4.6) and every judged run came in at load1 3.1 to 7.1. Bar 1's
+sections follow bar 2's.
+
+## Bar 2 (the rerun, 2026-11-07 18:21-18:27)
+- Same rig, clips, list, modes and measures as bar 1 (below); `python -I
+  ../bench_kit/tools/busy.py -- python -I spikes/collage_video_cells/run.py --runs 3 --secs
+  30 --warmup --tag s28-bar2 --gate-secs 1800`, a plan mark held. A first try at 18:11
+  stopped at its own gate after the warm-ups and one judged run (all 0 drops): another
+  session's import held about 15 cores and the rig preflight refused for 300 s; nothing of
+  it is counted. Raw rows (the warm-ups as run -1): `results/2026-11-07-s28-bar2.csv`.
+
+| run | mode | CPU | RSS | VRAM | GTT | all six playing | dropped | delayed | switch gap per cell (ms) | load1 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| warm-up | cells | 11.9 | 380 | 921 | 111 | 775 ms | 0 | 0 | 35 / 59 / 59 / 42 / 58 / 58 | 6.1 |
+| warm-up | tiles | 13.9 | 381 | 901 | 113 | 699 ms | 1 (cell 0) | 0 | 37 / 39 / 41 / 63 / 80 / 84 | 4.6 |
+| 0 | cells | 13.4 | 375 | 901 | 111 | 722 ms | 0 | 0 | 35 / 59 / 59 / 75 / 59 / 66 | 3.7 |
+| 0 | tiles | 11.0 | 373 | 901 | 111 | 760 ms | 0 | 0 | 40 / 56 / 60 / 74 / 58 / 58 | 5.6 |
+| 1 | tiles | 13.1 | 368 | 905 | 113 | 699 ms | 0 | 0 | 35 / 59 / 59 / 50 / 59 / 61 | 4.3 |
+| 1 | cells | 11.3 | 376 | 921 | 113 | 710 ms | 0 | 0 | 35 / 59 / 59 / 75 / 58 / 64 | 3.1 |
+| 2 | cells | 14.8 | 375 | 921 | 113 | 709 ms | 0 | 0 | 35 / 59 / 59 / 75 / 59 / 67 | 6.0 |
+| 2 | tiles | 13.5 | 372 | 901 | 111 | 707 ms | 0 | 0 | 35 / 58 / 59 / 42 / 59 / 59 | 7.1 |
+
+- The bar's lines over the judged runs: 0 dropped frames in every cell PASS (max 0; delayed
+  0); CPU at most 1.2x PASS (1.02x); RSS at most 1.2x PASS (1.01x); VRAM at most 1.2x PASS
+  (1.02x); hardware decode on every core PASS (vaapi). Reported beside: the tiles' own drops
+  0; where the cells' drops fell: none to place.
+- The warm-ups, never judged: the cold cells start dropped none; the tiles' warm-up dropped
+  1 frame in cell 0, 340 ms after that cell's switch (mpv's own playlist advance), the only
+  drop of the series.
+- What this says of bar 1's run 0 (UNVERIFIED, no time per sample there): two more cold
+  starts at load1 4-6 dropped nothing in the cells, so the cold start alone does not explain
+  it; the box's load (load1 21.8, the series' highest) is the remaining lead.
+
+# Bar 1 (the first series)
 
 ## Where and how
 - 2026-11-07 12:15-12:19, desktop (32 threads, RX 9070), mpv 0.41.0-7 / libmpv, bench_kit's
@@ -78,6 +115,8 @@ owner's.
 - Six 1080p cells, two clips each, one switch per cell; not measured: 4K cells, more cells,
   cells switching at once against the window's draws, a host walking a list in blik's own
   loop (the spike's event thread stands in for it), seeking.
+
+# Both bars
 
 ## What T-171 takes from here (patterns, never the code)
 - A host walks one list with `loadfile <next>` on END_FILE reason eof (`keep-open=no`,
