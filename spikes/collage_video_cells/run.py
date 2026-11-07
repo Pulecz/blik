@@ -38,19 +38,21 @@ CLIPS = ["vhd-granvia-snow-h264.mp4", "vhd-granvia-snow-hevc10.mkv", "vhd-granvi
          "vhd-supertree-night-h264.mp4", "vhd-supertree-night-hevc10.mkv", "vhd-supertree-night-av1.mkv"]
 COUNTERS = ("frame-drop-count", "decoder-frame-drop-count", "vo-delayed-frame-count")
 TICK = os.sysconf("SC_CLK_TCK")
-LOAD_MAX = 2.0
+PREFLIGHT = ROOT / "scripts" / "rig-preflight.py"
 EVENT = re.compile(r"spike: tile (\d+) (end-file|playback-restart)(?: (\d+))? ([0-9.]+)$")
 sys.path.insert(0, str(ROOT / "bench"))
 from mpv_ipc import Ipc, Proc, cpu_ticks, wait_for  # noqa: E402
 
 
-def wait_quiet(limit=120):
-    """load1 at most LOAD_MAX, waiting up to `limit` s; never forced past (the owner's rule)."""
+def wait_quiet(limit=300):
+    """blik's rig preflight (foreign busy cores, not load1, which a busy desktop keeps high) passes,
+    waiting up to `limit` s; never forced past (the owner's rule)."""
     end = time.monotonic() + limit
-    while os.getloadavg()[0] > LOAD_MAX:
+    while subprocess.run([sys.executable, "-I", str(PREFLIGHT)], stdin=subprocess.DEVNULL,
+                         capture_output=True).returncode != 0:
         if time.monotonic() > end:
             return False
-        time.sleep(5)
+        time.sleep(10)
     return True
 
 
@@ -205,8 +207,7 @@ def main():
         for run in range(runs):
             for mode in (("cells", "tiles") if run % 2 == 0 else ("tiles", "cells")):
                 if not wait_quiet():
-                    print(f"FAIL  load1 {os.getloadavg()[0]:.2f} stayed above {LOAD_MAX} for 120 s: stopped",
-                          flush=True)
+                    print("FAIL  the rig preflight did not pass for 300 s: stopped", flush=True)
                     return 1
                 r = one(rig, mode, run, entries, secs, a.sound)
                 r["load1_start"] = round(os.getloadavg()[0], 2)

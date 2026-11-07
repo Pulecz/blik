@@ -36,7 +36,7 @@ python -I ../bench_kit/tools/busy.py -- python -I spikes/collage_video_cells/run
 `blik-collage-cells-spike --mode tiles|cells [--sound all|focused] --ipc-dir DIR CLIP...`: an even
 list, two entries per cell; the options, render contexts and sockets as S27 (`keep-open=no`,
 `idle=yes` in place of S27's `loop-file=inf`). The source started from S27's (spike to spike;
-never into crates/). `--dry` runs 2 cells once per mode for 8 s. run.py waits while load1 stays
-above 2.0 and stops after 120 s (never forced).
+never into crates/). `--dry` runs 2 cells once per mode for 8 s. run.py waits while
+`scripts/rig-preflight.py` refuses (foreign busy cores) and stops after 300 s (never forced).
 
 Nothing here takes the owner's display, sound or files. Results: results/ and RESULTS.md.

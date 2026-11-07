@@ -8,6 +8,7 @@
 //!   (`loadfile` + `loadfile append`); mpv moves on by itself.
 //! - `--mode cells` (T-171, the collage's cells of one list): cell i's core loads entry i; at its
 //!   END_FILE (reason eof) its event thread loads entry i + N, as a host that walks one list would.
+//!
 //! Each core's events print with a time (`spike: tile I end-file|start-file|playback-restart MS`), so
 //! run.py measures the switch gap (end-file -> the next playback-restart). Sockets as S27.
 //!
