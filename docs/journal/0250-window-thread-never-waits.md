@@ -130,6 +130,16 @@ The fix keeps the window thread out of every wait on the core:
   --conditions fullscreen --pairs 3 --no-grid --frame-lines --mpv-log --tag b64`, then
   `vo_waits_ms` and `blik_waits` in `bench/results/<date>-<host>-videos-b64.seeks.jsonl`.
 
+## The owner's package test (H-106, 2026-11-07)
+- The installed package 0.6.69-1: `blik --version` CHECK ok; /usr/bin/blik sha256 fd3f8334... is
+  the binary the installed-test ran on (D-228).
+- On screen, a CC0 1080p clip (vhd-granvia-snow-h264): Right, Right, Left, Left, one second apart:
+  each jump landed at once: yes; it played on smoothly with sound: yes; as quick as `mpv
+  --no-config`: "seemed yes".
+- The owner's note: "when there is e.g. 4s to end of the video mpv skips to the end and quits, blik
+  pauses instead": the last item's video holds its last frame (D-184's Next stops at the list's
+  end); ruled to quit as mpv does, T-193. Tagged v0.6.69.
+
 ## GUI KB feedback
 - A lesson filed in gui_lessons_learned (its own commit): a program that embeds a player or
   renderer through a render API calls only that API on its render thread; every other call into

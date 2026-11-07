@@ -22,19 +22,7 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-106** (2026-11-07, tags 0.6.69; closes T-192) blik 0.6.69: a seek in a video lands at once.
-  Until 0.6.68 every Right / Left in a video waited 200 ms, sometimes 400, before the new picture
-  came: blik's window thread asked libmpv for values while libmpv waited for blik to draw. Now
-  those values come from libmpv's own events (journal 0250; the headless bench B-64: seek 314 ->
-  107 ms, mpv 104). The session ran the headless suites on this package and built it itself
-  (D-228); you install it and look.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.69-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h106.sh` (about 2 minutes; it stops at
-     once if 0.6.69 is not installed). It links one CC0 clip (a snowy street, 20 s) into
-     ~/tmp/blik_test/h106 (removed at the end). In blik: wait two seconds, Right, Right, Left, Left,
-     one second apart, q (two y/n). Then the same in `mpv --no-config` for comparison, q (one y/n),
-     and a notes line.
-  Report back: "done" (the session reads h106.log).
+(none)
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
