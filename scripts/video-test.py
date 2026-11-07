@@ -962,6 +962,45 @@ def fullscreen_part(rig, kb):
         b.stop()
 
 
+def mpvkeys_part(rig, kb):
+    """T-195 (D-247): `--keys=mpv` reaches a video too. Delete reaches mpv (nothing trashed), mpv's f fullscreens
+    the window (T-196), Esc leaves fullscreen and blik runs on, Enter shows the next file (not the grid)."""
+    drv = rig.driver_env()
+    mix = make_mix()
+    b = Proc([str(BLIK), "--verbose", "--keys=mpv", "--config", str(config("mpvkeys")), str(mix / "b-clip.mkv")],
+             rig.env_for("blik-video-mpvkeys", fresh=True))
+
+    def key(k):
+        if not has_focus(drv, b):
+            raise RuntimeError(f"mpvkeys: blik is not focused - {k} not sent")
+        kb.tap(k)
+
+    def mode(want):
+        return wait_for(lambda: window_fullscreen(drv, b.proc.pid) == want, 3)
+
+    try:
+        wait_for(lambda: b.lines("blik: video load "), 10)
+        time.sleep(1.5)
+        key("Delete")
+        time.sleep(0.6)
+        check("--keys=mpv: Delete on a video trashes nothing, it reaches mpv (T-195)",
+              (mix / "b-clip.mkv").exists() and b.proc.poll() is None and b.lines("blik: video key DEL"),
+              [x for x in b.out if x.startswith(("blik: video key", "blik: trash"))][-3:])
+        key("f")
+        on = mode(1)
+        key("Escape")
+        off = mode(0)
+        time.sleep(0.5)
+        check("--keys=mpv: Esc on a fullscreen video leaves fullscreen, blik runs on (T-195)",
+              on and off and b.proc.poll() is None, (on, off, b.proc.poll(), b.lines("blik: video fullscreen")))
+        key("Return")
+        nxt = wait_for(lambda: [x for x in b.lines("blik: showing ") if "c-photo" in x], 4)
+        check("--keys=mpv: Enter on a video shows the next file, not the grid (T-195)",
+              nxt and b.proc.poll() is None, [x for x in b.out if x.startswith(("blik: showing", "blik: grid"))][-3:])
+    finally:
+        b.stop()
+
+
 PARITY_KEYS = ["space", "space", "m", "m", "9", "0", "bracketright", "bracketleft", "period", "comma",
                "space", "Right", "Left", "shift+Right", "shift+Left", "Down", "Home", "Page_Up", "Page_Down",
                "l", "l", "l", "f", "f", "Up"]
@@ -2725,7 +2764,7 @@ def main():
                  "load": lambda: load_part(rig),
                  "off": lambda: off_part(rig), "profile": lambda: profile_part(rig, kb),
                  "end": lambda: end_part(rig, kb, ptr), "hint": lambda: hint_part(rig, kb),
-                 "fullscreen": lambda: fullscreen_part(rig, kb),
+                 "fullscreen": lambda: fullscreen_part(rig, kb), "mpvkeys": lambda: mpvkeys_part(rig, kb),
                  "riffle": lambda: riffle_part(rig, kb), "parity": lambda: parity_part(rig, kb),
                  "grid": lambda: grid_part(rig), "gridshow": lambda: gridshow_part(rig, kb),
                  "loadlist": lambda: loadlist_part(rig),

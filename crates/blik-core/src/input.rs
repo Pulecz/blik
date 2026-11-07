@@ -986,6 +986,11 @@ const MPV_PROFILE: &[(Mode, &str, &str)] = &[
     (Mode::Grid, "shift+enter", "toggle_grid"),
     (Mode::Grid, "delete", "none"),
     (Mode::Compare, "ctrl+d", "compare_link"),
+    // On a video (T-195, D-247): the same rule, Esc never quits, Enter is the next file, Delete
+    // reaches mpv (its on-screen controls' key); every other video key is mpv's already (D-180).
+    (Mode::Video, "esc", "fullscreen_off"),
+    (Mode::Video, "enter", "next"),
+    (Mode::Video, "delete", "none"),
 ];
 
 impl KeyProfile {
@@ -1659,7 +1664,7 @@ impl Keymap {
     /// (none for a built-in profile; a unit test holds that).
     pub fn apply_profile(&mut self, profile: KeyProfile) -> Vec<String> {
         let mut warnings = Vec::new();
-        for mode in [Mode::Viewer, Mode::Grid, Mode::Compare] {
+        for mode in [Mode::Viewer, Mode::Grid, Mode::Compare, Mode::Video] {
             let entries: Vec<(String, String)> = profile
                 .entries()
                 .iter()
@@ -2588,6 +2593,14 @@ mod tests {
         assert_eq!(c("ctrl+d"), Some(Command::CompareLink));
         assert_eq!(c("esc"), Some(Command::CompareToggle));
         assert_eq!(c("delete"), None);
+        // On a video (T-195, D-247): Esc leaves fullscreen, Enter the next file, Delete goes to mpv.
+        let vid = |s: &str| km.lookup(Mode::Video, &ch(s));
+        assert_eq!(vid("esc"), Some(Command::FullscreenOff));
+        assert_eq!(vid("enter"), Some(Command::Next));
+        assert_eq!(vid("delete"), None);
+        assert!(!km.video_takes(&ch("delete"), false));
+        assert_eq!(vid("q"), Some(Command::Quit));
+        assert_eq!(vid("ctrl+m"), Some(Command::MarkToggle));
         // Without the profile, the defaults are untouched.
         let d = Keymap::defaults();
         assert_eq!(
@@ -2596,6 +2609,12 @@ mod tests {
         );
         assert_eq!(d.lookup(Mode::Viewer, &ch("esc")), Some(Command::Quit));
         assert_eq!(d.lookup(Mode::Viewer, &ch("delete")), Some(Command::Trash));
+        assert_eq!(d.lookup(Mode::Video, &ch("esc")), Some(Command::Quit));
+        assert_eq!(
+            d.lookup(Mode::Video, &ch("enter")),
+            Some(Command::ToggleGrid)
+        );
+        assert_eq!(d.lookup(Mode::Video, &ch("delete")), Some(Command::Trash));
     }
 
     #[test]
