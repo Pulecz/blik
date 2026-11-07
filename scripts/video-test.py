@@ -181,6 +181,26 @@ def keys_part(rig, kb, ptr):
         ipc.cmd("seek", 10, "absolute+exact")
         time.sleep(0.4)
         check("IPC seek reaches the video", abs((ipc.get("time-pos") or 0) - 10) < 0.2, ipc.get("time-pos"))
+        # T-188: a short seek while paused starts and ends between two of blik's polls; mpv sends
+        # seeking true then false, and so must blik (video-bench's seek rows wait on the false)
+        # (B-51: keyframe seeks in a playing video, some over before blik's next frame)
+        ipc.cmd("set_property", "pause", False)
+        ipc.cmd("observe_property", 8, "seeking")
+        time.sleep(0.3)
+        with ipc.lock:
+            n0 = len(ipc.events)
+        for i in range(10):
+            ipc.cmd("seek", 2 + (i % 2), "absolute")
+            time.sleep(0.4)
+        with ipc.lock:
+            seen = [e.get("data") for e in ipc.events[n0:] if e.get("id") == 8]
+        pairs = sum(1 for a, b in zip(seen, seen[1:]) if a is True and b is False)
+        check("observe_property seeking: each of 10 keyframe seeks sends true, then false (T-188)", pairs == 10,
+              f"{pairs} pairs: {seen}")
+        ipc.cmd("unobserve_property", 8)
+        ipc.cmd("set_property", "pause", True)
+        ipc.cmd("seek", 10, "absolute+exact")
+        time.sleep(0.4)
         for key, want in (("Right", 15), ("Left", 10), ("Up", 28), ("Down", 0)):
             tap(key)
             pos = ipc.get("time-pos")

@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0245 | 2026-11-07 | A short seek's `seeking` true / false reaches the socket (T-188): libmpv's own seek starts counted, a seek between two reads sends both lines; B-62 headless 18 / 18 seek rows valid; blik's seek 3x mpv's opens T-191; T-190 closed as z20's box | (this) | D-135, D-190 |
 | 0244 | 2026-11-07 | The sizes next goes to another scene (T-186): public-sizes' next a-1mp -> c-24mp (60.3 of 255 apart at 64x48, the old pair 3.1); `make-sets.py --check-next`; the five earlier rows marked | (this) | - |
 | 0243 | 2026-11-07 | A held key waits for the picture (T-185): a repeat of next / prev is dropped while the picture under the cursor is not on screen; `just ipc-test` 226/226 with a slow loopback route, the control on 0.6.67 skipped pictures 7-29 | (this) | D-240 |
 | 0242 | 2026-11-07 | The way back from a comic book shown (T-189): the opened book's line "NAME: N pages - alt+up goes back" and Go > Leave the comic book with its key, greyed outside a book; `just ipc-test` 218/218 | (this) | D-239 |

@@ -21,7 +21,7 @@ use eframe::egui;
 use eframe::glow::{self, HasContext};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 
 use blik_core::DecodeError;
@@ -471,6 +471,8 @@ pub enum Role {
 
 /// The observe id of `video-params/aspect` (the layout's shape of a tile).
 const ASPECT_ID: u64 = 1;
+/// `seeking`'s observe id on the event thread (T-188).
+const SEEKING_ID: u64 = 2;
 
 /// Set by libmpv's update callback (which may not call back into mpv): a frame or a redraw is due.
 struct Wake {
@@ -556,6 +558,9 @@ pub struct Video {
     near: Option<(Option<String>, Option<String>)>,
     /// The video's display aspect (width / height) as f32 bits, 0 until mpv reports it (T-161).
     aspect: Arc<AtomicU32>,
+    /// Seeks libmpv started (its `seeking` true events), counted on the event thread, so the socket
+    /// can report a seek that began and ended between two of its polls (T-188).
+    seeks: Arc<AtomicU64>,
     verbose: bool,
 }
 
@@ -688,11 +693,24 @@ impl Video {
                 ffi::FORMAT_DOUBLE_OBSERVE,
             )
         };
+        // a seek that starts and ends between two socket polls still reaches a controller (T-188)
+        let seeks = Arc::new(AtomicU64::new(0));
+        let name = CString::new("seeking").expect("no NUL");
+        // SAFETY: valid handle, a NUL-terminated name
+        unsafe {
+            ffi::mpv_observe_property(
+                handle.0,
+                SEEKING_ID,
+                name.as_ptr(),
+                ffi::FORMAT_FLAG_OBSERVE,
+            )
+        };
         let events = {
             let h = Arc::clone(&handle);
             let flag = Arc::clone(&shutdown);
             let playing = Arc::clone(&started);
             let shape = Arc::clone(&aspect);
+            let seek_count = Arc::clone(&seeks);
             let ctx = ctx.clone();
             std::thread::Builder::new()
                 .name("blik-mpv-events".into())
@@ -719,6 +737,17 @@ impl Video {
                                 0.0
                             };
                             shape.store(v.to_bits(), Ordering::Release);
+                        }
+                        ffi::EVENT_PROPERTY_CHANGE if ev.reply_userdata == SEEKING_ID => {
+                            // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
+                            let prop = unsafe { &*(ev.data as *const ffi::mpv_event_property) };
+                            // SAFETY: a FLAG's data points at an int
+                            if prop.format == ffi::FORMAT_FLAG_OBSERVE
+                                && !prop.data.is_null()
+                                && unsafe { *(prop.data as *const c_int) } != 0
+                            {
+                                seek_count.fetch_add(1, Ordering::AcqRel);
+                            }
                         }
                         _ => {}
                     }
@@ -749,8 +778,14 @@ impl Video {
             pos: 0,
             near: None,
             aspect,
+            seeks,
             verbose,
         })
+    }
+
+    /// How many seeks libmpv has started since this core came up (T-188).
+    pub fn seek_starts(&self) -> u64 {
+        self.seeks.load(Ordering::Acquire)
     }
 
     /// The video's display aspect (width / height), None until mpv reports it (T-161).

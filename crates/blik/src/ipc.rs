@@ -25,6 +25,13 @@ use serde_json::{json, Value};
 use crate::video;
 use crate::App;
 
+/// T-188: whether `seeking` went true and back to false unseen between two polls: the video
+/// started a seek since the last poll (`starts` past `seen`) while both reads said false.
+fn seek_missed(seen: Option<u64>, starts: u64, last: Option<&Value>, now: &Value) -> bool {
+    let off = Value::Bool(false);
+    seen.is_some_and(|s| starts > s) && last == Some(&off) && *now == off
+}
+
 /// What a client thread hands the window.
 pub enum Incoming {
     Line { client: u64, line: String },
@@ -255,6 +262,8 @@ struct Observer {
     id: i64,
     prop: Prop,
     last: Option<Value>,
+    /// For `seeking` (T-188): the video's seek starts already reported (None = not read yet).
+    seeks: Option<u64>,
 }
 
 /// What the window keeps for its controllers.
@@ -391,6 +400,8 @@ impl App {
             .iter()
             .map(|o| self.prop_value(target, &o.prop, ctx))
             .collect();
+        let seek_starts = self.video_seek_starts(target);
+        let verbose = self.verbose;
         let Some(st) = self.ipc_at_mut(target) else {
             return;
         };
@@ -398,11 +409,45 @@ impl App {
             server, observers, ..
         } = st;
         for (o, v) in observers.iter_mut().zip(values) {
+            if o.prop.name() == "seeking" {
+                // T-188: a seek that started and ended between two polls reads false both times;
+                // mpv sent true then false, so blik does too
+                let starts = seek_starts.unwrap_or(0);
+                if seek_missed(o.seeks, starts, o.last.as_ref(), &v) {
+                    if verbose {
+                        println!("blik: socket: a seek began and ended between two polls (T-188)");
+                    }
+                    server.send(
+                        o.client,
+                        proto::event_property(o.id, "seeking", &json!(true)),
+                    );
+                    server.send(o.client, proto::event_property(o.id, "seeking", &v));
+                }
+                o.seeks = Some(starts);
+            }
             if o.last.as_ref() != Some(&v) {
                 server.send(o.client, proto::event_property(o.id, o.prop.name(), &v));
                 o.last = Some(v);
             }
         }
+    }
+
+    /// The seeks the video behind `target` has started (T-188); None without a video.
+    fn video_seek_starts(&self, target: Target) -> Option<u64> {
+        #[cfg(feature = "video")]
+        {
+            if let Target::Tile(n) = target {
+                return self.tile_video(n).map(video::Video::seek_starts);
+            }
+            if self.video_tiles.is_some() {
+                return self.tiles_focused_video().map(video::Video::seek_starts);
+            }
+            if self.video_shown().is_some() {
+                return self.video.as_ref().map(video::Video::seek_starts);
+            }
+        }
+        let _ = target;
+        None
     }
 
     /// A key a controller bound: run its command and report true (the key is used up). The focused
@@ -545,6 +590,7 @@ impl App {
                         id,
                         prop,
                         last: None,
+                        seeks: None,
                     });
                 }
             }
@@ -898,6 +944,22 @@ fn mpv_line(v: &video::Video, line: &str) -> Option<Result<Value, String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_seek_between_two_polls_is_reported_once() {
+        let off = json!(false);
+        let on = json!(true);
+        // a seek started since the last poll, both reads false: missed, reported
+        assert!(seek_missed(Some(3), 4, Some(&off), &off));
+        // no seek started
+        assert!(!seek_missed(Some(4), 4, Some(&off), &off));
+        // the poll saw it (true now, or true before): the ordinary change carries it
+        assert!(!seek_missed(Some(3), 4, Some(&off), &on));
+        assert!(!seek_missed(Some(3), 4, Some(&on), &off));
+        // the first poll after observe_property, and a new core whose count restarted
+        assert!(!seek_missed(None, 4, None, &off));
+        assert!(!seek_missed(Some(9), 1, Some(&off), &off));
+    }
 
     /// Under the temp dir like main's tests: a socket path must stay under 108 bytes.
     fn scratch(name: &str) -> PathBuf {

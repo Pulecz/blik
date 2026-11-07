@@ -72,6 +72,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-57 | 2026-11-06 | blik HEAD vs swayimg vs qView, `bench.py --set public-riffle --riffle --runs 10` with `<csv>.riffle.jsonl` (T-175's per-picture record) | testpc, z20, laptop | same section: blik e6ea68b; pictures a second blik / qView / swayimg testpc 17.9 / 16.6 / 10.9, laptop 18.7 / 22.4 / 16.2, z20 1.7 / 7.3 / 0.1; blik showed 182 / 190 of 236 in every run, in order, none skipped, about one per three refreshes (T-187); z20 17-21 shown, then nothing: the centre's decodes landed after the cursor had left (T-185); z20 and laptop batches ended by `probe died` (bench_kit T-129) | 0239 |
 | B-58 | 2026-11-06 | swayimg, `bench.py --set public-sizes --viewers swayimg --next --runs 15 --probe-trace` with sway's debug log, then one swayimg run by hand with `WAYLAND_DEBUG=1` (bench.py drops a contender's stderr) | z20 | same section: 2 of 15 runs (next not detected, then `probe died`); swayimg commits the next picture 85 ms after the key (WAYLAND_DEBUG); public-sizes' a-1mp and b-12mp are one photo at two sizes (mean difference 1.1 of 255 at 64x48), the failure shot the same: the next is invisible at fit size, the bench's set (T-152 -> T-186); its public-sizes next was a-1mp -> b-12mp, one photo (T-186) | 0239 |
 | B-59 | 2026-11-07 | blik 0.6.66 (ef8bb31, the bench build) vs mpv 0.41.0, `video-bench.py --players blik,mpv --clips 'vhd-*-h264*' --pairs 5 --no-grid --tag b59` (both conditions) after one unrecorded warm-up pair | z20 | section "B-59, z20: blik vs mpv on 1080p H.264 again": `--judge` 5 PASS / 1 FAIL, 0 drops; fullscreen blik / mpv 1.11 / 1.26 / 1.18x (B-54 1.63 / 1.59 / 1.54x): T-172's FAIL does not repeat; mpv fell by up to 30 % since B-54 too (the box, which state UNVERIFIED: the ratio compares, the CPU does not); window 1.19 / 1.53 / 1.48x, leningradskaya-aerial the FAIL (T-190); first frame 918 / 527 ms, seek 10 s 294 / 98 ms | journal 0241 |
+| B-62 | 2026-11-07 | blik 0.6.67 + T-188 (3fb55a3's tree with the seeking count, binary sha256 e54329f8...; the manifest's head f355c90 is the repository's at the run's end, T-186's bench-only commit landed during it) vs mpv 0.41.0, `video-bench.py --rig headless --players blik,mpv --clips 'vhd-*-h264*' --pairs 3 --no-grid --tag b62` (both conditions) | desktop (headless) | section "B-62, desktop headless: 1080p H.264 in both conditions": `--judge` 6 PASS, 0 drops; blik / mpv fullscreen 1.44 / 1.44 / 1.50x, window 1.52 / 1.85 / 1.66x, +1.2 to +1.5 points of a core in both: the window's ratio is mpv's smaller draw, blik's extra is flat (T-190 closed); seek rows 18 / 18 valid a player (T-188); seek 10 s 308 / 101 ms (T-191) | 0245 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -467,6 +468,31 @@ desktop under `~/tmp/bench-2026-11-07-blik/z20/blik-b59/`).
 - Read: fullscreen fell from 1.54-1.63x to 1.11-1.26x on all three clips, so T-172's FAIL does not
   repeat on 0.6.66. In the window the ratio fell on granvia-snow and rose on the other two, and
   it sits above the same clip's fullscreen ratio on all three, where B-54's sat below (T-190).
+
+## B-62, desktop headless: 1080p H.264 in both conditions (2026-11-07)
+For T-188 (every seek row valid with the seeking count) and T-190 (z20's window FAIL, B-59: does
+blik's window cost more against mpv than its fullscreen?). blik 0.6.67 + T-188's change, built by
+`just video-test` (binary sha256 e54329f8...), against mpv 0.41.0, on bench_kit's private sway
+(3440 x 1416, vaapi), 06:42-07:07, the three 1080p H.264 clips of public-videos-1, 3
+pairs in both conditions, no warm-up pair. Rig preflight ok; this session ran light edits only
+during it (a 3 s bench self-test, a few vips thumbnails, two commits).
+- Valid: 312 rows, 0 invalid; seek rows 18 / 18 a player (T-188's done-when).
+- `--judge`: 6 PASS, 0 drops for both players. CPU blik / mpv %, medians of 3:
+  - granvia-snow fullscreen 3.8 / 2.6 = 1.44x, +1.2; window 3.4 / 2.2 = 1.52x, +1.2
+  - leningradskaya-aerial fullscreen 4.1 / 2.8 = 1.44x, +1.2; window 3.2 / 1.8 = 1.85x, +1.5
+  - supertree-night fullscreen 4.2 / 2.8 = 1.50x, +1.4; window 3.6 / 2.1 = 1.66x, +1.4
+- Threads (the CSV notes, medians of 9): blik's window thread 2.0 % fullscreen, 1.8 % window;
+  mpv's vo 1.2 / 0.8 %; blik's core and mpv's core 0.4 % in both.
+- Times, medians blik / mpv over 18 runs: first frame 302 / 132 ms, seek 10 s 308 / 101 ms,
+  seek 2 s 302 / 102 ms; blik's seeks fall near 210, 300 and 507 ms (T-191).
+- Read: here too the window's ratio sits above the fullscreen's, but the gap in points does not
+  move (+1.2 to +1.5 in both): mpv's vo draws less in the smaller window (1.2 -> 0.8 %), blik's
+  window thread hardly less (2.0 -> 1.8 %), so the ratio grows from the smaller denominator. blik's
+  own CPU in the window is below its fullscreen here (3.2 against 4.1 % on leningradskaya-aerial);
+  on z20 it was above (12.2 against 10.9 %) and its gap in points doubled (+2.2 -> +4.2). That
+  growth does not repeat on desktop: z20's box (its Intel GPU's window path, UNVERIFIED), and T-190
+  closes by its done-when. blik's flat extra of a point or so is its own window thread's work per
+  frame (2.0 against mpv's vo 1.2 %), what part of it is egui's frame around the video UNVERIFIED.
 
 ## T-126: one frame per video frame, headless (2026-11-06, B-53)
 blik asked egui for `request_repaint()` on each libmpv update, and egui answers that with a second
