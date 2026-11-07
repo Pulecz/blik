@@ -22,23 +22,7 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-105** (2026-11-07, tags 0.6.68; closes T-180, T-181) blik 0.6.68: two-page spreads and
-  manga read right to left. `b` turns spreads on for the session: the cover, a landscape page and
-  the last page show alone, two portrait pages side by side; `shift+b` moves the pairing by a page;
-  Left / Right move by a spread and the position names both pages ("2-3/9"). A book whose
-  ComicInfo.xml says Manga = YesAndRightToLeft opens right to left: Left goes on, a pair's first
-  page on the right; `alt+b` flips the order. View > Pages lists the three keys. Also in this
-  release, nothing to look at: a held key waits for each picture (T-185), the socket's `seeking`
-  after a short seek (T-188). The session checked the keys headless (`just ipc-test`, the
-  installed-test on this package) and built the package itself (D-228); you install it and look.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.68-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h105.sh` (about 3 minutes; it stops
-     at once if 0.6.68 is not installed). It makes two books of numbered colour cards in
-     ~/tmp/blik_test/h105 (removed at the end): spreads.cbz (9 pages, page 5 wide) and manga.cbz
-     (5 pages, marked right to left). In spreads.cbz: b, Right four times, Left three times,
-     shift+b, Right, F10 > View > Pages, q (five y/n). In manga.cbz: read the bottom line, Left,
-     Right, b, Left, alt+b, Right, q (four y/n). Then a notes line.
-  Report back: "done" (the session reads h105.log).
+(none)
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no

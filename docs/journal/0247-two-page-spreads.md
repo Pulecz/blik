@@ -101,3 +101,12 @@ three keys beside their rows.
 - `just ipc-test` (the `spread:` checks: the walk 1, 2-3, 4, 5, 6-7, 8, 9 and back, the pixels of a
   pair, shift+b, the refusal in a folder).
 - On a screen: the owner's H-105.
+
+## The owner's package test (H-105, 2026-11-07)
+- The installed package 0.6.68-1: `blik --version` CHECK ok; /usr/bin/blik sha256 418b6ecf... is
+  the binary the installed-test ran on (D-228).
+- On screen, spreads.cbz (9 numbered cards, page 5 wide): after b and Right, pages 2 and 3 side by
+  side, 2 on the left, one height: yes; Right x3 showed 4 alone, 5 alone, then 6-7: yes; Left went
+  back through 5, 4, then 2-3: yes; shift+b on 2-3 showed 2 alone with its line, the next Right
+  3-4: yes; View > Pages listed the three rows with b, shift+b and alt+b: yes. Notes: none.
+- The owner: "h105 done". Tagged v0.6.68.

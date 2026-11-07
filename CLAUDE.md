@@ -234,7 +234,7 @@ A held key waits for the picture (T-185, D-240, journal 0243); public-sizes' nex
 (T-186, journal 0244); a short seek's `seeking` edges reach the socket (T-188, journal 0245; B-62: T-190
 closed as z20's box, T-191 opened); per-frame lines for the kit (T-187, T-184, journal 0246; B-60 / B-61
 asked); two-page spreads on b and manga right to left (T-180, T-181, D-241, D-242, journals 0247, 0248)
-= 0.6.68 (H-105).
+= 0.6.68 TAGGED (H-105).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

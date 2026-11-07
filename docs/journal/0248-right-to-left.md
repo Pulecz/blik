@@ -71,3 +71,11 @@ the book reads left to right and `--verbose` says why.
 - `cargo test -p blik-core --features comics comicinfo`.
 - `just ipc-test` (the `manga:` checks).
 - On a screen: the owner's H-105.
+
+## The owner's package test (H-105, 2026-11-07)
+- The same package and script as journal 0247's H-105. On screen, manga.cbz (5 cards, ComicInfo.xml
+  Manga = YesAndRightToLeft): the line "manga.cbz: 5 pages, right to left - alt+up goes back": yes;
+  Left went to page 2, Right back to page 1: yes; after b and Left, pages 2 and 3 together with 2 on
+  the right: yes; after alt+b (its line "reading order: left to right") Right went on to page 4:
+  yes. Notes: none.
+- The owner: "h105 done". Tagged v0.6.68.
