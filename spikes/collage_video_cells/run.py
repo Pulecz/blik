@@ -209,6 +209,8 @@ def main():
     ap.add_argument("--sound", choices=("all", "focused"), default="all")
     ap.add_argument("--dry", action="store_true", help="2 cells (4 entries), 1 run each, 8 s: does every core answer")
     ap.add_argument("--tag", default="s28")
+    ap.add_argument("--gate-secs", type=float, default=300.0,
+                    help="how long a run waits for the rig preflight before the series stops")
     ap.add_argument("--warmup", action="store_true",
                     help="bar 2: one unrecorded warm-up run per mode (cells, tiles) before the judged runs")
     a = ap.parse_args()
@@ -238,8 +240,8 @@ def main():
     out, warm = [], []
     try:
         for mode in (("cells", "tiles") if a.warmup else ()):
-            if not wait_quiet():
-                print("FAIL  the rig preflight did not pass for 300 s: stopped", flush=True)
+            if not wait_quiet(a.gate_secs):
+                print(f"FAIL  the rig preflight did not pass for {a.gate_secs:.0f} s: stopped", flush=True)
                 return 1
             r = one(rig, mode, -1, entries, secs, a.sound)
             r["load1_start"] = round(os.getloadavg()[0], 2)
@@ -247,8 +249,8 @@ def main():
             warm.append(r)
         for run in range(runs):
             for mode in (("cells", "tiles") if run % 2 == 0 else ("tiles", "cells")):
-                if not wait_quiet():
-                    print("FAIL  the rig preflight did not pass for 300 s: stopped", flush=True)
+                if not wait_quiet(a.gate_secs):
+                    print(f"FAIL  the rig preflight did not pass for {a.gate_secs:.0f} s: stopped", flush=True)
                     return 1
                 r = one(rig, mode, run, entries, secs, a.sound)
                 r["load1_start"] = round(os.getloadavg()[0], 2)
