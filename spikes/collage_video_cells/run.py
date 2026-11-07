@@ -11,7 +11,11 @@ playback-restart).
 usage (from blik's root, after `cargo build --release --offline` in spikes/collage_video_cells):
     python -I ../bench_kit/tools/busy.py -- python -I spikes/collage_video_cells/run.py --dry
     python -I ../bench_kit/tools/busy.py -- python -I spikes/collage_video_cells/run.py [--runs 3] [--secs 30]
-Prints one `RUN {json}` line per run, writes results/<date>-<tag>.csv and the bar's lines.
+        [--warmup] [--tag s28]
+Prints one `RUN {json}` line per run (`WARMUP {json}` for bar 2's unrecorded warm-ups, judged never),
+writes results/<date>-<tag>.csv (refuses an existing one) and the bar's lines. Each run line's
+`drops_at` places every rise of a cell's drop count: ms from the measure's start and from that cell's
+own switch (its first eof end-file; negative before it).
 """
 
 import argparse
@@ -63,6 +67,16 @@ def rss_kib(pid):
     return 0
 
 
+def switch_ends(lines):
+    """Per cell: the spike's ms of its first eof end-file (the switch)."""
+    ends = {}
+    for line in lines:
+        m = EVENT.match(line)
+        if m and m[2] == "end-file" and m[3] == "0" and int(m[1]) not in ends:
+            ends[int(m[1])] = float(m[4])
+    return ends
+
+
 def gaps(lines):
     """Per cell: ms from its first eof end-file to the next playback-restart (None if no switch came)."""
     ends, out = {}, {}
@@ -104,13 +118,17 @@ def one(rig, mode, run, entries, secs, sound):
         last = [{k: ipc.get(k) or 0 for k in COUNTERS} for ipc in ipcs]
         vram = gtt = rss = 0
         sampled = False
+        rises = []  # (cell, frames, ms since the spike's start; Proc.t0 is taken just before its spawn)
         while time.monotonic() - w0 < secs:
             time.sleep(0.25)
             for i, ipc in enumerate(ipcs):
                 now = {k: ipc.get(k) or 0 for k in COUNTERS}
                 for k in COUNTERS:
                     # a value below the last one is a new file's counter, started again at 0
-                    sums[i][k] += now[k] - last[i][k] if now[k] >= last[i][k] else now[k]
+                    step = now[k] - last[i][k] if now[k] >= last[i][k] else now[k]
+                    sums[i][k] += step
+                    if k == "frame-drop-count" and step > 0:
+                        rises.append((i, step, (time.monotonic() - p.t0) * 1000))
                 last[i] = now
             if not sampled and time.monotonic() - w0 >= secs / 2:
                 v, g = kit_gpumem.process_kib(pid)
@@ -139,6 +157,11 @@ def one(rig, mode, run, entries, secs, sound):
         p.stop()  # by the recorded pid only
         g = gaps(p.out)
         res["gap_ms"] = [g.get(i) for i in range(n)]
+        if "secs" in res:
+            ends, start = switch_ends(p.out), (w0 - p.t0) * 1000
+            res["drops_at"] = [{"cell": i, "frames": k, "t_ms": round(t - start),
+                                "from_switch_ms": round(t - ends[i]) if i in ends else None}
+                               for i, k, t in rises]
         if "error" in res:
             res["log"] = p.out[-4:]
         time.sleep(1.0)
@@ -170,6 +193,10 @@ def bar(runs, n):
         lines.append((f"(reported) {mode}: switch gap end-file -> first frame", True,
                       f"median {statistics.median(g):.0f} ms, max {max(g):.0f} ms over {len(g)} switches"
                       if g else "no switch seen"))
+    at = [(r["run"], d["cell"], d["frames"], d["t_ms"], d["from_switch_ms"]) for r in cells
+          for d in r.get("drops_at", [])]
+    lines.append(("(reported) cells: where the drops fell (run, cell, frames, ms from start, ms from switch)",
+                  True, at or "none"))
     hw = [c["hwdec"] for r in cells for c in r["cells"]]
     lines.append(("hardware decode on every core", all(h and h != "no" for h in hw), sorted(set(map(str, hw)))))
     return lines
@@ -182,6 +209,8 @@ def main():
     ap.add_argument("--sound", choices=("all", "focused"), default="all")
     ap.add_argument("--dry", action="store_true", help="2 cells (4 entries), 1 run each, 8 s: does every core answer")
     ap.add_argument("--tag", default="s28")
+    ap.add_argument("--warmup", action="store_true",
+                    help="bar 2: one unrecorded warm-up run per mode (cells, tiles) before the judged runs")
     a = ap.parse_args()
     if not SPIKE.exists():
         print(f"no {SPIKE}: cargo build --release --offline in spikes/collage_video_cells", file=sys.stderr)
@@ -193,6 +222,10 @@ def main():
         return 2
     entries = clips + clips[3:] + clips[:3]
     runs, secs = (1, 8.0) if a.dry else (a.runs, a.secs)
+    path = RESULTS / f"{datetime.date.today()}-{a.tag}.csv"
+    if not a.dry and path.exists():
+        print(f"{path.relative_to(ROOT)} exists: pick another --tag (never overwritten)", file=sys.stderr)
+        return 2
     if a.dry:
         entries = [clips[0], clips[1], clips[2], clips[3]]
     sys.path.insert(0, str(KIT))
@@ -202,8 +235,16 @@ def main():
     SCRATCH.mkdir(parents=True, exist_ok=True)
     rig = kit_rig.Rig("s28", SCRATCH / "rig")
     rig.up(gui=True, audio=True)
-    out = []
+    out, warm = [], []
     try:
+        for mode in (("cells", "tiles") if a.warmup else ()):
+            if not wait_quiet():
+                print("FAIL  the rig preflight did not pass for 300 s: stopped", flush=True)
+                return 1
+            r = one(rig, mode, -1, entries, secs, a.sound)
+            r["load1_start"] = round(os.getloadavg()[0], 2)
+            print("WARMUP " + json.dumps(r), flush=True)
+            warm.append(r)
         for run in range(runs):
             for mode in (("cells", "tiles") if run % 2 == 0 else ("tiles", "cells")):
                 if not wait_quiet():
@@ -218,12 +259,11 @@ def main():
     if a.dry:
         return 0
     RESULTS.mkdir(parents=True, exist_ok=True)
-    path = RESULTS / f"{datetime.date.today()}-{a.tag}.csv"
-    with path.open("w", newline="") as f:
+    with path.open("x", newline="") as f:
         w = csv.writer(f)
         w.writerow(["run", "mode", "cell", "path", "secs", *COUNTERS, "hwdec", "ao", "mute", "gap_ms",
                     "cpu_pct", "rss_kib", "vram_kib", "gtt_kib", "error"])
-        for r in out:
+        for r in warm + out:  # the warm-ups' rows carry run -1
             for c in r.get("cells") or [{}]:
                 i = c.get("cell")
                 gap = r.get("gap_ms", [])[i] if i is not None and i < len(r.get("gap_ms", [])) else None
@@ -232,6 +272,9 @@ def main():
                             r.get("vram_kib"), r.get("gtt_kib"), r.get("error", "")])
     print(f"wrote {path.relative_to(ROOT)}")
     lines = bar(out, len(entries) // 2)
+    for r in warm:
+        drops = [c["frame-drop-count"] for c in r.get("cells", [])]
+        print(f"WARMUP {r['mode']}: dropped {drops}, at {r.get('drops_at')}, error {r.get('error')} (never judged)")
     for name, ok, detail in lines:
         print(f"{'PASS' if ok else 'FAIL'}  {name}  -- {detail}")
     print(f"Verdict: {'PASS' if all(ok for _, ok, _ in lines) else 'FAIL'}")
