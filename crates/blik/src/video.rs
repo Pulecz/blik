@@ -69,7 +69,6 @@ mod ffi {
     }
 
     /// mpv_node (client.h): a property in its own type; the union read by `format`.
-    #[cfg(feature = "ipc")]
     #[repr(C)]
     pub union NodeU {
         pub string: *mut c_char,
@@ -78,32 +77,23 @@ mod ffi {
         pub double: c_double,
         pub list: *mut NodeList,
     }
-    #[cfg(feature = "ipc")]
     #[repr(C)]
     pub struct Node {
         pub u: NodeU,
         pub format: c_int,
     }
-    #[cfg(feature = "ipc")]
     #[repr(C)]
     pub struct NodeList {
         pub num: c_int,
         pub values: *mut Node,
         pub keys: *mut *mut c_char,
     }
-    #[cfg(feature = "ipc")]
     pub const FORMAT_STRING: c_int = 1;
-    #[cfg(feature = "ipc")]
     pub const FORMAT_FLAG: c_int = 3;
-    #[cfg(feature = "ipc")]
     pub const FORMAT_INT64: c_int = 4;
-    #[cfg(feature = "ipc")]
     pub const FORMAT_DOUBLE: c_int = 5;
-    #[cfg(feature = "ipc")]
     pub const FORMAT_NODE: c_int = 6;
-    #[cfg(feature = "ipc")]
     pub const FORMAT_NODE_ARRAY: c_int = 7;
-    #[cfg(feature = "ipc")]
     pub const FORMAT_NODE_MAP: c_int = 8;
 
     pub const PARAM_INVALID: c_int = 0;
@@ -150,10 +140,8 @@ mod ffi {
         mpv_terminate_destroy: unsafe extern "C" fn(*mut mpv_handle),
         mpv_set_option_string:
             unsafe extern "C" fn(*mut mpv_handle, *const c_char, *const c_char) -> c_int,
-        #[cfg(feature = "ipc")]
         mpv_get_property:
             unsafe extern "C" fn(*mut mpv_handle, *const c_char, c_int, *mut c_void) -> c_int,
-        #[cfg(feature = "ipc")]
         mpv_free_node_contents: unsafe extern "C" fn(*mut Node),
         mpv_set_property_string:
             unsafe extern "C" fn(*mut mpv_handle, *const c_char, *const c_char) -> c_int,
@@ -216,9 +204,7 @@ mod ffi {
             mpv_initialize: sym(h, c"mpv_initialize")?,
             mpv_terminate_destroy: sym(h, c"mpv_terminate_destroy")?,
             mpv_set_option_string: sym(h, c"mpv_set_option_string")?,
-            #[cfg(feature = "ipc")]
             mpv_get_property: sym(h, c"mpv_get_property")?,
-            #[cfg(feature = "ipc")]
             mpv_free_node_contents: sym(h, c"mpv_free_node_contents")?,
             mpv_set_property_string: sym(h, c"mpv_set_property_string")?,
             mpv_command: sym(h, c"mpv_command")?,
@@ -291,7 +277,6 @@ mod ffi {
         unsafe { (lib().mpv_set_option_string)(ctx, name, data) }
     }
 
-    #[cfg(feature = "ipc")]
     pub unsafe fn mpv_get_property(
         ctx: *mut mpv_handle,
         name: *const c_char,
@@ -302,7 +287,6 @@ mod ffi {
         unsafe { (lib().mpv_get_property)(ctx, name, format, data) }
     }
 
-    #[cfg(feature = "ipc")]
     pub unsafe fn mpv_free_node_contents(node: *mut Node) {
         // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
         unsafe { (lib().mpv_free_node_contents)(node) }
@@ -482,6 +466,8 @@ const PAUSE_ID: u64 = 5;
 const TIME_POS_ID: u64 = 6;
 /// `fullscreen` (T-196): mpv's f and double click set it; the viewer's window follows.
 const FULLSCREEN_ID: u64 = 7;
+/// `duration` (T-197): a key that seeks past it ends the video at once, as mpv without keep-open.
+const DURATION_ID: u64 = 8;
 /// A socket observer's observe ids start here (T-192), one per property name.
 #[cfg(feature = "ipc")]
 const OBSERVE_BASE: u64 = 1000;
@@ -509,6 +495,11 @@ struct Mirror {
     seeking: AtomicBool,
     /// `fullscreen` (T-196), as `pause`: `PAUSE_UNKNOWN`, 1 off, 2 on.
     fullscreen: AtomicU8,
+    /// `duration` as f64 bits, NaN while unknown (T-197).
+    duration: AtomicU64,
+    /// The keys whose mpv binding seeks ahead by N seconds (T-197), read once on the calls thread
+    /// from `input-bindings` (mpv's defaults and input.conf), never by the window thread.
+    ahead: std::sync::OnceLock<std::collections::HashMap<String, f64>>,
     /// The properties a socket observes (T-192).
     #[cfg(feature = "ipc")]
     observed: Mutex<Observed>,
@@ -523,6 +514,8 @@ impl Mirror {
             time_pos: AtomicU64::new(f64::NAN.to_bits()),
             seeking: AtomicBool::new(false),
             fullscreen: AtomicU8::new(PAUSE_UNKNOWN),
+            duration: AtomicU64::new(f64::NAN.to_bits()),
+            ahead: std::sync::OnceLock::new(),
             #[cfg(feature = "ipc")]
             observed: Mutex::new(Observed::default()),
         }
@@ -564,14 +557,19 @@ impl Mirror {
                 };
                 to.store(on, Ordering::Release);
             }
-            TIME_POS_ID => {
+            TIME_POS_ID | DURATION_ID => {
                 let t = if have(ffi::FORMAT_DOUBLE_OBSERVE) {
                     // SAFETY: a DOUBLE's data points at a double
                     unsafe { *(prop.data as *const f64) }
                 } else {
                     f64::NAN
                 };
-                self.time_pos.store(t.to_bits(), Ordering::Release);
+                let to = if id == TIME_POS_ID {
+                    &self.time_pos
+                } else {
+                    &self.duration
+                };
+                to.store(t.to_bits(), Ordering::Release);
             }
             _ => {}
         }
@@ -871,6 +869,7 @@ impl Video {
             (PAUSE_ID, "pause", ffi::FORMAT_FLAG_OBSERVE),
             (TIME_POS_ID, "time-pos", ffi::FORMAT_DOUBLE_OBSERVE),
             (FULLSCREEN_ID, "fullscreen", ffi::FORMAT_FLAG_OBSERVE),
+            (DURATION_ID, "duration", ffi::FORMAT_DOUBLE_OBSERVE),
         ] {
             let name = CString::new(prop).expect("no NUL");
             // SAFETY: valid handle, a NUL-terminated name
@@ -932,14 +931,19 @@ impl Video {
                         ffi::EVENT_PROPERTY_CHANGE
                             if matches!(
                                 ev.reply_userdata,
-                                EOF_ID | PLAYLIST_POS_ID | PAUSE_ID | TIME_POS_ID | FULLSCREEN_ID
+                                EOF_ID
+                                    | PLAYLIST_POS_ID
+                                    | PAUSE_ID
+                                    | TIME_POS_ID
+                                    | FULLSCREEN_ID
+                                    | DURATION_ID
                             ) =>
                         {
                             // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
                             let prop = unsafe { &*(ev.data as *const ffi::mpv_event_property) };
                             // SAFETY: the format says what the data points at (NONE: unavailable)
                             unsafe { heard.store(ev.reply_userdata, prop) };
-                            if ev.reply_userdata == TIME_POS_ID {
+                            if matches!(ev.reply_userdata, TIME_POS_ID | DURATION_ID) {
                                 wake = Wake2::No;
                             }
                         }
@@ -1005,9 +1009,19 @@ impl Video {
         let (calls, inbox) = std::sync::mpsc::channel::<Call>();
         let caller = {
             let h = Arc::clone(&handle);
+            let m = Arc::clone(&mirror);
             std::thread::Builder::new()
                 .name("blik-mpv-calls".into())
                 .spawn(move || {
+                    // T-197: the keys that seek ahead, from mpv's own bindings (its defaults and
+                    // input.conf), read here once, off the window thread (D-243)
+                    let ahead = get_json(h.0, "input-bindings")
+                        .map(|b| forward_seeks(&b))
+                        .unwrap_or_default();
+                    if verbose {
+                        println!("blik: video keys that seek ahead {}", ahead.len());
+                    }
+                    let _ = m.ahead.set(ahead);
                     for call in inbox {
                         match call {
                             Call::Command(args) => {
@@ -1202,6 +1216,13 @@ impl Video {
         self.current = Some(path.to_path_buf());
         self.started.store(false, Ordering::Release);
         self.mirror.eof.store(false, Ordering::Release);
+        // the last file's position and length are not this one's (T-197)
+        self.mirror
+            .time_pos
+            .store(f64::NAN.to_bits(), Ordering::Release);
+        self.mirror
+            .duration
+            .store(f64::NAN.to_bits(), Ordering::Release);
         self.pos_synced = false;
         self.end_taken = false;
         self.wake.pending.store(true, Ordering::Release);
@@ -1281,27 +1302,7 @@ impl Video {
     /// now): numbers stay numbers, strings strings, lists and maps (track-list, metadata) JSON.
     #[cfg(feature = "ipc")]
     pub fn get_json(&self, name: &str) -> Option<serde_json::Value> {
-        let n = CString::new(name).ok()?;
-        let mut node = std::mem::MaybeUninit::<ffi::Node>::uninit();
-        // SAFETY: valid handle; libmpv fills the node on success and we free it once below
-        let r = self.timed("get_json", name, || unsafe {
-            ffi::mpv_get_property(
-                self.h.0,
-                n.as_ptr(),
-                ffi::FORMAT_NODE,
-                node.as_mut_ptr().cast(),
-            )
-        });
-        if r < 0 {
-            return None;
-        }
-        // SAFETY: filled by libmpv above (r >= 0)
-        let mut node = unsafe { node.assume_init() };
-        // SAFETY: a node libmpv made, read before it is freed
-        let v = unsafe { node_json(&node) };
-        // SAFETY: freed once, by the library that made it
-        unsafe { ffi::mpv_free_node_contents(&mut node) };
-        Some(v)
+        self.timed("get_json", name, || get_json(self.h.0, name))
     }
 
     /// Set a property from its string form; libmpv's code.
@@ -1325,6 +1326,26 @@ impl Video {
     pub fn at_end(&self) -> bool {
         // T-192: as the event thread heard it, never a wait on the core
         self.started.load(Ordering::Acquire) && self.mirror.eof.load(Ordering::Acquire)
+    }
+
+    /// mpv's binding of the key `name` (input.conf spelling) seeks past the end of the file playing
+    /// now (T-197): mpv without keep-open ends there at once; under blik's keep-open the core first
+    /// decodes its way to the last frame (0.3 to 2 s). From the event thread's values only.
+    pub fn seek_past_end(&self, name: &str) -> bool {
+        let Some(secs) = self.mirror.ahead.get().and_then(|a| a.get(name)) else {
+            return false;
+        };
+        let duration = f64::from_bits(self.mirror.duration.load(Ordering::Acquire));
+        self.started.load(Ordering::Acquire)
+            && duration.is_finite()
+            && duration > 0.0
+            && self.time_pos().is_some_and(|t| t + secs >= duration)
+    }
+
+    /// The end of this load, taken now by blik itself (T-197: a seek past the end): the core's own
+    /// end afterwards is not a second one.
+    pub fn end_now(&mut self) {
+        self.end_taken = true;
     }
 
     /// The end of this load, once (D-184: `[video] at_end = "next"` moves on by itself).
@@ -1615,11 +1636,84 @@ fn get(h: *mut ffi::mpv_handle, name: &str) -> Option<String> {
     Some(s)
 }
 
+/// A property in its own type, as mpv's JSON IPC answers it (`None` when it is unavailable now).
+fn get_json(h: *mut ffi::mpv_handle, name: &str) -> Option<serde_json::Value> {
+    let n = CString::new(name).ok()?;
+    let mut node = std::mem::MaybeUninit::<ffi::Node>::uninit();
+    // SAFETY: valid handle; libmpv fills the node on success and we free it once below
+    let r =
+        unsafe { ffi::mpv_get_property(h, n.as_ptr(), ffi::FORMAT_NODE, node.as_mut_ptr().cast()) };
+    if r < 0 {
+        return None;
+    }
+    // SAFETY: filled by libmpv above (r >= 0)
+    let mut node = unsafe { node.assume_init() };
+    // SAFETY: a node libmpv made, read before it is freed
+    let v = unsafe { node_json(&node) };
+    // SAFETY: freed once, by the library that made it
+    unsafe { ffi::mpv_free_node_contents(&mut node) };
+    Some(v)
+}
+
+/// The keys whose binding seeks ahead by N seconds (T-197), from mpv's `input-bindings`: a list of
+/// `{key, cmd, priority, is_weak, section}`. Per key the active binding wins (priority >= 0, the
+/// highest; a strong one, input.conf's, over mpv's weak default); it counts when its command is one
+/// relative `seek N` with N > 0 (prefixes as `no-osd` and flags as `exact` allowed; `absolute` or
+/// a percent, a `;` list or any other command never).
+fn forward_seeks(bindings: &serde_json::Value) -> std::collections::HashMap<String, f64> {
+    let mut best: std::collections::HashMap<String, (i64, bool, String)> = Default::default();
+    for b in bindings.as_array().into_iter().flatten() {
+        let (Some(key), Some(cmd)) = (b["key"].as_str(), b["cmd"].as_str()) else {
+            continue;
+        };
+        let priority = b["priority"].as_i64().unwrap_or(-1);
+        if priority < 0 {
+            continue; // an inactive section
+        }
+        let strong = !b["is_weak"].as_bool().unwrap_or(false);
+        let better = best
+            .get(key)
+            .is_none_or(|(p, s, _)| (priority, strong) > (*p, *s));
+        if better {
+            best.insert(key.to_owned(), (priority, strong, cmd.to_owned()));
+        }
+    }
+    const PREFIXES: [&str; 10] = [
+        "no-osd",
+        "osd-auto",
+        "osd-bar",
+        "osd-msg",
+        "osd-msg-bar",
+        "raw",
+        "expand-properties",
+        "repeatable",
+        "async",
+        "sync",
+    ];
+    let mut out = std::collections::HashMap::new();
+    for (key, (_, _, cmd)) in best {
+        if cmd.contains(';') {
+            continue;
+        }
+        let mut words = cmd.split_whitespace().skip_while(|w| PREFIXES.contains(w));
+        if words.next() != Some("seek") {
+            continue;
+        }
+        let Some(secs) = words.next().and_then(|n| n.parse::<f64>().ok()) else {
+            continue;
+        };
+        let flags = words.next().unwrap_or("relative");
+        if secs > 0.0 && !flags.contains("absolute") && !flags.contains("percent") {
+            out.insert(key, secs);
+        }
+    }
+    out
+}
+
 /// An mpv_node as JSON, the way mpv's own IPC writes it.
 ///
 /// # Safety
 /// `node` is a node libmpv returned and has not freed yet.
-#[cfg(feature = "ipc")]
 unsafe fn node_json(node: &ffi::Node) -> serde_json::Value {
     use serde_json::Value;
     let text = |p: *const c_char| {
@@ -2414,6 +2508,37 @@ fn cycle_index(elapsed: std::time::Duration, len: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T-197: the keys that seek ahead, as mpv 0.41's `input-bindings` lists them; an input.conf
+    /// binding (strong) wins over mpv's weak default, an inactive section never counts.
+    #[test]
+    fn forward_seeks_reads_mpv_bindings() {
+        let b = serde_json::json!([
+            {"key": "RIGHT", "cmd": "seek  5", "is_weak": true, "priority": 0, "section": "default"},
+            {"key": "LEFT", "cmd": "seek -5", "is_weak": true, "priority": 0, "section": "default"},
+            {"key": "UP", "cmd": "seek  60", "is_weak": true, "priority": 0, "section": "default"},
+            {"key": "Shift+RIGHT", "cmd": "no-osd seek  1 exact", "is_weak": true, "priority": 0,
+             "section": "default"},
+            {"key": "HOME", "cmd": "seek 0 absolute", "is_weak": true, "priority": 0, "section": "default"},
+            {"key": "PGUP", "cmd": "add chapter 1", "is_weak": true, "priority": 0, "section": "default"},
+            {"key": "KP6", "cmd": "seek 50 absolute-percent", "is_weak": false, "priority": 0,
+             "section": "default"},
+            {"key": "x", "cmd": "seek 10; show-text hi", "is_weak": false, "priority": 0,
+             "section": "default"},
+            // input.conf rebinds UP to a frame step: no longer a seek
+            {"key": "UP", "cmd": "frame-step", "is_weak": false, "priority": 0, "section": "default"},
+            // an inactive section (the OSC's, priority -1) never counts
+            {"key": "DOWN", "cmd": "seek 30", "is_weak": false, "priority": -1, "section": "input"},
+        ]);
+        let f = forward_seeks(&b);
+        assert_eq!(f.get("RIGHT"), Some(&5.0));
+        assert_eq!(f.get("Shift+RIGHT"), Some(&1.0));
+        for k in ["LEFT", "UP", "HOME", "PGUP", "KP6", "x", "DOWN"] {
+            assert_eq!(f.get(k), None, "{k}");
+        }
+        assert_eq!(f.len(), 2);
+        assert!(forward_seeks(&serde_json::json!(null)).is_empty());
+    }
 
     /// T-192: the core's `playlist-pos` is a move only once it has reported blik's own position.
     #[test]

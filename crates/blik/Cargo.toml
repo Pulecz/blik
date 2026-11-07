@@ -63,7 +63,8 @@ chrome-icons = ["dep:egui-phosphor"]
 wasm = ["blik-core/wasm"]
 # Videos in blik's window through libmpv, the core of mpv (T-116, D-180, D-182): the system `mpv`
 # package (libmpv.so.2). `--no-default-features` drops it: the minimal build lists no videos.
-video = ["dep:raw-window-handle"]
+# serde_json (already the `ipc` feature's) reads mpv's key bindings (T-197).
+video = ["dep:raw-window-handle", "dep:serde_json"]
 # Pass-through: comic archives through the system libarchive, opened at the first book (T-086,
 # DESIGN 26). `--no-default-features` drops it: a book refuses with a line.
 comics = ["blik-core/comics"]

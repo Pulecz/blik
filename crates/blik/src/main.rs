@@ -2439,16 +2439,7 @@ impl App {
             if self.verbose {
                 println!("blik: video end, next");
             }
-            let at = self.playlist.cursor();
-            self.execute(Command::Next, ctx);
-            // D-244: no next item (the list's last), no slideshow, no controller: quit, as mpv's
-            // keep-open=no; a running cull lands first and changed targets ask, as q does
-            if self.playlist.cursor() == at && !self.slideshow && !self.controlled {
-                if self.verbose {
-                    println!("blik: video end, last file, quit");
-                }
-                self.request_quit(ctx);
-            }
+            self.video_end(ctx);
             return;
         }
         if self.video_hint_once && !self.video_hint_shown {
@@ -2461,6 +2452,21 @@ impl App {
                  ctrl+m mark; ? lists them"
                     .into(),
             );
+        }
+    }
+
+    /// A video's end (D-184, D-244): the next file; on the list's last, with no slideshow and no
+    /// controller, blik quits as mpv's keep-open=no does (a running cull lands first and changed
+    /// targets ask, as q does).
+    #[cfg(feature = "video")]
+    fn video_end(&mut self, ctx: &egui::Context) {
+        let at = self.playlist.cursor();
+        self.execute(Command::Next, ctx);
+        if self.playlist.cursor() == at && !self.slideshow && !self.controlled {
+            if self.verbose {
+                println!("blik: video end, last file, quit");
+            }
+            self.request_quit(ctx);
         }
     }
 
@@ -2504,9 +2510,26 @@ impl App {
             }
             return true;
         }
-        if let Some(name) = chord.mpv_name() {
-            v.key(&name);
+        let Some(name) = chord.mpv_name() else {
+            return true;
+        };
+        // T-197: a seek past the end ends the video at once, as mpv without keep-open; the core
+        // would first decode its way to the last frame. A controller's mpv holds there (D-244),
+        // "stay" too.
+        if !self.controlled
+            && self.video_at_end == blik_core::config::VideoEnd::Next
+            && v.seek_past_end(&name)
+        {
+            if self.verbose {
+                println!("blik: video seek past the end, {name}");
+            }
+            if let Some(v) = self.video.as_mut() {
+                v.end_now();
+            }
+            self.video_end(ctx);
+            return true;
         }
+        v.key(&name);
         true
     }
 

@@ -759,14 +759,17 @@ def end_last_part(rig, kb):
             return None
 
     def up_when_playing(b, label):
-        """Up (mpv's +60 s) once the clip plays; the focus guard first (a stray key lands elsewhere)."""
+        """Up (mpv's +60 s) once the clip plays; the focus guard first (a stray key lands elsewhere). Returns the
+        time just before the key, as mpv's below is timed."""
         wait_for(lambda: b.lines("blik: video load "), 10)
         if not wait_for(lambda: has_focus(drv, b), 8):
             raise RuntimeError(f"{label}: blik is not focused - Up not sent")
         time.sleep(0.8)
         if not has_focus(drv, b):
             raise RuntimeError(f"{label}: blik lost the focus - Up not sent")
+        t0 = time.monotonic()
         kb.tap("Up")
+        return t0
 
     b = Proc([str(BLIK), "--verbose", "--config", str(config("endshort")), str(short / "z-short.mkv")],
              rig.env_for("blik-video-endshort", fresh=True))
@@ -776,24 +779,44 @@ def end_last_part(rig, kb):
               rc == 0 and b.lines("blik: video end, last file, quit"), (rc, b.out[-3:]))
     finally:
         b.stop()
+    # T-197: mpv's own time from Up to its exit, measured beside blik's (keep-open=no ends at once)
+    m = Proc(["mpv", "--no-config", "--gpu-api=opengl", "--terminal=no", str(last / "z-clip.mkv")],
+             rig.env_for("mpv-video-endlast", fresh=True))
+    try:
+        if not wait_for(lambda: has_focus(drv, m), 8):
+            raise RuntimeError("endlast mpv: not focused - Up not sent")
+        time.sleep(1.5)
+        if not has_focus(drv, m):
+            raise RuntimeError("endlast mpv: lost the focus - Up not sent")
+        t0 = time.monotonic()
+        kb.tap("Up")
+        mpv_rc = exits(m, 4)
+        mpv_ms = round((time.monotonic() - t0) * 1000)
+    finally:
+        m.stop()
     b = Proc([str(BLIK), "--verbose", "--config", str(config("endlast")), str(last / "z-clip.mkv")],
              rig.env_for("blik-video-endlast", fresh=True))
     try:
-        up_when_playing(b, "endlast")
+        t0 = up_when_playing(b, "endlast")
         rc = exits(b, 4)
-        check("no socket: Up (a seek past the end) on the last item quits blik within 4 s, exit 0 (T-193)",
-              rc == 0 and b.lines("blik: video end, last file, quit"),
-              (rc, [x for x in b.out if x.startswith(("blik: video", "blik: mpv wait"))][-6:]))
+        ms = round((time.monotonic() - t0) * 1000)
+        check(f"no socket: Up (a seek past the end) on the last item quits blik within 150 ms, exit 0 (T-197; "
+              f"blik {ms} ms, mpv --no-config {mpv_ms} ms, exit {mpv_rc})",
+              rc == 0 and ms <= 150 and b.lines("blik: video seek past the end, UP")
+              and b.lines("blik: video end, last file, quit"),
+              (rc, ms, [x for x in b.out if x.startswith(("blik: video", "blik: mpv wait"))][-6:]))
     finally:
         b.stop()
     mid = make_mix()
     b = Proc([str(BLIK), "--verbose", "--config", str(config("endmid")), str(mid / "b-clip.mkv")],
              rig.env_for("blik-video-endmid", fresh=True))
     try:
-        up_when_playing(b, "endmid")
+        t0 = up_when_playing(b, "endmid")
         nxt = wait_for(lambda: [x for x in b.lines("blik: showing ") if "c-photo" in x], 4)
-        check("no socket: Up (a seek past the end) mid-list goes on to the next picture within 4 s, blik runs on "
-              "(T-193)", nxt and b.proc.poll() is None,
+        ms = round((time.monotonic() - t0) * 1000)
+        check(f"no socket: Up (a seek past the end) mid-list shows the next picture within 150 ms, blik runs on "
+              f"(T-197; {ms} ms)", nxt and ms <= 150 and b.proc.poll() is None
+              and b.lines("blik: video seek past the end, UP"),
               [x for x in b.out if x.startswith(("blik: video", "blik: showing"))][-4:])
     finally:
         b.stop()

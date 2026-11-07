@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0255 | 2026-11-07 | A seek past a video's end acts at once, as mpv (T-197): keep-open made blik decode to the last frame first (0.6.70: Up to exit 284-2036 ms, mpv 51); blik reads mpv's own key bindings and runs its end rule at once for a seek key past the duration (20 ms) | (this) | D-246 |
 | 0254 | 2026-11-07 | Spike S28 (T-171): the collage's cells over one list against D-226's tiles; bar 1 FAIL (its first cells run at load1 21.8 dropped 4-5 frames in all six cells), bar 2 PASS after one warm-up per mode (0 drops, CPU 1.02x, RSS 1.01x, VRAM 1.02x, the switch 59 ms median in both); the cells not built, the tiles alone (D-248) | (this) | D-248 |
 | 0253 | 2026-11-07 | blik's video keys against `mpv --no-config` (T-194): `PARTS=parity` presses 25 keys in both, 25 of 26 rows the same, the differences written (D-246); mpv's f set only libmpv's fullscreen, now the window follows (T-196); `--keys=mpv` on a video is T-195 | (this) | D-246 |
 | 0252 | 2026-11-07 | The video hint once per list, mpv's keys in `?` (T-128): the hint on the first video of each list ends "? lists them"; `?` in a list that holds a video ends with mpv's keys as blik hands them over (`Keymap::video_takes`, one rule for routing and help); `[video] hint = "help"` keeps the line off | (this) | D-245 |
