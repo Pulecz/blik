@@ -111,6 +111,14 @@ own fullscreen one f leaves it.
   break if:** a repeated event with the same value made the window toggle: the window acts only
   when the heard value differs from the last heard one and from the window's state.
 
+## The suite's time (D-231)
+The whole `just video-test` took 311 s with T-193's end checks (+19 s), the hint and fullscreen
+parts (+6 s), over D-231's 300 s, on a box where another program held a core and more. Trimmed in
+the end part only, the checks unchanged: Up 0.8 s after the clip plays (was 1.5 s), the socket's
+hold read 1.5 s after the logged end (was 3 s), the mid-list end sought to 28 s of 30 (was 25), the
+last item's short clip 2 s (was 3): `PARTS=end` 24 -> 16 s, the whole suite about 300 s. The
+release's own run (installed-test) is the measure.
+
 ## How to verify
 - `PARTS=parity just video-test` (the table, one `parity same` / `parity DIFF` pair per key).
 - `PARTS=fullscreen just video-test` (T-196's two checks).

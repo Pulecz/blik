@@ -58,10 +58,10 @@ quits; blik pauses instead. Two things were behind it, and the second was a surp
   `keep-open-pause=no`, `keypress UP` -> plays 27.98 -> 29.99, eof-reached true at 2.8 s and blik's
   end ran.
 - `PARTS=end just video-test` 7/7 (before the keep-open fix 5/6: Up on the last item did not
-  quit): a 3 s clip on the last item plays out and blik exits 0; Up on the last item exits 0 within
-  4 s; Up mid-list goes on to the next picture within 4 s, blik runs on; `at_end = "stay"` + Up
-  still runs 3 s later; with the socket the last item's end holds the clip; the mid-list end goes
-  on. `PARTS=keys,uosc,slideshow,slideshow_video` 55/55. `just test` 534.
+  quit): a 3 s clip (2 s since the D-231 trim, journal 0253) on the last item plays out and blik
+  exits 0; Up on the last item exits 0 within 4 s; Up mid-list goes on to the next picture within
+  4 s, blik runs on; `at_end = "stay"` + Up still runs 3 s later; with the socket the last item's
+  end holds the clip; the mid-list end goes on. `PARTS=keys,uosc,slideshow,slideshow_video` 55/55. `just test` 534.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** quitting on the last item's end is what the owner wants while culling too (the

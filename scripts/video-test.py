@@ -723,7 +723,7 @@ def end_part(rig, kb, ptr):
         wait_for(lambda: (ipc.get("time-pos") or -1) > 0, 15)
         check("at_end = next: the video plays first, nothing moves on at the start",
               not b.lines("blik: video end, next"), b.out[-2:])
-        ipc.cmd("seek", 25, "absolute")
+        ipc.cmd("seek", 28, "absolute")  # 2 s before the end of the 30 s clip (D-231's budget)
         nxt = wait_for(lambda: [x for x in b.lines("blik: showing ") if "c-photo" in x], 12)
         check("at_end = next: the end of the video goes to the next picture by itself",
               nxt and b.lines("blik: video end, next"), b.out[-3:])
@@ -748,7 +748,7 @@ def end_last_part(rig, kb):
     short.mkdir(parents=True)
     shutil.copy(PICS / "cc0-camera-01.jpg", short / "a-photo.jpg")
     subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i",
-                    "testsrc2=size=320x180:rate=30:duration=3", "-f", "lavfi", "-i", "sine=duration=3",
+                    "testsrc2=size=320x180:rate=30:duration=2", "-f", "lavfi", "-i", "sine=duration=2",
                     "-c:v", "libx264", "-c:a", "aac", "-shortest", str(short / "z-short.mkv")],
                    check=True, stdin=subprocess.DEVNULL)
 
@@ -763,7 +763,7 @@ def end_last_part(rig, kb):
         wait_for(lambda: b.lines("blik: video load "), 10)
         if not wait_for(lambda: has_focus(drv, b), 8):
             raise RuntimeError(f"{label}: blik is not focused - Up not sent")
-        time.sleep(1.5)
+        time.sleep(0.8)
         if not has_focus(drv, b):
             raise RuntimeError(f"{label}: blik lost the focus - Up not sent")
         kb.tap("Up")
@@ -772,7 +772,7 @@ def end_last_part(rig, kb):
              rig.env_for("blik-video-endshort", fresh=True))
     try:
         rc = exits(b, 12)
-        check("no socket: the last item's 3 s video plays to its end and blik quits, exit 0 (T-193)",
+        check("no socket: the last item's 2 s video plays to its end and blik quits, exit 0 (T-193)",
               rc == 0 and b.lines("blik: video end, last file, quit"), (rc, b.out[-3:]))
     finally:
         b.stop()
@@ -816,7 +816,7 @@ def end_last_part(rig, kb):
         wait_for(lambda: (ipc.get("time-pos") or -1) > 0, 15)
         ipc.cmd("seek", 100, "absolute")
         ended = wait_for(lambda: b.lines("blik: video end, next"), 8)
-        rc = exits(b, 3)
+        rc = exits(b, 1.5)  # the end is logged already: a quit would follow in that frame
         check("--input-ipc-server: the last item's end holds the last frame for the controller (T-193)",
               ended and rc is None and str(ipc.get("path") or "").endswith("z-clip.mkv"),
               (rc, ipc.get("path"), b.out[-3:]))
