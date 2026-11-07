@@ -119,6 +119,17 @@ hold read 1.5 s after the logged end (was 3 s), the mid-list end sought to 28 s 
 last item's short clip 2 s (was 3): `PARTS=end` 24 -> 16 s, the whole suite about 300 s. The
 release's own run (installed-test) is the measure.
 
+## The release 0.6.70 (D-228)
+- `just test-package` 1072 passed; namcap prints only the PKGBUILD's answered "Missing url" and the
+  known dlopen warnings.
+- On the packaged binary (sha256 911e288d...): `just installed-test` chrome 33/33, dialog 31/31,
+  video 238/238 in 301 s (1 s over D-231's 300 s, with another program holding a core and two
+  more busy: the owner's call, H-107's report), `just ipc-test` 266/266.
+- h107.sh's blik keys replayed headless on that binary, 6 of 6: Up on the clip alone exits 0 by
+  itself; Right plays the clip with the hint once; f fullscreen, f back; < then ? opens `help
+  viewer, video section` (a cached picture prints no new `showing` line, so the help's mode is the
+  check); Esc closes the help and blik runs on; q exits 0.
+
 ## How to verify
 - `PARTS=parity just video-test` (the table, one `parity same` / `parity DIFF` pair per key).
 - `PARTS=fullscreen just video-test` (T-196's two checks).
