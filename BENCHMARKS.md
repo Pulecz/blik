@@ -71,7 +71,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-56 | 2026-11-06 | blik HEAD (the bench build), `perf record -g` on blik's window thread while it plays each 1080p H.264 clip of public-videos-1 fullscreen, `perf report --sort dso,symbol` | z20 | same section: blik e6ea68b; `perf record -g --user-callchains -F 499` (z20's paranoid 2; user space), flat reports; blik 13.4 / 11.4 / 13.3 %, 0 drops, vaapi; samples granvia-snow blik's window thread 30.9 %, the harness's python 18.6 % and pacman 17.1 %, mpv's core 11.2 %, lua/osc 6.7 %; flat symbols (top 1.26 %); every thread about half of B-54's (window 12.2 -> 5.5 %, core 4.7 -> 2.9, lua/osc 2.5 -> 1.5), libmpv's too: T-172 not named, B-59 | 0239 |
 | B-57 | 2026-11-06 | blik HEAD vs swayimg vs qView, `bench.py --set public-riffle --riffle --runs 10` with `<csv>.riffle.jsonl` (T-175's per-picture record) | testpc, z20, laptop | same section: blik e6ea68b; pictures a second blik / qView / swayimg testpc 17.9 / 16.6 / 10.9, laptop 18.7 / 22.4 / 16.2, z20 1.7 / 7.3 / 0.1; blik showed 182 / 190 of 236 in every run, in order, none skipped, about one per three refreshes (T-187); z20 17-21 shown, then nothing: the centre's decodes landed after the cursor had left (T-185); z20 and laptop batches ended by `probe died` (bench_kit T-129) | 0239 |
 | B-58 | 2026-11-06 | swayimg, `bench.py --set public-sizes --viewers swayimg --next --runs 15 --probe-trace` with sway's debug log, then one swayimg run by hand with `WAYLAND_DEBUG=1` (bench.py drops a contender's stderr) | z20 | same section: 2 of 15 runs (next not detected, then `probe died`); swayimg commits the next picture 85 ms after the key (WAYLAND_DEBUG); public-sizes' a-1mp and b-12mp are one photo at two sizes (mean difference 1.1 of 255 at 64x48), the failure shot the same: the next is invisible at fit size, the bench's set (T-152 -> T-186) | 0239 |
-| B-59 | 2026-11-07 | blik 0.6.65 (HEAD) vs mpv, `video-bench.py --players blik,mpv --clips 'vhd-*-h264*' --pairs 5 --no-grid --tag b59` (both conditions) after one unrecorded warm-up pair | z20 | asked of bench_kit (handoff 2026-11-07): T-172, whether B-54's 1.53-1.62x on z20's 1080p H.264 fullscreen still holds; B-56 had blik alone at about half of B-54's CPU on every thread | - |
+| B-59 | 2026-11-07 | blik 0.6.66 (ef8bb31, the bench build) vs mpv 0.41.0, `video-bench.py --players blik,mpv --clips 'vhd-*-h264*' --pairs 5 --no-grid --tag b59` (both conditions) after one unrecorded warm-up pair | z20 | section "B-59, z20: blik vs mpv on 1080p H.264 again": `--judge` 5 PASS / 1 FAIL, 0 drops; fullscreen blik / mpv 1.11 / 1.26 / 1.18x (B-54 1.63 / 1.59 / 1.54x): T-172's FAIL does not repeat; mpv fell by up to 30 % since B-54 too (the box, which state UNVERIFIED: the ratio compares, the CPU does not); window 1.19 / 1.53 / 1.48x, leningradskaya-aerial the FAIL (T-190); first frame 918 / 527 ms, seek 10 s 294 / 98 ms | journal 0241 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -374,6 +374,7 @@ flat reports (`--no-children -g none`; the first sitting's call trees were unusa
   the CSV notes: blik 12.2 -> 5.5 %, core 4.7 -> 2.9 %, lua/osc 2.5 -> 1.5 %, the whole 25.2 ->
   13.4 %. libmpv's own threads halved with blik's window thread, which that thread alone cannot
   do, and no mpv ran beside it: no verdict on T-172; B-59 runs B-54's pairs again on 0.6.65.
+  (B-59, below: mpv fell as much beside blik 0.6.66; the halving is the box's.)
 
 B-57, public-riffle, `--runs 10`, the key repeat 600 ms then 25 a second (236 keys in 10 s),
 with blik's per-picture lines (journal 0235). Medians, pictures a second blik / qView /
@@ -426,6 +427,38 @@ B-51, blik / mpv / Celluloid / Haruna / VLC, one pair, both conditions:
   nothing (T-188).
 - z20 not run: Celluloid did not take 1280x720 on its 1920x1080 screen. Not wanted (the owner,
   2026-11-07): B-54, B-56 and B-59 cover blik against mpv there.
+
+## B-59, z20: blik vs mpv on 1080p H.264 again (2026-11-07)
+bench_kit ran blik ef8bb31 (0.6.66, the bench-build features with `comics`, built once on desktop,
+not stripped) against mpv 0.41.0 on z20's own screen, 04:48-05:07, the three 1080p H.264 clips of
+public-videos-1, 5 pairs in both conditions after one warm-up pair (`--tag b59-warmup`, not
+filed); no perf. Kernel 7.2.14, mesa 26.2.6, sway and the performance governor as for B-54;
+Celluloid, Haruna, VLC and perf installed, never started (bench_kit journal 0118; its files on
+desktop under `~/tmp/bench-2026-11-07-blik/z20/blik-b59/`).
+- Valid: the warm-up 104 rows, 0 invalid; the measured step 520 rows, 260 valid a player.
+  Foreign cores 0.14 mean (1.05 peak); 1 s at >= 85 C.
+- `--judge`: 5 PASS / 1 FAIL, 0 drops for both players in all 30 pairs. CPU blik / mpv %, B-59
+  then B-54 (0.6.58, 5 pairs):
+  - granvia-snow fullscreen 12.7 / 11.4 = 1.11x; B-54 25.2 / 15.5 = 1.63x
+  - granvia-snow window 16.6 / 14.0 = 1.19x; B-54 29.2 / 20.1 = 1.45x
+  - leningradskaya-aerial fullscreen 10.9 / 8.7 = 1.26x; B-54 14.6 / 9.2 = 1.59x
+  - leningradskaya-aerial window 12.2 / 8.0 = 1.53x, the FAIL; B-54 15.3 / 10.8 = 1.42x
+  - supertree-night fullscreen 17.0 / 14.4 = 1.18x; B-54 22.9 / 14.9 = 1.54x
+  - supertree-night window 28.3 / 19.1 = 1.48x; B-54 27.4 / 19.7 = 1.39x
+- mpv fell too, by up to 30 % (granvia-snow 15.5 -> 11.4 % fullscreen, 20.1 -> 14.0 % window), so
+  B-56's halving of every thread is the box's, not blik's alone. Between these two runs the ratio
+  is the comparable figure, the absolute CPU is not. What moved the box is UNVERIFIED: no package
+  version changed (the list only adds the players, perf and their dependencies); B-54 started 8
+  min after a boot and ran 140 min over 25 clips, B-59 at 22 h uptime for 15 min over 3.
+- supertree-night fullscreen moved for both players inside the run: pairs 1-2 blik / mpv 14.7 /
+  10.7 %, pairs 4-5 22.5 / 15.3 %; the queue's series logged 236 s under half clock in the step.
+- Threads, granvia-snow fullscreen (the CSV notes): blik's window thread 5.5-7.5 %, mpv's core
+  2.5-3.2 %, lua/osc 1.2-1.6 %; B-54 12.0-12.7 / 4.7-5.2 / 2.4-2.6 %.
+- Times, medians blik / mpv over 30 runs: first frame 918 / 527 ms, seek 10 s 294 / 98 ms, seek 2
+  s 273 / 108 ms.
+- Read: fullscreen fell from 1.54-1.63x to 1.11-1.26x on all three clips, so T-172's FAIL does not
+  repeat on 0.6.66. In the window the ratio fell on granvia-snow and rose on the other two, and
+  it sits above the same clip's fullscreen ratio on all three, where B-54's sat below (T-190).
 
 ## T-126: one frame per video frame, headless (2026-11-06, B-53)
 blik asked egui for `request_repaint()` on each libmpv update, and egui answers that with a second
