@@ -690,6 +690,8 @@ struct App {
     quit_after_work: bool,
     /// When this frame's `ui` began (the longest-frame stamp of a cull run).
     frame_start: Instant,
+    /// The previous frame's start, for the `--verbose` frame line (T-187).
+    frame_prev_start: Option<Instant>,
     /// The alt+x format chooser is up: it owns the keyboard (j / p / w / a / Esc).
     convert_chooser: bool,
     /// alt+x on a video: the video tools chooser is up and owns the keyboard (D-197).
@@ -1213,6 +1215,7 @@ impl App {
             edit_run: None,
             quit_after_work: false,
             frame_start: Instant::now(),
+            frame_prev_start: None,
             convert_chooser: false,
             #[cfg(feature = "video")]
             video_chooser: false,
@@ -4929,6 +4932,21 @@ impl eframe::App for App {
                 })
                 .collect()
         });
+        // T-187: one line per frame under --verbose: when it started, the gap since the last one and
+        // the key events it took (presses, repeats), so a riffle on a real screen shows where its
+        // steps go (counts and times only).
+        if self.verbose {
+            let presses = chords.iter().filter(|(_, r)| !r).count();
+            let since_ms = self.frame_prev_start.map_or(0.0, |p| {
+                self.frame_start.duration_since(p).as_secs_f32() * 1000.0
+            });
+            println!(
+                "blik: frame unix_ms={} since_ms={since_ms:.1} keys={presses} repeats={}",
+                unix_ms_now(),
+                chords.len() - presses
+            );
+        }
+        self.frame_prev_start = Some(self.frame_start);
         // The recent-folders picker owns the keyboard while it is up.
         if !self.exit_dialog && self.tree.recent_open() {
             let mut chosen = None;
@@ -8649,6 +8667,14 @@ fn cpu_renderer() -> eframe::egui_wgpu::WgpuConfiguration {
         wgpu_setup: WgpuSetup::CreateNew(setup),
         ..Default::default()
     }
+}
+
+/// Milliseconds since the Unix epoch, for the `--verbose` lines a bench lines up across processes.
+fn unix_ms_now() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0)
 }
 
 /// `BLIK_BENCH_PRESENT_DELAY_MS` (D-176): whole milliseconds, 1-5000; anything else is no delay.

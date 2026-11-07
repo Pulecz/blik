@@ -1979,15 +1979,22 @@ def selftest_grab():
 
 LANDED_RE = re.compile(r"^blik: landed unix_ms=(\d+) id=\d+ center=([01]) ok=([01]) decode_ms=([\d.]+)")
 SHOWING_RE = re.compile(r"^blik: showing .* \((\d+)/(\d+)\) .* decode_ms=([\d.]+) scale_ms=([\d.]+) upload_ms=([\d.]+)")
+FRAME_RE = re.compile(r"^blik: frame unix_ms=(\d+) since_ms=([\d.]+) keys=(\d+) repeats=(\d+)$")
 
 
 def riffle_lines(text, unix_down_ms):
     """T-175: blik's own per-picture lines of one riffle, numbers only (the location in a `showing` line is
     never kept). `landed`: [ms after key down, center (1 = the picture on screen, a read-ahead miss), ok,
     decode_ms] per decode that landed; `showing`: [place in the list, decode_ms, scale_ms, upload_ms] per
-    picture blik put on screen, in order (the line has no time of its own)."""
-    landed, showing = [], []
+    picture blik put on screen, in order (the line has no time of its own); `frames` (T-187): [ms after key
+    down, ms since the frame before, key presses, key repeats] per frame blik drew."""
+    landed, showing, frames = [], [], []
     for ln in text.splitlines():
+        m = FRAME_RE.match(ln)
+        if m:
+            frames.append([round(int(m.group(1)) - unix_down_ms, 1), float(m.group(2)), int(m.group(3)),
+                           int(m.group(4))])
+            continue
         m = LANDED_RE.match(ln)
         if m:
             landed.append([round(int(m.group(1)) - unix_down_ms, 1), int(m.group(2)), int(m.group(3)),
@@ -1996,7 +2003,7 @@ def riffle_lines(text, unix_down_ms):
         m = SHOWING_RE.match(ln)
         if m:
             showing.append([int(m.group(1)), float(m.group(3)), float(m.group(4)), float(m.group(5))])
-    return {"landed": landed, "showing": showing}
+    return {"landed": landed, "showing": showing, "frames": frames}
 
 
 def selftest_riffle_lines():
@@ -2005,11 +2012,13 @@ def selftest_riffle_lines():
             "blik: showing /tmp/x/p 1 (a).jpg (18/300) 1920x1080 texture 1920x1080 fit decode_ms=12.5 "
             "scale_ms=1.2 upload_ms=0.8\n"
             "blik: landed unix_ms=1000400 id=8 center=1 ok=0 decode_ms=40.0\n"
+            "blik: frame unix_ms=1000452 since_ms=52.0 keys=0 repeats=1\n"
             "blik: why: frames 3\n")
     got = riffle_lines(text, 1000000.0)
-    want = {"landed": [[250.0, 0, 1, 12.5], [400.0, 1, 0, 40.0]], "showing": [[18, 12.5, 1.2, 0.8]]}
+    want = {"landed": [[250.0, 0, 1, 12.5], [400.0, 1, 0, 40.0]], "showing": [[18, 12.5, 1.2, 0.8]],
+            "frames": [[452.0, 52.0, 0, 1]]}
     bad = got != want or "/tmp" in json.dumps(got)
-    print(f"riffle lines selftest: {'FAIL ' + json.dumps(got) if bad else 'ok'} (2 landed, 1 showing)")
+    print(f"riffle lines selftest: {'FAIL ' + json.dumps(got) if bad else 'ok'} (2 landed, 1 showing, 1 frame)")
     return 1 if bad else 0
 
 
