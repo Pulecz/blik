@@ -1724,6 +1724,14 @@ impl App {
         self.on_current_changed();
     }
 
+    /// Whether the picture under the cursor is not on screen yet (D-240): neither its texture nor
+    /// its error line is up.
+    fn picture_pending(&self) -> bool {
+        self.playlist.current_id().is_some_and(|id| {
+            self.tex_key.map(|(k, _, _)| k) != Some(id) && self.prefetch.error(id).is_none()
+        })
+    }
+
     /// The line when a book opens (T-189, D-239): its pages and the key back to its folder.
     fn book_opened(&mut self, book: &Path, n: usize) {
         let key = self.key_text.get(Command::LeaveBook.name());
@@ -5145,6 +5153,18 @@ impl eframe::App for App {
             }
             if let Some(cmd) = self.keymap.lookup(key_mode, &chord) {
                 if repeat && !cmd.repeats() {
+                    continue;
+                }
+                // D-240 (T-185): a held next / prev waits for the picture under the cursor, so a
+                // riffle never runs past what it showed; the first press always moves.
+                if repeat
+                    && key_mode == Mode::Viewer
+                    && matches!(cmd, Command::Next | Command::Prev)
+                    && self.picture_pending()
+                {
+                    if self.verbose {
+                        println!("blik: held {} waits for the picture", cmd.name());
+                    }
                     continue;
                 }
                 if cmd == Command::CompareBlink {

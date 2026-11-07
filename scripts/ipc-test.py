@@ -22,7 +22,9 @@ pictures in natural order, the cover's line, Enter opens one (viewer and grid, t
 back at it, alt+r refused, c then 1 moves the book and u brings it back; the book's mark (T-183,
 D-238): a plate in the cover's corner in the viewer and on the books' grid cells, none on a picture of
 the same colour, and the book line on screen until it fades; an opened book's line names alt+up
-back (T-189, D-239), from the command line and by Enter; nothing is written under the scratch HOME. Prints PASS / FAIL per check and exits non-zero on any FAIL.
+back (T-189, D-239), from the command line and by Enter; a held Right over pictures slower to read
+than the key repeat shows each one in turn, none skipped (T-185, D-240); nothing is written under
+the scratch HOME. Prints PASS / FAIL per check and exits non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
 """
@@ -199,6 +201,11 @@ class Pictures(http.server.BaseHTTPRequestHandler):
             return self._send(401, b"", "text/plain")
         if self.path in Pictures.files:
             body, ctype = Pictures.files[self.path]
+            return self._send(200, body, ctype)
+        if self.path.startswith("/slow/"):
+            # T-185: a read slower than the key repeat, so the read-ahead cannot keep up
+            time.sleep(0.15)
+            body, ctype = Pictures.files["/blob/a"]
             return self._send(200, body, ctype)
         if self.path == "/text":
             return self._send(200, b"this is not a picture\n", "text/plain")
@@ -550,6 +557,31 @@ def run(rig, kb):
         check("blik URL URL: the first one is shown", wait_for(lambda: c.showing(urls[1])), str(c.err[-3:]))
         cc = Client(sock_c)
         check("blik URL URL: a list of two", cc.cmd("get_property", "playlist-count").get("data") == 2)
+
+        # ---- T-185 (D-240): a held Right waits for each picture when the reads are slow ----
+        slow = [f"{base}/slow/{i}" for i in range(30)]
+        sock_r = rt / "blik-r.sock"
+        r = start(sock_r, f"--http-header-fields=Authorization: {TOKEN}", *slow)
+        cr = Client(sock_r)
+        check("riffle: the first slow picture is shown", wait_for(lambda: r.showing(slow[0]), timeout=10),
+              str(r.err[-3:]))
+        if not check("riffle: focus guard before keys", wait_for(
+                lambda: cr.cmd("get_property", "focused").get("data") is True)):
+            raise RuntimeError("the riffle window is not focused - no key sent")
+        kb.tap("Right", hold=3.0)
+        time.sleep(1.5)
+        places = [int(x.split("(", 1)[1].split("/", 1)[0]) for x in r.out
+                  if x.startswith(f"blik: showing {base}/slow/")]
+        pos = cr.cmd("get_property", "playlist-pos").get("data")
+        waits = sum(x == "blik: held next waits for the picture" for x in r.out)
+        check("riffle: a held Right over slow reads showed several pictures (>= 5)", len(places) >= 5, str(places))
+        check("riffle: every shown place follows the last (none skipped)",
+              places == list(range(1, len(places) + 1)), str(places))
+        check("riffle: at key up the cursor is on the last shown picture or one past it",
+              isinstance(pos, int) and places and pos + 1 in (places[-1], places[-1] + 1), f"pos {pos}, {places[-3:]}")
+        check("riffle: repeats waited for the picture", waits > 0, f"{waits} waits")
+        cr.ok("riffle: quit", "quit")
+        check("riffle: exits", wait_for(lambda: r.proc.poll() is not None, timeout=5))
 
         # ---- quit: reply, shutdown event, exit, socket gone ----
         for name, cl, proc, sock in (("A", ca, a, sock_a), ("C", cc, c, sock_c)):

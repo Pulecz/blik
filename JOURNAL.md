@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0243 | 2026-11-07 | A held key waits for the picture (T-185): a repeat of next / prev is dropped while the picture under the cursor is not on screen; `just ipc-test` 226/226 with a slow loopback route, the control on 0.6.67 skipped pictures 7-29 | (this) | D-240 |
 | 0242 | 2026-11-07 | The way back from a comic book shown (T-189): the opened book's line "NAME: N pages - alt+up goes back" and Go > Leave the comic book with its key, greyed outside a book; `just ipc-test` 218/218 | (this) | D-239 |
 | 0241 | 2026-11-07 | B-59 filed: z20's 1080p H.264 fullscreen at 1.11-1.26x mpv's on 0.6.66, T-172's FAIL gone; mpv fell by up to 30 % since B-54 too (the box); leningradskaya-aerial window 1.53x opens T-190 | (this) | D-190 |
 | 0240 | 2026-11-07 | A comic book marked on screen (T-183): a dark plate with a book icon and the page count in the cover's corner, in the grid and the viewer; the book line was drawn and faded after 5 s (H-102's miss); `just ipc-test` 216/216 with pixel checks | (this) | D-238 |
