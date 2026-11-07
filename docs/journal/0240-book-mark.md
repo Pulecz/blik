@@ -78,3 +78,16 @@ for a mark that stays.
 ## How to verify
 - `just ipc-test` (the `shelf:` pixel checks).
 - On a screen: the owner's H-103 (h103.sh).
+
+## The owner's package test (H-103, 2026-11-07)
+- The installed package 0.6.66-1: `blik --version` CHECK ok, `chrome-icons` in the build;
+  /usr/bin/blik sha256 5aea4215... is the binary the installed-test ran on (D-228).
+- On screen, the H-102 folder again (3 CC0 photos, a 5-page .cbz and a 3-page zip named .cbr):
+  the grid showed the plate on both books and none on the photos: yes; d-book.cbr's cover in the
+  viewer carried the plate: yes; the line "d-book.cbr: a comic book, 3 pages - Enter opens it" was
+  seen before it faded: yes (H-102's miss was the 5 s fade); the plate small enough: yes. Both books
+  unchanged (CHECK ok).
+- The owner's note: "missing tooltip for alt+up". blik shows the key that leaves a book nowhere:
+  `leave_book` is in no menu and not on the toolbar. Ruled the same day (T-189): the opened book's
+  line names alt+Up, and the Go menu gets "Leave the comic book" with its key.
+- The owner: "H-103 done". Tagged v0.6.66.

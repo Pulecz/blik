@@ -226,7 +226,7 @@ TAGGED (H-100). Comic archives on the command line (T-086, DESIGN 26, D-235, D-2
 ipc-test`) = 0.6.64 TAGGED (H-101). Books in a folder's list (T-182, D-237, journal 0238: shown by
 the cover, Enter opens, alt+Up back at the book, the cull keys move the book file; the `shelf:` checks
 in `just ipc-test`) = 0.6.65 TAGGED (H-102). The fleet's runs of 2026-11-07 filed (journal 0239: T-184 ..
-T-188 opened, B-59 asked). A book's icon + page count plate (T-183, D-238, journal 0240) = 0.6.66.
+T-188 opened, B-59 asked). A book's icon + page count plate (T-183, D-238, journal 0240) = 0.6.66 TAGGED (H-103).
 B-59 filed (journal 0241): z20's fullscreen FAIL does not repeat on 0.6.66, T-172 done; mpv fell
 as much, so the box moved; the window FAIL is T-190.
 

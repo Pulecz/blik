@@ -22,19 +22,7 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-103** (2026-11-07, tags 0.6.66; closes T-183) blik 0.6.66: a comic book's mark. Each book
-  carries a small dark plate in its cover's bottom-right corner with a book icon and its page
-  count, in the grid and in the viewer; the book line stays as it was. The session checked it
-  headless (`just ipc-test` 216/216 with pixel checks, the installed-test on this package) and
-  built the package itself (D-228); you install it and look.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.66-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h103.sh` (about 2 minutes; it stops
-     at once if 0.6.66 is not installed). It makes the H-102 folder again in ~/tmp/blik_test/h103
-     (removed at the end): 3 CC0 photos, a 5-page .cbz and a 3-page zip named .cbr. Then in blik:
-     Enter for the grid (a plate on both books, none on the photos), Right twice and Enter for the
-     viewer on c-photo.jpg, Right to d-book.cbr (the plate on its cover; the line at the bottom
-     left for 5 s, look at once), q (four y/n); a notes line.
-  Report back: "done" (the session reads h103.log).
+(none)
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
