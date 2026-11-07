@@ -2680,7 +2680,7 @@ tree, Open and a folder's list are T-182, spreads T-180 (D-233), manga T-181 (D-
   crop, shrink, convert, the video tools, copy image and save a copy refuse it (a book's read
   gives its cover's bytes): "NAME is a comic book, not a picture". A marked book inside a bulk
   rotate or an export fails as a file those tools cannot read (a written limit).
-- **The book mark (T-183, D-238; ruled 2026-11-07):** a dark plate in the bottom-right corner
+- **The book mark (T-183, D-238; ruled 2026-11-07, BUILT 2026-11-07, journal 0240):** a dark plate in the bottom-right corner
   of a book's cover, Phosphor's book glyph and the page count, on each book cell of the grid and
   on the cover in the viewer (not in compare, the collage or tiles). H-102 found the grid gave
   no sign of a book and the viewer's 5 s line went unseen; the line stays. The icon font loads

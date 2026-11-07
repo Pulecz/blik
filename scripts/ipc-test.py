@@ -19,8 +19,10 @@ refused, an append ends the pairs (T-159); a comic archive (T-086, DESIGN 26): i
 pages in natural order named BOOK:PAGE, next, the cull keys and Delete refused with blik's line, the
 grid's thumbnails drawn, the book unchanged; books in a folder's list (T-182, D-237): beside the
 pictures in natural order, the cover's line, Enter opens one (viewer and grid, the mode kept), alt+Up
-back at it, alt+r refused, c then 1 moves the book and u brings it back; nothing is written under the
-scratch HOME. Prints PASS / FAIL per check and exits non-zero on any FAIL.
+back at it, alt+r refused, c then 1 moves the book and u brings it back; the book's mark (T-183,
+D-238): a plate in the cover's corner in the viewer and on the books' grid cells, none on a picture of
+the same colour, and the book line on screen until it fades; nothing is written under the scratch
+HOME. Prints PASS / FAIL per check and exits non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
 """
@@ -257,6 +259,62 @@ def sway_node(rig_env, pid):
 def fullscreen(rig_env, pid):
     n = sway_node(rig_env, pid)
     return bool(n and n.get("fullscreen_mode"))
+
+
+def grab(rig_env, r):
+    """A window's pixels from grim's PPM: (width, height, RGB bytes)."""
+    out = subprocess.run(["grim", "-t", "ppm", "-g", f"{r['x']},{r['y']} {r['width']}x{r['height']}", "-"],
+                         env=rig_env, capture_output=True, check=True).stdout
+    _, size, _, px = out.split(b"\n", 3)
+    w, h = (int(x) for x in size.split())
+    return w, h, px
+
+
+def colour_boxes(shot, rgb, tol=40):
+    """The bounding box of each run of columns holding `rgb` (a cover in the viewer, one per thumbnail in
+    a grid row), sampled every 2nd pixel."""
+    w, h, px = shot
+    tops, bottoms = {}, {}
+    for y in range(0, h, 2):
+        row = y * w * 3
+        for x in range(0, w, 2):
+            i = row + x * 3
+            if all(abs(px[i + c] - rgb[c]) <= tol for c in range(3)):
+                tops.setdefault(x, y)
+                bottoms[x] = y
+    boxes = []
+    for x in sorted(tops):
+        if boxes and x - boxes[-1][2] <= 4:
+            b = boxes[-1]
+            boxes[-1] = (b[0], min(b[1], tops[x]), x, max(b[3], bottoms[x]))
+        else:
+            boxes.append((x, tops[x], x, bottoms[x]))
+    return boxes
+
+
+def corner_counts(shot, box, fw=0.35, fh=0.3):
+    """Dark (a plate) and light (its text) pixels in the bottom-right corner of `box`."""
+    w, _, px = shot
+    x0, y0, x1, y1 = box
+    dark = light = 0
+    for y in range(int(y1 - (y1 - y0) * fh), y1 + 1):
+        for x in range(int(x1 - (x1 - x0) * fw), x1 + 1):
+            i = (y * w + x) * 3
+            p = px[i:i + 3]
+            dark += max(p) < 70
+            light += min(p) > 180
+    return dark, light
+
+
+def light_in(shot, x0, y0, x1, y1):
+    """Light pixels (text on a plate) in a region."""
+    w, h, px = shot
+    n = 0
+    for y in range(max(0, y0), min(h, y1)):
+        for x in range(max(0, x0), min(w, x1)):
+            i = (y * w + x) * 3
+            n += min(px[i:i + 3]) > 180
+    return n
 
 
 def run(rig, kb):
@@ -715,6 +773,37 @@ def run(rig, kb):
         check("shelf: the book's line names it and its pages",
               wait_for(lambda: "blik: book line a2.cbz: a comic book, 3 pages - Enter opens it" in sh.out,
                        timeout=5), str(sh.out[-3:]))
+        # T-183 (D-238): the mark on the cover, the line on screen (H-102 did not see it), none on a picture
+        RED = (200, 40, 40)  # the book's cover (p1) and a1.jpg alike
+        node_s = sway_node(drv, sh.proc.pid)
+        rs = node_s["rect"] if node_s else {"x": 0, "y": 0, "width": 0, "height": 0}
+
+        def cover_corner():
+            shot = grab(drv, rs)
+            boxes = colour_boxes(shot, RED)
+            return (corner_counts(shot, boxes[0]) if len(boxes) == 1 else None), shot
+        def mark_shown():
+            c = cover_corner()
+            return c if c[0] and c[0][0] >= 150 and c[0][1] >= 10 else None
+        got = wait_for(mark_shown, timeout=5) or cover_corner()
+        check("shelf: the book's mark sits in its cover's corner in the viewer (dark plate, light text)",
+              bool(got[0]) and got[0][0] >= 150 and got[0][1] >= 10, f"dark, light {got[0]}")
+        sw, shh, _ = got[1]
+        line_px = light_in(got[1], 0, shh - 45, min(sw, 900), shh)
+        check("shelf: the book line is on screen (bottom left)", line_px >= 30, f"{line_px} light px")
+        check("shelf: the line fades (5 s)", wait_for(lambda: "blik: status faded" in sh.out, timeout=9))
+        time.sleep(0.3)
+        after = cover_corner()
+        faded_px = light_in(after[1], 0, shh - 45, min(sw, 900), shh)
+        check("shelf: after the fade the line is gone, the mark stays",
+              faded_px < 5 and bool(after[0]) and after[0][0] >= 150, f"line {faded_px} px, mark {after[0]}")
+        cs.ok("shelf: to a1.jpg (a picture of the cover's colour)", "set_property", "playlist-pos", 0)
+        wait_for(lambda: sh.showing(shelf / "a1.jpg"), timeout=10)
+        time.sleep(0.3)
+        pic = cover_corner()
+        check("shelf: no mark on a picture", bool(pic[0]) and pic[0][0] < 10 and pic[0][1] < 3, f"dark, light {pic[0]}")
+        cs.ok("shelf: back to the .cbz", "set_property", "playlist-pos", 1)
+        wait_for(lambda: cs.cmd("get_property", "path").get("data") == str(shelf / "a2.cbz"), timeout=5)
         if not check("shelf: focus guard before keys", wait_for(
                 lambda: cs.cmd("get_property", "focused").get("data") is True)):
             raise RuntimeError("the shelf window is not focused - no key sent")
@@ -736,6 +825,18 @@ def run(rig, kb):
         kb.tap("Return")
         check("shelf: Enter on a picture still toggles the grid",
               wait_for(lambda: "blik: grid on" in sh.out, timeout=5), str(sh.out[-3:]))
+
+        def grid_corners():
+            shot = grab(drv, rs)
+            boxes = colour_boxes(shot, RED)
+            return [corner_counts(shot, b) for b in boxes] if len(boxes) == 3 else None
+        def cells_marked():
+            g = grid_corners()
+            return g if g and min(g[1][0], g[2][0]) >= 60 else None
+        cells = wait_for(cells_marked, timeout=10) or grid_corners()
+        check("shelf: the grid marks both books' cells (a1.jpg, a2.cbz, a3.cbr: none, mark, mark)",
+              bool(cells) and cells[0][0] < 10 and cells[0][1] < 3
+              and all(c[0] >= 60 and c[1] >= 4 for c in cells[1:]), str(cells))
         m = cs.mark()
         cs.ok("shelf: observe playlist-pos", "observe_property", 1, "playlist-pos")
         kb.tap("Left")

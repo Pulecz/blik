@@ -35,6 +35,7 @@ fn glyph(name: &str) -> Option<&'static str> {
         "trash" => p::TRASH,
         "info" => p::INFO,
         "question" => p::QUESTION,
+        "book" => p::BOOK,
         _ => return None,
     })
 }
@@ -42,6 +43,53 @@ fn glyph(name: &str) -> Option<&'static str> {
 #[cfg(not(feature = "chrome-icons"))]
 fn glyph(_name: &str) -> Option<&'static str> {
     None
+}
+
+/// A comic book's mark (T-183, D-238): a dark plate (D-150's) in the bottom-right corner of `shown`, the
+/// cover as drawn, holding the book glyph and then the page count once it is known. Until the icon font
+/// is live (`icons`, see `load_icons`) and in a build without `chrome-icons`, the word "book" stands in
+/// for the glyph.
+pub(crate) fn draw_book_mark(
+    painter: &egui::Painter,
+    shown: egui::Rect,
+    pages: Option<usize>,
+    icons: bool,
+    plate: [u8; 3],
+    size: f32,
+) {
+    let ink = egui::Color32::from_gray(235);
+    let first = match glyph("book").filter(|_| icons) {
+        Some(g) => painter.layout_no_wrap(
+            g.to_string(),
+            egui::FontId::new(size, egui::FontFamily::Name(ICON_FAMILY.into())),
+            ink,
+        ),
+        None => painter.layout_no_wrap("book".to_string(), egui::FontId::proportional(size), ink),
+    };
+    let count =
+        pages.map(|n| painter.layout_no_wrap(n.to_string(), egui::FontId::proportional(size), ink));
+    let gap = size * 0.35;
+    let width = first.size().x + count.as_ref().map_or(0.0, |c| gap + c.size().x);
+    let height = count
+        .as_ref()
+        .map_or(first.size().y, |c| first.size().y.max(c.size().y));
+    // the plate's padding stays inside the cover, its corner a little off the cover's corner
+    let pad = egui::vec2(size * 0.4, size * 0.15);
+    let corner = shown.right_bottom() - pad - egui::vec2(size * 0.3, size * 0.3);
+    let text = egui::Rect::from_min_max(corner - egui::vec2(width, height), corner);
+    let [r, g, b] = plate;
+    painter.rect_filled(
+        text.expand2(pad),
+        3.0,
+        egui::Color32::from_rgba_unmultiplied(r, g, b, 235),
+    );
+    let mid = text.center().y;
+    let x = text.min.x;
+    let next = x + first.size().x + gap;
+    painter.galley(egui::pos2(x, mid - first.size().y / 2.0), first, ink);
+    if let Some(c) = count {
+        painter.galley(egui::pos2(next, mid - c.size().y / 2.0), c, ink);
+    }
 }
 
 /// What the bars showed last frame, logged once per change under `--verbose` (the chrome test reads it).
@@ -114,7 +162,7 @@ impl App {
 
     /// D-144: the icon font joins egui's fonts once, the first time the toolbar shows. Returns whether
     /// its family can be drawn this pass (from the pass after it was added).
-    fn load_icons(&mut self, ctx: &egui::Context) -> bool {
+    pub(crate) fn load_icons(&mut self, ctx: &egui::Context) -> bool {
         if self.icons_loaded {
             return cfg!(feature = "chrome-icons");
         }

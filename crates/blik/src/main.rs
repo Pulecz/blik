@@ -629,6 +629,9 @@ struct App {
     grid_scroll_y: f32,
     /// Uploaded grid-cell textures, keyed by stable id; bounded to the visible window (load/unload).
     grid_tex: HashMap<ItemId, egui::TextureHandle>,
+    /// A comic book's page count by item, kept once its cover is read (T-183: the mark's count; a frame
+    /// never stats the file for it).
+    book_pages: HashMap<ItemId, usize>,
     /// Grid geometry from the last grid frame: columns and fully-visible rows. `execute()` resolves the
     /// grid row/page nav commands against these (blik-core cannot know the runtime column count).
     grid_cols: usize,
@@ -1176,6 +1179,7 @@ impl App {
             thumbs,
             grid_scroll_y: 0.0,
             grid_tex: HashMap::new(),
+            book_pages: HashMap::new(),
             grid_cols: 0,
             grid_vis_rows: 1,
             grid_scroll_to_cursor: false,
@@ -1654,6 +1658,7 @@ impl App {
         self.prefetch.clear();
         self.thumbs.clear();
         self.grid_tex.clear();
+        self.book_pages.clear();
         self.tex = None;
         self.tiles = None;
         self.tex_key = None;
@@ -5529,6 +5534,10 @@ impl App {
                             println!("blik: book line {line}");
                         }
                         self.status = Some(line);
+                        // T-183: the mark's count, kept per item
+                        if let Some(n) = blik_core::archive::page_count(book) {
+                            self.book_pages.insert(id, n);
+                        }
                     }
                 }
                 if self.verbose && self.verbose_id != Some(id) {
@@ -5660,6 +5669,31 @@ impl App {
                     &clipped,
                     egui::Rect::from_center_size(center, half * 2.0),
                     view_rect,
+                );
+            }
+            // T-183 (D-238): a comic book's mark on its cover, once the cover is the texture shown
+            let book = self
+                .playlist
+                .current()
+                .filter(|it| it.source.is_book())
+                .map(|it| it.id)
+                .filter(|id| self.tex_key.is_some_and(|(k, _, _)| k == *id))
+                .filter(|_| self.compare.is_none() && self.collage.is_none() && !self.tiles_on());
+            if let Some(id) = book {
+                let icons = self.load_icons(&ctx);
+                let size = if self.view.rotation_swaps_axes() {
+                    egui::vec2(half.y, half.x) * 2.0
+                } else {
+                    half * 2.0
+                };
+                let cover = egui::Rect::from_center_size(center, size).intersect(view_rect);
+                chrome::draw_book_mark(
+                    &clipped,
+                    cover,
+                    self.book_pages.get(&id).copied(),
+                    icons,
+                    self.palette.panel_background,
+                    16.0,
                 );
             }
             // Crop overlay: dim everything outside the framed region, accent border + 8 handles +

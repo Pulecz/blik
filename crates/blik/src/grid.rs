@@ -104,6 +104,13 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
 
     // Load textures for the visible window, unload everything else (the RSS bound, S1-confirmed).
     sync_textures(app, ctx, tex_start..tex_end);
+    // A comic book in view: the icon font joins egui's at the first one (T-183; live from the next pass).
+    let icons = (tex_start..tex_end).any(|i| {
+        app.playlist
+            .items()
+            .get(i)
+            .is_some_and(|it| it.source.is_book())
+    }) && app.load_icons(ctx);
 
     // --- paint only the rows inside the live viewport rect ---
     let mut click: Option<(GridClick, usize)> = None;
@@ -190,7 +197,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                     if idx >= n {
                         break;
                     }
-                    draw_cell(painter, cell_at(idx), idx, cursor, app);
+                    draw_cell(painter, cell_at(idx), idx, cursor, icons, app);
                 }
             }
         });
@@ -323,12 +330,18 @@ fn slideshow_cells(
 /// Upload a texture for each visible thumbnail that is ready and not yet uploaded; drop every texture outside
 /// the visible window (RAII drop frees the GPU texture). Keyed by stable `ItemId` so a cull never mis-keys.
 fn sync_textures(app: &mut App, ctx: &egui::Context, vis: std::ops::Range<usize>) {
-    let vis_ids: Vec<ItemId> = vis
-        .filter_map(|idx| app.playlist.items().get(idx).map(|it| it.id))
+    // each visible item, with its path when it is a comic book (its page count is read once its cover is in)
+    let vis_items: Vec<(ItemId, Option<std::path::PathBuf>)> = vis
+        .filter_map(|idx| {
+            app.playlist.items().get(idx).map(|it| {
+                let book = it.source.is_book().then(|| it.source.path()).flatten();
+                (it.id, book.map(std::path::Path::to_path_buf))
+            })
+        })
         .collect();
-    let visset: HashSet<ItemId> = vis_ids.iter().copied().collect();
+    let visset: HashSet<ItemId> = vis_items.iter().map(|(id, _)| *id).collect();
     app.grid_tex.retain(|id, _| visset.contains(id));
-    for id in vis_ids {
+    for (id, book) in vis_items {
         if app.grid_tex.contains_key(&id) {
             continue;
         }
@@ -341,13 +354,26 @@ fn sync_textures(app: &mut App, ctx: &egui::Context, vis: std::ops::Range<usize>
             app.grid_tex.insert(id, tex);
             // A `--grid` start: the first thumbnail on screen is the first paint.
             app.note_first_paint(None);
+            // T-183: a book's thumbnail is its cover, read with its page count; kept per item, so no
+            // frame stats the file
+            if let Some(n) = book.and_then(|b| blik_core::archive::page_count(&b)) {
+                app.book_pages.insert(id, n);
+            }
         }
     }
 }
 
-/// Paint one grid cell: the aspect-fit thumbnail (or a gray placeholder), then a mark ring if marked and a
-/// cursor ring if it is the cursor cell.
-fn draw_cell(painter: &egui::Painter, cell: egui::Rect, idx: usize, cursor: usize, app: &App) {
+/// Paint one grid cell: the aspect-fit thumbnail (or a gray placeholder), a video's play mark or a book's
+/// plate, then a mark ring if marked and a cursor ring if it is the cursor cell. `icons`: the icon font is
+/// live this pass.
+fn draw_cell(
+    painter: &egui::Painter,
+    cell: egui::Rect,
+    idx: usize,
+    cursor: usize,
+    icons: bool,
+    app: &App,
+) {
     let inner = cell.shrink(INSET);
     let Some(it) = app.playlist.items().get(idx) else {
         return;
@@ -403,6 +429,18 @@ fn draw_cell(painter: &egui::Painter, cell: egui::Rect, idx: usize, cursor: usiz
             egui::Color32::from_gray(0xee),
             egui::Stroke::NONE,
         ));
+    }
+    // a comic book: its glyph and page count on a plate in the cover's corner (T-183, D-238)
+    if it.source.is_book() {
+        let size = (inner.width().min(inner.height()) * 0.09).clamp(10.0, 15.0);
+        crate::chrome::draw_book_mark(
+            painter,
+            shown,
+            app.book_pages.get(&it.id).copied(),
+            icons,
+            app.palette.panel_background,
+            size,
+        );
     }
     if app.playlist.is_marked(it.id) {
         painter.rect_stroke(

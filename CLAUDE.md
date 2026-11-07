@@ -225,7 +225,8 @@ TAGGED (H-100). Comic archives on the command line (T-086, DESIGN 26, D-235, D-2
 `blik BOOK.cbz`, libarchive opened at the first book, pages view-only; the `book:` checks in `just
 ipc-test`) = 0.6.64 TAGGED (H-101). Books in a folder's list (T-182, D-237, journal 0238: shown by
 the cover, Enter opens, alt+Up back at the book, the cull keys move the book file; the `shelf:` checks
-in `just ipc-test`) = 0.6.65 TAGGED (H-102; the unseen book line and the owner's note are T-183).
+in `just ipc-test`) = 0.6.65 TAGGED (H-102). The fleet's runs of 2026-11-07 filed (journal 0239: T-184 ..
+T-188 opened, B-59 asked). A book's icon + page count plate (T-183, D-238, journal 0240) = 0.6.66.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

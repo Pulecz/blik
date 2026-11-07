@@ -94,7 +94,8 @@ next-image) - no sugar, raw CSV + charts in bench/.
   and as thumbnails in the grid (Enter). Pages are read from the book into memory, never
   unpacked to disk, and are view-only: the cull keys, Delete, rotate, crop and the file tools
   refuse with a line. An encrypted or damaged book is refused at the start. In a folder, each
-  book sits in the list beside the pictures, shown by its first page: Enter opens it (Open,
+  book sits in the list beside the pictures, shown by its first page with a small book icon and
+  its page count in the corner: Enter opens it (Open,
   ctrl+o, too), alt+Up goes back to the folder at the book, and the cull keys, Delete and undo
   move the book file like a picture. It needs the system libarchive, opened at the first book
   (the `comics` feature).
