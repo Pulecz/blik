@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0257 | 2026-11-07 | The release's video suite only on video changes (D-249): `just installed-test` takes `VIDEO` auto, 1 or 0; auto runs the video part when a video file changed since the last tag; a skip prints a NOTE (chrome + dialog in ~40 s) | (this) | D-249 |
 | 0256 | 2026-11-07 | `--keys=mpv` on a video (T-195): the mpv key profile edits `[keys.video]` too, Esc leaves fullscreen (never quits), Enter is the next file, Delete reaches mpv; `PARTS=mpvkeys` 3/3 | (this) | D-247 |
 | 0255 | 2026-11-07 | A seek past a video's end acts at once, as mpv (T-197): keep-open made blik decode to the last frame first (0.6.70: Up to exit 284-2036 ms, mpv 51); blik reads mpv's own key bindings and runs its end rule at once for a seek key past the duration (20 ms) | (this) | D-246 |
 | 0254 | 2026-11-07 | Spike S28 (T-171): the collage's cells over one list against D-226's tiles; bar 1 FAIL (its first cells run at load1 21.8 dropped 4-5 frames in all six cells), bar 2 PASS after one warm-up per mode (0 drops, CPU 1.02x, RSS 1.01x, VRAM 1.02x, the switch 59 ms median in both); the cells not built, the tiles alone (D-248) | (this) | D-248 |

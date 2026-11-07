@@ -51,7 +51,8 @@ memcap-test OTHER="" FORMATS="": bench-build
     python -I scripts/memcap-test.py --blik this=target/release/blik {{ if OTHER != "" { "--blik " + OTHER } else { "" } }} {{ if FORMATS != "" { "--formats " + FORMATS } else { "" } }}
 
 # D-188: chrome, dialog and video tests against a built or installed blik (default /usr/bin/blik), once per
-# version; the agent runs it on the packaged binary before the owner's install (D-228), never an owner script
+# version; the agent runs it on the packaged binary before the owner's install (D-228), never an owner script.
+# The video part only when video code changed since the last tag (D-249; VIDEO=1 forces it, VIDEO=0 skips it)
 installed-test BLIK="/usr/bin/blik":
     sh scripts/installed-test.sh {{BLIK}}
 
