@@ -244,6 +244,8 @@ note: a seek past the end ends 500 ms after mpv, T-197).
 The last video rows: a seek past the end acts at once, 20 ms against mpv's 51 (T-197, journal 0255);
 `--keys=mpv` reaches a video (T-195, D-247, journal 0256); the release's video suite only on video
 changes (D-249, journal 0257) = 0.6.71 (H-108). Next: the image side.
+B-60 / B-61 filed (journal 0258): z20 riffles to the end (T-185), the AV1 drops gone (T-184); a
+held key's repeats reach blik one per three refreshes, winit's timer (T-187, the owner's ruling).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

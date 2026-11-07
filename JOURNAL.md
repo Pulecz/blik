@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0258 | 2026-11-07 | B-60 / B-61 filed: z20 riffles to the end at 13.1 a second (T-185 done); laptop's AV1 0 drops (T-184 done, not repeated); a held key's repeats reach blik one per three refreshes, winit's repeat timer counting from its late service (T-187 placed); AV1 CPU 1.82x with the frame lines on (T-198) | (this) | D-240, D-243 |
 | 0257 | 2026-11-07 | The release's video suite only on video changes (D-249): `just installed-test` takes `VIDEO` auto, 1 or 0; auto runs the video part when a video file changed since the last tag; a skip prints a NOTE (chrome + dialog in ~40 s) | (this) | D-249 |
 | 0256 | 2026-11-07 | `--keys=mpv` on a video (T-195): the mpv key profile edits `[keys.video]` too, Esc leaves fullscreen (never quits), Enter is the next file, Delete reaches mpv; `PARTS=mpvkeys` 3/3 | (this) | D-247 |
 | 0255 | 2026-11-07 | A seek past a video's end acts at once, as mpv (T-197): keep-open made blik decode to the last frame first (0.6.70: Up to exit 284-2036 ms, mpv 51); blik reads mpv's own key bindings and runs its end rule at once for a seek key past the duration (20 ms) | (this) | D-246 |

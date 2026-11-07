@@ -72,8 +72,8 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-57 | 2026-11-06 | blik HEAD vs swayimg vs qView, `bench.py --set public-riffle --riffle --runs 10` with `<csv>.riffle.jsonl` (T-175's per-picture record) | testpc, z20, laptop | same section: blik e6ea68b; pictures a second blik / qView / swayimg testpc 17.9 / 16.6 / 10.9, laptop 18.7 / 22.4 / 16.2, z20 1.7 / 7.3 / 0.1; blik showed 182 / 190 of 236 in every run, in order, none skipped, about one per three refreshes (T-187); z20 17-21 shown, then nothing: the centre's decodes landed after the cursor had left (T-185); z20 and laptop batches ended by `probe died` (bench_kit T-129) | 0239 |
 | B-58 | 2026-11-06 | swayimg, `bench.py --set public-sizes --viewers swayimg --next --runs 15 --probe-trace` with sway's debug log, then one swayimg run by hand with `WAYLAND_DEBUG=1` (bench.py drops a contender's stderr) | z20 | same section: 2 of 15 runs (next not detected, then `probe died`); swayimg commits the next picture 85 ms after the key (WAYLAND_DEBUG); public-sizes' a-1mp and b-12mp are one photo at two sizes (mean difference 1.1 of 255 at 64x48), the failure shot the same: the next is invisible at fit size, the bench's set (T-152 -> T-186); its public-sizes next was a-1mp -> b-12mp, one photo (T-186) | 0239 |
 | B-59 | 2026-11-07 | blik 0.6.66 (ef8bb31, the bench build) vs mpv 0.41.0, `video-bench.py --players blik,mpv --clips 'vhd-*-h264*' --pairs 5 --no-grid --tag b59` (both conditions) after one unrecorded warm-up pair | z20 | section "B-59, z20: blik vs mpv on 1080p H.264 again": `--judge` 5 PASS / 1 FAIL, 0 drops; fullscreen blik / mpv 1.11 / 1.26 / 1.18x (B-54 1.63 / 1.59 / 1.54x): T-172's FAIL does not repeat; mpv fell by up to 30 % since B-54 too (the box, which state UNVERIFIED: the ratio compares, the CPU does not); window 1.19 / 1.53 / 1.48x, leningradskaya-aerial the FAIL (T-190); first frame 918 / 527 ms, seek 10 s 294 / 98 ms | journal 0241 |
-| B-60 | 2026-11-07 | blik HEAD (the bench build, with T-185 and T-187), `bench.py --set public-riffle --riffle --runs 10 --viewers blik` | testpc, laptop, z20 | asked of bench_kit (handoff 2026-11-07): T-185, whether z20's riffle now shows every picture it passes (B-57: 17-21 shown, then nothing); T-187, blik's frame lines (`frames` in riffle.jsonl) on testpc and laptop, where each step took exactly 3 refreshes | - |
-| B-61 | 2026-11-07 | blik HEAD (the bench build, with T-184's lines and T-188) vs mpv, `video-bench.py --players mpv,blik --clips 'vhd-granvia-snow-av1*' --conditions fullscreen --pairs 5 --no-grid --frame-lines --tag b61` after one unrecorded warm-up pair | laptop | asked of bench_kit (handoff 2026-11-07): T-184, where blik's 11-12 dropped AV1 frames fall (B-55) by its per-frame lines (`<csv>.frames.jsonl`); T-188 on a screen, every seek row valid; rewritten 2026-11-07 for the 0.6.70 build (37cb9a0), plus T-192's seeks on a screen as its own run (`--clips 'vhd-granvia-snow-h264*' --pairs 3 --no-grid --mpv-log --tag b61-seeks`: `vo_waits_ms` / `blik_waits` per seek) | - |
+| B-60 | 2026-11-07 | blik 0.6.70 (6557358, the bench build, not stripped, binary sha256 77a06dd2...), `bench.py --rig display --no-net --set public-riffle --riffle --runs 10 --viewers blik --tag b60` after a `--runs 2` sanity | testpc, laptop, z20 | section "B-60 and B-61, the fleet's screens on 0.6.70": pictures a second testpc 17.9 / laptop 18.7 (B-57 the same), z20 13.1 (B-57 1.7; 105-111 shown a run, every run to the end: T-185 done); no egui frame got two key events; the repeats reach blik one per three refreshes (52.0 ms at 57.7 Hz, 50.0 at 60 Hz, never sway's 40): winit's repeat timer counts the next from its late service (T-187) | 0258 |
+| B-61 | 2026-11-07 | blik 0.6.70 (B-60's build) vs mpv 0.41.0, `video-bench.py --players mpv,blik --clips 'vhd-granvia-snow-av1*' --conditions fullscreen --pairs 5 --no-grid --frame-lines --tag b61` after one unrecorded warm-up pair; then `--clips 'vhd-granvia-snow-h264*' --pairs 3 --no-grid --mpv-log --tag b61-seeks` after one unrecorded sanity pair | laptop | same section: AV1 0 drops for both in all 5 pairs and the warm-up (B-55: 12 and 11), the longest video-frame gap 33 ms (T-184 done, not repeated); CPU blik / mpv 12.4 / 6.8 % = 1.82x, `--judge` FAIL, with `--frame-lines` on, not compared with B-55's 1.27x (T-198); H.264 seeks: no vo wait in 6 of 6 blik seeks, seek 10 s 114.9 / 96.9 ms, 2 s 74.2 / 75.4 (T-192 on a screen) | 0258 |
 | B-62 | 2026-11-07 | blik 0.6.67 + T-188 (3fb55a3's tree with the seeking count, binary sha256 e54329f8...; the manifest's head f355c90 is the repository's at the run's end, T-186's bench-only commit landed during it) vs mpv 0.41.0, `video-bench.py --rig headless --players blik,mpv --clips 'vhd-*-h264*' --pairs 3 --no-grid --tag b62` (both conditions) | desktop (headless) | section "B-62, desktop headless: 1080p H.264 in both conditions": `--judge` 6 PASS, 0 drops; blik / mpv fullscreen 1.44 / 1.44 / 1.50x, window 1.52 / 1.85 / 1.66x, +1.2 to +1.5 points of a core in both: the window's ratio is mpv's smaller draw, blik's extra is flat (T-190 closed); seek rows 18 / 18 valid a player (T-188); seek 10 s 308 / 101 ms (T-191) | 0245 |
 | B-64 | 2026-11-07 | blik HEAD with T-192 (the bench build of bb13d93's tree with the fix, uncommitted then, binary sha256 ed5dfb85...) vs mpv 0.41.0, B-63's command with `--tag b64`; before it the cause run, blik alone with the `blik: mpv wait` lines (`--players blik --pairs 1 --tag b64-cause`), and a first run on the fix that read a fake seek end (`b64-first.csv`, not the result) | desktop (headless) | section "B-64, desktop headless: the seek without the wait": 0 vo waits and 0 window-thread waits in 18 of 18 blik seeks; seek 10 s median blik 107 / mpv 104 ms, 2 s 105 / 104 (B-63: 314 / 114, 303 / 113); `--judge` 3 PASS, 0 drops; one video frame drawn per clip frame (T-126 holds); the cause run: every seek a 200-216 ms window-thread call into the core (T-192 done) | 0250 |
 | B-63 | 2026-11-07 | blik 0.6.68 (the bench build of c4f50fe, binary sha256 055ecf4b...; the manifests' head 4924eee is the docs commit after it) vs mpv 0.41.0, `video-bench.py --rig headless --players blik,mpv --clips 'vhd-*-h264*' --conditions fullscreen --pairs 3 --no-grid --frame-lines --mpv-log --tag b63`, then blik alone `--pairs 1 ... --tag b63-passes` with the egui passes in the seek records | desktop (headless) | section "B-63, desktop headless: where blik's seek time goes": 18 of 18 blik seeks wait out libmpv's vo 200 ms for a render (13 once, 5 twice), mpv's 0 of 18; blik = mpv's time + 200 ms a wait; blik runs no egui pass from 0-22 ms after the send until the wait ends; the render call 0.14 ms median (T-191 done, T-192) | 0249 |
@@ -472,6 +472,84 @@ desktop under `~/tmp/bench-2026-11-07-blik/z20/blik-b59/`).
 - Read: fullscreen fell from 1.54-1.63x to 1.11-1.26x on all three clips, so T-172's FAIL does not
   repeat on 0.6.66. In the window the ratio fell on granvia-snow and rose on the other two, and
   it sits above the same clip's fullscreen ratio on all three, where B-54's sat below (T-190).
+
+## B-60 and B-61, the fleet's screens on 0.6.70 (2026-11-07)
+bench_kit ran blik 6557358 (0.6.70, the bench-build features, built once on desktop, not
+stripped, binary sha256 77a06dd2...) on each box's own screen, 18:50-18:59, with the kit's
+preflight and load gate and a sanity read before every long step (bench_kit journal 0119;
+its files on desktop under `~/tmp/bench-2026-11-07-blik/<box>/blik-b60/` and
+`~/tmp/bench-2026-11-07-blik/laptop/blik-b61/`). Every unit ended rc 0, every row valid,
+no `probe died`. Nothing was installed for the runs; exarch's `pacman -Rnsc` of 05:25 had
+taken the desktop players and their dependencies off all three boxes, and `strace` 7.3-1 is
+new (for bag); no package version changed since B-55, B-57 and B-59. Kernel 7.2.14 on testpc
+and z20 (36 h up), 6.18.60-lts on laptop (41 h); the performance governor on every unit.
+
+B-60, public-riffle, `--runs 10`, blik alone, after a `--runs 2` sanity; medians, B-57
+(0.6.63, before T-185 and T-187) in brackets:
+- testpc: 17.9 pictures a second (17.9), 182 shown (182), gap p95 52.4 ms, settle 4.8 ms.
+- laptop: 18.7 (18.7), 190 (190), 50.7 ms, 16.5 ms.
+- z20: 13.1 (1.7), 107.5 shown (18), 228.1 ms, 52.0 ms; 10 runs of 10 (4 of 10).
+- z20 no longer stalls: 109-116 decodes landed and 105-111 were shown a run, every run to
+  the key's release. A held key waits for the picture under the cursor (D-240), so the
+  decodes stop landing after the cursor has left. T-185 done.
+- testpc and laptop: every landed decode was shown, as before; the wait costs them
+  nothing.
+- The frame lines (T-187), all 30 runs: no egui frame got more than one key press or repeat.
+  Each 10 s hold brought 1 key and 180-189 repeats, where sway's 600 ms delay and 25 a
+  second make 236. The first repeat came 597-601 ms after the key; after it the frames with
+  a repeat came every 52.0 ms on testpc (p5 51, p95 53) and every 50.0 ms on laptop (49 /
+  51): three refreshes at 57.7 Hz and at 60 Hz, never sway's 40 ms. z20: median 49 ms,
+  40-68.
+- Read: on Wayland the client makes the key repeats; sway only sends the rate and the delay,
+  and winit runs the timer. winit 0.30.13 reschedules that timer with calloop's
+  `TimeoutAction::ToDuration(gap)` (`src/platform_impl/linux/wayland/seat/keyboard/mod.rs`
+  line 200), which calloop 0.13 turns into `Instant::now() + gap` (`src/sources/timer.rs`
+  line 125): each repeat is counted from the moment the last one was served, not from its
+  deadline. A loop that serves its timers once per presented frame serves a 40 ms timer at
+  the first frame after 40 ms: 52.0 ms at 57.7 Hz, 50.0 ms at 60 Hz, the measured spacing.
+  The first repeat lands on time because its timer runs from the key press; headless (B-44)
+  there is no refresh to wait on, and blik took all 236. The two sources are read; that
+  blik's loop is served only at frame edges during a riffle is inferred from the exact match
+  (UNVERIFIED by a trace). Not the decode: on laptop qView showed 22.4 a second (B-57). A
+  fix or the reason it stays is the owner's (T-187).
+
+B-61, laptop, vhd-granvia-snow-av1 fullscreen, B-55's command with `--frame-lines`, 5
+pairs after a warm-up pair:
+- Drops: 0 for both players in all 5 pairs and in the warm-up (B-55: blik 12 in pair 5 and
+  11 in its warm-up). 745-746 video frames per 12.44 s window, the longest gap 33 ms in
+  every run (4.6-11.9 s in), render time median 0.57-0.60 ms (max 4.85).
+- The stall T-184 was to place did not come. B-55's 11-12 frames are 0.2 s at 60 Hz, the
+  length of libmpv's vo timeout for a render (B-63), and 0.6.69 took every window-thread
+  wait on the core away (T-192); that this was the cause is UNVERIFIED, with no drop left to
+  place. T-184 done, not repeated.
+- CPU blik / mpv 12.4 % (11.8-12.7) / 6.8 % = 1.82x, `--judge` FAIL; B-55 without the lines
+  9.2 / 7.2 % = 1.27x. Not compared, as the kit notes: a run with `--frame-lines` against
+  one without. On desktop headless the lines and T-192 left the ratio where it was (B-64 with
+  them 1.44 / 1.39 / 1.00x, B-62 without 1.44-1.50x on H.264), so laptop's 1.82x on AV1
+  stays open (T-198, a run without the lines).
+- Seeks, no `--mpv-log`: seek 10 s blik 136.5 / mpv 179.0 ms, seek 2 s 27.6 / 27.3 ms (B-55:
+  386.6 / 174.1 and 218.1 / 34.1).
+- First frame: blik 510 ms (721, 713, 510, 509, 508), mpv 199 ms.
+
+B-61's seeks, laptop, vhd-granvia-snow-h264 fullscreen, `--mpv-log`, 3 pairs after one
+sanity pair (the first `--mpv-log` run on a screen; neither the sanity nor the warm-up is
+filed):
+- 54 of 54 rows valid. In all 6 blik seeks `vo_waits_ms` and `blik_waits` were empty and
+  `first_vframe_ms` 0-16 from the bench's send; mpv's 6 seeks had no vo wait either. T-192
+  holds on a screen (B-64 was headless).
+- Medians: seek 10 s blik 114.9 / mpv 96.9 ms, seek 2 s 74.2 / 75.4 ms. blik's done time is
+  20-33 ms after libmpv's playback restart (run 3: done 102.3, restart 70.0).
+
+The boxes:
+- Foreign cores, mean / peak a long step: testpc 0.78 / 1.03, z20 0.60 / 1.02; laptop 0.34
+  / 0.69 (B-60), 0.08 / 0.35 (B-61), 0.08 / 0.40 (seeks), against 0.08 / 0.39 in B-55.
+- laptop's clock median 400 MHz, 142 s under half clock in B-61 (B-55: 145 s); z20 peaked
+  at 80 C, laptop spent 1 s at 85 C in B-60.
+- laptop's sway logged 4 `Page-flip failed on output eDP-1`, each after `Atomic commit
+  failed: Device or resource busy` (1 in the warm-up, 2 in B-61, 1 in the seeks; B-55: 7);
+  none shows as a drop or a frame gap over 33 ms. testpc's sway logged 3 libinput "event
+  processing lagging behind" lines for the bench keyboard in B-60 (B-57's window: 2); z20's
+  nothing.
 
 ## B-62, desktop headless: 1080p H.264 in both conditions (2026-11-07)
 For T-188 (every seek row valid with the seeking count) and T-190 (z20's window FAIL, B-59: does
