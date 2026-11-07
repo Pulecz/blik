@@ -5,7 +5,7 @@ on a fleet box's own screen (bench_kit's handoff 2026-10-17: the kit runs it, bl
   python -I bench/video-bench.py [--rig display|headless] [--set public-videos-1] [--pairs 5]
                                  [--set-dir DIR] [--conditions fullscreen,window] [--clips GLOB] [--no-grid]
                                  [--players blik,mpv[,celluloid,haruna,vlc]] [--quick] [--tag T]
-                                 [--frame-lines]
+                                 [--frame-lines] [--mpv-log]
   python -I bench/video-bench.py --preflight [--rig ...] [--set ...]
   python -I bench/video-bench.py --judge CSV
 
@@ -33,6 +33,13 @@ the play window in <csv>.frames.jsonl: `vframes` [ms into the window, render ms]
 libmpv drew), `frames` [ms into the window, ms since the frame before] (one per egui frame), and the
 longest gap between two video frames with where it began; numbers only. Off by default: the lines cost
 blik a write per frame, so a run with them is not compared with one without.
+--mpv-log (T-191) gives each blik and mpv run its own mpv.conf folder (the shared lines plus `log-file=`;
+libmpv writes that file at its debug level) and starts blik with `--verbose`; per seek, <csv>.seeks.jsonl
+keeps where its time went, in ms from the moment the bench sent it: libmpv's first frame after the
+restart and its playback restart (its own log, aligned on the seek's "Run command: seek" line), the times
+libmpv's vo waited out its 200 ms for blik (vo_libmpv's flip_page: "... not being called"), and for blik
+the video frames it drew inside the seek. Off by default: a run with the log is not compared with one
+without.
 
 --players adds the desktop players (T-147, DESIGN 24); the order turns round each pair. Celluloid and
 Haruna are libmpv players and answer the same mpv JSON IPC, so they are read exactly as mpv: Celluloid
@@ -289,6 +296,11 @@ def drops(ipc):
     return (ipc.get("frame-drop-count") or 0) + (ipc.get("vo-delayed-frame-count") or 0)
 
 
+# libmpv's log-file lines: `[   1.510][d][cplayer] text` (seconds since the core's start, level, module)
+LOGLINE_RE = re.compile(r"^\[\s*([0-9]+\.[0-9]+)\]\[(\w)\]\[([^\]]+)\] (.*)$")
+SEEKCMD_RE = re.compile(r'^Run command: seek, .*target="(-?[0-9.]+)"')
+
+
 def seek_ms(ipc, target):
     """A seek to `target` s until the player reports it done: the `seeking` -> false property-change event
     (observed in one_run). time-pos is no clock here: both players report the target at once, while the
@@ -410,9 +422,105 @@ def selftest_frame_lines():
     return 0 if all(ok for ok, _ in checks) else 1
 
 
-def one_run(screen, player, clip, cond, mpvdir, cfg, frames_out=None):
+def first_line(span, t0, prefix):
+    """ms after `t0` of the first cplayer line in `span` (log entries) that starts with `prefix`, or None."""
+    return next((round(t - t0, 1) for t, _, mod, x in span if mod == "cplayer" and x.startswith(prefix)), None)
+
+
+def seek_record(log_lines, blik_lines, sent):
+    """T-191: per bench seek (`sent`: [target s, unix ms sent, the socket's seeking -> false in ms or None]),
+    where its time went, in ms from the send. libmpv's log is aligned on the seek's "Run command: seek" line
+    (the bench's seeks are the log's last ones, in order): libmpv's first frame after the restart, its
+    playback restart, the vo's 200 ms waits that ran out (vo_libmpv.c flip_page logs "... not being
+    called"), and the log's own lines of the seek (up to 40, debug ones left out). With blik's lines: the
+    video frames blik drew from the send to the seek's end (+ 100 ms), the first of them, and the egui passes
+    it ran in that time (`passes_ms`: a pass that drew no video frame shows libmpv had none ready for it)."""
+    entries = [(float(mm[1]) * 1000, mm[2], mm[3], mm[4]) for mm in map(LOGLINE_RE.match, log_lines) if mm]
+    cmds = [i for i, (_, _, mod, text) in enumerate(entries) if mod == "cplayer" and SEEKCMD_RE.match(text)]
+    vfr = [int(mm[1]) for mm in map(VFRAME_RE.match, blik_lines) if mm]
+    passes = [int(mm[1]) for mm in map(FRAME_RE.match, blik_lines) if mm]
+    out = []
+    for k, (target, send_ms, done_ms) in enumerate(sent):
+        r = {"target": target, "done_ms": None if done_ms is None else round(done_ms, 1)}
+        out.append(r)
+        if len(cmds) < len(sent):
+            r["why"] = f"{len(cmds)} seek commands in libmpv's log for {len(sent)} seeks"
+            continue
+        i = cmds[len(cmds) - len(sent) + k]
+        t_cmd, _, _, text = entries[i]
+        if abs(float(SEEKCMD_RE.match(text)[1]) - target) > 1e-3:
+            r["why"] = f"the log's seek goes to {SEEKCMD_RE.match(text)[1]}, the bench's to {target}"
+            continue
+        limit = t_cmd + (done_ms if done_ms is not None else 1000) + 100
+        nxt = cmds[cmds.index(i) + 1] if i != cmds[-1] else len(entries)
+        span = [e for e in entries[i + 1:nxt] if e[0] <= limit]
+        r["first_frame_ms"] = first_line(span, t_cmd, "first video frame after restart")
+        r["restart_ms"] = first_line(span, t_cmd, "playback restart complete")
+        waits = [(round(t - t_cmd, 1), x) for t, _, _, x in span if "not being called" in x]
+        r["vo_waits_ms"] = [t for t, _ in waits]
+        r["vo_wait_lines"] = sorted({x for _, x in waits})
+        r["log"] = [[round(t - t_cmd, 1), mod, x[:100]] for t, lv, mod, x in span if lv != "d"][:40]
+        if vfr:
+            end = send_ms + (done_ms if done_ms is not None else 1000) + 100
+            inside = [t - send_ms for t in vfr if send_ms <= t <= end]
+            r["vframes_ms"] = inside
+            r["first_vframe_ms"] = inside[0] if inside else None
+            r["passes_ms"] = [t - send_ms for t in passes if send_ms <= t <= end]
+    return out
+
+
+def selftest_seek_trace():
+    log_lines = [
+        "[   0.900][v][cplayer] playback restart complete @ 0.000000, audio=playing, video=playing",
+        '[   1.000][d][cplayer] Run command: seek, flags=64, args=[target="10.000000", flags="absolute"]',
+        "[   1.010][v][lavf] seek done",
+        "[   1.011][d][vd] Uninit decoder.",
+        "[   1.205][v][vo/libmpv] mpv_render_context_render() not being called or stuck.",
+        "[   1.215][v][cplayer] first video frame after restart shown",
+        "[   1.216][v][cplayer] playback restart complete @ 10.000000, audio=playing, video=playing",
+        '[   1.300][d][cplayer] Run command: seek, flags=64, args=[target="2.000000", flags="absolute"]',
+        "[   1.330][v][cplayer] first video frame after restart shown",
+        "[   1.331][v][cplayer] playback restart complete @ 2.000000, audio=playing, video=playing",
+        "[   2.900][v][vo/libmpv] mpv_render_report_swap() not being called.",  # long after the seek: not its
+    ]
+    blik = ["blik: vframe unix_ms=49990 render_ms=1.00", "blik: vframe unix_ms=50212 render_ms=0.50",
+            "blik: socket: something else", "blik: frame unix_ms=50004 since_ms=16.7 keys=0 repeats=0",
+            "blik: frame unix_ms=50211 since_ms=207.0 keys=0 repeats=0", "blik: vframe unix_ms=50229 render_ms=0.60",
+            "blik: vframe unix_ms=50332 render_ms=0.70"]
+    a, b = seek_record(log_lines, blik, [(10, 50000, 220.0), (2, 50300, 35.0)])
+    m, = seek_record(log_lines, [], [(2, 50300, 35.0)])
+    none, = seek_record(log_lines[:1], blik, [(10, 50000, 220.0)])
+    wrong, = seek_record(log_lines[:7], blik, [(5, 50000, 220.0)])
+    checks = [(a["restart_ms"] == 216.0 and a["first_frame_ms"] == 215.0, "the restart, aligned on the command"),
+              (a["vo_waits_ms"] == [205.0] and a["vo_wait_lines"] == [
+                  "mpv_render_context_render() not being called or stuck."], "the vo's wait that ran out"),
+              (a["vframes_ms"] == [212, 229] and a["first_vframe_ms"] == 212, "blik's frames inside the seek"),
+              (a["passes_ms"] == [4, 211] and b["passes_ms"] == [], "blik's egui passes inside the seek"),
+              (all(x[1] != "vd" for x in a["log"]) and a["log"][0] == [10.0, "lavf", "seek done"],
+               "the seek's own lines, debug ones left out"),
+              (b["restart_ms"] == 31.0 and b["vo_waits_ms"] == [] and b["vframes_ms"] == [32],
+               "the second seek: its own span, the late wait left out"),
+              ("vframes_ms" not in m and m["restart_ms"] == 31.0, "mpv: no blik lines, the log only"),
+              ("why" in none and "restart_ms" not in none, "no seek in the log: a reason"),
+              ("why" in wrong, "the log's target differs: a reason")]
+    for ok, what in checks:
+        print(("PASS  " if ok else "FAIL  ") + what)
+    return 0 if all(ok for ok, _ in checks) else 1
+
+
+def mpv_log_dir(mpvdir, player, clip, cond):
+    """T-191: a fresh mpv.conf folder for one run: the shared lines plus `log-file=` (libmpv writes it at its
+    debug level whatever the terminal's level is). The folder and the log's path."""
+    d = Path(tempfile.mkdtemp(prefix=f"{player}-{clip.stem}-{cond}-", dir=SCRATCH))
+    logp = d / "mpv.log"
+    (d / "mpv.conf").write_text((mpvdir / "mpv.conf").read_text() + f"log-file={logp}\n")
+    return d, logp
+
+
+def one_run(screen, player, clip, cond, mpvdir, cfg, frames_out=None, seeks_out=None):
     """One launch of `player` on `clip` in `cond`: {metric: (value or None, unit)}, a note, a reason if invalid.
-    With `frames_out` (a list; blik only) the run's frame record is appended to it (T-184)."""
+    With `frames_out` (a list; blik only) the run's frame record is appended to it (T-184); with `seeks_out`
+    (a list; blik and mpv) the run's seek records (T-191)."""
     sock = SOCKS / f"{player}.sock"
     sock.unlink(missing_ok=True)
     env = player_env(screen, player, sock)
@@ -420,7 +528,11 @@ def one_run(screen, player, clip, cond, mpvdir, cfg, frames_out=None):
         return vlc_run(screen, clip, cond, sock, env)
     t0 = time.monotonic()
     keep = frames_out is not None and player == "blik"
-    p = Proc(argv_for(player, clip, sock, mpvdir, cfg, verbose=keep), env, cwd=SCRATCH)
+    logp, sent = None, []
+    if seeks_out is not None and player in ("blik", "mpv"):
+        mpvdir, logp = mpv_log_dir(mpvdir, player, clip, cond)
+    p = Proc(argv_for(player, clip, sock, mpvdir, cfg, verbose=keep or (logp is not None and player == "blik")),
+             env, cwd=SCRATCH)
     m, note, why, ipc = {}, "", "", None
     try:
         ipc = Ipc(sock, timeout=20)
@@ -451,8 +563,10 @@ def one_run(screen, player, clip, cond, mpvdir, cfg, frames_out=None):
         if audio:
             m["avsync_max_ms"] = (max(sync) if sync else None, "ms")
         ipc.cmd("observe_property", 1, "seeking")
-        m["seek10_ms"] = (seek_ms(ipc, 10), "ms")
-        m["seek2_ms"] = (seek_ms(ipc, 2), "ms")
+        for name, target in (("seek10_ms", 10), ("seek2_ms", 2)):
+            send_ms = time.time_ns() // 1_000_000
+            m[name] = (seek_ms(ipc, target), "ms")
+            sent.append((target, send_ms, m[name][0]))
         if keep:  # read after the seeks: the pump thread has the window's last lines by now
             frames_out.append(frame_record(list(p.out), w0_ms, w1_ms))
         note = f"hwdec {hw}; threads {top_threads(th0, th1)}"
@@ -465,6 +579,11 @@ def one_run(screen, player, clip, cond, mpvdir, cfg, frames_out=None):
         if ipc:
             ipc.close()
         p.stop()
+        if logp is not None and sent:
+            try:
+                seeks_out.extend(seek_record(logp.read_text(errors="replace").splitlines(), list(p.out), sent))
+            except OSError as e:
+                seeks_out.append({"why": f"libmpv's log: {type(e).__name__}: {e}"})
 
 
 def grid_run(screen, folder, n, cfg, mpvdir):
@@ -657,9 +776,13 @@ def main():
     ap.add_argument("--judge", metavar="CSV")
     ap.add_argument("--frame-lines", action="store_true", help="blik --verbose; per-frame times in <csv>.frames.jsonl")
     ap.add_argument("--selftest-frame-lines", action="store_true")
+    ap.add_argument("--mpv-log", action="store_true", help="libmpv's log per run; per-seek times in <csv>.seeks.jsonl")
+    ap.add_argument("--selftest-seek-trace", action="store_true")
     args = ap.parse_args()
     if args.selftest_frame_lines:
         return selftest_frame_lines()
+    if args.selftest_seek_trace:
+        return selftest_seek_trace()
     if args.judge:
         return judge(args.judge)
     players = [x for x in args.players.split(",") if x]
@@ -684,6 +807,9 @@ def main():
     frames_path = out.with_suffix(".frames.jsonl")
     if args.frame_lines:
         frames_path.unlink(missing_ok=True)  # one run's file, as the CSV is
+    seeks_path = out.with_suffix(".seeks.jsonl")
+    if args.mpv_log:
+        seeks_path.unlink(missing_ok=True)
     vers = {pl: player_version(pl) for pl in players}
     # the version token only: mpv's first line carries a non-ASCII copyright sign
     short = {k: (v.split() + ["?", "?"])[1] for k, v in vers.items()}
@@ -710,7 +836,17 @@ def main():
                         break
                     for player in (players if pair % 2 else players[::-1]):
                         fr = [] if args.frame_lines else None
-                        m, note, why = one_run(screen, player, clip, cond, mpvdir, cfg, fr)
+                        sk = [] if args.mpv_log else None
+                        m, note, why = one_run(screen, player, clip, cond, mpvdir, cfg, fr, sk)
+                        if sk:
+                            with open(seeks_path, "a") as fh:
+                                fh.write(json.dumps({"contender": player, "condition": f"{clip.stem}@{cond}",
+                                                     "run": pair, "seeks": sk, "valid": not why}) + "\n")
+                            log("seeks: " + "; ".join(
+                                f"{x.get('target')} s restart {x.get('restart_ms')} ms, vo waits "
+                                f"{x.get('vo_waits_ms')}" + (f", first vframe {x['first_vframe_ms']}"
+                                                              if "first_vframe_ms" in x else "")
+                                if "why" not in x else x["why"] for x in sk))
                         if fr:
                             with open(frames_path, "a") as fh:
                                 fh.write(json.dumps({"condition": f"{clip.stem}@{cond}", "run": pair, **fr[0],
@@ -748,7 +884,7 @@ def main():
         static, pk = manifest.static(
             "blik", repo=ROOT, tested=BLIK, files=[ROOT / "bench" / "images" / args.set / "SET.toml"], argv=sys.argv,
             contenders=short, version_argv=[str(BLIK), "--version"], driver=Path(__file__),
-            extra={"frame_lines": args.frame_lines, "rig": args.rig, "set": args.set, "set_dir": str(folder), "conditions": conds, "pairs": args.pairs,
+            extra={"frame_lines": args.frame_lines, "mpv_log": args.mpv_log, "rig": args.rig, "set": args.set, "set_dir": str(folder), "conditions": conds, "pairs": args.pairs,
                    "window": list(WINDOW), "play_s": PLAY_S, "players": players})
         manifest.write(out, static, pk, m_start, manifest.capture("end"))
     log(f"{done} runs in {(time.monotonic() - t_start) / 60:.1f} min -> {out}")

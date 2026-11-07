@@ -75,6 +75,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-60 | 2026-11-07 | blik HEAD (the bench build, with T-185 and T-187), `bench.py --set public-riffle --riffle --runs 10 --viewers blik` | testpc, laptop, z20 | asked of bench_kit (handoff 2026-11-07): T-185, whether z20's riffle now shows every picture it passes (B-57: 17-21 shown, then nothing); T-187, blik's frame lines (`frames` in riffle.jsonl) on testpc and laptop, where each step took exactly 3 refreshes | - |
 | B-61 | 2026-11-07 | blik HEAD (the bench build, with T-184's lines and T-188) vs mpv, `video-bench.py --players mpv,blik --clips 'vhd-granvia-snow-av1*' --conditions fullscreen --pairs 5 --no-grid --frame-lines --tag b61` after one unrecorded warm-up pair | laptop | asked of bench_kit (handoff 2026-11-07): T-184, where blik's 11-12 dropped AV1 frames fall (B-55) by its per-frame lines (`<csv>.frames.jsonl`); T-188 on a screen, every seek row valid | - |
 | B-62 | 2026-11-07 | blik 0.6.67 + T-188 (3fb55a3's tree with the seeking count, binary sha256 e54329f8...; the manifest's head f355c90 is the repository's at the run's end, T-186's bench-only commit landed during it) vs mpv 0.41.0, `video-bench.py --rig headless --players blik,mpv --clips 'vhd-*-h264*' --pairs 3 --no-grid --tag b62` (both conditions) | desktop (headless) | section "B-62, desktop headless: 1080p H.264 in both conditions": `--judge` 6 PASS, 0 drops; blik / mpv fullscreen 1.44 / 1.44 / 1.50x, window 1.52 / 1.85 / 1.66x, +1.2 to +1.5 points of a core in both: the window's ratio is mpv's smaller draw, blik's extra is flat (T-190 closed); seek rows 18 / 18 valid a player (T-188); seek 10 s 308 / 101 ms (T-191) | 0245 |
+| B-63 | 2026-11-07 | blik 0.6.68 (the bench build of c4f50fe, binary sha256 055ecf4b...; the manifests' head 4924eee is the docs commit after it) vs mpv 0.41.0, `video-bench.py --rig headless --players blik,mpv --clips 'vhd-*-h264*' --conditions fullscreen --pairs 3 --no-grid --frame-lines --mpv-log --tag b63`, then blik alone `--pairs 1 ... --tag b63-passes` with the egui passes in the seek records | desktop (headless) | section "B-63, desktop headless: where blik's seek time goes": 18 of 18 blik seeks wait out libmpv's vo 200 ms for a render (13 once, 5 twice), mpv's 0 of 18; blik = mpv's time + 200 ms a wait; blik runs no egui pass from 0-22 ms after the send until the wait ends; the render call 0.14 ms median (T-191 done, T-192) | 0249 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -495,6 +496,38 @@ during it (a 3 s bench self-test, a few vips thumbnails, two commits).
   growth does not repeat on desktop: z20's box (its Intel GPU's window path, UNVERIFIED), and T-190
   closes by its done-when. blik's flat extra of a point or so is its own window thread's work per
   frame (2.0 against mpv's vo 1.2 %), what part of it is egui's frame around the video UNVERIFIED.
+
+## B-63, desktop headless: where blik's seek time goes (2026-11-07)
+For T-191 (blik's seek 3x mpv's, B-62: seek 10 s 308 / 101 ms in steps near 210 / 300 / 507 ms).
+blik 0.6.68's bench build (c4f50fe, binary sha256 055ecf4b...) against mpv 0.41.0, on bench_kit's
+private sway (vaapi), 08:17-08:22, the three 1080p H.264 clips of public-videos-1, fullscreen, 3
+pairs, then 1 pair of blik alone for its egui passes; a dry pair (one clip) before it is not
+recorded. Each run had its own libmpv log (`--mpv-log`, video-bench.py's new flag: `log-file=` in
+the run's mpv.conf, written at libmpv's debug level), aligned on the seek's "Run command: seek"
+line to the moment the bench sent it. Rig preflight ok; the box was free (marker 0) from 08:16:51.
+- Valid: every row of both runs; seek records 18 / 18 a player, every one matched in its log.
+- `--judge` (the run's own): 3 PASS, 0 drops for both; CPU blik / mpv 1.08x / 1.45x / 1.42x (the
+  log on: not compared with runs without it).
+- mpv's seeks: done 13-25 ms (6) or 104-128 ms (12), median 113.5; no vo wait in any.
+- blik's seeks: done 209-221 (6), 302-322 (7), 502-506 ms (5), median 314.3. Every one (18 / 18)
+  waits out libmpv's vo for a render: `flip_page` in libmpv's vo_libmpv.c gives the program 200 ms
+  (`MP_TIME_MS_TO_NS(200)`) to call `mpv_render_context_render`, then logs "mpv_render_context_render()
+  not being called or stuck." and goes on. 13 seeks wait once, 5 twice; libmpv's playback restart
+  (and with it the socket's `seeking` false) comes 0-2 ms after the last wait. blik's time is mpv's
+  own 13-128 ms plus 200 ms a wait: the 210 / 300 / 507 steps of B-62.
+- libmpv's own seek inside blik is as fast as in mpv: its decoder has the new frame 1-4 ms after the
+  command (its "Decoder format" line), and with no wait the restart would follow.
+- blik's egui passes (the passes run, 6 seeks): passes at 0-22 ms after the send (one draws a video
+  frame, at 0-6 ms), then none until the wait ends (at 216 / 219 / 298 / 300 + 500 / 310 / 301 + 501
+  ms); the first pass after it draws the frame at once. blik's window thread is idle while libmpv
+  waits for it.
+- The render call itself: 0.14 ms median, 0.71 ms at most, over 6149 calls in the play windows.
+- Read: the 200 ms is neither libmpv's seek nor the render call. It is blik's frame loop: after a
+  seek, libmpv's update callback asks blik for a repaint (`request_repaint_after(1 ms)`, video.rs
+  `on_update`), and that pass does not come. Why the request goes unanswered is T-192's to find
+  (lead UNVERIFIED: the callback fires while blik's own pass is still running, right after its
+  render unblocks libmpv's vo). Not T-126's 1 ms delay: B-28 on 0.6.45 (before T-126, journal
+  0226) already had blik's seeks 200-310 ms behind mpv's on testpc and z20.
 
 ## T-126: one frame per video frame, headless (2026-11-06, B-53)
 blik asked egui for `request_repaint()` on each libmpv update, and egui answers that with a second
