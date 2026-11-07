@@ -131,6 +131,18 @@ release's own run (installed-test) is the measure.
   viewer, video section` (a cached picture prints no new `showing` line, so the help's mode is the
   check); Esc closes the help and blik runs on; q exits 0.
 
+## The owner's package test (H-107, 2026-11-07)
+- The installed package 0.6.70-1: `blik --version` CHECK ok; /usr/bin/blik sha256 911e288d... is
+  the binary the installed-test ran on (D-228). Tagged v0.6.70.
+- The clip alone (T-193): Up past the end, blik closes by itself: yes. Ends as `mpv --no-config`:
+  no, "blik seeked, took 500ms or so to check that it's at end and then ended, mpv ended right
+  away". That is D-246's written difference (2): the viewer's core runs keep-open (D-184), so the
+  keyframe seek lands on the last keyframe and, with keep-open-pause=no (D-244), plays the tail
+  before the end rule acts; mpv without its config runs keep-open=no and ends at once. Not taken
+  by the owner: T-197.
+- The photo and the clip (T-128, T-196): the hint ending "? lists them": yes; f fullscreen, f
+  back: yes; `?` on the photo ends with mpv's keys: yes. Notes: none.
+
 ## How to verify
 - `PARTS=parity just video-test` (the table, one `parity same` / `parity DIFF` pair per key).
 - `PARTS=fullscreen just video-test` (T-196's two checks).

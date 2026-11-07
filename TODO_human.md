@@ -22,20 +22,7 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-107** (2026-11-07, tags 0.6.70; closes T-193, T-128, T-196) blik 0.6.70: a video's end and its
-  keys as mpv's. A video on the last file now ends blik at its end, as mpv quits (also after Up or
-  Right past the end, which paused the video for good since 0.6.44); the one-line video hint shows
-  once per list and ends "? lists them", and `?` lists mpv's keys; f on a video fullscreens blik's
-  window, as mpv's f (journals 0251-0253). The session ran the headless suites on this package and
-  built it itself (D-228); you install it and look.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.70-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h107.sh` (about 3 minutes; it stops at
-     once if 0.6.70 is not installed). It links one CC0 clip (a snowy street, 20 s) and one CC0
-     photo into ~/tmp/blik_test/h107 (removed at the end). In blik on the clip alone: wait two
-     seconds, Up once, blik closes by itself; the same in `mpv --no-config`. Then the photo and the
-     clip: Right (the clip plays, the hint at the bottom), f, f, < back to the photo, ?, Esc, q;
-     five y/n and a notes line.
-  Report back: "done" (the session reads h107.log).
+(none)
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no

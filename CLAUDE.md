@@ -239,7 +239,8 @@ for a render in every seek); the window thread never waits on libmpv's core (T-1
 0250, B-64: seek 314 -> 107 ms, mpv 104) = 0.6.69 TAGGED (H-106). The video line (D-244..D-246): the
 last item's end quits as mpv's, a seek past the end no longer pauses for good (T-193, journal 0251);
 the hint once per list, `?` lists mpv's keys (T-128, journal 0252); keys against `mpv --no-config`,
-25 of 26 the same, f fullscreens the window (T-194, T-196, journal 0253) = 0.6.70 (H-107).
+25 of 26 the same, f fullscreens the window (T-194, T-196, journal 0253) = 0.6.70 TAGGED (H-107; its
+note: a seek past the end ends 500 ms after mpv, T-197).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
