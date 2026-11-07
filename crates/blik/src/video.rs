@@ -405,8 +405,7 @@ mod ffi {
     }
 }
 
-/// libmpv's error text for a negative return code (the IPC passes it on).
-#[cfg(feature = "ipc")]
+/// libmpv's error text for a negative return code (the IPC passes it on; a tile's flags say it).
 pub fn error_text(code: c_int) -> String {
     err(code)
 }
@@ -573,7 +572,8 @@ impl Mirror {
 enum Wake2 {
     /// `request_repaint`: this pass and egui's settle pass.
     Twice,
-    /// One pass (T-126's `request_repaint_after`).
+    /// One pass (T-126's `request_repaint_after`): a socket's observed property.
+    #[cfg(feature = "ipc")]
     Once,
     /// None: `time-pos` changes every frame, and each frame wakes the window already.
     No,
@@ -727,7 +727,8 @@ pub struct Video {
     /// The video's display aspect (width / height) as f32 bits, 0 until mpv reports it (T-161).
     aspect: Arc<AtomicU32>,
     /// Seeks libmpv started (its `seeking` true events), counted on the event thread, so the socket
-    /// can report a seek that began and ended between two of its polls (T-188).
+    /// can report a seek that began and ended between two of its polls (T-188); read by the socket.
+    #[cfg_attr(not(feature = "ipc"), allow(dead_code))]
     seeks: Arc<AtomicU64>,
     /// The values the window thread reads every frame, from the event thread (T-192).
     mirror: Arc<Mirror>,
@@ -980,6 +981,7 @@ impl Video {
                         // a seek, a pause, the end: the OSC and the end-of-file check redraw
                         match wake {
                             Wake2::Twice => ctx.request_repaint(),
+                            #[cfg(feature = "ipc")]
                             Wake2::Once => {
                                 ctx.request_repaint_after(std::time::Duration::from_millis(1));
                             }
@@ -1105,12 +1107,14 @@ impl Video {
     }
 
     /// How many seeks libmpv has started since this core came up (T-188).
+    #[cfg(feature = "ipc")]
     pub fn seek_starts(&self) -> u64 {
         self.seeks.load(Ordering::Acquire)
     }
 
     /// `seeking` as the event thread heard it (T-192). Read after `seek_starts`: a count that went up
     /// with this still false means a seek began and ended between the two reads of a poll.
+    #[cfg(feature = "ipc")]
     pub fn seeking(&self) -> bool {
         self.mirror.seeking.load(Ordering::Acquire)
     }
