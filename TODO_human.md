@@ -22,7 +22,19 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-(none)
+- **H-104** (2026-11-07, tags 0.6.67; closes T-189) blik 0.6.67: the way back from a comic book
+  shown. When a book opens, its line at the bottom left says "NAME: N pages - alt+up goes back"
+  for 5 s; the Go menu ends with "Leave the comic book" and alt+up beside it, greyed outside a
+  book. The session checked the line headless (`just ipc-test` 218/218, the installed-test on this
+  package) and built the package itself (D-228); you install it and look.
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.67-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h104.sh` (about 2 minutes; it stops
+     at once if 0.6.67 is not installed). It makes the H-103 folder again in ~/tmp/blik_test/h104
+     (removed at the end): 3 CC0 photos, a 5-page .cbz and a 3-page zip named .cbr. Then in blik:
+     the menu bar (at the top already, or F10), click Go (its last row greyed), Go again to close
+     it; Right to b-book.cbz, Enter (the line names alt+up, look at once); Go, click Leave the
+     comic book (back at the book); q (three y/n); a notes line.
+  Report back: "done" (the session reads h104.log).
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
