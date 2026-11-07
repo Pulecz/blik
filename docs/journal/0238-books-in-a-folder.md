@@ -108,3 +108,20 @@ only, after those tools have run and exited, as videos are (D-180).
 - `cargo test -p blik-core --features comics` (the list switch, the cover and its count).
 - `just ipc-test` (the `shelf:` checks) and `just dialog-test` (Open on a book).
 - On a screen: the owner's H-102 (h102.sh).
+
+## The owner's package test (H-102, 2026-11-07)
+- The installed package 0.6.65-1: `blik --version` CHECK ok, comics in the build; /usr/bin/blik
+  sha256 df5dbb97... is the binary the installed-test ran on (D-228).
+- On screen, a folder of 3 CC0 photos, a 5-page .cbz and a 3-page zip named .cbr: the grid showed
+  both books by their first page: yes; Enter opened each book, in the grid and in the viewer: yes;
+  alt+Up went back with the cursor on the book each time: yes; c then 1 moved d-book.cbr away and u
+  brought it back: yes (CHECK ok: back in shelf/, target/ empty, sha256 unchanged).
+- **The line "d-book.cbr: a comic book, 3 pages - Enter opens it": no, not seen.** The headless
+  check had read only blik's `--verbose` stdout line, which says the line was set, not that it was
+  on screen; the line fades after 5 s. Which of the two hid it is checked on the rig's screen in
+  T-183.
+- The owner's note: "It's not clear from thumbnail that it's a book, the thumbnail overview doesn't
+  have names". Ruled the same day (T-183): a plate with a book icon and the page count on a
+  book's grid cell and on its cover in the viewer.
+- The owner: "h102 done". Tagged v0.6.65, as 0.6.60 was with H-97's unseen line (T-177): nothing
+  in 0.6.65 is worse than 0.6.64, and the mark comes in 0.6.66.
