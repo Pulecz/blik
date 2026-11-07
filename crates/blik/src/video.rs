@@ -480,6 +480,8 @@ const EOF_ID: u64 = 3;
 const PLAYLIST_POS_ID: u64 = 4;
 const PAUSE_ID: u64 = 5;
 const TIME_POS_ID: u64 = 6;
+/// `fullscreen` (T-196): mpv's f and double click set it; the viewer's window follows.
+const FULLSCREEN_ID: u64 = 7;
 /// A socket observer's observe ids start here (T-192), one per property name.
 #[cfg(feature = "ipc")]
 const OBSERVE_BASE: u64 = 1000;
@@ -505,6 +507,8 @@ struct Mirror {
     /// `seeking`, from the same event as the seek count (T-188): a socket's observer reads this one,
     /// never a second observe of it, whose event can come before or after the count's.
     seeking: AtomicBool,
+    /// `fullscreen` (T-196), as `pause`: `PAUSE_UNKNOWN`, 1 off, 2 on.
+    fullscreen: AtomicU8,
     /// The properties a socket observes (T-192).
     #[cfg(feature = "ipc")]
     observed: Mutex<Observed>,
@@ -518,6 +522,7 @@ impl Mirror {
             pause: AtomicU8::new(PAUSE_UNKNOWN),
             time_pos: AtomicU64::new(f64::NAN.to_bits()),
             seeking: AtomicBool::new(false),
+            fullscreen: AtomicU8::new(PAUSE_UNKNOWN),
             #[cfg(feature = "ipc")]
             observed: Mutex::new(Observed::default()),
         }
@@ -545,14 +550,19 @@ impl Mirror {
                 };
                 self.playlist_pos.store(pos, Ordering::Release);
             }
-            PAUSE_ID => {
-                let pause = if have(ffi::FORMAT_FLAG_OBSERVE) {
+            PAUSE_ID | FULLSCREEN_ID => {
+                let on = if have(ffi::FORMAT_FLAG_OBSERVE) {
                     // SAFETY: a FLAG's data points at an int
                     1 + u8::from(unsafe { *(prop.data as *const c_int) } != 0)
                 } else {
                     PAUSE_UNKNOWN
                 };
-                self.pause.store(pause, Ordering::Release);
+                let to = if id == PAUSE_ID {
+                    &self.pause
+                } else {
+                    &self.fullscreen
+                };
+                to.store(on, Ordering::Release);
             }
             TIME_POS_ID => {
                 let t = if have(ffi::FORMAT_DOUBLE_OBSERVE) {
@@ -860,6 +870,7 @@ impl Video {
             (PLAYLIST_POS_ID, "playlist-pos", ffi::FORMAT_INT64_OBSERVE),
             (PAUSE_ID, "pause", ffi::FORMAT_FLAG_OBSERVE),
             (TIME_POS_ID, "time-pos", ffi::FORMAT_DOUBLE_OBSERVE),
+            (FULLSCREEN_ID, "fullscreen", ffi::FORMAT_FLAG_OBSERVE),
         ] {
             let name = CString::new(prop).expect("no NUL");
             // SAFETY: valid handle, a NUL-terminated name
@@ -921,7 +932,7 @@ impl Video {
                         ffi::EVENT_PROPERTY_CHANGE
                             if matches!(
                                 ev.reply_userdata,
-                                EOF_ID | PLAYLIST_POS_ID | PAUSE_ID | TIME_POS_ID
+                                EOF_ID | PLAYLIST_POS_ID | PAUSE_ID | TIME_POS_ID | FULLSCREEN_ID
                             ) =>
                         {
                             // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
@@ -1082,6 +1093,14 @@ impl Video {
         match self.mirror.pause.load(Ordering::Acquire) {
             PAUSE_UNKNOWN => None,
             p => Some(p == 2),
+        }
+    }
+
+    /// `fullscreen` as the event thread last heard it (T-196); None until libmpv said.
+    pub fn fullscreen(&self) -> Option<bool> {
+        match self.mirror.fullscreen.load(Ordering::Acquire) {
+            PAUSE_UNKNOWN => None,
+            f => Some(f == 2),
         }
     }
 

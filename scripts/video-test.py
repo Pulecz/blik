@@ -80,6 +80,19 @@ def moved(a, b):
     return sum(1 for x, y in zip(a, b) if abs(x - y) > 40)
 
 
+def window_fullscreen(drv, pid):
+    """Sway's fullscreen mode of the window of `pid` (0 none, 1 its output); None without a window."""
+    tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=drv, capture_output=True, text=True,
+                                     check=True).stdout)
+    nodes = [tree]
+    while nodes:
+        n = nodes.pop()
+        if n.get("pid") == pid:
+            return n.get("fullscreen_mode")
+        nodes += n.get("nodes", []) + n.get("floating_nodes", [])
+    return None
+
+
 def focused_pid(drv):
     tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree"], env=drv, capture_output=True, text=True,
                                      check=True).stdout)
@@ -886,6 +899,155 @@ def hint_part(rig, kb):
               and not b.lines("blik: config:"), (b.lines("blik: help"), b.lines("blik: video hint")))
     finally:
         b.stop()
+
+
+def fullscreen_part(rig, kb):
+    """T-196: mpv's f on a video fullscreens blik's window and f again leaves it, as in mpv; after sway's own
+    fullscreen (as F11's) one f leaves it, so libmpv's f cycles from the window's state."""
+    drv = rig.driver_env()
+    mix = make_mix()
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("fs")), str(mix / "b-clip.mkv")],
+             rig.env_for("blik-video-fs", fresh=True))
+
+    def key_f(label):
+        if not has_focus(drv, b):
+            raise RuntimeError(f"fullscreen {label}: blik is not focused - f not sent")
+        kb.tap("f")
+
+    def mode(want):
+        return wait_for(lambda: window_fullscreen(drv, b.proc.pid) == want, 3)
+
+    try:
+        wait_for(lambda: b.lines("blik: video load "), 10)
+        time.sleep(1.5)
+        start = window_fullscreen(drv, b.proc.pid)
+        key_f("on")
+        on = mode(1)
+        key_f("off")
+        off = mode(0)
+        check("f on a video fullscreens blik's window, f again leaves it, as mpv's f (T-196)",
+              start == 0 and on and off, (start, b.lines("blik: video fullscreen")))
+        subprocess.run(["swaymsg", f"[pid={b.proc.pid}]", "fullscreen", "enable"], env=drv, check=True,
+                       capture_output=True)
+        sway_on = mode(1)
+        time.sleep(0.5)
+        key_f("after sway")
+        left = mode(0)
+        check("after the window's own fullscreen one f leaves it (libmpv hears the window, T-196)",
+              sway_on and left, (window_fullscreen(drv, b.proc.pid), b.lines("blik: video fullscreen")))
+    finally:
+        b.stop()
+
+
+PARITY_KEYS = ["space", "space", "m", "m", "9", "0", "bracketright", "bracketleft", "period", "comma",
+               "space", "Right", "Left", "shift+Right", "shift+Left", "Down", "Home", "Page_Up", "Page_Down",
+               "l", "l", "l", "f", "f", "Up"]
+# "window" is sway's fullscreen mode of the player's window, not a socket property: blik's socket answers
+# `fullscreen` from libmpv, which has no window of its own inside blik
+PARITY_PROPS = ["time-pos", "pause", "mute", "volume", "speed", "ab-loop-a", "ab-loop-b", "window"]
+
+
+def parity_part(rig, kb):
+    """T-194: one CC0 clip alone in a folder, in `mpv --no-config` and in blik, each with a socket; each key of
+    PARITY_KEYS on the focused window (the guard first), then the state read from its socket. A row per key:
+    the time moved (after - before) and the other properties after it, mpv's beside blik's; then q in each."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "parity"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    clip = folder / "snow.mp4"
+    shutil.copy(ROOT / "bench" / "images" / "public-videos-1" / "vhd-granvia-snow-h264.mp4", clip)
+    sock = SCRATCH / "parity.sock"
+    players = {
+        "mpv": lambda extra: ["mpv", "--no-config", "--gpu-api=opengl", "--terminal=no",
+                              f"--input-ipc-server={sock}", *extra, str(clip)],
+        "blik": lambda extra: [str(BLIK), "--verbose", "--config", str(config("parity")),
+                               f"--input-ipc-server={sock}", *extra, str(clip)],
+    }
+
+    def start(name):
+        sock.unlink(missing_ok=True)
+        p = Proc(players[name]([]), rig.env_for(f"{name}-parity", fresh=True))
+        ipc = Ipc(sock)
+        wait_for(lambda: (ipc.get("time-pos") or 0) > 1.5, 15)
+        if not has_focus(drv, p):
+            raise RuntimeError(f"parity {name}: not focused - no key sent")
+        return p, ipc
+
+    def state(ipc, p):
+        """The properties after a key; an A-B point as set / no (its time depends on the moment of the key)."""
+        st = {k: ipc.get(k) for k in PARITY_PROPS if k != "window"}
+        st["window"] = window_fullscreen(drv, p.proc.pid)
+        for k in ("ab-loop-a", "ab-loop-b"):
+            st[k] = st[k] if st[k] in ("no", None) else "set"
+        if isinstance(st["speed"], float):
+            st["speed"] = round(st["speed"], 3)
+        return st
+
+    rows = {}
+    keys = [k for k in os.environ.get("PARITY_KEYS", "").split(",") if k] or PARITY_KEYS
+    for name in players:
+        p, ipc = start(name)
+        out = []
+        try:
+            for k in keys:
+                if out and isinstance(out[-1][1], str):
+                    out.append((k, "not sent", {}))  # it exited: the rows stay in step with the other's
+                    continue
+                before = ipc.get("time-pos")
+                if not has_focus(drv, p):
+                    raise RuntimeError(f"parity {name}: lost the focus before {k} - not sent")
+                kb.tap(k)
+                time.sleep(0.8)
+                if p.proc.poll() is not None:
+                    out.append((k, f"exited {p.proc.returncode}", {}))
+                    continue
+                after = state(ipc, p)
+                moved = (after["time-pos"] - before) if None not in (after["time-pos"], before) else None
+                out.append((k, moved, after))
+        finally:
+            ipc.close()
+            p.stop()
+        rows[name] = out
+    for name in players:
+        p, ipc = start(name)
+        try:
+            kb.tap("q")
+            try:
+                rc = p.proc.wait(timeout=4)
+            except subprocess.TimeoutExpired:
+                rc = None
+            rows[name].append(("q", f"exited {rc}" if rc is not None else "runs", {}))
+        finally:
+            ipc.close()
+            p.stop()
+
+    def cell(r):
+        k, moved, after = r
+        if isinstance(moved, str):
+            return moved
+        t = "-" if moved is None else f"{moved:+.2f}"
+        rest = " ".join(f"{n}={after[n]}" for n in PARITY_PROPS[1:])
+        return f"t {t} {rest}"
+
+    def same_row(m, b):
+        """The same exit, or the same properties and a time moved within 0.5 s of each other."""
+        if isinstance(m[1], str) or isinstance(b[1], str):
+            return m[1] == b[1]
+        if m[1] is None or b[1] is None:
+            return False
+        return all(m[2][n] == b[2][n] for n in PARITY_PROPS[1:]) and abs(m[1] - b[1]) < 0.5
+
+    same = 0
+    for i, m in enumerate(rows["mpv"]):
+        k = m[0]
+        b = rows["blik"][i]
+        ok = same_row(m, b)
+        same += ok
+        print(f"parity {'same' if ok else 'DIFF'} {k:13} mpv: {cell(m)}", flush=True)
+        print(f"parity {'same' if ok else 'DIFF'} {'':13} blik: {cell(b)}", flush=True)
+    check("parity: every key read in both players (the table above; T-194 lists each DIFF)",
+          len(rows["mpv"]) > 1 and len(rows["blik"]) > 1, f"{same} of {len(rows['mpv'])} the same")
 
 
 def vulkan_part(rig):
@@ -2540,7 +2702,8 @@ def main():
                  "load": lambda: load_part(rig),
                  "off": lambda: off_part(rig), "profile": lambda: profile_part(rig, kb),
                  "end": lambda: end_part(rig, kb, ptr), "hint": lambda: hint_part(rig, kb),
-                 "riffle": lambda: riffle_part(rig, kb),
+                 "fullscreen": lambda: fullscreen_part(rig, kb),
+                 "riffle": lambda: riffle_part(rig, kb), "parity": lambda: parity_part(rig, kb),
                  "grid": lambda: grid_part(rig), "gridshow": lambda: gridshow_part(rig, kb),
                  "loadlist": lambda: loadlist_part(rig),
                  "vulkan": lambda: vulkan_part(rig), "slideshow": lambda: slideshow_part(rig),
@@ -2551,11 +2714,12 @@ def main():
                  "tilehttp": lambda: tilehttp_part(rig, kb),
                  "redraw": lambda: redraw_part(rig, kb, ptr),
                  "cc0": lambda: cc0_part(rig)}
-        # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0 and load run only by
-        # name: load plays 18 runs of 12 s against mpv, for a change to how a video plays (D-199)
+        # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0, load and parity run only
+        # by name: load plays 18 runs of 12 s against mpv, for a change to how a video plays (D-199);
+        # parity prints T-194's key table against mpv --no-config
         only = [p for p in os.environ.get("PARTS", "").split(",") if p]
         for name, part in parts.items():
-            if (only and name not in only) or (not only and name in ("cc0", "load")):
+            if (only and name not in only) or (not only and name in ("cc0", "load", "parity")):
                 continue
             t0 = time.monotonic()
             try:

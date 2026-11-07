@@ -589,6 +589,12 @@ struct App {
     /// The open help lists mpv's keys too: the list held a video when `?` opened it (D-245).
     #[cfg(feature = "video")]
     help_video: bool,
+    /// The window's fullscreen last told to the viewer's libmpv (T-196); None for a new core.
+    #[cfg(feature = "video")]
+    video_fs_win: Option<bool>,
+    /// libmpv's `fullscreen` last heard (T-196); None for a new core, whose first value only sets it.
+    #[cfg(feature = "video")]
+    video_fs_heard: Option<bool>,
     /// The compare view (T-051, D-136): the reference picture, its view and the link; None = one pane.
     compare: Option<blik_core::compare::Compare>,
     /// The split the compare view last drew (`v` flips it).
@@ -1182,6 +1188,10 @@ impl App {
             video_hint_once,
             #[cfg(feature = "video")]
             help_video: false,
+            #[cfg(feature = "video")]
+            video_fs_win: None,
+            #[cfg(feature = "video")]
+            video_fs_heard: None,
             #[cfg(feature = "video")]
             video_left_held: None,
             compare: None,
@@ -2318,6 +2328,8 @@ impl App {
                             println!("blik: video keep-open-pause=no {r}");
                         }
                     }
+                    self.video_fs_win = None;
+                    self.video_fs_heard = None;
                     self.video = Some(v);
                 }
                 Err(e) => {
@@ -2387,6 +2399,30 @@ impl App {
                     self.set_paused(p);
                 }
             }
+        }
+        // T-196: mpv's f and double click set libmpv's `fullscreen` (D-180 hands them over); the
+        // window follows it, and libmpv hears the window's own changes (F11, Esc's fullscreen_off,
+        // sway), so its f cycles from the window's state. A new core's first value only sets the
+        // baseline: the window's state is told to it at once.
+        let mut follow = None;
+        if let Some(v) = self.video.as_ref() {
+            let win = ctx.input(|i| i.viewport().fullscreen).unwrap_or(false);
+            if self.video_fs_win != Some(win) {
+                self.video_fs_win = Some(win);
+                v.set_soon("fullscreen", if win { "yes" } else { "no" });
+            }
+            let heard = v.fullscreen();
+            if heard != self.video_fs_heard {
+                let first = self.video_fs_heard.is_none();
+                self.video_fs_heard = heard;
+                follow = heard.filter(|fs| !first && *fs != win);
+            }
+        }
+        if let Some(fs) = follow {
+            if self.verbose {
+                println!("blik: video fullscreen {}", if fs { "on" } else { "off" });
+            }
+            self.execute(Command::ToggleFullscreen, ctx);
         }
         let Some(v) = self.video.as_mut() else {
             return;
