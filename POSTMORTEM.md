@@ -46,6 +46,20 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-07 - Every video seek waited out libmpv's 200 ms timeout (short)
+- What failed: each seek in a video took mpv's own time plus 200 ms once or twice (B-62: 308
+  against 101 ms), from the first video build (T-116, d65ce1a, 0.6.43) to 0.6.68; every fleet
+  video bench since B-28 (0.6.45) showed it and it was read as blik being slower.
+- Caught by: B-62's steps of about 200 ms, then T-191's libmpv logs (B-63, journal 0249).
+- Cause: blik's window thread is libmpv's render thread and asked the core for values every frame
+  (`playlist-pos`, `eof-reached`, the socket's observed properties) and sent keys synchronously;
+  libmpv's render.h forbids any wait there, and during a seek the core waited on the render while
+  the window thread waited on the core, until libmpv's vo gave up after 200 ms.
+- Fix: (this commit) the values from libmpv's events, the commands on their own thread (D-243);
+  B-64: 0 waits, seek 10 s 107 / mpv 104 ms.
+- Lesson: before the first call into a library that renders through the program's own thread,
+  read its threading rules; the timeout that hides a deadlock reads as "slow", not "broken".
+
 ## 2026-11-06 - Reshaped video and picture tiles showed the GPU's leftovers (short)
 - What failed: a video tile, a picture tile or the viewer's video area that changed size
   showed blocks of other tiles' pictures and green / magenta noise until mpv's next frame; a

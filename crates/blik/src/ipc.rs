@@ -395,12 +395,16 @@ impl App {
         if st.observers.is_empty() {
             return;
         }
-        let values: Vec<Value> = st
+        // T-192: the seek count before the values (`Video::seeking`): a count that went up with
+        // `seeking` false is a seek that began and ended, never one whose true is not read yet
+        let seek_starts = self.video_seek_starts(target);
+        // T-192: a video's values from libmpv's events, never a wait on its core each frame; None =
+        // libmpv has sent nothing yet, and the observer sends nothing either
+        let values: Vec<Option<Value>> = st
             .observers
             .iter()
-            .map(|o| self.prop_value(target, &o.prop, ctx))
+            .map(|o| self.prop_read(target, &o.prop, ctx, Reading::Events))
             .collect();
-        let seek_starts = self.video_seek_starts(target);
         let verbose = self.verbose;
         let Some(st) = self.ipc_at_mut(target) else {
             return;
@@ -409,6 +413,9 @@ impl App {
             server, observers, ..
         } = st;
         for (o, v) in observers.iter_mut().zip(values) {
+            let Some(v) = v else {
+                continue;
+            };
             if o.prop.name() == "seeking" {
                 // T-188: a seek that started and ended between two polls reads false both times;
                 // mpv sent true then false, so blik does too
@@ -755,24 +762,37 @@ impl App {
         }
     }
 
-    /// A property's current value, in mpv's JSON types.
+    /// A property's current value, in mpv's JSON types (a socket request: a video's from its core
+    /// now).
     pub(crate) fn prop_value(&self, target: Target, prop: &Prop, ctx: &egui::Context) -> Value {
+        self.prop_read(target, prop, ctx, Reading::Now)
+            .unwrap_or(Value::Null)
+    }
+
+    /// A property's value, a video's read `how`; None only for `Reading::Events` while libmpv has
+    /// sent nothing for it yet (T-192).
+    fn prop_read(
+        &self,
+        target: Target,
+        prop: &Prop,
+        ctx: &egui::Context,
+        how: Reading,
+    ) -> Option<Value> {
         #[cfg(not(feature = "video"))]
-        let _ = target;
+        let _ = (target, how);
         // A tile's own socket (T-169, D-227): `focused` while the window has the keyboard and the tile
         // the outline, no collage, the rest its core's.
         #[cfg(feature = "video")]
         if let Target::Tile(n) = target {
             return match prop {
-                Prop::Focused => {
-                    json!(ctx.input(|i| i.focused) && self.tiles_focused_number() == Some(n))
-                }
-                Prop::Collage => Value::Null,
-                Prop::TilesLayout => self.tiles_layout_value(),
+                Prop::Focused => Some(json!(
+                    ctx.input(|i| i.focused) && self.tiles_focused_number() == Some(n)
+                )),
+                Prop::Collage => Some(Value::Null),
+                Prop::TilesLayout => Some(self.tiles_layout_value()),
                 other => self
                     .tile_video(n)
-                    .and_then(|v| v.get_json(other.name()))
-                    .unwrap_or(Value::Null),
+                    .map_or(Some(Value::Null), |v| video_read(v, other.name(), how)),
             };
         }
         // Video tiles (T-161, D-226): the window socket answers for the focused tile, whose mpv has
@@ -783,10 +803,9 @@ impl App {
         {
             return self
                 .tiles_focused_video()
-                .and_then(|v| v.get_json(prop.name()))
-                .unwrap_or(Value::Null);
+                .map_or(Some(Value::Null), |v| video_read(v, prop.name(), how));
         }
-        match prop {
+        Some(match prop {
             Prop::PlaylistPos if self.playlist.is_empty() => json!(-1),
             Prop::PlaylistPos => json!(self.playlist.cursor()),
             Prop::PlaylistCount => json!(self.playlist.len()),
@@ -794,9 +813,10 @@ impl App {
                 .playlist
                 .current()
                 .map_or(Value::Null, |it| json!(it.source.location())),
-            Prop::Pause => match self.video_prop("pause") {
-                Some(v) => v,
-                None => json!(self.paused),
+            Prop::Pause => match self.video_value("pause", how) {
+                VideoValue::Pending => return None,
+                VideoValue::Is(v) if !v.is_null() => v,
+                VideoValue::Is(_) | VideoValue::NoVideo => json!(self.paused),
             },
             Prop::Focused => json!(ctx.input(|i| i.focused)),
             Prop::ImageDisplayDuration if self.slideshow => json!(self.slideshow_secs),
@@ -806,7 +826,38 @@ impl App {
             Prop::LoopFile => json!(false),
             Prop::Collage => json!(self.collage_indexes()),
             Prop::TilesLayout => self.tiles_layout_value(),
-            Prop::Other(name) => self.video_prop(name).unwrap_or(Value::Null),
+            Prop::Other(name) => match self.video_value(name, how) {
+                VideoValue::Pending => return None,
+                VideoValue::Is(v) => v,
+                VideoValue::NoVideo => Value::Null,
+            },
+        })
+    }
+
+    /// A property of the video on screen (or the focused tile's), read `how` (T-192).
+    fn video_value(&self, name: &str, how: Reading) -> VideoValue {
+        match how {
+            Reading::Now => self
+                .video_prop(name)
+                .map_or(VideoValue::NoVideo, VideoValue::Is),
+            Reading::Events => {
+                #[cfg(feature = "video")]
+                {
+                    let v = if self.video_tiles.is_some() {
+                        self.tiles_focused_video()
+                    } else if self.video_shown().is_some() {
+                        self.video.as_ref()
+                    } else {
+                        None
+                    };
+                    if let Some(v) = v {
+                        return video_read(v, name, how)
+                            .map_or(VideoValue::Pending, VideoValue::Is);
+                    }
+                }
+                let _ = name;
+                VideoValue::NoVideo
+            }
         }
     }
 
@@ -941,6 +992,37 @@ fn mpv_line(v: &video::Video, line: &str) -> Option<Result<Value, String>> {
             code(v.command(&args))
         }
     })
+}
+
+/// How a property of a video is read (T-192, D-243).
+#[derive(Clone, Copy)]
+enum Reading {
+    /// libmpv's answer now: a socket request, whose reply waits for it (a written limit).
+    Now,
+    /// The last value libmpv's events sent: an observer, polled each frame on the window thread,
+    /// which is libmpv's render thread and must never wait on its core.
+    Events,
+}
+
+/// A video's property for `prop_read`.
+enum VideoValue {
+    /// No video on screen.
+    NoVideo,
+    /// libmpv has sent nothing for it yet (`Reading::Events`).
+    Pending,
+    /// Its value (null while unavailable; with `Reading::Now` unavailable is NoVideo, as before).
+    Is(Value),
+}
+
+/// A video's property read `how`; None while pending (T-192).
+#[cfg(feature = "video")]
+fn video_read(v: &video::Video, name: &str, how: Reading) -> Option<Value> {
+    match how {
+        Reading::Now => Some(v.get_json(name).unwrap_or(Value::Null)),
+        // the seek count's own event (T-188, T-192)
+        Reading::Events if name == "seeking" => Some(Value::Bool(v.seeking())),
+        Reading::Events => v.observed(name),
+    }
 }
 
 #[cfg(test)]

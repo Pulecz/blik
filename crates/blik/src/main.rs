@@ -2343,10 +2343,11 @@ impl App {
         };
         if v.load(&path, prev.as_deref(), next.as_deref()) {
             if self.slideshow {
-                v.set("pause", if self.paused { "yes" } else { "no" });
+                v.set_soon("pause", if self.paused { "yes" } else { "no" });
             }
         } else if self.slideshow && !v.at_end() {
-            if let Some(p) = v.get("pause").map(|p| p == "yes") {
+            // T-192: as the event thread heard it; the window thread never waits on the core
+            if let Some(p) = v.paused() {
                 if p != self.paused {
                     self.set_paused(p);
                 }
@@ -2396,10 +2397,7 @@ impl App {
         // D-185: Left held for a second at the start goes to the previous file, the mirror of Right
         // running into the end; the first Lefts still seek back (to 0) as mpv's
         if chord.key == Key::Left && chord.mods == Mods::NONE {
-            let at_start = v
-                .get("time-pos")
-                .and_then(|s| s.parse::<f64>().ok())
-                .is_some_and(|t| t < 0.5);
+            let at_start = v.time_pos().is_some_and(|t| t < 0.5);
             if at_start {
                 let since = *self.video_left_held.get_or_insert_with(Instant::now);
                 if since.elapsed() >= Duration::from_secs(1) {

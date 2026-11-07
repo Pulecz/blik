@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0250 | 2026-11-07 | The window thread never waits on libmpv's core (T-192, B-64): the cause, 200 ms calls into the core on the window thread (libmpv's render thread) during each seek; the per-frame values from libmpv's events, commands on a `blik-mpv-calls` thread, a socket's `seeking` from the seek count's own event; seeks 314 -> 107 ms (mpv 104) | (this) | D-243 |
 | 0249 | 2026-11-07 | Where blik's seek time goes (T-191, B-63): libmpv's vo waits out its 200 ms for a render once or twice in every blik seek while blik's frame loop runs no pass; libmpv's seek and the render call are fast; video-bench.py `--mpv-log`; fix row T-192 | (this) | D-190 |
 | 0248 | 2026-11-07 | A manga book reads right to left (T-181): ComicInfo.xml's `Manga` Yes / YesAndRightToLeft read in the page list's pass, Left goes on and a pair's first page sits on the right; `alt+b` flips it; a damaged file reads left to right | (this) | D-234, D-242 |
 | 0247 | 2026-11-07 | Two-page spreads on a key (T-180): `b` for the session in a book or a folder, D-233's pairing in blik-core `spread`, `shift+b` moves it by a page, the spreads seen come back as seen, "5-6/24", a pair refuses the cull keys; View > Pages | (this) | D-233, D-241 |

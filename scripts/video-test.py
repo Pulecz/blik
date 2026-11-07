@@ -191,6 +191,9 @@ def keys_part(rig, kb, ptr):
         # seeking true then false, and so must blik (video-bench's seek rows wait on the false)
         # (B-51: keyframe seeks in a playing video, some over before blik's next frame)
         ipc.cmd("set_property", "pause", False)
+        # T-192 (D-243): from here through the key seeks, nothing on blik's window thread (libmpv's
+        # render thread) waits on libmpv's core; only the socket's own requests may (a written limit)
+        w0 = len(b.lines("blik: mpv wait "))
         ipc.cmd("observe_property", 8, "seeking")
         time.sleep(0.3)
         with ipc.lock:
@@ -214,6 +217,10 @@ def keys_part(rig, kb, ptr):
                 time.sleep(0.6)
                 pos = ipc.get("time-pos")
             check(f"{key} seeks (mpv's binding)", pos is not None and abs(pos - want) < 2.1, pos)
+        waits = [ln for ln in b.lines("blik: mpv wait ")[w0:]
+                 if not ln.startswith(("blik: mpv wait get_json ", "blik: mpv wait set "))]
+        check("no wait on libmpv's core in the frame loop or a key during 14 seeks (T-192)", not waits,
+              waits[:3])
         ipc.cmd("seek", 10, "absolute+exact")
         time.sleep(0.3)
         f0 = ipc.get("estimated-frame-number")

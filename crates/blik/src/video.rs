@@ -21,8 +21,10 @@ use eframe::egui;
 use eframe::glow::{self, HasContext};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::Arc;
+#[cfg(feature = "ipc")]
+use std::sync::Mutex;
 
 use blik_core::DecodeError;
 
@@ -122,6 +124,7 @@ mod ffi {
     pub const EVENT_END_FILE: c_int = 7;
     pub const EVENT_PLAYBACK_RESTART: c_int = 21;
     pub const FORMAT_FLAG_OBSERVE: c_int = 3;
+    pub const FORMAT_INT64_OBSERVE: c_int = 4;
     pub const FORMAT_DOUBLE_OBSERVE: c_int = 5;
     pub const EVENT_PROPERTY_CHANGE: c_int = 22;
     pub const PARAM_NEXT_FRAME_INFO: c_int = 11;
@@ -473,6 +476,171 @@ pub enum Role {
 const ASPECT_ID: u64 = 1;
 /// `seeking`'s observe id on the event thread (T-188).
 const SEEKING_ID: u64 = 2;
+/// The observe ids of the values the window thread reads every frame (T-192, `Mirror`).
+const EOF_ID: u64 = 3;
+const PLAYLIST_POS_ID: u64 = 4;
+const PAUSE_ID: u64 = 5;
+const TIME_POS_ID: u64 = 6;
+/// A socket observer's observe ids start here (T-192), one per property name.
+#[cfg(feature = "ipc")]
+const OBSERVE_BASE: u64 = 1000;
+/// `playlist-pos` before libmpv's first event for it.
+const POS_UNKNOWN: i64 = i64::MIN;
+/// `pause` before libmpv's first event for it (or while unavailable); then 1 playing, 2 paused.
+const PAUSE_UNKNOWN: u8 = 0;
+
+/// What the event thread last heard of the core, for the window thread (T-192, D-243). The window
+/// thread is libmpv's render thread, and libmpv's render.h forbids any wait there on the core:
+/// during a seek the core waits for a render, and a synchronous read on the window thread waited
+/// for the core, until libmpv's vo gave up after 200 ms (B-63, every seek). So the values the
+/// window reads every frame come from libmpv's own property events, read on the event thread.
+struct Mirror {
+    /// `playlist-pos`, `POS_UNKNOWN` until the first event.
+    playlist_pos: AtomicI64,
+    /// `eof-reached` of the file loaded now (false again at each load and START_FILE).
+    eof: AtomicBool,
+    /// `pause`: `PAUSE_UNKNOWN`, 1 playing, 2 paused.
+    pause: AtomicU8,
+    /// `time-pos` as f64 bits, NaN while unknown.
+    time_pos: AtomicU64,
+    /// `seeking`, from the same event as the seek count (T-188): a socket's observer reads this one,
+    /// never a second observe of it, whose event can come before or after the count's.
+    seeking: AtomicBool,
+    /// The properties a socket observes (T-192).
+    #[cfg(feature = "ipc")]
+    observed: Mutex<Observed>,
+}
+
+impl Mirror {
+    fn new() -> Mirror {
+        Mirror {
+            playlist_pos: AtomicI64::new(POS_UNKNOWN),
+            eof: AtomicBool::new(false),
+            pause: AtomicU8::new(PAUSE_UNKNOWN),
+            time_pos: AtomicU64::new(f64::NAN.to_bits()),
+            seeking: AtomicBool::new(false),
+            #[cfg(feature = "ipc")]
+            observed: Mutex::new(Observed::default()),
+        }
+    }
+
+    /// libmpv's event for one of the mirror's ids; an unavailable value (format NONE) is unknown.
+    ///
+    /// # Safety
+    /// `prop` is the event's property, its data valid for its format until the next mpv_wait_event.
+    unsafe fn store(&self, id: u64, prop: &ffi::mpv_event_property) {
+        let have = |format| prop.format == format && !prop.data.is_null();
+        match id {
+            EOF_ID => {
+                // SAFETY: a FLAG's data points at an int
+                let eof =
+                    have(ffi::FORMAT_FLAG_OBSERVE) && unsafe { *(prop.data as *const c_int) } != 0;
+                self.eof.store(eof, Ordering::Release);
+            }
+            PLAYLIST_POS_ID => {
+                let pos = if have(ffi::FORMAT_INT64_OBSERVE) {
+                    // SAFETY: an INT64's data points at an int64
+                    unsafe { *(prop.data as *const i64) }
+                } else {
+                    POS_UNKNOWN
+                };
+                self.playlist_pos.store(pos, Ordering::Release);
+            }
+            PAUSE_ID => {
+                let pause = if have(ffi::FORMAT_FLAG_OBSERVE) {
+                    // SAFETY: a FLAG's data points at an int
+                    1 + u8::from(unsafe { *(prop.data as *const c_int) } != 0)
+                } else {
+                    PAUSE_UNKNOWN
+                };
+                self.pause.store(pause, Ordering::Release);
+            }
+            TIME_POS_ID => {
+                let t = if have(ffi::FORMAT_DOUBLE_OBSERVE) {
+                    // SAFETY: a DOUBLE's data points at a double
+                    unsafe { *(prop.data as *const f64) }
+                } else {
+                    f64::NAN
+                };
+                self.time_pos.store(t.to_bits(), Ordering::Release);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// How the event thread wakes the window for an event (T-192).
+enum Wake2 {
+    /// `request_repaint`: this pass and egui's settle pass.
+    Twice,
+    /// One pass (T-126's `request_repaint_after`).
+    Once,
+    /// None: `time-pos` changes every frame, and each frame wakes the window already.
+    No,
+}
+
+/// The properties a socket observes, by name: their observe ids and the last value libmpv sent
+/// (T-192). A property asked for and not heard of yet has no value: an observer sends nothing for
+/// it, never a null libmpv did not say.
+#[cfg(feature = "ipc")]
+#[derive(Default)]
+struct Observed {
+    ids: std::collections::HashMap<u64, String>,
+    values: std::collections::HashMap<String, Option<serde_json::Value>>,
+}
+
+#[cfg(feature = "ipc")]
+impl Observed {
+    /// Start watching `name`: its new observe id, or None when it is watched already.
+    fn ask(&mut self, name: &str) -> Option<u64> {
+        if self.values.contains_key(name) {
+            return None;
+        }
+        let id = OBSERVE_BASE + self.ids.len() as u64;
+        self.ids.insert(id, name.to_owned());
+        self.values.insert(name.to_owned(), None);
+        Some(id)
+    }
+
+    /// libmpv's event for observe id `id`; an id not asked for is ignored.
+    fn store(&mut self, id: u64, value: serde_json::Value) {
+        if let Some(name) = self.ids.get(&id) {
+            self.values.insert(name.clone(), Some(value));
+        }
+    }
+
+    /// None: not watched; Some(None): watched, no event yet; Some(Some(v)): its last value.
+    fn value(&self, name: &str) -> Option<Option<serde_json::Value>> {
+        self.values.get(name).cloned()
+    }
+}
+
+/// The core moved by itself, read from the `playlist-pos` the event thread last heard (`seen`,
+/// T-129, T-192): -1 / +1 and `pos` follows it. Until the core has reported blik's own `pos` once
+/// (`synced`), a value is stale (a file blik just inserted is not in it yet) and never a move.
+fn moved_dir(seen: i64, pos: &mut i64, synced: &mut bool) -> Option<i64> {
+    if seen < 0 {
+        return None;
+    }
+    if !*synced {
+        *synced = seen == *pos;
+        return None;
+    }
+    if seen == *pos {
+        return None;
+    }
+    let dir = (seen - *pos).signum();
+    *pos = seen;
+    Some(dir)
+}
+
+/// A libmpv call the window thread hands over (T-192, D-243): it runs on `blik-mpv-calls`, which
+/// may wait on the core, so the window thread never does.
+enum Call {
+    Command(Vec<String>),
+    #[cfg(feature = "ipc")]
+    Observe(u64, String),
+}
 
 /// Set by libmpv's update callback (which may not call back into mpv): a frame or a redraw is due.
 struct Wake {
@@ -561,6 +729,13 @@ pub struct Video {
     /// Seeks libmpv started (its `seeking` true events), counted on the event thread, so the socket
     /// can report a seek that began and ended between two of its polls (T-188).
     seeks: Arc<AtomicU64>,
+    /// The values the window thread reads every frame, from the event thread (T-192).
+    mirror: Arc<Mirror>,
+    /// The core has reported `pos` since the last load or insert (`moved_dir`).
+    pos_synced: bool,
+    /// The calls the window thread hands over, and their thread (T-192).
+    calls: Option<std::sync::mpsc::Sender<Call>>,
+    caller: Option<std::thread::JoinHandle<()>>,
     verbose: bool,
 }
 
@@ -677,9 +852,18 @@ impl Video {
         let started = Arc::new(AtomicBool::new(false));
         // the end of a file wakes the window (D-184): with keep-open mpv sends no end-file, only
         // this property change
-        let name = CString::new("eof-reached").expect("no NUL");
-        // SAFETY: valid handle, a NUL-terminated name
-        unsafe { ffi::mpv_observe_property(handle.0, 0, name.as_ptr(), ffi::FORMAT_FLAG_OBSERVE) };
+        // T-192: the values the window thread reads every frame, heard here (`Mirror`)
+        let mirror = Arc::new(Mirror::new());
+        for (id, prop, format) in [
+            (EOF_ID, "eof-reached", ffi::FORMAT_FLAG_OBSERVE),
+            (PLAYLIST_POS_ID, "playlist-pos", ffi::FORMAT_INT64_OBSERVE),
+            (PAUSE_ID, "pause", ffi::FORMAT_FLAG_OBSERVE),
+            (TIME_POS_ID, "time-pos", ffi::FORMAT_DOUBLE_OBSERVE),
+        ] {
+            let name = CString::new(prop).expect("no NUL");
+            // SAFETY: valid handle, a NUL-terminated name
+            unsafe { ffi::mpv_observe_property(handle.0, id, name.as_ptr(), format) };
+        }
         // the tiles' layout takes each video's own shape (T-161): read on the event thread, never by
         // a blocking get on the window thread
         let aspect = Arc::new(AtomicU32::new(0));
@@ -711,6 +895,7 @@ impl Video {
             let playing = Arc::clone(&started);
             let shape = Arc::clone(&aspect);
             let seek_count = Arc::clone(&seeks);
+            let heard = Arc::clone(&mirror);
             let ctx = ctx.clone();
             std::thread::Builder::new()
                 .name("blik-mpv-events".into())
@@ -722,9 +907,46 @@ impl Video {
                         ctx.request_repaint();
                         return;
                     }
+                    // the window wakes for every event, twice (egui's settle frame), except
+                    // `time-pos` (each frame: the frame wakes it already) and a socket's
+                    // properties (once, T-126's way)
+                    let mut wake = Wake2::Twice;
                     match ev.event_id {
-                        ffi::EVENT_START_FILE => playing.store(false, Ordering::Release),
+                        ffi::EVENT_START_FILE => {
+                            playing.store(false, Ordering::Release);
+                            heard.eof.store(false, Ordering::Release);
+                        }
                         ffi::EVENT_PLAYBACK_RESTART => playing.store(true, Ordering::Release),
+                        ffi::EVENT_PROPERTY_CHANGE
+                            if matches!(
+                                ev.reply_userdata,
+                                EOF_ID | PLAYLIST_POS_ID | PAUSE_ID | TIME_POS_ID
+                            ) =>
+                        {
+                            // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
+                            let prop = unsafe { &*(ev.data as *const ffi::mpv_event_property) };
+                            // SAFETY: the format says what the data points at (NONE: unavailable)
+                            unsafe { heard.store(ev.reply_userdata, prop) };
+                            if ev.reply_userdata == TIME_POS_ID {
+                                wake = Wake2::No;
+                            }
+                        }
+                        #[cfg(feature = "ipc")]
+                        ffi::EVENT_PROPERTY_CHANGE if ev.reply_userdata >= OBSERVE_BASE => {
+                            // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
+                            let prop = unsafe { &*(ev.data as *const ffi::mpv_event_property) };
+                            let v = if prop.format == ffi::FORMAT_NODE && !prop.data.is_null() {
+                                // SAFETY: a NODE's data points at an mpv_node, valid until the
+                                // next mpv_wait_event
+                                unsafe { node_json(&*(prop.data as *const ffi::Node)) }
+                            } else {
+                                serde_json::Value::Null
+                            };
+                            if let Ok(mut o) = heard.observed.lock() {
+                                o.store(ev.reply_userdata, v);
+                            }
+                            wake = Wake2::Once;
+                        }
                         ffi::EVENT_PROPERTY_CHANGE if ev.reply_userdata == ASPECT_ID => {
                             // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
                             let prop = unsafe { &*(ev.data as *const ffi::mpv_event_property) };
@@ -742,10 +964,13 @@ impl Video {
                             // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
                             let prop = unsafe { &*(ev.data as *const ffi::mpv_event_property) };
                             // SAFETY: a FLAG's data points at an int
-                            if prop.format == ffi::FORMAT_FLAG_OBSERVE
+                            let on = prop.format == ffi::FORMAT_FLAG_OBSERVE
                                 && !prop.data.is_null()
-                                && unsafe { *(prop.data as *const c_int) } != 0
-                            {
+                                && unsafe { *(prop.data as *const c_int) } != 0;
+                            // T-192: the value before the count, so a reader that sees the count
+                            // sees this value or a later one (`Video::seeking`)
+                            heard.seeking.store(on, Ordering::Release);
+                            if on {
                                 seek_count.fetch_add(1, Ordering::AcqRel);
                             }
                         }
@@ -753,10 +978,54 @@ impl Video {
                     }
                     if ev.event_id != ffi::EVENT_NONE {
                         // a seek, a pause, the end: the OSC and the end-of-file check redraw
-                        ctx.request_repaint();
+                        match wake {
+                            Wake2::Twice => ctx.request_repaint(),
+                            Wake2::Once => {
+                                ctx.request_repaint_after(std::time::Duration::from_millis(1));
+                            }
+                            Wake2::No => {}
+                        }
                     }
                 })
                 .map_err(|e| format!("libmpv: event thread: {e}"))?
+        };
+        let (calls, inbox) = std::sync::mpsc::channel::<Call>();
+        let caller = {
+            let h = Arc::clone(&handle);
+            std::thread::Builder::new()
+                .name("blik-mpv-calls".into())
+                .spawn(move || {
+                    for call in inbox {
+                        match call {
+                            Call::Command(args) => {
+                                let a: Vec<&str> = args.iter().map(String::as_str).collect();
+                                let r = command(h.0, &a);
+                                if verbose && r < 0 {
+                                    println!(
+                                        "blik: video call {}: {}",
+                                        a.first().copied().unwrap_or(""),
+                                        err(r)
+                                    );
+                                }
+                            }
+                            #[cfg(feature = "ipc")]
+                            Call::Observe(id, name) => {
+                                if let Ok(n) = CString::new(name) {
+                                    // SAFETY: valid handle, a NUL-terminated name
+                                    unsafe {
+                                        ffi::mpv_observe_property(
+                                            h.0,
+                                            id,
+                                            n.as_ptr(),
+                                            ffi::FORMAT_NODE,
+                                        )
+                                    };
+                                }
+                            }
+                        }
+                    }
+                })
+                .map_err(|e| format!("libmpv: calls thread: {e}"))?
         };
         if verbose {
             println!(
@@ -779,13 +1048,71 @@ impl Video {
             near: None,
             aspect,
             seeks,
+            mirror,
+            pos_synced: false,
+            calls: Some(calls),
+            caller: Some(caller),
             verbose,
         })
+    }
+
+    /// Hand a command to the calls thread (T-192): the window thread never waits on libmpv's core.
+    fn call(&self, args: &[&str]) {
+        if let Some(c) = &self.calls {
+            let _ = c.send(Call::Command(
+                args.iter().map(|a| (*a).to_owned()).collect(),
+            ));
+        }
+    }
+
+    /// Set a property without waiting (T-192): `pause` is known at once to the window thread.
+    pub fn set_soon(&self, name: &str, value: &str) {
+        if name == "pause" {
+            self.mirror
+                .pause
+                .store(if value == "yes" { 2 } else { 1 }, Ordering::Release);
+        }
+        self.call(&["set", name, value]);
+    }
+
+    /// `pause` as the event thread last heard it (T-192); None until libmpv said.
+    pub fn paused(&self) -> Option<bool> {
+        match self.mirror.pause.load(Ordering::Acquire) {
+            PAUSE_UNKNOWN => None,
+            p => Some(p == 2),
+        }
+    }
+
+    /// `time-pos` as the event thread last heard it (T-192); None while unknown.
+    pub fn time_pos(&self) -> Option<f64> {
+        let t = f64::from_bits(self.mirror.time_pos.load(Ordering::Acquire));
+        t.is_finite().then_some(t)
+    }
+
+    /// A property a socket observes, from libmpv's own events (T-192): the first read asks libmpv
+    /// for them and returns None, as does every read until libmpv's first event; then the last
+    /// value it sent (null while unavailable).
+    #[cfg(feature = "ipc")]
+    pub fn observed(&self, name: &str) -> Option<serde_json::Value> {
+        let mut o = self.mirror.observed.lock().ok()?;
+        if let Some(id) = o.ask(name) {
+            if let Some(c) = &self.calls {
+                let _ = c.send(Call::Observe(id, name.to_owned()));
+            }
+            return None;
+        }
+        o.value(name).flatten()
     }
 
     /// How many seeks libmpv has started since this core came up (T-188).
     pub fn seek_starts(&self) -> u64 {
         self.seeks.load(Ordering::Acquire)
+    }
+
+    /// `seeking` as the event thread heard it (T-192). Read after `seek_starts`: a count that went up
+    /// with this still false means a seek began and ended between the two reads of a poll.
+    pub fn seeking(&self) -> bool {
+        self.mirror.seeking.load(Ordering::Acquire)
     }
 
     /// The video's display aspect (width / height), None until mpv reports it (T-161).
@@ -851,6 +1178,8 @@ impl Video {
         }
         self.current = Some(path.to_path_buf());
         self.started.store(false, Ordering::Release);
+        self.mirror.eof.store(false, Ordering::Release);
+        self.pos_synced = false;
         self.end_taken = false;
         self.wake.pending.store(true, Ordering::Release);
         true
@@ -864,24 +1193,23 @@ impl Video {
         if self.near.is_some() {
             if self.started.load(Ordering::Acquire) {
                 let (prev, next) = self.near.take().unwrap_or_default();
+                // through the calls thread (T-192): the file's first frames are when libmpv's vo
+                // waits for a render
                 if let Some(p) = prev.as_deref() {
-                    self.command(&["loadfile", p, "insert-at", "0"]);
+                    self.call(&["loadfile", p, "insert-at", "0"]);
                 }
                 if let Some(n) = next.as_deref() {
-                    self.command(&["loadfile", n, "append"]);
+                    self.call(&["loadfile", n, "append"]);
                 }
-                // libmpv's commands return once done: the current file's index from here on
+                // the current file's index once both are in; `moved_dir` waits until the event
+                // thread hears the core say it
                 self.pos = i64::from(prev.is_some());
+                self.pos_synced = false;
             }
             return None;
         }
-        let pos: i64 = self.get("playlist-pos")?.parse().ok()?;
-        if pos < 0 || pos == self.pos {
-            return None;
-        }
-        let dir = (pos - self.pos).signum();
-        self.pos = pos;
-        Some(dir)
+        let seen = self.mirror.playlist_pos.load(Ordering::Acquire);
+        moved_dir(seen, &mut self.pos, &mut self.pos_synced)
     }
 
     /// Stop playing (leaving a video for a picture); the core stays for the next video.
@@ -896,14 +1224,34 @@ impl Video {
         self.shutdown.load(Ordering::Acquire)
     }
 
+    /// Run a synchronous libmpv call made on the window thread; under `--verbose` a call that waited
+    /// over 5 ms prints `blik: mpv wait <what> <name> ms=<n> unix_ms=<its end>` (T-192: the window
+    /// thread is libmpv's render thread, and a wait there on libmpv's core stalls the core's own
+    /// wait for a render, D-243).
+    fn timed<T>(&self, what: &str, name: &str, f: impl FnOnce() -> T) -> T {
+        let t0 = std::time::Instant::now();
+        let r = f();
+        let ms = t0.elapsed().as_secs_f32() * 1000.0;
+        if self.verbose && ms > 5.0 {
+            println!(
+                "blik: mpv wait {what} {name} ms={ms:.1} unix_ms={}",
+                crate::unix_ms_now()
+            );
+        }
+        r
+    }
+
     /// A libmpv command; returns libmpv's code (negative = error).
     pub fn command(&self, args: &[&str]) -> i32 {
-        command(self.h.0, args)
+        // the command's name only: its arguments can be a path
+        self.timed("command", args.first().copied().unwrap_or(""), || {
+            command(self.h.0, args)
+        })
     }
 
     /// A property as a string (`None` when it is unavailable now).
     pub fn get(&self, name: &str) -> Option<String> {
-        get(self.h.0, name)
+        self.timed("get", name, || get(self.h.0, name))
     }
 
     /// A property in its own type, as mpv's JSON IPC answers it (`None` when it is unavailable
@@ -913,14 +1261,14 @@ impl Video {
         let n = CString::new(name).ok()?;
         let mut node = std::mem::MaybeUninit::<ffi::Node>::uninit();
         // SAFETY: valid handle; libmpv fills the node on success and we free it once below
-        let r = unsafe {
+        let r = self.timed("get_json", name, || unsafe {
             ffi::mpv_get_property(
                 self.h.0,
                 n.as_ptr(),
                 ffi::FORMAT_NODE,
                 node.as_mut_ptr().cast(),
             )
-        };
+        });
         if r < 0 {
             return None;
         }
@@ -938,13 +1286,22 @@ impl Video {
         let (Ok(n), Ok(v)) = (CString::new(name), CString::new(value)) else {
             return INVALID_PARAMETER;
         };
+        if name == "pause" {
+            // T-192: the window thread knows at once (`paused`), the event thread confirms
+            self.mirror
+                .pause
+                .store(if value == "yes" { 2 } else { 1 }, Ordering::Release);
+        }
         // SAFETY: valid handle, NUL-terminated strings
-        unsafe { ffi::mpv_set_property_string(self.h.0, n.as_ptr(), v.as_ptr()) }
+        self.timed("set", name, || unsafe {
+            ffi::mpv_set_property_string(self.h.0, n.as_ptr(), v.as_ptr())
+        })
     }
 
     /// The video sits on its last frame (keep-open): Right moves on to the next file (D-180).
     pub fn at_end(&self) -> bool {
-        self.started.load(Ordering::Acquire) && self.get("eof-reached").as_deref() == Some("yes")
+        // T-192: as the event thread heard it, never a wait on the core
+        self.started.load(Ordering::Acquire) && self.mirror.eof.load(Ordering::Acquire)
     }
 
     /// The end of this load, once (D-184: `[video] at_end = "next"` moves on by itself).
@@ -958,23 +1315,23 @@ impl Video {
 
     /// Hand a key to mpv by its input.conf name (`keypress`): its bindings act on it.
     pub fn key(&self, name: &str) {
-        let r = self.command(&["keypress", name]);
+        self.call(&["keypress", name]);
         if self.verbose {
-            println!("blik: video key {name} {r}");
+            println!("blik: video key {name}");
         }
     }
 
     /// The pointer moved to (x, y) in the video area's pixels (mpv's OSD coordinates).
     pub fn mouse_move(&self, x: i32, y: i32) {
-        self.command(&["mouse", &x.to_string(), &y.to_string()]);
+        self.call(&["mouse", &x.to_string(), &y.to_string()]);
     }
 
     /// A mouse button (MBTN_LEFT, MBTN_RIGHT ...) went down or up.
     pub fn button(&self, name: &str, down: bool) {
-        let r = self.command(&[if down { "keydown" } else { "keyup" }, name]);
+        self.call(&[if down { "keydown" } else { "keyup" }, name]);
         if self.verbose {
             println!(
-                "blik: video mouse {name} {} {r}",
+                "blik: video mouse {name} {}",
                 if down { "down" } else { "up" }
             );
         }
@@ -1150,6 +1507,11 @@ impl Video {
                 );
                 self.gl.bind_texture(glow::TEXTURE_2D, None);
             }
+        }
+        // the calls handed over run first (the render context is gone: none waits on a render)
+        self.calls = None;
+        if let Some(c) = self.caller.take() {
+            let _ = c.join();
         }
         if let Some(ev) = self.events.take() {
             if !self.shut_down() {
@@ -2029,6 +2391,54 @@ fn cycle_index(elapsed: std::time::Duration, len: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T-192: the core's `playlist-pos` is a move only once it has reported blik's own position.
+    #[test]
+    fn moved_dir_waits_for_the_core() {
+        let (mut pos, mut synced) = (1, false);
+        // the core has not heard of the insert yet (it still says 0): no move
+        assert_eq!(moved_dir(0, &mut pos, &mut synced), None);
+        assert!(!synced);
+        assert_eq!(moved_dir(POS_UNKNOWN, &mut pos, &mut synced), None);
+        // the insert is in: synced, still no move
+        assert_eq!(moved_dir(1, &mut pos, &mut synced), None);
+        assert!(synced);
+        assert_eq!(moved_dir(1, &mut pos, &mut synced), None);
+        // uosc's next, then its prev
+        assert_eq!(moved_dir(2, &mut pos, &mut synced), Some(1));
+        assert_eq!(pos, 2);
+        assert_eq!(moved_dir(2, &mut pos, &mut synced), None);
+        assert_eq!(moved_dir(1, &mut pos, &mut synced), Some(-1));
+        // the idle core (-1) is never a move
+        assert_eq!(moved_dir(-1, &mut pos, &mut synced), None);
+        assert_eq!(pos, 1);
+    }
+
+    /// T-192: a socket's property is pending until libmpv's first event; then its last value.
+    #[cfg(feature = "ipc")]
+    #[test]
+    fn observed_pending_then_value() {
+        let mut o = Observed::default();
+        assert_eq!(o.value("volume"), None);
+        let id = o.ask("volume").expect("a new id");
+        assert_eq!(o.ask("volume"), None, "asked once");
+        assert_eq!(o.value("volume"), Some(None), "pending");
+        o.store(id + 7, serde_json::json!(1));
+        assert_eq!(o.value("volume"), Some(None), "another id is ignored");
+        o.store(id, serde_json::Value::Null);
+        assert_eq!(
+            o.value("volume"),
+            Some(Some(serde_json::Value::Null)),
+            "unavailable"
+        );
+        o.store(id, serde_json::json!(80.0));
+        assert_eq!(o.value("volume"), Some(Some(serde_json::json!(80.0))));
+        let id2 = o.ask("mute").expect("a second id");
+        assert_ne!(id, id2);
+        o.store(id2, serde_json::json!(true));
+        assert_eq!(o.value("mute"), Some(Some(serde_json::json!(true))));
+        assert_eq!(o.value("volume"), Some(Some(serde_json::json!(80.0))));
+    }
 
     #[test]
     fn the_slideshow_takes_the_odd_twelfths_from_a_quarter_on() {

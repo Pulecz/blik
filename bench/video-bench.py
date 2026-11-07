@@ -385,6 +385,8 @@ def vlc_run(screen, clip, cond, sock, env):
 
 
 VFRAME_RE = re.compile(r"^blik: vframe unix_ms=(\d+) render_ms=([\d.]+)$")
+# T-192: a libmpv call on blik's window thread that waited over 5 ms (the call, the property or command, ms, its end)
+MPVWAIT_RE = re.compile(r"^blik: mpv wait (\w+) (\S*) ms=([\d.]+) unix_ms=(\d+)$")
 FRAME_RE = re.compile(r"^blik: frame unix_ms=(\d+) since_ms=([\d.]+) keys=\d+ repeats=\d+$")
 
 
@@ -439,6 +441,7 @@ def seek_record(log_lines, blik_lines, sent):
     cmds = [i for i, (_, _, mod, text) in enumerate(entries) if mod == "cplayer" and SEEKCMD_RE.match(text)]
     vfr = [int(mm[1]) for mm in map(VFRAME_RE.match, blik_lines) if mm]
     passes = [int(mm[1]) for mm in map(FRAME_RE.match, blik_lines) if mm]
+    calls = [(int(mm[4]), f"{mm[1]} {mm[2]}", float(mm[3])) for mm in map(MPVWAIT_RE.match, blik_lines) if mm]
     out = []
     for k, (target, send_ms, done_ms) in enumerate(sent):
         r = {"target": target, "done_ms": None if done_ms is None else round(done_ms, 1)}
@@ -466,6 +469,8 @@ def seek_record(log_lines, blik_lines, sent):
             r["vframes_ms"] = inside
             r["first_vframe_ms"] = inside[0] if inside else None
             r["passes_ms"] = [t - send_ms for t in passes if send_ms <= t <= end]
+            # [ms from the send to the call's end, the call, how long it waited]
+            r["blik_waits"] = [[t - send_ms, what, ms] for t, what, ms in calls if send_ms <= t <= end]
     return out
 
 
@@ -486,6 +491,7 @@ def selftest_seek_trace():
     blik = ["blik: vframe unix_ms=49990 render_ms=1.00", "blik: vframe unix_ms=50212 render_ms=0.50",
             "blik: socket: something else", "blik: frame unix_ms=50004 since_ms=16.7 keys=0 repeats=0",
             "blik: frame unix_ms=50211 since_ms=207.0 keys=0 repeats=0", "blik: vframe unix_ms=50229 render_ms=0.60",
+            "blik: mpv wait get eof-reached ms=203.5 unix_ms=50210",
             "blik: vframe unix_ms=50332 render_ms=0.70"]
     a, b = seek_record(log_lines, blik, [(10, 50000, 220.0), (2, 50300, 35.0)])
     m, = seek_record(log_lines, [], [(2, 50300, 35.0)])
@@ -496,6 +502,8 @@ def selftest_seek_trace():
                   "mpv_render_context_render() not being called or stuck."], "the vo's wait that ran out"),
               (a["vframes_ms"] == [212, 229] and a["first_vframe_ms"] == 212, "blik's frames inside the seek"),
               (a["passes_ms"] == [4, 211] and b["passes_ms"] == [], "blik's egui passes inside the seek"),
+              (a["blik_waits"] == [[210, "get eof-reached", 203.5]] and b["blik_waits"] == [],
+               "blik's waits on libmpv inside the seek"),
               (all(x[1] != "vd" for x in a["log"]) and a["log"][0] == [10.0, "lavf", "seek done"],
                "the seek's own lines, debug ones left out"),
               (b["restart_ms"] == 31.0 and b["vo_waits_ms"] == [] and b["vframes_ms"] == [32],

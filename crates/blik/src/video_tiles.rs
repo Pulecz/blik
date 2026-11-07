@@ -458,7 +458,7 @@ impl App {
         if cfg.sound == TileSound::Focused && t.sound_for != focus_n {
             for (i, tile) in t.tiles.iter().enumerate() {
                 if let Some(v) = tile.video.as_ref() {
-                    v.set("mute", if i == t.focus { "no" } else { "yes" });
+                    v.set_soon("mute", if i == t.focus { "no" } else { "yes" });
                 }
             }
             if verbose {
