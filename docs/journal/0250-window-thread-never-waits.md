@@ -103,6 +103,10 @@ The fix keeps the window thread out of every wait on the core:
 - `just video-test` 226/226 in 281 s (with the new T-192 check), `PARTS=load just video-test` 6/6
   (0 drops, CPU 1.02-1.67x mpv's), `just ipc-test` 266/266; after the `seeking` fix `PARTS=keys just
   video-test` 44/44 (T-188's 10 true / false pairs) and `just ipc-test` 266/266 again.
+- The release 0.6.69 (D-228): `just test-package` 1068 passed; namcap prints only the PKGBUILD's
+  answered "Missing url" and the known dlopen warnings; on the packaged binary (sha256
+  fd3f8334...) `just installed-test` chrome 33/33, dialog 31/31, video 226/226 in 278 s (D-231's
+  limit 300 s), and `just ipc-test` 266/266.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** libmpv sends a property's change as an event soon after it happens (it collects
