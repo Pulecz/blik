@@ -46,6 +46,20 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-07 - A seek past a video's end paused it for good (short)
+- What failed: Right or Up with less than a seek left in a video (mpv's keyframe seeks) stopped
+  it on its last keyframe, paused, and nothing followed: not the next file in the middle of a
+  list (D-184's end rule, 0.6.44 to 0.6.69), not a quit on the last item; mpv quits there.
+- Caught by: the owner, H-106 (2026-11-07): "when there is e.g. 4s to end of the video mpv skips
+  to the end and quits, blik pauses instead".
+- Cause: under libmpv's keep-open a keyframe seek past the end lands on the last keyframe paused,
+  with `eof-reached` false, and sends no end event at all; video-test's end checks sought with
+  the socket's exact seeks, which do reach the end, so the keys' own seek was never tried.
+- Fix: 165f52c, `keep-open-pause=no` on the viewer's core without a controller (the tail plays
+  to the real end and the end rule acts) and the last item's end quits (T-193, D-244).
+- Lesson: a check of a key's effect presses the key (the rig keyboard), never the socket command
+  the key is assumed to send; T-194's parity table now does that for 25 keys against mpv.
+
 ## 2026-11-07 - Every video seek waited out libmpv's 200 ms timeout (short)
 - What failed: each seek in a video took mpv's own time plus 200 ms once or twice (B-62: 308
   against 101 ms), from the first video build (T-116, d65ce1a, 0.6.43) to 0.6.68; every fleet
