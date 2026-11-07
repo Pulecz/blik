@@ -229,7 +229,7 @@ in `just ipc-test`) = 0.6.65 TAGGED (H-102). The fleet's runs of 2026-11-07 file
 T-188 opened, B-59 asked). A book's icon + page count plate (T-183, D-238, journal 0240) = 0.6.66 TAGGED (H-103).
 B-59 filed (journal 0241): z20's fullscreen FAIL does not repeat on 0.6.66, T-172 done; mpv fell
 as much, so the box moved; the window FAIL is T-190. The way back from a book shown: the opened
-book's line and Go > Leave the comic book name alt+up (T-189, D-239, journal 0242).
+book's line and Go > Leave the comic book name alt+up (T-189, D-239, journal 0242) = 0.6.67 TAGGED (H-104).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

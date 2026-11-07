@@ -73,3 +73,12 @@ the line drops its clause instead of naming a key that does nothing.
 - `cargo test -p blik-core chrome` and `cargo test -p blik opened_book`.
 - `just ipc-test` (the `book:` and `shelf:` T-189 checks).
 - On a screen: the owner's H-104 (h104.sh).
+
+## The owner's package test (H-104, 2026-11-07)
+- The installed package 0.6.67-1: `blik --version` CHECK ok, `comics` in the build; /usr/bin/blik
+  sha256 1118fefd... is the binary the installed-test ran on (D-228).
+- On screen, the H-103 folder again: on a-photo.jpg the Go menu's last row "Leave the comic book"
+  had alt+up beside it and was greyed: yes; the line "b-book.cbz: 5 pages - alt+up goes back" was
+  seen when the book opened: yes; inside the book the row was active and a click on it brought the
+  folder back on b-book.cbz: yes. The book unchanged (CHECK ok). Notes: none.
+- The owner: "h104 done". Tagged v0.6.67.
