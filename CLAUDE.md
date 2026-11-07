@@ -241,6 +241,9 @@ last item's end quits as mpv's, a seek past the end no longer pauses for good (T
 the hint once per list, `?` lists mpv's keys (T-128, journal 0252); keys against `mpv --no-config`,
 25 of 26 the same, f fullscreens the window (T-194, T-196, journal 0253) = 0.6.70 TAGGED (H-107; its
 note: a seek past the end ends 500 ms after mpv, T-197).
+The last video rows: a seek past the end acts at once, 20 ms against mpv's 51 (T-197, journal 0255);
+`--keys=mpv` reaches a video (T-195, D-247, journal 0256); the release's video suite only on video
+changes (D-249, journal 0257) = 0.6.71 (H-108). Next: the image side.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
