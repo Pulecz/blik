@@ -3,9 +3,9 @@
 - **Date:** 2026-11-07
 - **Commits:** `bef0e97` (the spike written), `7f22370` (its run gate), `f3d06b1` (bar 1's
   runs and FAIL), `4a2c359` (bar 2 written), `3d6379a` and `7218e67` (run.py for bar 2),
-  (this commit) (bar 2's runs and PASS)
+  `4bb74cd` (bar 2's runs and PASS), (this commit) (the ruling, D-248)
 - **Tier:** 3 (spike S28)
-- **Decisions:** none new; D-226 (the tiles as built) stands until the owner rules on T-171;
+- **Decisions:** D-248 (the cells not built; D-226's tiles alone);
   bar 2 is the owner's "Rerun with warm-up" (2026-11-07)
 - **Done when (TASKS T-171, agreed 2026-11-07):** spike S28 in spikes/collage_video_cells/
   (its own crate, RUN.md + RESULTS.md, `Verdict:`), six cells over S27's six 1080p clips on
@@ -93,12 +93,12 @@ ruling, with the cost of a second way to play videos in one window.
 ```
 python -I ../bench_kit/tools/marker.py
 python -I ../bench_kit/tools/busy.py -- cargo build --release --offline --manifest-path spikes/collage_video_cells/Cargo.toml
-python -I ../bench_kit/tools/busy.py -- python -I spikes/collage_video_cells/run.py --runs 3 --secs 30
+python -I ../bench_kit/tools/busy.py -- python -I spikes/collage_video_cells/run.py --runs 3 --secs 30 \
+    --warmup --tag s28-bar2 --gate-secs 1800
 ```
 Look for the bar's lines and `Verdict:` at the end; the raw rows go to results/. Nothing of
 it takes the owner's screen or sound (bench_kit's headless rig).
 
 ## Open questions
-- Bar 1's ruling (2026-11-07): "Rerun with warm-up", done above. T-171's last ruling is the
-  owner's: build the cells as a feature beside the tiles, or keep the tiles alone with S28
-  on file.
+None. The rulings of 2026-11-07: after bar 1, "Rerun with warm-up" (done above); after bar 2,
+"Keep tiles alone": the cells are not built (D-248), T-171 is done.
