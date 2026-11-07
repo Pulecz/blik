@@ -52,6 +52,9 @@ the line drops its clause instead of naming a key that does nothing.
 - `just ipc-test` 218/218 on the headless rig (2 new: `blik book.cbz` prints "blik: book opened
   book.cbz: 3 pages - alt+up goes back"; Enter on a2.cbz in its folder prints the same for a2.cbz);
   `just chrome-test` 34/34 (the menu bar's five menus unchanged).
+- The release 0.6.67 (D-228): `just test-package` 1042 passed; on the packaged binary (sha256
+  1118fefd...) `just installed-test` chrome 33/33, dialog 31/31, video 223/223 in 277 s (D-231's
+  limit 300 s), and `just ipc-test` 218/218.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** the `--verbose` line is printed where the status is set, and H-103 showed that a
