@@ -1535,6 +1535,8 @@ missing here.
 | D-238 | 2026-11-07 | A comic book is marked on screen (T-183, DESIGN 26.1): a dark plate (D-150's) in the bottom-right corner of the book's cover with Phosphor's book glyph and the page count, on every book cell of the grid and on the cover in the viewer while the book is current (not in compare, collage or tiles); the 5 s line stays as it is. The icon font joins egui's fonts at the first book mark, as at the toolbar's first show (D-144); a build without `chrome-icons` writes "book" in place of the glyph; no count until the cover has been read. Not taken: the plate in the grid only with the viewer's line kept while the cursor is on the book (a line that never fades breaks D-150's rule and covers the cover's bottom-left until you move); names under the grid's cells (`[grid] names`: the owner's note suggests no names, a row per cell, and a name does not say "book"). The pick's case against, accepted: about 50x22 px of the cover's corner hidden, one more shape per cell | 26.1, T-183 | the owner, 2026-11-07 (H-102's note "It's not clear from thumbnail that it's a book, the thumbnail overview doesn't have names"; "Icon + count, both (Recommended)") |
 | D-239 | 2026-11-07 | The way back from a comic book is shown (T-189, DESIGN 26.1): when a book opens, its line says "NAME: N pages - alt+Up goes back" (the key the viewer's table binds to `leave_book`, a rebind or `--keys=mpv` included; no clause when nothing is bound); the Go menu (F10) gets "Leave the comic book" with its key beside it, as every menu row shows one, greyed outside a book. Not taken: a toolbar button with the tooltip "Leave the comic book (alt+Up)" (the toolbar shows only in the toolbar and full chrome modes, and the button sits in every folder though it works only in a book); a tooltip on the book's plate (it needs the mouse over a small plate, and inside an open book the pages carry no plate, which is where alt+Up is needed); the line, the menu row and the toolbar button together (three places to keep in step for one key, plus the toolbar's case against). The pick's case against, accepted: the line fades after 5 s like every information line (D-150); the menu row stands outside a book too, greyed there (the plan of 2026-11-07, in place of a row that answers "not inside a comic book") | 26.1, T-189 | the owner, 2026-11-07 (H-103's note "missing tooltip for alt+up"; "Line + Go menu (Recommended)") |
 | D-240 | 2026-11-07 | A held key waits for the picture (T-185, DESIGN 23): in the viewer, a key REPEAT of a list move is dropped while the picture under the cursor is not on screen yet; a first press always moves. Every picture a riffle shows is the cursor's, so a cull key right after the key comes up acts on the picture seen; a box whose decode is slower than the key repeat riffles at the decode's pace (z20: 54-73 ms a decode in B-57). The headless test serves its pictures from a loopback http route that answers after 150 ms, so the read-ahead's reads are slower than the key repeat in any build, the package included (no bench hook). Not taken: the newest decode that landed shown while the cursor runs on (qView's way; the picture on screen is then not the one under the cursor, so a cull key just after the key comes up can act on another picture than the one seen); a quick 1/4 or 1/8 size decode while the key is held (blurry while riffling, JPEG only, a second decode path in the read-ahead, M-sized). The pick's case against, accepted: on a slow box a held key moves slower than its repeat, so going far takes End, PageDown or the grid | 23, T-185 | the owner, 2026-11-07 (B-57's z20 riffle; "Wait for the picture (Recommended)") |
+| D-241 | 2026-11-07 | Spreads' keys and limits (T-180, DESIGN 26.2): `b` (`spread_toggle`, the viewer's table) turns two-page spreads on and off for the session, in a book or a folder, off at every start, nothing stored; `shift+b` (`spread_shift`) on a pair makes its first page show alone from then on (the pairing after it moves by one page), and on a page alone by that shift pairs it again; on a page alone by D-233's rule it says why. Next and previous move by a spread; the position names both pages ("5-6/24", the info overlay's index and the window title); zoom, pan and the view's turn act on the pair as one picture. On a pair the cull keys, Delete, write-back, crop and the file tools refuse with "a spread shows two pages - b shows one"; a page alone in spread mode culls as ever. A video, a comic book in a folder's list, an animated picture and a picture past the texture limit (a tiled strip, D-178) never pair. While the partner's size is unknown the spread waits ("decoding 5-6/24 ..."), so a pair never shows as one page first. Not taken: the cull keys acting on both pages of a pair (a cull must act on the picture seen; two pictures are two decisions); `b` remembered in the config (D-233: one page by default, a culling viewer must never pair a folder of photos unasked) | D-233, D-178 | the owner 2026-11-07: T-180's done-when, "Agree both, in this plan (Recommended)" |
+| D-242 | 2026-11-07 | Right to left's key (T-181, DESIGN 26.2): `alt+b` (`reading_order`, the viewer's table) flips the reading order for the session; a book opens right to left when its ComicInfo.xml's `Manga` is `Yes` or `YesAndRightToLeft` (any case), left to right for `No`, `Unknown`, a missing file or one that does not parse (a damaged ComicInfo.xml is read as missing, with a `--verbose` line). Right to left: Left moves to the next page or spread and Right to the previous, a pair's pages trade sides; next / previous everywhere else (Page Down, the socket's playlist-next, a click) keep their direction; the book's opening line adds "right to left". The order is the book's: a new list (a folder, another book) starts from its own ComicInfo.xml. Not taken: an `alt+b` that survives into the next book (D-234: a mixed collection flips the wrong way) | D-234, D-241 | the owner 2026-11-07: T-181's done-when, "Agree both, in this plan (Recommended)" |
 
 ## 12. Extensibility architecture
 
@@ -2605,7 +2607,7 @@ a media library organizer). Searches: DESIGN 1's 2026-11-06 line, SURVEY "Severa
   state for the process. Not measured: 4K tiles, more than six, a slower GPU (S27 ran on
   desktop's RX 9070).
 
-## 26. Comic archives (T-086, T-182, T-183, T-189; D-157, D-233 .. D-239)
+## 26. Comic archives (T-086, T-182, T-183, T-189, T-180, T-181; D-157, D-233 .. D-239, D-241, D-242)
 Ruled 2026-11-06 (the owner agreed T-086's done-when: "Split, T-086 first (Recommended)").
 BUILT 2026-11-07 (journal 0237, 0.6.64).
 Searches: DESIGN 1's 2026-11-06 comics line. T-086 is the command line only; books in the
@@ -2698,3 +2700,40 @@ tree, Open and a folder's list are T-182, spreads T-180 (D-233), manga T-181 (D-
   "NAME: N pages - alt+up goes back", the key as the menus write it, read from the viewer's table
   (no clause when `leave_book` is unbound). The Go menu (F10) holds "Leave the comic book" with
   its key, greyed outside a book.
+
+### 26.2 Spreads and right to left (T-180, T-181; D-233, D-234, D-241, D-242; ruled 2026-11-07)
+- **On a key, off by default (D-233, D-241):** `b` turns spreads on or off for the session, in a
+  book or in a folder ("spreads on" / "spreads off"); every start is one page at a time.
+- **Which pages pair (D-233):** going forward from a page, it pairs with the next page when it
+  is not the first page (the cover), the next page is not the last, both are portrait (taller
+  than wide), both are still pictures that fit one texture, and neither was made to show alone
+  by `shift+b`. Otherwise it shows alone. The rule is a plain function in blik-core
+  (`spread`), unit-tested; the viewer gives it each page's decoded size.
+- **Going back:** a pair already shown stays a pair (its second page remembers its first);
+  otherwise the page before shows with the one before it when the rule pairs those two.
+- **`shift+b`:** on a pair, its first page shows alone from now on and the pairing after it
+  moves by one page; on a page alone by that shift, the pair comes back; on a page alone by
+  the rule, a line says why ("the cover", "a landscape page", "the last page", "not a still
+  picture").
+- **Drawing:** the two pages side by side, the second scaled to the first one's height, as
+  one picture: fit, zoom, pan and the view's turn act on the pair. The second page's texture
+  is a second handle beside the current one (as the compare view's reference). The partner
+  stays in the read-ahead (it is the next item). While the partner's size is unknown the
+  spread waits as a decode does ("decoding 5-6/24 ..."); a held key waits for it (D-240).
+- **Position:** "5-6/24" in the info overlay's index and the window title; the socket's
+  `playlist-pos` stays the first page of the spread.
+- **Refusals on a pair (D-241):** the cull keys, Delete, write-back, crop and the file tools:
+  "a spread shows two pages - b shows one". In a book they refuse as view-only anyway.
+- **Not in spreads:** the grid, the compare view, the collage and tiles (each keeps its own
+  keys; `b` in the compare view stays its blink); videos; a comic book in a folder's list.
+- **Right to left (D-234, D-242):** a book whose ComicInfo.xml (at the archive's top level or
+  in its one folder, any case) says `Manga` `Yes` or `YesAndRightToLeft` opens right to left;
+  `alt+b` flips the order for the session. Right to left swaps Left and Right (Left = next)
+  and the two pages of a pair; Page Down / Up, the socket and a click keep their direction.
+  The opening line: "NAME: N pages, right to left - alt+up goes back". A damaged or missing
+  ComicInfo.xml reads as left to right. ComicInfo.xml is read in the same pass as the page
+  list (one more entry's data, under 64 KiB, larger refused as missing).
+- **Tests:** blik-core unit tests of the pairing (cover, landscape, last page, shift, going
+  back, unknown sizes) and of the ComicInfo read (Yes, YesAndRightToLeft, No, missing,
+  damaged); `just ipc-test` `spread:` and `manga:` checks on books of mixed portrait and
+  landscape pages.
