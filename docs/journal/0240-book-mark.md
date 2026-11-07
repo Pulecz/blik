@@ -58,6 +58,12 @@ for a mark that stays.
   (no `chrome-icons`) the plate says "book 3"; built with the package's features it shows the
   book icon and "3", on the viewer's cover and on both book cells, none on a1.jpg.
 
+- The release 0.6.66 (D-228): `just test-package` 1038 passed; on the packaged binary (sha256
+  5aea4215..., with `chrome-icons`) `just installed-test` chrome 33/33 and video 223/223 in 283 s
+  (D-231's limit 300 s); its dialog part was refused at the rig's start by foreign load (2.9 busy
+  cores, the bar 1.5) and passed alone, 31/31, once the load fell; `just ipc-test` 216/216, so the
+  pixel checks pass with the icon too.
+
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** a book's thumbnail comes from its cover's read, which keeps the count. **Would
   break if:** the disk thumbnail cache is on (off by default, D-112) and serves the thumbnail:
