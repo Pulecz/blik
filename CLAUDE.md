@@ -317,9 +317,10 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   photos give counts only. Several features per script; at most ~10 more for the 13 open tasks
   (owner 2026-10-07). Reason: copy-pasting commands from chat cost the owner six items a day.
   An hNN.sh holds only the version check and the owner's GUI steps (D-188): the headless suites
-  are `just installed-test` (chrome, dialog, video on video changes, D-249; once per version),
-  which the AGENT runs on the packaged binary it built before the owner's install (D-228), never
-  the owner (owner 2026-10-17: "I don't want to wait 300s when I have to verify the funcionalit").
+  are `just installed-test` (chrome, dialog, video on video changes, D-249; once per
+  version), which the AGENT runs on the packaged binary it built before the owner's install
+  (D-228), never the owner (owner 2026-10-17: "I don't want to wait 300s when I have to
+  verify the funcionalit").
   Every key route is replayed headless before handing over; a count the owner may repeat is
   checked with `>=`. A version mismatch stops the script (exit 1) with the `sudo pacman -U`
   line to run first. Reason: h97 went on past its failed check, and the GUI step on the old
