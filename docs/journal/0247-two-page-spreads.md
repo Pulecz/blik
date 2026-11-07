@@ -74,6 +74,12 @@ three keys beside their rows.
   paired and 8 showed alone (the page before the last); going back, the rule read from 9 paired 7
   with 8. Pages shown alone are now remembered as well as pairs (`spread_note_alone`), a unit test
   holds the case, and the rerun passed.
+- The release 0.6.68 (D-228): `just test-package` 1064 passed; on the packaged binary (sha256
+  418b6ecf...) `just installed-test` chrome 33/33, dialog 31/31, video 225/225 in 286 s (D-231's
+  limit 300 s, 14 s left; 0.6.67 took 277 s), and `just ipc-test` 266/266. The first `just build`
+  died in makepkg's check() with rustc killed by SIGSEGV: the root filesystem was full (0 bytes
+  free of 1.8 TB; this repo's target/ held 16 GB of it). `just clean` and the owner's clean-up in
+  another project freed 31 GB; the rebuild passed.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** the read-ahead always holds the page after the cursor (its radius is at least 1).
