@@ -124,7 +124,8 @@ release's own run (installed-test) is the measure.
   known dlopen warnings.
 - On the packaged binary (sha256 911e288d...): `just installed-test` chrome 33/33, dialog 31/31,
   video 238/238 in 301 s (1 s over D-231's 300 s, with another program holding a core and two
-  more busy: the owner's call, H-107's report), `just ipc-test` 266/266.
+  more busy: the owner accepted it 2026-11-07, the limit stays 300 s, D-231), `just ipc-test`
+  266/266.
 - h107.sh's blik keys replayed headless on that binary, 6 of 6: Up on the clip alone exits 0 by
   itself; Right plays the clip with the hint once; f fullscreen, f back; < then ? opens `help
   viewer, video section` (a cached picture prints no new `showing` line, so the help's mode is the

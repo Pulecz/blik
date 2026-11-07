@@ -26,12 +26,28 @@ order alternating. PASS needs all of:
 Reported beside, not judged: the tiles' own drops; the switch gap in each mode (the spike's
 end-file line to the cell's next playback-restart).
 
+**Bar 2 (the rerun, the owner 2026-11-07: "Rerun with warm-up"; written before it ran):** run 1
+(above) FAILed on one cold cells run (RESULTS.md). The rerun keeps every line of the bar and the
+list, and adds:
+- one unrecorded warm-up run per mode first (cells, then tiles; 30 s each, as B-55's warm-up
+  pair), then 3 judged runs alternating as before; the warm-ups' drops are reported beside, never
+  judged;
+- a time on every counter step: each 0.25 s sample where a cell's drop count rises is kept with
+  its time from the measure's start and from that cell's own switch (negative before it), so a
+  drop is placed at the start, at the switch or elsewhere;
+- the same gate as run 1: three passing `scripts/rig-preflight.py` in a row before each run
+  (foreign busy cores on the contenders' L3), never forced; load1 is recorded, not gated (the
+  owner's own programs, llama-server among them, stay as they are).
+PASS needs the bar's lines over the 3 judged runs. `run.py --warmup` turns the warm-ups on; the
+times go into the run lines (`drops_at`).
+
 **What runs** (from the repo root):
 ```
 python -I ../bench_kit/tools/marker.py
 python -I ../bench_kit/tools/busy.py -- cargo build --release --offline --manifest-path spikes/collage_video_cells/Cargo.toml
 python -I ../bench_kit/tools/busy.py -- python -I spikes/collage_video_cells/run.py --dry
 python -I ../bench_kit/tools/busy.py -- python -I spikes/collage_video_cells/run.py --runs 3 --secs 30
+python -I ../bench_kit/tools/busy.py -- python -I spikes/collage_video_cells/run.py --runs 3 --secs 30 --warmup
 ```
 `blik-collage-cells-spike --mode tiles|cells [--sound all|focused] --ipc-dir DIR CLIP...`: an even
 list, two entries per cell; the options, render contexts and sockets as S27 (`keep-open=no`,
