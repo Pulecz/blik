@@ -1547,6 +1547,7 @@ missing here.
 | D-250 | 2026-11-07 | A held arrow on a 57.7-60 Hz screen steps once per three refreshes, about 20 a second against sway's 25 (B-60: repeats every 52.0 / 50.0 ms, never two in a frame): winit 0.30.13's Wayland repeat timer is rescheduled with calloop's `ToDuration(gap)`, counted from its late service while the loop runs once a frame (the same code on winit master). Ruled "Upstream + reason" (the owner, 2026-11-07): the issue text with a one-line fix (`ToInstant(deadline + gap)`) is docs/upstream/winit-key-repeat.md, posted by the owner (H-109); blik keeps winit's repeats meanwhile: no own repeat clock (it would need a second rate setting, winit keeps sway's private) and no patched winit (D-212 just ended the vendored fork). Revisit when an eframe release carries a winit with the fix: the kit's riffle again (B-60's command). | 23, T-187, B-60, journal 0258 | the owner, 2026-11-07: "Upstream + reason (Recommended)" |
 | D-251 | 2026-11-07 | T-091's done-when held four independent results; it is split. T-091 is the assess plugin's `i` overlay line (sharpness, exposure, noise) with its tests. The sort by sharpness and mark-below need every picture measured first, the folder pass T-164 builds for the other plugins' filters (D-220), so they join T-164 (M -> L, UNVERIFIED); T-101 waits on T-164. BRISQUE leaves T-091: Luminary's 36 features are not those OpenCV's LIVE SVR was trained on (its FEATURE_RANGE is GGD / AGGD fit parameters; Luminary computes mean, sigma, skew, kurtosis), so its score is not BRISQUE's; T-199 ports the real features and checks the weights' terms first | 14.1, T-091, T-164, T-199, T-101 | the owner, 2026-11-07: "Split (Recommended)"; "Later row, real port (Recommended)" |
 | D-252 | 2026-11-07 | The assess plugin measures the measure contract's copy, at most 512 px on the long side, area-averaged (`plugin::shrink_area`) with the aspect kept, not Luminary's `assess_image` input (sharpness and noise on `300.min(w) x 300.min(h)`, which squeezes a 3:2 photo 1.5x across; exposure on every full pixel). The copied functions stay Luminary's, tested on identical pixels; the same file reads differently in the two tools until Luminary takes the same input. blik's handoff to Luminary reports the squeeze and the BRISQUE mismatch and proposes one shared input under one name, as blik-dhash-v1 (D-093), so Luminary's O-4 thresholds carry over | 14.1, T-091 | the owner, 2026-11-07: "blik's 512 px, tell Luminary (Recommended)" |
+| D-253 | 2026-11-07 | T-164 is split: T-164 keeps the culling group (a folder pass off the window thread with the assess plugin, its results in memory only for the session, a sort by sharpness, mark-below), T-200 (M) takes the filters by XMP rating / label, hiding screenshots and the colour sort / filter. Mark-below marks every picture less sharp than the shown one: the owner sorts by sharpness, steps to the last picture worth keeping and presses the key, so no threshold is needed before Luminary's O-4. Keys: shift+o `sort_next` (name -> sharpest first -> name), alt+m `mark_below` (beside m and shift+m), both free in the viewer and the grid and untouched by `--keys=mpv`. No disk cache (a reopen measures again; a cache like D-112's thumbnails was offered and not taken) | 14.1, T-164, T-200 | the owner, 2026-11-07: "Split, sharpness first (Recommended)"; "Below the shown picture (Recommended)"; "shift+o and alt+m (Recommended)"; "Memory only (Recommended)" |
 
 ## 12. Extensibility architecture
 
@@ -1798,14 +1799,16 @@ later as its own task.
     value cut at its first line break so it cannot pose as another line).
 - **The dominant colours (T-103, measure; D-163 N, D-220):** up to five swatches in a row
   under the histogram, the largest share first, each with its share. `[plugins] colours =
-  false` turns them off. Sorting or filtering the list by colour is T-164's (D-220).
+  false` turns them off. Sorting or filtering the list by colour is T-200's (D-253; was
+  T-164's, D-220).
   - k-means (k = 5) on at most 16384 of the 512 px copy's pixels, transparent ones left out;
     the seeds are the fullest cells of a 16-level colour histogram, each at least 40 (RGB
     distance) from the ones before, so the swatches never change between runs and a picture
     of two colours shows two; a cluster under 0.5 % is dropped.
 - **Screenshot or photo (T-102, measure; D-163 M, D-220):** "looks like a screenshot: 84 %
   flat, no camera EXIF" in the `i` overlay's text panel; nothing for a photo. `[plugins]
-  screenshot = false` turns it off; the filter that hides screenshots is T-164's (D-220).
+  screenshot = false` turns it off; the filter that hides screenshots is T-200's (D-253; was
+  T-164's, D-220).
   - The plugin measures two shares on the 512 px copy: flat (pixels equal to their right and
     lower neighbours, exactly) and edges (neighbour pairs whose luma steps by more than 48).
     blik calls it a screenshot when flat times edges is 0.006 or more and the file has no
@@ -1832,12 +1835,18 @@ later as its own task.
     sharpness and marking below one are T-164's, the BRISQUE score T-199's (D-251).
   - It runs on the window thread the first time `i` shows a picture: 12-15 ms on a 17.7 MP
     photo, 31 ms for the first (the module compiles).
+- **Sort and mark by sharpness (T-164; D-251, D-253):** RULED 2026-11-07, not built. A
+  folder pass measures every picture of the list with the assess plugin, off the window
+  thread, the results in memory for the session. shift+o (`sort_next`) cycles name ->
+  sharpest first -> name; alt+m (`mark_below`) marks every picture less sharp than the shown
+  one, so the line between sharp and blurry is the user's eye, not a number. The filters by
+  rating, label, screenshot and colour are T-200's.
 - **XMP sidecars (T-096, built in, no WASM; D-160 G, D-161, D-220):** "XMP: rated 4 of 5,
   label Blue" in the `i` overlay from an `<image>.xmp` next to the picture (xmp:Rating: -1
   is "rejected", 1 to 5 "rated N of 5"; xmp:Label; darktable:rating_stars when xmp:Rating is
   missing). `[plugins] xmp = false` turns it off. blik only reads (whether it writes when
   its user marks: Luminary's answer, asked by handoff); the filter by rating or label is
-  T-164's.
+  T-200's (D-253).
   - The reading is Luminary's `read_sidecar` (D-161's grant, header), with three changes:
     the file is opened non-blocking and read only when it is a regular file of at most 1 MiB
     (a FIFO under the name hung the reader), a label's XML entities are decoded, `'` quotes

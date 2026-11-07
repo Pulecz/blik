@@ -248,7 +248,8 @@ B-60 / B-61 filed (journal 0258): z20 riffles to the end (T-185), the AV1 drops 
 held key's repeats reach blik one per three refreshes, winit's timer (T-187, D-250: upstream,
 H-109); B-65 asked of the kit (T-198).
 The image side again: T-091 split (D-251: the sort and mark-below to T-164, BRISQUE to T-199), the assess
-plugin's line in `i` on the 512 px area copy (D-252, journal 0259).
+plugin's line in `i` on the 512 px area copy (D-252, journal 0259). T-164 ruled (D-253): shift+o sorts by
+sharpness, alt+m marks below the shown picture; the filters split to T-200. Next: T-164.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
