@@ -1715,13 +1715,23 @@ impl App {
         self.playlist.replace(pages, 0);
         self.forget_list();
         self.book_return = Some(back);
-        self.status = Some(format!("{}: {n} pages", file_name_of(&book)));
         if self.verbose {
             println!("blik: open_book {} ({n} pages)", book.display());
         }
+        self.book_opened(&book, n);
         self.cur_dir = parent;
         self.cur_recursive = false;
         self.on_current_changed();
+    }
+
+    /// The line when a book opens (T-189, D-239): its pages and the key back to its folder.
+    fn book_opened(&mut self, book: &Path, n: usize) {
+        let key = self.key_text.get(Command::LeaveBook.name());
+        let line = opened_book_line(&file_name_of(book), n, key.map(String::as_str));
+        if self.verbose {
+            println!("blik: book opened {line}");
+        }
+        self.status = Some(line);
     }
 
     /// alt+Up (T-182, D-237): leave the book for its folder's list, the cursor on the book.
@@ -7662,6 +7672,20 @@ fn book_line(book: &Path) -> String {
     }
 }
 
+/// An opened book's line (T-189, D-239): "NAME: N pages - KEY goes back", KEY the viewer's key for
+/// `leave_book` (a rebind included); no clause when nothing is bound to it.
+fn opened_book_line(name: &str, n: usize, back: Option<&str>) -> String {
+    let pages = if n == 1 {
+        "1 page".to_string()
+    } else {
+        format!("{n} pages")
+    };
+    match back {
+        Some(key) => format!("{name}: {pages} - {key} goes back"),
+        None => format!("{name}: {pages}"),
+    }
+}
+
 /// A comic book's pages as sources, in natural order (T-086, T-182): blik's own words for a book it
 /// cannot read, or one with no pictures.
 fn book_sources(book: &Path) -> Result<Vec<Source>, String> {
@@ -8478,12 +8502,17 @@ fn main() -> eframe::Result<()> {
         Box::new(move |cc| {
             let mut app = App::new(cc, playlist, loaded, cur_dir, verbose, start_grid, started);
             app.cur_recursive = started_on_dir && recursive;
-            // alt+Up from a book on the command line loads its folder (T-182, D-237).
-            app.book_return = start_book.map(|book| BookReturn {
-                dir: app.cur_dir.clone(),
-                recursive: false,
-                book,
-            });
+            // alt+Up from a book on the command line loads its folder (T-182, D-237), and the
+            // line says so (T-189, D-239).
+            if let Some(book) = start_book {
+                let n = app.playlist.items().len();
+                app.book_opened(&book, n);
+                app.book_return = Some(BookReturn {
+                    dir: app.cur_dir.clone(),
+                    recursive: false,
+                    book,
+                });
+            }
             app.first_run = ask_chrome;
             if ask_chrome && verbose {
                 println!("blik: first-run: asking the chrome mode");
@@ -8801,6 +8830,23 @@ mod tests {
         );
         assert_eq!(fade_left(STATUS_FADE), None);
         assert_eq!(fade_left(Duration::from_secs(60)), None);
+    }
+
+    #[test]
+    fn an_opened_book_names_its_pages_and_the_key_back() {
+        let keys = key_texts(&Keymap::defaults());
+        let back = keys.get("leave_book").map(String::as_str);
+        assert_eq!(back, Some("alt+up"));
+        assert_eq!(
+            opened_book_line("a2.cbz", 3, back),
+            "a2.cbz: 3 pages - alt+up goes back"
+        );
+        assert_eq!(
+            opened_book_line("one.cbz", 1, back),
+            "one.cbz: 1 page - alt+up goes back"
+        );
+        // nothing bound to leave_book: no key named
+        assert_eq!(opened_book_line("a2.cbz", 3, None), "a2.cbz: 3 pages");
     }
 
     #[test]

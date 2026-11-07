@@ -208,6 +208,8 @@ impl App {
                 Item::Separator => {
                     ui.separator();
                 }
+                // A build without `comics` opens no book, so the way out of one is no row there.
+                Item::Cmd(None, Command::LeaveBook) if !cfg!(feature = "comics") => {}
                 Item::Cmd(None, c) => self.menu_row(ui, *c, fullscreen, picked),
                 Item::Cmd(Some(sub), _) => {
                     if subs_done.contains(sub) {
@@ -283,9 +285,11 @@ impl App {
         rects
     }
 
-    /// The row's text: the target folders name the Move to / Copy to rows; an unset slot is greyed.
+    /// The row's text: the target folders name the Move to / Copy to rows; an unset slot is greyed,
+    /// and so is Leave the comic book outside a book (T-189, D-239).
     fn entry_label(&self, cmd: Command) -> (String, bool) {
         match cmd {
+            Command::LeaveBook => (cmd.label(), self.book_return.is_some()),
             Command::MoveToTarget(n) | Command::CopyToTarget(n) => {
                 match &self.targets[(n.clamp(1, 9) - 1) as usize] {
                     Some(dir) => {

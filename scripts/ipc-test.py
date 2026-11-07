@@ -21,8 +21,8 @@ grid's thumbnails drawn, the book unchanged; books in a folder's list (T-182, D-
 pictures in natural order, the cover's line, Enter opens one (viewer and grid, the mode kept), alt+Up
 back at it, alt+r refused, c then 1 moves the book and u brings it back; the book's mark (T-183,
 D-238): a plate in the cover's corner in the viewer and on the books' grid cells, none on a picture of
-the same colour, and the book line on screen until it fades; nothing is written under the scratch
-HOME. Prints PASS / FAIL per check and exits non-zero on any FAIL.
+the same colour, and the book line on screen until it fades; an opened book's line names alt+up
+back (T-189, D-239), from the command line and by Enter; nothing is written under the scratch HOME. Prints PASS / FAIL per check and exits non-zero on any FAIL.
 
 Every blik is started here and stopped by its recorded pid; the rig stops what it started.
 """
@@ -677,6 +677,8 @@ def run(rig, kb):
         check("book: a book of 3 pictures and a ComicInfo.xml has 3 pages", n == 3, str(n))
         want = [f"{book}:{x}" for x in ("p1.jpg", "p2.jpg", "p10.jpg")]
         check("book: the first page is shown", wait_for(lambda: k.showing(want[0]), timeout=20), str(k.out[-3:]))
+        check("book: the line names its pages and the key back (T-189)",
+              "blik: book opened book.cbz: 3 pages - alt+up goes back" in k.out, str(k.out[-3:]))
         order = []
         for i in range(3):
             ck.cmd("set_property", "playlist-pos", i)
@@ -818,6 +820,8 @@ def run(rig, kb):
             lambda: count_now() == 3 and path_now() == f"{shelf / 'a2.cbz'}:p1.jpg", timeout=10),
             str(sh.out[-3:]))
         check("shelf: Enter on a book does not toggle the grid", "blik: grid on" not in sh.out)
+        check("shelf: the opened book's line names the key back (T-189)",
+              "blik: book opened a2.cbz: 3 pages - alt+up goes back" in sh.out, str(sh.out[-3:]))
         kb.tap("alt+Up")
         check("shelf: alt+Up leaves the book, the cursor on it", wait_for(
             lambda: count_now() == 4 and path_now() == str(shelf / "a2.cbz"), timeout=10), str(sh.out[-3:]))

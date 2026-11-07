@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0242 | 2026-11-07 | The way back from a comic book shown (T-189): the opened book's line "NAME: N pages - alt+up goes back" and Go > Leave the comic book with its key, greyed outside a book; `just ipc-test` 218/218 | (this) | D-239 |
 | 0241 | 2026-11-07 | B-59 filed: z20's 1080p H.264 fullscreen at 1.11-1.26x mpv's on 0.6.66, T-172's FAIL gone; mpv fell by up to 30 % since B-54 too (the box); leningradskaya-aerial window 1.53x opens T-190 | (this) | D-190 |
 | 0240 | 2026-11-07 | A comic book marked on screen (T-183): a dark plate with a book icon and the page count in the cover's corner, in the grid and the viewer; the book line was drawn and faded after 5 s (H-102's miss); `just ipc-test` 216/216 with pixel checks | (this) | D-238 |
 | 0239 | 2026-11-07 | The fleet's runs of 2026-11-07 filed (B-55 .. B-58, B-51): laptop's AV1 drops are blik's, not the order (T-184); the held-key riffle one picture per three refreshes on testpc / laptop (T-187) and nothing shown on z20 once the cursor outruns the decode (T-185); public-sizes' next is invisible (T-186); blik's socket misses a short `seeking` (T-188); z20's CPU waits on B-59 | (this) | D-183, D-190 |

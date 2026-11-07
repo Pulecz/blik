@@ -2687,7 +2687,8 @@ tree, Open and a folder's list are T-182, spreads T-180 (D-233), manga T-181 (D-
   no sign of a book and the viewer's 5 s line went unseen; the line stays. The icon font loads
   at the first book mark, as the toolbar's (D-144); without `chrome-icons` the plate says
   "book"; the count shows once the cover has been read (it is read with the thumbnail).
-- **The way back shown (T-189, D-239; ruled 2026-11-07):** H-103 found alt+Up shown nowhere.
-  When a book opens, its line says "NAME: N pages - alt+Up goes back", the key read from the
-  viewer's table (no clause when `leave_book` is unbound). The Go menu (F10) holds "Leave the
-  comic book" with its key, greyed outside a book.
+- **The way back shown (T-189, D-239; ruled 2026-11-07, BUILT 2026-11-07, journal 0242):** H-103
+  found alt+Up shown nowhere. When a book opens (Enter, Open, `blik BOOK.cbz`), its line says
+  "NAME: N pages - alt+up goes back", the key as the menus write it, read from the viewer's table
+  (no clause when `leave_book` is unbound). The Go menu (F10) holds "Leave the comic book" with
+  its key, greyed outside a book.

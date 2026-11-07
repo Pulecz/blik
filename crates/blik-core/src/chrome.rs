@@ -194,7 +194,14 @@ const VIEW: &[Item] = &[
     sub("Chrome", C::SetChrome(Chrome::Full)),
 ];
 
-const GO: &[Item] = &[top(C::Next), top(C::Prev), top(C::First), top(C::Last)];
+const GO: &[Item] = &[
+    top(C::Next),
+    top(C::Prev),
+    top(C::First),
+    top(C::Last),
+    // T-189 (D-239): alt+Up shown beside its row; the front-end greys it outside a book.
+    top(C::LeaveBook),
+];
 
 const HELP: &[Item] = &[top(C::Help)];
 
@@ -234,6 +241,7 @@ impl Command {
             C::Prev => "Previous",
             C::First => "First",
             C::Last => "Last",
+            C::LeaveBook => "Leave the comic book",
             C::ZoomIn => "Zoom in",
             C::ZoomOut => "Zoom out",
             C::Fit => "Fit",
@@ -400,6 +408,18 @@ mod tests {
             }
         }
         assert!(bound.contains("menu_bar"));
+    }
+
+    #[test]
+    fn the_go_menu_shows_the_way_out_of_a_book_with_its_key() {
+        // T-189 (D-239): H-103 found alt+Up shown nowhere.
+        assert_eq!(Command::LeaveBook.menu(), Some((Menu::Go, None)));
+        assert_eq!(Command::LeaveBook.label(), "Leave the comic book");
+        let km = crate::input::Keymap::defaults();
+        assert!(km
+            .bindings(crate::input::Mode::Viewer)
+            .iter()
+            .any(|(k, c)| *c == Command::LeaveBook && k == "alt+up"));
     }
 
     #[test]
