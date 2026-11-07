@@ -355,6 +355,9 @@ pub struct LoadedConfig {
     /// `[plugins] peaking` (default true; T-092): `peaking_toggle` (shift+f) marks in-focus edges and
     /// clipped highlights / shadows over the shown picture.
     pub plugins_peaking: bool,
+    /// `[plugins] assess` (default true; T-091): sharpness, exposure and noise numbers in the `i`
+    /// overlay (Luminary's, D-161, D-252).
+    pub plugins_assess: bool,
     /// `[plugins] video` (default true when compiled in; T-116, D-180): false = lists hold no videos.
     pub plugins_video: bool,
     /// `[video] at_end` (default next; T-124, D-184): what a video's end does.
@@ -460,6 +463,7 @@ impl LoadedConfig {
             plugins_xmp: true,
             plugins_lut: true,
             plugins_peaking: true,
+            plugins_assess: true,
             plugins_video: true,
             video_at_end: VideoEnd::Next,
             video_hint_once: true,
@@ -674,6 +678,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "xmp",
             "lut",
             "peaking",
+            "assess",
             "video",
         ],
     ),
@@ -922,6 +927,7 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     cfg.plugins_xmp = section_bool(&table, "plugins", "xmp", true, label, w);
     cfg.plugins_lut = section_bool(&table, "plugins", "lut", true, label, w);
     cfg.plugins_peaking = section_bool(&table, "plugins", "peaking", true, label, w);
+    cfg.plugins_assess = section_bool(&table, "plugins", "assess", true, label, w);
     cfg.plugins_video = section_bool(&table, "plugins", "video", true, label, w);
     cfg.video_at_end = video_at_end_from_toml(&table, label, w);
     cfg.video_hint_once =
@@ -2634,11 +2640,11 @@ mod tests {
         assert!(
             cfg.plugins_phone && cfg.plugins_colours && cfg.plugins_screenshot && cfg.plugins_xmp
         );
-        assert!(cfg.plugins_lut && cfg.plugins_peaking);
+        assert!(cfg.plugins_lut && cfg.plugins_peaking && cfg.plugins_assess);
         let cfg = parse(
             "[plugins]\nwasm = false\nhistogram = false\nshake = false\ntilt = false\nphone = false\n\
              colours = false\nscreenshot = false\nxmp = false\nlut = false\npeaking = false\n\
-             video = false\n",
+             assess = false\nvideo = false\n",
             "t",
         );
         assert!(!cfg.plugins_wasm && !cfg.plugins_histogram && !cfg.plugins_video);
@@ -2646,7 +2652,7 @@ mod tests {
             !cfg.plugins_shake && !cfg.plugins_tilt && !cfg.plugins_phone && !cfg.plugins_colours
         );
         assert!(!cfg.plugins_screenshot && !cfg.plugins_xmp && !cfg.plugins_lut);
-        assert!(!cfg.plugins_peaking);
+        assert!(!cfg.plugins_peaking && !cfg.plugins_assess);
         assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
         let cfg = parse("[plugins]\nhistogram = 3\n", "t");
         assert!(cfg.plugins_histogram);

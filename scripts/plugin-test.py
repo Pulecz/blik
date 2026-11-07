@@ -36,6 +36,10 @@ focus guard. Three windows:
   sharp edge, red on the blown patch, blue on the crushed one; Right shows the blurred step with
   no green; shift+f again and Left: the sharp step without marks. With `[plugins] peaking = false`
   shift+f marks nothing.
+- U, V, W (T-091): a checkerboard of 16 px squares (grey 40 and 220), then the same blurred by a
+  Gaussian of 3 pixels: `i` runs the assess plugin, its line reads "sharp N, mean ..., noise ...",
+  and the sharp board's N is more than ten times the blurred one's; with `[plugins] assess = false`
+  it does not run.
 
 BLIK=<a blik built with the `wasm` feature> picks the binary (default target/release/blik).
 usage: python -I scripts/plugin-test.py
@@ -280,6 +284,22 @@ def run(rig, kb):
     soft.save(steps / "b-soft.png")
     peaking("S", "", rig, kb, drv, steps / "a-sharp.png")
     peaking("T", "[plugins]\npeaking = false\n", rig, kb, drv, steps / "a-sharp.png")
+    board = Image.new("L", (800, 600))
+    board.putdata([40 if (x // 16 + y // 16) % 2 == 0 else 220 for y in range(600) for x in range(800)])
+    (SCRATCH / "assess").mkdir(exist_ok=True)
+    crisp, blurred = SCRATCH / "assess" / "board-sharp.png", SCRATCH / "assess" / "board-blurred.png"
+    board.convert("RGB").save(crisp)
+    board.convert("RGB").filter(ImageFilter.GaussianBlur(3)).save(blurred)
+    sharpness = {}
+    for name, shown in (("U", crisp), ("V", blurred)):
+        line, _ = window(name, "", shown, "blik: plugin assess")
+        m = re.search(r'Ok\("sharp ([0-9]+), mean [0-9]+, blown [0-9.]+ %, crushed [0-9.]+ %, noise ', line or "")
+        check(f"{name}: the assess plugin's line ({line})", m is not None, str(line))
+        sharpness[name] = int(m.group(1)) if m else None
+    check(f"U, V: the sharp board measures more than ten times the blurred one ({sharpness})",
+          None not in sharpness.values() and sharpness["U"] > 10 * sharpness["V"], str(sharpness))
+    line, _ = window("W", "[plugins]\nassess = false\n", crisp, "blik: plugin assess")
+    check("W: assess = false runs no assess plugin", line is None, str(line))
 
 
 def cube(size, f):

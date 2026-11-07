@@ -674,6 +674,9 @@ q = "quit"
 #   peaking = false turns off focus peaking: shift+f (peaking_toggle) marks the shown picture's sharp
 #   edges green, its blown highlights (a channel at 253 or more) red and crushed shadows (every channel
 #   at 2 or less) blue, over a LUT when one is on; a preview only, never saved.
+#   assess = false drops "sharp 412, mean 118, blown 0.3 %, crushed 1.2 %, noise 2 / 1 / 3" (the
+#   variance of the Laplacian, the mean brightness, the shares at 250+ and 5-, the noise per channel;
+#   Luminary's measures on a 512 px copy, raw numbers with no blurry threshold yet).
 #   video = false lists no videos (builds with the `video` feature: the package). Videos play in blik's
 #   window through libmpv, the core of mpv, on renderer = "glow" (see [perf]); on a video mpv's keys,
 #   mouse and on-screen controls act, blik keeps its file keys ([keys.video]). mpv's config for it lives
@@ -691,6 +694,7 @@ q = "quit"
 # xmp = true
 # lut = true
 # peaking = true
+# assess = true
 # video = true
 
 # Videos (T-124, D-184): at_end is what a video's end does. "next" (default) goes on to the next file

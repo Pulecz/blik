@@ -1814,15 +1814,24 @@ later as its own task.
     a textured one 0.23 edges, and JPEG trades a screen's flat for edges. The product: the
     CC0 photos at most 0.0026, screens of text 0.014 and up. A drawing or a cartoon of flat
     fills and outlines reads as a screenshot: the hint says "looks like".
-- **Assess (T-091, measure; D-160 A E F, D-161, D-251, D-252):** RULED 2026-11-07, not built
-  yet. One line of raw numbers in the `i` overlay's text panel: sharpness (Luminary's
-  variance of the Laplacian), mean brightness, the blown and crushed shares, noise per
-  channel (the MAD of each channel's Laplacian). `[plugins] assess = false` turns it off.
+- **Assess (T-091, measure; D-160 A E F, D-161, D-251, D-252):** BUILT 2026-11-07 (journal
+  0259). "sharp 436, mean 117, blown 0.0 %, crushed 0.0 %, noise 3 / 3 / 3" in the `i`
+  overlay's text panel, under the tilt hint. `[plugins] assess = false` turns it off. The
+  numbers, all raw:
+  - sharpness: Luminary's variance of the Laplacian;
+  - mean: the mean brightness, 0 to 255;
+  - blown and crushed: the shares at luma 250 or more and at 5 or less;
+  - noise: per channel, the MAD of that channel's Laplacian.
   - Its input is the 512 px area-averaged copy with the aspect kept (D-252), not Luminary's
-    300 x 300 squeeze; the functions are Luminary's (D-161's grant, the header names the
-    file and commit).
-  - No threshold and no "blurry" word until Luminary's O-4 calibration; sorting by sharpness
-    and marking below one are T-164's, the BRISQUE score T-199's (D-251).
+    300 x 300 squeeze. The functions are Luminary's (D-161's grant, the header names the
+    file and commit), and so is the grey: image 0.25.10's `to_luma8`, its f32 path with
+    moxcms's BT.709 coefficients. On generated frames the seven numbers equal Luminary's own
+    exactly. On the CC0 camera set blik's copy of the shown picture reads within 2.4 % of a
+    512 px copy of the full decode, in the same order.
+  - No threshold and no "blurry" word until Luminary's O-4 calibration. Sorting by
+    sharpness and marking below one are T-164's, the BRISQUE score T-199's (D-251).
+  - It runs on the window thread the first time `i` shows a picture: 12-15 ms on a 17.7 MP
+    photo, 31 ms for the first (the module compiles).
 - **XMP sidecars (T-096, built in, no WASM; D-160 G, D-161, D-220):** "XMP: rated 4 of 5,
   label Blue" in the `i` overlay from an `<image>.xmp` next to the picture (xmp:Rating: -1
   is "rejected", 1 to 5 "rated N of 5"; xmp:Label; darktable:rating_stars when xmp:Rating is

@@ -26,6 +26,7 @@ pub const BUILT_IN: &[&str] = &[
     "screenshot",
     "lut",
     "peaking",
+    "assess",
 ];
 
 /// The longest side of the copy a measure plugin gets (DESIGN 14.1: the histogram of a fit-size copy).
@@ -180,6 +181,36 @@ impl Screen {
     }
 }
 
+/// A picture's assessment (T-091, plugins/assess): Luminary's numbers on the 512 px area-averaged
+/// copy (D-252). No threshold until Luminary's calibration (its O-4): raw numbers only.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Assess {
+    /// The variance of the luma's Laplacian; higher is sharper.
+    pub sharpness: f32,
+    /// The mean luma, 0 to 255.
+    pub brightness: f32,
+    /// The share of pixels at luma 250 or more.
+    pub blown: f32,
+    /// The share of pixels at luma 5 or less.
+    pub crushed: f32,
+    /// The median absolute deviation of each channel's Laplacian, R, G, B.
+    pub noise: [f32; 3],
+}
+
+impl Assess {
+    /// The `i` overlay's line, e.g. "sharp 412, mean 118, blown 0.3 %, crushed 1.2 %, noise 2 / 1 / 3".
+    pub fn line(&self) -> String {
+        let [r, g, b] = self.noise;
+        format!(
+            "sharp {:.0}, mean {:.0}, blown {:.1} %, crushed {:.1} %, noise {r:.0} / {g:.0} / {b:.0}",
+            self.sharpness,
+            self.brightness,
+            self.blown * 100.0,
+            self.crushed * 100.0
+        )
+    }
+}
+
 /// One of a picture's dominant colours (T-103): the colour and its share of the opaque pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Swatch {
@@ -279,8 +310,8 @@ pub use rt::Runtime;
 #[cfg(feature = "wasm")]
 mod rt {
     use super::{
-        swatches_from_values, Contract, Histogram, Output, PluginError, Screen, Swatch, Tilt,
-        DEADLINE, MEASURE_SIDE, MEMORY_CAP, TILT_SIDE,
+        swatches_from_values, Assess, Contract, Histogram, Output, PluginError, Screen, Swatch,
+        Tilt, DEADLINE, MEASURE_SIDE, MEMORY_CAP, TILT_SIDE,
     };
     use crate::DecodedImage;
     use std::collections::HashMap;
@@ -299,6 +330,7 @@ mod rt {
     const SCREENSHOT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/screenshot.wasm"));
     const LUT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/lut.wasm"));
     const PEAKING: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/peaking.wasm"));
+    const ASSESS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/assess.wasm"));
 
     struct Host {
         limits: StoreLimits,
@@ -329,6 +361,7 @@ mod rt {
                 ("screenshot".into(), Contract::Measure, SCREENSHOT.to_vec()),
                 ("lut".into(), Contract::Pixel, LUT.to_vec()),
                 ("peaking".into(), Contract::Pixel, PEAKING.to_vec()),
+                ("assess".into(), Contract::Measure, ASSESS.to_vec()),
             ])
         }
 
@@ -699,6 +732,26 @@ mod rt {
                 .ok_or(PluginError::Refused(out.value.len() as i32))?;
             Ok(Output {
                 value,
+                log: out.log,
+            })
+        }
+
+        /// The assess plugin (T-091) on `img`'s 512 px area-averaged copy (D-252): an averaged copy
+        /// keeps the edges' contrast that a nearest-pixel copy turns into aliasing.
+        pub fn assess(&self, img: &DecodedImage) -> Result<Output<Assess>, PluginError> {
+            let small = super::shrink_area(img, MEASURE_SIDE);
+            let out = self.measure("assess", &small, 7, &[])?;
+            let [sharpness, brightness, blown, crushed, r, g, b] = out.value[..] else {
+                return Err(PluginError::Refused(out.value.len() as i32));
+            };
+            Ok(Output {
+                value: Assess {
+                    sharpness,
+                    brightness,
+                    blown,
+                    crushed,
+                    noise: [r, g, b],
+                },
                 log: out.log,
             })
         }
@@ -1214,6 +1267,140 @@ mod tests {
             assert!(t.line().is_none(), "noise: {t:?}");
             let flat = frame(300, 200, |_, _| [90, 90, 90, 255]);
             assert_eq!(rt.tilt(&flat).unwrap().value.line(), None);
+        }
+
+        /// The assess test frames (T-091); the same generators as the scratch crate that ran
+        /// Luminary's own `assess.rs` functions for the reference numbers (journal 0259).
+        fn assess_frame(name: &str) -> DecodedImage {
+            let grey = |v: u8| [v, v, v, 255];
+            match name {
+                "noise" => {
+                    let mut s = 1u32;
+                    let mut lcg = move || {
+                        s = s.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                        (s >> 24) as u8
+                    };
+                    let mut rgba = Vec::new();
+                    for _ in 0..160 * 120 {
+                        rgba.extend_from_slice(&[lcg(), lcg(), lcg(), 255]);
+                    }
+                    DecodedImage {
+                        width: 160,
+                        height: 120,
+                        rgba,
+                    }
+                }
+                "stripes" => frame(100, 100, |x, _| grey(if x % 2 == 0 { 0 } else { 255 })),
+                "gradient" => frame(200, 200, |x, y| [x as u8, y as u8, 128, 255]),
+                "sharp" => frame(192, 128, |x, y| {
+                    grey(if (x / 16 + y / 16) % 2 == 0 { 40 } else { 220 })
+                }),
+                "blurred" => {
+                    let s = assess_frame("sharp");
+                    let (w, h) = (s.width as i32, s.height as i32);
+                    frame(s.width, s.height, |x, y| {
+                        let (mut acc, mut n) = (0u32, 0u32);
+                        for dy in -3i32..=3 {
+                            for dx in -3i32..=3 {
+                                let (sx, sy) = (x as i32 + dx, y as i32 + dy);
+                                if sx >= 0 && sy >= 0 && sx < w && sy < h {
+                                    acc += s.rgba[((sy * w + sx) * 4) as usize] as u32;
+                                    n += 1;
+                                }
+                            }
+                        }
+                        grey((acc / n) as u8)
+                    })
+                }
+                "blown" => frame(100, 100, |_, _| [252, 253, 254, 255]),
+                "dark" => frame(100, 100, |_, _| [2, 3, 1, 255]),
+                _ => unreachable!("{name}"),
+            }
+        }
+
+        #[test]
+        fn assess_gives_luminarys_own_numbers_on_the_same_pixels() {
+            // Luminary's `laplacian_variance`, `exposure_stats` and `channel_noise` (assess.rs at
+            // 8491de3, verbatim, image 0.25.10's `to_luma8`, x86_64 release) on these frames, as
+            // f32: sharpness, brightness, blown, crushed, noise r, g, b (journal 0259).
+            let want: [(&str, [f32; 7]); 7] = [
+                (
+                    "noise",
+                    [
+                        61668.457,
+                        127.261406,
+                        0.00010416667,
+                        0.00020833334,
+                        259.0,
+                        261.0,
+                        255.0,
+                    ],
+                ),
+                (
+                    "stripes",
+                    [260100.0, 127.5, 0.5, 0.5, 1020.0, 1020.0, 1020.0],
+                ),
+                ("gradient", [1.8455005, 101.55712, 0.0, 0.0, 0.0, 0.0, 0.0]),
+                ("sharp", [8185.263, 130.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
+                ("blurred", [127.52164, 129.72046, 0.0, 0.0, 0.0, 0.0, 0.0]),
+                ("blown", [0.0, 253.0, 1.0, 0.0, 0.0, 0.0, 0.0]),
+                ("dark", [0.0, 3.0, 0.0, 1.0, 0.0, 0.0, 0.0]),
+            ];
+            let rt = Runtime::new().unwrap();
+            for (name, want) in want {
+                let a = rt.assess(&assess_frame(name)).unwrap().value;
+                let got = [
+                    a.sharpness,
+                    a.brightness,
+                    a.blown,
+                    a.crushed,
+                    a.noise[0],
+                    a.noise[1],
+                    a.noise[2],
+                ];
+                assert_eq!(got, want, "{name}");
+            }
+        }
+
+        #[test]
+        fn assess_tells_sharp_from_blurred_and_sees_blown_and_crushed_frames() {
+            let rt = Runtime::new().unwrap();
+            let a = |name| rt.assess(&assess_frame(name)).unwrap().value;
+            let (sharp, blurred) = (a("sharp"), a("blurred"));
+            assert!(
+                sharp.sharpness > 10.0 * blurred.sharpness,
+                "{sharp:?} {blurred:?}"
+            );
+            assert!(a("blown").blown >= 0.9 && a("blown").crushed == 0.0);
+            assert!(a("dark").crushed >= 0.9 && a("dark").blown == 0.0);
+            // a frame over 512 px is measured on its area-averaged copy (D-252), not a nearest one
+            let big = frame(1024, 768, |x, y| {
+                let v = if (x / 7 + y / 5) % 2 == 0 { 30 } else { 230 };
+                [v, v, v, 255]
+            });
+            let small = shrink_area(&big, MEASURE_SIDE);
+            assert_eq!((small.width, small.height), (512, 384));
+            assert_eq!(
+                rt.assess(&big).unwrap().value,
+                rt.assess(&small).unwrap().value
+            );
+            assert_ne!(
+                rt.assess(&big).unwrap().value,
+                rt.assess(&shrink(&big, MEASURE_SIDE)).unwrap().value
+            );
+            // the line's words
+            let line = Assess {
+                sharpness: 412.4,
+                brightness: 118.2,
+                blown: 0.003,
+                crushed: 0.012,
+                noise: [2.0, 1.0, 3.0],
+            }
+            .line();
+            assert_eq!(
+                line,
+                "sharp 412, mean 118, blown 0.3 %, crushed 1.2 %, noise 2 / 1 / 3"
+            );
         }
 
         #[test]

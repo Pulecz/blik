@@ -443,6 +443,12 @@ struct App {
     /// The tilt hint of the picture it was measured for (None: level or unsure), or the plugin's error.
     #[cfg(feature = "wasm")]
     tilt: Option<(ItemId, Result<Option<String>, String>)>,
+    /// `[plugins] wasm` and `assess` (T-091): the sharpness, exposure and noise line in the `i` overlay.
+    #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
+    show_assess: bool,
+    /// The assess line of the picture it was measured for, or the plugin's error.
+    #[cfg(feature = "wasm")]
+    assess: Option<(ItemId, Result<String, String>)>,
     /// `[plugins] wasm` and `colours` (T-103): the dominant-colour swatches in the `i` overlay.
     #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
     show_colours: bool,
@@ -939,6 +945,7 @@ impl App {
         let show_histogram = loaded.plugins_wasm && loaded.plugins_histogram;
         let show_shake = loaded.plugins_wasm && loaded.plugins_shake;
         let show_tilt = loaded.plugins_wasm && loaded.plugins_tilt;
+        let show_assess = loaded.plugins_wasm && loaded.plugins_assess;
         let show_phone = loaded.plugins_wasm && loaded.plugins_phone;
         let show_colours = loaded.plugins_wasm && loaded.plugins_colours;
         let show_screenshot = loaded.plugins_wasm && loaded.plugins_screenshot;
@@ -1095,6 +1102,7 @@ impl App {
             #[cfg(feature = "wasm")]
             shake: None,
             show_tilt,
+            show_assess,
             show_phone,
             show_colours,
             show_screenshot,
@@ -1102,6 +1110,8 @@ impl App {
             xmp: None,
             #[cfg(feature = "wasm")]
             tilt: None,
+            #[cfg(feature = "wasm")]
+            assess: None,
             #[cfg(feature = "wasm")]
             phone: None,
             #[cfg(feature = "wasm")]
@@ -6249,6 +6259,33 @@ impl App {
             }
         }
 
+        // --- assess plugin (T-091): measured once per picture, the first time the overlay shows it ---
+        #[cfg(feature = "wasm")]
+        if self.show_info && self.show_assess {
+            if let (Some(id), Some(r)) = (cur_id, ready.as_ref()) {
+                if self.assess.as_ref().map(|(i, _)| *i) != Some(id) {
+                    let t = std::time::Instant::now();
+                    let rt = self.plugin_rt.get_or_insert_with(|| {
+                        blik_core::plugin::Runtime::new().map_err(|e| e.to_string())
+                    });
+                    let res = match rt {
+                        Ok(rt) => rt
+                            .assess(&r.frames.frames[0].image)
+                            .map(|o| o.value.line())
+                            .map_err(|e| e.to_string()),
+                        Err(e) => Err(e.clone()),
+                    };
+                    if self.verbose {
+                        println!(
+                            "blik: plugin assess {:.1} ms {res:?}",
+                            t.elapsed().as_secs_f64() * 1000.0
+                        );
+                    }
+                    self.assess = Some((id, res));
+                }
+            }
+        }
+
         // --- EXIF plugins, shake risk (T-100) and phone processing (T-095): the EXIF read once per
         // picture, the first time the overlay shows it, for both ---
         #[cfg(feature = "wasm")]
@@ -6393,6 +6430,16 @@ impl App {
                         Some((id, Ok(Some(l)))) if Some(*id) == cur_id => lines.push(l.clone()),
                         Some((id, Err(e))) if Some(*id) == cur_id => {
                             lines.push(format!("tilt: {e}"));
+                        }
+                        _ => {}
+                    }
+                }
+                #[cfg(feature = "wasm")]
+                if self.show_assess {
+                    match &self.assess {
+                        Some((id, Ok(l))) if Some(*id) == cur_id => lines.push(l.clone()),
+                        Some((id, Err(e))) if Some(*id) == cur_id => {
+                            lines.push(format!("assess: {e}"));
                         }
                         _ => {}
                     }

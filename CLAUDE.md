@@ -247,6 +247,8 @@ changes (D-249, journal 0257) = 0.6.71 (H-108). Next: the image side.
 B-60 / B-61 filed (journal 0258): z20 riffles to the end (T-185), the AV1 drops gone (T-184); a
 held key's repeats reach blik one per three refreshes, winit's timer (T-187, D-250: upstream,
 H-109); B-65 asked of the kit (T-198).
+The image side again: T-091 split (D-251: the sort and mark-below to T-164, BRISQUE to T-199), the assess
+plugin's line in `i` on the 512 px area copy (D-252, journal 0259).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

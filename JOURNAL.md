@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0259 | 2026-11-07 | The assess plugin (T-091): Luminary's sharpness, exposure and noise on the 512 px area copy in the `i` overlay, bit-for-bit Luminary's numbers on generated frames (its grey is image's f32 `to_luma8`, not the integer formula); on the CC0 set blik's copy within 2.4 % of the full picture's | (this) | D-251, D-252, D-161 |
 | 0258 | 2026-11-07 | B-60 / B-61 filed: z20 riffles to the end at 13.1 a second (T-185 done); laptop's AV1 0 drops (T-184 done, not repeated); a held key's repeats reach blik one per three refreshes, winit's repeat timer counting from its late service (T-187 placed); AV1 CPU 1.82x with the frame lines on (T-198) | (this) | D-240, D-243 |
 | 0257 | 2026-11-07 | The release's video suite only on video changes (D-249): `just installed-test` takes `VIDEO` auto, 1 or 0; auto runs the video part when a video file changed since the last tag; a skip prints a NOTE (chrome + dialog in ~40 s) | (this) | D-249 |
 | 0256 | 2026-11-07 | `--keys=mpv` on a video (T-195): the mpv key profile edits `[keys.video]` too, Esc leaves fullscreen (never quits), Enter is the next file, Delete reaches mpv; `PARTS=mpvkeys` 3/3 | (this) | D-247 |
