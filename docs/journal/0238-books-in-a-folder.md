@@ -82,6 +82,9 @@ only, after those tools have run and exited, as videos are (D-180).
   into target 1 (the list holds 3), `u` brings it back, its sha256 unchanged.
 - `just dialog-test` 31/31: Open with a `.cbz` path opens the book (2 pages, `1.png` first),
   alt+Up loads its folder with the cursor on the book.
+- The release 0.6.65 (D-228): `just test-package` 1038 passed; on the packaged binary (sha256
+  df5dbb97...) `just installed-test` chrome 33/33, dialog 31/31, video 223/223 in 276 s (D-231's
+  limit 300 s), and `just ipc-test` 208/208.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** a book's cover read costs one listing plus one page read (1-5 ms a book in zip,
