@@ -1018,6 +1018,27 @@ impl FromStr for KeyProfile {
     }
 }
 
+/// mpv's own keys on a video as blik hands them over (D-180's list; T-128, D-245): (keys in config
+/// spelling, what mpv's defaults do with them). The help lists the keys blik does not take.
+pub const MPV_VIDEO_KEYS: [(&[&str], &str); 10] = [
+    (&["left", "right"], "seek 5 s back / ahead"),
+    (
+        &["shift+left", "shift+right"],
+        "seek 1 s back / ahead, exact",
+    ),
+    (&["down", "up"], "seek 1 min back / ahead"),
+    (&["home"], "back to the start"),
+    (&["space", "p"], "pause"),
+    (&["m"], "mute"),
+    (&["9", "0"], "volume down / up"),
+    (&[",", "."], "one frame back / ahead"),
+    (&["[", "]"], "slower / faster"),
+    (&["l"], "A-B loop: set A, set B, clear"),
+];
+
+/// The pointer on a video goes to mpv as well (D-180): (what, what mpv's defaults do).
+pub const MPV_VIDEO_POINTER: [(&str, &str); 2] = [("right click", "pause"), ("wheel", "volume")];
+
 /// Key-chord -> command tables, one per mode. Built from `defaults()` then overridden/extended by config.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Keymap {
@@ -1553,6 +1574,36 @@ impl Keymap {
         out
     }
 
+    /// Whether blik takes `chord` on a video itself (D-180): a `[keys.video]` binding does, a digit's
+    /// cull target only while the cull is armed; every other key goes to mpv.
+    pub fn video_takes(&self, chord: &KeyChord, cull_armed: bool) -> bool {
+        match self.lookup(Mode::Video, chord) {
+            Some(Command::MoveToTarget(_) | Command::CopyToTarget(_)) => cull_armed,
+            Some(_) => true,
+            None => false,
+        }
+    }
+
+    /// The help's video section (T-128, D-245): each row of [`MPV_VIDEO_KEYS`] with the keys of it
+    /// that reach mpv (the ones blik does not take, [`Keymap::video_takes`]); a row left with no key
+    /// is dropped.
+    pub fn mpv_video_keys(&self, cull_armed: bool) -> Vec<(Vec<&'static str>, &'static str)> {
+        MPV_VIDEO_KEYS
+            .iter()
+            .filter_map(|(keys, what)| {
+                let free: Vec<&'static str> = keys
+                    .iter()
+                    .copied()
+                    .filter(|k| {
+                        let chord: KeyChord = k.parse().expect("MPV_VIDEO_KEYS spells chords");
+                        !self.video_takes(&chord, cull_armed)
+                    })
+                    .collect();
+                (!free.is_empty()).then_some((free, *what))
+            })
+            .collect()
+    }
+
     /// Bind (or rebind) a chord.
     pub fn bind(&mut self, mode: Mode, chord: KeyChord, cmd: Command) {
         self.table_mut(mode).insert(chord, cmd);
@@ -1825,6 +1876,39 @@ mod tests {
             km.lookup(Mode::Viewer, &p(Key::Char('m'))),
             Some(Command::MarkToggle)
         );
+    }
+
+    #[test]
+    fn the_help_lists_the_mpv_keys_blik_does_not_take() {
+        for (keys, _) in MPV_VIDEO_KEYS {
+            for k in keys {
+                assert!(k.parse::<KeyChord>().is_ok(), "{k}");
+            }
+        }
+        let mut km = Keymap::defaults();
+        let all: usize = MPV_VIDEO_KEYS.iter().map(|(k, _)| k.len()).sum();
+        let count = |rows: &[(Vec<&str>, &str)]| rows.iter().map(|(k, _)| k.len()).sum::<usize>();
+        // the defaults take none of mpv's keys; a cull target digit is blik's only while armed
+        assert_eq!(count(&km.mpv_video_keys(false)), all);
+        let armed = km.mpv_video_keys(true);
+        let volume = armed.iter().find(|(_, w)| w.starts_with("volume"));
+        assert_eq!(volume.map(|(k, _)| k.clone()), Some(vec!["0"]), "{armed:?}");
+        assert!(km.video_takes(&KeyChord::plain(Key::Char('9')), true));
+        assert!(!km.video_takes(&KeyChord::plain(Key::Char('9')), false));
+        // a swapped m (D-180: config can swap it) drops the mute row; space alone leaves p in pause
+        let w = km.apply_table(
+            Mode::Video,
+            &[
+                ("m".into(), "mark_toggle".into()),
+                ("space".into(), "next".into()),
+            ],
+        );
+        assert!(w.is_empty(), "{w:?}");
+        let rows = km.mpv_video_keys(false);
+        assert!(!rows.iter().any(|(_, w)| *w == "mute"), "{rows:?}");
+        let pause = rows.iter().find(|(_, w)| *w == "pause");
+        assert_eq!(pause.map(|(k, _)| k.clone()), Some(vec!["p"]), "{rows:?}");
+        assert_eq!(count(&rows), all - 2);
     }
 
     #[test]

@@ -813,6 +813,81 @@ def end_last_part(rig, kb):
         b.stop()
 
 
+def hint_part(rig, kb):
+    """T-128 (D-245): the video hint shows once per list, again for another list, never with `[video] hint =
+    "help"`; `?` lists mpv's keys wherever the list holds a video, pictures included."""
+    drv = rig.driver_env()
+    mix = SCRATCH / "hint"
+    other = SCRATCH / "hint2"
+    pics = SCRATCH / "hintpics"
+    for d in (mix, other, pics):
+        shutil.rmtree(d, ignore_errors=True)
+        d.mkdir(parents=True)
+    shutil.copy(PICS / "cc0-camera-01.jpg", mix / "a-photo.jpg")
+    shutil.copy(CLIPS / "h264-1080p60.mkv", mix / "b-clip.mkv")
+    shutil.copy(CLIPS / "h264-1080p60.mkv", mix / "c-clip.mkv")
+    shutil.copy(CLIPS / "h264-1080p60.mkv", other / "e-clip.mkv")
+    shutil.copy(PICS / "cc0-camera-02.jpg", pics / "p-photo.jpg")
+
+    def help_key(b, label):
+        """`?` (shift+slash) on blik's window; the focus guard first (a stray key lands elsewhere)."""
+        if not has_focus(drv, b):
+            raise RuntimeError(f"{label}: blik is not focused - ? not sent")
+        kb.tap("shift+slash")
+
+    def showing(b, name):
+        return wait_for(lambda: [x for x in b.lines("blik: showing ") if name in x], 8)
+
+    sock = SCRATCH / "hint.sock"
+    sock.unlink(missing_ok=True)
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("hint")), f"--input-ipc-server={sock}",
+              str(mix / "b-clip.mkv")], rig.env_for("blik-video-hint", fresh=True))
+    ipc = None
+    try:
+        ipc = Ipc(sock)
+        first = wait_for(lambda: b.lines("blik: video hint"), 10)
+        ipc.cmd("playlist-next")
+        wait_for(lambda: "c-clip" in str(ipc.get("path") or "") and (ipc.get("time-pos") or -1) > 1.0, 10)
+        check("hint = once: the first video of the list shows the hint, the second video of that list does not",
+              first and len(b.lines("blik: video hint")) == 1 and "c-clip" in str(ipc.get("path")),
+              (len(b.lines("blik: video hint")), ipc.get("path")))
+        ipc.cmd("playlist-prev")
+        ipc.cmd("playlist-prev")
+        shown = showing(b, "a-photo")
+        help_key(b, "hint picture")
+        sect = wait_for(lambda: b.lines("blik: help viewer, video section"), 4)
+        check("? on a picture of a list that holds a video lists mpv's keys too", shown and sect,
+              b.lines("blik: help") or b.out[-3:])
+        help_key(b, "hint close")  # ? closes the help again; nothing else runs while it is up
+        time.sleep(0.3)
+        ipc.cmd("loadfile", str(other / "e-clip.mkv"), "replace")
+        again = wait_for(lambda: len(b.lines("blik: video hint")) == 2, 10)
+        check("hint = once: another list shows the hint again on its first video", again,
+              (len(b.lines("blik: video hint")), ipc.get("path")))
+        ipc.cmd("loadfile", str(pics / "p-photo.jpg"), "replace")
+        shown = showing(b, "p-photo")
+        n = len(b.lines("blik: help"))
+        help_key(b, "hint pictures")
+        opened = wait_for(lambda: len(b.lines("blik: help")) > n, 4)
+        check("? in a list of pictures only lists no mpv keys", shown and opened
+              and b.lines("blik: help")[-1] == "blik: help viewer", b.lines("blik: help"))
+    finally:
+        if ipc:
+            ipc.close()
+        b.stop()
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("hinthelp", "\n[video]\nhint = \"help\"\n")),
+              str(mix / "b-clip.mkv")], rig.env_for("blik-video-hinthelp", fresh=True))
+    try:
+        wait_for(lambda: b.lines("blik: video load "), 10)
+        time.sleep(2.0)
+        help_key(b, "hinthelp")
+        sect = wait_for(lambda: b.lines("blik: help video, video section"), 4)
+        check("hint = help: no hint on the video, ? lists mpv's keys", sect and not b.lines("blik: video hint")
+              and not b.lines("blik: config:"), (b.lines("blik: help"), b.lines("blik: video hint")))
+    finally:
+        b.stop()
+
+
 def vulkan_part(rig):
     """`renderer = "vulkan"`: a video cannot play there; blik says why and stays up."""
     mix = make_mix()
@@ -2464,7 +2539,8 @@ def main():
         parts = {"keys": lambda: keys_part(rig, kb, ptr), "quiet": lambda: quiet_part(rig),
                  "load": lambda: load_part(rig),
                  "off": lambda: off_part(rig), "profile": lambda: profile_part(rig, kb),
-                 "end": lambda: end_part(rig, kb, ptr), "riffle": lambda: riffle_part(rig, kb),
+                 "end": lambda: end_part(rig, kb, ptr), "hint": lambda: hint_part(rig, kb),
+                 "riffle": lambda: riffle_part(rig, kb),
                  "grid": lambda: grid_part(rig), "gridshow": lambda: gridshow_part(rig, kb),
                  "loadlist": lambda: loadlist_part(rig),
                  "vulkan": lambda: vulkan_part(rig), "slideshow": lambda: slideshow_part(rig),

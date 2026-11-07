@@ -580,9 +580,15 @@ struct App {
     /// Since when Left has been held at a video's start (D-185: a second of it goes back).
     #[cfg(feature = "video")]
     video_left_held: Option<Instant>,
-    /// The one-line hint on the first video of a session was shown (D-180).
+    /// The one-line hint on the first video of this list was shown (D-180, D-245: once per list).
     #[cfg(feature = "video")]
     video_hint_shown: bool,
+    /// `[video] hint = "once"` (D-245): the first video of each list shows the hint; false = `?` only.
+    #[cfg(feature = "video")]
+    video_hint_once: bool,
+    /// The open help lists mpv's keys too: the list held a video when `?` opened it (D-245).
+    #[cfg(feature = "video")]
+    help_video: bool,
     /// The compare view (T-051, D-136): the reference picture, its view and the link; None = one pane.
     compare: Option<blik_core::compare::Compare>,
     /// The split the compare view last drew (`v` flips it).
@@ -887,6 +893,8 @@ impl App {
         #[cfg(feature = "video")]
         let video_at_end = loaded.video_at_end;
         #[cfg(feature = "video")]
+        let video_hint_once = loaded.video_hint_once;
+        #[cfg(feature = "video")]
         let grid_slideshow = loaded.grid_video_slideshow;
         #[cfg(feature = "video")]
         let tiles_cfg = video_tiles::TilesCfg {
@@ -1170,6 +1178,10 @@ impl App {
             video_area: None,
             #[cfg(feature = "video")]
             video_hint_shown: false,
+            #[cfg(feature = "video")]
+            video_hint_once,
+            #[cfg(feature = "video")]
+            help_video: false,
             #[cfg(feature = "video")]
             video_left_held: None,
             compare: None,
@@ -1690,6 +1702,10 @@ impl App {
         self.grid_scroll_to_cursor = true;
         self.book_return = None;
         self.rtl = false;
+        #[cfg(feature = "video")]
+        {
+            self.video_hint_shown = false; // once per list (D-245)
+        }
     }
 
     /// Open a comic book from a folder's list, the Open dialog or the start (T-182, D-237): its pages
@@ -2399,11 +2415,14 @@ impl App {
             }
             return;
         }
-        if !self.video_hint_shown {
+        if self.video_hint_once && !self.video_hint_shown {
             self.video_hint_shown = true;
+            if self.verbose {
+                println!("blik: video hint");
+            }
             self.status = Some(
                 "video: mpv's keys - arrows seek, space pause, m mute, 9 / 0 volume, < > next file, \
-                 ctrl+m mark"
+                 ctrl+m mark; ? lists them"
                     .into(),
             );
         }
@@ -2414,10 +2433,8 @@ impl App {
     /// to mpv by its input.conf name (true = taken).
     #[cfg(feature = "video")]
     fn video_key(&mut self, chord: &KeyChord, repeat: bool, ctx: &egui::Context) -> bool {
-        match self.keymap.lookup(Mode::Video, chord) {
-            Some(Command::MoveToTarget(_) | Command::CopyToTarget(_)) if !self.cull_armed => {}
-            Some(_) => return false,
-            None => {}
+        if self.keymap.video_takes(chord, self.cull_armed) {
+            return false;
         }
         let Some(v) = self.video.as_ref() else {
             return true;
@@ -3936,7 +3953,17 @@ impl App {
             Command::SetChrome(c) => self.set_chrome(c),
             Command::MenuBar => self.toggle_menu_bar(ctx),
             Command::Help => {
-                self.help = Some(if self.tiles_on() {
+                #[cfg(feature = "video")]
+                {
+                    // D-245: mpv's keys in the help wherever the list holds a video
+                    self.help_video = self.videos_on
+                        && self
+                            .playlist
+                            .items()
+                            .iter()
+                            .any(|it| video_path(&it.source).is_some());
+                }
+                let mode = if self.tiles_on() {
                     Mode::Tiles
                 } else if self.tree.focused() {
                     Mode::Tree
@@ -3948,7 +3975,19 @@ impl App {
                     Mode::Collage
                 } else {
                     self.mode
-                })
+                };
+                if self.verbose {
+                    #[cfg(feature = "video")]
+                    let extra = if self.help_video {
+                        ", video section"
+                    } else {
+                        ""
+                    };
+                    #[cfg(not(feature = "video"))]
+                    let extra = "";
+                    println!("blik: help {}{extra}", mode.name());
+                }
+                self.help = Some(mode);
             }
             Command::ShrinkPrompt => {
                 if self.export.is_some() {
@@ -4655,6 +4694,27 @@ impl App {
                                 for (cmd, keys) in cmds {
                                     ui.monospace(cmd.name());
                                     ui.monospace(keys.join("  "));
+                                    ui.end_row();
+                                }
+                            });
+                    }
+                    #[cfg(feature = "video")]
+                    if self.help_video {
+                        // D-245: the keys a video hands to mpv, after blik's own
+                        ui.add_space(6.0);
+                        ui.strong("on a video, mpv's keys (its defaults and input.conf)");
+                        egui::Grid::new(("help", "mpv"))
+                            .num_columns(2)
+                            .show(ui, |ui| {
+                                let keys = self.keymap.mpv_video_keys(self.cull_armed);
+                                for (keys, what) in keys {
+                                    ui.monospace(what);
+                                    ui.monospace(keys.join("  "));
+                                    ui.end_row();
+                                }
+                                for (what_in, what) in blik_core::input::MPV_VIDEO_POINTER {
+                                    ui.monospace(what);
+                                    ui.monospace(what_in);
                                     ui.end_row();
                                 }
                             });

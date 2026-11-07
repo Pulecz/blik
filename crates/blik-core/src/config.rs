@@ -359,6 +359,9 @@ pub struct LoadedConfig {
     pub plugins_video: bool,
     /// `[video] at_end` (default next; T-124, D-184): what a video's end does.
     pub video_at_end: VideoEnd,
+    /// `[video] hint` (default once; T-128, D-245): true = the first video of each list shows mpv's
+    /// keys on one line; false ("help") = only `?` lists them.
+    pub video_hint_once: bool,
     /// `[video] tiles` (1 ..= 9, default 6; T-161, D-226): the most tiles that open.
     pub video_tiles: usize,
     /// `[video] tiles_layout` (default grid; T-161, D-226): how the tiles are laid out.
@@ -459,6 +462,7 @@ impl LoadedConfig {
             plugins_peaking: true,
             plugins_video: true,
             video_at_end: VideoEnd::Next,
+            video_hint_once: true,
             video_tiles: crate::tiles::DEFAULT_TILES,
             video_tiles_layout: crate::collage::Layout::Grid,
             video_tile_sound: TileSound::Focused,
@@ -673,7 +677,10 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "video",
         ],
     ),
-    ("video", &["at_end", "tiles", "tiles_layout", "tile_sound"]),
+    (
+        "video",
+        &["at_end", "hint", "tiles", "tiles_layout", "tile_sound"],
+    ),
     ("grid", &["video_slideshow"]),
     ("ipc", &["server"]),
     ("http", &["max_mb"]),
@@ -917,6 +924,8 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     cfg.plugins_peaking = section_bool(&table, "plugins", "peaking", true, label, w);
     cfg.plugins_video = section_bool(&table, "plugins", "video", true, label, w);
     cfg.video_at_end = video_at_end_from_toml(&table, label, w);
+    cfg.video_hint_once =
+        section_choice(&table, "video", "hint", &["once", "help"], "once", label, w) == "once";
     cfg.video_tiles = section_integer(
         &table,
         "video",
@@ -2332,6 +2341,7 @@ mod tests {
         // stays apart.
         assert!(cfg.open_folder_recursive);
         assert_eq!(cfg.video_at_end, VideoEnd::Next);
+        assert!(cfg.video_hint_once);
         assert_eq!(cfg.video_tiles, crate::tiles::DEFAULT_TILES);
         assert_eq!(cfg.video_tiles_layout, crate::collage::Layout::Grid);
         assert_eq!(cfg.video_tile_sound, TileSound::Focused);
@@ -3093,6 +3103,25 @@ mod tests {
             .warnings
             .iter()
             .any(|x| x.contains("foo")));
+    }
+
+    #[test]
+    fn video_hint_parses_defaults_and_warns() {
+        assert!(parse("", "t").video_hint_once);
+        let help = parse("[video]\nhint = \"help\"\n", "t");
+        assert!(!help.video_hint_once);
+        assert!(help.warnings.is_empty(), "{:?}", help.warnings);
+        for bad in ["[video]\nhint = \"off\"\n", "[video]\nhint = true\n"] {
+            let c = parse(bad, "t");
+            assert!(c.video_hint_once, "{bad}");
+            assert!(
+                c.warnings
+                    .iter()
+                    .any(|x| x.contains("hint must be one of once | help")),
+                "{bad}: {:?}",
+                c.warnings
+            );
+        }
     }
 
     #[test]
