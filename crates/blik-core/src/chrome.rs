@@ -187,6 +187,10 @@ const VIEW: &[Item] = &[
     sub("Animation", C::TogglePlay),
     sub("Animation", C::FramePrev),
     sub("Animation", C::FrameNext),
+    // T-180, T-181 (D-241, D-242): two-page spreads and the reading order, their keys beside them
+    sub("Pages", C::SpreadToggle),
+    sub("Pages", C::SpreadShift),
+    sub("Pages", C::ReadingOrder),
     Separator,
     sub("Chrome", C::SetChrome(Chrome::Minimal)),
     sub("Chrome", C::SetChrome(Chrome::Menus)),
@@ -242,6 +246,9 @@ impl Command {
             C::First => "First",
             C::Last => "Last",
             C::LeaveBook => "Leave the comic book",
+            C::SpreadToggle => "Two-page spreads on / off",
+            C::SpreadShift => "Shift the pairing by a page",
+            C::ReadingOrder => "Right to left / left to right",
             C::ZoomIn => "Zoom in",
             C::ZoomOut => "Zoom out",
             C::Fit => "Fit",
@@ -420,6 +427,31 @@ mod tests {
             .bindings(crate::input::Mode::Viewer)
             .iter()
             .any(|(k, c)| *c == Command::LeaveBook && k == "alt+up"));
+    }
+
+    #[test]
+    fn the_view_menu_shows_spreads_and_the_reading_order_with_their_keys() {
+        // T-180, T-181 (D-241, D-242): View > Pages, each row with its default key
+        let km = crate::input::Keymap::defaults();
+        let binds = km.bindings(crate::input::Mode::Viewer);
+        for (cmd, key) in [
+            (Command::SpreadToggle, "b"),
+            (Command::SpreadShift, "shift+b"),
+            (Command::ReadingOrder, "alt+b"),
+        ] {
+            assert_eq!(
+                cmd.menu(),
+                Some((Menu::View, Some("Pages"))),
+                "{}",
+                cmd.name()
+            );
+            assert_ne!(cmd.label(), cmd.name(), "{} has a label", cmd.name());
+            assert!(
+                binds.iter().any(|(k, c)| *c == cmd && k == key),
+                "{} on {key}",
+                cmd.name()
+            );
+        }
     }
 
     #[test]

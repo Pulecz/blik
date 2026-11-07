@@ -2701,7 +2701,7 @@ tree, Open and a folder's list are T-182, spreads T-180 (D-233), manga T-181 (D-
   (no clause when `leave_book` is unbound). The Go menu (F10) holds "Leave the comic book" with
   its key, greyed outside a book.
 
-### 26.2 Spreads and right to left (T-180, T-181; D-233, D-234, D-241, D-242; ruled 2026-11-07)
+### 26.2 Spreads and right to left (T-180, T-181; D-233, D-234, D-241, D-242; BUILT 2026-11-07)
 - **On a key, off by default (D-233, D-241):** `b` turns spreads on or off for the session, in a
   book or in a folder ("spreads on" / "spreads off"); every start is one page at a time.
 - **Which pages pair (D-233):** going forward from a page, it pairs with the next page when it
@@ -2709,8 +2709,9 @@ tree, Open and a folder's list are T-182, spreads T-180 (D-233), manga T-181 (D-
   than wide), both are still pictures that fit one texture, and neither was made to show alone
   by `shift+b`. Otherwise it shows alone. The rule is a plain function in blik-core
   (`spread`), unit-tested; the viewer gives it each page's decoded size.
-- **Going back:** a pair already shown stays a pair (its second page remembers its first);
-  otherwise the page before shows with the one before it when the rule pairs those two.
+- **Going back:** a spread already shown comes back as it was (a pair as that pair, a page
+  shown alone alone: the rule read backwards could pair it with the page before); otherwise the
+  page before shows with the one before it when the rule pairs those two.
 - **`shift+b`:** on a pair, its first page shows alone from now on and the pairing after it
   moves by one page; on a page alone by that shift, the pair comes back; on a page alone by
   the rule, a line says why ("the cover", "a landscape page", "the last page", "not a still

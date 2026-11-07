@@ -201,6 +201,14 @@ pub enum Command {
     /// Leave a comic book opened from its folder: that folder again, the cursor on the book (T-182,
     /// D-237).
     LeaveBook,
+    /// Two-page spreads on / off for the session, in a book or a folder (T-180, D-233, D-241).
+    SpreadToggle,
+    /// On a spread's pair: its first page shows alone from now on, the pairing after it moves by one
+    /// page; on a page alone by that shift, it pairs again (T-180, D-241).
+    SpreadShift,
+    /// The list's reading order flipped for the session: right to left, Left goes on and a spread's
+    /// pages trade sides (T-181, D-234, D-242).
+    ReadingOrder,
     /// Cycle the texture filter: auto (smooth up to 200 %, sharp pixels above) -> nearest ->
     /// linear (T-013).
     ToggleFilter,
@@ -403,6 +411,9 @@ impl Command {
             Command::TreeToggleCounts => "tree_toggle_counts",
             Command::Recent => "recent",
             Command::LeaveBook => "leave_book",
+            Command::SpreadToggle => "spread_toggle",
+            Command::SpreadShift => "spread_shift",
+            Command::ReadingOrder => "reading_order",
             Command::ToggleFilter => "toggle_filter",
             Command::ToggleFullscreen => "toggle_fullscreen",
             Command::FullscreenOff => "fullscreen_off",
@@ -435,7 +446,8 @@ impl Command {
             | ScaleHeight | ScaleCycleNext | ScaleCyclePrev | RotateCW | RotateCCW | TogglePlay
             | FramePrev | FrameNext | ToggleInfo | LutNext | PeakingToggle | ToggleSlideshow
             | ToggleGrid | ToggleFilter | ToggleFullscreen | FullscreenOff | SlideshowSlower
-            | SlideshowFaster | SlideshowShuffle | SetChrome(_) | MenuBar => "view",
+            | SlideshowFaster | SlideshowShuffle | SetChrome(_) | MenuBar | SpreadToggle
+            | SpreadShift | ReadingOrder => "view",
             CompareToggle | CompareSwap | ComparePromote | CompareBlink | CompareFlip
             | CompareLink | CompareLinkMode => "compare",
             CollageToggle | CollageLayout | CollageMore | CollageFewer | CollageLeft
@@ -617,6 +629,9 @@ impl FromStr for Command {
             "tree_toggle_counts" => Command::TreeToggleCounts,
             "recent" => Command::Recent,
             "leave_book" => Command::LeaveBook,
+            "spread_toggle" => Command::SpreadToggle,
+            "spread_shift" => Command::SpreadShift,
+            "reading_order" => Command::ReadingOrder,
             "toggle_filter" => Command::ToggleFilter,
             "toggle_fullscreen" => Command::ToggleFullscreen,
             "fullscreen_off" => Command::FullscreenOff,
@@ -1180,6 +1195,11 @@ impl Keymap {
             (c(Char('r')), Recent),
             // a comic book opened from its folder (T-182, D-237): alt+Up goes back to it there
             (a(Up), LeaveBook),
+            // two-page spreads (T-180, D-241): b on / off, shift+b shifts the pairing by a page
+            (p(Char('b')), SpreadToggle),
+            (s(Char('b')), SpreadShift),
+            // right to left (T-181, D-242): alt+b flips the reading order for the session
+            (a(Char('b')), ReadingOrder),
             // open with (T-021, D-089): o = the chooser, e = [open_with] entry 1 (the editor)
             (p(Char('o')), OpenWithMenu),
             (p(Char('e')), OpenWith(1)),
@@ -2078,6 +2098,9 @@ mod tests {
             Command::TreeToggleCounts,
             Command::Recent,
             Command::LeaveBook,
+            Command::SpreadToggle,
+            Command::SpreadShift,
+            Command::ReadingOrder,
         ] {
             assert_eq!(c.name().parse::<Command>().unwrap(), c);
         }

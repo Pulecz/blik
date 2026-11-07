@@ -98,8 +98,12 @@ next-image) - no sugar, raw CSV + charts in bench/.
   its page count in the corner: Enter opens it (Open,
   ctrl+o, too), alt+Up goes back to the folder at the book (the opened book's line and Go > Leave
   the comic book name the key), and the cull keys, Delete and undo
-  move the book file like a picture. It needs the system libarchive, opened at the first book
-  (the `comics` feature).
+  move the book file like a picture. `b` shows two-page spreads for the session, in a book or a
+  folder (two portrait pages side by side; the cover, a landscape page and the last page alone;
+  `shift+b` shifts the pairing by a page; a pair refuses the cull keys). A book whose
+  ComicInfo.xml says Manga = Yes reads right to left (Left goes on, a spread's first page on the
+  right); `alt+b` flips the order (View > Pages lists the three). It needs the system
+  libarchive, opened at the first book (the `comics` feature).
 - `cargo build --release --features heif,libwebp` adds HEIC/AVIF decoding (the system
   `libheif`) and lossy WebP output (the system `libwebp`); the default build has lossless
   JPEG edits (libjpeg-turbo), AVIF output (`avif-out`), JPEG XL viewing (`jxl`, the system libjxl),

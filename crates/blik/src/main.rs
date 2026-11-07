@@ -50,6 +50,7 @@ mod dialog;
 mod grid;
 #[cfg(feature = "ipc")]
 mod ipc;
+mod spreads;
 #[cfg(all(feature = "ipc", feature = "video"))]
 mod tile_into;
 mod tree;
@@ -385,6 +386,13 @@ struct App {
     /// re-uploads; `is_full` = the texture has every pixel (a fit-size upload is replaced when the full
     /// entry lands, a full texture is kept when the cache entry shrinks to its fit copy).
     tex_key: Option<(ItemId, usize, bool)>,
+    /// Two-page spreads while `b` has them on (T-180, D-241), and the second page's texture.
+    spreads: Option<spreads::Spreads>,
+    spread_tex: Option<egui::TextureHandle>,
+    spread_tex_key: Option<(ItemId, usize, bool)>,
+    /// The list reads right to left (T-181, D-242): a book's ComicInfo.xml says manga, or `alt+b`.
+    /// Every new list starts left to right, a book from its own ComicInfo.xml.
+    rtl: bool,
     /// Size of the ORIGINAL image: what fit / 1:1 / the overlay use. The texture may be smaller.
     tex_dims: (u32, u32),
     /// Pixel size of the uploaded texture (a fit-size copy, or full).
@@ -1035,6 +1043,10 @@ impl App {
             mode: if start_grid { Mode::Grid } else { Mode::Viewer },
             tex: None,
             tex_key: None,
+            spreads: None,
+            spread_tex: None,
+            spread_tex_key: None,
+            rtl: false,
             tiles: None,
             strip_intervals: Vec::new(),
             strip_prev: None,
@@ -1670,6 +1682,7 @@ impl App {
         self.grid_scroll_y = 0.0;
         self.grid_scroll_to_cursor = true;
         self.book_return = None;
+        self.rtl = false;
     }
 
     /// Open a comic book from a folder's list, the Open dialog or the start (T-182, D-237): its pages
@@ -1680,8 +1693,8 @@ impl App {
             return;
         }
         let book = std::path::absolute(&book).unwrap_or(book);
-        let pages = match book_sources(&book) {
-            Ok(pages) => pages,
+        let (pages, order) = match book_sources(&book) {
+            Ok(got) => got,
             Err(e) => {
                 if self.verbose {
                     println!("blik: open_book refused: {e}");
@@ -1721,7 +1734,7 @@ impl App {
         if self.verbose {
             println!("blik: open_book {} ({n} pages)", book.display());
         }
-        self.book_opened(&book, n);
+        self.book_opened(&book, n, order);
         self.cur_dir = parent;
         self.cur_recursive = false;
         self.on_current_changed();
@@ -1736,9 +1749,19 @@ impl App {
     }
 
     /// The line when a book opens (T-189, D-239): its pages and the key back to its folder.
-    fn book_opened(&mut self, book: &Path, n: usize) {
+    fn book_opened(&mut self, book: &Path, n: usize, order: Result<bool, String>) {
+        // T-181 (D-242): the book's own reading order; a damaged ComicInfo.xml reads left to right
+        self.rtl = match order {
+            Ok(rtl) => rtl,
+            Err(why) => {
+                if self.verbose {
+                    println!("blik: book ComicInfo.xml: {why}; left to right");
+                }
+                false
+            }
+        };
         let key = self.key_text.get(Command::LeaveBook.name());
-        let line = opened_book_line(&file_name_of(book), n, key.map(String::as_str));
+        let line = opened_book_line(&file_name_of(book), n, self.rtl, key.map(String::as_str));
         if self.verbose {
             println!("blik: book opened {line}");
         }
@@ -3677,6 +3700,35 @@ impl App {
             self.alert(format!("{}: {}", cmd.name(), blik_core::archive::VIEW_ONLY));
             return;
         }
+        // A spread's pair is two pictures: a cull or an edit must act on the one seen (T-180, D-241).
+        if matches!(
+            cmd,
+            Command::Trash
+                | Command::DeletePermanent
+                | Command::MoveToTarget(_)
+                | Command::CopyToTarget(_)
+                | Command::WriteRotateCW
+                | Command::WriteRotateCCW
+                | Command::WriteFlipHorizontal
+                | Command::WriteFlipVertical
+                | Command::Crop
+                | Command::Shrink
+                | Command::ShrinkPrompt
+                | Command::Convert
+                | Command::VideoTools
+                | Command::OpenWithMenu
+                | Command::OpenWith(_)
+                | Command::CopyImage
+                | Command::SaveCopy
+        ) && self.spread_partner().is_some()
+        {
+            let line = format!("{}: a spread shows two pages - b shows one", cmd.name());
+            if self.verbose {
+                println!("blik: {line}");
+            }
+            self.alert(line);
+            return;
+        }
         // A comic book in a folder's list is a file to cull, not a picture to edit or copy out
         // (T-182, D-237): its read gives the cover's bytes, which no write-back or copy may take for
         // the book's.
@@ -3710,8 +3762,9 @@ impl App {
         }
         let last = self.playlist.len().saturating_sub(1);
         match cmd {
-            Command::Next => self.go((self.playlist.cursor() + 1).min(last)),
-            Command::Prev => self.go(self.playlist.cursor().saturating_sub(1)),
+            // by a spread while spreads apply (T-180, D-241)
+            Command::Next => self.go(self.step_target(1)),
+            Command::Prev => self.go(self.step_target(-1)),
             Command::First => self.go(0),
             Command::Last => self.go(last),
             Command::ScrollPageDown
@@ -3720,8 +3773,8 @@ impl App {
             | Command::ScrollBottom => {
                 if !self.strip_key(cmd) {
                     match cmd {
-                        Command::ScrollPageDown => self.go((self.playlist.cursor() + 1).min(last)),
-                        Command::ScrollPageUp => self.go(self.playlist.cursor().saturating_sub(1)),
+                        Command::ScrollPageDown => self.go(self.step_target(1)),
+                        Command::ScrollPageUp => self.go(self.step_target(-1)),
                         Command::ScrollTop => self.go(0),
                         _ => self.go(last),
                     }
@@ -3980,6 +4033,9 @@ impl App {
                 None => self.toggle_grid(),
             },
             Command::LeaveBook => self.leave_book(),
+            Command::SpreadToggle => self.spread_toggle(),
+            Command::SpreadShift => self.spread_shift(),
+            Command::ReadingOrder => self.reading_order(),
             // --- folder tree (v0.5) ---
             Command::ToggleTree => {
                 let dir = self.cur_dir.clone();
@@ -5173,6 +5229,22 @@ impl eframe::App for App {
                 if repeat && !cmd.repeats() {
                     continue;
                 }
+                // D-242 (T-181): right to left, the arrow keys trade next and previous; Page Down,
+                // the socket and a click keep their direction
+                let cmd = match cmd {
+                    Command::Next | Command::Prev
+                        if self.rtl
+                            && key_mode == Mode::Viewer
+                            && matches!(chord.key, Key::Left | Key::Right) =>
+                    {
+                        if cmd == Command::Next {
+                            Command::Prev
+                        } else {
+                            Command::Next
+                        }
+                    }
+                    c => c,
+                };
                 // D-240 (T-185): a held next / prev waits for the picture under the cursor, so a
                 // riffle never runs past what it showed; the first press always moves.
                 if repeat
@@ -5489,7 +5561,11 @@ impl App {
             .unwrap_or(false);
 
         // --- resolve the current image's active frame + upload it if changed ---
-        let ready = cur_id.and_then(|id| self.prefetch.get(id));
+        // T-180 (D-241): a spread waits for its second page's size, drawn as a decode in progress
+        let spread_wait = self.spread_pending();
+        let ready = cur_id
+            .and_then(|id| self.prefetch.get(id))
+            .filter(|_| !spread_wait);
         let frames = ready.as_ref().map(|r| std::sync::Arc::clone(&r.frames));
         let have_tex = frames.is_some();
         if let (Some(frames), Some(id), Some(src)) = (&frames, cur_id, &cur_source) {
@@ -5646,6 +5722,18 @@ impl App {
             }
         }
 
+        // T-180: the second page of a pair, beside the current one
+        let pair_of = self.spread_partner();
+        let partner = match (pair_of, cur_id) {
+            (Some(second), Some(first)) if have_tex => self.spread_upload(&ctx, first, second),
+            _ => None,
+        };
+        if pair_of.is_none() && have_tex && self.spreads_on_screen() {
+            if let Some(id) = cur_id {
+                self.spread_note_alone(id);
+            }
+        }
+
         // --- paint ---
         let painter = ui.painter();
         painter.rect_filled(rect, 0.0, color(self.palette.background));
@@ -5656,7 +5744,16 @@ impl App {
             self.draw_collage(painter, r, &ctx);
         } else if have_tex && (self.tex.is_some() || self.tiles.is_some()) {
             let tex = self.tex.clone();
-            let (w, h) = self.tex_dims;
+            // T-180: a pair is one picture, the second page scaled to the first one's height
+            let pair = partner.as_ref().filter(|_| tex.is_some()).map(|p| {
+                let (w2, h2) = p.dims;
+                let w2s = (w2 as f32 * self.tex_dims.1 as f32 / h2.max(1) as f32).round() as u32;
+                (p.tex.clone(), w2s.max(1))
+            });
+            let (w, h) = match &pair {
+                Some((_, w2s)) => (self.tex_dims.0 + w2s, self.tex_dims.1),
+                None => self.tex_dims,
+            };
             // Base scale uses rotation-adjusted dims so a rotated portrait still fits the viewport.
             let (fw, fh) = if self.view.rotation_swaps_axes() {
                 (h, w)
@@ -5675,7 +5772,7 @@ impl App {
             // decode later and re-uploads. A texture smaller than the region's fit copy alone (the window
             // grew) is the re-fit's job, asked by `set_limits` above (T-166).
             let tex_full = self.tex_key.map(|(_, _, f)| f).unwrap_or(true);
-            if !tex_full {
+            if !tex_full && pair.is_none() {
                 let need = ((w as f32 * scale * ppp), (h as f32 * scale * ppp));
                 let fit = self.limits.wanted(w, h);
                 let have = (self.tex_px.0.max(fit.0), self.tex_px.1.max(fit.1));
@@ -5700,14 +5797,47 @@ impl App {
                 draw_image_quad(&clipped, checker.id(), center, half, angle, uv);
             }
             if let Some(tex) = tex {
-                draw_image_quad(
-                    &clipped,
-                    tex.id(),
-                    center,
-                    half,
-                    angle,
-                    egui::pos2(1.0, 1.0),
-                );
+                match &pair {
+                    Some((second, w2s)) => {
+                        // each page's centre is its offset from the pair's, turned with the view
+                        let (w1, w2) = (self.tex_dims.0 as f32, *w2s as f32);
+                        let along = |dx: f32| {
+                            let (sin, cos) = angle.sin_cos();
+                            egui::vec2(dx * cos, dx * sin)
+                        };
+                        let total = w1 + w2;
+                        // right to left (T-181, D-242) the first page sits on the right
+                        let pages = if self.rtl {
+                            [
+                                (second.id(), w2, -total / 2.0 + w2 / 2.0),
+                                (tex.id(), w1, total / 2.0 - w1 / 2.0),
+                            ]
+                        } else {
+                            [
+                                (tex.id(), w1, -total / 2.0 + w1 / 2.0),
+                                (second.id(), w2, total / 2.0 - w2 / 2.0),
+                            ]
+                        };
+                        for (id, pw, dx) in pages {
+                            draw_image_quad(
+                                &clipped,
+                                id,
+                                center + along(dx * scale),
+                                egui::vec2(pw, h as f32) * (scale * 0.5),
+                                angle,
+                                egui::pos2(1.0, 1.0),
+                            );
+                        }
+                    }
+                    None => draw_image_quad(
+                        &clipped,
+                        tex.id(),
+                        center,
+                        half,
+                        angle,
+                        egui::pos2(1.0, 1.0),
+                    ),
+                }
                 // what a slideshow fade starts from
                 self.last_draw = vec![(egui::Rect::from_center_size(center, half * 2.0), tex)];
             } else {
@@ -5826,7 +5956,7 @@ impl App {
             // Not decoded yet (or failed). The worker will wake us when it lands; no continuous repaint.
             let msg = match err {
                 Some(e) => format!("{}: {e}", src.label()),
-                None => format!("decoding {}/{} ...", cursor + 1, len),
+                None => format!("decoding {} ...", self.position_text()),
             };
             painter.text(
                 view_rect.center(),
@@ -6055,7 +6185,7 @@ impl App {
                 for field in &self.info_fields {
                     let line = match field {
                         F::Name => Some(src.label()),
-                        F::Index => Some(format!("{}/{}", cursor + 1, len)),
+                        F::Index => Some(self.position_text()),
                         F::Path => Some(src.location()),
                         F::Dims => cur_dims.map(|(w, h)| format!("{w} x {h} px")),
                         F::Format => Some(src.ext().unwrap_or_default().to_uppercase()),
@@ -6309,7 +6439,7 @@ impl App {
         // (a string compare: a rename or a cull changes it with the same id; IPC can force it)
         let title = match (&self.forced_title, &cur_source) {
             (Some(t), _) => t.clone(),
-            (None, Some(src)) => format!("blik - {} ({}/{})", src.label(), cursor + 1, len),
+            (None, Some(src)) => format!("blik - {} ({})", src.label(), self.position_text()),
             (None, None) => "blik - (empty)".to_string(),
         };
         if self.title_text != title {
@@ -7712,11 +7842,17 @@ fn book_line(book: &Path) -> String {
 
 /// An opened book's line (T-189, D-239): "NAME: N pages - KEY goes back", KEY the viewer's key for
 /// `leave_book` (a rebind included); no clause when nothing is bound to it.
-fn opened_book_line(name: &str, n: usize, back: Option<&str>) -> String {
+fn opened_book_line(name: &str, n: usize, rtl: bool, back: Option<&str>) -> String {
     let pages = if n == 1 {
         "1 page".to_string()
     } else {
         format!("{n} pages")
+    };
+    // T-181 (D-242): a manga book says so
+    let pages = if rtl {
+        format!("{pages}, right to left")
+    } else {
+        pages
     };
     match back {
         Some(key) => format!("{name}: {pages} - {key} goes back"),
@@ -7724,22 +7860,29 @@ fn opened_book_line(name: &str, n: usize, back: Option<&str>) -> String {
     }
 }
 
-/// A comic book's pages as sources, in natural order (T-086, T-182): blik's own words for a book it
-/// cannot read, or one with no pictures.
-fn book_sources(book: &Path) -> Result<Vec<Source>, String> {
-    let pages = blik_core::archive::pages(book)?;
-    if pages.is_empty() {
+/// A comic book's pages as sources, in natural order (T-086, T-182), and its reading order from its
+/// ComicInfo.xml (T-181, D-242: Ok(right to left), or why the file was not read): blik's own words
+/// for a book it cannot read, or one with no pictures.
+fn book_sources(book: &Path) -> Result<(Vec<Source>, Result<bool, String>), String> {
+    let b = blik_core::archive::book(book)?;
+    if b.pages.is_empty() {
         return Err(format!("no pictures in {}", book.display()));
     }
+    let order = b
+        .comicinfo
+        .as_deref()
+        .map_or(Ok(false), blik_core::archive::comicinfo_right_to_left);
     let shared = std::sync::Arc::new(book.to_path_buf());
-    Ok(pages
+    let pages = b
+        .pages
         .into_iter()
         .map(|p| Source::Archive {
             book: std::sync::Arc::clone(&shared),
             entry: p.entry,
             name: p.name.into(),
         })
-        .collect())
+        .collect();
+    Ok((pages, order))
 }
 
 fn absolute_dir(dir: &Path) -> PathBuf {
@@ -8324,7 +8467,7 @@ fn main() -> eframe::Result<()> {
             usage_error(blik_core::archive::NOTE_NO_COMICS);
         }
         let path = std::path::absolute(&paths[0]).unwrap_or_else(|_| paths[0].clone());
-        let sources = book_sources(&path).unwrap_or_else(|e| {
+        let (sources, order) = book_sources(&path).unwrap_or_else(|e| {
             eprintln!("blik: {e}");
             std::process::exit(1);
         });
@@ -8336,7 +8479,7 @@ fn main() -> eframe::Result<()> {
                 }
             }
         }
-        start_book = Some(path.clone());
+        start_book = Some((path.clone(), order));
         let dir = path
             .parent()
             .map(absolute_dir)
@@ -8542,9 +8685,9 @@ fn main() -> eframe::Result<()> {
             app.cur_recursive = started_on_dir && recursive;
             // alt+Up from a book on the command line loads its folder (T-182, D-237), and the
             // line says so (T-189, D-239).
-            if let Some(book) = start_book {
+            if let Some((book, order)) = start_book {
                 let n = app.playlist.items().len();
-                app.book_opened(&book, n);
+                app.book_opened(&book, n, order);
                 app.book_return = Some(BookReturn {
                     dir: app.cur_dir.clone(),
                     recursive: false,
@@ -8884,15 +9027,23 @@ mod tests {
         let back = keys.get("leave_book").map(String::as_str);
         assert_eq!(back, Some("alt+up"));
         assert_eq!(
-            opened_book_line("a2.cbz", 3, back),
+            opened_book_line("a2.cbz", 3, false, back),
             "a2.cbz: 3 pages - alt+up goes back"
         );
         assert_eq!(
-            opened_book_line("one.cbz", 1, back),
+            opened_book_line("one.cbz", 1, false, back),
             "one.cbz: 1 page - alt+up goes back"
         );
         // nothing bound to leave_book: no key named
-        assert_eq!(opened_book_line("a2.cbz", 3, None), "a2.cbz: 3 pages");
+        assert_eq!(
+            opened_book_line("a2.cbz", 3, false, None),
+            "a2.cbz: 3 pages"
+        );
+        // a manga book (T-181, D-242)
+        assert_eq!(
+            opened_book_line("m.cbz", 24, true, back),
+            "m.cbz: 24 pages, right to left - alt+up goes back"
+        );
     }
 
     #[test]

@@ -34,6 +34,7 @@ import http.server
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
@@ -910,6 +911,193 @@ def run(rig, kb):
               hashlib.sha256((shelf / "a2.cbz").read_bytes()).hexdigest() == book_sum)
         cs.ok("shelf: quit", "quit")
         check("shelf: exits", wait_for(lambda: sh.proc.poll() is not None, timeout=5))
+
+        # ---- T-180 (D-233, D-241): two-page spreads on b, in a book and in a folder ----
+        from PIL import Image  # noqa: PLC0415 (only the test needs it)
+        sp_src = SCRATCH / "spread" / "src"
+        sp_src.mkdir(parents=True, exist_ok=True)
+        # 9 pages: portraits, page 5 landscape. By D-233 from the cover: 1, 2-3, 4 (before a landscape),
+        # 5, 6-7, 8 (before the last), 9.
+        COLS = [(200, 40, 40), (40, 200, 40), (40, 40, 200), (200, 200, 40), (200, 40, 200), (40, 200, 200),
+                (230, 130, 30), (130, 30, 230), (30, 230, 130)]
+        sp_names = []
+        for i, rgb in enumerate(COLS):
+            name = f"p{i + 1:02d}.jpg"
+            Image.new("RGB", (900, 600) if i == 4 else (600, 900), rgb).save(sp_src / name, quality=95)
+            sp_names.append(name)
+        sp_book = SCRATCH / "spread" / "spreads.cbz"
+        sp_book.unlink(missing_ok=True)
+        subprocess.run(["bsdtar", "-c", "-f", str(sp_book), "--format", "zip", *sp_names], cwd=sp_src, check=True)
+        sock_p = rt / "blik-p.sock"
+        sp = start(sock_p, str(sp_book))
+        cp = Client(sock_p)
+        check("spread: the book's first page is shown",
+              wait_for(lambda: sp.showing(f"{sp_book}:p01.jpg"), timeout=20), str(sp.out[-3:]))
+        if not check("spread: focus guard before keys", wait_for(
+                lambda: cp.cmd("get_property", "focused").get("data") is True)):
+            raise RuntimeError("the spread window is not focused - no key sent")
+
+        def pos():
+            return cp.cmd("get_property", "playlist-pos").get("data")
+
+        def press(key, want):
+            kb.tap(key)
+            return wait_for(lambda: pos() == want, timeout=5)
+
+        kb.tap("b")
+        check("spread: b turns spreads on", wait_for(lambda: any(x.startswith("blik: spreads on") for x in sp.out),
+                                                     timeout=5), str(sp.out[-2:]))
+        walk = []
+        for want in (1, 3, 4, 5, 7, 8):
+            press("Right", want)
+            walk.append(pos())
+        check("spread: Right moves by a spread: 1, 2-3, 4, 5, 6-7, 8, 9 (playlist-pos 1 3 4 5 7 8)",
+              walk == [1, 3, 4, 5, 7, 8], str(walk))
+        said = [x for x in sp.out if x.startswith("blik: spread ")]
+        check("spread: the pairs named with both pages (2-3/9, 6-7/9), none other",
+              said == ["blik: spread 2-3/9", "blik: spread 6-7/9"], str(said))
+        back = []
+        for want in (7, 5, 4, 3, 1, 0):
+            press("Left", want)
+            back.append(pos())
+        check("spread: Left goes back by the pairs seen: 8, 6-7, 5, 4, 2-3, 1 (playlist-pos 7 5 4 3 1 0)",
+              back == [7, 5, 4, 3, 1, 0], str(back))
+        press("Right", 1)
+        node_p = sway_node(drv, sp.proc.pid)
+        rp = node_p["rect"] if node_p else {"x": 0, "y": 0, "width": 0, "height": 0}
+
+        def two_pages():
+            shot = grab(drv, rp)
+            a, b = colour_boxes(shot, COLS[1]), colour_boxes(shot, COLS[2])
+            return (a, b) if len(a) == 1 and len(b) == 1 else None
+        got = wait_for(two_pages, timeout=5)
+        if got:
+            (ax0, ay0, ax1, ay1), (bx0, by0, bx1, by1) = got[0][0], got[1][0]
+            side = ax1 < bx0 and bx0 - ax1 <= 6 and abs((ay1 - ay0) - (by1 - by0)) <= 6
+        else:
+            side = False
+        check("spread: pages 2 and 3 side by side, 2 on the left, one height", side, str(got))
+        kb.tap("shift+b")
+        check("spread: shift+b on 2-3 shows page 2 alone",
+              wait_for(lambda: "blik: spread_shift: page 2 shows alone, the pairing after it moves by one page"
+                       in sp.out, timeout=5), str(sp.out[-2:]))
+        moved = press("Right", 2) and wait_for(lambda: "blik: spread 3-4/9" in sp.out, timeout=5)
+        check("spread: after the shift Right goes to 3-4", bool(moved), str(sp.out[-3:]))
+        press("Left", 1)
+        kb.tap("shift+b")
+        check("spread: shift+b on the page shifted pairs it again",
+              wait_for(lambda: "blik: spread_shift: page 2 pairs again" in sp.out, timeout=5), str(sp.out[-2:]))
+        press("Left", 0)
+        kb.tap("shift+b")
+        check("spread: shift+b on the cover says why it shows alone",
+              wait_for(lambda: "blik: spread_shift: page 1 shows alone: the cover" in sp.out, timeout=5),
+              str(sp.out[-2:]))
+        kb.tap("b")
+        check("spread: b turns spreads off", wait_for(lambda: "blik: spreads off" in sp.out, timeout=5))
+        check("spread: off, Right moves by one page", press("Right", 1) and press("Right", 2), str(pos()))
+        cp.ok("spread: quit", "quit")
+        check("spread: exits", wait_for(lambda: sp.proc.poll() is not None, timeout=5))
+        # a folder: a pair refuses Delete and the cull keys with the line (a page alone culls as ever)
+        sp_dir = SCRATCH / "spread" / "folder"
+        shutil.rmtree(sp_dir, ignore_errors=True)
+        sp_dir.mkdir(parents=True)
+        for name in sp_names[:4]:
+            shutil.copy(sp_src / name, sp_dir / name)
+        sock_q = rt / "blik-q.sock"
+        sq = start(sock_q, str(sp_dir / sp_names[0]))
+        cq = Client(sock_q)
+        check("spread: the folder's first picture is shown",
+              wait_for(lambda: sq.showing(sp_dir / sp_names[0]), timeout=20), str(sq.out[-3:]))
+        if not check("spread: focus guard before keys (folder)", wait_for(
+                lambda: cq.cmd("get_property", "focused").get("data") is True)):
+            raise RuntimeError("the folder window is not focused - no key sent")
+        kb.tap("b")
+        wait_for(lambda: any(x.startswith("blik: spreads on") for x in sq.out), timeout=5)
+        kb.tap("Right")
+        check("spread: in a folder, two portraits pair (2-3/4)",
+              wait_for(lambda: "blik: spread 2-3/4" in sq.out, timeout=5), str(sq.out[-3:]))
+        line = "a spread shows two pages - b shows one"
+        for key in ("Delete", "shift+Delete"):
+            before = sum(line in x for x in sq.out)
+            kb.tap(key)
+            check(f"spread: {key} on a pair is refused with the line",
+                  wait_for(lambda b=before: sum(line in x for x in sq.out) > b, timeout=5), str(sq.out[-2:]))
+        check("spread: the folder still holds its 4 pictures", len(list(sp_dir.iterdir())) == 4)
+        cq.ok("spread: quit (folder)", "quit")
+        check("spread: exits (folder)", wait_for(lambda: sq.proc.poll() is not None, timeout=5))
+
+        # ---- T-181 (D-234, D-242): a manga book reads right to left; alt+b flips it ----
+        mg_src = SCRATCH / "manga" / "src"
+        mg_src.mkdir(parents=True, exist_ok=True)
+        mg_names = sp_names[:5]
+        for name in mg_names:
+            shutil.copy(sp_src / name, mg_src / name)
+        (mg_src / "ComicInfo.xml").write_text("<?xml version=\"1.0\"?>\n<ComicInfo>\n  <Manga>YesAndRightToLeft</Manga>\n"
+                                              "</ComicInfo>\n")
+        mg_book = SCRATCH / "manga" / "manga.cbz"
+        mg_book.unlink(missing_ok=True)
+        subprocess.run(["bsdtar", "-c", "-f", str(mg_book), "--format", "zip", *mg_names, "ComicInfo.xml"],
+                       cwd=mg_src, check=True)
+        sock_m = rt / "blik-m.sock"
+        mg = start(sock_m, str(mg_book))
+        cm = Client(sock_m)
+        check("manga: the opening line says right to left",
+              wait_for(lambda: "blik: book opened manga.cbz: 5 pages, right to left - alt+up goes back" in mg.out,
+                       timeout=20), str(mg.out[-3:]))
+        check("manga: the first page is shown", wait_for(lambda: mg.showing(f"{mg_book}:p01.jpg"), timeout=20))
+        if not check("manga: focus guard before keys", wait_for(
+                lambda: cm.cmd("get_property", "focused").get("data") is True)):
+            raise RuntimeError("the manga window is not focused - no key sent")
+
+        def mpos():
+            return cm.cmd("get_property", "playlist-pos").get("data")
+
+        def mpress(key, want):
+            kb.tap(key)
+            return wait_for(lambda: mpos() == want, timeout=5)
+
+        check("manga: Left goes to the next page (playlist-pos 1)", mpress("Left", 1), str(mpos()))
+        check("manga: Right goes back (playlist-pos 0)", mpress("Right", 0), str(mpos()))
+        cm.ok("manga: playlist-next", "playlist-next")
+        check("manga: the socket's playlist-next keeps its direction (playlist-pos 1)",
+              wait_for(lambda: mpos() == 1, timeout=5), str(mpos()))
+        cm.ok("manga: back to the cover", "set_property", "playlist-pos", 0)
+        wait_for(lambda: mpos() == 0, timeout=5)
+        kb.tap("b")
+        wait_for(lambda: any(x.startswith("blik: spreads on") for x in mg.out), timeout=5)
+        ok_pair = mpress("Left", 1) and wait_for(lambda: "blik: spread 2-3/5" in mg.out, timeout=5)
+        check("manga: with spreads, Left goes to the pair 2-3", bool(ok_pair), str(mg.out[-3:]))
+        node_m = sway_node(drv, mg.proc.pid)
+        rm = node_m["rect"] if node_m else {"x": 0, "y": 0, "width": 0, "height": 0}
+
+        def sides():
+            shot = grab(drv, rm)
+            a, b = colour_boxes(shot, COLS[1]), colour_boxes(shot, COLS[2])
+            return (a, b) if len(a) == 1 and len(b) == 1 else None
+        got = wait_for(sides, timeout=5)
+        check("manga: right to left, page 2 on the right of page 3",
+              bool(got) and got[1][0][2] < got[0][0][0], str(got))
+        kb.tap("alt+b")
+        check("manga: alt+b flips the order to left to right",
+              wait_for(lambda: "blik: reading order: left to right" in mg.out, timeout=5), str(mg.out[-2:]))
+        check("manga: then Right goes on (playlist-pos 3)", mpress("Right", 3), str(mpos()))
+        cm.ok("manga: quit", "quit")
+        check("manga: exits", wait_for(lambda: mg.proc.poll() is not None, timeout=5))
+        # a damaged ComicInfo.xml reads as missing: left to right, the reason under --verbose
+        (mg_src / "ComicInfo.xml").write_text("<ComicInfo><Manga>Yes")
+        bad_book = SCRATCH / "manga" / "damaged.cbz"
+        bad_book.unlink(missing_ok=True)
+        subprocess.run(["bsdtar", "-c", "-f", str(bad_book), "--format", "zip", *mg_names[:3], "ComicInfo.xml"],
+                       cwd=mg_src, check=True)
+        sock_d = rt / "blik-d.sock"
+        dm = start(sock_d, str(bad_book))
+        cd = Client(sock_d)
+        check("manga: a damaged ComicInfo.xml reads left to right, its reason named",
+              wait_for(lambda: "blik: book ComicInfo.xml: not a whole ComicInfo document (no closing </ComicInfo>);"
+                       " left to right" in dm.out, timeout=20)
+              and "blik: book opened damaged.cbz: 3 pages - alt+up goes back" in dm.out, str(dm.out[-3:]))
+        cd.ok("manga: quit (damaged)", "quit")
+        check("manga: exits (damaged)", wait_for(lambda: dm.proc.poll() is not None, timeout=5))
 
         # ---- T-066: --version names the features; [plugins] ipc = false; [ipc] server = "auto" ----
         ver = subprocess.run([str(BLIK), "--version"], env=env, capture_output=True, text=True, timeout=10).stdout

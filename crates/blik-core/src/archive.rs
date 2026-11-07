@@ -45,13 +45,70 @@ pub fn is_page_name(name: &str) -> bool {
     !hidden && crate::scan::is_image(Path::new(name))
 }
 
+/// Whether an entry name is a book's ComicInfo.xml (T-181, DESIGN 26.2): at the archive's top level
+/// or inside one folder, any case, not hidden.
+pub fn is_comicinfo_name(name: &str) -> bool {
+    let parts: Vec<&str> = name.split('/').filter(|c| !c.is_empty()).collect();
+    parts.len() <= 2
+        && parts
+            .iter()
+            .all(|c| !c.starts_with('.') && *c != "__MACOSX")
+        && parts
+            .last()
+            .is_some_and(|f| f.eq_ignore_ascii_case("ComicInfo.xml"))
+}
+
+/// A ComicInfo.xml over this many bytes is read as missing (DESIGN 26.2).
+pub const COMICINFO_MAX_BYTES: u64 = 64 << 10;
+
+/// What a book's ComicInfo.xml says of its reading order (T-181, D-234, D-242): true for right to
+/// left (`Manga` `Yes` or `YesAndRightToLeft`, any case), false for `No`, `Unknown`, an empty value
+/// or no `Manga` element; Err(why) for a file that is not a whole ComicInfo document or names
+/// another value (the book then reads left to right; the viewer prints why under `--verbose`).
+/// A plain scan, no XML parser: the one element blik reads has no attributes or children.
+pub fn comicinfo_right_to_left(xml: &[u8]) -> Result<bool, String> {
+    let text = std::str::from_utf8(xml).map_err(|_| "not UTF-8".to_string())?;
+    let Some((_, after_open)) = text.split_once("<ComicInfo") else {
+        return Err("not a whole ComicInfo document (no closing </ComicInfo>)".to_string());
+    };
+    let self_closed = after_open
+        .split('>')
+        .next()
+        .is_some_and(|t| t.ends_with('/'));
+    if !self_closed && !text.contains("</ComicInfo>") {
+        return Err("not a whole ComicInfo document (no closing </ComicInfo>)".to_string());
+    }
+    let Some((_, rest)) = text.split_once("<Manga>") else {
+        return Ok(false);
+    };
+    let Some((value, _)) = rest.split_once("</Manga>") else {
+        return Err("an unclosed <Manga>".to_string());
+    };
+    let value = value.trim();
+    match value.to_ascii_lowercase().as_str() {
+        "yes" | "yesandrighttoleft" => Ok(true),
+        "no" | "unknown" | "" => Ok(false),
+        _ => Err(format!(
+            "Manga = {value:?}, not Yes, YesAndRightToLeft, No or Unknown"
+        )),
+    }
+}
+
+/// A book as it opens: its pages in natural order and what its ComicInfo.xml says of the reading
+/// order (None without one, or one over [`COMICINFO_MAX_BYTES`] / unreadable).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Book {
+    pub pages: Vec<Page>,
+    pub comicinfo: Option<Vec<u8>>,
+}
+
 /// Sort pages by blik's natural order on the whole name inside the archive.
 pub fn sort_pages(pages: &mut [Page]) {
     pages.sort_by(|a, b| crate::scan::natural_cmp(&a.name, &b.name).then(a.entry.cmp(&b.entry)));
 }
 
 #[cfg(feature = "comics")]
-pub use imp::{pages, read_page};
+pub use imp::{book, pages, read_page};
 
 /// Page counts of the books whose cover was read, by path, with the file's mtime then (T-182: the
 /// viewer's status line names a book's page count without opening it on the window thread).
@@ -100,6 +157,12 @@ pub fn pages(_book: &Path) -> Result<Vec<Page>, String> {
     Err(NOTE_NO_COMICS.to_string())
 }
 
+/// Without the `comics` feature a book is refused with [`NOTE_NO_COMICS`].
+#[cfg(not(feature = "comics"))]
+pub fn book(_book: &Path) -> Result<Book, String> {
+    Err(NOTE_NO_COMICS.to_string())
+}
+
 /// Without the `comics` feature no page is read.
 #[cfg(not(feature = "comics"))]
 pub fn read_page(_book: &Path, _entry: u32, _name: &str) -> std::io::Result<Vec<u8>> {
@@ -108,7 +171,10 @@ pub fn read_page(_book: &Path, _entry: u32, _name: &str) -> std::io::Result<Vec<
 
 #[cfg(feature = "comics")]
 mod imp {
-    use super::{is_page_name, sort_pages, Page, PAGE_MAX_BYTES};
+    use super::{
+        is_comicinfo_name, is_page_name, sort_pages, Book, Page, COMICINFO_MAX_BYTES,
+        PAGE_MAX_BYTES,
+    };
     use std::ffi::{c_char, c_int, c_void, CStr, CString};
     use std::os::unix::ffi::OsStrExt;
     use std::path::Path;
@@ -413,6 +479,37 @@ mod imp {
         Ok(pages)
     }
 
+    /// The book as it opens (T-181): [`pages`], and its first ComicInfo.xml's bytes read in the same
+    /// pass (an encrypted, oversized or unreadable one is left out: the book reads left to right).
+    pub fn book(path: &Path) -> Result<Book, String> {
+        let refuse = |f: Fail| match f {
+            Fail::Encrypted => encrypted(path),
+            Fail::Other(t) => damaged(path, &t),
+        };
+        let mut r = Reader::open(path).map_err(refuse)?;
+        let (mut pages, mut comicinfo) = (Vec::new(), None);
+        let mut entry: u32 = 0;
+        while let Some(e) = r.next().map_err(refuse)? {
+            if let Some(name) = r.is_file(e).then(|| r.name(e)).flatten() {
+                if is_page_name(&name) {
+                    if r.is_encrypted(e) {
+                        return Err(encrypted(path));
+                    }
+                    pages.push(Page { entry, name });
+                } else if comicinfo.is_none()
+                    && is_comicinfo_name(&name)
+                    && !r.is_encrypted(e)
+                    && r.size(e).is_none_or(|n| n <= COMICINFO_MAX_BYTES)
+                {
+                    comicinfo = r.data(COMICINFO_MAX_BYTES).ok();
+                }
+            }
+            entry += 1;
+        }
+        sort_pages(&mut pages);
+        Ok(Book { pages, comicinfo })
+    }
+
     /// The regular files whose name `keep` takes, in the archive's own order; an encrypted one
     /// refuses the book.
     pub(super) fn entries_where(
@@ -475,6 +572,47 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn comicinfo_says_right_to_left_only_for_yes_and_yes_and_right_to_left() {
+        let doc = |v: &str| {
+            format!("<?xml version=\"1.0\"?>\n<ComicInfo>\n  <Manga>{v}</Manga>\n</ComicInfo>\n")
+        };
+        assert_eq!(comicinfo_right_to_left(doc("Yes").as_bytes()), Ok(true));
+        assert_eq!(
+            comicinfo_right_to_left(doc("YesAndRightToLeft").as_bytes()),
+            Ok(true)
+        );
+        assert_eq!(comicinfo_right_to_left(doc(" yes ").as_bytes()), Ok(true));
+        assert_eq!(comicinfo_right_to_left(doc("No").as_bytes()), Ok(false));
+        assert_eq!(
+            comicinfo_right_to_left(doc("Unknown").as_bytes()),
+            Ok(false)
+        );
+        // no Manga element, and the self-closed empty document
+        assert_eq!(
+            comicinfo_right_to_left(b"<ComicInfo><Title>A</Title></ComicInfo>"),
+            Ok(false)
+        );
+        assert_eq!(comicinfo_right_to_left(b"<ComicInfo/>"), Ok(false));
+        // damaged: cut short, an unclosed Manga, another value, not UTF-8, not ComicInfo at all
+        assert!(comicinfo_right_to_left(b"<ComicInfo><Manga>Yes").is_err());
+        assert!(comicinfo_right_to_left(b"<ComicInfo><Manga>Yes</ComicInfo>").is_err());
+        assert!(comicinfo_right_to_left(doc("Sometimes").as_bytes()).is_err());
+        assert!(comicinfo_right_to_left(b"<ComicInfo>\xff\xfe</ComicInfo>").is_err());
+        assert!(comicinfo_right_to_left(b"<html></html>").is_err());
+    }
+
+    #[test]
+    fn comicinfo_is_found_at_the_top_or_in_one_folder() {
+        assert!(is_comicinfo_name("ComicInfo.xml"));
+        assert!(is_comicinfo_name("comicinfo.XML"));
+        assert!(is_comicinfo_name("Book 1/ComicInfo.xml"));
+        assert!(!is_comicinfo_name("a/b/ComicInfo.xml"));
+        assert!(!is_comicinfo_name("__MACOSX/ComicInfo.xml"));
+        assert!(!is_comicinfo_name(".hidden/ComicInfo.xml"));
+        assert!(!is_comicinfo_name("ComicInfo.xml.bak"));
+    }
 
     #[test]
     fn books_are_told_by_name_and_pages_by_picture_name() {
@@ -561,6 +699,40 @@ mod tests {
 
         fn names(pages: &[Page]) -> Vec<&str> {
             pages.iter().map(|p| p.name.as_str()).collect()
+        }
+
+        #[test]
+        fn a_book_opens_with_its_comicinfo_read_in_the_same_pass() {
+            let d = scratch("comicinfo");
+            pictures(&d, &["p2.png", "p1.png"]);
+            std::fs::write(
+                d.join("src/ch/ComicInfo.xml"),
+                "<ComicInfo><Manga>YesAndRightToLeft</Manga></ComicInfo>",
+            )
+            .unwrap();
+            let manga = bsdtar(
+                &d,
+                "manga.cbz",
+                &["--format", "zip"],
+                &["p2.png", "p1.png", "ch/ComicInfo.xml"],
+            );
+            let b = book(&manga).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(names(&b.pages), ["p1.png", "p2.png"]);
+            let info = b.comicinfo.expect("ch/ComicInfo.xml read");
+            assert_eq!(comicinfo_right_to_left(&info), Ok(true));
+            // the top-level <ComicInfo/> of `pictures`: read, left to right
+            let plain = bsdtar(
+                &d,
+                "plain.cbz",
+                &["--format", "zip"],
+                &["p1.png", "ComicInfo.xml"],
+            );
+            let b = book(&plain).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(comicinfo_right_to_left(&b.comicinfo.unwrap()), Ok(false));
+            // none at all
+            let none = bsdtar(&d, "none.cbz", &["--format", "zip"], &["p1.png"]);
+            assert_eq!(book(&none).unwrap().comicinfo, None);
+            std::fs::remove_dir_all(&d).unwrap();
         }
 
         #[test]

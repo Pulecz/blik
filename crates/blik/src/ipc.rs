@@ -650,6 +650,7 @@ impl App {
             LoadMode::Replace | LoadMode::ComparePairs => {
                 self.playlist.replace(sources, 0);
                 self.book_return = None; // a new list: alt+Up has no book to leave (T-182)
+                self.rtl = false; // a new list reads left to right (T-181, D-242)
                 self.prefetch.clear();
                 self.thumbs.clear();
                 self.grid_tex.clear();
@@ -681,7 +682,8 @@ impl App {
         if self.playlist.is_empty() || next < 0 || next as usize >= self.playlist.len() {
             return Err(proto::ERR_COMMAND.to_string());
         }
-        self.go(next as usize);
+        // by a spread while spreads apply (T-180, D-241), as the keys move
+        self.go(self.step_target(delta));
         Ok(Value::Null)
     }
 

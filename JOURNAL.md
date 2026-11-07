@@ -21,6 +21,8 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0248 | 2026-11-07 | A manga book reads right to left (T-181): ComicInfo.xml's `Manga` Yes / YesAndRightToLeft read in the page list's pass, Left goes on and a pair's first page sits on the right; `alt+b` flips it; a damaged file reads left to right | (this) | D-234, D-242 |
+| 0247 | 2026-11-07 | Two-page spreads on a key (T-180): `b` for the session in a book or a folder, D-233's pairing in blik-core `spread`, `shift+b` moves it by a page, the spreads seen come back as seen, "5-6/24", a pair refuses the cull keys; View > Pages | (this) | D-233, D-241 |
 | 0246 | 2026-11-07 | blik's own video frame times per run (T-184, the lines): `--verbose` prints a vframe line per video frame drawn; video-bench.py `--frame-lines` keeps them per blik run in `<csv>.frames.jsonl`; B-61 asked | (this) | D-190 |
 | 0245 | 2026-11-07 | A short seek's `seeking` true / false reaches the socket (T-188): libmpv's own seek starts counted, a seek between two reads sends both lines; B-62 headless 18 / 18 seek rows valid; blik's seek 3x mpv's opens T-191; T-190 closed as z20's box | (this) | D-135, D-190 |
 | 0244 | 2026-11-07 | The sizes next goes to another scene (T-186): public-sizes' next a-1mp -> c-24mp (60.3 of 255 apart at 64x48, the old pair 3.1); `make-sets.py --check-next`; the five earlier rows marked | (this) | - |

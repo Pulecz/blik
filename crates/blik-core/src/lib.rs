@@ -47,6 +47,7 @@ pub mod session;
 pub mod sheet;
 pub mod slideshow;
 pub mod source;
+pub mod spread;
 pub mod srgb;
 pub mod stats;
 pub mod strip;

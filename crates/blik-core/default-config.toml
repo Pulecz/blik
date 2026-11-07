@@ -34,7 +34,8 @@
 #   pan_left pan_right pan_up pan_down | trash delete_permanent undo redo | mark_toggle mark_clear |
 #   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | copy_image copy_path |
 #   open_with open_with_1..open_with_9 | open_file open_folder save_copy | leave_book (a comic book back
-#   to its folder) | help (the key list) |
+#   to its folder) | spread_toggle spread_shift reading_order (two-page spreads, right to left) |
+#   help (the key list) |
 #   menu_bar chrome_minimal chrome_menus chrome_toolbar chrome_full ([ui] below) | quit
 # Held keys auto-repeat only for movement (next/prev, grid moves, zoom, pan, frame steps) - never for cull.
 
@@ -196,6 +197,12 @@ tab = "tree_hop"
 "ctrl+r" = "recent"
 # a comic book opened from its folder (Enter on the book): alt+Up goes back to it there
 "alt+up" = "leave_book"
+# two-page spreads for the session, in a book or a folder (off at every start): b on / off, shift+b on a
+# pair shows its first page alone and moves the pairing after it by one page; alt+b reads right to left
+# (a book whose ComicInfo.xml says Manga = Yes opens that way)
+b = "spread_toggle"
+"shift+b" = "spread_shift"
+"alt+b" = "reading_order"
 
 # key help: every binding of the current mode
 "?" = "help"
