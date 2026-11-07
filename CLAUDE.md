@@ -317,8 +317,8 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   photos give counts only. Several features per script; at most ~10 more for the 13 open tasks
   (owner 2026-10-07). Reason: copy-pasting commands from chat cost the owner six items a day.
   An hNN.sh holds only the version check and the owner's GUI steps (D-188): the headless suites
-  are `just installed-test` (chrome, dialog, video; once per version), which the AGENT runs on the
-  packaged binary it built before the owner's install (D-228), never
+  are `just installed-test` (chrome, dialog, video on video changes, D-249; once per version),
+  which the AGENT runs on the packaged binary it built before the owner's install (D-228), never
   the owner (owner 2026-10-17: "I don't want to wait 300s when I have to verify the funcionalit").
   Every key route is replayed headless before handing over; a count the owner may repeat is
   checked with `>=`. A version mismatch stops the script (exit 1) with the `sudo pacman -U`
@@ -505,7 +505,10 @@ file in the KB's root: the KB pulls it with `make intake`.
 - The release's video suite (`just installed-test`'s video part) runs on this PC while it takes
   under 5 minutes (D-231; 0.6.61: 247 s); past that, trim it or ask the owner. Reason: the
   owner, 2026-11-06: "keep running video tests for next releases here, as long as it takes less
-  than 5 minutes it's fine".
+  than 5 minutes it's fine". It runs only for a release that changes video code (D-249):
+  `VIDEO=auto` (default) checks the video files since the last tag, `VIDEO=1` forces it for
+  main.rs's video parts or an eframe / glow / libmpv bump, a skip is printed. Reason: the
+  owner, 2026-11-07: "skipping the lenghty video tests for each release".
 - A decoder behind a cargo feature ships with fixture tests that `just test` runs (D-051).
   Reason: v0.4.2-v0.6.0 refused every HEIF/AVIF; the guard was only compile-checked
   (POSTMORTEM 2026-10-06).
@@ -547,6 +550,7 @@ first, then only the DESIGN sections the current step names.
 - `just installed-test [BLIK]` - the headless suites against /usr/bin/blik (or BLIK), once per
   version; the agent's, on the packaged binary before the owner's install (D-188, D-228). It
   reads the rig's load check first (`scripts/rig-preflight.py`: foreign busy cores, not load1).
+  The video part only on video changes (`VIDEO=auto|1|0`, D-249).
 - `just clean` - the workspace, every spike's own target/ (nested ones too) and bench/scratch.
 - `just dist` - the committed tree into dist/blik-<ver>.tar.gz (refuses dirty / drifted;
   `ALLOW_DIRTY=1 just dist`); `just build` (dist + `makepkg -f -C -c`) and `just install` (build +
