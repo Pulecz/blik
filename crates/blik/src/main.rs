@@ -536,6 +536,11 @@ struct App {
     /// `[video] at_end` (D-184): a video's end goes on to the next file, or stays.
     #[cfg(feature = "video")]
     video_at_end: blik_core::config::VideoEnd,
+    /// Started with `--input-ipc-server` (D-244): a controller drives blik, so the last item's video
+    /// holds its last frame (as a media library organizer runs mpv with `--idle=yes --keep-open=yes`); without one blik
+    /// quits there, as `mpv --no-config` does. The `[ipc] server = "auto"` socket is no controller.
+    #[cfg(feature = "video")]
+    controlled: bool,
     /// `[grid] video_slideshow` (T-139, D-224): which grid cells cycle a video's keyframes.
     #[cfg(feature = "video")]
     grid_slideshow: blik_core::config::GridSlideshow,
@@ -1137,6 +1142,8 @@ impl App {
             videos_on: cfg!(feature = "video") && plugins_video,
             #[cfg(feature = "video")]
             video_at_end,
+            #[cfg(feature = "video")]
+            controlled: false,
             #[cfg(feature = "video")]
             grid_slideshow,
             #[cfg(feature = "video")]
@@ -2284,7 +2291,19 @@ impl App {
                 }
             };
             match made {
-                Ok(v) => self.video = Some(v),
+                Ok(v) => {
+                    // D-244: under keep-open, mpv's keyframe seek past the end (Right, Up) lands on
+                    // the last keyframe paused, with eof-reached false, so no end ever comes; with
+                    // keep-open-pause=no the tail plays to the real end and the end rule acts. A
+                    // controller keeps mpv's default, as a media library organizer runs mpv itself (keep-open=yes).
+                    if !self.controlled {
+                        let r = v.set("keep-open-pause", "no");
+                        if self.verbose {
+                            println!("blik: video keep-open-pause=no {r}");
+                        }
+                    }
+                    self.video = Some(v);
+                }
                 Err(e) => {
                     eprintln!("blik: {e}");
                     self.alert(e.clone());
@@ -2368,7 +2387,16 @@ impl App {
             if self.verbose {
                 println!("blik: video end, next");
             }
+            let at = self.playlist.cursor();
             self.execute(Command::Next, ctx);
+            // D-244: no next item (the list's last), no slideshow, no controller: quit, as mpv's
+            // keep-open=no; a running cull lands first and changed targets ask, as q does
+            if self.playlist.cursor() == at && !self.slideshow && !self.controlled {
+                if self.verbose {
+                    println!("blik: video end, last file, quit");
+                }
+                self.request_quit(ctx);
+            }
             return;
         }
         if !self.video_hint_shown {
@@ -8589,6 +8617,10 @@ fn main() -> eframe::Result<()> {
         );
         std::process::exit(2);
     }
+    // D-244: a controller's socket (the flag, never `[ipc] server = "auto"`) keeps the last video's
+    // last frame
+    #[cfg(feature = "video")]
+    let controlled = mpv.ipc.is_some();
     // The IPC socket (T-063) before the window: a controller polls for the file right after it
     // starts blik. After every usage error above, so a bad command line leaves no socket behind.
     #[cfg(feature = "ipc")]
@@ -8730,6 +8762,10 @@ fn main() -> eframe::Result<()> {
                     }
                     app.tiles_open(tile_files, false);
                 }
+            }
+            #[cfg(feature = "video")]
+            {
+                app.controlled = controlled;
             }
             #[cfg(feature = "ipc")]
             if let Some((listener, path)) = ipc_listener {

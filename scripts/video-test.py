@@ -696,8 +696,9 @@ def gridshow_part(rig, kb):
             (SCRATCH / f"gridshow-{mode}.out").write_text("\n".join(b.out) + "\n")
 
 
-def end_part(rig):
-    """The default `[video] at_end = "next"` (D-184): the end of a video goes on by itself."""
+def end_part(rig, kb, ptr):
+    """The default `[video] at_end = "next"` (D-184): the end of a video goes on by itself; on the list's last
+    item blik quits, as `mpv --no-config` does, unless a controller's socket started it (T-193, D-244)."""
     mix = make_mix()
     sock = SCRATCH / "end.sock"
     sock.unlink(missing_ok=True)
@@ -713,6 +714,99 @@ def end_part(rig):
         nxt = wait_for(lambda: [x for x in b.lines("blik: showing ") if "c-photo" in x], 12)
         check("at_end = next: the end of the video goes to the next picture by itself",
               nxt and b.lines("blik: video end, next"), b.out[-3:])
+    finally:
+        if ipc:
+            ipc.close()
+        b.stop()
+    end_last_part(rig, kb)
+
+
+def end_last_part(rig, kb):
+    """T-193 (D-244): a video on the list's last item. No socket: its end, or a seek past it, quits blik (exit
+    0) as `mpv --no-config` does; `at_end = "stay"` holds; a controller's socket holds the last frame."""
+    drv = rig.driver_env()
+    last = SCRATCH / "endlast"
+    shutil.rmtree(last, ignore_errors=True)
+    last.mkdir(parents=True)
+    shutil.copy(PICS / "cc0-camera-01.jpg", last / "a-photo.jpg")
+    shutil.copy(CLIPS / "h264-1080p60.mkv", last / "z-clip.mkv")
+    short = SCRATCH / "endshort"
+    shutil.rmtree(short, ignore_errors=True)
+    short.mkdir(parents=True)
+    shutil.copy(PICS / "cc0-camera-01.jpg", short / "a-photo.jpg")
+    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i",
+                    "testsrc2=size=320x180:rate=30:duration=3", "-f", "lavfi", "-i", "sine=duration=3",
+                    "-c:v", "libx264", "-c:a", "aac", "-shortest", str(short / "z-short.mkv")],
+                   check=True, stdin=subprocess.DEVNULL)
+
+    def exits(b, secs):
+        try:
+            return b.proc.wait(timeout=secs)
+        except subprocess.TimeoutExpired:
+            return None
+
+    def up_when_playing(b, label):
+        """Up (mpv's +60 s) once the clip plays; the focus guard first (a stray key lands elsewhere)."""
+        wait_for(lambda: b.lines("blik: video load "), 10)
+        if not wait_for(lambda: has_focus(drv, b), 8):
+            raise RuntimeError(f"{label}: blik is not focused - Up not sent")
+        time.sleep(1.5)
+        if not has_focus(drv, b):
+            raise RuntimeError(f"{label}: blik lost the focus - Up not sent")
+        kb.tap("Up")
+
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("endshort")), str(short / "z-short.mkv")],
+             rig.env_for("blik-video-endshort", fresh=True))
+    try:
+        rc = exits(b, 12)
+        check("no socket: the last item's 3 s video plays to its end and blik quits, exit 0 (T-193)",
+              rc == 0 and b.lines("blik: video end, last file, quit"), (rc, b.out[-3:]))
+    finally:
+        b.stop()
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("endlast")), str(last / "z-clip.mkv")],
+             rig.env_for("blik-video-endlast", fresh=True))
+    try:
+        up_when_playing(b, "endlast")
+        rc = exits(b, 4)
+        check("no socket: Up (a seek past the end) on the last item quits blik within 4 s, exit 0 (T-193)",
+              rc == 0 and b.lines("blik: video end, last file, quit"),
+              (rc, [x for x in b.out if x.startswith(("blik: video", "blik: mpv wait"))][-6:]))
+    finally:
+        b.stop()
+    mid = make_mix()
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("endmid")), str(mid / "b-clip.mkv")],
+             rig.env_for("blik-video-endmid", fresh=True))
+    try:
+        up_when_playing(b, "endmid")
+        nxt = wait_for(lambda: [x for x in b.lines("blik: showing ") if "c-photo" in x], 4)
+        check("no socket: Up (a seek past the end) mid-list goes on to the next picture within 4 s, blik runs on "
+              "(T-193)", nxt and b.proc.poll() is None,
+              [x for x in b.out if x.startswith(("blik: video", "blik: showing"))][-4:])
+    finally:
+        b.stop()
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("endstay", "\n[video]\nat_end = \"stay\"\n")),
+              str(last / "z-clip.mkv")], rig.env_for("blik-video-endstay", fresh=True))
+    try:
+        up_when_playing(b, "endstay")
+        rc = exits(b, 3)
+        check("at_end = stay: Up past the end of the last item holds the last frame (blik still runs 3 s on)",
+              rc is None and not b.lines("blik: video end"), (rc, b.out[-3:]))
+    finally:
+        b.stop()
+    sock = SCRATCH / "endlast.sock"
+    sock.unlink(missing_ok=True)
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("endsock")), f"--input-ipc-server={sock}",
+              str(last / "z-clip.mkv")], rig.env_for("blik-video-endsock", fresh=True))
+    ipc = None
+    try:
+        ipc = Ipc(sock)
+        wait_for(lambda: (ipc.get("time-pos") or -1) > 0, 15)
+        ipc.cmd("seek", 100, "absolute")
+        ended = wait_for(lambda: b.lines("blik: video end, next"), 8)
+        rc = exits(b, 3)
+        check("--input-ipc-server: the last item's end holds the last frame for the controller (T-193)",
+              ended and rc is None and str(ipc.get("path") or "").endswith("z-clip.mkv"),
+              (rc, ipc.get("path"), b.out[-3:]))
     finally:
         if ipc:
             ipc.close()
@@ -2370,7 +2464,7 @@ def main():
         parts = {"keys": lambda: keys_part(rig, kb, ptr), "quiet": lambda: quiet_part(rig),
                  "load": lambda: load_part(rig),
                  "off": lambda: off_part(rig), "profile": lambda: profile_part(rig, kb),
-                 "end": lambda: end_part(rig), "riffle": lambda: riffle_part(rig, kb),
+                 "end": lambda: end_part(rig, kb, ptr), "riffle": lambda: riffle_part(rig, kb),
                  "grid": lambda: grid_part(rig), "gridshow": lambda: gridshow_part(rig, kb),
                  "loadlist": lambda: loadlist_part(rig),
                  "vulkan": lambda: vulkan_part(rig), "slideshow": lambda: slideshow_part(rig),

@@ -694,8 +694,9 @@ q = "quit"
 # video = true
 
 # Videos (T-124, D-184): at_end is what a video's end does. "next" (default) goes on to the next file
-#   by itself, as a playlist does; "stay" holds the last frame and Right moves on. Pictures and animated
-#   GIF / WebP never move on by themselves (the slideshow does that).
+#   by itself, as a playlist does, and after the list's last file blik quits, as mpv does (D-244; not
+#   when started with --input-ipc-server: then the last frame holds); "stay" holds the last frame and
+#   Right moves on. Pictures and animated GIF / WebP never move on by themselves (the slideshow does that).
 # Video tiles (T-161, D-226; `blik --tiles FILES` or shift+w): `tiles` is how many tiles open at
 #   most (1 .. 9; more files are dealt over them: tile 1 plays files 1, 1 + N, ...), `tiles_layout` how
 #   they are laid out ("grid": equal cells, each video at its own shape; "centre": tile 2 in the middle

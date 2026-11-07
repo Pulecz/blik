@@ -1646,7 +1646,8 @@ fn edit_undo_from_toml(
 /// `[video] at_end` (T-124, D-184): what a video's end does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VideoEnd {
-    /// Go on to the next file by itself (the default).
+    /// Go on to the next file by itself (the default); after the list's last file blik quits, as mpv
+    /// does, unless a controller started it (D-244).
     Next,
     /// Hold the last frame; Right moves on (0.6.43's way).
     Stay,
