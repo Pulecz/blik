@@ -31,6 +31,21 @@ Report back "done", plus anything that looked wrong.
   1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.71-1-x86_64.pkg.tar.zst`
   2. `cd ~/playground/claude/image_viewer_organizator && sh h108.sh` (about 2 minutes; it stops at
      each GUI step and asks y / n; the log keeps only your answers)
+- **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
+  held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
+  counts each repeat from when its timer was served, about once a refresh (B-60). The text is
+  in the repo (docs/upstream/winit-key-repeat.md, it names no blik); outward-facing, so your
+  account posts it.
+  1. In a terminal, `cd ~/playground/claude/image_viewer_organizator`, then
+     `awk '/^## Description$/{f=1;next} /^## Winit version$/{f=0} f' docs/upstream/winit-key-repeat.md | wl-copy`
+     (the Description is on the clipboard)
+  2. In your browser open https://github.com/rust-windowing/winit/issues/new?template=bug_wayland.yml
+     and fill in: Title `Wayland: key repeat drifts below the compositor's rate when the app
+     redraws every frame (timer rescheduled with ToDuration)`; Description: paste; Debugging
+     output: leave empty; tick "I understand that windows aren't shown on Wayland unless I draw
+     and present to them."; Winit version `0.30.13 (the same ToDuration(gap) on master)`;
+     Submit.
+  Report back: the issue's URL.
 
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
