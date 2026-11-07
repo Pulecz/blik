@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Build the generated bench image sets (T-022, D-114) from the downloaded sources.
 
-usage: python -I bench/make-sets.py [--set NAME,...] [--rebuild] [--jobs N]
+usage: python -I bench/make-sets.py [--set NAME,...] [--rebuild] [--jobs N] [--check-next]
 
 Needs `python -I bench/fetch.py` first (bench/images/_sources/) and the local encoders: vips,
 magick, avifenc, heif-enc, cjxl, exiftool. Every output is deterministic: the same sources and
@@ -40,6 +40,8 @@ import random
 import shutil
 import subprocess
 import sys
+import tempfile
+import tomllib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -181,7 +183,9 @@ def public_sizes(d):
     sh("vips", "jpegsave", src("cc0-12mp.jpg"), d / "h-progressive-12mp.jpg", "--Q", 90, "--interlace")
     copy("cc0-camera-03.jpg", d / "i-exif-orientation-6.jpg")
     sh("exiftool", "-q", "-overwrite_original", "-n", "-Orientation=6", d / "i-exif-orientation-6.jpg")
-    return "a-1mp.jpg", "b-12mp.jpg", "1 MP to a 155 MP panorama (CC0); progressive; EXIF orientation 6"
+    # T-186: the next goes to c-24mp, another scene; a-1mp is b-12mp scaled down, so a -> b was invisible at
+    # fit size (B-58). Only SET.toml changes: no box has to rebuild its copy of the set.
+    return "a-1mp.jpg", "c-24mp.jpg", "1 MP to a 155 MP panorama (CC0); progressive; EXIF orientation 6"
 
 
 def public_formats(d):
@@ -446,6 +450,41 @@ SETS = {"jpeg-sizes": jpeg_sizes, "formats": formats, "many-10k": many,
         "public-riffle": public_riffle}
 
 
+# the sets whose first -> second is a measured next (bench.py --next): the two must look different at fit size
+NEXT_SETS = ("public-camera", "public-sizes")
+SCENE_MIN = 10.0  # mean grey difference at 64x48, of 255 (T-186: a-1mp against b-12mp, one photo, was 3.1)
+
+
+def grey_64x48(path, tmp):
+    """The picture at 64x48 (vips thumbnail, EXIF turned), grey (Rec. 601 weights), as 3072 numbers."""
+    out = tmp / (path.stem + ".ppm")
+    sh("vips", "thumbnail", path, out, 64, "--height", 48, "--size", "force")
+    b, end, seen = out.read_bytes(), 0, []
+    while len(seen) < 3:  # P6, "W H", the max value; vips writes a comment line among them
+        nl = b.index(b"\n", end)
+        if not b.startswith(b"#", end):
+            seen.append(b[end:nl])
+        end = nl + 1
+    w, h = map(int, seen[1].split())
+    px = b[end:end + w * h * 3]
+    return [(px[i] * 299 + px[i + 1] * 587 + px[i + 2] * 114) / 1000 for i in range(0, len(px), 3)]
+
+
+def scene_difference(a, b):
+    with tempfile.TemporaryDirectory() as t:
+        ga, gb = grey_64x48(a, Path(t)), grey_64x48(b, Path(t))
+    return sum(abs(x - y) for x, y in zip(ga, gb)) / len(ga)
+
+
+def check_next(d, name, first, second):
+    if name not in NEXT_SETS:
+        return
+    diff = scene_difference(d / first, d / second)
+    print(f"make-sets: {name}: {first} -> {second} differ by {diff:.1f} of 255 at 64x48 (> {SCENE_MIN:.0f} needed)")
+    if diff <= SCENE_MIN:
+        raise SystemExit(f"make-sets: {name}: the next from {first} to {second} would be invisible at fit size")
+
+
 def write_set_toml(d, name, first, second, note):
     files = sorted(p.name for p in d.iterdir() if p.name != "SET.toml")
     src = "SOURCES-videos.toml\n# (T-127, D-189)" if name.startswith("public-videos") else "SOURCES.toml\n# (T-022, D-114)"
@@ -472,7 +511,14 @@ def main():
     ap.add_argument("--rebuild", action="store_true", help="delete the named sets' generated files first")
     ap.add_argument("--check", action="store_true", help="rebuild into a scratch folder, compare the bytes")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
+    ap.add_argument("--check-next", action="store_true",
+                    help="only check that each built next set's first and second differ at fit size (T-186)")
     args = ap.parse_args()
+    if args.check_next:
+        for name in [n for n in args.set.split(",") if n in NEXT_SETS]:
+            t = tomllib.loads((IMAGES / name / "SET.toml").read_text())
+            check_next(IMAGES / name, name, t["first"], t["second"])
+        return 0
     for name in args.set.split(","):
         if name not in SETS:
             raise SystemExit(f"make-sets: no set {name} (have {', '.join(SETS)})")
@@ -501,6 +547,7 @@ def main():
         fn = SETS[name]
         first, second, note = fn(d, args.jobs) if name in ("many-10k", "public-riffle") else fn(d)
         write_set_toml(d, name, first, second, note)
+        check_next(d, name, first, second)
         n = sum(1 for p in d.iterdir() if p.name != "SET.toml")
         mb = sum(p.stat().st_size for p in d.iterdir()) / 1e6
         print(f"make-sets: {name}: {n} files, {mb:.0f} MB")
