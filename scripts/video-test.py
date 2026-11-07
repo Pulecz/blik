@@ -170,7 +170,13 @@ def keys_part(rig, kb, ptr):
         # a media library organizer observes time-pos (its watch progress): property-change events follow the video
         ipc.cmd("set_property", "pause", False)
         ipc.cmd("observe_property", 7, "time-pos")
+        v0 = len(b.lines("blik: vframe "))
         time.sleep(1.0)
+        vlines = b.lines("blik: vframe ")[v0:]
+        # T-184: --verbose prints one line per video frame drawn, with the unix ms and the render's own ms
+        vok = [ln for ln in vlines if re.fullmatch(r"blik: vframe unix_ms=\d+ render_ms=\d+\.\d\d", ln)]
+        check("--verbose: a vframe line per video frame drawn (>= 10 a second, unix_ms + render_ms) (T-184)",
+              len(vlines) >= 10 and len(vok) == len(vlines), f"{len(vok)} of {len(vlines)}: {vlines[:1]}")
         with ipc.lock:
             seen = [e.get("data") for e in ipc.events if e.get("id") == 7]
         nums = [x for x in seen if isinstance(x, (int, float))]

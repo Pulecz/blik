@@ -1027,12 +1027,22 @@ impl Video {
                     data: std::ptr::null_mut(),
                 },
             ];
+            let t_render = std::time::Instant::now();
             // SAFETY: valid render context, params alive through the call
             let r = unsafe { ffi::mpv_render_context_render(self.rc, rp.as_mut_ptr()) };
             // SAFETY: back to eframe's own framebuffer
             unsafe { self.gl.bind_framebuffer(glow::FRAMEBUFFER, None) };
             if r < 0 {
                 eprintln!("blik: video render: {}", err(r));
+            }
+            // T-184: one line per video frame blik draws (when, and the render call's time), so a
+            // bench run can place a stall: libmpv's frames arriving late or blik's frame taking long
+            if self.verbose {
+                println!(
+                    "blik: vframe unix_ms={} render_ms={:.2}",
+                    crate::unix_ms_now(),
+                    t_render.elapsed().as_secs_f32() * 1000.0
+                );
             }
         }
         id

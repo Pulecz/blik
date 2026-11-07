@@ -5,6 +5,7 @@ on a fleet box's own screen (bench_kit's handoff 2026-10-17: the kit runs it, bl
   python -I bench/video-bench.py [--rig display|headless] [--set public-videos-1] [--pairs 5]
                                  [--set-dir DIR] [--conditions fullscreen,window] [--clips GLOB] [--no-grid]
                                  [--players blik,mpv[,celluloid,haruna,vlc]] [--quick] [--tag T]
+                                 [--frame-lines]
   python -I bench/video-bench.py --preflight [--rig ...] [--set ...]
   python -I bench/video-bench.py --judge CSV
 
@@ -27,6 +28,11 @@ way on both:
                    shows the target at once, while the seek still runs)
   hwdec            hwdec-current, in the note of every row
 Once per box, blik alone: `blik --verbose --grid SETDIR`, its `video thumb` lines (grid_frame_ms).
+--frame-lines (T-184) starts blik with `--verbose` and keeps, per blik run, its own per-frame times over
+the play window in <csv>.frames.jsonl: `vframes` [ms into the window, render ms] (one per video frame
+libmpv drew), `frames` [ms into the window, ms since the frame before] (one per egui frame), and the
+longest gap between two video frames with where it began; numbers only. Off by default: the lines cost
+blik a write per frame, so a run with them is not compared with one without.
 
 --players adds the desktop players (T-147, DESIGN 24); the order turns round each pair. Celluloid and
 Haruna are libmpv players and answer the same mpv JSON IPC, so they are read exactly as mpv: Celluloid
@@ -220,10 +226,10 @@ def player_env(screen, player, sock):
     return env
 
 
-def argv_for(player, clip, sock, mpvdir, cfg):
+def argv_for(player, clip, sock, mpvdir, cfg, verbose=False):
     if player == "blik":
-        return [str(BLIK), "--config", str(cfg), f"--mpv-config={mpvdir}", f"--input-ipc-server={sock}", "--single",
-                str(clip)]
+        return [str(BLIK), "--config", str(cfg), f"--mpv-config={mpvdir}", f"--input-ipc-server={sock}", "--single"] \
+            + (["--verbose"] if verbose else []) + [str(clip)]
     if player == "celluloid":
         return ["celluloid", f"--mpv-input-ipc-server={sock}", "--mpv-mute=yes", "--mpv-hwdec=auto-safe",
                 "--mpv-keep-open=yes", str(clip)]
@@ -366,15 +372,55 @@ def vlc_run(screen, clip, cond, sock, env):
         p.stop()
 
 
-def one_run(screen, player, clip, cond, mpvdir, cfg):
-    """One launch of `player` on `clip` in `cond`: {metric: (value or None, unit)}, a note, a reason if invalid."""
+VFRAME_RE = re.compile(r"^blik: vframe unix_ms=(\d+) render_ms=([\d.]+)$")
+FRAME_RE = re.compile(r"^blik: frame unix_ms=(\d+) since_ms=([\d.]+) keys=\d+ repeats=\d+$")
+
+
+def frame_record(lines, w0_ms, w1_ms):
+    """T-184: blik's `--verbose` frame lines inside the play window [w0_ms, w1_ms] (unix ms) as numbers:
+    vframes [ms into the window, render ms], frames [ms into the window, since ms], and the longest gap
+    between two video frames (from the window's start, so a stall at its start counts) with where it began."""
+    vf, fr = [], []
+    for ln in lines:
+        m = VFRAME_RE.match(ln)
+        if m and w0_ms <= int(m[1]) <= w1_ms:
+            vf.append([int(m[1]) - w0_ms, float(m[2])])
+            continue
+        m = FRAME_RE.match(ln)
+        if m and w0_ms <= int(m[1]) <= w1_ms:
+            fr.append([int(m[1]) - w0_ms, float(m[2])])
+    edges = [0] + [t for t, _ in vf] + [w1_ms - w0_ms]
+    gap, at = max(((b - a, a) for a, b in zip(edges, edges[1:])), default=(None, None))
+    return {"window_ms": w1_ms - w0_ms, "vframes": vf, "frames": fr, "longest_vframe_gap_ms": gap, "gap_at_ms": at}
+
+
+def selftest_frame_lines():
+    lines = ["blik: vframe unix_ms=999 render_ms=1.00",   # before the window: dropped
+             "blik: vframe unix_ms=1010 render_ms=0.50", "blik: frame unix_ms=1011 since_ms=16.7 keys=0 repeats=0",
+             "blik: socket: something else",
+             "blik: vframe unix_ms=1027 render_ms=0.60", "blik: vframe unix_ms=1227 render_ms=0.70",
+             "blik: vframe unix_ms=1244 render_ms=0.40", "blik: vframe unix_ms=2001 render_ms=1.00"]
+    r = frame_record(lines, 1000, 1300)
+    checks = [(r["vframes"] == [[10, 0.5], [27, 0.6], [227, 0.7], [244, 0.4]], "the window's video frames"),
+              (r["frames"] == [[11, 16.7]], "the window's egui frames"),
+              (r["longest_vframe_gap_ms"] == 200 and r["gap_at_ms"] == 27, "the longest gap and its start"),
+              (frame_record([], 0, 500)["longest_vframe_gap_ms"] == 500, "no frame: the whole window is the gap")]
+    for ok, what in checks:
+        print(("PASS  " if ok else "FAIL  ") + what)
+    return 0 if all(ok for ok, _ in checks) else 1
+
+
+def one_run(screen, player, clip, cond, mpvdir, cfg, frames_out=None):
+    """One launch of `player` on `clip` in `cond`: {metric: (value or None, unit)}, a note, a reason if invalid.
+    With `frames_out` (a list; blik only) the run's frame record is appended to it (T-184)."""
     sock = SOCKS / f"{player}.sock"
     sock.unlink(missing_ok=True)
     env = player_env(screen, player, sock)
     if player == "vlc":
         return vlc_run(screen, clip, cond, sock, env)
     t0 = time.monotonic()
-    p = Proc(argv_for(player, clip, sock, mpvdir, cfg), env, cwd=SCRATCH)
+    keep = frames_out is not None and player == "blik"
+    p = Proc(argv_for(player, clip, sock, mpvdir, cfg, verbose=keep), env, cwd=SCRATCH)
     m, note, why, ipc = {}, "", "", None
     try:
         ipc = Ipc(sock, timeout=20)
@@ -388,6 +434,7 @@ def one_run(screen, player, clip, cond, mpvdir, cfg):
         fps = ipc.get("container-fps") or 0
         tree = Tree(p.proc.pid)
         d0, a, th0 = drops(ipc), tree.sample(), thread_ticks(tree.pids())
+        w0_ms = time.time_ns() // 1_000_000
         # a clip with no audio track has no A/V sync to read: no row, never an invalid one
         audio = any(t.get("type") == "audio" for t in (ipc.get("track-list") or []) if isinstance(t, dict))
         sync, end = [], time.monotonic() + PLAY_S
@@ -397,6 +444,7 @@ def one_run(screen, player, clip, cond, mpvdir, cfg):
             if s is not None:
                 sync.append(abs(s) * 1000)
         b, th1, d1 = tree.sample(), thread_ticks(tree.pids()), drops(ipc)
+        w1_ms = time.time_ns() // 1_000_000
         m["cpu_pct"] = (cpu_pct(a, b), "%")
         m["dropped_delayed"] = (d1 - d0, "frames")
         m["frames"] = (round(fps * PLAY_S), "frames")
@@ -405,6 +453,8 @@ def one_run(screen, player, clip, cond, mpvdir, cfg):
         ipc.cmd("observe_property", 1, "seeking")
         m["seek10_ms"] = (seek_ms(ipc, 10), "ms")
         m["seek2_ms"] = (seek_ms(ipc, 2), "ms")
+        if keep:  # read after the seeks: the pump thread has the window's last lines by now
+            frames_out.append(frame_record(list(p.out), w0_ms, w1_ms))
         note = f"hwdec {hw}; threads {top_threads(th0, th1)}"
         alive = p.proc.poll() is None
         return m, note, "" if alive else f"the player exited ({p.proc.returncode})"
@@ -605,7 +655,11 @@ def main():
     ap.add_argument("--tag", default="")
     ap.add_argument("--preflight", action="store_true")
     ap.add_argument("--judge", metavar="CSV")
+    ap.add_argument("--frame-lines", action="store_true", help="blik --verbose; per-frame times in <csv>.frames.jsonl")
+    ap.add_argument("--selftest-frame-lines", action="store_true")
     args = ap.parse_args()
+    if args.selftest_frame_lines:
+        return selftest_frame_lines()
     if args.judge:
         return judge(args.judge)
     players = [x for x in args.players.split(",") if x]
@@ -627,6 +681,9 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     host = Path("/etc/hostname").read_text().strip() if Path("/etc/hostname").exists() else os.uname().nodename
     out = OUT / f"{date.today()}-{host}-videos{('-' + args.tag) if args.tag else ''}.csv"
+    frames_path = out.with_suffix(".frames.jsonl")
+    if args.frame_lines:
+        frames_path.unlink(missing_ok=True)  # one run's file, as the CSV is
     vers = {pl: player_version(pl) for pl in players}
     # the version token only: mpv's first line carries a non-ASCII copyright sign
     short = {k: (v.split() + ["?", "?"])[1] for k, v in vers.items()}
@@ -652,7 +709,15 @@ def main():
                     if stopped:
                         break
                     for player in (players if pair % 2 else players[::-1]):
-                        m, note, why = one_run(screen, player, clip, cond, mpvdir, cfg)
+                        fr = [] if args.frame_lines else None
+                        m, note, why = one_run(screen, player, clip, cond, mpvdir, cfg, fr)
+                        if fr:
+                            with open(frames_path, "a") as fh:
+                                fh.write(json.dumps({"condition": f"{clip.stem}@{cond}", "run": pair, **fr[0],
+                                                     "dropped": (m.get("dropped_delayed") or [None])[0],
+                                                     "valid": not why}) + "\n")
+                            log(f"frames: longest video-frame gap {fr[0]['longest_vframe_gap_ms']} ms "
+                                f"at {fr[0]['gap_at_ms']} ms of {fr[0]['window_ms']}")
                         done += 1
                         for metric, (value, unit) in m.items():
                             ok = not why and value is not None
@@ -683,7 +748,7 @@ def main():
         static, pk = manifest.static(
             "blik", repo=ROOT, tested=BLIK, files=[ROOT / "bench" / "images" / args.set / "SET.toml"], argv=sys.argv,
             contenders=short, version_argv=[str(BLIK), "--version"], driver=Path(__file__),
-            extra={"rig": args.rig, "set": args.set, "set_dir": str(folder), "conditions": conds, "pairs": args.pairs,
+            extra={"frame_lines": args.frame_lines, "rig": args.rig, "set": args.set, "set_dir": str(folder), "conditions": conds, "pairs": args.pairs,
                    "window": list(WINDOW), "play_s": PLAY_S, "players": players})
         manifest.write(out, static, pk, m_start, manifest.capture("end"))
     log(f"{done} runs in {(time.monotonic() - t_start) / 60:.1f} min -> {out}")
