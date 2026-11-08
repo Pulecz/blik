@@ -46,6 +46,19 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-08 - h111.sh showed the owner a false CHECK FAIL (short)
+- What failed: h111.sh's count of alt+m's marks printed 0 and "CHECK FAIL" while the marks
+  worked (the owner saw the dots on the last five cells).
+- Caught by: the owner, H-111: "plate and dots: yes" under the CHECK FAIL.
+- Cause: the grep wanted the exact line `mark_below 5 marked at positions 5 6 7 8 9`, true only
+  after exactly four Right presses from Home; a person's route varies. The session's headless
+  replay pressed exactly four, so it passed. The script then deleted blik's output with its
+  folder, so the marked positions are lost.
+- Fix: h112.sh (0.6.74) counts the action (`mark_below N marked`, N >= 1) and writes the
+  matched lines, path-free, to its log.
+- Lesson: an owner check counts that the key acted, never a state that depends on how many
+  times a person pressed something; the log keeps the matched lines, not only the counts.
+
 ## 2026-11-08 - h110.sh showed the owner a false CHECK FAIL (short)
 - What failed: h110.sh step 4 counted blik's thumbnail files under the wrong pid and printed
   "CHECK FAIL: 0 files" while blik worked (thumbnails on both tiles' bars).

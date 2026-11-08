@@ -257,7 +257,8 @@ T-201); a media library organizer's crashes first: D-254 thumbfast names per cor
 its helpers, T-204), D-255 `--log-file` (T-203 done, journal 0262); with T-091 = 0.6.72 TAGGED (H-110).
 Luminary took `blik-assess-v1` (luminer:D-019) and dropped its BRISQUE; blik writes no sidecar until its T-007 (D-256).
 T-164 sort by sharpness (shift+o) and mark below (alt+m) done (D-257, journal 0263, B-66:
-16 ms a photo on six workers) = 0.6.73 for H-111; mpv_tweaking's guardian removes blik's per-core names, its HDR
+16 ms a photo on six workers) = 0.6.73 TAGGED (H-111; its note: the `i` overlay's plugins hold the
+window thread 52-105 ms a picture, B-68, T-210); mpv_tweaking's guardian removes blik's per-core names, its HDR
 note is T-206. One run per suite in a release (D-258: no test-package, installed-test picks suites by area).
 Standard 2.17.1 (journal 0265). a media library organizer round 0342: Esc never quits the tiles window, F8 / Shift+Enter
 the grid on a video (T-207, D-259, journal 0266); view tiles, a tile that is a whole blik view (T-208,

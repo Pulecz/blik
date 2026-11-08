@@ -22,13 +22,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-111** (2026-11-08, tags 0.6.73; closes T-164) blik 0.6.73: shift+o sorts a folder
-  sharpest first (measured once, in the background), alt+m marks every picture less sharp than
-  the shown one (journal 0263). The session built the package and ran the headless suites on
-  it, your exact key route included (D-228, D-258); you install it and look, about 2 minutes.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.73-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h111.sh` (it stops at the GUI step
-     and asks y / n; the log keeps only your answers and counts)
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

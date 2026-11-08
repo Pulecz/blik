@@ -109,6 +109,25 @@ back measures again, but only the files whose size or modification time changed.
 - **Assumed:** about 16 ms a photo extrapolates to about 16 s for 1000 photos. UNVERIFIED on a
   real folder; the owner's NAS folders are read-bound (journal 0094) and will be slower.
 
+## The owner's test (H-111, 2026-11-08)
+blik 0.6.73 installed (the package's sha256 matched /usr/bin/blik), h111.sh run on the ten CC0
+camera photos; v0.6.73 tagged on it.
+- **By eye:** "plate and dots: yes": shift+o's "10 of 10 measured" and alt+m's dots on the
+  last five cells in the grid.
+- **The counts:** the pass 1, the clear 3, the five marks 0, so the script printed CHECK FAIL.
+  Its grep wanted `mark_below 5 marked at positions 5 6 7 8 9` exactly, which holds only after
+  exactly four Right presses from Home; the owner saw the dots, so the press count differed.
+  The script deleted blik's output with its folder, so which positions were marked is lost.
+  Not a blik fault; POSTMORTEM 2026-11-08 (h111), and h112 checks the action, not the route.
+- **The note:** "blik feels much slower with this many plugins". Measured the same hour
+  (image_viewer_organizator:B-68): with the `i` overlay on, its five WASM plugins take 52-105 ms
+  of the window thread for each new picture (tilt 33-85, assess 11-16, colours 5, screenshot
+  1-3, histogram 1-3); with `i` off, or `wasm = false`, nothing runs. Each was accepted alone
+  (tilt's 90 ms in DESIGN 14.1, assess's 12-31 in journal 0259); together they hold every
+  step of a riffle about a tenth of a second. T-210 moves them off the window thread (its
+  done-when is the owner's). Whether the owner had `i` on is asked (UNVERIFIED): with it off,
+  0.6.73 runs no plugin per picture, and the slowness would be elsewhere.
+
 ## How to verify
 - `cargo test -p blik-core --features wasm --lib -- sharpness reorder` (5 tests).
 - `just plugin-test` (cases X, Y, Z).
