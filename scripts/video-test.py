@@ -2402,6 +2402,9 @@ def viewtile_part(rig, kb):
     Shift+Enter and F8 the grid, w the collage), a duration runs its slideshow, the window's frames keep their pace
     while a view plays, Esc closes nothing, q closes the focused view and its helper exits 0."""
     drv = rig.driver_env()
+    words = subprocess.run([str(BLIK), "--version"], capture_output=True, text=True).stdout.split()
+    check("--version names view-tile, tiles-esc and video-grid-keys (a controller gates on them)",
+          {"view-tile", "tiles-esc", "video-grid-keys"} <= set(words), " ".join(words))
     folder = SCRATCH / "viewtile"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)

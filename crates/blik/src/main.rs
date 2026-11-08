@@ -8757,6 +8757,9 @@ fn features_line() -> String {
         // F8 / Shift+Enter open the grid on a video under `--keys=mpv`
         ("tiles-esc", cfg!(feature = "video")),
         ("video-grid-keys", cfg!(feature = "video")),
+        // T-208 (D-260): `--tile-into=SOCK --tile-view` opens a tile that is a whole blik view
+        // (the tiles window needs `video`, a tile's socket `ipc`)
+        ("view-tile", cfg!(all(feature = "video", feature = "ipc"))),
     ];
     let on: Vec<&str> = all.iter().filter(|(_, on)| *on).map(|(n, _)| *n).collect();
     if on.is_empty() {
