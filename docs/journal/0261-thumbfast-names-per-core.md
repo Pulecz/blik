@@ -87,6 +87,27 @@ paths, so the leak is rare there; mpv itself treats SIGTERM as quit, and T-204 d
 - **Assumed:** no other script the owner runs keys its files by the pid. **Would break if:**
   one does; it needs its own names the same way.
 
+## mpv_tweaking's answer (its handoff of 2026-11-08, applied after 0.6.72's tag)
+- **The guardian removes blik's per-core files** (mpv_tweaking 97a4b44, mpv_tweaking:D-033
+  amended): `config/thumbfast-helper` now also removes `/tmp/thumbfast-blik*-<pid>` and
+  `/tmp/thumbfast.out-blik*-<pid>` (and their `.run` / `.bgra` / `.tmp`); its `make
+  config-test` removed 15 own files and kept 4 decoys. Live for a media library organizer at once: the `[a media library organizer]`
+  profile names the wrapper by its absolute path. Nothing to change in blik.
+- **HDR under blik's render path** (the 2026-10-17 ask, from mpv 0.41's source, nothing
+  rendered): blik's libmpv renders through vo=gpu's shaders, not gpu-next's. The likely cause of
+  a darker HDR picture is peak detection: vo=gpu drops it quietly (log level v, "Disabling HDR
+  peak computation") unless the GL context has compute shaders and SSBOs (GLSL 4.20+, not GLES),
+  and then tone maps from the mastering peak. Their proposal for `~/.config/blik/mpv/mpv.conf`:
+  `hdr-compute-peak=yes` (the message then comes as a warning) and nothing else until a
+  side-by-side. UNVERIFIED for blik's glow context: T-206 reads it from `--log-file` (D-255).
+- **The `[a media library organizer]` profile inside blik, line by line:** nothing breaks. Two notes: each tile whose
+  seekbar is hovered starts its own thumbfast helper, 55-60 MB while it lives
+  (mpv_tweaking:B-2, the profile's `quit_after_inactivity=60`); uosc's icons need `~~/fonts`,
+  which a blik config folder of its own lacks (a media library organizer passes the owner's `~/.config/mpv`, which has
+  them).
+- **A grid plugin for mpv:** none fits (occivink/mpv-gallery-view keeps its thumbnails in
+  `~/.cache` and never deletes one, mpv_tweaking:D-009); blik's own grid stays the answer.
+
 ## How to verify
 - `PARTS=thumbnames just video-test`; `cargo test -p blik thumbfast_names`.
 - With the owner's thumbfast: two tiles, hover each seek bar; `ls /tmp/thumbfast*` shows a
