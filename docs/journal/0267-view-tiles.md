@@ -100,6 +100,22 @@ for video-only lists; the owner wants blik views on those tried later.
 - **Assumed:** memory scales by cell, not by view (B-67, four views). **Would break if:** nine
   views each open the grid (nine thumbnail pools) or show 100 MP pictures; not measured.
 
+## The owner's test (H-112, 2026-11-08)
+blik 0.6.74 installed (sha256 eff21d2c..., the package's), h112.sh run.
+- **By eye:** "zoom and Esc: yes", "view tiles: yes".
+- **The clip:** "the a-b.clip didn't play properly, only few rectangles were visible": the
+  CC0 AV1 aerial in view tile 2 showed a few lit rectangles, the rest black. Reproduced headless
+  with a window beside the tiles window (the owner ran h112 from a terminal, which halves the
+  tiles window and stacks the tiles); the owner, on the shot: "yes that is what I saw". The
+  view's first renders came at the window's size, its cell not yet known, and libmpv drew
+  broken frames after. Fixed: a view tile renders no video until its area is known (POSTMORTEM
+  2026-11-08). `viewtile` gains a check with a window beside: 0.6.74 FAILs it (3-5 % of the
+  cell lit), the fix PASSes it (100 %); viewtile 13/13, tiles and tilesock unchanged (66/66).
+- **The counts:** collage off 0: the owner's `w` opened the collage and a Tab followed, so the
+  collage was left another way. The count wanted one route again (POSTMORTEM, h111): h113
+  counts the collage opening only.
+- 0.6.74 is never tagged; 0.6.75 carries the fix (H-113).
+
 ## How to verify
 - `PARTS=viewtile just video-test`; `PARTS=viewmem just video-test` for B-67.
 - By hand: `blik --tiles --input-ipc-server=/tmp/w.sock &`, then `blik --tile-into=/tmp/w.sock

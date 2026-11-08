@@ -46,6 +46,27 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-08 - A view tile's clip showed a few lit rectangles, the rest black (short)
+- What failed: blik 0.6.74's view tile drew the CC0 AV1 aerial clip as a few lit rectangles on
+  black in the owner's H-112, on every try (reload, the grid on and off).
+- Caught by: the owner, H-112: "the a-b.clip didn't play properly, only few rectangles were
+  visible ... it is clearly full video clip"; on the headless reproduction: "yes that is what I
+  saw".
+- Cause: a view tile renders its video from the tiles window's frame, before its own content
+  has run, and its video area fell back to the whole window: libmpv's first renders came at the
+  window's size (1720 x 1416), the next at the cell's (1255 x 706), and from then on libmpv drew
+  broken frames into the texture (read back 2.8 % lit over 831 renders). The headless suite ran
+  the tiles window over the whole screen, where the clip played whole; the owner's terminal
+  beside it halved the window and stacked the tiles. How libmpv gets into that state is not
+  known: an mpv tile at the same size, and a plain window resized while playing, draw whole
+  frames.
+- Fix: (this commit) a view tile renders no video until its area is known; `viewtile`'s new
+  check (a window beside, four shots of the clip's cell, each at least 90 % lit) FAILs on 0.6.74
+  (5, 5, 3, 3 %) and PASSes on the fix (100 % each).
+- Lesson: an embedded video renders at the size of the area it is drawn in, never at a
+  fallback; GUI checks also run at the window shapes the owner uses (a terminal beside), not
+  only over the whole screen.
+
 ## 2026-11-08 - h111.sh showed the owner a false CHECK FAIL (short)
 - What failed: h111.sh's count of alt+m's marks printed 0 and "CHECK FAIL" while the marks
   worked (the owner saw the dots on the last five cells).

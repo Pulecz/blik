@@ -2532,6 +2532,52 @@ def viewtile_part(rig, kb):
         for p in reversed(procs):
             p.stop()
         (SCRATCH / "viewtile.out").write_text("\n".join(w.out) + "\n")
+    viewtile_beside(rig, folder, env, cfg, pics)
+
+
+def viewtile_beside(rig, folder, env, cfg, pics):
+    """H-112: with another window beside it the tiles window is half the screen and its two tiles stack;
+    a view tile's clip must fill its cell. 0.6.74 rendered the view's first frames at the window's size
+    (its cell not yet known) and libmpv drew broken frames for good after: a few lit rectangles, the
+    rest black. Four shots of the clip's cell 1 s apart, each at least 90 % lit (the CC0 AV1 aerial of
+    the owner's test when present: night, so "lit" is any channel over 12)."""
+    drv = rig.driver_env()
+    av1 = ROOT / "bench" / "images" / "public-videos-1" / "vhd-leningradskaya-aerial-av1.mkv"
+    clip = folder / ("b-aerial.mkv" if av1.exists() else "b-clip.mkv")
+    shutil.copy(av1 if av1.exists() else CLIPS / "h264-1080p60.mkv", clip)
+    win = folder / "b.sock"
+    procs = []
+    try:
+        # the neighbour: a plain blik on a picture splits the workspace as the owner's terminal did
+        n = Proc([str(BLIK), "--config", cfg, str(pics[0])], env)
+        procs.append(n)
+        wait_for(lambda: focused_pid(drv) == n.proc.pid, 10)
+        w = Proc([str(BLIK), "--verbose", "--keys=mpv", "--tiles", "--config", cfg, f"--input-ipc-server={win}"],
+                 env)
+        procs.append(w)
+        wait_for(lambda: win.exists(), 5)
+        procs.append(Proc([str(BLIK), f"--tile-into={win}", "--tile-view", "--keys=mpv", "--config", cfg,
+                           f"--input-ipc-server={folder / 'b1.sock'}", str(pics[1])], env))
+        time.sleep(1)
+        procs.append(Proc([str(BLIK), f"--tile-into={win}", "--tile-view", "--keys=mpv", "--config", cfg,
+                           f"--input-ipc-server={folder / 'b2.sock'}", str(clip), str(pics[0])], env))
+        up = wait_for(lambda: w.lines("blik: tile 2 view up") and len(tile_rects(w)[2]) == 2, 10)
+        time.sleep(3)
+        x, y, ww, wh = window_rect(drv, w.proc.pid)
+        rects = sorted(tile_rects(w)[2], key=lambda r: (r[1], r[0]))
+        lit = []
+        if up and len(rects) == 2:
+            r = rects[1]
+            for _ in range(4):
+                px = pixels(drv, int(x + r[0] + 4), int(y + r[1] + 4), int(r[2] - 8), int(r[3] - 8))
+                idx = range(0, len(px) - 2, 3 * 7)
+                lit.append(round(sum(1 for i in idx if max(px[i], px[i + 1], px[i + 2]) > 12) / len(idx), 3))
+                time.sleep(1.0)
+        check("beside another window, a view tile's clip fills its cell (each shot at least 90 % lit; H-112)",
+              len(lit) == 4 and min(lit) >= 0.9, (f"{ww}x{wh}", [tuple(int(v) for v in r) for r in rects], lit))
+    finally:
+        for p in reversed(procs):
+            p.stop()
 
 
 def viewmem_part(rig):

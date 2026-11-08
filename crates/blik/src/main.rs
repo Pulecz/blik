@@ -2651,7 +2651,16 @@ impl App {
             return;
         };
         let ppp = ctx.pixels_per_point();
-        let area = self.video_area.unwrap_or_else(|| ctx.content_rect());
+        // A view tile's area is its cell, known once its content has run (T-208): it never renders
+        // at the window's size first. libmpv drew broken frames for good after a first render at the
+        // window's size and the next at the cell's (H-112, POSTMORTEM 2026-11-08); the content asks
+        // for the next frame while the video has no texture.
+        let Some(area) = self
+            .video_area
+            .or_else(|| (self.host == Host::Window).then(|| ctx.content_rect()))
+        else {
+            return;
+        };
         let size = (
             (area.width() * ppp).round() as i32,
             (area.height() * ppp).round() as i32,
