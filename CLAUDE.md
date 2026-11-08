@@ -249,7 +249,10 @@ held key's repeats reach blik one per three refreshes, winit's timer (T-187, D-2
 H-109); B-65 asked of the kit (T-198).
 The image side again: T-091 split (D-251: the sort and mark-below to T-164, BRISQUE to T-199), the assess
 plugin's line in `i` on the 512 px area copy (D-252, journal 0259). T-164 ruled (D-253): shift+o sorts by
-sharpness, alt+m marks below the shown picture; the filters split to T-200. Next: T-164.
+sharpness, alt+m marks below the shown picture; the filters split to T-200.
+B-65 filed (journal 0260: the frame lines ruled out, T-198 done; blik's main thread and OSC script are T-201); a media library organizer's
+crashes (D-254 thumbfast names per core, T-202; D-255 `--log-file`, T-203) first, as 0.6.72; T-164's done-when agreed,
+next after them.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

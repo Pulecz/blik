@@ -77,7 +77,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-62 | 2026-11-07 | blik 0.6.67 + T-188 (3fb55a3's tree with the seeking count, binary sha256 e54329f8...; the manifest's head f355c90 is the repository's at the run's end, T-186's bench-only commit landed during it) vs mpv 0.41.0, `video-bench.py --rig headless --players blik,mpv --clips 'vhd-*-h264*' --pairs 3 --no-grid --tag b62` (both conditions) | desktop (headless) | section "B-62, desktop headless: 1080p H.264 in both conditions": `--judge` 6 PASS, 0 drops; blik / mpv fullscreen 1.44 / 1.44 / 1.50x, window 1.52 / 1.85 / 1.66x, +1.2 to +1.5 points of a core in both: the window's ratio is mpv's smaller draw, blik's extra is flat (T-190 closed); seek rows 18 / 18 valid a player (T-188); seek 10 s 308 / 101 ms (T-191) | 0245 |
 | B-64 | 2026-11-07 | blik HEAD with T-192 (the bench build of bb13d93's tree with the fix, uncommitted then, binary sha256 ed5dfb85...) vs mpv 0.41.0, B-63's command with `--tag b64`; before it the cause run, blik alone with the `blik: mpv wait` lines (`--players blik --pairs 1 --tag b64-cause`), and a first run on the fix that read a fake seek end (`b64-first.csv`, not the result) | desktop (headless) | section "B-64, desktop headless: the seek without the wait": 0 vo waits and 0 window-thread waits in 18 of 18 blik seeks; seek 10 s median blik 107 / mpv 104 ms, 2 s 105 / 104 (B-63: 314 / 114, 303 / 113); `--judge` 3 PASS, 0 drops; one video frame drawn per clip frame (T-126 holds); the cause run: every seek a 200-216 ms window-thread call into the core (T-192 done) | 0250 |
 | B-63 | 2026-11-07 | blik 0.6.68 (the bench build of c4f50fe, binary sha256 055ecf4b...; the manifests' head 4924eee is the docs commit after it) vs mpv 0.41.0, `video-bench.py --rig headless --players blik,mpv --clips 'vhd-*-h264*' --conditions fullscreen --pairs 3 --no-grid --frame-lines --mpv-log --tag b63`, then blik alone `--pairs 1 ... --tag b63-passes` with the egui passes in the seek records | desktop (headless) | section "B-63, desktop headless: where blik's seek time goes": 18 of 18 blik seeks wait out libmpv's vo 200 ms for a render (13 once, 5 twice), mpv's 0 of 18; blik = mpv's time + 200 ms a wait; blik runs no egui pass from 0-22 ms after the send until the wait ends; the render call 0.14 ms median (T-191 done, T-192) | 0249 |
-| B-65 | 2026-11-07 | blik 0.6.70 (B-60's build 6557358, `target/b60/blik` on desktop) vs mpv 0.41.0, `video-bench.py --players mpv,blik --clips 'vhd-granvia-snow-av1*' --conditions fullscreen --pairs 5 --no-grid --tag b65` after one unrecorded warm-up pair (`--tag b65-warmup`): B-61's AV1 step without `--frame-lines` | laptop | asked of bench_kit (handoff 2026-11-07): T-198, whether B-61's 1.82x CPU is the frame lines' cost (B-55 without them 1.27x on 0.6.63) | - |
+| B-65 | 2026-11-07 | blik 0.6.70 (B-60's build 6557358, `target/b60/blik` on desktop) vs mpv 0.41.0, `video-bench.py --players mpv,blik --clips 'vhd-granvia-snow-av1*' --conditions fullscreen --pairs 5 --no-grid --tag b65` after one unrecorded warm-up pair (`--tag b65-warmup`): B-61's AV1 step without `--frame-lines` | laptop | section "B-65, laptop's AV1 without the frame lines": CPU blik / mpv 12.2 / 7.0 % = 1.75x, `--judge` FAIL (B-61 with the lines 12.4 / 6.8; B-55 on 0.6.63 9.2 / 7.2): the lines cost no CPU that shows, T-198 done; blik's main thread 5.8 % (B-55 4.0) and its `lua/osc` thread 2.3 % (mpv's own 1.0) carry the growth (T-201); 0 drops for both | 0260 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -551,6 +551,31 @@ The boxes:
   none shows as a drop or a frame gap over 33 ms. testpc's sway logged 3 libinput "event
   processing lagging behind" lines for the bench keyboard in B-60 (B-57's window: 2); z20's
   nothing.
+
+## B-65, laptop's AV1 without the frame lines (2026-11-08)
+bench_kit ran B-61's AV1 step again without `--frame-lines` (bench_kit journal 0120; its
+handoff of 2026-11-08, applied in journal 0260): blik 6557358 (0.6.70, B-60's build,
+`target/b60/blik`, sha256 77a06dd2... checked before the start), mpv 0.41.0, laptop's own
+screen, the kit's preflight and load gate. The warm-up pair (`--tag b65-warmup`) 00:17:43-00:18:13,
+the long step 00:18:14-00:20:35, both rc 0; 90 of 90 rows valid (warm-up 18 of 18), no `probe
+died`, `hwdec vaapi` on every run. Files on desktop under
+`~/tmp/bench-2026-11-08/laptop/blik-b65/image_viewer_organizator/bench/results/`
+(`2026-11-08-laptop-videos-b65.csv` with its manifest and package list, the warm-up's, and
+`b65-judge.txt`).
+- CPU per pair: blik 12.1, 11.9, 12.5, 12.2, 12.2 (median 12.2 %); mpv 6.6, 7.1, 7.0, 7.3, 7.0
+  (median 7.0 %); `--judge` FAIL, 1.75x, +5.2 points. B-61 with the lines: 12.4 / 6.8; B-55
+  (0.6.63): 9.2 / 7.2. The lines cost no CPU that shows here; blik rose 3.0 points since 0.6.63,
+  mpv did not move.
+- Per thread, medians of 5 pairs (now / B-61 / B-55): blik's main thread 5.8 / 5.8 / 4.0;
+  blik's `lua/osc` 2.3 / 2.3 / 1.2; blik's `core` 3.0 / 3.0 / 2.8; blik's `vo` 0.5 / 0.5 / 0.5;
+  mpv's core 2.5 / 2.3 / 2.5; mpv's `vo` 3.1 / 3.0 / 3.1; mpv's `lua/osc` 1.0 / 1.0 / 1.0. Of
+  blik's 3.0 points, the main thread carries 1.8 and libmpv's OSC script 1.1 (why: T-201).
+- Drops 0 for both in every pair and the warm-up (719 frames). First frame blik 512 ms, mpv
+  206. Seek 10 s blik 198 / mpv 121 ms, 2 s 35 / 31 (B-61: 136.5 / 179.0 and 27.6 / 27.3).
+- The box: governor performance, kernel 6.18.60-lts, 46.8 h up; foreign cores 0.08 mean, 0.30
+  peak; clock median 400 MHz, 142 s under half clock (B-61 the same), peak 57 C, no throttle;
+  the package list equals B-61's. sway logged 6 "Page-flip failed on output eDP-1" in the long
+  step (B-61 2, B-55 7), none showing as a drop.
 
 ## B-62, desktop headless: 1080p H.264 in both conditions (2026-11-07)
 For T-188 (every seek row valid with the seeking count) and T-190 (z20's window FAIL, B-59: does
