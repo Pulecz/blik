@@ -28,7 +28,8 @@ test:
     cargo test --workspace --features blik/heif,blik/libwebp,blik/wasm
 
 # Rust KB testing-and-audits.md#run-the-tests-the-way-the-package-build-runs-them
-# the tests as the package build runs them: release mode, then on a pty; before each `just dist`
+# the tests as the package build runs them: release mode, then on a pty. Not in the release flow since
+# D-258 (makepkg's check() is the package's gate); for a hunt after a check() failure.
 test-package:
     cargo test --workspace --release --features blik/heif,blik/libwebp,blik/wasm
     script -qec 'cargo test --workspace --features blik/heif,blik/libwebp,blik/wasm' /dev/null

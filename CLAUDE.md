@@ -255,7 +255,8 @@ T-201); a media library organizer's crashes first: D-254 thumbfast names per cor
 its helpers, T-204), D-255 `--log-file` (T-203 done, journal 0262); with T-091 = 0.6.72 TAGGED (H-110).
 Luminary took `blik-assess-v1` (luminer:D-019) and dropped its BRISQUE; blik writes no sidecar until its T-007 (D-256).
 T-164 sort by sharpness (shift+o) and mark below (alt+m) done (D-257, journal 0263, B-66:
-16 ms a photo on six workers); mpv_tweaking's guardian removes blik's per-core names, its HDR note is T-206.
+16 ms a photo on six workers) = 0.6.73 for H-111; mpv_tweaking's guardian removes blik's per-core names, its HDR
+note is T-206. One run per suite in a release (D-258: no test-package, installed-test picks suites by area).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
@@ -488,10 +489,10 @@ file in the KB's root: the KB pulls it with `make intake`.
 - `git add` explicit paths, never `-A`. Push only when asked.
 - Release (D-032, D-052, /pkgbuild skill + make-dist.md): a shipped-bug fix or finished
   milestone gets its `chore(release)` bump unasked (Cargo.toml + Cargo.lock + dist/PKGBUILD
-  pkgver, pkgrel=1; packaging-only change = pkgrel + 1) -> the agent runs `just test-package`
-  (release-mode and pty tests, as makepkg's check() runs them), `namcap dist/PKGBUILD`,
-  then `just build` (D-228: `just dist`, then `makepkg -f -C -c` in dist/, no root; only the
-  agent runs makepkg there, since two runs in one dist/ clobbered each other on 2026-09-01),
+  pkgver, pkgrel=1; packaging-only change = pkgrel + 1) -> the agent runs `namcap
+  dist/PKGBUILD`, then `just build` (D-228: `just dist`, then `makepkg -f -C -c` in dist/, no
+  root; only the agent runs makepkg there, since two runs in one dist/ clobbered each other on
+  2026-09-01; its check() is the package's test gate, no `just test-package` before it, D-258),
   namcap on the built package and `just installed-test` on its binary -> the OWNER runs only
   `sudo pacman -U` on the named package and tests it -> the agent checks /usr/bin/blik is
   that binary (sha256) -> tag vX.Y.Z on the owner's confirm. Never tag on `cargo run` alone
@@ -511,6 +512,13 @@ file in the KB's root: the KB pulls it with `make intake`.
   --all-targets` with `--features blik/heif,blik/libwebp,blik/wasm` and with
   `--no-default-features` (zero warnings), `just fmt-check`. Docs-only and justfile-only
   commits skip them; `just docs-check` + `just ascii-check` cover those.
+- One run per suite (D-258): the headless suites (plugin, ipc, compare, collage, video, chrome,
+  dialog) run once per release, on the packaged binary through `just installed-test`, which
+  picks the suites whose area changed since the last tag (`DRY=1` prints the pick); not also on
+  the dev build. A suite run while a feature is built (its own new cases) is part of the build,
+  not a release check. Reason: the owner, 2026-11-08: "every release, 20 minutes of tests,
+  this is getting crazy" (0.6.73 measured 14 min; the same 546 tests ran three times, plugin-test
+  four).
 - Videos (D-199): every build and `just test` keep the package's features (`video` adds no
   crate, and glow is the default renderer only with it). `just video-test` runs for changes to
   video code (crates/blik/src/video.rs, blik-core `videotools`, main.rs's video parts,
@@ -566,7 +574,8 @@ first, then only the DESIGN sections the current step names.
 - `just installed-test [BLIK]` - the headless suites against /usr/bin/blik (or BLIK), once per
   version; the agent's, on the packaged binary before the owner's install (D-188, D-228). It
   reads the rig's load check first (`scripts/rig-preflight.py`: foreign busy cores, not load1).
-  The video part only on video changes (`VIDEO=auto|1|0`, D-249).
+  The video part only on video changes (`VIDEO=auto|1|0`, D-249), the plugin / ipc / compare /
+  collage parts by their areas (D-258; `SUITES="..."` forces a list, `DRY=1` prints it).
 - `just clean` - the workspace, every spike's own target/ (nested ones too) and bench/scratch.
 - `just dist` - the committed tree into dist/blik-<ver>.tar.gz (refuses dirty / drifted;
   `ALLOW_DIRTY=1 just dist`); `just build` (dist + `makepkg -f -C -c`) and `just install` (build +
