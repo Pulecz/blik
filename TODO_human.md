@@ -22,6 +22,17 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-114** (2026-11-08, T-209 done) blik 0.6.76: the video collage. Up to six collage
+  cells play their videos; the sound follows the selection; the wheel over a cell sets that
+  cell's volume; Enter plays one full size. The session built the package, ran the headless
+  suites on its binary, and replayed the script's route and a shorter one on it (both CHECK
+  ok). The script makes `~/tmp/blik_test/h114` (two CC0 photos and six CC0 1080p clips,
+  linked) and removes it at the end; the log keeps answers and counts only.
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.76-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h114.sh` (it shows the keys:
+     w, Right three times, the wheel down over the selected cell, Enter, Enter, w, q; two
+     y / n questions)
+  Report back: "done", plus anything that looked wrong.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

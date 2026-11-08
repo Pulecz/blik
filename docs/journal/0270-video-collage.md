@@ -113,6 +113,18 @@ scrolls wheel down to lover their volume or mute them themselves"; a video loops
 - **Assumed:** each view tile's collage having its own cap is fine. **Would break if:** two or
   more view tiles open collages of videos (up to 12+ cores); a written limit.
 
+## The release (0.6.76)
+- Package `dist/blik-0.6.76-1-x86_64.pkg.tar.zst`, its binary sha256 689bd6d2...; namcap on the
+  PKGBUILD prints only the known "Missing url", on the package the known dlopen warnings.
+- `just installed-test` on the package's binary: chrome 33/33, dialog 31/31, video 185/185 in
+  278 s (17 of 27 parts picked by area, D-263: under D-231's 300 s again; slowest tools 60 s,
+  keys 57 s, collagevideo 50 s), ipc 266/266, collage 59/59; plugin and compare skipped (no
+  change since v0.6.75).
+- h114.sh replayed headless on the package, a window beside it as the owner's terminal: the
+  script's route (w, Right x3, 12 wheel notches down, Enter, Enter, w, q: volume 100 -> 76)
+  and a minimal one (w, Right x2, Enter, Enter, 10 notches, q with the collage open, exit 0);
+  `sh h114.sh --count` printed CHECK ok on both. Each count is one feature, `>= 1`.
+
 ## How to verify
 - `PARTS=collagevideo just video-test` (about 50 s).
 - By hand: a folder with a photo first and a few clips, `blik FOLDER`, `w`; the arrows move the

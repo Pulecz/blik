@@ -264,10 +264,13 @@ Standard 2.17.1 (journal 0265). a media library organizer round 0342: Esc never 
 the grid on a video (T-207, D-259, journal 0266); view tiles, a tile that is a whole blik view (T-208,
 D-260, journal 0267, B-67) = 0.6.74, never tagged: its H-112 found a view tile's clip as a few
 rectangles on black beside another window (fixed, POSTMORTEM 2026-11-08) = 0.6.75 TAGGED (H-113); the video
-collage T-209 waits on the owner's ruling (D-248 reopened).
+collage T-209 ruled (D-262; D-248 superseded).
 POSTMORTEM forces no earlier rewrite (journal 0268); the order is the image side, all tasks, the video
 side, polish of both, then a possible readability rewrite (D-261, T-109). A video's info in blik's `i`
 overlay is T-211. A release step is estimated at 15 minutes or more.
+The release's video suite by part, times and skips by area (T-212, D-263, journal 0269); the video
+collage, up to six cells play their videos, Enter / w / Esc on a full-size cell the collage's (T-209,
+D-262, journal 0270, `PARTS=collagevideo just video-test` 21 checks) = 0.6.76 for H-114.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
