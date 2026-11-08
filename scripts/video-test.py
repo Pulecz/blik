@@ -2805,11 +2805,12 @@ def collagevideo_part(rig, kb, ptr):
         ended = wait_for(lambda: len(b.lines("blik: collage cell stop ")) >= stops + live, 4)
         check("w closes the collage and every cell's core ends", live == 6 and ended,
               (live, len(b.lines("blik: collage cell stop ")) - stops))
-        # ---- Esc closes it too; q quits with it open ----
-        # w closed it on the cursor's clip, where w is mpv's (panscan): < back to the photo a2 first
-        tap(b, "shift+comma")
+        # ---- w on the clip opens it again (D-264); Esc closes it too; q quits with it open ----
+        on = len(b.lines("blik: collage on"))
         tap(b, "w")
-        wait_for(lambda: len(collage_playing(b)) == 6, 15)
+        again = wait_for(lambda: len(b.lines("blik: collage on")) > on and len(collage_playing(b)) == 6, 15)
+        check("w on the clip the collage closed on opens it again, six cells play (D-264)", again,
+              (len(b.lines("blik: collage on")) - on, len(collage_playing(b))))
         stops = len(b.lines("blik: collage cell stop "))
         tap(b, "Escape")
         esc = wait_for(lambda: len(b.lines("blik: collage cell stop ")) >= stops + 6, 4)
@@ -2819,6 +2820,22 @@ def collagevideo_part(rig, kb, ptr):
         code = exit_code(b.proc, 8)
         check("Esc closes the collage and its cores end; q with the collage open quits blik with 0",
               esc and code == 0, (esc, code))
+        # ---- a folder of clips only: w opens the collage by key (D-264) ----
+        only = SCRATCH / "collagevideo-only"
+        shutil.rmtree(only, ignore_errors=True)
+        only.mkdir(parents=True)
+        for k in (1, 2, 3):
+            os.link(folder / f"v{k}{Path(CV_CLIPS[k - 1]).suffix}", only / f"v{k}{Path(CV_CLIPS[k - 1]).suffix}")
+        b = start(only)
+        time.sleep(2.0)
+        tap(b, "w")
+        three = wait_for(lambda: len(plays(b)) >= 3, 15)
+        tap(b, "w")
+        shut = wait_for(lambda: len(b.lines("blik: collage cell stop ")) >= 3, 4)
+        check("a folder of three clips: w on the first opens the collage, three cells play, w closes it",
+              three and shut, (len(plays(b)), len(b.lines("blik: collage cell stop "))))
+        tap(b, "q")
+        exit_code(b.proc, 8)
         # ---- --tile-sound=all: blik mutes none ----
         b = start("--tile-sound=all", folder)
         wait_for(lambda: b.lines("blik: first-paint"), 15)

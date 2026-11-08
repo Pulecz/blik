@@ -107,9 +107,11 @@ scrolls wheel down to lover their volume or mute them themselves"; a video loops
 - **Assumed:** a full-size cell needs only Enter / `w` / Esc from the collage. **Would break
   if:** someone expects the collage's arrows to step cells while a video is full size; they
   seek in the video (mpv's keys, as D-262 says).
-- **Known gap (an owner question):** `w` on a video is mpv's panscan (`[keys.video]` has no
-  `w`), so a folder of videos only opens the collage through the socket (`blik-collage`) or a
-  config binding; with a picture in the list, `w` on it opens it.
+- **Known gap (an owner question; RULED 2026-11-08, D-264: `w` on a video opens it,
+  T-213):** `w` on a video is mpv's panscan (`[keys.video]` has no `w`), so a folder of
+  videos only opens the collage through the socket (`["blik","collage"]`; `blik-collage`
+  is the read-only page property, corrected) or a config binding;
+  with a picture in the list, `w` on it opens it.
 - **Assumed:** each view tile's collage having its own cap is fine. **Would break if:** two or
   more view tiles open collages of videos (up to 12+ cores); a written limit.
 
@@ -131,6 +133,15 @@ blik 0.6.76 installed (sha256 689bd6d2..., the package's), h114.sh run. Counts: 
 "cells, sound, wheel: y", "full size and back: y", notes "no". v0.6.76 tagged on 0bd9990.
 The known gap ruled: "w opens the collage on a video too, mpv's 'w' can be sacrified" (D-264,
 T-213).
+
+## `w` on a video (T-213, D-264)
+blik's video key table (`[keys.video]`) holds the few keys blik keeps on a video; every other key
+goes to mpv. `w` joins it as `collage`, and the shipped config template lists it (a unit test
+checks the template against the built-in keys). `--keys=mpv` keeps it. mpv's own `w` (panscan
+-0.1) is given up there; `W` stays mpv's, and `[keys.video] w = "none"` gives `w` back. The
+`collagevideo` part now opens the collage again from the clip it closed on, and from a folder
+of three clips (`PARTS=collagevideo,keys,mpvkeys` 71/71); the `?` help lists `w` among blik's
+video keys and not among mpv's (unit test).
 
 ## Report to a media library organizer
 `../a media library organizer/image_viewer_organizator_handoff.md` (2026-11-08, for its T-719):

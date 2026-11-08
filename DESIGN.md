@@ -2110,7 +2110,8 @@ IPC, or an image set. Cull keys inside a collage wait until the owner has used i
     again on return. While full size the collage's `collage_open` (Enter, back to the page)
     and `collage` (w, Esc, out) come before `[keys.video]`, where Enter opens the grid and Esc
     quits (found by the suite part, 2026-11-08); Shift+Enter / F8 still open the grid. No other
-    key reaches a cell's core.
+    key reaches a cell's core. `w` on a video opens the collage too, so a folder of only
+    clips opens it by key; mpv's own `w` (panscan) is given up there (D-264).
   - The slideshow replaces a video cell only after its video played once to its end (pages:
     the page waits for its longest playing video; rolling: the oldest cell waits for its
     video), never cut by a picture's seconds.

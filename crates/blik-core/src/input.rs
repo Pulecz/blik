@@ -1487,6 +1487,8 @@ impl Keymap {
             (s(Enter), ToggleGrid),
             (p(Char('t')), ToggleTree),
             (p(Tab), TreeHop),
+            // the collage from a video too (D-264): mpv's w (panscan -0.1) is given up, W stays mpv's
+            (p(Char('w')), CollageToggle),
             (p(F(10)), MenuBar),
             (p(F(11)), ToggleFullscreen),
             (p(Char('?')), Help),
@@ -2153,6 +2155,26 @@ mod tests {
         assert_eq!(take(Key::Space), None);
         assert_eq!(take(Key::Char('v')), None);
         assert_eq!(take(Key::Char('q')), None);
+    }
+
+    #[test]
+    fn w_on_a_video_is_the_collage_and_never_mpv_s() {
+        // D-264: the owner gave up mpv's w (panscan -0.1) for it; W stays mpv's
+        let km = Keymap::defaults();
+        let w = KeyChord::plain(Key::Char('w'));
+        assert_eq!(km.lookup(Mode::Video, &w), Some(Command::CollageToggle));
+        assert!(km.video_takes(&w, false));
+        // the `?` help: among blik's video keys, never among mpv's
+        assert!(km
+            .bindings(Mode::Video)
+            .contains(&("w".to_string(), Command::CollageToggle)));
+        assert!(!km
+            .mpv_video_keys(false)
+            .iter()
+            .any(|(keys, _)| keys.contains(&"w")));
+        let mut mpv = Keymap::defaults();
+        assert_eq!(mpv.apply_profile(KeyProfile::Mpv), Vec::<String>::new());
+        assert_eq!(mpv.lookup(Mode::Video, &w), Some(Command::CollageToggle));
     }
 
     #[test]

@@ -20,7 +20,8 @@ pictures to a page, four layouts; up to six of its videos play in their cells), 
 overlay. Videos in a folder are part of the same list: they
 play in blik's window through libmpv (the core of mpv), with mpv's keys, mouse, on-screen
 controller and config (`~/.config/blik/mpv/`), while blik keeps its file keys (`< >` previous /
-next file on pictures and videos alike, Delete, the cull digits, Ctrl+M mark); a video's end
+next file on pictures and videos alike, Delete, the cull digits, Ctrl+M mark, w the collage); a
+video's end
 goes on to the next file (`[video] at_end = "stay"` holds it), Left held a second at its start
 goes back, and the grid shows a frame of each video; a build without the `video` feature lists
 none. On a video, alt+x opens the video tools (ffmpeg): cut mpv's A-B range fast (from the
