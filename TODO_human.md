@@ -22,15 +22,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-108** (2026-11-07, tags 0.6.71; closes T-197, T-195) blik 0.6.71: the last video rows. Up or
-  Right past a video's end now acts at once, as in `mpv --no-config` (0.6.70 took 0.3 to 2 s:
-  libmpv decoded to the last frame first); under `--keys=mpv` a video takes mpv's Esc and Enter
-  too: Esc leaves fullscreen and never quits, Enter goes to the next file (journals 0255,
-  0256). The session built the package and ran the headless suites on it (D-228); you install
-  it and look.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.71-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h108.sh` (about 2 minutes; it stops at
-     each GUI step and asks y / n; the log keeps only your answers)
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

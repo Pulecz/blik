@@ -47,3 +47,10 @@ Shift+Enter still open the grid on a picture).
 
 ## How to verify
 - `PARTS=mpvkeys just video-test`; `cargo test -p blik-core mpv_profile`.
+
+## The owner's package test (H-108, 2026-11-08)
+- The installed package 0.6.71-1: `blik --version` CHECK ok; /usr/bin/blik sha256 e82bfc2d... is
+  the binary the installed-test ran on (D-228). Tagged v0.6.71 (0a62df1).
+- The clip alone (T-197): Up past the end, blik closes as fast as `mpv --no-config`: yes.
+- `--keys=mpv` on a video (T-195): Esc leaves fullscreen and blik stays open: yes; Enter shows
+  the next photo: yes. Notes: none.
