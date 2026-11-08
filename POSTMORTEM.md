@@ -46,6 +46,21 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-08 - h113.sh showed the owner a false CHECK FAIL, the third in a day (short)
+- What failed: h113.sh printed "CHECK FAIL: expected ... grid on 2, grid off 2" while every
+  feature worked (the owner: "H-113 great success!!", all three questions yes).
+- Caught by: the owner's h113.log: `grid on 1, grid off 1`; the owner opened the grid in the
+  photos' tile and not in the clip's, then pressed Tab back and forth.
+- Cause: the count asked for one grid per tile (`>= 2`), a route again: h111's lesson ("count
+  that the key acted") was applied per tile, not per feature. The headless replay pressed the
+  script's own route, so it passed; no replay tried another order or fewer keys.
+- Fix: the OWNER TESTS rule in CLAUDE.md (this commit): a count is per feature, never per tile
+  or step, and checks `>= 1`; an answer that is neither y nor n is asked again (h113's "u" for
+  yes); before handover the scripted route and a minimal one (each key once, another order) are
+  both replayed on the package and both print CHECK ok. h114 is the first under it.
+- Lesson: one headless replay of the script's own route proves the script, not the person; the
+  check must hold on the shortest route that shows each feature.
+
 ## 2026-11-08 - A view tile's clip showed a few lit rectangles, the rest black (short)
 - What failed: blik 0.6.74's view tile drew the CC0 AV1 aerial clip as a few lit rectangles on
   black in the owner's H-112, on every try (reload, the grid on and off).

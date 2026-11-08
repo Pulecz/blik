@@ -263,7 +263,7 @@ note is T-206. One run per suite in a release (D-258: no test-package, installed
 Standard 2.17.1 (journal 0265). a media library organizer round 0342: Esc never quits the tiles window, F8 / Shift+Enter
 the grid on a video (T-207, D-259, journal 0266); view tiles, a tile that is a whole blik view (T-208,
 D-260, journal 0267, B-67) = 0.6.74, never tagged: its H-112 found a view tile's clip as a few
-rectangles on black beside another window (fixed, POSTMORTEM 2026-11-08) = 0.6.75 for H-113; the video
+rectangles on black beside another window (fixed, POSTMORTEM 2026-11-08) = 0.6.75 TAGGED (H-113); the video
 collage T-209 waits on the owner's ruling (D-248 reopened).
 POSTMORTEM forces no earlier rewrite (journal 0268); the order is the image side, all tasks, the video
 side, polish of both, then a possible readability rewrite (D-261, T-109). A video's info in blik's `i`
@@ -354,7 +354,12 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   (D-228), never the owner (owner 2026-10-17: "I don't want to wait 300s when I have to
   verify the funcionalit").
   Every key route is replayed headless before handing over; a count the owner may repeat is
-  checked with `>=`. A version mismatch stops the script (exit 1) with the `sudo pacman -U`
+  checked with `>=`. A count is per feature, never per tile or per step, and checks `>= 1`;
+  before handover the scripted route AND a minimal route (each feature's key once, in another
+  order) are both replayed on the package and both print CHECK ok; an answer that is neither
+  y nor n is asked again. Reason: h110, h111 and h113 printed false CHECK FAILs on one day
+  (POSTMORTEM 2026-11-08); the owner: "Just do the test properly, at least next round".
+  A version mismatch stops the script (exit 1) with the `sudo pacman -U`
   line to run first. Reason: h97 went on past its failed check, and the GUI step on the old
   binary read as "h97 broken" (POSTMORTEM 2026-11-06).
   The log filter passes whole lines only, so a question ends with a newline. A helper that

@@ -119,6 +119,12 @@ blik 0.6.74 installed (sha256 eff21d2c..., the package's), h112.sh run.
   (312 s, over D-231's 5 minutes), ipc 266/266; h113's route replayed headless with a window
   beside 7/7 (the clip 100 % lit before and after its grid).
 
+## The owner's test (H-113, 2026-11-08)
+blik 0.6.75 installed (sha256 8a32bcd5..., the package's), h113.sh run from a terminal beside
+the window. "H-113 great success!!": zoom and Esc yes, "clip whole: yes", "view tiles: yes",
+no notes. The script's CHECK FAIL was false (grid on 1: the owner opened the grid in one tile;
+POSTMORTEM 2026-11-08, the count rule fixed in CLAUDE.md). v0.6.75 tagged on c1c1f4a.
+
 ## How to verify
 - `PARTS=viewtile just video-test`; `PARTS=viewmem just video-test` for B-67.
 - By hand: `blik --tiles --input-ipc-server=/tmp/w.sock &`, then `blik --tile-into=/tmp/w.sock
