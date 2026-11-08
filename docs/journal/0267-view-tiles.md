@@ -114,7 +114,10 @@ blik 0.6.74 installed (sha256 eff21d2c..., the package's), h112.sh run.
 - **The counts:** collage off 0: the owner's `w` opened the collage and a Tab followed, so the
   collage was left another way. The count wanted one route again (POSTMORTEM, h111): h113
   counts the collage opening only.
-- 0.6.74 is never tagged; 0.6.75 carries the fix (H-113).
+- 0.6.74 is never tagged; 0.6.75 carries the fix (H-113). On the 0.6.75 package
+  (sha256 8a32bcd5...): `VIDEO=1 just installed-test` chrome 33/33, dialog 31/31, video 265/265
+  (312 s, over D-231's 5 minutes), ipc 266/266; h113's route replayed headless with a window
+  beside 7/7 (the clip 100 % lit before and after its grid).
 
 ## How to verify
 - `PARTS=viewtile just video-test`; `PARTS=viewmem just video-test` for B-67.
