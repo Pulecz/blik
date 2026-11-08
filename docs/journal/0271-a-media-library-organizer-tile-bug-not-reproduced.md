@@ -57,6 +57,16 @@ The owner's own play (21:45, three tiles): blik's stderr logs of the three helpe
   quoted title, an Opening line): none printed. Its `w` route (w, w, q) and a minimal one (w,
   q with the collage open) replayed on the package beside another window: CHECK ok both.
 
+## Report to a media library organizer
+a media library organizer round 0349 applied and answered in `../a media library organizer/image_viewer_organizator_handoff.md`
+(2026-11-08):
+- the bug named (H-112's few lit rectangles, fixed for view tiles in 0.6.75);
+- not reproduced on 0.6.76 plain tiles with a media library organizer's own launch, so nothing in a media library organizer's line is
+  known to cause it;
+- H-115 collects the owner's digest and description, and a later handoff follows;
+- `w` on a video opens the collage from 0.6.77 (D-264), `--keys=mpv` included; a tile's `w`
+  stays its mpv's.
+
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** "that tile bug" is H-112's few lit rectangles. **Would break if:** the owner
   meant something else (a control or a "button" drawn over a tile, uosc's for instance); H-115
