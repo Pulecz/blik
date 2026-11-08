@@ -125,6 +125,13 @@ scrolls wheel down to lover their volume or mute them themselves"; a video loops
   and a minimal one (w, Right x2, Enter, Enter, 10 notches, q with the collage open, exit 0);
   `sh h114.sh --count` printed CHECK ok on both. Each count is one feature, `>= 1`.
 
+## The owner's test (H-114, 2026-11-08)
+blik 0.6.76 installed (sha256 689bd6d2..., the package's), h114.sh run. Counts: cells played
+24, sound on a cell 7, a cell's volume changed 80, full size 3, back to the page 3: CHECK ok.
+"cells, sound, wheel: y", "full size and back: y", notes "no". v0.6.76 tagged on 0bd9990.
+The known gap ruled: "w opens the collage on a video too, mpv's 'w' can be sacrified" (D-264,
+T-213).
+
 ## Report to a media library organizer
 `../a media library organizer/image_viewer_organizator_handoff.md` (2026-11-08, for its T-719):
 - gate on the `video-collage` word;
