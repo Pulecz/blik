@@ -9,6 +9,9 @@ Live status: CLAUDE.md "Status". Actionable rows: TASKS.md (LLM) and TODO_human.
 The dated status log this section held until 2026-10-06 is in the journal (0009-0032). The
 milestones below keep their DONE markers; v1.0 is D-024 in the DESIGN decisions ledger.
 
+Order (D-261, 2026-11-08): the image side's tasks -> all tasks -> the video side -> polish of
+both -> then a readability rewrite (T-109), if one happens, before the public release.
+
 Next (D-158, 2026-10-13): T-081 big-JPEG first paint -> T-082 JPEG XL decoder spike + T-083
 WebP through libwebp -> spike S22, libmpv inside blik (T-104, D-164) -> the plugin line
 T-090..T-096, T-098..T-103 (D-160, D-163; its own TASKS section since 2026-10-24, D-196) ->

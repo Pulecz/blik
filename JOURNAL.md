@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0268 | 2026-11-08 | POSTMORTEM read against a rewrite: no entry caused by the code's shape; the order image side -> all tasks -> video side -> polish -> a possible readability rewrite (D-261) | (this) | 1, 9 |
 | 0267 | 2026-11-08 | T-208 view tiles: `--tile-view`, one blik view per tile drawn in a child Ui, its own socket, keys after `[keys.tiles]`; B-67 four views 1.01-1.03x one window's memory (D-260) | (this) | 25 |
 | 0266 | 2026-11-08 | T-207: Esc never quits the tiles window (both key sets; the profile over an old config), F8 / Shift+Enter the grid on a video under `--keys=mpv`, Shift+Enter the grid with blik's keys (D-259) | (this) | 25, 15 |
 | 0265 | 2026-11-08 | standard 2.16.6 -> 2.17.1: `waits on` status, size an appetite, the TASKS grep, rule 26's clause, rule 30 pauses, "land" reworded, calibration 0.15; the hook's interpreter merged by hand | (this) | - |
