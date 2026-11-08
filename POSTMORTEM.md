@@ -46,6 +46,21 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-08 - h110.sh showed the owner a false CHECK FAIL (short)
+- What failed: h110.sh step 4 counted blik's thumbnail files under the wrong pid and printed
+  "CHECK FAIL: 0 files" while blik worked (thumbnails on both tiles' bars).
+- Caught by: the owner, H-110: "yes they did, seekbar shows correctly, should it save files or
+  something?"
+- Cause: the script started blik as `scratch_env blik ... &` (a shell function); in a script
+  file `$!` of a backgrounded function is the subshell that runs it, not the program, so the
+  file names the count looked for carried the subshell's pid. The count was never run on the
+  rig before the handover.
+- Fix: this commit (docs only; h110.sh is gitignored and done); later hNN scripts start the
+  program itself with `&`, or `exec` it inside the function, and every count is dry-run on the
+  rig first. GUI KB lesson "In a shell script, `$!` of a backgrounded function is the subshell".
+- Lesson: a pid a check keys on is the program's own; prove it (`/proc/$P/comm`) before
+  counting by it.
+
 ## 2026-11-08 - The tiles shared thumbfast's thumbnail file; a blik window crashed (short)
 - What failed: blik's tiles window (0.6.58 to 0.6.71) ran every tile's thumbfast on one helper
   socket and one thumbnail file; a blik started with the `[a media library organizer]` profile died with SIGBUS in

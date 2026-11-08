@@ -252,7 +252,7 @@ plugin's line in `i` on the 512 px area copy (D-252, journal 0259). T-164 ruled 
 sharpness, alt+m marks below the shown picture; the filters split to T-200.
 B-65 filed (journal 0260: the frame lines ruled out, T-198 done; blik's main thread and OSC script are
 T-201); a media library organizer's crashes first: D-254 thumbfast names per core (T-202 done, journal 0261; a SIGTERM leaves
-its helpers, T-204), D-255 `--log-file` (T-203 done, journal 0262); with T-091 = 0.6.72 (H-110).
+its helpers, T-204), D-255 `--log-file` (T-203 done, journal 0262); with T-091 = 0.6.72 TAGGED (H-110).
 Luminary took `blik-assess-v1` (luminer:D-019) and dropped its BRISQUE; blik writes no sidecar until its T-007 (D-256).
 T-164's done-when agreed, next after them.
 

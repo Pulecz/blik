@@ -77,3 +77,18 @@ mpv opens the file when the core starts and truncates it, so a reused path holds
 - `PARTS=logfile just video-test`; `cargo test -p blik-core tile_flags`;
   `cargo test -p blik tile_log window_args`.
 - `blik --log-file=/tmp/b.log CLIP`, play, q; `head /tmp/b.log` shows mpv's version line.
+
+## The owner's package test (H-110, 2026-11-08)
+- `/usr/bin/blik` was the 0.6.72 package's binary (sha256 422e64d6...a944); tagged v0.6.72
+  on 0bd88ae.
+- `i` showed the assess line (journal 0259): "sharp 435, mean 117, blown 0.0 %, crushed
+  0.0 %, noise 3 / 3 / 3".
+- `blik --tiles` with the owner's own mpv folder and `--mpv-profile=a media library organizer` on two clips:
+  thumbnails on both tiles' bars, no crash until the owner closed it (T-202, journal 0261).
+- The script's own count of the thumbnail files said "CHECK FAIL: 0 files". The count was
+  wrong, not blik: h110.sh started blik through a shell function in the background, and in a
+  script file `$!` of a backgrounded function is the subshell that runs it, not blik, so the
+  count looked for names under the wrong pid (shown in a scratch script: the background pid
+  was `sh`, blik's stand-in its child). POSTMORTEM 2026-11-08. That the files carried blik's
+  names under the real profile is UNVERIFIED by this run; `PARTS=thumbnames just video-test`
+  (3/3) shows the names, and the thumbnails on both bars show each tile had its helper.
