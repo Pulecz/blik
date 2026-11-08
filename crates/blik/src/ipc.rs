@@ -822,7 +822,10 @@ impl App {
                 VideoValue::Is(v) if !v.is_null() => v,
                 VideoValue::Is(_) | VideoValue::NoVideo => json!(self.paused),
             },
-            Prop::Focused => json!(ctx.input(|i| i.focused)),
+            // a view tile (T-208): only while it also has the tiles window's focus
+            Prop::Focused => json!(
+                ctx.input(|i| i.focused) && (self.host == crate::Host::Window || self.tile_focused)
+            ),
             Prop::ImageDisplayDuration if self.slideshow => json!(self.slideshow_secs),
             Prop::ImageDisplayDuration => json!("inf"),
             Prop::ForceMediaTitle => json!(self.forced_title.clone().unwrap_or_default()),

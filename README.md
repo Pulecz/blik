@@ -33,9 +33,10 @@ video's shape in a grid, `centre` (tile 2 big in the middle) or `best` (the bigg
 tile; `--tiles=LAYOUT`, alt+l cycles them); Tab / shift+Tab and alt+arrows move the focus,
 every other key goes to the focused tile's mpv, a double click fills the window with a tile, q
 closes one, Esc never quits the tiles window (it returns a filled tile to its cell, else leaves
-fullscreen), and `[video] tile_sound` (or `--tile-sound=all|focused` for one window) plays
-the focused tile's sound (the default) or all of them; `PARTS=tiles just video-test` checks
-it headless. A controller adds tiles one by one with
+fullscreen), a `--tile-view` tile is a whole blik view (viewer, grid, collage, slideshow, its
+videos in blik's core; `PARTS=viewtile just video-test`), and `[video] tile_sound` (or
+`--tile-sound=all|focused` for one window) plays the focused tile's sound (the default) or all
+of them; `PARTS=tiles just video-test` checks it headless. A controller adds tiles one by one with
 `blik --tile-into=WINDOW_SOCKET --input-ipc-server=TILE_SOCKET`: the tiles window starts when
 none answers, each tile answers its own socket as one mpv would, and the command ends when its
 tile closes (`PARTS=tilesock just video-test`); `blik-tiles-layout` on any of the sockets sets

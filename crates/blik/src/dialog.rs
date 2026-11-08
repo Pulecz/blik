@@ -126,7 +126,7 @@ impl App {
             }
         };
         let mut picker = FileDialog::new()
-            .id(egui::Id::new("blik_file_dialog"))
+            .id(self.ui_id("blik_file_dialog"))
             .title(title)
             .initial_directory(dir.clone())
             .allow_file_overwrite(false)

@@ -820,6 +820,41 @@ struct App {
     save_rx: Option<dialog::SaveRx>,
     last_open_dir: Option<PathBuf>,
     last_save_dir: Option<PathBuf>,
+    /// The whole window, or one view tile of the tiles window (T-208, D-260).
+    host: Host,
+    /// A view tile's keys this frame: what the tiles window's own table left (the window reads the
+    /// keyboard once and feeds the focused view).
+    fed_chords: Vec<(KeyChord, bool)>,
+    /// A view tile: the window has the keyboard and this tile the focus (`focused` on its socket).
+    tile_focused: bool,
+    /// A view tile asked to close (its quit key, `quit` on its socket): the window closes it.
+    tile_quit: bool,
+    /// The window's: what a view tile is built from (eframe's context and GL, the config).
+    #[cfg(feature = "video")]
+    view_seed: Option<(ViewSeed, Box<blik_core::LoadedConfig>)>,
+    /// A view tile: the mute last set on its video's core for `tile_sound = "focused"` (None = a new
+    /// core, set it again).
+    #[cfg(feature = "video")]
+    tile_mute_set: Option<bool>,
+}
+
+/// Where a blik view draws (T-208, D-260): the whole window, or one tile of the tiles window (its
+/// number in the open order).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(feature = "video"), allow(dead_code))]
+enum Host {
+    Window,
+    Tile(usize),
+}
+
+/// What a blik view takes from eframe's start: the context (repaint wakes), the texture limit and,
+/// for videos, the OpenGL setup. The window keeps one to build view tiles later.
+#[derive(Clone)]
+struct ViewSeed {
+    ctx: egui::Context,
+    max_tex: u32,
+    #[cfg(feature = "video")]
+    video_setup: Option<video::GlSetup>,
 }
 
 /// How long an information line stays on the status line (H-59: "it stayed on for too long").
@@ -933,6 +968,71 @@ impl App {
                 println!("blik: renderer {name} (glow)");
             }
         }
+        // The four style knobs between "reactive" and a 2-12 Hz idle trickle (spike S6 gotcha 2): no
+        // panel / popup / modal animation, no text-cursor blink, no scroll animation. Tooltips are simply
+        // never used.
+        cc.egui_ctx.all_styles_mut(|s| {
+            s.animation_time = 0.0;
+            s.visuals.text_cursor.blink = false;
+            s.scroll_animation = egui::style::ScrollAnimation::none();
+        });
+        // GPU max texture dimension (wgpu defaults to 8192); larger images are downscaled before
+        // upload or shown in tiles (T-115). glow asks the driver and keeps at most wgpu's 8192, so
+        // both renderers take the same, tested path (radeonsi took a 1600x32000 strip whole: strip-test
+        // failed on it, journal 0170).
+        let max_tex = cc
+            .wgpu_render_state
+            .as_ref()
+            .map(|rs| rs.device.limits().max_texture_dimension_2d)
+            .or_else(|| {
+                use eframe::glow::HasContext;
+                // SAFETY: a plain integer query on eframe's current context
+                cc.gl.as_ref().map(|gl| unsafe {
+                    (gl.get_parameter_i32(eframe::glow::MAX_TEXTURE_SIZE) as u32).min(8192)
+                })
+            })
+            .unwrap_or(8192);
+        let seed = ViewSeed {
+            ctx: cc.egui_ctx.clone(),
+            max_tex,
+            // Videos play through libmpv on eframe's OpenGL renderer (D-179): keep what it needs.
+            #[cfg(feature = "video")]
+            video_setup: video_setup(cc),
+        };
+        // the tiles window builds each view tile from the window's config (T-208, D-260)
+        #[cfg(feature = "video")]
+        let view_cfg = Box::new(loaded.clone());
+        #[cfg_attr(not(feature = "video"), allow(unused_mut))]
+        let mut app = Self::build(
+            seed.clone(),
+            Host::Window,
+            playlist,
+            loaded,
+            cur_dir,
+            verbose,
+            start_grid,
+            started,
+        );
+        #[cfg(feature = "video")]
+        {
+            app.view_seed = Some((seed, view_cfg));
+        }
+        app
+    }
+
+    /// A blik view from the config: the window's own (`new`), or a view tile of the tiles window (T-208,
+    /// D-260), which shows no tree and remembers no folder.
+    #[allow(clippy::too_many_arguments)]
+    fn build(
+        seed: ViewSeed,
+        host: Host,
+        playlist: Playlist,
+        loaded: blik_core::LoadedConfig,
+        cur_dir: PathBuf,
+        verbose: bool,
+        start_grid: bool,
+        started: Instant,
+    ) -> Self {
         // The config-derived settings (the keymap, cull bins, and the [perf]/[cull]/[view] tunables).
         let keymap = loaded.keymap;
         let key_text = key_texts(&keymap);
@@ -950,9 +1050,8 @@ impl App {
             layout: loaded.video_tiles_layout,
             sound: loaded.video_tile_sound,
         };
-        // Videos play through libmpv on eframe's OpenGL renderer (D-179): keep what it needs.
         #[cfg(feature = "video")]
-        let video_setup = video_setup(cc);
+        let video_setup = seed.video_setup.clone();
         let targets = loaded.targets;
         let thumb_workers = loaded.thumb_workers;
         let thumb_cache = loaded.perf_thumb_cache;
@@ -1012,17 +1111,9 @@ impl App {
         let info_fields = loaded.info_fields;
         let mouse_click_navigates = loaded.mouse_click_navigates;
         let (sort, sort_reverse) = (loaded.sort, loaded.sort_reverse);
-        // The four style knobs between "reactive" and a 2-12 Hz idle trickle (spike S6 gotcha 2): no
-        // panel / popup / modal animation, no text-cursor blink, no scroll animation. Tooltips are simply
-        // never used.
-        cc.egui_ctx.all_styles_mut(|s| {
-            s.animation_time = 0.0;
-            s.visuals.text_cursor.blink = false;
-            s.scroll_animation = egui::style::ScrollAnimation::none();
-        });
         let mut tree_panel = tree::Panel::new(
             {
-                let ctx = cc.egui_ctx.clone();
+                let ctx = seed.ctx.clone();
                 move || ctx.request_repaint()
             },
             loaded.tree_counts,
@@ -1031,32 +1122,20 @@ impl App {
             verbose,
         );
         tree_panel.recent_max = loaded.tree_recent;
-        // A folder with no images shows the panel regardless: the tree is how the user leaves it.
-        if loaded.tree_open_on_start || playlist.is_empty() {
-            tree_panel.show(&cur_dir);
-        }
-        // The start folder is the most recent one (unless `[tree] recent = 0`).
-        if let Some(e) = tree_panel.remember(&cur_dir) {
-            eprintln!("blik: recent: {e}");
+        // A view tile has no tree and is no folder of the recent list (T-208, D-260).
+        if host == Host::Window {
+            // A folder with no images shows the panel regardless: the tree is how the user leaves it.
+            if loaded.tree_open_on_start || playlist.is_empty() {
+                tree_panel.show(&cur_dir);
+            }
+            // The start folder is the most recent one (unless `[tree] recent = 0`).
+            if let Some(e) = tree_panel.remember(&cur_dir) {
+                eprintln!("blik: recent: {e}");
+            }
         }
         // Wake the UI (a repaint) whenever a background decode lands - keeps idle CPU at ~0.
-        let ctx = cc.egui_ctx.clone();
-        // GPU max texture dimension (wgpu defaults to 8192); larger images are downscaled before
-        // upload or shown in tiles (T-115). glow asks the driver and keeps at most wgpu's 8192, so
-        // both renderers take the same, tested path (radeonsi took a 1600x32000 strip whole: strip-test
-        // failed on it, journal 0170).
-        let max_tex = cc
-            .wgpu_render_state
-            .as_ref()
-            .map(|rs| rs.device.limits().max_texture_dimension_2d)
-            .or_else(|| {
-                use eframe::glow::HasContext;
-                // SAFETY: a plain integer query on eframe's current context
-                cc.gl.as_ref().map(|gl| unsafe {
-                    (gl.get_parameter_i32(eframe::glow::MAX_TEXTURE_SIZE) as u32).min(8192)
-                })
-            })
-            .unwrap_or(8192);
+        let ctx = seed.ctx.clone();
+        let max_tex = seed.max_tex;
         let prefetch = Prefetcher::new(
             {
                 let ctx = ctx.clone();
@@ -1336,6 +1415,14 @@ impl App {
             save_rx: None,
             last_open_dir: None,
             last_save_dir: None,
+            host,
+            fed_chords: Vec::new(),
+            tile_focused: false,
+            tile_quit: false,
+            #[cfg(feature = "video")]
+            view_seed: None,
+            #[cfg(feature = "video")]
+            tile_mute_set: None,
         };
         // No refocus here: the first frame does it once the window's size is known (`want_pending`).
         app
@@ -1348,7 +1435,8 @@ impl App {
         if self.wait_before_quit() {
             return;
         }
-        if self.targets != self.targets_loaded && !self.exit_dialog {
+        // a view tile closes without the targets prompt: the window's own quit asks it (T-208)
+        if self.targets != self.targets_loaded && !self.exit_dialog && self.host == Host::Window {
             self.exit_dialog = true;
         } else {
             self.quit_now(ctx);
@@ -1404,8 +1492,71 @@ impl App {
     }
 
     fn quit_now(&mut self, ctx: &egui::Context) {
+        // a view tile's quit closes the tile, never the window (T-208, D-260)
+        if self.host != Host::Window {
+            self.tile_quit = true;
+            ctx.request_repaint();
+            return;
+        }
         self.quit_confirmed = true;
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+
+    /// A view tile's end (T-208): its video's core and its socket go (`shutdown` to its clients), as
+    /// the window's do at its exit.
+    #[cfg_attr(not(feature = "video"), allow(dead_code))]
+    pub(crate) fn view_close(&mut self) {
+        #[cfg(feature = "video")]
+        if let Some(v) = self.video.as_mut() {
+            v.close();
+        }
+        #[cfg(feature = "ipc")]
+        if let Some(st) = self.ipc.take() {
+            st.server.shutdown(Duration::from_millis(100));
+        }
+    }
+
+    /// A prompt with a text field is up (egui's widget focus is its).
+    fn prompt_open(&self) -> bool {
+        self.tree.prompt_open() || self.shrink_prompt.is_some() || self.dialog.is_some()
+    }
+
+    /// A prompt, picker, chooser or the help is up and takes every key (the key loop's gate): a view
+    /// tile then gets every key, the tiles' own included (T-208).
+    #[cfg_attr(not(feature = "video"), allow(dead_code))]
+    pub(crate) fn owns_keys(&self) -> bool {
+        self.prompt_open()
+            || self.exit_dialog
+            || self.crop.is_some()
+            || self.convert_chooser
+            || self.video_chooser_up()
+            || self.open_menu.is_some()
+            || self.bulk_prompt.is_some()
+            || self.help.is_some()
+            || self.first_run
+            || self.tree.recent_open()
+    }
+
+    /// A view tile's sound under `tile_sound = "focused"` (T-208): set on its video's core when it
+    /// changes, and again on a new core; a tile's own `m` holds until the focus moves.
+    #[cfg(feature = "video")]
+    pub(crate) fn tile_mute(&mut self, mute: bool) {
+        if self.tile_mute_set == Some(mute) {
+            return;
+        }
+        if let Some(v) = self.video.as_ref() {
+            v.set_soon("mute", if mute { "yes" } else { "no" });
+            self.tile_mute_set = Some(mute);
+        }
+    }
+
+    /// A modal's or picker's egui id: the window's plain name, a view tile's salted with its number, so
+    /// two tiles' prompts never share egui's memory (T-208).
+    fn ui_id(&self, name: &'static str) -> egui::Id {
+        match self.host {
+            Host::Window => egui::Id::new(name),
+            Host::Tile(n) => egui::Id::new(name).with(n),
+        }
     }
 
     /// The exit prompt's "save": write the state file, then quit; on failure stay open and say why.
@@ -1687,7 +1838,7 @@ impl App {
         let mut forget = false;
         let mut stay = false;
         let targets = self.targets.clone();
-        let modal = egui::Modal::new(egui::Id::new("exit_prompt")).show(ctx, |ui| {
+        let modal = egui::Modal::new(self.ui_id("exit_prompt")).show(ctx, |ui| {
             ui.heading("Cull targets changed this session");
             for (i, t) in targets.iter().enumerate() {
                 if let Some(p) = t {
@@ -2323,6 +2474,12 @@ impl App {
     }
 
     /// Video tiles are open (T-161, D-226): the viewer's one core and its keys stand aside.
+    /// A view tile with the focus has a text field up (T-208): the window leaves egui's focus alone.
+    #[cfg(not(feature = "video"))]
+    fn tiles_view_prompt_open(&self) -> bool {
+        false
+    }
+
     fn tiles_on(&self) -> bool {
         #[cfg(feature = "video")]
         return self.video_tiles.is_some();
@@ -2395,6 +2552,7 @@ impl App {
                     }
                     self.video_fs_win = None;
                     self.video_fs_heard = None;
+                    self.tile_mute_set = None;
                     self.video = Some(v);
                 }
                 Err(e) => {
@@ -3085,7 +3243,7 @@ impl App {
         let fallback = self.jpeg_lossy_fallback;
         let quality = self.jpeg_fallback_quality;
         let (mut all, mut only, mut cancel) = (false, false, false);
-        let modal = egui::Modal::new(egui::Id::new("bulk_prompt")).show(ctx, |ui| {
+        let modal = egui::Modal::new(self.ui_id("bulk_prompt")).show(ctx, |ui| {
             ui.heading(format!(
                 "{} {} images",
                 bulk_verb(p.op),
@@ -4036,6 +4194,15 @@ impl App {
             self.status_sticky = false;
             self.status_alert_shown = false;
         }
+        // A view tile has no tree (T-208, D-260).
+        if self.host != Host::Window
+            && matches!(
+                cmd,
+                Command::ToggleTree | Command::TreeHop | Command::Recent
+            )
+        {
+            return self.alert(format!("{}: no tree in a view tile", cmd.name()));
+        }
         // Anything but an immediate write-back press drops a pending lossy confirm (write_edit itself
         // re-checks the image + op, so a different write key simply raises a fresh warning).
         if !matches!(
@@ -4962,7 +5129,7 @@ impl App {
             (Some(a), Some(b)) => format!("A-B: {a:.1} s - {b:.1} s (c C w g use it)"),
             _ => format!("A-B not set: {}", blik_core::videotools::NEED_AB),
         };
-        let modal = egui::Modal::new(egui::Id::new("video_chooser")).show(ctx, |ui| {
+        let modal = egui::Modal::new(self.ui_id("video_chooser")).show(ctx, |ui| {
             ui.heading(format!("Video tools: {file}"));
             ui.label(ab);
             ui.label(blik_core::videotools::CHOOSER_HINT);
@@ -4992,7 +5159,7 @@ impl App {
         let n = self.playlist.action_targets().len();
         let mut done = false;
         let mut submit = false;
-        let modal = egui::Modal::new(egui::Id::new("shrink_prompt")).show(ctx, |ui| {
+        let modal = egui::Modal::new(self.ui_id("shrink_prompt")).show(ctx, |ui| {
             ui.heading(format!(
                 "Shrink {n} image{} into the export folder",
                 if n == 1 { "" } else { "s" }
@@ -5050,7 +5217,7 @@ impl App {
         };
         let rows = self.keymap.bindings(mode);
         let max_h = ctx.content_rect().height() * 0.75;
-        let modal = egui::Modal::new(egui::Id::new("key_help")).show(ctx, |ui| {
+        let modal = egui::Modal::new(self.ui_id("key_help")).show(ctx, |ui| {
             ui.heading(format!(
                 "Keys - {} (config: [keys.{}])",
                 mode.name(),
@@ -5195,7 +5362,7 @@ impl App {
             return;
         };
         let mut picked: Option<usize> = None;
-        let modal = egui::Modal::new(egui::Id::new("open_with_menu")).show(ctx, |ui| {
+        let modal = egui::Modal::new(self.ui_id("open_with_menu")).show(ctx, |ui| {
             ui.heading("Open with...");
             for (i, e) in entries.iter().enumerate() {
                 let Some(key) = blik_core::open_with::pick_key(i) else {
@@ -5226,7 +5393,7 @@ impl App {
             return;
         }
         let n = self.playlist.action_targets().len();
-        let modal = egui::Modal::new(egui::Id::new("convert_chooser")).show(ctx, |ui| {
+        let modal = egui::Modal::new(self.ui_id("convert_chooser")).show(ctx, |ui| {
             ui.heading(format!(
                 "Convert {n} image{} into the export folder",
                 if n == 1 { "" } else { "s" }
@@ -5263,19 +5430,35 @@ impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         #[cfg(feature = "ipc")]
         self.ipc_logic(ctx);
+        // each view tile's own socket (T-208)
+        #[cfg(all(feature = "ipc", feature = "video"))]
+        self.tiles_views_logic(ctx);
         #[cfg(not(feature = "ipc"))]
         let _ = ctx;
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.frame_ui(ui, Some(frame));
+    }
+}
+
+impl App {
+    /// One frame of a blik view, drawn into `ui`: the whole window, or a view tile's rectangle inside
+    /// the tiles window (T-208, D-260), which reads no keyboard of its own (the window feeds it) and
+    /// leaves the window's title, close button, dropped files, tree and bars to the window.
+    /// `frame` is None for a view tile: the tiles window renders its video frame earlier, in
+    /// `tiles_frame`, where eframe's frame is at hand.
+    pub(crate) fn frame_ui(&mut self, ui: &mut egui::Ui, frame: Option<&mut eframe::Frame>) {
+        let window = self.host == Host::Window;
         self.frame_start = Instant::now();
         let ctx = ui.ctx().clone();
-        // A video's frame, drawn into its texture before anything else paints (T-116).
+        // A video's frame, drawn into its texture before anything else paints (T-116); then the tiles'
+        // cores, each drawing into its own texture (T-161), and the view tiles' videos (T-208).
         #[cfg(feature = "video")]
-        self.video_frame(&ctx, frame);
-        // the tiles' cores, each drawing into its own texture (T-161)
-        #[cfg(feature = "video")]
-        self.tiles_frame(&ctx, frame);
+        if let Some(frame) = frame {
+            self.video_frame(&ctx, frame);
+            self.tiles_frame(&ctx, frame);
+        }
         #[cfg(not(feature = "video"))]
         let _ = frame;
         // The first frame knows the window: bound the first decodes by it before asking for any, so a
@@ -5284,7 +5467,11 @@ impl eframe::App for App {
         if self.want_pending {
             self.want_pending = false;
             let ppp = ctx.pixels_per_point();
-            let r = ctx.content_rect();
+            let r = if window {
+                ctx.content_rect()
+            } else {
+                ui.max_rect()
+            };
             self.limits = Limits {
                 fit: (
                     (r.width() * ppp).round().max(1.0) as u32,
@@ -5299,7 +5486,7 @@ impl eframe::App for App {
         }
         // T-056: what asked for this frame, per second (`blik: why: main.rs:3100=30 ...`); an idle window
         // draws no frame, so it prints nothing.
-        if self.verbose {
+        if self.verbose && window {
             for c in ctx.repaint_causes() {
                 let file = c.file.rsplit('/').next().unwrap_or(c.file);
                 self.repaint_tally.add(format!("{file}:{}", c.line));
@@ -5326,14 +5513,18 @@ impl eframe::App for App {
         }
         // Files dropped onto the window from outside (T-011); a drag from the grid onto the tree is a
         // different path (egui's own drag and drop, `drop_onto`).
-        let dropped: Vec<PathBuf> = ctx.input(|i| {
-            i.raw
-                .dropped_files
-                .iter()
-                .map(|f| f.path().to_path_buf())
-                .filter(|p| !p.as_os_str().is_empty())
-                .collect()
-        });
+        let dropped: Vec<PathBuf> = if !window {
+            Vec::new()
+        } else {
+            ctx.input(|i| {
+                i.raw
+                    .dropped_files
+                    .iter()
+                    .map(|f| f.path().to_path_buf())
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .collect()
+            })
+        };
         if !dropped.is_empty() && !self.exit_dialog {
             if self.verbose {
                 println!("blik: dropped {} path(s)", dropped.len());
@@ -5349,7 +5540,7 @@ impl eframe::App for App {
         }
         if !self.first_frame_done {
             self.first_frame_done = true;
-            if self.verbose {
+            if self.verbose && window {
                 println!("blik: t_first_frame={}", self.started.elapsed().as_millis());
             }
         }
@@ -5368,7 +5559,7 @@ impl eframe::App for App {
 
         // The window-close button: a ONE-FRAME flag. With changed targets, cancel it now and open the
         // prompt; the prompt's own quit sets `quit_confirmed` so it is never cancelled in turn.
-        if ctx.input(|i| i.viewport().close_requested()) && !self.quit_confirmed {
+        if window && ctx.input(|i| i.viewport().close_requested()) && !self.quit_confirmed {
             if self.cull.is_some() || self.edit_run.is_some() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.wait_before_quit();
@@ -5383,9 +5574,15 @@ impl eframe::App for App {
         // Nothing may hold egui's own widget focus (a menu button from last frame, a scrollbar): its focus
         // traversal would swallow Tab / arrows / Escape before the app saw them (spike S6 gotcha 3). The
         // one exception is the "new folder" text field while its prompt is up.
-        let prompt_open =
-            self.tree.prompt_open() || self.shrink_prompt.is_some() || self.dialog.is_some();
-        if !prompt_open {
+        let prompt_open = self.prompt_open();
+        // another view's text field may hold it: a view tile without the focus, or the window over a
+        // focused view tile with a prompt up (T-208)
+        let held_elsewhere = if window {
+            self.tiles_view_prompt_open()
+        } else {
+            !self.tile_focused
+        };
+        if !prompt_open && !held_elsewhere {
             if let Some(id) = ctx.memory(|m| m.focused()) {
                 ctx.memory_mut(|m| m.surrender_focus(id));
             }
@@ -5397,71 +5594,75 @@ impl eframe::App for App {
         // --- input: turn this frame's key presses into chords, look each up, run its command. A held key's
         // auto-repeat only drives movement-like commands (`Command::repeats`): riffle / zoom / pan repeat,
         // cull never does. RAW events, not the filtered `i.events`: egui's focus traversal claims Tab.
-        let chords: Vec<(KeyChord, bool)> = ctx.input(|i| {
-            // `<` and `>` have no egui key (an ISO layout's `<>` key sends none at all): they come
-            // from the typed text, on any layout (D-154), and the Comma / Period + shift key event
-            // the same press sends on a US layout is dropped.
-            let typed = |c: &str| {
+        let chords: Vec<(KeyChord, bool)> = if !window {
+            std::mem::take(&mut self.fed_chords)
+        } else {
+            ctx.input(|i| {
+                // `<` and `>` have no egui key (an ISO layout's `<>` key sends none at all): they come
+                // from the typed text, on any layout (D-154), and the Comma / Period + shift key event
+                // the same press sends on a US layout is dropped.
+                let typed = |c: &str| {
+                    i.raw
+                        .events
+                        .iter()
+                        .any(|e| matches!(e, egui::Event::Text(t) if t == c))
+                };
+                let (lt, gt) = (typed("<"), typed(">"));
                 i.raw
                     .events
                     .iter()
-                    .any(|e| matches!(e, egui::Event::Text(t) if t == c))
-            };
-            let (lt, gt) = (typed("<"), typed(">"));
-            i.raw
-                .events
-                .iter()
-                .filter_map(|ev| match ev {
-                    egui::Event::Key {
-                        key,
-                        pressed: true,
-                        modifiers,
-                        ..
-                    } if modifiers.shift
-                        && ((*key == egui::Key::Comma && lt)
-                            || (*key == egui::Key::Period && gt)) =>
-                    {
-                        None
-                    }
-                    egui::Event::Text(t) if t == "<" || t == ">" => Some((
-                        KeyChord::plain(Key::Char(if t == "<" { '<' } else { '>' })),
-                        false,
-                    )),
-                    egui::Event::Key {
-                        key,
-                        pressed: true,
-                        repeat,
-                        modifiers,
-                        ..
-                    } => to_core_key(*key).map(|k| {
-                        let mut mods = to_core_mods(*modifiers);
-                        // `?` arrives with shift held on most layouts; the binding is plain `?`.
-                        if k == Key::Char('?') {
-                            mods.shift = false;
+                    .filter_map(|ev| match ev {
+                        egui::Event::Key {
+                            key,
+                            pressed: true,
+                            modifiers,
+                            ..
+                        } if modifiers.shift
+                            && ((*key == egui::Key::Comma && lt)
+                                || (*key == egui::Key::Period && gt)) =>
+                        {
+                            None
                         }
-                        (KeyChord::new(k, mods), *repeat)
-                    }),
-                    // egui-winit turns ctrl+c (with or without shift) into a Copy event and sends
-                    // no key event for it; give the keymap its chord back (T-008).
-                    egui::Event::Copy => Some((
-                        KeyChord::new(
-                            Key::Char('c'),
-                            Mods {
-                                ctrl: true,
-                                shift: i.modifiers.shift,
-                                ..Mods::NONE
-                            },
-                        ),
-                        false,
-                    )),
-                    _ => None,
-                })
-                .collect()
-        });
+                        egui::Event::Text(t) if t == "<" || t == ">" => Some((
+                            KeyChord::plain(Key::Char(if t == "<" { '<' } else { '>' })),
+                            false,
+                        )),
+                        egui::Event::Key {
+                            key,
+                            pressed: true,
+                            repeat,
+                            modifiers,
+                            ..
+                        } => to_core_key(*key).map(|k| {
+                            let mut mods = to_core_mods(*modifiers);
+                            // `?` arrives with shift held on most layouts; the binding is plain `?`.
+                            if k == Key::Char('?') {
+                                mods.shift = false;
+                            }
+                            (KeyChord::new(k, mods), *repeat)
+                        }),
+                        // egui-winit turns ctrl+c (with or without shift) into a Copy event and sends
+                        // no key event for it; give the keymap its chord back (T-008).
+                        egui::Event::Copy => Some((
+                            KeyChord::new(
+                                Key::Char('c'),
+                                Mods {
+                                    ctrl: true,
+                                    shift: i.modifiers.shift,
+                                    ..Mods::NONE
+                                },
+                            ),
+                            false,
+                        )),
+                        _ => None,
+                    })
+                    .collect()
+            })
+        };
         // T-187: one line per frame under --verbose: when it started, the gap since the last one and
         // the key events it took (presses, repeats), so a riffle on a real screen shows where its
-        // steps go (counts and times only).
-        if self.verbose {
+        // steps go (counts and times only). The window's frames only: a view tile is part of one.
+        if self.verbose && window {
             let presses = chords.iter().filter(|(_, r)| !r).count();
             let since_ms = self.frame_prev_start.map_or(0.0, |p| {
                 self.frame_start.duration_since(p).as_secs_f32() * 1000.0
@@ -5684,7 +5885,7 @@ impl eframe::App for App {
             }
             // Video tiles (T-161, D-226): the focused tile's mpv takes every key blik does not keep.
             #[cfg(feature = "video")]
-            if key_mode == Mode::Tiles && self.tiles_key(&chord) {
+            if key_mode == Mode::Tiles && self.tiles_key(&chord, repeat) {
                 continue;
             }
             // A video (T-116, D-180): mpv takes every key blik does not keep.
@@ -5752,7 +5953,11 @@ impl eframe::App for App {
         let now = Instant::now();
         // `[view] slideshow_hover_pause`: the pointer over the window holds the time like a pause.
         if self.slideshow && self.slideshow_cfg.hover_pause {
-            let over = ctx.input(|i| i.pointer.has_pointer());
+            let over = if window {
+                ctx.input(|i| i.pointer.has_pointer())
+            } else {
+                ui.rect_contains_pointer(ui.max_rect())
+            };
             if over && !self.hover_held {
                 self.hover_held = true;
                 self.slide_timer.pause(now);
@@ -5796,10 +6001,13 @@ impl eframe::App for App {
                 None
             }
         });
-        // The menu bar and the toolbar (T-062) above the tree and the content.
-        self.draw_chrome(ui, &ctx);
+        // The menu bar and the toolbar (T-062) above the tree and the content: the window's, never a
+        // view tile's (T-208).
+        if window {
+            self.draw_chrome(ui, &ctx);
+        }
         // the tiles take the whole window (T-161): the tree stays hidden under them
-        let tree_shown = self.tree.open && !self.tiles_on();
+        let tree_shown = self.tree.open && !self.tiles_on() && window;
         if tree_shown {
             let inner = egui::Panel::left(egui::Id::new("tree_panel"))
                 .resizable(true)
@@ -6950,7 +7158,8 @@ impl App {
             (None, Some(src)) => format!("blik - {} ({})", src.label(), self.position_text()),
             (None, None) => "blik - (empty)".to_string(),
         };
-        if self.title_text != title {
+        // the window's title: a view tile's picture names no window (T-208)
+        if self.title_text != title && self.host == Host::Window {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.title_text = title;
         }
@@ -8432,6 +8641,8 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...>
   --tile-into=SOCK [--input-ipc-server=OWN] [FILE ...]  a new tile in the tiles window answering on
                    SOCK (started when nothing answers there), its own socket OWN; waits until the
                    tile closes (a controller starts this in place of a player)
+  --tile-view      with --tile-into: the tile is a blik view (viewer, grid, collage, slideshow, its
+                   videos in blik's core; OWN speaks as a blik window's socket), not a bare mpv
   --keys=mpv       mpv's keys where they show on a picture (> < Enter, f, Esc leaves fullscreen,
                    Space pause, Alt+arrows pan, F8 / Shift+Enter grid); blik's own keys stay
                    on the rest
@@ -8642,6 +8853,8 @@ fn main() -> eframe::Result<()> {
     let mut tiles: Option<Option<blik_core::collage::Layout>> = None;
     // `--tile-into=SOCK` (T-169, D-227): a helper asking the tiles window on SOCK for a tile
     let mut tile_into: Option<PathBuf> = None;
+    // `--tile-view` (T-208, D-260): the helper's tile is a blik view, not a bare mpv
+    let mut tile_view = false;
     // `--tile-sound=all|focused` (T-176, D-230): over `[video] tile_sound` for this window
     let mut tile_sound: Option<blik_core::config::TileSound> = None;
     let mut verbose = false;
@@ -8694,6 +8907,7 @@ fn main() -> eframe::Result<()> {
             "--grid" => start_grid = true,
             "--compare-pairs" => compare_pairs = true,
             "--tiles" => tiles = Some(None),
+            "--tile-view" => tile_view = true,
             "--tile-into" => match args.next() {
                 Some(p) => tile_into = Some(PathBuf::from(p)),
                 None => usage_error("--tile-into needs the tiles window's socket"),
@@ -8767,6 +8981,9 @@ fn main() -> eframe::Result<()> {
     if tile_sound.is_some() && !cfg!(feature = "video") {
         usage_error("--tile-sound: videos not compiled in (cargo feature `video`)");
     }
+    if tile_view && tile_into.is_none() {
+        usage_error("--tile-view goes with --tile-into=SOCK");
+    }
     // `--tile-into` (T-169, D-227): the helper; no window, no player of its own.
     if let Some(window) = tile_into {
         if window.as_os_str().is_empty() {
@@ -8798,6 +9015,7 @@ fn main() -> eframe::Result<()> {
                     .log_file
                     .as_ref()
                     .map(|p| p.to_string_lossy().into_owned()),
+                view: tile_view,
             };
             std::process::exit(tile_into::run(
                 &window,

@@ -219,7 +219,9 @@ fn colors_from_toml(table: &toml::Table, label: &str, warnings: &mut Vec<String>
 }
 
 /// The outcome of loading config: the (overlaid) keymap, cull target folders (slots 1..=9, index 0 -> slot
-/// 1), performance tunables, non-fatal warnings, and the file actually read.
+/// 1), performance tunables, non-fatal warnings, and the file actually read. Clone: the tiles window
+/// builds each view tile from the window's own (T-208, D-260).
+#[derive(Clone)]
 pub struct LoadedConfig {
     pub keymap: Keymap,
     pub targets: [Option<PathBuf>; 9],

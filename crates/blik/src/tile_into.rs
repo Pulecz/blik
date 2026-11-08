@@ -264,6 +264,7 @@ mod tests {
             headers: vec![("Authorization".into(), "Bearer t1".into())],
             duration: Some(None),
             log_file: None,
+            view: false,
         };
         let files = [PathBuf::from("/p/a.png"), PathBuf::from("http://h/blob/1")];
         assert_eq!(

@@ -97,6 +97,9 @@ struct Tile {
     owner: Option<u64>,
     /// Its own header fields and duration (T-178), set on its core before the list.
     flags: OwnFlags,
+    /// A view tile (T-208, D-260): a whole blik view (viewer, grid, collage, slideshow, its videos in
+    /// blik's core) with its own list and socket; None = a bare mpv tile.
+    view: Option<Box<App>>,
 }
 
 impl Tile {
@@ -113,11 +116,16 @@ impl Tile {
             ipc: None,
             owner: None,
             flags: OwnFlags::default(),
+            view: None,
         }
     }
 
-    /// Its core quit (a binding, a script, `quit` on its own), would not start, or blik closes it.
+    /// Its core quit (a binding, a script, `quit` on its own), would not start, or blik closes it; a
+    /// view tile: its quit key or `quit` on its socket.
     fn ended(&self) -> bool {
+        if let Some(v) = self.view.as_ref() {
+            return self.closing || v.tile_quit;
+        }
         !self.pending && (self.closing || self.video.as_ref().is_none_or(video::Video::shut_down))
     }
 }
@@ -205,6 +213,9 @@ impl Tiles {
         let mut t = self.tiles.remove(i);
         if let Some(v) = t.video.as_mut() {
             v.close();
+        }
+        if let Some(mut v) = t.view.take() {
+            v.view_close();
         }
         #[cfg(feature = "ipc")]
         if let Some(st) = t.ipc.take() {
@@ -470,6 +481,18 @@ impl App {
             }
             return self.tiles_after_close(ctx);
         }
+        // the view tiles (T-208): which one has the keyboard, its video's sound, its video's frame
+        let window_focused = ctx.input(|i| i.focused);
+        let focus = t.focus;
+        for (i, tile) in t.tiles.iter_mut().enumerate() {
+            if let Some(v) = tile.view.as_mut() {
+                v.tile_focused = window_focused && i == focus;
+                if cfg.sound == TileSound::Focused {
+                    v.tile_mute(i != focus);
+                }
+                v.video_frame(ctx, frame);
+            }
+        }
         // the sound follows the focus (`tile_sound = "focused"`); "all" leaves each tile's own mute
         let focus_n = t.focused().map(|f| f.n);
         if cfg.sound == TileSound::Focused && t.sound_for != focus_n {
@@ -612,6 +635,15 @@ impl App {
         ctx.request_repaint();
     }
 
+    /// A view tile with the focus has a text field up (T-208): the window leaves egui's focus alone.
+    pub(crate) fn tiles_view_prompt_open(&self) -> bool {
+        self.video_tiles
+            .as_ref()
+            .and_then(|t| t.tiles.get(t.focus))
+            .and_then(|x| x.view.as_ref())
+            .is_some_and(|v| v.prompt_open())
+    }
+
     /// Esc over a filled tile (T-207, D-259): back to the cells; false when no tile fills the window.
     pub(crate) fn tiles_unfill(&mut self) -> bool {
         let verbose = self.verbose;
@@ -629,8 +661,22 @@ impl App {
 
     /// A key over the tiles: blik's `[keys.tiles]` keys run as commands (false); every other key goes
     /// to the focused tile's mpv by its input.conf name (true = taken).
-    pub(crate) fn tiles_key(&mut self, chord: &KeyChord) -> bool {
-        if self.keymap.lookup(Mode::Tiles, chord).is_some() {
+    pub(crate) fn tiles_key(&mut self, chord: &KeyChord, repeat: bool) -> bool {
+        let table = self.keymap.lookup(Mode::Tiles, chord);
+        // a view tile with the focus (T-208): its open prompt, picker or help takes every key, `?`
+        // shows its own keys; the tiles' own keys stay the window's, every other key is the view's
+        let focused_view = self.video_tiles.as_mut().and_then(|t| {
+            let f = t.focus;
+            t.tiles.get_mut(f).and_then(|x| x.view.as_mut())
+        });
+        if let Some(view) = focused_view {
+            if view.owns_keys() || table.is_none() || table == Some(Command::Help) {
+                view.fed_chords.push((*chord, repeat));
+                return true;
+            }
+            return false;
+        }
+        if table.is_some() {
             return false;
         }
         if let (Some(v), Some(name)) = (self.tiles_focused_video(), chord.mpv_name()) {
@@ -644,7 +690,7 @@ impl App {
     /// and the pointer goes to the tile under it (its OSC, uosc's buttons, the wheel).
     pub(crate) fn tiles_content(
         &mut self,
-        ui: &egui::Ui,
+        ui: &mut egui::Ui,
         ctx: &egui::Context,
         rect: egui::Rect,
         resp: &egui::Response,
@@ -655,13 +701,30 @@ impl App {
             return;
         };
         t.area = Some(rect);
-        let painter = ui.painter();
+        let painter = ui.painter().clone();
         painter.rect_filled(rect, 0.0, egui::Color32::BLACK);
         // libmpv draws the framebuffer top row first and letterboxes inside it
         let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
         for i in 0..t.tiles.len() {
             if let (Some(r), Some(id)) = (t.shown(i, rect), t.tiles[i].tex) {
                 painter.image(id, r, uv, egui::Color32::WHITE);
+            }
+        }
+        // the view tiles (T-208, D-260): each a whole blik view drawn in its cell (or over the whole
+        // area when it fills the window), clipped to it, its egui ids its own
+        for i in 0..t.tiles.len() {
+            let Some(r) = t.shown(i, rect) else {
+                continue;
+            };
+            let n = t.tiles[i].n;
+            if let Some(v) = t.tiles[i].view.as_mut() {
+                let mut child = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(r)
+                        .id_salt(("blik-view-tile", n)),
+                );
+                child.set_clip_rect(r);
+                v.frame_ui(&mut child, None);
             }
         }
         if !t.filled && t.tiles.len() > 1 {
@@ -731,6 +794,17 @@ impl App {
                     pressed,
                     ..
                 } => {
+                    // a press on a view tile focuses it: its own widgets take the click (T-208)
+                    if pressed {
+                        if let Some(i) = t.hit(pos, rect) {
+                            if t.tiles[i].view.is_some() && i != t.focus {
+                                t.focus = i;
+                                if verbose {
+                                    println!("blik: tile focus {}", t.tiles[i].n);
+                                }
+                            }
+                        }
+                    }
                     // a release goes to the tile the press went to, so no button stays down in mpv
                     let to = if pressed { t.hit(pos, rect) } else { t.pressed };
                     t.pressed = if pressed { to } else { None };
@@ -849,13 +923,14 @@ mod socket {
         ) -> Result<Value, String> {
             // the tile's own header fields, never the window's (D-232: a media library organizer revokes a credential
             // at its player's end); its socket's URLs carry the same
+            let view_wanted = flags.view;
             let own = OwnFlags {
                 headers: Arc::from(flags.headers),
                 duration: flags.duration,
                 log_file: flags.log_file.map(std::path::PathBuf::from),
             };
             let verbose = self.verbose;
-            let Some(t) = self.video_tiles.as_mut() else {
+            let Some(t) = self.video_tiles.as_ref() else {
                 return Err(NO_TILES.to_string());
             };
             if t.quitting {
@@ -867,6 +942,7 @@ mod socket {
                     blik_core::tiles::MOST
                 ));
             }
+            let n = t.next_n;
             let total = files.len();
             let files: Vec<String> = files.into_iter().filter(|f| edl_ok(f)).collect();
             if files.len() < total {
@@ -885,7 +961,15 @@ mod socket {
                 let server = Server::start(listener, path, move || wake.request_repaint());
                 Some(IpcState::new(server, Arc::clone(&own.headers)))
             };
-            let n = t.next_n;
+            // a view tile (T-208, D-260): a whole blik view, its socket the view's own
+            let (ipc, view) = if view_wanted {
+                (None, Some(Box::new(self.new_view(n, &files, ipc, &own))))
+            } else {
+                (ipc, None)
+            };
+            let Some(t) = self.video_tiles.as_mut() else {
+                return Err(NO_TILES.to_string());
+            };
             t.next_n += 1;
             t.had_tiles = true;
             if verbose {
@@ -895,23 +979,93 @@ mod socket {
                     format!(", socket {socket}")
                 };
                 println!(
-                    "blik: tile {n} added, {} files{sock}, {} header field(s), duration {}",
+                    "blik: tile {n} added, {} files{sock}, {} header field(s), duration {}{}",
                     files.len(),
                     own.headers.len(),
                     match own.duration {
                         Some(Some(s)) => format!("{s} s"),
                         Some(None) => "inf".to_string(),
                         None => "mpv's".to_string(),
-                    }
+                    },
+                    if view.is_some() { ", view" } else { "" }
                 );
             }
             let mut tile = Tile::new(n, files);
+            if view.is_some() {
+                // a view draws itself from the next frame; it has no core of its own to start
+                tile.pending = false;
+            }
+            tile.view = view;
             tile.ipc = ipc;
             tile.owner = owner;
             tile.flags = own;
             t.tiles.push(tile);
             ctx.request_repaint();
             Ok(json!(n))
+        }
+
+        /// A view tile's blik view (T-208, D-260): the window's config, keys and OpenGL, its own list,
+        /// socket, header fields, duration and log; no tree, no recent folders, no session.
+        fn new_view(
+            &self,
+            n: usize,
+            files: &[String],
+            ipc: Option<IpcState>,
+            own: &OwnFlags,
+        ) -> App {
+            let (seed, cfg) = self
+                .view_seed
+                .as_ref()
+                .expect("App::new keeps the view seed in every video build");
+            let sources: Vec<blik_core::Source> = files
+                .iter()
+                .map(|f| blik_core::Source::from_arg(f, &own.headers))
+                .collect();
+            let cur_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
+            let mut view = App::build(
+                seed.clone(),
+                crate::Host::Tile(n),
+                blik_core::Playlist::new(sources, 0),
+                (**cfg).clone(),
+                cur_dir,
+                self.verbose,
+                false,
+                std::time::Instant::now(),
+            );
+            view.session_resume = false;
+            view.tree.open = false;
+            view.mpv_cfg = video::MpvConfig {
+                // D-255: a helper's own log, else beside the window's
+                log_file: own.log_file.clone().or_else(|| {
+                    self.mpv_cfg
+                        .log_file
+                        .as_deref()
+                        .map(|p| video::tile_log(p, n))
+                }),
+                ..self.mpv_cfg.clone()
+            };
+            // D-244: a controller drives it, so the last video holds its last frame
+            view.controlled = ipc.is_some();
+            if let Some(d) = own.duration {
+                view.set_display_duration(d);
+            }
+            view.ipc = ipc;
+            if self.verbose {
+                println!("blik: tile {n} view up, {} files", files.len());
+            }
+            view
+        }
+
+        /// The view tiles' sockets (T-208): each view answers its own, as a blik window does.
+        pub(crate) fn tiles_views_logic(&mut self, ctx: &egui::Context) {
+            let Some(t) = self.video_tiles.as_mut() else {
+                return;
+            };
+            for tile in &mut t.tiles {
+                if let Some(v) = tile.view.as_mut() {
+                    v.ipc_logic(ctx);
+                }
+            }
         }
 
         /// The window socket's client `client` went: the tiles it asked for close (T-169).

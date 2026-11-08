@@ -2385,6 +2385,209 @@ def logfile_part(rig):
           (g.lines("blik: video thumb")[:1], sorted(x.name for x in logs.iterdir())))
 
 
+def frame_gaps(b, since_unix_ms):
+    """The window's `since_ms` between frames drawn after `since_unix_ms` (its T-187 frame lines)."""
+    gaps = []
+    for x in b.lines("blik: frame unix_ms="):
+        m = re.match(r"blik: frame unix_ms=(\d+) since_ms=([\d.]+)", x)
+        if m and int(m.group(1)) > since_unix_ms:
+            gaps.append(float(m.group(2)))
+    return gaps
+
+
+def viewtile_part(rig, kb):
+    """T-208, D-260: view tiles. `blik --tile-into=WINDOW --tile-view --input-ipc-server=OWN` adds a tile that is
+    a whole blik view: OWN speaks as a blik window's socket (path, playlist-pos, blik-collage), a mixed list plays
+    its clip in blik's core, `focused` and the clip's sound follow Tab, the keys reach only the focused view (Right,
+    Shift+Enter and F8 the grid, w the collage), a duration runs its slideshow, the window's frames keep their pace
+    while a view plays, Esc closes nothing, q closes the focused view and its helper exits 0."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "viewtile"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    pics = []
+    for i in range(1, 4):
+        p = folder / f"p{i}.jpg"
+        os.link(PICS / f"cc0-camera-0{i}.jpg", p)
+        pics.append(p)
+    clip = folder / "m1-clip.mkv"
+    os.link(CLIPS / "h264-1080p60.mkv", clip)
+    env = rig.env_for("blik-video-viewtile", fresh=True)
+    cfg = str(config("viewtile"))
+    win = folder / "w.sock"
+    socks = [folder / f"v{k}.sock" for k in range(1, 4)]
+    procs, ipcs = [], []
+
+    def helper(k, *args):
+        h = Proc([str(BLIK), f"--tile-into={win}", "--tile-view", "--keys=mpv", "--config", cfg,
+                  f"--input-ipc-server={socks[k - 1]}"] + [str(a) for a in args], env)
+        procs.append(h)
+        return h
+
+    def dial(path):
+        ip = Ipc(path, timeout=10)
+        ipcs.append(ip)
+        return ip
+
+    def tap(k):
+        if not has_focus(drv, w):
+            raise RuntimeError(f"blik is not focused - {k} not sent")
+        kb.tap(k)
+
+    def name(ip):
+        return Path(ip.get("path") or "").name
+
+    w = Proc([str(BLIK), "--verbose", "--keys=mpv", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
+    procs.append(w)
+    try:
+        dial(win)
+        time.sleep(1.0)
+        h1 = helper(1, *pics)
+        v1 = dial(socks[0])
+        up = wait_for(lambda: v1.get("playlist-count") == 3 and name(v1) == "p1.jpg", 8)
+        check("a --tile-view helper adds tile 1, a blik view: its socket holds the list and shows the first picture",
+              up and w.lines("blik: tile 1 view up, 3 files")
+              and [x for x in w.lines("blik: tile 1 added") if x.endswith(", view")],
+              (v1.get("playlist-count"), name(v1), w.lines("blik: tile 1 ")[:2]))
+        helper(2, clip, pics[0])
+        v2 = dial(socks[1])
+        plays = wait_for(lambda: (v2.get("time-pos") or 0) > 0.5, 10)
+        check("a mixed list's view tile plays its clip in blik's core (time-pos moves)",
+              plays and name(v2) == clip.name, (v2.get("time-pos"), name(v2)))
+        # each view draws inside its own cell and nowhere else: its centre lit, the window's margin black
+        wait_for(lambda: len(tile_rects(w)[2]) == 2, 3)
+        x, y, ww, wh = window_rect(drv, w.proc.pid)
+        rects = tile_rects(w)[2]
+
+        def mean(r):
+            px = pixels(drv, int(r[0]), int(r[1]), int(r[2]), int(r[3]))
+            return sum(px[::7]) / max(1, len(px[::7]))
+        lit = [mean((x + r[0] + r[2] / 2 - 32, y + r[1] + r[3] / 2 - 32, 64, 64)) for r in rects]
+        top = min(r[1] for r in rects)
+        margin = mean((x + 10, y + 2, ww - 20, max(2, top - 4))) if top > 12 else None
+        check("each view tile draws in its own cell: both centres lit, the margin above the cells black",
+              all(v > 12 for v in lit) and (margin is None or margin < 4), (lit, margin, rects))
+        v1.cmd("observe_property", 4, "focused")
+        v2.cmd("observe_property", 4, "focused")
+        has_focus(drv, w)
+        first = wait_for(lambda: last_focused(v1) is True and last_focused(v2) is False, 3)
+        muted = wait_for(lambda: v2.get("mute") is True, 3)
+        tap("Tab")
+        moved = wait_for(lambda: last_focused(v1) is False and last_focused(v2) is True, 3)
+        unmuted = wait_for(lambda: v2.get("mute") is False, 3)
+        check("`focused` is true on the focused view's socket only and follows Tab; the clip's sound follows it",
+              first and moved and muted and unmuted,
+              (first, moved, muted, unmuted, last_focused(v1), last_focused(v2)))
+        start = int(time.time() * 1000)
+        time.sleep(2.0)
+        gaps = sorted(frame_gaps(w, start))
+        p95 = gaps[int(len(gaps) * 0.95) - 1] if gaps else None
+        check("while a view plays its clip the window's frames keep their pace (95 % of gaps under 33 ms)",
+              p95 is not None and p95 < 33 and len(gaps) > 60, (len(gaps), p95, gaps[-3:]))
+        tap("Tab")
+        wait_for(lambda: last_focused(v1) is True, 3)
+        tap("Right")
+        moved1 = wait_for(lambda: v1.get("playlist-pos") == 1, 3)
+        check("Right reaches the focused view only: tile 1 shows its second picture, tile 2 plays on",
+              moved1 and name(v2) == clip.name, (v1.get("playlist-pos"), name(v2)))
+        g_on, g_off = len(w.lines("blik: grid on")), len(w.lines("blik: grid off"))
+        tap("shift+Return")
+        on = wait_for(lambda: len(w.lines("blik: grid on")) == g_on + 1, 3)
+        tap("F8")
+        off = wait_for(lambda: len(w.lines("blik: grid off")) == g_off + 1, 3)
+        check("in a view tile Shift+Enter opens blik's grid and F8 closes it (--keys=mpv)",
+              on and off and w.proc.poll() is None, [x for x in w.out if x.startswith("blik: grid")][-2:])
+        tap("w")
+        col = wait_for(lambda: bool(v1.get("blik-collage")), 3)
+        tap("w")
+        uncol = wait_for(lambda: not v1.get("blik-collage"), 3)
+        check("w opens the collage in the focused view (its socket's blik-collage), w again closes it",
+              col and uncol, v1.get("blik-collage"))
+        helper(3, "--image-display-duration=1", pics[1], pics[2])
+        v3 = dial(socks[2])
+        adv = wait_for(lambda: v3.get("playlist-pos") == 1, 8)
+        check("a view tile with --image-display-duration=1 runs blik's slideshow (its position moves on)",
+              adv, v3.get("playlist-pos"))
+        tap("Escape")
+        time.sleep(0.5)
+        check("Esc closes nothing in the tiles window (three view tiles stay)",
+              w.proc.poll() is None and len(tile_rects(w)[2]) == 3, (w.proc.poll(), tile_rects(w)))
+        has_focus(drv, w)
+        tap("q")
+        closed = wait_for(lambda: w.lines("blik: tile 1 closed"), 3)
+        try:
+            code = h1.proc.wait(5)
+        except subprocess.TimeoutExpired:
+            code = None
+        check("q closes the focused view tile: its socket goes, its helper exits 0",
+              closed and code == 0 and not socks[0].exists(), (closed, code, socks[0].exists()))
+    finally:
+        for ip in ipcs:
+            ip.close()
+        for p in reversed(procs):
+            p.stop()
+        (SCRATCH / "viewtile.out").write_text("\n".join(w.out) + "\n")
+
+
+def viewmem_part(rig):
+    """B-67 (T-208): one blik window on the ten CC0 camera photos against a tiles window with four view tiles,
+    each on the same ten (only by name: PARTS=viewmem). Each once its pictures show and 3 s of rest: the
+    window's VmRSS (and the helpers' together), and its CPU over 5 s of rest."""
+    folder = SCRATCH / "viewmem"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    photos = sorted(PICS.glob("cc0-camera-*.jpg"))
+    env = rig.env_for("blik-video-viewmem", fresh=True)
+    cfg = str(config("viewmem"))
+
+    def rss_mb(pid):
+        for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+            if line.startswith("VmRSS:"):
+                return int(line.split()[1]) / 1024
+        return 0.0
+
+    def rest_cpu(pid):
+        t0 = cpu_ticks(pid)
+        time.sleep(5.0)
+        return (cpu_ticks(pid) - t0) / TICK / 5.0 * 100
+
+    one_sock = folder / "one.sock"
+    b = Proc([str(BLIK), "--config", cfg, f"--input-ipc-server={one_sock}"] + [str(p) for p in photos], env)
+    try:
+        ip = Ipc(one_sock, timeout=10)
+        wait_for(lambda: Path(ip.get("path") or "").name == photos[0].name, 10)
+        time.sleep(3.0)
+        one = (rss_mb(b.proc.pid), rest_cpu(b.proc.pid))
+        ip.close()
+    finally:
+        b.stop()
+    win = folder / "w.sock"
+    w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
+    helpers, ipcs = [], []
+    try:
+        Ipc(win, timeout=10).close()
+        for k in range(1, 5):
+            sock = folder / f"v{k}.sock"
+            helpers.append(Proc([str(BLIK), f"--tile-into={win}", "--tile-view", "--config", cfg,
+                                 f"--input-ipc-server={sock}"] + [str(p) for p in photos], env))
+            ipcs.append(Ipc(sock, timeout=10))
+        shown = all(wait_for(lambda i=i: Path(i.get("path") or "").name == photos[0].name, 10) for i in ipcs)
+        time.sleep(3.0)
+        four = (rss_mb(w.proc.pid), rest_cpu(w.proc.pid))
+        helpers_mb = sum(rss_mb(h.proc.pid) for h in helpers)
+    finally:
+        for i in ipcs:
+            i.close()
+        for h in helpers:
+            h.stop()
+        w.stop()
+    print(f"B-67: one window {one[0]:.0f} MB, rest CPU {one[1]:.1f} %; four view tiles {four[0]:.0f} MB "
+          f"(+ helpers {helpers_mb:.0f} MB), rest CPU {four[1]:.1f} %; ratio {four[0] / max(one[0], 1):.2f}",
+          flush=True)
+    check("B-67: four view tiles on ten photos each hold at most 2x one window's memory, and rest at 0 %",
+          shown and four[0] <= 2 * one[0] and four[1] < 1.0, (one, four, helpers_mb))
+
+
 def tilehttp_part(rig, kb):
     """T-178, D-232: each tile its own header fields and duration. A local HTTP server answers a picture
     only to a token it holds (a media library organizer's /blob/ URLs and its per-player credential, a media library organizer D-166) and logs the
@@ -2935,16 +3138,18 @@ def main():
                  "containers": lambda: containers_part(rig, kb), "edl": lambda: edl_part(rig, kb),
                  "tiles": lambda: tiles_part(rig, kb, ptr), "tilesock": lambda: tilesock_part(rig, kb),
                  "tilehttp": lambda: tilehttp_part(rig, kb),
+                 "viewtile": lambda: viewtile_part(rig, kb),
+                 "viewmem": lambda: viewmem_part(rig),
                  "thumbnames": lambda: thumbnames_part(rig),
                  "logfile": lambda: logfile_part(rig),
                  "redraw": lambda: redraw_part(rig, kb, ptr),
                  "cc0": lambda: cc0_part(rig)}
-        # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0, load and parity run only
-        # by name: load plays 18 runs of 12 s against mpv, for a change to how a video plays (D-199);
-        # parity prints T-194's key table against mpv --no-config
+        # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0, load, parity and viewmem
+        # run only by name: load plays 18 runs of 12 s against mpv, for a change to how a video plays
+        # (D-199); parity prints T-194's key table against mpv --no-config; viewmem is B-67
         only = [p for p in os.environ.get("PARTS", "").split(",") if p]
         for name, part in parts.items():
-            if (only and name not in only) or (not only and name in ("cc0", "load", "parity")):
+            if (only and name not in only) or (not only and name in ("cc0", "load", "parity", "viewmem")):
                 continue
             t0 = time.monotonic()
             try:

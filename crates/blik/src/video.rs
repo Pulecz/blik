@@ -419,7 +419,9 @@ fn hwdec_interop() -> &'static str {
     }
 }
 
-/// What eframe hands over at start that the core needs later, when the first video comes.
+/// What eframe hands over at start that the core needs later, when the first video comes. Clone: a
+/// view tile's core starts on the window's (T-208).
+#[derive(Clone)]
 pub struct GlSetup {
     pub gl: Arc<glow::Context>,
     pub get_proc_address: Arc<dyn Fn(&CStr) -> *const c_void + Send + Sync>,

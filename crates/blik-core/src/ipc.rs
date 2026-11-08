@@ -233,6 +233,9 @@ pub struct TileFlags {
     pub duration: Option<Option<f32>>,
     /// `--log-file=PATH` (T-203, D-255): the tile's libmpv core writes its own log there.
     pub log_file: Option<String>,
+    /// `--view` (T-208, D-260): the tile is a blik view (its pictures in blik's viewer, its videos
+    /// in blik's core), not a bare mpv.
+    pub view: bool,
 }
 
 impl TileFlags {
@@ -254,6 +257,9 @@ impl TileFlags {
         }
         if let Some(p) = &self.log_file {
             out.push(format!("--log-file={p}"));
+        }
+        if self.view {
+            out.push("--view".to_string());
         }
         if !out.is_empty() {
             out.push("--".to_string());
@@ -287,10 +293,15 @@ impl TileFlags {
                     return Err("blik-tile-open: --log-file needs a PATH".to_string())
                 }
                 "--log-file" => flags.log_file = Some(value.to_string()),
+                "--view" if w.contains('=') => {
+                    return Err("blik-tile-open: --view takes no value".to_string())
+                }
+                "--view" => flags.view = true,
                 _ => {
                     return Err(format!(
                         "blik-tile-open: unknown option '{name}' (--http-header-fields=, \
-                         --image-display-duration=, --log-file=, or -- before a file named --...)"
+                         --image-display-duration=, --log-file=, --view, or -- before a file named \
+                         --...)"
                     ))
                 }
             }
@@ -720,6 +731,7 @@ mod tests {
                     headers: vec![("Authorization".into(), "Bearer t1".into())],
                     duration: Some(None),
                     log_file: None,
+                    view: false,
                 },
                 files: vec!["--odd.png".to_string(), "b.png".to_string()],
             })
@@ -944,6 +956,7 @@ mod tests {
             ],
             duration: Some(Some(5.0)),
             log_file: Some("/abs/tile 2.log".into()),
+            view: true,
         };
         let mut words = flags.words();
         assert_eq!(words.last().map(String::as_str), Some("--"));
@@ -969,6 +982,17 @@ mod tests {
             TileFlags::parse(&["--log-file=".to_string(), "a.mkv".to_string()])
                 .unwrap_err()
                 .contains("needs a PATH")
+        );
+        // T-208: a view tile, alone; a value refused
+        let view = TileFlags {
+            view: true,
+            ..TileFlags::default()
+        };
+        assert_eq!(view.words(), vec!["--view", "--"]);
+        assert!(
+            TileFlags::parse(&["--view=yes".to_string(), "a.png".to_string()])
+                .unwrap_err()
+                .contains("takes no value")
         );
     }
 }

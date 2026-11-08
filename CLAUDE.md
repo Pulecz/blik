@@ -259,7 +259,9 @@ Luminary took `blik-assess-v1` (luminer:D-019) and dropped its BRISQUE; blik wri
 T-164 sort by sharpness (shift+o) and mark below (alt+m) done (D-257, journal 0263, B-66:
 16 ms a photo on six workers) = 0.6.73 for H-111; mpv_tweaking's guardian removes blik's per-core names, its HDR
 note is T-206. One run per suite in a release (D-258: no test-package, installed-test picks suites by area).
-Standard 2.17.1 (journal 0265).
+Standard 2.17.1 (journal 0265). a media library organizer round 0342: Esc never quits the tiles window, F8 / Shift+Enter
+the grid on a video (T-207, D-259, journal 0266); view tiles, a tile that is a whole blik view (T-208,
+D-260, journal 0267, B-67); the video collage T-209 waits on the owner's ruling (D-248 reopened).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
