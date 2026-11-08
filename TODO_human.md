@@ -22,6 +22,19 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-115** (2026-11-08, T-213 done, T-214) blik 0.6.77: `w` on a playing video opens the
+  collage (your ruling, D-264), and a media library organizer's "tile bug" on blik tiles. The session built the
+  package, ran the headless suites on its binary, and replayed the script's `w` route and a
+  shorter one on it (both CHECK ok). The tile bug did not happen headless in five variants
+  (a media library organizer's own launch and order, your mpv folder, 1080p and 4K, a window beside). So the script
+  prints a digest of the libmpv logs of your 21:45 play: only warning, error and video-output
+  lines, counted, every path, URL and quoted name replaced, so no file name of yours reaches the
+  log. Then it asks what the bug looked like.
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.77-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h115.sh` (keys: w, w, q on three
+     CC0 clips; one y / n; then a / b / c for what the tile bug looked like, one line where and
+     when, and y / n whether it showed again on 0.6.77 if you try a media library organizer's tiles once more)
+  Report back: "done".
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

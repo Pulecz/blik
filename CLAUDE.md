@@ -271,7 +271,8 @@ overlay is T-211. A release step is estimated at 15 minutes or more.
 The release's video suite by part, times and skips by area (T-212, D-263, journal 0269); the video
 collage, up to six cells play their videos, Enter / w / Esc on a full-size cell the collage's (T-209,
 D-262, journal 0270, `PARTS=collagevideo just video-test` 21 checks) = 0.6.76 TAGGED (H-114); `w` on
-a video opens the collage too (D-264, T-213).
+a video opens the collage too (D-264, T-213) = 0.6.77 for H-115; a media library organizer's tile bug on plain tiles not
+reproduced headless (T-214, journal 0271), H-115 asks the owner's log digest.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

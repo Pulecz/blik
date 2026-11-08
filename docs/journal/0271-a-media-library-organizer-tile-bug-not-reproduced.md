@@ -48,6 +48,15 @@ The owner's own play (21:45, three tiles): blik's stderr logs of the three helpe
   looked like.
 - T-214 waits on it.
 
+## 0.6.77 (T-213 with the digest)
+- Package `dist/blik-0.6.77-1-x86_64.pkg.tar.zst`, binary sha256 92537cca...; `just
+  installed-test` on it: chrome 33/33, dialog 31/31 (refused once on a busy box, rerun), video
+  76/76 in 120 s (keys, hint, mpvkeys, collagevideo; collagevideo now picked by input.rs too),
+  ipc 266/266.
+- h115.sh's digest tried on the CC0 runs' logs with planted names (a path with spaces, a URL, a
+  quoted title, an Opening line): none printed. Its `w` route (w, w, q) and a minimal one (w,
+  q with the collage open) replayed on the package beside another window: CHECK ok both.
+
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** "that tile bug" is H-112's few lit rectangles. **Would break if:** the owner
   meant something else (a control or a "button" drawn over a tile, uosc's for instance); H-115
