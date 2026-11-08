@@ -3517,8 +3517,9 @@ PART_AREAS = {
     "thumbnames": [_VIDEO],
     "logfile": [_VIDEO, "crates/blik/src/cli.rs"],
     "redraw": _TILES,
+    # input.rs: the collage's keys on a video (collage_video_takes, w on a video, D-264)
     "collagevideo": [_VIDEO, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
-                     "crates/blik-core/src/collage.rs"],
+                     "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
 }
 # the parts in the order they run; cc0, load, parity and viewmem only by name (PARTS=)
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
