@@ -79,6 +79,11 @@ paths, so the leak is rare there; mpv itself treats SIGTERM as quit, and T-204 d
   **DESIGN bet:** D-254.
 - **Assumed:** a `script-opts=` in mpv.conf (not a profile) is rare: it would replace blik's
   names before the `scripts/` scripts start, and they would share again. Written in D-254.
+- **Assumed:** the owner's thumbfast guardian (mpv_tweaking's `config/thumbfast-helper`, its
+  D-033) still covers a blik crash. **Would break if:** as now: it stops the helper by the
+  pid, unchanged, but removes the files by thumbfast's default names only, so blik's
+  `-blikN-` files stay after a crash. Asked of mpv_tweaking (handoff 2026-11-08, rewritten with
+  its 2026-10-17 asks).
 - **Assumed:** no other script the owner runs keys its files by the pid. **Would break if:**
   one does; it needs its own names the same way.
 

@@ -22,6 +22,14 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-110** (2026-11-08, tags 0.6.72; closes T-202, T-203, T-091's ride) blik 0.6.72: in the tiles
+  window each tile's thumbfast now has its own helper and thumbnail file (they shared one, the
+  shape of a media library organizer's crash of 2026-11-07; journal 0261); `--log-file` for a media library organizer (journal 0262); `i`
+  shows the assess line (journal 0259). The session built the package and ran the headless suites
+  on it (D-228); you install it and look, with your own mpv profile in step 4.
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.72-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h110.sh` (about 3 minutes; it stops at
+     each GUI step and asks y / n; the log keeps only your answers and counts)
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
