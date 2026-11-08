@@ -61,10 +61,12 @@ for video-only lists; the owner wants blik views on those tried later.
   `tiles_content`, `tiles_key`, `tiles_views_logic`.
 - `crates/blik-core/src/ipc.rs`: `TileFlags::view` (`--view`); `crates/blik/src/ipc.rs`:
   `focused` per view.
-- `scripts/video-test.py`: the `viewtile` part (11 checks) and `viewmem` (B-67, by name).
+- `scripts/video-test.py`: the `viewtile` part (12 checks) and `viewmem` (B-67, by name).
 
 ## Measured
-- `PARTS=viewtile just video-test` 11/11 on the headless rig:
+- `PARTS=viewtile just video-test` 11/11 on the headless rig at the commit, 12/12 on the
+  0.6.74 package (cd0448f added the `view-tile` word to `--version`, which the commit had
+  missed, and its check):
   - three views (pictures, a clip with a picture, two pictures with a 1 s duration);
   - the clip plays; both cells are lit and the margin is black;
   - `focused` and the clip's mute follow Tab;

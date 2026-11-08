@@ -22,6 +22,16 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-112** (2026-11-08, tags 0.6.74; closes T-207, T-208) blik 0.6.74: a tile of the tiles
+  window can be a whole blik view (`--tile-view`: viewer, zoom, grid, collage, slideshow, its
+  videos in blik's core), Esc never quits the tiles window, and under `--keys=mpv` F8 /
+  Shift+Enter open the grid on a video too (journals 0266, 0267; a media library organizer round 0342). The session
+  built the package and ran every headless suite on it, your exact key route included (D-228);
+  you install it and look, about 3 minutes.
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.74-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h112.sh` (two view tiles open in one
+     window; it says each key to press, then asks two y / n questions; the log keeps only your
+     answers, counts and blik's own lines)
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
