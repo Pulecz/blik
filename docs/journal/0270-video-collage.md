@@ -125,6 +125,16 @@ scrolls wheel down to lover their volume or mute them themselves"; a video loops
   and a minimal one (w, Right x2, Enter, Enter, 10 notches, q with the collage open, exit 0);
   `sh h114.sh --count` printed CHECK ok on both. Each count is one feature, `>= 1`.
 
+## Report to a media library organizer
+`../a media library organizer/image_viewer_organizator_handoff.md` (2026-11-08, for its T-719):
+- gate on the `video-collage` word;
+- open and close with `{"command":["blik","collage"]}`, checked on the package on a
+  videos-only list (three cells played, the cursor's unmuted; again: all three ended); `w` on a
+  video is mpv's;
+- the cap, the sound modes and the wheel, Enter and the socket while a cell is full size;
+- the limits: a cell's core is not on the socket; each view tile has its own cap;
+- how blik built it, step by step, for a media library organizer to mirror.
+
 ## How to verify
 - `PARTS=collagevideo just video-test` (about 50 s).
 - By hand: a folder with a photo first and a few clips, `blik FOLDER`, `w`; the arrows move the
