@@ -2224,6 +2224,58 @@ def tilesock_part(rig, kb):
             os.kill(pid, signal.SIGTERM)
 
 
+def thumbnames_part(rig):
+    """T-202, D-254: every libmpv core of one blik gets thumbfast names of its own (thumbfast keys its
+    helper's socket and thumbnail file by the pid, which the tiles share): a script in the mpv folder's
+    scripts/ (loaded at the core's start) and one a profile adds both read two values in two tiles; a
+    profile that names the socket keeps its own. Made-up scripts that read the options, not thumbfast."""
+    folder = SCRATCH / "thumbnames"
+    shutil.rmtree(folder, ignore_errors=True)
+    (folder / "clips").mkdir(parents=True)
+    names = []
+    for i, src in enumerate(["h264-1080p60", "hevc-1080p60"]):
+        n = folder / "clips" / f"t{i + 1}-{src}.mkv"
+        os.link(CLIPS / f"{src}.mkv", n)
+        names.append(n)
+    mpv = folder / "mpv"
+    (mpv / "scripts").mkdir(parents=True)
+    (mpv / "lua").mkdir()
+    out = folder / "opts.txt"
+    read = ('local f = io.open("{out}", "a")\n'
+            'f:write(string.format("{tag} %s %s\\n", mp.get_opt("thumbfast-socket") or "-",\n'
+            '                      mp.get_opt("thumbfast-thumbnail") or "-"))\n'
+            'f:close()\n')
+    (mpv / "scripts" / "auto.lua").write_text(read.format(out=out, tag="auto"))
+    (mpv / "lua" / "prof.lua").write_text(read.format(out=out, tag="prof"))
+    prof = mpv / "lua" / "prof.lua"
+    (mpv / "mpv.conf").write_text(f"[blik-names]\nscripts-append={prof}\n\n"
+                                  f"[blik-own]\nscript-opts-append=thumbfast-socket=/tmp/own-\nscripts-append={prof}\n")
+
+    def run(profile):
+        out.unlink(missing_ok=True)
+        b = Proc([str(BLIK), "--verbose", "--tiles", "--config", str(config("thumbnames")),
+                  f"--mpv-config={mpv}", f"--mpv-profile={profile}"] + [str(n) for n in names],
+                 rig.env_for("blik-video-thumbnames", fresh=True))
+        try:
+            wait_for(lambda: out.exists() and len(out.read_text().splitlines()) >= 4, 15)
+            time.sleep(0.5)
+            rows = [x.split(" ") for x in out.read_text().splitlines()] if out.exists() else []
+        finally:
+            b.stop()
+        return {tag: [r[1:] for r in rows if r[0] == tag] for tag in ("auto", "prof")}
+
+    got = run("blik-names")
+    auto, prof = got["auto"], got["prof"]
+    check("2 tiles: a scripts/ script reads two thumbfast sockets and two thumbnails of blik's",
+          len(auto) == 2 and len({a[0] for a in auto}) == 2 and len({a[1] for a in auto}) == 2
+          and all(a[0].startswith("/tmp/thumbfast-blik") for a in auto), auto)
+    check("2 tiles: a script the profile adds reads the same two", sorted(prof) == sorted(auto), (prof, auto))
+    got = run("blik-own")
+    prof = got["prof"]
+    check("a profile's own thumbfast-socket stays; the thumbnails stay two",
+          len(prof) == 2 and all(p[0] == "/tmp/own-" for p in prof) and len({p[1] for p in prof}) == 2, prof)
+
+
 def tilehttp_part(rig, kb):
     """T-178, D-232: each tile its own header fields and duration. A local HTTP server answers a picture
     only to a token it holds (a media library organizer's /blob/ URLs and its per-player credential, a media library organizer D-166) and logs the
@@ -2774,6 +2826,7 @@ def main():
                  "containers": lambda: containers_part(rig, kb), "edl": lambda: edl_part(rig, kb),
                  "tiles": lambda: tiles_part(rig, kb, ptr), "tilesock": lambda: tilesock_part(rig, kb),
                  "tilehttp": lambda: tilehttp_part(rig, kb),
+                 "thumbnames": lambda: thumbnames_part(rig),
                  "redraw": lambda: redraw_part(rig, kb, ptr),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0, load and parity run only

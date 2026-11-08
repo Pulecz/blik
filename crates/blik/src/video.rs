@@ -21,7 +21,9 @@ use eframe::egui;
 use eframe::glow::{self, HasContext};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{
+    AtomicBool, AtomicI64, AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering,
+};
 use std::sync::Arc;
 #[cfg(feature = "ipc")]
 use std::sync::Mutex;
@@ -789,6 +791,11 @@ impl Video {
             opts.push(("config-dir", d));
             opts.push(("config", "yes"));
         }
+        // D-254: thumbfast's names of its own for this core, before the scripts start (a config's own
+        // `script-opts-append` of either key wins over these)
+        let thumb = thumbfast_names(CORES.fetch_add(1, Ordering::Relaxed) + 1);
+        let thumb_opts = thumb.join(",");
+        opts.push(("script-opts", thumb_opts.as_str()));
         for (k, v) in opts {
             let (kc, vc) = (CString::new(k).unwrap(), CString::new(v).unwrap());
             // SAFETY: valid handle, NUL-terminated strings
@@ -808,7 +815,7 @@ impl Video {
         let handle = Arc::new(Handle(h));
         let partial = Partial(Arc::clone(&handle));
         if let Some(p) = cfg.profile.as_deref() {
-            if let Err(e) = partial.apply_profile(p, verbose) {
+            if let Err(e) = partial.apply_profile(p, &thumb, verbose) {
                 partial.quit_and_destroy();
                 return Err(e);
             }
@@ -1574,12 +1581,17 @@ struct Partial(Arc<Handle>);
 
 impl Partial {
     /// `apply-profile NAME`, then load the scripts the profile appended (mpv loads scripts at start
-    /// only).
-    fn apply_profile(&self, name: &str, verbose: bool) -> Result<(), String> {
+    /// only). A profile whose `script-opts=` dropped thumbfast's names gets this core's back first,
+    /// unless it names them itself (D-254).
+    fn apply_profile(&self, name: &str, thumb: &[String], verbose: bool) -> Result<(), String> {
         let before = get(self.0 .0, "scripts").unwrap_or_default();
         let r = command(self.0 .0, &["apply-profile", name]);
         if r < 0 {
             return Err(format!("libmpv: profile {name}: {}", err(r)));
+        }
+        let opts = get(self.0 .0, "script-opts").unwrap_or_default();
+        for kv in missing_opts(&opts, thumb) {
+            command(self.0 .0, &["change-list", "script-opts", "append", kv]);
         }
         let after = get(self.0 .0, "scripts").unwrap_or_default();
         for path in new_scripts(&before, &after) {
@@ -1603,6 +1615,33 @@ fn new_scripts<'a>(before: &str, after: &'a str) -> Vec<&'a str> {
     after
         .split(':')
         .filter(|x| !x.is_empty() && !had.contains(x))
+        .collect()
+}
+
+/// The libmpv cores this process has started with the mpv folder (D-254).
+static CORES: AtomicUsize = AtomicUsize::new(0);
+
+/// thumbfast's `socket` and `thumbnail` for core `n` (D-254). mpv runs one core per process, and
+/// thumbfast names its helper's socket and its thumbnail file by the pid (it appends it to these),
+/// which every core of a blik shares: without these the tiles' helpers wrote one file, and one
+/// rewrote it under another core's `overlay-add` (a media library organizer's SIGBUS, journal 0261).
+fn thumbfast_names(n: usize) -> [String; 2] {
+    [
+        format!("thumbfast-socket=/tmp/thumbfast-blik{n}-"),
+        format!("thumbfast-thumbnail=/tmp/thumbfast.out-blik{n}-"),
+    ]
+}
+
+/// The `key=value` entries of `want` whose key mpv's `script-opts` (`have`, `key=value` between
+/// commas) does not hold.
+fn missing_opts<'a>(have: &str, want: &'a [String]) -> Vec<&'a str> {
+    let keys: Vec<&str> = have
+        .split(',')
+        .filter_map(|kv| kv.split_once('=').map(|(k, _)| k))
+        .collect();
+    want.iter()
+        .map(String::as_str)
+        .filter(|kv| kv.split_once('=').is_some_and(|(k, _)| !keys.contains(&k)))
         .collect()
 }
 
@@ -2508,6 +2547,29 @@ fn cycle_index(elapsed: std::time::Duration, len: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// D-254: each core its own thumbfast names; a profile that names a key keeps its own value.
+    #[test]
+    fn thumbfast_names_differ_per_core_and_yield_to_the_profile() {
+        let (a, b) = (thumbfast_names(1), thumbfast_names(2));
+        assert_ne!(a, b);
+        assert_eq!(a[0], "thumbfast-socket=/tmp/thumbfast-blik1-");
+        assert_eq!(a[1], "thumbfast-thumbnail=/tmp/thumbfast.out-blik1-");
+        // the profile's `script-opts=` dropped both: both come back
+        assert_eq!(
+            missing_opts("osc-layout=box", &a),
+            vec![a[0].as_str(), a[1].as_str()]
+        );
+        assert_eq!(missing_opts("", &a).len(), 2);
+        // still there, or the profile names the socket itself: only the rest
+        assert!(missing_opts(&a.join(","), &a).is_empty());
+        assert_eq!(
+            missing_opts("x=1,thumbfast-socket=/run/mine", &a),
+            vec![a[1].as_str()]
+        );
+        // a key that merely starts the same is another key
+        assert_eq!(missing_opts("thumbfast-socket2=x", &a).len(), 2);
+    }
 
     /// T-197: the keys that seek ahead, as mpv 0.41's `input-bindings` lists them; an input.conf
     /// binding (strong) wins over mpv's weak default, an inactive section never counts.
