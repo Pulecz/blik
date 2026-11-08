@@ -104,3 +104,11 @@ for video-only lists; the owner wants blik views on those tried later.
 - `PARTS=viewtile just video-test`; `PARTS=viewmem just video-test` for B-67.
 - By hand: `blik --tiles --input-ipc-server=/tmp/w.sock &`, then `blik --tile-into=/tmp/w.sock
   --tile-view bench/images/public-camera/cc0-camera-0*.jpg`, and a second with a clip.
+
+## Report to a media library organizer
+a media library organizer round 0342 applied (items 1-3; item 4 is T-209, the owner's ruling first) and answered in
+`../a media library organizer/image_viewer_organizator_handoff.md` (2026-11-08): the three feature words to gate on,
+how to open a view tile and drive its socket, how blik built it step by step (for a media library organizer to
+mirror), and the limits that may meet a media library organizer's binds (a `keybind` of a tiles key on a view's socket
+never fires; `blik-tiles-layout` goes to the window's socket; a view takes the tiles window's
+key set and config, from the helper that started it).
