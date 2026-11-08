@@ -41,11 +41,15 @@ pub fn window_args(args: &[String], window: &Path) -> Vec<String> {
     ];
     let mut it = args.iter();
     while let Some(a) = it.next() {
-        if a == "--tile-into" || a == "--input-ipc-server" {
+        // the helper's own: its window socket, its tile's socket, its tile's log (D-255)
+        if a == "--tile-into" || a == "--input-ipc-server" || a == "--log-file" {
             it.next();
             continue;
         }
-        if a.starts_with("--tile-into=") || a.starts_with("--input-ipc-server=") {
+        if a.starts_with("--tile-into=")
+            || a.starts_with("--input-ipc-server=")
+            || a.starts_with("--log-file=")
+        {
             continue;
         }
         if VALUE_FLAGS.contains(&a.as_str()) {
@@ -243,6 +247,14 @@ mod tests {
             ),
             words("--tiles --input-ipc-server=/run/w.sock --config c.toml --tile-sound all --no-gpu")
         );
+        // the tile's log stays the helper's, both spellings (D-255)
+        assert_eq!(
+            window_args(
+                &words("--tile-into=/run/w.sock --log-file=/l/t1.log --log-file /l/t2.log a.mp4"),
+                w
+            ),
+            words("--tiles --input-ipc-server=/run/w.sock")
+        );
     }
 
     #[test]
@@ -251,6 +263,7 @@ mod tests {
         let flags = blik_core::ipc::TileFlags {
             headers: vec![("Authorization".into(), "Bearer t1".into())],
             duration: Some(None),
+            log_file: None,
         };
         let files = [PathBuf::from("/p/a.png"), PathBuf::from("http://h/blob/1")];
         assert_eq!(

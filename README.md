@@ -39,7 +39,10 @@ it headless. A controller adds tiles one by one with
 none answers, each tile answers its own socket as one mpv would, and the command ends when its
 tile closes (`PARTS=tilesock just video-test`); `blik-tiles-layout` on any of the sockets sets
 the layout. Each tile keeps its helper's own `--http-header-fields` and
-`--image-display-duration` (`PARTS=tilehttp just video-test`).
+`--image-display-duration` (`PARTS=tilehttp just video-test`). `--log-file=PATH` writes
+libmpv's own log of the video core (the window's tiles at PATH-tileN, a helper's tile at its
+own path; `PARTS=logfile just video-test`); each core has its own thumbfast names, so tiles
+never share a thumbnail file (`PARTS=thumbnames`).
 All keys are a TOML-configurable command map;
 the mouse is optional: `[ui] chrome` adds a menu bar, an icon toolbar or both (the first start
 asks once; F10 shows the menu bar anywhere). File > Open (ctrl+o), Open folder (ctrl+shift+o,

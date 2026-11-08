@@ -2599,7 +2599,8 @@ same day (journal 0229, 0.6.58; `PARTS=tiles just video-test`, 23 checks); T-169
 0232, 0.6.60; tiles 29 checks, tilesock 18); T-176 and T-177 BUILT the same day (journal 0233;
 tiles 31 checks, tilesock 20); T-178 BUILT the same day (journal 0234; `PARTS=tilehttp just
 video-test`, 6 checks). T-202 and T-203 RULED 2026-11-08 (D-254, D-255); T-202 BUILT the same day
-(journal 0261; `PARTS=thumbnames just video-test`, 3 checks).
+(journal 0261; `PARTS=thumbnames just video-test`, 3 checks); T-203 BUILT the same day (journal 0262;
+`PARTS=logfile just video-test`, 5 checks).
 Several videos play side by side in one
 blik window, for a media library organizer (its T-530: "each tile with its own list ... each tile driven as one mpv
 is today") and for the owner's own lists. Spike S27 PASSed first (D-225, journal 0228: six
@@ -2692,7 +2693,7 @@ a media library organizer). Searches: DESIGN 1's 2026-11-06 line, SURVEY "Severa
   process; thumbfast names its helper's socket and its thumbnail file by the pid, so blik's
   tiles shared one file (a media library organizer's SIGBUS in `overlay-add`, 2026-11-07). Each core gets
   `thumbfast-socket` / `thumbfast-thumbnail` of its own unless the config or profile names them.
-- **libmpv's log (T-203, D-255, RULED 2026-11-08):** `--log-file=PATH` for the viewer's core,
+- **libmpv's log (T-203, D-255, RULED and BUILT 2026-11-08, journal 0262):** `--log-file=PATH` for the viewer's core,
   `--tile-into ... --log-file=P` for a helper's tile, PATH-tileN for the window's own tiles; the
   grid's cores never log; `log-file` in `--version`'s features.
 - **Tiles past 9:** `blik-tile-open` refuses the 10th (`tiles::MOST`, a media library organizer's grid template's

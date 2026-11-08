@@ -2276,6 +2276,91 @@ def thumbnames_part(rig):
           len(prof) == 2 and all(p[0] == "/tmp/own-" for p in prof) and len({p[1] for p in prof}) == 2, prof)
 
 
+def logfile_part(rig):
+    """T-203, D-255: `--log-file=PATH` is libmpv's own log: the viewer's core writes PATH (mpv
+    truncates it), the window's own tiles PATH-tileN, a `--tile-into` helper's tile the helper's
+    path, the grid's previews nothing; `--version` names it. The 10th tile is refused: its helper
+    exits 1 with the line."""
+    folder = SCRATCH / "logfile"
+    shutil.rmtree(folder, ignore_errors=True)
+    (folder / "logs").mkdir(parents=True)
+    (folder / "grid").mkdir()
+    clips = []
+    for i, src in enumerate(["h264-1080p60", "hevc-1080p60", "av1-1080p60"]):
+        n = folder / f"l{i + 1}-{src}.mkv"
+        os.link(CLIPS / f"{src}.mkv", n)
+        clips.append(n)
+    os.link(CLIPS / "h264-1080p60.mkv", folder / "grid" / "b-clip.mkv")
+    shutil.copy(PICS / "cc0-camera-01.jpg", folder / "grid" / "a-photo.jpg")
+    logs = folder / "logs"
+    env = rig.env_for("blik-video-logfile", fresh=True)
+    cfg = str(config("logfile"))
+
+    def mpv_lines(path):
+        """The lines of libmpv's own log (mpv's `[time][level][module]` lines) in `path`."""
+        if not path.exists():
+            return []
+        return [x for x in path.read_text(errors="replace").splitlines() if "][cplayer]" in x]
+
+    v = subprocess.run([str(BLIK), "--version"], env=env, capture_output=True, text=True).stdout
+    check("--version names log-file among the features", " log-file" in v.split("(", 1)[-1], v.strip())
+
+    vlog = logs / "viewer.log"
+    vlog.write_text("a line from before\n")
+    sock = folder / "v.sock"
+    b = Proc([str(BLIK), "--verbose", "--config", cfg, f"--input-ipc-server={sock}", f"--log-file={vlog}",
+              str(clips[0])], env)
+    try:
+        ipc = Ipc(sock)
+        wait_for(lambda: (ipc.get("time-pos") or 0) > 0.3, 10)
+        ipc.cmd("quit")
+        b.proc.wait(10)
+        ipc.close()
+    finally:
+        b.stop()
+    text = vlog.read_text(errors="replace") if vlog.exists() else ""
+    check("the viewer's core writes libmpv's log to PATH, truncated first",
+          len(mpv_lines(vlog)) > 10 and "a line from before" not in text, (len(mpv_lines(vlog)), text[:100]))
+
+    win = folder / "w.sock"
+    wlog = logs / "window.log"
+    hlog = logs / "helper.log"
+    w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}",
+              f"--log-file={wlog}", str(clips[0]), str(clips[1])], env)
+    procs = [w]
+    try:
+        wipc = Ipc(win)
+        h = Proc([str(BLIK), f"--tile-into={win}", "--config", cfg, f"--log-file={hlog}", str(clips[2])], env)
+        procs.append(h)
+        wait_for(lambda: len(tile_lines(w, r"blik: tile \d+ up")) >= 3, 15)
+        wait_for(lambda: all(mpv_lines(p) for p in (Path(f"{wlog}-tile1"), Path(f"{wlog}-tile2"), hlog)), 10)
+        check("the window's own tiles log to PATH-tile1 and PATH-tile2, the helper's tile to the helper's path; "
+              "no PATH itself (no viewer core)",
+              all(mpv_lines(p) for p in (Path(f"{wlog}-tile1"), Path(f"{wlog}-tile2"), hlog)) and not wlog.exists(),
+              sorted(x.name for x in logs.iterdir()))
+        # D-255's tile cap stays T-161's: 9 at most, the 10th helper refused with the line, exit 1
+        rs = [wipc.cmd("blik-tile-open", "", str(clips[k % 3])).get("error") for k in range(6)]
+        wait_for(lambda: len(tile_lines(w, r"blik: tile \d+ up")) >= 9, 15)
+        h10 = Proc([str(BLIK), f"--tile-into={win}", "--config", cfg, str(clips[0])], env)
+        procs.append(h10)
+        rc = h10.proc.wait(10)
+        check("9 tiles open; a 10th helper is refused: exit 1, 'blik-tile-open: 9 tiles at most'",
+              rs == ["success"] * 6 and rc == 1 and any("9 tiles at most" in x for x in h10.out), (rs, rc, h10.out[-2:]))
+        wipc.close()
+    finally:
+        for p in procs:
+            p.stop()
+
+    glog = logs / "grid.log"
+    g = Proc([str(BLIK), "--verbose", "--grid", "--config", cfg, f"--log-file={glog}", str(folder / "grid")], env)
+    try:
+        thumb = wait_for(lambda: g.lines("blik: video thumb"), 15)
+    finally:
+        g.stop()
+    check("the grid's video preview writes no log", thumb and not any(x.name.startswith("grid.log") for x in logs.iterdir()),
+          (g.lines("blik: video thumb")[:1], sorted(x.name for x in logs.iterdir())))
+
+
 def tilehttp_part(rig, kb):
     """T-178, D-232: each tile its own header fields and duration. A local HTTP server answers a picture
     only to a token it holds (a media library organizer's /blob/ URLs and its per-player credential, a media library organizer D-166) and logs the
@@ -2827,6 +2912,7 @@ def main():
                  "tiles": lambda: tiles_part(rig, kb, ptr), "tilesock": lambda: tilesock_part(rig, kb),
                  "tilehttp": lambda: tilehttp_part(rig, kb),
                  "thumbnames": lambda: thumbnames_part(rig),
+                 "logfile": lambda: logfile_part(rig),
                  "redraw": lambda: redraw_part(rig, kb, ptr),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0, load and parity run only

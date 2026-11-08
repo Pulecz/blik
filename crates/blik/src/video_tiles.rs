@@ -44,6 +44,9 @@ pub(crate) struct OwnFlags {
     pub(crate) headers: std::sync::Arc<[(String, String)]>,
     /// `--image-display-duration`: `Some(None)` = inf, `None` = mpv's default.
     pub(crate) duration: Option<Option<f32>>,
+    /// `--log-file=PATH` of the helper that asked for the tile (D-255); `None`: the window's own
+    /// `--log-file` with `-tileN`, or no log.
+    pub(crate) log_file: Option<std::path::PathBuf>,
 }
 
 impl OwnFlags {
@@ -409,7 +412,21 @@ impl App {
                     continue;
                 }
                 tile.pending = false;
-                match video::Video::new(setup, ctx, &self.mpv_cfg, video::Role::Tile, verbose) {
+                // D-255: a helper's own log, else beside the window's
+                let log = tile.flags.log_file.clone().or_else(|| {
+                    self.mpv_cfg
+                        .log_file
+                        .as_deref()
+                        .map(|p| video::tile_log(p, tile.n))
+                });
+                match video::Video::new(
+                    setup,
+                    ctx,
+                    &self.mpv_cfg,
+                    video::Role::Tile,
+                    log.as_deref(),
+                    verbose,
+                ) {
                     Ok(mut v) => {
                         let mute = cfg.sound == TileSound::Focused && i != t.focus;
                         // before the list: no tile plays a moment of sound it should not
@@ -820,6 +837,7 @@ mod socket {
             let own = OwnFlags {
                 headers: Arc::from(flags.headers),
                 duration: flags.duration,
+                log_file: flags.log_file.map(std::path::PathBuf::from),
             };
             let verbose = self.verbose;
             let Some(t) = self.video_tiles.as_mut() else {

@@ -2322,9 +2322,14 @@ impl App {
                     "videos play on the OpenGL renderer: set [perf] renderer = \"glow\""
                         .to_string(),
                 ),
-                Some(setup) => {
-                    video::Video::new(setup, ctx, &self.mpv_cfg, video::Role::Viewer, self.verbose)
-                }
+                Some(setup) => video::Video::new(
+                    setup,
+                    ctx,
+                    &self.mpv_cfg,
+                    video::Role::Viewer,
+                    self.mpv_cfg.log_file.as_deref(),
+                    self.verbose,
+                ),
             };
             match made {
                 Ok(v) => {
@@ -8132,6 +8137,9 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...>
   --mpv-config=DIR --mpv-profile=NAME  the mpv folder and profile videos use (default
                    ~/.config/blik/mpv): a video plays through libmpv with mpv's keys, mouse and
                    on-screen controls; blik keeps its file keys ([keys.video])
+  --log-file=PATH  libmpv's own log of the video core (mpv's log-file, at least -v -v): the tiles
+                   this window opens log to PATH-tileN, a --tile-into helper's tile to the
+                   helper's PATH; the grid's previews never log; blik's own lines stay on stderr
   --selftest <dir|file>          headless scan + prefetch benchmark (read-only)
   --selftest-thumbs <dir> [max]  headless thumbnail-pool benchmark (read-only)
   --selftest-collage <dir> [count]  two collage pages decoded at cell size: time, memory (read-only)
@@ -8151,6 +8159,8 @@ struct MpvFlags {
     mpv_config: Option<PathBuf>,
     /// `--mpv-profile=NAME`: a profile of that config applied to videos (a media library organizer's uosc + thumbfast).
     mpv_profile: Option<String>,
+    /// `--log-file=PATH` (T-203, D-255): libmpv's own log of the video core.
+    log_file: Option<PathBuf>,
 }
 
 impl MpvFlags {
@@ -8188,6 +8198,17 @@ impl MpvFlags {
                     self.mpv_profile = Some(value);
                 }
             }
+            "--log-file" => {
+                if !cfg!(feature = "video") {
+                    usage_error("--log-file: videos not compiled in (cargo feature `video`)");
+                }
+                if value.is_empty() {
+                    usage_error("--log-file needs a PATH");
+                }
+                // absolute: a --tile-into helper hands it to a window started in another folder
+                let p = PathBuf::from(value);
+                self.log_file = Some(std::path::absolute(&p).unwrap_or(p));
+            }
             other => usage_error(&format!("unknown flag '{other}'")),
         }
     }
@@ -8208,6 +8229,8 @@ fn features_line() -> String {
         ("wasm", cfg!(feature = "wasm")),
         ("video", cfg!(feature = "video")),
         ("comics", cfg!(feature = "comics")),
+        // a capability, not a cargo feature: `--log-file` (D-255), so a controller passes it only here
+        ("log-file", cfg!(feature = "video")),
     ];
     let on: Vec<&str> = all.iter().filter(|(_, on)| *on).map(|(n, _)| *n).collect();
     if on.is_empty() {
@@ -8381,7 +8404,8 @@ fn main() -> eframe::Result<()> {
             | "--image-display-duration"
             | "--http-header-fields"
             | "--mpv-config"
-            | "--mpv-profile" => match args.next() {
+            | "--mpv-profile"
+            | "--log-file" => match args.next() {
                 Some(v) => mpv.set(&a, v),
                 None => usage_error(&format!("{a} needs a value")),
             },
@@ -8455,6 +8479,10 @@ fn main() -> eframe::Result<()> {
             let flags = blik_core::ipc::TileFlags {
                 headers: mpv.headers.clone(),
                 duration: mpv.duration,
+                log_file: mpv
+                    .log_file
+                    .as_ref()
+                    .map(|p| p.to_string_lossy().into_owned()),
             };
             std::process::exit(tile_into::run(
                 &window,
@@ -8913,6 +8941,7 @@ fn main() -> eframe::Result<()> {
                 app.mpv_cfg = video::MpvConfig {
                     dir: mpv.mpv_config.clone(),
                     profile: mpv.mpv_profile.clone(),
+                    log_file: mpv.log_file.clone(),
                 };
                 if let Some(sound) = tile_sound {
                     app.tiles_cfg.sound = sound;
@@ -8920,6 +8949,8 @@ fn main() -> eframe::Result<()> {
                 app.tiles_flags = video_tiles::OwnFlags {
                     headers: std::sync::Arc::clone(&headers),
                     duration: mpv.duration,
+                    // the window's own tiles log at PATH-tileN (D-255)
+                    log_file: None,
                 };
                 // the cores start in the first frame (T-161)
                 if let Some(layout) = tiles {

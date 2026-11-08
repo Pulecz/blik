@@ -252,7 +252,7 @@ plugin's line in `i` on the 512 px area copy (D-252, journal 0259). T-164 ruled 
 sharpness, alt+m marks below the shown picture; the filters split to T-200.
 B-65 filed (journal 0260: the frame lines ruled out, T-198 done; blik's main thread and OSC script are
 T-201); a media library organizer's crashes first, as 0.6.72: D-254 thumbfast names per core (T-202 done, journal 0261; a SIGTERM
-leaves its helpers, T-204), D-255 `--log-file` (T-203); T-164's done-when agreed, next after them.
+leaves its helpers, T-204), D-255 `--log-file` (T-203 done, journal 0262); T-164's done-when agreed, next after them.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

@@ -231,6 +231,8 @@ pub struct TileFlags {
     pub headers: Vec<(String, String)>,
     /// `--image-display-duration`: `Some(None)` = inf (hold), `None` = not named (mpv's default).
     pub duration: Option<Option<f32>>,
+    /// `--log-file=PATH` (T-203, D-255): the tile's libmpv core writes its own log there.
+    pub log_file: Option<String>,
 }
 
 impl TileFlags {
@@ -249,6 +251,9 @@ impl TileFlags {
             Some(Some(secs)) => out.push(format!("--image-display-duration={secs}")),
             Some(None) => out.push("--image-display-duration=inf".to_string()),
             None => {}
+        }
+        if let Some(p) = &self.log_file {
+            out.push(format!("--log-file={p}"));
         }
         if !out.is_empty() {
             out.push("--".to_string());
@@ -278,10 +283,14 @@ impl TileFlags {
                 "--image-display-duration" => {
                     flags.duration = Some(crate::source::parse_display_duration(value)?)
                 }
+                "--log-file" if value.is_empty() => {
+                    return Err("blik-tile-open: --log-file needs a PATH".to_string())
+                }
+                "--log-file" => flags.log_file = Some(value.to_string()),
                 _ => {
                     return Err(format!(
                         "blik-tile-open: unknown option '{name}' (--http-header-fields=, \
-                         --image-display-duration=, or -- before a file named --...)"
+                         --image-display-duration=, --log-file=, or -- before a file named --...)"
                     ))
                 }
             }
@@ -710,6 +719,7 @@ mod tests {
                 flags: TileFlags {
                     headers: vec![("Authorization".into(), "Bearer t1".into())],
                     duration: Some(None),
+                    log_file: None,
                 },
                 files: vec!["--odd.png".to_string(), "b.png".to_string()],
             })
@@ -933,6 +943,7 @@ mod tests {
                 ("X-A".into(), "1".into()),
             ],
             duration: Some(Some(5.0)),
+            log_file: Some("/abs/tile 2.log".into()),
         };
         let mut words = flags.words();
         assert_eq!(words.last().map(String::as_str), Some("--"));
@@ -948,5 +959,16 @@ mod tests {
             ..TileFlags::default()
         };
         assert_eq!(inf.words(), vec!["--image-display-duration=inf", "--"]);
+        // T-203: the log alone, and an empty one refused
+        let log = TileFlags {
+            log_file: Some("/l/t.log".into()),
+            ..TileFlags::default()
+        };
+        assert_eq!(log.words(), vec!["--log-file=/l/t.log", "--"]);
+        assert!(
+            TileFlags::parse(&["--log-file=".to_string(), "a.mkv".to_string()])
+                .unwrap_err()
+                .contains("needs a PATH")
+        );
     }
 }

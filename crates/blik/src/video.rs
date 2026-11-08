@@ -433,6 +433,9 @@ pub struct GlSetup {
 pub struct MpvConfig {
     pub dir: Option<PathBuf>,
     pub profile: Option<String>,
+    /// `--log-file=PATH` (T-203, D-255): the viewer's core logs there, the window's tiles at
+    /// PATH-tileN (`tile_log`).
+    pub log_file: Option<PathBuf>,
 }
 
 impl MpvConfig {
@@ -752,12 +755,14 @@ pub struct Video {
 
 impl Video {
     /// Start the core: options, config, the renderer on eframe's OpenGL context. Called inside a
-    /// frame (the context is current) on the first video.
+    /// frame (the context is current) on the first video. `log`: libmpv's own log file for this
+    /// core (mpv's `log-file`, D-255).
     pub fn new(
         setup: &GlSetup,
         ctx: &egui::Context,
         cfg: &MpvConfig,
         role: Role,
+        log: Option<&Path>,
         verbose: bool,
     ) -> Result<Video, String> {
         ffi::load()?;
@@ -796,6 +801,14 @@ impl Video {
         let thumb = thumbfast_names(CORES.fetch_add(1, Ordering::Relaxed) + 1);
         let thumb_opts = thumb.join(",");
         opts.push(("script-opts", thumb_opts.as_str()));
+        // D-255: mpv opens (and truncates) it in mpv_initialize, at least at -v -v; the args are UTF-8
+        let log_s = log.map(|p| p.to_string_lossy().into_owned());
+        if let Some(l) = log_s.as_deref() {
+            opts.push(("log-file", l));
+            if verbose {
+                println!("blik: video log {l}");
+            }
+        }
         for (k, v) in opts {
             let (kc, vc) = (CString::new(k).unwrap(), CString::new(v).unwrap());
             // SAFETY: valid handle, NUL-terminated strings
@@ -1616,6 +1629,13 @@ fn new_scripts<'a>(before: &str, after: &'a str) -> Vec<&'a str> {
         .split(':')
         .filter(|x| !x.is_empty() && !had.contains(x))
         .collect()
+}
+
+/// The log of the window's tile `n` (D-255): `PATH-tileN` beside the window's `--log-file=PATH`.
+pub fn tile_log(path: &Path, n: usize) -> PathBuf {
+    let mut s = path.as_os_str().to_owned();
+    s.push(format!("-tile{n}"));
+    PathBuf::from(s)
 }
 
 /// The libmpv cores this process has started with the mpv folder (D-254).
@@ -2547,6 +2567,15 @@ fn cycle_index(elapsed: std::time::Duration, len: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// D-255: the window's tiles log beside its own path.
+    #[test]
+    fn tile_logs_sit_beside_the_window_log() {
+        assert_eq!(
+            tile_log(Path::new("/l/blik.log"), 3),
+            PathBuf::from("/l/blik.log-tile3")
+        );
+    }
 
     /// D-254: each core its own thumbfast names; a profile that names a key keeps its own value.
     #[test]
