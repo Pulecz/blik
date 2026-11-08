@@ -2580,6 +2580,315 @@ def viewtile_beside(rig, folder, env, cfg, pics):
             p.stop()
 
 
+# The aerial's four codecs, twice: every frame of it is lit (any channel over 12), so a cell under 90 %
+# lit is a drawing fault, not the clip (granvia-snow's own frames read 0.90, its cells 0.86 after a
+# reshape with nothing broken; H-112's broken cells read 0.03-0.05).
+CV_CLIPS = ("vhd-leningradskaya-aerial-av1.mkv", "vhd-leningradskaya-aerial-h264.mp4",
+            "vhd-leningradskaya-aerial-hevc10.mkv", "vhd-leningradskaya-aerial-source.webm") * 2
+
+
+def collage_rects(b):
+    """The rectangles of the collage's latest page line, in placement order (window coordinates)."""
+    for line in reversed(b.out):
+        m = re.match(r"blik: collage \S+ \d+ cells cursor \d+: (.*)$", line)
+        if m:
+            return [tuple(float(v) for v in r.split(",")) for r in m.group(1).split()]
+    return []
+
+
+def collage_cursor(b):
+    """The cursor's place in the collage's latest page line (None before one)."""
+    for line in reversed(b.out):
+        m = re.match(r"blik: collage \S+ \d+ cells cursor (\d+): ", line)
+        if m:
+            return int(m.group(1))
+    return None
+
+
+def collage_playing(b):
+    """{id: (x, y, w, h)} of the latest `blik: collage playing` line."""
+    for line in reversed(b.out):
+        if line.startswith("blik: collage playing"):
+            out = {}
+            for tok in line[len("blik: collage playing"):].split():
+                i, r = tok.split(":")
+                out[i] = tuple(float(v) for v in r.split(","))
+            return out
+    return {}
+
+
+def lit_share(px):
+    idx = range(0, len(px) - 2, 3 * 7)
+    return round(sum(1 for i in idx if max(px[i], px[i + 1], px[i + 2]) > 12) / max(1, len(idx)), 3)
+
+
+def short_clip(path, secs):
+    """A small generated clip of `secs` (testsrc2 + a tone), for the loop and the slideshow."""
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc2=size=640x360:rate=30:duration={secs}",
+                    "-f", "lavfi", "-i", f"sine=frequency=440:duration={secs}", "-c:v", "libx264", "-pix_fmt",
+                    "yuv420p", "-c:a", "aac", "-shortest", str(path)], check=True, stdin=subprocess.DEVNULL)
+
+
+def collagevideo_part(rig, kb, ptr):
+    """T-209, D-262: the collage's video cells. 8 CC0 1080p clips and 2 photos at count 10: six cells play
+    (the cursor's first, then the page order), the other two show their still frame, the photos stay; the
+    sound follows the cursor under `focused` and stays the cores' own under `--tile-sound=all`; the wheel
+    over a cell sets that cell's volume; a reshape keeps every playing cell drawn; Enter plays a cell full
+    size; a mark acts, Delete is refused (T-072); a clip loops in its cell; the slideshow waits for a video
+    cell's one full play; w, Esc and q end every cell's core; a view tile's collage plays too."""
+    drv = rig.driver_env()
+    words = re.findall(r"[a-z0-9-]+", subprocess.run([str(BLIK), "--version"], capture_output=True,
+                                                     text=True).stdout)
+    check("--version names video-collage (a controller gates on it)", "video-collage" in words, " ".join(words))
+    src = ROOT / "bench" / "images" / "public-videos-1"
+    if not check("the CC0 videos are there (python -I bench/make-sets.py --set public-videos-1)",
+                 all((src / n).exists() for n in CV_CLIPS)):
+        return
+    folder = SCRATCH / "collagevideo"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    os.link(PICS / "cc0-camera-01.jpg", folder / "a1.jpg")
+    os.link(PICS / "cc0-camera-02.jpg", folder / "a2.jpg")
+    for k, n in enumerate(CV_CLIPS, 1):
+        os.link(src / n, folder / f"v{k}{Path(n).suffix}")
+    env = rig.env_for("blik-video-collage", fresh=True)
+    cfg = str(config("collagevideo", '\n[collage]\ncount = 10\n\n[view]\nslideshow_secs = 1\n'))
+    procs = []
+
+    def start(*args):
+        b = Proc([str(BLIK), "--verbose", "--config", cfg] + [str(a) for a in args], env)
+        procs.append(b)
+        wait_for(lambda: has_focus(drv, b), 10)
+        return b
+
+    def tap(b, k):
+        if not has_focus(drv, b):
+            raise RuntimeError(f"blik not focused - {k} not sent")
+        kb.tap(k)
+        time.sleep(0.5)
+
+    def shot(b, r):
+        x, y, _, _ = window_rect(drv, b.proc.pid)
+        return pixels(drv, int(x + r[0] + 4), int(y + r[1] + 4), int(r[2] - 8), int(r[3] - 8))
+
+    def plays(b):
+        """[(id, position, mute)] of every `plays` line so far."""
+        out = []
+        for line in b.lines("blik: collage cell plays "):
+            m = re.match(r"blik: collage cell plays (\S+) at (\d+) mute (yes|no)", line)
+            if m:
+                out.append((m.group(1), int(m.group(2)), m.group(3)))
+        return out
+
+    try:
+        # ---- the page: six play, two stills, two photos ----
+        sock = folder / "a.sock"
+        b = start(f"--input-ipc-server={sock}", folder)
+        wait_for(lambda: b.lines("blik: first-paint"), 15)
+        tap(b, "w")
+        six = wait_for(lambda: len(plays(b)) >= 6, 20)
+        time.sleep(2.5)
+        pl = plays(b)
+        check("w over 8 clips and 2 photos at count 10: six cells play, positions 2-7 (the page order)",
+              six and sorted(p for _, p, _ in pl) == [2, 3, 4, 5, 6, 7], pl)
+        check("the cursor is on a photo, so every playing cell starts muted (tile_sound focused)",
+              pl and all(m == "yes" for _, _, m in pl), pl)
+        rects = collage_rects(b)
+        playing = collage_playing(b)
+        a = {i: shot(b, r) for i, r in playing.items()}
+        time.sleep(2.0)
+        z = {i: shot(b, r) for i, r in playing.items()}
+        lit = {i: (lit_share(a[i]), lit_share(z[i])) for i in a}
+        mov = {i: moved(a[i], z[i]) for i in a}
+        check("each playing cell is at least 90 % lit in two shots 2 s apart", len(lit) == 6
+              and all(min(v) >= 0.9 for v in lit.values()), lit)
+        check("each playing cell changes over 2 s (its video plays)", len(mov) == 6
+              and all(v > 100 for v in mov.values()), mov)
+        stills = wait_for(lambda: len(collage_rects(b)) == 10
+                          and all(lit_share(shot(b, collage_rects(b)[i])) >= 0.9 for i in (8, 9)), 8)
+        rects = collage_rects(b)
+        check("the other two video cells show their still frame, lit, and no core plays them",
+              stills and not any(p in (8, 9) for _, p, _ in plays(b)),
+              [lit_share(shot(b, rects[i])) for i in (8, 9)] if len(rects) == 10 else rects)
+        ph_a = [shot(b, rects[i]) for i in (0, 1)] if len(rects) == 10 else []
+        time.sleep(1.5)
+        ph_z = [shot(b, rects[i]) for i in (0, 1)] if len(rects) == 10 else []
+        check("the photo cells are lit and unchanged", len(ph_a) == 2
+              and all(lit_share(x) >= 0.5 for x in ph_a) and all(differ(x, y) < 1.0 for x, y in zip(ph_a, ph_z)),
+              [round(differ(x, y), 2) for x, y in zip(ph_a, ph_z)])
+        # ---- the load while six play ----
+        since = int(time.time() * 1000)
+        t0 = cpu_ticks(b.proc.pid)
+        time.sleep(5.0)
+        cpu = (cpu_ticks(b.proc.pid) - t0) / TICK / 5.0 * 100
+        gaps = frame_gaps(b, since)
+        check("while six cells play, the window's frame gaps are at most 33 ms",
+              gaps and max(gaps) <= 33.0, (len(gaps), max(gaps) if gaps else None))
+        print(f"  six cells: CPU {cpu:.1f} % of a core, RSS {rss_kb(b.proc.pid) // 1024} MB "
+              f"(S28's six tiles, other clips: 13.1 %, 368 MB)", flush=True)
+        # ---- the sound follows the cursor ----
+        ids = {p: i for i, p, _ in plays(b)}
+        tap(b, "Right")
+        tap(b, "Right")
+        on2 = wait_for(lambda: b.lines(f"blik: collage cell sound {ids.get(2)} on"), 3)
+        tap(b, "Right")
+        moved_sound = wait_for(lambda: b.lines(f"blik: collage cell sound {ids.get(3)} on")
+                               and b.lines(f"blik: collage cell sound {ids.get(2)} off"), 3)
+        check("the cursor on a video cell unmutes it; Right moves the sound to the next cell",
+              on2 and moved_sound, [x for x in b.out if x.startswith("blik: collage cell sound")])
+        # ---- the wheel over a playing cell: its own volume ----
+        r3 = collage_playing(b).get(ids.get(3))
+        if r3:
+            x, y, _, _ = window_rect(drv, b.proc.pid)
+            ptr.move_to(int(x + r3[0] + r3[2] / 2), int(y + r3[1] + r3[3] / 2))
+            time.sleep(0.3)
+            if not has_focus(drv, b):
+                raise RuntimeError("blik not focused - wheel not sent")
+            ptr.scroll(3)
+        vol = wait_for(lambda: b.lines(f"blik: collage cell volume {ids.get(3)} "), 4)
+        others = [x for x in b.lines("blik: collage cell volume ") if not x.startswith(
+            f"blik: collage cell volume {ids.get(3)} ")]
+        last = float(b.lines(f"blik: collage cell volume {ids.get(3)} ")[-1].split()[-1]) if vol else None
+        check("the wheel down over a playing cell lowers that cell's volume only",
+              vol and last is not None and last < 100 and not others, (last, others))
+        # ---- a reshape keeps every playing cell drawn ----
+        worst = {}
+        for k in ("minus", "space", "BackSpace", "equal", "v"):
+            tap(b, k)
+            time.sleep(1.0)
+            pc = collage_playing(b)
+            worst[k] = min((lit_share(shot(b, r)) for r in pc.values()), default=None)
+        check("-, space, Backspace, + and v while playing: every playing cell at least 90 % lit within 1 s",
+              all(v is not None and v >= 0.9 for v in worst.values()), worst)
+        # ---- a mark, a refused Delete ----
+        cur = ids.get(3)
+        stops = len(b.lines("blik: collage cell stop "))
+        tap(b, "m")
+        marked = wait_for(lambda: b.lines("blik: marked 1"), 2)
+        tap(b, "Delete")
+        refused = wait_for(lambda: any("not in the collage yet" in x for x in b.lines("blik: alert ")), 2)
+        time.sleep(1.0)
+        check("m marks the cursor's cell; Delete prints the collage's refusal (T-072) and no cell stops",
+              marked and refused and len(b.lines("blik: collage cell stop ")) == stops,
+              (b.lines("blik: marked")[-1:], b.lines("blik: alert ")[-1:]))
+        # ---- Enter: full size in the viewer's core, and back ----
+        # the page turns above leave the cursor on the page's first cell, a photo (a1, a2 sort first)
+        for _ in range(4):
+            if (collage_cursor(b) or 0) >= 2:
+                break
+            tap(b, "Right")
+        n_plays = len(plays(b))
+        tap(b, "Return")
+        full = wait_for(lambda: len(b.lines("blik: collage cell stop ")) >= stops + 6, 4)
+        time.sleep(2.0)
+        x, y, ww, wh = window_rect(drv, b.proc.pid)
+        area_lit = lit_share(pixels(drv, x + ww // 4, y + wh // 4, ww // 2, wh // 2))
+        ip = Ipc(sock, timeout=5)
+        try:
+            # the socket's first read only asks libmpv (D-243): None until its first event
+            wait_for(lambda: ip.get("mute") is not None, 3)
+            mute = ip.get("mute")
+            shown = ip.get("path") or ""
+        finally:
+            ip.close()
+        check("Enter on a video cell plays it full size with sound: the cells' cores end, the window's middle"
+              " is lit, the viewer plays the clip unmuted", full and area_lit >= 0.9 and mute is False
+              and Path(shown).name.startswith("v"),
+              (len(b.lines("blik: collage cell stop ")) - stops, area_lit, mute, Path(shown).name))
+        tap(b, "Return")
+        back = wait_for(lambda: len(plays(b)) >= n_plays + 6, 10)
+        check("Enter again: the page and its six cells play again", back, len(plays(b)) - n_plays)
+        # ---- w closes: every core ends ----
+        live = len(collage_playing(b))
+        stops = len(b.lines("blik: collage cell stop "))
+        tap(b, "w")
+        ended = wait_for(lambda: len(b.lines("blik: collage cell stop ")) >= stops + live, 4)
+        check("w closes the collage and every cell's core ends", live == 6 and ended,
+              (live, len(b.lines("blik: collage cell stop ")) - stops))
+        # ---- Esc closes it too; q quits with it open ----
+        # w closed it on the cursor's clip, where w is mpv's (panscan): < back to the photo a2 first
+        tap(b, "shift+comma")
+        tap(b, "w")
+        wait_for(lambda: len(collage_playing(b)) == 6, 15)
+        stops = len(b.lines("blik: collage cell stop "))
+        tap(b, "Escape")
+        esc = wait_for(lambda: len(b.lines("blik: collage cell stop ")) >= stops + 6, 4)
+        tap(b, "w")
+        wait_for(lambda: len(collage_playing(b)) == 6, 15)
+        tap(b, "q")
+        code = exit_code(b.proc, 8)
+        check("Esc closes the collage and its cores end; q with the collage open quits blik with 0",
+              esc and code == 0, (esc, code))
+        # ---- --tile-sound=all: blik mutes none ----
+        b = start("--tile-sound=all", folder)
+        wait_for(lambda: b.lines("blik: first-paint"), 15)
+        tap(b, "w")
+        wait_for(lambda: len(plays(b)) >= 6, 20)
+        tap(b, "Right")
+        tap(b, "Right")
+        time.sleep(1.0)
+        pl = plays(b)
+        check("--tile-sound=all: every cell starts unmuted and blik sets no mute on a cursor move",
+              len(pl) >= 6 and all(m == "no" for _, _, m in pl) and not b.lines("blik: collage cell sound "),
+              (pl, b.lines("blik: collage cell sound ")[:2]))
+        tap(b, "q")
+        exit_code(b.proc, 8)
+        # ---- a clip loops in its cell; the slideshow waits for its one full play ----
+        loopd = folder / "loop"
+        loopd.mkdir()
+        os.link(PICS / "cc0-camera-03.jpg", loopd / "a.jpg")
+        short_clip(loopd / "b-two.mkv", 2)
+        b = start(loopd)
+        wait_for(lambda: b.lines("blik: first-paint"), 15)
+        tap(b, "w")
+        up = wait_for(lambda: len(plays(b)) == 1, 15)
+        time.sleep(1.0)
+        r = list(collage_playing(b).values())
+        a0 = shot(b, r[0]) if r else b""
+        time.sleep(5.0)
+        a1 = shot(b, r[0]) if r else b""
+        check("a 2 s clip still plays after 5 s, on the same core (one plays line, a loop line)",
+              up and len(plays(b)) == 1 and b.lines("blik: collage cell looped ") and moved(a0, a1) > 100,
+              (len(plays(b)), b.lines("blik: collage cell looped ")[:1], moved(a0, a1)))
+        tap(b, "q")
+        exit_code(b.proc, 8)
+        slided = folder / "slide"
+        slided.mkdir()
+        os.link(PICS / "cc0-camera-04.jpg", slided / "a.jpg")
+        os.link(PICS / "cc0-camera-05.jpg", slided / "c.jpg")
+        short_clip(slided / "b-three.mkv", 3)
+        b = start(slided)
+        wait_for(lambda: b.lines("blik: first-paint"), 15)
+        tap(b, "w")
+        wait_for(lambda: len(plays(b)) == 1, 15)
+        tap(b, "s")
+        stepped = wait_for(lambda: b.lines("blik: collage slideshow step"), 8)
+        order = [x for x in b.out if x.startswith("blik: collage cell looped ") or x == "blik: collage slideshow step"]
+        check("a 1 s slideshow with a 3 s clip on the page turns the page only after the clip played once",
+              stepped and order and order[0].startswith("blik: collage cell looped "), order[:3])
+        tap(b, "q")
+        exit_code(b.proc, 8)
+        # ---- a view tile's collage plays its cell (the list starts on the photo: on a video `w` is mpv's) ----
+        win = folder / "w.sock"
+        w = Proc([str(BLIK), "--verbose", "--keys=mpv", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
+        procs.append(w)
+        wait_for(lambda: win.exists(), 5)
+        procs.append(Proc([str(BLIK), f"--tile-into={win}", "--tile-view", "--keys=mpv", "--config", cfg,
+                           f"--input-ipc-server={folder / 'v1.sock'}", str(folder / "a1.jpg"),
+                           str(folder / "v1.mkv")], env))
+        wait_for(lambda: w.lines("blik: tile 1 view up") and has_focus(drv, w), 10)
+        time.sleep(1.0)
+        tap(w, "w")
+        vt = wait_for(lambda: len(plays(w)) == 1, 15)
+        time.sleep(1.5)
+        r = list(collage_playing(w).values())
+        check("w in a view tile with a clip: its collage cell plays, lit",
+              vt and r and lit_share(shot(w, r[0])) >= 0.9, (plays(w), r))
+    finally:
+        for b in reversed(procs):
+            b.stop()
+
+
 def viewmem_part(rig):
     """B-67 (T-208): one blik window on the ten CC0 camera photos against a tiles window with four view tiles,
     each on the same ten (only by name: PARTS=viewmem). Each once its pictures show and 3 s of rest: the
@@ -3191,12 +3500,14 @@ PART_AREAS = {
     "thumbnames": [_VIDEO],
     "logfile": [_VIDEO, "crates/blik/src/cli.rs"],
     "redraw": _TILES,
+    "collagevideo": [_VIDEO, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
+                     "crates/blik-core/src/collage.rs"],
 }
 # the parts in the order they run; cc0, load, parity and viewmem only by name (PARTS=)
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesock", "tilehttp", "viewtile", "viewmem",
-              "thumbnames", "logfile", "redraw", "cc0")
+              "thumbnames", "logfile", "redraw", "collagevideo", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem")
 
 
@@ -3273,6 +3584,7 @@ def main():
                  "thumbnames": lambda: thumbnames_part(rig),
                  "logfile": lambda: logfile_part(rig),
                  "redraw": lambda: redraw_part(rig, kb, ptr),
+                 "collagevideo": lambda: collagevideo_part(rig, kb, ptr),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0, load, parity and viewmem
         # run only by name: load plays 18 runs of 12 s against mpv, for a change to how a video plays

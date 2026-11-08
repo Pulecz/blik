@@ -56,6 +56,33 @@ impl App {
             .collect()
     }
 
+    /// The cells the page drew last frame with their rectangles, in placement order; empty without a
+    /// page on screen (T-209: the video cells' cores render at these, never before they exist).
+    #[cfg_attr(not(feature = "video"), allow(dead_code))]
+    pub(crate) fn collage_shown_cells(&self) -> Vec<(ItemId, egui::Rect)> {
+        let Some(c) = self.collage.as_ref().filter(|c| !c.zoomed) else {
+            return Vec::new();
+        };
+        c.cells
+            .iter()
+            .zip(&c.rects)
+            .map(|(id, r)| (*id, to_rect(*r)))
+            .collect()
+    }
+
+    /// The cells the slideshow's next step replaces: the oldest (rolling) or the whole page (T-209).
+    #[cfg_attr(not(feature = "video"), allow(dead_code))]
+    pub(crate) fn collage_replaced_ids(&self) -> Vec<ItemId> {
+        let Some(c) = self.collage.as_ref().filter(|c| !c.zoomed) else {
+            return Vec::new();
+        };
+        if self.collage_cfg.rolling {
+            c.cells.get(c.oldest).copied().into_iter().collect()
+        } else {
+            c.cells.clone()
+        }
+    }
+
     fn layout_kind(&self) -> Layout {
         let i = self.collage.as_ref().map_or(0, |c| c.layout);
         self.collage_cfg
@@ -319,6 +346,11 @@ impl App {
             .cells
             .iter()
             .map(|id| {
+                // T-209: a video cell at its video's shape (its core's, else its still frame's)
+                #[cfg(feature = "video")]
+                if let Some(a) = self.collage_video_aspect(*id) {
+                    return a;
+                }
                 self.prefetch
                     .get(*id)
                     .map(|r| r.full_dims)
@@ -393,6 +425,44 @@ impl App {
         let mut drawn = Vec::new();
         for (id, r) in cells.iter().zip(rects) {
             let r = to_rect(*r);
+            // T-209 (D-262): a video cell shows its core's frame, else the grid's still frame
+            #[cfg(feature = "video")]
+            if let Some(shows) = self.collage_video_cell(*id, ctx) {
+                use crate::collage_video::VideoCell;
+                match shows {
+                    VideoCell::Playing(tex) => {
+                        // libmpv draws the framebuffer top row first and letterboxes inside it
+                        let uv =
+                            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+                        painter.rect_filled(r, 0.0, egui::Color32::BLACK);
+                        painter.image(tex, r, uv, egui::Color32::WHITE);
+                    }
+                    VideoCell::Still(tex) => {
+                        draw_image_quad_tinted(
+                            painter,
+                            tex.id(),
+                            r.center(),
+                            r.size() / 2.0,
+                            0.0,
+                            egui::pos2(1.0, 1.0),
+                            egui::Color32::WHITE,
+                        );
+                        drawn.push((r, tex));
+                    }
+                    VideoCell::Waiting => {
+                        painter.rect_filled(r, 2.0, egui::Color32::from_gray(30));
+                    }
+                }
+                if Some(*id) == cur {
+                    painter.rect_stroke(
+                        r,
+                        0.0,
+                        egui::Stroke::new(3.0, color(self.palette.accent)),
+                        egui::StrokeKind::Outside,
+                    );
+                }
+                continue;
+            }
             match self.prefetch.get(*id) {
                 Some(ready) => {
                     let key = ready.is_full;

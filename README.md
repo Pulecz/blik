@@ -15,8 +15,9 @@ batch) next. A fast viewer exists - background-prefetch riffle, zoom (cursor-anc
 marks + batch + a session undo / redo history that never overwrites a file, with a lock
 against accidental moves) and a virtualized thumbnail GRID overview (Enter toggles it;
 keyboard + mouse cursor nav, cull from the grid), plus a folder tree, a collage (several
-pictures to a page, four layouts), a slideshow (pages, shuffle, fade, a progress line), folder
-sort options, and a configurable info overlay. Videos in a folder are part of the same list: they
+pictures to a page, four layouts; up to six of its videos play in their cells), a slideshow
+(pages, shuffle, fade, a progress line), folder sort options, and a configurable info
+overlay. Videos in a folder are part of the same list: they
 play in blik's window through libmpv (the core of mpv), with mpv's keys, mouse, on-screen
 controller and config (`~/.config/blik/mpv/`), while blik keeps its file keys (`< >` previous /
 next file on pictures and videos alike, Delete, the cull digits, Ctrl+M mark); a video's end
@@ -212,7 +213,7 @@ next-image) - no sugar, raw CSV + charts in bench/.
   the trash, `[edit] undo`), p pauses (an animation and the slideshow), `,` / `.` step gif
   frames, s slideshow (`[` / `]` slower / faster, shift+s shuffle), w collage (arrows move the
   cursor, space / backspace pages, + / - pictures a page, v layout, r pages / rolling slideshow,
-  Enter the picture full size), i info overlay, Enter grid overview (there: up/down rows,
+  Enter the picture or video full size), i info overlay, Enter grid overview (there: up/down rows,
   PageUp/PageDown pages), q / Esc quit. `blik SET.toml` opens an image set's `files` list.
   Cull: Delete = trash; u undoes, newest first, through the session's last `[undo] depth`
   (100) actions - trash, moves, copies, edits - and shift+u redoes; **shift+Delete =

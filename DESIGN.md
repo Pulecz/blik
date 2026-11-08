@@ -2106,7 +2106,10 @@ IPC, or an image set. Cull keys inside a collage wait until the owner has used i
   - The collage's keys are unchanged; marks act on the cursor's cell, the cull keys stay
     refused as for pictures (T-072). Enter plays the cursor's video full size in the
     viewer's core, with mpv's keys, and back; the cells' cores close meanwhile and start
-    again on return. No other key reaches a cell's core.
+    again on return. While full size the collage's `collage_open` (Enter, back to the page)
+    and `collage` (w, Esc, out) come before `[keys.video]`, where Enter opens the grid and Esc
+    quits (found by the suite part, 2026-11-08); Shift+Enter / F8 still open the grid. No other
+    key reaches a cell's core.
   - The slideshow replaces a video cell only after its video played once to its end (pages:
     the page waits for its longest playing video; rolling: the oldest cell waits for its
     video), never cut by a picture's seconds.

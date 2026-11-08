@@ -1613,6 +1613,17 @@ impl Keymap {
         }
     }
 
+    /// A collage cell's video shown full size (T-209, D-262): the collage's way back to its page and
+    /// its way out (`collage_open`, `collage` in `[keys.collage]`) come before `[keys.video]`, where
+    /// Enter opens the grid and Esc quits; every other key goes to the video as
+    /// [`Keymap::video_takes`] says.
+    pub fn collage_video_takes(&self, chord: &KeyChord) -> Option<Command> {
+        self.collage
+            .get(chord)
+            .copied()
+            .filter(|c| matches!(c, Command::CollageOpen | Command::CollageToggle))
+    }
+
     /// The help's video section (T-128, D-245): each row of [`MPV_VIDEO_KEYS`] with the keys of it
     /// that reach mpv (the ones blik does not take, [`Keymap::video_takes`]); a row left with no key
     /// is dropped.
@@ -2127,6 +2138,21 @@ mod tests {
         assert!(rows.contains(&("esc".to_string(), Command::CollageToggle)));
         assert!(!rows.iter().any(|r| r == &("l".to_string(), Command::Next)));
         assert!(Command::CollageRight.repeats() && !Command::CollageToggle.repeats());
+    }
+
+    #[test]
+    fn a_full_size_collage_video_keeps_the_collage_way_back_and_out_only() {
+        let km = Keymap::defaults();
+        let take = |k| km.collage_video_takes(&KeyChord::plain(k));
+        // over [keys.video]'s Enter (the grid) and Esc (quit)
+        assert_eq!(take(Key::Enter), Some(Command::CollageOpen));
+        assert_eq!(take(Key::Esc), Some(Command::CollageToggle));
+        assert_eq!(take(Key::Char('w')), Some(Command::CollageToggle));
+        // the collage's other keys are the video's (Right seeks, space pauses, v cycles subtitles)
+        assert_eq!(take(Key::Right), None);
+        assert_eq!(take(Key::Space), None);
+        assert_eq!(take(Key::Char('v')), None);
+        assert_eq!(take(Key::Char('q')), None);
     }
 
     #[test]

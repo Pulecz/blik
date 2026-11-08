@@ -460,6 +460,27 @@ pub fn page_of(pos: usize, count: usize, len: usize) -> std::ops::Range<usize> {
     start.min(len)..(start + count).min(len)
 }
 
+/// The collage's video cells that play (T-209, D-262): the cursor's cell first when it holds a video,
+/// then the other video cells in page order, at most `cap`. `videos[i]` tells whether cell `i` holds a
+/// video; the result is in page order. The rest of the video cells show a still frame.
+pub fn playing_cells(videos: &[bool], cursor: Option<usize>, cap: usize) -> Vec<usize> {
+    let mut out: Vec<usize> = cursor
+        .filter(|c| videos.get(*c).copied().unwrap_or(false))
+        .into_iter()
+        .take(cap)
+        .collect();
+    for (i, v) in videos.iter().enumerate() {
+        if out.len() >= cap {
+            break;
+        }
+        if *v && !out.contains(&i) {
+            out.push(i);
+        }
+    }
+    out.sort_unstable();
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -669,5 +690,22 @@ mod tests {
         assert_eq!(page_of(7, 6, 20), 6..12);
         assert_eq!(page_of(19, 6, 20), 18..20);
         assert_eq!(page_of(3, 0, 5), 3..4);
+    }
+
+    #[test]
+    fn playing_cells_take_the_cursor_first_then_the_page_order_up_to_the_cap() {
+        let v = [true, false, true, true, true, true, true, true, true, false];
+        // eight videos, cap 6: the first six in page order
+        assert_eq!(playing_cells(&v, Some(1), 6), vec![0, 2, 3, 4, 5, 6]);
+        // the cursor on the eighth video: it plays, the sixth in page order makes room
+        assert_eq!(playing_cells(&v, Some(8), 6), vec![0, 2, 3, 4, 5, 8]);
+        // a picture under the cursor changes nothing
+        assert_eq!(playing_cells(&v, Some(9), 6), vec![0, 2, 3, 4, 5, 6]);
+        // fewer videos than the cap: all of them
+        assert_eq!(playing_cells(&[false, true, true], None, 6), vec![1, 2]);
+        // no videos, a cap of 0, a cursor past the cells
+        assert!(playing_cells(&[false, false], Some(0), 6).is_empty());
+        assert!(playing_cells(&v, Some(0), 0).is_empty());
+        assert_eq!(playing_cells(&[true], Some(5), 6), vec![0]);
     }
 }

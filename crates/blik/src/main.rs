@@ -45,6 +45,8 @@ use blik_core::{
 mod chrome;
 mod cli;
 mod collage;
+#[cfg(feature = "video")]
+mod collage_video;
 mod compare;
 mod dialog;
 mod grid;
@@ -836,6 +838,13 @@ struct App {
     /// core, set it again).
     #[cfg(feature = "video")]
     tile_mute_set: Option<bool>,
+    /// A view tile without the sound under `tile_sound = "focused"` (T-208): its collage's cells stay
+    /// muted too (T-209). Always false for the window.
+    #[cfg(feature = "video")]
+    view_muted: bool,
+    /// The collage's playing video cells (T-209, D-262).
+    #[cfg(feature = "video")]
+    cell_cores: collage_video::CellCores,
 }
 
 /// Where a blik view draws (T-208, D-260): the whole window, or one tile of the tiles window (its
@@ -1423,6 +1432,10 @@ impl App {
             view_seed: None,
             #[cfg(feature = "video")]
             tile_mute_set: None,
+            #[cfg(feature = "video")]
+            view_muted: false,
+            #[cfg(feature = "video")]
+            cell_cores: collage_video::CellCores::default(),
         };
         // No refocus here: the first frame does it once the window's size is known (`want_pending`).
         app
@@ -1510,6 +1523,8 @@ impl App {
         if let Some(v) = self.video.as_mut() {
             v.close();
         }
+        #[cfg(feature = "video")]
+        self.cell_cores.close_all(self.verbose);
         #[cfg(feature = "ipc")]
         if let Some(st) = self.ipc.take() {
             st.server.shutdown(Duration::from_millis(100));
@@ -1537,10 +1552,20 @@ impl App {
             || self.tree.recent_open()
     }
 
+    /// The slideshow waits for a video cell's one full play (T-209, D-262); never without videos.
+    fn collage_videos_wait(&self) -> bool {
+        #[cfg(feature = "video")]
+        return self.collage_videos_hold();
+        #[cfg(not(feature = "video"))]
+        false
+    }
+
     /// A view tile's sound under `tile_sound = "focused"` (T-208): set on its video's core when it
     /// changes, and again on a new core; a tile's own `m` holds until the focus moves.
     #[cfg(feature = "video")]
     pub(crate) fn tile_mute(&mut self, mute: bool) {
+        // the collage's cells follow it (T-209), with or without a viewer core
+        self.view_muted = mute;
         if self.tile_mute_set == Some(mute) {
             return;
         }
@@ -2462,7 +2487,9 @@ impl App {
             || self.tiles_on()
             || self.mode != Mode::Viewer
             || self.compare.is_some()
-            || self.collage.is_some()
+            // a collage cell open full size plays in the viewer's core (T-209, D-262); the page's
+            // video cells play in their own cores (collage_video.rs)
+            || self.collage_on()
             || self.crop.is_some()
         {
             return None;
@@ -2491,6 +2518,8 @@ impl App {
     /// frame into the texture `video_content` shows; leaving a video stops it (T-116, D-180).
     #[cfg(feature = "video")]
     fn video_frame(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        // the collage's video cells (T-209): before the viewer's core, which stops on a collage page
+        self.collage_video_frame(ctx, frame);
         // a released Left ends the hold at the start (D-185)
         if self.video_left_held.is_some() && !ctx.input(|i| i.key_down(egui::Key::ArrowLeft)) {
             self.video_left_held = None;
@@ -5897,6 +5926,17 @@ impl App {
             if key_mode == Mode::Tiles && self.tiles_key(&chord, repeat) {
                 continue;
             }
+            // A collage cell's video full size (T-209, D-262): Enter back to the page, w / Esc out of
+            // the collage, as on a picture; [keys.video] would open the grid or quit.
+            #[cfg(feature = "video")]
+            if key_mode == Mode::Video && self.collage.is_some() {
+                if let Some(cmd) = self.keymap.collage_video_takes(&chord) {
+                    if !repeat {
+                        self.collage_command(cmd);
+                    }
+                    continue;
+                }
+            }
             // A video (T-116, D-180): mpv takes every key blik does not keep.
             #[cfg(feature = "video")]
             if key_mode == Mode::Video && self.video_key(&chord, repeat, &ctx) {
@@ -5986,12 +6026,17 @@ impl App {
                     // D-191: a picture's interval runs while it shows; a strip's height comes only
                     // with its decode
                     self.slide_timer.restart(now);
+                } else if self.collage_videos_wait() {
+                    // D-262: a video cell is replaced only after one full play; its frames wake us
                 } else if !self.strip_slide() {
                     self.slideshow_advance();
                 }
             }
             if self.slideshow && !self.slide_timer.paused() {
                 let mut wake = self.slide_timer.left(Instant::now(), interval);
+                if self.collage_videos_wait() {
+                    wake = wake.max(Duration::from_millis(100));
+                }
                 // The progress bar moves: at most 30 repaints a second while it shows (D-138).
                 if self.progress_shows(&ctx) {
                     wake = wake.min(Duration::from_millis(33));
@@ -8769,6 +8814,8 @@ fn features_line() -> String {
         // T-208 (D-260): `--tile-into=SOCK --tile-view` opens a tile that is a whole blik view
         // (the tiles window needs `video`, a tile's socket `ipc`)
         ("view-tile", cfg!(all(feature = "video", feature = "ipc"))),
+        // T-209 (D-262): the collage's video cells play
+        ("video-collage", cfg!(feature = "video")),
     ];
     let on: Vec<&str> = all.iter().filter(|(_, on)| *on).map(|(n, _)| *n).collect();
     if on.is_empty() {

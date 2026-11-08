@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0270 | 2026-11-08 | T-209: the video collage, up to six cells play their videos (sound by `tile_sound`, the wheel to a cell, loop, the slideshow waits; Enter / w / Esc on a full-size cell stay the collage's) (D-262) | (this) | 16 |
 | 0269 | 2026-11-08 | T-212: the release's video suite by part, each part's files since the last tag (`PART_AREAS`, `SINCE`), its seconds in installed-test's summary (D-263) | (this) | tests |
 | 0268 | 2026-11-08 | POSTMORTEM read against a rewrite: no entry caused by the code's shape; the order image side -> all tasks -> video side -> polish -> a possible readability rewrite (D-261) | (this) | 1, 9 |
 | 0267 | 2026-11-08 | T-208 view tiles: `--tile-view`, one blik view per tile drawn in a child Ui, its own socket, keys after `[keys.tiles]`; B-67 four views 1.01-1.03x one window's memory (D-260) | (this) | 25 |

@@ -1,0 +1,353 @@
+//! The collage's video cells (T-209, D-262, DESIGN 16 "Video cells"): a cell holding a video plays it
+//! through a libmpv core of its own, at most [`CAP`] at once (the cursor's cell first, then the page
+//! order), each drawn into its own texture at its cell's size; the other video cells show the grid's
+//! still frame. A video loops in its cell. The sound follows `[video] tile_sound`; the wheel over a
+//! playing cell goes to its core, where mpv's own binding sets that cell's volume.
+
+use std::path::PathBuf;
+
+use eframe::egui;
+
+use blik_core::config::TileSound;
+use blik_core::ItemId;
+
+use crate::{video, video_path, App};
+
+/// At most this many cells play at once (the owner, 2026-11-08: "6"; S27 measured six 1080p cores in
+/// one window with no dropped frame).
+pub(crate) const CAP: usize = 6;
+
+/// One playing cell's core.
+struct Cell {
+    id: ItemId,
+    video: video::Video,
+    tex: Option<egui::TextureId>,
+    /// The mute last set on its core (None: not yet).
+    muted: Option<bool>,
+    /// The furthest time seen and whether the video came round to its start (D-262: the slideshow
+    /// replaces a video cell only after one full play).
+    furthest: f64,
+    looped: bool,
+    /// The volume last heard (the verbose line names a change).
+    #[cfg(feature = "ipc")]
+    volume: Option<f64>,
+}
+
+/// The playing cells of this view's collage; empty without a collage page.
+#[derive(Default)]
+pub(crate) struct CellCores {
+    cells: Vec<Cell>,
+    /// Numbers the cores this view started, for their log files (`-cellN`).
+    started: usize,
+    /// A core would not start (no glow, libmpv missing): no retry until the collage closes.
+    failed: bool,
+    /// The last `blik: collage playing` line (printed on a change only).
+    printed: String,
+}
+
+impl CellCores {
+    /// Every core ends (the collage closed, the view closed).
+    pub(crate) fn close_all(&mut self, verbose: bool) {
+        for c in &mut self.cells {
+            c.video.close();
+            if verbose {
+                println!("blik: collage cell stop {}", c.id);
+            }
+        }
+        self.cells.clear();
+        self.failed = false;
+        self.printed.clear();
+    }
+}
+
+/// What a collage cell shows when it holds a video.
+pub(crate) enum VideoCell {
+    /// Its core's frame, drawn over the whole cell (libmpv letterboxes inside it).
+    Playing(egui::TextureId),
+    /// The grid's still frame, fit inside the cell.
+    Still(egui::TextureHandle),
+    /// Neither yet.
+    Waiting,
+}
+
+fn cell_log(path: &std::path::Path, n: usize) -> PathBuf {
+    let mut s = path.as_os_str().to_owned();
+    s.push(format!("-cell{n}"));
+    PathBuf::from(s)
+}
+
+impl App {
+    /// The file a collage cell plays, when its item is a video and videos are on.
+    fn cell_video(&self, id: ItemId) -> Option<PathBuf> {
+        if !self.videos_on {
+            return None;
+        }
+        self.playlist
+            .get(id)
+            .and_then(|it| video_path(&it.source))
+            .map(std::path::Path::to_path_buf)
+    }
+
+    /// Once a frame, before the window paints (from `video_frame`, for the window and for every view
+    /// tile): the cores of the cells that play start and stop, their sound follows the cursor, the
+    /// wheel over a cell goes to its core, and each core renders at the size its cell had last frame,
+    /// never before the cell has a rectangle (H-112).
+    pub(crate) fn collage_video_frame(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        let verbose = self.verbose;
+        let shown = self.collage_shown_cells();
+        if shown.is_empty() {
+            if !self.cell_cores.cells.is_empty() || self.cell_cores.failed {
+                self.cell_cores.close_all(verbose);
+            }
+            return;
+        }
+        let files: Vec<Option<PathBuf>> =
+            shown.iter().map(|(id, _)| self.cell_video(*id)).collect();
+        let videos: Vec<bool> = files.iter().map(Option::is_some).collect();
+        let cur = self.playlist.current_id();
+        let cursor = shown.iter().position(|(id, _)| Some(*id) == cur);
+        let want = blik_core::collage::playing_cells(&videos, cursor, CAP);
+        let want_ids: Vec<ItemId> = want.iter().map(|i| shown[*i].0).collect();
+        // the still frames of the page's video cells (the grid's pool; unchanged lists cost nothing)
+        let stills: Vec<(ItemId, blik_core::Source)> = shown
+            .iter()
+            .zip(&videos)
+            .filter(|(_, v)| **v)
+            .filter_map(|((id, _), _)| self.playlist.get(*id).map(|it| (*id, it.source.clone())))
+            .collect();
+        self.thumbs.set_want(stills);
+        // cores no longer wanted end (a page turn, the cursor on a seventh video)
+        self.cell_cores.cells.retain_mut(|c| {
+            let keep = want_ids.contains(&c.id);
+            if !keep {
+                c.video.close();
+                if verbose {
+                    println!("blik: collage cell stop {}", c.id);
+                }
+            }
+            keep
+        });
+        let sound_all = self.tiles_cfg.sound == TileSound::All;
+        let has_sound = !self.view_muted;
+        // new cores, muted before their file so none plays a moment of sound it should not
+        for i in &want {
+            let id = shown[*i].0;
+            if self.cell_cores.failed || self.cell_cores.cells.iter().any(|c| c.id == id) {
+                continue;
+            }
+            let Some(file) = files[*i].as_ref() else {
+                continue;
+            };
+            let Some(setup) = self.video_setup.as_ref() else {
+                self.cell_cores.failed = true;
+                self.alert(
+                    "videos play on the OpenGL renderer: set [perf] renderer = \"glow\""
+                        .to_string(),
+                );
+                break;
+            };
+            self.cell_cores.started += 1;
+            let log = self
+                .mpv_cfg
+                .log_file
+                .as_deref()
+                .map(|p| cell_log(p, self.cell_cores.started));
+            match video::Video::new(
+                setup,
+                ctx,
+                &self.mpv_cfg,
+                video::Role::Tile,
+                log.as_deref(),
+                verbose,
+            ) {
+                Ok(mut v) => {
+                    v.set("loop-file", "inf");
+                    let mute = !sound_all && !(has_sound && Some(id) == cur);
+                    if !sound_all {
+                        v.set("mute", if mute { "yes" } else { "no" });
+                    }
+                    if !v.load_list(&[file.to_string_lossy().into_owned()]) {
+                        v.close();
+                        self.alert(format!("cannot open: {}", file.display()));
+                        continue;
+                    }
+                    if verbose {
+                        println!(
+                            "blik: collage cell plays {id} at {i} mute {}",
+                            if mute { "yes" } else { "no" }
+                        );
+                    }
+                    self.cell_cores.cells.push(Cell {
+                        id,
+                        video: v,
+                        tex: None,
+                        muted: (!sound_all).then_some(mute),
+                        furthest: 0.0,
+                        looped: false,
+                        #[cfg(feature = "ipc")]
+                        volume: None,
+                    });
+                }
+                Err(e) => {
+                    eprintln!("blik: {e}");
+                    self.alert(e);
+                    self.cell_cores.failed = true;
+                    break;
+                }
+            }
+        }
+        // the sound follows the cursor (`focused`); `all` leaves each core's own mute (D-230)
+        if !sound_all {
+            for c in &mut self.cell_cores.cells {
+                let mute = !(has_sound && Some(c.id) == cur);
+                if c.muted != Some(mute) {
+                    c.video.set_soon("mute", if mute { "yes" } else { "no" });
+                    c.muted = Some(mute);
+                    if verbose {
+                        println!(
+                            "blik: collage cell sound {} {}",
+                            c.id,
+                            if mute { "off" } else { "on" }
+                        );
+                    }
+                }
+            }
+        }
+        // the wheel over a playing cell: its core's own binding (mpv 0.41: add volume 2 / -2)
+        let over = ctx.pointer_hover_pos();
+        for e in ctx.input(|i| i.events.clone()) {
+            if let egui::Event::MouseWheel { delta, .. } = e {
+                if delta.y == 0.0 {
+                    continue;
+                }
+                let hit = over.and_then(|p| shown.iter().find(|(_, r)| r.contains(p)));
+                if let Some(c) =
+                    hit.and_then(|(id, _)| self.cell_cores.cells.iter().find(|c| c.id == *id))
+                {
+                    c.video.key(if delta.y > 0.0 {
+                        "WHEEL_UP"
+                    } else {
+                        "WHEEL_DOWN"
+                    });
+                }
+            }
+        }
+        // each core renders at its cell's size (a reshaped cell is cleared and drawn again in `frame`)
+        let ppp = ctx.pixels_per_point();
+        for c in &mut self.cell_cores.cells {
+            let Some((_, r)) = shown.iter().find(|(id, _)| *id == c.id) else {
+                continue;
+            };
+            let size = (
+                (r.width() * ppp).round() as i32,
+                (r.height() * ppp).round() as i32,
+            );
+            if size.0 < 1 || size.1 < 1 {
+                continue;
+            }
+            c.tex = Some(c.video.frame(frame, size));
+            if let Some(t) = c.video.time_pos() {
+                if !c.looped && t + 0.5 < c.furthest {
+                    c.looped = true;
+                    if verbose {
+                        println!("blik: collage cell looped {}", c.id);
+                    }
+                }
+                c.furthest = c.furthest.max(t);
+            }
+            #[cfg(feature = "ipc")]
+            if let Some(vol) = c.video.observed("volume").and_then(|v| v.as_f64()) {
+                if c.volume.is_some_and(|old| old != vol) && verbose {
+                    println!("blik: collage cell volume {} {vol}", c.id);
+                }
+                c.volume = Some(vol);
+            }
+        }
+        // the playing cells and where they draw, for the checks (on a change only)
+        if verbose {
+            let line = format!(
+                "blik: collage playing {}",
+                self.cell_cores
+                    .cells
+                    .iter()
+                    .filter_map(|c| {
+                        shown.iter().find(|(id, _)| *id == c.id).map(|(id, r)| {
+                            format!(
+                                "{id}:{},{},{},{}",
+                                r.min.x.round(),
+                                r.min.y.round(),
+                                r.width().round(),
+                                r.height().round()
+                            )
+                        })
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+            if line != self.cell_cores.printed {
+                println!("{line}");
+                self.cell_cores.printed = line;
+            }
+        }
+    }
+
+    /// What a video cell shows now; None for a picture's cell.
+    pub(crate) fn collage_video_cell(
+        &mut self,
+        id: ItemId,
+        ctx: &egui::Context,
+    ) -> Option<VideoCell> {
+        self.cell_video(id)?;
+        if let Some(c) = self.cell_cores.cells.iter().find(|c| c.id == id) {
+            // the core's texture once its video plays; the still until then
+            if let (Some(tex), Some(_)) = (c.tex, c.video.time_pos()) {
+                return Some(VideoCell::Playing(tex));
+            }
+        }
+        if let Some((tex, _)) = self.cell_tex.get(&id) {
+            return Some(VideoCell::Still(tex.clone()));
+        }
+        let Some(thumb) = self.thumbs.get(id) else {
+            return Some(VideoCell::Waiting);
+        };
+        let color = egui::ColorImage::from_rgba_unmultiplied(
+            [thumb.width as usize, thumb.height as usize],
+            &thumb.rgba,
+        );
+        let tex = ctx.load_texture(
+            format!("cellstill{id}"),
+            color,
+            egui::TextureOptions::LINEAR,
+        );
+        self.cell_tex.insert(id, (tex.clone(), false));
+        Some(VideoCell::Still(tex))
+    }
+
+    /// A video cell's shape for the layout: its core's aspect, else its still frame's.
+    pub(crate) fn collage_video_aspect(&self, id: ItemId) -> Option<f32> {
+        self.cell_video(id)?;
+        if let Some(a) = self
+            .cell_cores
+            .cells
+            .iter()
+            .find(|c| c.id == id)
+            .and_then(|c| c.video.aspect())
+        {
+            return Some(a);
+        }
+        self.thumbs
+            .get(id)
+            .filter(|t| t.width > 0 && t.height > 0)
+            .map(|t| t.width as f32 / t.height as f32)
+    }
+
+    /// The slideshow waits (D-262): a video cell it would replace has not played once to its end.
+    pub(crate) fn collage_videos_hold(&self) -> bool {
+        self.collage_replaced_ids().iter().any(|id| {
+            self.cell_cores
+                .cells
+                .iter()
+                .any(|c| c.id == *id && !c.looped)
+        })
+    }
+}
