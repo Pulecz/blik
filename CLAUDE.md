@@ -312,7 +312,10 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   mod measures both). Calibrate against the last close block's `Estimates:` line, and divide
   the raw guess by 2.5 (owner 2026-10-12: "17m45s not 44 minutes"); the fleet's calibration
   (standard 2.17.1, 2026-11-08, 3934 steps): a step takes a median 0.15 of its estimate, a step dominated
-  by host commands 0.3. A bench run's minutes are its measured duration. A step off by more
+  by host commands 0.3. A release step (bump, `just build`, installed-test, the hNN.sh and its
+  replay) is estimated at 15 minutes or more (owner 2026-11-08: "the release tasks clearly takes
+  at least 15+ minutes, never estimate less"; 0.6.74's took 15.6 against ~12). A bench run's
+  minutes are its measured duration. A step off by more
   than twice its estimate, either way, or 15 minutes over, is one clause of the progress
   line (over: what grew and the new estimate; under: the ratio, the rest re-estimated) and
   the work goes on: the owner stops a plan, the session does not, and a complaint about time
