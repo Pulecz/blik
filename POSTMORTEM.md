@@ -46,6 +46,20 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-08 - The tiles shared thumbfast's thumbnail file; a blik window crashed (short)
+- What failed: blik's tiles window (0.6.58 to 0.6.71) ran every tile's thumbfast on one helper
+  socket and one thumbnail file; a blik started with the `[a media library organizer]` profile died with SIGBUS in
+  libmpv's `overlay-add` on 2026-11-07 23:14 (the cause UNVERIFIED, the shape matches).
+- Caught by: a media library organizer, from coredumpctl on the owner's box (its handoff of 2026-11-08, T-710).
+- Cause: mpv scripts assume one player per process and name files by the pid; blik runs one
+  libmpv core per tile in one process, and every check ran thumbfast in one core only.
+- Fix: 2caa8da, each core its own `thumbfast-socket` / `thumbfast-thumbnail` (T-202, D-254);
+  shown headless before (one socket for two tiles) and after (one each). Written late: this
+  entry missed the fix commit.
+- Lesson: a feature that puts several cores in one process is tested with the user's real
+  scripts in two cores at once (`PARTS=thumbnames`); GUI KB lesson "Several embedded players in
+  one process share its pid".
+
 ## 2026-11-07 - A seek past a video's end paused it for good (short)
 - What failed: Right or Up with less than a seek left in a video (mpv's keyframe seeks) stopped
   it on its last keyframe, paused, and nothing followed: not the next file in the middle of a
