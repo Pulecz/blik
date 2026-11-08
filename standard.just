@@ -56,7 +56,7 @@ hook:
         '{{STANDARD_CODE_UNICODE}}' '{{STANDARD_FORK_BASE}}' 'sh scripts/check-standard.sh || exit $?' >> "$hooks/pre-commit"
     printf '%s\n' 'a=$(git config --path standard.auditer) || a=' \
         'if [ -z "$a" ]; then echo "pre-commit: fast pass skipped (git config standard.auditer unset)" >&2' \
-        'elif [ -d "$a/fuguhiki" ]; then PYTHONPATH="$a" python3 -P -m fuguhiki own fast --repo . || exit $?' \
+        'elif [ -d "$a/fuguhiki" ]; then PYTHONPATH="$a" python -P -m fuguhiki own fast --repo . || exit $?' \
         'else echo "pre-commit: git config standard.auditer is $a, which holds no fuguhiki/" >&2; exit 1; fi' \
         >> "$hooks/pre-commit"
     printf '#!/bin/sh\n# llm_vibecoding_standard tier 1 bound (installed by just hook)\n%s\n' "$fix" > "$hooks/commit-msg"
@@ -72,4 +72,4 @@ fast-pass:
     a=$(git config --path standard.auditer) \
         || { echo "fast-pass: git config --global standard.auditer <checkout> first" >&2; exit 1; }
     test -d "$a/fuguhiki" || { echo "fast-pass: git config standard.auditer is $a, which holds no fuguhiki/" >&2; exit 1; }
-    PYTHONPATH="$a" python3 -P -m fuguhiki own fast --repo .
+    PYTHONPATH="$a" python -P -m fuguhiki own fast --repo .

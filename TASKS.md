@@ -1,16 +1,18 @@
 # TASKS - work born from rulings
 
 Fed by DESIGN rulings (open questions, parity verdicts) and spike results. A row leaves this
-list only by landing as a journal entry, whose number replaces the status. Nothing here is
+list only by becoming a journal entry, whose number replaces the status. Nothing here is
 a commitment; order is the owner's priority. Milestone grouping: ROADMAP.md. The owner's
 own queue: TODO_human.md.
 
 One row is one measured result or one feature; a row that would be bigger than L is split
-when it is written (standard rule 30).
+when it is written (standard rule 30). A roadmap or wish list is no task ledger: its item
+becomes a row here when it is ruled, and the roadmap is then only the row's cited source.
 
-Columns: id | status (open / next / done NNNN) | size (session time: S under 1 h, M up to
-half a working day, L up to one working day) | title | source (D-nnn, defect Dn, RESEARCH
-section, spike, owner ask) | what (ending with `done when: ...`).
+Columns: id | status (open / next / waits on T-nnn, H-n / done NNNN) | size (session time,
+an appetite, not an estimate: S under 1 h, M up to half a working day, L up to one working
+day) | title | source (D-nnn, defect Dn, RESEARCH section, spike, owner ask) | what (ending
+with `done when: ...`).
 
 ## Now
 | id | status | size | title | source | what |

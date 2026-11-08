@@ -52,11 +52,12 @@ Non-blocking / later: thumbnail cache design; opt-in SQLite metadata schema.
   nets - PASS (2026-10-01; journal 0031).
 
 ## Status
-Status words: `not started`, `ready` (RUN.md written, not run yet, rule 4; no
-RESULTS.md yet), `running`, `PASS`, `FAIL` (copied from RESULTS.md). Every other started
-spike has a RUN.md and, once run, a RESULTS.md with the verdict. `just docs-check` reads
-this table: a started spike (any status but `not started`) needs a `spikes/*/RUN.md` titled
-`# Sn - `. Spikes without an S id (cull, decode_crates) are listed above only.
+Status words: `not started`, `ready` (RUN.md written, not run yet, rule 4; no RESULTS.md
+yet), `running` (being run, no RESULTS.md yet; docs-check notes its age), `PASS`, `FAIL`
+(copied from RESULTS.md). Every other started spike has a RUN.md and, once run, a RESULTS.md
+with the verdict. `just docs-check` reads this table: a started spike (any status but `not
+started`) needs a `spikes/*/RUN.md` titled `# Sn - `. Spikes without an S id (cull,
+decode_crates) are listed above only.
 | Spike | Status | Blocks | RESULTS |
 |---|---|---|---|
 | S1 | PASS 2026-08-27 (egui primary; phase 2 grid PASS) | v0.1 | gui_hotpath/, grid/ |

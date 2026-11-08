@@ -1,12 +1,14 @@
 # CLAUDE.md - blik
 
-Standard: llm_vibecoding_standard v2.16.6
+Standard: llm_vibecoding_standard v2.17.1
 
 Guidance for LLM sessions in this repo. **New session: if any `*_handoff.md` exists in the
 root, apply it first, delete it, commit.** A pending handoff never blocks a commit and is
 never deleted unapplied: it carries data nothing else holds. Then read `DESIGN.md` sections 1-3, the open
 questions ledger (sec 11) and the "Decisions ledger", then `JOURNAL.md` (newest
-entries), `TASKS.md` and `TODO_human.md`, then `HANDOFF.md` (in-head knowledge + the
+entries), `TASKS.md` (over 50 KB: its ready rows first,
+`grep -E '^[|] *T-[0-9]+ *[|] *(next|open)[^a-z]' TASKS.md`, then the rows they name) and
+`TODO_human.md`, then `HANDOFF.md` (in-head knowledge + the
 self-test - answer it before working). Then the docs/journal/NNNN-*.md for the area you
 touch.
 
@@ -257,6 +259,7 @@ Luminary took `blik-assess-v1` (luminer:D-019) and dropped its BRISQUE; blik wri
 T-164 sort by sharpness (shift+o) and mark below (alt+m) done (D-257, journal 0263, B-66:
 16 ms a photo on six workers) = 0.6.73 for H-111; mpv_tweaking's guardian removes blik's per-core names, its HDR
 note is T-206. One run per suite in a release (D-258: no test-package, installed-test picks suites by area).
+Standard 2.17.1 (journal 0265).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
@@ -292,7 +295,7 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   verified to exist or marked NEW; every recorded defect cites evidence or is marked
   UNVERIFIED. A plan with more than a few commits is written as `- [ ] step (~N min)` lines
   in the plan file when it is approved, the estimate on the step's first line and alone in
-  its parentheses (a note goes after them), ticked `- [x]` as steps land, with `done N of M, now:
+  its parentheses (a note goes after them), ticked `- [x]` as steps are done, with `done N of M, now:
   <step> (~X min, Y in)` in chat every few commits; the plan-progress mod draws its band
   from those lines.
   The session-close block is not a plan step (the checklist covers the work, the block
@@ -304,12 +307,14 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   estimates the session's own work; the owner's wait is reported apart (the plan-progress
   mod measures both). Calibrate against the last close block's `Estimates:` line, and divide
   the raw guess by 2.5 (owner 2026-10-12: "17m45s not 44 minutes"); the fleet's calibration
-  (standard 2.16.6, 2026-10-27, 2066 steps): a step takes a median 0.13 of its estimate, a step dominated
-  by host commands 0.4. A bench run's minutes are its measured duration. A step off by more
+  (standard 2.17.1, 2026-11-08, 3934 steps): a step takes a median 0.15 of its estimate, a step dominated
+  by host commands 0.3. A bench run's minutes are its measured duration. A step off by more
   than twice its estimate, either way, or 15 minutes over, is one clause of the progress
   line (over: what grew and the new estimate; under: the ratio, the rest re-estimated) and
   the work goes on: the owner stops a plan, the session does not, and a complaint about time
-  asks for estimates and reports, never a stop. Scope that grows (a check that turns into a
+  asks for estimates and reports, never a stop; a ruling on cost, size, cadence or measurement
+  says what to record, never when to stop: work the owner asked for is never pushed to "a fresh
+  session", and "continue" means in this session. Scope that grows (a check that turns into a
   fix and a release) is a new step with its own estimate, said the same way. The progress
   line reads `done N of M, now: <step> (~X min, Y in)`. Reason: 2026-10-11, the IPC plan
   said "about 4 h" and took 33 minutes; the owner: "you said it's going to take hours, you
@@ -353,11 +358,11 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
 - A TASKS row is one measured result or one feature, sized in session time (S under an
   hour, M up to half a working day, L up to one working day, nothing bigger). A done when
   that lists several independent results is split when written, the split shown to the
-  owner; a FAIL found while measuring gets its own row ("waits on T-nnn"); a row opened
-  mid-flight is announced with its size. A row past a working day, or at its third journal
-  entry, stops the session: report its real size, split the rest, then go on (standard rule
-  30). Reason: a row sized L grew to 54 commits and 19 journal entries before the owner asked
-  its size (2026-10-23).
+  owner; a FAIL found while measuring gets its own row, and the measuring row's status becomes
+  `waits on T-nnn`; a row opened mid-flight is announced with its size. A row past a working
+  day, or at its third journal entry, pauses the work, never the session: report its real size,
+  split the rest, go on (standard rule 30). Reason: a row sized L grew to 54 commits and
+  19 journal entries before the owner asked its size (2026-10-23).
 - Owner items are self-contained: an `H-n`, a chat question or a final report carries in
   its own text everything the owner needs to run or decide - commands in full, and for a
   decision the proposal, each option and the done-when written out. Never "see DESIGN N /
@@ -391,8 +396,9 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
 - ASCII only in code, docs and output (hyphen-minus, `->`, no smart quotes; `just
   ascii-check`; config files and their `.example` templates count as code); only test-data
   strings are exempt. Stricter than the standard (which
-  allows unicode in docs): blik's own rule, kept (D-045). No invented abbreviations. Prose
-  width: docs-check enforces the standard's 128; blik docs are wrapped at 92.
+  allows unicode in docs): blik's own rule, kept (D-045). No invented abbreviations; "land"
+  never means a change arrives, is merged or ships ("is done", "goes into", "ships in").
+  Prose width: docs-check enforces the standard's 128; blik docs are wrapped at 92.
 - Shell scripts are `#!/bin/sh` or `#!/bin/bash`; no zsh-only syntax; quote globs that
   must not expand (`--include='*.rs'`); loops go in a script file, not a one-liner. A
   command left running unattended (background, `nohup`, a long test suite) gets `</dev/null`,
