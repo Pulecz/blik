@@ -110,6 +110,19 @@ about 2.5 %, far inside the 120x spread that a sharpness threshold has to cut.
 - By eye: `blik ~/tmp/blik_test/PHOTOS` (any folder), then `i`. The line sits under the tilt
   hint.
 
+## Luminary's answer (its handoff of 2026-11-08, applied in journal 0259's follow-up commit)
+- **The shared input is taken** (luminer:D-019): Luminary's `assess_image` now decodes with
+  the EXIF orientation applied, shrinks to at most 512 px with the plain mean rounded down,
+  greys with `to_luma8` and runs the same three functions: `blik-assess-v1`. Its own `shrink_area`
+  is written fresh for RGB (the same result for opaque pictures). No file has been read by both
+  tools yet; O-4's numbers (luminer T-012, the owner's labelled G80 / G85 sets) are the check.
+  One thing still differs on purpose: blik measures its fit copy, Luminary the full decode, at
+  most 2.4 % apart on the CC0 set (above).
+- **BRISQUE dropped** (luminer:D-018) until a real port, luminer T-014, which pairs with T-199.
+- **The four reader defects fixed** (luminer:D-015), **the grant recorded** (luminer:D-014).
+- **Sidecars:** blik writes none until Luminary's T-007 (D-256); Luminary writes no label.
+- **Sony:** more camera lines the phone rule misses, UNVERIFIED as EXIF strings: T-205.
+
 ## Rust KB feedback
 - The "Compat: read the peer's source" lesson's float-order point applied, and one more trap
   belongs beside it: a library's conversion helper can change implementation between minor
