@@ -254,7 +254,8 @@ B-65 filed (journal 0260: the frame lines ruled out, T-198 done; blik's main thr
 T-201); a media library organizer's crashes first: D-254 thumbfast names per core (T-202 done, journal 0261; a SIGTERM leaves
 its helpers, T-204), D-255 `--log-file` (T-203 done, journal 0262); with T-091 = 0.6.72 TAGGED (H-110).
 Luminary took `blik-assess-v1` (luminer:D-019) and dropped its BRISQUE; blik writes no sidecar until its T-007 (D-256).
-T-164's done-when agreed, next after them.
+T-164 sort by sharpness (shift+o) and mark below (alt+m) done (D-257, journal 0263, B-66:
+16 ms a photo on six workers); mpv_tweaking's guardian removes blik's per-core names, its HDR note is T-206.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

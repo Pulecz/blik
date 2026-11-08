@@ -159,6 +159,10 @@ pub enum Command {
     MarkToggle,
     /// Clear all marks.
     MarkClear,
+    /// T-164 (D-253): the list's order, then sharpest first (the folder pass measures it), then back.
+    SortNext,
+    /// T-164 (D-253): mark every picture less sharp than the shown one (after the pass).
+    MarkBelow,
     /// Arm / disarm the cull digit keys (1-9 move, shift+1-9 copy) - a lock against accidental moves.
     ToggleCullArm,
     /// Move the target(s) into configured target slot `n` (1..=9).
@@ -387,6 +391,8 @@ impl Command {
             Command::Redo => "redo",
             Command::MarkToggle => "mark_toggle",
             Command::MarkClear => "mark_clear",
+            Command::SortNext => "sort_next",
+            Command::MarkBelow => "mark_below",
             Command::ToggleCullArm => "toggle_cull_arm",
             Command::MoveToTarget(n) => target_name(&MOVE_NAMES, n),
             Command::CopyToTarget(n) => target_name(&COPY_NAMES, n),
@@ -447,7 +453,7 @@ impl Command {
             | FramePrev | FrameNext | ToggleInfo | LutNext | PeakingToggle | ToggleSlideshow
             | ToggleGrid | ToggleFilter | ToggleFullscreen | FullscreenOff | SlideshowSlower
             | SlideshowFaster | SlideshowShuffle | SetChrome(_) | MenuBar | SpreadToggle
-            | SpreadShift | ReadingOrder => "view",
+            | SpreadShift | ReadingOrder | SortNext => "view",
             CompareToggle | CompareSwap | ComparePromote | CompareBlink | CompareFlip
             | CompareLink | CompareLinkMode => "compare",
             CollageToggle | CollageLayout | CollageMore | CollageFewer | CollageLeft
@@ -455,8 +461,8 @@ impl Command {
             | CollageSlideshowMode | CollageOpen => "collage",
             TilesToggle | TileNext | TilePrev | TileLeft | TileRight | TileUp | TileDown
             | TileFill | TileClose | TilesLayout => "tiles",
-            Trash | DeletePermanent | MarkToggle | MarkClear | ToggleCullArm | MoveToTarget(_)
-            | CopyToTarget(_) | Undo | Redo => "cull",
+            Trash | DeletePermanent | MarkToggle | MarkClear | MarkBelow | ToggleCullArm
+            | MoveToTarget(_) | CopyToTarget(_) | Undo | Redo => "cull",
             WriteRotateCW | WriteRotateCCW | WriteFlipHorizontal | WriteFlipVertical | Crop => {
                 "edit the file"
             }
@@ -610,6 +616,8 @@ impl FromStr for Command {
             "redo" => Command::Redo,
             "mark_toggle" => Command::MarkToggle,
             "mark_clear" => Command::MarkClear,
+            "sort_next" => Command::SortNext,
+            "mark_below" => Command::MarkBelow,
             "toggle_cull_arm" => Command::ToggleCullArm,
             "toggle_tree" => Command::ToggleTree,
             "tree_hop" => Command::TreeHop,
@@ -1210,6 +1218,9 @@ impl Keymap {
             (s(Char('u')), Redo),
             (p(Char('m')), MarkToggle),
             (s(Char('m')), MarkClear),
+            // T-164 (D-253): sort by sharpness, mark below the shown picture
+            (s(Char('o')), SortNext),
+            (a(Char('m')), MarkBelow),
             // cull safety: `c` arms/disarms the 1-9 move/copy keys (locked by default, see [cull] config)
             (p(Char('c')), ToggleCullArm),
             // grid overview toggle (Enter)
@@ -1314,6 +1325,9 @@ impl Keymap {
             (s(Char('u')), Redo),
             (p(Char('m')), MarkToggle),
             (s(Char('m')), MarkClear),
+            // T-164 (D-253): sort by sharpness, mark below the shown picture
+            (s(Char('o')), SortNext),
+            (a(Char('m')), MarkBelow),
             (p(Char('c')), ToggleCullArm),
             // folder tree (v0.5)
             (p(Char('t')), ToggleTree),
@@ -1952,6 +1966,8 @@ mod tests {
             Command::Redo,
             Command::MarkToggle,
             Command::MarkClear,
+            Command::SortNext,
+            Command::MarkBelow,
             Command::ToggleCullArm,
             Command::MoveToTarget(1),
             Command::CopyToTarget(9),
@@ -2117,6 +2133,8 @@ mod tests {
             Command::SlideshowShuffle,
             Command::LutNext,
             Command::PeakingToggle,
+            Command::SortNext,
+            Command::MarkBelow,
             Command::CompareToggle,
             Command::CompareSwap,
             Command::ComparePromote,
@@ -2581,6 +2599,9 @@ mod tests {
         assert_eq!(v("0"), Some(Command::ScaleCycleNext));
         assert_eq!(v("m"), Some(Command::MarkToggle));
         assert_eq!(v("o"), Some(Command::OpenWithMenu));
+        // T-164 (D-253): untouched by the mpv profile
+        assert_eq!(v("shift+o"), Some(Command::SortNext));
+        assert_eq!(v("alt+m"), Some(Command::MarkBelow));
         assert_eq!(v("u"), Some(Command::Undo));
         assert_eq!(v("ctrl+c"), Some(Command::CopyImage));
         let g = |s: &str| km.lookup(Mode::Grid, &ch(s));

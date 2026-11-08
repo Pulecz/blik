@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0263 | 2026-11-08 | Sort by sharpness and mark below (T-164): shift+o measures the list on `thumb_workers` threads and orders it sharpest first, alt+m marks the less sharp; plugin-test X, Y, Z; B-66 16 ms a photo | (this) | D-253, D-257, B-66 |
 | 0262 | 2026-11-08 | `--log-file=PATH` (T-203): libmpv's own log, one file per core (the viewer PATH, the window's tiles PATH-tileN, a helper's tile its own path, the grid none), `log-file` in `--version`; the 10th tile refused (checked) | (this) | D-255 |
 | 0261 | 2026-11-08 | Each libmpv core its own thumbfast names (T-202): the tiles' helpers shared one socket and one thumbnail file (shown headless, then one each); a SIGTERM leaves the helpers behind, a `quit` none (T-204) | (this) | D-254 |
 | 0260 | 2026-11-08 | B-65 filed: without the frame lines blik's AV1 CPU is still 1.75x mpv's on laptop (T-198 done), the growth in blik's main thread and libmpv's OSC script (T-201); a media library organizer's crashes read: the tiles' SIGBUS likely thumbfast's pid-named file shared by every core (D-254, T-202), `--log-file` (D-255, T-203), the 2026-10-24 aborts D-198's | (this) | D-254, D-255 |

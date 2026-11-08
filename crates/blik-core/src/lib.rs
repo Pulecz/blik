@@ -44,6 +44,7 @@ pub mod recompress;
 pub mod save;
 pub mod scan;
 pub mod session;
+pub mod sharpness;
 pub mod sheet;
 pub mod slideshow;
 pub mod source;

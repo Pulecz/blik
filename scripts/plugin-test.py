@@ -40,12 +40,19 @@ focus guard. Three windows:
   Gaussian of 3 pixels: `i` runs the assess plugin, its line reads "sharp N, mean ..., noise ...",
   and the sharp board's N is more than ten times the blurred one's; with `[plugins] assess = false`
   it does not run.
+- X, Y, Z (T-164): a folder of six checkerboards blurred by 0 to 5 pixels, named against their
+  blur: alt+m before any pass refuses with its line; shift+o measures all six (the longest frame
+  under 33 ms), keeps the cursor on its picture and orders them sharpest first (read over the
+  socket); alt+m on the third marks exactly the three blurrier ones and shift+m clears them;
+  shift+o again goes back to the folder's order. With `[plugins] assess = false` shift+o says why
+  and measures nothing.
 
 BLIK=<a blik built with the `wasm` feature> picks the binary (default target/release/blik).
 usage: python -I scripts/plugin-test.py
 """
 
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -300,6 +307,129 @@ def run(rig, kb):
           None not in sharpness.values() and sharpness["U"] > 10 * sharpness["V"], str(sharpness))
     line, _ = window("W", "[plugins]\nassess = false\n", crisp, "blik: plugin assess")
     check("W: assess = false runs no assess plugin", line is None, str(line))
+    sharpness_cases(rig, kb, drv)
+
+
+def ipc(sock, *command):
+    """One request over blik's mpv-style socket; its reply."""
+    import json  # noqa: PLC0415
+    import socket  # noqa: PLC0415
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(3)
+        s.connect(str(sock))
+        s.sendall((json.dumps({"command": list(command), "request_id": 7}) + "\n").encode())
+        buf = b""
+        while True:
+            chunk = s.recv(65536)
+            if not chunk:
+                return None
+            buf += chunk
+            *whole, buf = buf.split(b"\n")
+            for raw in whole:
+                msg = json.loads(raw)
+                if msg.get("request_id") == 7:
+                    return msg
+
+
+def sharpness_cases(rig, kb, drv):
+    """X, Y, Z (T-164): shift+o sorts a folder sharpest first, alt+m marks below the shown picture."""
+    from PIL import Image, ImageFilter  # noqa: PLC0415
+    folder = SCRATCH / "sharpness"
+    folder.mkdir(exist_ok=True)
+    for old in folder.iterdir():
+        old.unlink()
+    board = Image.new("L", (1600, 1200))
+    board.putdata([40 if (x // 16 + y // 16) % 2 == 0 else 220 for y in range(1200) for x in range(1600)])
+    # names shuffled against the blur, so the folder's own order is not the sharp one
+    blur = {"a": 2.5, "b": 0, "c": 5, "d": 0.7, "e": 3.5, "f": 1.5}
+    for name, radius in blur.items():
+        img = board.convert("RGB")
+        if radius:
+            img = img.filter(ImageFilter.GaussianBlur(radius))
+        img.save(folder / f"{name}.png")
+    want = [f"{n}.png" for n in sorted(blur, key=blur.get)]
+
+    def start(name, plugins):
+        env = rig.env_for(f"blik-{name}", fresh=True)
+        conf = SCRATCH / f"{name}.toml"
+        conf.write_text('[ui]\nchrome = "minimal"\n' + plugins)
+        sock = SCRATCH / f"{name}.sock"
+        sock.unlink(missing_ok=True)
+        b = Blik(env, "--config", str(conf), f"--input-ipc-server={sock}", str(folder))
+        ok = check(f"{name}: first paint", wait_for(lambda: b.line("blik: first-paint"), 15)) and check(
+            f"{name}: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5))
+        return b, sock, ok
+
+    def shown(sock):
+        r = ipc(sock, "get_property", "path")
+        return Path(r["data"]).name if r and "data" in r else None
+
+    b, sock, ok = start("X", "")
+    try:
+        if ok:
+            before = shown(sock)
+            kb.tap("alt+m")
+            refused = wait_for(lambda: b.line("blik: mark_below refused"), 3)
+            check(f"X: alt+m before shift+o refuses with a line ({refused})",
+                  refused is not None and "shift+o measures the sharpness first" in refused, str(refused))
+            pressed = len(b.out)
+            kb.tap("shift+o")
+            done = wait_for(lambda: b.line("blik: sharpness pass"), 20)
+            check(f"X: the pass ran ({done})", done is not None and done.startswith("blik: sharpness pass 6 measured"),
+                  str(done))
+            check(f"X: the cursor stayed on its picture ({before})", before is not None and shown(sock) == before,
+                  f"{before} -> {shown(sock)}")
+            m = re.search(r"longest frame ([0-9.]+) ms", done or "")
+            check(f"X: the window thread's work per frame during the pass ({m and m.group(1)} ms)",
+                  m is not None and float(m.group(1)) < 33.0, str(done))
+            # the frame lines (T-187) from the one that took shift+o to the pass's end: the gap between
+            # frames while the pass ran
+            during, seen = [], False
+            for line in b.out[pressed:]:
+                if line.startswith("blik: sharpness pass"):
+                    break
+                f = re.match(r"blik: frame unix_ms=\d+ since_ms=([0-9.]+) keys=(\d+)", line)
+                if f and seen:
+                    during.append(float(f.group(1)))
+                seen = seen or bool(f and int(f.group(2)) > 0)
+            check(f"X: frames kept coming during the pass ({len(during)} frames, longest gap "
+                  f"{max(during, default=0):.1f} ms)", during and max(during) < 50.0, str(during))
+            order = []
+            for i in range(6):
+                ipc(sock, "set_property", "playlist-pos", i)
+                wait_for(lambda: shown(sock) is not None, 2)
+                order.append(shown(sock))
+            check(f"X: shift+o orders the folder sharpest first ({order})", order == want, f"want {want}")
+            # Y: alt+m on the third marks exactly the three blurrier ones; shift+m clears them
+            ipc(sock, "set_property", "playlist-pos", 2)
+            time.sleep(0.2)
+            seen_lines = len(b.out)
+            kb.tap("alt+m")
+            marked = wait_for(lambda: next((l for l in b.out[seen_lines:] if l.startswith("blik: mark_below ")),
+                                           None), 3)
+            check(f"Y: alt+m marks exactly the blurrier ones ({marked})",
+                  marked == "blik: mark_below 3 marked at positions 3 4 5", str(marked))
+            kb.tap("shift+m")
+            check("Y: shift+m clears the marks alt+m set", wait_for(lambda: b.line("blik: marked 0"), 3))
+            kb.tap("shift+o")
+            back = wait_for(lambda: b.line("blik: order list"), 3)
+            ipc(sock, "set_property", "playlist-pos", 0)
+            time.sleep(0.2)
+            check("X: shift+o again goes back to the folder's own order", back and shown(sock) == "a.png",
+                  str(shown(sock)))
+    finally:
+        b.stop()
+    b, sock, ok = start("Z", "[plugins]\nassess = false\n")
+    try:
+        if ok:
+            kb.tap("shift+o")
+            alert = wait_for(lambda: b.line("blik: alert sort by sharpness"), 3)
+            check(f"Z: assess = false: shift+o says why ({alert})",
+                  alert is not None and "assess plugin is off" in alert, str(alert))
+            time.sleep(0.5)
+            check("Z: no pass runs", b.line("blik: sharpness pass") is None)
+    finally:
+        b.stop()
 
 
 def cube(size, f):

@@ -212,6 +212,27 @@ enum ExportMsg {
     Finished(Box<(batch::Summary, batch::Export)>),
 }
 
+/// T-164's folder pass and its numbers for the `--verbose` line at the end.
+#[cfg(feature = "wasm")]
+struct SharpRun {
+    pass: blik_core::sharpness::Pass,
+    started: Instant,
+    /// When landings last re-sorted the list (at most every `SHARP_RESORT`).
+    sorted_at: Instant,
+    /// Numbers landed since the list was last sorted.
+    dirty: bool,
+    measured: usize,
+    without: usize,
+    unchanged: usize,
+    measure_ms: f64,
+    longest_frame: Duration,
+}
+
+/// How often landings re-sort the list while the pass runs (D-257): often enough to watch it fill,
+/// rarely enough that the grid does not jump under the pointer each picture.
+#[cfg(feature = "wasm")]
+const SHARP_RESORT: Duration = Duration::from_millis(500);
+
 /// A cull op - move / copy / trash, or its undo or redo - on its worker thread (T-049, D-107): a
 /// move to another drive is a full copy, so the window keeps drawing while it runs. The list and
 /// the history change when the result lands (`poll_cull`).
@@ -449,6 +470,21 @@ struct App {
     /// The assess line of the picture it was measured for, or the plugin's error.
     #[cfg(feature = "wasm")]
     assess: Option<(ItemId, Result<String, String>)>,
+    /// T-164 (D-253): the session's sharpness numbers by path, size and mtime (memory only).
+    sharp_results: blik_core::sharpness::Results,
+    /// The folder pass over this list (shift+o), until it ends or the list is replaced.
+    #[cfg(feature = "wasm")]
+    sharp_pass: Option<SharpRun>,
+    /// Where this list's pass stands, for alt+m.
+    sharp_state: blik_core::sharpness::PassState,
+    /// Sharpest first is on: the list's own order (ids) to go back to, which also orders the
+    /// pictures without a number.
+    sharp_base: Option<Vec<ItemId>>,
+    /// The list's length when the order was last applied: an undo or a new file re-applies it.
+    sharp_len: usize,
+    /// The pass's width: `[perf] thumb_workers`, the same kind of work (D-257).
+    #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
+    sharp_workers: usize,
     /// `[plugins] wasm` and `colours` (T-103): the dominant-colour swatches in the `i` overlay.
     #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
     show_colours: bool,
@@ -1112,6 +1148,13 @@ impl App {
             tilt: None,
             #[cfg(feature = "wasm")]
             assess: None,
+            sharp_results: blik_core::sharpness::Results::default(),
+            #[cfg(feature = "wasm")]
+            sharp_pass: None,
+            sharp_state: blik_core::sharpness::PassState::None,
+            sharp_base: None,
+            sharp_len: 0,
+            sharp_workers: thumb_workers,
             #[cfg(feature = "wasm")]
             phone: None,
             #[cfg(feature = "wasm")]
@@ -1726,6 +1769,13 @@ impl App {
         {
             self.video_hint_shown = false; // once per list (D-245)
         }
+        // T-164: the pass and the order belong to the list; the numbers stay for the session
+        #[cfg(feature = "wasm")]
+        {
+            self.sharp_pass = None;
+        }
+        self.sharp_state = blik_core::sharpness::PassState::None;
+        self.sharp_base = None;
     }
 
     /// Open a comic book from a folder's list, the Open dialog or the start (T-182, D-237): its pages
@@ -3695,8 +3745,258 @@ impl App {
         None
     }
 
+    /// shift+o (T-164, D-253): sharpest first, measured by the folder pass, then the list's own order
+    /// again. The pass starts at the first shift+o on a list and keeps running when the order goes
+    /// back (its numbers serve alt+m).
+    fn sort_next(&mut self, ctx: &egui::Context) {
+        if let Some(base) = self.sharp_base.take() {
+            self.playlist.reorder(&base);
+            self.after_reorder();
+            self.status = Some("order: the list's own".into());
+            if self.verbose {
+                println!("blik: order list");
+            }
+            return;
+        }
+        #[cfg(not(feature = "wasm"))]
+        {
+            let _ = ctx;
+            self.alert("sort by sharpness needs a build with plugins (cargo feature `wasm`)");
+        }
+        #[cfg(feature = "wasm")]
+        {
+            use blik_core::sharpness::{Pass, PassState};
+            if !self.show_assess {
+                self.alert("sort by sharpness: the assess plugin is off ([plugins] wasm, assess)");
+                return;
+            }
+            if self.sharp_pass.is_none() && self.sharp_state == PassState::None {
+                let paths: Vec<PathBuf> = self
+                    .playlist
+                    .items()
+                    .iter()
+                    .filter_map(|it| it.source.path().map(Path::to_path_buf))
+                    .collect();
+                let total = paths.len();
+                let wake = ctx.clone();
+                match Pass::start(
+                    paths,
+                    self.sharp_results.stamps(),
+                    self.sharp_workers,
+                    move || wake.request_repaint(),
+                ) {
+                    Ok(pass) => {
+                        let now = Instant::now();
+                        self.sharp_state = PassState::Running { done: 0, total };
+                        self.sharp_pass = Some(SharpRun {
+                            pass,
+                            started: now,
+                            sorted_at: now,
+                            dirty: false,
+                            measured: 0,
+                            without: 0,
+                            unchanged: 0,
+                            measure_ms: 0.0,
+                            longest_frame: Duration::ZERO,
+                        });
+                    }
+                    Err(e) => {
+                        self.alert(format!("sort by sharpness: {e}"));
+                        return;
+                    }
+                }
+            }
+            self.sharp_base = Some(self.playlist.items().iter().map(|it| it.id).collect());
+            self.apply_sharp_order();
+            self.status = Some(match self.sharp_state {
+                PassState::Running { done, total } => {
+                    format!("sharpest first: measuring {done} / {total} ...")
+                }
+                _ => "sharpest first".into(),
+            });
+            if self.verbose {
+                println!("blik: order sharpest first");
+            }
+        }
+    }
+
+    /// Sort the list sharpest first over `sharp_base` (the list's own order): pictures without a
+    /// number follow in that order. Ids that left the list drop out of the base; ids that arrived
+    /// join its end.
+    fn apply_sharp_order(&mut self) {
+        let Some(base) = self.sharp_base.as_mut() else {
+            return;
+        };
+        let present: std::collections::HashSet<ItemId> =
+            self.playlist.items().iter().map(|it| it.id).collect();
+        base.retain(|id| present.contains(id));
+        let known: std::collections::HashSet<ItemId> = base.iter().copied().collect();
+        base.extend(
+            self.playlist
+                .items()
+                .iter()
+                .map(|it| it.id)
+                .filter(|id| !known.contains(id)),
+        );
+        let values: Vec<Option<f32>> = base
+            .iter()
+            .map(|id| {
+                self.playlist
+                    .get(*id)
+                    .and_then(|it| it.source.path())
+                    .and_then(|p| self.sharp_results.sharpness(p))
+            })
+            .collect();
+        let ids: Vec<ItemId> = blik_core::sharpness::order(&values)
+            .into_iter()
+            .map(|i| base[i])
+            .collect();
+        self.playlist.reorder(&ids);
+        self.after_reorder();
+    }
+
+    /// The list's order changed under the cursor (which stays on its picture): the prefetch window
+    /// follows, the grid scrolls to the cursor.
+    fn after_reorder(&mut self) {
+        self.sharp_len = self.playlist.len();
+        self.grid_scroll_to_cursor = true;
+        self.refocus();
+    }
+
+    /// Each frame: the pass's landings, and the order again after an undo or a new file.
+    fn poll_sharpness(&mut self) {
+        #[cfg(feature = "wasm")]
+        self.poll_pass();
+        if self.sharp_base.is_some() && self.playlist.len() != self.sharp_len {
+            self.apply_sharp_order();
+        }
+    }
+
+    #[cfg(feature = "wasm")]
+    fn poll_pass(&mut self) {
+        use blik_core::sharpness::PassState;
+        let Some(mut run) = self.sharp_pass.take() else {
+            return;
+        };
+        run.longest_frame = run.longest_frame.max(self.frame_start.elapsed());
+        let got = run.pass.take();
+        let landed = !got.is_empty();
+        for l in got {
+            if l.skipped {
+                run.unchanged += 1;
+                continue;
+            }
+            run.measure_ms += l.ms;
+            match l.stamp {
+                Some(stamp) => {
+                    let n = l.sharpness.ok();
+                    if n.is_some() {
+                        run.measured += 1;
+                    } else {
+                        run.without += 1;
+                    }
+                    self.sharp_results.insert(l.path, stamp, n);
+                }
+                None => run.without += 1,
+            }
+            run.dirty = true;
+        }
+        let (done, total) = (run.pass.done(), run.pass.total());
+        let finished = run.pass.finished();
+        self.sharp_state = if finished {
+            PassState::Done
+        } else {
+            PassState::Running { done, total }
+        };
+        let sorted = self.sharp_base.is_some();
+        if sorted && run.dirty && (finished || run.sorted_at.elapsed() >= SHARP_RESORT) {
+            self.apply_sharp_order();
+            run.sorted_at = Instant::now();
+            run.dirty = false;
+        }
+        let what = if sorted {
+            "sharpest first"
+        } else {
+            "sharpness"
+        };
+        if finished {
+            if self.verbose {
+                let each = run.measure_ms / (run.measured + run.without).max(1) as f64;
+                println!(
+                    "blik: sharpness pass {} measured, {} without a number, {} unchanged, {:.0} ms, \
+                     {each:.1} ms each, longest frame {:.1} ms",
+                    run.measured,
+                    run.without,
+                    run.unchanged,
+                    run.started.elapsed().as_secs_f64() * 1000.0,
+                    run.longest_frame.as_secs_f64() * 1000.0
+                );
+            }
+            self.status = Some(format!(
+                "{what}: {} of {total} measured",
+                run.measured + run.unchanged
+            ));
+            return;
+        }
+        if landed {
+            self.status = Some(format!("{what}: measuring {done} / {total} ..."));
+        }
+        self.sharp_pass = Some(run);
+    }
+
+    /// alt+m (T-164, D-253): mark every picture less sharp than the shown one; the marks it finds
+    /// set are added to those already there. Refused until the pass is done.
+    fn mark_below(&mut self) {
+        let ids: Vec<ItemId> = self.playlist.items().iter().map(|it| it.id).collect();
+        let values: Vec<Option<f32>> = self
+            .playlist
+            .items()
+            .iter()
+            .map(|it| {
+                it.source
+                    .path()
+                    .and_then(|p| self.sharp_results.sharpness(p))
+            })
+            .collect();
+        let shown = self.playlist.cursor();
+        match blik_core::sharpness::below(self.sharp_state, &values, shown) {
+            Ok(below) => {
+                for &i in &below {
+                    if !self.playlist.is_marked(ids[i]) {
+                        self.playlist.mark_toggle(ids[i]);
+                    }
+                }
+                let line = values[shown].unwrap_or_default();
+                self.status = Some(format!(
+                    "{} below sharp {line:.0} marked ({} marked)",
+                    below.len(),
+                    self.playlist.marked_count()
+                ));
+                if self.verbose {
+                    let at: Vec<String> = below.iter().map(usize::to_string).collect();
+                    println!(
+                        "blik: mark_below {} marked at positions {}",
+                        below.len(),
+                        at.join(" ")
+                    );
+                }
+            }
+            Err(refusal) => {
+                let line = refusal.line();
+                if self.verbose {
+                    println!("blik: mark_below refused: {line}");
+                }
+                self.alert(line);
+            }
+        }
+    }
+
     fn alert(&mut self, msg: impl Into<String>) {
-        self.status = Some(msg.into());
+        let msg = msg.into();
+        if self.verbose {
+            println!("blik: alert {msg}");
+        }
+        self.status = Some(msg);
         self.status_alert = true;
     }
 
@@ -4164,7 +4464,12 @@ impl App {
             Command::MarkClear => {
                 self.playlist.clear_marks();
                 self.status = Some("marks cleared".to_string());
+                if self.verbose {
+                    println!("blik: marked 0");
+                }
             }
+            Command::SortNext => self.sort_next(ctx),
+            Command::MarkBelow => self.mark_below(),
             // Enter on a comic book in a folder's list opens it, on a picture it toggles the grid
             // (T-182, D-237: the owner's choice of two meanings for one key).
             Command::ToggleGrid => match self.book_under_cursor() {
@@ -5532,6 +5837,7 @@ impl eframe::App for App {
         self.poll_video_tool();
         self.poll_bulk();
         self.poll_cull(&ctx);
+        self.poll_sharpness();
         self.poll_edit(&ctx);
         // Keys and the slideshow may have moved what a controller observes (T-063).
         #[cfg(feature = "ipc")]

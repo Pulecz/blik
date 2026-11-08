@@ -78,6 +78,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-64 | 2026-11-07 | blik HEAD with T-192 (the bench build of bb13d93's tree with the fix, uncommitted then, binary sha256 ed5dfb85...) vs mpv 0.41.0, B-63's command with `--tag b64`; before it the cause run, blik alone with the `blik: mpv wait` lines (`--players blik --pairs 1 --tag b64-cause`), and a first run on the fix that read a fake seek end (`b64-first.csv`, not the result) | desktop (headless) | section "B-64, desktop headless: the seek without the wait": 0 vo waits and 0 window-thread waits in 18 of 18 blik seeks; seek 10 s median blik 107 / mpv 104 ms, 2 s 105 / 104 (B-63: 314 / 114, 303 / 113); `--judge` 3 PASS, 0 drops; one video frame drawn per clip frame (T-126 holds); the cause run: every seek a 200-216 ms window-thread call into the core (T-192 done) | 0250 |
 | B-63 | 2026-11-07 | blik 0.6.68 (the bench build of c4f50fe, binary sha256 055ecf4b...; the manifests' head 4924eee is the docs commit after it) vs mpv 0.41.0, `video-bench.py --rig headless --players blik,mpv --clips 'vhd-*-h264*' --conditions fullscreen --pairs 3 --no-grid --frame-lines --mpv-log --tag b63`, then blik alone `--pairs 1 ... --tag b63-passes` with the egui passes in the seek records | desktop (headless) | section "B-63, desktop headless: where blik's seek time goes": 18 of 18 blik seeks wait out libmpv's vo 200 ms for a render (13 once, 5 twice), mpv's 0 of 18; blik = mpv's time + 200 ms a wait; blik runs no egui pass from 0-22 ms after the send until the wait ends; the render call 0.14 ms median (T-191 done, T-192) | 0249 |
 | B-65 | 2026-11-07 | blik 0.6.70 (B-60's build 6557358, `target/b60/blik` on desktop) vs mpv 0.41.0, `video-bench.py --players mpv,blik --clips 'vhd-granvia-snow-av1*' --conditions fullscreen --pairs 5 --no-grid --tag b65` after one unrecorded warm-up pair (`--tag b65-warmup`): B-61's AV1 step without `--frame-lines` | laptop | section "B-65, laptop's AV1 without the frame lines": CPU blik / mpv 12.2 / 7.0 % = 1.75x, `--judge` FAIL (B-61 with the lines 12.4 / 6.8; B-55 on 0.6.63 9.2 / 7.2): the lines cost no CPU that shows, T-198 done; blik's main thread 5.8 % (B-55 4.0) and its `lua/osc` thread 2.3 % (mpv's own 1.0) carry the growth (T-201); 0 drops for both | 0260 |
+| B-66 | 2026-11-08 | blik with T-164 (journal 0263's commit, `just bench-build`), shift+o's folder pass, one worker against six (`[perf] thumb_workers` default) | desktop headless rig | section "B-66, the sharpness pass on the CC0 camera set": 10 photos (4864 x 3648) in 162 ms on six workers (705 on one), about 16 ms of wall time a photo, the page cache cold or warm alike; the window thread's work at most 1.1 ms a frame meanwhile; the pass's number within 0.989-1.034 of the full decode's 512 px copy, the same order | 0263 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -551,6 +552,29 @@ The boxes:
   none shows as a drop or a frame gap over 33 ms. testpc's sway logged 3 libinput "event
   processing lagging behind" lines for the bench keyboard in B-60 (B-57's window: 2); z20's
   nothing.
+
+## B-66, the sharpness pass on the CC0 camera set (2026-11-08)
+T-164's folder pass (journal 0263) on `bench/images/public-camera` (ten CC0 JPEGs, 4864 x 3648,
+99 MB), `just bench-build` of the T-164 tree, bench_kit's headless rig on desktop (32 threads),
+scratch config folders, minimal chrome; a scratch runner (not kept) opened the folder, waited 1 s,
+pressed shift+o and read the pass's `--verbose` line and the frame lines (T-187). Three runs warm
+and three cold (the set evicted with `posix_fadvise` DONTNEED before each, `fincore` 0 bytes
+cached; no root).
+- **One worker** (the first build): 700, 705, 721 ms for the ten, 70 ms each.
+- **Six workers** (`[perf] thumb_workers`, its default, D-257): warm 160, 162, 167 ms; cold 164,
+  165, 168 ms. Each file took 82-84 ms with six decodes at once, so the folder costs about 16 ms
+  of wall time a photo (a 1000-photo folder about 16 s, extrapolated, UNVERIFIED). Cold and warm
+  are alike: the NVMe read is under 1 ms a file, the decode is the cost.
+- **The window during the pass:** its own work at most 1.1 ms a frame (the pass line's longest
+  frame, `frame_start` to the poll); frames came one per landing, the longest gap 50.8 ms (the
+  wait for the first files, not a stall).
+- **Where a file's time goes** (a scratch example on one thread, not kept): read 0.4-1.1 ms,
+  libjpeg-turbo's 1/8 decode (608 x 456) 37-78 ms, the assess plugin 9.5-13.4 ms (29.4 ms the
+  first, its module compiled), against a full decode of 53-102 ms. The 1/8 scale saves about 30 %:
+  the entropy decode of a 10 MB file is paid at any scale.
+- **The number against the full picture:** the pass's sharpness over the full decode's 512 px
+  area copy (journal 0259's way) 0.989 to 1.034, median 1.008; the same order of the ten both
+  ways (sharpness 33 to 3984).
 
 ## B-65, laptop's AV1 without the frame lines (2026-11-08)
 bench_kit ran B-61's AV1 step again without `--frame-lines` (bench_kit journal 0120; its

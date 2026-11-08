@@ -9,7 +9,7 @@
 //! The cull spike (spikes/cull, PASS) validated this shape. This is a fresh rewrite - no spike code is
 //! promoted.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::source::Source;
 
@@ -127,6 +127,34 @@ impl Playlist {
     }
     pub fn last(&mut self) {
         self.go(self.items.len().saturating_sub(1));
+    }
+
+    /// Put the items in the order `ids` names (T-164's sort by sharpness and back). Ids and marks stay;
+    /// the cursor stays on the picture it was on. An id not in the list is skipped; an item `ids`
+    /// leaves out keeps its place after the named ones, in the list's order (a picture that arrived
+    /// while the order was being made).
+    pub fn reorder(&mut self, ids: &[ItemId]) {
+        let shown = self.current_id();
+        let mut rest: Vec<Option<Item>> = std::mem::take(&mut self.items)
+            .into_iter()
+            .map(Some)
+            .collect();
+        let at: HashMap<ItemId, usize> = rest
+            .iter()
+            .enumerate()
+            .filter_map(|(i, it)| it.as_ref().map(|it| (it.id, i)))
+            .collect();
+        let mut items = Vec::with_capacity(rest.len());
+        for id in ids {
+            if let Some(it) = at.get(id).and_then(|&i| rest[i].take()) {
+                items.push(it);
+            }
+        }
+        items.extend(rest.into_iter().flatten());
+        self.items = items;
+        if let Some(i) = shown.and_then(|id| self.index_of(id)) {
+            self.cursor = i;
+        }
     }
 
     // ---- mutation (cull) ----
@@ -407,6 +435,23 @@ mod tests {
         let (_, item) = p.remove(1).unwrap();
         assert_eq!(p.insert(99, item), 1, "clamped to the end");
         assert_eq!(p.len(), 2);
+    }
+
+    #[test]
+    fn reorder_keeps_the_cursor_ids_and_marks() {
+        let mut p = pl(5, 1);
+        p.mark_toggle(3);
+        p.reorder(&[4, 3, 99, 1]);
+        let ids: Vec<_> = p.items().iter().map(|it| it.id).collect();
+        // the named ids first (99 is not in the list), then the rest in the list's order
+        assert_eq!(ids, vec![4, 3, 1, 0, 2]);
+        assert_eq!(p.current_id(), Some(1), "the cursor stays on its picture");
+        assert!(p.is_marked(3) && p.marked_count() == 1);
+        p.reorder(&[0, 1, 2, 3, 4]);
+        assert_eq!(p.cursor(), 1);
+        let mut empty = pl(0, 0);
+        empty.reorder(&[1, 2]);
+        assert!(empty.is_empty());
     }
 
     #[test]

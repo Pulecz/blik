@@ -44,6 +44,21 @@ pub fn scaled_thumb(bytes: &[u8], px: u32) -> Option<DecodedImage> {
     Some(finish(bytes, scaled(bytes, px)?, px))
 }
 
+/// A JPEG at the smallest of libjpeg-turbo's 1/8, 1/4 and 1/2 scales whose long side is still at
+/// least `px`, turned upright and not shrunk further (T-164's sharpness pass: the measure makes its
+/// own area copy, D-252). `None` when no scale saves anything (a small picture), the bytes are not a
+/// JPEG, or libjpeg-turbo refuses them: the caller decodes in full.
+pub fn scaled_upright(bytes: &[u8], px: u32) -> Option<DecodedImage> {
+    if !bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return None;
+    }
+    let img = scaled(bytes, px)?;
+    Some(match exif::read_orientation_bytes(bytes) {
+        Some(o) if o != 1 => exif::apply_orientation(img, o),
+        _ => img,
+    })
+}
+
 /// The photo's EXIF orientation, then the fit to `px`.
 fn finish(bytes: &[u8], img: DecodedImage, px: u32) -> DecodedImage {
     let img = match exif::read_orientation_bytes(bytes) {
