@@ -3155,7 +3155,86 @@ def containers_part(rig, kb):
               and float(probe(out, "-show_entries", "format=duration") or 0) > 1.0, line)
 
 
+# D-263 (T-212): each part's own files. With SINCE=<tag> (installed-test passes the last tag) a part
+# runs only when one of its files changed since that tag; a part missing here always runs. PARTS=
+# names parts outright (SINCE is then ignored); DRY=1 prints the pick and runs nothing. A change to
+# this script alone picks no part: a part's new checks run while it is built (D-258).
+_VIDEO = "crates/blik/src/video.rs"
+_MAIN = "crates/blik/src/main.rs"
+_TILES = ["crates/blik/src/video_tiles.rs", "crates/blik/src/tile_into.rs", _VIDEO]
+_TOOLS = ["crates/blik-core/src/videotools.rs", _MAIN]
+PART_AREAS = {
+    "keys": [_VIDEO, _MAIN, "crates/blik-core/src/input.rs"],
+    "quiet": [_VIDEO],
+    "off": [_VIDEO, _MAIN, "crates/blik-core/src/config.rs"],
+    "profile": [_VIDEO, _MAIN, "crates/blik-core/src/config.rs"],
+    "end": [_VIDEO, _MAIN],
+    "hint": [_MAIN, "crates/blik-core/src/input.rs"],
+    "fullscreen": [_VIDEO, _MAIN],
+    "mpvkeys": [_VIDEO, _MAIN, "crates/blik-core/src/input.rs"],
+    "riffle": [_VIDEO, _MAIN, "crates/blik-core/src/prefetch.rs"],
+    "grid": [_VIDEO, "crates/blik/src/grid.rs", "crates/blik-core/src/thumbs.rs"],
+    "gridshow": [_VIDEO, "crates/blik/src/grid.rs"],
+    "loadlist": [_VIDEO, _MAIN, "crates/blik/src/ipc.rs"],
+    "vulkan": [_VIDEO, _MAIN],
+    "slideshow": [_VIDEO, _MAIN, "crates/blik-core/src/slideshow.rs"],
+    "slideshow_video": [_VIDEO, _MAIN, "crates/blik-core/src/slideshow.rs", "crates/blik/src/collage.rs"],
+    "uosc": [_VIDEO],
+    "tools": _TOOLS,
+    "rotated": _TOOLS,
+    "containers": _TOOLS + ["crates/blik-core/src/scan.rs"],
+    "edl": [_VIDEO, "crates/blik-core/src/edl.rs"],
+    "tiles": _TILES + ["crates/blik-core/src/tiles.rs"],
+    "tilesock": _TILES + ["crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs"],
+    "tilehttp": _TILES + ["crates/blik-core/src/source.rs"],
+    "viewtile": _TILES + [_MAIN],
+    "thumbnames": [_VIDEO],
+    "logfile": [_VIDEO, "crates/blik/src/cli.rs"],
+    "redraw": _TILES,
+}
+# the parts in the order they run; cc0, load, parity and viewmem only by name (PARTS=)
+PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
+              "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
+              "tools", "rotated", "containers", "edl", "tiles", "tilesock", "tilehttp", "viewtile", "viewmem",
+              "thumbnames", "logfile", "redraw", "cc0")
+BY_NAME = ("cc0", "load", "parity", "viewmem")
+
+
+def part_pick():
+    """(name, why) for each part that runs, and the skip lines (D-263)."""
+    only = [p for p in os.environ.get("PARTS", "").split(",") if p]
+    since = os.environ.get("SINCE", "")
+    changed = None
+    if since and not only:
+        out = subprocess.run(["git", "diff", "--name-only", f"{since}..HEAD"], cwd=ROOT,
+                             capture_output=True, text=True, check=True).stdout
+        changed = set(out.split())
+    run, skipped = [], []
+    for name in PART_ORDER:
+        if only:
+            if name in only:
+                run.append((name, "PARTS"))
+        elif name in BY_NAME:
+            continue
+        elif changed is None or name not in PART_AREAS:
+            run.append((name, "always" if changed is not None else "all"))
+        else:
+            hit = sorted(p for p in PART_AREAS[name] if p in changed)
+            if hit:
+                run.append((name, "changed: " + " ".join(Path(h).name for h in hit)))
+            else:
+                skipped.append(f"part {name}: skipped (none of its files changed since {since}, D-263)")
+    return run, skipped
+
+
 def main():
+    run, skipped = part_pick()
+    if os.environ.get("DRY"):
+        for name, why in run:
+            print(f"part {name}: runs ({why})")
+        for line in skipped:
+            print(line)
+        return 0
     if not BLIK.exists():
         print(f"no {BLIK}: run `just bench-build` first", file=sys.stderr)
         return 2
@@ -3197,11 +3276,13 @@ def main():
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0, load, parity and viewmem
         # run only by name: load plays 18 runs of 12 s against mpv, for a change to how a video plays
-        # (D-199); parity prints T-194's key table against mpv --no-config; viewmem is B-67
-        only = [p for p in os.environ.get("PARTS", "").split(",") if p]
-        for name, part in parts.items():
-            if (only and name not in only) or (not only and name in ("cc0", "load", "parity", "viewmem")):
-                continue
+        # (D-199); parity prints T-194's key table against mpv --no-config; viewmem is B-67. SINCE=TAG
+        # skips the parts whose files did not change (D-263, `part_pick`).
+        assert tuple(parts) == PART_ORDER, "PART_ORDER names every part in its order"
+        for line in skipped:
+            print(line, flush=True)
+        for name, _why in run:
+            part = parts[name]
             t0 = time.monotonic()
             try:
                 part()

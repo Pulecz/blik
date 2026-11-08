@@ -555,6 +555,10 @@ file in the KB's root: the KB pulls it with `make intake`.
   `VIDEO=auto` (default) checks the video files since the last tag, `VIDEO=1` forces it for
   main.rs's video parts or an eframe / glow / libmpv bump, a skip is printed. Reason: the
   owner, 2026-11-07: "skipping the lenghty video tests for each release".
+  Inside the suite each part runs only when its own files changed since the last tag (D-263,
+  `PART_AREAS` in scripts/video-test.py; `VIDEO=all` runs every part, `DRY=1` prints the pick)
+  and its seconds print, the slowest first. Reason: 0.6.75's suite took 312 s; the owner,
+  2026-11-08: "Time parts, skip by area".
 - A decoder behind a cargo feature ships with fixture tests that `just test` runs (D-051).
   Reason: v0.4.2-v0.6.0 refused every HEIF/AVIF; the guard was only compile-checked
   (POSTMORTEM 2026-10-06).
@@ -596,7 +600,7 @@ first, then only the DESIGN sections the current step names.
 - `just installed-test [BLIK]` - the headless suites against /usr/bin/blik (or BLIK), once per
   version; the agent's, on the packaged binary before the owner's install (D-188, D-228). It
   reads the rig's load check first (`scripts/rig-preflight.py`: foreign busy cores, not load1).
-  The video part only on video changes (`VIDEO=auto|1|0`, D-249), the plugin / ipc / compare /
+  The video part only on video changes (`VIDEO=auto|1|all|0`, D-249, D-263), the plugin / ipc / compare /
   collage parts by their areas (D-258; `SUITES="..."` forces a list, `DRY=1` prints it).
 - `just clean` - the workspace, every spike's own target/ (nested ones too) and bench/scratch.
 - `just dist` - the committed tree into dist/blik-<ver>.tar.gz (refuses dirty / drifted;
