@@ -993,6 +993,19 @@ def mpvkeys_part(rig, kb):
         time.sleep(0.5)
         check("--keys=mpv: Esc on a fullscreen video leaves fullscreen, blik runs on (T-195)",
               on and off and b.proc.poll() is None, (on, off, b.proc.poll(), b.lines("blik: video fullscreen")))
+        # T-207 (D-259): the grid on a video, by Shift+Enter and by F8, and back to the video
+        key("shift+Return")
+        g_on = wait_for(lambda: len(b.lines("blik: grid on")) == 1, 3)
+        key("F8")
+        g_off = wait_for(lambda: len(b.lines("blik: grid off")) == 1, 3)
+        key("F8")
+        g_on2 = wait_for(lambda: len(b.lines("blik: grid on")) == 2, 3)
+        key("shift+Return")
+        g_off2 = wait_for(lambda: len(b.lines("blik: grid off")) == 2, 3)
+        check("--keys=mpv: Shift+Enter and F8 open the grid on a video and close it again (T-207)",
+              g_on and g_off and g_on2 and g_off2 and b.proc.poll() is None,
+              [x for x in b.out if x.startswith("blik: grid")][-4:])
+        time.sleep(0.5)
         key("Return")
         nxt = wait_for(lambda: [x for x in b.lines("blik: showing ") if "c-photo" in x], 4)
         check("--keys=mpv: Enter on a video shows the next file, not the grid (T-195)",
@@ -1772,6 +1785,17 @@ def tiles_part(rig, kb, ptr):
         ptr.click("left")
         check("a double click again returns to the grid", wait_for(lambda: tile_rects(b)[:2] == (3, False), 3),
               tile_rects(b)[:2])
+        # T-207 (D-259): Esc never quits the tiles window; on a filled tile it returns it to its cell
+        tap(b, "alt+Return")
+        refill = wait_for(lambda: tile_rects(b)[:2] == (3, True), 3)
+        tap(b, "Escape")
+        unfill = wait_for(lambda: tile_rects(b)[:2] == (3, False), 3)
+        check("Esc on a filled tile returns it to its cell, blik runs on (T-207)",
+              refill and unfill and b.proc.poll() is None, (refill, tile_rects(b)[:2], b.proc.poll()))
+        tap(b, "Escape")
+        time.sleep(0.5)
+        check("Esc over the tiles, none filled, windowed: nothing closes (T-207)",
+              b.proc.poll() is None and len(tile_rects(b)[2]) == 6, (b.proc.poll(), tile_rects(b)))
         # a single click on tile 6 focuses it
         cx, cy = x + rects[5][0] + rects[5][2] / 2, y + rects[5][1] + rects[5][3] / 2
         time.sleep(0.5)

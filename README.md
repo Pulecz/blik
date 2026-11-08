@@ -32,7 +32,8 @@ with its own list (more files are dealt over `[video] tiles` = 6 tiles), laid ou
 video's shape in a grid, `centre` (tile 2 big in the middle) or `best` (the biggest smallest
 tile; `--tiles=LAYOUT`, alt+l cycles them); Tab / shift+Tab and alt+arrows move the focus,
 every other key goes to the focused tile's mpv, a double click fills the window with a tile, q
-closes one, and `[video] tile_sound` (or `--tile-sound=all|focused` for one window) plays
+closes one, Esc never quits the tiles window (it returns a filled tile to its cell, else leaves
+fullscreen), and `[video] tile_sound` (or `--tile-sound=all|focused` for one window) plays
 the focused tile's sound (the default) or all of them; `PARTS=tiles just video-test` checks
 it headless. A controller adds tiles one by one with
 `blik --tile-into=WINDOW_SOCKET --input-ipc-server=TILE_SOCKET`: the tiles window starts when
@@ -86,7 +87,8 @@ next-image) - no sugar, raw CSV + charts in bench/.
   gone after quit. `--image-display-duration=SECS|inf` is mpv's slideshow. `--keys=mpv`
   gives mpv's keys where they show on a picture (`>` `<` Enter, f fullscreen, Esc leaves it and
   never quits, Space pause, Alt+arrows pan, Alt++ / Alt+- zoom, Alt+Backspace fit, F8 or
-  Shift+Enter grid, Delete does nothing); blik's own keys stay on the rest (D-154). `blik
+  Shift+Enter grid, on a video too, Delete does nothing); blik's own keys stay on the rest
+  (D-154), and Shift+Enter is the grid with them too (D-259). `blik
   https://HOST/a.jpg` (or `http://`; several URLs and files form one list,
   `--http-header-fields='Name: value'` sends a login header) shows pictures held in memory and
   never written to disk; they are view-only. https checks the server against the system's

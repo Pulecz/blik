@@ -612,6 +612,21 @@ impl App {
         ctx.request_repaint();
     }
 
+    /// Esc over a filled tile (T-207, D-259): back to the cells; false when no tile fills the window.
+    pub(crate) fn tiles_unfill(&mut self) -> bool {
+        let verbose = self.verbose;
+        match self.video_tiles.as_mut() {
+            Some(t) if t.filled => {
+                t.filled = false;
+                if verbose {
+                    println!("blik: tile fill off");
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// A key over the tiles: blik's `[keys.tiles]` keys run as commands (false); every other key goes
     /// to the focused tile's mpv by its input.conf name (true = taken).
     pub(crate) fn tiles_key(&mut self, chord: &KeyChord) -> bool {

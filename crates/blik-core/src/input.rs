@@ -999,6 +999,11 @@ const MPV_PROFILE: &[(Mode, &str, &str)] = &[
     (Mode::Video, "esc", "fullscreen_off"),
     (Mode::Video, "enter", "next"),
     (Mode::Video, "delete", "none"),
+    // The grid on a video as on a picture (T-207, D-259): mpv's F8 and Shift+Enter.
+    (Mode::Video, "f8", "toggle_grid"),
+    (Mode::Video, "shift+enter", "toggle_grid"),
+    // The tiles window: a config written before 0.6.74 still says `escape = "quit"` there.
+    (Mode::Tiles, "esc", "fullscreen_off"),
 ];
 
 impl KeyProfile {
@@ -1223,8 +1228,9 @@ impl Keymap {
             (a(Char('m')), MarkBelow),
             // cull safety: `c` arms/disarms the 1-9 move/copy keys (locked by default, see [cull] config)
             (p(Char('c')), ToggleCullArm),
-            // grid overview toggle (Enter)
+            // grid overview toggle (Enter); Shift+Enter too, the mpv profile's key (T-207, D-259)
             (p(Enter), ToggleGrid),
+            (s(Enter), ToggleGrid),
             // folder tree (v0.5): t shows the panel and focuses it, Tab hops focus, ctrl+r = recent dirs
             // (`r` is rotate here)
             (p(Char('t')), ToggleTree),
@@ -1272,6 +1278,7 @@ impl Keymap {
         // page. Cull keys mirror the viewer - they act on the marked-or-current set, same as in the viewer.
         let grid_binds: &[(KeyChord, Command)] = &[
             (p(Enter), ToggleGrid),
+            (s(Enter), ToggleGrid),
             // video tiles (T-161, D-226): the marked videos, else the videos from the cursor on
             (s(Char('w')), TilesToggle),
             // cell + row + page nav
@@ -1477,6 +1484,7 @@ impl Keymap {
             (a(Char('x')), VideoTools),
             (p(Char('c')), ToggleCullArm),
             (p(Enter), ToggleGrid),
+            (s(Enter), ToggleGrid),
             (p(Char('t')), ToggleTree),
             (p(Tab), TreeHop),
             (p(F(10)), MenuBar),
@@ -1513,7 +1521,9 @@ impl Keymap {
             (p(F(11)), ToggleFullscreen),
             (p(Char('?')), Help),
             (p(F(1)), Help),
-            (p(Esc), Quit),
+            // Esc never quits the tiles window, with either key set (T-207, D-259): it leaves a
+            // filled tile, else fullscreen, else nothing; q closes one tile at a time.
+            (p(Esc), FullscreenOff),
         ]
         .into_iter()
         .collect();
@@ -1678,7 +1688,13 @@ impl Keymap {
     /// (none for a built-in profile; a unit test holds that).
     pub fn apply_profile(&mut self, profile: KeyProfile) -> Vec<String> {
         let mut warnings = Vec::new();
-        for mode in [Mode::Viewer, Mode::Grid, Mode::Compare, Mode::Video] {
+        for mode in [
+            Mode::Viewer,
+            Mode::Grid,
+            Mode::Compare,
+            Mode::Video,
+            Mode::Tiles,
+        ] {
             let entries: Vec<(String, String)> = profile
                 .entries()
                 .iter()
@@ -2622,6 +2638,13 @@ mod tests {
         assert!(!km.video_takes(&ch("delete"), false));
         assert_eq!(vid("q"), Some(Command::Quit));
         assert_eq!(vid("ctrl+m"), Some(Command::MarkToggle));
+        // T-207 (D-259): the grid on a video too, and blik keeps both keys from mpv
+        assert_eq!(vid("f8"), Some(Command::ToggleGrid));
+        assert_eq!(vid("shift+enter"), Some(Command::ToggleGrid));
+        assert!(km.video_takes(&ch("f8"), false));
+        let t = |s: &str| km.lookup(Mode::Tiles, &ch(s));
+        assert_eq!(t("esc"), Some(Command::FullscreenOff));
+        assert_eq!(t("q"), Some(Command::TileClose));
         // Without the profile, the defaults are untouched.
         let d = Keymap::defaults();
         assert_eq!(
@@ -2636,6 +2659,34 @@ mod tests {
             Some(Command::ToggleGrid)
         );
         assert_eq!(d.lookup(Mode::Video, &ch("delete")), Some(Command::Trash));
+        // T-207 (D-259): Esc never quits the tiles window, Shift+Enter is the grid with blik's keys too
+        assert_eq!(
+            d.lookup(Mode::Tiles, &ch("esc")),
+            Some(Command::FullscreenOff)
+        );
+        for mode in [Mode::Viewer, Mode::Grid, Mode::Video] {
+            assert_eq!(
+                d.lookup(mode, &ch("shift+enter")),
+                Some(Command::ToggleGrid),
+                "{mode:?}"
+            );
+        }
+    }
+
+    /// A config written before 0.6.74 says `escape = "quit"` in `[keys.tiles]`; the mpv profile, laid
+    /// over it, still keeps Esc off quit (T-207, D-259: a media library organizer's helpers read the owner's config).
+    #[test]
+    fn the_mpv_profile_keeps_esc_off_quit_over_an_old_tiles_table() {
+        let ch = |s: &str| s.parse::<KeyChord>().unwrap();
+        let mut km = Keymap::defaults();
+        let old = vec![("escape".to_string(), "quit".to_string())];
+        assert_eq!(km.apply_table(Mode::Tiles, &old), Vec::<String>::new());
+        assert_eq!(km.lookup(Mode::Tiles, &ch("esc")), Some(Command::Quit));
+        assert_eq!(km.apply_profile(KeyProfile::Mpv), Vec::<String>::new());
+        assert_eq!(
+            km.lookup(Mode::Tiles, &ch("esc")),
+            Some(Command::FullscreenOff)
+        );
     }
 
     #[test]

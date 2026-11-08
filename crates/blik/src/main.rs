@@ -4302,9 +4302,14 @@ impl App {
                     self.view.set_mode(self.fullscreen_fit);
                 }
             }
-            // mpv's Esc (D-154): leave fullscreen; windowed, nothing.
+            // mpv's Esc (D-154): leave fullscreen; windowed, nothing. Over the tiles a filled tile
+            // goes back to its cell first (T-207, D-259).
             Command::FullscreenOff => {
-                if ctx.input(|i| i.viewport().fullscreen).unwrap_or(false) {
+                #[cfg(feature = "video")]
+                let unfilled = self.tiles_unfill();
+                #[cfg(not(feature = "video"))]
+                let unfilled = false;
+                if !unfilled && ctx.input(|i| i.viewport().fullscreen).unwrap_or(false) {
                     self.execute(Command::ToggleFullscreen, ctx);
                 }
             }
@@ -8537,6 +8542,10 @@ fn features_line() -> String {
         ("comics", cfg!(feature = "comics")),
         // a capability, not a cargo feature: `--log-file` (D-255), so a controller passes it only here
         ("log-file", cfg!(feature = "video")),
+        // capabilities a controller gates on (T-207, D-259): Esc never quits the tiles window, and
+        // F8 / Shift+Enter open the grid on a video under `--keys=mpv`
+        ("tiles-esc", cfg!(feature = "video")),
+        ("video-grid-keys", cfg!(feature = "video")),
     ];
     let on: Vec<&str> = all.iter().filter(|(_, on)| *on).map(|(n, _)| *n).collect();
     if on.is_empty() {

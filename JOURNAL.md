@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0266 | 2026-11-08 | T-207: Esc never quits the tiles window (both key sets; the profile over an old config), F8 / Shift+Enter the grid on a video under `--keys=mpv`, Shift+Enter the grid with blik's keys (D-259) | (this) | 25, 15 |
 | 0265 | 2026-11-08 | standard 2.16.6 -> 2.17.1: `waits on` status, size an appetite, the TASKS grep, rule 26's clause, rule 30 pauses, "land" reworded, calibration 0.15; the hook's interpreter merged by hand | (this) | - |
 | 0264 | 2026-11-08 | One run per suite in a release: no `just test-package`, installed-test picks the suites whose files changed since the last tag (`DRY=1`, `SUITES=`) | (this) | D-258 |
 | 0263 | 2026-11-08 | Sort by sharpness and mark below (T-164): shift+o measures the list on `thumb_workers` threads and orders it sharpest first, alt+m marks the less sharp; plugin-test X, Y, Z; B-66 16 ms a photo | (this) | D-253, D-257, B-66 |

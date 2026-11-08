@@ -170,8 +170,10 @@ m = "mark_toggle"
 # c arms/disarms the 1-9 move/copy keys (locked by default; see [cull] below). Trash/Delete are NOT gated.
 c = "toggle_cull_arm"
 
-# grid overview toggle (Enter); from the grid, Enter opens the selected cell in the viewer
+# grid overview toggle (Enter, or Shift+Enter as under the mpv profile); from the grid, Enter opens the
+# selected cell in the viewer
 enter = "toggle_grid"
+"shift+enter" = "toggle_grid"
 
 # cull move/copy into target slots (dirs set under [targets] below). Bare digit MOVES the current (or all
 # marked) images into slot N and advances; shift+digit COPIES them (originals stay). To swap the defaults so
@@ -240,7 +242,9 @@ f10 = "menu_bar"
 f11 = "toggle_fullscreen"
 "?" = "help"
 f1 = "help"
-escape = "quit"
+# Esc never quits the tiles window: a filled tile goes back to its cell, else fullscreen ends (q closes
+# one tile)
+escape = "fullscreen_off"
 
 # Grid overview keymap (active in the thumbnail grid). The grid cursor IS the playlist cursor: left/right
 # (h/l) step one cell, up/down (k/j) one row, PageUp/PageDown a page; Enter returns to the viewer at the
@@ -248,6 +252,7 @@ escape = "quit"
 # slot N, shift+digit COPIES); target dirs come from [targets] below, same as in the viewer.
 [keys.grid]
 enter = "toggle_grid"
+"shift+enter" = "toggle_grid"
 "shift+w" = "tiles"
 right = "next"
 l = "next"
@@ -380,6 +385,7 @@ u = "undo"
 "alt+x" = "video_tools"
 c = "toggle_cull_arm"
 enter = "toggle_grid"
+"shift+enter" = "toggle_grid"
 t = "toggle_tree"
 tab = "tree_hop"
 f10 = "menu_bar"
