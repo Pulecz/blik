@@ -57,6 +57,20 @@ The owner's own play (21:45, three tiles): blik's stderr logs of the three helpe
   quoted title, an Opening line): none printed. Its `w` route (w, w, q) and a minimal one (w,
   q with the collage open) replayed on the package beside another window: CHECK ok both.
 
+## The owner's test (H-115, 2026-11-09)
+blik 0.6.77 installed (sha256 92537cca..., the package's); h115.sh run; v0.6.77 tagged on d29673b.
+- The digest of the three libmpv logs of 21:45: three portrait clips (1440x2160, 1176x1764,
+  1248x1664), each decoded on vaapi nv12; 0 errors and 0 warnings in each; blik's own logs 0 lines.
+- What the tile bug looked like: "THERE WAS NO ISSUE, IT ALL LOOKED FINE"; not tried again on 0.6.77
+  ("DUD, I have to import the videos to a media library organizer first"). In chat: "H-115 done, I didn't really get it,
+  since all worked in there".
+- Verdict: no defect. The words "that tile bug button again" reached blik relayed by a media library organizer's
+  session (a media library organizer journal 0349) with no description of what was on the screen, and the owner reports
+  nothing wrong. T-214 closed.
+- Lesson: a bug relayed by another session is first checked with the owner (what was on the
+  screen, a shot) before a reproduction; here five variants and a log digest were spent on a
+  bug nobody saw. a media library organizer is asked to carry the owner's own description in a relayed report.
+
 ## Report to a media library organizer
 a media library organizer round 0349 applied and answered in `../a media library organizer/image_viewer_organizator_handoff.md`
 (2026-11-08):
@@ -70,10 +84,13 @@ a media library organizer round 0349 applied and answered in `../a media library
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** "that tile bug" is H-112's few lit rectangles. **Would break if:** the owner
   meant something else (a control or a "button" drawn over a tile, uosc's for instance); H-115
-  asks.
+  asks. **BROKE (H-115, 2026-11-09):** the owner saw no issue at all; the report was a relayed
+  phrase, not a symptom.
 - **Assumed:** CC0 aerial / boat clips behave like the owner's videos. **Would break if:** the
   owner's clips differ in a way that matters (portrait phone clips, an odd size, 10-bit
-  4:2:2, a stream that starts late); the digest's `VO:` lines name their formats.
+  4:2:2, a stream that starts late); the digest's `VO:` lines name their formats. The digest:
+  the owner's clips were portrait (1440x2160 and smaller), vaapi nv12, and played with no
+  error; no difference that mattered.
 
 ## How to verify
 - The scratch script ran from the session's scratchpad; the variants are listed above. A rerun:

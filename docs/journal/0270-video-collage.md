@@ -142,6 +142,8 @@ checks the template against the built-in keys). `--keys=mpv` keeps it. mpv's own
 `collagevideo` part now opens the collage again from the clip it closed on, and from a folder
 of three clips (`PARTS=collagevideo,keys,mpvkeys` 71/71); the `?` help lists `w` among blik's
 video keys and not among mpv's (unit test).
+The owner's check (H-115, 2026-11-09, on the 0.6.77 package): `w` on a playing clip opened the
+collage, its cells played 3, CHECK ok; "w on a clip: y".
 
 ## Report to a media library organizer
 `../a media library organizer/image_viewer_organizator_handoff.md` (2026-11-08, for its T-719):
