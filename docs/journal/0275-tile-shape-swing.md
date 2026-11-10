@@ -94,3 +94,16 @@ The package's check() passed 559 tests; its first build died in check() on a ful
 tilechurn 11; tools / rotated / containers skipped by area), still past D-231's 5 minutes. h118's
 scripted and minimal routes replayed on the package with tilechurn's logs as a media library organizer names them:
 CHECK ok both, a `/` in a free-text answer asked again, the planted name in neither log.
+
+## The owner's play on 0.6.79 (H-118, 2026-11-10)
+v0.6.79 tagged on f5e5fa6 (/usr/bin/blik matched the package, sha256 829f6bfc...). The owner played
+three tiles from a media library organizer and saw the bug on tile 2. The digest (guarded, numbers only):
+- tiles 2 and 3 kept one render size their whole life: the swing is gone (D-268 holds);
+- tile 2 got no seek: a 640x480 H.264 video on vaapi came up, and 1 s after blik's first draw
+  the tile read lit 0.00; a 1280x720 video later read 0.35 / 0.55 / 0.38; a media library organizer switched its
+  videos with `stop` and `loadfile` and set pause 4 times; libmpv logged two stuck renders.
+So this entry's first assumption broke: the dark tile is not the size churn. Neither is a media library organizer's
+resume seek (`seek AT absolute` on each `file-loaded`, a media library organizer internal/mpv/mpv.go), which this tile
+never got. Next (H-119): the owner's A/B on their screen without a media library organizer, tiles with a media library organizer's mpv
+profile (`--mpv-config=~/.config/mpv --mpv-profile=a media library organizer`: uosc, thumbfast, vaapi), tiles with
+blik's own defaults, and one video at a time with a media library organizer's profile.
