@@ -3115,6 +3115,289 @@ def tilehttp_part(rig, kb):
         server.shutdown()
 
 
+# The owner's three clips of 2026-11-08 (portrait, vaapi nv12; the H-115 digest).
+ARUS_SIZES = ("1440x2160", "1176x1764", "1248x1664")
+
+
+def lit_clip(path, size, codec, secs=12):
+    """A clip lit everywhere (any channel over 12 in every pixel): a blue field with moving noise, so
+    every frame is new and a black or half-drawn tile cannot pass for the picture."""
+    enc = (["-c:v", "libx264", "-preset", "veryfast"] if codec == "h264"
+           else ["-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error"])
+    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i",
+                    f"color=c=0x3080c0:s={size}:r=30:d={secs},noise=alls=30:allf=t+u,format=yuv420p",
+                    *enc, "-g", "30", str(path)], check=True, stdin=subprocess.DEVNULL)
+
+
+def fitted(cell, size, inset=0.05):
+    """The part of `cell` (x, y, w, h) a clip of `size` WxH covers when fitted and centred, shrunk by
+    `inset` of its sides (clear of the focus outline and the edge pixels)."""
+    x, y, w, h = cell
+    cw, ch = (int(v) for v in size.split("x"))
+    s = min(w / cw, h / ch)
+    vw, vh = cw * s, ch * s
+    vx, vy = x + (w - vw) / 2, y + (h - vh) / 2
+    return vx + vw * inset, vy + vh * inset, vw * (1 - 2 * inset), vh * (1 - 2 * inset)
+
+
+# T-221's render lines in libmpv's log; a binary before them (0.6.77) has none, so the check is
+# off for it (NOTES=0)
+NOTES = os.environ.get("NOTES", "1") != "0"
+
+
+def render_notes(log):
+    """T-221: a libmpv log's `blik: render WxH (...)` sizes and `lit a b c` samples (the least of
+    the three rows), as {"sizes": [...], "lit": [(size, least)]}."""
+    out = {"sizes": [], "lit": []}
+    if not log.exists():
+        return out
+    for line in log.read_text(errors="replace").splitlines():
+        m = re.search(r"blik: render (\d+x\d+) \((?:new|was \d+x\d+)\)", line)
+        if m:
+            out["sizes"].append(m.group(1))
+        m = re.search(r"blik: render (\d+x\d+) lit ([0-9.]+) ([0-9.]+) ([0-9.]+)", line)
+        if m:
+            out["lit"].append((m.group(1), min(float(m.group(k)) for k in (2, 3, 4))))
+    return out
+
+
+def arustiles_part(rig, kb):
+    """T-221: the owner's tiles from a media library organizer showed "Few lit rectangles, or only bottom 20px of video playing
+    or whole tile black" (2026-11-10), the look of H-112's view tile, on PLAIN tiles. a media library organizer's launch
+    (a media library organizer internal/mpv/mpv.go blikTileArgs, blikArgs, the open sequence): three helpers within 0.15 s with
+    no file, each `--tile-into=WIN --tile-sound=all --input-ipc-server=OWN --image-display-duration=inf
+    --keys=mpv`, then `loadlist` on each tile's socket of a local `.pl` file holding the clip's
+    http:// URL (a media library organizer's own list file; the server answers 0.3 s late, with Range as Go's
+    ServeContent), then `blik-tiles-layout best`. A plain blik beside halves
+    the screen (the owner's browser), then closes (a media library organizer's retile). The window is started here with the
+    helpers' flags and --verbose, so its lines give the cells; a helper starts it the same way otherwise.
+    Portrait clips at the owner's three sizes, H.264 and HEVC, with and without an mpv profile. Each
+    tile's clip area, four shots 1 s apart with the neighbour and four after it closes, at least 90 % lit
+    (journal 0271's variants were landscape; H-112's broken cells read 0.03-0.05)."""
+    import http.server
+    import threading
+
+    drv = rig.driver_env()
+    folder = SCRATCH / "arustiles"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    for codec in ("h264", "hevc"):
+        for k, size in enumerate(ARUS_SIZES, 1):
+            lit_clip(folder / f"{codec}-{k}.mkv", size, codec)
+    mpvdir = folder / "mpv"
+    mpvdir.mkdir()
+    (mpvdir / "mpv.conf").write_text("[a media library organizer]\nhwdec=vaapi\n")
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802 - the stdlib's name
+            name = self.path.rsplit("/", 1)[-1]
+            path = folder / name
+            if not path.is_file():
+                self.send_response(404)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            time.sleep(0.3)  # a media library organizer's blob answers a moment later than a local file
+            data = path.read_bytes()
+            rng = re.match(r"bytes=(\d+)-(\d*)$", self.headers.get("Range", ""))
+            try:
+                if rng:
+                    a = int(rng.group(1))
+                    b = int(rng.group(2)) if rng.group(2) else len(data) - 1
+                    self.send_response(206)
+                    self.send_header("Content-Range", f"bytes {a}-{b}/{len(data)}")
+                    body = data[a:b + 1]
+                else:
+                    self.send_response(200)
+                    body = data
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # mpv closes a stream it has read enough of
+
+        def log_message(self, *_args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}/"
+    pic = folder / "beside.jpg"
+    os.link(PICS / "cc0-camera-01.jpg", pic)
+    cfg = str(config("arustiles"))
+
+    def shots(w, cells):
+        x, y, _, _ = window_rect(drv, w.proc.pid)
+        out = []
+        for _ in range(4):
+            row = []
+            for cell, size in cells:
+                fx, fy, fw, fh = fitted(cell, size)
+                row.append(lit_share(pixels(drv, int(x + fx), int(y + fy), max(1, int(fw)), max(1, int(fh)))))
+            out.append(row)
+            time.sleep(1.0)
+        return out
+
+    try:
+        for codec in ("h264", "hevc"):
+            for profile in (False, True):
+                env = rig.env_for(f"blik-video-arustiles-{codec}-{int(profile)}", fresh=True)
+                flags = ["--tile-sound=all", "--image-display-duration=inf", "--keys=mpv", "--config", cfg]
+                if profile:
+                    flags += [f"--mpv-config={mpvdir}", "--mpv-profile=a media library organizer"]
+                win = folder / f"w-{codec}-{int(profile)}.sock"
+                socks = [folder / f"t{k}-{codec}-{int(profile)}.sock" for k in (1, 2, 3)]
+                procs, ipcs = [], []
+                try:
+                    n = Proc([str(BLIK), "--config", cfg, str(pic)], env)
+                    procs.append(n)
+                    wait_for(lambda: focused_pid(drv) == n.proc.pid, 10)
+                    w = Proc([str(BLIK), "--verbose", "--tiles", f"--input-ipc-server={win}", *flags], env)
+                    procs.append(w)
+                    wait_for(lambda: win.exists(), 5)
+                    logs = [folder / f"t{k}-{codec}-{int(profile)}.mpv.log" for k in (1, 2, 3)]
+                    for k in (1, 2, 3):
+                        procs.append(Proc([str(BLIK), f"--tile-into={win}", f"--input-ipc-server={socks[k - 1]}",
+                                           f"--log-file={logs[k - 1]}", *flags], env))
+                        time.sleep(0.05)
+                    for k in (1, 2, 3):
+                        wait_for(lambda: socks[k - 1].exists(), 10)
+                        ip = Ipc(socks[k - 1], timeout=10)
+                        ipcs.append(ip)
+                        pl = folder / f"mpv-{codec}-{int(profile)}-{k}.pl"
+                        pl.write_text(f"{base}{codec}-{k}.mkv\n")
+                        r = ip.cmd("loadlist", str(pl), "replace")
+                        if r.get("error") != "success":
+                            print(f"      loadlist on tile {k}: {r}", flush=True)
+                    ipcs[-1].cmd("set_property", "blik-tiles-layout", "best")
+                    up = wait_for(lambda: len(tile_rects(w)[2]) == 3
+                                  and all((ip.get("time-pos") or 0) > 0.5 for ip in ipcs), 20)
+                    time.sleep(2.0)
+                    sizes = [ipcs[k].get("width") for k in range(3)]
+                    cells = list(zip(tile_rects(w)[2], ARUS_SIZES))
+                    beside = shots(w, cells) if up else []
+                    n.stop()
+                    time.sleep(2.0)
+                    cells2 = list(zip(tile_rects(w)[2], ARUS_SIZES))
+                    alone = shots(w, cells2) if up else []
+                    _, _, ww, wh = window_rect(drv, w.proc.pid)
+                    name = f"{codec}, {'the a media library organizer profile (hwdec=vaapi)' if profile else 'no profile'}"
+                    check(f"a media library organizer's launch, portrait {codec} clips over http, a window beside: every tile's clip "
+                          f"area at least 90 % lit on four shots ({name})",
+                          up and len(beside) == 4 and min(min(r) for r in beside) >= 0.9,
+                          (up, sizes, [tuple(int(v) for v in c) for c, _ in cells], beside))
+                    check(f"... and after the window beside closes (a retile), at least 90 % lit ({name})",
+                          up and len(alone) == 4 and min(min(r) for r in alone) >= 0.9,
+                          (f"{ww}x{wh}", [tuple(int(v) for v in c) for c, _ in cells2], alone))
+                    hw = [ip.get("hwdec-current") for ip in ipcs]
+                    print(f"      hwdec-current per tile: {hw}", flush=True)
+                    if NOTES:
+                        notes = [render_notes(lg) for lg in logs]
+                        lits = [v for n_ in notes for _sz, v in n_["lit"]]
+                        check(f"T-221: each tile's --log-file names its render sizes and their lit shares, each at "
+                              f"least 0.9 ({name})",
+                              all(n_["sizes"] for n_ in notes) and lits and min(lits) >= 0.9,
+                              [(len(n_["sizes"]), n_["lit"][-2:]) for n_ in notes])
+                    if not up:
+                        print("      the window's last lines: " + " | ".join(w.out[-8:]), flush=True)
+                    for ip in ipcs:
+                        ip.cmd("quit")
+                    wait_for(lambda: w.proc.poll() is not None, 8)
+                finally:
+                    for ip in ipcs:
+                        ip.close()
+                    for pr in reversed(procs):
+                        pr.stop()
+        arustiles_view(rig, folder, base, cfg, pic)
+    finally:
+        server.shutdown()
+
+
+def arustiles_view(rig, folder, base, cfg, pic):
+    """T-221, the view tile: a media library organizer sends a list holding a picture as a `--tile-view` helper (a media library organizer D-338,
+    D-339), a whole blik view with its own core. H-112's fix (fdc6741) keeps that core from rendering
+    until its cell is known, but a later reshape is a size change too: here the view tile joins first
+    with its portrait clip (then a picture), the two plain tiles join after it, and the window beside
+    closes. Its clip's area, four shots after each reshape, at least 90 % lit."""
+    drv = rig.driver_env()
+    env = rig.env_for("blik-video-arustiles-view", fresh=True)
+    flags = ["--tile-sound=all", "--image-display-duration=inf", "--keys=mpv", "--config", cfg]
+    win = folder / "wv.sock"
+    socks = [folder / f"tv{k}.sock" for k in (1, 2, 3)]
+    procs, ipcs = [], []
+
+    def view_cell(w):
+        """The view tile's clip area: its cell (tile 1) fitted to the clip."""
+        rects = tile_rects(w)[2]
+        return (rects[0], ARUS_SIZES[0]) if rects else None
+
+    def lit4(w):
+        out = []
+        for _ in range(4):
+            c = view_cell(w)
+            if not c:
+                return out
+            x, y, _, _ = window_rect(drv, w.proc.pid)
+            fx, fy, fw, fh = fitted(*c)
+            out.append(lit_share(pixels(drv, int(x + fx), int(y + fy), max(1, int(fw)), max(1, int(fh)))))
+            time.sleep(1.0)
+        return out
+
+    try:
+        n = Proc([str(BLIK), "--config", cfg, str(pic)], env)
+        procs.append(n)
+        wait_for(lambda: focused_pid(drv) == n.proc.pid, 10)
+        w = Proc([str(BLIK), "--verbose", "--tiles", f"--input-ipc-server={win}", *flags], env)
+        procs.append(w)
+        wait_for(lambda: win.exists(), 5)
+        # the view tile first: its list a portrait clip, then a picture (a media library organizer's `.pl` of http URLs)
+        procs.append(Proc([str(BLIK), f"--tile-into={win}", "--tile-view", f"--input-ipc-server={socks[0]}",
+                           *flags], env))
+        wait_for(lambda: socks[0].exists(), 10)
+        v = Ipc(socks[0], timeout=10)
+        ipcs.append(v)
+        pl = folder / "mpv-view-1.pl"
+        if not (folder / "view-pic.jpg").exists():
+            os.link(pic, folder / "view-pic.jpg")
+        pl.write_text(f"{base}h264-1.mkv\n{base}view-pic.jpg\n")
+        v.cmd("loadlist", str(pl), "replace")
+        up1 = wait_for(lambda: w.lines("blik: tile 1 view up") and len(tile_rects(w)[2]) == 1, 15)
+        time.sleep(2.0)
+        alone = lit4(w)
+        # two plain tiles join: the view tile's cell shrinks twice
+        for k in (2, 3):
+            procs.append(Proc([str(BLIK), f"--tile-into={win}", f"--input-ipc-server={socks[k - 1]}", *flags],
+                              env))
+            wait_for(lambda: socks[k - 1].exists(), 10)
+            ip = Ipc(socks[k - 1], timeout=10)
+            ipcs.append(ip)
+            p2 = folder / f"mpv-view-{k}.pl"
+            p2.write_text(f"{base}h264-{k}.mkv\n")
+            ip.cmd("loadlist", str(p2), "replace")
+            time.sleep(0.5)
+        ipcs[-1].cmd("set_property", "blik-tiles-layout", "best")
+        up3 = wait_for(lambda: len(tile_rects(w)[2]) == 3, 15)
+        time.sleep(3.0)
+        three = lit4(w)
+        n.stop()
+        time.sleep(2.0)
+        retiled = lit4(w)
+        rects = [tuple(int(c) for c in r) for r in tile_rects(w)[2]]
+        check("a media library organizer's view tile (a portrait clip, then a picture): its clip at least 90 % lit alone, after two "
+              "plain tiles join, and after the window beside closes (H-112's look after a later reshape)",
+              up1 and up3 and len(alone) == len(three) == len(retiled) == 4
+              and min(alone + three + retiled) >= 0.9, (up1, up3, rects, alone, three, retiled))
+        for ip in ipcs:
+            ip.cmd("quit")
+        wait_for(lambda: w.proc.poll() is not None, 8)
+    finally:
+        for ip in ipcs:
+            ip.close()
+        for pr in reversed(procs):
+            pr.stop()
+
+
 def two_tone(path, size, left, right, secs=None):
     """A picture (or with `secs` an H.264 clip) of `size` WxH: its left half `left`, its right half
     `right` (ffmpeg colour names). Two halves, not one colour: a texture left over from another size
@@ -3517,6 +3800,7 @@ PART_AREAS = {
     "thumbnames": [_VIDEO],
     "logfile": [_VIDEO, "crates/blik/src/cli.rs"],
     "redraw": _TILES,
+    "arustiles": _TILES + ["crates/blik/src/ipc.rs"],
     # input.rs: the collage's keys on a video (collage_video_takes, w on a video, D-264)
     "collagevideo": [_VIDEO, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
                      "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
@@ -3525,7 +3809,7 @@ PART_AREAS = {
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesock", "tilehttp", "viewtile", "viewmem",
-              "thumbnames", "logfile", "redraw", "collagevideo", "cc0")
+              "thumbnames", "logfile", "redraw", "arustiles", "collagevideo", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem")
 
 
@@ -3602,6 +3886,7 @@ def main():
                  "thumbnames": lambda: thumbnames_part(rig),
                  "logfile": lambda: logfile_part(rig),
                  "redraw": lambda: redraw_part(rig, kb, ptr),
+                 "arustiles": lambda: arustiles_part(rig, kb),
                  "collagevideo": lambda: collagevideo_part(rig, kb, ptr),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0, load, parity and viewmem

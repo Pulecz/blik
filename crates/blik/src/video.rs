@@ -685,6 +685,20 @@ unsafe extern "C" fn get_proc(ctx: *mut c_void, name: *const c_char) -> *mut c_v
     f(unsafe { CStr::from_ptr(name) }) as *mut c_void
 }
 
+/// The share of an RGBA row's pixels (every 4th) with any colour channel over 12 (T-221).
+fn lit_share(row: &[u8]) -> f32 {
+    let (mut n, mut lit) = (0u32, 0u32);
+    for px in row.as_chunks::<4>().0.iter().step_by(4) {
+        n += 1;
+        lit += u32::from(px[..3].iter().any(|&c| c > 12));
+    }
+    if n == 0 {
+        0.0
+    } else {
+        lit as f32 / n as f32
+    }
+}
+
 /// Clear our framebuffer `fbo` to opaque black, whatever egui's scissor and mask state is, and bind
 /// eframe's own framebuffer back.
 fn clear_black(gl: &glow::Context, fbo: glow::Framebuffer) {
@@ -753,7 +767,21 @@ pub struct Video {
     calls: Option<std::sync::mpsc::Sender<Call>>,
     caller: Option<std::thread::JoinHandle<()>>,
     verbose: bool,
+    /// T-221: with a `--log-file`, each change of the framebuffer's size and the share of it that is
+    /// lit 1 s and 5 s later go into libmpv's own log (`print-text`), so a broken tile on the
+    /// owner's screen leaves numbers in the log a controller keeps. `None` without a log file.
+    render_note: Option<RenderNote>,
 }
+
+/// T-221: the last framebuffer size change, and which of its two lit samples are taken.
+#[derive(Debug, Default)]
+struct RenderNote {
+    since: Option<(std::time::Instant, (i32, i32))>,
+    taken: u8,
+}
+
+/// The lit samples after a size change: seconds after it.
+const LIT_AFTER: [f32; 2] = [1.0, 5.0];
 
 impl Video {
     /// Start the core: options, config, the renderer on eframe's OpenGL context. Called inside a
@@ -1102,6 +1130,7 @@ impl Video {
             calls: Some(calls),
             caller: Some(caller),
             verbose,
+            render_note: log.map(|_| RenderNote::default()),
         })
     }
 
@@ -1409,10 +1438,14 @@ impl Video {
     pub fn frame(&mut self, frame: &mut eframe::Frame, size: (i32, i32)) -> egui::TextureId {
         // SAFETY: valid render context; tells libmpv a frame was presented (its timing)
         unsafe { ffi::mpv_render_context_report_swap(self.rc) };
+        let was = self.target.as_ref().map(|t| t.size);
         let (fbo, id, fresh) = {
             let (t, fresh) = self.target(frame, size);
             (t.fbo, t.id, fresh)
         };
+        if fresh {
+            self.note_size(was, size);
+        }
         // a new or resized texture holds only black (cleared in `target`): draw mpv's current frame
         // into it now, since a resize is no new frame and mpv sets no UPDATE_FRAME for it; a picture
         // or a paused video would show black (before T-179 the GPU's leftovers) until its next frame
@@ -1453,6 +1486,9 @@ impl Video {
             let t_render = std::time::Instant::now();
             // SAFETY: valid render context, params alive through the call
             let r = unsafe { ffi::mpv_render_context_render(self.rc, rp.as_mut_ptr()) };
+            if r >= 0 {
+                self.note_lit(fbo, size);
+            }
             // SAFETY: back to eframe's own framebuffer
             unsafe { self.gl.bind_framebuffer(glow::FRAMEBUFFER, None) };
             if r < 0 {
@@ -1469,6 +1505,64 @@ impl Video {
             }
         }
         id
+    }
+
+    /// T-221: a framebuffer size change, into libmpv's log (without a log file, nothing).
+    fn note_size(&mut self, was: Option<(i32, i32)>, size: (i32, i32)) {
+        let Some(note) = self.render_note.as_mut() else {
+            return;
+        };
+        let size = (size.0.max(1), size.1.max(1));
+        note.since = Some((std::time::Instant::now(), size));
+        note.taken = 0;
+        let was = was.map_or("new".to_string(), |(w, h)| format!("was {w}x{h}"));
+        self.call(&[
+            "print-text",
+            &format!("blik: render {}x{} ({was})", size.0, size.1),
+        ]);
+    }
+
+    /// T-221: 1 s and 5 s after a size change, right after a render into `fbo`, the share of three
+    /// rows (a quarter, half and three quarters down) with any channel over 12, into libmpv's log.
+    /// One read of three rows per sample: two per size change, none without a log file.
+    fn note_lit(&mut self, fbo: glow::Framebuffer, size: (i32, i32)) {
+        let Some(note) = self.render_note.as_mut() else {
+            return;
+        };
+        let Some((at, noted)) = note.since else {
+            return;
+        };
+        let k = usize::from(note.taken);
+        let after = at.elapsed().as_secs_f32();
+        if k >= LIT_AFTER.len() || after < LIT_AFTER[k] || noted != (size.0.max(1), size.1.max(1)) {
+            return;
+        }
+        note.taken += 1;
+        let (w, h) = noted;
+        let mut row = vec![0u8; w as usize * 4];
+        let mut lit = Vec::with_capacity(3);
+        for y in [h / 4, h / 2, h * 3 / 4] {
+            // SAFETY: our own framebuffer on the current context; `row` holds one row of RGBA8
+            unsafe {
+                self.gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(fbo));
+                self.gl.read_pixels(
+                    0,
+                    y,
+                    w,
+                    1,
+                    glow::RGBA,
+                    glow::UNSIGNED_BYTE,
+                    glow::PixelPackData::Slice(Some(&mut row)),
+                );
+                self.gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
+            }
+            lit.push(lit_share(&row));
+        }
+        let line = format!(
+            "blik: render {w}x{h} lit {:.2} {:.2} {:.2} after {after:.1} s",
+            lit[0], lit[1], lit[2]
+        );
+        self.call(&["print-text", &line]);
     }
 
     /// The framebuffer at `size`, and whether its storage is new (made or resized this call). New
@@ -2569,6 +2663,21 @@ fn cycle_index(elapsed: std::time::Duration, len: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T-221: the lit share reads every 4th pixel's colour, never its alpha.
+    #[test]
+    fn lit_share_counts_coloured_pixels_not_alpha() {
+        let px = |r: u8, a: u8| [r, 0, 0, a];
+        // 8 pixels: every 4th read (0 and 4); pixel 0 dark with full alpha, pixel 4 lit
+        let mut row = Vec::new();
+        for k in 0..8 {
+            row.extend_from_slice(&if k == 4 { px(200, 255) } else { px(5, 255) });
+        }
+        assert!((lit_share(&row) - 0.5).abs() < 1e-6);
+        assert_eq!(lit_share(&[0, 0, 0, 255]), 0.0);
+        assert_eq!(lit_share(&[]), 0.0);
+        assert_eq!(lit_share(&[13, 0, 0, 0]), 1.0);
+    }
 
     /// D-255: the window's tiles log beside its own path.
     #[test]

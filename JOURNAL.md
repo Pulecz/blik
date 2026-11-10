@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0273 | 2026-11-10 | T-221: a media library organizer's tiles replayed with the owner's portrait clips (helpers, `.pl` of http URLs, `best`, a window beside, vaapi, a view tile reshaped later): 9/9 lit, not reproduced; each tile's render sizes and lit shares go into its libmpv log (`print-text`) for the owner's next a media library organizer play | (this) | 25 |
 | 0272 | 2026-11-10 | Spike S29 FAIL both ways: clips in lockstep (T-215). Tiles hold 6 x 4K at 0 drops and play within 1 frame, but pause / step / loop drift and one vaapi 4K HDR tile differs; the `xstack` stack is in step but drops 46 at 4 x 4K; 4K back-steps ~1.8 s (D-265) | (this) | 27 |
 | 0271 | 2026-11-08 | T-214: a media library organizer's "tile bug" on plain video tiles not reproduced headless in five variants (a media library organizer's launch and order, http, the owner's mpv config, 4K, a retile); the owner's digest asked (H-115); closed, no defect: the owner saw none; 0.6.77 TAGGED | (this) | 16 |
 | 0270 | 2026-11-08 | T-209: the video collage, up to six cells play their videos (sound by `tile_sound`, the wheel to a cell, loop, the slideshow waits; Enter / w / Esc on a full-size cell stay the collage's) (D-262) | (this) | 16 |

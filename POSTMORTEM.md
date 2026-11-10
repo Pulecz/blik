@@ -46,6 +46,19 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-10 - T-214 closed "no defect" on a test that never ran a media library organizer's path (short)
+- What failed: the owner still sees broken tiles (a few lit rectangles, a bottom strip, black)
+  when a media library organizer plays videos; blik had closed T-214 as no defect on 2026-11-09.
+- Caught by: the owner, 2026-11-10: "I am still getting the 'small tiles bug' when I am launching
+  videos from a media library organizer, the same videos launched in blik itself play fine".
+- Cause: H-115 asked what the bug looked like and ran blik's own `w` route; the owner answered
+  "IT ALL LOOKED FINE" without retrying a media library organizer ("I have to import the videos to a media library organizer first"), and
+  that answer closed the row. The headless replay of journal 0271 used landscape clips only.
+- Fix: none yet (not reproduced in 9 variants, journal 0273); the tiles now log their render sizes
+  and lit shares into the libmpv log a media library organizer keeps, so the next occurrence leaves numbers (T-221).
+- Lesson: "no defect" needs the failing path retried by whoever saw it; an answer about another
+  path keeps the row open.
+
 ## 2026-11-08 - h113.sh showed the owner a false CHECK FAIL, the third in a day (short)
 - What failed: h113.sh printed "CHECK FAIL: expected ... grid on 2, grid off 2" while every
   feature worked (the owner: "H-113 great success!!", all three questions yes).
