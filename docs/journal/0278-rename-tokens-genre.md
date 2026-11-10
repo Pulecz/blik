@@ -75,3 +75,14 @@ PASS; `cli_organize` 5/5 (`[plugins] genre = false` exits 2 with its line and ch
 on, two images become `20261007_uncategorized_1.jpg` / `_2.jpg` in the dry run and the apply,
 a third run finds them named). `just test` 567, `just test-minimal` 466, clippy both ways
 clean.
+
+## The release (0.6.81)
+0.6.81 carries T-205, T-101 (journal 0277) and this entry. The package's check() passed 567 tests.
+installed-test on the package's binary: chrome 33/33 (15 s), dialog 31/31 (26 s), plugin 107/107
+(66 s, alt+d's case D and its assess-off alert in Z), ipc 266/266 (37 s); video, compare and
+collage skipped by area. On the package: a dry run over CC0 camera photos with the new tokens
+named the first `20170903_Panasonic_DMC-FZ1000__landscape_1.jpg` (no LensModel in that file), and
+`[plugins] genre = false` exited 2. h121's scripted and minimal
+routes (alt+d on six CC0 copies, two scenes with softer copies and one alone) replayed headless on
+the package: CHECK ok both, "3 marked in 2 groups", a `/` in the notes asked again, an answer
+that is neither yes nor no asked again, no path in the log.
