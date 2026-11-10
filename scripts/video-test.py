@@ -3317,6 +3317,144 @@ def arustiles_part(rig, kb):
         server.shutdown()
 
 
+CHURN_TILES = (
+    # (what, the clip's size, files in the list): tile 1 restarts one 4:3 clip again and again (H-116's
+    # dark tile swung 4:3 <-> 16:9), tiles 2 and 3 change files at one shape, tile 4 changes shape
+    ("restarts", "640x480", 10),
+    ("portrait files", "360x640", 8),
+    ("square files", "480x480", 8),
+    ("16:9 and 3:2 files", ("640x360", "720x480"), 8),
+)
+
+
+def churn_log(log, t0, after):
+    """T-222: a tile log's render size changes, decoder opens and lit samples later than `after`
+    (monotonic s), the log's clock started at `t0`: (sizes [(t, WxH)], opens, lits [(WxH, least)])."""
+    sizes, opens, lits = [], 0, []
+    if not log.exists():
+        return sizes, opens, lits
+    for line in log.read_text(errors="replace").splitlines():
+        m = re.match(r"\[\s*([0-9.]+)\]", line)
+        if not m or t0 + float(m.group(1)) < after:
+            continue
+        r = re.search(r"blik: render (\d+x\d+) \((?:new|was \d+x\d+)\)", line)
+        if r:
+            sizes.append((float(m.group(1)), r.group(1)))
+        if "[vd] Opening decoder" in line:
+            opens += 1
+        r = re.search(r"blik: render (\d+x\d+) lit ([0-9.]+) ([0-9.]+) ([0-9.]+)", line)
+        if r:
+            lits.append((r.group(1), min(float(r.group(k)) for k in (2, 3, 4))))
+    return sizes, opens, lits
+
+
+def tilechurn_part(rig, kb):
+    """T-222: H-116's tile logs showed four tiles swinging in step between two sizes, dozens of times,
+    and the tile swinging between 4:3 and 16:9 drew dark (lit 0.02 for over 5 s, 0.33 / 0.64 / 0.69).
+    `video-params/aspect` is unavailable between files and while a video starts again; the layout then
+    gives that tile 16:9 and reshapes every tile, and again at the real shape. a media library organizer's lists hold several
+    files, journal 0273's one long clip each. Here four helpers as a media library organizer starts them (vaapi profile, a
+    window beside, `best`), each with a local `.pl` list of short lit clips (CHURN_TILES): only tile
+    4's shape changes, so each tile may reshape once per tile 4 file change and no more; every lit
+    sample of each tile's log at least 0.9; three of four grim shots of tiles 1-3 at least 0.9 lit;
+    no render size beyond the window."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "tilechurn"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    lists = []
+    for k, (_what, size, files) in enumerate(CHURN_TILES, 1):
+        sizes = size if isinstance(size, tuple) else (size,)
+        clips = []
+        for j, sz in enumerate(sizes):
+            clip = folder / f"c{k}-{j}.mkv"
+            lit_clip(clip, sz, "h264", secs=1.2 if k == 1 else 1.5)
+            clips.append(clip)
+        lists.append([str(clips[i % len(clips)]) for i in range(files)])
+    mpvdir = folder / "mpv"
+    mpvdir.mkdir()
+    (mpvdir / "mpv.conf").write_text("[a media library organizer]\nhwdec=vaapi\n")
+    pic = folder / "beside.jpg"
+    os.link(PICS / "cc0-camera-01.jpg", pic)
+    cfg = str(config("tilechurn"))
+    env = rig.env_for("blik-video-tilechurn", fresh=True)
+    flags = ["--tile-sound=all", "--image-display-duration=inf", "--keys=mpv", "--config", cfg,
+             f"--mpv-config={mpvdir}", "--mpv-profile=a media library organizer"]
+    win = folder / "w.sock"
+    socks = [folder / f"t{k}.sock" for k in range(1, 5)]
+    logs = [folder / f"t{k}.mpv.log" for k in range(1, 5)]
+    procs, ipcs, starts = [], [], []
+    try:
+        n = Proc([str(BLIK), "--config", cfg, str(pic)], env)
+        procs.append(n)
+        wait_for(lambda: focused_pid(drv) == n.proc.pid, 10)
+        w = Proc([str(BLIK), "--verbose", "--tiles", f"--input-ipc-server={win}", *flags], env)
+        procs.append(w)
+        wait_for(lambda: win.exists(), 5)
+        for k in range(4):
+            starts.append(time.monotonic())
+            procs.append(Proc([str(BLIK), f"--tile-into={win}", f"--input-ipc-server={socks[k]}",
+                               f"--log-file={logs[k]}", *flags], env))
+            time.sleep(0.05)
+        for k in range(4):
+            wait_for(lambda: socks[k].exists(), 10)
+            ip = Ipc(socks[k], timeout=10)
+            ipcs.append(ip)
+            pl = folder / f"t{k + 1}.pl"
+            pl.write_text("".join(f"{f}\n" for f in lists[k]))
+            r = ip.cmd("loadlist", str(pl), "replace")
+            if r.get("error") != "success":
+                print(f"      loadlist on tile {k + 1}: {r}", flush=True)
+        ipcs[-1].cmd("set_property", "blik-tiles-layout", "best")
+        up = wait_for(lambda: len(tile_rects(w)[2]) == 4
+                      and all((ip.get("time-pos") or 0) > 0.3 for ip in ipcs), 15)
+        settled = time.monotonic() + 0.5
+        time.sleep(0.5)
+        shots = []
+        for _ in range(4):
+            x, y, _, _ = window_rect(drv, w.proc.pid)
+            rects = tile_rects(w)[2]
+            row = []
+            for k in range(3):
+                if k < len(rects):
+                    fx, fy, fw, fh = fitted(rects[k], CHURN_TILES[k][1])
+                    row.append(lit_share(pixels(drv, int(x + fx), int(y + fy), max(1, int(fw)),
+                                                max(1, int(fh)))))
+            shots.append(row)
+            time.sleep(1.5)
+        time.sleep(3.0)
+        ended = time.monotonic()
+        _, _, ww, wh = window_rect(drv, w.proc.pid)
+        got = [churn_log(lg, t0, settled) for lg, t0 in zip(logs, starts)]
+        changes = [len(sz) for sz, _o, _l in got]
+        shape_opens = got[3][1]
+        check("T-222: four tiles of short files (one restarting, two at one shape, one changing shape): each "
+              "tile reshapes at most once per file change of the tile that changes shape",
+              up and all(c <= shape_opens + 1 for c in changes),
+              (up, f"reshapes per tile {changes}", f"tile 4 decoder opens {shape_opens}",
+               f"opens per tile {[o for _s, o, _l in got]}", f"{ended - settled:.1f} s"))
+        lits = [[v for _sz, v in lt] for _s, _o, lt in got]
+        check("T-222: ... every lit sample of each tile's log at least 0.9, at least one per tile",
+              up and all(lt and min(lt) >= 0.9 for lt in lits), lits)
+        good = [sum(1 for row in shots if len(row) > k and row[k] >= 0.9) for k in range(3)]
+        check("T-222: ... tiles 1-3 at least 90 % lit on three of four shots", up and min(good) >= 3,
+              (good, shots))
+        every = [s_ for lg in logs for s_ in render_notes(lg)["sizes"]]
+        over = [s_ for s_ in every if int(s_.split("x")[0]) > ww or int(s_.split("x")[1]) > wh]
+        check("T-222: ... no tile renders larger than the window", up and every and not over,
+              (f"{ww}x{wh}", sorted(set(over))))
+        if not up:
+            print("      the window's last lines: " + " | ".join(w.out[-8:]), flush=True)
+        for ip in ipcs:
+            ip.cmd("quit")
+        wait_for(lambda: w.proc.poll() is not None, 8)
+    finally:
+        for ip in ipcs:
+            ip.close()
+        for pr in reversed(procs):
+            pr.stop()
+
+
 def arustiles_view(rig, folder, base, cfg, pic):
     """T-221, the view tile: a media library organizer sends a list holding a picture as a `--tile-view` helper (a media library organizer D-338,
     D-339), a whole blik view with its own core. H-112's fix (fdc6741) keeps that core from rendering
@@ -3804,6 +3942,7 @@ PART_AREAS = {
     "logfile": [_VIDEO, "crates/blik/src/cli.rs"],
     "redraw": _TILES,
     "arustiles": _TILES + ["crates/blik/src/ipc.rs"],
+    "tilechurn": _TILES + ["crates/blik/src/collage.rs", "crates/blik-core/src/collage.rs"],
     # input.rs: the collage's keys on a video (collage_video_takes, w on a video, D-264)
     "collagevideo": [_VIDEO, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
                      "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
@@ -3812,7 +3951,7 @@ PART_AREAS = {
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesock", "tilehttp", "viewtile", "viewmem",
-              "thumbnames", "logfile", "redraw", "arustiles", "collagevideo", "cc0")
+              "thumbnames", "logfile", "redraw", "arustiles", "tilechurn", "collagevideo", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem")
 
 
@@ -3890,6 +4029,7 @@ def main():
                  "logfile": lambda: logfile_part(rig),
                  "redraw": lambda: redraw_part(rig, kb, ptr),
                  "arustiles": lambda: arustiles_part(rig, kb),
+                 "tilechurn": lambda: tilechurn_part(rig, kb),
                  "collagevideo": lambda: collagevideo_part(rig, kb, ptr),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0, load, parity and viewmem

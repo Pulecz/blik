@@ -685,6 +685,18 @@ unsafe extern "C" fn get_proc(ctx: *mut c_void, name: *const c_char) -> *mut c_v
     f(unsafe { CStr::from_ptr(name) }) as *mut c_void
 }
 
+/// The tile's shape after mpv reports `video-params/aspect` (T-222, D-268): a new shape replaces the
+/// held one; "unavailable" (`None`, or no positive finite value), which mpv reports between two files
+/// and while a video starts again, keeps the held one. Before T-222 it went to 0, the layout gave the
+/// tile 16:9 for that moment and reshaped every tile twice a file (H-116: a restarting tile swung
+/// four tiles in step, dozens of times). 0 (none yet) stays 0 until the first shape.
+fn held_aspect(held: f32, reported: Option<f64>) -> f32 {
+    match reported {
+        Some(a) if a.is_finite() && a > 0.0 => a as f32,
+        _ => held,
+    }
+}
+
 /// The share of an RGBA row's pixels (every 4th) with any colour channel over 12 (T-221).
 fn lit_share(row: &[u8]) -> f32 {
     let (mut n, mut lit) = (0u32, 0u32);
@@ -753,7 +765,8 @@ pub struct Video {
     pos: i64,
     /// blik's previous and next items, added to libmpv's playlist once the file plays (T-129).
     near: Option<(Option<String>, Option<String>)>,
-    /// The video's display aspect (width / height) as f32 bits, 0 until mpv reports it (T-161).
+    /// The video's display aspect (width / height) as f32 bits, 0 until mpv reports it (T-161); the
+    /// last one reported is held between files (T-222, `held_aspect`).
     aspect: Arc<AtomicU32>,
     /// Seeks libmpv started (its `seeking` true events), counted on the event thread, so the socket
     /// can report a seek that began and ended between two of its polls (T-188); read by the socket.
@@ -1016,15 +1029,13 @@ impl Video {
                         ffi::EVENT_PROPERTY_CHANGE if ev.reply_userdata == ASPECT_ID => {
                             // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
                             let prop = unsafe { &*(ev.data as *const ffi::mpv_event_property) };
-                            let v = if prop.format == ffi::FORMAT_DOUBLE_OBSERVE
-                                && !prop.data.is_null()
-                            {
-                                // SAFETY: a DOUBLE's data points at a double
-                                unsafe { *(prop.data as *const f64) as f32 }
-                            } else {
-                                0.0
-                            };
-                            shape.store(v.to_bits(), Ordering::Release);
+                            let reported = (prop.format == ffi::FORMAT_DOUBLE_OBSERVE
+                                && !prop.data.is_null())
+                            // SAFETY: a DOUBLE's data points at a double
+                            .then(|| unsafe { *(prop.data as *const f64) });
+                            // the only writer: a load and a store on this thread never race
+                            let held = f32::from_bits(shape.load(Ordering::Acquire));
+                            shape.store(held_aspect(held, reported).to_bits(), Ordering::Release);
                         }
                         ffi::EVENT_PROPERTY_CHANGE if ev.reply_userdata == SEEKING_ID => {
                             // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
@@ -1203,7 +1214,8 @@ impl Video {
         self.mirror.seeking.load(Ordering::Acquire)
     }
 
-    /// The video's display aspect (width / height), None until mpv reports it (T-161).
+    /// The video's display aspect (width / height), None until mpv first reports it (T-161); between
+    /// two files and while a video starts again, the last one (T-222).
     pub fn aspect(&self) -> Option<f32> {
         let a = f32::from_bits(self.aspect.load(Ordering::Acquire));
         (a.is_finite() && a > 0.0).then_some(a)
@@ -2677,6 +2689,22 @@ mod tests {
         assert_eq!(lit_share(&[0, 0, 0, 255]), 0.0);
         assert_eq!(lit_share(&[]), 0.0);
         assert_eq!(lit_share(&[13, 0, 0, 0]), 1.0);
+    }
+
+    /// T-222: a reported shape replaces the held one; "unavailable" between files keeps it.
+    #[test]
+    fn held_aspect_keeps_the_last_shape_through_a_file_change() {
+        // none yet: stays none (the layout's 16:9 guess) until the first shape
+        assert_eq!(held_aspect(0.0, None), 0.0);
+        let four_three = held_aspect(0.0, Some(4.0 / 3.0));
+        assert!((four_three - 4.0 / 3.0).abs() < 1e-6);
+        // the file ends, the next starts: unavailable, then the same shape again
+        assert_eq!(held_aspect(four_three, None), four_three);
+        assert_eq!(held_aspect(four_three, Some(0.0)), four_three);
+        assert_eq!(held_aspect(four_three, Some(f64::NAN)), four_three);
+        assert_eq!(held_aspect(four_three, Some(-1.0)), four_three);
+        // a new shape replaces it
+        assert!((held_aspect(four_three, Some(9.0 / 16.0)) - 9.0 / 16.0).abs() < 1e-6);
     }
 
     /// D-255: the window's tiles log beside its own path.

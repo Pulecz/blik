@@ -1,9 +1,10 @@
 # 0275 - T-222: a tile whose video restarts swings every tile's size
 
 - **Date:** 2026-11-10
-- **Commits:** (this commit) the digest; the fix follows in this entry
+- **Commits:** d69bd8d the digest, 124ea83 its folded runs; (this commit) the fix
 - **Tier:** 2
-- **Decisions:** D-226 (the mpv tiles), D-255 (`--log-file`), D-243 (the window thread never waits)
+- **Decisions:** D-268 (a tile keeps its last shape between files), D-226 (the mpv tiles), D-255
+  (`--log-file`), D-243 (the window thread never waits)
 - **Done when (TASKS T-222, 2026-11-10):** headless `PARTS=tilechurn just video-test` plays four
   tiles with lists of short lit clips of mixed shapes and one restarting clip; each file change or
   restart reshapes a tile at most once, every lit line after 1 s reads at least 0.9, no render size
@@ -35,9 +36,42 @@ It prints, per tile log, a timeline and counts built from mpv's own fixed messag
 A guard stops the whole run, printing nothing, if a line would hold a token that is not a number,
 a size, a word of the digest's vocabulary or a short lowercase name: a path, a URL, a capital
 letter or a dot outside a number stops it. `--selftest` plants a name and a URL in every message
-the digest reads and checks neither is printed (13/13).
+the digest reads and checks neither is printed (14/14 with folded runs).
+
+## What the owner's logs said (H-117, the first run)
+The counts of the 13 tile logs (the timelines of that run were cut short, see 124ea83):
+- the four tiles of one play changed files 45 times between them; the dark tile (log 10) opened
+  16 videos, 15 of them jumps to another entry, from the owner's keys: 14 `playlist_next`, 1
+  `playlist_prev`, 15 `seek`, 31 key presses;
+- every video decoded on vaapi, no hwdec failure or fallback in any log;
+- libmpv's "mpv_render_context_render() not being called or stuck" came 52-110 times in five of
+  the tiles (2 in the fourth tile of that play); the headless replay logs it once, at the start;
+- log 3's helper never got a file in 21 s and quit: a tile with nothing to play is black.
+
+## The fix (D-268)
+`video.rs` keeps a tile's last shape while mpv reports none, between two files and while a video
+starts again (`held_aspect`). Before, the shape went to 0, the layout drew that tile at its 16:9
+guess, reshaped every tile, and reshaped them all again when the new file's shape came. A tile's
+first file still starts at 16:9. The video collage reads the same value, so its cells hold their
+shape between files too.
+
+The new part `tilechurn` (scripts/video-test.py) plays four helpers as a media library organizer starts them, each with
+a list of short lit clips: tile 1 one 4:3 clip ten times over, tiles 2 and 3 files of one shape,
+tile 4 files of two shapes in turn. Only tile 4's shape changes, so a tile may reshape once per
+tile 4 file at most:
+- 0.6.78: tiles reshaped 28 / 18 / 18 / 18 times in 9.2 s, tile 4 opened 6 files: FAIL;
+- the fix: 0 / 0 / 0 / 6: PASS.
+Its other checks PASS on both: every lit sample 1.00, every grim shot of tiles 1-3 lit, no render
+larger than the window. So the dark tile itself still does not reproduce headless; T-221 stays
+open on h118's digest of the owner's next a media library organizer play.
 
 ## Assumptions + risks (the postmortem ledger)
+- **Assumed:** the dark tile comes from the size churn (H-112 broke libmpv's drawing with one size
+  change; H-116's dark tile swung most). **Would break if:** h118 shows a dark tile on 0.6.79
+  with few reshapes. Then the cause is in the file changes themselves (the owner's keys, the http
+  streams, the stuck renders), and T-221 takes it from there. **DESIGN bet:** D-268.
+- **Assumed:** holding the last shape is right for every file a tile gets. **Would break if:** a
+  list holds audio-only files: the tile keeps the last video's shape for them (written in D-268).
 - **Assumed:** every value the digest prints comes from a message mpv writes itself, in a fixed
   shape, never from a title or a URL. **Would break if:** an mpv version prints a title inside one
   of those messages (say, a decoder line). The guard then stops lowercase words only if they hold a
@@ -47,4 +81,8 @@ the digest reads and checks neither is printed (13/13).
 ## How to verify
 ```
 python -I scripts/tile-log-digest.py --selftest
+python -I ../bench_kit/tools/busy.py -- cargo test -p blik held_aspect
+python -I scripts/rig-preflight.py
+PARTS=tilechurn just video-test
+BLIK=/usr/bin/blik PARTS=tilechurn python -I scripts/video-test.py   # 0.6.78: the first check FAILs
 ```
