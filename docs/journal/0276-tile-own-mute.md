@@ -80,3 +80,14 @@ with a stand-in `[a media library organizer]` profile (uosc + thumbfast): CHECK 
 window socket True / False / True / False along the steps, the single video's True after the
 seekbar clicks; a `/` in the notes asked again; no path in either log. The first replay found the
 runs' sockets too long for a deep HOME (SUN_LEN); they sit in `$XDG_RUNTIME_DIR` now.
+
+## The owner's check (H-120)
+The owner ran h120.sh on the installed 0.6.80 (its sha256 is the package's binary) with a media library organizer's
+mpv folder and profile, on two CC0 clips: "2 own mute held: yes", "3 mute held: yes", notes "no".
+The digest of the tile logs agrees: in the tiles run tile 1's m (`cycle`) at 1.7 s, blik's
+`set mute yes` when the focus left it and again when the focus came back (its own mute given
+back), the second m at 25.9 s, `set mute no` when the focus returned at the end; tile 2 got
+`no` / `yes` as the focus came and went. The single video changed `mute` once, by the m.
+Stuck-render bursts showed between the owner's actions in all three logs (12 to 56 per tile,
+each with mpv's A/V warning), as T-224 reads them a window out of sight (a paused tile logs
+none); nothing was reported. v0.6.80 tagged on 84f01b6.

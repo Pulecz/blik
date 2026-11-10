@@ -287,7 +287,9 @@ its last shape between files (T-222, D-268, journal 0275, `PARTS=tilechurn`: 0.6
 reshapes for 6 shape changes, the fix 0 / 0 / 0 / 6; the dark tile not reproduced headless) = 0.6.79
 TAGGED (H-118). H-119: blik alone with a media library organizer's profile shows no dark tile (T-221 waits on a media library organizer); the
 stuck-render bursts are a window out of sight (T-224 closed); a tile's own mute holds across focus
-moves (T-223, D-269, journal 0276, `PARTS=mute`) = 0.6.80 for H-120.
+moves (T-223, D-269, journal 0276, `PARTS=mute`) = 0.6.80 TAGGED (H-120).
+The open rows go in batches by size, S first, L last, rulings at each plan's start (D-270); the
+owner's two later tile features T-225 (reorder) and T-226 (resize, fill with the others paused).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
