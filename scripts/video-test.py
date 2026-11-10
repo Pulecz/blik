@@ -3351,9 +3351,9 @@ def churn_log(log, t0, after):
 THUMBFAST = Path.home() / ".local" / "share" / "mpvtender" / "plugins" / "thumbfast" / "thumbfast.lua"
 
 
-def sound_clip(path, size, secs=40):
+def sound_clip(path, size, secs=40, rate=30):
     """A clip with a sound track (a test picture and a tone): mute has something to act on."""
-    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i", f"testsrc2=s={size}:r=30:d={secs}",
+    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i", f"testsrc2=s={size}:r={rate}:d={secs}",
                     "-f", "lavfi", "-i", f"sine=frequency=440:duration={secs}", "-c:v", "libx264", "-preset", "veryfast",
                     "-c:a", "aac", "-shortest", str(path)], check=True, stdin=subprocess.DEVNULL)
 
@@ -4033,8 +4033,11 @@ def signal_part(rig):
     mpv = folder / "mpv"
     mpv.mkdir()
     lua = folder / "mark.lua"
-    lua.write_text('mp.register_event("shutdown", function()\n'
-                   f'  local f = io.open("{folder}/shut-" .. mp.get_property("filename", "none") .. ".txt", "w")\n'
+    # the file's name is gone by `shutdown`: each core keeps its own from `file-loaded`
+    lua.write_text('local name = "none"\n'
+                   'mp.register_event("file-loaded", function() name = mp.get_property("filename", "none") end)\n'
+                   'mp.register_event("shutdown", function()\n'
+                   f'  local f = io.open("{folder}/shut-" .. name .. ".txt", "w")\n'
                    '  if f then f:write("shutdown\\n") f:close() end\n'
                    'end)\n')
     (mpv / "mpv.conf").write_text(f"[t204]\nscripts-append={lua}\n")
@@ -4114,16 +4117,16 @@ def info_part(rig, kb):
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
     sdr = folder / "sdr.mkv"
-    sound_clip(sdr, "1280x720")
+    sound_clip(sdr, "1280x720", rate=60)  # 60 fps as the HLG clip: a frame every 16.7 ms, the bar 33
     hlg = ROOT / "bench" / "images" / "public-videos-1" / "v4k-crewe-train-hevc10.mkv"
     clips = [sdr] + ([hlg] if hlg.is_file() else [])
     if not hlg.is_file():
         print(f"skip  info on an HLG clip: no {hlg}")
     cfg = str(config("info", '\n[video]\nat_end = "stay"\n'))
-    for clip in clips:
+    for ci, clip in enumerate(clips):
         want = info_reference(clip, rig.env_for("mpv-info-ref", fresh=True), folder)
         for keys in ("blik", "mpv"):
-            sock = folder / f"{clip.stem}-{keys}.sock"
+            sock = folder / f"i{ci}{keys[0]}.sock"  # short: a socket path has 107 bytes
             argv = [str(BLIK), "--verbose", "--config", cfg, f"--input-ipc-server={sock}"]
             argv += ["--keys=mpv"] if keys == "mpv" else []
             b = Proc(argv + [str(clip)], rig.env_for(f"blik-video-info-{clip.stem}-{keys}", fresh=True))
@@ -4141,11 +4144,17 @@ def info_part(rig, kb):
                 mark = len(b.out)
                 start = int(time.time() * 1000)
                 tap("i")
-                wait_for(lambda: any(x.startswith("blik: video info: ") for x in b.out[mark:]), 5)
-                lines = [x for x in b.out[mark:] if x.startswith("blik: video info: ")]
-                got = lines[-1][len("blik: video info: "):].split(" | ") if lines else []
                 hw = ipc.get("hwdec-current")
-                missing = [w for w in want + [f"hwdec {hw}"] if w not in got]
+
+                def got():
+                    lines = [x for x in b.out[mark:] if x.startswith("blik: video info: ")]
+                    return lines[-1][len("blik: video info: "):].split(" | ") if lines else []
+
+                # the lines are rebuilt once a second: a value libmpv reports late is in a later line
+                wait_for(lambda: all(w in got() for w in want + [f"hwdec {hw}"]), 5)
+                lines = got()
+                missing = [w for w in want + [f"hwdec {hw}"] if w not in lines]
+                got = lines
                 check(f"{name}: i shows blik's overlay; its lines equal mpv --no-config's and the core's hwdec",
                       bool(lines) and "blik: info on" in b.out[mark:] and not missing and len(want) >= 4,
                       (missing, got))
@@ -4223,6 +4232,21 @@ def tileorder_part(rig, kb):
         return [(int(m.group(1)), int(m.group(2))) for m in
                 (re.match(r"blik: tile (\d+) to place (\d+)", x) for x in w.out[mark:]) if m]
 
+    order = [1, 2, 3]  # the tile numbers by place; the verbose focus is a tile's number, not its place
+
+    def follow(mark):
+        for x in w.out[mark:]:
+            m = re.match(r"blik: tile (\d+) to place (\d+) \(tile (\d+) to place (\d+)\)", x)
+            if m:
+                order[int(m.group(2)) - 1], order[int(m.group(4)) - 1] = int(m.group(1)), int(m.group(3))
+
+    def focus_on(n):
+        for _ in range(4):
+            if tile_rects(w)[0] == n:
+                return
+            tap("Tab")
+            time.sleep(0.5)
+
     try:
         wipc = Ipc(win, timeout=10)
         ipcs.append(wipc)
@@ -4231,39 +4255,37 @@ def tileorder_part(rig, kb):
                                  f"--input-ipc-server={socks[k - 1]}", str(c)], env))
             wait_for(lambda: len(tile_rects(w)[2]) == k, 20)
         wait_for(lambda: has_focus(drv, w), 10)
-        for _ in range(3):
-            if tile_rects(w)[0] == 2:
-                break
-            tap("Tab")
-            time.sleep(0.5)
+        focus_on(3)
         mark = len(w.out)
         tap("alt+b")
-        big = wait_for(lambda: moved(mark), 3)
-        at0 = wait_for(lambda: tile_rects(w)[0] == 0, 3)
+        wait_for(lambda: moved(mark), 3)
+        m = moved(mark)
+        follow(mark)
+        kept = wait_for(lambda: tile_rects(w)[0] == 3, 3)
         check("tileorder: alt+b in best gives the focused third tile place 1, the focus with it",
-              big and moved(mark)[0] == (3, 1) and at0, (moved(mark), tile_rects(w)[0]))
+              bool(m) and m[0] == (3, 1) and kept and order[0] == 3, (m, order, tile_rects(w)[0]))
         mark = len(w.out)
         tap("alt+shift+Right")
         wait_for(lambda: moved(mark), 3)
         m = moved(mark)
-        follows = wait_for(lambda: m and tile_rects(w)[0] == m[0][1] - 1, 3)
+        follow(mark)
+        kept = wait_for(lambda: tile_rects(w)[0] == 3, 3)
         check("tileorder: alt+shift+right swaps it with its neighbour, the focus moving with it",
-              bool(m) and m[0][0] == 3 and m[0][1] > 1 and follows, (m, tile_rects(w)[0]))
+              bool(m) and m[0][0] == 3 and m[0][1] > 1 and kept and order[m[0][1] - 1] == 3,
+              (m, order, tile_rects(w)[0]))
         wipc.cmd("set_property", "blik-tiles-layout", "centre")
         wait_for(lambda: any(" centre focus " in x for x in w.lines("blik: tiles ")), 3)
-        for _ in range(3):
-            if tile_rects(w)[0] == 0:
-                break
-            tap("Tab")
-            time.sleep(0.5)
+        first = order[0]
+        focus_on(first)
         mark = len(w.out)
         tap("alt+b")
         wait_for(lambda: moved(mark), 3)
         m = moved(mark)
+        follow(mark)
         check("tileorder: in centre alt+b gives the focused tile the middle (place 2)",
-              bool(m) and m[0][1] == 2 and wait_for(lambda: tile_rects(w)[0] == 1, 3), (m, tile_rects(w)[0]))
-        in_middle = m[0][0] if m else 0
-        other = next(k for k in (1, 2, 3) if k != in_middle)
+              bool(m) and m[0] == (first, 2) and wait_for(lambda: tile_rects(w)[0] == first, 3),
+              (m, order, tile_rects(w)[0]))
+        other = order[0]  # a tile beside the middle
         own = Ipc(socks[other - 1], timeout=10)
         ipcs.append(own)
         mark = len(w.out)
@@ -4323,8 +4345,8 @@ def tilesize_part(rig, kb):
         wait_for(lambda: has_focus(drv, w), 10)
         own[1].cmd("set_property", "pause", True)
         own[2].cmd("set_property", "mute", True)
-        for _ in range(3):
-            if tile_rects(w)[0] == 0:
+        for _ in range(4):
+            if tile_rects(w)[0] == 1:  # tile 1 (the verbose focus is a tile's number)
                 break
             tap("Tab")
             time.sleep(0.5)
@@ -4346,9 +4368,12 @@ def tilesize_part(rig, kb):
             time.sleep(0.6)
             widths.append((label(), tile_rects(w)[2][0][2] if tile_rects(w)[2] else None))
         names = [x[0] for x in widths]
+        # the big tile's width grows until its height fits the window (a 16:9 tile in a 16:10 window
+        # stops growing at 75 %): never narrower, and wider than at 50 %
+        px = [x[1] or 0 for x in widths]
         check("tilesize: alt+] gives the focused tile the big place, its share 50 60 67 75 80 and no further",
               names == ["share50", "share60", "share67", "share75", "share80", "share80"]
-              and all(widths[i][1] < widths[i + 1][1] for i in range(4)) and tile_rects(w)[0] == 0, widths)
+              and all(px[i] <= px[i + 1] for i in range(5)) and px[2] > px[0] and tile_rects(w)[0] == 1, widths)
         for k in range(5):
             tap("alt+bracketleft")
             time.sleep(0.4)

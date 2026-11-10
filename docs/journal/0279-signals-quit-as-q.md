@@ -58,5 +58,12 @@ python -I ../bench_kit/tools/busy.py -- cargo test --release -p blik --features 
 PARTS=signal just video-test                                          # the fix
 BLIK=/usr/bin/blik PARTS=signal python -I scripts/video-test.py       # 0.6.81: FAILs
 ```
-Results: the unit test PASSes. The rig runs wait for a quiet box (ffmpeg on about 20 cores held
-the load at 48 on 2026-11-10, and the rig refuses then); their results go here.
+Results: the unit test PASSes. The rig ran with the owner's encoder paused (2026-11-10; ffmpeg on
+about 20 cores had held the load at 48, and the rig refuses then):
+- the change: 3 PASS. SIGTERM, SIGINT and SIGHUP each end a 2-tile blik with exit 0, and both cores
+  wrote their `shutdown` file (`blik: SIGTERM: quitting as q does`; after SIGHUP no line, its output
+  goes to /dev/null).
+- 0.6.81: 3 FAIL. Exit -15 / -2 / -1 (killed by the signal) and no core wrote.
+
+The check's first version named each file after `filename` at `shutdown`, which mpv has already
+cleared then (both cores wrote `shut-none.txt`); the script now keeps the name from `file-loaded`.

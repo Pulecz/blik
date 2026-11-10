@@ -90,6 +90,7 @@ mod ffi {
         pub values: *mut Node,
         pub keys: *mut *mut c_char,
     }
+    pub const FORMAT_NONE: c_int = 0;
     pub const FORMAT_STRING: c_int = 1;
     pub const FORMAT_FLAG: c_int = 3;
     pub const FORMAT_INT64: c_int = 4;
@@ -115,8 +116,6 @@ mod ffi {
     pub const EVENT_START_FILE: c_int = 6;
     pub const EVENT_END_FILE: c_int = 7;
     pub const EVENT_PLAYBACK_RESTART: c_int = 21;
-    /// A property as mpv's own OSD prints it (`29.970`, `1830 kbps`); data is a `char**`.
-    pub const FORMAT_OSD_STRING_OBSERVE: c_int = 2;
     pub const FORMAT_FLAG_OBSERVE: c_int = 3;
     pub const FORMAT_INT64_OBSERVE: c_int = 4;
     pub const FORMAT_DOUBLE_OBSERVE: c_int = 5;
@@ -151,6 +150,8 @@ mod ffi {
             unsafe extern "C" fn(*mut mpv_handle, *const c_char, *const c_char) -> c_int,
         mpv_command: unsafe extern "C" fn(*mut mpv_handle, *mut *const c_char) -> c_int,
         mpv_get_property_string:
+            unsafe extern "C" fn(*mut mpv_handle, *const c_char) -> *mut c_char,
+        mpv_get_property_osd_string:
             unsafe extern "C" fn(*mut mpv_handle, *const c_char) -> *mut c_char,
         mpv_free: unsafe extern "C" fn(*mut c_void),
         mpv_observe_property:
@@ -213,6 +214,7 @@ mod ffi {
             mpv_set_property_string: sym(h, c"mpv_set_property_string")?,
             mpv_command: sym(h, c"mpv_command")?,
             mpv_get_property_string: sym(h, c"mpv_get_property_string")?,
+            mpv_get_property_osd_string: sym(h, c"mpv_get_property_osd_string")?,
             mpv_free: sym(h, c"mpv_free")?,
             mpv_observe_property: sym(h, c"mpv_observe_property")?,
             mpv_wait_event: sym(h, c"mpv_wait_event")?,
@@ -316,6 +318,15 @@ mod ffi {
     ) -> *mut c_char {
         // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
         unsafe { (lib().mpv_get_property_string)(ctx, name) }
+    }
+
+    /// A property as mpv's own OSD prints it (`29.970`, `1830 kbps`); the caller frees it.
+    pub unsafe fn mpv_get_property_osd_string(
+        ctx: *mut mpv_handle,
+        name: *const c_char,
+    ) -> *mut c_char {
+        // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
+        unsafe { (lib().mpv_get_property_osd_string)(ctx, name) }
     }
 
     pub unsafe fn mpv_free(data: *mut c_void) {
@@ -479,8 +490,10 @@ const FULLSCREEN_ID: u64 = 7;
 const DURATION_ID: u64 = 8;
 /// `mute` (T-223): the user's own mute (m, a script's button) a tile keeps across focus moves.
 const MUTE_ID: u64 = 9;
-/// The properties a video's `i` overlay shows (T-211, D-274), observed as OSD strings from
-/// `INFO_BASE` on, in this order.
+/// The properties a video's `i` overlay shows (T-211, D-274), observed from `INFO_BASE` on, in
+/// this order. libmpv refuses an OSD-string observe (MPV_ERROR_PROPERTY_FORMAT), so they are
+/// observed as plain strings (an event only when the value changes) and the event thread reads each
+/// changed one again in mpv's OSD form (`29.970`, `1830 kbps`).
 pub const INFO_PROPS: [&str; 11] = [
     "file-format",
     "video-format",
@@ -554,6 +567,15 @@ impl Mirror {
         }
     }
 
+    /// The `i` overlay's property `i` (an `INFO_PROPS` index) as mpv's OSD prints it (T-211).
+    fn set_info(&self, i: usize, text: Option<String>) {
+        if let Ok(mut info) = self.info.lock() {
+            if let Some(slot) = info.get_mut(i) {
+                *slot = text;
+            }
+        }
+    }
+
     /// libmpv's event for one of the mirror's ids; an unavailable value (format NONE) is unknown.
     ///
     /// # Safety
@@ -603,21 +625,6 @@ impl Mirror {
                     &self.duration
                 };
                 to.store(t.to_bits(), Ordering::Release);
-            }
-            id if (INFO_BASE..INFO_BASE + INFO_PROPS.len() as u64).contains(&id) => {
-                let text = have(ffi::FORMAT_OSD_STRING_OBSERVE)
-                    .then(|| {
-                        // SAFETY: an OSD_STRING's data points at a char*, a C string libmpv owns
-                        let c = unsafe { *(prop.data as *const *const std::ffi::c_char) };
-                        // SAFETY: libmpv's string is NUL-terminated and valid until the next event
-                        (!c.is_null())
-                            .then(|| unsafe { CStr::from_ptr(c) }.to_string_lossy().into_owned())
-                    })
-                    .flatten()
-                    .filter(|t| !t.is_empty());
-                if let Ok(mut info) = self.info.lock() {
-                    info[(id - INFO_BASE) as usize] = text;
-                }
             }
             _ => {}
         }
@@ -1015,11 +1022,14 @@ impl Video {
             INFO_PROPS
                 .iter()
                 .enumerate()
-                .map(|(i, p)| (INFO_BASE + i as u64, *p, ffi::FORMAT_OSD_STRING_OBSERVE)),
+                .map(|(i, p)| (INFO_BASE + i as u64, *p, ffi::FORMAT_STRING)),
         ) {
             let name = CString::new(prop).expect("no NUL");
             // SAFETY: valid handle, a NUL-terminated name
-            unsafe { ffi::mpv_observe_property(handle.0, id, name.as_ptr(), format) };
+            let rc = unsafe { ffi::mpv_observe_property(handle.0, id, name.as_ptr(), format) };
+            if rc < 0 {
+                eprintln!("blik: libmpv refused to watch `{prop}`: {}", err(rc));
+            }
         }
         // the tiles' layout takes each video's own shape (T-161): read on the event thread, never by
         // a blocking get on the window thread
@@ -1102,8 +1112,28 @@ impl Video {
                         {
                             // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
                             let prop = unsafe { &*(ev.data as *const ffi::mpv_event_property) };
-                            // SAFETY: the format says what the data points at (NONE: unavailable)
-                            unsafe { heard.store(ev.reply_userdata, prop) };
+                            // a changed value is read again as mpv's OSD prints it; NONE means
+                            // unavailable now (this thread may call into the core, D-243 is the
+                            // window's)
+                            let text = (prop.format != ffi::FORMAT_NONE && !prop.name.is_null())
+                                .then(|| {
+                                    // SAFETY: valid handle; the event's name is NUL-terminated
+                                    // and valid until the next mpv_wait_event
+                                    let c =
+                                        unsafe { ffi::mpv_get_property_osd_string(h.0, prop.name) };
+                                    (!c.is_null()).then(|| {
+                                        // SAFETY: libmpv's NUL-terminated string, ours to free
+                                        let t = unsafe { CStr::from_ptr(c) }
+                                            .to_string_lossy()
+                                            .into_owned();
+                                        // SAFETY: allocated by libmpv for this call
+                                        unsafe { ffi::mpv_free(c.cast()) };
+                                        t
+                                    })
+                                })
+                                .flatten()
+                                .filter(|t| !t.is_empty());
+                            heard.set_info((ev.reply_userdata - INFO_BASE) as usize, text);
                             wake = Wake2::No;
                         }
                         #[cfg(feature = "ipc")]

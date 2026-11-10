@@ -57,4 +57,6 @@ sound and its own mute (D-269). Nothing restarts: only the cell each tile draws 
 python -I ../bench_kit/tools/busy.py -- cargo test --release -p blik --features heif,libwebp,wasm the_big_place
 PARTS=tileorder just video-test
 ```
-Results: the unit test PASSes. The rig part waits for a quiet box; its results go here.
+Results: the unit test PASSes. `PARTS=tileorder` (2026-11-10, the owner's encoder paused): 4 PASS;
+0.6.81 FAILs all 4 (no `to place` line: the keys and the word do nothing). The verbose `focus` is a
+tile's number, not its place, so the check follows the order from the `to place` lines.

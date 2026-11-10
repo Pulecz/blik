@@ -60,5 +60,10 @@ python -I ../bench_kit/tools/busy.py -- cargo test --release -p blik-core --feat
 python -I ../bench_kit/tools/busy.py -- cargo test --release -p blik --features heif,libwebp,wasm a_share_names
 PARTS=tilesize just video-test
 ```
-Results: the unit tests PASS (blik-core 481). The rig part waits for a quiet box; its results go
-here.
+Results: the unit tests PASS (blik-core 481). `PARTS=tilesize` (2026-11-10, the owner's encoder
+paused): 5 PASS. The fill held the two others at (paused, muted) and gave back (paused, unmuted) and
+(playing, muted), as the user had set them. The big tile's width at 50 / 60 / 67 / 75 / 80 %: 1718,
+2061, 2290, 2517, 2517 px in the rig's 3208 x 1416 px tile area: a 16:9 tile stops growing when its
+height fills the window, so 75 % and 80 % look the same there; on a narrower window they differ.
+0.6.81 FAILs 4 of 5 (no share, no hold); the fifth (each tile's own state back) holds trivially when
+nothing was held.
