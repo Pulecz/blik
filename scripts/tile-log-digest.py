@@ -1,0 +1,291 @@
+#!/usr/bin/env python
+"""T-222: what each blik tile's video did, from the libmpv logs a media library organizer keeps, as numbers only.
+
+a media library organizer starts each blik tile with `--log-file`; the logs sit in ~/.local/state/a media library organizer/players as
+`YYYYMMDD-HHMMSS-N-blik-tile.mpv.log`. They hold the owner's file names and URLs, so this prints
+only what mpv itself writes in fixed places: times, sizes, codec and pixel format names, module
+tags, command and property names, end codes, and blik's own `blik: render` lines. No message text
+reaches the output: each value printed comes from a capture of one of mpv's own fixed messages,
+of a fixed shape. Every printed line also goes through `guard`, which stops the run (nothing
+printed) on a token that is not a number, a size, a word of the digest's own vocabulary or a
+lowercase name of at most 24 characters (a codec, pixel format, command, property or module):
+a path, a URL, a capital letter, a dot outside a number stops it. `--selftest` plants a name and
+a URL in every message the digest reads and checks that neither is printed.
+
+usage: python -I scripts/tile-log-digest.py [--last N] [--dir DIR] | --selftest
+  --last N   the newest N tile logs (default 13), numbered oldest first as h116 numbered them
+  --dir DIR  another folder of logs (default ~/.local/state/a media library organizer/players)
+"""
+
+import argparse
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+
+LINE = re.compile(r"^\[\s*([0-9]+\.[0-9]+)\]\[([a-z])\]\[([^\]]{1,60})\] (.*)$")
+NAME = re.compile(r"^([0-9]{8})-([0-9]{6})-([0-9]+)-blik-tile\.mpv\.log$")
+SLOT = re.compile(r"^[a-z0-9_]{1,24}(\[[a-z0-9_]{1,12}\])?$")
+MODULE = re.compile(r"^[a-z0-9_]{1,24}(/[a-z0-9_]{1,24}){0,2}$")
+NUMBER = re.compile(r"^[+-]?[0-9]+(\.[0-9]+)?$")
+SIZE = re.compile(r"^[0-9]{1,5}x[0-9]{1,5}$")
+VOCAB = {
+    "digest", "of", "tile", "logs", "log", "starts", "s", "after", "the", "first", "events", "more",
+    "not", "shown", "counts", "commands", "set", "properties", "errors", "and", "warnings", "by",
+    "module", "none", "render", "new", "was", "lit", "decoder", "open", "format", "hw", "sw",
+    "hwdec", "failed", "vo", "stuck", "video", "eof", "code", "uninit", "cmd", "error", "warning",
+    "sizes", "samples", "dark", "(", ")", ",", "?",
+}
+# commands worth a line in the timeline (the rest are counted): the list, the seeks, the end
+CMDS = {"loadfile", "loadlist", "playlist-next", "playlist-prev", "playlist-play-index", "seek",
+        "stop", "quit", "revert-seek", "frame-step", "frame-back-step", "playlist-clear",
+        "playlist-remove", "playlist-shuffle", "set", "cycle", "add", "keypress", "script-message"}
+
+
+class Leak(Exception):
+    pass
+
+
+def guard(line):
+    """The line as printed, or Leak: only numbers, sizes, vocabulary, slot values, module tags."""
+    for tok in line.replace("(", " ( ").replace(")", " ) ").replace(",", " , ").split():
+        tok = tok.rstrip(":")
+        if (tok in VOCAB or NUMBER.match(tok) or SIZE.match(tok) or SLOT.match(tok)
+                or MODULE.match(tok) or tok == ""):
+            continue
+        raise Leak(f"refused token of {len(tok)} characters")
+    return line
+
+
+def slot(value):
+    """A value from a place mpv fills itself (a codec, a pixel format, a command or property
+    name), or '?' when it is not that shape."""
+    return value if value and SLOT.match(value) else "?"
+
+
+def digest(path):
+    """The timeline (time, words) and the counts of one log."""
+    events, counts, cmds, props, mods = [], Counter(), Counter(), Counter(), Counter()
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for raw in f:
+            m = LINE.match(raw.rstrip("\n"))
+            if not m:
+                continue
+            ts, lvl, mod, msg = float(m.group(1)), m.group(2), m.group(3), m.group(4)
+            if lvl in "ef":
+                mods[("error", mod if MODULE.match(mod) else "?")] += 1
+                events.append((ts, f"error {mod if MODULE.match(mod) else '?'}"))
+                continue
+            if lvl == "w":
+                mods[("warning", mod if MODULE.match(mod) else "?")] += 1
+                events.append((ts, f"warning {mod if MODULE.match(mod) else '?'}"))
+                continue
+            r = re.match(r"blik: render ([0-9]+x[0-9]+) \((new|was ([0-9]+x[0-9]+))\)$", msg)
+            if mod == "cplayer" and r:
+                counts["render sizes"] += 1
+                events.append((ts, f"render {r.group(1)} " + ("new" if r.group(2) == "new"
+                                                              else f"was {r.group(3)}")))
+                continue
+            r = re.match(r"blik: render ([0-9]+x[0-9]+) lit ([0-9.]+) ([0-9.]+) ([0-9.]+) after ([0-9.]+) s$",
+                         msg)
+            if mod == "cplayer" and r:
+                counts["lit samples"] += 1
+                if min(float(r.group(i)) for i in (2, 3, 4)) < 0.5:
+                    counts["dark samples"] += 1
+                events.append((ts, f"render {r.group(1)} lit {r.group(2)} {r.group(3)} {r.group(4)} "
+                                   f"after {r.group(5)} s"))
+                continue
+            if mod == "vd":
+                r = re.match(r"Opening decoder ([a-z0-9_]+)$", msg)
+                if r:
+                    counts["decoder open"] += 1
+                    events.append((ts, f"decoder open {slot(r.group(1))}"))
+                    continue
+                r = re.match(r"Using hardware decoding \(([a-z0-9_-]+)\)", msg)
+                if r:
+                    counts["hw"] += 1
+                    events.append((ts, f"hw {slot(r.group(1).replace('-', '_'))}"))
+                    continue
+                if msg.startswith("Using software decoding"):
+                    counts["sw"] += 1
+                    events.append((ts, "sw"))
+                    continue
+                if re.search(r"(?i)fall(ing)? ?back|hwdec.*fail|failed.*hw", msg):
+                    counts["hwdec failed"] += 1
+                    events.append((ts, "hwdec failed"))
+                    continue
+                r = re.match(r"Decoder format: ([0-9]+x[0-9]+) ([a-z0-9_]+(\[[a-z0-9_]+\])?)", msg)
+                if r:
+                    counts["decoder format"] += 1
+                    events.append((ts, f"decoder format {r.group(1)} {slot(r.group(2))}"))
+                    continue
+                if msg.startswith("Uninit decoder"):
+                    counts["uninit"] += 1
+                    events.append((ts, "decoder uninit"))
+                    continue
+            if mod == "cplayer":
+                r = re.match(r"VO: \[libmpv\] ([0-9]+x[0-9]+) ([a-z0-9_]+(\[[a-z0-9_]+\])?)$", msg)
+                if r:
+                    counts["vo"] += 1
+                    events.append((ts, f"vo {r.group(1)} {slot(r.group(2))}"))
+                    continue
+                if msg.startswith("video EOF reached"):
+                    counts["video eof"] += 1
+                    events.append((ts, "video eof"))
+                    continue
+                r = re.match(r"EOF code: ([0-9]+)", msg)
+                if r:
+                    counts[f"eof code {r.group(1)}"] += 1
+                    events.append((ts, f"eof code {r.group(1)}"))
+                    continue
+                r = re.match(r"Run command: ([a-z_-]+),", msg)
+                if r:
+                    name = r.group(1)
+                    cmds[name.replace("-", "_") if SLOT.match(name.replace("-", "_")) else "?"] += 1
+                    if name in CMDS:
+                        events.append((ts, f"cmd {slot(name.replace('-', '_'))}"))
+                    continue
+                r = re.match(r"Set property: ([a-z0-9/_-]+)", msg)
+                if r:
+                    name = r.group(1).replace("-", "_").replace("/", "_")
+                    props[slot(name)] += 1
+                    continue
+            if mod == "vo/libmpv" and "not being called or stuck" in msg:
+                counts["stuck"] += 1
+                events.append((ts, "vo stuck"))
+    return events, counts, cmds, props, mods
+
+
+def start_of(name):
+    """The log's start in seconds of the day, from a media library organizer's file name, or None."""
+    m = NAME.match(name)
+    if not m:
+        return None
+    hms = m.group(2)
+    return int(hms[:2]) * 3600 + int(hms[2:4]) * 60 + int(hms[4:])
+
+
+SELFTEST_LOG = """\
+[   0.001][v][cplayer] Playing: http://example.invalid/Planted Name One [abcdef].mp4_.mkv
+[   0.002][d][cplayer] Run command: loadfile, flags=64, args=[url="/home/user/Planted Name One.mkv"]
+[   0.002][d][cplayer] Run command: loadlist, flags=64, args=[url="/run/x/Planted.pl"]
+[   0.003][v][cplayer] Set property: path=/home/user/Planted Name One.mkv -> 1
+[   0.003][v][cplayer] Set property: user-data/a media library organizer/title="Planted Name One" -> 1
+[   0.004][i][cplayer] blik: render 1280x720 (new)
+[   0.010][e][ffmpeg] http: HTTP error 404 for http://example.invalid/Planted Name One.mp4
+[   0.011][w][stream_callback] Planted Name One could not be opened
+[   0.012][e][Planted.Name] Planted Name One
+[   0.400][v][vd] Opening decoder mpeg4
+[   0.401][v][vd] Trying hardware decoding via mpeg4-vaapi.
+[   0.402][v][vd] Could not create device. Falling back to software decoding (Planted Name One).
+[   0.403][v][vd] Using software decoding.
+[   0.404][v][vd] Decoder format: 640x480 yuv420p auto/auto/auto/limited/auto CL=mpeg2/4/h264
+[   0.405][i][cplayer] VO: [libmpv] 640x480 yuv420p
+[   0.600][i][cplayer] blik: render 642x482 (was 1280x720)
+[   0.660][v][vo/libmpv] mpv_render_context_render() not being called or stuck.
+[   1.600][i][cplayer] blik: render 642x482 lit 0.02 0.02 0.00 after 1.0 s
+[   2.000][i][cplayer] Title: Planted Name One
+[   2.100][v][cplayer] video EOF reached
+[   2.200][d][vd] Uninit decoder.
+[   2.300][v][cplayer] EOF code: 1
+[   2.400][i][cplayer] blik: render Planted Name One
+"""
+
+
+def selftest():
+    """Plant a name and a URL in every message the digest reads; neither may reach the output."""
+    import contextlib
+    import io
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        Path(d, "20261110-120000-1-blik-tile.mpv.log").write_text(SELFTEST_LOG)
+        Path(d, "20261110-120007-2-blik-tile.mpv.log").write_text(SELFTEST_LOG)
+        Path(d, "20261110-120009-3-ffmpeg.mpv.log").write_text(SELFTEST_LOG)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            run(d, 13, 150)
+        out = buf.getvalue()
+    checks = [
+        ("two tile logs, the other log left out", "digest of 2 tile logs" in out),
+        ("the second log starts 7 s after the first", "tile log 2 starts 7 s after" in out),
+        ("no planted name", "planted" not in out.lower() and "name one" not in out.lower()),
+        ("no URL, host or path", all(x not in out for x in ("http", "example", "invalid", "/home", "/run",
+                                                             ".mkv", ".mp4", ".pl"))),
+        ("no capital letter", not any(c.isupper() for c in out)),
+        ("the software fallback counted", "hwdec failed 1" in out and "sw 1" in out),
+        ("the decoder, its format and the VO", "decoder open mpeg4" in out
+         and "decoder format 640x480 yuv420p" in out and "vo 640x480 yuv420p" in out),
+        ("the render lines, the dark one counted", "render 642x482 lit 0.02 0.02 0.00 after 1.0 s" in out
+         and "dark samples 1" in out),
+        ("the stuck render and the end", "vo stuck" in out and "eof code 1" in out),
+        ("commands and properties by name only", "loadfile 1" in out and "loadlist 1" in out
+         and "path 1" in out and "user_data_arus_title 1" in out),
+        ("the error modules, a bad one as ?", "error ffmpeg" in out and "error ?" in out),
+    ]
+    bad = 0
+    for what, ok in checks:
+        print(f"{'PASS' if ok else 'FAIL'}  {what}")
+        bad += not ok
+    try:
+        guard("render 642x482 lit 0.02 Planted")
+        print("FAIL  the guard stops a capital letter")
+        bad += 1
+    except Leak:
+        print("PASS  the guard stops a capital letter")
+    try:
+        guard("render /home/user/a.mkv")
+        print("FAIL  the guard stops a path")
+        bad += 1
+    except Leak:
+        print("PASS  the guard stops a path")
+    total = len(checks) + 2
+    print(f"selftest: {total - bad}/{total} PASS")
+    return 1 if bad else 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--last", type=int, default=13)
+    ap.add_argument("--dir", default=str(Path.home() / ".local/state/a media library organizer/players"))
+    ap.add_argument("--max-events", type=int, default=150)
+    ap.add_argument("--selftest", action="store_true")
+    a = ap.parse_args()
+    if a.selftest:
+        sys.exit(selftest())
+    run(a.dir, a.last, a.max_events)
+
+
+def run(folder, last, max_events):
+    logs = sorted(p for p in Path(folder).glob("*blik-tile*.mpv.log") if p.is_file())[-last:]
+    out = [guard(f"digest of {len(logs)} tile logs")]
+    first = None
+    for i, p in enumerate(logs, 1):
+        events, counts, cmds, props, mods = digest(p)
+        start = start_of(p.name)
+        if first is None:
+            first = start
+        rel = "?" if start is None or first is None else str(start - first)
+        out.append("")
+        out.append(guard(f"tile log {i} starts {rel} s after the first , {len(events)} events"))
+        for ts, words in events[:max_events]:
+            out.append(guard(f"  {ts:.3f} {words}"))
+        if len(events) > max_events:
+            out.append(guard(f"  {len(events) - max_events} more events not shown"))
+        c = " , ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "none"
+        out.append(guard(f"  counts : {c}"))
+        c = " , ".join(f"{k} {v}" for k, v in sorted(cmds.items())) or "none"
+        out.append(guard(f"  commands : {c}"))
+        c = " , ".join(f"{k} {v}" for k, v in sorted(props.items())) or "none"
+        out.append(guard(f"  set properties : {c}"))
+        c = " , ".join(f"{k} {m} {v}" for (k, m), v in sorted(mods.items())) or "none"
+        out.append(guard(f"  errors and warnings by module : {c}"))
+    print("\n".join(out))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Leak as e:
+        print(f"tile-log-digest: stopped, a line would hold text it does not know ({e}); nothing "
+              "of that log printed", file=sys.stderr)
+        sys.exit(2)

@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0275 | 2026-11-10 | T-222: H-116's render lines show a tile whose video restarts swinging every tile's size between 4:3 and 16:9, and it draws dark; `scripts/tile-log-digest.py` reads the tile logs for the owner, numbers only (selftest 13/13) | (this) | 25 |
 | 0274 | 2026-11-10 | T-210: the `i` overlay's plugins on two worker lanes (tilt alone, the rest by speed), each line when ready, late results dropped; the frame that shows a picture 99 -> 3 ms with `i` on (B-69) (D-267) | (this) | 14 |
 | 0273 | 2026-11-10 | T-221: a media library organizer's tiles replayed with the owner's portrait clips (helpers, `.pl` of http URLs, `best`, a window beside, vaapi, a view tile reshaped later): 9/9 lit, not reproduced; each tile's render sizes and lit shares go into its libmpv log (`print-text`) for the owner's next a media library organizer play | (this) | 25 |
 | 0272 | 2026-11-10 | Spike S29 FAIL both ways: clips in lockstep (T-215). Tiles hold 6 x 4K at 0 drops and play within 1 frame, but pause / step / loop drift and one vaapi 4K HDR tile differs; the `xstack` stack is in step but drops 46 at 4 x 4K; 4K back-steps ~1.8 s (D-265) | (this) | 27 |
