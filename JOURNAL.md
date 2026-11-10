@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0285 | 2026-11-10 | T-231: i on a tile shows blik's info panel for the focused tile, shift+i mpv's stats there, in both key sets; `PARTS=tileinfo` | (this) | D-278 |
 | 0284 | 2026-11-10 | T-230: ctrl+Tab / ctrl+shift+Tab cycle the tiles beside Tab, in both key sets (a media library organizer binds Tab on a tile) | (this) | D-277 |
 | 0283 | 2026-11-10 | T-201 + T-206 measured: blik's AV1 extra on desktop is its egui frame (+0.3 points), the OSC equal (B-70); HDR peak detection runs (GL 4.6 core, the PeakDetect shader) | (this) | D-273 |
 | 0282 | 2026-11-10 | T-226: alt+] / alt+[ step the focused tile's share of the width (50 .. 80 %) beside a column of the rest; a fill pauses and mutes the others and gives each its own state back (`[video] tile_fill`); `PARTS=tilesize` | (this) | D-276 |

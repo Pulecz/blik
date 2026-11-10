@@ -1583,6 +1583,9 @@ impl Keymap {
             (a(Char(']')), TileGrow),
             (a(Char('[')), TileShrink),
             (s(Char('w')), TilesToggle),
+            // a tile's info as a single video's (T-231, D-278): i blik's panel, shift+i mpv's stats
+            (p(Char('i')), ToggleInfo),
+            (s(Char('i')), VideoStats),
             (p(F(10)), MenuBar),
             (p(F(11)), ToggleFullscreen),
             (p(Char('?')), Help),
@@ -1908,6 +1911,17 @@ mod tests {
             mpv.lookup(Mode::Tiles, &ctrl(true)),
             Some(Command::TilePrev)
         );
+        // D-278: i is blik's panel on a tile too, shift+i mpv's stats, in both key sets
+        for k in [&km, &mpv] {
+            assert_eq!(
+                k.lookup(Mode::Tiles, &p(Key::Char('i'))),
+                Some(Command::ToggleInfo)
+            );
+            assert_eq!(
+                k.lookup(Mode::Tiles, &shift(Key::Char('i'))),
+                Some(Command::VideoStats)
+            );
+        }
         assert_eq!(look(alt(Key::Left)), Some(Command::TileLeft));
         assert_eq!(look(alt(Key::Right)), Some(Command::TileRight));
         assert_eq!(look(alt(Key::Up)), Some(Command::TileUp));

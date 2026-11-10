@@ -4397,6 +4397,108 @@ def tilesize_part(rig, kb):
             h.stop()
 
 
+def tileinfo_part(rig, kb):
+    """T-230 (D-277) and T-231 (D-278). Three tiles from helpers (each its own socket), clips of three sizes so a
+    tile's info names it: ctrl+Tab and ctrl+shift+Tab move the focus; with a media library organizer's way of binding Tab on every tile's
+    socket (`keybind Tab ...`) Tab runs the bind and moves nothing, ctrl+Tab still moves the focus; i shows blik's
+    panel for the focused tile, its lines equal `mpv --no-config`'s for that clip, and they follow a focus move;
+    shift+i turns mpv's stats page on and off on the focused tile."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "tileinfo"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    sizes = ["1280x720", "960x720", "640x480"]
+    clips = [folder / f"i{k + 1}.mkv" for k in range(3)]
+    for c, size in zip(clips, sizes):
+        sound_clip(c, size)
+    want = {k + 1: info_reference(c, rig.env_for("mpv-tileinfo-ref", fresh=True), folder) for k, c in enumerate(clips)}
+    env = rig.env_for("blik-video-tileinfo", fresh=True)
+    cfg = str(config("tileinfo", '\n[video]\nat_end = "stay"\n'))
+    win = folder / "w.sock"
+    socks = [folder / f"t{k}.sock" for k in range(1, 4)]
+    w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
+    helpers, ipcs = [], []
+
+    def tap(k):
+        if not has_focus(drv, w):
+            raise RuntimeError(f"tileinfo: blik is not focused - {k} not sent")
+        kb.tap(k)
+
+    def focus():
+        return tile_rects(w)[0]
+
+    def info_of(n, mark):
+        head = f"blik: tile info {n}: "
+        lines = [x for x in w.out[mark:] if x.startswith(head)]
+        return lines[-1][len(head):].split(" | ") if lines else []
+
+    try:
+        ipcs.append(Ipc(win, timeout=10))
+        for k, c in enumerate(clips, 1):
+            helpers.append(Proc([str(BLIK), f"--tile-into={win}", "--config", cfg,
+                                 f"--input-ipc-server={socks[k - 1]}", str(c)], env))
+            wait_for(lambda: len(tile_rects(w)[2]) == k, 20)
+        own = [Ipc(sk, timeout=10) for sk in socks]
+        ipcs.extend(own)
+        wait_for(lambda: all((o.get("time-pos") or -1) > 1.0 for o in own), 20)
+        wait_for(lambda: has_focus(drv, w), 10)
+        for _ in range(4):
+            if focus() == 1:
+                break
+            tap("Tab")
+            time.sleep(0.5)
+        tap("ctrl+Tab")
+        nxt = wait_for(lambda: focus() == 2, 3)
+        tap("ctrl+shift+Tab")
+        back = wait_for(lambda: focus() == 1, 3)
+        check("tileinfo: ctrl+Tab moves the focus to the next tile, ctrl+shift+Tab back", nxt and back, focus())
+        # a media library organizer binds Tab on every tile's own socket (its info panel); here the bind pauses that tile
+        for o in own:
+            o.cmd("keybind", "Tab", "set pause yes")
+        time.sleep(0.3)
+        tap("Tab")
+        bound = wait_for(lambda: own[0].get("pause") is True, 3)
+        stayed = focus() == 1
+        tap("ctrl+Tab")
+        moved = wait_for(lambda: focus() == 2, 3)
+        check("tileinfo: with Tab bound on the tiles' sockets Tab runs the bind, ctrl+Tab still cycles",
+              bound and stayed and moved, (bound, stayed, focus()))
+        own[0].cmd("set_property", "pause", False)
+        mark = len(w.out)
+        tap("i")
+        on2 = wait_for(lambda: all(x in info_of(2, mark) for x in want[2]), 5)
+        got2 = info_of(2, mark)
+        tap("ctrl+Tab")
+        on3 = wait_for(lambda: all(x in info_of(3, mark) for x in want[3]), 5)
+        got3 = info_of(3, mark)
+        check("tileinfo: i shows blik's panel for the focused tile, mpv --no-config's values, and follows the focus",
+              on2 and on3 and "blik: info on" in w.out[mark:] and len(want[2]) >= 4
+              and "1/1" in got2, ([x for x in want[2] if x not in got2], [x for x in want[3] if x not in got3], got3))
+        mark = len(w.out)
+        tap("i")
+        off = wait_for(lambda: "blik: info off" in w.out[mark:], 3)
+        own[2].cmd("set_property", "pause", True)
+        time.sleep(0.8)
+        x, y, _, _ = window_rect(drv, w.proc.pid)
+        rx, ry, rw, rh = tile_rects(w)[2][2]
+        region = (int(x + rx + 10), int(y + ry + 10), int(min(400, rw - 20)), int(min(250, rh - 20)))
+        before = pixels(drv, *region)
+        tap("shift+i")
+        time.sleep(1.2)
+        stats = differ(before, pixels(drv, *region))
+        tap("shift+i")
+        time.sleep(1.2)
+        gone = differ(before, pixels(drv, *region))
+        check("tileinfo: i hides it; shift+i turns mpv's stats page on and off on the focused tile",
+              off and stats > 3 and gone < 1.5, (off, round(stats, 2), round(gone, 2)))
+    finally:
+        for ip in ipcs:
+            ip.close()
+        w.stop()
+        for h in helpers:
+            h.stop()
+
+
 PART_AREAS = {
     "keys": [_VIDEO, _MAIN, "crates/blik-core/src/input.rs"],
     "quiet": [_VIDEO],
@@ -4434,6 +4536,7 @@ PART_AREAS = {
     "tilesize": _TILES + ["crates/blik-core/src/input.rs", "crates/blik-core/src/collage.rs",
                           "crates/blik-core/src/config.rs"],
     # input.rs: the collage's keys on a video (collage_video_takes, w on a video, D-264)
+    "tileinfo": _TILES + [_MAIN, "crates/blik-core/src/input.rs", "crates/blik-core/src/config.rs"],
     "collagevideo": [_VIDEO, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
                      "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
 }
@@ -4442,7 +4545,7 @@ PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscr
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesock", "tilehttp", "viewtile", "viewmem",
               "thumbnames", "logfile", "redraw", "arustiles", "tilechurn", "mute", "signal", "info", "tileorder", "tilesize",
-              "collagevideo", "cc0")
+              "tileinfo", "collagevideo", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem")
 
 
@@ -4526,6 +4629,7 @@ def main():
                  "info": lambda: info_part(rig, kb),
                  "tileorder": lambda: tileorder_part(rig, kb),
                  "tilesize": lambda: tilesize_part(rig, kb),
+                 "tileinfo": lambda: tileinfo_part(rig, kb),
                  "collagevideo": lambda: collagevideo_part(rig, kb, ptr),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0, load, parity and viewmem

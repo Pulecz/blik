@@ -4823,6 +4823,14 @@ impl App {
                 }
             }
             Command::VideoStats => {
+                // on the tiles: the focused tile's mpv (T-231, D-278)
+                #[cfg(feature = "video")]
+                if self.video_tiles.is_some() {
+                    if let Some(v) = self.tiles_focused_video() {
+                        v.command_soon(&["script-binding", "stats/display-stats-toggle"]);
+                        return;
+                    }
+                }
                 #[cfg(feature = "video")]
                 if let Some(v) = self.video.as_ref().filter(|_| self.video_shown().is_some()) {
                     v.command_soon(&["script-binding", "stats/display-stats-toggle"]);

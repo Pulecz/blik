@@ -41,4 +41,7 @@ binds them. mpv 0.41 binds no ctrl+Tab, and a media library organizer binds none
 python -I ../bench_kit/tools/busy.py -- cargo test --release -p blik-core --features wasm tiles_keep_only
 PARTS=tileinfo just video-test
 ```
-Results: the unit test PASSes (blik-core 481). The rig part's results are in journal 0285.
+Results: the unit test PASSes (blik-core 481). `PARTS=tileinfo` (2026-11-10, the owner's encoder
+paused): ctrl+Tab and ctrl+shift+Tab move the focus; with `keybind Tab "set pause yes"` on the three
+tiles' sockets Tab paused the focused tile and left the focus where it was, and ctrl+Tab still moved
+it. On 0.6.82 both checks FAIL (ctrl+Tab went to the tile's mpv, which binds nothing).

@@ -1328,6 +1328,12 @@ impl Video {
             .unwrap_or_default()
     }
 
+    /// The core's place in its own list (`playlist-pos`) as the event thread last heard it (T-231);
+    /// None while unknown.
+    pub fn playlist_index(&self) -> Option<usize> {
+        usize::try_from(self.mirror.playlist_pos.load(Ordering::Acquire)).ok()
+    }
+
     /// `duration` as the event thread last heard it (T-197); None while unknown.
     pub fn duration(&self) -> Option<f64> {
         let t = f64::from_bits(self.mirror.duration.load(Ordering::Acquire));

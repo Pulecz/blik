@@ -186,6 +186,8 @@ pub(crate) struct Tiles {
     sound_all: bool,
     area: Option<egui::Rect>,
     printed: String,
+    /// The focused tile's info lines (T-231, D-278): when made, for which tile (its number).
+    info: Option<(std::time::Instant, usize, Vec<String>)>,
 }
 
 fn to_pane(r: egui::Rect) -> Pane {
@@ -391,6 +393,79 @@ impl App {
         f.video.as_ref().map(|_| f.n)
     }
 
+    /// The focused bare tile's info lines (T-231, D-278): `[info] video_fields` from its core's
+    /// mirrored values and its own list, rebuilt at most once a second (or at a focus move);
+    /// `--verbose` prints them when they change. None for a view tile (its view has its own `i`)
+    /// and before the core starts.
+    fn tile_info_lines(&mut self) -> Option<Vec<String>> {
+        let (n, lines, changed) = {
+            let t = self.video_tiles.as_ref()?;
+            let f = t.focused()?;
+            if f.view.is_some() {
+                return None;
+            }
+            if let Some((at, of, lines)) = &t.info {
+                if *of == f.n && at.elapsed() < std::time::Duration::from_secs(1) {
+                    return Some(lines.clone());
+                }
+            }
+            let v = f.video.as_ref()?;
+            let values = v.info();
+            let get = |name: &str| {
+                video::INFO_PROPS
+                    .iter()
+                    .position(|p| *p == name)
+                    .and_then(|i| values[i].clone())
+            };
+            let pos = v.playlist_index();
+            let item = pos.and_then(|i| f.files.get(i));
+            // a URL tile (T-178) has no file to read a size or a date from
+            let meta = item
+                .filter(|s| !s.contains("://"))
+                .and_then(|s| std::fs::metadata(s).ok());
+            let position = format!(
+                "{}/{}",
+                pos.map_or_else(|| "?".to_string(), |i| (i + 1).to_string()),
+                f.files.len()
+            );
+            let own = |field: blik_core::VideoInfoField| {
+                use blik_core::VideoInfoField as F;
+                match field {
+                    F::Name => item.map(|s| {
+                        std::path::Path::new(s)
+                            .file_name()
+                            .map_or_else(|| s.clone(), |x| x.to_string_lossy().into_owned())
+                    }),
+                    F::Index => Some(position.clone()),
+                    F::Size => meta.as_ref().map(|m| crate::human_bytes(m.len())),
+                    F::MTime => meta
+                        .as_ref()
+                        .and_then(|m| m.modified().ok())
+                        .map(crate::fmt_mtime_utc),
+                    _ => None,
+                }
+            };
+            let lines = crate::video_info_text(
+                &self.video_info_fields,
+                &get,
+                &own,
+                (v.time_pos(), v.duration()),
+            );
+            let changed = t
+                .info
+                .as_ref()
+                .is_none_or(|(_, of, l)| *of != f.n || *l != lines);
+            (f.n, lines, changed)
+        };
+        if self.verbose && changed {
+            println!("blik: tile info {n}: {}", lines.join(" | "));
+        }
+        if let Some(t) = self.video_tiles.as_mut() {
+            t.info = Some((std::time::Instant::now(), n, lines.clone()));
+        }
+        Some(lines)
+    }
+
     /// Tile `n`'s core, once it started.
     #[cfg(feature = "ipc")]
     pub(crate) fn tile_video(&self, n: usize) -> Option<&video::Video> {
@@ -486,6 +561,7 @@ impl App {
             sound_all: self.tiles_cfg.sound == TileSound::All,
             area: None,
             printed: String::new(),
+            info: None,
         });
         self.status = Some(if !had_tiles {
             "tiles: waiting for a tile (blik --tile-into=THIS_SOCKET)".to_string()
@@ -873,7 +949,14 @@ impl App {
             t.tiles.get_mut(f).and_then(|x| x.view.as_mut())
         });
         if let Some(view) = focused_view {
-            if view.owns_keys() || table.is_none() || table == Some(Command::Help) {
+            // a view tile's i and shift+i are its own view's (D-278)
+            if view.owns_keys()
+                || table.is_none()
+                || matches!(
+                    table,
+                    Some(Command::Help | Command::ToggleInfo | Command::VideoStats)
+                )
+            {
                 view.fed_chords.push((*chord, repeat));
                 return true;
             }
@@ -900,6 +983,11 @@ impl App {
     ) {
         let accent = color(self.palette.accent);
         let verbose = self.verbose;
+        let info = if self.show_info {
+            self.tile_info_lines()
+        } else {
+            None
+        };
         let Some(t) = self.video_tiles.as_mut() else {
             return;
         };
@@ -939,6 +1027,10 @@ impl App {
                     egui::StrokeKind::Inside,
                 );
             }
+        }
+        // `i` (T-231, D-278): blik's panel in the focused tile's cell, as on a single video
+        if let (Some(lines), Some(r)) = (info.as_ref(), t.shown(t.focus, rect)) {
+            crate::draw_info_panel(&painter.with_clip_rect(r), r, lines);
         }
         let starting = t.tiles.iter().any(|tile| tile.pending);
         let waiting = if starting {
@@ -1482,6 +1574,7 @@ mod tests {
             sound_all: false,
             area: None,
             printed: String::new(),
+            info: None,
         }
     }
 
