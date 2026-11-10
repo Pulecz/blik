@@ -12,7 +12,8 @@ of each are listed at the end (credit them if a file is ever shown outside this 
 
 --print-sha256 prints `name sha256` for every file present, to pin new entries in SOURCES.toml.
 --manifest names another list of the same shape (bench/images/SOURCES-videos.toml: the CC0 videos,
-T-127, D-189); its files land in the same _sources/.
+T-127, D-189; bench/images/SOURCES-raw.toml: the CC0 camera RAW files, T-053, D-286); its files land
+in the same _sources/.
 """
 
 import argparse
@@ -28,7 +29,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SOURCES = HERE / "images" / "SOURCES.toml"
 DEST = HERE / "images" / "_sources"
-HOSTS = {"upload.wikimedia.org", "raw.githubusercontent.com"}
+# raw.pixls.us: the CC0 camera RAW files of SOURCES-raw.toml (T-053, D-286)
+HOSTS = {"upload.wikimedia.org", "raw.githubusercontent.com", "raw.pixls.us"}
 # Wikimedia asks every client for a descriptive User-Agent.
 UA = "blik-bench/1.0 (image viewer benchmark set; bench/fetch.py)"
 
@@ -55,7 +57,7 @@ def check(path, entry):
 def download(url, part):
     host = urllib.parse.urlsplit(url).hostname
     if host not in HOSTS:
-        raise SystemExit(f"fetch: {url}: host {host} is not one D-114 allows ({', '.join(sorted(HOSTS))})")
+        raise SystemExit(f"fetch: {url}: host {host} is not one D-114 / D-286 allow ({', '.join(sorted(HOSTS))})")
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     for attempt in range(6):
         try:

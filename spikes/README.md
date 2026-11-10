@@ -66,7 +66,7 @@ decode_crates) are listed above only.
 | S4 | not started (TUI cull strip, post-1.0) | - | |
 | S5 | not started - superseded 2026-08-28 (scan is readdir-fast, R-3) | - | |
 | S6 | PASS 2026-08-28 | v0.5 | tree_panel/ |
-| S7 | not started (RAW embedded preview: libraw FFI / rawler / a TIFF walk, D-286; gates T-053) | 0.6.84 | |
+| S7 | PASS 2026-11-10 (raw_preview: blik's own walk finds the largest preview and the orientation in 9 of 9 formats, LibRaw 8, rawler 5; D-288, journal 0293) | 0.6.84 | spikes/raw_preview/RESULTS.md |
 | S8 | PASS 2026-09-16 | v0.6 | edit_writeback/ |
 | S9 | PASS 2026-10-01 | v0.6 | crop_transform/ |
 | S10 | PASS 2026-10-08 (blik on lavapipe: VRAM 0, idle 0 %, next 42 ms vs 37 on the GPU, zoom step 21.5 ms; ~0.8 s CPU per zoom step, +170 MB RSS) | v0.8 | no_gpu/ |

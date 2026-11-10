@@ -1,0 +1,105 @@
+# Downloaded camera RAW files (T-053, D-286). `python -I bench/fetch.py --manifest bench/images/SOURCES-raw.toml
+# --pause 2` fetches each into bench/images/_sources/<name> (gitignored, not redistributed) and checks its
+# SHA-256; `python -I bench/make-sets.py --set public-raw` copies them into bench/images/public-raw. One file
+# per format blik opens by its embedded preview, from raw.pixls.us, CC0 1.0 only: the license read per file
+# from the site's repository list (https://raw.pixls.us/json/getrepository.php?set=all, 2026-11-10), the
+# SHA-256 the site lists. Nothing to credit; the camera is listed.
+
+[[file]]
+name = "raw-cr2-canon-eos-kiss-f.CR2"
+role = "raw"
+size = "10.08 MP, 9.00 MB"
+mode = "RAW (3:2)"
+url = "https://raw.pixls.us/getfile.php/6457/nice/Canon%20-%20EOS%20Kiss%20F%20-%20RAW%20%283%3A2%29.CR2"
+page = "https://raw.pixls.us/getfile.php/6457/exif/IMG_7072.CR2.exif.txt"
+license = "CC0 1.0"
+author = "a raw.pixls.us contributor (camera Canon EOS Kiss F, uploaded 2023-03-19)"
+sha256 = "12402b46f3cfaa66a671c7b6524c741dd17d6a2add3bc6cc41dcaf1570b0e722"
+
+[[file]]
+name = "raw-cr3-canon-eos-r6-mark-iii.CR3"
+role = "raw"
+size = "12.44 MP, 6.74 MB"
+mode = "CRAW (3:2)"
+url = "https://raw.pixls.us/getfile.php/8964/nice/Canon%20-%20EOS%20R6%20Mark%20III%20-%20CRAW%20%283%3A2%29.CR3"
+page = "https://raw.pixls.us/getfile.php/8964/exif/IMG_4244.CR3.exif.txt"
+license = "CC0 1.0"
+author = "a raw.pixls.us contributor (camera Canon EOS R6 Mark III, uploaded 2026-01-22)"
+sha256 = "7e1a5d84297a52853b0bbe5a5c03a5d4f5b93e00b7020271523240f9cabfe50e"
+
+[[file]]
+name = "raw-nef-nikon-z-fc.NEF"
+role = "raw"
+size = "20.88 MP, 26.53 MB"
+mode = "14bit compressed (Lossless) (3:2)"
+url = "https://raw.pixls.us/getfile.php/8562/nice/Nikon%20-%20Z%20fc%20-%2014bit%20compressed%20%28Lossless%29%20%283%3A2%29.NEF"
+page = "https://raw.pixls.us/getfile.php/8562/exif/Nikon_Z_fc_14bit.NEF.exif.txt"
+license = "CC0 1.0"
+author = "a raw.pixls.us contributor (camera Nikon Z fc, uploaded 2025-09-05)"
+sha256 = "038995c5108899cfa3f54d99364752fe761bb0accb8b26a21ac274d107a85d05"
+
+[[file]]
+name = "raw-arw-sony-ilce-7m5.ARW"
+role = "raw"
+size = "14.33 MP, 10.95 MB"
+mode = "14bit (3:2)"
+url = "https://raw.pixls.us/getfile.php/8849/nice/Sony%20-%20ILCE-7M5%20-%2014bit%20%283%3A2%29.ARW"
+page = "https://raw.pixls.us/getfile.php/8849/exif/apcs_compressed_hq.ARW.exif.txt"
+license = "CC0 1.0"
+author = "a raw.pixls.us contributor (camera Sony ILCE-7M5, uploaded 2025-12-18)"
+sha256 = "c16cae99d26a2f8ad183d31a23823310a994aa058d55cfe56e4f82ba56865f57"
+
+[[file]]
+name = "raw-rw2-panasonic-dc-fz83.RW2"
+role = "raw"
+size = "18.05 MP, 20.88 MB"
+mode = "3:2"
+url = "https://raw.pixls.us/getfile.php/9550/nice/Panasonic%20-%20DC-FZ83%20-%203%3A2.RW2"
+page = "https://raw.pixls.us/getfile.php/9550/exif/DC-FZ83_ISO125_3x2.RW2.exif.txt"
+license = "CC0 1.0"
+author = "a raw.pixls.us contributor (camera Panasonic DC-FZ83, uploaded 2026-09-15)"
+sha256 = "14ad44ee2f18aae56746a25e4c69b7bc35e91b9fc5efae8e1cfa763f622895f8"
+
+[[file]]
+name = "raw-orf-om-system-om-5-mark-ii.ORF"
+role = "raw"
+size = "20.5 MP, 18.35 MB"
+mode = "16bit (4:3)"
+url = "https://raw.pixls.us/getfile.php/8549/nice/OM%20System%20-%20OM-5%20Mark%20II%20-%2016bit%20%284%3A3%29.ORF"
+page = "https://raw.pixls.us/getfile.php/8549/exif/OM_System_OM-5_2_regular.ORF.exif.txt"
+license = "CC0 1.0"
+author = "a raw.pixls.us contributor (camera OM System OM-5 Mark II, uploaded 2025-09-05)"
+sha256 = "c6fe861982ddc18464cf6858d2700f6813cc3a17956bcb12d1179212c999c76a"
+
+[[file]]
+name = "raw-raf-fujifilm-x-t30-iii.RAF"
+role = "raw"
+size = "26.5 MP, 20.41 MB"
+mode = "14bit compressed (3:2)"
+url = "https://raw.pixls.us/getfile.php/8771/nice/Fujifilm%20-%20X-T30%20III%20-%2014bit%20compressed%20%283%3A2%29.RAF"
+page = "https://raw.pixls.us/getfile.php/8771/exif/DSCF0133.RAF.exif.txt"
+license = "CC0 1.0"
+author = "a raw.pixls.us contributor (camera Fujifilm X-T30 III, uploaded 2025-12-01)"
+sha256 = "1910b95422240f97781fa3296d67a56cc8f62de63144ac11cbf4267a11278042"
+
+[[file]]
+name = "raw-pef-pentax-k-r.PEF"
+role = "raw"
+size = "12.48 MP, 12.72 MB"
+mode = "12bit compressed (3:2)"
+url = "https://raw.pixls.us/getfile.php/8171/nice/Pentax%20-%20K-r%20-%2012bit%20compressed%20%283%3A2%29.PEF"
+page = "https://raw.pixls.us/getfile.php/8171/exif/IMGP4424.PEF.exif.txt"
+license = "CC0 1.0"
+author = "a raw.pixls.us contributor (camera Pentax K-r, uploaded 2025-06-28)"
+sha256 = "dd0d7b76d89039995d253adddcfb44d131414fad2179610d9ea4d8d4bb876b7b"
+
+[[file]]
+name = "raw-dng-pentax-k-r.DNG"
+role = "raw"
+size = "12.48 MP, 12.78 MB"
+mode = "12bit (3:2)"
+url = "https://raw.pixls.us/getfile.php/8172/nice/Pentax%20-%20K-r%20-%2012bit%20%283%3A2%29.DNG"
+page = "https://raw.pixls.us/getfile.php/8172/exif/IMGP4425.DNG.exif.txt"
+license = "CC0 1.0"
+author = "a raw.pixls.us contributor (camera Pentax K-r, uploaded 2025-06-28)"
+sha256 = "adc5c155341543e2e5c6de9c0ce87c86cc4629fe90a0f6e68fdf685dcd531b64"
