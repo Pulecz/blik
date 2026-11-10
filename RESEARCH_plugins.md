@@ -3,6 +3,8 @@
 Last verified: 2026-10-13 (three web searches 2026-10-12; Luminary's code read 2026-10-13;
 the rest of the survey is marked UNVERIFIED where it comes from memory).
 Changelog:
+- 2026-11-10: C (rename rule) built as pattern tokens plus a `genre` plugin (T-094, D-272,
+  journal 0278), not a whole-rule plugin; a rule of one's own waits for a user plugin folder.
 - 2026-11-05: B (focus peaking + clipping) built as T-092 (journal 0218): a 3 x 3 Laplacian of the
   luma, not a Sobel slope, so a blurred edge of the same contrast stays unmarked.
 - 2026-10-13: section 6, the ruling (H-66, D-160: all eight) and what Luminary (../luminer)

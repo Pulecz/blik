@@ -123,6 +123,48 @@ pub fn exif_fields(path: &Path) -> String {
     lines.join("\n")
 }
 
+/// The genre plugin's EXIF lines (T-094, D-272): `FocalLength` (mm), `ISO`, `ExposureTime` (`n/d`),
+/// `GPS=1` when there is a GPS latitude, `LensModel` (its first line), `Flash=fired` when the Flash
+/// tag's fired bit is set; a field the picture lacks is left out.
+pub fn genre_fields(e: &exif::Exif) -> String {
+    let mut lines = Vec::new();
+    if let Some(mm) = rational(e, exif::Tag::FocalLength) {
+        lines.push(format!("FocalLength={mm}"));
+    }
+    if let Some(iso) = e
+        .get_field(exif::Tag::PhotographicSensitivity, exif::In::PRIMARY)
+        .and_then(|f| f.value.get_uint(0))
+    {
+        lines.push(format!("ISO={iso}"));
+    }
+    if let Some(exif::Value::Rational(v)) = e
+        .get_field(exif::Tag::ExposureTime, exif::In::PRIMARY)
+        .map(|f| &f.value)
+    {
+        if let Some(r) = v.first().filter(|r| r.denom != 0) {
+            lines.push(format!("ExposureTime={}/{}", r.num, r.denom));
+        }
+    }
+    if e.get_field(exif::Tag::GPSLatitude, exif::In::PRIMARY)
+        .is_some()
+    {
+        lines.push("GPS=1".to_string());
+    }
+    if let Some(lens) = text(e, exif::Tag::LensModel) {
+        lines.push(format!(
+            "LensModel={}",
+            lens.lines().next().unwrap_or_default().trim()
+        ));
+    }
+    if e.get_field(exif::Tag::Flash, exif::In::PRIMARY)
+        .and_then(|f| f.value.get_uint(0))
+        .is_some_and(|v| v & 1 == 1)
+    {
+        lines.push("Flash=fired".to_string());
+    }
+    lines.join("\n")
+}
+
 /// Whether `exif_fields` lines carry a camera's EXIF: a Make, a Model, an exposure or a focal
 /// length (T-102: a screenshot tool writes at most a Software line).
 pub fn camera_exif(fields: &str) -> bool {

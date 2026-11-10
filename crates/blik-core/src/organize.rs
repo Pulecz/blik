@@ -38,10 +38,14 @@ pub struct CaptureDate {
 /// The capture date from EXIF: DateTimeOriginal, else DateTimeDigitized. `None` when the file has no
 /// EXIF or neither tag (a blank or malformed date counts as none).
 pub fn capture_date(path: &Path) -> Option<CaptureDate> {
+    capture_date_of(&read_exif(path)?)
+}
+
+/// The file's EXIF, `None` when it has none or cannot be read.
+fn read_exif(path: &Path) -> Option<exif::Exif> {
     let file = std::fs::File::open(path).ok()?;
     let mut reader = std::io::BufReader::new(file);
-    let exif = exif::Reader::new().read_from_container(&mut reader).ok()?;
-    capture_date_of(&exif)
+    exif::Reader::new().read_from_container(&mut reader).ok()
 }
 
 /// [`capture_date`] from EXIF already read (`blik stats` reads it once for several fields).
@@ -99,6 +103,83 @@ pub fn local_time(secs: i64) -> Option<CaptureDate> {
 /// Fill a pattern: `%Y %m %d %H %M %S` (zero-padded), `%%`, and `{name}` = the original file stem.
 /// Anything else is copied as is.
 pub fn format(pattern: &str, d: &CaptureDate, name: &str) -> String {
+    dates(pattern, d).replace("{name}", name)
+}
+
+/// The EXIF tokens `[organize] rename_pattern` can name besides the date (T-094, D-272): `{make}`,
+/// `{model}`, `{lens}` from EXIF Make, Model and LensModel, `{genre}` from the `genre` plugin, each in
+/// a name-safe form ([`name_safe`]), empty when the picture has none.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Tokens {
+    pub make: String,
+    pub model: String,
+    pub lens: String,
+    pub genre: String,
+}
+
+impl Tokens {
+    /// Make, Model and LensModel of `exif` (the genre is the plugin's, filled by the plan).
+    pub fn of(exif: &exif::Exif) -> Tokens {
+        let text = |tag| match exif.get_field(tag, exif::In::PRIMARY).map(|f| &f.value) {
+            Some(exif::Value::Ascii(v)) => v
+                .first()
+                .map(|a| {
+                    name_safe(
+                        String::from_utf8_lossy(a)
+                            .lines()
+                            .next()
+                            .unwrap_or_default(),
+                    )
+                })
+                .unwrap_or_default(),
+            _ => String::new(),
+        };
+        Tokens {
+            make: text(exif::Tag::Make),
+            model: text(exif::Tag::Model),
+            lens: text(exif::Tag::LensModel),
+            genre: String::new(),
+        }
+    }
+}
+
+/// Whether a pattern names `{genre}`: the run needs the `genre` plugin (`[plugins] genre`).
+pub fn wants_genre(pattern: &str) -> bool {
+    pattern.contains("{genre}")
+}
+
+/// A token's value fit for a file name: letters and digits (any script) and `-` `_` `.` `+` stay,
+/// every other run of characters (a space, a `/`) becomes one `-`; no `-` or `.` at either end.
+/// "FE 24-70mm F2.8 GM" -> "FE-24-70mm-F2.8-GM", "NIKON CORPORATION" -> "NIKON-CORPORATION".
+pub fn name_safe(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.trim().chars() {
+        let c = if c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | '+') {
+            c
+        } else {
+            '-'
+        };
+        if !(c == '-' && out.ends_with('-')) {
+            out.push(c);
+        }
+    }
+    out.trim_matches(|c| c == '-' || c == '.').to_string()
+}
+
+/// [`format`] with the EXIF tokens and `{n}` (the run's counter, already padded) (T-094): the dates
+/// first, then the tokens, `{name}` last, so a file stem that holds `{make}` stays as it is.
+pub fn format_with(pattern: &str, d: &CaptureDate, name: &str, t: &Tokens, n: &str) -> String {
+    dates(pattern, d)
+        .replace("{make}", &t.make)
+        .replace("{model}", &t.model)
+        .replace("{lens}", &t.lens)
+        .replace("{genre}", &t.genre)
+        .replace("{n}", n)
+        .replace("{name}", name)
+}
+
+/// `%Y %m %d %H %M %S` (zero-padded) and `%%` of a pattern; anything else is copied as is.
+fn dates(pattern: &str, d: &CaptureDate) -> String {
     let mut out = String::new();
     let mut chars = pattern.chars().peekable();
     while let Some(c) = chars.next() {
@@ -121,22 +202,49 @@ pub fn format(pattern: &str, d: &CaptureDate, name: &str) -> String {
             out.push(c);
         }
     }
-    out.replace("{name}", name)
+    out
 }
 
+/// In [`already_named`]'s patterns: one or more ASCII digits (an earlier run's `{n}`).
+const DIGITS: char = '\u{1}';
+/// In [`already_named`]'s patterns: anything, nothing included (the original name, a clash's ` (n)`).
+const ANY: char = '\u{2}';
+
 /// Whether `stem` already has the name `pattern` would give it - so running `blik rename` twice
-/// does not stack dates (`20261007_..._20261007_..._P1.jpg`).
-fn already_named(pattern: &str, d: &CaptureDate, stem: &str) -> bool {
-    match pattern.split_once("{name}") {
-        Some((pre, post)) => {
-            let (p, q) = (format(pre, d, ""), format(post, d, ""));
-            stem.len() >= p.len() + q.len() && stem.starts_with(&p) && stem.ends_with(&q)
-        }
+/// does not stack dates (`20261007_..._20261007_..._P1.jpg`). An earlier run's counter may differ
+/// from this run's, so `{n}` matches any number.
+fn already_named(pattern: &str, d: &CaptureDate, stem: &str, t: &Tokens) -> bool {
+    let digits = DIGITS.to_string();
+    let fill = |p: &str| format_with(p, d, "", t, &digits);
+    let shape = match pattern.split_once("{name}") {
+        Some((pre, post)) => format!("{}{ANY}{}", fill(pre), fill(post)),
         None => {
-            let full = format(pattern, d, "");
-            stem == full || stem.starts_with(&format!("{full} ("))
+            let full = fill(pattern);
+            if glob(stem, &full) {
+                return true;
+            }
+            format!("{full} ({ANY}")
+        }
+    };
+    glob(stem, &shape)
+}
+
+/// `text` against `shape`, whose [`DIGITS`] match one or more ASCII digits and [`ANY`] any run of
+/// characters; everything else matches itself.
+fn glob(text: &str, shape: &str) -> bool {
+    fn go(t: &[char], s: &[char]) -> bool {
+        match s.first() {
+            None => t.is_empty(),
+            Some(&ANY) => (0..=t.len()).any(|i| go(&t[i..], &s[1..])),
+            Some(&DIGITS) => {
+                let run = t.iter().take_while(|c| c.is_ascii_digit()).count();
+                (1..=run).any(|i| go(&t[i..], &s[1..]))
+            }
+            Some(c) => t.first() == Some(c) && go(&t[1..], &s[1..]),
         }
     }
+    let (t, s): (Vec<char>, Vec<char>) = (text.chars().collect(), shape.chars().collect());
+    go(&t, &s)
 }
 
 /// What an organize run does.
@@ -186,7 +294,15 @@ pub struct Plan {
     pub not_utf8: usize,
     /// fixext: files whose bytes match no format blik knows - left alone.
     pub unknown: usize,
+    /// rename with `{genre}`: images the `genre` plugin gave no word for (skipped, never misnamed),
+    /// and the first such error.
+    pub no_genre: usize,
+    pub genre_error: Option<String>,
 }
+
+/// What fills `{genre}` (T-094, D-272): the `genre` plugin over a picture's
+/// [`crate::stats::genre_fields`] lines, a word or the plugin's error.
+pub type GenreFn<'a> = &'a dyn Fn(&str) -> Result<String, String>;
 
 /// One image to organize and its base folder (datefolders puts its tree there).
 #[derive(Debug, Clone)]
@@ -198,6 +314,19 @@ pub struct Input {
 /// Plan the run: dates, target names, clashes (against the disk AND the plan itself), companions.
 /// Reads EXIF and lists folders; changes nothing.
 pub fn plan(inputs: &[Input], kind: &Kind, mtime_fallback: bool, rule: &CompanionRule) -> Plan {
+    plan_with(inputs, kind, mtime_fallback, rule, None)
+}
+
+/// [`plan`] with the `genre` plugin for a rename pattern that names `{genre}` (T-094); without it
+/// `{genre}` is empty. `{n}` counts the run's dated images in their order, padded to the width of
+/// the input count.
+pub fn plan_with(
+    inputs: &[Input],
+    kind: &Kind,
+    mtime_fallback: bool,
+    rule: &CompanionRule,
+    genre: Option<GenreFn>,
+) -> Plan {
     match kind {
         Kind::FixExt => return plan_fixext(inputs, rule),
         Kind::RawSplit => return plan_rawsplit(inputs, rule),
@@ -206,6 +335,8 @@ pub fn plan(inputs: &[Input], kind: &Kind, mtime_fallback: bool, rule: &Companio
     let mut out = Plan::default();
     let mut listings: HashMap<PathBuf, DirListing> = HashMap::new();
     let mut taken: HashSet<PathBuf> = HashSet::new();
+    let width = inputs.len().max(1).to_string().len();
+    let mut counter = 0usize;
     for input in inputs {
         let path = &input.path;
         let (Some(dir), Some(stem), Some(name)) = (
@@ -217,7 +348,8 @@ pub fn plan(inputs: &[Input], kind: &Kind, mtime_fallback: bool, rule: &Companio
             continue;
         };
         let ext = path.extension().and_then(|e| e.to_str());
-        let date = capture_date(path).or_else(|| {
+        let exif = read_exif(path);
+        let date = exif.as_ref().and_then(capture_date_of).or_else(|| {
             if mtime_fallback {
                 mtime_date(path)
             } else {
@@ -228,13 +360,33 @@ pub fn plan(inputs: &[Input], kind: &Kind, mtime_fallback: bool, rule: &Companio
             out.undated += 1;
             continue;
         };
+        counter += 1;
         let (target_dir, target_stem) = match kind {
             Kind::Rename { pattern } => {
-                if already_named(pattern, &date, stem) {
+                let mut tokens = exif.as_ref().map(Tokens::of).unwrap_or_default();
+                if let (true, Some(genre)) = (wants_genre(pattern), genre) {
+                    let fields = exif
+                        .as_ref()
+                        .map(crate::stats::genre_fields)
+                        .unwrap_or_default();
+                    match genre(&fields) {
+                        Ok(word) => tokens.genre = name_safe(&word),
+                        Err(e) => {
+                            out.no_genre += 1;
+                            out.genre_error.get_or_insert(e);
+                            continue;
+                        }
+                    }
+                }
+                if already_named(pattern, &date, stem, &tokens) {
                     out.in_place += 1;
                     continue;
                 }
-                (dir.to_path_buf(), format(pattern, &date, stem))
+                let n = format!("{counter:0width$}");
+                (
+                    dir.to_path_buf(),
+                    format_with(pattern, &date, stem, &tokens, &n),
+                )
             }
             Kind::DateFolders { pattern, root } => {
                 let base = root.as_deref().unwrap_or(&input.base);
@@ -1133,5 +1285,161 @@ mod tests {
             name.starts_with("000004-") && name.ends_with("-rename.toml"),
             "{name}"
         );
+    }
+
+    /// A little-endian TIFF: IFD0 Make + Model (when given) + ExifIFD pointer; the EXIF IFD with
+    /// DateTimeOriginal and LensModel (when given). Values follow the directories.
+    fn exif_camera(make: Option<&str>, model: &str, lens: Option<&str>, date: &str) -> Vec<u8> {
+        let ascii = |s: &str| {
+            let mut v = s.as_bytes().to_vec();
+            v.push(0);
+            v
+        };
+        let mut ifd0: Vec<(u16, u16, Vec<u8>)> = Vec::new();
+        if let Some(m) = make {
+            ifd0.push((0x010F, 2, ascii(m)));
+        }
+        ifd0.push((0x0110, 2, ascii(model)));
+        ifd0.push((0x8769, 4, Vec::new()));
+        let mut sub = vec![(0x9003u16, 2u16, ascii(date))];
+        if let Some(l) = lens {
+            sub.push((0xA434, 2, ascii(l)));
+        }
+        let dir_len = |n: usize| 2 + n * 12 + 4;
+        let exif_at = 8 + dir_len(ifd0.len());
+        let data0 = exif_at + dir_len(sub.len());
+        let mut t = b"II\x2a\x00\x08\x00\x00\x00".to_vec();
+        let mut data = Vec::new();
+        for entries in [&ifd0, &sub] {
+            t.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+            for (tag, kind, value) in entries.iter() {
+                t.extend_from_slice(&tag.to_le_bytes());
+                t.extend_from_slice(&kind.to_le_bytes());
+                if *tag == 0x8769 {
+                    t.extend_from_slice(&1u32.to_le_bytes());
+                    t.extend_from_slice(&(exif_at as u32).to_le_bytes());
+                } else {
+                    t.extend_from_slice(&(value.len() as u32).to_le_bytes());
+                    t.extend_from_slice(&((data0 + data.len()) as u32).to_le_bytes());
+                    data.extend_from_slice(value);
+                    if data.len() % 2 == 1 {
+                        data.push(0);
+                    }
+                }
+            }
+            t.extend_from_slice(&0u32.to_le_bytes());
+        }
+        assert_eq!(t.len(), data0);
+        t.extend_from_slice(&data);
+        t
+    }
+
+    #[test]
+    fn name_safe_keeps_letters_digits_and_joins_the_rest_with_one_dash() {
+        assert_eq!(name_safe("FE 24-70mm F2.8 GM"), "FE-24-70mm-F2.8-GM");
+        assert_eq!(name_safe("  NIKON CORPORATION  "), "NIKON-CORPORATION");
+        assert_eq!(name_safe("a / b\\c"), "a-b-c");
+        assert_eq!(name_safe("..hidden."), "hidden");
+        assert_eq!(
+            name_safe("Olympus M.Zuiko 12-40mm"),
+            "Olympus-M.Zuiko-12-40mm"
+        );
+        assert_eq!(name_safe("ZEISS Batis 2/25"), "ZEISS-Batis-2-25");
+        assert_eq!(name_safe(""), "");
+    }
+
+    #[test]
+    fn tokens_and_the_counter_fill_the_pattern_and_a_second_run_finds_them_named() {
+        let d = scratch("tokens");
+        let date = "2026:10:07 14:32:05";
+        let cam =
+            |name: &str, make, lens| photo(&d, name, Some(exif_camera(make, "DC-G9", lens, date)));
+        let a = cam(
+            "P1.jpg",
+            Some("Panasonic"),
+            Some("LUMIX G VARIO 12-60/F3.5-5.6"),
+        );
+        let b = cam("P2.jpg", None, None);
+        let undated = photo(&d, "P3.jpg", None);
+        let c = cam("P{make}.jpg", Some("Panasonic"), None);
+        let kind = Kind::Rename {
+            pattern: "%Y%m%d_{make}_{model}_{lens}_{n}_{name}".into(),
+        };
+        let input = inputs(&[a, b, undated, c], &d);
+        let rule = CompanionRule::builtin();
+        let p = plan(&input, &kind, false, &rule);
+        let to: Vec<String> = p
+            .moves
+            .iter()
+            .map(|m| m.to.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        // the undated one takes no number; a stem that holds `{make}` stays as it is
+        assert_eq!(
+            to,
+            [
+                "20261007_Panasonic_DC-G9_LUMIX-G-VARIO-12-60-F3.5-5.6_1_P1.jpg",
+                "20261007__DC-G9__2_P2.jpg",
+                "20261007_Panasonic_DC-G9__3_P{make}.jpg",
+            ]
+        );
+        assert_eq!(p.undated, 1);
+        // the dry run's names are the names the apply gives
+        let log = d.join("log.toml");
+        let r = apply(&p, &log, "rename").unwrap();
+        assert!(r.failed.is_empty(), "{:?}", r.failed);
+        let mut want = to.clone();
+        want.push("P3.jpg".into());
+        want.sort();
+        assert_eq!(
+            names(&d)
+                .into_iter()
+                .filter(|n| n != "log.toml")
+                .collect::<Vec<_>>(),
+            want
+        );
+        // run again: every image is already named, whatever its number this time
+        let again: Vec<PathBuf> = to.iter().map(|n| d.join(n)).collect();
+        let p2 = plan(&inputs(&again, &d), &kind, false, &rule);
+        assert!(p2.moves.is_empty(), "{:?}", p2.moves);
+        assert_eq!(p2.in_place, 3);
+    }
+
+    #[test]
+    fn the_counter_pads_to_the_input_count_and_genre_comes_from_the_plugin_or_skips() {
+        let d = scratch("genre");
+        let paths: Vec<PathBuf> = (0..12)
+            .map(|i| dated(&d, &format!("p{i:02}.jpg"), "2026:10:07 14:32:05"))
+            .collect();
+        let kind = Kind::Rename {
+            pattern: "{n}_{genre}".into(),
+        };
+        let rule = CompanionRule::builtin();
+        let seen = std::cell::RefCell::new(Vec::new());
+        let word = |fields: &str| -> Result<String, String> {
+            seen.borrow_mut().push(fields.to_string());
+            Ok("Uncategorized Wide".into())
+        };
+        let p = plan_with(&inputs(&paths, &d), &kind, false, &rule, Some(&word));
+        let first = p.moves[0]
+            .to
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        assert_eq!(first, "01_Uncategorized-Wide.jpg");
+        assert_eq!(p.moves.len(), 12);
+        assert_eq!(
+            seen.borrow().len(),
+            12,
+            "the plugin is asked once per image"
+        );
+        // a date-only EXIF has none of the genre's fields
+        assert_eq!(seen.borrow()[0], "");
+        let fails = |_: &str| -> Result<String, String> { Err("trap".into()) };
+        let p = plan_with(&inputs(&paths, &d), &kind, false, &rule, Some(&fails));
+        assert!(p.moves.is_empty());
+        assert_eq!((p.no_genre, p.genre_error.as_deref()), (12, Some("trap")));
+        // no plugin at all: `{genre}` is empty (the CLI refuses that run before it plans)
+        assert!(wants_genre("{genre}") && !wants_genre("{name}"));
     }
 }

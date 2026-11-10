@@ -15,7 +15,8 @@ uses 13 + 21 built as `blik optimize` (journal 0079);
 uses 15 + 18 built as `blik pack` (journal 0080);
 use 16 built as `blik sheet` (journal 0081); 2026-10-11 the licence filter (point 5)
 updated for GPL-3.0-or-later (D-129); 2026-11-10 use 14 in the viewer: alt+d keeps the
-sharpest of each near group (T-101, journal 0277).
+sharpest of each near group (T-101, journal 0277); 2026-11-10 use 4's tokens (T-094,
+journal 0278).
 
 The owner picked nearly every batch use offered (journal 0042) and asked to "implement only
 the truly useful". This file looks at each use: how the established tools do it, what blik
@@ -178,7 +179,8 @@ same date reading as 4, `fileops::move_into` / `copy_into` (never overwrite, com
 travel). Value: prepares cull targets (D-055). PROPOSED: v0.7.0 with 4 (one date module),
 spike n.
 
-blik: HAVE as `blik rename` (0.6.8, journal 0055) - `{date}_{name}`, dry run, undo log.
+blik: HAVE as `blik rename` (0.6.8, journal 0055) - `{date}_{name}`, dry run, undo log; the
+`{make}` `{model}` `{lens}` `{n}` `{genre}` tokens (T-094, journal 0278).
 
 ### 6. Strip metadata
 Practice: `exiftool -all= file` (with `-tagsFromFile` to keep chosen tags); ImageMagick

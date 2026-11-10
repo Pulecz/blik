@@ -687,7 +687,10 @@ q = "quit"
 #   focal length, from EXIF); tilt = false drops the "tilted 2.3 degrees clockwise" hint (the
 #   picture's dominant lines off level or upright by 0.4 to 20 degrees; a hint only, blik never
 #   straightens); phone = false drops the "phone processing: Google (HDR+ multi-frame merge)" line
-#   (a phone's computational pipeline, from EXIF Make / Model / Software); colours = false drops the
+#   (a phone's computational pipeline, from EXIF Make / Model / Software); genre = false refuses
+#   `blik rename`'s {genre} token (landscape, portrait, street, macro, wildlife, architecture, night,
+#   astro, sports, event or uncategorized, from EXIF focal length, ISO, shutter, lens, GPS and flash;
+#   Luminary's rules); colours = false drops the
 #   five dominant-colour swatches under the histogram; screenshot = false drops "looks like a
 #   screenshot: 84 % flat, no camera EXIF" (flat fills crossed by sharp edges, no camera EXIF).
 #   xmp = false drops "XMP: rated 4 of 5, label Blue", read from an <image>.xmp sidecar next to the
@@ -712,6 +715,7 @@ q = "quit"
 # shake = true
 # tilt = true
 # phone = true
+# genre = true
 # colours = true
 # screenshot = true
 # xmp = true
@@ -778,6 +782,10 @@ q = "quit"
 #   reverses the newest one. Patterns: %Y %m %d %H %M %S, %%, and {name} = the original name.
 # [organize]
 # rename_pattern = "%Y%m%d_%H%M%S_{name}"   # 20261007_143205_P1260112.jpg
+#   %Y %m %d %H %M %S (the capture date), {name} (the original name), and (T-094) {make} {model}
+#   {lens} (EXIF Make, Model, LensModel: spaces and slashes become "-", empty when missing),
+#   {n} (a counter over the run's dated images, 001 002 ... padded to the count), {genre} (the genre
+#   plugin, [plugins] genre). E.g. "%Y%m%d_{model}_{n}" -> 20261007_DC-G9_001.jpg
 # folder_pattern = "%Y/%Y-%m-%d"            # 2026/2026-10-07/
 
 # Batch commands (v0.7): `blik shrink -o DIR INPUT...` and `blik convert -o DIR --to FMT INPUT...`

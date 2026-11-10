@@ -186,3 +186,64 @@ fn fixext_and_rawsplit_dry_run_apply_and_undo() {
     let o = blik(&r, &["rawsplit", "--mtime-fallback", dir]);
     assert_eq!(o.status.code(), Some(2), "rename-only flag refused");
 }
+
+#[test]
+fn rename_tokens_and_genre_on_the_command_line() {
+    let r = root("genre");
+    let input = r.join("in");
+    dated(&input.join("P1.jpg"), "2026:10:07 14:32:05");
+    dated(&input.join("P2.jpg"), "2026:10:07 14:32:06");
+    let dir = input.to_str().unwrap();
+    let conf = r.join("config");
+    std::fs::create_dir_all(&conf).unwrap();
+    let write = |extra: &str| {
+        std::fs::write(
+            conf.join("config.toml"),
+            format!("[organize]\nrename_pattern = \"%Y%m%d_{{genre}}_{{n}}\"\n{extra}"),
+        )
+        .unwrap();
+    };
+    // the genre plugin off: the run is refused before it plans, nothing changes
+    write("[plugins]\ngenre = false\n");
+    let o = blik(&r, &["rename", "--apply", dir]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o.stdout));
+    assert!(
+        text(&o.stderr).contains("needs the genre plugin, which is off ([plugins] wasm, genre)"),
+        "{}",
+        text(&o.stderr)
+    );
+    assert_eq!(names(&input), ["P1.jpg", "P2.jpg"]);
+    // on: a date-only EXIF is uncategorized; the dry run names what the apply does
+    write("");
+    let version = Command::new(env!("CARGO_BIN_EXE_blik"))
+        .arg("--version")
+        .output()
+        .unwrap();
+    let want = [
+        "20261007_uncategorized_1.jpg",
+        "20261007_uncategorized_2.jpg",
+    ];
+    let o = blik(&r, &["rename", dir]);
+    if !text(&version.stdout).contains(" wasm") {
+        assert_eq!(o.status.code(), Some(2));
+        assert!(
+            text(&o.stderr).contains("needs a build with plugins"),
+            "{}",
+            text(&o.stderr)
+        );
+        return;
+    }
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    for w in want {
+        assert!(text(&o.stdout).contains(w), "{}", text(&o.stdout));
+    }
+    let o = blik(&r, &["rename", "--apply", dir]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    assert_eq!(names(&input), want);
+    let o = blik(&r, &["rename", dir]);
+    assert!(
+        text(&o.stdout).contains("already named 2"),
+        "{}",
+        text(&o.stdout)
+    );
+}

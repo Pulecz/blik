@@ -345,6 +345,8 @@ pub struct LoadedConfig {
     /// `[plugins] phone` (default true; T-095): the "phone processing: Google (HDR+ ...)" line in
     /// the `i` info overlay.
     pub plugins_phone: bool,
+    /// `[plugins] genre` (default true; T-094, D-272): `blik rename`'s `{genre}` token; off refuses it.
+    pub plugins_genre: bool,
     /// `[plugins] colours` (default true; T-103): five dominant-colour swatches in the `i` overlay.
     pub plugins_colours: bool,
     /// `[plugins] screenshot` (default true; T-102): "looks like a screenshot" in the `i` overlay.
@@ -460,6 +462,7 @@ impl LoadedConfig {
             plugins_shake: true,
             plugins_tilt: true,
             plugins_phone: true,
+            plugins_genre: true,
             plugins_colours: true,
             plugins_screenshot: true,
             plugins_xmp: true,
@@ -675,6 +678,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "shake",
             "tilt",
             "phone",
+            "genre",
             "colours",
             "screenshot",
             "xmp",
@@ -924,6 +928,7 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     cfg.plugins_shake = section_bool(&table, "plugins", "shake", true, label, w);
     cfg.plugins_tilt = section_bool(&table, "plugins", "tilt", true, label, w);
     cfg.plugins_phone = section_bool(&table, "plugins", "phone", true, label, w);
+    cfg.plugins_genre = section_bool(&table, "plugins", "genre", true, label, w);
     cfg.plugins_colours = section_bool(&table, "plugins", "colours", true, label, w);
     cfg.plugins_screenshot = section_bool(&table, "plugins", "screenshot", true, label, w);
     cfg.plugins_xmp = section_bool(&table, "plugins", "xmp", true, label, w);
@@ -2640,18 +2645,27 @@ mod tests {
         let cfg = parse("", "t");
         assert!(cfg.plugins_wasm && cfg.plugins_histogram && cfg.plugins_shake && cfg.plugins_tilt);
         assert!(
-            cfg.plugins_phone && cfg.plugins_colours && cfg.plugins_screenshot && cfg.plugins_xmp
+            cfg.plugins_phone
+                && cfg.plugins_genre
+                && cfg.plugins_colours
+                && cfg.plugins_screenshot
+                && cfg.plugins_xmp
         );
         assert!(cfg.plugins_lut && cfg.plugins_peaking && cfg.plugins_assess);
         let cfg = parse(
             "[plugins]\nwasm = false\nhistogram = false\nshake = false\ntilt = false\nphone = false\n\
+             genre = false\n\
              colours = false\nscreenshot = false\nxmp = false\nlut = false\npeaking = false\n\
              assess = false\nvideo = false\n",
             "t",
         );
         assert!(!cfg.plugins_wasm && !cfg.plugins_histogram && !cfg.plugins_video);
         assert!(
-            !cfg.plugins_shake && !cfg.plugins_tilt && !cfg.plugins_phone && !cfg.plugins_colours
+            !cfg.plugins_shake
+                && !cfg.plugins_tilt
+                && !cfg.plugins_phone
+                && !cfg.plugins_colours
+                && !cfg.plugins_genre
         );
         assert!(!cfg.plugins_screenshot && !cfg.plugins_xmp && !cfg.plugins_lut);
         assert!(!cfg.plugins_peaking && !cfg.plugins_assess);

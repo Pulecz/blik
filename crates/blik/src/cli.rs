@@ -649,7 +649,8 @@ pub const ORGANIZE_USAGE: &str =
   files (xmp, json, the RAW of a pair) move with their image. Every --apply writes an undo
   log and prints its path; `blik undo` reverses the newest one (or the LOG given).
 
-  rename           20261007_143205_P1260112.jpg ([organize] rename_pattern)
+  rename           20261007_143205_P1260112.jpg ([organize] rename_pattern: the date, {name},
+                   {make} {model} {lens} from EXIF, {n} a counter, {genre} the genre plugin)
   datefolders      INPUT/2026/2026-10-07/P1260112.jpg ([organize] folder_pattern)
   fixext           a PNG named photo.jpg becomes photo.png (the bytes decide; .JPG -> .PNG)
   rawsplit         the RAW of a RAW+JPEG pair moves into RAW/: shot.jpg stays, RAW/shot.CR2
@@ -729,7 +730,48 @@ pub fn run_organize(sub: &str, args: &[String], config_path: Option<&Path>) -> i
             return fail(format!("not found: {}", input.display()));
         }
     }
-    let plan = organize::plan(&items, &kind, mtime_fallback, &loaded.cull_companions);
+    let genre_wanted =
+        matches!(&kind, organize::Kind::Rename { pattern } if organize::wants_genre(pattern));
+    if genre_wanted && !(loaded.plugins_wasm && loaded.plugins_genre) {
+        return fail("{genre} in [organize] rename_pattern needs the genre plugin, which is off ([plugins] wasm, genre)".into());
+    }
+    #[cfg(not(feature = "wasm"))]
+    if genre_wanted {
+        return fail("{genre} in [organize] rename_pattern needs a build with plugins (cargo feature `wasm`)".into());
+    }
+    #[cfg(feature = "wasm")]
+    let runtime = if genre_wanted {
+        match blik_core::plugin::Runtime::new() {
+            Ok(rt) => Some(rt),
+            Err(e) => return fail(format!("the genre plugin: {e}")),
+        }
+    } else {
+        None
+    };
+    #[cfg(feature = "wasm")]
+    let genre = |fields: &str| -> Result<String, String> {
+        match &runtime {
+            Some(rt) => rt.genre(fields).map(|o| o.value).map_err(|e| e.to_string()),
+            None => Ok(String::new()),
+        }
+    };
+    #[cfg(feature = "wasm")]
+    let genre_fn: Option<organize::GenreFn> = genre_wanted.then_some(&genre as organize::GenreFn);
+    #[cfg(not(feature = "wasm"))]
+    let genre_fn: Option<organize::GenreFn> = None;
+    let plan = organize::plan_with(
+        &items,
+        &kind,
+        mtime_fallback,
+        &loaded.cull_companions,
+        genre_fn,
+    );
+    if let Some(e) = &plan.genre_error {
+        eprintln!(
+            "blik {sub}: the genre plugin gave no word for {} images (they are skipped): {e}",
+            plan.no_genre
+        );
+    }
     let companions = plan.moves.iter().filter(|m| m.companion).count();
     let reasons = match sub {
         "fixext" => format!(
@@ -745,10 +787,15 @@ pub fn run_organize(sub: &str, args: &[String], config_path: Option<&Path>) -> i
         ),
     };
     let skipped = format!(
-        "{} skipped ({reasons}{})",
-        plan.undated + plan.in_place + plan.not_utf8 + plan.unknown,
+        "{} skipped ({reasons}{}{})",
+        plan.undated + plan.in_place + plan.not_utf8 + plan.unknown + plan.no_genre,
         if plan.not_utf8 > 0 {
             format!(", non-UTF-8 name {}", plan.not_utf8)
+        } else {
+            String::new()
+        },
+        if plan.no_genre > 0 {
+            format!(", no genre {}", plan.no_genre)
         } else {
             String::new()
         }

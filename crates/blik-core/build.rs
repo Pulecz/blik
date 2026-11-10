@@ -31,6 +31,7 @@ const PLUGINS: &[&str] = &[
     "shake",
     "tilt",
     "phone",
+    "genre",
     "colours",
     "screenshot",
     "lut",

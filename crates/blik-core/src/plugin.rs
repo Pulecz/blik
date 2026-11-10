@@ -22,6 +22,7 @@ pub const BUILT_IN: &[&str] = &[
     "shake",
     "tilt",
     "phone",
+    "genre",
     "colours",
     "screenshot",
     "lut",
@@ -326,6 +327,7 @@ mod rt {
     const SHAKE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/shake.wasm"));
     const TILT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tilt.wasm"));
     const PHONE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/phone.wasm"));
+    const GENRE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/genre.wasm"));
     const COLOURS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/colours.wasm"));
     const SCREENSHOT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/screenshot.wasm"));
     const LUT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/lut.wasm"));
@@ -357,6 +359,7 @@ mod rt {
                 ("shake".into(), Contract::Metadata, SHAKE.to_vec()),
                 ("tilt".into(), Contract::Measure, TILT.to_vec()),
                 ("phone".into(), Contract::Metadata, PHONE.to_vec()),
+                ("genre".into(), Contract::Metadata, GENRE.to_vec()),
                 ("colours".into(), Contract::Measure, COLOURS.to_vec()),
                 ("screenshot".into(), Contract::Measure, SCREENSHOT.to_vec()),
                 ("lut".into(), Contract::Pixel, LUT.to_vec()),
@@ -683,6 +686,12 @@ mod rt {
         /// line ("phone processing: Google (HDR+ multi-frame merge)"), or empty for a camera.
         pub fn phone(&self, fields: &str) -> Result<Output<String>, PluginError> {
             self.metadata("phone", fields, &[])
+        }
+
+        /// The genre plugin (T-094, D-272) on a picture's EXIF lines (`stats::genre_fields`): one
+        /// word for `blik rename`'s `{genre}` ("landscape", "portrait", ..., "uncategorized").
+        pub fn genre(&self, fields: &str) -> Result<Output<String>, PluginError> {
+            self.metadata("genre", fields, &[])
         }
 
         /// The tilt plugin (T-099) on `img`.
@@ -1503,6 +1512,61 @@ mod tests {
             assert_eq!(shake("ExposureTime=1/30"), "");
             assert_eq!(shake("ExposureTime=0/1\nFocalLength=50"), "");
             assert_eq!(shake(""), "");
+        }
+
+        #[test]
+        fn genre_follows_luminarys_tree_in_order() {
+            let rt = Runtime::new().unwrap();
+            let genre = |fields: &str| rt.genre(fields).unwrap().value;
+            // Luminary's genre.rs tests at 2a259c6, the same inputs as key=value lines
+            assert_eq!(
+                genre("FocalLength=24\nISO=3200\nExposureTime=30/1"),
+                "astro"
+            );
+            assert_eq!(genre("FocalLength=35\nISO=6400\nExposureTime=1/2"), "night");
+            assert_eq!(
+                genre("FocalLength=100\nLensModel=EF100mm f/2.8L Macro IS USM"),
+                "macro"
+            );
+            assert_eq!(
+                genre("FocalLength=50\nLensModel=AF-S Micro NIKKOR 60mm"),
+                "uncategorized"
+            );
+            assert_eq!(genre("FocalLength=60\nLensModel=Mikro 60mm"), "macro");
+            assert_eq!(
+                genre("FocalLength=85\nISO=200\nExposureTime=1/200"),
+                "portrait"
+            );
+            assert_eq!(
+                genre("FocalLength=400\nISO=800\nExposureTime=1/1000"),
+                "wildlife"
+            );
+            assert_eq!(
+                genre("FocalLength=16\nISO=100\nExposureTime=1/125"),
+                "landscape"
+            );
+            assert_eq!(genre("FocalLength=35\nGPS=1"), "street");
+            assert_eq!(
+                genre("FocalLength=35"),
+                "uncategorized",
+                "35 mm without GPS"
+            );
+            assert_eq!(
+                genre("FocalLength=24\nGPS=1"),
+                "landscape",
+                "24 mm is wide first"
+            );
+            assert_eq!(genre("FocalLength=30\nGPS=1"), "architecture");
+            // 70 mm: not a portrait (85+), so the fast shutter makes it sports
+            assert_eq!(genre("FocalLength=70\nExposureTime=1/2000"), "sports");
+            // blik's change: the Flash tag's fired bit, where Luminary reads exiftool's maker note
+            assert_eq!(genre("FocalLength=35\nFlash=fired"), "event");
+            assert_eq!(
+                genre("FocalLength=24\nFlash=fired"),
+                "event",
+                "flash before landscape"
+            );
+            assert_eq!(genre(""), "uncategorized", "no EXIF");
         }
 
         #[test]

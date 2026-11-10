@@ -1827,6 +1827,13 @@ later as its own task.
     tables and stay out until a public source shows them (Luminary told by handoff).
   - The EXIF is read once per picture for both EXIF plugins (`stats::exif_fields`, a text
     value cut at its first line break so it cannot pose as another line).
+- **The genre word (T-094, metadata; D-272, D-161):** `blik rename`'s `{genre}` token
+  (journal 0278): landscape, portrait, street, macro, wildlife, architecture, night, astro,
+  sports, event or uncategorized, from EXIF focal length, ISO, exposure, lens, GPS and flash
+  (`stats::genre_fields`). The tree is Luminary's `genre::classify` (D-161's grant, the header
+  names the file and commit); one change: the flash is EXIF's Flash tag (its fired bit), where
+  Luminary reads exiftool's maker-note summary. `[plugins] genre = false` refuses a pattern
+  with `{genre}`; the other tokens (`{make}`, `{model}`, `{lens}`, `{n}`) are built in.
 - **The dominant colours (T-103, measure; D-163 N, D-220):** up to five swatches in a row
   under the histogram, the largest share first, each with its share. `[plugins] colours =
   false` turns them off. Sorting or filtering the list by colour is T-200's (D-253; was
