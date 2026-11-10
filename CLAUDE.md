@@ -294,6 +294,11 @@ The image batch: Sony's HDR- / ILX- are cameras (T-205); alt+d marks every near 
 sharpest (T-101, D-271, journal 0277); `blik rename` tokens {make} {model} {lens} {n} {genre}, the
 genre plugin from Luminary (T-094, D-272, journal 0278; GUI rename T-227 later) = 0.6.81
 TAGGED (H-121). D-273: the video rows in one release (0.6.82), the image side next.
+The video batch: SIGTERM / SIGINT / SIGHUP quit as q does (T-204, journal 0279); `i` on a video blik's
+own info, shift+i mpv's stats page (T-211, D-274, journal 0280: libmpv refuses an OSD-string observe);
+tile order alt+b / alt+shift+arrows (T-225, D-275, journal 0281); tile size alt+] / alt+[ and a fill
+that pauses the others (T-226, D-276, journal 0282); T-201 / T-206 measured, no change (B-70, journal
+0283; the fleet's B-71 asked) = 0.6.82 for H-122.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
