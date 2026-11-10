@@ -219,6 +219,45 @@ impl Playlist {
         }
     }
 
+    /// Take the items `hide` names out of the list (a filter hides them, T-200, D-279), each with
+    /// whether it was marked, in list order. The shown item stays shown when it stays; when it
+    /// leaves, the next item that stays takes its place (the last one at the end).
+    pub fn set_aside(&mut self, hide: &HashSet<ItemId>) -> Vec<(Item, bool)> {
+        let shown = self.current_id();
+        let cursor = self.cursor;
+        let mut kept = Vec::with_capacity(self.items.len());
+        let mut aside = Vec::new();
+        let mut kept_before_cursor = 0;
+        for (i, it) in std::mem::take(&mut self.items).into_iter().enumerate() {
+            if hide.contains(&it.id) {
+                let marked = self.marks.remove(&it.id);
+                aside.push((it, marked));
+            } else {
+                if i < cursor {
+                    kept_before_cursor += 1;
+                }
+                kept.push(it);
+            }
+        }
+        self.items = kept;
+        self.cursor = match shown.and_then(|id| self.index_of(id)) {
+            Some(i) => i,
+            None => kept_before_cursor.min(self.items.len().saturating_sub(1)),
+        };
+        aside
+    }
+
+    /// Put items set aside back at the end, with their marks; the shown item stays. The caller
+    /// orders the list after (`reorder`).
+    pub fn put_back(&mut self, items: Vec<(Item, bool)>) {
+        for (it, marked) in items {
+            if marked {
+                self.marks.insert(it.id);
+            }
+            self.items.push(it);
+        }
+    }
+
     // ---- marks / multi-select (in-memory; a removal auto-unmarks) ----
     /// Toggle the mark on `id`.
     pub fn mark_toggle(&mut self, id: ItemId) {
@@ -502,5 +541,34 @@ mod tests {
         p.next();
         p.remove(0);
         assert_eq!(p.cursor(), 0);
+    }
+
+    #[test]
+    fn set_aside_and_put_back_keep_marks_and_the_shown_item() {
+        let mut pl = pl(6, 3);
+        let ids: Vec<ItemId> = pl.items().iter().map(|it| it.id).collect();
+        pl.mark_toggle(ids[1]);
+        pl.mark_toggle(ids[4]);
+        // hide 1, 3 (the shown one) and 5: the next kept item after 3 (4) is shown
+        let hide: HashSet<ItemId> = [ids[1], ids[3], ids[5]].into_iter().collect();
+        let aside = pl.set_aside(&hide);
+        assert_eq!(aside.len(), 3);
+        assert_eq!(pl.current_id(), Some(ids[4]));
+        assert_eq!(pl.marked_count(), 1, "the hidden one's mark waits aside");
+        assert_eq!(pl.action_targets(), vec![ids[4]]);
+        pl.put_back(aside);
+        pl.reorder(&ids);
+        assert_eq!(pl.items().iter().map(|it| it.id).collect::<Vec<_>>(), ids);
+        assert_eq!(pl.current_id(), Some(ids[4]));
+        assert!(pl.is_marked(ids[1]) && pl.is_marked(ids[4]) && pl.marked_count() == 2);
+        // hiding the last ones while the last is shown: the new last
+        pl.go(5);
+        let hide: HashSet<ItemId> = [ids[4], ids[5]].into_iter().collect();
+        let aside = pl.set_aside(&hide);
+        assert_eq!(pl.current_id(), Some(ids[3]));
+        // hiding everything: an empty list, cursor 0
+        let all: HashSet<ItemId> = ids.iter().copied().collect();
+        let rest = pl.set_aside(&all);
+        assert!(pl.is_empty() && pl.cursor() == 0 && aside.len() + rest.len() == 6);
     }
 }

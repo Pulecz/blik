@@ -177,6 +177,21 @@ pub fn camera_exif(fields: &str) -> bool {
     })
 }
 
+/// [`camera_exif`] on parsed EXIF (T-200's folder pass reads the bytes it already holds): a Make, a
+/// Model, an exposure or a focal length, as [`exif_fields`] would write them.
+pub fn camera_of(e: &exif::Exif) -> bool {
+    text(e, exif::Tag::Make).is_some()
+        || text(e, exif::Tag::Model).is_some()
+        || matches!(
+            e.get_field(exif::Tag::ExposureTime, exif::In::PRIMARY).map(|f| &f.value),
+            Some(exif::Value::Rational(v)) if !v.is_empty()
+        )
+        || e.get_field(exif::Tag::FocalLengthIn35mmFilm, exif::In::PRIMARY)
+            .and_then(|f| f.value.get_uint(0))
+            .is_some()
+        || rational(e, exif::Tag::FocalLength).is_some()
+}
+
 fn text(e: &exif::Exif, tag: exif::Tag) -> Option<String> {
     match &e.get_field(tag, exif::In::PRIMARY)?.value {
         exif::Value::Ascii(v) => {

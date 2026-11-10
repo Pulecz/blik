@@ -46,6 +46,12 @@ focus guard. Three windows:
   socket); alt+m on the third marks exactly the three blurrier ones and shift+m clears them;
   shift+o again goes back to the folder's order. With `[plugins] assess = false` shift+o says why
   and measures nothing.
+- FA .. FE (T-200, D-279): a folder of six (two rated, one rated and labelled, one labelled, one
+  rejected, a text screen): ctrl+f shows the rated two, then the labelled two (a move there moves
+  only a shown picture, u brings it back), then all but the screen, then all six in the folder's
+  order.
+
+CASES=list runs only the 0.6.83 list cases (the filter, the colour order, F2, the info levels).
 
 BLIK=<a blik built with the `wasm` feature> picks the binary (default target/release/blik).
 usage: python -I scripts/plugin-test.py
@@ -607,6 +613,114 @@ def peaking(name, plugins, rig, kb, drv, pic):
         b.stop()
 
 
+def xmp_sidecar(image, rating=None, label=None):
+    """An `<image>.xmp` as darktable / Luminary write it, with xmp:Rating and xmp:Label."""
+    attrs = (f' xmp:Rating="{rating}"' if rating is not None else "") + (f' xmp:Label="{label}"' if label else "")
+    Path(f"{image}.xmp").write_text(
+        '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF><rdf:Description rdf:about=""\n'
+        f'  xmlns:xmp="http://ns.adobe.com/xap/1.0/"{attrs}/>\n'
+        '</rdf:RDF></x:xmpmeta>\n')
+
+
+def text_screen(path):
+    """A screen drawn with PIL's font (T-102's L case): a title bar, a sidebar, rows of text."""
+    from PIL import Image, ImageDraw, ImageFont  # noqa: PLC0415
+    img = Image.new("RGB", (1280, 800), (255, 255, 255))
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, 1280, 30), fill=(60, 60, 70))
+    d.rectangle((0, 30, 220, 800), fill=(238, 238, 238))
+    font = ImageFont.load_default()
+    for i in range(40):
+        d.text((240, 44 + i * 18), "The quick brown fox jumps over the lazy dog 0123456789 " * 2,
+               fill=(20, 20, 20), font=font)
+    for i in range(30):
+        d.text((12, 44 + i * 22), f"folder {i} item", fill=(20, 20, 20), font=font)
+    img.save(path)
+
+
+def list_cases(rig, kb, drv):
+    """The 0.6.83 list cases: FA .. FE the filter (T-200)."""
+    from PIL import Image  # noqa: PLC0415
+    folder = SCRATCH / "listfilter"
+    target = SCRATCH / "listfilter-target"
+    for d in (folder, target):
+        d.mkdir(exist_ok=True)
+        for old in d.iterdir():
+            old.unlink()
+    colours = {"a": (200, 40, 30), "b": (40, 160, 60), "c": (30, 60, 200), "d": (220, 200, 40), "e": (120, 120, 120)}
+    for name, rgb in colours.items():
+        Image.new("RGB", (800, 600), rgb).save(folder / f"{name}.png")
+    xmp_sidecar(folder / "a.png", rating=3)
+    xmp_sidecar(folder / "c.png", label="Red")
+    xmp_sidecar(folder / "d.png", rating=5, label="Blue")
+    xmp_sidecar(folder / "e.png", rating=-1)
+    text_screen(folder / "s.png")
+    env = rig.env_for("blik-FA", fresh=True)
+    conf = SCRATCH / "FA.toml"
+    conf.write_text(f'[ui]\nchrome = "minimal"\n[cull]\narm_on_start = true\n[targets]\n1 = "{target}"\n')
+    sock = SCRATCH / "FA.sock"
+    sock.unlink(missing_ok=True)
+    b = Blik(env, "--config", str(conf), f"--input-ipc-server={sock}", str(folder))
+
+    def names():
+        r = ipc(sock, "get_property", "playlist-count")
+        n = r.get("data") if r else None
+        out = []
+        for i in range(n or 0):
+            ipc(sock, "set_property", "playlist-pos", i)
+            time.sleep(0.1)
+            p = ipc(sock, "get_property", "path")
+            out.append(Path(p["data"]).name if p and "data" in p else None)
+        ipc(sock, "set_property", "playlist-pos", 0)
+        time.sleep(0.1)
+        return out
+
+    def step(want_line, timeout=10):
+        seen = len(b.out)
+        if focused_pid(drv) != b.proc.pid:
+            raise RuntimeError("blik is not focused - ctrl+f not sent")
+        kb.tap("ctrl+f")
+        return wait_for(lambda: next((ln for ln in b.out[seen:] if ln.startswith(want_line)), None), timeout)
+
+    try:
+        if not (check("FA: first paint", wait_for(lambda: b.line("blik: first-paint"), 15))
+                and check("FA: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5))):
+            return
+        got = step("blik: filter: rated, ")
+        check(f"FA: ctrl+f shows the rated ({got})", got == "blik: filter: rated, 2 of 6", str(got))
+        check("FA: the list holds a.png and d.png", names() == ["a.png", "d.png"], str(names()))
+        got = step("blik: filter: labelled, ")
+        check(f"FB: ctrl+f shows the labelled ({got})", got == "blik: filter: labelled, 2 of 6", str(got))
+        check("FB: the list holds c.png and d.png", names() == ["c.png", "d.png"], str(names()))
+        seen = len(b.out)
+        kb.tap("1")
+        moved = wait_for(lambda: next((ln for ln in b.out[seen:] if ln.startswith("blik: cull ")), None), 5)
+        time.sleep(0.3)
+        check(f"FC: 1 moves only the shown picture, its sidecar along ({moved})",
+              moved is not None and (target / "c.png").exists() and (folder / "d.png").exists()
+              and sorted(x.name for x in target.iterdir()) == ["c.png", "c.png.xmp"],
+              str(sorted(x.name for x in target.iterdir())))
+        seen = len(b.out)
+        kb.tap("u")
+        wait_for(lambda: next((ln for ln in b.out[seen:] if ln.startswith("blik: cull ")), None), 5)
+        time.sleep(0.3)
+        check("FC: u brings it back, its sidecar too", (folder / "c.png").exists() and (folder / "c.png.xmp").exists()
+              and not any(target.iterdir()))
+        got = step("blik: filter: no screenshots, ", 5)
+        final = wait_for(lambda: b.line("blik: sharpness pass"), 20)
+        time.sleep(0.5)
+        last = [ln for ln in b.out if ln.startswith("blik: filter: no screenshots, ")]
+        check(f"FD: ctrl+f hides the screen once the pass has run ({last[-1:]})",
+              final is not None and last and last[-1] == "blik: filter: no screenshots, 5 of 6", str(last[-3:]))
+        check("FD: the list holds all but s.png", names() == ["a.png", "b.png", "c.png", "d.png", "e.png"], str(names()))
+        got = step("blik: filter: all, ")
+        check(f"FE: ctrl+f shows all again ({got})", got == "blik: filter: all, 6", str(got))
+        check("FE: in the folder's order", names() == ["a.png", "b.png", "c.png", "d.png", "e.png", "s.png"],
+              str(names()))
+    finally:
+        b.stop()
+
+
 def main():
     if not BLIK.exists():
         print(f"no {BLIK}: build blik with the `wasm` feature first", file=sys.stderr)
@@ -624,7 +738,11 @@ def main():
     kb = None
     try:
         kb = VirtualKeyboard(rig.driver_env())
-        run(rig, kb)
+        if os.environ.get("CASES") == "list":
+            list_cases(rig, kb, rig.driver_env())
+        else:
+            run(rig, kb)
+            list_cases(rig, kb, rig.driver_env())
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the test ran to the end", False, f"{type(e).__name__}: {e}")
     finally:

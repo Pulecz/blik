@@ -23,6 +23,7 @@ pub mod edl;
 pub mod encode;
 pub mod exif;
 pub mod fileops;
+pub mod filter;
 #[cfg(feature = "heif")]
 mod heif_tiles;
 pub mod history;

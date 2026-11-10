@@ -52,6 +52,7 @@ mod dialog;
 mod grid;
 #[cfg(feature = "ipc")]
 mod ipc;
+mod list_filter;
 mod signals;
 mod spreads;
 #[cfg(all(feature = "ipc", feature = "video"))]
@@ -495,6 +496,8 @@ struct App {
     sharp_base: Option<Vec<ItemId>>,
     /// The list's length when the order was last applied: an undo or a new file re-applies it.
     sharp_len: usize,
+    /// T-200 (D-279): ctrl+f's filter, the pictures it hides and the order they left in.
+    list_filter: list_filter::FilterRun,
     /// The pass's width: `[perf] thumb_workers`, the same kind of work (D-257).
     #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
     sharp_workers: usize,
@@ -1270,6 +1273,7 @@ impl App {
             keep_sharp_pending: false,
             sharp_state: blik_core::sharpness::PassState::None,
             sharp_base: None,
+            list_filter: list_filter::FilterRun::default(),
             sharp_len: 0,
             sharp_workers: thumb_workers,
             #[cfg(feature = "wasm")]
@@ -2062,6 +2066,8 @@ impl App {
         }
         self.sharp_state = blik_core::sharpness::PassState::None;
         self.sharp_base = None;
+        // T-200: a new list starts unfiltered; the hidden items named the old one
+        self.list_filter = list_filter::FilterRun::default();
     }
 
     /// Open a comic book from a folder's list, the Open dialog or the start (T-182, D-237): its pages
@@ -4080,7 +4086,8 @@ impl App {
                 self.alert(format!("sort by sharpness: {e}"));
                 return;
             }
-            self.sharp_base = Some(self.playlist.items().iter().map(|it| it.id).collect());
+            // with a filter on, the hidden pictures keep their places in the base (T-200)
+            self.sharp_base = Some(self.own_order_all());
             self.apply_sharp_order();
             self.status = Some(match self.sharp_state {
                 PassState::Running { done, total } => {
@@ -4102,18 +4109,24 @@ impl App {
         if self.sharp_pass.is_some() || self.sharp_state != PassState::None {
             return Ok(());
         }
-        let paths: Vec<PathBuf> = self
+        // the shown pictures first, then those a filter hides (T-200): the order covers them all
+        let mut paths: Vec<PathBuf> = self
             .playlist
             .items()
             .iter()
             .filter_map(|it| it.source.path().map(Path::to_path_buf))
             .collect();
+        paths.extend(self.list_filter.aside_paths());
         let total = paths.len();
         let wake = ctx.clone();
         let pass = Pass::start(
             paths,
             self.sharp_results.stamps(),
             self.sharp_workers,
+            blik_core::sharpness::Extra {
+                screenshot: self.show_screenshot,
+                colours: self.show_colours,
+            },
             move || wake.request_repaint(),
         )?;
         let now = Instant::now();
@@ -4139,8 +4152,10 @@ impl App {
         let Some(base) = self.sharp_base.as_mut() else {
             return;
         };
-        let present: std::collections::HashSet<ItemId> =
+        let mut present: std::collections::HashSet<ItemId> =
             self.playlist.items().iter().map(|it| it.id).collect();
+        // the pictures a filter hides keep their places in the base (T-200)
+        present.extend(self.list_filter.aside_ids());
         base.retain(|id| present.contains(id));
         let known: std::collections::HashSet<ItemId> = base.iter().copied().collect();
         base.extend(
@@ -4210,6 +4225,8 @@ impl App {
                     let measured = blik_core::sharpness::Measured {
                         sharpness: n,
                         dhash: l.dhash,
+                        screenshot: l.screenshot,
+                        swatch: l.swatch,
                     };
                     self.sharp_results.insert(l.path, stamp, measured);
                 }
@@ -4923,6 +4940,8 @@ impl App {
             Command::SortNext => self.sort_next(ctx),
             Command::MarkBelow => self.mark_below(),
             Command::MarkDupesKeepSharpest => self.mark_dupes_keep_sharpest(ctx),
+            Command::FilterNext => self.filter_next(ctx),
+            Command::RenameMarked => {}
             // Enter on a comic book in a folder's list opens it, on a picture it toggles the grid
             // (T-182, D-237: the owner's choice of two meanings for one key).
             Command::ToggleGrid => match self.book_under_cursor() {
@@ -6351,6 +6370,7 @@ impl App {
         self.poll_bulk();
         self.poll_cull(&ctx);
         self.poll_sharpness();
+        self.poll_filter();
         self.poll_edit(&ctx);
         // Keys and the slideshow may have moved what a controller observes (T-063).
         #[cfg(feature = "ipc")]

@@ -181,6 +181,10 @@ pub enum Command {
     MarkBelow,
     /// T-101 (D-271): mark every picture of a near-duplicate group but its sharpest (the pass first).
     MarkDupesKeepSharpest,
+    /// T-200 (D-279): show all -> the rated -> the labelled -> no screenshots -> all.
+    FilterNext,
+    /// T-227 (D-281): plan a rename of the marked (else the shown) pictures; Enter carries it out.
+    RenameMarked,
     /// Arm / disarm the cull digit keys (1-9 move, shift+1-9 copy) - a lock against accidental moves.
     ToggleCullArm,
     /// Move the target(s) into configured target slot `n` (1..=9).
@@ -420,6 +424,8 @@ impl Command {
             Command::SortNext => "sort_next",
             Command::MarkBelow => "mark_below",
             Command::MarkDupesKeepSharpest => "mark_dupes_keep_sharpest",
+            Command::FilterNext => "filter_next",
+            Command::RenameMarked => "rename_marked",
             Command::ToggleCullArm => "toggle_cull_arm",
             Command::MoveToTarget(n) => target_name(&MOVE_NAMES, n),
             Command::CopyToTarget(n) => target_name(&COPY_NAMES, n),
@@ -480,7 +486,7 @@ impl Command {
             | FramePrev | FrameNext | ToggleInfo | VideoStats | LutNext | PeakingToggle
             | ToggleSlideshow | ToggleGrid | ToggleFilter | ToggleFullscreen | FullscreenOff
             | SlideshowSlower | SlideshowFaster | SlideshowShuffle | SetChrome(_) | MenuBar
-            | SpreadToggle | SpreadShift | ReadingOrder | SortNext => "view",
+            | SpreadToggle | SpreadShift | ReadingOrder | SortNext | FilterNext => "view",
             CompareToggle | CompareSwap | ComparePromote | CompareBlink | CompareFlip
             | CompareLink | CompareLinkMode => "compare",
             CollageToggle | CollageLayout | CollageMore | CollageFewer | CollageLeft
@@ -495,6 +501,7 @@ impl Command {
             | MarkClear
             | MarkBelow
             | MarkDupesKeepSharpest
+            | RenameMarked
             | ToggleCullArm
             | MoveToTarget(_)
             | CopyToTarget(_)
@@ -664,6 +671,8 @@ impl FromStr for Command {
             "sort_next" => Command::SortNext,
             "mark_below" => Command::MarkBelow,
             "mark_dupes_keep_sharpest" => Command::MarkDupesKeepSharpest,
+            "filter_next" => Command::FilterNext,
+            "rename_marked" => Command::RenameMarked,
             "toggle_cull_arm" => Command::ToggleCullArm,
             "toggle_tree" => Command::ToggleTree,
             "tree_hop" => Command::TreeHop,
@@ -1273,6 +1282,9 @@ impl Keymap {
             (a(Char('m')), MarkBelow),
             // T-101 (D-271): keep the sharpest of each near-duplicate group, mark the rest
             (a(Char('d')), MarkDupesKeepSharpest),
+            // T-200 (D-279): filter by rating, label, screenshots; T-227 (D-281): rename
+            (c(Char('f')), FilterNext),
+            (p(F(2)), RenameMarked),
             // cull safety: `c` arms/disarms the 1-9 move/copy keys (locked by default, see [cull] config)
             (p(Char('c')), ToggleCullArm),
             // grid overview toggle (Enter); Shift+Enter too, the mpv profile's key (T-207, D-259)
@@ -1384,6 +1396,9 @@ impl Keymap {
             (a(Char('m')), MarkBelow),
             // T-101 (D-271): keep the sharpest of each near-duplicate group, mark the rest
             (a(Char('d')), MarkDupesKeepSharpest),
+            // T-200 (D-279): filter by rating, label, screenshots; T-227 (D-281): rename
+            (c(Char('f')), FilterNext),
+            (p(F(2)), RenameMarked),
             (p(Char('c')), ToggleCullArm),
             // folder tree (v0.5)
             (p(Char('t')), ToggleTree),
@@ -2313,6 +2328,8 @@ mod tests {
             Command::SortNext,
             Command::MarkBelow,
             Command::MarkDupesKeepSharpest,
+            Command::FilterNext,
+            Command::RenameMarked,
             Command::CompareToggle,
             Command::CompareSwap,
             Command::ComparePromote,
