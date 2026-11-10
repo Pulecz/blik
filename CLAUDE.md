@@ -280,7 +280,8 @@ pixop/video-compare read from its source first. 2026-11-10: T-220 delayed (an xs
 added); a media library organizer's tile bug again (T-221): not reproduced in 9 variants of a media library organizer's launch (`PARTS=
 arustiles`), so each tile writes its render sizes and lit shares into its libmpv log (journal
 0273); the `i` overlay's plugins on two worker lanes, each line when ready (T-210, D-267,
-journal 0274, B-69: 3.0 ms a picture, 99 on 0.6.77) = 0.6.78 for H-116.
+journal 0274, B-69: 3.0 ms a picture, 99 on 0.6.77) = 0.6.78 TAGGED (H-116). H-116's render
+lines: a tile whose video restarts swings every tile's size, and that tile draws dark (T-222).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
@@ -377,9 +378,12 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   binary read as "h97 broken" (POSTMORTEM 2026-11-06).
   The log filter passes whole lines only, so a question ends with a newline. A helper that
   forks into the background (wl-copy) gets `> /dev/null 2>&1`, or it holds the log pipe and
-  `tee` waits. The redaction matches path tokens only: `(^| )/[^ ]+`. Reason: h34 hid its
-  y / n question until Enter, and ran ~20 s after "done" until the clipboard changed
-  (journal 0111).
+  `tee` waits. The redaction hides from a path to the end of its line: `(^| )/.*`. Reason: h34
+  hid its y / n question until Enter, and ran ~20 s after "done" until the clipboard changed
+  (journal 0111). A free-text question says "no file names" and asks again when the answer
+  holds a `/`; it asks for numbers and words, never "which one" in a form a path answers.
+  Reason: h116's `(^| )/[^ ]+` stopped at the first space of a typed path, and three private
+  video titles reached the session (POSTMORTEM 2026-11-10).
 - `TASKS.md` is the LLM's work, `TODO_human.md` the owner's queue. A done `H-n` is deleted
   in the commit that folds its result into the journal or DESIGN; an `H-n` the owner puts off
   moves to `## Parked` unchanged. Reason: ds's 512-line

@@ -74,3 +74,9 @@ python -I scripts/rig-preflight.py
 python -I ../bench_kit/tools/busy.py -- just plugin-test
 ```
 The owner's part: h116's riffle with `i` on.
+
+## The owner's check (H-116, 2026-11-10, 0.6.78)
+h116's riffle on the ten CC0 camera photos with `i` on: 71 tilt lines and 76 colours lines in
+blik's output, and the owner's answer to "Did each photo show at once ... with the panel's lines
+coming a moment later?" was "yes". v0.6.78 tagged on 6ff21cb after /usr/bin/blik matched the
+package (sha256 7138191e...).

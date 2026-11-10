@@ -46,6 +46,19 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-10 - h116's free-text answer passed file titles to the session (short)
+- What failed: asked which tile showed the bug, the owner typed three video paths; h116.log kept
+  each path's name after its first space, and the session read the titles of three private
+  videos.
+- Caught by: the session, reading h116.log for the digest; the titles were never repeated or
+  written, and the log was deleted the same hour.
+- Cause: the hNN filter `(^| )/[^ ]+` hides a path only up to its first space, file names hold
+  spaces, and a free-text question accepted anything.
+- Fix: (this commit) the CLAUDE.md rule: the filter hides from a path to the line's end, `(^|
+  )/.*`, and a free-text question says "no file names" and asks again when the answer holds `/`.
+- Lesson: an owner's free-text answer is private data like the files; filter it as such, and ask
+  for numbers and words, never for "which one" in a form a path answers.
+
 ## 2026-11-10 - T-214 closed "no defect" on a test that never ran a media library organizer's path (short)
 - What failed: the owner still sees broken tiles (a few lit rectangles, a bottom strip, black)
   when a media library organizer plays videos; blik had closed T-214 as no defect on 2026-11-09.

@@ -101,3 +101,21 @@ BLIK=/usr/bin/blik NOTES=0 PARTS=arustiles python -I scripts/video-test.py  # be
 ```
 The owner's part is h116: a media library organizer plays the videos that broke, and a digest prints the `blik: render`
 lines of the newest tile logs.
+
+## The owner's play (H-116, 2026-11-10, 0.6.78)
+The owner played the videos that broke from a media library organizer again and saw the bug ("bug seen: yes"). The
+digest read 13 tile logs, 229 `blik: render` lines; only sizes and numbers reached the session
+(the owner's free-text answer did not: POSTMORTEM 2026-11-10). What the lines show:
+- in a play of four tiles each tile changes size dozens of times, in step, between two sizes:
+  642x482 and 673x505, 815x458 and 856x482, 687x458 and 722x482;
+- the tile that swings between two shapes, 642x482 (4:3) and 815x458 (16:9), is the dark one:
+  lit 0.02 0.02 0.00 after 1.0 s and again after 5.8 s, lit 0.33 0.64 0.69 (lighter toward the
+  bottom, the owner's "only bottom 20px"), later 0.00;
+- another tile shows a 16:9 856x482 between each of its own shapes (271x482, 482x482);
+- one tile never drew (no render line); one drew once at 1716x1287 in a 965 px tall window.
+
+16:9 is the shape the layout gives a tile while `video-params/aspect` is unavailable, which
+happens between files and while a video starts again. So a tile whose video keeps restarting
+reshapes every tile twice a restart. This entry's first assumption broke: the sequence the
+headless replay did not reach is files changing inside a tile's list, never sizes alone. The fix
+is T-222.
