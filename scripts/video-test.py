@@ -37,7 +37,7 @@ from mpv_ipc import Ipc, cpu_ticks, wait_for  # noqa: E402
 
 
 def check(name, ok, detail=""):
-    RESULTS.append((name, bool(ok)))
+    RESULTS.append((name, bool(ok), detail))
     print(f"{'PASS' if ok else 'FAIL'}  {name}{('  -- ' + str(detail)) if detail != '' else ''}", flush=True)
     return ok
 
@@ -4087,7 +4087,11 @@ def info_reference(clip, env, folder):
         w, h = osd("video-params/w"), osd("video-params/h")
         if w and h:
             out.append(f"{w} x {h} px")
-        parts = [p.upper() for p in (osd("file-format"), osd("video-format")) if p]
+        # T-229: of a demuxer's name list (an MP4's `mov,mp4,m4a,3gp,3g2,mj2`) the entry of the extension
+        names = (osd("file-format") or "").split(",")
+        ext = clip.suffix[1:].lower()
+        fmt = ext if ext in names else (names[0] or None)
+        parts = [p.upper() for p in (fmt, osd("video-format")) if p]
         if parts:
             out.append(", ".join(parts))
         if osd("container-fps"):
@@ -4118,14 +4122,19 @@ def info_part(rig, kb):
     folder.mkdir(parents=True)
     sdr = folder / "sdr.mkv"
     sound_clip(sdr, "1280x720", rate=60)  # 60 fps as the HLG clip: a frame every 16.7 ms, the bar 33
+    mp4 = folder / "sdr.mp4"  # T-229: an MP4's container reads MP4, not mpv's demuxer list
+    sound_clip(mp4, "1280x720", secs=20, rate=60)
     hlg = ROOT / "bench" / "images" / "public-videos-1" / "v4k-crewe-train-hevc10.mkv"
-    clips = [sdr] + ([hlg] if hlg.is_file() else [])
+    clips = [sdr, mp4] + ([hlg] if hlg.is_file() else [])
     if not hlg.is_file():
         print(f"skip  info on an HLG clip: no {hlg}")
     cfg = str(config("info", '\n[video]\nat_end = "stay"\n'))
     for ci, clip in enumerate(clips):
         want = info_reference(clip, rig.env_for("mpv-info-ref", fresh=True), folder)
-        for keys in ("blik", "mpv"):
+        if clip == mp4:
+            check("info sdr.mp4: the reference's container line reads MP4 (T-229)",
+                  any(w.startswith("MP4, ") for w in want), want)
+        for keys in ("blik", "mpv") if clip != mp4 else ("blik",):
             sock = folder / f"i{ci}{keys[0]}.sock"  # short: a socket path has 107 bytes
             argv = [str(BLIK), "--verbose", "--config", cfg, f"--input-ipc-server={sock}"]
             argv += ["--keys=mpv"] if keys == "mpv" else []
@@ -4559,6 +4568,13 @@ def part_pick():
                              capture_output=True, text=True, check=True).stdout
         changed = set(out.split())
     run, skipped = [], []
+    if only and os.environ.get("AS_GIVEN"):
+        # T-228: AS_GIVEN=1 runs PARTS in the order given, a name twice runs twice (a part placed
+        # first and after others, to see whether the parts before it change its numbers)
+        unknown = [p for p in only if p not in PART_ORDER]
+        if unknown:
+            raise SystemExit(f"unknown parts: {unknown}")
+        return [(p, "PARTS, as given") for p in only], skipped
     for name in PART_ORDER:
         if only:
             if name in only:
@@ -4653,8 +4669,11 @@ def main():
         if ptr:
             ptr.close()
         rig.down(quiet=True)
-    failed = [n for n, ok in RESULTS if not ok]
+    failed = [(n, d) for n, ok, d in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} checks PASS" + (f"; FAIL: {len(failed)}" if failed else ""))
+    # T-228: each FAIL again with its numbers, so a long run's summary says what missed by how much
+    for n, d in failed:
+        print(f"FAIL  {n}{('  -- ' + str(d)) if d != '' else ''}")
     return 1 if failed else 0
 
 
