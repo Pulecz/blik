@@ -145,4 +145,6 @@ lines were in bench/scratch/s29/runs (scratch, not kept).
   - 4K HDR: why one vaapi core's colours differ, or software decoding of HDR compare clips
     (its CPU unmeasured).
 - `xstack` keeps every tile together for free, and it holds 1080p (6 tiles, 27 % CPU, 0 drops).
-  So it stays an option only for 1080p, or for 2 tiles of 4K.
+  So it stays an option only for 1080p, or for 2 tiles of 4K. Not tested: the stack on the GPU.
+  The graph here stacked full-size frames with the CPU's `xstack`, no scale first; ffmpeg 9
+  also has `xstack_vaapi` (UNVERIFIED inside mpv's `lavfi-complex` with hardware frames).
