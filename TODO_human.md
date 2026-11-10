@@ -22,6 +22,15 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-124** (2026-11-11, T-052, T-053, T-199; v0.6.84) Install 0.6.84 and check the image batch's
+  second release on public test files: a Display P3 photo shows its real colours (and duller with
+  `[view] colour_management = false`), i's full panel names the colour conversion and gives a
+  BRISQUE line, camera RAWs (CR3, NEF, RAF) open by their embedded preview with i naming "RAW
+  (EXT), preview W x H", an ORF beside its JPEG shows only as the JPEG, and c, 1, u move a RAW and
+  bring it back.
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.84-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h124.sh`
+  Report back: "done".
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

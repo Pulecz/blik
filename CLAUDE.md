@@ -306,7 +306,10 @@ H-122's notes: ctrl+Tab cycles the tiles (T-230, D-277, journal 0284), i on a ti
 B-72: the pass 163 -> 224 ms on ten photos), F2 renames from the GUI (T-227, D-281, journal 0289),
 i steps short -> full -> off (T-106, D-282, journal 0290) = 0.6.83 TAGGED (H-123). Release 2 (0.6.84),
 ruled D-284..D-287: rule B for the video suite (T-233), colour management (T-052), RAW previews (T-053,
-spike S7 first), BRISQUE as a plugin (T-199), the strip pages spike S30 (T-113).
+spike S7 first), BRISQUE as a plugin (T-199), the strip pages spike S30 (T-113). Built: rule B
+(journal 0291), colour management (journal 0292, B-73), S7 PASS for blik's own RAW walk (D-288,
+journal 0293), RAW previews (journal 0294), the brisque plugin within 0.0234 of cv2 (journal 0295),
+S30 PASS for a page lattice (journal 0296) = 0.6.84 for H-124.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
