@@ -85,6 +85,12 @@ management ICC profile moxcms cicp"; `pacman -Ss 'colord|lcms2|loupe|glycin|gthu
 nomacs|eog|gwenview'`; `gh search repos "image viewer color management"` (nothing); read from its
 own repository: GNOME/glycin (glycin-core/src/icc.rs, the closest: moxcms too). Rows: SURVEY
 "Colour management in viewers".
+2026-11-10, RAW previews (T-053, D-286): the web "raw.pixls.us json list of all raw samples
+license" and "rust crate extract embedded JPEG preview from camera RAW CR3 NEF ARW"; `pacman -Ss
+'^(libraw|libopenraw|exiv2|dcraw|rawtherapee|darktable|geeqie|nomacs)$'`; `gh search repos` "raw
+preview jpeg extract", "camera raw thumbnail" (nothing in Rust), "rawler"; read from their own
+repositories: dnglab/dnglab's rawler (rawler/src/decoders/mod.rs and cr3.rs, `preview_image`) and
+libopenraw (src/rawfile.rs, `thumbnail`), the two Rust readers. Rows: SURVEY "RAW previews".
 
 ## 2. Scope - IS / IS NOT
 

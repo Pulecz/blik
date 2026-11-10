@@ -291,6 +291,27 @@ Searches in DESIGN 1. (R) = named, not read yet.
   profile read); Cyan (prepress viewer, GPL) (R); jpgicc (lcms2's utilities: convert a JPEG by its
   profile) (R); GIMP and darktable (editors, convert on open) - out of scope.
 
+## RAW previews (searched 2026-11-10, T-053)
+Searches in DESIGN 1. (R) = named, not read yet. Spike S7 measures the three readers D-286 names.
+- rawler (dnglab/dnglab, LGPL-2.1, Rust, 0.8.0; HEAD e98ce45 2026-11-10) - READ 2026-11-10
+  (rawler/src/decoders/mod.rs, cr3.rs): a decoder per format with `thumbnail_image`,
+  `preview_image` and `full_image`, each returning a decoded `DynamicImage` (the image crate's
+  JPEG decoder, not libjpeg-turbo); CR3's preview is the `PreviewBig` track's sample. Avoid:
+  about 30 direct dependencies (rayon, serde, toml, chrono, libflate, memmap2, ...).
+- libopenraw (gitlab.freedesktop.org/libopenraw, LGPL-3.0-or-later, Rust since 0.4.0, still
+  alpha-14; HEAD f18f7c8 2026-10-04; Arch extra has the C 0.3.7) - READ 2026-11-10
+  (src/rawfile.rs): `thumbnail_sizes()` lists each embedded preview by its long side,
+  `thumbnail(size)` picks the smallest at least that big, else the biggest smaller one. Avoid:
+  an alpha; nalgebra, rayon, jxl, jpeg-decoder pulled in.
+- LibRaw (Arch extra 0.22.3, installed; libraw.org; LGPL-2.1 or CDDL-1.0) (R):
+  `libraw_unpack_thumb` / `simple_dcraw -e`, the library Geeqie, nomacs, swayimg and libvips
+  link for RAW.
+- exiftool (`-b -PreviewImage` / `-JpgFromRaw`) (R); dcraw (`-e`, Arch extra 9.28) (R); exiv2
+  (`-ep`, installed 0.28.9) (R); raw_preview_rs (LibRaw linked statically) (R); rsraw (LibRaw
+  bindings) (R); rawloader (pedrocr, decodes the sensor data, no previews) (R); nom-exif (EXIF
+  only) (R); raw-preview-extractor (PHP, a TIFF / ISO-BMFF walk without decoding) (R); LibRaw's
+  RawPreviewExtractor (R).
+
 ## Comic readers (searched 2026-11-06, T-086)
 Searches in DESIGN 1. (R) = named, not read yet. mcomix, YACReader and pqiv are rows above
 (STUDIED).
