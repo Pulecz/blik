@@ -656,6 +656,69 @@ fn plan_rawsplit(inputs: &[Input], rule: &CompanionRule) -> Plan {
     out
 }
 
+/// A plan of `moves` already made once (T-227's redo after an undo): the same moves again.
+pub fn plan_of(moves: Vec<Move>) -> Plan {
+    let images = moves.iter().filter(|m| !m.companion).count();
+    Plan {
+        moves,
+        images,
+        ..Plan::default()
+    }
+}
+
+/// What a plan skipped, for a status line: `2 skipped (no capture date 1, already named 1)`, empty
+/// when nothing was.
+pub fn skipped_line(plan: &Plan) -> String {
+    let mut why = Vec::new();
+    for (n, what) in [
+        (plan.undated, "no capture date"),
+        (plan.in_place, "already named"),
+        (plan.not_utf8, "non-UTF-8 name"),
+        (plan.no_genre, "no genre"),
+    ] {
+        if n > 0 {
+            why.push(format!("{what} {n}"));
+        }
+    }
+    let total = plan.undated + plan.in_place + plan.not_utf8 + plan.no_genre;
+    if total == 0 {
+        String::new()
+    } else {
+        format!("{total} skipped ({})", why.join(", "))
+    }
+}
+
+/// F2's plan on the status line (T-227, D-281): `rename 12 (+3 companions): P1.jpg -> 2026...jpg
+/// ... Enter renames, Esc cancels`, with what was skipped; `None` when nothing would move.
+pub fn rename_line(plan: &Plan) -> Option<String> {
+    let first = plan.moves.iter().find(|m| !m.companion)?;
+    let name = |p: &Path| {
+        p.file_name().map_or_else(
+            || p.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        )
+    };
+    let companions = plan.moves.iter().filter(|m| m.companion).count();
+    let more = if plan.images > 1 { " ..." } else { "" };
+    let with = if companions > 0 {
+        format!(" (+{companions} companions)")
+    } else {
+        String::new()
+    };
+    let skipped = skipped_line(plan);
+    let skipped = if skipped.is_empty() {
+        String::new()
+    } else {
+        format!(", {skipped}")
+    };
+    Some(format!(
+        "rename {}{with}: {} -> {}{more}{skipped}  Enter renames, Esc cancels",
+        plan.images,
+        name(&first.from),
+        name(&first.to)
+    ))
+}
+
 /// The result of [`apply`].
 #[derive(Debug, Default)]
 pub struct Applied {
@@ -896,6 +959,36 @@ pub fn undo(log: &Path) -> Result<Undone, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rename_line_says_the_count_the_first_name_and_the_skipped() {
+        let mv = |from: &str, to: &str, companion| Move {
+            from: PathBuf::from(from),
+            to: PathBuf::from(to),
+            companion,
+        };
+        let mut plan = plan_of(vec![
+            mv("/d/P1.jpg", "/d/20261007_143205_P1.jpg", false),
+            mv("/d/P1.jpg.xmp", "/d/20261007_143205_P1.jpg.xmp", true),
+            mv("/d/P2.jpg", "/d/20261007_143300_P2.jpg", false),
+        ]);
+        assert_eq!(plan.images, 2);
+        assert_eq!(
+            rename_line(&plan).as_deref(),
+            Some("rename 2 (+1 companions): P1.jpg -> 20261007_143205_P1.jpg ...  Enter renames, Esc cancels")
+        );
+        plan.undated = 1;
+        plan.in_place = 2;
+        assert_eq!(
+            skipped_line(&plan),
+            "3 skipped (no capture date 1, already named 2)"
+        );
+        assert!(rename_line(&plan)
+            .unwrap()
+            .contains(", 3 skipped (no capture date 1, already named 2)"));
+        assert_eq!(rename_line(&Plan::default()), None);
+        assert_eq!(skipped_line(&Plan::default()), "");
+    }
     use crate::encode::{self, Format, Meta, Settings};
 
     fn scratch(name: &str) -> PathBuf {

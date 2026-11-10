@@ -24,6 +24,12 @@ pub enum Action {
     Export(crate::batch::Export),
     /// Save a copy as (T-079): undo trashes the copy while unchanged.
     Saved(crate::save::Saved),
+    /// A rename from the GUI (T-227, D-281): undo reverses the moves of the organize log at `log`
+    /// (`organize::undo`), refusing a file that changed since.
+    Renamed {
+        log: std::path::PathBuf,
+        moves: Vec<crate::organize::Move>,
+    },
 }
 
 /// One redoable action: what an undo brought back.
@@ -35,6 +41,8 @@ pub enum Redo {
     Export(crate::batch::Export),
     /// Bring a saved copy back from the trash (T-079).
     Saved(crate::save::Saved),
+    /// Rename again what an undo put back (T-227), with a new log.
+    Renamed(Vec<crate::organize::Move>),
 }
 
 struct Entry {
@@ -144,7 +152,7 @@ fn action_memory(a: &Action) -> u64 {
     match a {
         Action::Edit(r) => memory_bytes(r),
         Action::Edits(rs) => rs.iter().map(memory_bytes).sum(),
-        Action::Cull(_) | Action::Export(_) | Action::Saved(_) => 0,
+        Action::Cull(_) | Action::Export(_) | Action::Saved(_) | Action::Renamed { .. } => 0,
     }
 }
 
@@ -152,7 +160,7 @@ fn redo_memory(r: &Redo) -> u64 {
     match r {
         Redo::Edit(e) => memory_bytes(e),
         Redo::Edits(es) => es.iter().map(memory_bytes).sum(),
-        Redo::Cull(_) | Redo::Export(_) | Redo::Saved(_) => 0,
+        Redo::Cull(_) | Redo::Export(_) | Redo::Saved(_) | Redo::Renamed(_) => 0,
     }
 }
 

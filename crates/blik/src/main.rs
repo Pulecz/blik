@@ -53,6 +53,7 @@ mod grid;
 #[cfg(feature = "ipc")]
 mod ipc;
 mod list_filter;
+mod rename;
 mod signals;
 mod spreads;
 #[cfg(all(feature = "ipc", feature = "video"))]
@@ -507,6 +508,12 @@ struct App {
     list_filter: list_filter::FilterRun,
     /// shift+o's order while `sharp_base` is set: sharpest first, or by colour (T-232, D-280).
     sort_by: SortBy,
+    /// T-227 (D-281): F2's rename, planning, waiting for Enter or moving files.
+    rename: Option<rename::RenameRun>,
+    /// `[organize] rename_pattern` (D-272), F2's pattern.
+    rename_pattern: String,
+    /// The genre plugin is on (`[plugins] wasm` and `genre`, a `wasm` build): `{genre}` works.
+    genre_on: bool,
     /// The pass's width: `[perf] thumb_workers`, the same kind of work (D-257).
     #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
     sharp_workers: usize,
@@ -1103,6 +1110,8 @@ impl App {
         let cache_bytes = loaded.cache_mb * 1024 * 1024;
         let cull_arm_on_start = loaded.cull_arm_on_start;
         let companions = loaded.cull_companions;
+        let rename_pattern = loaded.organize_rename_pattern.clone();
+        let genre_on = cfg!(feature = "wasm") && loaded.plugins_wasm && loaded.plugins_genre;
         let rotate_keeps_mtime = loaded.edit_rotate_keeps_mtime;
         let jpeg_lossy_fallback = loaded.edit_jpeg_lossy_fallback;
         let jpeg_fallback_quality = loaded.edit_jpeg_fallback_quality;
@@ -1284,6 +1293,9 @@ impl App {
             sharp_base: None,
             list_filter: list_filter::FilterRun::default(),
             sort_by: SortBy::Sharp,
+            rename: None,
+            rename_pattern,
+            genre_on,
             sharp_len: 0,
             sharp_workers: thumb_workers,
             #[cfg(feature = "wasm")]
@@ -1597,6 +1609,10 @@ impl App {
     /// it was planned on until it lands, so anything else that writes files or replaces the list is
     /// refused meanwhile (said in the status line). Viewing, riffling, zoom and the grid stay live.
     fn disk_busy(&mut self) -> bool {
+        if matches!(self.rename, Some(rename::RenameRun::Working(_))) {
+            self.alert("still renaming ... - wait for it to finish".to_string());
+            return true;
+        }
         let text = match (&self.cull, &self.edit_run) {
             (Some(r), _) => format!(
                 "still {} {}/{} ... - wait for it to finish",
@@ -1668,6 +1684,7 @@ impl App {
             || self.help.is_some()
             || self.first_run
             || self.tree.recent_open()
+            || self.rename_waits()
     }
 
     /// The slideshow waits for a video cell's one full play (T-209, D-262); never without videos.
@@ -2079,6 +2096,10 @@ impl App {
         self.sort_by = SortBy::Sharp;
         // T-200: a new list starts unfiltered; the hidden items named the old one
         self.list_filter = list_filter::FilterRun::default();
+        // T-227: a plan waiting for Enter belonged to the list that was shown
+        if self.rename_waits() {
+            self.rename = None;
+        }
     }
 
     /// Open a comic book from a folder's list, the Open dialog or the start (T-182, D-237): its pages
@@ -3476,6 +3497,7 @@ impl App {
                 let job = cull::plan_undo(&mut Some(op), attached);
                 self.run_cull(job, CullAfter::Undo { attached }, ctx);
             }
+            Action::Renamed { log, moves } => self.rename_undo(log, moves, attached, ctx),
             Action::Saved(saved) => match blik_core::save::undo(&saved) {
                 Ok((msg, trashed)) => {
                     if self.verbose {
@@ -3547,6 +3569,7 @@ impl App {
                 let job = cull::plan_redo(&self.playlist, &r, &self.companions);
                 self.run_cull(job, CullAfter::Redo, ctx);
             }
+            Redo::Renamed(moves) => self.rename_redo(moves, ctx),
             Redo::Saved(saved) => match blik_core::save::redo(&saved) {
                 Ok((msg, back)) => {
                     if self.verbose {
@@ -4982,7 +5005,7 @@ impl App {
             Command::MarkBelow => self.mark_below(),
             Command::MarkDupesKeepSharpest => self.mark_dupes_keep_sharpest(ctx),
             Command::FilterNext => self.filter_next(ctx),
-            Command::RenameMarked => {}
+            Command::RenameMarked => self.rename_marked(ctx),
             // Enter on a comic book in a folder's list opens it, on a picture it toggles the grid
             // (T-182, D-237: the owner's choice of two meanings for one key).
             Command::ToggleGrid => match self.book_under_cursor() {
@@ -6148,6 +6171,14 @@ impl App {
                 }
             }
         }
+        // F2's plan owns the keyboard while it waits (T-227): Enter renames, any other key drops it;
+        // sampled before, so the Enter that renames never reaches the command loop
+        let rename_owned_keys = self.rename_waits();
+        if rename_owned_keys && !self.exit_dialog && !menu_open {
+            if let Some((chord, _)) = chords.iter().find(|(_, repeat)| !repeat) {
+                self.rename_key(chord.key == Key::Enter && chord.mods == Mods::NONE, &ctx);
+            }
+        }
         // The first-run question owns the keyboard (D-125): 1-4 show a mode behind it, Enter writes
         // the shown one, Esc writes minimal (H-59).
         let first_run_owned_keys = self.first_run;
@@ -6211,6 +6242,7 @@ impl App {
                 || first_run_owned_keys
                 || self.first_run
                 || self.dialog.is_some()
+                || rename_owned_keys
             {
                 break;
             }
@@ -6412,6 +6444,7 @@ impl App {
         self.poll_cull(&ctx);
         self.poll_sharpness();
         self.poll_filter();
+        self.poll_rename();
         self.poll_edit(&ctx);
         // Keys and the slideshow may have moved what a controller observes (T-063).
         #[cfg(feature = "ipc")]

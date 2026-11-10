@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0289 | 2026-11-10 | T-227: F2 renames the marked pictures by `[organize] rename_pattern`: plan on the status line, Enter, u / U | (this) | D-281 |
 | 0288 | 2026-11-10 | T-232: shift+o steps own -> sharpest -> by colour (the largest swatch's hue, greys last) | (this) | D-280 |
 | 0287 | 2026-11-10 | T-200: ctrl+f filters the list (rated, labelled, no screenshots); hidden pictures wait aside and come back in order | (this) | D-279 |
 | 0286 | 2026-11-10 | T-229: a video's info names an MP4 as MP4 (the demuxer list cut to the extension's entry), single video and tiles | (this) | none |

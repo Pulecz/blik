@@ -52,6 +52,10 @@ focus guard. Three windows:
   order.
 - CO (T-232, D-280): a folder of blue, grey, red, green and yellow pictures: shift+o twice orders them
   by colour (red, yellow, green, blue, then the grey), shift+o again back to the folder's order.
+- RN (T-227, D-281): three JPEGs with EXIF capture dates (one with an `.xmp` beside it) and a PNG
+  without one: m on two, F2 shows the plan (2 images, 1 companion), Esc drops it (nothing moved);
+  F2 again and Enter renames both and the sidecar by the default pattern, the list follows; u puts
+  the old names back, U renames again; F2 on the PNG says it has no capture date.
 
 CASES=list runs only the 0.6.83 list cases (the filter, the colour order, F2, the info levels).
 
@@ -644,6 +648,7 @@ def list_cases(rig, kb, drv):
     """The 0.6.83 list cases: FA .. FE the filter (T-200), CO the colour order (T-232)."""
     filter_cases(rig, kb, drv)
     colour_cases(rig, kb, drv)
+    rename_cases(rig, kb, drv)
 
 
 def names_of(sock):
@@ -659,6 +664,83 @@ def names_of(sock):
     ipc(sock, "set_property", "playlist-pos", 0)
     time.sleep(0.1)
     return out
+
+
+def rename_cases(rig, kb, drv):
+    """RN (T-227): F2's plan, Esc, Enter, u and U on generated JPEGs with EXIF dates."""
+    from PIL import Image  # noqa: PLC0415
+    folder = SCRATCH / "rename"
+    folder.mkdir(exist_ok=True)
+    for old in folder.iterdir():
+        old.unlink()
+    dates = {"p1": "2026:10:07 14:32:05", "p2": "2026:10:07 14:33:00", "p3": "2026:10:08 09:00:00"}
+    for name, when in dates.items():
+        exif = Image.Exif()
+        exif.get_ifd(0x8769)[0x9003] = when  # DateTimeOriginal
+        Image.new("RGB", (640, 480), (90, 120, 150)).save(folder / f"{name}.jpg", exif=exif.tobytes())
+    xmp_sidecar(folder / "p1.jpg", rating=2)
+    Image.new("RGB", (640, 480), (150, 90, 60)).save(folder / "z.png")
+    env = rig.env_for("blik-RN", fresh=True)
+    conf = SCRATCH / "RN.toml"
+    conf.write_text('[ui]\nchrome = "minimal"\n')
+    sock = SCRATCH / "RN.sock"
+    sock.unlink(missing_ok=True)
+    b = Blik(env, "--config", str(conf), f"--input-ipc-server={sock}", str(folder))
+
+    def tap(key):
+        if focused_pid(drv) != b.proc.pid:
+            raise RuntimeError(f"blik is not focused - {key} not sent")
+        kb.tap(key)
+
+    def after(key, prefix, timeout=5):
+        seen = len(b.out)
+        tap(key)
+        return wait_for(lambda: next((ln for ln in b.out[seen:] if ln.startswith(prefix)), None), timeout)
+
+    def files():
+        return sorted(x.name for x in folder.iterdir())
+
+    before = ["p1.jpg", "p1.jpg.xmp", "p2.jpg", "p3.jpg", "z.png"]
+    renamed = ["20261007_143205_p1.jpg", "20261007_143205_p1.jpg.xmp", "20261007_143300_p2.jpg", "p3.jpg", "z.png"]
+    try:
+        if not (check("RN: first paint", wait_for(lambda: b.line("blik: first-paint"), 15))
+                and check("RN: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5))):
+            return
+        tap("m")
+        tap("Right")
+        time.sleep(0.2)
+        tap("m")
+        plan = after("F2", "blik: rename plan ")
+        check(f"RN: F2 plans the two marked with p1's sidecar ({plan})",
+              plan == "blik: rename plan 2 images 1 companions: p1.jpg -> 20261007_143205_p1.jpg", str(plan))
+        gone = after("Escape", "blik: rename cancelled")
+        time.sleep(0.3)
+        check("RN: Esc drops the plan, nothing moved", gone is not None and files() == before, str(files()))
+        after("F2", "blik: rename plan ")
+        done = after("Return", "blik: rename applied ")
+        time.sleep(0.3)
+        check(f"RN: Enter renames both and the sidecar ({done})",
+              done == "blik: rename applied 3 moved 0 failed" and files() == renamed, str(files()))
+        names = names_of(sock)
+        check(f"RN: the list follows the new names ({names})",
+              names == ["20261007_143205_p1.jpg", "20261007_143300_p2.jpg", "p3.jpg", "z.png"], str(names))
+        undone = after("u", "blik: rename undone ")
+        time.sleep(0.3)
+        check(f"RN: u puts the old names back ({undone})",
+              undone == "blik: rename undone 3 restored 0 refused" and files() == before, str(files()))
+        check("RN: the list has the old names again", names_of(sock) == ["p1.jpg", "p2.jpg", "p3.jpg", "z.png"],
+              str(names_of(sock)))
+        again = after("shift+u", "blik: rename applied ")
+        time.sleep(0.3)
+        check(f"RN: U renames again ({again})", again is not None and files() == renamed, str(files()))
+        tap("shift+m")
+        ipc(sock, "set_property", "playlist-pos", 3)
+        time.sleep(0.3)
+        none = after("F2", "blik: rename: nothing to rename")
+        check(f"RN: F2 on a picture without a capture date says so ({none})",
+              none == "blik: rename: nothing to rename, 1 skipped (no capture date 1)", str(none))
+    finally:
+        b.stop()
 
 
 def colour_cases(rig, kb, drv):
