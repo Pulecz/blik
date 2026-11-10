@@ -4192,6 +4192,95 @@ def info_part(rig, kb):
         b.stop()
 
 
+def tileorder_part(rig, kb):
+    """T-225 (D-275): the tiles' order. Three tiles from helpers (each its own socket) in `best`: alt+b gives the
+    focused third tile the big place (place 1) and the focus stays on it; alt+shift+right swaps it with its
+    neighbour, the focus moving with it; in `centre` alt+b gives the middle (place 2); `["blik", "tile_big"]` on a
+    tile's own socket moves that tile, not the focused one, and the tile's socket stays its own (`focused`)."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "tileorder"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    clips = []
+    for i in range(3):
+        n = folder / f"o{i + 1}.mkv"
+        os.link(CLIPS / "h264-1080p60.mkv", n)
+        clips.append(n)
+    env = rig.env_for("blik-video-tileorder", fresh=True)
+    cfg = str(config("tileorder"))
+    win = folder / "w.sock"
+    socks = [folder / f"t{k}.sock" for k in range(1, 4)]
+    w = Proc([str(BLIK), "--verbose", "--tiles=best", "--config", cfg, f"--input-ipc-server={win}"], env)
+    helpers, ipcs = [], []
+
+    def tap(k):
+        if not has_focus(drv, w):
+            raise RuntimeError(f"tileorder: blik is not focused - {k} not sent")
+        kb.tap(k)
+
+    def moved(mark):
+        """The `blik: tile N to place P` lines since `mark`: [(N, P)]."""
+        return [(int(m.group(1)), int(m.group(2))) for m in
+                (re.match(r"blik: tile (\d+) to place (\d+)", x) for x in w.out[mark:]) if m]
+
+    try:
+        wipc = Ipc(win, timeout=10)
+        ipcs.append(wipc)
+        for k, c in enumerate(clips, 1):
+            helpers.append(Proc([str(BLIK), f"--tile-into={win}", "--config", cfg,
+                                 f"--input-ipc-server={socks[k - 1]}", str(c)], env))
+            wait_for(lambda: len(tile_rects(w)[2]) == k, 20)
+        wait_for(lambda: has_focus(drv, w), 10)
+        for _ in range(3):
+            if tile_rects(w)[0] == 2:
+                break
+            tap("Tab")
+            time.sleep(0.5)
+        mark = len(w.out)
+        tap("alt+b")
+        big = wait_for(lambda: moved(mark), 3)
+        at0 = wait_for(lambda: tile_rects(w)[0] == 0, 3)
+        check("tileorder: alt+b in best gives the focused third tile place 1, the focus with it",
+              big and moved(mark)[0] == (3, 1) and at0, (moved(mark), tile_rects(w)[0]))
+        mark = len(w.out)
+        tap("alt+shift+right")
+        wait_for(lambda: moved(mark), 3)
+        m = moved(mark)
+        follows = wait_for(lambda: m and tile_rects(w)[0] == m[0][1] - 1, 3)
+        check("tileorder: alt+shift+right swaps it with its neighbour, the focus moving with it",
+              bool(m) and m[0][0] == 3 and m[0][1] > 1 and follows, (m, tile_rects(w)[0]))
+        wipc.cmd("set_property", "blik-tiles-layout", "centre")
+        wait_for(lambda: any(" centre focus " in x for x in w.lines("blik: tiles ")), 3)
+        for _ in range(3):
+            if tile_rects(w)[0] == 0:
+                break
+            tap("Tab")
+            time.sleep(0.5)
+        mark = len(w.out)
+        tap("alt+b")
+        wait_for(lambda: moved(mark), 3)
+        m = moved(mark)
+        check("tileorder: in centre alt+b gives the focused tile the middle (place 2)",
+              bool(m) and m[0][1] == 2 and wait_for(lambda: tile_rects(w)[0] == 1, 3), (m, tile_rects(w)[0]))
+        in_middle = m[0][0] if m else 0
+        other = next(k for k in (1, 2, 3) if k != in_middle)
+        own = Ipc(socks[other - 1], timeout=10)
+        ipcs.append(own)
+        mark = len(w.out)
+        own.cmd("blik", "tile_big")
+        wait_for(lambda: moved(mark), 3)
+        m = moved(mark)
+        mine = wait_for(lambda: own.get("focused") is True, 3)
+        check("tileorder: `blik tile_big` on a tile's own socket moves that tile to the middle, its socket its own",
+              bool(m) and m[0] == (other, 2) and mine, (m, other, own.get("focused")))
+    finally:
+        for ip in ipcs:
+            ip.close()
+        w.stop()
+        for h in helpers:
+            h.stop()
+
+
 PART_AREAS = {
     "keys": [_VIDEO, _MAIN, "crates/blik-core/src/input.rs"],
     "quiet": [_VIDEO],
@@ -4225,6 +4314,7 @@ PART_AREAS = {
     "mute": _TILES + [_MAIN],
     "signal": _TILES + [_MAIN, "crates/blik/src/signals.rs"],
     "info": [_VIDEO, _MAIN, "crates/blik-core/src/input.rs", "crates/blik-core/src/config.rs"],
+    "tileorder": _TILES + ["crates/blik-core/src/input.rs", "crates/blik-core/src/collage.rs"],
     # input.rs: the collage's keys on a video (collage_video_takes, w on a video, D-264)
     "collagevideo": [_VIDEO, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
                      "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
@@ -4233,7 +4323,8 @@ PART_AREAS = {
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesock", "tilehttp", "viewtile", "viewmem",
-              "thumbnames", "logfile", "redraw", "arustiles", "tilechurn", "mute", "signal", "info", "collagevideo", "cc0")
+              "thumbnames", "logfile", "redraw", "arustiles", "tilechurn", "mute", "signal", "info", "tileorder", "collagevideo",
+              "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem")
 
 
@@ -4315,6 +4406,7 @@ def main():
                  "mute": lambda: mute_part(rig, kb, ptr),
                  "signal": lambda: signal_part(rig),
                  "info": lambda: info_part(rig, kb),
+                 "tileorder": lambda: tileorder_part(rig, kb),
                  "collagevideo": lambda: collagevideo_part(rig, kb, ptr),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0, load, parity and viewmem

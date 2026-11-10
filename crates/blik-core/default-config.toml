@@ -29,7 +29,8 @@
 #   compare_link_mode) | collage (and under [keys.collage]: collage_left collage_right collage_up
 #   collage_down collage_page_next collage_page_prev collage_more collage_fewer collage_layout
 #   collage_slideshow_mode collage_open) | tiles (and under [keys.tiles]: tile_next tile_prev
-#   tile_left tile_right tile_up tile_down tile_fill tile_close tiles_layout) |
+#   tile_left tile_right tile_up tile_down tile_fill tile_close tiles_layout tile_big tile_move_left
+#   tile_move_right tile_move_up tile_move_down) |
 #   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
 #   pan_left pan_right pan_up pan_down | trash delete_permanent undo redo | mark_toggle mark_clear |
 #   sort_next mark_below mark_dupes_keep_sharpest (sort by sharpness, mark the less sharp, mark
@@ -240,6 +241,13 @@ tab = "tile_next"
 "alt+enter" = "tile_fill"
 q = "tile_close"
 "alt+l" = "tiles_layout"
+# the order (D-275): alt+b gives the focused tile the big place (best's first cell, centre's middle,
+# grid's first); alt+shift+arrows swap it with its neighbour that way
+"alt+b" = "tile_big"
+"alt+shift+left" = "tile_move_left"
+"alt+shift+right" = "tile_move_right"
+"alt+shift+up" = "tile_move_up"
+"alt+shift+down" = "tile_move_down"
 "shift+w" = "tiles"
 f10 = "menu_bar"
 f11 = "toggle_fullscreen"

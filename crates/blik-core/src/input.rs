@@ -126,6 +126,14 @@ pub enum Command {
     TileClose,
     /// The tiles' next layout: grid -> centre -> best (T-170, D-229).
     TilesLayout,
+    /// The focused tile takes the layout's big place: best's first cell, centre's middle, grid's
+    /// first (T-225, D-275).
+    TileBig,
+    /// The focused tile swaps places with its neighbour that way; the focus moves with it (D-275).
+    TileMoveLeft,
+    TileMoveRight,
+    TileMoveUp,
+    TileMoveDown,
     /// The slideshow interval `[view] slideshow_step` seconds longer / shorter (mpv's `[` / `]`).
     SlideshowSlower,
     SlideshowFaster,
@@ -377,6 +385,11 @@ impl Command {
             Command::TileFill => "tile_fill",
             Command::TileClose => "tile_close",
             Command::TilesLayout => "tiles_layout",
+            Command::TileBig => "tile_big",
+            Command::TileMoveLeft => "tile_move_left",
+            Command::TileMoveRight => "tile_move_right",
+            Command::TileMoveUp => "tile_move_up",
+            Command::TileMoveDown => "tile_move_down",
             Command::SlideshowSlower => "slideshow_slower",
             Command::SlideshowFaster => "slideshow_faster",
             Command::SlideshowShuffle => "slideshow_shuffle",
@@ -467,7 +480,8 @@ impl Command {
             | CollageRight | CollageUp | CollageDown | CollagePageNext | CollagePagePrev
             | CollageSlideshowMode | CollageOpen => "collage",
             TilesToggle | TileNext | TilePrev | TileLeft | TileRight | TileUp | TileDown
-            | TileFill | TileClose | TilesLayout => "tiles",
+            | TileFill | TileClose | TilesLayout | TileBig | TileMoveLeft | TileMoveRight
+            | TileMoveUp | TileMoveDown => "tiles",
             Trash
             | DeletePermanent
             | MarkToggle
@@ -613,6 +627,11 @@ impl FromStr for Command {
             "tile_fill" => Command::TileFill,
             "tile_close" => Command::TileClose,
             "tiles_layout" => Command::TilesLayout,
+            "tile_big" => Command::TileBig,
+            "tile_move_left" => Command::TileMoveLeft,
+            "tile_move_right" => Command::TileMoveRight,
+            "tile_move_up" => Command::TileMoveUp,
+            "tile_move_down" => Command::TileMoveDown,
             "slideshow_slower" => Command::SlideshowSlower,
             "slideshow_faster" => Command::SlideshowFaster,
             "slideshow_shuffle" => Command::SlideshowShuffle,
@@ -1542,6 +1561,12 @@ impl Keymap {
             (p(Char('q')), TileClose),
             // mpv 0.41 binds no Alt+l (D-229)
             (a(Char('l')), TilesLayout),
+            // the tiles' order (T-225, D-275): mpv 0.41 binds no Alt+b and no Alt+Shift+arrows
+            (a(Char('b')), TileBig),
+            (as_(Left), TileMoveLeft),
+            (as_(Right), TileMoveRight),
+            (as_(Up), TileMoveUp),
+            (as_(Down), TileMoveDown),
             (s(Char('w')), TilesToggle),
             (p(F(10)), MenuBar),
             (p(F(11)), ToggleFullscreen),

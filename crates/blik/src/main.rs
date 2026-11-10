@@ -4656,7 +4656,12 @@ impl App {
             | Command::TileDown
             | Command::TileFill
             | Command::TileClose
-            | Command::TilesLayout => {
+            | Command::TilesLayout
+            | Command::TileBig
+            | Command::TileMoveLeft
+            | Command::TileMoveRight
+            | Command::TileMoveUp
+            | Command::TileMoveDown => {
                 #[cfg(feature = "video")]
                 self.tiles_command(cmd, ctx);
                 #[cfg(not(feature = "video"))]

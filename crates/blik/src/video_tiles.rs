@@ -240,6 +240,38 @@ impl Tiles {
         }
     }
 
+    /// The focused tile and the tile at `to` swap places in the layout (T-225, D-275); the focus goes
+    /// with the moved tile, each tile keeps its core, socket, sound and mute.
+    fn swap_focused(&mut self, to: usize, verbose: bool) {
+        let from = self.focus;
+        if to == from || to >= self.tiles.len() {
+            return;
+        }
+        self.tiles.swap(from, to);
+        self.focus = to;
+        self.sound_for = None;
+        self.pressed = None;
+        if verbose {
+            println!(
+                "blik: tile {} to place {} (tile {} to place {})",
+                self.tiles[to].n,
+                to + 1,
+                self.tiles[from].n,
+                from + 1
+            );
+        }
+    }
+
+    /// The layout's big place (D-275): centre's middle cell, else the first (best's big one, grid's
+    /// top left).
+    fn big_place(&self) -> usize {
+        if self.layout == Layout::Centre && self.tiles.len() > 1 {
+            1
+        } else {
+            0
+        }
+    }
+
     fn close_all(&mut self, verbose: bool) {
         while !self.tiles.is_empty() {
             let last = self.tiles.len() - 1;
@@ -616,6 +648,25 @@ impl App {
                 let panes: Vec<Pane> = t.tiles.iter().map(|tile| to_pane(tile.rect)).collect();
                 if let Some(j) = collage::neighbour(&panes, t.focus, dir) {
                     t.focus = j;
+                }
+            }
+            Command::TileBig => {
+                let to = t.big_place();
+                t.swap_focused(to, verbose);
+            }
+            Command::TileMoveLeft
+            | Command::TileMoveRight
+            | Command::TileMoveUp
+            | Command::TileMoveDown => {
+                let dir = match cmd {
+                    Command::TileMoveLeft => Dir::Left,
+                    Command::TileMoveRight => Dir::Right,
+                    Command::TileMoveUp => Dir::Up,
+                    _ => Dir::Down,
+                };
+                let panes: Vec<Pane> = t.tiles.iter().map(|tile| to_pane(tile.rect)).collect();
+                if let Some(j) = collage::neighbour(&panes, t.focus, dir) {
+                    t.swap_focused(j, verbose);
                 }
             }
             Command::TileFill => {
@@ -1155,6 +1206,23 @@ mod socket {
                     ctx.request_repaint();
                     Ok(Value::Null)
                 }
+                // the tiles' order on a tile's own socket acts on that tile (T-225, D-275)
+                IpcCommand::Blik(
+                    c @ (blik_core::Command::TileBig
+                    | blik_core::Command::TileMoveLeft
+                    | blik_core::Command::TileMoveRight
+                    | blik_core::Command::TileMoveUp
+                    | blik_core::Command::TileMoveDown),
+                ) => {
+                    if let Some(t) = self.video_tiles.as_mut() {
+                        if let Some(i) = t.tiles.iter().position(|x| x.n == n) {
+                            t.focus = i;
+                            t.sound_for = None;
+                        }
+                    }
+                    self.tiles_command(c, ctx);
+                    Ok(Value::Null)
+                }
                 IpcCommand::Blik(c) => {
                     self.execute(c, ctx);
                     Ok(Value::Null)
@@ -1290,6 +1358,38 @@ mod tests {
         t.filled = true;
         assert_eq!(t.hit(egui::pos2(50.0, 50.0), area), Some(1));
         assert_eq!(t.shown(0, area), None);
+    }
+
+    #[test]
+    fn the_big_place_and_a_swap_move_the_tile_and_the_focus_with_it() {
+        let cells = [
+            r(0.0, 0.0, 10.0, 10.0),
+            r(10.0, 0.0, 10.0, 10.0),
+            r(20.0, 0.0, 10.0, 10.0),
+        ];
+        let mut t = tiles_of(&cells);
+        // best and grid: the first place; centre: the middle (D-275)
+        t.layout = Layout::Best;
+        assert_eq!(t.big_place(), 0);
+        t.layout = Layout::Centre;
+        assert_eq!(t.big_place(), 1);
+        t.layout = Layout::Best;
+        t.focus = 2;
+        t.sound_for = Some(2);
+        let to = t.big_place();
+        t.swap_focused(to, false);
+        let order: Vec<usize> = t.tiles.iter().map(|x| x.n).collect();
+        assert_eq!((order, t.focus, t.sound_for), (vec![3, 2, 1], 0, None));
+        // a swap with itself or past the end changes nothing
+        t.swap_focused(0, false);
+        t.swap_focused(9, false);
+        assert_eq!(t.tiles.iter().map(|x| x.n).collect::<Vec<_>>(), [3, 2, 1]);
+        // the tile in the big place moves on with the next swap, the focus with it
+        t.swap_focused(1, false);
+        assert_eq!(
+            (t.tiles.iter().map(|x| x.n).collect::<Vec<_>>(), t.focus),
+            (vec![2, 3, 1], 1)
+        );
     }
 
     #[test]
