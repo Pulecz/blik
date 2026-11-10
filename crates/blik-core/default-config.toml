@@ -565,6 +565,9 @@ q = "quit"
 # fullscreen_fit = "fit"      # the scale mode F11 switches to: fit | actual | width | height | fill
 # strip_detect = true         # a tall strip (height >= 3 x width and >= 3000 px) opens fitted to the
 #                             # width at its top: the wheel scrolls, ctrl+wheel zooms; false = as any picture
+# colour_management = true    # T-052: a picture whose embedded profile is not sRGB (Adobe RGB, Display
+#                             # P3, ...) shows converted to sRGB, in the viewer and the grid; HDR (PQ / HLG)
+#                             # and CMYK show as decoded with a note; false = every picture as decoded
 
 # Collage (`w`, T-065): `count` pictures on a page (1 .. 24; + / - change it), `layouts` the order `v`
 #   cycles them in: "justified" (rows of equal height), "grid" (equal cells), "masonry" (equal-width
@@ -579,18 +582,19 @@ q = "quit"
 #   `full_fields` (full), the third hides it; in the viewer and the grid. Each list chooses which lines
 #   show, in order. Available field names:
 #   name index path dims format size mtime zoom rotation frame
+#   colour (what colour management did: "Display P3 -> sRGB", "sRGB", "no profile"; viewer only)
 #   camera lens exposure aperture iso focal taken (from the file's EXIF; taken = the capture date)
 #   rating label (from the XMP sidecar, `[plugins] xmp`)
 #   plugins (the plugins' lines, the histogram and the swatches; `[plugins]` turns each on or off)
 #   (rotation appears only when the view is rotated; frame only on an animated gif/webp; size and mtime
 #   stat the file; mtime is shown in UTC; size in KiB/MiB, 1024-based; a field the picture has no
-#   value for shows no line; zoom, rotation, frame and plugins show in the viewer only). An empty list
+#   value for shows no line; zoom, rotation, frame, colour and plugins show in the viewer only). An empty list
 #   hides the overlay content. The defaults (used when [info] is absent) are:
 # [info]
 # fields = ["name", "index", "dims", "format", "size", "zoom", "rotation", "frame"]
-# full_fields = ["name", "index", "path", "dims", "format", "size", "mtime", "zoom", "rotation", "frame",
-#                "camera", "lens", "exposure", "aperture", "iso", "focal", "taken", "rating", "label",
-#                "plugins"]
+# full_fields = ["name", "index", "path", "dims", "format", "colour", "size", "mtime", "zoom", "rotation",
+#                "frame", "camera", "lens", "exposure", "aperture", "iso", "focal", "taken", "rating",
+#                "label", "plugins"]
 # `video_fields` does the same for a video's `i` overlay (shift+i shows mpv's own stats page instead);
 #   its names: name index dims format size mtime time fps bitrate audio hwdec colour (format = the
 #   container and the video codec; audio = its codec and channels; hwdec = the decoder in use, "no" for

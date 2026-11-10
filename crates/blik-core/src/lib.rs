@@ -11,6 +11,7 @@ pub mod check;
 pub mod chrome;
 pub mod clipboard;
 pub mod collage;
+pub mod colour;
 pub mod compare;
 pub mod config;
 pub mod counts;
@@ -228,6 +229,9 @@ pub struct Frames {
     /// Why the file is damaged although it decoded (a cut-off JPEG: zune-jpeg pads it silently,
     /// spike S12) - the viewer shows it on screen (T-045). `None` for an intact file.
     pub damage: Option<String>,
+    /// What the viewer's colour management did (T-052, D-285); `None` where it did not run (the
+    /// batch commands, the plugins' copies).
+    pub colour: Option<crate::colour::Colour>,
 }
 
 impl Frames {
@@ -236,6 +240,7 @@ impl Frames {
         Frames {
             frames: vec![Frame { image, delay_ms: 0 }],
             damage: None,
+            colour: None,
         }
     }
 
@@ -357,6 +362,7 @@ mod tests {
         let fs = Frames {
             frames: vec![frame(100), frame(50), frame(30)],
             damage: None,
+            colour: None,
         };
         assert_eq!(fs.start_ms_of_frame(0), 0);
         assert_eq!(fs.start_ms_of_frame(1), 100);
@@ -381,6 +387,7 @@ mod tests {
         let fs = Frames {
             frames: vec![frame; 65_600],
             damage: None,
+            colour: None,
         };
         assert_eq!(fs.total_ms(), u32::MAX);
         assert_eq!(fs.start_ms_of_frame(65_599), u32::MAX);

@@ -6,8 +6,9 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-10-13. Changelog: 2026-10-13 round 2 (T-081, T-085, D-159): tiles and the JPEG
-decoder, code read; 2026-09-16 rotate/flip write-back flipped (v0.6, journal
+verified: 2026-10-13. Changelog: 2026-11-10 colour management flipped to HAVE (0.6.84,
+T-052, journal 0292); 2026-10-13 round 2 (T-081, T-085, D-159): tiles and the JPEG decoder,
+code read; 2026-09-16 rotate/flip write-back flipped (v0.6, journal
 0029); 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-29 written;
 2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified claims resolved,
 blik status refreshed, measured section added). 2026-09-01 blik memory-budget /
@@ -108,11 +109,10 @@ no in-tree evidence either way on jxl-oxide speed - measure it in the v0.9 slice
 is a second RAW crate candidate (with rawloader/quickraw) for the POST-1.0 full decode
 behind the decoder trait.
 
-## 4. Color management
-glycin client converts ICC-tagged frames to sRGB with moxcms 0.8.1 (workspace dep,
-`in_place` feature) in a blocking task, multi-threaded over available_parallelism
-[reference/glycin/Cargo.toml:116, reference/glycin/glycin-core/Cargo.toml:83,
-reference/glycin/Cargo.lock:1978-1979,
+## 4. Color management glycin client converts ICC-tagged frames to sRGB with moxcms 0.8.1
+(workspace dep, `in_place` feature) in a blocking task, multi-threaded over
+available_parallelism [reference/glycin/Cargo.toml:116,
+reference/glycin/glycin-core/Cargo.toml:83, reference/glycin/Cargo.lock:1978-1979,
 reference/glycin/glycin-core/src/api/loader.rs:803-817, glycin-core/src/icc.rs:46-58,83-88].
 Transform shape: source profile parsed from the embedded bytes, target = moxcms sRGB for >2
 channels or gray with gamma 2.2 for 1-2 channels, a separate in-place transform per channel
@@ -126,12 +126,14 @@ itself depends on moxcms 0.8.1 only to parse and DISPLAY the ICC description / a
 CICP description in properties [reference/loupe/Cargo.toml:44,
 reference/loupe/Cargo.lock:1729-1730, reference/loupe/src/metadata.rs:92-102,458-494,
 src/widgets/properties_view.rs:101-103]. No display-profile / lcms2 anywhere in either tree
-(grep lcms empty). blik: MISSING (ruled v0.9: embedded ICC -> sRGB via moxcms; untagged =
-sRGB). PROPOSED: ADD v0.9 exactly as ruled, using glycin's shape as the reference: moxcms
-0.8.x with `in_place`, one transform per channel type, gray target for 1-2 channel images,
-run off the paint thread; treat CICP-only images as "untagged = sRGB" for v0.9 (glycin
-passes them through, blik has no color-state-aware renderer). A display profile is not ruled
-and not proposed here.
+(grep lcms empty). blik: HAVE (0.6.84, T-052, journal 0292: a profile that is not sRGB, ICC
+or a HEIF / AVIF colour tag, is converted to sRGB at decode through moxcms in the viewer and
+the grid; `[view] colour_management`). [2026-11-10: built as ruled, DESIGN 30; the proposal
+below was its reference] PROPOSED: ADD v0.9 exactly as ruled, using glycin's shape as the
+reference: moxcms 0.8.x with `in_place`, one transform per channel type, gray target for 1-2
+channel images, run off the paint thread; treat CICP-only images as "untagged = sRGB" for
+v0.9 (glycin passes them through, blik has no color-state-aware renderer). A display profile
+is not ruled and not proposed here.
 
 ## 5. Idle behavior
 Event-driven GTK; the only frame-clock tick callback is installed for animated images and

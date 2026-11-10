@@ -407,6 +407,7 @@ mod tests {
                 delay_ms: 0,
             }],
             damage: None,
+            colour: None,
         })
     }
 

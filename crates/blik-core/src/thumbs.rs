@@ -450,21 +450,27 @@ fn decode_bytes_thumb(
     bytes: &[u8],
     stats: &Stats,
 ) -> Result<DecodedImage, DecodeError> {
-    if let Some((t, served)) = crate::jpeg_thumb::thumb(bytes, THUMB_PX) {
+    let ext = source.ext();
+    if let Some((mut t, served)) = crate::jpeg_thumb::thumb(bytes, THUMB_PX) {
         match served {
             Served::Preview => &stats.preview,
             Served::Scaled => &stats.scaled,
         }
         .fetch_add(1, Ordering::Relaxed);
+        // the thumb in sRGB like the viewer's picture (T-052, D-285): an EXIF preview is in the
+        // file's colour space too
+        crate::colour::manage_image(&mut t, ext.as_deref(), bytes);
         return Ok(t);
     }
-    let frames = crate::decode::decode_bytes(source.ext().as_deref(), bytes)?;
+    let frames = crate::decode::decode_bytes(ext.as_deref(), bytes)?;
     let first = frames
         .frames
         .first()
         .ok_or_else(|| DecodeError::Format("decoded image had no frames".into()))?;
     stats.full.fetch_add(1, Ordering::Relaxed);
-    Ok(downscale_to_fit(&first.image, THUMB_PX))
+    let mut thumb = downscale_to_fit(&first.image, THUMB_PX);
+    crate::colour::manage_image(&mut thumb, ext.as_deref(), bytes);
+    Ok(thumb)
 }
 
 /// Drop decoded thumbs until the retained bytes fit `cap`: thumbs OUTSIDE the window go first, then the
@@ -598,6 +604,21 @@ mod tests {
         );
         assert!(s.read_ms > 0.0 && s.decode_ms > 0.0, "{s:?}");
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// A Display P3 picture's thumb is in sRGB like the viewer's picture (T-052, D-285).
+    #[test]
+    fn a_p3_thumb_is_shown_in_srgb() {
+        let png = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/colour-p3.png");
+        let t = Thumbnailer::new(|| {}, 1, false);
+        t.set_want(vec![(1u64, Source::File(png))]);
+        let d = poll_some(|| t.get(1)).expect("thumb decoded within timeout");
+        // S13's lcms2 reference for P3 (200, 100, 0): (215, 93, 0)
+        let ok = d.rgba[..3]
+            .iter()
+            .zip([215u8, 93, 0])
+            .all(|(a, b)| a.abs_diff(b) <= 1);
+        assert!(ok, "{:?}", &d.rgba[..3]);
     }
 
     /// With the disk cache on, a second pool finds the first pool's thumbnail on disk (T-015).

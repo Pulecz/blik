@@ -53,6 +53,8 @@ pub enum InfoField {
     Rating,
     Label,
     Plugins,
+    /// T-052 (D-285): what colour management did, `colour: Display P3 -> sRGB` (viewer only).
+    Colour,
 }
 
 impl InfoField {
@@ -90,6 +92,7 @@ impl FromStr for InfoField {
             "rating" => Ok(InfoField::Rating),
             "label" => Ok(InfoField::Label),
             "plugins" => Ok(InfoField::Plugins),
+            "colour" | "color" => Ok(InfoField::Colour),
             other => Err(format!("unknown info field '{other}'")),
         }
     }
@@ -102,12 +105,12 @@ pub fn default_info_fields() -> Vec<InfoField> {
     vec![Name, Index, Dims, Format, Size, Zoom, Rotation, Frame]
 }
 
-/// The full view's default (`[info] full_fields`, T-106, D-282): every short field, the path and
-/// mtime, the EXIF and XMP fields, then the plugins.
+/// The full view's default (`[info] full_fields`, T-106, D-282): every short field, the path, the
+/// colour profile (T-052) and mtime, the EXIF and XMP fields, then the plugins.
 pub fn default_full_info_fields() -> Vec<InfoField> {
     use InfoField::*;
     vec![
-        Name, Index, Path, Dims, Format, Size, MTime, Zoom, Rotation, Frame, Camera, Lens,
+        Name, Index, Path, Dims, Format, Colour, Size, MTime, Zoom, Rotation, Frame, Camera, Lens,
         Exposure, Aperture, Iso, Focal, Taken, Rating, Label, Plugins,
     ]
 }
@@ -380,6 +383,9 @@ pub struct LoadedConfig {
     /// `[view] strip_detect` (T-085, D-156, D-177, default true): a tall strip (`view::is_strip`) opens
     /// fitted to the width at its top and scrolls; false = every picture opens as today.
     pub view_strip_detect: bool,
+    /// `[view] colour_management` (T-052, D-285, default true): a picture whose embedded profile is not
+    /// sRGB is shown converted to sRGB, in the viewer and the grid; false shows every picture as decoded.
+    pub view_colour_management: bool,
     /// Slideshow auto-advance interval in seconds (`[view] slideshow_secs`, default 4).
     pub slideshow_secs: f32,
     /// Whether the slideshow wraps from the last image to the first (`[view] slideshow_loop`, default true)
@@ -545,6 +551,7 @@ impl LoadedConfig {
             open_with: Vec::new(),
             view_fullscreen_fit: crate::view::ScaleMode::Fit,
             view_strip_detect: true,
+            view_colour_management: true,
             slideshow_secs: DEFAULT_SLIDESHOW_SECS,
             slideshow_loop: true,
             info_fields: default_info_fields(),
@@ -606,10 +613,12 @@ impl LoadedConfig {
 
 /// Load config from `explicit` if given, else the default path. Missing default file = silent + defaults;
 /// missing explicit file = a warning; a broken file = warnings + defaults. NEVER an error (a viewer must
-/// open). Also sets the process's decode ceiling (`[perf] decode_max_mb`, D-202), so no caller forgets it.
+/// open). Also sets the process's decode ceiling (`[perf] decode_max_mb`, D-202) and colour management
+/// (`[view] colour_management`, D-285), so no caller forgets them.
 pub fn load(explicit: Option<&Path>) -> LoadedConfig {
     let cfg = read_config(explicit);
     crate::decode::set_max_mb(cfg.decode_max_mb);
+    crate::colour::set_enabled(cfg.view_colour_management);
     cfg
 }
 
@@ -740,6 +749,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "transparency",
             "fullscreen_fit",
             "strip_detect",
+            "colour_management",
         ],
     ),
     ("cull", &["arm_on_start", "companions", "companion_exts"]),
@@ -942,6 +952,7 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         cfg.open_with = crate::open_with::parse_config(v, label, w);
     }
     cfg.view_strip_detect = section_bool(&table, "view", "strip_detect", true, label, w);
+    cfg.view_colour_management = section_bool(&table, "view", "colour_management", true, label, w);
     cfg.view_fullscreen_fit = {
         use crate::view::ScaleMode as S;
         match section_choice(
@@ -3446,7 +3457,8 @@ mod tests {
         assert_eq!(w.len(), 1, "{w:?}");
         assert!(w[0].contains("unknown info field 'nope'"), "{w:?}");
         let full = default_full_info_fields();
-        assert_eq!(full.len(), 20);
+        assert_eq!(full.len(), 21);
+        assert!(full.contains(&InfoField::Colour), "the colour line (T-052)");
         assert!(
             default_info_fields().iter().all(|f| full.contains(f)),
             "full holds short"

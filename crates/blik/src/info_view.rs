@@ -242,7 +242,7 @@ impl App {
     }
 
     /// The grid's panel for the selected picture: the fields of the level but those of the viewer
-    /// (zoom, rotation, frame, plugins); the size in pixels from the file's header.
+    /// (zoom, rotation, frame, plugins, colour); the size in pixels from the file's header.
     pub(crate) fn grid_info_lines(&mut self, ctx: &egui::Context) -> Vec<String> {
         let cur_id = self.playlist.current_id();
         self.info_wants(cur_id, ctx);
@@ -275,9 +275,11 @@ impl App {
                     .as_ref()
                     .and_then(|m| m.modified().ok())
                     .map(crate::fmt_mtime_utc),
-                InfoField::Zoom | InfoField::Rotation | InfoField::Frame | InfoField::Plugins => {
-                    None
-                }
+                InfoField::Zoom
+                | InfoField::Rotation
+                | InfoField::Frame
+                | InfoField::Plugins
+                | InfoField::Colour => None,
                 f => self.file_info_line(*f, cur_id),
             };
             lines.extend(line);

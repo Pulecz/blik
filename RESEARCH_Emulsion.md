@@ -6,7 +6,8 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-09-01 natural sort flipped to HAVE (v0.5 default);
+verified: 2026-09-01. Changelog: 2026-11-10 colour management flipped to HAVE (0.6.84,
+T-052, journal 0292); 2026-09-01 natural sort flipped to HAVE (v0.5 default);
 2026-08-29 written; 2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified
 claims resolved, blik status refreshed). 2026-09-01 blik memory-budget / decode-to-fit lines
 superseded (v0.4.2, journal 0024). Source: reference/emulsion/ (behavior + ideas only), git
@@ -121,11 +122,11 @@ JPEG/PNG/GIF/WebP/AVIF+HEIF/SVG with EXIF orientation; JXL and RAW-embedded-prev
 v0.9). PROPOSED: REJECT - nothing to add; the sniff-on-unknown-extension is the weaker
 cousin of the v0.8 magic-byte sniff already ruled.
 
-## 5. Color management
-None. Textures are uploaded as sRGB textures and the surface asks for an sRGB framebuffer
-[mod.rs:244; window.rs:376-381, 395]; no ICC / lcms symbol in the tree (grep icc|lcms over
-src and gelatin: 0 hits). blik: MISSING (v0.4.1). PROPOSED: ADD v0.9 color management as
-ruled (embedded ICC -> sRGB via moxcms; untagged = sRGB); nothing here.
+## 5. Color management None. Textures are uploaded as sRGB textures and the surface asks for
+an sRGB framebuffer [mod.rs:244; window.rs:376-381, 395]; no ICC / lcms symbol in the tree
+(grep icc|lcms over src and gelatin: 0 hits). blik: HAVE (0.6.84, T-052, journal 0292: a
+profile that is not sRGB, ICC or a HEIF / AVIF colour tag, is converted to sRGB at decode
+through moxcms in the viewer and the grid; `[view] colour_management`); nothing here.
 
 ## 6. Keyboard model + config
 Two TOML files: `cfg.toml` (read-only for the app) and `cache.toml` (written: window

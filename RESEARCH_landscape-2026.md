@@ -1,8 +1,9 @@
 # RESEARCH: landscape-2026 (image viewers / organizers / cullers, open and closed)
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-09-01 sec 3 open order + measured pointers updated to
-the twelve-viewer round; 2026-08-29 written; 2026-08-29 unfrozen (rule change); 2026-08-29
+verified: 2026-09-01. Changelog: 2026-11-10 colour management flipped to HAVE (0.6.84,
+T-052, journal 0292); 2026-09-01 sec 3 open order + measured pointers updated to the
+twelve-viewer round; 2026-08-29 written; 2026-08-29 unfrozen (rule change); 2026-08-29
 verified pass (unverified claims resolved, blik status refreshed, measured column added).
 2026-09-01 blik memory-budget / decode-to-fit lines superseded (v0.4.2, journal 0024).
 Source: local Arch wiki HTML snapshot (file mtime 2026-07-02; page footers below) + vendor
@@ -349,8 +350,10 @@ per-viewer proof (imv `]`, nsxiv/pqiv `space` unproven); `swayimg -v` segfaults 
    undo. blik: HAVE. PROPOSED: KEEP.
 3. Linked compare (nomacs sync, FRV padlock, Photo Mechanic active + reference pane with G
    copy) [NM1][FR1][PM6]. blik: MISSING. PROPOSED: ADD v0.9 (ruled).
-4. glycin / Loupe's ICC -> sRGB pipeline in Rust (moxcms) [LP3][GL1]. blik: MISSING.
-   PROPOSED: ADD v0.9 color management (ruled: embedded ICC -> sRGB, untagged = sRGB).
+4. glycin / Loupe's ICC -> sRGB pipeline in Rust (moxcms) [LP3][GL1]. blik: HAVE (0.6.84,
+   T-052, journal 0292: a profile that is not sRGB, ICC or a HEIF / AVIF colour tag, is
+   converted to sRGB at decode through moxcms in the viewer and the grid; `[view]
+   colour_management`).
 5. shufti-style per-image view-state restore [W-MM] + qView's recent dirs [QV1]. blik:
    MISSING. PROPOSED: recent dirs + resume session v0.8, per-image restore POST-1.0 (ruled).
 ## Reject / overkill for blik

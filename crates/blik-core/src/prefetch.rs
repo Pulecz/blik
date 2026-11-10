@@ -33,7 +33,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 
-use crate::decode::{decode, DecodeError};
+use crate::decode::DecodeError;
 use crate::playlist::ItemId;
 use crate::source::Source;
 use crate::{fit_dims, scale_to, Frames};
@@ -452,39 +452,42 @@ fn decode_entry(
     full_first: bool,
 ) -> (Result<Ready, DecodeError>, Option<Ready>) {
     let t_decode = std::time::Instant::now();
+    // One read: the decode and the colour profile (T-052) take the same bytes.
+    let bytes = match source.read_bytes() {
+        Ok(b) => b,
+        Err(e) => return (Err(DecodeError::Io(e.to_string())), None),
+    };
+    let ext = source.ext();
     if limits.scaled_jpeg && limits.fit != (0, 0) {
-        // One read: the scaled decode, or the full decode of the same bytes when it cannot help.
-        let bytes = match source.read_bytes() {
-            Ok(b) => b,
-            Err(e) => return (Err(DecodeError::Io(e.to_string())), None),
-        };
+        // the scaled decode, or the full decode of the same bytes when it cannot help
         if let Some((img, full_dims)) = crate::jpeg_thumb::scaled_cover(&bytes, limits.fit) {
-            let decode_ms = t_decode.elapsed().as_secs_f32() * 1000.0;
             let t_scale = std::time::Instant::now();
             let wanted = limits.wanted(full_dims.0, full_dims.1);
-            let img = scale_to(&img, wanted.0, wanted.1);
+            let mut img = scale_to(&img, wanted.0, wanted.1);
+            let scale_ms = t_scale.elapsed().as_secs_f32() * 1000.0;
+            // the fit copy's pixels, not the file's: a conversion of a few MP
+            let colour = crate::colour::manage_image(&mut img, ext.as_deref(), &bytes);
+            let decode_ms = t_decode.elapsed().as_secs_f32() * 1000.0 - scale_ms;
             let entry = Ready {
                 frames: Arc::new(Frames {
                     damage: crate::check::jpeg_damage(&bytes),
+                    colour: Some(colour),
                     ..Frames::still(img)
                 }),
                 full_dims,
                 is_full: false,
                 decode_ms,
-                scale_ms: t_scale.elapsed().as_secs_f32() * 1000.0,
+                scale_ms,
             };
             return (Ok(entry), None);
         }
-        let frames = match crate::decode::decode_bytes(source.ext().as_deref(), &bytes) {
-            Ok(f) => f,
-            Err(e) => return (Err(e), None),
-        };
-        return sized_entry(frames, limits, full_first, t_decode);
     }
-    let frames = match decode(source) {
+    let mut frames = match crate::decode::decode_bytes(ext.as_deref(), &bytes) {
         Ok(f) => f,
         Err(e) => return (Err(e), None),
     };
+    // the full picture: every copy sized from it (the fit copy, a zoom's) is in sRGB already
+    crate::colour::manage(&mut frames, ext.as_deref(), &bytes);
     sized_entry(frames, limits, full_first, t_decode)
 }
 
@@ -522,6 +525,7 @@ fn sized_entry(
     let fit_entry = Ready {
         frames: Arc::new(Frames {
             damage: frames.damage.clone(),
+            colour: frames.colour.clone(),
             ..Frames::still(scaled)
         }),
         full_dims,
@@ -559,6 +563,7 @@ fn shrink_to_fit(entry: &Ready, limits: Limits) -> Option<Ready> {
     Some(Ready {
         frames: Arc::new(Frames {
             damage: entry.frames.damage.clone(),
+            colour: entry.frames.colour.clone(),
             ..Frames::still(scaled)
         }),
         full_dims: entry.full_dims,
@@ -695,6 +700,65 @@ mod tests {
             "the full non-center copy goes first"
         );
         assert!(c.ready.contains_key(&3), "the farther fit copy stays");
+    }
+
+    /// The viewer's decode brings a Display P3 picture to sRGB on both of its paths: the full
+    /// decode (a PNG fixture) and the scaled JPEG fit copy (T-052, D-285).
+    #[test]
+    fn the_viewer_shows_a_p3_picture_in_srgb() {
+        use crate::colour::Colour;
+        // S13's lcms2 reference for P3 (200, 100, 0)
+        let near = |px: &[u8], tolerance: u8| {
+            px.iter()
+                .zip([215u8, 93, 0])
+                .all(|(a, b)| a.abs_diff(b) <= tolerance)
+        };
+        let png = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/colour-p3.png");
+        let (entry, _) = decode_entry(&Source::File(png), Limits::default(), false);
+        let entry = entry.unwrap();
+        assert!(
+            matches!(entry.frames.colour, Some(Colour::Converted(_))),
+            "{:?}",
+            entry.frames.colour
+        );
+        let px = &entry.frames.frames[0].image.rgba[..3];
+        assert!(near(px, 1), "{px:?}");
+
+        let img = DecodedImage {
+            width: 256,
+            height: 256,
+            rgba: [200u8, 100, 0, 255].repeat(256 * 256),
+        };
+        let meta = crate::encode::Meta {
+            icc: Some(moxcms::ColorProfile::new_display_p3().encode().unwrap()),
+            ..Default::default()
+        };
+        let s = crate::encode::Settings {
+            quality: 98,
+            avif_speed: 10,
+            webp_lossless: false,
+        };
+        let jpg = std::env::temp_dir().join(format!("blik_colour_{}.jpg", std::process::id()));
+        let bytes =
+            crate::encode::encode(&img, crate::encode::Format::Jpeg, s, Some(&meta)).unwrap();
+        std::fs::write(&jpg, bytes.bytes).unwrap();
+        let fit = Limits {
+            fit: (64, 64),
+            max_dim: 8192,
+            scaled_jpeg: true,
+            strips: false,
+        };
+        let (entry, _) = decode_entry(&Source::File(jpg.clone()), fit, false);
+        std::fs::remove_file(&jpg).ok();
+        let entry = entry.unwrap();
+        assert!(!entry.is_full, "the scaled fit copy");
+        assert!(
+            matches!(entry.frames.colour, Some(Colour::Converted(_))),
+            "{:?}",
+            entry.frames.colour
+        );
+        let px = &entry.frames.frames[0].image.rgba[..3];
+        assert!(near(px, 3), "{px:?}");
     }
 
     #[test]

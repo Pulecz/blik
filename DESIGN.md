@@ -3101,20 +3101,28 @@ EXIF reads in `blik stats` D-077).
 ## 30. Colour management in the viewer (T-052; D-285, D-105)
 A picture that carries a colour profile other than sRGB is shown converted to sRGB, in the viewer
 and in the grid's thumbs; one without a profile, or with an sRGB one, is shown as decoded. The
-conversion is `srgb::to_srgb` (D-105, spike S13: moxcms in floating point, relative colorimetric,
-within 1 of lcms2), the same `--srgb` uses.
-- **Where the profile comes from.** ICC in JPEG (APP2), PNG (iCCP), WebP (ICCP), TIFF, HEIF / AVIF
-  (libheif's profile) and JPEG XL (libjxl's); a HEIF / AVIF without ICC but with a colour tag
-  (CICP primaries and transfer, phones' Display P3) gets moxcms's profile for those values.
-- **sRGB skips.** A profile whose conversion leaves a test lattice of 27 colours within 0.5 is
-  sRGB in effect and skips the conversion (glycin converts every profile, sRGB included).
+conversion is `srgb::convert` (D-105, spike S13: moxcms in floating point, relative colorimetric,
+within 1 of lcms2), the same `--srgb` uses; one thread under 1 MP, row bands on up to four above.
+- **Where the profile comes from.** ICC in JPEG (APP2), PNG (iCCP), WebP (ICCP), TIFF (tag 34675,
+  read through kamadak-exif: the image crate 0.25.10's TIFF decoder answers None for it), HEIF /
+  AVIF (libheif's profile) and JPEG XL (libjxl's); a HEIF / AVIF without ICC but with a colour
+  tag (CICP primaries and transfer, phones' Display P3) gets moxcms's profile for those values,
+  BT.709 or unspecified primaries count as sRGB. A JPEG's scaled fit copy is converted after the
+  scaling (fewer pixels), as is a grid thumb.
+- **sRGB skips.** A profile whose conversion moves no colour of a 27-colour lattice by more than
+  1 step is sRGB in effect and skips the conversion (glycin converts every profile, sRGB
+  included).
 - **Refused, shown as decoded.** PQ / HLG (no tone mapping), CMYK (the decoder made it RGB
   already), a profile moxcms cannot read; the plate says why once per picture.
 - **The switch.** `[view] colour_management = true` (default); false shows every picture as
   decoded.
-- **`i`.** A `colour` field: `Display P3 -> sRGB`, `sRGB`, `no profile`, `PQ, shown as decoded`
-  (the profile's description when it has one).
-- **Cost.** The conversion runs on the decode's worker, never the window's thread; its time per
-  picture is measured (B-n) and printed under `--verbose`.
+- **`i`.** A `colour` field in the full panel: `colour: Display P3 -> sRGB`, `colour: sRGB
+  IEC61966-2.1`, `colour: no profile`, `colour: <name>, shown as decoded`, `colour: not managed
+  ([view] colour_management = false)` (the profile's description, ASCII, at most 40
+  characters); `--verbose` prints the same line once per picture.
+- **Cost.** The conversion runs on the decode's worker, never the window's thread; its time is
+  inside the decode time `--verbose` prints, measured on / off (T-052's B-n).
+- **Thumbs on disk.** The disk cache (T-015, off by default) keeps the thumbs it stored before
+  0.6.84 as decoded; they convert once the cache is cleared.
 Against: about 43 ms more per 16.7 MP wide-gamut picture on one thread (S13); the monitor's own
 profile is not read (the screen is taken as sRGB, as glycin and Loupe do).

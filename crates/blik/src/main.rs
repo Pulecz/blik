@@ -707,6 +707,8 @@ struct App {
     )>,
     /// The picture panel's lines `--verbose` said last (`blik: picture info:` / `blik: grid info:`).
     info_said: Option<Vec<String>>,
+    /// The shown picture's colour line `--verbose` said last (T-052), with its id.
+    colour_said: Option<(ItemId, String)>,
     /// The same on a video (`[info] video_fields`, T-211, D-274).
     #[cfg_attr(not(feature = "video"), allow(dead_code))]
     video_info_fields: Vec<blik_core::VideoInfoField>,
@@ -1421,6 +1423,7 @@ impl App {
             info_facts: None,
             info_facts_rx: None,
             info_said: None,
+            colour_said: None,
             video_info_fields,
             #[cfg(feature = "video")]
             video_info: None,
@@ -7209,6 +7212,10 @@ impl App {
                         F::Path => Some(src.location()),
                         F::Dims => cur_dims.map(|(w, h)| format!("{w} x {h} px")),
                         F::Format => Some(src.ext().unwrap_or_default().to_uppercase()),
+                        F::Colour => frames
+                            .as_ref()
+                            .and_then(|f| f.colour.as_ref())
+                            .map(blik_core::colour::Colour::line),
                         F::Size => meta.as_ref().map(|m| human_bytes(m.len())),
                         F::MTime => meta
                             .as_ref()
@@ -7302,12 +7309,25 @@ impl App {
         // --- cull status line (bottom-left): last op + undo hint, or a warning ---
         self.draw_status_line(painter, overlay);
 
+        // --- colour management (T-052): `--verbose` names what it did for each shown picture ---
+        if let (Some(id), Some(c)) = (cur_id, frames.as_ref().and_then(|f| f.colour.as_ref())) {
+            if self.verbose && self.colour_said.as_ref().map(|(i, _)| *i) != Some(id) {
+                println!("blik: {}", c.line());
+                self.colour_said = Some((id, c.line()));
+            }
+        }
         // --- a damaged file that still decoded (T-045): say so above the status line - the view
-        // decoder fills a cut-off JPEG's missing part with grey and reports nothing (spike S12) ---
-        if let Some(why) = frames.as_ref().and_then(|f| f.damage.as_deref()) {
+        // decoder fills a cut-off JPEG's missing part with grey and reports nothing (spike S12);
+        // a colour profile shown as decoded (T-052, D-285) says so in the same place ---
+        let note = frames.as_ref().and_then(|f| {
+            f.damage
+                .as_deref()
+                .map(|why| format!("damaged JPEG: {why} - the missing part shows grey"))
+                .or_else(|| f.colour.as_ref().and_then(blik_core::colour::Colour::note))
+        });
+        if let Some(msg) = note {
             let lift = if self.status.is_some() { 20.0 } else { 0.0 };
             let at = overlay.left_bottom() + egui::vec2(10.0, -10.0 - lift);
-            let msg = format!("damaged JPEG: {why} - the missing part shows grey");
             painter.text(
                 at + egui::vec2(1.0, 1.0),
                 egui::Align2::LEFT_BOTTOM,

@@ -6,13 +6,14 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-10-01 rotate/flip + crop flipped to BUILT (v0.6,
-journals 0029/0032); 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-29
-written; 2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified claims
-resolved, blik status refreshed, measured section added). 2026-09-01 blik memory-budget /
-decode-to-fit lines superseded (v0.4.2, journal 0024). Source: reference/oculante/
-(behavior + ideas only), git master HEAD 9bf06c3 dated 2026-04-06 [git log -1 in the clone];
-release facts from GitHub, accessed 2026-08-29. License: MIT (confirmed at
+verified: 2026-09-01. Changelog: 2026-11-10 colour management flipped to HAVE (0.6.84,
+T-052, journal 0292); 2026-10-01 rotate/flip + crop flipped to BUILT (v0.6, journals
+0029/0032); 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-29 written;
+2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified claims resolved,
+blik status refreshed, measured section added). 2026-09-01 blik memory-budget /
+decode-to-fit lines superseded (v0.4.2, journal 0024). Source: reference/oculante/ (behavior
++ ideas only), git master HEAD 9bf06c3 dated 2026-04-06 [git log -1 in the clone]; release
+facts from GitHub, accessed 2026-08-29. License: MIT (confirmed at
 reference/oculante/LICENSE:1 and reference/oculante/Cargo.toml:19) - described behavior
 only, no code copied. Lang: Rust; notan 0.14 framework (glow 0.16 OpenGL draw backend + egui
 UI) over glutin + winit 0.30.13 [reference/oculante/Cargo.toml:32-44; Cargo.lock:2989-2991
@@ -144,13 +145,14 @@ preview first (ruled, spike S7 gates crate/size gate/orientation) - oculante's "
 IS that tier, quickraw thumbnail only, demosaic never shipped; REJECT
 EXR/DDS/KTX2/DICOM/PSD/KRA (not a culling audience).
 
-## 5. Color management
-None. JXL is asked to render to sRGB perceptual (jxl-oxide, lcms2 via the `jxlcms` feature)
-[reference/oculante/src/image_loader.rs:941-944; Cargo.toml:137,146]; HEIF is decoded
-straight to RGBA [image_loader.rs:176]; nothing reads ICC profiles elsewhere (grep icc/lcms
-in src: only the JXL line). Open issue #771 asks for the Wayland color-management protocol
-[search API above]. blik: MISSING (v0.4.1). PROPOSED: ADD v0.9 color management as ruled
-(embedded ICC -> sRGB via moxcms, untagged = sRGB); nothing to steal here.
+## 5. Color management None. JXL is asked to render to sRGB perceptual (jxl-oxide, lcms2 via
+the `jxlcms` feature) [reference/oculante/src/image_loader.rs:941-944; Cargo.toml:137,146];
+HEIF is decoded straight to RGBA [image_loader.rs:176]; nothing reads ICC profiles elsewhere
+(grep icc/lcms in src: only the JXL line). Open issue #771 asks for the Wayland
+color-management protocol [search API above]. blik: HAVE (0.6.84, T-052, journal 0292: a
+profile that is not sRGB, ICC or a HEIF / AVIF colour tag, is converted to sRGB at decode
+through moxcms in the viewer and the grid; `[view] colour_management`); nothing to steal
+here.
 
 ## 6. Idle behavior
 Lazy loop on every platform: update+draw run only on winit events or an explicit

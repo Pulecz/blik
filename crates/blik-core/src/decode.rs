@@ -264,6 +264,58 @@ pub fn decode_bytes(ext: Option<&str>, bytes: &[u8]) -> Result<Frames, DecodeErr
     guarded(|| decode_dispatch(ext, bytes, max_mb()))
 }
 
+/// The colour profile `bytes` carry, for the viewer's colour management (T-052, D-285): ICC from a
+/// JPEG's APP2, a PNG / WebP / TIFF through the image crate, a HEIF / AVIF's ICC or colour tag
+/// through libheif, a JPEG XL's (the pixel data's) through libjxl; `None` without one. Reads headers
+/// only; a file the decoders cannot read has none.
+pub fn profile_of(ext: Option<&str>, bytes: &[u8]) -> Option<crate::colour::Profile> {
+    use crate::colour::Profile;
+    guarded(|| {
+        Ok(match backend_for(ext, bytes) {
+            Backend::Svg => None,
+            Backend::Heif => heif::profile(bytes),
+            Backend::Jxl => jxl::profile(bytes),
+            Backend::Image if bytes.starts_with(&[0xFF, 0xD8]) => {
+                crate::jpeg_meta::icc(bytes).map(Profile::Icc)
+            }
+            // TIFF's tag 34675 through kamadak-exif (see `tiff_icc`)
+            Backend::Image if bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*") => {
+                tiff_icc(bytes).map(Profile::Icc)
+            }
+            Backend::Image => {
+                use image::ImageDecoder;
+                let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+                    .with_guessed_format()
+                    .ok();
+                match reader.as_ref().and_then(|r| r.format()) {
+                    Some(image::ImageFormat::Png | image::ImageFormat::WebP) => reader
+                        .and_then(|r| r.into_decoder().ok())
+                        .and_then(|mut d| d.icc_profile().ok().flatten())
+                        .map(Profile::Icc),
+                    _ => None,
+                }
+            }
+        })
+    })
+    .ok()
+    .flatten()
+}
+
+/// A TIFF's ICC profile: tag 34675 (InterColorProfile) of its first image; `None` for any other
+/// file. The image crate 0.25.10's TIFF decoder answers None for this tag where exiftool reads it
+/// (T-052's fixture), so the viewer and `Meta::read` take it from here.
+pub(crate) fn tiff_icc(bytes: &[u8]) -> Option<Vec<u8>> {
+    if !(bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*")) {
+        return None;
+    }
+    let tag = ::exif::Tag(::exif::Context::Tiff, 34675);
+    let raw = ::exif::Reader::new().read_raw(bytes.to_vec()).ok()?;
+    match &raw.get_field(tag, ::exif::In::PRIMARY)?.value {
+        ::exif::Value::Undefined(v, _) | ::exif::Value::Byte(v) => Some(v.clone()),
+        _ => None,
+    }
+}
+
 /// Run a decoder so that a panic inside it (a third-party decoder meeting a hostile or broken file)
 /// becomes this file's error instead of killing the thread that called it: the viewer's prefetch
 /// worker, a thumbnail worker, a batch worker (T-030 audit F1; `check` had its own guard since S12).
@@ -480,6 +532,31 @@ mod heif {
         }
     }
 
+    /// The primary picture's ICC profile, else its colour tag (T-052); `None` without either.
+    pub fn profile(bytes: &[u8]) -> Option<crate::colour::Profile> {
+        use crate::colour::Profile;
+        use libheif_rs::{ColorPrimaries, TransferCharacteristics};
+        let ctx = HeifContext::read_from_bytes(bytes).ok()?;
+        let handle = ctx.primary_image_handle().ok()?;
+        if let Some(raw) = handle.color_profile_raw().filter(|r| !r.data.is_empty()) {
+            return Some(Profile::Icc(raw.data));
+        }
+        let nclx = handle.color_profile_nclx()?;
+        // libheif's Unknown is not a code: as unspecified (2)
+        let primaries = match nclx.color_primaries() {
+            ColorPrimaries::Unknown => 2,
+            p => p as u8,
+        };
+        let transfer = match nclx.transfer_characteristics() {
+            TransferCharacteristics::Unknown => 2,
+            t => t as u8,
+        };
+        Some(Profile::Cicp {
+            primaries,
+            transfer,
+        })
+    }
+
     /// libheif's own RGBA picture, copied into blik's buffer: both are held at once (2x the RGBA).
     pub(super) fn decode_heif_whole(
         bytes: &[u8],
@@ -523,12 +600,16 @@ mod heif {
             "HEIF/AVIF support not compiled in (rebuild with --features heif)".into(),
         ))
     }
+
+    pub fn profile(_bytes: &[u8]) -> Option<crate::colour::Profile> {
+        None
+    }
 }
 
 /// JPEG XL backend through the system libjxl (T-105, D-168; T-040 had jxl-oxide), behind the `jxl`
 /// feature. The last frame of the file (as jpegxl-rs's `decode_with` returned it), upright (libjxl
-/// applies the header's orientation), RGBA at 8 bits per channel; no colour management (as for every
-/// other format), so pixels are in the file's own colour space. libjxl's resizable runner picks a
+/// applies the header's orientation), RGBA at 8 bits per channel, in the file's own colour space (the viewer brings it to sRGB
+/// from `profile`, T-052). libjxl's resizable runner picks a
 /// thread count per picture (swayimg's way, spike S20). Driven event by event (T-149, D-206): blik's
 /// ceiling is checked at the basic info, before any pixel buffer exists, and libjxl writes into the
 /// buffer blik keeps, so a picture costs its RGBA size once.
@@ -538,6 +619,28 @@ mod jxl {
     use jpegxl_rs::decode::{Event, Events, PixelFormat};
     use jpegxl_rs::{decoder_builder, ResizableRunner};
     use jpegxl_sys::common::types::JxlDataType;
+
+    /// The ICC profile of the pixel data libjxl returns (T-052): sRGB for most files, the original
+    /// profile for one encoded in another space.
+    pub fn profile(bytes: &[u8]) -> Option<crate::colour::Profile> {
+        use jpegxl_rs::decode::ColorProfileTarget;
+        let mut decoder = decoder_builder().build().ok()?;
+        let mut session = decoder.session(Events::COLOR_ENCODING).ok()?;
+        let mut input = bytes;
+        loop {
+            match session.process(&mut input).ok()? {
+                Event::ColorEncoding => {
+                    return session
+                        .icc_profile(ColorProfileTarget::Data)
+                        .ok()
+                        .filter(|icc| !icc.is_empty())
+                        .map(crate::colour::Profile::Icc);
+                }
+                Event::NeedMoreInput | Event::Success => return None,
+                _ => {}
+            }
+        }
+    }
 
     pub fn decode_jxl(bytes: &[u8], max_mb: usize) -> Result<DecodedImage, DecodeError> {
         let err = |e: &dyn std::fmt::Display| DecodeError::Format(format!("jxl: {e}"));
@@ -606,6 +709,10 @@ mod jxl {
             "JPEG XL support not compiled in (rebuild with --features jxl)".into(),
         ))
     }
+
+    pub fn profile(_bytes: &[u8]) -> Option<crate::colour::Profile> {
+        None
+    }
 }
 
 /// Animated GIF / WebP backend (image crate): every frame to full-canvas RGBA + a per-frame delay.
@@ -646,6 +753,7 @@ mod anim {
         Ok(Frames {
             frames: out,
             damage: None,
+            colour: None,
         })
     }
 

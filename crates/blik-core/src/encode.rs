@@ -123,7 +123,12 @@ impl Meta {
                         use image::ImageDecoder;
                         Meta {
                             exif: d.exif_metadata().ok().flatten(),
-                            icc: d.icc_profile().ok().flatten(),
+                            // a TIFF's from its tag (`decode::tiff_icc`, the image crate misses it)
+                            icc: d
+                                .icc_profile()
+                                .ok()
+                                .flatten()
+                                .or_else(|| crate::decode::tiff_icc(bytes)),
                             xmp: d.xmp_metadata().ok().flatten(),
                             jpeg_segments: None,
                             other: false,
