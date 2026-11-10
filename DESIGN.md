@@ -70,6 +70,15 @@ source"; `pacman -Ss 'comic|cbz|cbr|manga'` (komikku, zathura-cb, evince); `gh s
 "cbz viewer" --sort stars`; read from its own repository: pwmt/zathura-cb (document.c,
 render.c, utils.c; the closest in method: libarchive, pages sorted by file name), with mcomix,
 YACReader and pqiv read before (RESEARCH files). Rows: SURVEY "Comic readers".
+2026-11-10, encodes of one clip compared in step (T-215, spike S29, DESIGN 27): the web
+"synchronized side by side video comparison tool encode quality lockstep playback open source",
+"pixop video-compare split screen ffmpeg SDL2 features frame step zoom", "ezcomp RadCod3 libmpv
+side by side video comparison" and "mpv compare two encodes side by side synchronized lua
+script"; `pacman -Ss 'video-compare|vivict|ezcomp|vmaf|compare'` (GNOME Identity); `gh search
+repos` "video comparison tool", "compare encodes", "video-compare", "ab video compare mpv"
+(nothing); read from their own repositories: pixop/video-compare (the closest in feature),
+RadCod3/ezcomp (the closest in method: libmpv), GNOME Identity, vivictorg/vivictpp. Rows: SURVEY
+"Compare encodes of one clip".
 
 ## 2. Scope - IS / IS NOT
 
@@ -2945,3 +2954,17 @@ and then crf1 vs crf3, every option".
     `--lavfi-complex`): in step by construction, one video output and so one tone-map; a
     tile's own zoom or a flash means a new filter graph, and hardware decoding may not survive
     the composition (UNVERIFIED until S29).
+- **Prior art (SURVEY "Compare encodes of one clip", read 2026-11-10):**
+  - pixop/video-compare (AUR `video-compare`) already plays a reference against several
+    renditions in step, two on screen at a time, with speed, a loop, frame steps, pixel zoom,
+    subtraction and one tone-map for both; it has no screens, no labels beyond file names, no
+    controller and no pick. It runs its own decoders and shows a pair only when their timestamps
+    agree.
+  - ezcomp keeps two libmpv cores on one frame only while paused: an exact seek of both to a
+    frame index, the master's `estimated-frame-number` read at pause; its playback is unchecked.
+  - GNOME Identity puts every clip in one GStreamer pipeline, so one clock drives all.
+  - So way (a) has a paused pattern to take (ezcomp) and its playing half unproven anywhere;
+    way (b) is Identity's one clock in mpv's terms.
+  - An option outside blik, for the owner after S29: ffmpegger runs video-compare for each pair
+    and asks the pick itself (against: two clips on screen at a time, no sound, a seek resyncs at
+    a keyframe, and the owner's "blik could do that as well").

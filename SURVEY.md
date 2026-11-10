@@ -232,6 +232,55 @@ contexts in one window; S27 measures that path itself.
 - mpv's own `--lavfi-complex` with `xstack`: several inputs composed by ffmpeg filters into
   one output, one mixed audio; no tile can seek or pause on its own (R).
 
+## Compare encodes of one clip (searched 2026-11-10, T-215)
+Searches in DESIGN 1. (R) = named, not read yet. The ask: ffmpegger's CRF trial (DESIGN 27),
+several encodes of one scene in step, the owner picks.
+- pixop/video-compare (GPL-2.0, C++14, FFmpeg libraries + SDL2; AUR `video-compare`) - READ
+  2026-11-10 (README.md, src/playback_timing.h, src/video_compare.cpp). The closest in
+  feature: a reference on the left against one or more renditions on the right
+  (`video-compare ref.mp4 r1.mp4 r2.mp4`, the active right switched in the UI, so two shown at
+  once), a slider split or `-m hstack|vstack`, play in step, playback speed, an in-buffer loop
+  (forward or ping-pong), frame step forward, back only within its frame buffer, zoom to the
+  pixel under the mouse, a subtraction mode, HDR tone-mapped to sRGB the same way for both
+  (500-nit peak by default), a VMAF calculator; no sound, a seek resyncs at the nearest
+  keyframe. Its method: its own demux / decode / filter / convert threads and queues per
+  side, one main loop that shows a pair only when their timestamps agree within 0.8 of the
+  smaller frame duration (`is_in_sync`). Take: the in-step test by timestamps, one tone-map
+  for all sides. Avoid for blik: its own decoders (blik plays through libmpv, D-164, D-179);
+  no several renditions on screen at once, no labels beyond names, no controller, no pick.
+- RadCod3/ezcomp (no licence file, Python / PySide6, python-mpv, macOS first) - READ
+  2026-11-10 (src/ezcomp/edr_render.py). The closest in method: two libmpv cores
+  (`vo=libmpv`, `hwdec=auto-copy`, `keep-open`, the same `tone-mapping=bt.2390` on both)
+  rendered into offscreen framebuffers and composed by one shader (A/B toggle, split wipe,
+  difference). Its sync: on pause, read the master's `estimated-frame-number`, then `seek
+  ((index + 0.5) / fps) absolute exact` on both; a frame step and a seek are exact seeks to an
+  index; while playing the two run unchecked (its README plans "master/follower realtime
+  sync"). Take: the paused lockstep by an exact seek to a frame index, one tone-map by the
+  same options. Avoid: unchecked playback.
+- GNOME Identity (YaLTeR/identity on gitlab.gnome.org, GPL-3.0, Rust / GTK 4, GStreamer;
+  Arch extra `identity`) - READ 2026-11-10 (src/player.rs, src/window.rs). Compares several
+  versions of an image or video, one shown at a time or in a grid. Its method: every file's
+  playbin is added as a source to ONE parent pipeline, so one clock drives all and one seek or
+  frame step acts on all; a new source is seeked to the pipeline's position. Take: one clock
+  for all, a newly added clip seeked to the current position. Avoid for blik: GStreamer (blik's
+  videos are libmpv's).
+- vivictorg/vivictpp (Vivict++, GPL-2.0, C++, libav + SDL + ImGui; from SVT's vivict) - READ
+  2026-11-10 (README.md, src/ list): subjective comparison of encodings of one source, a split
+  screen under the mouse, its own decoders kept in step (`AVSync.cc`), VMAF and frame-size
+  plots. Take nothing new beyond video-compare's; its own decoders, as video-compare.
+- HMS97/VideoComparisonTool (Python): zoom, a top-down and a vertical flash (R).
+- ugai/narabemi (C#): side-by-side video comparison (R).
+- simpajj/comp-r, happyh/video-comparison-tool (JavaScript, a browser): two videos with a width
+  slider (R).
+- vMyth/video-compare (Tauri, React, FFmpeg): synchronized playback, trim, side-by-side export
+  (R).
+- dechamps/HDRCompare: libavfilter chains for SDR against HDR, run in mpv (R).
+- TetzkatLipHoka/VideoCompareGUI (Pascal): a GUI over pixop's video-compare (R).
+- Kinovea (C#, Windows): two videos synchronized for sport analysis (R).
+- SKV89's Video Compare Tool (Windows, bundles mpv), EncCompare (paid, a 2 x 2 grid with
+  PSNR / SSIM / VMAF), Beamr VCT (commercial): licence unchecked or closed (R).
+- 4KVCD/VideoMetricsLab (C++): metrics only (VMAF, SSIMULACRA2, Butteraugli), no viewer (R).
+
 ## Comic readers (searched 2026-11-06, T-086)
 Searches in DESIGN 1. (R) = named, not read yet. mcomix, YACReader and pqiv are rows above
 (STUDIED).
