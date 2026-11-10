@@ -43,3 +43,13 @@ Results: the unit test PASSes. `PARTS=info,tileinfo` on 0.6.83's package binary 
 owner's encoder paused): 21 / 21 PASS in 46 s. The MP4 clip's reference line reads `MP4, H264`
 and blik's panel says the same (`sdr.mp4`, `2/2`, `1280 x 720 px`, `MP4, H264`); the MKV clips
 keep `MKV, H264` / `MKV, HEVC`.
+
+## T-228, the grid check inside the suite (same commit's script part)
+`scripts/video-test.py` now repeats every FAIL with its numbers in the summary, and `AS_GIVEN=1`
+runs `PARTS` in the order given, a part twice if named twice. The placement (0.6.83's package,
+2026-11-10, the owner's encoder paused): `AS_GIVEN=1 PARTS=grid,keys,quiet,off,profile,end,hint,
+fullscreen,mpvkeys,riffle,parity,grid`, 80 / 80 PASS in 151 s; the grid frame's median 102 ms
+first, 112 ms after the parts that run before it in the suite; the full suite in installed-test
+PASSed it too. The parts before it add about 10 ms, the 150 ms bar keeps 38, so neither the bar nor
+the order changed; 0.6.82's one FAIL stays unplaced, and the next one prints its numbers.
+
