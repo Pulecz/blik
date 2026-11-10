@@ -133,3 +133,13 @@ on single tile, it's a bug! per-tile mute must work". Run c, one video with no t
 holds the `cycle` (m), the seekbar's seeks and one client-side `Set property: mute`; no tile rule
 explains it (POSTMORTEM 2026-11-10). The owner's ruling: a mute set with m holds, in a single
 video and per tile across focus moves. T-223.
+
+The stuck-render lead, probed headless the same day (T-224, closed): with uosc + thumbfast and the
+pointer over the seekbar for 10 s, no stuck line and no warning, in two tiles and in one video.
+With the window out of sight for 5 s (another workspace shown), every log, with or without the
+profile, got 24 stuck lines (one each 200 ms, both tiles together) and mpv's "Audio/Video
+desynchronisation detected!" warning, six log lines; back in sight, every tile read lit 1.00. The
+owner's run a burst was 7 + 17 = 24 lines with 6 warnings, both tiles at once: their window was out
+of sight then, and the profile is not the cause. The digest now names that warning (`warning av
+desync`), so a burst reads as "out of sight" at once. H-118's dark tile had 2 stuck lines, under
+half a second unseen; it does not explain the dark tile.

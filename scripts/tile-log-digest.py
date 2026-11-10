@@ -82,7 +82,13 @@ def digest(path):
                 continue
             if lvl == "w":
                 mods[("warning", mod if MODULE.match(mod) else "?")] += 1
-                events.append((ts, f"warning {mod if MODULE.match(mod) else '?'}"))
+                # mpv's own warnings by a fixed name (T-224: a window out of sight logs this one
+                # with a stuck render every 200 ms); its other lines stay the module's
+                if mod == "cplayer" and msg.startswith("Audio/Video desynchronisation detected"):
+                    counts["av desync"] += 1
+                    events.append((ts, "warning av desync"))
+                else:
+                    events.append((ts, f"warning {mod if MODULE.match(mod) else '?'}"))
                 continue
             r = re.match(r"blik: render ([0-9]+x[0-9]+) \((new|was ([0-9]+x[0-9]+))\)$", msg)
             if mod == "cplayer" and r:
@@ -208,6 +214,8 @@ SELFTEST_LOG = """\
 [   0.405][i][cplayer] VO: [libmpv] 640x480 yuv420p
 [   0.600][i][cplayer] blik: render 642x482 (was 1280x720)
 [   0.660][v][vo/libmpv] mpv_render_context_render() not being called or stuck.
+[   0.700][w][cplayer] Audio/Video desynchronisation detected! Possible reasons include too slow
+[   0.700][w][cplayer] hardware, temporary CPU spikes, broken drivers, and broken files. Audio
 [   1.600][i][cplayer] blik: render 642x482 lit 0.02 0.02 0.00 after 1.0 s
 [   2.000][i][cplayer] Title: Planted Name One
 [   2.100][v][cplayer] video EOF reached
@@ -256,6 +264,8 @@ def selftest():
         ("commands and properties by name only", "loadfile 4" in out and "loadlist 1" in out
          and "path 1" in out and "user_data_arus_title 1" in out),
         ("the error modules, a bad one as ?", "error ffmpeg" in out and "error ?" in out),
+        ("mpv's A/V desync warning by name, its next line as the module",
+         "warning av desync" in out and "av desync 1" in out and "warning cplayer" in out),
         ("a mute set in the timeline, its value when yes / no, never another value",
          "set mute\n" in out and "set mute no" in out and "set volume\n" in out and "mute 2" in out),
     ]
