@@ -146,7 +146,9 @@ def swatch_pixels(drv, b):
     """The colour inside each of the five swatch boxes, where blik's --verbose line says they are."""
     import re  # noqa: PLC0415
     from PIL import Image  # noqa: PLC0415
-    drawn = wait_for(lambda: b.line("blik: swatches drawn at"), 3)
+    # the last place said: the swatches move down as the lines above them come in (T-210)
+    wait_for(lambda: b.line("blik: swatches drawn at"), 3)
+    drawn = (b.lines("blik: swatches drawn at") or [None])[-1]
     m = re.search(r"at (\d+) (\d+), boxes \d+ x \d+ every (\d+)", drawn or "")
     if m is None:
         return None

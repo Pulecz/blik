@@ -78,6 +78,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-64 | 2026-11-07 | blik HEAD with T-192 (the bench build of bb13d93's tree with the fix, uncommitted then, binary sha256 ed5dfb85...) vs mpv 0.41.0, B-63's command with `--tag b64`; before it the cause run, blik alone with the `blik: mpv wait` lines (`--players blik --pairs 1 --tag b64-cause`), and a first run on the fix that read a fake seek end (`b64-first.csv`, not the result) | desktop (headless) | section "B-64, desktop headless: the seek without the wait": 0 vo waits and 0 window-thread waits in 18 of 18 blik seeks; seek 10 s median blik 107 / mpv 104 ms, 2 s 105 / 104 (B-63: 314 / 114, 303 / 113); `--judge` 3 PASS, 0 drops; one video frame drawn per clip frame (T-126 holds); the cause run: every seek a 200-216 ms window-thread call into the core (T-192 done) | 0250 |
 | B-63 | 2026-11-07 | blik 0.6.68 (the bench build of c4f50fe, binary sha256 055ecf4b...; the manifests' head 4924eee is the docs commit after it) vs mpv 0.41.0, `video-bench.py --rig headless --players blik,mpv --clips 'vhd-*-h264*' --conditions fullscreen --pairs 3 --no-grid --frame-lines --mpv-log --tag b63`, then blik alone `--pairs 1 ... --tag b63-passes` with the egui passes in the seek records | desktop (headless) | section "B-63, desktop headless: where blik's seek time goes": 18 of 18 blik seeks wait out libmpv's vo 200 ms for a render (13 once, 5 twice), mpv's 0 of 18; blik = mpv's time + 200 ms a wait; blik runs no egui pass from 0-22 ms after the send until the wait ends; the render call 0.14 ms median (T-191 done, T-192) | 0249 |
 | B-65 | 2026-11-07 | blik 0.6.70 (B-60's build 6557358, `target/b60/blik` on desktop) vs mpv 0.41.0, `video-bench.py --players mpv,blik --clips 'vhd-granvia-snow-av1*' --conditions fullscreen --pairs 5 --no-grid --tag b65` after one unrecorded warm-up pair (`--tag b65-warmup`): B-61's AV1 step without `--frame-lines` | laptop | section "B-65, laptop's AV1 without the frame lines": CPU blik / mpv 12.2 / 7.0 % = 1.75x, `--judge` FAIL (B-61 with the lines 12.4 / 6.8; B-55 on 0.6.63 9.2 / 7.2): the lines cost no CPU that shows, T-198 done; blik's main thread 5.8 % (B-55 4.0) and its `lua/osc` thread 2.3 % (mpv's own 1.0) carry the growth (T-201); 0 drops for both | 0260 |
+| B-69 | 2026-11-10 | blik 0.6.77 (the package, /usr/bin/blik) against the T-210 build (the tree before its commit, `just bench-build`), the `i` overlay off and on | desktop headless rig | section "B-69, the `i` overlay's plugins on worker lanes": the frame that shows a new picture with `i` on 99.1 ms median (56-105) on 0.6.77, 3.0 ms median (max 4.8) on T-210, `i` off 2.5 / 3.0; the lines after the key on T-210: shake and phone 3, histogram 4, screenshot 8, colours 13, assess 28, tilt 81 ms (medians) | 0274 |
 | B-68 | 2026-11-08 | blik 0.6.73 (the package, /usr/bin/blik, sha256 bc18bd09...), the `i` overlay off, on, and on with `[plugins] wasm = false` | desktop headless rig | section "B-68, the `i` overlay's plugins on the window thread": 52-105 ms of the window thread per new picture with `i` on (tilt 33-85, assess 11-16, colours 5, screenshot 1-3, histogram 1-3), 0 with `i` off or `wasm = false` | 0263 |
 | B-67 | 2026-11-08 | blik with T-208 (bff4905's code, built from its tree before the commit, `just bench-build`), one window against a tiles window with four view tiles | desktop headless rig | section "B-67, four view tiles against one window": ten CC0 photos in each; VmRSS 206 MB one window, 208 and 212 MB four view tiles (1.01x, 1.03x; the four helpers 50 MB more), 0.0 % CPU at rest both | 0267 |
 | B-66 | 2026-11-08 | blik with T-164 (259ccf4's code, built from its tree before the commit, `just bench-build`), shift+o's folder pass, one worker against six (`[perf] thumb_workers` default) | desktop headless rig | section "B-66, the sharpness pass on the CC0 camera set": 10 photos (4864 x 3648) in 162 ms on six workers (705 on one), about 16 ms of wall time a photo, the page cache cold or warm alike; the window thread's work at most 1.1 ms a frame meanwhile; the pass's number within 0.989-1.034 of the full decode's 512 px copy, the same order | 0263 |
@@ -554,6 +555,24 @@ The boxes:
   none shows as a drop or a frame gap over 33 ms. testpc's sway logged 3 libinput "event
   processing lagging behind" lines for the bench keyboard in B-60 (B-57's window: 2); z20's
   nothing.
+
+## B-69, the `i` overlay's plugins on worker lanes (2026-11-10)
+T-210's done-when, measured as B-68 was: bench_kit's headless rig on desktop (rig-preflight CHECK
+ok), scratch config folders, minimal chrome, `--verbose`, `bench/images/public-camera` (ten CC0
+JPEGs, 4864 x 3648); `i` toggled first, then Right nine times 1.5 s apart, a focus guard before
+each key. The window's own `blik: frame` lines (T-187): the frame that took the key, its length
+read from the next line's `since_ms`; each `blik: plugin NAME` line stamped on arrival. One run of
+each; a scratch probe, not kept.
+- **0.6.77 (/usr/bin/blik), `i` off:** the key's frame 2.5 ms median (2.3-3.3).
+- **0.6.77, `i` on:** 99.1 ms median (56.1-105.0): every plugin runs inside that frame (B-68).
+- **T-210, `i` off:** 3.0 ms median (2.6-3.3).
+- **T-210, `i` on:** 3.0 ms median (2.7-4.8): at most 1.5 ms over `i` off, inside the bar of 5.
+  The lines follow on their own, after the key (medians, max): shake and phone 3.0 (4.8), histogram
+  4.0 (8.7), screenshot 8.0 (9.8), colours 13.0 (14.9), assess 28.1 (29.9), tilt 81.1 (87.9).
+- **Reading:** the window thread no longer waits for the plugins. Tilt still takes its 80 ms on
+  its own lane; its line shows about 14 refreshes at 175 Hz after the picture. A riffle faster
+  than that never shows tilt for the pictures it passes, by design (the owner's "each line when
+  ready").
 
 ## B-68, the `i` overlay's plugins on the window thread (2026-11-08)
 H-111's note ("blik feels much slower with this many plugins", journal 0263) measured on the

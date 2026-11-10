@@ -70,6 +70,10 @@ pub fn color(rgb: [u8; 3]) -> egui::Color32 {
 
 /// The prefetch window the UI wants, nearest-first: each id paired with a fresh clone of its source (so a
 /// moved item's new path is what a later re-decode uses). Shared by the App and the headless benchmarks.
+/// The colours plugin's swatches for a picture, or its error (T-103).
+#[cfg(feature = "wasm")]
+type SwatchResult = Result<Vec<blik_core::plugin::Swatch>, String>;
+
 fn window_items(pl: &Playlist, radius: usize) -> Vec<(ItemId, Source)> {
     pl.window_ids(radius)
         .into_iter()
@@ -451,6 +455,9 @@ struct App {
     /// The WASM runtime, made on the first histogram (nothing at start), or why it could not be.
     #[cfg(feature = "wasm")]
     plugin_rt: Option<Result<blik_core::plugin::Runtime, String>>,
+    /// The `i` overlay's plugins on their worker lanes (T-210), started at the first want.
+    #[cfg(feature = "wasm")]
+    plugin_jobs: Option<blik_core::plugin_jobs::Jobs>,
     /// The histogram of the picture it was measured for, or the plugin's error line.
     #[cfg(feature = "wasm")]
     histogram: Option<(ItemId, Result<blik_core::plugin::Histogram, String>)>,
@@ -490,10 +497,11 @@ struct App {
     /// `[plugins] wasm` and `colours` (T-103): the dominant-colour swatches in the `i` overlay.
     #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
     show_colours: bool,
-    /// The swatches of the picture they were measured for, or the plugin's error; and whether
-    /// `--verbose` has said where they were drawn (plugin-test reads the boxes' pixels there).
+    /// The swatches of the picture they were measured for, or the plugin's error; and where
+    /// `--verbose` last said they were drawn (plugin-test reads the boxes' pixels there). Said again
+    /// when they move: since T-210 the lines above them come in one by one.
     #[cfg(feature = "wasm")]
-    colours: Option<(ItemId, Result<Vec<blik_core::plugin::Swatch>, String>, bool)>,
+    colours: Option<(ItemId, SwatchResult, Option<egui::Pos2>)>,
     /// `[plugins] wasm` and `screenshot` (T-102): "looks like a screenshot" in the `i` overlay.
     #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
     show_screenshot: bool,
@@ -1220,6 +1228,8 @@ impl App {
             view_area: (0.0, 0.0),
             #[cfg(feature = "wasm")]
             plugin_rt: None,
+            #[cfg(feature = "wasm")]
+            plugin_jobs: None,
             #[cfg(feature = "wasm")]
             histogram: None,
             show_shake,
@@ -6715,194 +6725,91 @@ impl App {
         }
         self.draw_fade(painter, &ctx);
 
-        // --- histogram plugin (T-098): measured once per picture, the first time the overlay shows it ---
+        // --- the overlay's plugins (T-210): asked once per picture on blik-core's two plugin lanes,
+        // off the window thread (B-68: 52-105 ms of it per picture before); each result is stored
+        // when it comes and its line drawn from the next frame (the plate says nothing meanwhile) ---
         #[cfg(feature = "wasm")]
-        if self.show_info && self.show_histogram {
-            if let (Some(id), Some(r)) = (cur_id, ready.as_ref()) {
-                if self.histogram.as_ref().map(|(i, _)| *i) != Some(id) {
-                    let t = std::time::Instant::now();
-                    let rt = self.plugin_rt.get_or_insert_with(|| {
-                        blik_core::plugin::Runtime::new().map_err(|e| e.to_string())
-                    });
-                    let res = match rt {
-                        Ok(rt) => rt
-                            .histogram(&r.frames.frames[0].image)
-                            .map(|o| o.value)
-                            .map_err(|e| e.to_string()),
-                        Err(e) => Err(e.clone()),
-                    };
-                    if self.verbose {
-                        println!(
-                            "blik: plugin histogram {:.1} ms{}",
-                            t.elapsed().as_secs_f64() * 1000.0,
-                            res.as_ref()
-                                .err()
-                                .map(|e| format!(" ({e})"))
-                                .unwrap_or_default()
-                        );
-                    }
-                    self.histogram = Some((id, res));
+        {
+            use blik_core::plugin_jobs::{Kind, Value};
+            let done = self
+                .plugin_jobs
+                .as_ref()
+                .map(blik_core::plugin_jobs::Jobs::take)
+                .unwrap_or_default();
+            for d in done {
+                if self.verbose {
+                    println!("blik: {}", d.log);
+                }
+                let id = d.id;
+                match d.value {
+                    Value::Histogram(r) => self.histogram = Some((id, r)),
+                    Value::Colours(r) => self.colours = Some((id, r, None)),
+                    Value::Screenshot(r) => self.screenshot = Some((id, r)),
+                    Value::Tilt(r) => self.tilt = Some((id, r)),
+                    Value::Assess(r) => self.assess = Some((id, r)),
+                    Value::Shake(r) => self.shake = Some((id, r)),
+                    Value::Phone(r) => self.phone = Some((id, r)),
                 }
             }
-        }
-
-        // --- colours plugin (T-103): measured once per picture, the first time the overlay shows it ---
-        #[cfg(feature = "wasm")]
-        if self.show_info && self.show_colours {
-            if let (Some(id), Some(r)) = (cur_id, ready.as_ref()) {
-                if self.colours.as_ref().map(|(i, _, _)| *i) != Some(id) {
-                    let t = std::time::Instant::now();
-                    let rt = self.plugin_rt.get_or_insert_with(|| {
-                        blik_core::plugin::Runtime::new().map_err(|e| e.to_string())
-                    });
-                    let res = match rt {
-                        Ok(rt) => rt
-                            .colours(&r.frames.frames[0].image)
-                            .map(|o| o.value)
-                            .map_err(|e| e.to_string()),
-                        Err(e) => Err(e.clone()),
-                    };
-                    if self.verbose {
-                        println!(
-                            "blik: plugin colours {:.1} ms {res:?}",
-                            t.elapsed().as_secs_f64() * 1000.0
-                        );
+            if let (true, Some(id)) = (self.show_info, cur_id) {
+                let missing = |on: bool, have: Option<ItemId>| on && have != Some(id);
+                let mut kinds = Vec::new();
+                for (kind, on, have) in [
+                    (
+                        Kind::Tilt,
+                        self.show_tilt,
+                        self.tilt.as_ref().map(|(i, _)| *i),
+                    ),
+                    (
+                        Kind::Shake,
+                        self.show_shake,
+                        self.shake.as_ref().map(|(i, _)| *i),
+                    ),
+                    (
+                        Kind::Phone,
+                        self.show_phone,
+                        self.phone.as_ref().map(|(i, _)| *i),
+                    ),
+                    (
+                        Kind::Histogram,
+                        self.show_histogram,
+                        self.histogram.as_ref().map(|(i, _)| *i),
+                    ),
+                    (
+                        Kind::Screenshot,
+                        self.show_screenshot,
+                        self.screenshot.as_ref().map(|(i, _)| *i),
+                    ),
+                    (
+                        Kind::Colours,
+                        self.show_colours,
+                        self.colours.as_ref().map(|(i, _, _)| *i),
+                    ),
+                    (
+                        Kind::Assess,
+                        self.show_assess,
+                        self.assess.as_ref().map(|(i, _)| *i),
+                    ),
+                ] {
+                    if missing(on, have) {
+                        kinds.push(kind);
                     }
-                    self.colours = Some((id, res, false));
                 }
-            }
-        }
-
-        // --- screenshot plugin (T-102): measured once per picture, the first time the overlay shows
-        // it; a camera's EXIF in the file means a photo whatever the pixels say ---
-        #[cfg(feature = "wasm")]
-        if self.show_info && self.show_screenshot {
-            if let (Some(id), Some(r)) = (cur_id, ready.as_ref()) {
-                if self.screenshot.as_ref().map(|(i, _)| *i) != Some(id) {
-                    let t = std::time::Instant::now();
-                    let camera = self
+                if !kinds.is_empty() {
+                    let path = self
                         .playlist
                         .current()
-                        .and_then(|it| it.source.path().map(Path::to_path_buf))
-                        .is_some_and(|p| {
-                            blik_core::stats::camera_exif(&blik_core::stats::exif_fields(&p))
-                        });
-                    let rt = self.plugin_rt.get_or_insert_with(|| {
-                        blik_core::plugin::Runtime::new().map_err(|e| e.to_string())
+                        .and_then(|it| it.source.path().map(Path::to_path_buf));
+                    let jobs = self.plugin_jobs.get_or_insert_with(|| {
+                        let ctx = ctx.clone();
+                        blik_core::plugin_jobs::Jobs::new(move || ctx.request_repaint())
                     });
-                    let res = match rt {
-                        Ok(rt) => rt
-                            .screenshot(&r.frames.frames[0].image)
-                            .map(|o| o.value)
-                            .map_err(|e| e.to_string()),
-                        Err(e) => Err(e.clone()),
-                    };
-                    let hint = res.as_ref().map(|s| s.line(camera)).map_err(String::clone);
-                    if self.verbose {
-                        println!(
-                            "blik: plugin screenshot {:.1} ms {res:?} camera {camera} {hint:?}",
-                            t.elapsed().as_secs_f64() * 1000.0
-                        );
-                    }
-                    self.screenshot = Some((id, hint));
-                }
-            }
-        }
-
-        // --- tilt plugin (T-099): measured once per picture, the first time the overlay shows it ---
-        #[cfg(feature = "wasm")]
-        if self.show_info && self.show_tilt {
-            if let (Some(id), Some(r)) = (cur_id, ready.as_ref()) {
-                if self.tilt.as_ref().map(|(i, _)| *i) != Some(id) {
-                    let t = std::time::Instant::now();
-                    let rt = self.plugin_rt.get_or_insert_with(|| {
-                        blik_core::plugin::Runtime::new().map_err(|e| e.to_string())
-                    });
-                    let res = match rt {
-                        Ok(rt) => rt
-                            .tilt(&r.frames.frames[0].image)
-                            .map(|o| o.value)
-                            .map_err(|e| e.to_string()),
-                        Err(e) => Err(e.clone()),
-                    };
-                    let hint = res.as_ref().map(|t| t.line()).map_err(String::clone);
-                    if self.verbose {
-                        println!(
-                            "blik: plugin tilt {:.1} ms {res:?} {hint:?}",
-                            t.elapsed().as_secs_f64() * 1000.0
-                        );
-                    }
-                    self.tilt = Some((id, hint));
-                }
-            }
-        }
-
-        // --- assess plugin (T-091): measured once per picture, the first time the overlay shows it ---
-        #[cfg(feature = "wasm")]
-        if self.show_info && self.show_assess {
-            if let (Some(id), Some(r)) = (cur_id, ready.as_ref()) {
-                if self.assess.as_ref().map(|(i, _)| *i) != Some(id) {
-                    let t = std::time::Instant::now();
-                    let rt = self.plugin_rt.get_or_insert_with(|| {
-                        blik_core::plugin::Runtime::new().map_err(|e| e.to_string())
-                    });
-                    let res = match rt {
-                        Ok(rt) => rt
-                            .assess(&r.frames.frames[0].image)
-                            .map(|o| o.value.line())
-                            .map_err(|e| e.to_string()),
-                        Err(e) => Err(e.clone()),
-                    };
-                    if self.verbose {
-                        println!(
-                            "blik: plugin assess {:.1} ms {res:?}",
-                            t.elapsed().as_secs_f64() * 1000.0
-                        );
-                    }
-                    self.assess = Some((id, res));
-                }
-            }
-        }
-
-        // --- EXIF plugins, shake risk (T-100) and phone processing (T-095): the EXIF read once per
-        // picture, the first time the overlay shows it, for both ---
-        #[cfg(feature = "wasm")]
-        if self.show_info && (self.show_shake || self.show_phone) {
-            let file = self
-                .playlist
-                .current()
-                .and_then(|it| it.source.path().map(Path::to_path_buf));
-            if let (Some(id), Some(path)) = (cur_id, file) {
-                let need_shake =
-                    self.show_shake && self.shake.as_ref().map(|(i, _)| *i) != Some(id);
-                let need_phone =
-                    self.show_phone && self.phone.as_ref().map(|(i, _)| *i) != Some(id);
-                if need_shake || need_phone {
-                    let fields = blik_core::stats::exif_fields(&path);
-                    let rt = &*self.plugin_rt.get_or_insert_with(|| {
-                        blik_core::plugin::Runtime::new().map_err(|e| e.to_string())
-                    });
-                    let run = |name: &str| match rt {
-                        Ok(rt) => rt
-                            .metadata(name, &fields, &[])
-                            .map(|o| o.value)
-                            .map_err(|e| e.to_string()),
-                        Err(e) => Err(e.clone()),
-                    };
-                    let shake = need_shake.then(|| run("shake"));
-                    let phone = need_phone.then(|| run("phone"));
-                    if let Some(res) = shake {
-                        if self.verbose {
-                            println!("blik: plugin shake {res:?}");
-                        }
-                        self.shake = Some((id, res));
-                    }
-                    if let Some(res) = phone {
-                        if self.verbose {
-                            println!("blik: plugin phone {res:?}");
-                        }
-                        self.phone = Some((id, res));
-                    }
+                    jobs.want(
+                        id,
+                        ready.as_ref().map(|r| &r.frames),
+                        path.as_deref(),
+                        &kinds,
+                    );
                 }
             }
         }
@@ -7083,8 +6990,8 @@ impl App {
                         if Some(*id) == cur_id {
                             let row = draw_swatches(painter, rect, info_bottom, res);
                             info_bottom = row.max.y;
-                            if self.verbose && !*told && res.is_ok() {
-                                *told = true;
+                            if self.verbose && *told != Some(row.min) && res.is_ok() {
+                                *told = Some(row.min);
                                 println!(
                                     "blik: swatches drawn at {:.0} {:.0}, boxes {:.0} x {:.0} every {:.0}",
                                     row.min.x + SWATCH_PAD,
