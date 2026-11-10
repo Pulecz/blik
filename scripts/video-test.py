@@ -4559,16 +4559,115 @@ PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscr
 BY_NAME = ("cc0", "load", "parity", "viewmem")
 
 
+# D-284 (T-233, rule B): a main.rs change counts for the parts only inside a function that names video
+VIDEO_WORDS = re.compile(r"video|tile|mpv|vframe", re.IGNORECASE)
+FN_LINE = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+(\w+)")
+
+
+def _code_only(line):
+    """A line without its string and char literals and its `//` comment, for counting braces."""
+    line = re.sub(r'"(?:\\.|[^"\\])*"', '""', line)
+    line = re.sub(r"'(?:\\.|[^'\\])'", "''", line)
+    return line.split("//", 1)[0]
+
+
+def fn_spans(text):
+    """(first line, last line, name, the body's text) for each `fn` of a Rust file, 1-based, the body
+    to its matching closing brace (a declaration without one, `fn x();`, is its own line)."""
+    lines = text.splitlines()
+    spans = []
+    for i, ln in enumerate(lines):
+        m = FN_LINE.match(ln)
+        if not m:
+            continue
+        depth, opened, end = 0, False, i
+        for j in range(i, len(lines)):
+            code = _code_only(lines[j])
+            depth += code.count("{") - code.count("}")
+            opened = opened or "{" in code
+            end = j
+            if (opened and depth <= 0) or (not opened and code.rstrip().endswith(";")):
+                break
+        spans.append((i + 1, end + 1, m.group(1), "\n".join(lines[i:end + 1])))
+    return spans
+
+
+def touched_fns(old_text, new_text, diff):
+    """{name: names video} for the functions a `git diff -U0` touches: removed lines by the old file's
+    functions, added ones by the new file's, each line by the innermost function holding it. A line
+    outside every function counts on its own text, under `(outside functions)`."""
+    sides = {"old": (fn_spans(old_text), old_text.splitlines()),
+             "new": (fn_spans(new_text), new_text.splitlines())}
+    out = {}
+    for m in re.finditer(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", diff, re.MULTILINE):
+        a, b = int(m.group(1)), int(m.group(2) or 1)
+        c, d = int(m.group(3)), int(m.group(4) or 1)
+        for side, first, count in (("old", a, b), ("new", c, d)):
+            spans, lines = sides[side]
+            for line in range(first, first + count):
+                inside = [s for s in spans if s[0] <= line <= s[1]]
+                if inside:
+                    _, _, name, body = max(inside, key=lambda s: s[0])
+                else:
+                    name, body = "(outside functions)", lines[line - 1] if line <= len(lines) else ""
+                out[name] = out.get(name, False) or bool(VIDEO_WORDS.search(body))
+    return out
+
+
+def main_rs_video(since):
+    """Whether main.rs's changes since `since` touch a function that names video (D-284), and the
+    DRY lines that say which functions did and did not."""
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, check=True).stdout
+    diff = git("diff", "-U0", f"{since}..HEAD", "--", _MAIN)
+    fns = touched_fns(git("show", f"{since}:{_MAIN}"), git("show", f"HEAD:{_MAIN}"), diff)
+    video = sorted(n for n, v in fns.items() if v)
+    quiet = sorted(n for n, v in fns.items() if not v)
+    lines = [f"main.rs: {len(video)} touched functions name video" + (f" ({', '.join(video[:12])}"
+             + (", ..." if len(video) > 12 else "") + ")" if video else ""),
+             f"main.rs: {len(quiet)} touched functions name no video (no part for them, D-284)"]
+    return bool(video), lines
+
+
+def rule_b_selftest():
+    """SELFTEST=1: four synthetic diffs through `touched_fns` (D-284)."""
+    old = "use x;\nfn image_a() {\n    let a = 1;\n}\nfn play_video() {\n    let v = 2;\n}\n"
+    cases = [
+        ("an image function only", "@@ -3 +3 @@\n-    let a = 1;\n+    let a = 3;\n",
+         old.replace("let a = 1", "let a = 3"), {"image_a": False}),
+        ("a video function", "@@ -6 +6 @@\n-    let v = 2;\n+    let v = 4;\n",
+         old.replace("let v = 2", "let v = 4"), {"play_video": True}),
+        ("a new line naming tiles in an image function",
+         "@@ -3,0 +4 @@\n+    self.tiles_on();\n", old.replace("let a = 1;\n", "let a = 1;\n    self.tiles_on();\n"),
+         {"image_a": True}),
+        ("a field outside every function", "@@ -1,0 +2 @@\n+struct A { info_full: bool }\n",
+         old.replace("use x;\n", "use x;\nstruct A { info_full: bool }\n"), {"(outside functions)": False}),
+    ]
+    failed = 0
+    for name, diff, new, want in cases:
+        got = touched_fns(old, new, diff)
+        ok = got == want
+        failed += not ok
+        print(f"{'PASS' if ok else 'FAIL'}  rule B: {name}  -- {got}")
+    return 1 if failed else 0
+
+
 def part_pick():
-    """(name, why) for each part that runs, and the skip lines (D-263)."""
+    """(name, why) for each part that runs, and the skip lines (D-263, D-284)."""
     only = [p for p in os.environ.get("PARTS", "").split(",") if p]
     since = os.environ.get("SINCE", "")
     changed = None
+    notes = []
     if since and not only:
         out = subprocess.run(["git", "diff", "--name-only", f"{since}..HEAD"], cwd=ROOT,
-                             capture_output=True, text=True, check=True).stdout
+                             stdin=subprocess.DEVNULL, capture_output=True, text=True, check=True).stdout
         changed = set(out.split())
-    run, skipped = [], []
+        if _MAIN in changed:
+            video, notes = main_rs_video(since)
+            if not video:
+                changed.discard(_MAIN)
+    run, skipped = [], list(notes)
     if only and os.environ.get("AS_GIVEN"):
         # T-228: AS_GIVEN=1 runs PARTS in the order given, a name twice runs twice (a part placed
         # first and after others, to see whether the parts before it change its numbers)
@@ -4594,6 +4693,8 @@ def part_pick():
 
 
 def main():
+    if os.environ.get("SELFTEST"):
+        return rule_b_selftest()
     run, skipped = part_pick()
     if os.environ.get("DRY"):
         for name, why in run:

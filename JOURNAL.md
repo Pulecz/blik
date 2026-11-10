@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0291 | 2026-11-10 | T-233: rule B, a main.rs change runs the video parts only inside a function that names video | (this) | D-284 |
 | 0290 | 2026-11-10 | T-106: i on a picture steps short -> full (EXIF, XMP, the plugins) -> off, in the viewer and the grid; `[info] full_fields` | (this) | D-282 |
 | 0289 | 2026-11-10 | T-227: F2 renames the marked pictures by `[organize] rename_pattern`: plan on the status line, Enter, u / U | (this) | D-281 |
 | 0288 | 2026-11-10 | T-232: shift+o steps own -> sharpest -> by colour (the largest swatch's hue, greys last) | (this) | D-280 |
