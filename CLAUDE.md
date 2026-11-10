@@ -292,7 +292,8 @@ The open rows go in batches by size, S first, L last, rulings at each plan's sta
 owner's two later tile features T-225 (reorder) and T-226 (resize, fill with the others paused).
 The image batch: Sony's HDR- / ILX- are cameras (T-205); alt+d marks every near duplicate but the
 sharpest (T-101, D-271, journal 0277); `blik rename` tokens {make} {model} {lens} {n} {genre}, the
-genre plugin from Luminary (T-094, D-272, journal 0278; GUI rename T-227 later) = 0.6.81 for H-121.
+genre plugin from Luminary (T-094, D-272, journal 0278; GUI rename T-227 later) = 0.6.81
+TAGGED (H-121). D-273: the video rows in one release (0.6.82), the image side next.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

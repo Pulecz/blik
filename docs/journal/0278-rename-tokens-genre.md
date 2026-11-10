@@ -86,3 +86,7 @@ named the first `20170903_Panasonic_DMC-FZ1000__landscape_1.jpg` (no LensModel i
 routes (alt+d on six CC0 copies, two scenes with softer copies and one alone) replayed headless on
 the package: CHECK ok both, "3 marked in 2 groups", a `/` in the notes asked again, an answer
 that is neither yes nor no asked again, no path in the log.
+
+## The owner's check (H-121)
+The owner ran h121.sh on the installed 0.6.81 (its sha256 is the package's binary): alt+d marked
+3 in 2 groups, "2 kept the sharpest: yes", notes "no". v0.6.81 tagged on 03ca6c6.
