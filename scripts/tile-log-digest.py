@@ -12,9 +12,10 @@ lowercase name of at most 24 characters (a codec, pixel format, command, propert
 a path, a URL, a capital letter, a dot outside a number stops it. `--selftest` plants a name and
 a URL in every message the digest reads and checks that neither is printed.
 
-usage: python -I scripts/tile-log-digest.py [--last N] [--dir DIR] | --selftest
-  --last N   the newest N tile logs (default 13), numbered oldest first as h116 numbered them
-  --dir DIR  another folder of logs (default ~/.local/state/a media library organizer/players)
+usage: python -I scripts/tile-log-digest.py [--last N] [--dir DIR] | --files LOG... | --selftest
+  --last N     the newest N tile logs (default 13), numbered oldest first as h116 numbered them
+  --dir DIR    another folder of logs (default ~/.local/state/a media library organizer/players)
+  --files LOG  these logs, in this order (blik's own `--log-file=X` writes X and X-tileN, D-255)
 """
 
 import argparse
@@ -220,7 +221,16 @@ def selftest():
         with contextlib.redirect_stdout(buf):
             run(d, 13, 400)
         out = buf.getvalue()
+        Path(d, "a.log").write_text(SELFTEST_LOG)
+        Path(d, "a.log-tile1").write_text(SELFTEST_LOG)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            run(d, 13, 400, [str(Path(d, "a.log")), str(Path(d, "a.log-tile1")), str(Path(d, "none.log"))])
+        named = buf.getvalue()
     checks = [
+        ("--files: the logs named, a missing one left out, no name printed",
+         "digest of 2 tile logs" in named and "tile log 2 starts ? s" in named
+         and "planted" not in named.lower() and "a.log" not in named),
         ("two tile logs, the other log left out", "digest of 2 tile logs" in out),
         ("the second log starts 7 s after the first", "tile log 2 starts 7 s after" in out),
         ("no planted name", "planted" not in out.lower() and "name one" not in out.lower()),
@@ -264,15 +274,19 @@ def main():
     ap.add_argument("--last", type=int, default=13)
     ap.add_argument("--dir", default=str(Path.home() / ".local/state/a media library organizer/players"))
     ap.add_argument("--max-events", type=int, default=400)
+    ap.add_argument("--files", nargs="+")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     if a.selftest:
         sys.exit(selftest())
-    run(a.dir, a.last, a.max_events)
+    run(a.dir, a.last, a.max_events, a.files)
 
 
-def run(folder, last, max_events):
-    logs = sorted(p for p in Path(folder).glob("*blik-tile*.mpv.log") if p.is_file())[-last:]
+def run(folder, last, max_events, files=None):
+    if files:
+        logs = [Path(f) for f in files if Path(f).is_file()]
+    else:
+        logs = sorted(p for p in Path(folder).glob("*blik-tile*.mpv.log") if p.is_file())[-last:]
     out = [guard(f"digest of {len(logs)} tile logs")]
     first = None
     for i, p in enumerate(logs, 1):
