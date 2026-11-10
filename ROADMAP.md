@@ -15,6 +15,8 @@ Then D-273 (2026-11-10): the video rows first, all in one release (0.6.82), the 
 batch next; timed steps only while the owner has ffmpegger paused.
 Then D-283 (2026-11-10): the image batch in two releases, 0.6.83 = T-200, T-232, T-227,
 T-106 (+ T-228, T-229, T-230, T-231), 0.6.84 = T-052, T-053, T-199 and the T-113 spike.
+0.6.83 TAGGED (H-123). 0.6.84's rulings (2026-11-10): D-284 rule B for the video suite (T-233),
+D-285 colour management, D-286 RAW previews, D-287 BRISQUE as its own plugin; S first (D-270).
 Order (D-261, 2026-11-08): the image side's tasks -> all tasks -> the video side -> polish of
 both -> then a readability rewrite (T-109), if one happens, before the public release.
 Jumped by D-265 (2026-11-10): ffmpegger's clip compare (T-215 .. T-220, DESIGN 27), spike S29

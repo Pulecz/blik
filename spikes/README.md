@@ -66,7 +66,7 @@ decode_crates) are listed above only.
 | S4 | not started (TUI cull strip, post-1.0) | - | |
 | S5 | not started - superseded 2026-08-28 (scan is readdir-fast, R-3) | - | |
 | S6 | PASS 2026-08-28 | v0.5 | tree_panel/ |
-| S7 | not started (RAW embedded preview, gates v0.9) | v0.9 | |
+| S7 | not started (RAW embedded preview: libraw FFI / rawler / a TIFF walk, D-286; gates T-053) | 0.6.84 | |
 | S8 | PASS 2026-09-16 | v0.6 | edit_writeback/ |
 | S9 | PASS 2026-10-01 | v0.6 | crop_transform/ |
 | S10 | PASS 2026-10-08 (blik on lavapipe: VRAM 0, idle 0 %, next 42 ms vs 37 on the GPU, zoom step 21.5 ms; ~0.8 s CPU per zoom step, +170 MB RSS) | v0.8 | no_gpu/ |
@@ -89,3 +89,4 @@ decode_crates) are listed above only.
 | S27 | PASS 2026-11-06: six 1080p clips with sound as six libmpv tiles in one glow window drop no frame in 3 x 30 s, at 0.74x the CPU (13.8 % against 18.6 %) and 0.86x the VRAM (921 against 1077 MB) of six blik windows placed as a media library organizer does; vaapi and PipeWire on every core (D-225) | T-160 | video_tiles/ |
 | S28 | PASS 2026-11-07 (bar 2): the collage's cells over one list (a cell loads the entry six on at its end) against D-226's tiles, six 1080p cells with sound, after one warm-up per mode 3 x 30 s: 0 drops, CPU 1.02x, RSS 1.01x, VRAM 1.02x, the switch 59 ms median in both; bar 1 FAILed on one cells run at load1 21.8 (journal 0254) | T-171 | collage_video_cells/ |
 | S29 | FAIL both ways (2026-11-10, journal 0272): tiles hold 6 x 4K with 0 drops at 11 % CPU and play within 1 frame, but pause / step 1-5 apart, the loop drifts, one vaapi 4K HDR tile's colours differ; the `xstack` stack is in step (0 apart) but drops 46 at 4 x 4K, 36-54 % CPU; 4K back-steps ~1.8 s both ways | T-215 | clip_lockstep/ |
+| S30 | not started (T-113: comic page cuts in a tall strip, gutter rows and a page-height multiple) | 0.6.84 | |

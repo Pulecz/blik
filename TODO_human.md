@@ -22,14 +22,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-123** (2026-11-10, T-200, T-232, T-227, T-106, T-230, T-231; v0.6.83) Install 0.6.83 and
-  check the image batch on six public test photos and three public clips: ctrl+f filters the list
-  (rated, labelled, no screenshots, all), shift+o's third press orders by colour, i steps short ->
-  full -> off in the viewer and the grid, F2 renames the marked photos (Enter, Esc, u), and on the
-  tiles ctrl+Tab moves the focus and i shows blik's panel on the focused tile.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.83-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h123.sh`
-  Report back: "done".
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

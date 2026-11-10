@@ -304,8 +304,9 @@ H-122's notes: ctrl+Tab cycles the tiles (T-230, D-277, journal 0284), i on a ti
 (T-229, journal 0286), the video suite repeats each FAIL's numbers (T-228), ctrl+f filters the list
 (T-200, D-279, journal 0287), shift+o's third state orders by colour (T-232, D-280, journal 0288,
 B-72: the pass 163 -> 224 ms on ten photos), F2 renames from the GUI (T-227, D-281, journal 0289),
-i steps short -> full -> off (T-106, D-282, journal 0290) = 0.6.83 for H-123. Release 2 (0.6.84):
-T-052, T-053 (spike S7 first), T-199, the T-113 spike.
+i steps short -> full -> off (T-106, D-282, journal 0290) = 0.6.83 TAGGED (H-123). Release 2 (0.6.84),
+ruled D-284..D-287: rule B for the video suite (T-233), colour management (T-052), RAW previews (T-053,
+spike S7 first), BRISQUE as a plugin (T-199), the strip pages spike S30 (T-113).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
