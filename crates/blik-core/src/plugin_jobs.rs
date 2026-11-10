@@ -37,12 +37,13 @@ pub enum Kind {
     Screenshot,
     Colours,
     Assess,
+    Brisque,
 }
 
 impl Kind {
     /// The order jobs are queued in: tilt first (the slow lane's only kind), then the EXIF reads,
     /// then the picture plugins from the fastest.
-    pub const ALL: [Kind; 7] = [
+    pub const ALL: [Kind; 8] = [
         Kind::Tilt,
         Kind::Shake,
         Kind::Phone,
@@ -50,6 +51,7 @@ impl Kind {
         Kind::Screenshot,
         Kind::Colours,
         Kind::Assess,
+        Kind::Brisque,
     ];
 
     fn lane(self) -> usize {
@@ -80,6 +82,8 @@ pub enum Value {
     Colours(Result<Vec<Swatch>, String>),
     /// The assess line.
     Assess(Result<String, String>),
+    /// The BRISQUE line.
+    Brisque(Result<String, String>),
 }
 
 /// A finished job: the picture it was for, its result, and the `--verbose` line (without the
@@ -325,6 +329,7 @@ fn fail(kind: Kind, why: &str) -> (Value, String) {
         Kind::Screenshot => Value::Screenshot(Err(e)),
         Kind::Colours => Value::Colours(Err(e)),
         Kind::Assess => Value::Assess(Err(e)),
+        Kind::Brisque => Value::Brisque(Err(e)),
     };
     (value, log)
 }
@@ -374,6 +379,14 @@ fn picture_kind(
             let res = with(rt, |rt| rt.assess(img).map(|o| o.value.line()));
             let log = format!("plugin assess {:.1} ms {res:?}", ms(t));
             (Value::Assess(res), log)
+        }
+        Kind::Brisque => {
+            let res = with(rt, |rt| {
+                rt.brisque(img)
+                    .map(|o| crate::plugin::brisque_line(o.value))
+            });
+            let log = format!("plugin brisque {:.1} ms {res:?}", ms(t));
+            (Value::Brisque(res), log)
         }
         Kind::Shake | Kind::Phone => fail(kind, "an EXIF plugin reads no pixels"),
     }
@@ -443,10 +456,10 @@ mod tests {
         let mut jobs = Jobs::with_runner(|| {}, slow_tilt);
         let file = std::env::temp_dir().join("blik-plugin-jobs-no-such-file.jpg");
         jobs.want(1, Some(&frames(8, 8)), Some(&file), &Kind::ALL);
-        // the six fast kinds come while tilt (150 ms) still runs on its own lane
-        let first = collect(&jobs, 6);
+        // the seven fast kinds come while tilt (150 ms) still runs on its own lane
+        let first = collect(&jobs, 7);
         let names: Vec<String> = first.iter().map(kind_of).collect();
-        assert_eq!(names.len(), 6, "{names:?}");
+        assert_eq!(names.len(), 7, "{names:?}");
         assert!(!names.contains(&"Tilt".to_string()), "{names:?}");
         assert_eq!(
             names,
@@ -456,7 +469,8 @@ mod tests {
                 "Histogram",
                 "Screenshot",
                 "Colours",
-                "Assess"
+                "Assess",
+                "Brisque"
             ],
             "the fast lane keeps Kind::ALL's order"
         );
@@ -523,13 +537,20 @@ mod tests {
         let mut first: Vec<String> = collect(&jobs, 2).iter().map(kind_of).collect();
         first.sort();
         assert_eq!(first, ["Phone", "Shake"]);
-        // decoded: the five pixel kinds follow, the EXIF ones are not asked twice
+        // decoded: the six pixel kinds follow, the EXIF ones are not asked twice
         jobs.want(4, Some(&frames(8, 8)), Some(&file), &Kind::ALL);
-        let mut rest: Vec<String> = collect(&jobs, 5).iter().map(kind_of).collect();
+        let mut rest: Vec<String> = collect(&jobs, 6).iter().map(kind_of).collect();
         rest.sort();
         assert_eq!(
             rest,
-            ["Assess", "Colours", "Histogram", "Screenshot", "Tilt"]
+            [
+                "Assess",
+                "Brisque",
+                "Colours",
+                "Histogram",
+                "Screenshot",
+                "Tilt"
+            ]
         );
         // a URL picture (no file): the EXIF kinds are never asked
         jobs.want(
@@ -571,8 +592,8 @@ mod tests {
         let mut jobs = Jobs::new(|| {});
         let file = std::env::temp_dir().join("blik-plugin-jobs-no-such-file.jpg");
         jobs.want(5, Some(&frames(64, 48)), Some(&file), &Kind::ALL);
-        let got = collect(&jobs, 7);
-        assert_eq!(got.len(), 7, "{got:?}");
+        let got = collect(&jobs, 8);
+        assert_eq!(got.len(), 8, "{got:?}");
         assert!(got.iter().all(|d| d.id == 5));
         for d in &got {
             match &d.value {
@@ -580,6 +601,8 @@ mod tests {
                 Value::Colours(r) => assert!(r.is_ok(), "{r:?}"),
                 Value::Screenshot(r) | Value::Tilt(r) => assert!(r.is_ok(), "{r:?}"),
                 Value::Assess(r) => assert!(r.is_ok(), "{r:?}"),
+                // a flat grey picture has no texture to rate
+                Value::Brisque(r) => assert_eq!(r.as_deref(), Ok(crate::plugin::BRISQUE_FLAT)),
                 Value::Shake(r) | Value::Phone(r) => {
                     assert_eq!(r.as_deref(), Ok(""), "no EXIF, no line")
                 }

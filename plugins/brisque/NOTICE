@@ -1,0 +1,29 @@
+blik's brisque plugin (T-199, D-287)
+
+src/lib.rs is GPL-3.0-or-later, written for blik after OpenCV contrib's quality module
+(opencv/opencv_contrib, modules/quality/src/qualitybrisque.cpp, branch 4.x, read 2026-11-10;
+Apache-2.0). No code is copied; the arithmetic follows that file step by step.
+
+src/brisque-live.bin holds the numbers of two files OpenCV ships under the Apache License 2.0
+(https://www.apache.org/licenses/LICENSE-2.0), as installed by Arch Linux's opencv 5.0.0-13:
+  /usr/share/opencv5/quality/brisque_model_live.yml
+    sha256 4c44c7eec9e5139830c0bb0e4a044c9cd351ba5bbc9e3798beca3243e2782ff4
+  /usr/share/opencv5/quality/brisque_range_live.yml
+    sha256 a18427f4f7ad087524bd0d63389649a3899b51ca6d44a4d5f8d8171f1f914a9c
+converted, values unchanged, by scripts/brisque-weights.py (its docstring gives the layout).
+
+The model is a support-vector regression trained on the LIVE Image Quality Assessment
+Database. As OpenCV's source asks, its authors are acknowledged:
+
+  Copyright (c) 2011 The University of Texas at Austin. Laboratory for Image and Video
+  Engineering (LIVE, http://live.ece.utexas.edu) and Center for Perceptual Systems (CPS,
+  http://www.cps.utexas.edu) at the University of Texas at Austin.
+
+  A. Mittal, A. K. Moorthy and A. C. Bovik, "BRISQUE Software Release", URL:
+  http://live.ece.utexas.edu/research/quality/BRISQUE_release.zip, 2011.
+
+  A. Mittal, A. K. Moorthy and A. C. Bovik, "No-Reference Image Quality Assessment in the
+  Spatial Domain", IEEE Transactions on Image Processing, 21(12), 2012.
+
+THE UNIVERSITY OF TEXAS AT AUSTIN SPECIFICALLY DISCLAIMS ANY WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.

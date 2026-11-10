@@ -28,6 +28,7 @@ pub const BUILT_IN: &[&str] = &[
     "lut",
     "peaking",
     "assess",
+    "brisque",
 ];
 
 /// The longest side of the copy a measure plugin gets (DESIGN 14.1: the histogram of a fit-size copy).
@@ -212,6 +213,19 @@ impl Assess {
     }
 }
 
+/// The brisque plugin's line when the score is not a number: a picture with no texture (one flat
+/// colour) leaves the fits nothing to measure.
+pub const BRISQUE_FLAT: &str = "BRISQUE not rated (no texture)";
+
+/// The `i` overlay's BRISQUE line (T-199), e.g. "BRISQUE 23.4 (0 best, 100 worst)".
+pub fn brisque_line(score: f32) -> String {
+    if score.is_finite() {
+        format!("BRISQUE {score:.1} (0 best, 100 worst)")
+    } else {
+        BRISQUE_FLAT.to_string()
+    }
+}
+
 /// One of a picture's dominant colours (T-103): the colour and its share of the opaque pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Swatch {
@@ -333,6 +347,7 @@ mod rt {
     const LUT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/lut.wasm"));
     const PEAKING: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/peaking.wasm"));
     const ASSESS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/assess.wasm"));
+    const BRISQUE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/brisque.wasm"));
 
     struct Host {
         limits: StoreLimits,
@@ -365,6 +380,7 @@ mod rt {
                 ("lut".into(), Contract::Pixel, LUT.to_vec()),
                 ("peaking".into(), Contract::Pixel, PEAKING.to_vec()),
                 ("assess".into(), Contract::Measure, ASSESS.to_vec()),
+                ("brisque".into(), Contract::Measure, BRISQUE.to_vec()),
             ])
         }
 
@@ -761,6 +777,21 @@ mod rt {
                     crushed,
                     noise: [r, g, b],
                 },
+                log: out.log,
+            })
+        }
+
+        /// The brisque plugin (T-199, D-287) on `img`'s 512 px area-averaged copy, the one assess
+        /// reads: OpenCV's BRISQUE score, 0 best to 100 worst, NaN for a picture with no texture
+        /// (`brisque_line`). The plugin also returns its 36 features, which blik does not show.
+        pub fn brisque(&self, img: &DecodedImage) -> Result<Output<f32>, PluginError> {
+            let small = super::shrink_area(img, MEASURE_SIDE);
+            let out = self.measure("brisque", &small, 37, &[])?;
+            let (37, Some(&score)) = (out.value.len(), out.value.first()) else {
+                return Err(PluginError::Refused(out.value.len() as i32));
+            };
+            Ok(Output {
+                value: score,
                 log: out.log,
             })
         }
@@ -1276,6 +1307,78 @@ mod tests {
             assert!(t.line().is_none(), "noise: {t:?}");
             let flat = frame(300, 200, |_, _| [90, 90, 90, 255]);
             assert_eq!(rt.tilt(&flat).unwrap().value.line(), None);
+        }
+
+        /// The brisque test frames (T-199): four of assess's, which cv2 scored as PNG.
+        const BRISQUE_FRAMES: [&str; 4] = ["noise", "sharp", "blurred", "gradient"];
+
+        #[test]
+        fn brisque_gives_opencvs_score_on_the_same_pixels() {
+            // cv2.quality.QualityBRISQUE (opencv 5.0.0-13, the LIVE model) on these frames written
+            // as PNG by `brisque_dump_for_opencv` (scripts/brisque-check.py, journal 0295)
+            let want: [(&str, f32); 4] = [
+                ("noise", 83.4284),
+                ("sharp", 100.0),
+                ("blurred", 89.8983),
+                ("gradient", 100.0),
+            ];
+            let rt = Runtime::new().unwrap();
+            for (name, want) in want {
+                let got = rt.brisque(&assess_frame(name)).unwrap().value;
+                // the done-when allows 1 point; wasm's float is deterministic, so a drift here is
+                // a change in the arithmetic (the CC0 photos: 0.0234 at most, journal 0295)
+                assert!((got - want).abs() < 0.05, "{name}: blik {got}, cv2 {want}");
+            }
+            // a side under 16 px is refused, never a score from a few pixels
+            let thin = frame(15, 40, |x, _| [(x * 17) as u8, 0, 0, 255]);
+            assert!(
+                matches!(rt.brisque(&thin), Err(PluginError::Refused(-2))),
+                "{:?}",
+                rt.brisque(&thin)
+            );
+            // one flat colour has no texture to rate
+            let flat = frame(64, 48, |_, _| [128, 128, 128, 255]);
+            let flat = rt.brisque(&flat).unwrap().value;
+            assert_eq!(brisque_line(flat), BRISQUE_FLAT, "{flat}");
+            assert_eq!(brisque_line(23.44), "BRISQUE 23.4 (0 best, 100 worst)");
+        }
+
+        /// For scripts/brisque-check.py: with BLIK_BRISQUE_DUMP=DIR, each test frame and the 512 px
+        /// area copy of each photo of bench/images/public-camera (when fetched) as DIR/NAME.png, and
+        /// blik's score of each in DIR/scores.tsv. Ignored: the script runs it.
+        #[test]
+        #[ignore]
+        fn brisque_dump_for_opencv() {
+            let dir = std::path::PathBuf::from(std::env::var("BLIK_BRISQUE_DUMP").unwrap());
+            let rt = Runtime::new().unwrap();
+            let mut pictures: Vec<(String, DecodedImage)> = BRISQUE_FRAMES
+                .iter()
+                .map(|n| (n.to_string(), assess_frame(n)))
+                .collect();
+            let set = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../bench/images/public-camera");
+            let mut photos: Vec<_> = std::fs::read_dir(&set)
+                .map(|d| d.flatten().map(|e| e.path()).collect())
+                .unwrap_or_default();
+            photos.retain(|p| p.extension().is_some_and(|e| e == "jpg"));
+            photos.sort();
+            for p in photos {
+                let bytes = std::fs::read(&p).unwrap();
+                let frames = crate::decode::decode_bytes(Some("jpg"), &bytes).unwrap();
+                let name = p.file_stem().unwrap().to_string_lossy().into_owned();
+                pictures.push((name, frames.frames[0].image.clone()));
+            }
+            let mut tsv = String::new();
+            for (name, img) in pictures {
+                let score = rt.brisque(&img).unwrap().value;
+                let small = shrink_area(&img, MEASURE_SIDE);
+                image::RgbaImage::from_raw(small.width, small.height, small.rgba)
+                    .unwrap()
+                    .save(dir.join(format!("{name}.png")))
+                    .unwrap();
+                tsv.push_str(&format!("{name}\t{score}\n"));
+            }
+            std::fs::write(dir.join("scores.tsv"), tsv).unwrap();
         }
 
         /// The assess test frames (T-091); the same generators as the scratch crate that ran

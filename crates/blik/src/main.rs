@@ -503,6 +503,12 @@ struct App {
     /// The assess line of the picture it was measured for, or the plugin's error.
     #[cfg(feature = "wasm")]
     assess: Option<(ItemId, Result<String, String>)>,
+    /// `[plugins] wasm` and `brisque` (T-199, D-287): OpenCV's BRISQUE score in the `i` overlay.
+    #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
+    show_brisque: bool,
+    /// The BRISQUE line of the picture it was measured for, or the plugin's error.
+    #[cfg(feature = "wasm")]
+    brisque: Option<(ItemId, Result<String, String>)>,
     /// T-164 (D-253): the session's sharpness numbers by path, size and mtime (memory only).
     sharp_results: blik_core::sharpness::Results,
     /// The folder pass over this list (shift+o), until it ends or the list is replaced.
@@ -1162,6 +1168,7 @@ impl App {
         let show_shake = loaded.plugins_wasm && loaded.plugins_shake;
         let show_tilt = loaded.plugins_wasm && loaded.plugins_tilt;
         let show_assess = loaded.plugins_wasm && loaded.plugins_assess;
+        let show_brisque = loaded.plugins_wasm && loaded.plugins_brisque;
         let show_phone = loaded.plugins_wasm && loaded.plugins_phone;
         let show_colours = loaded.plugins_wasm && loaded.plugins_colours;
         let show_screenshot = loaded.plugins_wasm && loaded.plugins_screenshot;
@@ -1303,6 +1310,7 @@ impl App {
             shake: None,
             show_tilt,
             show_assess,
+            show_brisque,
             show_phone,
             show_colours,
             show_screenshot,
@@ -1312,6 +1320,8 @@ impl App {
             tilt: None,
             #[cfg(feature = "wasm")]
             assess: None,
+            #[cfg(feature = "wasm")]
+            brisque: None,
             sharp_results: blik_core::sharpness::Results::default(),
             #[cfg(feature = "wasm")]
             sharp_pass: None,
@@ -7112,6 +7122,7 @@ impl App {
                     Value::Screenshot(r) => self.screenshot = Some((id, r)),
                     Value::Tilt(r) => self.tilt = Some((id, r)),
                     Value::Assess(r) => self.assess = Some((id, r)),
+                    Value::Brisque(r) => self.brisque = Some((id, r)),
                     Value::Shake(r) => self.shake = Some((id, r)),
                     Value::Phone(r) => self.phone = Some((id, r)),
                 }
@@ -7158,6 +7169,11 @@ impl App {
                         Kind::Assess,
                         self.show_assess,
                         self.assess.as_ref().map(|(i, _)| *i),
+                    ),
+                    (
+                        Kind::Brisque,
+                        self.show_brisque,
+                        self.brisque.as_ref().map(|(i, _)| *i),
                     ),
                 ] {
                     if missing(on, have) {

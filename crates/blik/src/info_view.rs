@@ -205,6 +205,15 @@ impl App {
                     _ => {}
                 }
             }
+            if self.show_brisque {
+                match &self.brisque {
+                    Some((id, Ok(l))) if Some(*id) == cur_id => lines.push(l.clone()),
+                    Some((id, Err(e))) if Some(*id) == cur_id => {
+                        lines.push(format!("brisque: {e}"));
+                    }
+                    _ => {}
+                }
+            }
         }
         let xmp_as_fields = fields
             .iter()

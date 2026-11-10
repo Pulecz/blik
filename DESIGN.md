@@ -1908,15 +1908,22 @@ later as its own task.
     sharpness and marking below one are T-164's, the BRISQUE score T-199's (D-251).
   - It runs on the window thread the first time `i` shows a picture: 12-15 ms on a 17.7 MP
     photo, 31 ms for the first (the module compiles).
-- **BRISQUE (T-199, measure; D-287):** a WASM plugin `brisque` (`[plugins] brisque`), its line in
-  the `i` overlay's plugin lines ("BRISQUE 23.4", 0 best to 100 worst), measured on the same
-  512 px area copy as assess (D-252). The arithmetic is OpenCV contrib's quality module
-  (modules/quality/src/qualitybrisque.cpp, read 2026-11-10, Apache-2.0), written fresh in
-  Rust:
+- **BRISQUE (T-199, measure; D-287):** BUILT 2026-11-11 (journal 0295). A WASM plugin
+  `brisque` (`[plugins] brisque`), its line in the `i` overlay's plugin lines ("BRISQUE 23.4 (0
+  best, 100 worst)"; "BRISQUE not rated (no texture)" for one flat colour, whose score is NaN in
+  OpenCV too), measured on the same 512 px area copy as assess (D-252), on the plugin lanes'
+  fast lane (35 ms headless with the module's first compile). The arithmetic is OpenCV
+  contrib's quality module (modules/quality/src/qualitybrisque.cpp, read 2026-11-10,
+  Apache-2.0), written fresh in Rust:
   - grey by OpenCV's BGR2GRAY (fixed point: R 4899, G 9617, B 1868, rounded, 14 bits), then
     0-1; two scales, the picture and a bicubic half (OpenCV's INTER_CUBIC, a = -0.75);
   - MSCN: (I - mu) / (sigma + 1/255), mu and sigma from a 7 x 7 Gaussian of sigma 7/6 with
-    replicated borders, sigma = sqrt(|E[I^2] - mu^2|) (cv::pow's absolute value);
+    replicated borders, sigma = sqrt(E[I^2] - mu^2); where rounding makes that negative
+    `cv::pow(x, 0.5)` gives NaN (cv2 5.0.0, not the absolute value its documentation names),
+    and such pixels count in a fit's total only. The blur rounds as OpenCV's AVX2 code does,
+    a fused multiply-add a tap (equal to cv2's on every pixel; a plain sum flips the sign of
+    flat areas' MSCN); the half-size resize goes through Intel IPP in OpenCV and differs by
+    about 1e-7 a pixel;
   - an AGGD fit (gamma searched 0.2 to 10 by 0.001) of the MSCN and of its four neighbour
     products (right, down, down-right, up-right), 18 features a scale, 36 in all;
   - each feature scaled to -1..1 by the LIVE range file, then the RBF support-vector
@@ -1926,7 +1933,10 @@ later as its own task.
     /usr/share/opencv5/quality/brisque_model_live.yml and brisque_range_live.yml, converted
     by scripts/brisque-weights.py into a committed asset with their notice (the LIVE
     database's authors acknowledged). Its done-when: within 1 point of
-    `cv2.quality.QualityBRISQUE` on 5 or more CC0 photos given the same pixels.
+    `cv2.quality.QualityBRISQUE` on 5 or more CC0 photos given the same pixels; met by
+    scripts/brisque-check.py: the ten CC0 camera photos within 0.0234 points, four generated
+    frames within 0.001.
+  - The plugin returns the score and the 36 features (37 values); blik shows the score.
 - **Sort and mark by sharpness (T-164; D-251, D-253, D-257):** BUILT 2026-11-08 (journal
   0263, B-66). A folder pass measures every picture of the list with the assess plugin, off
   the window thread (`[perf] thumb_workers` wide), the results in memory for the session.

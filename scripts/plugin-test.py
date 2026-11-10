@@ -52,6 +52,9 @@ focus guard. Three windows:
   order.
 - CO (T-232, D-280): a folder of blue, grey, red, green and yellow pictures: shift+o twice orders them
   by colour (red, yellow, green, blue, then the grey), shift+o again back to the folder's order.
+- BQ, BR (T-199, D-287): a photo-like frame (blurred grain, coloured blocks): `i` runs the
+  brisque plugin, its line reads "BRISQUE N (0 best, 100 worst)"; with `[plugins] brisque = false`
+  it does not run.
 - IV (T-106, D-282): a JPEG with a camera's EXIF and a sidecar: the first i shows the short view
   (no camera line, no plugin ran), the second the full one (camera, exposure, aperture, ISO, focal
   length, capture date, rating, label), the third hides it; in the grid i shows the selected
@@ -61,7 +64,8 @@ focus guard. Three windows:
   F2 again and Enter renames both and the sidecar by the default pattern, the list follows; u puts
   the old names back, U renames again; F2 on the PNG says it has no capture date.
 
-CASES=list runs only the 0.6.83 list cases (the filter, the colour order, F2, the info levels).
+CASES=list runs only the 0.6.83 list cases (the filter, the colour order, F2, the info levels);
+CASES=brisque only BQ, BR.
 
 BLIK=<a blik built with the `wasm` feature> picks the binary (default target/release/blik).
 usage: python -I scripts/plugin-test.py
@@ -176,6 +180,53 @@ def swatch_pixels(drv, b):
     return [img.getpixel((x + k * step + 5, y + 5)) for k in range(5)]
 
 
+def info_window(rig, kb, name, plugins, shown, want, look):
+    """blik on `shown` with `plugins` in its config: i twice (the full view, T-106), then the first
+    --verbose line starting with `want` (None when none came in 3 s) and what `look` reads."""
+    drv = rig.driver_env()
+    env = rig.env_for(f"blik-{name}", fresh=True)
+    conf = SCRATCH / f"{name}.toml"
+    conf.write_text('[ui]\nchrome = "minimal"\n' + plugins)
+    b = Blik(env, "--config", str(conf), str(shown))
+    try:
+        check(f"{name}: first paint", wait_for(lambda: b.line("blik: first-paint"), 15))
+        if not check(f"{name}: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5)):
+            return None, None
+        # T-106: the plugins show in the full view, the second i
+        kb.tap("i")
+        wait_for(lambda: b.line("blik: info short"), 3)
+        if focused_pid(drv) != b.proc.pid:
+            raise RuntimeError(f"{name}: blik is not focused - the second i not sent")
+        kb.tap("i")
+        line = wait_for(lambda: b.line(want), 3)
+        time.sleep(0.4)
+        return line, look(drv, b)
+    finally:
+        b.stop()
+
+
+def brisque_cases(rig, kb):
+    """BQ, BR (T-199, D-287): `i` on a photo-like frame (smooth grain, edges) runs the brisque
+    plugin, whose line reads "BRISQUE N (0 best, 100 worst)"; with `[plugins] brisque = false` it
+    does not run."""
+    from PIL import Image, ImageDraw, ImageFilter
+    (SCRATCH / "brisque").mkdir(exist_ok=True)
+    shown = SCRATCH / "brisque" / "grain.png"
+    img = Image.effect_noise((800, 600), 60).filter(ImageFilter.GaussianBlur(1.5)).convert("RGB")
+    draw = ImageDraw.Draw(img)
+    for i in range(8):
+        draw.rectangle((40 + i * 90, 80 + i * 40, 110 + i * 90, 300 + i * 30), fill=(30 * i, 200 - 20 * i, 90))
+    img.save(shown)
+    line, _ = info_window(rig, kb, "BQ", "", shown, "blik: plugin brisque", lambda drv, b: None)
+    m = re.search(r'([0-9.]+) ms Ok\("BRISQUE ([0-9.]+) \(0 best, 100 worst\)"\)', line or "")
+    check(f"BQ: the brisque plugin's line ({line})", m is not None and 0 <= float(m.group(2)) <= 100, str(line))
+    if m:
+        print(f"      BQ: the plugin took {m.group(1)} ms, score {m.group(2)}", flush=True)
+    line, _ = info_window(rig, kb, "BR", "[plugins]\nbrisque = false\n", shown, "blik: plugin brisque",
+                          lambda drv, b: None)
+    check("BR: brisque = false runs no brisque plugin", line is None, str(line))
+
+
 def run(rig, kb):
     from PIL import Image  # noqa: PLC0415
     drv = rig.driver_env()
@@ -183,25 +234,7 @@ def run(rig, kb):
     Image.new("RGB", (800, 600), (200, 120, 60)).save(pic)
 
     def window(name, plugins, shown=pic, want="blik: plugin histogram", look=lambda drv, b: curves(drv)):
-        env = rig.env_for(f"blik-{name}", fresh=True)
-        conf = SCRATCH / f"{name}.toml"
-        conf.write_text('[ui]\nchrome = "minimal"\n' + plugins)
-        b = Blik(env, "--config", str(conf), str(shown))
-        try:
-            check(f"{name}: first paint", wait_for(lambda: b.line("blik: first-paint"), 15))
-            if not check(f"{name}: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5)):
-                return None, None
-            # T-106: the plugins show in the full view, the second i
-            kb.tap("i")
-            wait_for(lambda: b.line("blik: info short"), 3)
-            if focused_pid(drv) != b.proc.pid:
-                raise RuntimeError(f"{name}: blik is not focused - the second i not sent")
-            kb.tap("i")
-            line = wait_for(lambda: b.line(want), 3)
-            time.sleep(0.4)
-            return line, look(drv, b)
-        finally:
-            b.stop()
+        return info_window(rig, kb, name, plugins, shown, want, look)
 
     line, counts = window("A", "")
     check(f"A: the histogram plugin ran, no error ({line})", line and "(" not in line, str(line))
@@ -330,6 +363,7 @@ def run(rig, kb):
           None not in sharpness.values() and sharpness["U"] > 10 * sharpness["V"], str(sharpness))
     line, _ = window("W", "[plugins]\nassess = false\n", crisp, "blik: plugin assess")
     check("W: assess = false runs no assess plugin", line is None, str(line))
+    brisque_cases(rig, kb)
     sharpness_cases(rig, kb, drv)
 
 
@@ -963,6 +997,8 @@ def main():
         kb = VirtualKeyboard(rig.driver_env())
         if os.environ.get("CASES") == "list":
             list_cases(rig, kb, rig.driver_env())
+        elif os.environ.get("CASES") == "brisque":
+            brisque_cases(rig, kb)
         else:
             run(rig, kb)
             list_cases(rig, kb, rig.driver_env())

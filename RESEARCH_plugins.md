@@ -3,6 +3,9 @@
 Last verified: 2026-10-13 (three web searches 2026-10-12; Luminary's code read 2026-10-13;
 the rest of the survey is marked UNVERIFIED where it comes from memory).
 Changelog:
+- 2026-11-11: F's BRISQUE built as its own plugin `brisque` (T-199, D-287, journal 0295) on
+  OpenCV contrib's features and LIVE model, within 0.0234 points of cv2; Luminary's score below
+  was not BRISQUE's (D-251).
 - 2026-11-10: C (rename rule) built as pattern tokens plus a `genre` plugin (T-094, D-272,
   journal 0278), not a whole-rule plugin; a rule of one's own waits for a user plugin folder.
 - 2026-11-05: B (focus peaking + clipping) built as T-092 (journal 0218): a 3 x 3 Laplacian of the
@@ -91,7 +94,8 @@ tool, AGPL-3.0-only), which already computes part of them at import:
   - `exposure_stats`: mean brightness, the share of pixels >= 250 and <= 5;
   - `channel_noise` and `mad`: noise per colour channel;
   - a BRISQUE score from 36 features and SVR weights (`brisque_weights.rs`,
-    "OpenCV/LIVE-R2", terms UNVERIFIED).
+    "OpenCV/LIVE-R2", terms UNVERIFIED); its features were not the model's (D-251), blik's
+    `brisque` plugin ports OpenCV's (T-199, journal 0295).
 - `comp_photo.rs` `detect` (phone processing from EXIF: HDR+, Night Sight, ...),
   `genre.rs` `classify` (a genre from EXIF), `xmp.rs` (`read_sidecar` / `write_sidecar`:
   xmp:Rating, xmp:Label, dc:description).
