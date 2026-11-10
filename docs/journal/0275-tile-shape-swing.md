@@ -86,3 +86,11 @@ python -I scripts/rig-preflight.py
 PARTS=tilechurn just video-test
 BLIK=/usr/bin/blik PARTS=tilechurn python -I scripts/video-test.py   # 0.6.78: the first check FAILs
 ```
+
+## The release (0.6.79)
+The package's check() passed 559 tests; its first build died in check() on a full disk (`/` at
+100 %, blik's build files about 28 G of it, cleaned). installed-test on the package's binary: chrome
+33/33, dialog 31/31, video 224/224 in 337 s (arustiles 59, keys 57, collagevideo 52, tiles 26,
+tilechurn 11; tools / rotated / containers skipped by area), still past D-231's 5 minutes. h118's
+scripted and minimal routes replayed on the package with tilechurn's logs as a media library organizer names them:
+CHECK ok both, a `/` in a free-text answer asked again, the planted name in neither log.
