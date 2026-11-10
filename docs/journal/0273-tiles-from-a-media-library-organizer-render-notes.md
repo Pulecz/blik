@@ -87,6 +87,12 @@ added about 90 s to 0.6.75's 312 s, past D-231's 5 minutes. arustiles now runs t
 codec x profile variants by default: H.264 without a profile and HEVC with vaapi, plus the view
 tile. All four had read 100 % lit. `ARUS_ALL=1` runs all four.
 
+Measured on the package (installed-test, 2026-11-10): 295/295 PASS in 424 s, still past D-231.
+Every part ran, because video.rs changed. The slowest were tools 59 s, arustiles 59, keys 57,
+collagevideo 53 and containers 30. The parts other than arustiles took about 365 s, against
+0.6.75's 312 for the same set. The owner rules the trim (the final report of 2026-11-10).
+h116's two routes replayed on the package: CHECK ok both.
+
 ## How to verify
 ```
 python -I scripts/rig-preflight.py
