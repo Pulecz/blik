@@ -38,8 +38,11 @@ the end.
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** the largest swatch is the picture's colour. **Would break if:** a picture of two
   strong colours (a red car on a blue wall) splits near half and half; it sorts by the larger only.
-- **Assumed:** the extra plugin is cheap beside the decode. **Would break if:** the pass gets
-  noticeably slower; the numbers below say how much.
+- **Assumed:** the extra plugins are cheap beside the decode. **Would break if:** the pass gets
+  noticeably slower. Measured (B-72): they are not cheap, 35 ms a file on its worker (+43 %),
+  the ten photos 163 -> 224 ms; the window never waits on them. `[plugins] colours = false` and
+  `screenshot = false` give 0.6.82's pass back (and lose the colour order and the no-screenshots
+  filter); running them only when a state asks for them would decode each file twice.
 
 ## How to verify
 ```
@@ -47,5 +50,6 @@ python -I ../bench_kit/tools/busy.py -- cargo test -p blik-core --features wasm 
 CASES=list python -I scripts/plugin-test.py
 ```
 Results (2026-11-10): the unit test PASSes; CO 3 / 3 PASS (red, yellow, green, blue, grey after
-the second shift+o; the folder's order after the third). The pass's cost per picture with and
-without the two plugins is measured in the plan's rig step and added here.
+the second shift+o; the folder's order after the third). The pass with and without the two
+plugins (image_viewer_organizator:B-72, 0.6.83's package, three runs each): the ten CC0 camera
+photos in 224 ms with them, 163 ms without, 163 ms on 0.6.82; 117 / 82 / 82 ms a file.

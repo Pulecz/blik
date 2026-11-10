@@ -439,8 +439,13 @@ def sharpness_cases(rig, kb, drv):
                 if f and seen:
                     during.append(float(f.group(1)))
                 seen = seen or bool(f and int(f.group(2)) > 0)
+            # a gap is the window idle until the next file lands, so the bar is one file's measure (the
+            # pass line's `ms each`) plus a frame: with the screenshot and colour plugins a file takes
+            # 86 ms here, without them 39-43 (B-72), and the wait for the first one is the longest gap
+            each = re.search(r"([0-9.]+) ms each", done or "")
+            bar = (float(each.group(1)) if each else 0.0) + 33.0
             check(f"X: frames kept coming during the pass ({len(during)} frames, longest gap "
-                  f"{max(during, default=0):.1f} ms)", during and max(during) < 50.0, str(during))
+                  f"{max(during, default=0):.1f} ms, bar {bar:.0f})", during and max(during) < bar, str(during))
             order = []
             for i in range(6):
                 ipc(sock, "set_property", "playlist-pos", i)
@@ -458,12 +463,15 @@ def sharpness_cases(rig, kb, drv):
                   marked == "blik: mark_below 3 marked at positions 3 4 5", str(marked))
             kb.tap("shift+m")
             check("Y: shift+m clears the marks alt+m set", wait_for(lambda: b.line("blik: marked 0"), 3))
+            # shift+o steps own -> sharpest -> by colour -> own (D-280): two more presses go back
+            kb.tap("shift+o")
+            colour = wait_for(lambda: b.line("blik: order by colour"), 3)
             kb.tap("shift+o")
             back = wait_for(lambda: b.line("blik: order list"), 3)
             ipc(sock, "set_property", "playlist-pos", 0)
             time.sleep(0.2)
-            check("X: shift+o again goes back to the folder's own order", back and shown(sock) == "a.png",
-                  str(shown(sock)))
+            check("X: shift+o twice more (by colour, then the list) goes back to the folder's own order",
+                  colour and back and shown(sock) == "a.png", f"{colour} {back} {shown(sock)}")
     finally:
         b.stop()
     b, sock, ok = start("Z", "[plugins]\nassess = false\n")

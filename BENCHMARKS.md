@@ -81,6 +81,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-69 | 2026-11-10 | blik 0.6.77 (the package, /usr/bin/blik) against the T-210 build (the tree before its commit, `just bench-build`), the `i` overlay off and on | desktop headless rig | section "B-69, the `i` overlay's plugins on worker lanes": the frame that shows a new picture with `i` on 99.1 ms median (56-105) on 0.6.77, 3.0 ms median (max 4.8) on T-210, `i` off 2.5 / 3.0; the lines after the key on T-210: shake and phone 3, histogram 4, screenshot 8, colours 13, assess 28, tilt 81 ms (medians) | 0274 |
 | B-70 | 2026-11-10 | blik at HEAD 4558123 (`just bench-build`, its version string still 0.6.81) vs mpv 0.41.0 (`--vo=gpu --gpu-api=opengl`), `video-bench.py --rig headless --players mpv,blik --clips 'vhd-granvia-snow-av1*' --conditions fullscreen --pairs 5 --no-grid --tag t201`, one blik pair with `--frame-lines` (`--tag t201f`), one pair of `v4k-crewe-train-hevc10` with `--mpv-log` (`--tag t206`) | desktop headless rig | section "B-70, the AV1 CPU per thread and the HLG clip's log": AV1 CPU blik / mpv 2.6 / 2.1 % = 1.28x (laptop's B-65 1.75x); `lua/osc` 0.2 / 0.2, blik's window thread 1.3 against mpv's `vo` 1.0, core 0.8 / 0.7; 64.9 window frames a second for 59.94 video frames, render 0.23 ms; 0 drops; HLG 5.2 / 4.8 %, peak detection runs (T-206) | 0283 |
 | B-71 | 2026-11-10 | blik 0.6.82 vs mpv 0.41.0, B-65's step (`video-bench.py --players mpv,blik --clips 'vhd-granvia-snow-av1*' --conditions fullscreen --pairs 5 --no-grid`, one unrecorded warm-up pair) | laptop | asked of bench_kit at 0.6.82's release (T-201): whether the OSC's extra of B-65 repeats per thread | 0283 |
+| B-72 | 2026-11-10 | blik 0.6.83 (the package's binary, sha256 4df3be84...) with `[plugins]` screenshot and colours on (the default) and off, against 0.6.82 (/usr/bin/blik), shift+o's folder pass, three runs each | desktop headless rig | section "B-72, shift+o's pass with the screenshot and colour plugins": 10 photos (4864 x 3648) in 224 ms with the extras (117 ms a file on its worker), 163 ms without (82 ms) and 163 ms on 0.6.82 (82 ms); the window's longest frame 1.3 ms in every run | 0288 |
 | B-68 | 2026-11-08 | blik 0.6.73 (the package, /usr/bin/blik, sha256 bc18bd09...), the `i` overlay off, on, and on with `[plugins] wasm = false` | desktop headless rig | section "B-68, the `i` overlay's plugins on the window thread": 52-105 ms of the window thread per new picture with `i` on (tilt 33-85, assess 11-16, colours 5, screenshot 1-3, histogram 1-3), 0 with `i` off or `wasm = false` | 0263 |
 | B-67 | 2026-11-08 | blik with T-208 (bff4905's code, built from its tree before the commit, `just bench-build`), one window against a tiles window with four view tiles | desktop headless rig | section "B-67, four view tiles against one window": ten CC0 photos in each; VmRSS 206 MB one window, 208 and 212 MB four view tiles (1.01x, 1.03x; the four helpers 50 MB more), 0.0 % CPU at rest both | 0267 |
 | B-66 | 2026-11-08 | blik with T-164 (259ccf4's code, built from its tree before the commit, `just bench-build`), shift+o's folder pass, one worker against six (`[perf] thumb_workers` default) | desktop headless rig | section "B-66, the sharpness pass on the CC0 camera set": 10 photos (4864 x 3648) in 162 ms on six workers (705 on one), about 16 ms of wall time a photo, the page cache cold or warm alike; the window thread's work at most 1.1 ms a frame meanwhile; the pass's number within 0.989-1.034 of the full decode's 512 px copy, the same order | 0263 |
@@ -557,6 +558,20 @@ The boxes:
   none shows as a drop or a frame gap over 33 ms. testpc's sway logged 3 libinput "event
   processing lagging behind" lines for the bench keyboard in B-60 (B-57's window: 2); z20's
   nothing.
+
+## B-72, shift+o's pass with the screenshot and colour plugins (2026-11-10)
+T-232's cost (journal 0288), with the owner's encoder paused: bench_kit's headless rig on desktop,
+`bench/images/public-camera` (ten CC0 JPEGs, 4864 x 3648), scratch config and state folders for
+every run, minimal chrome, the page cache warm; a scratch runner (not kept) opened the folder,
+waited 1 s, pressed shift+o and read the pass's `--verbose` line. Three runs each, medians:
+- **0.6.83, extras on** (`[plugins] screenshot` and `colours` true, the default): 224 ms for the
+  ten (217, 224, 226), 117 ms a file on its worker (112-118).
+- **0.6.83, extras off** (both false): 163 ms (162-165), 82 ms a file (81-83).
+- **0.6.82** (no extras): 163 ms (162-182), 82 ms a file (81-86).
+- **The window during the pass:** its own work at most 1.3 ms a frame in all nine runs.
+
+The two plugins add 35 ms a file on its worker (+43 %) and 61 ms to the folder's ten (+37 %);
+with them off the pass is 0.6.82's. The window never waits on them.
 
 ## B-70, the AV1 CPU per thread and the HLG clip's log (2026-11-10)
 T-201's and T-206's done-whens, with the owner's encoder paused: bench_kit's headless rig on desktop

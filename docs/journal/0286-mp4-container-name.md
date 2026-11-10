@@ -39,5 +39,7 @@ gets the list's first name. The tiles' panel (journal 0285) gets the same rule.
 python -I ../bench_kit/tools/busy.py -- cargo test -p blik --features blik/heif,blik/libwebp,blik/wasm --bin blik container_name
 PARTS=info just video-test
 ```
-Results: the unit test PASSes. `PARTS=info` runs in the 0.6.83 plan's rig step; its result is
-added here when it runs.
+Results: the unit test PASSes. `PARTS=info,tileinfo` on 0.6.83's package binary (2026-11-10, the
+owner's encoder paused): 21 / 21 PASS in 46 s. The MP4 clip's reference line reads `MP4, H264`
+and blik's panel says the same (`sdr.mp4`, `2/2`, `1280 x 720 px`, `MP4, H264`); the MKV clips
+keep `MKV, H264` / `MKV, HEVC`.

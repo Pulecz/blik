@@ -299,6 +299,13 @@ own info, shift+i mpv's stats page (T-211, D-274, journal 0280: libmpv refuses a
 tile order alt+b / alt+shift+arrows (T-225, D-275, journal 0281); tile size alt+] / alt+[ and a fill
 that pauses the others (T-226, D-276, journal 0282); T-201 / T-206 measured, no change (B-70, journal
 0283; the fleet's B-71 asked) = 0.6.82 TAGGED (H-122).
+H-122's notes: ctrl+Tab cycles the tiles (T-230, D-277, journal 0284), i on a tile is blik's panel
+(T-231, D-278, journal 0285). The image batch in two releases (D-283). Release 1: an MP4 named MP4
+(T-229, journal 0286), the video suite repeats each FAIL's numbers (T-228), ctrl+f filters the list
+(T-200, D-279, journal 0287), shift+o's third state orders by colour (T-232, D-280, journal 0288,
+B-72: the pass 163 -> 224 ms on ten photos), F2 renames from the GUI (T-227, D-281, journal 0289),
+i steps short -> full -> off (T-106, D-282, journal 0290) = 0.6.83 for H-123. Release 2 (0.6.84):
+T-052, T-053 (spike S7 first), T-199, the T-113 spike.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
