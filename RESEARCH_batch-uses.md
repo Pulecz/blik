@@ -14,7 +14,8 @@ use 14 built (journal 0077);
 uses 13 + 21 built as `blik optimize` (journal 0079);
 uses 15 + 18 built as `blik pack` (journal 0080);
 use 16 built as `blik sheet` (journal 0081); 2026-10-11 the licence filter (point 5)
-updated for GPL-3.0-or-later (D-129).
+updated for GPL-3.0-or-later (D-129); 2026-11-10 use 14 in the viewer: alt+d keeps the
+sharpest of each near group (T-101, journal 0277).
 
 The owner picked nearly every batch use offered (journal 0042) and asked to "implement only
 the truly useful". This file looks at each use: how the established tools do it, what blik
@@ -259,6 +260,7 @@ T-026), which needs the same "how similar" threshold. Value: high for culling ca
 old backups. PROPOSED: later, decided together with S11, spike y.
 blik: HAVE as `blik dupes` (0.6.16, journal 0077, D-092): SipHash + byte compare for exact,
 an own 64-bit dHash (S11, D-090) for near - no image_hasher dependency.
+In the viewer alt+d marks each near group's copies but the sharpest (T-101, D-271, journal 0277).
 
 ### 15. Pack to CBZ
 Practice: a ZIP of page images in reading order, zero-padded names, `ComicInfo.xml` optional

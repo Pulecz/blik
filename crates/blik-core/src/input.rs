@@ -163,6 +163,8 @@ pub enum Command {
     SortNext,
     /// T-164 (D-253): mark every picture less sharp than the shown one (after the pass).
     MarkBelow,
+    /// T-101 (D-271): mark every picture of a near-duplicate group but its sharpest (the pass first).
+    MarkDupesKeepSharpest,
     /// Arm / disarm the cull digit keys (1-9 move, shift+1-9 copy) - a lock against accidental moves.
     ToggleCullArm,
     /// Move the target(s) into configured target slot `n` (1..=9).
@@ -393,6 +395,7 @@ impl Command {
             Command::MarkClear => "mark_clear",
             Command::SortNext => "sort_next",
             Command::MarkBelow => "mark_below",
+            Command::MarkDupesKeepSharpest => "mark_dupes_keep_sharpest",
             Command::ToggleCullArm => "toggle_cull_arm",
             Command::MoveToTarget(n) => target_name(&MOVE_NAMES, n),
             Command::CopyToTarget(n) => target_name(&COPY_NAMES, n),
@@ -461,8 +464,17 @@ impl Command {
             | CollageSlideshowMode | CollageOpen => "collage",
             TilesToggle | TileNext | TilePrev | TileLeft | TileRight | TileUp | TileDown
             | TileFill | TileClose | TilesLayout => "tiles",
-            Trash | DeletePermanent | MarkToggle | MarkClear | MarkBelow | ToggleCullArm
-            | MoveToTarget(_) | CopyToTarget(_) | Undo | Redo => "cull",
+            Trash
+            | DeletePermanent
+            | MarkToggle
+            | MarkClear
+            | MarkBelow
+            | MarkDupesKeepSharpest
+            | ToggleCullArm
+            | MoveToTarget(_)
+            | CopyToTarget(_)
+            | Undo
+            | Redo => "cull",
             WriteRotateCW | WriteRotateCCW | WriteFlipHorizontal | WriteFlipVertical | Crop => {
                 "edit the file"
             }
@@ -618,6 +630,7 @@ impl FromStr for Command {
             "mark_clear" => Command::MarkClear,
             "sort_next" => Command::SortNext,
             "mark_below" => Command::MarkBelow,
+            "mark_dupes_keep_sharpest" => Command::MarkDupesKeepSharpest,
             "toggle_cull_arm" => Command::ToggleCullArm,
             "toggle_tree" => Command::ToggleTree,
             "tree_hop" => Command::TreeHop,
@@ -1226,6 +1239,8 @@ impl Keymap {
             // T-164 (D-253): sort by sharpness, mark below the shown picture
             (s(Char('o')), SortNext),
             (a(Char('m')), MarkBelow),
+            // T-101 (D-271): keep the sharpest of each near-duplicate group, mark the rest
+            (a(Char('d')), MarkDupesKeepSharpest),
             // cull safety: `c` arms/disarms the 1-9 move/copy keys (locked by default, see [cull] config)
             (p(Char('c')), ToggleCullArm),
             // grid overview toggle (Enter); Shift+Enter too, the mpv profile's key (T-207, D-259)
@@ -1335,6 +1350,8 @@ impl Keymap {
             // T-164 (D-253): sort by sharpness, mark below the shown picture
             (s(Char('o')), SortNext),
             (a(Char('m')), MarkBelow),
+            // T-101 (D-271): keep the sharpest of each near-duplicate group, mark the rest
+            (a(Char('d')), MarkDupesKeepSharpest),
             (p(Char('c')), ToggleCullArm),
             // folder tree (v0.5)
             (p(Char('t')), ToggleTree),
@@ -1997,6 +2014,7 @@ mod tests {
             Command::MarkClear,
             Command::SortNext,
             Command::MarkBelow,
+            Command::MarkDupesKeepSharpest,
             Command::ToggleCullArm,
             Command::MoveToTarget(1),
             Command::CopyToTarget(9),
@@ -2199,6 +2217,7 @@ mod tests {
             Command::PeakingToggle,
             Command::SortNext,
             Command::MarkBelow,
+            Command::MarkDupesKeepSharpest,
             Command::CompareToggle,
             Command::CompareSwap,
             Command::ComparePromote,
@@ -2666,6 +2685,7 @@ mod tests {
         // T-164 (D-253): untouched by the mpv profile
         assert_eq!(v("shift+o"), Some(Command::SortNext));
         assert_eq!(v("alt+m"), Some(Command::MarkBelow));
+        assert_eq!(v("alt+d"), Some(Command::MarkDupesKeepSharpest));
         assert_eq!(v("u"), Some(Command::Undo));
         assert_eq!(v("ctrl+c"), Some(Command::CopyImage));
         let g = |s: &str| km.lookup(Mode::Grid, &ch(s));

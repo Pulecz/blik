@@ -333,8 +333,32 @@ def ipc(sock, *command):
                     return msg
 
 
+def wave_scenes(folder):
+    """T-101's folder: near copies of two scenes at different blurs and a third scene alone. Broad
+    waves set the 9 x 8 hash, fine squares the sharpness. By name: a-1 (A soft), a-2 (A sharp),
+    a-3 (A softer), b-1 (B sharp), b-2 (B soft), c (C alone)."""
+    import math  # noqa: PLC0415
+    from PIL import Image, ImageFilter  # noqa: PLC0415
+    folder.mkdir(exist_ok=True)
+    for old in folder.iterdir():
+        old.unlink()
+
+    def scene(phase, fx, fy):
+        img = Image.new("L", (1200, 900))
+        img.putdata([max(0, min(255, int(110 + 80 * math.sin(x / fx + y / fy + phase)
+                                         + (25 if (x // 8 + y // 8) % 2 == 0 else -25))))
+                     for y in range(900) for x in range(1200)])
+        return img.convert("RGB")
+
+    a, b, c = scene(0.0, 150.0, 97.0), scene(1.0, 60.0, -45.0), scene(2.0, 230.0, 41.0)
+    for name, img, radius in [("a-1", a, 3), ("a-2", a, 0), ("a-3", a, 5), ("b-1", b, 0), ("b-2", b, 3),
+                              ("c", c, 0)]:
+        (img.filter(ImageFilter.GaussianBlur(radius)) if radius else img).save(folder / f"{name}.png")
+
+
 def sharpness_cases(rig, kb, drv):
-    """X, Y, Z (T-164): shift+o sorts a folder sharpest first, alt+m marks below the shown picture."""
+    """X, Y, Z (T-164): shift+o sorts a folder sharpest first, alt+m marks below the shown picture.
+    D (T-101, D-271): alt+d marks the near duplicates but the sharpest of each group."""
     from PIL import Image, ImageFilter  # noqa: PLC0415
     folder = SCRATCH / "sharpness"
     folder.mkdir(exist_ok=True)
@@ -351,13 +375,13 @@ def sharpness_cases(rig, kb, drv):
         img.save(folder / f"{name}.png")
     want = [f"{n}.png" for n in sorted(blur, key=blur.get)]
 
-    def start(name, plugins):
+    def start(name, plugins, where=folder):
         env = rig.env_for(f"blik-{name}", fresh=True)
         conf = SCRATCH / f"{name}.toml"
         conf.write_text('[ui]\nchrome = "minimal"\n' + plugins)
         sock = SCRATCH / f"{name}.sock"
         sock.unlink(missing_ok=True)
-        b = Blik(env, "--config", str(conf), f"--input-ipc-server={sock}", str(folder))
+        b = Blik(env, "--config", str(conf), f"--input-ipc-server={sock}", str(where))
         ok = check(f"{name}: first paint", wait_for(lambda: b.line("blik: first-paint"), 15)) and check(
             f"{name}: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5))
         return b, sock, ok
@@ -430,6 +454,33 @@ def sharpness_cases(rig, kb, drv):
                   alert is not None and "assess plugin is off" in alert, str(alert))
             time.sleep(0.5)
             check("Z: no pass runs", b.line("blik: sharpness pass") is None)
+            kb.tap("alt+d")
+            alert = wait_for(lambda: b.line("blik: alert alt+d"), 3)
+            check(f"Z: assess = false: alt+d says why ({alert})",
+                  alert is not None and "assess plugin is off" in alert, str(alert))
+    finally:
+        b.stop()
+    dupes = SCRATCH / "dupes"
+    wave_scenes(dupes)
+    b, sock, ok = start("D", "", dupes)
+    try:
+        if ok:
+            kb.tap("alt+d")
+            waits = wait_for(lambda: b.line("blik: mark_dupes_keep_sharpest waits for the pass"), 3)
+            check("D: alt+d on an unmeasured list starts the pass", waits is not None)
+            want = "blik: mark_dupes_keep_sharpest 3 marked in 2 groups at positions 0 2 4"
+            got = wait_for(lambda: b.line("blik: mark_dupes_keep_sharpest 3"), 20)
+            check(f"D: the marks follow the pass: the soft copies, never the sharpest or the single ({got})",
+                  got == want, f"want {want}")
+            check("D: the list kept its own order (no sort)", shown(sock) == "a-1.png", str(shown(sock)))
+            kb.tap("shift+m")
+            check("D: shift+m clears alt+d's marks", wait_for(lambda: b.line("blik: marked 0"), 3))
+            seen = len(b.out)
+            kb.tap("alt+d")
+            again = wait_for(lambda: next((ln for ln in b.out[seen:]
+                                           if ln.startswith("blik: mark_dupes_keep_sharpest ")), None), 3)
+            check(f"D: alt+d again marks at once, the pass not run twice ({again})",
+                  again == want and len(b.lines("blik: sharpness pass")) == 1, str(again))
     finally:
         b.stop()
 

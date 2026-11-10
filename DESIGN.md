@@ -1873,6 +1873,11 @@ later as its own task.
   (`mark_below`) marks every picture less sharp than the shown one, so the line between sharp
   and blurry is the user's eye, not a number. About 16 ms of wall time a 17.7 MP photo on
   desktop. The filters by rating, label, screenshot and colour are T-200's.
+  alt+d (`mark_dupes_keep_sharpest`, T-101, D-271, journal 0277) marks every picture of a
+  near-duplicate group but its sharpest: the same pass hashes its decode with blik-dhash-v1's
+  arithmetic, pictures 4 bits or fewer apart group through each other (`dupes::near_groups`, as
+  `blik dupes`), a tie keeps the first; on an unmeasured list it starts the pass and marks when it
+  ends, without sorting.
 - **XMP sidecars (T-096, built in, no WASM; D-160 G, D-161, D-220):** "XMP: rated 4 of 5,
   label Blue" in the `i` overlay from an `<image>.xmp` next to the picture (xmp:Rating: -1
   is "rejected", 1 to 5 "rated N of 5"; xmp:Label; darktable:rating_stars when xmp:Rating is

@@ -3,7 +3,9 @@
 //! shift+o measures every picture of the list once with the assess plugin's sharpness (the variance
 //! of the Laplacian on the 512 px area copy, D-252) on a worker thread, never the window's (D-107),
 //! and orders the list sharpest first; alt+m then marks every picture less sharp than the shown one,
-//! so the owner's eye sets the line instead of a threshold (Luminary's O-4 has none yet).
+//! so the owner's eye sets the line instead of a threshold (Luminary's O-4 has none yet). alt+d
+//! (T-101, D-271) marks every picture of a near-duplicate group but its sharpest, the groups from
+//! blik-dhash-v1's arithmetic on the same decode (`dupes::dhash`, joined by `dupes::near_groups`).
 //!
 //! The order and the mark rule work on plain numbers here, so they are tested without a picture; the
 //! pass ([`Pass`], `wasm` builds) decodes and measures. Results live in memory for the session,
@@ -35,23 +37,38 @@ impl Stamp {
     }
 }
 
-/// What the session knows: a path's stamp when it was measured and its sharpness, `None` for a file
-/// that has no number (a video, a book, a picture that did not decode).
+/// One picture's numbers: its sharpness and the dHash of the same decode, `None` for a file that has
+/// none (a video, a book, a picture that did not decode).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Measured {
+    pub sharpness: Option<f32>,
+    pub dhash: Option<u64>,
+}
+
+/// What the session knows: a path's stamp when it was measured and its numbers.
 #[derive(Debug, Default)]
 pub struct Results {
-    map: HashMap<PathBuf, (Stamp, Option<f32>)>,
+    map: HashMap<PathBuf, (Stamp, Measured)>,
 }
 
 impl Results {
-    /// Record a measurement; a number that is not finite counts as none.
-    pub fn insert(&mut self, path: PathBuf, stamp: Stamp, sharpness: Option<f32>) {
-        self.map
-            .insert(path, (stamp, sharpness.filter(|s| s.is_finite())));
+    /// Record a measurement; a sharpness that is not finite counts as none.
+    pub fn insert(&mut self, path: PathBuf, stamp: Stamp, measured: Measured) {
+        let measured = Measured {
+            sharpness: measured.sharpness.filter(|s| s.is_finite()),
+            ..measured
+        };
+        self.map.insert(path, (stamp, measured));
     }
 
     /// The sharpness recorded for `path` (not re-checked against the disk: the pass does that).
     pub fn sharpness(&self, path: &Path) -> Option<f32> {
-        self.map.get(path).and_then(|(_, s)| *s)
+        self.map.get(path).and_then(|(_, m)| m.sharpness)
+    }
+
+    /// The dHash recorded for `path`, from the pass's decode (T-101).
+    pub fn dhash(&self, path: &Path) -> Option<u64> {
+        self.map.get(path).and_then(|(_, m)| m.dhash)
     }
 
     /// The paths and stamps already measured, for the pass to skip what did not change.
@@ -111,14 +128,19 @@ pub enum Refusal {
 }
 
 impl Refusal {
-    /// The status line.
+    /// The status line, alt+m's.
     pub fn line(&self) -> String {
+        self.line_for("alt+m")
+    }
+
+    /// The status line for the key that was refused.
+    pub fn line_for(&self, key: &str) -> String {
         match self {
-            Refusal::NoPass => "alt+m: shift+o measures the sharpness first".into(),
+            Refusal::NoPass => format!("{key}: shift+o measures the sharpness first"),
             Refusal::Measuring { done, total } => {
-                format!("alt+m: measuring {done} / {total}, wait for the pass")
+                format!("{key}: measuring {done} / {total}, wait for the pass")
             }
-            Refusal::NoNumber => "alt+m: the shown picture has no sharpness".into(),
+            Refusal::NoNumber => format!("{key}: the shown picture has no sharpness"),
         }
     }
 }
@@ -149,6 +171,56 @@ pub fn below(
         .collect())
 }
 
+/// What alt+d found (T-101, D-271): the pictures to mark, as indices into the list, in its order,
+/// and the near-duplicate groups they came from.
+#[derive(Debug, PartialEq)]
+pub struct Kept {
+    pub marks: Vec<usize>,
+    pub groups: usize,
+}
+
+/// Keep the sharpest (D-271): every picture of a near-duplicate group but its sharpest, as indices
+/// into `values` / `hashes` (both in the list's order). A group is pictures whose dHashes are
+/// `threshold` bits or fewer apart, joined through each other as `blik dupes` joins them; only
+/// pictures with both numbers take part; the sharpest keeps its place, a tie to the first in the
+/// list. Refused until the pass is done, so a sharper copy measured later is never marked.
+pub fn keep_sharpest(
+    state: PassState,
+    values: &[Option<f32>],
+    hashes: &[Option<u64>],
+    threshold: u32,
+) -> Result<Kept, Refusal> {
+    match state {
+        PassState::None => return Err(Refusal::NoPass),
+        PassState::Running { done, total } => return Err(Refusal::Measuring { done, total }),
+        PassState::Done => {}
+    }
+    let both: Vec<(usize, f32, u64)> = values
+        .iter()
+        .zip(hashes)
+        .enumerate()
+        .filter_map(|(i, (v, h))| Some((i, (*v)?, (*h)?)))
+        .collect();
+    let only: Vec<u64> = both.iter().map(|&(_, _, h)| h).collect();
+    let groups = crate::dupes::near_groups(&only, threshold);
+    let mut marks = Vec::new();
+    for group in &groups {
+        // the group is in list order: a later picture takes the place only when strictly sharper
+        let mut keep = group[0];
+        for &k in &group[1..] {
+            if both[k].1 > both[keep].1 {
+                keep = k;
+            }
+        }
+        marks.extend(group.iter().filter(|&&k| k != keep).map(|&k| both[k].0));
+    }
+    marks.sort_unstable();
+    Ok(Kept {
+        marks,
+        groups: groups.len(),
+    })
+}
+
 /// One file the pass got through.
 #[derive(Debug)]
 pub struct Landed {
@@ -157,6 +229,8 @@ pub struct Landed {
     pub stamp: Option<Stamp>,
     /// The number, or why there is none.
     pub sharpness: Result<f32, String>,
+    /// The dHash of the same decode (T-101), when it decoded.
+    pub dhash: Option<u64>,
     /// Its stamp matched the session's: not measured again, `sharpness` is unused.
     pub skipped: bool,
     /// The read, decode and measure of this file.
@@ -270,16 +344,17 @@ mod pass {
             let t = Instant::now();
             let stamp = Stamp::of(path);
             let skipped = stamp.is_some() && known.get(path) == stamp.as_ref();
-            let sharpness = match (&rt, stamp, skipped) {
-                (_, _, true) => Err("unchanged".into()),
-                (_, None, _) => Err("cannot read the file".into()),
-                (Err(e), _, _) => Err(e.clone()),
+            let (sharpness, dhash) = match (&rt, stamp, skipped) {
+                (_, _, true) => (Err("unchanged".into()), None),
+                (_, None, _) => (Err("cannot read the file".into()), None),
+                (Err(e), _, _) => (Err(e.clone()), None),
                 (Ok(rt), Some(_), false) => measure(rt, path),
             };
             let landed = Landed {
                 path: path.clone(),
                 stamp,
                 sharpness,
+                dhash,
                 skipped,
                 ms: t.elapsed().as_secs_f64() * 1000.0,
             };
@@ -290,9 +365,22 @@ mod pass {
         }
     }
 
-    /// The sharpness of one file: a JPEG at its scaled decode of at least `PASS_SIDE`, anything else
-    /// in full (first frame); videos and books have none.
-    pub(super) fn measure(rt: &Runtime, path: &Path) -> Result<f32, String> {
+    /// The sharpness of one file and the dHash of the same decode (T-101): a JPEG at its scaled
+    /// decode of at least `PASS_SIDE`, anything else in full (first frame); videos and books have
+    /// none.
+    pub(super) fn measure(rt: &Runtime, path: &Path) -> (Result<f32, String>, Option<u64>) {
+        match decode(path) {
+            Ok(img) => (
+                rt.assess(&img)
+                    .map(|o| o.value.sharpness)
+                    .map_err(|e| e.to_string()),
+                Some(crate::dupes::dhash(&img)),
+            ),
+            Err(e) => (Err(e), None),
+        }
+    }
+
+    fn decode(path: &Path) -> Result<crate::DecodedImage, String> {
         if crate::scan::is_video(path) || crate::archive::is_book_name(path) {
             return Err("not a picture".into());
         }
@@ -312,9 +400,7 @@ mod pass {
                     .image
             }
         };
-        rt.assess(&img)
-            .map(|o| o.value.sharpness)
-            .map_err(|e| e.to_string())
+        Ok(img)
     }
 }
 
@@ -358,16 +444,95 @@ mod tests {
     }
 
     #[test]
+    fn keep_sharpest_marks_all_but_the_sharpest_of_each_group() {
+        // two groups (0 2 5: hashes 1 bit apart; 1 4: equal) and a single (3), a picture without a
+        // number (6) beside group one's hash, a picture without a hash (7)
+        let g1 = 0xf0f0_f0f0_f0f0_f0f0u64;
+        let g2 = 0x0f0f_0f0f_0f0f_0f0fu64;
+        let values = [
+            Some(80.0),
+            Some(5.0),
+            Some(300.0),
+            Some(40.0),
+            Some(9.0),
+            Some(120.0),
+            None,
+            Some(999.0),
+        ];
+        let hashes = [
+            Some(g1),
+            Some(g2),
+            Some(g1 ^ 1),
+            Some(0x1234_5678_9abc_def0),
+            Some(g2),
+            Some(g1 ^ 2),
+            Some(g1),
+            None,
+        ];
+        let kept = keep_sharpest(PassState::Done, &values, &hashes, 4).unwrap();
+        assert_eq!(kept.groups, 2);
+        assert_eq!(
+            kept.marks,
+            vec![0, 1, 5],
+            "2 and 4 are their groups' sharpest"
+        );
+        // a tie goes to the first in the list
+        let tie = keep_sharpest(
+            PassState::Done,
+            &[Some(50.0), Some(50.0)],
+            &[Some(g1), Some(g1)],
+            4,
+        );
+        assert_eq!(
+            tie,
+            Ok(Kept {
+                marks: vec![1],
+                groups: 1
+            })
+        );
+        // beyond the threshold nothing joins; chained pictures join through the middle one
+        let far = keep_sharpest(PassState::Done, &values[..2], &[Some(g1), Some(g2)], 4).unwrap();
+        assert_eq!(far.marks, Vec::<usize>::new());
+        let chain = [Some(0u64), Some(0b1111), Some(0b1111_1111)];
+        let chained = keep_sharpest(
+            PassState::Done,
+            &[Some(1.0), Some(2.0), Some(3.0)],
+            &chain,
+            4,
+        );
+        assert_eq!(chained.unwrap().marks, vec![0, 1]);
+        assert_eq!(
+            keep_sharpest(PassState::None, &values, &hashes, 4),
+            Err(Refusal::NoPass)
+        );
+        let running = PassState::Running { done: 1, total: 8 };
+        let refused = keep_sharpest(running, &values, &hashes, 4).unwrap_err();
+        assert_eq!(
+            refused.line_for("alt+d"),
+            "alt+d: measuring 1 / 8, wait for the pass"
+        );
+    }
+
+    #[test]
     fn results_drop_numbers_that_are_not_finite() {
         let mut r = Results::default();
         let stamp = Stamp {
             size: 1,
             mtime: None,
         };
-        r.insert("a".into(), stamp, Some(f32::NAN));
-        r.insert("b".into(), stamp, Some(7.0));
+        let m = |sharpness| Measured {
+            sharpness,
+            dhash: Some(9),
+        };
+        r.insert("a".into(), stamp, m(Some(f32::NAN)));
+        r.insert("b".into(), stamp, m(Some(7.0)));
         assert_eq!(r.sharpness(Path::new("a")), None);
         assert_eq!(r.sharpness(Path::new("b")), Some(7.0));
+        assert_eq!(
+            r.dhash(Path::new("a")),
+            Some(9),
+            "the hash stays without a number"
+        );
         assert_eq!(r.stamps().len(), 2);
     }
 
@@ -415,10 +580,76 @@ mod tests {
         );
         let mut known = Results::default();
         for l in &got {
-            known.insert(l.path.clone(), l.stamp.unwrap(), l.sharpness.clone().ok());
+            let m = Measured {
+                sharpness: l.sharpness.clone().ok(),
+                dhash: l.dhash,
+            };
+            known.insert(l.path.clone(), l.stamp.unwrap(), m);
         }
         let again = run(known.stamps());
         assert!(again.iter().all(|l| l.skipped), "{again:?}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(feature = "wasm")]
+    #[test]
+    fn the_pass_hashes_copies_near_and_alt_d_keeps_the_sharpest() {
+        use image::{GrayImage, Luma};
+        let dir = std::env::temp_dir().join(format!("blik-keepsharp-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // broad waves (what the 9 x 8 hash sees) with fine squares on top (what the sharpness sees)
+        let scene = |phase: f32, fx: f32, fy: f32| {
+            GrayImage::from_fn(1200, 900, move |x, y| {
+                let wave = 110.0 + 80.0 * (x as f32 / fx + y as f32 / fy + phase).sin();
+                let fine = if (x / 8 + y / 8) % 2 == 0 {
+                    25.0
+                } else {
+                    -25.0
+                };
+                Luma([(wave + fine).clamp(0.0, 255.0) as u8])
+            })
+        };
+        let a = scene(0.0, 150.0, 97.0);
+        let other = scene(1.0, 60.0, -45.0);
+        let paths = [
+            dir.join("a.png"),
+            dir.join("a-soft.png"),
+            dir.join("a.jpg"),
+            dir.join("other.png"),
+        ];
+        a.save(&paths[0]).unwrap();
+        image::imageops::blur(&a, 3.0).save(&paths[1]).unwrap();
+        a.save(&paths[2]).unwrap();
+        other.save(&paths[3]).unwrap();
+        let mut pass = Pass::start(paths.to_vec(), HashMap::new(), 2, || {}).unwrap();
+        let mut got = Vec::new();
+        let t = std::time::Instant::now();
+        while !pass.finished() && t.elapsed().as_secs() < 30 {
+            got.extend(pass.take());
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        got.extend(pass.take());
+        got.sort_by_key(|l: &Landed| paths.iter().position(|p| *p == l.path));
+        let hashes: Vec<Option<u64>> = got.iter().map(|l| l.dhash).collect();
+        let values: Vec<Option<f32>> = got.iter().map(|l| l.sharpness.clone().ok()).collect();
+        let h: Vec<u64> = hashes.iter().map(|h| h.unwrap()).collect();
+        assert_eq!(
+            crate::dupes::near_groups(&h, crate::dupes::DEFAULT_THRESHOLD),
+            vec![vec![0, 1, 2]],
+            "hashes {h:x?}"
+        );
+        let kept = keep_sharpest(
+            PassState::Done,
+            &values,
+            &hashes,
+            crate::dupes::DEFAULT_THRESHOLD,
+        )
+        .unwrap();
+        assert_eq!(kept.groups, 1);
+        // the blurred copy is marked and one of the two sharp copies kept; the other scene never
+        assert!(kept.marks.contains(&1), "{kept:?} {values:?}");
+        assert_eq!(kept.marks.len(), 2, "{kept:?} {values:?}");
+        assert!(!kept.marks.contains(&3));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

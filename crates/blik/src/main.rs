@@ -484,6 +484,9 @@ struct App {
     /// The folder pass over this list (shift+o), until it ends or the list is replaced.
     #[cfg(feature = "wasm")]
     sharp_pass: Option<SharpRun>,
+    /// alt+d (T-101) was pressed while the pass ran: its marks follow when the pass is done.
+    #[cfg(feature = "wasm")]
+    keep_sharp_pending: bool,
     /// Where this list's pass stands, for alt+m.
     sharp_state: blik_core::sharpness::PassState,
     /// Sharpest first is on: the list's own order (ids) to go back to, which also orders the
@@ -1252,6 +1255,8 @@ impl App {
             sharp_results: blik_core::sharpness::Results::default(),
             #[cfg(feature = "wasm")]
             sharp_pass: None,
+            #[cfg(feature = "wasm")]
+            keep_sharp_pending: false,
             sharp_state: blik_core::sharpness::PassState::None,
             sharp_base: None,
             sharp_len: 0,
@@ -1969,6 +1974,7 @@ impl App {
         #[cfg(feature = "wasm")]
         {
             self.sharp_pass = None;
+            self.keep_sharp_pending = false;
         }
         self.sharp_state = blik_core::sharpness::PassState::None;
         self.sharp_base = None;
@@ -3981,46 +3987,14 @@ impl App {
         }
         #[cfg(feature = "wasm")]
         {
-            use blik_core::sharpness::{Pass, PassState};
+            use blik_core::sharpness::PassState;
             if !self.show_assess {
                 self.alert("sort by sharpness: the assess plugin is off ([plugins] wasm, assess)");
                 return;
             }
-            if self.sharp_pass.is_none() && self.sharp_state == PassState::None {
-                let paths: Vec<PathBuf> = self
-                    .playlist
-                    .items()
-                    .iter()
-                    .filter_map(|it| it.source.path().map(Path::to_path_buf))
-                    .collect();
-                let total = paths.len();
-                let wake = ctx.clone();
-                match Pass::start(
-                    paths,
-                    self.sharp_results.stamps(),
-                    self.sharp_workers,
-                    move || wake.request_repaint(),
-                ) {
-                    Ok(pass) => {
-                        let now = Instant::now();
-                        self.sharp_state = PassState::Running { done: 0, total };
-                        self.sharp_pass = Some(SharpRun {
-                            pass,
-                            started: now,
-                            sorted_at: now,
-                            dirty: false,
-                            measured: 0,
-                            without: 0,
-                            unchanged: 0,
-                            measure_ms: 0.0,
-                            longest_frame: Duration::ZERO,
-                        });
-                    }
-                    Err(e) => {
-                        self.alert(format!("sort by sharpness: {e}"));
-                        return;
-                    }
-                }
+            if let Err(e) = self.start_sharp_pass(ctx) {
+                self.alert(format!("sort by sharpness: {e}"));
+                return;
             }
             self.sharp_base = Some(self.playlist.items().iter().map(|it| it.id).collect());
             self.apply_sharp_order();
@@ -4034,6 +4008,44 @@ impl App {
                 println!("blik: order sharpest first");
             }
         }
+    }
+
+    /// The folder pass over the list (T-164), unless it already ran or runs for this list: shift+o
+    /// and alt+d start it.
+    #[cfg(feature = "wasm")]
+    fn start_sharp_pass(&mut self, ctx: &egui::Context) -> std::io::Result<()> {
+        use blik_core::sharpness::{Pass, PassState};
+        if self.sharp_pass.is_some() || self.sharp_state != PassState::None {
+            return Ok(());
+        }
+        let paths: Vec<PathBuf> = self
+            .playlist
+            .items()
+            .iter()
+            .filter_map(|it| it.source.path().map(Path::to_path_buf))
+            .collect();
+        let total = paths.len();
+        let wake = ctx.clone();
+        let pass = Pass::start(
+            paths,
+            self.sharp_results.stamps(),
+            self.sharp_workers,
+            move || wake.request_repaint(),
+        )?;
+        let now = Instant::now();
+        self.sharp_state = PassState::Running { done: 0, total };
+        self.sharp_pass = Some(SharpRun {
+            pass,
+            started: now,
+            sorted_at: now,
+            dirty: false,
+            measured: 0,
+            without: 0,
+            unchanged: 0,
+            measure_ms: 0.0,
+            longest_frame: Duration::ZERO,
+        });
+        Ok(())
     }
 
     /// Sort the list sharpest first over `sharp_base` (the list's own order): pictures without a
@@ -4111,7 +4123,11 @@ impl App {
                     } else {
                         run.without += 1;
                     }
-                    self.sharp_results.insert(l.path, stamp, n);
+                    let measured = blik_core::sharpness::Measured {
+                        sharpness: n,
+                        dhash: l.dhash,
+                    };
+                    self.sharp_results.insert(l.path, stamp, measured);
                 }
                 None => run.without += 1,
             }
@@ -4152,6 +4168,9 @@ impl App {
                 "{what}: {} of {total} measured",
                 run.measured + run.unchanged
             ));
+            if std::mem::take(&mut self.keep_sharp_pending) {
+                self.keep_sharpest_now();
+            }
             return;
         }
         if landed {
@@ -4201,6 +4220,97 @@ impl App {
                 let line = refusal.line();
                 if self.verbose {
                     println!("blik: mark_below refused: {line}");
+                }
+                self.alert(line);
+            }
+        }
+    }
+
+    /// alt+d (T-101, D-271): every picture of a near-duplicate group but its sharpest is marked,
+    /// added to the marks already there. The pass starts when the list is not measured, and the
+    /// marks follow when it is done.
+    fn mark_dupes_keep_sharpest(&mut self, ctx: &egui::Context) {
+        #[cfg(not(feature = "wasm"))]
+        {
+            let _ = ctx;
+            self.alert("keep the sharpest needs a build with plugins (cargo feature `wasm`)");
+        }
+        #[cfg(feature = "wasm")]
+        {
+            use blik_core::sharpness::PassState;
+            if !self.show_assess {
+                self.alert("alt+d: the assess plugin is off ([plugins] wasm, assess)");
+                return;
+            }
+            if self.sharp_state == PassState::Done {
+                self.keep_sharpest_now();
+                return;
+            }
+            if let Err(e) = self.start_sharp_pass(ctx) {
+                self.alert(format!("alt+d: {e}"));
+                return;
+            }
+            self.keep_sharp_pending = true;
+            if let PassState::Running { done, total } = self.sharp_state {
+                self.status = Some(format!(
+                    "alt+d: measuring {done} / {total}, the marks follow"
+                ));
+            }
+            if self.verbose {
+                println!("blik: mark_dupes_keep_sharpest waits for the pass");
+            }
+        }
+    }
+
+    /// alt+d's marks, the pass done.
+    #[cfg(feature = "wasm")]
+    fn keep_sharpest_now(&mut self) {
+        let ids: Vec<ItemId> = self.playlist.items().iter().map(|it| it.id).collect();
+        let (values, hashes): (Vec<Option<f32>>, Vec<Option<u64>>) = self
+            .playlist
+            .items()
+            .iter()
+            .map(|it| match it.source.path() {
+                Some(p) => (self.sharp_results.sharpness(p), self.sharp_results.dhash(p)),
+                None => (None, None),
+            })
+            .unzip();
+        match blik_core::sharpness::keep_sharpest(
+            self.sharp_state,
+            &values,
+            &hashes,
+            blik_core::dupes::DEFAULT_THRESHOLD,
+        ) {
+            Ok(kept) => {
+                for &i in &kept.marks {
+                    if !self.playlist.is_marked(ids[i]) {
+                        self.playlist.mark_toggle(ids[i]);
+                    }
+                }
+                self.status = Some(if kept.groups == 0 {
+                    "alt+d: no near duplicates in the list".to_string()
+                } else {
+                    format!(
+                        "{} near duplicates marked, the sharpest of {} groups kept ({} marked)",
+                        kept.marks.len(),
+                        kept.groups,
+                        self.playlist.marked_count()
+                    )
+                });
+                if self.verbose {
+                    let at: Vec<String> = kept.marks.iter().map(usize::to_string).collect();
+                    println!(
+                        "blik: mark_dupes_keep_sharpest {} marked in {} groups at positions {}",
+                        kept.marks.len(),
+                        kept.groups,
+                        at.join(" ")
+                    );
+                }
+            }
+            Err(refusal) => {
+                let line = refusal.line_for("alt+d");
+                if self.verbose {
+                    println!("blik: mark_dupes_keep_sharpest refused: {line}");
                 }
                 self.alert(line);
             }
@@ -4700,6 +4810,7 @@ impl App {
             }
             Command::SortNext => self.sort_next(ctx),
             Command::MarkBelow => self.mark_below(),
+            Command::MarkDupesKeepSharpest => self.mark_dupes_keep_sharpest(ctx),
             // Enter on a comic book in a folder's list opens it, on a picture it toggles the grid
             // (T-182, D-237: the owner's choice of two meanings for one key).
             Command::ToggleGrid => match self.book_under_cursor() {

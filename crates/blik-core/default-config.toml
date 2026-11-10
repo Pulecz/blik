@@ -32,7 +32,8 @@
 #   tile_left tile_right tile_up tile_down tile_fill tile_close tiles_layout) |
 #   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
 #   pan_left pan_right pan_up pan_down | trash delete_permanent undo redo | mark_toggle mark_clear |
-#   sort_next mark_below (sort by sharpness, mark the less sharp; needs the assess plugin) |
+#   sort_next mark_below mark_dupes_keep_sharpest (sort by sharpness, mark the less sharp, mark
+#   near duplicates but the sharpest; need the assess plugin) |
 #   toggle_cull_arm | move_to_1..move_to_9 copy_to_1..copy_to_9 | copy_image copy_path |
 #   open_with open_with_1..open_with_9 | open_file open_folder save_copy | leave_book (a comic book back
 #   to its folder) | spread_toggle spread_shift reading_order (two-page spreads, right to left) |
@@ -167,6 +168,8 @@ m = "mark_toggle"
 # the shown one
 "shift+o" = "sort_next"
 "alt+m" = "mark_below"
+# T-101: of each near-duplicate group keep the sharpest, mark the rest (the same pass as shift+o)
+"alt+d" = "mark_dupes_keep_sharpest"
 # c arms/disarms the 1-9 move/copy keys (locked by default; see [cull] below). Trash/Delete are NOT gated.
 c = "toggle_cull_arm"
 
@@ -286,6 +289,8 @@ m = "mark_toggle"
 # the shown one
 "shift+o" = "sort_next"
 "alt+m" = "mark_below"
+# T-101: of each near-duplicate group keep the sharpest, mark the rest (the same pass as shift+o)
+"alt+d" = "mark_dupes_keep_sharpest"
 c = "toggle_cull_arm"
 "1" = "move_to_1"
 "2" = "move_to_2"

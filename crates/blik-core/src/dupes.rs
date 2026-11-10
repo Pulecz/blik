@@ -173,6 +173,38 @@ pub fn distance(a: u64, b: u64) -> u32 {
     (a ^ b).count_ones()
 }
 
+/// The near groups of `hashes`: indices joined when `threshold` bits or fewer apart, and through each
+/// other (a union-find, so A-B and B-C join A and C), each group in index order, the groups by their
+/// first index; a picture near no other is in none. `find` and the viewer's alt+d (T-101) share it.
+pub fn near_groups(hashes: &[u64], threshold: u32) -> Vec<Vec<usize>> {
+    fn root(parent: &mut [usize], mut x: usize) -> usize {
+        while parent[x] != x {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        x
+    }
+    let mut parent: Vec<usize> = (0..hashes.len()).collect();
+    for a in 0..hashes.len() {
+        for b in a + 1..hashes.len() {
+            if distance(hashes[a], hashes[b]) <= threshold {
+                let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
+                if ra != rb {
+                    parent[ra.max(rb)] = ra.min(rb);
+                }
+            }
+        }
+    }
+    let mut members: HashMap<usize, Vec<usize>> = HashMap::new();
+    for k in 0..hashes.len() {
+        let r = root(&mut parent, k);
+        members.entry(r).or_default().push(k);
+    }
+    let mut near: Vec<Vec<usize>> = members.into_values().filter(|m| m.len() > 1).collect();
+    near.sort_by_key(|m| m[0]);
+    near
+}
+
 struct Probe {
     bytes: u64,
     sip: u64,
@@ -281,32 +313,8 @@ pub fn find(files: &[PathBuf], threshold: u32, jobs: usize) -> Report {
         .iter()
         .filter_map(|&i| probes[i].as_ref().and_then(|p| p.dhash).map(|h| (i, h)))
         .collect();
-    let mut parent: Vec<usize> = (0..hashed.len()).collect();
-    fn root(parent: &mut [usize], mut x: usize) -> usize {
-        while parent[x] != x {
-            parent[x] = parent[parent[x]];
-            x = parent[x];
-        }
-        x
-    }
-    for a in 0..hashed.len() {
-        for b in a + 1..hashed.len() {
-            if distance(hashed[a].1, hashed[b].1) <= threshold {
-                let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
-                if ra != rb {
-                    parent[ra.max(rb)] = ra.min(rb);
-                }
-            }
-        }
-    }
-    let mut members: HashMap<usize, Vec<usize>> = HashMap::new();
-    for k in 0..hashed.len() {
-        let r = root(&mut parent, k);
-        members.entry(r).or_default().push(k);
-    }
-    let mut near: Vec<Vec<usize>> = members.into_values().filter(|m| m.len() > 1).collect();
-    near.sort_by_key(|m| m[0]);
-    for m in near {
+    let hashes: Vec<u64> = hashed.iter().map(|&(_, h)| h).collect();
+    for m in near_groups(&hashes, threshold) {
         let first = hashed[m[0]].1;
         let max_distance = m
             .iter()
