@@ -81,6 +81,12 @@ then 818x1227 after the retile. That is five size changes in under a second whil
   and a retile). **Would break if:** the owner's lists hold pictures, the log shows a view tile's
   low lit share, and H-112's fix needs to cover later size changes too.
 
+## The release's share (0.6.78)
+0.6.78 changes video.rs and main.rs, so its release video suite runs every part, and arustiles
+added about 90 s to 0.6.75's 312 s, past D-231's 5 minutes. arustiles now runs two of its four
+codec x profile variants by default: H.264 without a profile and HEVC with vaapi, plus the view
+tile. All four had read 100 % lit. `ARUS_ALL=1` runs all four.
+
 ## How to verify
 ```
 python -I scripts/rig-preflight.py

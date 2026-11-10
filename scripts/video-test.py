@@ -3239,76 +3239,79 @@ def arustiles_part(rig, kb):
             time.sleep(1.0)
         return out
 
+    # two of the four by default (D-231's 5 minutes; all four read the same on 0.6.77 and 0.6.78):
+    # H.264 without a profile and HEVC with vaapi; ARUS_ALL=1 runs all four
+    combos = ([(c, p) for c in ("h264", "hevc") for p in (False, True)]
+              if os.environ.get("ARUS_ALL") == "1" else [("h264", False), ("hevc", True)])
     try:
-        for codec in ("h264", "hevc"):
-            for profile in (False, True):
-                env = rig.env_for(f"blik-video-arustiles-{codec}-{int(profile)}", fresh=True)
-                flags = ["--tile-sound=all", "--image-display-duration=inf", "--keys=mpv", "--config", cfg]
-                if profile:
-                    flags += [f"--mpv-config={mpvdir}", "--mpv-profile=a media library organizer"]
-                win = folder / f"w-{codec}-{int(profile)}.sock"
-                socks = [folder / f"t{k}-{codec}-{int(profile)}.sock" for k in (1, 2, 3)]
-                procs, ipcs = [], []
-                try:
-                    n = Proc([str(BLIK), "--config", cfg, str(pic)], env)
-                    procs.append(n)
-                    wait_for(lambda: focused_pid(drv) == n.proc.pid, 10)
-                    w = Proc([str(BLIK), "--verbose", "--tiles", f"--input-ipc-server={win}", *flags], env)
-                    procs.append(w)
-                    wait_for(lambda: win.exists(), 5)
-                    logs = [folder / f"t{k}-{codec}-{int(profile)}.mpv.log" for k in (1, 2, 3)]
-                    for k in (1, 2, 3):
-                        procs.append(Proc([str(BLIK), f"--tile-into={win}", f"--input-ipc-server={socks[k - 1]}",
-                                           f"--log-file={logs[k - 1]}", *flags], env))
-                        time.sleep(0.05)
-                    for k in (1, 2, 3):
-                        wait_for(lambda: socks[k - 1].exists(), 10)
-                        ip = Ipc(socks[k - 1], timeout=10)
-                        ipcs.append(ip)
-                        pl = folder / f"mpv-{codec}-{int(profile)}-{k}.pl"
-                        pl.write_text(f"{base}{codec}-{k}.mkv\n")
-                        r = ip.cmd("loadlist", str(pl), "replace")
-                        if r.get("error") != "success":
-                            print(f"      loadlist on tile {k}: {r}", flush=True)
-                    ipcs[-1].cmd("set_property", "blik-tiles-layout", "best")
-                    up = wait_for(lambda: len(tile_rects(w)[2]) == 3
-                                  and all((ip.get("time-pos") or 0) > 0.5 for ip in ipcs), 20)
-                    time.sleep(2.0)
-                    sizes = [ipcs[k].get("width") for k in range(3)]
-                    cells = list(zip(tile_rects(w)[2], ARUS_SIZES))
-                    beside = shots(w, cells) if up else []
-                    n.stop()
-                    time.sleep(2.0)
-                    cells2 = list(zip(tile_rects(w)[2], ARUS_SIZES))
-                    alone = shots(w, cells2) if up else []
-                    _, _, ww, wh = window_rect(drv, w.proc.pid)
-                    name = f"{codec}, {'the a media library organizer profile (hwdec=vaapi)' if profile else 'no profile'}"
-                    check(f"a media library organizer's launch, portrait {codec} clips over http, a window beside: every tile's clip "
-                          f"area at least 90 % lit on four shots ({name})",
-                          up and len(beside) == 4 and min(min(r) for r in beside) >= 0.9,
-                          (up, sizes, [tuple(int(v) for v in c) for c, _ in cells], beside))
-                    check(f"... and after the window beside closes (a retile), at least 90 % lit ({name})",
-                          up and len(alone) == 4 and min(min(r) for r in alone) >= 0.9,
-                          (f"{ww}x{wh}", [tuple(int(v) for v in c) for c, _ in cells2], alone))
-                    hw = [ip.get("hwdec-current") for ip in ipcs]
-                    print(f"      hwdec-current per tile: {hw}", flush=True)
-                    if NOTES:
-                        notes = [render_notes(lg) for lg in logs]
-                        lits = [v for n_ in notes for _sz, v in n_["lit"]]
-                        check(f"T-221: each tile's --log-file names its render sizes and their lit shares, each at "
-                              f"least 0.9 ({name})",
-                              all(n_["sizes"] for n_ in notes) and lits and min(lits) >= 0.9,
-                              [(len(n_["sizes"]), n_["lit"][-2:]) for n_ in notes])
-                    if not up:
-                        print("      the window's last lines: " + " | ".join(w.out[-8:]), flush=True)
-                    for ip in ipcs:
-                        ip.cmd("quit")
-                    wait_for(lambda: w.proc.poll() is not None, 8)
-                finally:
-                    for ip in ipcs:
-                        ip.close()
-                    for pr in reversed(procs):
-                        pr.stop()
+        for codec, profile in combos:
+            env = rig.env_for(f"blik-video-arustiles-{codec}-{int(profile)}", fresh=True)
+            flags = ["--tile-sound=all", "--image-display-duration=inf", "--keys=mpv", "--config", cfg]
+            if profile:
+                flags += [f"--mpv-config={mpvdir}", "--mpv-profile=a media library organizer"]
+            win = folder / f"w-{codec}-{int(profile)}.sock"
+            socks = [folder / f"t{k}-{codec}-{int(profile)}.sock" for k in (1, 2, 3)]
+            procs, ipcs = [], []
+            try:
+                n = Proc([str(BLIK), "--config", cfg, str(pic)], env)
+                procs.append(n)
+                wait_for(lambda: focused_pid(drv) == n.proc.pid, 10)
+                w = Proc([str(BLIK), "--verbose", "--tiles", f"--input-ipc-server={win}", *flags], env)
+                procs.append(w)
+                wait_for(lambda: win.exists(), 5)
+                logs = [folder / f"t{k}-{codec}-{int(profile)}.mpv.log" for k in (1, 2, 3)]
+                for k in (1, 2, 3):
+                    procs.append(Proc([str(BLIK), f"--tile-into={win}", f"--input-ipc-server={socks[k - 1]}",
+                                       f"--log-file={logs[k - 1]}", *flags], env))
+                    time.sleep(0.05)
+                for k in (1, 2, 3):
+                    wait_for(lambda: socks[k - 1].exists(), 10)
+                    ip = Ipc(socks[k - 1], timeout=10)
+                    ipcs.append(ip)
+                    pl = folder / f"mpv-{codec}-{int(profile)}-{k}.pl"
+                    pl.write_text(f"{base}{codec}-{k}.mkv\n")
+                    r = ip.cmd("loadlist", str(pl), "replace")
+                    if r.get("error") != "success":
+                        print(f"      loadlist on tile {k}: {r}", flush=True)
+                ipcs[-1].cmd("set_property", "blik-tiles-layout", "best")
+                up = wait_for(lambda: len(tile_rects(w)[2]) == 3
+                              and all((ip.get("time-pos") or 0) > 0.5 for ip in ipcs), 20)
+                time.sleep(2.0)
+                sizes = [ipcs[k].get("width") for k in range(3)]
+                cells = list(zip(tile_rects(w)[2], ARUS_SIZES))
+                beside = shots(w, cells) if up else []
+                n.stop()
+                time.sleep(2.0)
+                cells2 = list(zip(tile_rects(w)[2], ARUS_SIZES))
+                alone = shots(w, cells2) if up else []
+                _, _, ww, wh = window_rect(drv, w.proc.pid)
+                name = f"{codec}, {'the a media library organizer profile (hwdec=vaapi)' if profile else 'no profile'}"
+                check(f"a media library organizer's launch, portrait {codec} clips over http, a window beside: every tile's clip "
+                      f"area at least 90 % lit on four shots ({name})",
+                      up and len(beside) == 4 and min(min(r) for r in beside) >= 0.9,
+                      (up, sizes, [tuple(int(v) for v in c) for c, _ in cells], beside))
+                check(f"... and after the window beside closes (a retile), at least 90 % lit ({name})",
+                      up and len(alone) == 4 and min(min(r) for r in alone) >= 0.9,
+                      (f"{ww}x{wh}", [tuple(int(v) for v in c) for c, _ in cells2], alone))
+                hw = [ip.get("hwdec-current") for ip in ipcs]
+                print(f"      hwdec-current per tile: {hw}", flush=True)
+                if NOTES:
+                    notes = [render_notes(lg) for lg in logs]
+                    lits = [v for n_ in notes for _sz, v in n_["lit"]]
+                    check(f"T-221: each tile's --log-file names its render sizes and their lit shares, each at "
+                          f"least 0.9 ({name})",
+                          all(n_["sizes"] for n_ in notes) and lits and min(lits) >= 0.9,
+                          [(len(n_["sizes"]), n_["lit"][-2:]) for n_ in notes])
+                if not up:
+                    print("      the window's last lines: " + " | ".join(w.out[-8:]), flush=True)
+                for ip in ipcs:
+                    ip.cmd("quit")
+                wait_for(lambda: w.proc.poll() is not None, 8)
+            finally:
+                for ip in ipcs:
+                    ip.close()
+                for pr in reversed(procs):
+                    pr.stop()
         arustiles_view(rig, folder, base, cfg, pic)
     finally:
         server.shutdown()
