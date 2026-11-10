@@ -13,6 +13,8 @@ Order for the open rows (D-270, 2026-11-10): batches by size, S first, then S an
 each batch's rulings at the start of its plan; amends D-261's side order below.
 Then D-273 (2026-11-10): the video rows first, all in one release (0.6.82), the image side
 batch next; timed steps only while the owner has ffmpegger paused.
+Then D-283 (2026-11-10): the image batch in two releases, 0.6.83 = T-200, T-232, T-227,
+T-106 (+ T-228, T-229, T-230, T-231), 0.6.84 = T-052, T-053, T-199 and the T-113 spike.
 Order (D-261, 2026-11-08): the image side's tasks -> all tasks -> the video side -> polish of
 both -> then a readability rewrite (T-109), if one happens, before the public release.
 Jumped by D-265 (2026-11-10): ffmpegger's clip compare (T-215 .. T-220, DESIGN 27), spike S29
