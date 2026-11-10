@@ -100,6 +100,8 @@ struct Tile {
     /// A view tile (T-208, D-260): a whole blik view (viewer, grid, collage, slideshow, its videos in
     /// blik's core) with its own list and socket; None = a bare mpv tile.
     view: Option<Box<App>>,
+    /// Its own mute under `tile_sound = "focused"` (T-223, D-269): the user's m holds across focus moves.
+    own_mute: video::OwnMute,
 }
 
 impl Tile {
@@ -117,6 +119,7 @@ impl Tile {
             owner: None,
             flags: OwnFlags::default(),
             view: None,
+            own_mute: video::OwnMute::default(),
         }
     }
 
@@ -439,7 +442,8 @@ impl App {
                     verbose,
                 ) {
                     Ok(mut v) => {
-                        let mute = cfg.sound == TileSound::Focused && i != t.focus;
+                        let mute =
+                            cfg.sound == TileSound::Focused && tile.own_mute.set(i == t.focus);
                         // before the list: no tile plays a moment of sound it should not
                         v.set("mute", if mute { "yes" } else { "no" });
                         // before the list too: its first URL already carries its own header (D-232)
@@ -493,12 +497,21 @@ impl App {
                 v.video_frame(ctx, frame);
             }
         }
-        // the sound follows the focus (`tile_sound = "focused"`); "all" leaves each tile's own mute
+        // the sound follows the focus (`tile_sound = "focused"`); "all" leaves each tile's own mute.
+        // The focused tile's own mute (m, a script's button) is followed while it has the sound and
+        // given back when the focus returns to it (T-223, D-269)
         let focus_n = t.focused().map(|f| f.n);
+        if cfg.sound == TileSound::Focused && t.sound_for == focus_n {
+            if let Some(tile) = t.tiles.get_mut(focus) {
+                let heard = tile.video.as_ref().and_then(video::Video::muted);
+                tile.own_mute.follow(heard);
+            }
+        }
         if cfg.sound == TileSound::Focused && t.sound_for != focus_n {
-            for (i, tile) in t.tiles.iter().enumerate() {
+            for (i, tile) in t.tiles.iter_mut().enumerate() {
                 if let Some(v) = tile.video.as_ref() {
-                    v.set_soon("mute", if i == t.focus { "no" } else { "yes" });
+                    let mute = tile.own_mute.set(i == focus);
+                    v.set_soon("mute", if mute { "yes" } else { "no" });
                 }
             }
             if verbose {

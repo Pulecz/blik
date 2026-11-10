@@ -475,6 +475,8 @@ const TIME_POS_ID: u64 = 6;
 const FULLSCREEN_ID: u64 = 7;
 /// `duration` (T-197): a key that seeks past it ends the video at once, as mpv without keep-open.
 const DURATION_ID: u64 = 8;
+/// `mute` (T-223): the user's own mute (m, a script's button) a tile keeps across focus moves.
+const MUTE_ID: u64 = 9;
 /// A socket observer's observe ids start here (T-192), one per property name.
 #[cfg(feature = "ipc")]
 const OBSERVE_BASE: u64 = 1000;
@@ -502,6 +504,8 @@ struct Mirror {
     seeking: AtomicBool,
     /// `fullscreen` (T-196), as `pause`: `PAUSE_UNKNOWN`, 1 off, 2 on.
     fullscreen: AtomicU8,
+    /// `mute` (T-223), as `pause`: `PAUSE_UNKNOWN`, 1 off, 2 on.
+    mute: AtomicU8,
     /// `duration` as f64 bits, NaN while unknown (T-197).
     duration: AtomicU64,
     /// The keys whose mpv binding seeks ahead by N seconds (T-197), read once on the calls thread
@@ -521,6 +525,7 @@ impl Mirror {
             time_pos: AtomicU64::new(f64::NAN.to_bits()),
             seeking: AtomicBool::new(false),
             fullscreen: AtomicU8::new(PAUSE_UNKNOWN),
+            mute: AtomicU8::new(PAUSE_UNKNOWN),
             duration: AtomicU64::new(f64::NAN.to_bits()),
             ahead: std::sync::OnceLock::new(),
             #[cfg(feature = "ipc")]
@@ -550,17 +555,17 @@ impl Mirror {
                 };
                 self.playlist_pos.store(pos, Ordering::Release);
             }
-            PAUSE_ID | FULLSCREEN_ID => {
+            PAUSE_ID | FULLSCREEN_ID | MUTE_ID => {
                 let on = if have(ffi::FORMAT_FLAG_OBSERVE) {
                     // SAFETY: a FLAG's data points at an int
                     1 + u8::from(unsafe { *(prop.data as *const c_int) } != 0)
                 } else {
                     PAUSE_UNKNOWN
                 };
-                let to = if id == PAUSE_ID {
-                    &self.pause
-                } else {
-                    &self.fullscreen
+                let to = match id {
+                    PAUSE_ID => &self.pause,
+                    FULLSCREEN_ID => &self.fullscreen,
+                    _ => &self.mute,
                 };
                 to.store(on, Ordering::Release);
             }
@@ -580,6 +585,40 @@ impl Mirror {
             }
             _ => {}
         }
+    }
+}
+
+/// A core's own mute under `tile_sound = "focused"` (T-223, D-269): what the user set while it had
+/// the sound (m, a script's mute button), kept while blik mutes it for another tile's focus and given
+/// back when the focus returns. The owner, 2026-11-10: "per-tile mute must work".
+#[derive(Debug, Default)]
+pub struct OwnMute {
+    own: bool,
+    /// blik's last set until libmpv's event says it took: the event thread's value lags a set.
+    sent: Option<bool>,
+}
+
+impl OwnMute {
+    /// While the core has the sound: libmpv's `mute` as heard is the user's own, once blik's own
+    /// last set has been heard.
+    pub fn follow(&mut self, heard: Option<bool>) {
+        let Some(m) = heard else {
+            return;
+        };
+        match self.sent {
+            Some(s) if s != m => {}
+            _ => {
+                self.sent = None;
+                self.own = m;
+            }
+        }
+    }
+
+    /// The mute blik sets now: on without the sound, the user's own with it.
+    pub fn set(&mut self, has_sound: bool) -> bool {
+        let m = !has_sound || self.own;
+        self.sent = Some(m);
+        m
     }
 }
 
@@ -933,6 +972,7 @@ impl Video {
             (TIME_POS_ID, "time-pos", ffi::FORMAT_DOUBLE_OBSERVE),
             (FULLSCREEN_ID, "fullscreen", ffi::FORMAT_FLAG_OBSERVE),
             (DURATION_ID, "duration", ffi::FORMAT_DOUBLE_OBSERVE),
+            (MUTE_ID, "mute", ffi::FORMAT_FLAG_OBSERVE),
         ] {
             let name = CString::new(prop).expect("no NUL");
             // SAFETY: valid handle, a NUL-terminated name
@@ -1000,6 +1040,7 @@ impl Video {
                                     | TIME_POS_ID
                                     | FULLSCREEN_ID
                                     | DURATION_ID
+                                    | MUTE_ID
                             ) =>
                         {
                             // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
@@ -1177,6 +1218,14 @@ impl Video {
         match self.mirror.fullscreen.load(Ordering::Acquire) {
             PAUSE_UNKNOWN => None,
             f => Some(f == 2),
+        }
+    }
+
+    /// `mute` as the event thread last heard it (T-223); None until libmpv said.
+    pub fn muted(&self) -> Option<bool> {
+        match self.mirror.mute.load(Ordering::Acquire) {
+            PAUSE_UNKNOWN => None,
+            m => Some(m == 2),
         }
     }
 
@@ -2689,6 +2738,30 @@ mod tests {
         assert_eq!(lit_share(&[0, 0, 0, 255]), 0.0);
         assert_eq!(lit_share(&[]), 0.0);
         assert_eq!(lit_share(&[13, 0, 0, 0]), 1.0);
+    }
+
+    /// T-223: a tile's own mute holds through a focus move and libmpv's lagging events.
+    #[test]
+    fn own_mute_survives_a_focus_move_and_a_lagging_event() {
+        // the window follows libmpv's value every frame while the tile has the sound
+        let mut o = OwnMute::default();
+        // focused: blik gives the sound, libmpv's event says so, then the user's m
+        assert!(!o.set(true));
+        o.follow(Some(false));
+        o.follow(Some(true));
+        // the focus leaves: muted; it returns before the leave's "yes" was heard: the user's mute
+        assert!(o.set(false));
+        assert!(o.set(true));
+        o.follow(Some(true));
+        // m again while focused: the sound back, and kept through the next leave and return
+        o.follow(Some(false));
+        assert!(o.set(false));
+        assert!(!o.set(true));
+        // a stale "yes" heard after blik's "no" is blik's own leave, not the user's: ignored
+        o.follow(Some(true));
+        o.follow(None);
+        o.follow(Some(false));
+        assert!(!o.set(true));
     }
 
     /// T-222: a reported shape replaces the held one; "unavailable" between files keeps it.

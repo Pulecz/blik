@@ -846,6 +846,9 @@ struct App {
     /// core, set it again).
     #[cfg(feature = "video")]
     tile_mute_set: Option<bool>,
+    /// A view tile's own mute (m, a script's button) across focus moves (T-223, D-269).
+    #[cfg(feature = "video")]
+    tile_own_mute: video::OwnMute,
     /// A view tile without the sound under `tile_sound = "focused"` (T-208): its collage's cells stay
     /// muted too (T-209). Always false for the window.
     #[cfg(feature = "video")]
@@ -1443,6 +1446,8 @@ impl App {
             #[cfg(feature = "video")]
             tile_mute_set: None,
             #[cfg(feature = "video")]
+            tile_own_mute: video::OwnMute::default(),
+            #[cfg(feature = "video")]
             view_muted: false,
             #[cfg(feature = "video")]
             cell_cores: collage_video::CellCores::default(),
@@ -1571,18 +1576,23 @@ impl App {
     }
 
     /// A view tile's sound under `tile_sound = "focused"` (T-208): set on its video's core when it
-    /// changes, and again on a new core; a tile's own `m` holds until the focus moves.
+    /// changes, and again on a new core; a tile's own `m` holds across focus moves (T-223, D-269).
     #[cfg(feature = "video")]
     pub(crate) fn tile_mute(&mut self, mute: bool) {
         // the collage's cells follow it (T-209), with or without a viewer core
         self.view_muted = mute;
+        let Some(v) = self.video.as_ref() else {
+            return;
+        };
         if self.tile_mute_set == Some(mute) {
+            if !mute {
+                self.tile_own_mute.follow(v.muted());
+            }
             return;
         }
-        if let Some(v) = self.video.as_ref() {
-            v.set_soon("mute", if mute { "yes" } else { "no" });
-            self.tile_mute_set = Some(mute);
-        }
+        let m = self.tile_own_mute.set(!mute);
+        v.set_soon("mute", if m { "yes" } else { "no" });
+        self.tile_mute_set = Some(mute);
     }
 
     /// A modal's or picker's egui id: the window's plain name, a view tile's salted with its number, so

@@ -3348,6 +3348,113 @@ def churn_log(log, t0, after):
     return sizes, opens, lits
 
 
+THUMBFAST = Path.home() / ".local" / "share" / "mpvtender" / "plugins" / "thumbfast" / "thumbfast.lua"
+
+
+def sound_clip(path, size, secs=40):
+    """A clip with a sound track (a test picture and a tone): mute has something to act on."""
+    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i", f"testsrc2=s={size}:r=30:d={secs}",
+                    "-f", "lavfi", "-i", f"sine=frequency=440:duration={secs}", "-c:v", "libx264", "-preset", "veryfast",
+                    "-c:a", "aac", "-shortest", str(path)], check=True, stdin=subprocess.DEVNULL)
+
+
+def mute_part(rig, kb, ptr):
+    """T-223 (D-269): a mute set with m holds. One video: m, then a click on the seekbar (mpv's OSC, or uosc
+    with thumbfast as a media library organizer's profile adds them, from mpvtender's folder) seeks and leaves it muted. Two tiles
+    (`tile_sound = "focused"`): the muted tile stays muted through a seekbar click, the other tile gets the
+    sound when a click focuses it, and the muted tile is still muted when the focus comes back (0.6.79 gave
+    it the sound); m again there gives it back, and it keeps the sound through the next focus move."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "mute"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    a, b = folder / "a.mkv", folder / "b.mkv"
+    sound_clip(a, "1280x720")
+    sound_clip(b, "960x720")
+    profiles = ["plain"]
+    if UOSC.is_dir() and THUMBFAST.is_file():
+        mpv = folder / "mpv"
+        mpv.mkdir()
+        (mpv / "mpv.conf").write_text(f"[a media library organizer]\nosc=no\nscripts-append={UOSC}\nscripts-append={THUMBFAST}\n")
+        profiles.append("uosc")
+    else:
+        print(f"skip  mute with uosc + thumbfast: no {UOSC} or {THUMBFAST}")
+    cfg = str(config("mute", '\n[video]\nat_end = "stay"\ntile_sound = "focused"\n'))
+    for shape in ("one", "tiles"):
+        for prof in profiles:
+            sock = folder / f"{shape}-{prof}.sock"
+            argv = [str(BLIK), "--verbose", "--config", cfg, f"--input-ipc-server={sock}"]
+            if prof == "uosc":
+                argv += [f"--mpv-config={folder / 'mpv'}", "--mpv-profile=a media library organizer"]
+            argv += ["--tiles", str(a), str(b)] if shape == "tiles" else [str(a)]
+            b_ = Proc(argv, rig.env_for(f"blik-video-mute-{shape}-{prof}", fresh=True))
+            ipc = None
+            try:
+                ipc = Ipc(sock)
+                wait_for(lambda: (ipc.get("time-pos") or -1) > 1.5, 15)
+                if not has_focus(drv, b_):
+                    raise RuntimeError(f"mute {shape} {prof}: blik is not focused")
+                x, y, ww, wh = window_rect(drv, b_.proc.pid)
+                if shape == "tiles":
+                    wait_for(lambda: len(tile_rects(b_)[2]) == 2
+                             and max(r[0] + r[2] for r in tile_rects(b_)[2]) > ww * 0.9, 5)
+                    rects = tile_rects(b_)[2]
+                else:
+                    rects = [(0.0, 0.0, float(ww), float(wh))]
+
+                def mute_now():
+                    time.sleep(0.8)
+                    return ipc.get("mute")
+
+                def click(px, py, settle=0.5):
+                    if not has_focus(drv, b_):
+                        raise RuntimeError(f"mute {shape} {prof}: blik is not focused - click not sent")
+                    ptr.move_to(px, py)
+                    time.sleep(0.15)
+                    ptr.move_to(px + 2, py)  # a second motion: the OSC and uosc wake on movement
+                    time.sleep(settle)
+                    ptr.click("left")
+
+                def key(k):
+                    if not has_focus(drv, b_):
+                        raise RuntimeError(f"mute {shape} {prof}: blik is not focused - {k} not sent")
+                    kb.tap(k)
+
+                r1 = rects[0]
+                key("m")
+                muted = mute_now()
+                t0 = ipc.get("time-pos") or 0
+                # the seekbar: the OSC's bottom bar and uosc's timeline sit at the area's bottom
+                click(x + r1[0] + r1[2] * 0.35, y + r1[1] + r1[3] - 22)
+                after_seek = mute_now()
+                t1 = ipc.get("time-pos") or 0
+                check(f"mute {shape} {prof}: m mutes, a click on the seekbar seeks and leaves it muted",
+                      muted is True and after_seek is True and abs(t1 - t0) > 3, (muted, after_seek, t0, t1))
+                if shape != "tiles":
+                    continue
+                r2 = rects[1]
+                click(x + r2[0] + r2[2] / 2, y + r2[1] + r2[3] / 2, settle=0.1)
+                other = mute_now()
+                time.sleep(0.6)  # apart from the first click by more than a double click
+                click(x + r1[0] + r1[2] / 2, y + r1[1] + r1[3] / 2, settle=0.1)
+                back = mute_now()
+                check(f"mute tiles {prof}: tile 2 gets the sound when focused, tile 1 is still muted when the focus "
+                      "comes back", other is False and back is True and tile_rects(b_)[0] == 1,
+                      (other, back, tile_rects(b_)[0]))
+                key("m")
+                again = mute_now()
+                click(x + r2[0] + r2[2] / 2, y + r2[1] + r2[3] / 2, settle=0.1)
+                time.sleep(1.4)
+                click(x + r1[0] + r1[2] / 2, y + r1[1] + r1[3] / 2, settle=0.1)
+                kept = mute_now()
+                check(f"mute tiles {prof}: m again gives tile 1 the sound, and it keeps it through a focus move",
+                      again is False and kept is False, (again, kept))
+            finally:
+                if ipc:
+                    ipc.close()
+                b_.stop()
+
+
 def tilechurn_part(rig, kb):
     """T-222: H-116's tile logs showed four tiles swinging in step between two sizes, dozens of times,
     and the tile swinging between 4:3 and 16:9 drew dark (lit 0.02 for over 5 s, 0.33 / 0.64 / 0.69).
@@ -3943,6 +4050,7 @@ PART_AREAS = {
     "redraw": _TILES,
     "arustiles": _TILES + ["crates/blik/src/ipc.rs"],
     "tilechurn": _TILES + ["crates/blik/src/collage.rs", "crates/blik-core/src/collage.rs"],
+    "mute": _TILES + [_MAIN],
     # input.rs: the collage's keys on a video (collage_video_takes, w on a video, D-264)
     "collagevideo": [_VIDEO, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
                      "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
@@ -3951,7 +4059,7 @@ PART_AREAS = {
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesock", "tilehttp", "viewtile", "viewmem",
-              "thumbnames", "logfile", "redraw", "arustiles", "tilechurn", "collagevideo", "cc0")
+              "thumbnames", "logfile", "redraw", "arustiles", "tilechurn", "mute", "collagevideo", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem")
 
 
@@ -4030,6 +4138,7 @@ def main():
                  "redraw": lambda: redraw_part(rig, kb, ptr),
                  "arustiles": lambda: arustiles_part(rig, kb),
                  "tilechurn": lambda: tilechurn_part(rig, kb),
+                 "mute": lambda: mute_part(rig, kb, ptr),
                  "collagevideo": lambda: collagevideo_part(rig, kb, ptr),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0, load, parity and viewmem
