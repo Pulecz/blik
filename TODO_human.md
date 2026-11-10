@@ -22,6 +22,14 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-118** (2026-11-10, T-221, T-222) Package test of 0.6.79: a tile keeps its last shape
+  between files, so the tiles no longer jump in size each time one goes on to its next video;
+  your a media library organizer play again, and the digest of its tile logs (numbers only) for the dark tile.
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.79-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h118.sh` (it asks you to play the
+     videos that broke from a media library organizer as tiles for about a minute, next videos and seeks as you like,
+     then close the tiles window and answer two questions; no file names in the answers)
+  Report back: "done".
 - **H-117** (2026-11-10, T-222) The digest of H-116's tile logs: what each tile's video did
   (file starts, decoder reinits, hardware decoding or its fallback, stuck renders), numbers and
   mpv's own words only, never a name or URL; it stops and prints nothing if a line would hold

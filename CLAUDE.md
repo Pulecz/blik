@@ -282,6 +282,10 @@ arustiles`), so each tile writes its render sizes and lit shares into its libmpv
 0273); the `i` overlay's plugins on two worker lanes, each line when ready (T-210, D-267,
 journal 0274, B-69: 3.0 ms a picture, 99 on 0.6.77) = 0.6.78 TAGGED (H-116). H-116's render
 lines: a tile whose video restarts swings every tile's size, and that tile draws dark (T-222).
+The tile log digest for the owner (H-117, `scripts/tile-log-digest.py`, numbers only); a tile keeps
+its last shape between files (T-222, D-268, journal 0275, `PARTS=tilechurn`: 0.6.78 28 / 18 / 18 / 18
+reshapes for 6 shape changes, the fix 0 / 0 / 0 / 6; the dark tile not reproduced headless) = 0.6.79
+for H-118.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
