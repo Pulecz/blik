@@ -1562,6 +1562,9 @@ impl Keymap {
         let tiles: HashMap<KeyChord, Command> = [
             (p(Tab), TileNext),
             (s(Tab), TilePrev),
+            // a controller may bind Tab on a tile (a media library organizer's info panel); mpv 0.41 binds no Ctrl+Tab (D-277)
+            (c(Tab), TileNext),
+            (cs(Tab), TilePrev),
             (a(Left), TileLeft),
             (a(Right), TileRight),
             (a(Up), TileUp),
@@ -1882,6 +1885,29 @@ mod tests {
         };
         assert_eq!(look(p(Key::Tab)), Some(Command::TileNext));
         assert_eq!(look(shift(Key::Tab)), Some(Command::TilePrev));
+        let ctrl = |shift: bool| {
+            KeyChord::new(
+                Key::Tab,
+                Mods {
+                    ctrl: true,
+                    shift,
+                    ..Mods::NONE
+                },
+            )
+        };
+        // D-277: Ctrl+Tab cycles too, in both key sets (a media library organizer binds Tab on a tile)
+        assert_eq!(look(ctrl(false)), Some(Command::TileNext));
+        assert_eq!(look(ctrl(true)), Some(Command::TilePrev));
+        let mut mpv = Keymap::defaults();
+        assert_eq!(mpv.apply_profile(KeyProfile::Mpv), Vec::<String>::new());
+        assert_eq!(
+            mpv.lookup(Mode::Tiles, &ctrl(false)),
+            Some(Command::TileNext)
+        );
+        assert_eq!(
+            mpv.lookup(Mode::Tiles, &ctrl(true)),
+            Some(Command::TilePrev)
+        );
         assert_eq!(look(alt(Key::Left)), Some(Command::TileLeft));
         assert_eq!(look(alt(Key::Right)), Some(Command::TileRight));
         assert_eq!(look(alt(Key::Up)), Some(Command::TileUp));

@@ -234,6 +234,9 @@ escape = "quit"
 [keys.tiles]
 tab = "tile_next"
 "shift+tab" = "tile_prev"
+# a controller may bind Tab on a tile (a media library organizer's info panel); ctrl+tab cycles then (D-277)
+"ctrl+tab" = "tile_next"
+"ctrl+shift+tab" = "tile_prev"
 "alt+left" = "tile_left"
 "alt+right" = "tile_right"
 "alt+up" = "tile_up"
