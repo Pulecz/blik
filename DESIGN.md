@@ -1822,7 +1822,9 @@ later as its own task.
     and commit): Google, Apple, Samsung and OnePlus by name, then a list of phone makes; the
     line names the vendor and the one method that tells its pipeline apart. One change: a
     Sony camera (ILCE, DSC, ZV, ...) is not a phone, which Luminary's list says of every
-    Sony.
+    Sony. T-205 (2026-11-10): HDR- (Handycam, action cams) and ILX- (ILX-LR1) are
+    cameras too, as exiftool 13.55's Sony tables name them; FDR-, MVC- and UMC- are not in those
+    tables and stay out until a public source shows them (Luminary told by handoff).
   - The EXIF is read once per picture for both EXIF plugins (`stats::exif_fields`, a text
     value cut at its first line break so it cannot pose as another line).
 - **The dominant colours (T-103, measure; D-163 N, D-220):** up to five swatches in a row

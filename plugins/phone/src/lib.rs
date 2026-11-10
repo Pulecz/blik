@@ -223,10 +223,12 @@ fn is_likely_phone(make: &str, model: &str) -> bool {
     let make_upper = make.to_uppercase();
     let model_upper = model.to_uppercase();
     // blik's change: Sony's cameras (ILCE / ILCA Alpha, DSC Cyber-shot and RX, NEX, SLT, DSLR,
-    // ILME cinema, ZV vlog) share the make with its Xperia phones
+    // ILME cinema, ZV vlog, HDR Handycam and action cams, ILX-LR1) share the make with its Xperia
+    // phones. HDR- and ILX- are in exiftool 13.55's Sony tables (T-205); FDR-, MVC- and UMC- are
+    // not, so they are left out until a public source shows them as EXIF Model strings.
     let sony_camera = make_upper.contains("SONY")
         && [
-            "ILCE", "ILCA", "DSC-", "NEX-", "SLT-", "DSLR-", "ILME", "ZV-",
+            "ILCE", "ILCA", "DSC-", "NEX-", "SLT-", "DSLR-", "ILME", "ZV-", "HDR-", "ILX-",
         ]
         .iter()
         .any(|p| model_upper.starts_with(p));

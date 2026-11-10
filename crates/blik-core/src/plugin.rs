@@ -1561,6 +1561,18 @@ mod tests {
             assert_eq!(phone("SONY", "DSC-RX100M7", ""), "");
             assert_eq!(phone("SONY", "ZV-1", ""), "");
             assert_eq!(phone("Sony", "XQ-AT51", ""), "phone processing: Sony");
+            // T-205: Handycams and action cams (HDR-), the ILX-LR1, as exiftool's Sony tables name them
+            assert_eq!(phone("SONY", "HDR-CX130E", ""), "");
+            assert_eq!(phone("SONY", "HDR-AS15", ""), "");
+            assert_eq!(phone("SONY", "ILX-LR1", ""), "");
+            // older Xperia model codes stay phones
+            for model in ["C6903", "D6603", "G8341", "J9110", "SO-51A", "SOG01"] {
+                assert_eq!(
+                    phone("Sony", model, ""),
+                    "phone processing: Sony",
+                    "{model}"
+                );
+            }
             // no EXIF at all
             assert_eq!(rt.phone("").unwrap().value, "");
         }
