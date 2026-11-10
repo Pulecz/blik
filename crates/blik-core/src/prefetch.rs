@@ -457,7 +457,16 @@ fn decode_entry(
         Ok(b) => b,
         Err(e) => return (Err(DecodeError::Io(e.to_string())), None),
     };
-    let ext = source.ext();
+    let mut ext = source.ext();
+    // A RAW is its preview JPEG from here on (T-053, D-288): the scaled first paint, the turn and
+    // colour management take it as any JPEG.
+    let bytes = match crate::raw::preview_jpeg(ext.as_deref(), &bytes) {
+        Some((jpeg, _)) => {
+            ext = Some("jpg".into());
+            jpeg
+        }
+        None => bytes,
+    };
     if limits.scaled_jpeg && limits.fit != (0, 0) {
         // the scaled decode, or the full decode of the same bytes when it cannot help
         if let Some((img, full_dims)) = crate::jpeg_thumb::scaled_cover(&bytes, limits.fit) {

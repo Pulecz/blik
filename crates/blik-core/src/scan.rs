@@ -108,13 +108,50 @@ pub fn set_list_books(on: bool) {
     LIST_BOOKS.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Whether scans list camera RAWs that have no same-named picture (T-053, D-286): the GUI turns it
+/// on at start; the CLI's batch commands never do, so their folders stay what they were.
+static LIST_RAWS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Let every later scan list a RAW without a same-named picture (the GUI, once, at start).
+pub fn set_list_raws(on: bool) {
+    LIST_RAWS.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Whether a scan lists `p`: a picture, a video once [`set_list_videos`] is on, a comic book once
-/// [`set_list_books`] is on.
+/// [`set_list_books`] is on, a camera RAW once [`set_list_raws`] is on (a RAW beside a same-named
+/// picture is then dropped by [`drop_paired_raws`]: it stays that picture's companion, D-056).
 pub fn is_listed(p: &Path) -> bool {
     is_image(p)
         || (LIST_VIDEOS.load(std::sync::atomic::Ordering::Relaxed) && is_video(p))
         || (LIST_BOOKS.load(std::sync::atomic::Ordering::Relaxed)
             && crate::archive::is_book_name(p))
+        || (LIST_RAWS.load(std::sync::atomic::Ordering::Relaxed) && crate::raw::is_raw_path(p))
+}
+
+/// Drop from a scan's `files` each RAW whose folder holds a listed file of the same stem that is
+/// no RAW (the RAW+JPEG pair shows once, by its JPEG, the RAW its companion, D-056), and each RAW
+/// after the first of one stem (`a.cr2` beside `a.dng`: the second travels with the first as its
+/// companion). Without this a cull of one item would pull another item off the disk.
+pub fn drop_paired_raws(files: &mut Vec<PathBuf>) {
+    let key = |p: &Path| {
+        (
+            p.parent().map(Path::to_path_buf),
+            p.file_stem().map(|s| s.to_os_string()),
+        )
+    };
+    let pictures: std::collections::HashSet<_> = files
+        .iter()
+        .filter(|p| !crate::raw::is_raw_path(p))
+        .map(|p| key(p))
+        .collect();
+    let mut raws_seen = std::collections::HashSet::new();
+    files.retain(|p| {
+        if !crate::raw::is_raw_path(p) {
+            return true;
+        }
+        let k = key(p);
+        !pictures.contains(&k) && raws_seen.insert(k)
+    });
 }
 
 /// List image files in `root` - the immediate directory only (non-recursive), staying on ONE filesystem
@@ -131,6 +168,7 @@ pub fn scan_dir(root: &Path) -> Vec<PathBuf> {
 pub fn scan_dir_with(root: &Path, recursive: bool) -> Vec<PathBuf> {
     let mut files: Vec<PathBuf> = image_walk(root, recursive).collect();
     files.sort_by(|a, b| natural_path_cmp(a, b));
+    drop_paired_raws(&mut files);
     files
 }
 
@@ -273,6 +311,34 @@ pub fn image_set(path: &Path) -> Option<Result<Vec<PathBuf>, String>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_raw_shows_alone_and_stays_a_pictures_companion_beside_one() {
+        use std::path::PathBuf;
+        let mut files: Vec<PathBuf> = [
+            "d/a.CR2",
+            "d/a.jpg",
+            "d/b.NEF",
+            "d/c.cr2",
+            "d/c.dng",
+            "e/a.CR2",
+            "d/b.xmp.txt",
+        ]
+        .iter()
+        .map(PathBuf::from)
+        .collect();
+        super::drop_paired_raws(&mut files);
+        let names: Vec<_> = files
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
+        // a.CR2 beside a.jpg goes (its companion); b.NEF alone stays; of c.cr2 / c.dng only the
+        // first; e/a.CR2 is another folder's, alone there
+        assert_eq!(
+            names,
+            ["d/a.jpg", "d/b.NEF", "d/c.cr2", "e/a.CR2", "d/b.xmp.txt"]
+        );
+    }
+
     #[test]
     fn videos_are_listed_only_once_the_gui_turns_them_on() {
         use std::path::Path;

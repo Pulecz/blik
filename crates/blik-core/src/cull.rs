@@ -1200,6 +1200,56 @@ mod tests {
         cleanup(&[&inbox, &bin]);
     }
 
+    /// A RAW alone in its folder is a list item (T-053): a cull moves it with its own sidecars
+    /// and its second RAW of the same stem, and u brings them all back.
+    #[test]
+    fn a_lone_raw_moves_with_its_sidecars_and_comes_back_on_undo() {
+        let inbox = scratch();
+        let bin = scratch();
+        for f in ["s.NEF", "s.xmp", "s.NEF.xmp", "s.dng", "t.jpg"] {
+            std::fs::write(inbox.join(f), b"x").unwrap();
+        }
+        let mut files = vec![
+            inbox.join("s.NEF"),
+            inbox.join("s.dng"),
+            inbox.join("t.jpg"),
+        ];
+        crate::scan::drop_paired_raws(&mut files);
+        assert_eq!(
+            files,
+            [inbox.join("s.NEF"), inbox.join("t.jpg")],
+            "one item per stem"
+        );
+        let mut pl = Playlist::new(files.into_iter().map(Source::File), 0);
+        let mut undo = None;
+        let o = send_to_dir(
+            &mut pl,
+            &mut undo,
+            &[0],
+            &bin,
+            false,
+            "u to undo",
+            &CompanionRule::builtin(),
+        );
+        assert_eq!(o.status, "moved s.NEF +3 companions  (u to undo)");
+        for f in ["s.NEF", "s.xmp", "s.NEF.xmp", "s.dng"] {
+            assert!(
+                bin.join(f).exists() && !inbox.join(f).exists(),
+                "{f} travelled"
+            );
+        }
+        assert!(inbox.join("t.jpg").exists());
+        let o = undo_last(&mut pl, &mut undo);
+        assert_eq!(o.status, "undo: moved 1 back");
+        for f in ["s.NEF", "s.xmp", "s.NEF.xmp", "s.dng"] {
+            assert!(
+                inbox.join(f).exists() && !bin.join(f).exists(),
+                "{f} came back"
+            );
+        }
+        cleanup(&[&inbox, &bin]);
+    }
+
     #[test]
     fn companions_travel_on_move_and_copy_and_come_back_on_undo() {
         let inbox = scratch();

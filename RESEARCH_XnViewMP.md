@@ -4,13 +4,14 @@
 > copied. T-089 re-checks the behaviour.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-11-10 colour management flipped to HAVE (0.6.84,
-T-052, journal 0292); 2026-09-01 tree flipped to HAVE (v0.5 built); 2026-09-01 natural sort
-flipped to HAVE (v0.5 default); 2026-09-01 blik RSS/map line updated to the twelve-viewer
-round; 2026-08-29 written; 2026-08-29 unfrozen (rule change); 2026-09-01 live checks (tree
-lazy + compare model verified); 2026-08-29 verified pass (6 of 8 open labels resolved from
-files + forum without launching; two items - lazy tree expansion, sec 1, and the 1.11.5
-compare model, sec 4 - left for the driving session; blik/PROPOSED lines re-based on the
+verified: 2026-09-01. Changelog: 2026-11-11 RAW previews flipped to HAVE (0.6.84, T-053,
+journal 0294); 2026-11-10 colour management flipped to HAVE (0.6.84, T-052, journal 0292);
+2026-09-01 tree flipped to HAVE (v0.5 built); 2026-09-01 natural sort flipped to HAVE (v0.5
+default); 2026-09-01 blik RSS/map line updated to the twelve-viewer round; 2026-08-29
+written; 2026-08-29 unfrozen (rule change); 2026-09-01 live checks (tree lazy + compare
+model verified); 2026-08-29 verified pass (6 of 8 open labels resolved from files + forum
+without launching; two items - lazy tree expansion, sec 1, and the 1.11.5 compare model, sec
+4 - left for the driving session; blik/PROPOSED lines re-based on the
 2026-08-29 rulings; measured section added). 2026-09-01 blik memory-budget / decode-to-fit
 lines superseded (v0.4.2, journal 0024). Source: no source code exists. Vendor pages
 https://www.xnview.com/en/xnviewmp/ , https://www.xnview.com/en/faq/ ,
@@ -279,8 +280,9 @@ was baked into SAVED pixels, degrading on every save/load cycle; author: "yes, '
 the image (with icc applied)" (2018-08-05)
 [https://newsgroup.xnview.com/viewtopic.php?t=37720, accessed 2026-08-29]. Ships
 AdobeRGB1998.icc + USWebCoatedSWOP.icc [ls /opt/xnviewmp/AddOn/ICCProfiles]. blik: HAVE
-AVIF/HEIF (libheif feature), SVG, GIF, WebP; MISSING JXL (v0.9, jxl-oxide), RAW (v0.9
-embedded-preview-first, S7 spike), color management [blik: HAVE (0.6.84, T-052, journal
+AVIF/HEIF (libheif feature), SVG, GIF, WebP; MISSING JXL (v0.9, jxl-oxide), RAW [blik: HAVE
+(0.6.84, T-053, journal 0294, the embedded preview)], color management [blik: HAVE (0.6.84,
+T-052, journal
 0292: a profile that is not sRGB, ICC or a HEIF / AVIF colour tag, is converted to sRGB at
 decode through moxcms in the viewer and the grid; `[view] colour_management`)]. PROPOSED:
 ADD v0.9 JXL as ruled (XnView bundles libjxl 0.11); ADD v0.9 color management as ruled and

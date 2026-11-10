@@ -6,9 +6,10 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-10-13 (round 2 section only). Changelog: 2026-10-13 round 2 (T-089): the JPEG
-XL, WebP and JPEG loaders read, licence MIT confirmed per file; 2026-10-08 on-disk thumbs
-flipped to HAVE (T-015, journal 0095); 2026-09-01 recursive flipped to HAVE (v0.5.1);
+verified: 2026-10-13 (round 2 section only). Changelog: 2026-11-11 RAW previews flipped to
+HAVE (0.6.84, T-053, journal 0294); 2026-10-13 round 2 (T-089): the JPEG XL, WebP and JPEG
+loaders read, licence MIT confirmed per file; 2026-10-08 on-disk thumbs flipped to HAVE
+(T-015, journal 0095); 2026-09-01 recursive flipped to HAVE (v0.5.1);
 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-26 written; 2026-08-29
 unfrozen (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations
 re-checked, measured section added, gallery section corrected). 2026-09-01 blik
@@ -152,8 +153,8 @@ KEEP.` Slices = the 2026-08-28/29 rulings (v0.5 ... v1.0, post-1.0).
   virtualized grid (v0.3), Thumbnailer worker pool (`[perf] thumb_workers` 6), in-memory 256
   MiB thumb cache, click/double-click/right-click mark, cull from the grid; on-disk thumbs
   HAVE since 0.6.24 (T-015, D-112 = freedesktop cache, NOT swayimg's path-mirror PNG store,
-  off by default); MISSING RAW
-  embedded thumbs (post-1.0, T-053, D-111). PROPOSED: KEEP; the inode+size (blik:
+  off by default); RAW
+  embedded thumbs HAVE (0.6.84, T-053, journal 0294). PROPOSED: KEEP; the inode+size (blik:
   mtime+size, per the freedesktop spec) invalidation key is the part to carry into O-4;
   blik's Thumbnailer already takes its window in priority order nearest-the-viewport-first
   with the center never evicted (blik-core thumbs.rs:10-19, 42-44, 104-107) - HAVE, nothing

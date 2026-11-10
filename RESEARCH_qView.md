@@ -6,9 +6,10 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-10-13. Changelog: 2026-10-13 round 2 (T-089): WebP and JPEG XL behind qView
-on this rig (Qt's plugins), licence statement checked; 2026-10-13 round 2 (T-081, D-159):
-how qView opens a big JPEG, code read; 2026-09-01 measured section replaced by the published
+verified: 2026-10-13. Changelog: 2026-11-11 RAW previews flipped to HAVE (0.6.84, T-053,
+journal 0294); 2026-10-13 round 2 (T-089): WebP and JPEG XL behind qView on this rig (Qt's
+plugins), licence statement checked; 2026-10-13 round 2 (T-081, D-159): how qView opens a
+big JPEG, code read; 2026-09-01 measured section replaced by the published
 2026-09-01 numbers (windowresizemode=0 confirmed); 2026-08-27 written; 2026-08-29 unfrozen
 (rule change); 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked,
 measured section added, deepened). 2026-09-01 blik memory-budget / decode-to-fit lines
@@ -276,25 +277,25 @@ sniffs; keep it cheap: header bytes only, no full MIME database); EXIF-date sort
 PROPOSED: KEEP; for the PLANNED random, store the seed per session so cull+advance does not
 reshuffle (qView's failure mode); REJECT sort-by-type.
 
-## 9. Formats via Qt plugins (JXL / HEIF / AVIF availability)
-qView never names a decoder: the extension and MIME lists are whatever
-QImageReader::supportedImageFormats() / supportedMimeTypes() report at startup, PDF
-explicitly removed ("super broken"), plus hand-added aliases .jpe/.jfi/.jfif, .heics,
-.heifs/.hif [src/qvapplication.cpp:29,320-373,341-353]. The only jxl/heif/avif mentions in
-src are those alias lines. The .desktop file CLAIMS image/jxl, image/avif, image/heic,
-image/heif, EXR, PSD, XCF, Krita, OpenRaster [dist/linux/com.interversehq.qView.desktop:16],
-the Debian control only SUGGESTS qt-heif-image-plugin and kimageformats
-[dist/linux/debian/control:13], and the Linux CI AppImage bundles NO format plugins at all
-(extra-plugins = qt5ct style/platformtheme only; built on Qt 5.15.2) while the Windows
-script downloads kimageformats + qtapng [dist/scripts/linuxdeployqt.sh:21-36;
+## 9. Formats via Qt plugins (JXL / HEIF / AVIF availability) qView never names a decoder:
+the extension and MIME lists are whatever QImageReader::supportedImageFormats() /
+supportedMimeTypes() report at startup, PDF explicitly removed ("super broken"), plus
+hand-added aliases .jpe/.jfi/.jfif, .heics, .heifs/.hif
+[src/qvapplication.cpp:29,320-373,341-353]. The only jxl/heif/avif mentions in src are those
+alias lines. The .desktop file CLAIMS image/jxl, image/avif, image/heic, image/heif, EXR,
+PSD, XCF, Krita, OpenRaster [dist/linux/com.interversehq.qView.desktop:16], the Debian
+control only SUGGESTS qt-heif-image-plugin and kimageformats [dist/linux/debian/control:13],
+and the Linux CI AppImage bundles NO format plugins at all (extra-plugins = qt5ct
+style/platformtheme only; built on Qt 5.15.2) while the Windows script downloads
+kimageformats + qtapng [dist/scripts/linuxdeployqt.sh:21-36;
 dist/scripts/download-plugins.ps1:3-5; .github/workflows/build.yml:22-26,94]. Net: on Arch,
 JXL/HEIF/AVIF work iff `kimageformats` (+ libjxl, libheif) is installed; from the AppImage
 they do not. Issue 810 "jpeg xl support" (2025-10) was closed on that basis. blik:
 JPEG/PNG/GIF/WebP/AVIF/HEIF (libheif feature)/SVG HAVE; JXL MISSING (v0.9 jxl-oxide ruled);
-RAW MISSING (v0.9 embedded preview first). PROPOSED: KEEP; the lesson is negative - a viewer
-that outsources formats to whatever plugins exist ships a .desktop file that lies. blik's
-per-format cargo features must be reflected in the `--version` output and the .desktop
-MimeType list at build time (small chore, slice v0.9 with JXL).
+RAW HAVE by its embedded preview (0.6.84, T-053, journal 0294). PROPOSED: KEEP; the lesson
+is negative - a viewer that outsources formats to whatever plugins exist ships a .desktop
+file that lies. blik's per-format cargo features must be reflected in the `--version` output
+and the .desktop MimeType list at build time (small chore, slice v0.9 with JXL).
 
 ## 10. Wayland status
 Zero occurrences of "wayland" in src, CMake, README, dist (grep). The single X11-specific

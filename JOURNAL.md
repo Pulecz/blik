@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0294 | 2026-11-11 | T-053: a camera RAW without a same-named picture opens by its largest embedded JPEG, turned by its orientation; culled with its sidecars | (this) | D-286, D-288 |
 | 0293 | 2026-11-10 | S7 PASS: a RAW's largest embedded JPEG and its orientation by blik's own walk (9 of 9 formats; LibRaw 8, rawler 5) | (this) | D-288 |
 | 0292 | 2026-11-10 | T-052: a picture whose profile is not sRGB (ICC in seven formats, the HEIF / AVIF colour tag) is converted to sRGB in the viewer and the grid; `[view] colour_management`, `i`'s colour line | (this) | D-285 |
 | 0291 | 2026-11-10 | T-233: rule B, a main.rs change runs the video parts only inside a function that names video | (this) | D-284 |

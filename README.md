@@ -11,8 +11,11 @@ photo-management DAM.
 Status: v0.6.4 released (rotate / flip / crop write-back, undo history + redo); v0.7 (CLI
 batch) next. A fast viewer exists - background-prefetch riffle, zoom (cursor-anchored) / pan
 / rotate, fixed-scale modes, EXIF orientation, animated gif/webp with frame-step, SVG, JPEG XL
-(plus optional HEIF/AVIF) - alongside keystroke CULL (trash / move / copy into target bins,
-marks + batch + a session undo / redo history that never overwrites a file, with a lock
+(plus optional HEIF/AVIF), camera RAWs by their embedded preview (CR2, CR3, NEF, ARW, RW2,
+ORF, RAF, PEF, DNG; a RAW beside its JPEG stays that JPEG's companion), colour management
+(an embedded profile converted to sRGB, `[view] colour_management`) - alongside keystroke
+CULL (trash / move / copy into target bins, marks + batch + a session undo / redo history
+that never overwrites a file, with a lock
 against accidental moves) and a virtualized thumbnail GRID overview (Enter toggles it;
 keyboard + mouse cursor nav, cull from the grid), plus a folder tree, a collage (several
 pictures to a page, four layouts; up to six of its videos play in their cells), a slideshow

@@ -1,0 +1,569 @@
+//! Camera RAW files by their embedded preview (T-053, D-286, D-288, DESIGN 31): the largest JPEG a
+//! camera stored inside its RAW, turned by the RAW's own orientation. blik develops no sensor data.
+//!
+//! [`preview_jpeg`] hands the viewer, the grid and the batch decoders a plain JPEG: the preview's
+//! bytes with its EXIF block replaced by one holding only the RAW's orientation, so every JPEG path
+//! (libjpeg-turbo, the scaled first paint, the turn in strips, colour management) takes it as any
+//! other JPEG. The reader walks the container (spike S7: TIFF IFDs, RAF's header, CR3's CMT1 box)
+//! and scans for JPEG markers when the tables name no JPEG of [`BIG`] px or more.
+
+use std::collections::HashSet;
+use std::path::Path;
+
+/// The RAW formats blik opens (D-286), lowercase extensions.
+pub const VIEW_RAW_EXTS: &[&str] = &[
+    "cr2", "cr3", "nef", "arw", "rw2", "orf", "raf", "pef", "dng",
+];
+
+/// A preview at least this long on its long side ends the table walk without a scan.
+const BIG: u32 = 1024;
+
+/// The most IFDs a walk visits (a hostile file's loops end here).
+const MAX_IFDS: usize = 64;
+
+/// Whether `ext` (any case) is a RAW format blik opens.
+pub fn is_raw_ext(ext: Option<&str>) -> bool {
+    ext.is_some_and(|e| VIEW_RAW_EXTS.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+/// Whether the file at `p` is a RAW blik opens, by its extension.
+pub fn is_raw_path(p: &Path) -> bool {
+    is_raw_ext(p.extension().and_then(|e| e.to_str()))
+}
+
+/// Whether `bytes` are a RAW: by the extension, or by a signature only RAWs carry (RAF, CR3,
+/// ORF, RW2; the plain TIFF ones need the extension, a TIFF would read as one otherwise).
+pub fn is_raw(ext: Option<&str>, bytes: &[u8]) -> bool {
+    is_raw_ext(ext) || signature(bytes).is_some()
+}
+
+fn signature(b: &[u8]) -> Option<&'static str> {
+    if b.starts_with(b"FUJIFILMCCD-RAW") {
+        Some("RAF")
+    } else if b.get(4..12) == Some(b"ftypcrx ") {
+        Some("CR3")
+    } else if b.starts_with(b"IIRO") || b.starts_with(b"IIRS") || b.starts_with(b"MMOR") {
+        Some("ORF")
+    } else if b.starts_with(b"IIU\0") {
+        Some("RW2")
+    } else {
+        None
+    }
+}
+
+/// A RAW's format name for `i` ("RW2"), from its signature, else its extension.
+pub fn format_name(ext: Option<&str>, bytes: &[u8]) -> String {
+    signature(bytes)
+        .map(str::to_string)
+        .unwrap_or_else(|| ext.unwrap_or_default().to_ascii_uppercase())
+}
+
+/// The largest embedded JPEG of a RAW: its byte range, its size as stored and the RAW's
+/// orientation (EXIF 1-8).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Preview {
+    pub start: usize,
+    pub end: usize,
+    pub width: u32,
+    pub height: u32,
+    pub orientation: u16,
+}
+
+fn u16_at(b: &[u8], o: usize, le: bool) -> Option<u16> {
+    let s: [u8; 2] = b.get(o..o.checked_add(2)?)?.try_into().ok()?;
+    Some(if le {
+        u16::from_le_bytes(s)
+    } else {
+        u16::from_be_bytes(s)
+    })
+}
+
+fn u32_at(b: &[u8], o: usize, le: bool) -> Option<u32> {
+    let s: [u8; 4] = b.get(o..o.checked_add(4)?)?.try_into().ok()?;
+    Some(if le {
+        u32::from_le_bytes(s)
+    } else {
+        u32::from_be_bytes(s)
+    })
+}
+
+/// A baseline or progressive JPEG starting at `off`: its stored width, height and end (one past
+/// its EOI). `None` for a lossless or hierarchical JPEG (a RAW's sensor data) or a broken one.
+fn jpeg_at(b: &[u8], off: usize) -> Option<(u32, u32, usize)> {
+    if b.get(off..off.checked_add(3)?)? != [0xFF, 0xD8, 0xFF] {
+        return None;
+    }
+    let mut i = off + 2;
+    let mut size = None;
+    loop {
+        // fill bytes before a marker
+        while *b.get(i)? == 0xFF && *b.get(i + 1)? == 0xFF {
+            i += 1;
+        }
+        if *b.get(i)? != 0xFF {
+            return None;
+        }
+        let marker = *b.get(i + 1)?;
+        i += 2;
+        match marker {
+            0xD9 => return size.map(|(w, h)| (w, h, i)),
+            0x01 | 0xD0..=0xD7 => continue,
+            0xD8 => return None,
+            _ => {}
+        }
+        let len = u16_at(b, i, false)? as usize;
+        if len < 2 {
+            return None;
+        }
+        match marker {
+            0xC0..=0xC2 => {
+                let h = u32::from(u16_at(b, i + 3, false)?);
+                let w = u32::from(u16_at(b, i + 5, false)?);
+                size = Some((w, h));
+            }
+            // lossless, hierarchical and arithmetic-coded frames: not a preview
+            0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF => return None,
+            _ => {}
+        }
+        i += len;
+        if marker == 0xDA {
+            // the entropy-coded data runs to the next marker that is no stuffed 00 or restart
+            loop {
+                let j = i + b.get(i..)?.iter().position(|&x| x == 0xFF)?;
+                let next = *b.get(j + 1)?;
+                if next == 0x00 || next == 0xFF || (0xD0..=0xD7).contains(&next) {
+                    i = j + 1;
+                } else {
+                    i = j;
+                    break;
+                }
+            }
+        }
+    }
+}
+
+/// What a TIFF walk found: JPEG offsets (absolute) and IFD0's orientation.
+#[derive(Default)]
+struct Walked {
+    jpegs: Vec<usize>,
+    orientation: Option<u16>,
+}
+
+/// Walk the TIFF structure whose header is at `base` (its offsets count from there): IFD0 and its
+/// chain, SubIFDs, the EXIF IFD; JPEGInterchangeFormat, single JPEG strips and Panasonic's
+/// JpgFromRaw (tag 0x2E). Accepts ORF's and RW2's own magic numbers.
+fn walk_tiff(b: &[u8], base: usize, out: &mut Walked) {
+    let le = match b.get(base..base + 2) {
+        Some(b"II") => true,
+        Some(b"MM") => false,
+        _ => return,
+    };
+    let Some(first) = u32_at(b, base + 4, le) else {
+        return;
+    };
+    let mut queue = vec![(first as usize, true)];
+    let mut seen = HashSet::new();
+    while let Some((ifd, is_ifd0)) = queue.pop() {
+        if ifd == 0 || seen.len() >= MAX_IFDS || !seen.insert(ifd) {
+            continue;
+        }
+        let at = base + ifd;
+        let Some(n) = u16_at(b, at, le) else {
+            continue;
+        };
+        let (mut jpeg_off, mut strip, mut compression) = (None, None, None);
+        for e in 0..usize::from(n) {
+            let p = at + 2 + e * 12;
+            let (Some(tag), Some(kind), Some(count), Some(value)) = (
+                u16_at(b, p, le),
+                u16_at(b, p + 2, le),
+                u32_at(b, p + 4, le),
+                u32_at(b, p + 8, le),
+            ) else {
+                break;
+            };
+            // a SHORT sits in the first two bytes of the value field
+            let short = if kind == 3 {
+                u16_at(b, p + 8, le).map(u32::from)
+            } else {
+                Some(value)
+            };
+            match tag {
+                0x0112 if is_ifd0 => out.orientation = short.and_then(|v| u16::try_from(v).ok()),
+                0x0103 => compression = short,
+                0x0111 if count == 1 => strip = short,
+                0x0201 => jpeg_off = Some(value),
+                0x002E => out.jpegs.push(base + value as usize),
+                0x014A | 0x8769 => {
+                    if count == 1 {
+                        queue.push((value as usize, false));
+                    } else {
+                        for k in 0..(count as usize).min(MAX_IFDS) {
+                            if let Some(o) = u32_at(b, base + value as usize + 4 * k, le) {
+                                queue.push((o as usize, false));
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let Some(o) = jpeg_off {
+            out.jpegs.push(base + o as usize);
+        }
+        if let (Some(o), Some(6 | 7)) = (strip, compression) {
+            out.jpegs.push(base + o as usize);
+        }
+        // the chain's next IFD describes a thumbnail: never IFD0's orientation
+        if let Some(next) = u32_at(b, at + 2 + usize::from(n) * 12, le) {
+            queue.push((next as usize, false));
+        }
+    }
+}
+
+/// The orientation in the EXIF block of the JPEG at `off`.
+fn jpeg_exif_orientation(b: &[u8], off: usize) -> Option<u16> {
+    let mut i = off + 2;
+    while *b.get(i)? == 0xFF {
+        let marker = *b.get(i + 1)?;
+        if marker == 0xDA {
+            return None;
+        }
+        let len = u16_at(b, i + 2, false)? as usize;
+        if marker == 0xE1 && b.get(i + 4..i + 10)? == b"Exif\0\0" {
+            let mut w = Walked::default();
+            walk_tiff(b, i + 10, &mut w);
+            return w.orientation;
+        }
+        i += 2 + len;
+    }
+    None
+}
+
+/// The largest embedded JPEG of a RAW and the RAW's orientation; `None` when it holds no JPEG.
+pub fn find_preview(b: &[u8]) -> Option<Preview> {
+    let mut walked = Walked::default();
+    let mut from_jpeg_exif = false;
+    if b.starts_with(b"FUJIFILMCCD-RAW") {
+        // RAF: the JPEG's offset at byte 84; its EXIF is the RAW's
+        if let Some(o) = u32_at(b, 84, false) {
+            walked.jpegs.push(o as usize);
+        }
+        from_jpeg_exif = true;
+    } else if b.get(4..8) == Some(b"ftyp") {
+        // CR3: IFD0 is the TIFF in the CMT1 box near the start; the JPEGs are found by the scan
+        let head = &b[..b.len().min(1 << 16)];
+        if let Some(p) = head.windows(4).position(|w| w == b"CMT1") {
+            let mut cmt = Walked::default();
+            walk_tiff(b, p + 4, &mut cmt);
+            walked.orientation = cmt.orientation;
+        }
+    } else {
+        walk_tiff(b, 0, &mut walked);
+    }
+    let mut best: Option<Preview> = None;
+    let take = |best: &mut Option<Preview>, off: usize| {
+        if let Some((width, height, end)) = jpeg_at(b, off) {
+            let bigger = best.as_ref().is_none_or(|p| {
+                u64::from(width) * u64::from(height) > u64::from(p.width) * u64::from(p.height)
+            });
+            if bigger {
+                *best = Some(Preview {
+                    start: off,
+                    end,
+                    width,
+                    height,
+                    orientation: 1,
+                });
+            }
+        }
+    };
+    for &off in &walked.jpegs {
+        take(&mut best, off);
+    }
+    if best.as_ref().is_none_or(|p| p.width.max(p.height) < BIG) {
+        let mut i = 0;
+        while let Some(p) = b
+            .get(i..)
+            .and_then(|s| s.windows(3).position(|w| w == [0xFF, 0xD8, 0xFF]))
+        {
+            let off = i + p;
+            take(&mut best, off);
+            // past a JPEG found, so its own thumbnail inside is not counted again
+            i = jpeg_at(b, off).map_or(off + 3, |(_, _, end)| end);
+        }
+    }
+    let mut preview = best?;
+    let orientation = if from_jpeg_exif {
+        jpeg_exif_orientation(b, preview.start)
+    } else {
+        walked
+            .orientation
+            .or_else(|| jpeg_exif_orientation(b, preview.start))
+    };
+    preview.orientation = orientation.filter(|o| (1..=8).contains(o)).unwrap_or(1);
+    Some(preview)
+}
+
+/// An EXIF APP1 segment holding only `orientation` (a little-endian TIFF with one IFD entry).
+fn orientation_app1(orientation: u16) -> Vec<u8> {
+    let mut tiff = Vec::with_capacity(26);
+    tiff.extend_from_slice(b"II*\0");
+    tiff.extend_from_slice(&8u32.to_le_bytes());
+    tiff.extend_from_slice(&1u16.to_le_bytes());
+    tiff.extend_from_slice(&0x0112u16.to_le_bytes());
+    tiff.extend_from_slice(&3u16.to_le_bytes());
+    tiff.extend_from_slice(&1u32.to_le_bytes());
+    tiff.extend_from_slice(&u32::from(orientation).to_le_bytes());
+    tiff.extend_from_slice(&0u32.to_le_bytes());
+    let len = (2 + 6 + tiff.len()) as u16;
+    let mut seg = vec![0xFF, 0xE1];
+    seg.extend_from_slice(&len.to_be_bytes());
+    seg.extend_from_slice(b"Exif\0\0");
+    seg.extend_from_slice(&tiff);
+    seg
+}
+
+/// The preview of a RAW as a plain JPEG: its bytes with every EXIF APP1 replaced by one that holds
+/// only the RAW's orientation (other segments, an ICC profile included, kept). `None` for bytes
+/// that are no RAW or hold no JPEG.
+pub fn preview_jpeg(ext: Option<&str>, bytes: &[u8]) -> Option<(Vec<u8>, Preview)> {
+    if !is_raw(ext, bytes) {
+        return None;
+    }
+    let p = find_preview(bytes)?;
+    let jpeg = &bytes[p.start..p.end];
+    let mut out = Vec::with_capacity(jpeg.len() + 40);
+    out.extend_from_slice(&jpeg[..2]);
+    out.extend_from_slice(&orientation_app1(p.orientation));
+    let mut i = 2;
+    // the segments before the frame: drop the EXIF ones, keep the rest
+    while i + 4 <= jpeg.len() && jpeg[i] == 0xFF && (0xE0..=0xEF).contains(&jpeg[i + 1]) {
+        let len = usize::from(u16::from_be_bytes([jpeg[i + 2], jpeg[i + 3]]));
+        let end = (i + 2 + len).min(jpeg.len());
+        let exif = jpeg[i + 1] == 0xE1 && jpeg.get(i + 4..i + 10) == Some(b"Exif\0\0");
+        if !exif {
+            out.extend_from_slice(&jpeg[i..end]);
+        }
+        i = end;
+    }
+    out.extend_from_slice(&jpeg[i..]);
+    Some((out, p))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A small JPEG of one colour (the image crate's encoder), `w` x `h`.
+    fn jpeg(w: u32, h: u32, rgb: [u8; 3]) -> Vec<u8> {
+        let img = image::RgbImage::from_pixel(w, h, image::Rgb(rgb));
+        let mut out = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 90)
+            .encode_image(&img)
+            .unwrap();
+        out
+    }
+
+    /// One IFD entry, little-endian.
+    fn entry(tag: u16, kind: u16, count: u32, value: u32) -> Vec<u8> {
+        let mut e = Vec::new();
+        e.extend_from_slice(&tag.to_le_bytes());
+        e.extend_from_slice(&kind.to_le_bytes());
+        e.extend_from_slice(&count.to_le_bytes());
+        e.extend_from_slice(&value.to_le_bytes());
+        e
+    }
+
+    /// A little-endian TIFF RAW: IFD0 with the orientation and JPEGInterchangeFormat -> `small`,
+    /// a SubIFD whose single JPEG strip (compression 6) is `big`, and IFD1 in IFD0's chain saying
+    /// orientation 1 (a thumbnail's, never the picture's): the NEF / DNG / ARW / PEF / CR2 shape.
+    fn tiff_raw(orientation: u16, small: &[u8], big: &[u8]) -> Vec<u8> {
+        let ifd0 = 8u32;
+        let sub = ifd0 + 2 + 4 * 12 + 4;
+        let ifd1 = sub + 2 + 2 * 12 + 4;
+        let small_off = ifd1 + 2 + 12 + 4;
+        let big_off = small_off + small.len() as u32;
+        let mut b = b"II*\0".to_vec();
+        b.extend_from_slice(&ifd0.to_le_bytes());
+        b.extend_from_slice(&4u16.to_le_bytes());
+        for e in [
+            entry(0x0112, 3, 1, u32::from(orientation)),
+            entry(0x014A, 4, 1, sub),
+            entry(0x0201, 4, 1, small_off),
+            entry(0x0202, 4, 1, small.len() as u32),
+        ] {
+            b.extend_from_slice(&e);
+        }
+        b.extend_from_slice(&ifd1.to_le_bytes());
+        b.extend_from_slice(&2u16.to_le_bytes());
+        b.extend_from_slice(&entry(0x0103, 3, 1, 6));
+        b.extend_from_slice(&entry(0x0111, 4, 1, big_off));
+        b.extend_from_slice(&0u32.to_le_bytes());
+        b.extend_from_slice(&1u16.to_le_bytes());
+        b.extend_from_slice(&entry(0x0112, 3, 1, 1));
+        b.extend_from_slice(&0u32.to_le_bytes());
+        assert_eq!(b.len() as u32, small_off);
+        b.extend_from_slice(small);
+        b.extend_from_slice(big);
+        b
+    }
+
+    #[test]
+    fn jpeg_at_reads_size_and_end_and_refuses_lossless() {
+        let j = jpeg(40, 30, [200, 10, 10]);
+        let mut b = vec![0u8; 5];
+        b.extend_from_slice(&j);
+        b.extend_from_slice(b"tail");
+        assert_eq!(jpeg_at(&b, 5), Some((40, 30, 5 + j.len())));
+        let mut lossless = j.clone();
+        let sof = lossless.windows(2).position(|w| w == [0xFF, 0xC0]).unwrap();
+        lossless[sof + 1] = 0xC3;
+        assert_eq!(jpeg_at(&lossless, 0), None);
+        assert_eq!(jpeg_at(b"\xFF\xD8\xFF\xE0", 0), None, "truncated");
+    }
+
+    #[test]
+    fn the_signatures_and_extensions_name_the_raws() {
+        assert!(is_raw_path(Path::new("a/IMG_1.CR2")) && is_raw_path(Path::new("x.dng")));
+        assert!(!is_raw_path(Path::new("x.tif")) && !is_raw_path(Path::new("x.srw")));
+        assert!(is_raw(None, b"FUJIFILMCCD-RAW 0201"));
+        assert!(is_raw(None, b"\0\0\0\x18ftypcrx \0\0\0\x01"));
+        assert!(!is_raw(None, b"\0\0\0\x18ftypheic"));
+        assert!(!is_raw(Some("tif"), b"II*\0\x08\0\0\0"), "a TIFF is no RAW");
+        assert_eq!(format_name(Some("cr2"), b"II*\0"), "CR2");
+        assert_eq!(format_name(Some("raw"), b"IIU\0"), "RW2");
+    }
+
+    /// Every container shape S7 met, built small: the largest JPEG and the RAW's orientation.
+    #[test]
+    fn each_container_gives_its_largest_jpeg_and_orientation() {
+        let small = jpeg(160, 120, [0, 0, 255]);
+        let big = jpeg(1600, 1200, [255, 0, 0]);
+        // NEF / DNG / ARW / PEF / CR2 style: IFD0's JPEG small, the SubIFD's strip big
+        let b = tiff_raw(6, &small, &big);
+        let p = find_preview(&b).expect("found");
+        assert_eq!(
+            (p.width, p.height, p.orientation),
+            (1600, 1200, 6),
+            "TIFF walk"
+        );
+        assert_eq!(&b[p.start..p.end], &big[..]);
+
+        // RW2 style: magic IIU, the big JPEG in IFD0's tag 0x2E
+        let mut rw2 = b"IIU\0".to_vec();
+        rw2.extend_from_slice(&8u32.to_le_bytes());
+        rw2.extend_from_slice(&2u16.to_le_bytes());
+        let data = 8 + 2 + 24 + 4;
+        rw2.extend_from_slice(&entry(0x0112, 3, 1, 8));
+        rw2.extend_from_slice(&entry(0x002E, 7, big.len() as u32, data));
+        rw2.extend_from_slice(&0u32.to_le_bytes());
+        rw2.extend_from_slice(&big);
+        let p = find_preview(&rw2).expect("rw2");
+        assert_eq!((p.width, p.orientation), (1600, 8), "JpgFromRaw");
+
+        // ORF style: the preview named by no table (a maker note), found by the scan
+        let mut orf = b"IIRO".to_vec();
+        orf.extend_from_slice(&8u32.to_le_bytes());
+        orf.extend_from_slice(&1u16.to_le_bytes());
+        orf.extend_from_slice(&entry(0x0112, 3, 1, 3));
+        orf.extend_from_slice(&0u32.to_le_bytes());
+        orf.extend_from_slice(&[0x55; 300]);
+        orf.extend_from_slice(&small);
+        orf.extend_from_slice(&[0xFF, 0xD8, 0xFF, 0x00, 0x12]); // a false start in the data
+        orf.extend_from_slice(&big);
+        let p = find_preview(&orf).expect("orf");
+        assert_eq!((p.width, p.orientation), (1600, 3), "scan");
+
+        // RAF: the header's offset, the orientation from the JPEG's own EXIF
+        let turned = with_exif_orientation(&big, 6);
+        let mut raf = b"FUJIFILMCCD-RAW 0201FF383501".to_vec();
+        raf.resize(84, 0);
+        raf.extend_from_slice(&100u32.to_be_bytes());
+        raf.extend_from_slice(&(turned.len() as u32).to_be_bytes());
+        raf.resize(100, 0);
+        raf.extend_from_slice(&turned);
+        let p = find_preview(&raf).expect("raf");
+        assert_eq!((p.width, p.orientation), (1600, 6), "RAF header");
+
+        // CR3: ISO-BMFF; the orientation in CMT1's TIFF, the JPEGs found by the scan
+        let mut cr3 = b"\0\0\0\x18ftypcrx \0\0\0\x01crx isom".to_vec();
+        cr3.extend_from_slice(b"\0\0\0\x30CMT1II*\0");
+        cr3.extend_from_slice(&8u32.to_le_bytes());
+        cr3.extend_from_slice(&1u16.to_le_bytes());
+        cr3.extend_from_slice(&entry(0x0112, 3, 1, 6));
+        cr3.extend_from_slice(&0u32.to_le_bytes());
+        cr3.extend_from_slice(&small);
+        cr3.extend_from_slice(&big);
+        let p = find_preview(&cr3).expect("cr3");
+        assert_eq!((p.width, p.orientation), (1600, 6), "CMT1 + scan");
+
+        assert_eq!(
+            find_preview(b"II*\0\x08\0\0\0\0\0\0\0\0\0"),
+            None,
+            "no JPEG"
+        );
+    }
+
+    /// `jpeg` with an EXIF APP1 holding `orientation`, right after its SOI.
+    fn with_exif_orientation(jpeg: &[u8], orientation: u16) -> Vec<u8> {
+        let mut out = jpeg[..2].to_vec();
+        out.extend_from_slice(&orientation_app1(orientation));
+        out.extend_from_slice(&jpeg[2..]);
+        out
+    }
+
+    #[test]
+    fn the_preview_jpeg_carries_only_the_raws_orientation() {
+        // a preview whose own EXIF says 1 inside a RAW that says 6: the RAW wins
+        let preview = with_exif_orientation(&jpeg(1200, 800, [10, 200, 10]), 1);
+        let mut rw2 = b"IIU\0".to_vec();
+        rw2.extend_from_slice(&8u32.to_le_bytes());
+        rw2.extend_from_slice(&2u16.to_le_bytes());
+        rw2.extend_from_slice(&entry(0x0112, 3, 1, 6));
+        rw2.extend_from_slice(&entry(0x002E, 7, preview.len() as u32, 38));
+        rw2.extend_from_slice(&0u32.to_le_bytes());
+        rw2.extend_from_slice(&preview);
+        let (j, p) = preview_jpeg(Some("rw2"), &rw2).expect("a JPEG");
+        assert_eq!((p.width, p.height, p.orientation), (1200, 800, 6));
+        assert_eq!(crate::exif::read_orientation_bytes(&j), Some(6));
+        let frames = crate::decode::decode_bytes(Some("jpg"), &j).unwrap();
+        let img = &frames.frames[0].image;
+        assert_eq!((img.width, img.height), (800, 1200), "turned upright");
+        assert_eq!(preview_jpeg(Some("jpg"), &j), None, "a JPEG is no RAW");
+    }
+
+    /// The CC0 files of bench/images/public-raw (`bench/fetch.py --manifest
+    /// bench/images/SOURCES-raw.toml`, gitignored): each opens by its largest preview, the sizes
+    /// S7 measured. Skipped, and says so, when the set is not fetched.
+    #[test]
+    fn the_public_raw_set_opens_by_its_previews() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bench/images/public-raw");
+        let want = [
+            ("raw-arw-sony-ilce-7m5.ARW", 4608, 3072),
+            ("raw-cr2-canon-eos-kiss-f.CR2", 1936, 1288),
+            ("raw-cr3-canon-eos-r6-mark-iii.CR3", 4320, 2880),
+            ("raw-dng-pentax-k-r.DNG", 4288, 2848),
+            ("raw-nef-nikon-z-fc.NEF", 5568, 3712),
+            ("raw-orf-om-system-om-5-mark-ii.ORF", 3200, 2400),
+            ("raw-pef-pentax-k-r.PEF", 4288, 2848),
+            ("raw-raf-fujifilm-x-t30-iii.RAF", 4416, 2944),
+            ("raw-rw2-panasonic-dc-fz83.RW2", 1920, 1440),
+        ];
+        if !dir.join(want[0].0).exists() {
+            eprintln!("public-raw not fetched: {} skipped", want.len());
+            return;
+        }
+        for (name, w, h) in want {
+            let bytes = std::fs::read(dir.join(name)).unwrap();
+            let ext = name.rsplit('.').next();
+            let (jpeg, p) =
+                preview_jpeg(ext, &bytes).unwrap_or_else(|| panic!("{name}: no preview"));
+            assert_eq!((p.width, p.height, p.orientation), (w, h, 1), "{name}");
+            let frames = crate::decode::decode_bytes(ext, &bytes).unwrap();
+            let img = &frames.frames[0].image;
+            assert_eq!((img.width, img.height), (w, h), "{name}: decode_bytes");
+            assert!(jpeg.len() < bytes.len(), "{name}");
+        }
+    }
+}

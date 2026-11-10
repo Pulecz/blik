@@ -6,7 +6,8 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-09-01. Changelog: 2026-09-01 measured section replaced by the published
+verified: 2026-09-01. Changelog: 2026-11-11 RAW previews flipped to HAVE (0.6.84, T-053,
+journal 0294); 2026-09-01 measured section replaced by the published
 2026-09-01 numbers; 2026-08-27 written; 2026-08-29 unfrozen (rule change); 2026-08-29
 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured section added).
 Source: reference/imv/ (read behavior + ideas only). License: MIT (confirmed). Lang: C,
@@ -97,9 +98,10 @@ KEEP` (slices per blik-truth.md).
   image [src/bitmap.h:4-12]. blik: PARTIAL (JPEG/PNG/GIF/WebP/AVIF-HEIF/SVG through fixed
   crates; animated playback + frame step HAVE; async decode on a pool with a radius-3
   prefetch HAVE; magic-byte sniff MISSING -> v0.8; JXL and RAW-embedded-preview -> v0.9
-  "behind the decoder trait"; full RAW decode POST-1.0). PROPOSED: ADD v0.8 the tri-state
-  probe with ordered fallback + magic sniff (ruled); ADD v0.9 the `Source`-style
-  first/next-frame trait so JXL/RAW plug in without touching the viewer; KEEP.
+  "behind the decoder trait" [2026-11-11: both HAVE, JXL 0.6.19, the RAW preview 0.6.84,
+  T-053, journal 0294]; full RAW decode POST-1.0). PROPOSED: ADD v0.8 the tri-state probe
+  with ordered fallback + magic sniff (ruled); ADD v0.9 the `Source`-style first/next-frame
+  trait so JXL/RAW plug in without touching the viewer; KEEP.
 
 ## 5. Navigator (playlist)
 - Ordered paths + cursor + `last_move_direction` + a `changed` flag [src/navigator.c:30-31];

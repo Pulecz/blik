@@ -270,6 +270,11 @@ pub fn decode_bytes(ext: Option<&str>, bytes: &[u8]) -> Result<Frames, DecodeErr
 /// only; a file the decoders cannot read has none.
 pub fn profile_of(ext: Option<&str>, bytes: &[u8]) -> Option<crate::colour::Profile> {
     use crate::colour::Profile;
+    // a RAW's picture is its preview JPEG (T-053): that JPEG's profile, if it has one
+    if crate::raw::is_raw(ext, bytes) {
+        let (jpeg, _) = crate::raw::preview_jpeg(ext, bytes)?;
+        return profile_of(Some("jpg"), &jpeg);
+    }
     guarded(|| {
         Ok(match backend_for(ext, bytes) {
             Backend::Svg => None,
@@ -334,6 +339,17 @@ pub(crate) fn guarded<T>(f: impl FnOnce() -> Result<T, DecodeError>) -> Result<T
 }
 
 fn decode_dispatch(ext: Option<&str>, bytes: &[u8], max_mb: usize) -> Result<Frames, DecodeError> {
+    // A camera RAW opens by its largest embedded JPEG, the RAW's orientation written into it
+    // (T-053, D-288); one without any JPEG is refused here, never handed to the TIFF decoder.
+    if crate::raw::is_raw(ext, bytes) {
+        return match crate::raw::preview_jpeg(ext, bytes) {
+            Some((jpeg, _)) => decode_dispatch(Some("jpg"), &jpeg, max_mb),
+            None => Err(DecodeError::Format(
+                "a RAW file without an embedded JPEG preview (blik shows RAWs by their preview)"
+                    .into(),
+            )),
+        };
+    }
     match backend_for(ext, bytes) {
         Backend::Svg => Ok(Frames::still(svg::decode_svg(bytes)?)),
         Backend::Heif => Ok(Frames::still(heif::decode_heif(bytes, max_mb)?)),

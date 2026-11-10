@@ -269,7 +269,7 @@ impl App {
                 InfoField::Dims => facts
                     .and_then(|f: &Facts| f.dims)
                     .map(|(w, h)| format!("{w} x {h} px")),
-                InfoField::Format => Some(src.ext().unwrap_or_default().to_uppercase()),
+                InfoField::Format => Some(crate::format_line(&src, None)),
                 InfoField::Size => meta.as_ref().map(|m| crate::human_bytes(m.len())),
                 InfoField::MTime => meta
                     .as_ref()

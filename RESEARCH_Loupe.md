@@ -6,9 +6,10 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-10-13. Changelog: 2026-11-10 colour management flipped to HAVE (0.6.84,
-T-052, journal 0292); 2026-10-13 round 2 (T-081, T-085, D-159): tiles and the JPEG decoder,
-code read; 2026-09-16 rotate/flip write-back flipped (v0.6, journal
+verified: 2026-10-13. Changelog: 2026-11-11 RAW previews flipped to HAVE (0.6.84, T-053,
+journal 0294); 2026-11-10 colour management flipped to HAVE (0.6.84, T-052, journal 0292);
+2026-10-13 round 2 (T-081, T-085, D-159): tiles and the JPEG decoder, code read; 2026-09-16
+rotate/flip write-back flipped (v0.6, journal
 0029); 2026-09-01 natural sort flipped to HAVE (v0.5 default); 2026-08-29 written;
 2026-08-29 unfrozen (rule change); 2026-08-29 verified pass (unverified claims resolved,
 blik status refreshed, measured section added). 2026-09-01 blik memory-budget /
@@ -78,11 +79,10 @@ it and the current entry's size, neighbours are cached at FIT size (fast_image_r
 full-res re-decoded on demand when zoomed past fit; headless --selftest RSS on the 16 MP
 folder 506 -> 150 MB, windowed numbers pending the next bench - journal 0024]
 
-## 3. Formats (via glycin loaders, all out-of-process)
-image-rs loader: image 0.25.10 with bmp, dds, exr, farbfeld, gif, hdr, ico, jpeg (zune-jpeg
-0.5.11 forced newer, lock 0.5.15), png, pnm, qoi, tga, tiff, webp + JPEG 2000 via
-hayro-jpeg2000 0.3.2 (lock 0.3.5) + xbm/xpm via image-extras 0.1.1
-[reference/glycin/glycin-loaders/glycin-image-rs/Cargo.toml:27-51,
+## 3. Formats (via glycin loaders, all out-of-process) image-rs loader: image 0.25.10 with
+bmp, dds, exr, farbfeld, gif, hdr, ico, jpeg (zune-jpeg 0.5.11 forced newer, lock 0.5.15),
+png, pnm, qoi, tga, tiff, webp + JPEG 2000 via hayro-jpeg2000 0.3.2 (lock 0.3.5) + xbm/xpm
+via image-extras 0.1.1 [reference/glycin/glycin-loaders/glycin-image-rs/Cargo.toml:27-51,
 reference/glycin/Cargo.toml:106-108,
 reference/glycin/Cargo.lock:1476-1477,1541-1542,3383-3384]. HEIF/AVIF: libheif-rs 2.7.0
 (feature v1_20) over libheif-sys 5.3.0+1.23.0
@@ -102,12 +102,12 @@ loader chosen by conf-file magic-byte Identifiers
 [reference/glycin/glycin-loaders/glycin-image-rs/glycin-image-rs.conf:1-4]. Loupe itself
 pins glycin 4.0.0-beta (lock 4.0.0-beta.1) with the gdk4 feature
 [reference/loupe/Cargo.toml:34, reference/loupe/Cargo.lock:948-949]. blik: PARTIAL (v0.4.1
-JPEG/PNG/GIF/WebP/AVIF-HEIF via libheif feature/SVG; JXL + RAW MISSING, both ruled v0.9).
-PROPOSED: KEEP the v0.9 rulings (JXL via jxl-oxide; RAW = embedded preview first, spike S7).
-Data point for S7 and the JXL work: glycin chose libjxl bindings over jxl-oxide, so there is
-no in-tree evidence either way on jxl-oxide speed - measure it in the v0.9 slice; libopenraw
-is a second RAW crate candidate (with rawloader/quickraw) for the POST-1.0 full decode
-behind the decoder trait.
+JPEG/PNG/GIF/WebP/AVIF-HEIF via libheif feature/SVG; JXL HAVE since 0.6.19 (T-040); RAW HAVE
+by its embedded preview (0.6.84, T-053, journal 0294)). PROPOSED: KEEP the v0.9 rulings (JXL
+via jxl-oxide; RAW = embedded preview first, spike S7). Data point for S7 and the JXL work:
+glycin chose libjxl bindings over jxl-oxide, so there is no in-tree evidence either way on
+jxl-oxide speed - measure it in the v0.9 slice; libopenraw is a second RAW crate candidate
+(with rawloader/quickraw) for the POST-1.0 full decode behind the decoder trait.
 
 ## 4. Color management glycin client converts ICC-tagged frames to sRGB with moxcms 0.8.1
 (workspace dep, `in_place` feature) in a blocking task, multi-threaded over

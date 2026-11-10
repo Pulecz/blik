@@ -612,6 +612,8 @@ q = "quit"
 #   come back on undo - a file with the same name and one of the `companion_exts` (so a RAW+JPEG pair,
 #   or a photo and its JSON metadata, move as one), plus `<image>.xmp` / `<image>.json`
 #   (`shot.jpg.xmp`, `shot.jpg.json`). Never another viewable image. Set false to move only the image.
+#   A RAW with no same-named picture is a picture itself, shown by its embedded preview (T-053);
+#   its own sidecars travel with it.
 # `companion_exts`: which extensions count. The default list is below; replace it to add your own
 #   sidecar types (an image type in the list is ignored with a warning).
 # [cull]

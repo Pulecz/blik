@@ -6,10 +6,11 @@
 > its notices; GPL-3.0-only code only per case with the owner. T-089 re-reads the code.
 
 Status: LIVING inventory (edit any time; verdicts still live only in DESIGN.md). Last
-verified: 2026-11-07 (books in a folder, T-182). Changelog: 2026-11-07 books in a folder's
-list, Enter opens, alt+Up back (T-182, journal 0238); 2026-11-06 archive viewing flipped
-to PARTIAL (T-086, journal 0237); 2026-09-01 [keys.tree] landed (v0.5); 2026-09-01 natural
-sort flipped to HAVE (v0.5 default); 2026-09-01 measured section replaced by the published
+verified: 2026-11-07 (books in a folder, T-182). Changelog: 2026-11-11 RAW previews flipped
+to HAVE (0.6.84, T-053, journal 0294); 2026-11-07 books in a folder's list, Enter opens,
+alt+Up back (T-182, journal 0238); 2026-11-06 archive viewing flipped to PARTIAL (T-086,
+journal 0237); 2026-09-01 [keys.tree] landed (v0.5); 2026-09-01 natural sort flipped to HAVE
+(v0.5 default); 2026-09-01 measured section replaced by the published
 2026-09-01 numbers (--browse); 2026-08-27 written; 2026-08-29 unfrozen (rule change);
 2026-08-29 refreshed (blik status vs v0.4.1 + rulings, citations re-checked, measured
 section added). Source: reference/pqiv/ (behavior + ideas only). License: GPL-3.0-or-later
@@ -40,7 +41,8 @@ KEEP` (slices per blik-truth.md).
   pixels) vs `load_fn` (expensive: decode to a surface) vs `unload_fn` [pqiv.h:134-144];
   lazy, gated by `is_loaded` [pqiv.h:84] and a per-node `GMutex lock` [pqiv.h:101]. blik:
   MISSING as an explicit split (the decoder produces frames; the list holds paths; RAW
-  embedded-preview-first v0.9 is the first feature that needs "cheap metadata now, pixels
+  embedded-preview-first [2026-11-11: built without the split, 0.6.84, T-053, journal 0294:
+  the preview is read at decode] is the first feature that needs "cheap metadata now, pixels
   later"). PROPOSED: ADD v0.9 an enumerate/decode split inside the decoder trait (RAW
   preview + JXL land there); archive-as-nodes waits for the POST-1.0 archive/cbz feature.
 

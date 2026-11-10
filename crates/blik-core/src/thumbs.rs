@@ -450,7 +450,16 @@ fn decode_bytes_thumb(
     bytes: &[u8],
     stats: &Stats,
 ) -> Result<DecodedImage, DecodeError> {
-    let ext = source.ext();
+    let mut ext = source.ext();
+    // a RAW's thumb comes from its preview JPEG, through the JPEG thumb path (T-053, D-288)
+    let raw_jpeg = crate::raw::preview_jpeg(ext.as_deref(), bytes).map(|(j, _)| j);
+    let bytes = match &raw_jpeg {
+        Some(j) => {
+            ext = Some("jpg".into());
+            j.as_slice()
+        }
+        None => bytes,
+    };
     if let Some((mut t, served)) = crate::jpeg_thumb::thumb(bytes, THUMB_PX) {
         match served {
             Served::Preview => &stats.preview,

@@ -87,6 +87,19 @@ fn window_items(pl: &Playlist, radius: usize) -> Vec<(ItemId, Source)> {
         .collect()
 }
 
+/// The `format` line of `i`: the extension in capitals, or for a camera RAW `RAW (RW2), preview
+/// 1920 x 1440` (T-053, DESIGN 31; the size the preview is shown at, when known).
+fn format_line(src: &Source, dims: Option<(u32, u32)>) -> String {
+    let ext = src.ext().unwrap_or_default().to_uppercase();
+    if !blik_core::raw::is_raw_ext(Some(&ext)) {
+        return ext;
+    }
+    match dims {
+        Some((w, h)) => format!("RAW ({ext}), preview {w} x {h}"),
+        None => format!("RAW ({ext})"),
+    }
+}
+
 /// The file of `src` when it is a video blik plays (a local file with a video extension, T-116).
 fn video_path(src: &Source) -> Option<&Path> {
     src.path()
@@ -7211,7 +7224,7 @@ impl App {
                         F::Index => Some(self.position_text()),
                         F::Path => Some(src.location()),
                         F::Dims => cur_dims.map(|(w, h)| format!("{w} x {h} px")),
-                        F::Format => Some(src.ext().unwrap_or_default().to_uppercase()),
+                        F::Format => Some(format_line(src, cur_dims)),
                         F::Colour => frames
                             .as_ref()
                             .and_then(|f| f.colour.as_ref())
@@ -9560,6 +9573,8 @@ fn main() -> eframe::Result<()> {
     blik_core::scan::set_list_videos(cfg!(feature = "video") && loaded.plugins_video);
     // Comic books (T-182, D-237): a folder's list holds them, shown by their first page.
     blik_core::scan::set_list_books(cfg!(feature = "comics"));
+    // Camera RAWs (T-053, D-286): a RAW without a same-named picture is listed, shown by its preview.
+    blik_core::scan::set_list_raws(true);
     // URL pictures (T-064, D-134, D-128): `[plugins] http` and `[http] max_mb`, before any list is read.
     blik_core::source::configure_http(loaded.plugins_http, loaded.http_max_mb as u64);
     // Runtime targets saved from the tree (v0.5) sit OVER the config [targets], slot by slot.
