@@ -22,6 +22,15 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-116** (2026-11-10, T-221, T-210) Package test of 0.6.78: the `i` panel's lines come after
+  the photo, no longer before it; the videos that broke from a media library organizer played again, with blik's new
+  render lines in each tile's log (sizes and lit shares, no names).
+  1. In a terminal: `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.78-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h116.sh` (it opens ten CC0 photos
+     in blik: press i, then Right about once a second nine times, then q; then it asks you to
+     play the videos that broke from a media library organizer as tiles for about 20 seconds and close the tiles
+     window; it prints only the `blik: render` lines of those tile logs)
+  Report back: "done".
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

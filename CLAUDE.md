@@ -276,7 +276,11 @@ defect: not reproduced headless, the owner saw none, libmpv logged no error (T-2
 ffmpegger's clip compare jumps the order (D-265, DESIGN 27, T-215 .. T-219); spike S29 FAIL both
 ways (journal 0272): the tiles carry 6 x 4K but drift on pause / step / loop, the `xstack` stack
 is in step but drops frames at 4K; the tiles go on to spike S29b next session (D-266, T-220),
-pixop/video-compare read from its source first.
+pixop/video-compare read from its source first. 2026-11-10: T-220 delayed (an xstack GPU arm
+added); a media library organizer's tile bug again (T-221): not reproduced in 9 variants of a media library organizer's launch (`PARTS=
+arustiles`), so each tile writes its render sizes and lit shares into its libmpv log (journal
+0273); the `i` overlay's plugins on two worker lanes, each line when ready (T-210, D-267,
+journal 0274, B-69: 3.0 ms a picture, 99 on 0.6.77) = 0.6.78 for H-116.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
