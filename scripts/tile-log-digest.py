@@ -34,7 +34,7 @@ VOCAB = {
     "not", "shown", "counts", "commands", "set", "properties", "errors", "and", "warnings", "by",
     "module", "none", "render", "new", "was", "lit", "decoder", "open", "format", "hw", "sw",
     "hwdec", "failed", "vo", "stuck", "video", "eof", "code", "uninit", "cmd", "error", "warning",
-    "sizes", "samples", "dark", "(", ")", ",", "?",
+    "sizes", "samples", "dark", "times", "(", ")", ",", "?",
 }
 # commands worth a line in the timeline (the rest are counted): the list, the seeks, the end
 CMDS = {"loadfile", "loadlist", "playlist-next", "playlist-prev", "playlist-play-index", "seek",
@@ -156,6 +156,18 @@ def digest(path):
     return events, counts, cmds, props, mods
 
 
+def fold(events):
+    """Runs of the same event as one (time of the first, words, how many): a list of 1360 files is
+    1360 `loadfile` lines, a render that is not called is a `vo stuck` a frame."""
+    runs = []
+    for ts, words in events:
+        if runs and runs[-1][1] == words:
+            runs[-1][2] += 1
+        else:
+            runs.append([ts, words, 1])
+    return runs
+
+
 def start_of(name):
     """The log's start in seconds of the day, from a media library organizer's file name, or None."""
     m = NAME.match(name)
@@ -169,6 +181,9 @@ SELFTEST_LOG = """\
 [   0.001][v][cplayer] Playing: http://example.invalid/Planted Name One [abcdef].mp4_.mkv
 [   0.002][d][cplayer] Run command: loadfile, flags=64, args=[url="/home/user/Planted Name One.mkv"]
 [   0.002][d][cplayer] Run command: loadlist, flags=64, args=[url="/run/x/Planted.pl"]
+[   0.002][d][cplayer] Run command: loadfile, flags=64, args=[url="/home/user/Planted Two.mkv", flags="append"]
+[   0.002][d][cplayer] Run command: loadfile, flags=64, args=[url="/home/user/Planted Three.mkv", flags="append"]
+[   0.002][d][cplayer] Run command: loadfile, flags=64, args=[url="/home/user/Planted Four.mkv", flags="append"]
 [   0.003][v][cplayer] Set property: path=/home/user/Planted Name One.mkv -> 1
 [   0.003][v][cplayer] Set property: user-data/a media library organizer/title="Planted Name One" -> 1
 [   0.004][i][cplayer] blik: render 1280x720 (new)
@@ -203,7 +218,7 @@ def selftest():
         Path(d, "20261110-120009-3-ffmpeg.mpv.log").write_text(SELFTEST_LOG)
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            run(d, 13, 150)
+            run(d, 13, 400)
         out = buf.getvalue()
     checks = [
         ("two tile logs, the other log left out", "digest of 2 tile logs" in out),
@@ -218,7 +233,8 @@ def selftest():
         ("the render lines, the dark one counted", "render 642x482 lit 0.02 0.02 0.00 after 1.0 s" in out
          and "dark samples 1" in out),
         ("the stuck render and the end", "vo stuck" in out and "eof code 1" in out),
-        ("commands and properties by name only", "loadfile 1" in out and "loadlist 1" in out
+        ("a run of one event folded into one line", "cmd loadfile , 3 times" in out),
+        ("commands and properties by name only", "loadfile 4" in out and "loadlist 1" in out
          and "path 1" in out and "user_data_arus_title 1" in out),
         ("the error modules, a bad one as ?", "error ffmpeg" in out and "error ?" in out),
     ]
@@ -247,7 +263,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--last", type=int, default=13)
     ap.add_argument("--dir", default=str(Path.home() / ".local/state/a media library organizer/players"))
-    ap.add_argument("--max-events", type=int, default=150)
+    ap.add_argument("--max-events", type=int, default=400)
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     if a.selftest:
@@ -267,10 +283,11 @@ def run(folder, last, max_events):
         rel = "?" if start is None or first is None else str(start - first)
         out.append("")
         out.append(guard(f"tile log {i} starts {rel} s after the first , {len(events)} events"))
-        for ts, words in events[:max_events]:
-            out.append(guard(f"  {ts:.3f} {words}"))
-        if len(events) > max_events:
-            out.append(guard(f"  {len(events) - max_events} more events not shown"))
+        runs = fold(events)
+        for ts, words, k in runs[:max_events]:
+            out.append(guard(f"  {ts:.3f} {words}" + (f" , {k} times" if k > 1 else "")))
+        if len(runs) > max_events:
+            out.append(guard(f"  {len(runs) - max_events} more events not shown"))
         c = " , ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "none"
         out.append(guard(f"  counts : {c}"))
         c = " , ".join(f"{k} {v}" for k, v in sorted(cmds.items())) or "none"
