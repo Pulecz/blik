@@ -1557,6 +1557,7 @@ missing here.
 | D-262 | 2026-11-08 | The video collage (T-209, DESIGN 16 "Video cells"): a collage cell holding a video plays it through a libmpv core of its own, at most 6 at once (the cursor's cell first, then the page order; the rest show the grid's still frame); sound by the window's `[video] tile_sound` (`focused` default: the cursor's cell only; `all`: blik sets no mute), the wheel over a cell to its core (mpv's `add volume`); a video loops in its cell; the collage's keys unchanged, marks on the cursor's cell, the cull keys still refused (T-072); Enter plays it full size; the slideshow waits for a video cell's one full play. Against: a third way to show several videos in one window beside the mpv tiles (D-226) and the view tiles (D-260); its own suite part on top of a video suite past D-231's limit (D-263 skips it when its files did not change) | D-248 (superseded: the cells are built), D-226, D-230, S27, S28 | the owner, 2026-11-08 ("let's do that video collage thing now?"; answers: "6", "Both, follow tile_sound is default, option to have all cells play the sound, user hovers over to each tile and scrolls wheel down to lover their volume or mute them themselves", "Loop in its cell") |
 | D-263 | 2026-11-08 | The release's video suite by part (T-212): `scripts/video-test.py`'s `PART_AREAS` names each part's own files; with `SINCE=<the last tag>` (installed-test passes it) a part runs only when one of them changed, a part missing from the map always runs, `PARTS=` names parts outright, `VIDEO=all` runs every part, `DRY=1` prints the pick; installed-test prints each part's seconds, the slowest first. The suite as a whole still runs only on video changes (D-249). A change to the script alone picks no part (a part's new checks run while it is built, D-258). Against, accepted: a skipped part can miss a break that crosses parts (main.rs is in most parts' files for that reason) | D-231, D-249, D-258 | the owner, 2026-11-08 (0.6.75's suite 312 s over D-231's 300; chat answer: "Time parts, skip by area") |
 | D-264 | 2026-11-08 | `w` on a video toggles the collage, as on a picture (T-213): `[keys.video]` binds it, so a folder of only clips opens the collage by key; `--keys=mpv` keeps it. Against: mpv's own `w` (panscan -0.1) is lost on a video, `W` (+0.1) stays mpv's; `[keys.video] w = "none"` gives it back | D-180 (mpv's keys on a video, one more key blik keeps), D-262 | the owner, 2026-11-08 (H-114): "w opens the collage on a video too, mpv's 'w' can be sacrified" |
+| D-265 | 2026-11-10 | ffmpegger's CRF compare mode (a film club site_ffmpeg handoff 2026-11-09, DESIGN 27) is done now, research first, and it is tier 3: spike S29 (T-215) measures two ways of keeping clips in step before any app code, (a) one libmpv core per clip kept in step by blik's tiles, (b) one mpv core composing the clips with `xstack`; the build rows T-216 .. T-219 get their done-whens after S29. Against: it jumps D-261's order a second time in two days (the video side was to come after the image side and all tasks; the video collage, D-262, did too), so T-210 and the image side wait; the spike is about 40 minutes before anything ffmpegger can use; way (b) may lose hardware decoding and make a flash or a per-tile zoom harder. Not taken: queued per D-261 (ffmpegger's T-013 would wait weeks, the CRF picks unmeasured meanwhile); research only, decide after (one more round trip); tier 3 with the tiles only (no measured fallback if separate cores drift); tier 2 on the tiles (an unproven sync built on) | D-261, D-226, D-136 | the owner, 2026-11-10: "Now, research first (Recommended)", "Tier 3, spike both ways (Recommended)" |
 | D-259 | 2026-11-08 | Esc never quits the tiles window, with blik's own keys and with `--keys=mpv`: `[keys.tiles] escape = "fullscreen_off"`, which returns a filled tile to its cell, else leaves fullscreen, else does nothing; q closes one tile, the last quits (amends D-226's keys). The mpv profile carries the same line for the tiles table, so a config written before 0.6.74 (`escape = "quit"` there, the first start writes every table) cannot undo it for a media library organizer's helpers. Under `--keys=mpv` F8 and Shift+Enter open the grid on a video as on a picture (amends D-247; mpv's F8 playlist overlay no longer reaches a video under the profile); with blik's own keys Shift+Enter is the grid in the viewer, the grid and on a video (beside Enter). A plain mpv tile keeps every other key for its mpv, F8 included: the grid of a tile comes with the view tiles (T-208). `--version` lists `tiles-esc` and `video-grid-keys`. The owner's own config keeps its `escape = "quit"` until merged from `config.toml.new` | 25, 15, T-207 | the owner, 2026-11-08 ("Tiles window, both key sets (Recommended)"; a media library organizer round 0342: "I said I don't want esc to close things by accident!", "blik shift+enter opens grid for both videos and images") |
 | D-258 | 2026-11-08 | One run per suite in a release: `just test-package` leaves the release flow (makepkg's check() is the package's test gate; a failure there costs one rebuild); the headless suites run once, on the packaged binary inside `just installed-test`, which runs chrome and dialog always and the video, plugin, ipc, compare and collage suites when their files changed since the last tag (`SUITES=` forces, `DRY=1` prints); the code commits keep `just test`, test-minimal, clippy both ways and fmt-check. Measured before (0.6.73): 14 min of runs, the same 546 tests three times, plugin-test four, three release compiles | CLAUDE.md Release / Tests, scripts/installed-test.sh, journal 0264 | the owner, 2026-11-08: "A: one run per suite (Recommended)" after "every release, 20 minutes of tests, this is getting crazy" |
 
@@ -2910,3 +2911,37 @@ tree, Open and a folder's list are T-182, spreads T-180 (D-233), manga T-181 (D-
   back, unknown sizes) and of the ComicInfo read (Yes, YesAndRightToLeft, No, missing,
   damaged); `just ipc-test` `spread:` and `manga:` checks on books of mixed portrait and
   landscape pages.
+
+## 27. Clip compare for ffmpegger (T-215 .. T-219; D-265)
+UNRULED: T-215's spike S29 first (D-265, tier 3); the done-whens of T-216 .. T-219 follow its
+numbers. Searches: DESIGN 1's 2026-11-10 line, SURVEY "Compare encodes of one clip".
+ffmpegger (../a film club site_ffmpeg) encodes films; its CRF is picked by eye,
+VMAF only recommending (a film club site_ffmpeg:D-033, D-034). Its `--crf-trial` (a film club site_ffmpeg:T-013)
+encodes a film's hardest 10 s at a ladder of CRFs and shows every pairing in blik; the owner
+picks and the film is encoded at the pick. The owner, 2026-11-08: "frame against frame doesn't
+tell whole story, we need to pick ideally fast paced scene, maybe panning scene of the video and
+compare each next to next", and "original and crf1, next screen, original and crf2, then crf3
+and then crf1 vs crf3, every option".
+- **Asked** (the handoff of 2026-11-09):
+  1. screens, each 2..N clips with a label per clip; the first clip is the reference; next /
+     prev screen (T-216);
+  2. the screen's tiles in lockstep: play, pause, seek, frame step both ways, one looped range
+     (the whole clip by default), 0.25x (T-217); motion damage shows only in playback;
+  3. hold a key to flash the reference in the focused tile's place, and the still compare's
+     linked same-pixel zoom (T-218; DESIGN 17's `b` and `z`);
+  4. a pick: the focused tile preferred, or "no visible difference"; over IPC to a controller,
+     else to a file the owner names (T-219);
+  5. the clips: 10 s of one window, one size and frame rate, timestamps from 0, Matroska;
+     1080p 8-bit H.264 and 4K 10-bit HDR HEVC (AV1 later). Every tile renders HDR the same
+     way, or the tone-map reads as an encoding difference;
+  6. still pairs stay on `--compare-pairs` (DESIGN 17); nothing asked there.
+- **Today:** blik has no lockstep: the tiles (DESIGN 25) are independent cores, each with its
+  own keys and socket (`crates/blik/src/video_tiles.rs` has no sync, checked 2026-11-10).
+- **The two ways S29 measures:**
+  - (a) one libmpv core per clip (DESIGN 25's tiles, S27's pattern), blik sending pause, seek,
+    step and speed to every core and holding the playing ones to the reference core's frame;
+    a flash or a per-tile zoom is a tile's own drawing;
+  - (b) one mpv core composing the clips with ffmpeg's `xstack` (`--external-files`,
+    `--lavfi-complex`): in step by construction, one video output and so one tone-map; a
+    tile's own zoom or a flash means a new filter graph, and hardware decoding may not survive
+    the composition (UNVERIFIED until S29).

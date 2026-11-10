@@ -11,6 +11,8 @@ milestones below keep their DONE markers; v1.0 is D-024 in the DESIGN decisions 
 
 Order (D-261, 2026-11-08): the image side's tasks -> all tasks -> the video side -> polish of
 both -> then a readability rewrite (T-109), if one happens, before the public release.
+Jumped by D-265 (2026-11-10): ffmpegger's clip compare (T-215 .. T-219, DESIGN 27), spike S29
+first.
 
 Next (D-158, 2026-10-13): T-081 big-JPEG first paint -> T-082 JPEG XL decoder spike + T-083
 WebP through libwebp -> spike S22, libmpv inside blik (T-104, D-164) -> the plugin line
