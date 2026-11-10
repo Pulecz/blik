@@ -445,11 +445,16 @@ impl App {
                     _ => None,
                 }
             };
+            let ext = item
+                .and_then(|s| std::path::Path::new(s).extension())
+                .and_then(|e| e.to_str())
+                .map(str::to_ascii_lowercase);
             let lines = crate::video_info_text(
                 &self.video_info_fields,
                 &get,
                 &own,
                 (v.time_pos(), v.duration()),
+                ext.as_deref(),
             );
             let changed = t
                 .info

@@ -1545,11 +1545,13 @@ impl App {
                 _ => None,
             }
         };
+        let ext = src.as_ref().and_then(Source::ext);
         let lines = video_info_text(
             &self.video_info_fields,
             &get,
             &own,
             (v.time_pos(), v.duration()),
+            ext.as_deref(),
         );
         if self.verbose && self.video_info.as_ref().is_none_or(|(_, l)| *l != lines) {
             println!("blik: video info: {}", lines.join(" | "));
@@ -7648,15 +7650,29 @@ fn clock(secs: f64) -> String {
     }
 }
 
+/// The container's name from libmpv's `file-format` (T-229): the demuxer's name list
+/// (`mov,mp4,m4a,3gp,3g2,mj2` for an MP4) gives the entry that matches the file's extension `ext`
+/// (lower case), else its first; a single name stays as it is.
+#[cfg_attr(not(feature = "video"), allow(dead_code))]
+fn container_name(list: &str, ext: Option<&str>) -> String {
+    let mut names = list.split(',').map(str::trim).filter(|n| !n.is_empty());
+    let first = names.clone().next().unwrap_or(list);
+    ext.and_then(|e| names.find(|n| n.eq_ignore_ascii_case(e)))
+        .unwrap_or(first)
+        .to_string()
+}
+
 /// A video's `i` lines (T-211, D-274) from libmpv's properties (`video::INFO_PROPS`, as OSD strings)
-/// and blik's own name, index, size and mtime; `fields` picks and orders them. A field whose values
-/// are unavailable shows no line.
+/// and blik's own name, index, size and mtime; `fields` picks and orders them, `ext` (the file's
+/// extension, lower case) picks the container's name from libmpv's list (T-229). A field whose
+/// values are unavailable shows no line.
 #[cfg(feature = "video")]
 fn video_info_text(
     fields: &[blik_core::VideoInfoField],
     get: &dyn Fn(&str) -> Option<String>,
     own: &dyn Fn(blik_core::VideoInfoField) -> Option<String>,
     time: (Option<f64>, Option<f64>),
+    ext: Option<&str>,
 ) -> Vec<String> {
     use blik_core::VideoInfoField as F;
     let mut lines = Vec::new();
@@ -7667,11 +7683,14 @@ fn video_info_text(
                 .zip(get("video-params/h"))
                 .map(|(w, h)| format!("{w} x {h} px")),
             F::Format => {
-                let parts: Vec<String> = [get("file-format"), get("video-format")]
-                    .into_iter()
-                    .flatten()
-                    .map(|p| p.to_uppercase())
-                    .collect();
+                let parts: Vec<String> = [
+                    get("file-format").map(|c| container_name(&c, ext)),
+                    get("video-format"),
+                ]
+                .into_iter()
+                .flatten()
+                .map(|p| p.to_uppercase())
+                .collect();
                 (!parts.is_empty()).then(|| parts.join(", "))
             }
             F::Time => time.0.map(|t| match time.1 {
@@ -10203,7 +10222,13 @@ mod tests {
             _ => None,
         };
         let all = blik_core::default_video_info_fields();
-        let lines = video_info_text(&all, &props(true), &own, (Some(65.4), Some(3725.0)));
+        let lines = video_info_text(
+            &all,
+            &props(true),
+            &own,
+            (Some(65.4), Some(3725.0)),
+            Some("mkv"),
+        );
         assert_eq!(
             lines,
             [
@@ -10223,13 +10248,27 @@ mod tests {
         let some = [F::Colour, F::Audio, F::Size, F::Name];
         let none = |_: &str| None;
         assert_eq!(
-            video_info_text(&some, &props(false), &own, (None, None)),
+            video_info_text(&some, &props(false), &own, (None, None), None),
             ["SDR bt.709 bt.1886", "audio opus stereo", "clip.mkv"]
         );
         assert_eq!(
-            video_info_text(&some, &none, &own, (None, None)),
+            video_info_text(&some, &none, &own, (None, None), None),
             ["clip.mkv"]
         );
+    }
+
+    #[test]
+    fn container_name_takes_the_entry_of_the_extension() {
+        let mp4 = "mov,mp4,m4a,3gp,3g2,mj2";
+        assert_eq!(container_name(mp4, Some("mp4")), "mp4");
+        assert_eq!(container_name(mp4, Some("m4a")), "m4a");
+        assert_eq!(container_name(mp4, Some("MOV")), "mov");
+        // no extension, or one the list lacks: the first entry
+        assert_eq!(container_name(mp4, None), "mov");
+        assert_eq!(container_name(mp4, Some("mkv")), "mov");
+        // a single name stays (an MKV's is "mkv"; matroska's list names it so)
+        assert_eq!(container_name("mkv", Some("webm")), "mkv");
+        assert_eq!(container_name("", Some("mp4")), "");
     }
 
     #[test]
