@@ -273,6 +273,9 @@ collage, up to six cells play their videos, Enter / w / Esc on a full-size cell 
 D-262, journal 0270, `PARTS=collagevideo just video-test` 21 checks) = 0.6.76 TAGGED (H-114); `w` on
 a video opens the collage too (D-264, T-213) = 0.6.77 TAGGED (H-115); a media library organizer's relayed tile bug was no
 defect: not reproduced headless, the owner saw none, libmpv logged no error (T-214, journal 0271).
+ffmpegger's clip compare jumps the order (D-265, DESIGN 27, T-215 .. T-219); spike S29 FAIL both
+ways (journal 0272): the tiles carry 6 x 4K but drift on pause / step / loop, the `xstack` stack
+is in step but drops frames at 4K; the way is the owner's next ruling.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

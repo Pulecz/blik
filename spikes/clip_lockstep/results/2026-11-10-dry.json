@@ -1,0 +1,493 @@
+[
+ {
+  "name": "1080h264-tiles-n2",
+  "way": "tiles",
+  "fmt": "1080h264",
+  "n": 2,
+  "read": "bars",
+  "sync": "none",
+  "draw": "always",
+  "same": false,
+  "exit": 0,
+  "cpu_pct": 8.7,
+  "rss_peak_mib": 277,
+  "stderr": [],
+  "paused": {
+   "paused0": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "pause": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "seek4": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step+1": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step+2": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step+3": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step+4": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step+5": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step-1": {
+    "shown_spread": 0,
+    "est_spread": 1
+   },
+   "step-2": {
+    "shown_spread": 0,
+    "est_spread": 1
+   },
+   "step-3": {
+    "shown_spread": 0,
+    "est_spread": 1
+   },
+   "step-4": {
+    "shown_spread": 0,
+    "est_spread": 1
+   },
+   "step-5": {
+    "shown_spread": 0,
+    "est_spread": 1
+   },
+   "loopoff": {
+    "shown_spread": 0,
+    "est_spread": 1
+   },
+   "end": {
+    "shown_spread": 0,
+    "est_spread": 0
+   }
+  },
+  "playing": {
+   "play": {
+    "lines": 560,
+    "within1": 560,
+    "max": 1,
+    "est_within1": 560,
+    "est_max": 0,
+    "share1": 1.0,
+    "est_share1": 1.0
+   },
+   "loop": {
+    "lines": 1600,
+    "within1": 1600,
+    "max": 1,
+    "est_within1": 1600,
+    "est_max": 1,
+    "share1": 1.0,
+    "est_share1": 1.0
+   },
+   "slow": {
+    "lines": 559,
+    "within1": 559,
+    "max": 1,
+    "est_within1": 559,
+    "est_max": 0,
+    "share1": 1.0,
+    "est_share1": 1.0
+   }
+  },
+  "invalid_reads": 0,
+  "frames": 4274,
+  "same_diff": {
+   "same_diff": 626672,
+   "of": 6652960,
+   "max": 56,
+   "mean_abs": 0.455,
+   "rgb0": [
+    122.83,
+    126.81,
+    122.49
+   ],
+   "rgb1": [
+    122.82,
+    126.78,
+    122.48
+   ]
+  },
+  "summary": {
+   "summary": true,
+   "window_frames": 4276,
+   "secs": 26.3,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 1,
+     "decoder_drops": 0,
+     "delayed": 0
+    },
+    {
+     "core": 1,
+     "hwdec": "vaapi",
+     "drops": 1,
+     "decoder_drops": 0,
+     "delayed": 0
+    }
+   ]
+  },
+  "ref_frames": {
+   "paused0": 0,
+   "pause": 183,
+   "seek4": 240,
+   "step+1": 241,
+   "step+2": 242,
+   "step+3": 243,
+   "step+4": 244,
+   "step+5": 245,
+   "step-1": 244,
+   "step-2": 243,
+   "step-3": 242,
+   "step-4": 241,
+   "step-5": 240,
+   "loopoff": 121,
+   "end": 168
+  },
+  "est_vs_shown": [
+   1314,
+   8
+  ]
+ },
+ {
+  "name": "1080h264-stack-n2",
+  "way": "stack",
+  "fmt": "1080h264",
+  "n": 2,
+  "read": "bars",
+  "sync": "none",
+  "draw": "always",
+  "same": false,
+  "exit": 0,
+  "cpu_pct": 9.5,
+  "rss_peak_mib": 343,
+  "stderr": [
+   "WARNING: radv is not a conformant Vulkan implementation, testing use only.",
+   "WARNING: radv is not a conformant Vulkan implementation, testing use only."
+  ],
+  "paused": {
+   "paused0": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "pause": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "seek4": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step+1": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step+2": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step+3": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step+4": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step+5": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step-1": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step-2": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step-3": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step-4": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step-5": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "loopoff": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "end": {
+    "shown_spread": 0,
+    "est_spread": 0
+   }
+  },
+  "playing": {
+   "play": {
+    "lines": 555,
+    "within1": 555,
+    "max": 0,
+    "est_within1": 0,
+    "est_max": 0,
+    "share1": 1.0,
+    "est_share1": 0.0
+   },
+   "loop": {
+    "lines": 1624,
+    "within1": 1624,
+    "max": 0,
+    "est_within1": 0,
+    "est_max": 0,
+    "share1": 1.0,
+    "est_share1": 0.0
+   },
+   "slow": {
+    "lines": 558,
+    "within1": 558,
+    "max": 0,
+    "est_within1": 0,
+    "est_max": 0,
+    "share1": 1.0,
+    "est_share1": 0.0
+   }
+  },
+  "invalid_reads": 0,
+  "frames": 4509,
+  "same_diff": {
+   "same_diff": 658170,
+   "of": 6652960,
+   "max": 141,
+   "mean_abs": 0.509,
+   "rgb0": [
+    122.83,
+    126.81,
+    122.5
+   ],
+   "rgb1": [
+    122.82,
+    126.77,
+    122.48
+   ]
+  },
+  "summary": {
+   "summary": true,
+   "window_frames": 4514,
+   "secs": 27.04,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "null",
+     "drops": 1,
+     "decoder_drops": -1,
+     "delayed": 0
+    }
+   ]
+  },
+  "ref_frames": {
+   "paused0": 0,
+   "pause": 182,
+   "seek4": 240,
+   "step+1": 241,
+   "step+2": 242,
+   "step+3": 243,
+   "step+4": 244,
+   "step+5": 245,
+   "step-1": 245,
+   "step-2": 244,
+   "step-3": 243,
+   "step-4": 242,
+   "step-5": 241,
+   "loopoff": 120,
+   "end": 166
+  },
+  "est_vs_shown": [
+   720,
+   659
+  ]
+ },
+ {
+  "name": "4khevc10-tiles-same",
+  "way": "tiles",
+  "fmt": "4khevc10",
+  "n": 2,
+  "read": "bars",
+  "sync": "none",
+  "draw": "always",
+  "same": true,
+  "exit": 0,
+  "cpu_pct": 6.3,
+  "rss_peak_mib": 482,
+  "stderr": [],
+  "paused": {
+   "paused0": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "pause": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "seek4": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step+1": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step+2": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step+3": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step+4": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step+5": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step-1": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step-2": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step-3": {
+    "shown_spread": 0,
+    "est_spread": 1
+   },
+   "step-4": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step-5": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "loopoff": {
+    "shown_spread": 3,
+    "est_spread": 0
+   },
+   "end": {
+    "shown_spread": 0,
+    "est_spread": 0
+   }
+  },
+  "playing": {
+   "play": {
+    "lines": 422,
+    "within1": 422,
+    "max": 1,
+    "est_within1": 422,
+    "est_max": 0,
+    "share1": 1.0,
+    "est_share1": 1.0
+   },
+   "loop": {
+    "lines": 615,
+    "within1": 1,
+    "max": 94,
+    "est_within1": 4,
+    "est_max": 93,
+    "share1": 0.002,
+    "est_share1": 0.007
+   },
+   "slow": {
+    "lines": 520,
+    "within1": 520,
+    "max": 0,
+    "est_within1": 520,
+    "est_max": 0,
+    "share1": 1.0,
+    "est_share1": 1.0
+   }
+  },
+  "invalid_reads": 0,
+  "frames": 2569,
+  "same_diff": {
+   "same_diff": 579077,
+   "of": 6652960,
+   "max": 44,
+   "mean_abs": 0.292,
+   "rgb0": [
+    118.98,
+    134.2,
+    146.94
+   ],
+   "rgb1": [
+    119.34,
+    133.95,
+    147.45
+   ]
+  },
+  "summary": {
+   "summary": true,
+   "window_frames": 2570,
+   "secs": 27.5,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 1,
+     "decoder_drops": 0,
+     "delayed": 0
+    },
+    {
+     "core": 1,
+     "hwdec": "vaapi",
+     "drops": 1,
+     "decoder_drops": 0,
+     "delayed": 0
+    }
+   ]
+  },
+  "ref_frames": {
+   "paused0": 0,
+   "pause": 73,
+   "seek4": 96,
+   "step+1": 97,
+   "step+2": 98,
+   "step+3": 99,
+   "step+4": 100,
+   "step+5": 101,
+   "step-1": 101,
+   "step-2": 101,
+   "step-3": 100,
+   "step-4": 100,
+   "step-5": 100,
+   "loopoff": 52,
+   "end": 72
+  },
+  "est_vs_shown": [
+   1086,
+   13
+  ]
+ }
+]

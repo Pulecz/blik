@@ -53,6 +53,17 @@ pub const UPDATE_FRAME: u64 = 1;
 pub const EVENT_SHUTDOWN: c_int = 1;
 pub const EVENT_FILE_LOADED: c_int = 8;
 pub const EVENT_PLAYBACK_RESTART: c_int = 21;
+pub const EVENT_PROPERTY_CHANGE: c_int = 22;
+pub const FORMAT_STRING: c_int = 1;
+pub const FORMAT_INT64: c_int = 4;
+pub const FORMAT_DOUBLE: c_int = 5;
+
+#[repr(C)]
+pub struct mpv_event_property {
+    pub name: *const c_char,
+    pub format: c_int,
+    pub data: *mut c_void,
+}
 
 #[link(name = "mpv")]
 extern "C" {
@@ -74,6 +85,16 @@ extern "C" {
         data: *const c_char,
     ) -> c_int;
     pub fn mpv_free(data: *mut c_void);
+    pub fn mpv_command_async(ctx: *mut mpv_handle, reply_userdata: u64, args: *mut *const c_char) -> c_int;
+    pub fn mpv_set_property_async(
+        ctx: *mut mpv_handle,
+        reply_userdata: u64,
+        name: *const c_char,
+        format: c_int,
+        data: *mut c_void,
+    ) -> c_int;
+    pub fn mpv_observe_property(ctx: *mut mpv_handle, reply_userdata: u64, name: *const c_char, format: c_int)
+        -> c_int;
     pub fn mpv_error_string(error: c_int) -> *const c_char;
     pub fn mpv_render_context_create(
         res: *mut *mut mpv_render_context,

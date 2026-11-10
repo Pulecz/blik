@@ -2922,8 +2922,9 @@ tree, Open and a folder's list are T-182, spreads T-180 (D-233), manga T-181 (D-
   landscape pages.
 
 ## 27. Clip compare for ffmpegger (T-215 .. T-219; D-265)
-UNRULED: T-215's spike S29 first (D-265, tier 3); the done-whens of T-216 .. T-219 follow its
-numbers. Searches: DESIGN 1's 2026-11-10 line, SURVEY "Compare encodes of one clip".
+UNRULED: S29 FAILed both ways (journal 0272, the last bullet below); the way and the
+done-whens of T-216 .. T-219 are the owner's next ruling.
+Searches: DESIGN 1's 2026-11-10 line, SURVEY "Compare encodes of one clip".
 ffmpegger (../a film club site_ffmpeg) encodes films; its CRF is picked by eye,
 VMAF only recommending (a film club site_ffmpeg:D-033, D-034). Its `--crf-trial` (a film club site_ffmpeg:T-013)
 encodes a film's hardest 10 s at a ladder of CRFs and shows every pairing in blik; the owner
@@ -2968,3 +2969,21 @@ and then crf1 vs crf3, every option".
   - An option outside blik, for the owner after S29: ffmpegger runs video-compare for each pair
     and asks the pick itself (against: two clips on screen at a time, no sound, a seek resyncs at
     a keyframe, and the owner's "blik could do that as well").
+- **S29 (journal 0272, FAIL both ways, 2026-11-10):** on generated 10 s clips at 2, 4 and 6
+  tiles, the headless rig:
+  - way (a) tiles: 6 x 4K HEVC 10-bit with 0 drops at 11 % of a core, vaapi on every core;
+    1x and 0.25x within 1 frame on every window frame. FAILs: a pause or a step leaves the
+    cores 1-5 frames apart (the exact-seek snap and step do not show the new frame while
+    paused); mpv's per-core `ab-loop` drifts at each wrap (13 frames after one at 1080p); the
+    4K HDR source shown twice differs by up to 0.8 levels in a channel mean on one vaapi core
+    (`hwdec=no` identical; cause UNVERIFIED);
+  - way (b) stack: 0 frames apart after every op and in the loop; FAILs the load, 46 drops at 4
+    x 4K and 11 at 6, CPU 36-54 %, no `hwdec-current` reported; 1080p holds (6 tiles, 27 %, 0
+    drops);
+  - both: a 4K `frame-back-step` takes about 1.8 s and a step sent meanwhile is lost; native
+    `frame-step` / `frame-back-step` are exact at 1080p;
+  - lifted for any build: draw every core on every window frame while comparing (libmpv's
+    update flag missed paused frames with several cores); every core call async, the position
+    observed (D-243).
+  - Open for the owner: a follow-up spike on the tiles with blik's own loop, a step-based pause
+    snap and queued steps; the stack for 1080p only; or ffmpegger running video-compare.

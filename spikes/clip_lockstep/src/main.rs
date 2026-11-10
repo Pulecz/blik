@@ -16,7 +16,7 @@
 //! Spike code, never promoted (CLAUDE.md, SPIKE GATE).
 //!
 //! usage: blik-clip-lockstep-spike --way tiles|stack [--read bars|none] [--sync none|speed]
-//!        [--hwdec MODE] --fps F --vsize WxH --out FILE CLIP...
+//!        [--draw update|always] [--hwdec MODE] --fps F --vsize WxH --out FILE CLIP...
 
 mod ffi;
 
@@ -46,6 +46,7 @@ impl Handle {
         self.0
     }
 
+    /// A command that waits for the core (start and end only).
     fn command(self, args: &[&str]) -> i32 {
         let owned: Vec<CString> = args.iter().map(|a| CString::new(*a).unwrap()).collect();
         let mut ptrs: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();
@@ -54,10 +55,23 @@ impl Handle {
         unsafe { ffi::mpv_command(self.0, ptrs.as_mut_ptr()) }
     }
 
+    /// A command queued to the core: the window thread never waits on a busy core (blik's D-243).
+    fn send(self, args: &[&str]) -> i32 {
+        let owned: Vec<CString> = args.iter().map(|a| CString::new(*a).unwrap()).collect();
+        let mut ptrs: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();
+        ptrs.push(std::ptr::null());
+        // SAFETY: a live handle; libmpv copies the arguments before returning
+        unsafe { ffi::mpv_command_async(self.0, 0, ptrs.as_mut_ptr()) }
+    }
+
+    /// A property set queued to the core, as `send`.
     fn set(self, name: &str, value: &str) -> i32 {
         let (n, v) = (CString::new(name).unwrap(), CString::new(value).unwrap());
-        // SAFETY: a live handle, NUL-terminated strings
-        unsafe { ffi::mpv_set_property_string(self.0, n.as_ptr(), v.as_ptr()) }
+        let mut vp: *const c_char = v.as_ptr();
+        // SAFETY: a live handle; MPV_FORMAT_STRING takes a char**, copied before returning
+        unsafe {
+            ffi::mpv_set_property_async(self.0, 0, n.as_ptr(), ffi::FORMAT_STRING, (&mut vp as *mut *const c_char).cast())
+        }
     }
 
     fn get(self, name: &str) -> Option<String> {
@@ -76,6 +90,14 @@ impl Handle {
 
     fn get_i64(self, name: &str) -> Option<i64> {
         self.get(name).and_then(|s| s.trim().parse::<f64>().ok()).map(|f| f as i64)
+    }
+}
+
+impl Core {
+    /// The frame the core's `time-pos` names (frame k starts at k / fps), or None.
+    fn frame(&self, fps: f64) -> Option<i64> {
+        let p = f64::from_bits(self.pos.load(Ordering::Acquire));
+        p.is_finite().then(|| (p * fps + 0.5).floor() as i64)
     }
 }
 
@@ -102,6 +124,8 @@ struct Target {
 
 struct Core {
     h: Handle,
+    /// `time-pos` as the event thread last saw it, as f64 bits (NaN: none yet)
+    pos: &'static std::sync::atomic::AtomicU64,
     rc: *mut ffi::mpv_render_context,
     wake: &'static Wake,
     target: Option<Target>,
@@ -162,6 +186,9 @@ struct Args {
     way: Way,
     read: bool,
     sync_speed: bool,
+    draw_always: bool,
+    step_seek: bool,
+    opts: Vec<(String, String)>,
     hwdec: String,
     fps: f64,
     vsize: (f64, f64),
@@ -184,6 +211,10 @@ struct App {
     frames: u64,
     snap_due: bool,
     same_done: bool,
+    done: bool,
+    same_stats: String,
+    /// the frame the last op asked for (a step counts from it, not from a lagging position)
+    idx: i64,
 }
 
 /// A core: blik's video options plus the spike's; `extra` adds the stack's two.
@@ -209,6 +240,7 @@ fn core(i: usize, a: &Args, extra: &[(&str, String)]) -> Result<Handle, String> 
         ("tone-mapping", "bt.2390".into()),
     ];
     opts.extend(extra.iter().cloned());
+    opts.extend(a.opts.iter().map(|(k, v)| (k.as_str(), v.clone())));
     for (k, v) in &opts {
         let (kc, vc) = (CString::new(*k).unwrap(), CString::new(v.as_str()).unwrap());
         // SAFETY: a live handle, NUL-terminated strings
@@ -229,15 +261,34 @@ fn core(i: usize, a: &Args, extra: &[(&str, String)]) -> Result<Handle, String> 
     Ok(Handle(h))
 }
 
-fn event_thread(i: usize, h: Handle, ctx: egui::Context) -> std::thread::JoinHandle<()> {
+fn event_thread(
+    i: usize,
+    h: Handle,
+    ctx: egui::Context,
+    pos: &'static std::sync::atomic::AtomicU64,
+) -> std::thread::JoinHandle<()> {
     std::thread::Builder::new()
         .name(format!("core-{i}-events"))
         .spawn(move || loop {
             // SAFETY: the handle lives until this thread has ended (`on_exit` joins it first)
             let ev = unsafe { &*ffi::mpv_wait_event(h.raw(), 1.0) };
-            if ev.event_id == ffi::EVENT_SHUTDOWN {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                return;
+            match ev.event_id {
+                ffi::EVENT_SHUTDOWN => {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    return;
+                }
+                ffi::EVENT_PROPERTY_CHANGE => {
+                    // SAFETY: a property event's data is an mpv_event_property, valid until the next wait
+                    let p = unsafe { &*(ev.data as *const ffi::mpv_event_property) };
+                    let v = if p.format == ffi::FORMAT_DOUBLE && !p.data.is_null() {
+                        // SAFETY: MPV_FORMAT_DOUBLE data points at a double
+                        unsafe { *(p.data as *const f64) }
+                    } else {
+                        f64::NAN
+                    };
+                    pos.store(v.to_bits(), Ordering::Release);
+                }
+                _ => {}
             }
         })
         .expect("event thread")
@@ -371,12 +422,17 @@ impl App {
             unsafe {
                 ffi::mpv_render_context_set_update_callback(rc, Some(on_update), wake as *const Wake as *mut c_void)
             };
-            let events = event_thread(i, h, cc.egui_ctx.clone());
+            let pos: &'static std::sync::atomic::AtomicU64 =
+                Box::leak(Box::new(std::sync::atomic::AtomicU64::new(f64::NAN.to_bits())));
+            let name = CString::new("time-pos").unwrap();
+            // SAFETY: a live handle, a NUL-terminated name
+            unsafe { ffi::mpv_observe_property(h.0, 1, name.as_ptr(), ffi::FORMAT_DOUBLE) };
+            let events = event_thread(i, h, cc.egui_ctx.clone(), pos);
             let r = h.command(&["loadfile", &a.clips[i]]);
             if r < 0 {
                 return Err(format!("core {i}: loadfile: {}", err(r)).into());
             }
-            cores.push(Core { h, rc, wake, target: None, events: Some(events), rendered: false, speed_set: 1.0 });
+            cores.push(Core { h, pos, rc, wake, target: None, events: Some(events), rendered: false, speed_set: 1.0 });
         }
         let out = std::io::BufWriter::new(std::fs::File::create(&a.out)?);
         let steps = timeline();
@@ -394,6 +450,9 @@ impl App {
             frames: 0,
             snap_due: false,
             same_done: false,
+            done: false,
+            same_stats: String::new(),
+            idx: 0,
         })
     }
 
@@ -420,23 +479,34 @@ impl App {
                 self.snap_due = self.a.way == Way::Tiles;
             }
             Op::Seek(t) => {
+                self.idx = (t * self.a.fps + 0.5).floor() as i64;
                 let s = format!("{t}");
                 self.all(|h| {
-                    h.command(&["seek", &s, "absolute", "exact"]);
+                    h.send(&["seek", &s, "absolute", "exact"]);
                 });
             }
             Op::Step(d) => {
-                let c = if d > 0 { "frame-step" } else { "frame-back-step" };
-                self.all(|h| {
-                    h.command(&[c]);
-                });
+                self.idx = (self.idx + i64::from(d)).max(0);
+                if self.a.step_seek {
+                    // ezcomp's step: an exact seek into the middle of the wanted frame
+                    let t = format!("{:.6}", (self.idx as f64 + 0.5) / self.a.fps);
+                    self.all(|h| {
+                        h.send(&["seek", &t, "absolute", "exact"]);
+                    });
+                } else {
+                    let c = if d > 0 { "frame-step" } else { "frame-back-step" };
+                    self.all(|h| {
+                        h.send(&[c]);
+                    });
+                }
             }
             Op::Loop(a, b) => {
+                self.idx = (a * self.a.fps + 0.5).floor() as i64;
                 let (a, b) = (format!("{a}"), format!("{b}"));
                 self.all(|h| {
                     h.set("ab-loop-a", &a);
                     h.set("ab-loop-b", &b);
-                    h.command(&["seek", &a, "absolute", "exact"]);
+                    h.send(&["seek", &a, "absolute", "exact"]);
                     h.set("pause", "no");
                 });
                 self.playing = true;
@@ -468,10 +538,11 @@ impl App {
     /// The tiles at a pause: every core to the reference core's frame by an exact seek to the
     /// frame's middle (ezcomp's pattern).
     fn snap(&mut self) {
-        if let Some(idx) = self.cores[0].h.get_i64("estimated-frame-number") {
+        if let Some(idx) = self.cores[0].frame(self.a.fps) {
+            self.idx = idx;
             let t = format!("{:.6}", (idx as f64 + 0.5) / self.a.fps);
             self.all(|h| {
-                h.command(&["seek", &t, "absolute", "exact"]);
+                h.send(&["seek", &t, "absolute", "exact"]);
             });
         }
     }
@@ -555,7 +626,7 @@ impl App {
 
     /// Bytes that differ between tile 0's and tile 1's whole picture (the same clip twice: one
     /// tone-map means 0), and how many bytes were compared.
-    fn same_diff(&self) -> Option<(u64, u64)> {
+    fn same_diff(&mut self) -> Option<(u64, u64)> {
         let r = self.rects();
         if r.len() < 2 {
             return None;
@@ -564,10 +635,37 @@ impl App {
         let a = self.read_px(r[0].0, r[0].1 .0.round() as i32, r[0].1 .1.round() as i32, w, h);
         let b = self.read_px(r[1].0, r[1].1 .0.round() as i32, r[1].1 .1.round() as i32, w, h);
         let d = a.iter().zip(&b).filter(|(x, y)| (**x as i16 - **y as i16).abs() > 1).count() as u64;
+        let mut max = 0i16;
+        let mut sum_abs = 0u64;
+        let mut means = [[0u64; 3]; 2];
+        for (i, (x, y)) in a.iter().zip(&b).enumerate() {
+            let dd = (*x as i16 - *y as i16).abs();
+            max = max.max(dd);
+            sum_abs += dd as u64;
+            if i % 4 < 3 {
+                means[0][i % 4] += *x as u64;
+                means[1][i % 4] += *y as u64;
+            }
+        }
+        let px = (a.len() / 4).max(1) as u64;
+        if let Ok(dir) = std::env::var("S29_DUMP") {
+            let _ = std::fs::write(format!("{dir}/same-a-{w}x{h}.rgba"), &a);
+            let _ = std::fs::write(format!("{dir}/same-b-{w}x{h}.rgba"), &b);
+        }
+        self.same_stats = format!(
+            "\"max\":{max},\"mean_abs\":{:.3},\"rgb0\":[{:.2},{:.2},{:.2}],\"rgb1\":[{:.2},{:.2},{:.2}]",
+            sum_abs as f64 / a.len().max(1) as f64,
+            means[0][0] as f64 / px as f64, means[0][1] as f64 / px as f64, means[0][2] as f64 / px as f64,
+            means[1][0] as f64 / px as f64, means[1][1] as f64 / px as f64, means[1][2] as f64 / px as f64,
+        );
         Some((d, a.len() as u64))
     }
 
     fn summary(&mut self) {
+        if self.done {
+            return;
+        }
+        self.done = true;
         let mut cores = Vec::new();
         for (i, c) in self.cores.iter().enumerate() {
             let g = |k: &str| c.h.get(k).unwrap_or_else(|| "null".into());
@@ -631,13 +729,16 @@ fn target<'t>(gl: &glow::Context, frame: &mut eframe::Frame, core: &'t mut Core,
     core.target.as_ref().unwrap()
 }
 
-fn render(gl: &glow::Context, core: &mut Core, fbo: glow::Framebuffer, size: (i32, i32)) {
-    if !core.wake.pending.swap(false, Ordering::AcqRel) {
-        return;
+/// Draw the core's frame: on libmpv's update flag (blik's way, `--draw update`), or every window
+/// frame (`--draw always`, the update still read so libmpv's state moves on).
+fn render(gl: &glow::Context, core: &mut Core, fbo: glow::Framebuffer, size: (i32, i32), always: bool) {
+    let mut draw = always;
+    if core.wake.pending.swap(false, Ordering::AcqRel) {
+        // SAFETY: a live render context
+        let flags = unsafe { ffi::mpv_render_context_update(core.rc) };
+        draw |= flags & ffi::UPDATE_FRAME != 0;
     }
-    // SAFETY: a live render context
-    let flags = unsafe { ffi::mpv_render_context_update(core.rc) };
-    if flags & ffi::UPDATE_FRAME == 0 {
+    if !draw {
         return;
     }
     let mut f = ffi::mpv_opengl_fbo { fbo: fbo.0.get() as i32, w: size.0, h: size.1, internal_format: 0 };
@@ -671,6 +772,7 @@ impl eframe::App for App {
         painter.rect_filled(full, 0.0, egui::Color32::BLACK);
         let gl = Arc::clone(&self.gl);
         let n = self.cores.len();
+        let always = self.a.draw_always;
         let (cols, rows) = if self.a.way == Way::Tiles { grid(n) } else { (1, 1) };
         let cell = egui::vec2(full.width() / cols as f32, full.height() / rows as f32);
         for (i, core) in self.cores.iter_mut().enumerate() {
@@ -685,13 +787,14 @@ impl eframe::App for App {
                 let t = target(&gl, frame, core, size);
                 (t.fbo, t.id)
             };
-            render(&gl, core, fbo, size);
+            render(&gl, core, fbo, size, always);
             let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
             painter.image(id, r, uv, egui::Color32::WHITE);
         }
         self.frames += 1;
         let ms = self.t0.elapsed().as_secs_f64() * 1000.0;
-        let est: Vec<Option<i64>> = self.cores.iter().map(|c| c.h.get_i64("estimated-frame-number")).collect();
+        let fps = self.a.fps;
+        let est: Vec<Option<i64>> = self.cores.iter().map(|c| c.frame(fps)).collect();
         let shown = if self.a.read { self.shown() } else { vec![] };
         // the start: every core drew a frame and knows its position (and every band reads, when read)
         let Some(at) = self.at else {
@@ -732,7 +835,7 @@ impl eframe::App for App {
         if name == "seek4" && !self.same_done && in_step > hold - 0.2 && self.a.read {
             self.same_done = true;
             if let Some((d, of)) = self.same_diff() {
-                let _ = writeln!(self.out, "{{\"same_diff\":{d},\"of\":{of}}}");
+                let _ = writeln!(self.out, "{{\"same_diff\":{d},\"of\":{of},{}}}", self.same_stats);
             }
         }
         if in_step >= hold {
@@ -771,6 +874,9 @@ fn parse() -> Result<Args, String> {
         way: Way::Tiles,
         read: true,
         sync_speed: false,
+        draw_always: false,
+        step_seek: false,
+        opts: Vec::new(),
         hwdec: "auto-safe".into(),
         fps: 0.0,
         vsize: (0.0, 0.0),
@@ -790,6 +896,13 @@ fn parse() -> Result<Args, String> {
             }
             "--read" => a.read = val()? == "bars",
             "--sync" => a.sync_speed = val()? == "speed",
+            "--draw" => a.draw_always = val()? == "always",
+            "--step" => a.step_seek = val()? == "seek",
+            "--opt" => {
+                let v = val()?;
+                let (k, x) = v.split_once('=').ok_or("--opt K=V")?;
+                a.opts.push((k.to_string(), x.to_string()));
+            }
             "--hwdec" => a.hwdec = val()?,
             "--fps" => a.fps = val()?.parse().map_err(|e| format!("--fps: {e}"))?,
             "--vsize" => {

@@ -1,0 +1,169 @@
+[
+ {
+  "name": "4khevc10-tiles-same",
+  "way": "tiles",
+  "fmt": "4khevc10",
+  "n": 2,
+  "read": "bars",
+  "sync": "none",
+  "draw": "always",
+  "step": "seek",
+  "opts": "hwdec=no dither-depth=no",
+  "same": true,
+  "exit": 0,
+  "cpu_pct": 407.8,
+  "rss_peak_mib": 1840,
+  "stderr": [],
+  "paused": {
+   "paused0": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "pause": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "seek4": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step+1": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step+2": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step+3": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step+4": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step+5": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step-1": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step-2": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step-3": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step-4": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "step-5": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "loopoff": {
+    "shown_spread": 0,
+    "est_spread": 0
+   },
+   "end": {
+    "shown_spread": 1,
+    "est_spread": 0
+   }
+  },
+  "playing": {
+   "play": {
+    "lines": 560,
+    "within1": 560,
+    "max": 0,
+    "est_within1": 560,
+    "est_max": 0,
+    "share1": 1.0,
+    "est_share1": 1.0
+   },
+   "loop": {
+    "lines": 1758,
+    "within1": 1748,
+    "max": 95,
+    "est_within1": 1753,
+    "est_max": 94,
+    "share1": 0.994,
+    "est_share1": 0.997
+   },
+   "slow": {
+    "lines": 560,
+    "within1": 560,
+    "max": 0,
+    "est_within1": 560,
+    "est_max": 0,
+    "share1": 1.0,
+    "est_share1": 1.0
+   }
+  },
+  "invalid_reads": 0,
+  "frames": 5236,
+  "same_diff": {
+   "same_diff": 0,
+   "of": 6652960,
+   "max": 0,
+   "mean_abs": 0.0,
+   "rgb0": [
+    119.3,
+    134.0,
+    147.44
+   ],
+   "rgb1": [
+    119.3,
+    134.0,
+    147.44
+   ]
+  },
+  "summary": {
+   "summary": true,
+   "window_frames": 5267,
+   "secs": 26.41,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "no",
+     "drops": 0,
+     "decoder_drops": 0,
+     "delayed": 0
+    },
+    {
+     "core": 1,
+     "hwdec": "no",
+     "drops": 0,
+     "decoder_drops": 0,
+     "delayed": 0
+    }
+   ]
+  },
+  "ref_frames": {
+   "paused0": 0,
+   "pause": 73,
+   "seek4": 96,
+   "step+1": 98,
+   "step+2": 99,
+   "step+3": 100,
+   "step+4": 101,
+   "step+5": 102,
+   "step-1": 101,
+   "step-2": 100,
+   "step-3": 99,
+   "step-4": 98,
+   "step-5": 97,
+   "loopoff": 64,
+   "end": 84
+  },
+  "est_vs_shown": [
+   1828,
+   68
+  ]
+ }
+]
