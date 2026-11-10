@@ -3121,7 +3121,8 @@ within 1 of lcms2), the same `--srgb` uses; one thread under 1 MP, row bands on 
   ([view] colour_management = false)` (the profile's description, ASCII, at most 40
   characters); `--verbose` prints the same line once per picture.
 - **Cost.** The conversion runs on the decode's worker, never the window's thread; its time is
-  inside the decode time `--verbose` prints, measured on / off (T-052's B-n).
+  inside the decode time `--verbose` prints, measured on / off (B-73: +3.3 ms at a 24 MP
+  JPEG's scaled first paint, +21.9 ms for its full decode; sRGB and untagged files +0).
 - **Thumbs on disk.** The disk cache (T-015, off by default) keeps the thumbs it stored before
   0.6.84 as decoded; they convert once the cache is cleared.
 Against: about 43 ms more per 16.7 MP wide-gamut picture on one thread (S13); the monitor's own

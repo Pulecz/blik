@@ -81,6 +81,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-69 | 2026-11-10 | blik 0.6.77 (the package, /usr/bin/blik) against the T-210 build (the tree before its commit, `just bench-build`), the `i` overlay off and on | desktop headless rig | section "B-69, the `i` overlay's plugins on worker lanes": the frame that shows a new picture with `i` on 99.1 ms median (56-105) on 0.6.77, 3.0 ms median (max 4.8) on T-210, `i` off 2.5 / 3.0; the lines after the key on T-210: shake and phone 3, histogram 4, screenshot 8, colours 13, assess 28, tilt 81 ms (medians) | 0274 |
 | B-70 | 2026-11-10 | blik at HEAD 4558123 (`just bench-build`, its version string still 0.6.81) vs mpv 0.41.0 (`--vo=gpu --gpu-api=opengl`), `video-bench.py --rig headless --players mpv,blik --clips 'vhd-granvia-snow-av1*' --conditions fullscreen --pairs 5 --no-grid --tag t201`, one blik pair with `--frame-lines` (`--tag t201f`), one pair of `v4k-crewe-train-hevc10` with `--mpv-log` (`--tag t206`) | desktop headless rig | section "B-70, the AV1 CPU per thread and the HLG clip's log": AV1 CPU blik / mpv 2.6 / 2.1 % = 1.28x (laptop's B-65 1.75x); `lua/osc` 0.2 / 0.2, blik's window thread 1.3 against mpv's `vo` 1.0, core 0.8 / 0.7; 64.9 window frames a second for 59.94 video frames, render 0.23 ms; 0 drops; HLG 5.2 / 4.8 %, peak detection runs (T-206) | 0283 |
 | B-71 | 2026-11-10 | blik 0.6.82 vs mpv 0.41.0, B-65's step (`video-bench.py --players mpv,blik --clips 'vhd-granvia-snow-av1*' --conditions fullscreen --pairs 5 --no-grid`, one unrecorded warm-up pair) | laptop | asked of bench_kit at 0.6.82's release (T-201): whether the OSC's extra of B-65 repeats per thread | 0283 |
+| B-73 | 2026-11-10 | blik at dbef128 (`just bench-build`, it prints 0.6.83), `[view] colour_management` on and off, a 24 MP JPEG (6000 x 4000) untagged, sRGB-tagged and Display P3-tagged, the scaled first paint and the full decode, three runs each | desktop headless rig | section "B-73, colour management's cost per open": the scaled first paint 33.1 ms for P3 against 29.8 off (+3.3), the full decode 67.8 against 45.9 (+21.9); untagged and sRGB-tagged files within 1 ms of off | 0292 |
 | B-72 | 2026-11-10 | blik 0.6.83 (the package's binary, sha256 4df3be84...) with `[plugins]` screenshot and colours on (the default) and off, against 0.6.82 (/usr/bin/blik), shift+o's folder pass, three runs each | desktop headless rig | section "B-72, shift+o's pass with the screenshot and colour plugins": 10 photos (4864 x 3648) in 224 ms with the extras (117 ms a file on its worker), 163 ms without (82 ms) and 163 ms on 0.6.82 (82 ms); the window's longest frame 1.3 ms in every run | 0288 |
 | B-68 | 2026-11-08 | blik 0.6.73 (the package, /usr/bin/blik, sha256 bc18bd09...), the `i` overlay off, on, and on with `[plugins] wasm = false` | desktop headless rig | section "B-68, the `i` overlay's plugins on the window thread": 52-105 ms of the window thread per new picture with `i` on (tilt 33-85, assess 11-16, colours 5, screenshot 1-3, histogram 1-3), 0 with `i` off or `wasm = false` | 0263 |
 | B-67 | 2026-11-08 | blik with T-208 (bff4905's code, built from its tree before the commit, `just bench-build`), one window against a tiles window with four view tiles | desktop headless rig | section "B-67, four view tiles against one window": ten CC0 photos in each; VmRSS 206 MB one window, 208 and 212 MB four view tiles (1.01x, 1.03x; the four helpers 50 MB more), 0.0 % CPU at rest both | 0267 |
@@ -558,6 +559,29 @@ The boxes:
   none shows as a drop or a frame gap over 33 ms. testpc's sway logged 3 libinput "event
   processing lagging behind" lines for the bench keyboard in B-60 (B-57's window: 2); z20's
   nothing.
+
+## B-73, colour management's cost per open (2026-11-10)
+T-052's done-when (journal 0292), with the owner's encoder paused: bench_kit's headless rig on
+desktop (rig-preflight CHECK ok, foreign busy cores 0.36 / 0.5), blik at dbef128 (`just
+bench-build`), scratch config and state folders for every run, minimal chrome, `--verbose`. Three
+copies of `public-camera/cc0-camera-01.jpg` resized to 6000 x 4000 (24 MP, quality 92): no
+profile, Ghostscript's sRGB profile assigned, moxcms's Display P3 profile assigned (ImageMagick 7,
+the pixels unchanged). A scratch runner (not kept) opened each and read the first-paint line's
+`decode_ms` (the worker's decode and conversion) and the `colour:` line; three runs each, medians
+(min-max):
+- **Scaled first paint** (the default, D-165: libjpeg-turbo's scaled decode to the 1920 x 1080
+  screen, about 1.4 MP converted): P3 on 33.1 ms (32.6-33.2), off 29.8 (29.5-30.8); sRGB-tagged on
+  30.6, off 29.7; untagged on 30.5, off 30.0.
+- **Full decode at first paint** (`[advanced] jpeg_scaled_first_paint = false`, 24 MP converted on
+  four threads): P3 on 67.8 ms (66.6-71.4), off 45.9 (45.1-46.0); sRGB-tagged on 45.5, off 45.1;
+  untagged on 45.6, off 47.3.
+- **The colour lines:** `colour: Display P3 -> sRGB`, `colour: Artifex Software sRGB ICC Profile`,
+  `colour: no profile`, and with the switch off `colour: not managed ([view] colour_management =
+  false)`, in every run.
+
+A wide-gamut photo's first paint costs 3.3 ms more (+11 %), its full decode (zoom past the fit
+copy) 21.9 ms more (+48 %); an sRGB-tagged or untagged file costs nothing measurable, so the
+27-colour check that skips sRGB profiles is free at this size.
 
 ## B-72, shift+o's pass with the screenshot and colour plugins (2026-11-10)
 T-232's cost (journal 0288), with the owner's encoder paused: bench_kit's headless rig on desktop,

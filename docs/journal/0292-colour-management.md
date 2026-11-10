@@ -9,7 +9,7 @@
   the grid (ICC in JPEG / PNG / WebP / TIFF / HEIF / AVIF / JPEG XL, HEIF / AVIF CICP), a P3 red
   within 1 of the sRGB value; untagged and sRGB files untouched; PQ / HLG / CMYK unconverted with
   a plate note; `[view] colour_management` turns it off; `i` names the profile; fixture tests per
-  format; the open time on / off measured (a B-n, the next step) (T-052).
+  format; the open time on / off measured (a B-n) (T-052).
 
 > Plain English for an owner who does not read Rust fluently.
 
@@ -74,8 +74,9 @@ does. `[view] colour_management = false` turns it all off.
 - **Risk:** a grid thumb cached on disk before 0.6.84 (T-015, off by default) stays as decoded
   until the cache is cleared; the grid's `i` panel has no `colour` line (the thumb's result is
   not kept).
-- **Risk:** the cost per open. S13 measured about 43 ms per 16.7 MP on one thread; bands on four
-  threads cut that, and the next step measures it (on against off).
+- **Measured (B-73):** the cost per open. A 24 MP Display P3 JPEG's scaled first paint takes
+  3.3 ms more (33.1 against 29.8 ms off), its full decode 21.9 ms more (67.8 against 45.9, the
+  conversion on four threads); sRGB-tagged and untagged files cost nothing measurable.
 
 ## How to verify
 ```
