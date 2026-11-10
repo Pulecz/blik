@@ -432,6 +432,8 @@ pub struct LoadedConfig {
     pub video_tiles_layout: crate::collage::Layout,
     /// `[video] tile_sound` (default focused; D-210): which tiles play their sound.
     pub video_tile_sound: TileSound,
+    /// `[video] tile_fill` (default "pause"; T-226, D-276): a filled tile pauses and mutes the others.
+    pub video_tile_fill_pause: bool,
     /// `[grid] video_slideshow` (default selected; T-139, D-224): which video cell flips through
     /// its keyframes.
     pub grid_video_slideshow: GridSlideshow,
@@ -533,6 +535,7 @@ impl LoadedConfig {
             video_tiles: crate::tiles::DEFAULT_TILES,
             video_tiles_layout: crate::collage::Layout::Grid,
             video_tile_sound: TileSound::Focused,
+            video_tile_fill_pause: true,
             grid_video_slideshow: GridSlideshow::Selected,
             plugins_ipc: true,
             ipc_server_auto: false,
@@ -748,7 +751,14 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
     ),
     (
         "video",
-        &["at_end", "hint", "tiles", "tiles_layout", "tile_sound"],
+        &[
+            "at_end",
+            "hint",
+            "tiles",
+            "tiles_layout",
+            "tile_sound",
+            "tile_fill",
+        ],
     ),
     ("grid", &["video_slideshow"]),
     ("ipc", &["server"]),
@@ -1029,6 +1039,15 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         w,
     ))
     .unwrap_or(TileSound::Focused);
+    cfg.video_tile_fill_pause = section_choice(
+        &table,
+        "video",
+        "tile_fill",
+        &["pause", "play"],
+        "pause",
+        label,
+        w,
+    ) == "pause";
     cfg.grid_video_slideshow = grid_slideshow_from_toml(&table, label, w);
     cfg.ipc_server_auto =
         section_choice(&table, "ipc", "server", &["off", "auto"], "off", label, w) == "auto";
@@ -3142,6 +3161,9 @@ mod tests {
         assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
         assert_eq!(cfg.video_tiles, 4);
         assert_eq!(cfg.video_tile_sound, TileSound::All);
+        assert!(cfg.video_tile_fill_pause);
+        let play = parse("[video]\ntile_fill = \"play\"\n", "t");
+        assert!(!play.video_tile_fill_pause && play.warnings.is_empty());
         // T-170's two (D-229)
         for (name, kind) in [
             ("centre", crate::collage::Layout::Centre),

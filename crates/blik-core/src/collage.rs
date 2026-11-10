@@ -421,6 +421,31 @@ fn best_tiles(area: Pane, aspects: &[f32], gap: f32) -> Vec<Pane> {
     best.map(|b| b.2).unwrap_or_default()
 }
 
+/// The big tile's shares of the width alt+] and alt+[ step through (T-226, D-276).
+pub const BIG_SHARES: [f32; 5] = [1.0 / 2.0, 3.0 / 5.0, 2.0 / 3.0, 3.0 / 4.0, 4.0 / 5.0];
+
+/// The first video in a big cell on the left at `share` of the width, the others stacked in the column
+/// beside it, each fit inside its cell (T-226, D-276).
+pub fn big_share(area: Pane, aspects: &[f32], share: f32, gap: f32) -> Vec<Pane> {
+    let aspects: Vec<f32> = aspects.iter().map(|a| clean_aspect(*a)).collect();
+    let n = aspects.len();
+    if n == 0 || area.w <= 0.0 || area.h <= 0.0 {
+        return vec![Pane::new(area.x, area.y, 0.0, 0.0); n];
+    }
+    if n == 1 {
+        return vec![fit_in(area, aspects[0])];
+    }
+    let bw = ((area.w - gap) * share.clamp(0.1, 0.95)).floor();
+    let cw = area.w - gap - bw;
+    let k = n - 1;
+    let ch = (area.h - gap * (k as f32 - 1.0)) / k as f32;
+    let mut cells = vec![Pane::new(area.x, area.y, bw, area.h)];
+    cells.extend(
+        (0..k).map(|i| Pane::new(area.x + bw + gap, area.y + i as f32 * (ch + gap), cw, ch)),
+    );
+    fit_cells(&cells, &aspects)
+}
+
 /// A direction for the cursor (up / down / left / right on the screen).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dir {
@@ -484,6 +509,33 @@ pub fn playing_cells(videos: &[bool], cursor: Option<usize>, cap: usize) -> Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn big_share_puts_the_first_video_large_beside_a_column_of_the_rest() {
+        let area = Pane::new(0.0, 0.0, 1600.0, 900.0);
+        let aspects = [16.0 / 9.0; 3];
+        for share in BIG_SHARES {
+            let r = big_share(area, &aspects, share, 4.0);
+            assert_eq!(r.len(), 3);
+            // the big one is wider than the others and within its share; the column is on its right
+            assert!(
+                r[0].w <= (1600.0 - 4.0) * share + 0.5,
+                "{share}: {:?}",
+                r[0]
+            );
+            assert!(r[0].w > r[1].w && r[1].w == r[2].w, "{share}: {r:?}");
+            assert!(
+                r[1].x >= r[0].x + r[0].w && r[2].y > r[1].y,
+                "{share}: {r:?}"
+            );
+        }
+        // a larger share, a larger big tile
+        let w = |s: f32| big_share(area, &aspects, s, 4.0)[0].w;
+        assert!(w(BIG_SHARES[0]) < w(BIG_SHARES[2]) && w(BIG_SHARES[2]) < w(BIG_SHARES[4]));
+        // one video takes the area, none gives none
+        assert_eq!(big_share(area, &aspects[..1], 0.5, 4.0).len(), 1);
+        assert!(big_share(area, &[], 0.5, 4.0).is_empty());
+    }
 
     const AREA: Pane = Pane {
         x: 10.0,

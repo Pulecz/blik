@@ -4243,7 +4243,7 @@ def tileorder_part(rig, kb):
         check("tileorder: alt+b in best gives the focused third tile place 1, the focus with it",
               big and moved(mark)[0] == (3, 1) and at0, (moved(mark), tile_rects(w)[0]))
         mark = len(w.out)
-        tap("alt+shift+right")
+        tap("alt+shift+Right")
         wait_for(lambda: moved(mark), 3)
         m = moved(mark)
         follows = wait_for(lambda: m and tile_rects(w)[0] == m[0][1] - 1, 3)
@@ -4273,6 +4273,97 @@ def tileorder_part(rig, kb):
         mine = wait_for(lambda: own.get("focused") is True, 3)
         check("tileorder: `blik tile_big` on a tile's own socket moves that tile to the middle, its socket its own",
               bool(m) and m[0] == (other, 2) and mine, (m, other, own.get("focused")))
+    finally:
+        for ip in ipcs:
+            ip.close()
+        w.stop()
+        for h in helpers:
+            h.stop()
+
+
+def tilesize_part(rig, kb):
+    """T-226 (D-276): a fill holds the other tiles: under `tile_sound = "all"` alt+enter pauses and mutes them, and
+    alt+enter again gives each its own pause and mute back (a tile the user paused stays paused, one the user muted
+    stays muted); alt+] makes the focused tile the big one beside a column of the rest and steps its share 50 ..
+    80 % (no further), alt+[ steps back to the layout, alt+l from a share returns to the layout it left;
+    `["blik", "tile_grow"]` on a tile's own socket makes that tile the big one."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "tilesize"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    clips = [folder / f"z{i + 1}.mkv" for i in range(3)]
+    for c in clips:
+        sound_clip(c, "1280x720")
+    env = rig.env_for("blik-video-tilesize", fresh=True)
+    cfg = str(config("tilesize", '\n[video]\nat_end = "stay"\ntile_sound = "all"\n'))
+    win = folder / "w.sock"
+    socks = [folder / f"t{k}.sock" for k in range(1, 4)]
+    w = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
+    helpers, ipcs = [], []
+
+    def tap(k):
+        if not has_focus(drv, w):
+            raise RuntimeError(f"tilesize: blik is not focused - {k} not sent")
+        kb.tap(k)
+
+    def label():
+        lines = [x for x in w.lines("blik: tiles ") if " focus " in x]
+        m = re.match(r"blik: tiles \d+ (\w+) focus", lines[-1]) if lines else None
+        return m.group(1) if m else None
+
+    try:
+        ipcs.append(Ipc(win, timeout=10))
+        for k, c in enumerate(clips, 1):
+            helpers.append(Proc([str(BLIK), f"--tile-into={win}", "--config", cfg,
+                                 f"--input-ipc-server={socks[k - 1]}", str(c)], env))
+            wait_for(lambda: len(tile_rects(w)[2]) == k, 20)
+        own = [Ipc(sk, timeout=10) for sk in socks]
+        ipcs.extend(own)
+        wait_for(lambda: all((o.get("time-pos") or -1) > 1.0 for o in own), 20)
+        wait_for(lambda: has_focus(drv, w), 10)
+        own[1].cmd("set_property", "pause", True)
+        own[2].cmd("set_property", "mute", True)
+        for _ in range(3):
+            if tile_rects(w)[0] == 0:
+                break
+            tap("Tab")
+            time.sleep(0.5)
+        time.sleep(0.5)
+        state = lambda: [(o.get("pause"), o.get("mute")) for o in own]  # noqa: E731
+        mark = len(w.out)
+        tap("alt+Return")
+        held = wait_for(lambda: state()[1:] == [(True, True), (True, True)], 3)
+        during = state()
+        check("tilesize: a fill pauses and mutes the other tiles, the filled one plays",
+              held and during[0][0] is False and "blik: tiles held 2" in w.out[mark:], (during, w.out[mark:][-4:]))
+        tap("alt+Return")
+        back = wait_for(lambda: state()[1:] == [(True, False), (False, True)], 3)
+        check("tilesize: leaving the fill gives each tile its own pause and mute back",
+              back, (during, state()))
+        widths = []
+        for k in range(6):
+            tap("alt+bracketright")
+            time.sleep(0.6)
+            widths.append((label(), tile_rects(w)[2][0][2] if tile_rects(w)[2] else None))
+        names = [x[0] for x in widths]
+        check("tilesize: alt+] gives the focused tile the big place, its share 50 60 67 75 80 and no further",
+              names == ["share50", "share60", "share67", "share75", "share80", "share80"]
+              and all(widths[i][1] < widths[i + 1][1] for i in range(4)) and tile_rects(w)[0] == 0, widths)
+        for k in range(5):
+            tap("alt+bracketleft")
+            time.sleep(0.4)
+        back_to = label()
+        tap("alt+bracketright")
+        time.sleep(0.5)
+        tap("alt+l")
+        time.sleep(0.5)
+        check("tilesize: alt+[ steps back to the layout; alt+l from a share returns to the layout it left",
+              back_to == "grid" and label() == "grid", (back_to, label()))
+        mark = len(w.out)
+        own[2].cmd("blik", "tile_grow")
+        moved = wait_for(lambda: any(re.match(r"blik: tile 3 to place 1", x) for x in w.out[mark:]), 3)
+        check("tilesize: `blik tile_grow` on a tile's own socket makes that tile the big one",
+              moved and wait_for(lambda: label() == "share50", 3), (label(), w.out[mark:][-4:]))
     finally:
         for ip in ipcs:
             ip.close()
@@ -4315,6 +4406,8 @@ PART_AREAS = {
     "signal": _TILES + [_MAIN, "crates/blik/src/signals.rs"],
     "info": [_VIDEO, _MAIN, "crates/blik-core/src/input.rs", "crates/blik-core/src/config.rs"],
     "tileorder": _TILES + ["crates/blik-core/src/input.rs", "crates/blik-core/src/collage.rs"],
+    "tilesize": _TILES + ["crates/blik-core/src/input.rs", "crates/blik-core/src/collage.rs",
+                          "crates/blik-core/src/config.rs"],
     # input.rs: the collage's keys on a video (collage_video_takes, w on a video, D-264)
     "collagevideo": [_VIDEO, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
                      "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
@@ -4323,8 +4416,8 @@ PART_AREAS = {
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesock", "tilehttp", "viewtile", "viewmem",
-              "thumbnames", "logfile", "redraw", "arustiles", "tilechurn", "mute", "signal", "info", "tileorder", "collagevideo",
-              "cc0")
+              "thumbnames", "logfile", "redraw", "arustiles", "tilechurn", "mute", "signal", "info", "tileorder", "tilesize",
+              "collagevideo", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem")
 
 
@@ -4407,6 +4500,7 @@ def main():
                  "signal": lambda: signal_part(rig),
                  "info": lambda: info_part(rig, kb),
                  "tileorder": lambda: tileorder_part(rig, kb),
+                 "tilesize": lambda: tilesize_part(rig, kb),
                  "collagevideo": lambda: collagevideo_part(rig, kb, ptr),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0, load, parity and viewmem

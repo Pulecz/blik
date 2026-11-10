@@ -34,6 +34,8 @@ pub(crate) struct TilesCfg {
     pub(crate) count: usize,
     pub(crate) layout: Layout,
     pub(crate) sound: TileSound,
+    /// `[video] tile_fill = "pause"` (D-276): a fill pauses and mutes the other tiles.
+    pub(crate) fill_pauses: bool,
 }
 
 /// A tile's own mpv flags (T-178, D-232): the window's command line for its first tiles, a helper's
@@ -102,6 +104,16 @@ struct Tile {
     view: Option<Box<App>>,
     /// Its own mute under `tile_sound = "focused"` (T-223, D-269): the user's m holds across focus moves.
     own_mute: video::OwnMute,
+    /// Paused (and muted) for another tile's fill (T-226, D-276): what to give back on return.
+    held: Option<Held>,
+}
+
+/// A tile held for another tile's fill: whether it was paused already, and its mute when blik muted it
+/// (`tile_sound = "all"`; under "focused" the focus already mutes it).
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Held {
+    paused: bool,
+    muted: Option<bool>,
 }
 
 impl Tile {
@@ -120,6 +132,7 @@ impl Tile {
             flags: OwnFlags::default(),
             view: None,
             own_mute: video::OwnMute::default(),
+            held: None,
         }
     }
 
@@ -164,6 +177,13 @@ pub(crate) struct Tiles {
     sound_for: Option<usize>,
     /// The tile a mouse button went down on: its release goes there too.
     pressed: Option<usize>,
+    /// alt+] / alt+[ (T-226, D-276): the big tile's share of the width, an index into
+    /// `collage::BIG_SHARES`; None = the layout.
+    share: Option<usize>,
+    /// `[video] tile_fill = "pause"`: a fill holds the other tiles (D-276).
+    fill_pauses: bool,
+    /// `tile_sound = "all"`: a held tile is muted too (under "focused" the focus mutes it).
+    sound_all: bool,
     area: Option<egui::Rect>,
     printed: String,
 }
@@ -186,7 +206,8 @@ impl Tiles {
     /// the owner's screen was a 14 px corner text for 1.5 s over a bright clip and went unseen (H-97).
     /// A set to the layout already shown says nothing (a media library organizer sets it once per tile).
     pub(crate) fn set_layout(&mut self, layout: Layout, verbose: bool) -> Option<String> {
-        if layout == self.layout {
+        let had_share = self.share.take().is_some();
+        if layout == self.layout && !had_share {
             return None;
         }
         self.layout = layout;
@@ -236,7 +257,84 @@ impl Tiles {
         self.sound_for = None;
         self.pressed = None;
         if self.tiles.len() < 2 {
-            self.filled = false;
+            self.set_fill(false, verbose);
+        } else if self.filled {
+            // the filled tile closed: the tile that now has the focus fills, and plays
+            self.release(self.focus);
+        }
+    }
+
+    /// A fill on or off (alt+enter, a double click, Esc, the last but one close). Under
+    /// `tile_fill = "pause"` the other tiles are held while it lasts and given back after (D-276).
+    fn set_fill(&mut self, on: bool, verbose: bool) {
+        let on = on && self.tiles.len() > 1;
+        if on == self.filled {
+            return;
+        }
+        self.filled = on;
+        if verbose {
+            println!("blik: tile fill {}", if on { "on" } else { "off" });
+        }
+        for i in 0..self.tiles.len() {
+            if on && i != self.focus {
+                self.hold(i);
+            } else if !on {
+                self.release(i);
+            }
+        }
+        if verbose && self.fill_pauses {
+            let held = self.tiles.iter().filter(|t| t.held.is_some()).count();
+            println!("blik: tiles held {held}");
+        }
+    }
+
+    /// Pause (and under `tile_sound = "all"` mute) tile `i` for another tile's fill, keeping what it
+    /// had; nothing under `tile_fill = "play"`, or for a view tile, which keeps its own state.
+    fn hold(&mut self, i: usize) {
+        let (pauses, all) = (self.fill_pauses, self.sound_all);
+        let Some(tile) = self.tiles.get_mut(i) else {
+            return;
+        };
+        if !pauses || tile.held.is_some() {
+            return;
+        }
+        let Some(v) = tile.video.as_ref() else {
+            return;
+        };
+        let held = Held {
+            paused: v.paused() == Some(true),
+            muted: all.then(|| v.muted() == Some(true)),
+        };
+        v.set_soon("pause", "yes");
+        if all {
+            v.set_soon("mute", "yes");
+        }
+        tile.held = Some(held);
+    }
+
+    /// Give tile `i` back its own pause and mute after a fill.
+    fn release(&mut self, i: usize) {
+        let Some(tile) = self.tiles.get_mut(i) else {
+            return;
+        };
+        let Some(held) = tile.held.take() else {
+            return;
+        };
+        if let Some(v) = tile.video.as_ref() {
+            if !held.paused {
+                v.set_soon("pause", "no");
+            }
+            if let Some(m) = held.muted {
+                v.set_soon("mute", if m { "yes" } else { "no" });
+            }
+        }
+    }
+
+    /// The layout's name in the verbose line, `share60` while alt+] holds a share.
+    fn layout_label(&self) -> String {
+        match self.share {
+            Some(i) => format!("share{}", (collage::BIG_SHARES[i] * 100.0).round() as u32),
+            None => self.layout.name().to_string(),
         }
     }
 
@@ -383,6 +481,9 @@ impl App {
             quitting: false,
             sound_for: None,
             pressed: None,
+            share: None,
+            fill_pauses: self.tiles_cfg.fill_pauses,
+            sound_all: self.tiles_cfg.sound == TileSound::All,
             area: None,
             printed: String::new(),
         });
@@ -565,7 +666,10 @@ impl App {
                     .unwrap_or(UNKNOWN_ASPECT)
             })
             .collect();
-        let panes = collage::layout(t.layout, to_pane(area), &aspects, GAP);
+        let panes = match t.share {
+            Some(i) => collage::big_share(to_pane(area), &aspects, collage::BIG_SHARES[i], GAP),
+            None => collage::layout(t.layout, to_pane(area), &aspects, GAP),
+        };
         for (tile, p) in t.tiles.iter_mut().zip(&panes) {
             tile.rect = to_rect(*p);
         }
@@ -574,7 +678,7 @@ impl App {
             let line = format!(
                 "blik: tiles {} {} focus {n}{}: {}",
                 t.tiles.len(),
-                t.layout.name(),
+                t.layout_label(),
                 if t.filled { " filled" } else { "" },
                 panes
                     .iter()
@@ -670,10 +774,42 @@ impl App {
                 }
             }
             Command::TileFill => {
-                t.filled = !t.filled && len > 1;
-                if verbose {
-                    println!("blik: tile fill {}", if t.filled { "on" } else { "off" });
+                let on = !t.filled;
+                t.set_fill(on, verbose);
+            }
+            Command::TileGrow | Command::TileShrink => {
+                if cmd == Command::TileGrow {
+                    t.swap_focused(0, verbose);
+                    t.share = Some(
+                        t.share
+                            .map_or(0, |i| (i + 1).min(collage::BIG_SHARES.len() - 1)),
+                    );
+                } else {
+                    t.share = t.share.and_then(|i| i.checked_sub(1));
                 }
+                let line = match t.share {
+                    Some(i) => format!(
+                        "tiles: the big tile {:.0} % of the width",
+                        collage::BIG_SHARES[i] * 100.0
+                    ),
+                    None => format!("tiles: layout {}", t.layout.name()),
+                };
+                if verbose {
+                    println!("blik: tiles size {}", t.layout_label());
+                }
+                self.status = Some(line);
+                ctx.request_repaint();
+                return;
+            }
+            Command::TilesLayout if t.share.is_some() => {
+                // alt+l from a share goes back to the layout it left (D-276)
+                t.share = None;
+                if verbose {
+                    println!("blik: tiles layout {}", t.layout.name());
+                }
+                self.status = Some(format!("tiles: layout {}", t.layout.name()));
+                ctx.request_repaint();
+                return;
             }
             Command::TilesLayout => {
                 let next = t.layout.next_tile_layout();
@@ -696,6 +832,12 @@ impl App {
                 println!("blik: tile focus {}", f.n);
             }
         }
+        // a filled window shows the focused tile: the one it leaves is held, the one it shows plays
+        if t.filled && t.focus != before && before < t.tiles.len() {
+            let now = t.focus;
+            t.hold(before);
+            t.release(now);
+        }
         ctx.request_repaint();
     }
 
@@ -713,10 +855,7 @@ impl App {
         let verbose = self.verbose;
         match self.video_tiles.as_mut() {
             Some(t) if t.filled => {
-                t.filled = false;
-                if verbose {
-                    println!("blik: tile fill off");
-                }
+                t.set_fill(false, verbose);
                 true
             }
             _ => false,
@@ -831,10 +970,8 @@ impl App {
                 }
                 t.focus = i;
                 if resp.double_clicked() && t.tiles.len() > 1 {
-                    t.filled = !t.filled;
-                    if verbose {
-                        println!("blik: tile fill {}", if t.filled { "on" } else { "off" });
-                    }
+                    let on = !t.filled;
+                    t.set_fill(on, verbose);
                 }
             }
         }
@@ -1212,7 +1349,9 @@ mod socket {
                     | blik_core::Command::TileMoveLeft
                     | blik_core::Command::TileMoveRight
                     | blik_core::Command::TileMoveUp
-                    | blik_core::Command::TileMoveDown),
+                    | blik_core::Command::TileMoveDown
+                    | blik_core::Command::TileGrow
+                    | blik_core::Command::TileShrink),
                 ) => {
                     if let Some(t) = self.video_tiles.as_mut() {
                         if let Some(i) = t.tiles.iter().position(|x| x.n == n) {
@@ -1338,6 +1477,9 @@ mod tests {
             quitting: false,
             sound_for: None,
             pressed: None,
+            share: None,
+            fill_pauses: true,
+            sound_all: false,
             area: None,
             printed: String::new(),
         }
@@ -1390,6 +1532,24 @@ mod tests {
             (t.tiles.iter().map(|x| x.n).collect::<Vec<_>>(), t.focus),
             (vec![2, 3, 1], 1)
         );
+    }
+
+    #[test]
+    fn a_share_names_itself_and_a_layout_set_leaves_it() {
+        let cells = [r(0.0, 0.0, 10.0, 10.0), r(10.0, 0.0, 10.0, 10.0)];
+        let mut t = tiles_of(&cells);
+        assert_eq!(t.layout_label(), "grid");
+        t.share = Some(1);
+        assert_eq!(t.layout_label(), "share60");
+        // the same layout set again still leaves the share (the socket's blik-tiles-layout)
+        assert!(t.set_layout(Layout::Grid, false).is_some());
+        assert_eq!((t.share, t.layout_label()), (None, "grid".to_string()));
+        assert!(t.set_layout(Layout::Grid, false).is_none());
+        // a fill with no started cores holds none and leaves no trace
+        t.set_fill(true, false);
+        assert!(t.filled && t.tiles.iter().all(|x| x.held.is_none()));
+        t.set_fill(false, false);
+        assert!(!t.filled);
     }
 
     #[test]

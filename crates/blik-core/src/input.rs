@@ -134,6 +134,11 @@ pub enum Command {
     TileMoveRight,
     TileMoveUp,
     TileMoveDown,
+    /// The focused tile the big one beside a column of the others, its share of the width one step
+    /// larger: 1/2, 3/5, 2/3, 3/4, 4/5 (T-226, D-276).
+    TileGrow,
+    /// One step smaller; from 1/2 back to the layout.
+    TileShrink,
     /// The slideshow interval `[view] slideshow_step` seconds longer / shorter (mpv's `[` / `]`).
     SlideshowSlower,
     SlideshowFaster,
@@ -390,6 +395,8 @@ impl Command {
             Command::TileMoveRight => "tile_move_right",
             Command::TileMoveUp => "tile_move_up",
             Command::TileMoveDown => "tile_move_down",
+            Command::TileGrow => "tile_grow",
+            Command::TileShrink => "tile_shrink",
             Command::SlideshowSlower => "slideshow_slower",
             Command::SlideshowFaster => "slideshow_faster",
             Command::SlideshowShuffle => "slideshow_shuffle",
@@ -481,7 +488,7 @@ impl Command {
             | CollageSlideshowMode | CollageOpen => "collage",
             TilesToggle | TileNext | TilePrev | TileLeft | TileRight | TileUp | TileDown
             | TileFill | TileClose | TilesLayout | TileBig | TileMoveLeft | TileMoveRight
-            | TileMoveUp | TileMoveDown => "tiles",
+            | TileMoveUp | TileMoveDown | TileGrow | TileShrink => "tiles",
             Trash
             | DeletePermanent
             | MarkToggle
@@ -632,6 +639,8 @@ impl FromStr for Command {
             "tile_move_right" => Command::TileMoveRight,
             "tile_move_up" => Command::TileMoveUp,
             "tile_move_down" => Command::TileMoveDown,
+            "tile_grow" => Command::TileGrow,
+            "tile_shrink" => Command::TileShrink,
             "slideshow_slower" => Command::SlideshowSlower,
             "slideshow_faster" => Command::SlideshowFaster,
             "slideshow_shuffle" => Command::SlideshowShuffle,
@@ -1567,6 +1576,9 @@ impl Keymap {
             (as_(Right), TileMoveRight),
             (as_(Up), TileMoveUp),
             (as_(Down), TileMoveDown),
+            // the size (T-226, D-276): mpv 0.41 binds no Alt+[ and no Alt+]
+            (a(Char(']')), TileGrow),
+            (a(Char('[')), TileShrink),
             (s(Char('w')), TilesToggle),
             (p(F(10)), MenuBar),
             (p(F(11)), ToggleFullscreen),

@@ -1081,6 +1081,7 @@ impl App {
             count: loaded.video_tiles,
             layout: loaded.video_tiles_layout,
             sound: loaded.video_tile_sound,
+            fill_pauses: loaded.video_tile_fill_pause,
         };
         #[cfg(feature = "video")]
         let video_setup = seed.video_setup.clone();
@@ -4661,7 +4662,9 @@ impl App {
             | Command::TileMoveLeft
             | Command::TileMoveRight
             | Command::TileMoveUp
-            | Command::TileMoveDown => {
+            | Command::TileMoveDown
+            | Command::TileGrow
+            | Command::TileShrink => {
                 #[cfg(feature = "video")]
                 self.tiles_command(cmd, ctx);
                 #[cfg(not(feature = "video"))]
