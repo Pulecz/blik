@@ -70,3 +70,13 @@ PARTS=tiles,tilesock,viewtile just video-test                 # the sound follow
 
 Results: on 0.6.79 the single-video checks PASS and every tiles check after the first FAILs (back
 on the muted tile: mute no); on the fix 8/8. tiles, tilesock and viewtile 66/66 on the fix.
+
+## The release (0.6.80)
+The package's check() passed 560 tests. installed-test on the package's binary: chrome 33/33,
+dialog 31/31, video 307/307 in 469 s (arustiles 61, tools 60, keys 57, collagevideo 53, mute 31;
+main.rs's change brought tools and containers back in), past D-231's 5 minutes; the trim waits on
+T-221 as the owner asked (2026-11-10). h120's scripted and minimal routes replayed on the package
+with a stand-in `[a media library organizer]` profile (uosc + thumbfast): CHECK ok both; the tiles' mute read over the
+window socket True / False / True / False along the steps, the single video's True after the
+seekbar clicks; a `/` in the notes asked again; no path in either log. The first replay found the
+runs' sockets too long for a deep HOME (SUN_LEN); they sit in `$XDG_RUNTIME_DIR` now.

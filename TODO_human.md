@@ -22,6 +22,14 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-120** (2026-11-10, T-223) blik 0.6.80 keeps a tile's own mute: two short blik runs with
+  a media library organizer's mpv profile on two public test clips (with sound) from the repo: two tiles (m, the other
+  tile's seekbar, back: still silent; m again: sound) and one video (m, seekbar clicks: still
+  silent). Install first:
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.80-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h120.sh` (each step's keys are printed
+     before it; a yes or no after each run)
+  Report back: "done".
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
