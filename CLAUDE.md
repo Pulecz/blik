@@ -298,7 +298,7 @@ The video batch: SIGTERM / SIGINT / SIGHUP quit as q does (T-204, journal 0279);
 own info, shift+i mpv's stats page (T-211, D-274, journal 0280: libmpv refuses an OSD-string observe);
 tile order alt+b / alt+shift+arrows (T-225, D-275, journal 0281); tile size alt+] / alt+[ and a fill
 that pauses the others (T-226, D-276, journal 0282); T-201 / T-206 measured, no change (B-70, journal
-0283; the fleet's B-71 asked) = 0.6.82 for H-122.
+0283; the fleet's B-71 asked) = 0.6.82 TAGGED (H-122).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

@@ -22,14 +22,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-122** (2026-11-10, T-211, T-225, T-226, T-204; v0.6.82) Install 0.6.82 and check the video
-  batch on three public test clips: `i` on a playing video shows blik's own info panel and
-  shift+i mpv's stats page; in the tiles alt+b moves the focused tile to the first place, alt+]
-  makes it the big one beside a column of the others, and alt+enter fills the window while the
-  other two pause. (SIGTERM quitting as q does needs no hands: its checks passed headless.)
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.82-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h122.sh`
-  Report back: "done".
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
