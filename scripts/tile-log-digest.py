@@ -41,6 +41,9 @@ VOCAB = {
 CMDS = {"loadfile", "loadlist", "playlist-next", "playlist-prev", "playlist-play-index", "seek",
         "stop", "quit", "revert-seek", "frame-step", "frame-back-step", "playlist-clear",
         "playlist-remove", "playlist-shuffle", "set", "cycle", "add", "keypress", "script-message"}
+# properties whose sets get a line in the timeline (T-223: who unmuted, and when), the value only
+# when it is yes, no or a number
+SET_EVENTS = {"mute", "ao_mute", "volume", "pause", "fullscreen"}
 
 
 class Leak(Exception):
@@ -150,6 +153,9 @@ def digest(path):
                 if r:
                     name = r.group(1).replace("-", "_").replace("/", "_")
                     props[slot(name)] += 1
+                    if name in SET_EVENTS:
+                        v = re.match(r"Set property: [a-z_-]+=(yes|no|[0-9]+(\.[0-9]+)?) -> ", msg)
+                        events.append((ts, f"set {name}" + (f" {v.group(1)}" if v else "")))
                     continue
             if mod == "vo/libmpv" and "not being called or stuck" in msg:
                 counts["stuck"] += 1
@@ -187,6 +193,9 @@ SELFTEST_LOG = """\
 [   0.002][d][cplayer] Run command: loadfile, flags=64, args=[url="/home/user/Planted Four.mkv", flags="append"]
 [   0.003][v][cplayer] Set property: path=/home/user/Planted Name One.mkv -> 1
 [   0.003][v][cplayer] Set property: user-data/a media library organizer/title="Planted Name One" -> 1
+[   0.004][v][cplayer] Set property: mute -> 1
+[   0.004][v][cplayer] Set property: mute=no -> 1
+[   0.004][v][cplayer] Set property: volume=Planted -> 1
 [   0.004][i][cplayer] blik: render 1280x720 (new)
 [   0.010][e][ffmpeg] http: HTTP error 404 for http://example.invalid/Planted Name One.mp4
 [   0.011][w][stream_callback] Planted Name One could not be opened
@@ -247,6 +256,8 @@ def selftest():
         ("commands and properties by name only", "loadfile 4" in out and "loadlist 1" in out
          and "path 1" in out and "user_data_arus_title 1" in out),
         ("the error modules, a bad one as ?", "error ffmpeg" in out and "error ?" in out),
+        ("a mute set in the timeline, its value when yes / no, never another value",
+         "set mute\n" in out and "set mute no" in out and "set volume\n" in out and "mute 2" in out),
     ]
     bad = 0
     for what, ok in checks:
