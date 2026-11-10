@@ -22,6 +22,18 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-117** (2026-11-10, T-222) The digest of H-116's tile logs: what each tile's video did
+  (file starts, decoder reinits, hardware decoding or its fallback, stuck renders), numbers and
+  mpv's own words only, never a name or URL; it stops and prints nothing if a line would hold
+  anything else.
+  1. `cd ~/playground/claude/image_viewer_organizator`
+  2. `python -I scripts/tile-log-digest.py --last 13 > ~/tmp/blik_test/tile-digest.txt; echo "exit $?"`
+     (the 13 newest blik tile logs in ~/.local/state/a media library organizer/players: the ones h116 read, unless
+     you played tiles in a media library organizer since; then say so)
+  3. Check it yourself: `grep -n -E '[A-Z]|http|\.[a-z]' ~/tmp/blik_test/tile-digest.txt`
+     prints nothing (no capital letter, URL or file extension).
+  Report back: "done" (the session reads ~/tmp/blik_test/tile-digest.txt), or the exit code if
+  it is not 0.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
