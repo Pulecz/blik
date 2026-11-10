@@ -1401,6 +1401,8 @@ impl Keymap {
             (p(F(2)), RenameMarked),
             (p(Char('c')), ToggleCullArm),
             // folder tree (v0.5)
+            // T-106 (D-282): the selected picture's panel, short -> full -> off
+            (p(Char('i')), ToggleInfo),
             (p(Char('t')), ToggleTree),
             (p(Tab), TreeHop),
             (c(Char('r')), Recent),

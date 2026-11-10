@@ -40,6 +40,30 @@ pub enum InfoField {
     Zoom,
     Rotation,
     Frame,
+    /// T-106 (D-282): the EXIF camera (Make + Model), lens, exposure time, f-number, ISO, focal
+    /// length and capture date; the XMP sidecar's rating and label; the plugins' lines, the histogram
+    /// and the swatches, at this place.
+    Camera,
+    Lens,
+    Exposure,
+    Aperture,
+    Iso,
+    Focal,
+    Taken,
+    Rating,
+    Label,
+    Plugins,
+}
+
+impl InfoField {
+    /// A field read from the file's EXIF (once per picture, off the window thread).
+    pub fn reads_exif(self) -> bool {
+        use InfoField::*;
+        matches!(
+            self,
+            Camera | Lens | Exposure | Aperture | Iso | Focal | Taken
+        )
+    }
 }
 
 impl FromStr for InfoField {
@@ -56,15 +80,36 @@ impl FromStr for InfoField {
             "zoom" | "scale" => Ok(InfoField::Zoom),
             "rotation" | "rotate" => Ok(InfoField::Rotation),
             "frame" | "frames" => Ok(InfoField::Frame),
+            "camera" => Ok(InfoField::Camera),
+            "lens" => Ok(InfoField::Lens),
+            "exposure" | "shutter" => Ok(InfoField::Exposure),
+            "aperture" | "fnumber" => Ok(InfoField::Aperture),
+            "iso" => Ok(InfoField::Iso),
+            "focal" => Ok(InfoField::Focal),
+            "taken" => Ok(InfoField::Taken),
+            "rating" => Ok(InfoField::Rating),
+            "label" => Ok(InfoField::Label),
+            "plugins" => Ok(InfoField::Plugins),
             other => Err(format!("unknown info field '{other}'")),
         }
     }
 }
 
-/// The default `i` overlay fields (a superset of the pre-v0.4 overlay, adding file size).
+/// The default `i` overlay fields (a superset of the pre-v0.4 overlay, adding file size): the short
+/// view (T-106).
 pub fn default_info_fields() -> Vec<InfoField> {
     use InfoField::*;
     vec![Name, Index, Dims, Format, Size, Zoom, Rotation, Frame]
+}
+
+/// The full view's default (`[info] full_fields`, T-106, D-282): every short field, the path and
+/// mtime, the EXIF and XMP fields, then the plugins.
+pub fn default_full_info_fields() -> Vec<InfoField> {
+    use InfoField::*;
+    vec![
+        Name, Index, Path, Dims, Format, Size, MTime, Zoom, Rotation, Frame, Camera, Lens,
+        Exposure, Aperture, Iso, Focal, Taken, Rating, Label, Plugins,
+    ]
 }
 
 /// A line of a video's `i` overlay (T-211, D-274), `[info] video_fields`; the values come from
@@ -342,6 +387,9 @@ pub struct LoadedConfig {
     pub slideshow_loop: bool,
     /// Which fields the `i` info overlay shows, in order (`[info] fields`); default [`default_info_fields`].
     pub info_fields: Vec<InfoField>,
+    /// The second `i`, the full view (`[info] full_fields`, T-106); default
+    /// [`default_full_info_fields`].
+    pub info_full_fields: Vec<InfoField>,
     /// The same on a video (`[info] video_fields`, T-211); default [`default_video_info_fields`].
     pub video_info_fields: Vec<VideoInfoField>,
     /// Whether a plain left / right click in the viewer goes next / prev (`[mouse] click_navigates`, default
@@ -500,6 +548,7 @@ impl LoadedConfig {
             slideshow_secs: DEFAULT_SLIDESHOW_SECS,
             slideshow_loop: true,
             info_fields: default_info_fields(),
+            info_full_fields: default_full_info_fields(),
             video_info_fields: default_video_info_fields(),
             mouse_click_navigates: true,
             tree_counts: true,
@@ -705,7 +754,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "thumb_cache",
         ],
     ),
-    ("info", &["fields", "video_fields"]),
+    ("info", &["fields", "video_fields", "full_fields"]),
     ("mouse", &["click_navigates"]),
     (
         "tree",
@@ -913,6 +962,8 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     };
     cfg.slideshow_loop = section_bool(&table, "view", "slideshow_loop", true, label, w);
     cfg.info_fields = info_fields_from_toml(&table, label, w);
+    cfg.info_full_fields =
+        field_list_from_toml(&table, "full_fields", default_full_info_fields, label, w);
     cfg.video_info_fields =
         field_list_from_toml(&table, "video_fields", default_video_info_fields, label, w);
     cfg.mouse_click_navigates = section_bool(&table, "mouse", "click_navigates", true, label, w);
@@ -3372,6 +3423,36 @@ mod tests {
         let cfg = parse("[info]\nfields = [\"name\"]\n", "t");
         assert_eq!(cfg.video_info_fields, default_video_info_fields());
         assert_eq!(cfg.video_info_fields.len(), 12);
+    }
+
+    #[test]
+    fn full_info_fields_parse_warn_and_default() {
+        let mut w = Vec::new();
+        assert_eq!(
+            field_list_from_toml(
+                &table("[info]\nfull_fields = [\"camera\", \"ISO\", \"nope\", \"plugins\", \"shutter\"]\n"),
+                "full_fields",
+                default_full_info_fields,
+                "t",
+                &mut w,
+            ),
+            vec![
+                InfoField::Camera,
+                InfoField::Iso,
+                InfoField::Plugins,
+                InfoField::Exposure
+            ]
+        );
+        assert_eq!(w.len(), 1, "{w:?}");
+        assert!(w[0].contains("unknown info field 'nope'"), "{w:?}");
+        let full = default_full_info_fields();
+        assert_eq!(full.len(), 20);
+        assert!(
+            default_info_fields().iter().all(|f| full.contains(f)),
+            "full holds short"
+        );
+        assert_eq!(full.last(), Some(&InfoField::Plugins));
+        assert!(InfoField::Taken.reads_exif() && !InfoField::Rating.reads_exif());
     }
 
     #[test]

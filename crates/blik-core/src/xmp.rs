@@ -33,23 +33,34 @@ impl Sidecar {
     /// The `i` overlay's line, e.g. "XMP: rated 4 of 5, label Blue"; none when the sidecar holds
     /// neither a rating nor a label.
     pub fn line(&self) -> Option<String> {
-        let rating = match self.rating {
-            Some(-1) => Some("rejected".to_string()),
-            Some(r) if (1..=5).contains(&r) => Some(format!("rated {r} of 5")),
-            Some(r) if r != 0 => Some(format!("rating {r}")),
-            _ => None,
-        };
-        // at most 60 characters of a label (never a byte cut: a label is any UTF-8)
-        let label = self
-            .label
-            .as_ref()
-            .map(|l| format!("label {}", l.chars().take(60).collect::<String>()));
-        match (rating, label) {
+        match (self.rating_line(), self.label_line()) {
             (None, None) => None,
             (Some(r), None) => Some(format!("XMP: {r}")),
             (None, Some(l)) => Some(format!("XMP: {l}")),
             (Some(r), Some(l)) => Some(format!("XMP: {r}, {l}")),
         }
+    }
+}
+
+impl Sidecar {
+    /// The `i` panel's `rating` field (T-106): "rated 4 of 5", "rejected", "rating 7" (an out of range
+    /// value as it is); none for 0 or no rating.
+    pub fn rating_line(&self) -> Option<String> {
+        match self.rating {
+            Some(-1) => Some("rejected".to_string()),
+            Some(r) if (1..=5).contains(&r) => Some(format!("rated {r} of 5")),
+            Some(r) if r != 0 => Some(format!("rating {r}")),
+            _ => None,
+        }
+    }
+
+    /// The `i` panel's `label` field (T-106): "label Blue", at most 60 characters of it (never a byte
+    /// cut: a label is any UTF-8).
+    pub fn label_line(&self) -> Option<String> {
+        self.label
+            .as_ref()
+            .filter(|l| !l.trim().is_empty())
+            .map(|l| format!("label {}", l.chars().take(60).collect::<String>()))
     }
 }
 
@@ -304,5 +315,25 @@ mod tests {
             s.line().unwrap(),
             format!("XMP: label {}", "\u{e9}".repeat(60))
         );
+    }
+
+    #[test]
+    fn rating_and_label_lines_for_the_info_fields() {
+        let s = |rating, label: Option<&str>| Sidecar {
+            rating,
+            label: label.map(str::to_string),
+        };
+        assert_eq!(
+            s(Some(4), None).rating_line().as_deref(),
+            Some("rated 4 of 5")
+        );
+        assert_eq!(s(Some(-1), None).rating_line().as_deref(), Some("rejected"));
+        assert_eq!(s(Some(0), None).rating_line(), None);
+        assert_eq!(
+            s(None, Some("Blue")).label_line().as_deref(),
+            Some("label Blue")
+        );
+        assert_eq!(s(None, Some(" ")).label_line(), None);
+        assert_eq!(s(None, None).label_line(), None);
     }
 }

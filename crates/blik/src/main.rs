@@ -50,6 +50,7 @@ mod collage_video;
 mod compare;
 mod dialog;
 mod grid;
+mod info_view;
 #[cfg(feature = "ipc")]
 mod ipc;
 mod list_filter;
@@ -534,7 +535,7 @@ struct App {
     /// `[plugins] xmp` (T-096): the sidecar's rating and label in the `i` overlay (built in).
     show_xmp: bool,
     /// The sidecar line of the picture it was read for (None: no sidecar, or nothing in it).
-    xmp: Option<(ItemId, Option<String>)>,
+    xmp: Option<(ItemId, Option<blik_core::xmp::Sidecar>)>,
     /// `[plugins] wasm` and `phone` (T-095): the phone-processing line in the `i` overlay.
     #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
     show_phone: bool,
@@ -695,6 +696,17 @@ struct App {
     show_info: bool,
     /// Which fields the `i` overlay shows, in order (from `[info] fields`).
     info_fields: Vec<blik_core::InfoField>,
+    /// T-106 (D-282): the second `i` on a picture shows `[info] full_fields`.
+    info_full: bool,
+    info_full_fields: Vec<blik_core::InfoField>,
+    /// The EXIF facts of the picture they were read for (T-106), and the read on its thread.
+    info_facts: Option<(ItemId, Option<blik_core::stats::Facts>)>,
+    info_facts_rx: Option<(
+        ItemId,
+        std::sync::mpsc::Receiver<Option<blik_core::stats::Facts>>,
+    )>,
+    /// The picture panel's lines `--verbose` said last (`blik: picture info:` / `blik: grid info:`).
+    info_said: Option<Vec<String>>,
     /// The same on a video (`[info] video_fields`, T-211, D-274).
     #[cfg_attr(not(feature = "video"), allow(dead_code))]
     video_info_fields: Vec<blik_core::VideoInfoField>,
@@ -1163,6 +1175,7 @@ impl App {
                 .map_or(1, |d| d.as_nanos() as u64),
         );
         let info_fields = loaded.info_fields;
+        let info_full_fields = loaded.info_full_fields.clone();
         let video_info_fields = loaded.video_info_fields.clone();
         let mouse_click_navigates = loaded.mouse_click_navigates;
         let (sort, sort_reverse) = (loaded.sort, loaded.sort_reverse);
@@ -1403,6 +1416,11 @@ impl App {
             repaint_tally: RepaintTally::new(Instant::now()),
             show_info: false,
             info_fields,
+            info_full: false,
+            info_full_fields,
+            info_facts: None,
+            info_facts_rx: None,
+            info_said: None,
             video_info_fields,
             #[cfg(feature = "video")]
             video_info: None,
@@ -4899,12 +4917,7 @@ impl App {
             Command::TogglePlay => self.set_paused(!self.paused),
             Command::FramePrev => self.frame_step(-1),
             Command::FrameNext => self.frame_step(1),
-            Command::ToggleInfo => {
-                self.show_info = !self.show_info;
-                if self.verbose {
-                    println!("blik: info {}", if self.show_info { "on" } else { "off" });
-                }
-            }
+            Command::ToggleInfo => self.toggle_info(),
             Command::VideoStats => {
                 // on the tiles: the focused tile's mpv (T-231, D-278)
                 #[cfg(feature = "video")]
@@ -6445,6 +6458,7 @@ impl App {
         self.poll_sharpness();
         self.poll_filter();
         self.poll_rename();
+        self.poll_info_facts();
         self.poll_edit(&ctx);
         // Keys and the slideshow may have moved what a controller observes (T-063).
         #[cfg(feature = "ipc")]
@@ -7086,7 +7100,11 @@ impl App {
                     Value::Phone(r) => self.phone = Some((id, r)),
                 }
             }
-            if let (true, Some(id)) = (self.show_info, cur_id) {
+            let plugins_shown = self.show_info
+                && self
+                    .info_fields_now()
+                    .contains(&blik_core::InfoField::Plugins);
+            if let (true, Some(id)) = (plugins_shown, cur_id) {
                 let missing = |on: bool, have: Option<ItemId>| on && have != Some(id);
                 let mut kinds = Vec::new();
                 for (kind, on, have) in [
@@ -7149,21 +7167,10 @@ impl App {
             }
         }
 
-        // --- XMP sidecar (T-096): read once per picture, the first time the overlay shows it ---
-        if self.show_info && self.show_xmp {
-            let file = self
-                .playlist
-                .current()
-                .and_then(|it| it.source.path().map(Path::to_path_buf));
-            if let (Some(id), Some(path)) = (cur_id, file) {
-                if self.xmp.as_ref().map(|(i, _)| *i) != Some(id) {
-                    let line = blik_core::xmp::read_sidecar(&path).and_then(|s| s.line());
-                    if self.verbose {
-                        println!("blik: xmp sidecar {line:?}");
-                    }
-                    self.xmp = Some((id, line));
-                }
-            }
+        // --- the XMP sidecar (T-096) and the EXIF facts (T-106): once per picture, when a shown
+        // field needs them ---
+        if self.show_info {
+            self.info_wants(cur_id, &ctx);
         }
 
         // --- info overlay (toggle with `i`) ---
@@ -7176,16 +7183,27 @@ impl App {
                 let cur_dims = ready.as_ref().map(|r| r.full_dims);
                 let elapsed = self.elapsed_ms();
                 // One stat for the whole overlay, only if a field needs it (Size / MTime).
-                let needs_meta = self
-                    .info_fields
-                    .iter()
-                    .any(|f| matches!(f, F::Size | F::MTime));
+                let fields = self.info_fields_now();
+                let needs_meta = fields.iter().any(|f| matches!(f, F::Size | F::MTime));
                 let meta = needs_meta
                     .then(|| src.path().and_then(|p| std::fs::metadata(p).ok()))
                     .flatten();
                 let mut lines: Vec<String> = Vec::new();
-                for field in &self.info_fields {
+                for field in &fields {
                     let line = match field {
+                        F::Plugins => {
+                            lines.extend(self.plugin_lines(cur_id, &fields));
+                            None
+                        }
+                        f @ (F::Camera
+                        | F::Lens
+                        | F::Exposure
+                        | F::Aperture
+                        | F::Iso
+                        | F::Focal
+                        | F::Taken
+                        | F::Rating
+                        | F::Label) => self.file_info_line(*f, cur_id),
                         F::Name => Some(src.label()),
                         F::Index => Some(self.position_text()),
                         F::Path => Some(src.location()),
@@ -7232,70 +7250,17 @@ impl App {
                         lines.push(l);
                     }
                 }
-                #[cfg(feature = "wasm")]
-                if self.show_shake {
-                    match &self.shake {
-                        Some((id, Ok(l))) if Some(*id) == cur_id && !l.is_empty() => {
-                            lines.push(l.clone());
-                        }
-                        Some((id, Err(e))) if Some(*id) == cur_id => {
-                            lines.push(format!("shake: {e}"));
-                        }
-                        _ => {}
-                    }
-                }
-                #[cfg(feature = "wasm")]
-                if self.show_tilt {
-                    match &self.tilt {
-                        Some((id, Ok(Some(l)))) if Some(*id) == cur_id => lines.push(l.clone()),
-                        Some((id, Err(e))) if Some(*id) == cur_id => {
-                            lines.push(format!("tilt: {e}"));
-                        }
-                        _ => {}
-                    }
-                }
-                #[cfg(feature = "wasm")]
-                if self.show_assess {
-                    match &self.assess {
-                        Some((id, Ok(l))) if Some(*id) == cur_id => lines.push(l.clone()),
-                        Some((id, Err(e))) if Some(*id) == cur_id => {
-                            lines.push(format!("assess: {e}"));
-                        }
-                        _ => {}
-                    }
-                }
-                if let Some((id, Some(l))) = &self.xmp {
-                    if self.show_xmp && Some(*id) == cur_id {
-                        lines.push(l.clone());
-                    }
-                }
-                #[cfg(feature = "wasm")]
-                if self.show_screenshot {
-                    match &self.screenshot {
-                        Some((id, Ok(Some(l)))) if Some(*id) == cur_id => lines.push(l.clone()),
-                        Some((id, Err(e))) if Some(*id) == cur_id => {
-                            lines.push(format!("screenshot: {e}"));
-                        }
-                        _ => {}
-                    }
-                }
-                #[cfg(feature = "wasm")]
-                if self.show_phone {
-                    match &self.phone {
-                        Some((id, Ok(l))) if Some(*id) == cur_id && !l.is_empty() => {
-                            lines.push(l.clone());
-                        }
-                        Some((id, Err(e))) if Some(*id) == cur_id => {
-                            lines.push(format!("phone: {e}"));
-                        }
-                        _ => {}
-                    }
+                if self.verbose && self.info_said.as_ref() != Some(&lines) {
+                    println!("blik: picture info: {}", lines.join(" | "));
+                    self.info_said = Some(lines.clone());
                 }
                 if !lines.is_empty() {
                     info_bottom = draw_info_panel(painter, rect, &lines);
                 }
                 #[cfg(feature = "wasm")]
-                if self.show_histogram {
+                let plugins_here = fields.contains(&F::Plugins);
+                #[cfg(feature = "wasm")]
+                if self.show_histogram && plugins_here {
                     if let Some((id, res)) = &self.histogram {
                         if Some(*id) == cur_id {
                             info_bottom = draw_histogram(painter, rect, info_bottom, res);
@@ -7303,7 +7268,7 @@ impl App {
                     }
                 }
                 #[cfg(feature = "wasm")]
-                if self.show_colours {
+                if self.show_colours && plugins_here {
                     if let Some((id, res, told)) = &mut self.colours {
                         if Some(*id) == cur_id {
                             let row = draw_swatches(painter, rect, info_bottom, res);

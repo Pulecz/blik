@@ -45,6 +45,7 @@ impl FilterRun {
     }
 
     /// The files of the hidden pictures.
+    #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
     pub(crate) fn aside_paths(&self) -> Vec<PathBuf> {
         self.aside
             .iter()
@@ -228,6 +229,7 @@ impl App {
 
     /// The list's ids in its own order with the hidden ones in their places: shift+o's base when
     /// it starts while a filter hides pictures.
+    #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
     pub(crate) fn own_order_all(&self) -> Vec<ItemId> {
         let current: Vec<ItemId> = self.playlist.items().iter().map(|it| it.id).collect();
         if self.list_filter.aside.is_empty() {

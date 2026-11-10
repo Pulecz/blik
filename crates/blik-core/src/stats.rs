@@ -26,6 +26,10 @@ pub struct Facts {
     pub focal: Option<f64>,
     /// The f-number.
     pub aperture: Option<f64>,
+    /// The exposure time as EXIF gives it (numerator, denominator), T-106.
+    pub exposure: Option<(u32, u32)>,
+    /// The 35 mm equivalent focal length, T-106.
+    pub focal35: Option<u32>,
 }
 
 /// Read a file's facts: its first bytes for the format, the header for the size, EXIF for the rest.
@@ -74,6 +78,20 @@ pub fn facts(path: &Path) -> Result<Facts, String> {
             .and_then(|v| v.value.get_uint(0));
         f.focal = rational(&e, exif::Tag::FocalLength);
         f.aperture = rational(&e, exif::Tag::FNumber);
+        f.exposure = match e
+            .get_field(exif::Tag::ExposureTime, exif::In::PRIMARY)
+            .map(|f| &f.value)
+        {
+            Some(exif::Value::Rational(v)) => v
+                .first()
+                .filter(|r| r.denom != 0 && r.num != 0)
+                .map(|r| (r.num, r.denom)),
+            _ => None,
+        };
+        f.focal35 = e
+            .get_field(exif::Tag::FocalLengthIn35mmFilm, exif::In::PRIMARY)
+            .and_then(|f| f.value.get_uint(0))
+            .filter(|mm| *mm > 0);
     }
     Ok(f)
 }
@@ -175,6 +193,46 @@ pub fn camera_exif(fields: &str) -> bool {
             "Make" | "Model" | "ExposureTime" | "FocalLength" | "FocalLengthIn35mmFilm"
         )
     })
+}
+
+/// The `i` panel's line for an EXIF field (T-106, D-282): `camera` "Panasonic DMC-FZ1000", `lens`,
+/// `exposure` "1/250 s" or "2.5 s", `aperture` "f/2.8", `iso` "ISO 200", `focal` "35 mm" (with
+/// "(52 mm in 35 mm)" when the file has a different equivalent), `taken` "taken 2026-10-07
+/// 14:32:05". `None` for a field the file has no value for, or that is not an EXIF field.
+pub fn info_line(field: crate::InfoField, f: &Facts) -> Option<String> {
+    use crate::InfoField as F;
+    let num = |x: f64| {
+        let t = format!("{x:.1}");
+        t.strip_suffix(".0").map_or(t.clone(), str::to_string)
+    };
+    match field {
+        F::Camera => f.camera.clone(),
+        F::Lens => f.lens.clone(),
+        F::Exposure => f.exposure.map(|(n, d)| {
+            let secs = f64::from(n) / f64::from(d);
+            if secs >= 0.3 {
+                format!("{} s", num(secs))
+            } else {
+                format!("1/{} s", (1.0 / secs).round())
+            }
+        }),
+        F::Aperture => f.aperture.map(|a| format!("f/{}", num(a))),
+        F::Iso => f.iso.map(|i| format!("ISO {i}")),
+        F::Focal => f.focal.map(|mm| {
+            let eq = f
+                .focal35
+                .filter(|e| (f64::from(*e) - mm).abs() >= 1.0)
+                .map_or(String::new(), |e| format!(" ({e} mm in 35 mm)"));
+            format!("{} mm{eq}", num(mm))
+        }),
+        F::Taken => f.date.map(|d| {
+            format!(
+                "taken {:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+                d.year, d.month, d.day, d.hour, d.minute, d.second
+            )
+        }),
+        _ => None,
+    }
 }
 
 /// [`camera_exif`] on parsed EXIF (T-200's folder pass reads the bytes it already holds): a Make, a
@@ -567,5 +625,49 @@ mod tests {
     fn spread_is_min_lower_median_max() {
         assert_eq!(spread(&[3.0, 1.0, 2.0, 4.0]), Some((1.0, 2.0, 4.0)));
         assert_eq!(spread(&[]), None);
+    }
+
+    #[test]
+    fn info_lines_format_the_exif_fields() {
+        use crate::InfoField as F;
+        let f = Facts {
+            camera: Some("Panasonic DMC-FZ1000".into()),
+            lens: Some("LUMIX 25mm".into()),
+            exposure: Some((1, 250)),
+            aperture: Some(2.8),
+            iso: Some(200),
+            focal: Some(35.0),
+            focal35: Some(52),
+            date: Some(CaptureDate {
+                year: 2026,
+                month: 10,
+                day: 7,
+                hour: 14,
+                minute: 32,
+                second: 5,
+            }),
+            ..Facts::default()
+        };
+        let line = |field| info_line(field, &f);
+        assert_eq!(line(F::Camera).as_deref(), Some("Panasonic DMC-FZ1000"));
+        assert_eq!(line(F::Lens).as_deref(), Some("LUMIX 25mm"));
+        assert_eq!(line(F::Exposure).as_deref(), Some("1/250 s"));
+        assert_eq!(line(F::Aperture).as_deref(), Some("f/2.8"));
+        assert_eq!(line(F::Iso).as_deref(), Some("ISO 200"));
+        assert_eq!(line(F::Focal).as_deref(), Some("35 mm (52 mm in 35 mm)"));
+        assert_eq!(line(F::Taken).as_deref(), Some("taken 2026-10-07 14:32:05"));
+        assert_eq!(line(F::Name), None, "not an EXIF field");
+        // long exposures in seconds, f-numbers without a trailing .0, the equivalent only when it differs
+        let g = Facts {
+            exposure: Some((5, 2)),
+            aperture: Some(8.0),
+            focal: Some(50.0),
+            focal35: Some(50),
+            ..Facts::default()
+        };
+        assert_eq!(info_line(F::Exposure, &g).as_deref(), Some("2.5 s"));
+        assert_eq!(info_line(F::Aperture, &g).as_deref(), Some("f/8"));
+        assert_eq!(info_line(F::Focal, &g).as_deref(), Some("50 mm"));
+        assert_eq!(info_line(F::Camera, &Facts::default()), None);
     }
 }

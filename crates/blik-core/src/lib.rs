@@ -65,8 +65,8 @@ pub mod webp;
 pub mod xmp;
 
 pub use config::{
-    default_info_fields, default_video_info_fields, InfoField, LoadedConfig, Palette,
-    VideoInfoField,
+    default_full_info_fields, default_info_fields, default_video_info_fields, InfoField,
+    LoadedConfig, Palette, VideoInfoField,
 };
 pub use decode::{decode, DecodeError, Decoder, ImageDecoder};
 pub use edit::{

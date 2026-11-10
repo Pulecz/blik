@@ -52,6 +52,10 @@ focus guard. Three windows:
   order.
 - CO (T-232, D-280): a folder of blue, grey, red, green and yellow pictures: shift+o twice orders them
   by colour (red, yellow, green, blue, then the grey), shift+o again back to the folder's order.
+- IV (T-106, D-282): a JPEG with a camera's EXIF and a sidecar: the first i shows the short view
+  (no camera line, no plugin ran), the second the full one (camera, exposure, aperture, ISO, focal
+  length, capture date, rating, label), the third hides it; in the grid i shows the selected
+  picture's panel with its size from the header.
 - RN (T-227, D-281): three JPEGs with EXIF capture dates (one with an `.xmp` beside it) and a PNG
   without one: m on two, F2 shows the plan (2 images, 1 companion), Esc drops it (nothing moved);
   F2 again and Enter renames both and the sidecar by the default pattern, the list follows; u puts
@@ -187,6 +191,11 @@ def run(rig, kb):
             check(f"{name}: first paint", wait_for(lambda: b.line("blik: first-paint"), 15))
             if not check(f"{name}: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5)):
                 return None, None
+            # T-106: the plugins show in the full view, the second i
+            kb.tap("i")
+            wait_for(lambda: b.line("blik: info short"), 3)
+            if focused_pid(drv) != b.proc.pid:
+                raise RuntimeError(f"{name}: blik is not focused - the second i not sent")
             kb.tap("i")
             line = wait_for(lambda: b.line(want), 3)
             time.sleep(0.4)
@@ -649,6 +658,78 @@ def list_cases(rig, kb, drv):
     filter_cases(rig, kb, drv)
     colour_cases(rig, kb, drv)
     rename_cases(rig, kb, drv)
+    info_cases(rig, kb, drv)
+
+
+def info_cases(rig, kb, drv):
+    """IV (T-106): i's short, full and off on a picture with EXIF and a sidecar; the grid's panel."""
+    from PIL import Image, TiffImagePlugin  # noqa: PLC0415
+    folder = SCRATCH / "infoviews"
+    folder.mkdir(exist_ok=True)
+    for old in folder.iterdir():
+        old.unlink()
+    pic = folder / "cam.jpg"
+    exif = Image.Exif()
+    exif[0x010F] = "Panasonic"  # Make
+    exif[0x0110] = "DMC-FZ1000"  # Model
+    sub = exif.get_ifd(0x8769)
+    sub[0x829A] = TiffImagePlugin.IFDRational(1, 250)  # ExposureTime
+    sub[0x829D] = TiffImagePlugin.IFDRational(28, 10)  # FNumber
+    sub[0x8827] = 200  # ISOSpeedRatings
+    sub[0x920A] = TiffImagePlugin.IFDRational(35, 1)  # FocalLength
+    sub[0x9003] = "2026:10:07 14:32:05"  # DateTimeOriginal
+    Image.new("RGB", (640, 480), (90, 120, 150)).save(pic, exif=exif.tobytes())
+    xmp_sidecar(pic, rating=4, label="Blue")
+    env = rig.env_for("blik-IV", fresh=True)
+    conf = SCRATCH / "IV.toml"
+    conf.write_text('[ui]\nchrome = "minimal"\n')
+    b = Blik(env, "--config", str(conf), str(folder))
+
+    def tap(key):
+        if focused_pid(drv) != b.proc.pid:
+            raise RuntimeError(f"blik is not focused - {key} not sent")
+        kb.tap(key)
+
+    def after(key, prefix, timeout=5):
+        seen = len(b.out)
+        tap(key)
+        return wait_for(lambda: next((ln for ln in b.out[seen:] if ln.startswith(prefix)), None), timeout)
+
+    def panel(prefix, has, timeout=5):
+        """The newest panel line of `prefix` once it holds every item of `has` (the EXIF comes later)."""
+        def got():
+            lines = [ln for ln in b.out if ln.startswith(prefix)]
+            return lines[-1] if lines and all(h in lines[-1] for h in has) else None
+        return wait_for(got, timeout) or next((ln for ln in reversed(b.out) if ln.startswith(prefix)), None)
+
+    full = ["Panasonic DMC-FZ1000", "1/250 s", "f/2.8", "ISO 200", "35 mm", "taken 2026-10-07 14:32:05",
+            "rated 4 of 5", "label Blue"]
+    try:
+        if not (check("IV: first paint", wait_for(lambda: b.line("blik: first-paint"), 15))
+                and check("IV: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5))):
+            return
+        short = after("i", "blik: info short")
+        line = panel("blik: picture info: ", ["cam.jpg", "640 x 480 px"])
+        time.sleep(0.5)
+        check(f"IV: the first i is the short view ({line})",
+              short is not None and line is not None and "cam.jpg" in line and "Panasonic" not in line
+              and b.line("blik: plugin ") is None, str(line))
+        level = after("i", "blik: info full")
+        line = panel("blik: picture info: ", full)
+        missing = [f for f in full if f not in (line or "")]
+        check(f"IV: the second i is the full view with the EXIF and XMP fields ({line})",
+              level is not None and not missing, f"missing {missing}")
+        check("IV: the full view runs the plugins", wait_for(lambda: b.line("blik: plugin "), 3) is not None)
+        off = after("i", "blik: info off")
+        check("IV: the third i hides it", off is not None)
+        tap("Return")
+        time.sleep(0.5)
+        after("i", "blik: info short")
+        line = panel("blik: grid info: ", ["cam.jpg", "640 x 480 px"])
+        check(f"IV: in the grid i shows the selected picture's panel, its size from the header ({line})",
+              line is not None and "cam.jpg" in line and "640 x 480 px" in line, str(line))
+    finally:
+        b.stop()
 
 
 def names_of(sock):

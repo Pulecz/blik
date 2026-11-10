@@ -287,6 +287,17 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             egui::Color32::from_rgb(0x80, 0xd0, 0x80),
         );
     }
+    // T-106 (D-282): the selected picture's panel at the grid's top left
+    if app.show_info {
+        let lines = app.grid_info_lines(ctx);
+        if app.verbose && app.info_said.as_ref() != Some(&lines) {
+            println!("blik: grid info: {}", lines.join(" | "));
+            app.info_said = Some(lines.clone());
+        }
+        if !lines.is_empty() {
+            crate::draw_info_panel(painter, full, &lines);
+        }
+    }
 }
 
 /// Grid geometry for a viewport of `avail_w` x `avail_h` points: (columns, visible rows). `None` when the

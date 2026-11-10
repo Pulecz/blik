@@ -315,6 +315,8 @@ m = "mark_toggle"
 "alt+m" = "mark_below"
 # T-101: of each near-duplicate group keep the sharpest, mark the rest (the same pass as shift+o)
 "alt+d" = "mark_dupes_keep_sharpest"
+# T-106: the selected picture's info panel, short -> full -> off
+i = "toggle_info"
 # T-200: show all -> the rated (XMP rating 1+) -> the labelled -> no screenshots -> all; every key
 # acts on the shown pictures
 "ctrl+f" = "filter_next"
@@ -573,13 +575,22 @@ q = "quit"
 # layouts = ["justified", "grid", "masonry", "featured"]
 # slideshow = "pages"
 
-# Info overlay (`i`). `fields` chooses which lines show, in order. Available field names:
+# Info overlay (`i`, T-106): on a picture the first `i` shows `fields` (short), the second
+#   `full_fields` (full), the third hides it; in the viewer and the grid. Each list chooses which lines
+#   show, in order. Available field names:
 #   name index path dims format size mtime zoom rotation frame
+#   camera lens exposure aperture iso focal taken (from the file's EXIF; taken = the capture date)
+#   rating label (from the XMP sidecar, `[plugins] xmp`)
+#   plugins (the plugins' lines, the histogram and the swatches; `[plugins]` turns each on or off)
 #   (rotation appears only when the view is rotated; frame only on an animated gif/webp; size and mtime
-#   stat the file; mtime is shown in UTC; size in KiB/MiB, 1024-based). An empty list hides the overlay
-#   content. The default (used when [info] is absent) is:
+#   stat the file; mtime is shown in UTC; size in KiB/MiB, 1024-based; a field the picture has no
+#   value for shows no line; zoom, rotation, frame and plugins show in the viewer only). An empty list
+#   hides the overlay content. The defaults (used when [info] is absent) are:
 # [info]
 # fields = ["name", "index", "dims", "format", "size", "zoom", "rotation", "frame"]
+# full_fields = ["name", "index", "path", "dims", "format", "size", "mtime", "zoom", "rotation", "frame",
+#                "camera", "lens", "exposure", "aperture", "iso", "focal", "taken", "rating", "label",
+#                "plugins"]
 # `video_fields` does the same for a video's `i` overlay (shift+i shows mpv's own stats page instead);
 #   its names: name index dims format size mtime time fps bitrate audio hwdec colour (format = the
 #   container and the video codec; audio = its codec and channels; hwdec = the decoder in use, "no" for

@@ -4204,8 +4204,9 @@ def info_part(rig, kb):
         if not has_focus(drv, b):
             raise RuntimeError("info picture: blik is not focused - i not sent")
         kb.tap("i")
-        on = wait_for(lambda: "blik: info on" in b.out[mark:], 3)
-        check("info picture keys=mpv: i shows blik's info on a picture", on, b.out[-5:])
+        # T-106: on a picture the first i is the short view
+        on = wait_for(lambda: "blik: info short" in b.out[mark:], 3)
+        check("info picture keys=mpv: i shows blik's info (short) on a picture", on, b.out[-5:])
     finally:
         b.stop()
 
