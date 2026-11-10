@@ -22,6 +22,14 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-119** (2026-11-10, T-221) The dark tile without a media library organizer: three blik runs on the videos that broke,
+  on your screen. (a) As tiles with a media library organizer's mpv folder and profile, the way a media library organizer starts them. (b) As
+  tiles with blik's own defaults. (c) One at a time with a media library organizer's profile. What breaks says whether
+  the cause is a media library organizer's side, your mpv profile, or blik's tiles.
+  1. `cd ~/playground/claude/image_viewer_organizator && sh h119.sh` (it asks for the paths of two or
+     three videos that broke at a prompt, never shown or logged; each run about 30 seconds: click a
+     tile, Right / Left seek, q once per tile closes the window; then yes or no)
+  Report back: "done".
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
