@@ -63,7 +63,10 @@ pub mod view;
 pub mod webp;
 pub mod xmp;
 
-pub use config::{default_info_fields, InfoField, LoadedConfig, Palette};
+pub use config::{
+    default_info_fields, default_video_info_fields, InfoField, LoadedConfig, Palette,
+    VideoInfoField,
+};
 pub use decode::{decode, DecodeError, Decoder, ImageDecoder};
 pub use edit::{
     bulk_class, crop_grid, write_bulk, write_crop, write_crop_undoable, write_transform,

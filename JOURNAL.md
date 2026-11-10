@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0280 | 2026-11-10 | T-211: `i` on a video shows blik's own info overlay (twelve fields from libmpv's OSD strings, `[info] video_fields`), shift+i mpv's stats page, in both key sets; `PARTS=info` | (this) | D-274 |
 | 0279 | 2026-11-10 | T-204: SIGTERM, SIGINT and SIGHUP quit as q does (a pipe the handler writes to, a thread that wakes the window), so libmpv's cores shut down and their scripts' `shutdown` runs; `PARTS=signal` | (this) | D-273 |
 | 0278 | 2026-11-10 | T-094: `blik rename` tokens `{make}` `{model}` `{lens}` `{n}` and `{genre}` from a `genre` WASM plugin (Luminary's classify); a second run finds `{n}` names already named; `[plugins] genre = false` refuses | (this) | D-272, 14 |
 | 0277 | 2026-11-10 | T-101: alt+d marks every picture of a near-duplicate group but its sharpest; the shift+o pass also hashes its decode, `dupes::near_groups` shared with `blik dupes`; plugin-test case D | (this) | D-271, 14 |

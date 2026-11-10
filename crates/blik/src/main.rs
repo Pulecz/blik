@@ -676,6 +676,12 @@ struct App {
     show_info: bool,
     /// Which fields the `i` overlay shows, in order (from `[info] fields`).
     info_fields: Vec<blik_core::InfoField>,
+    /// The same on a video (`[info] video_fields`, T-211, D-274).
+    #[cfg_attr(not(feature = "video"), allow(dead_code))]
+    video_info_fields: Vec<blik_core::VideoInfoField>,
+    /// A video's overlay lines and when they were made: at most once a second (D-274).
+    #[cfg(feature = "video")]
+    video_info: Option<(Instant, Vec<String>)>,
     /// `--verbose`: print each shown image's path to stdout.
     verbose: bool,
     /// Last image id a `--verbose` "showing" line was printed for.
@@ -1135,6 +1141,7 @@ impl App {
                 .map_or(1, |d| d.as_nanos() as u64),
         );
         let info_fields = loaded.info_fields;
+        let video_info_fields = loaded.video_info_fields.clone();
         let mouse_click_navigates = loaded.mouse_click_navigates;
         let (sort, sort_reverse) = (loaded.sort, loaded.sort_reverse);
         let mut tree_panel = tree::Panel::new(
@@ -1369,6 +1376,9 @@ impl App {
             repaint_tally: RepaintTally::new(Instant::now()),
             show_info: false,
             info_fields,
+            video_info_fields,
+            #[cfg(feature = "video")]
+            video_info: None,
             verbose,
             verbose_id: None,
             verbose_full_id: None,
@@ -1494,6 +1504,57 @@ impl App {
         self.quit_after_work = true;
         self.alert("blik closes when the running file operation ends".to_string());
         true
+    }
+
+    /// The shown video's `i` lines, made again at most once a second (D-274); `--verbose` prints them
+    /// when they change, for the headless check.
+    #[cfg(feature = "video")]
+    fn video_info_lines(&mut self) -> Vec<String> {
+        if let Some((at, lines)) = &self.video_info {
+            if at.elapsed() < Duration::from_secs(1) {
+                return lines.clone();
+            }
+        }
+        let Some(v) = self.video.as_ref() else {
+            return Vec::new();
+        };
+        let info = v.info();
+        let get = |name: &str| {
+            video::INFO_PROPS
+                .iter()
+                .position(|p| *p == name)
+                .and_then(|i| info[i].clone())
+        };
+        let src = self.playlist.current().map(|it| it.source.clone());
+        let meta = src
+            .as_ref()
+            .and_then(|s| s.path())
+            .and_then(|p| std::fs::metadata(p).ok());
+        let position = self.position_text();
+        let own = |f: blik_core::VideoInfoField| {
+            use blik_core::VideoInfoField as F;
+            match f {
+                F::Name => src.as_ref().map(|s| s.label()),
+                F::Index => Some(position.clone()),
+                F::Size => meta.as_ref().map(|m| human_bytes(m.len())),
+                F::MTime => meta
+                    .as_ref()
+                    .and_then(|m| m.modified().ok())
+                    .map(fmt_mtime_utc),
+                _ => None,
+            }
+        };
+        let lines = video_info_text(
+            &self.video_info_fields,
+            &get,
+            &own,
+            (v.time_pos(), v.duration()),
+        );
+        if self.verbose && self.video_info.as_ref().is_none_or(|(_, l)| *l != lines) {
+            println!("blik: video info: {}", lines.join(" | "));
+        }
+        self.video_info = Some((Instant::now(), lines.clone()));
+        lines
     }
 
     /// SIGTERM, SIGINT or SIGHUP (T-204): quit as q does, so every libmpv core shuts down and its
@@ -4747,7 +4808,20 @@ impl App {
             Command::TogglePlay => self.set_paused(!self.paused),
             Command::FramePrev => self.frame_step(-1),
             Command::FrameNext => self.frame_step(1),
-            Command::ToggleInfo => self.show_info = !self.show_info,
+            Command::ToggleInfo => {
+                self.show_info = !self.show_info;
+                if self.verbose {
+                    println!("blik: info {}", if self.show_info { "on" } else { "off" });
+                }
+            }
+            Command::VideoStats => {
+                #[cfg(feature = "video")]
+                if let Some(v) = self.video.as_ref().filter(|_| self.video_shown().is_some()) {
+                    v.command_soon(&["script-binding", "stats/display-stats-toggle"]);
+                    return;
+                }
+                self.alert("video_stats: on a video only".to_string());
+            }
             Command::LutNext => self.lut_next(),
             Command::PeakingToggle => self.peaking_toggle(),
             Command::ToggleSlideshow => {
@@ -6332,7 +6406,12 @@ impl App {
         if collage_rects.is_none() && self.video_shown().is_some() {
             let _ = resp;
             self.video_content(ui, &ctx, rect);
-            self.draw_ipc_text(ui.painter(), rect, rect.min.y + 10.0);
+            let mut top = rect.min.y + 10.0;
+            if self.show_info {
+                let lines = self.video_info_lines();
+                top = draw_info_panel(ui.painter(), rect, &lines).max(top);
+            }
+            self.draw_ipc_text(ui.painter(), rect, top);
             self.draw_status_line(ui.painter(), rect);
             return;
         }
@@ -7101,24 +7180,7 @@ impl App {
                     }
                 }
                 if !lines.is_empty() {
-                    let pad = 8.0;
-                    let lh = 18.0;
-                    let origin = rect.min + egui::vec2(10.0, 10.0);
-                    let panel = egui::Rect::from_min_size(
-                        origin,
-                        egui::vec2(420.0, lines.len() as f32 * lh + pad * 2.0),
-                    );
-                    painter.rect_filled(panel, 4.0, egui::Color32::from_black_alpha(170));
-                    info_bottom = panel.max.y;
-                    for (k, line) in lines.iter().enumerate() {
-                        painter.text(
-                            origin + egui::vec2(pad, pad + k as f32 * lh),
-                            egui::Align2::LEFT_TOP,
-                            line,
-                            egui::FontId::monospace(13.0),
-                            egui::Color32::from_gray(235),
-                        );
-                    }
+                    info_bottom = draw_info_panel(painter, rect, &lines);
                 }
                 #[cfg(feature = "wasm")]
                 if self.show_histogram {
@@ -7532,6 +7594,108 @@ fn draw_swatches(
 
 /// Human-readable byte size for the info overlay, e.g. "3.4 MiB" (1024-based, labeled as such - like
 /// `ls -h` / `du`). Exact bytes below 1 KiB.
+/// The `i` overlay's panel at the area's top left (a picture's and a video's); returns its bottom,
+/// the area's top when there are no lines.
+fn draw_info_panel(painter: &egui::Painter, rect: egui::Rect, lines: &[String]) -> f32 {
+    if lines.is_empty() {
+        return rect.min.y;
+    }
+    let pad = 8.0;
+    let lh = 18.0;
+    let origin = rect.min + egui::vec2(10.0, 10.0);
+    let panel = egui::Rect::from_min_size(
+        origin,
+        egui::vec2(420.0, lines.len() as f32 * lh + pad * 2.0),
+    );
+    painter.rect_filled(panel, 4.0, egui::Color32::from_black_alpha(170));
+    for (k, line) in lines.iter().enumerate() {
+        painter.text(
+            origin + egui::vec2(pad, pad + k as f32 * lh),
+            egui::Align2::LEFT_TOP,
+            line,
+            egui::FontId::monospace(13.0),
+            egui::Color32::from_gray(235),
+        );
+    }
+    panel.max.y
+}
+
+/// Seconds as mpv's OSD writes a time: `H:MM:SS` from an hour, else `MM:SS`.
+#[cfg_attr(not(feature = "video"), allow(dead_code))]
+fn clock(secs: f64) -> String {
+    let t = secs.max(0.0).floor() as u64;
+    let (h, m, s) = (t / 3600, t / 60 % 60, t % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m:02}:{s:02}")
+    }
+}
+
+/// A video's `i` lines (T-211, D-274) from libmpv's properties (`video::INFO_PROPS`, as OSD strings)
+/// and blik's own name, index, size and mtime; `fields` picks and orders them. A field whose values
+/// are unavailable shows no line.
+#[cfg(feature = "video")]
+fn video_info_text(
+    fields: &[blik_core::VideoInfoField],
+    get: &dyn Fn(&str) -> Option<String>,
+    own: &dyn Fn(blik_core::VideoInfoField) -> Option<String>,
+    time: (Option<f64>, Option<f64>),
+) -> Vec<String> {
+    use blik_core::VideoInfoField as F;
+    let mut lines = Vec::new();
+    for f in fields {
+        let line = match f {
+            F::Name | F::Index | F::Size | F::MTime => own(*f),
+            F::Dims => get("video-params/w")
+                .zip(get("video-params/h"))
+                .map(|(w, h)| format!("{w} x {h} px")),
+            F::Format => {
+                let parts: Vec<String> = [get("file-format"), get("video-format")]
+                    .into_iter()
+                    .flatten()
+                    .map(|p| p.to_uppercase())
+                    .collect();
+                (!parts.is_empty()).then(|| parts.join(", "))
+            }
+            F::Time => time.0.map(|t| match time.1 {
+                Some(d) => format!("{} / {}", clock(t), clock(d)),
+                None => clock(t),
+            }),
+            F::Fps => get("container-fps").map(|f| format!("{f} fps")),
+            F::Bitrate => get("video-bitrate").map(|b| format!("video {b}")),
+            F::Audio => get("audio-codec-name").map(|c| match get("audio-params/hr-channels") {
+                Some(ch) => format!("audio {c} {ch}"),
+                None => format!("audio {c}"),
+            }),
+            F::Hwdec => get("hwdec-current").map(|h| format!("hwdec {h}")),
+            F::Colour => {
+                let gamma = get("video-params/gamma");
+                let prim = get("video-params/primaries");
+                let hdr = matches!(gamma.as_deref(), Some("pq" | "hlg"));
+                match (gamma, prim) {
+                    (None, None) => None,
+                    (g, p) => {
+                        let rest: Vec<String> = if hdr { [g, p] } else { [p, g] }
+                            .into_iter()
+                            .flatten()
+                            .collect();
+                        Some(format!(
+                            "{} {}",
+                            if hdr { "HDR" } else { "SDR" },
+                            rest.join(" ")
+                        ))
+                    }
+                }
+            }
+        };
+        if let Some(l) = line {
+            lines.push(l);
+        }
+    }
+    lines
+}
+
 fn human_bytes(n: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
     let mut f = n as f64;
@@ -9979,6 +10143,76 @@ mod tests {
         assert_eq!(
             t.flush(t0 + Duration::from_secs(4), (8, 9)).as_deref(),
             Some("video.rs:476=1 (frames 3, passes 3)")
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "video")]
+    fn video_info_lines_follow_the_fields_and_mpvs_strings() {
+        use blik_core::VideoInfoField as F;
+        let props = |hdr: bool| {
+            move |name: &str| {
+                let v = match name {
+                    "file-format" => "mkv",
+                    "video-format" => "av1",
+                    "video-params/w" => "3840",
+                    "video-params/h" => "2160",
+                    "container-fps" => "23.976",
+                    "video-bitrate" => "8120 kbps",
+                    "audio-codec-name" => "opus",
+                    "audio-params/hr-channels" => "stereo",
+                    "hwdec-current" => "vaapi",
+                    "video-params/gamma" => {
+                        if hdr {
+                            "pq"
+                        } else {
+                            "bt.1886"
+                        }
+                    }
+                    "video-params/primaries" => {
+                        if hdr {
+                            "bt.2020"
+                        } else {
+                            "bt.709"
+                        }
+                    }
+                    _ => return None,
+                };
+                Some(v.to_string())
+            }
+        };
+        let own = |f: F| match f {
+            F::Name => Some("clip.mkv".to_string()),
+            F::Index => Some("2 / 5".to_string()),
+            _ => None,
+        };
+        let all = blik_core::default_video_info_fields();
+        let lines = video_info_text(&all, &props(true), &own, (Some(65.4), Some(3725.0)));
+        assert_eq!(
+            lines,
+            [
+                "clip.mkv",
+                "2 / 5",
+                "3840 x 2160 px",
+                "MKV, AV1",
+                "01:05 / 1:02:05",
+                "23.976 fps",
+                "video 8120 kbps",
+                "audio opus stereo",
+                "hwdec vaapi",
+                "HDR pq bt.2020",
+            ]
+        );
+        // the order is the fields'; an unavailable value shows no line (no audio, no size here)
+        let some = [F::Colour, F::Audio, F::Size, F::Name];
+        let none = |_: &str| None;
+        assert_eq!(
+            video_info_text(&some, &props(false), &own, (None, None)),
+            ["SDR bt.709 bt.1886", "audio opus stereo", "clip.mkv"]
+        );
+        assert_eq!(
+            video_info_text(&some, &none, &own, (None, None)),
+            ["clip.mkv"]
         );
     }
 

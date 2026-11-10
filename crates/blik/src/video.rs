@@ -115,6 +115,8 @@ mod ffi {
     pub const EVENT_START_FILE: c_int = 6;
     pub const EVENT_END_FILE: c_int = 7;
     pub const EVENT_PLAYBACK_RESTART: c_int = 21;
+    /// A property as mpv's own OSD prints it (`29.970`, `1830 kbps`); data is a `char**`.
+    pub const FORMAT_OSD_STRING_OBSERVE: c_int = 2;
     pub const FORMAT_FLAG_OBSERVE: c_int = 3;
     pub const FORMAT_INT64_OBSERVE: c_int = 4;
     pub const FORMAT_DOUBLE_OBSERVE: c_int = 5;
@@ -477,6 +479,22 @@ const FULLSCREEN_ID: u64 = 7;
 const DURATION_ID: u64 = 8;
 /// `mute` (T-223): the user's own mute (m, a script's button) a tile keeps across focus moves.
 const MUTE_ID: u64 = 9;
+/// The properties a video's `i` overlay shows (T-211, D-274), observed as OSD strings from
+/// `INFO_BASE` on, in this order.
+pub const INFO_PROPS: [&str; 11] = [
+    "file-format",
+    "video-format",
+    "video-params/w",
+    "video-params/h",
+    "container-fps",
+    "video-bitrate",
+    "audio-codec-name",
+    "audio-params/hr-channels",
+    "hwdec-current",
+    "video-params/gamma",
+    "video-params/primaries",
+];
+const INFO_BASE: u64 = 20;
 /// A socket observer's observe ids start here (T-192), one per property name.
 #[cfg(feature = "ipc")]
 const OBSERVE_BASE: u64 = 1000;
@@ -511,6 +529,8 @@ struct Mirror {
     /// The keys whose mpv binding seeks ahead by N seconds (T-197), read once on the calls thread
     /// from `input-bindings` (mpv's defaults and input.conf), never by the window thread.
     ahead: std::sync::OnceLock<std::collections::HashMap<String, f64>>,
+    /// The `i` overlay's properties (T-211), as `INFO_PROPS`; None while unavailable.
+    info: Mutex<[Option<String>; INFO_PROPS.len()]>,
     /// The properties a socket observes (T-192).
     #[cfg(feature = "ipc")]
     observed: Mutex<Observed>,
@@ -528,6 +548,7 @@ impl Mirror {
             mute: AtomicU8::new(PAUSE_UNKNOWN),
             duration: AtomicU64::new(f64::NAN.to_bits()),
             ahead: std::sync::OnceLock::new(),
+            info: Mutex::new(Default::default()),
             #[cfg(feature = "ipc")]
             observed: Mutex::new(Observed::default()),
         }
@@ -582,6 +603,21 @@ impl Mirror {
                     &self.duration
                 };
                 to.store(t.to_bits(), Ordering::Release);
+            }
+            id if (INFO_BASE..INFO_BASE + INFO_PROPS.len() as u64).contains(&id) => {
+                let text = have(ffi::FORMAT_OSD_STRING_OBSERVE)
+                    .then(|| {
+                        // SAFETY: an OSD_STRING's data points at a char*, a C string libmpv owns
+                        let c = unsafe { *(prop.data as *const *const std::ffi::c_char) };
+                        // SAFETY: libmpv's string is NUL-terminated and valid until the next event
+                        (!c.is_null())
+                            .then(|| unsafe { CStr::from_ptr(c) }.to_string_lossy().into_owned())
+                    })
+                    .flatten()
+                    .filter(|t| !t.is_empty());
+                if let Ok(mut info) = self.info.lock() {
+                    info[(id - INFO_BASE) as usize] = text;
+                }
             }
             _ => {}
         }
@@ -973,7 +1009,14 @@ impl Video {
             (FULLSCREEN_ID, "fullscreen", ffi::FORMAT_FLAG_OBSERVE),
             (DURATION_ID, "duration", ffi::FORMAT_DOUBLE_OBSERVE),
             (MUTE_ID, "mute", ffi::FORMAT_FLAG_OBSERVE),
-        ] {
+        ]
+        .into_iter()
+        .chain(
+            INFO_PROPS
+                .iter()
+                .enumerate()
+                .map(|(i, p)| (INFO_BASE + i as u64, *p, ffi::FORMAT_OSD_STRING_OBSERVE)),
+        ) {
             let name = CString::new(prop).expect("no NUL");
             // SAFETY: valid handle, a NUL-terminated name
             unsafe { ffi::mpv_observe_property(handle.0, id, name.as_ptr(), format) };
@@ -1050,6 +1093,18 @@ impl Video {
                             if matches!(ev.reply_userdata, TIME_POS_ID | DURATION_ID) {
                                 wake = Wake2::No;
                             }
+                        }
+                        // the `i` overlay's values (T-211): the window reads them each frame it
+                        // shows them, so none of them wakes it
+                        ffi::EVENT_PROPERTY_CHANGE
+                            if (INFO_BASE..INFO_BASE + INFO_PROPS.len() as u64)
+                                .contains(&ev.reply_userdata) =>
+                        {
+                            // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
+                            let prop = unsafe { &*(ev.data as *const ffi::mpv_event_property) };
+                            // SAFETY: the format says what the data points at (NONE: unavailable)
+                            unsafe { heard.store(ev.reply_userdata, prop) };
+                            wake = Wake2::No;
                         }
                         #[cfg(feature = "ipc")]
                         ffi::EVENT_PROPERTY_CHANGE if ev.reply_userdata >= OBSERVE_BASE => {
@@ -1195,6 +1250,11 @@ impl Video {
         }
     }
 
+    /// A libmpv command without waiting (T-192), as a key's binding runs it.
+    pub fn command_soon(&self, args: &[&str]) {
+        self.call(args);
+    }
+
     /// Set a property without waiting (T-192): `pause` is known at once to the window thread.
     pub fn set_soon(&self, name: &str, value: &str) {
         if name == "pause" {
@@ -1227,6 +1287,21 @@ impl Video {
             PAUSE_UNKNOWN => None,
             m => Some(m == 2),
         }
+    }
+
+    /// The `i` overlay's properties (T-211), as `INFO_PROPS`, from libmpv's own events.
+    pub fn info(&self) -> [Option<String>; INFO_PROPS.len()] {
+        self.mirror
+            .info
+            .lock()
+            .map(|i| i.clone())
+            .unwrap_or_default()
+    }
+
+    /// `duration` as the event thread last heard it (T-197); None while unknown.
+    pub fn duration(&self) -> Option<f64> {
+        let t = f64::from_bits(self.mirror.duration.load(Ordering::Acquire));
+        t.is_finite().then_some(t)
     }
 
     /// `time-pos` as the event thread last heard it (T-192); None while unknown.

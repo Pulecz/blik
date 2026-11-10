@@ -4067,6 +4067,131 @@ def signal_part(rig):
             p.stop()
 
 
+def info_reference(clip, env, folder):
+    """The lines blik's `i` shows on `clip` (T-211, D-274) but time, bitrate and hwdec, made from `mpv --no-config`'s
+    own OSD strings of the same properties (`expand-text`)."""
+    sock = folder / "ref.sock"
+    m = Proc(["mpv", "--no-config", "--vo=null", "--ao=null", "--pause", f"--input-ipc-server={sock}", str(clip)], env)
+    try:
+        ipc = Ipc(sock)
+        wait_for(lambda: ipc.get("video-params/w"), 15)
+
+        def osd(prop):
+            v = ipc.cmd("expand-text", "${" + prop + "}").get("data")
+            return None if v in (None, "", "(unavailable)") else v
+
+        out = []
+        w, h = osd("video-params/w"), osd("video-params/h")
+        if w and h:
+            out.append(f"{w} x {h} px")
+        parts = [p.upper() for p in (osd("file-format"), osd("video-format")) if p]
+        if parts:
+            out.append(", ".join(parts))
+        if osd("container-fps"):
+            out.append(f"{osd('container-fps')} fps")
+        if osd("audio-codec-name"):
+            ch = osd("audio-params/hr-channels")
+            out.append(f"audio {osd('audio-codec-name')}" + (f" {ch}" if ch else ""))
+        gamma, prim = osd("video-params/gamma"), osd("video-params/primaries")
+        if gamma or prim:
+            hdr = gamma in ("pq", "hlg")
+            rest = [x for x in ((gamma, prim) if hdr else (prim, gamma)) if x]
+            out.append(("HDR " if hdr else "SDR ") + " ".join(rest))
+        ipc.close()
+        return out
+    finally:
+        m.stop()
+
+
+def info_part(rig, kb):
+    """T-211 (D-274): i on a playing video shows blik's own info overlay; its lines equal what `mpv --no-config`
+    shows for the same properties (dims, container + codec, fps, audio, SDR / HDR), its hwdec line is the core's
+    `hwdec-current`; i again hides it; the window's frames keep their pace while it shows; shift+i turns mpv's stats
+    page on (the paused picture's top left changes) and off. The same under `--keys=mpv`, where i is blik's info on
+    a picture too. An SDR clip with sound and batch 1's HLG clip."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "info"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    sdr = folder / "sdr.mkv"
+    sound_clip(sdr, "1280x720")
+    hlg = ROOT / "bench" / "images" / "public-videos-1" / "v4k-crewe-train-hevc10.mkv"
+    clips = [sdr] + ([hlg] if hlg.is_file() else [])
+    if not hlg.is_file():
+        print(f"skip  info on an HLG clip: no {hlg}")
+    cfg = str(config("info", '\n[video]\nat_end = "stay"\n'))
+    for clip in clips:
+        want = info_reference(clip, rig.env_for("mpv-info-ref", fresh=True), folder)
+        for keys in ("blik", "mpv"):
+            sock = folder / f"{clip.stem}-{keys}.sock"
+            argv = [str(BLIK), "--verbose", "--config", cfg, f"--input-ipc-server={sock}"]
+            argv += ["--keys=mpv"] if keys == "mpv" else []
+            b = Proc(argv + [str(clip)], rig.env_for(f"blik-video-info-{clip.stem}-{keys}", fresh=True))
+            ipc = None
+            name = f"info {clip.stem} keys={keys}"
+            try:
+                ipc = Ipc(sock)
+                wait_for(lambda: (ipc.get("time-pos") or -1) > 1.0, 20)
+
+                def tap(k):
+                    if not has_focus(drv, b):
+                        raise RuntimeError(f"{name}: blik is not focused - {k} not sent")
+                    kb.tap(k)
+
+                mark = len(b.out)
+                start = int(time.time() * 1000)
+                tap("i")
+                wait_for(lambda: any(x.startswith("blik: video info: ") for x in b.out[mark:]), 5)
+                lines = [x for x in b.out[mark:] if x.startswith("blik: video info: ")]
+                got = lines[-1][len("blik: video info: "):].split(" | ") if lines else []
+                hw = ipc.get("hwdec-current")
+                missing = [w for w in want + [f"hwdec {hw}"] if w not in got]
+                check(f"{name}: i shows blik's overlay; its lines equal mpv --no-config's and the core's hwdec",
+                      bool(lines) and "blik: info on" in b.out[mark:] and not missing and len(want) >= 4,
+                      (missing, got))
+                time.sleep(2.0)
+                gaps = sorted(frame_gaps(b, start + 300))
+                p95 = gaps[int(len(gaps) * 0.95) - 1] if gaps else None
+                check(f"{name}: the window's frames keep their pace while it shows (95 % of gaps under 33 ms)",
+                      p95 is not None and p95 < 33 and len(gaps) > 30, (len(gaps), p95, gaps[-3:]))
+                mark = len(b.out)
+                tap("i")
+                hidden = wait_for(lambda: "blik: info off" in b.out[mark:], 3)
+                ipc.cmd("set_property", "pause", True)
+                time.sleep(0.8)
+                x, y, ww, wh = window_rect(drv, b.proc.pid)
+                region = (x + 10, y + 10, min(600, ww - 20), min(400, wh - 20))
+                before = pixels(drv, *region)
+                tap("shift+i")
+                time.sleep(1.2)
+                stats = differ(before, pixels(drv, *region))
+                tap("shift+i")
+                time.sleep(1.2)
+                gone = differ(before, pixels(drv, *region))
+                check(f"{name}: i hides it; shift+i turns mpv's stats page on and off",
+                      hidden and stats > 3 and gone < 1.5 and "blik: info on" not in b.out[mark:],
+                      (hidden, round(stats, 2), round(gone, 2)))
+            finally:
+                if ipc:
+                    ipc.close()
+                b.stop()
+    # --keys=mpv: i is blik's info on a picture too (it was shift+i before 0.6.82)
+    pic = sorted(PICS.glob("*.jpg"))[0]
+    b = Proc([str(BLIK), "--verbose", "--config", cfg, "--keys=mpv", str(pic)],
+             rig.env_for("blik-video-info-picture", fresh=True))
+    try:
+        wait_for(lambda: has_focus(drv, b), 15)
+        time.sleep(0.5)
+        mark = len(b.out)
+        if not has_focus(drv, b):
+            raise RuntimeError("info picture: blik is not focused - i not sent")
+        kb.tap("i")
+        on = wait_for(lambda: "blik: info on" in b.out[mark:], 3)
+        check("info picture keys=mpv: i shows blik's info on a picture", on, b.out[-5:])
+    finally:
+        b.stop()
+
+
 PART_AREAS = {
     "keys": [_VIDEO, _MAIN, "crates/blik-core/src/input.rs"],
     "quiet": [_VIDEO],
@@ -4099,6 +4224,7 @@ PART_AREAS = {
     "tilechurn": _TILES + ["crates/blik/src/collage.rs", "crates/blik-core/src/collage.rs"],
     "mute": _TILES + [_MAIN],
     "signal": _TILES + [_MAIN, "crates/blik/src/signals.rs"],
+    "info": [_VIDEO, _MAIN, "crates/blik-core/src/input.rs", "crates/blik-core/src/config.rs"],
     # input.rs: the collage's keys on a video (collage_video_takes, w on a video, D-264)
     "collagevideo": [_VIDEO, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
                      "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
@@ -4107,7 +4233,7 @@ PART_AREAS = {
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesock", "tilehttp", "viewtile", "viewmem",
-              "thumbnames", "logfile", "redraw", "arustiles", "tilechurn", "mute", "signal", "collagevideo", "cc0")
+              "thumbnames", "logfile", "redraw", "arustiles", "tilechurn", "mute", "signal", "info", "collagevideo", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem")
 
 
@@ -4188,6 +4314,7 @@ def main():
                  "tilechurn": lambda: tilechurn_part(rig, kb),
                  "mute": lambda: mute_part(rig, kb, ptr),
                  "signal": lambda: signal_part(rig),
+                 "info": lambda: info_part(rig, kb),
                  "collagevideo": lambda: collagevideo_part(rig, kb, ptr),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0, load, parity and viewmem

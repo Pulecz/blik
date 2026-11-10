@@ -67,6 +67,61 @@ pub fn default_info_fields() -> Vec<InfoField> {
     vec![Name, Index, Dims, Format, Size, Zoom, Rotation, Frame]
 }
 
+/// A line of a video's `i` overlay (T-211, D-274), `[info] video_fields`; the values come from
+/// libmpv's own properties, as mpv's stats page reads them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VideoInfoField {
+    Name,
+    Index,
+    Dims,
+    /// The container and the video codec (`file-format`, `video-format`).
+    Format,
+    Size,
+    MTime,
+    /// `time-pos` / `duration`.
+    Time,
+    /// `container-fps`.
+    Fps,
+    /// `video-bitrate`.
+    Bitrate,
+    /// `audio-codec-name` and `audio-params/hr-channels`.
+    Audio,
+    /// `hwdec-current`.
+    Hwdec,
+    /// SDR / HDR from `video-params/gamma`, with `video-params/primaries`.
+    Colour,
+}
+
+impl FromStr for VideoInfoField {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        use VideoInfoField::*;
+        match s.trim().to_ascii_lowercase().as_str() {
+            "name" => Ok(Name),
+            "index" => Ok(Index),
+            "dims" | "dimensions" => Ok(Dims),
+            "format" => Ok(Format),
+            "size" => Ok(Size),
+            "mtime" => Ok(MTime),
+            "time" => Ok(Time),
+            "fps" => Ok(Fps),
+            "bitrate" => Ok(Bitrate),
+            "audio" => Ok(Audio),
+            "hwdec" => Ok(Hwdec),
+            "colour" | "color" => Ok(Colour),
+            other => Err(format!("unknown video info field '{other}'")),
+        }
+    }
+}
+
+/// The default video overlay: all twelve lines, in D-274's order.
+pub fn default_video_info_fields() -> Vec<VideoInfoField> {
+    use VideoInfoField::*;
+    vec![
+        Name, Index, Dims, Format, Size, MTime, Time, Fps, Bitrate, Audio, Hwdec, Colour,
+    ]
+}
+
 // --- path resolution ---------------------------------------------------------------------------------
 
 /// Pure core of [`resolve`]: own override (names the dir directly) > XDG var (names the parent, +/blik) >
@@ -287,6 +342,8 @@ pub struct LoadedConfig {
     pub slideshow_loop: bool,
     /// Which fields the `i` info overlay shows, in order (`[info] fields`); default [`default_info_fields`].
     pub info_fields: Vec<InfoField>,
+    /// The same on a video (`[info] video_fields`, T-211); default [`default_video_info_fields`].
+    pub video_info_fields: Vec<VideoInfoField>,
     /// Whether a plain left / right click in the viewer goes next / prev (`[mouse] click_navigates`, default
     /// true). Drag-to-pan, wheel-zoom and middle-click fit are always on.
     pub mouse_click_navigates: bool,
@@ -441,6 +498,7 @@ impl LoadedConfig {
             slideshow_secs: DEFAULT_SLIDESHOW_SECS,
             slideshow_loop: true,
             info_fields: default_info_fields(),
+            video_info_fields: default_video_info_fields(),
             mouse_click_navigates: true,
             tree_counts: true,
             tree_show_hidden: false,
@@ -644,7 +702,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "thumb_cache",
         ],
     ),
-    ("info", &["fields"]),
+    ("info", &["fields", "video_fields"]),
     ("mouse", &["click_navigates"]),
     (
         "tree",
@@ -845,6 +903,8 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     };
     cfg.slideshow_loop = section_bool(&table, "view", "slideshow_loop", true, label, w);
     cfg.info_fields = info_fields_from_toml(&table, label, w);
+    cfg.video_info_fields =
+        field_list_from_toml(&table, "video_fields", default_video_info_fields, label, w);
     cfg.mouse_click_navigates = section_bool(&table, "mouse", "click_navigates", true, label, w);
     cfg.tree_counts = section_bool(&table, "tree", "counts", true, label, w);
     cfg.tree_show_hidden = section_bool(&table, "tree", "show_hidden", false, label, w);
@@ -1521,27 +1581,38 @@ fn info_fields_from_toml(
     label: &str,
     warnings: &mut Vec<String>,
 ) -> Vec<InfoField> {
+    field_list_from_toml(table, "fields", default_info_fields, label, warnings)
+}
+
+/// One `[info]` list of field names (`fields`, `video_fields`), as [`info_fields_from_toml`] says.
+fn field_list_from_toml<T: FromStr<Err = String>>(
+    table: &toml::Table,
+    key: &str,
+    default: fn() -> Vec<T>,
+    label: &str,
+    warnings: &mut Vec<String>,
+) -> Vec<T> {
     let Some(info) = table.get("info").and_then(|v| v.as_table()) else {
-        return default_info_fields();
+        return default();
     };
-    let Some(val) = info.get("fields") else {
-        return default_info_fields();
+    let Some(val) = info.get(key) else {
+        return default();
     };
     let Some(arr) = val.as_array() else {
         warnings.push(format!(
-            "config: {label} [info] fields must be an array of strings, using defaults"
+            "config: {label} [info] {key} must be an array of strings, using defaults"
         ));
-        return default_info_fields();
+        return default();
     };
     let mut fields = Vec::new();
     for item in arr {
         match item.as_str() {
-            Some(s) => match s.parse::<InfoField>() {
+            Some(s) => match s.parse::<T>() {
                 Ok(f) => fields.push(f),
                 Err(e) => warnings.push(format!("config: {label} [info] {e}")),
             },
             None => warnings.push(format!(
-                "config: {label} [info] fields entries must be strings"
+                "config: {label} [info] {key} entries must be strings"
             )),
         }
     }
@@ -3253,6 +3324,32 @@ mod tests {
             assert!((v - 4.0).abs() < 1e-6 && v.is_finite(), "{bad}");
         }
         assert_eq!(w.len(), 5);
+    }
+
+    #[test]
+    fn video_info_fields_parse_warn_and_default() {
+        let mut w = Vec::new();
+        assert_eq!(
+            field_list_from_toml(
+                &table("[info]\nvideo_fields = [\"name\", \"colour\", \"nope\", \"FPS\"]\n"),
+                "video_fields",
+                default_video_info_fields,
+                "t",
+                &mut w,
+            ),
+            vec![
+                VideoInfoField::Name,
+                VideoInfoField::Colour,
+                VideoInfoField::Fps
+            ]
+        );
+        assert_eq!(
+            w,
+            vec!["config: t [info] unknown video info field 'nope'".to_string()]
+        );
+        let cfg = parse("[info]\nfields = [\"name\"]\n", "t");
+        assert_eq!(cfg.video_info_fields, default_video_info_fields());
+        assert_eq!(cfg.video_info_fields.len(), 12);
     }
 
     #[test]

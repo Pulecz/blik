@@ -63,6 +63,9 @@ pub enum Command {
     FramePrev,
     FrameNext,
     ToggleInfo,
+    /// On a video, mpv's own stats page on / off (shift+i, D-274; stats.lua's
+    /// `display-stats-toggle`); `i` there is blik's info overlay, as on a picture.
+    VideoStats,
     /// The next 3D LUT of the config folder's `luts/` over the shown picture, then none (T-093): a
     /// preview, never saved.
     LutNext,
@@ -341,6 +344,7 @@ impl Command {
             Command::FramePrev => "frame_prev",
             Command::FrameNext => "frame_next",
             Command::ToggleInfo => "toggle_info",
+            Command::VideoStats => "video_stats",
             Command::LutNext => "lut_next",
             Command::PeakingToggle => "peaking_toggle",
             Command::ToggleSlideshow => "toggle_slideshow",
@@ -453,10 +457,10 @@ impl Command {
             | PanUp | PanDown => "navigate",
             ZoomIn | ZoomOut | Fit | ScaleFit | ScaleFill | ScaleActual | ScaleWidth
             | ScaleHeight | ScaleCycleNext | ScaleCyclePrev | RotateCW | RotateCCW | TogglePlay
-            | FramePrev | FrameNext | ToggleInfo | LutNext | PeakingToggle | ToggleSlideshow
-            | ToggleGrid | ToggleFilter | ToggleFullscreen | FullscreenOff | SlideshowSlower
-            | SlideshowFaster | SlideshowShuffle | SetChrome(_) | MenuBar | SpreadToggle
-            | SpreadShift | ReadingOrder | SortNext => "view",
+            | FramePrev | FrameNext | ToggleInfo | VideoStats | LutNext | PeakingToggle
+            | ToggleSlideshow | ToggleGrid | ToggleFilter | ToggleFullscreen | FullscreenOff
+            | SlideshowSlower | SlideshowFaster | SlideshowShuffle | SetChrome(_) | MenuBar
+            | SpreadToggle | SpreadShift | ReadingOrder | SortNext => "view",
             CompareToggle | CompareSwap | ComparePromote | CompareBlink | CompareFlip
             | CompareLink | CompareLinkMode => "compare",
             CollageToggle | CollageLayout | CollageMore | CollageFewer | CollageLeft
@@ -576,6 +580,7 @@ impl FromStr for Command {
             "frame_prev" => Command::FramePrev,
             "frame_next" => Command::FrameNext,
             "toggle_info" => Command::ToggleInfo,
+            "video_stats" => Command::VideoStats,
             "lut_next" => Command::LutNext,
             "peaking_toggle" => Command::PeakingToggle,
             "toggle_slideshow" => Command::ToggleSlideshow,
@@ -986,7 +991,6 @@ const MPV_PROFILE: &[(Mode, &str, &str)] = &[
     (Mode::Viewer, "space", "toggle_play"),
     (Mode::Viewer, "shift+q", "quit"),
     (Mode::Viewer, "ctrl+w", "quit"),
-    (Mode::Viewer, "shift+i", "toggle_info"),
     (Mode::Viewer, "alt+left", "pan_right"),
     (Mode::Viewer, "alt+right", "pan_left"),
     (Mode::Viewer, "alt+up", "pan_down"),
@@ -1499,6 +1503,9 @@ impl Keymap {
             (s(Char('u')), Redo),
             (ctrl(Char('m')), MarkToggle),
             (a(Char('x')), VideoTools),
+            // D-274: i is blik's info on a video as on a picture, shift+i mpv's stats page (its I)
+            (p(Char('i')), ToggleInfo),
+            (s(Char('i')), VideoStats),
             (p(Char('c')), ToggleCullArm),
             (p(Enter), ToggleGrid),
             (s(Enter), ToggleGrid),
@@ -1900,7 +1907,8 @@ mod tests {
                 },
             )
         };
-        // mpv's: arrows, space, m, 0, f, s, i, comma / period, l - nothing of blik's
+        // mpv's: arrows, space, m, 0, f, s, comma / period, l - nothing of blik's; i is blik's info
+        // and shift+i mpv's stats page through blik (D-274)
         for k in [
             Key::Right,
             Key::Left,
@@ -1911,7 +1919,6 @@ mod tests {
             Key::Char('0'),
             Key::Char('f'),
             Key::Char('s'),
-            Key::Char('i'),
             Key::Char(','),
             Key::Char('.'),
             Key::Char('l'),
@@ -1919,6 +1926,17 @@ mod tests {
         ] {
             assert_eq!(look(p(k)), None, "{k:?} is mpv's on a video");
         }
+        assert_eq!(look(p(Key::Char('i'))), Some(Command::ToggleInfo));
+        assert_eq!(
+            look(KeyChord::new(
+                Key::Char('i'),
+                Mods {
+                    shift: true,
+                    ..Mods::NONE
+                }
+            )),
+            Some(Command::VideoStats)
+        );
         assert_eq!(look(p(Key::Char('>'))), Some(Command::Next));
         assert_eq!(look(p(Key::Char('<'))), Some(Command::Prev));
         assert_eq!(look(p(Key::Delete)), Some(Command::Trash));
@@ -2659,7 +2677,9 @@ mod tests {
         assert_eq!(v("q"), Some(Command::Quit));
         assert_eq!(v("shift+q"), Some(Command::Quit));
         assert_eq!(v("ctrl+w"), Some(Command::Quit));
-        assert_eq!(v("shift+i"), Some(Command::ToggleInfo));
+        // D-274: i is blik's info in both key sets; shift+i is mpv's stats page, on a video only
+        assert_eq!(v("i"), Some(Command::ToggleInfo));
+        assert_eq!(v("shift+i"), None);
         assert_eq!(v("alt+left"), Some(Command::PanRight));
         assert_eq!(v("alt+right"), Some(Command::PanLeft));
         assert_eq!(v("alt+up"), Some(Command::PanDown));
