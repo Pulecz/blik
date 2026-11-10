@@ -79,6 +79,12 @@ repos` "video comparison tool", "compare encodes", "video-compare", "ab video co
 (nothing); read from their own repositories: pixop/video-compare (the closest in feature),
 RadCod3/ezcomp (the closest in method: libmpv), GNOME Identity, vivictorg/vivictpp. Rows: SURVEY
 "Compare encodes of one clip".
+2026-11-10, colour management in the viewer (T-052, DESIGN 30): the web "image viewer color
+management embedded ICC profile convert to sRGB linux open source" and "glycin loupe color
+management ICC profile moxcms cicp"; `pacman -Ss 'colord|lcms2|loupe|glycin|gthumb|geeqie|qimgv|
+nomacs|eog|gwenview'`; `gh search repos "image viewer color management"` (nothing); read from its
+own repository: GNOME/glycin (glycin-core/src/icc.rs, the closest: moxcms too). Rows: SURVEY
+"Colour management in viewers".
 
 ## 2. Scope - IS / IS NOT
 
@@ -3091,3 +3097,24 @@ EXIF reads in `blik stats` D-077).
   `plugins` in `fields` brings the plugins back to it. The XMP line of `plugins` is left
   out while the list shows `rating` or `label` (the same values).
 - A video and the tiles: `i` on / off with `[info] video_fields`, unchanged (D-274, D-278).
+
+## 30. Colour management in the viewer (T-052; D-285, D-105)
+A picture that carries a colour profile other than sRGB is shown converted to sRGB, in the viewer
+and in the grid's thumbs; one without a profile, or with an sRGB one, is shown as decoded. The
+conversion is `srgb::to_srgb` (D-105, spike S13: moxcms in floating point, relative colorimetric,
+within 1 of lcms2), the same `--srgb` uses.
+- **Where the profile comes from.** ICC in JPEG (APP2), PNG (iCCP), WebP (ICCP), TIFF, HEIF / AVIF
+  (libheif's profile) and JPEG XL (libjxl's); a HEIF / AVIF without ICC but with a colour tag
+  (CICP primaries and transfer, phones' Display P3) gets moxcms's profile for those values.
+- **sRGB skips.** A profile whose conversion leaves a test lattice of 27 colours within 0.5 is
+  sRGB in effect and skips the conversion (glycin converts every profile, sRGB included).
+- **Refused, shown as decoded.** PQ / HLG (no tone mapping), CMYK (the decoder made it RGB
+  already), a profile moxcms cannot read; the plate says why once per picture.
+- **The switch.** `[view] colour_management = true` (default); false shows every picture as
+  decoded.
+- **`i`.** A `colour` field: `Display P3 -> sRGB`, `sRGB`, `no profile`, `PQ, shown as decoded`
+  (the profile's description when it has one).
+- **Cost.** The conversion runs on the decode's worker, never the window's thread; its time per
+  picture is measured (B-n) and printed under `--verbose`.
+Against: about 43 ms more per 16.7 MP wide-gamut picture on one thread (S13); the monitor's own
+profile is not read (the screen is taken as sRGB, as glycin and Loupe do).

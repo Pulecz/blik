@@ -281,6 +281,16 @@ several encodes of one scene in step, the owner picks.
   PSNR / SSIM / VMAF), Beamr VCT (commercial): licence unchecked or closed (R).
 - 4KVCD/VideoMetricsLab (C++): metrics only (VMAF, SSIMULACRA2, Butteraugli), no viewer (R).
 
+## Colour management in viewers (searched 2026-11-10, T-052)
+Searches in DESIGN 1. (R) = named, not read yet.
+- glycin / Loupe (GNOME/glycin, MPL-2.0 OR LGPL-2.1-or-later) - READ 2026-11-10
+  (glycin-core/src/icc.rs): the closest; moxcms with its default options, every embedded profile
+  converted (no sRGB skip), grey to a gamma 2.2 grey, CMYK to sRGB, no CICP path; the rows split
+  across the available threads.
+- Geeqie (R; colour-managed through lcms2, the search's claim); eog (R; a 2010 bug: no embedded
+  profile read); Cyan (prepress viewer, GPL) (R); jpgicc (lcms2's utilities: convert a JPEG by its
+  profile) (R); GIMP and darktable (editors, convert on open) - out of scope.
+
 ## Comic readers (searched 2026-11-06, T-086)
 Searches in DESIGN 1. (R) = named, not read yet. mcomix, YACReader and pqiv are rows above
 (STUDIED).
