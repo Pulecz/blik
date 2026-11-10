@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0288 | 2026-11-10 | T-232: shift+o steps own -> sharpest -> by colour (the largest swatch's hue, greys last) | (this) | D-280 |
 | 0287 | 2026-11-10 | T-200: ctrl+f filters the list (rated, labelled, no screenshots); hidden pictures wait aside and come back in order | (this) | D-279 |
 | 0286 | 2026-11-10 | T-229: a video's info names an MP4 as MP4 (the demuxer list cut to the extension's entry), single video and tiles | (this) | none |
 | 0285 | 2026-11-10 | T-231: i on a tile shows blik's info panel for the focused tile, shift+i mpv's stats there, in both key sets; `PARTS=tileinfo` | (this) | D-278 |

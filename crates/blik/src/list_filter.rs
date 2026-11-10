@@ -39,6 +39,11 @@ impl FilterRun {
         self.aside.iter().map(|(it, _)| it.id).collect()
     }
 
+    /// The hidden items by id (shift+o orders the hidden ones too, T-232).
+    pub(crate) fn aside_by_id(&self) -> HashMap<ItemId, &Item> {
+        self.aside.iter().map(|(it, _)| (it.id, it)).collect()
+    }
+
     /// The files of the hidden pictures.
     pub(crate) fn aside_paths(&self) -> Vec<PathBuf> {
         self.aside

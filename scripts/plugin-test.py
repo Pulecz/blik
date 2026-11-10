@@ -50,6 +50,8 @@ focus guard. Three windows:
   rejected, a text screen): ctrl+f shows the rated two, then the labelled two (a move there moves
   only a shown picture, u brings it back), then all but the screen, then all six in the folder's
   order.
+- CO (T-232, D-280): a folder of blue, grey, red, green and yellow pictures: shift+o twice orders them
+  by colour (red, yellow, green, blue, then the grey), shift+o again back to the folder's order.
 
 CASES=list runs only the 0.6.83 list cases (the filter, the colour order, F2, the info levels).
 
@@ -639,7 +641,67 @@ def text_screen(path):
 
 
 def list_cases(rig, kb, drv):
-    """The 0.6.83 list cases: FA .. FE the filter (T-200)."""
+    """The 0.6.83 list cases: FA .. FE the filter (T-200), CO the colour order (T-232)."""
+    filter_cases(rig, kb, drv)
+    colour_cases(rig, kb, drv)
+
+
+def names_of(sock):
+    """The shown list's file names, in order, read over the socket (playlist-pos then path)."""
+    r = ipc(sock, "get_property", "playlist-count")
+    n = r.get("data") if r else None
+    out = []
+    for i in range(n or 0):
+        ipc(sock, "set_property", "playlist-pos", i)
+        time.sleep(0.1)
+        p = ipc(sock, "get_property", "path")
+        out.append(Path(p["data"]).name if p and "data" in p else None)
+    ipc(sock, "set_property", "playlist-pos", 0)
+    time.sleep(0.1)
+    return out
+
+
+def colour_cases(rig, kb, drv):
+    """CO (T-232): shift+o's third state orders by the largest swatch's hue, greys last."""
+    from PIL import Image  # noqa: PLC0415
+    folder = SCRATCH / "colourorder"
+    folder.mkdir(exist_ok=True)
+    for old in folder.iterdir():
+        old.unlink()
+    colours = {"a": (30, 50, 210), "b": (128, 128, 128), "c": (210, 35, 30), "d": (40, 180, 60), "e": (230, 210, 40)}
+    for name, rgb in colours.items():
+        Image.new("RGB", (800, 600), rgb).save(folder / f"{name}.png")
+    env = rig.env_for("blik-CO", fresh=True)
+    conf = SCRATCH / "CO.toml"
+    conf.write_text('[ui]\nchrome = "minimal"\n')
+    sock = SCRATCH / "CO.sock"
+    sock.unlink(missing_ok=True)
+    b = Blik(env, "--config", str(conf), f"--input-ipc-server={sock}", str(folder))
+    try:
+        if not (check("CO: first paint", wait_for(lambda: b.line("blik: first-paint"), 15))
+                and check("CO: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5))):
+            return
+        kb.tap("shift+o")
+        done = wait_for(lambda: b.line("blik: sharpness pass"), 20)
+        check(f"CO: shift+o ran the pass ({done})", done is not None, str(done))
+        if focused_pid(drv) != b.proc.pid:
+            raise RuntimeError("blik is not focused - shift+o not sent")
+        kb.tap("shift+o")
+        by = wait_for(lambda: b.line("blik: order by colour"), 3)
+        got = names_of(sock)
+        check(f"CO: shift+o again orders by colour ({got})",
+              by is not None and got == ["c.png", "e.png", "d.png", "a.png", "b.png"], str(got))
+        kb.tap("shift+o")
+        back = wait_for(lambda: b.line("blik: order list"), 3)
+        got = names_of(sock)
+        check(f"CO: shift+o a third time goes back to the folder's order ({got})",
+              back is not None and got == ["a.png", "b.png", "c.png", "d.png", "e.png"], str(got))
+    finally:
+        b.stop()
+
+
+def filter_cases(rig, kb, drv):
+    """FA .. FE (T-200): ctrl+f's four states on generated pictures with scratch sidecars."""
     from PIL import Image  # noqa: PLC0415
     folder = SCRATCH / "listfilter"
     target = SCRATCH / "listfilter-target"
@@ -663,17 +725,7 @@ def list_cases(rig, kb, drv):
     b = Blik(env, "--config", str(conf), f"--input-ipc-server={sock}", str(folder))
 
     def names():
-        r = ipc(sock, "get_property", "playlist-count")
-        n = r.get("data") if r else None
-        out = []
-        for i in range(n or 0):
-            ipc(sock, "set_property", "playlist-pos", i)
-            time.sleep(0.1)
-            p = ipc(sock, "get_property", "path")
-            out.append(Path(p["data"]).name if p and "data" in p else None)
-        ipc(sock, "set_property", "playlist-pos", 0)
-        time.sleep(0.1)
-        return out
+        return names_of(sock)
 
     def step(want_line, timeout=10):
         seen = len(b.out)

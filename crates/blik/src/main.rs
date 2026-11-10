@@ -220,6 +220,13 @@ enum ExportMsg {
     Finished(Box<(batch::Summary, batch::Export)>),
 }
 
+/// shift+o's order (T-164, T-232): sharpest first, or by the largest swatch's hue (D-280).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SortBy {
+    Sharp,
+    Colour,
+}
+
 /// T-164's folder pass and its numbers for the `--verbose` line at the end.
 #[cfg(feature = "wasm")]
 struct SharpRun {
@@ -498,6 +505,8 @@ struct App {
     sharp_len: usize,
     /// T-200 (D-279): ctrl+f's filter, the pictures it hides and the order they left in.
     list_filter: list_filter::FilterRun,
+    /// shift+o's order while `sharp_base` is set: sharpest first, or by colour (T-232, D-280).
+    sort_by: SortBy,
     /// The pass's width: `[perf] thumb_workers`, the same kind of work (D-257).
     #[cfg_attr(not(feature = "wasm"), allow(dead_code))]
     sharp_workers: usize,
@@ -1274,6 +1283,7 @@ impl App {
             sharp_state: blik_core::sharpness::PassState::None,
             sharp_base: None,
             list_filter: list_filter::FilterRun::default(),
+            sort_by: SortBy::Sharp,
             sharp_len: 0,
             sharp_workers: thumb_workers,
             #[cfg(feature = "wasm")]
@@ -2066,6 +2076,7 @@ impl App {
         }
         self.sharp_state = blik_core::sharpness::PassState::None;
         self.sharp_base = None;
+        self.sort_by = SortBy::Sharp;
         // T-200: a new list starts unfiltered; the hidden items named the old one
         self.list_filter = list_filter::FilterRun::default();
     }
@@ -4057,14 +4068,36 @@ impl App {
         None
     }
 
-    /// shift+o (T-164, D-253): sharpest first, measured by the folder pass, then the list's own order
-    /// again. The pass starts at the first shift+o on a list and keeps running when the order goes
-    /// back (its numbers serve alt+m).
+    /// shift+o (T-164, D-253; T-232, D-280): sharpest first, measured by the folder pass, then by
+    /// colour (the pass's largest swatch), then the list's own order again. The pass starts at the
+    /// first shift+o on a list and keeps running when the order goes back (its numbers serve alt+m).
+    /// With the colours plugin off the colour step is left out, and the line says so.
     fn sort_next(&mut self, ctx: &egui::Context) {
+        if self.sharp_base.is_some() && self.sort_by == SortBy::Sharp && self.show_colours {
+            self.sort_by = SortBy::Colour;
+            self.apply_sharp_order();
+            self.status = Some(match self.sharp_state {
+                blik_core::sharpness::PassState::Running { done, total } => {
+                    format!("order: by colour, measuring {done} / {total} ...")
+                }
+                _ => "order: by colour".into(),
+            });
+            if self.verbose {
+                println!("blik: order by colour");
+            }
+            return;
+        }
         if let Some(base) = self.sharp_base.take() {
+            let skipped = self.sort_by == SortBy::Sharp;
+            self.sort_by = SortBy::Sharp;
             self.playlist.reorder(&base);
             self.after_reorder();
-            self.status = Some("order: the list's own".into());
+            self.status = Some(if skipped {
+                "order: the list's own (by colour needs the colours plugin: [plugins] wasm, colours)"
+                    .into()
+            } else {
+                "order: the list's own".into()
+            });
             if self.verbose {
                 println!("blik: order list");
             }
@@ -4165,19 +4198,27 @@ impl App {
                 .map(|it| it.id)
                 .filter(|id| !known.contains(id)),
         );
-        let values: Vec<Option<f32>> = base
-            .iter()
-            .map(|id| {
-                self.playlist
-                    .get(*id)
-                    .and_then(|it| it.source.path())
-                    .and_then(|p| self.sharp_results.sharpness(p))
-            })
-            .collect();
-        let ids: Vec<ItemId> = blik_core::sharpness::order(&values)
-            .into_iter()
-            .map(|i| base[i])
-            .collect();
+        // by id once per ordering, not a scan of the list per picture
+        let mut by_id = self.list_filter.aside_by_id();
+        by_id.extend(self.playlist.items().iter().map(|it| (it.id, it)));
+        let path_of = |id: &ItemId| by_id.get(id).and_then(|it| it.source.path());
+        let order = match self.sort_by {
+            SortBy::Sharp => {
+                let values: Vec<Option<f32>> = base
+                    .iter()
+                    .map(|id| path_of(id).and_then(|p| self.sharp_results.sharpness(p)))
+                    .collect();
+                blik_core::sharpness::order(&values)
+            }
+            SortBy::Colour => {
+                let swatches: Vec<Option<[u8; 3]>> = base
+                    .iter()
+                    .map(|id| path_of(id).and_then(|p| self.sharp_results.swatch(p)))
+                    .collect();
+                blik_core::sharpness::colour_order(&swatches)
+            }
+        };
+        let ids: Vec<ItemId> = order.into_iter().map(|i| base[i]).collect();
         self.playlist.reorder(&ids);
         self.after_reorder();
     }
@@ -4247,10 +4288,10 @@ impl App {
             run.sorted_at = Instant::now();
             run.dirty = false;
         }
-        let what = if sorted {
-            "sharpest first"
-        } else {
-            "sharpness"
+        let what = match (sorted, self.sort_by) {
+            (true, SortBy::Sharp) => "sharpest first",
+            (true, SortBy::Colour) => "by colour",
+            (false, _) => "sharpness",
         };
         if finished {
             if self.verbose {
