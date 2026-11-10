@@ -1,0 +1,19 @@
+[package]
+name = "blik-spike-s30-strip-pages"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "strip-pages"
+path = "src/main.rs"
+
+# Standalone spike: its own workspace so it never joins the blik app workspace.
+[workspace]
+
+# `image` decodes the strips (PNG and JPEG) to luma; the three cut finders are this crate's own.
+[dependencies]
+image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg"] }
+
+[profile.release]
+opt-level = 3

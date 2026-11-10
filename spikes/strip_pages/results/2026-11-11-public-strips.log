@@ -1,0 +1,49 @@
+# 2026-11-11T00:33:38+01:00 desktop, image 0.25.10, release build
+## mode G
+a-strip-5-gutters.png: 1600 x 6160, method G, 5 boundaries (4 true): right 3, false 2, missed 1; page height 1200 px, uneven; decode 65.1 ms, find 11.6 ms
+  found: [(1200, 1240), (2440, 2480), (3680, 3863), (3871, 3881), (4920, 4960)]
+  gutters [(1200, 1240), (2440, 2480), (3680, 3863), (3871, 3881), (4920, 4960)]; seams [1200, 1240, 2440, 2480, 3680, 3720, 4920, 4960]
+b-strip-10-gutters.jpg: 1600 x 12360, method G, 9 boundaries (9 true): right 8, false 1, missed 1; page height 1200 px, uneven; decode 100.4 ms, find 21.6 ms
+  found: [(1200, 1240), (2440, 2480), (3680, 3888), (4920, 4960), (6160, 6200), (7400, 7440), (8640, 8680), (9880, 9920), (11120, 11160)]
+  gutters [(1200, 1240), (2440, 2480), (3680, 3888), (4920, 4960), (6160, 6200), (7400, 7440), (8640, 8680), (9880, 9920), (11120, 11160)]; seams [1200, 1240, 2440, 2480, 3680, 3720, 4920, 4960, 6160, 6200, 7400, 7440, 8640, 8680, 9880, 9920, 11120, 11160]
+c-strip-10-touching.jpg: 1600 x 12000, method G, 1 boundaries (9 true): right 0, false 1, missed 9; page height 8232 px, uneven; decode 94.1 ms, find 20.7 ms
+  found: [(3600, 3768)]
+  gutters [(3600, 3768)]; seams [2400, 3600, 4799, 10800]
+d-photo.jpg: 4864 x 3648, method G, 0 boundaries (0 true): right 0, false 0, missed 0; page height none; decode 92.9 ms, find 12.2 ms
+  found: []
+  gutters []; seams []
+e-strip-cut-top.png: 1600 x 11700, method G, 1 boundaries (9 true): right 0, false 1, missed 9; page height 8232 px, uneven; decode 118.8 ms, find 20.4 ms
+  found: [(3300, 3468)]
+  gutters [(3300, 3468)]; seams [2100, 3300, 4499, 10500]
+## mode S
+a-strip-5-gutters.png: 1600 x 6160, method S, 8 boundaries (4 true): right 8, false 0, missed 0; page height 1200 px, uneven; decode 64.5 ms, find 11.4 ms
+  found: [(1200, 1200), (1240, 1240), (2440, 2440), (2480, 2480), (3680, 3680), (3720, 3720), (4920, 4920), (4960, 4960)]
+  gutters [(1200, 1240), (2440, 2480), (3680, 3863), (3871, 3881), (4920, 4960)]; seams [1200, 1240, 2440, 2480, 3680, 3720, 4920, 4960]
+b-strip-10-gutters.jpg: 1600 x 12360, method S, 18 boundaries (9 true): right 18, false 0, missed 0; page height 1200 px, uneven; decode 94.8 ms, find 20.9 ms
+  found: [(1200, 1200), (1240, 1240), (2440, 2440), (2480, 2480), (3680, 3680), (3720, 3720), (4920, 4920), (4960, 4960), (6160, 6160), (6200, 6200), (7400, 7400), (7440, 7440), (8640, 8640), (8680, 8680), (9880, 9880), (9920, 9920), (11120, 11120), (11160, 11160)]
+  gutters [(1200, 1240), (2440, 2480), (3680, 3888), (4920, 4960), (6160, 6200), (7400, 7440), (8640, 8680), (9880, 9920), (11120, 11160)]; seams [1200, 1240, 2440, 2480, 3680, 3720, 4920, 4960, 6160, 6200, 7400, 7440, 8640, 8680, 9880, 9920, 11120, 11160]
+c-strip-10-touching.jpg: 1600 x 12000, method S, 4 boundaries (9 true): right 4, false 0, missed 5; page height 1200 px, uneven; decode 92.2 ms, find 20.5 ms
+  found: [(2400, 2400), (3600, 3600), (4799, 4799), (10800, 10800)]
+  gutters [(3600, 3768)]; seams [2400, 3600, 4799, 10800]
+d-photo.jpg: 4864 x 3648, method S, 0 boundaries (0 true): right 0, false 0, missed 0; page height none; decode 92.0 ms, find 12.1 ms
+  found: []
+  gutters []; seams []
+e-strip-cut-top.png: 1600 x 11700, method S, 4 boundaries (9 true): right 4, false 0, missed 5; page height 1200 px, uneven; decode 118.0 ms, find 20.2 ms
+  found: [(2100, 2100), (3300, 3300), (4499, 4499), (10500, 10500)]
+  gutters [(3300, 3468)]; seams [2100, 3300, 4499, 10500]
+## mode L
+a-strip-5-gutters.png: 1600 x 6160, method L 5 pages of 1200 px, gutter 40, median score inf, 4 boundaries (4 true): right 4, false 0, missed 0; page height 1200 px, even; decode 66.0 ms, find 11.4 ms
+  found: [(1200, 1240), (2440, 2480), (3680, 3720), (4920, 4960)]
+  gutters [(1200, 1240), (2440, 2480), (3680, 3863), (3871, 3881), (4920, 4960)]; seams [1200, 1240, 2440, 2480, 3680, 3720, 4920, 4960]
+b-strip-10-gutters.jpg: 1600 x 12360, method L 10 pages of 1200 px, gutter 40, median score inf, 9 boundaries (9 true): right 9, false 0, missed 0; page height 1200 px, even; decode 95.2 ms, find 21.3 ms
+  found: [(1200, 1240), (2440, 2480), (3680, 3720), (4920, 4960), (6160, 6200), (7400, 7440), (8640, 8680), (9880, 9920), (11120, 11160)]
+  gutters [(1200, 1240), (2440, 2480), (3680, 3888), (4920, 4960), (6160, 6200), (7400, 7440), (8640, 8680), (9880, 9920), (11120, 11160)]; seams [1200, 1240, 2440, 2480, 3680, 3720, 4920, 4960, 6160, 6200, 7400, 7440, 8640, 8680, 9880, 9920, 11120, 11160]
+c-strip-10-touching.jpg: 1600 x 12000, method L 10 pages of 1200 px, gutter 0, median score 5.3, 9 boundaries (9 true): right 9, false 0, missed 0; page height 1200 px, even; decode 93.1 ms, find 20.6 ms
+  found: [(1200, 1200), (2400, 2400), (3600, 3600), (4800, 4800), (6000, 6000), (7200, 7200), (8400, 8400), (9600, 9600), (10800, 10800)]
+  gutters [(3600, 3768)]; seams [2400, 3600, 4799, 10800]
+d-photo.jpg: 4864 x 3648, method L none, S, 0 boundaries (0 true): right 0, false 0, missed 0; page height none; decode 99.0 ms, find 12.4 ms
+  found: []
+  gutters []; seams []
+e-strip-cut-top.png: 1600 x 11700, method L none, G, 1 boundaries (9 true): right 0, false 1, missed 9; page height 8232 px, uneven; decode 121.0 ms, find 20.4 ms
+  found: [(3300, 3468)]
+  gutters [(3300, 3468)]; seams [2100, 3300, 4499, 10500]

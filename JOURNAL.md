@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0296 | 2026-11-11 | S30 PASS: a strip's pages by a lattice of one page height, 22 of 22 boundaries on the T-084 strips; gutter rows alone fail on flat page content | (this) | - |
 | 0295 | 2026-11-11 | T-199: the brisque plugin, OpenCV's BRISQUE (LIVE model) in `i`, within 0.0234 points of cv2 on ten CC0 photos | (this) | D-287 |
 | 0294 | 2026-11-11 | T-053: a camera RAW without a same-named picture opens by its largest embedded JPEG, turned by its orientation; culled with its sidecars | (this) | D-286, D-288 |
 | 0293 | 2026-11-10 | S7 PASS: a RAW's largest embedded JPEG and its orientation by blik's own walk (9 of 9 formats; LibRaw 8, rawler 5) | (this) | D-288 |

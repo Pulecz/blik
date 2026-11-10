@@ -98,6 +98,13 @@ bukalapak/pybrisque GPL-3.0 with MATLAB's nearest resize, krshrimali's C++ / Pyt
 chaofengc/IQA-PyTorch, EadCat/NIQA, the MATLAB originals utlive/BRISQUE); read from its own
 repository: opencv/opencv_contrib modules/quality/src/qualitybrisque.cpp (4.x, the reference
 the done-when compares against). Rows: SURVEY "BRISQUE".
+2026-11-11, strip pages (T-113, spike S30): `gh search repos` "webtoon stitch split", "comic panel
+detection", "smartstitch", "kumiko", "webtoon splitter", "manhwa stitch" (MechTechnology/SmartStitch
+MIT, its SmartStitchLite fork, beshralghalil/stitchtoon-gui, charlespfan/webtoon-tailor,
+RedJam01/ManhwaStitch, njean42/kumiko, jsneij/paneldet, YOLO panel detectors); `pacman -Ss`
+smartstitch / kumiko / webtoon (none); read from their own repositories: SmartStitch
+core/detectors/pixel_comparison.py (8a80e75) and kumiko lib/page.py (9d587ae). Rows: SURVEY
+"Strip pages".
 
 ## 2. Scope - IS / IS NOT
 

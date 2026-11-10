@@ -303,6 +303,20 @@ Searches in DESIGN 1. (R) = named, not read yet.
   using-BRISQUE-Model (C++ / Python, LibSVM) (R); chaofengc/IQA-PyTorch (R); EadCat/NIQA (R);
   utlive/BRISQUE (the authors' MATLAB) (R); libsvm 3.37 (Arch extra) (R).
 
+## Strip pages (searched 2026-11-11, T-113, spike S30)
+Searches in DESIGN 1. (R) = named, not read yet.
+- MechTechnology/SmartStitch (MIT, Python) - READ 2026-11-11 (core/detectors/pixel_comparison.py
+  at 8a80e75): stitches webtoon raws and cuts them again at rows whose neighbouring pixels differ
+  by at most a threshold, scanning up from a target height, then down; any safe row, not a page
+  edge. S30's gutter finder is the same flat-row test and fails alone on flat page content.
+- njean42/kumiko (licence "other", Python + OpenCV) - READ 2026-11-11 (lib/page.py at 9d587ae):
+  panels on one page from a Sobel edge map, contours and the gutters between panels; a panel
+  question, not a strip's pages.
+- lvl1scans/SmartStitchLite (R); beshralghalil/stitchtoon-gui (MIT) (R); charlespfan/webtoon-tailor
+  (splits on pure white / black bands) (R); RedJam01/ManhwaStitch (R); jsneij/paneldet (MIT,
+  gutter cutting) (R); YOLO panel detectors (mosesab/YOLOV12-Comic-Panel-Detection,
+  farahzadieng/Comico) - ML, out of scope.
+
 ## RAW previews (searched 2026-11-10, T-053)
 Searches in DESIGN 1. (R) = named, not read yet. Spike S7 measures the three readers D-286 names.
 - rawler (dnglab/dnglab, LGPL-2.1, Rust, 0.8.0; HEAD e98ce45 2026-11-10) - READ 2026-11-10
