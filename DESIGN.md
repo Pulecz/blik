@@ -91,6 +91,13 @@ license" and "rust crate extract embedded JPEG preview from camera RAW CR3 NEF A
 preview jpeg extract", "camera raw thumbnail" (nothing in Rust), "rawler"; read from their own
 repositories: dnglab/dnglab's rawler (rawler/src/decoders/mod.rs and cr3.rs, `preview_image`) and
 libopenraw (src/rawfile.rs, `thumbnail`), the two Rust readers. Rows: SURVEY "RAW previews".
+2026-11-10, BRISQUE (T-199, D-287): the web "BRISQUE no-reference image quality implementation
+rust OR python libsvm opencv quality" (no Rust port); `pacman -Ss 'opencv|libsvm'` (opencv
+5.0.0-13 and python-opencv installed, libsvm 3.37); `gh search repos brisque` (rehanguha/brisque,
+bukalapak/pybrisque GPL-3.0 with MATLAB's nearest resize, krshrimali's C++ / Python port,
+chaofengc/IQA-PyTorch, EadCat/NIQA, the MATLAB originals utlive/BRISQUE); read from its own
+repository: opencv/opencv_contrib modules/quality/src/qualitybrisque.cpp (4.x, the reference
+the done-when compares against). Rows: SURVEY "BRISQUE".
 
 ## 2. Scope - IS / IS NOT
 
@@ -1901,6 +1908,25 @@ later as its own task.
     sharpness and marking below one are T-164's, the BRISQUE score T-199's (D-251).
   - It runs on the window thread the first time `i` shows a picture: 12-15 ms on a 17.7 MP
     photo, 31 ms for the first (the module compiles).
+- **BRISQUE (T-199, measure; D-287):** a WASM plugin `brisque` (`[plugins] brisque`), its line in
+  the `i` overlay's plugin lines ("BRISQUE 23.4", 0 best to 100 worst), measured on the same
+  512 px area copy as assess (D-252). The arithmetic is OpenCV contrib's quality module
+  (modules/quality/src/qualitybrisque.cpp, read 2026-11-10, Apache-2.0), written fresh in
+  Rust:
+  - grey by OpenCV's BGR2GRAY (fixed point: R 4899, G 9617, B 1868, rounded, 14 bits), then
+    0-1; two scales, the picture and a bicubic half (OpenCV's INTER_CUBIC, a = -0.75);
+  - MSCN: (I - mu) / (sigma + 1/255), mu and sigma from a 7 x 7 Gaussian of sigma 7/6 with
+    replicated borders, sigma = sqrt(|E[I^2] - mu^2|) (cv::pow's absolute value);
+  - an AGGD fit (gamma searched 0.2 to 10 by 0.001) of the MSCN and of its four neighbour
+    products (right, down, down-right, up-right), 18 features a scale, 36 in all;
+  - each feature scaled to -1..1 by the LIVE range file, then the RBF support-vector
+    regression of the LIVE model file (`sum alpha_i exp(-gamma |x - sv_i|^2) - rho`), clamped
+    to 0..100.
+  - The weights come from the installed OpenCV 5.0.0-13's
+    /usr/share/opencv5/quality/brisque_model_live.yml and brisque_range_live.yml, converted
+    by scripts/brisque-weights.py into a committed asset with their notice (the LIVE
+    database's authors acknowledged). Its done-when: within 1 point of
+    `cv2.quality.QualityBRISQUE` on 5 or more CC0 photos given the same pixels.
 - **Sort and mark by sharpness (T-164; D-251, D-253, D-257):** BUILT 2026-11-08 (journal
   0263, B-66). A folder pass measures every picture of the list with the assess plugin, off
   the window thread (`[perf] thumb_workers` wide), the results in memory for the session.

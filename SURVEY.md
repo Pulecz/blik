@@ -291,6 +291,18 @@ Searches in DESIGN 1. (R) = named, not read yet.
   profile read); Cyan (prepress viewer, GPL) (R); jpgicc (lcms2's utilities: convert a JPEG by its
   profile) (R); GIMP and darktable (editors, convert on open) - out of scope.
 
+## BRISQUE (searched 2026-11-10, T-199)
+Searches in DESIGN 1. (R) = named, not read yet.
+- OpenCV contrib's quality module (opencv/opencv_contrib, Apache-2.0; installed as opencv
+  5.0.0-13 with the LIVE model files) - READ 2026-11-10 (modules/quality/src/qualitybrisque.cpp):
+  grey to 0-1, two scales (bicubic half), MSCN with a 7 x 7 Gaussian of sigma 7/6, AGGD fits by
+  a 0.001 grid over gamma, 36 features, range-scaled to -1..1, an RBF SVR, clamped to 0..100.
+  The reference T-199 compares against (`cv2.quality.QualityBRISQUE`).
+- bukalapak/pybrisque (GPL-3.0, Python, LibSVM; MATLAB-like nearest resize) (R);
+  rehanguha/brisque (Python, OpenCV) (R); krshrimali/No-Reference-Image-Quality-Assessment-
+  using-BRISQUE-Model (C++ / Python, LibSVM) (R); chaofengc/IQA-PyTorch (R); EadCat/NIQA (R);
+  utlive/BRISQUE (the authors' MATLAB) (R); libsvm 3.37 (Arch extra) (R).
+
 ## RAW previews (searched 2026-11-10, T-053)
 Searches in DESIGN 1. (R) = named, not read yet. Spike S7 measures the three readers D-286 names.
 - rawler (dnglab/dnglab, LGPL-2.1, Rust, 0.8.0; HEAD e98ce45 2026-11-10) - READ 2026-11-10
