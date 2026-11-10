@@ -46,6 +46,20 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-10 - H-119's mute note was told to the owner as working by design (short)
+- What failed: the owner's H-119 note "I muted and after clicking seekbar it unmuted" was put to
+  the owner as tile_sound "focused" working as built (a click on the other tile moves the focus
+  and its sound); the owner: "Dude are you lying? This happened even in last run on single tile,
+  it's a bug! per-tile mute must work".
+- Caught by: the owner.
+- Cause: the session read only the tiles' runs of the digest; run c (one video, no tiles) held
+  the same `cycle` (m), seekbar seeks and a client-side `Set property: mute`, which no tile rule
+  explains; it was not read before the claim.
+- Fix: (this commit) T-223 opened as a bug, the owner's ruling recorded; the cause is found
+  headless next (journal 0275).
+- Lesson: before calling an owner's report by design, check it against every run the owner
+  played, not the one that fits the explanation.
+
 ## 2026-11-10 - h116's free-text answer passed file titles to the session (short)
 - What failed: asked which tile showed the bug, the owner typed three video paths; h116.log kept
   each path's name after its first space, and the session read the titles of three private

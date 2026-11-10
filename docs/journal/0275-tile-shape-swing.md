@@ -107,3 +107,29 @@ resume seek (`seek AT absolute` on each `file-loaded`, a media library organizer
 never got. Next (H-119): the owner's A/B on their screen without a media library organizer, tiles with a media library organizer's mpv
 profile (`--mpv-config=~/.config/mpv --mpv-profile=a media library organizer`: uosc, thumbfast, vaapi), tiles with
 blik's own defaults, and one video at a time with a media library organizer's profile.
+
+## The owner's A/B without a media library organizer (H-119, 2026-11-10)
+The owner ran blik 0.6.79 on two of the videos that broke in a media library organizer, on their own screen, three
+ways (h119.sh; the digest of each run's libmpv logs, numbers and mpv's words only; the paths were
+read at a prompt and never logged, the logs removed at the end):
+- (a) as tiles with a media library organizer's mpv folder and profile (`--mpv-config=~/.config/mpv
+  --mpv-profile=a media library organizer`: uosc, thumbfast, vaapi), the way a media library organizer starts them: no bug seen;
+- (b) as tiles with blik's own defaults: no bug seen;
+- (c) the first video alone with a media library organizer's profile: no bug seen.
+Both videos HEVC 640x480 on vaapi; every lit sample 0.86-1.00 in the tiles (c: 0.50-0.53, a
+640x480 picture in a 3436x1383 area, black bars on the sides). So the dark tile needs something
+only a media library organizer adds: its http streams, its `stop` / `loadfile` / pause sequence, or the helper that
+never got a file (asked of a media library organizer).
+
+One lead from the same runs: with a media library organizer's profile libmpv logged "render not being called or stuck"
+41 times in each tile of run a (both tiles in the same two bursts, about 5 s and 28 s after the
+start) and 13 times in run c, each burst with 6 cplayer warnings (their text is not in the
+digest); with blik's defaults (run b) none. H-118's dark tile had 2 of them. T-224.
+
+The owner's note: "I muted and after clicking seekbar it unmuted". The session first answered
+that this was tile_sound "focused" working as built (in run a a click on the other tile's seekbar
+moved the focus, and blik unmutes the focused tile); the owner: "This happened even in last run
+on single tile, it's a bug! per-tile mute must work". Run c, one video with no tiles,
+holds the `cycle` (m), the seekbar's seeks and one client-side `Set property: mute`; no tile rule
+explains it (POSTMORTEM 2026-11-10). The owner's ruling: a mute set with m holds, in a single
+video and per tile across focus moves. T-223.
