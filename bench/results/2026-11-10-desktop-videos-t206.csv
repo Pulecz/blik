@@ -1,0 +1,26 @@
+# bench: bench/video-bench.py (T-130, D-190)
+# set: public-videos-1
+# rig: headless
+# pairs: 1
+# conditions: fullscreen
+# play_s: 12.0
+# players: mpv,blik
+contender,version,condition,metric,unit,run,value,valid,note
+mpv,v0.41.0-dirty,v4k-crewe-train-hevc10@fullscreen,first_frame_ms,ms,1,128.89,yes,hwdec vaapi; threads mpv/vo=2.0 mpv/mpv=0.8 mpv/lua/osc=0.3 mpv/mpv:cs0=0.3 mpv/av:hevc:df0=0.3
+mpv,v0.41.0-dirty,v4k-crewe-train-hevc10@fullscreen,window_w,px,1,3440.00,yes,hwdec vaapi; threads mpv/vo=2.0 mpv/mpv=0.8 mpv/lua/osc=0.3 mpv/mpv:cs0=0.3 mpv/av:hevc:df0=0.3
+mpv,v0.41.0-dirty,v4k-crewe-train-hevc10@fullscreen,window_h,px,1,1440.00,yes,hwdec vaapi; threads mpv/vo=2.0 mpv/mpv=0.8 mpv/lua/osc=0.3 mpv/mpv:cs0=0.3 mpv/av:hevc:df0=0.3
+mpv,v0.41.0-dirty,v4k-crewe-train-hevc10@fullscreen,cpu_pct,%,1,4.80,yes,hwdec vaapi; threads mpv/vo=2.0 mpv/mpv=0.8 mpv/lua/osc=0.3 mpv/mpv:cs0=0.3 mpv/av:hevc:df0=0.3
+mpv,v0.41.0-dirty,v4k-crewe-train-hevc10@fullscreen,dropped_delayed,frames,1,0.00,yes,hwdec vaapi; threads mpv/vo=2.0 mpv/mpv=0.8 mpv/lua/osc=0.3 mpv/mpv:cs0=0.3 mpv/av:hevc:df0=0.3
+mpv,v0.41.0-dirty,v4k-crewe-train-hevc10@fullscreen,frames,frames,1,719.00,yes,hwdec vaapi; threads mpv/vo=2.0 mpv/mpv=0.8 mpv/lua/osc=0.3 mpv/mpv:cs0=0.3 mpv/av:hevc:df0=0.3
+mpv,v0.41.0-dirty,v4k-crewe-train-hevc10@fullscreen,avsync_max_ms,ms,1,0.07,yes,hwdec vaapi; threads mpv/vo=2.0 mpv/mpv=0.8 mpv/lua/osc=0.3 mpv/mpv:cs0=0.3 mpv/av:hevc:df0=0.3
+mpv,v0.41.0-dirty,v4k-crewe-train-hevc10@fullscreen,seek10_ms,ms,1,347.03,yes,hwdec vaapi; threads mpv/vo=2.0 mpv/mpv=0.8 mpv/lua/osc=0.3 mpv/mpv:cs0=0.3 mpv/av:hevc:df0=0.3
+mpv,v0.41.0-dirty,v4k-crewe-train-hevc10@fullscreen,seek2_ms,ms,1,47.75,yes,hwdec vaapi; threads mpv/vo=2.0 mpv/mpv=0.8 mpv/lua/osc=0.3 mpv/mpv:cs0=0.3 mpv/av:hevc:df0=0.3
+blik,0.6.81,v4k-crewe-train-hevc10@fullscreen,first_frame_ms,ms,1,307.77,yes,hwdec vaapi; threads blik/blik=2.8 blik/core=0.8 blik/blik:cs0=0.4 blik/av:hevc:df1=0.2 blik/lua/osc=0.2
+blik,0.6.81,v4k-crewe-train-hevc10@fullscreen,window_w,px,1,3440.00,yes,hwdec vaapi; threads blik/blik=2.8 blik/core=0.8 blik/blik:cs0=0.4 blik/av:hevc:df1=0.2 blik/lua/osc=0.2
+blik,0.6.81,v4k-crewe-train-hevc10@fullscreen,window_h,px,1,1440.00,yes,hwdec vaapi; threads blik/blik=2.8 blik/core=0.8 blik/blik:cs0=0.4 blik/av:hevc:df1=0.2 blik/lua/osc=0.2
+blik,0.6.81,v4k-crewe-train-hevc10@fullscreen,cpu_pct,%,1,5.22,yes,hwdec vaapi; threads blik/blik=2.8 blik/core=0.8 blik/blik:cs0=0.4 blik/av:hevc:df1=0.2 blik/lua/osc=0.2
+blik,0.6.81,v4k-crewe-train-hevc10@fullscreen,dropped_delayed,frames,1,0.00,yes,hwdec vaapi; threads blik/blik=2.8 blik/core=0.8 blik/blik:cs0=0.4 blik/av:hevc:df1=0.2 blik/lua/osc=0.2
+blik,0.6.81,v4k-crewe-train-hevc10@fullscreen,frames,frames,1,719.00,yes,hwdec vaapi; threads blik/blik=2.8 blik/core=0.8 blik/blik:cs0=0.4 blik/av:hevc:df1=0.2 blik/lua/osc=0.2
+blik,0.6.81,v4k-crewe-train-hevc10@fullscreen,avsync_max_ms,ms,1,0.39,yes,hwdec vaapi; threads blik/blik=2.8 blik/core=0.8 blik/blik:cs0=0.4 blik/av:hevc:df1=0.2 blik/lua/osc=0.2
+blik,0.6.81,v4k-crewe-train-hevc10@fullscreen,seek10_ms,ms,1,354.21,yes,hwdec vaapi; threads blik/blik=2.8 blik/core=0.8 blik/blik:cs0=0.4 blik/av:hevc:df1=0.2 blik/lua/osc=0.2
+blik,0.6.81,v4k-crewe-train-hevc10@fullscreen,seek2_ms,ms,1,57.30,yes,hwdec vaapi; threads blik/blik=2.8 blik/core=0.8 blik/blik:cs0=0.4 blik/av:hevc:df1=0.2 blik/lua/osc=0.2

@@ -1,0 +1,17 @@
+# bench: bench/video-bench.py (T-130, D-190)
+# set: public-videos-1
+# rig: headless
+# pairs: 1
+# conditions: fullscreen
+# play_s: 12.0
+# players: blik
+contender,version,condition,metric,unit,run,value,valid,note
+blik,0.6.81,vhd-granvia-snow-av1@fullscreen,first_frame_ms,ms,1,293.63,yes,hwdec vaapi; threads blik/blik=3.0 blik/core=1.0 blik/blik:cs0=0.4 blik/lua/osc=0.2 blik/smithay-clipboa=0.1
+blik,0.6.81,vhd-granvia-snow-av1@fullscreen,window_w,px,1,3440.00,yes,hwdec vaapi; threads blik/blik=3.0 blik/core=1.0 blik/blik:cs0=0.4 blik/lua/osc=0.2 blik/smithay-clipboa=0.1
+blik,0.6.81,vhd-granvia-snow-av1@fullscreen,window_h,px,1,1440.00,yes,hwdec vaapi; threads blik/blik=3.0 blik/core=1.0 blik/blik:cs0=0.4 blik/lua/osc=0.2 blik/smithay-clipboa=0.1
+blik,0.6.81,vhd-granvia-snow-av1@fullscreen,cpu_pct,%,1,5.05,yes,hwdec vaapi; threads blik/blik=3.0 blik/core=1.0 blik/blik:cs0=0.4 blik/lua/osc=0.2 blik/smithay-clipboa=0.1
+blik,0.6.81,vhd-granvia-snow-av1@fullscreen,dropped_delayed,frames,1,0.00,yes,hwdec vaapi; threads blik/blik=3.0 blik/core=1.0 blik/blik:cs0=0.4 blik/lua/osc=0.2 blik/smithay-clipboa=0.1
+blik,0.6.81,vhd-granvia-snow-av1@fullscreen,frames,frames,1,719.00,yes,hwdec vaapi; threads blik/blik=3.0 blik/core=1.0 blik/blik:cs0=0.4 blik/lua/osc=0.2 blik/smithay-clipboa=0.1
+blik,0.6.81,vhd-granvia-snow-av1@fullscreen,avsync_max_ms,ms,1,0.01,yes,hwdec vaapi; threads blik/blik=3.0 blik/core=1.0 blik/blik:cs0=0.4 blik/lua/osc=0.2 blik/smithay-clipboa=0.1
+blik,0.6.81,vhd-granvia-snow-av1@fullscreen,seek10_ms,ms,1,194.54,yes,hwdec vaapi; threads blik/blik=3.0 blik/core=1.0 blik/blik:cs0=0.4 blik/lua/osc=0.2 blik/smithay-clipboa=0.1
+blik,0.6.81,vhd-granvia-snow-av1@fullscreen,seek2_ms,ms,1,19.09,yes,hwdec vaapi; threads blik/blik=3.0 blik/core=1.0 blik/blik:cs0=0.4 blik/lua/osc=0.2 blik/smithay-clipboa=0.1

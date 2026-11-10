@@ -79,6 +79,8 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-63 | 2026-11-07 | blik 0.6.68 (the bench build of c4f50fe, binary sha256 055ecf4b...; the manifests' head 4924eee is the docs commit after it) vs mpv 0.41.0, `video-bench.py --rig headless --players blik,mpv --clips 'vhd-*-h264*' --conditions fullscreen --pairs 3 --no-grid --frame-lines --mpv-log --tag b63`, then blik alone `--pairs 1 ... --tag b63-passes` with the egui passes in the seek records | desktop (headless) | section "B-63, desktop headless: where blik's seek time goes": 18 of 18 blik seeks wait out libmpv's vo 200 ms for a render (13 once, 5 twice), mpv's 0 of 18; blik = mpv's time + 200 ms a wait; blik runs no egui pass from 0-22 ms after the send until the wait ends; the render call 0.14 ms median (T-191 done, T-192) | 0249 |
 | B-65 | 2026-11-07 | blik 0.6.70 (B-60's build 6557358, `target/b60/blik` on desktop) vs mpv 0.41.0, `video-bench.py --players mpv,blik --clips 'vhd-granvia-snow-av1*' --conditions fullscreen --pairs 5 --no-grid --tag b65` after one unrecorded warm-up pair (`--tag b65-warmup`): B-61's AV1 step without `--frame-lines` | laptop | section "B-65, laptop's AV1 without the frame lines": CPU blik / mpv 12.2 / 7.0 % = 1.75x, `--judge` FAIL (B-61 with the lines 12.4 / 6.8; B-55 on 0.6.63 9.2 / 7.2): the lines cost no CPU that shows, T-198 done; blik's main thread 5.8 % (B-55 4.0) and its `lua/osc` thread 2.3 % (mpv's own 1.0) carry the growth (T-201); 0 drops for both | 0260 |
 | B-69 | 2026-11-10 | blik 0.6.77 (the package, /usr/bin/blik) against the T-210 build (the tree before its commit, `just bench-build`), the `i` overlay off and on | desktop headless rig | section "B-69, the `i` overlay's plugins on worker lanes": the frame that shows a new picture with `i` on 99.1 ms median (56-105) on 0.6.77, 3.0 ms median (max 4.8) on T-210, `i` off 2.5 / 3.0; the lines after the key on T-210: shake and phone 3, histogram 4, screenshot 8, colours 13, assess 28, tilt 81 ms (medians) | 0274 |
+| B-70 | 2026-11-10 | blik at HEAD 4558123 (`just bench-build`, its version string still 0.6.81) vs mpv 0.41.0 (`--vo=gpu --gpu-api=opengl`), `video-bench.py --rig headless --players mpv,blik --clips 'vhd-granvia-snow-av1*' --conditions fullscreen --pairs 5 --no-grid --tag t201`, one blik pair with `--frame-lines` (`--tag t201f`), one pair of `v4k-crewe-train-hevc10` with `--mpv-log` (`--tag t206`) | desktop headless rig | section "B-70, the AV1 CPU per thread and the HLG clip's log": AV1 CPU blik / mpv 2.6 / 2.1 % = 1.28x (laptop's B-65 1.75x); `lua/osc` 0.2 / 0.2, blik's window thread 1.3 against mpv's `vo` 1.0, core 0.8 / 0.7; 64.9 window frames a second for 59.94 video frames, render 0.23 ms; 0 drops; HLG 5.2 / 4.8 %, peak detection runs (T-206) | 0283 |
+| B-71 | 2026-11-10 | blik 0.6.82 vs mpv 0.41.0, B-65's step (`video-bench.py --players mpv,blik --clips 'vhd-granvia-snow-av1*' --conditions fullscreen --pairs 5 --no-grid`, one unrecorded warm-up pair) | laptop | asked of bench_kit at 0.6.82's release (T-201): whether the OSC's extra of B-65 repeats per thread | 0283 |
 | B-68 | 2026-11-08 | blik 0.6.73 (the package, /usr/bin/blik, sha256 bc18bd09...), the `i` overlay off, on, and on with `[plugins] wasm = false` | desktop headless rig | section "B-68, the `i` overlay's plugins on the window thread": 52-105 ms of the window thread per new picture with `i` on (tilt 33-85, assess 11-16, colours 5, screenshot 1-3, histogram 1-3), 0 with `i` off or `wasm = false` | 0263 |
 | B-67 | 2026-11-08 | blik with T-208 (bff4905's code, built from its tree before the commit, `just bench-build`), one window against a tiles window with four view tiles | desktop headless rig | section "B-67, four view tiles against one window": ten CC0 photos in each; VmRSS 206 MB one window, 208 and 212 MB four view tiles (1.01x, 1.03x; the four helpers 50 MB more), 0.0 % CPU at rest both | 0267 |
 | B-66 | 2026-11-08 | blik with T-164 (259ccf4's code, built from its tree before the commit, `just bench-build`), shift+o's folder pass, one worker against six (`[perf] thumb_workers` default) | desktop headless rig | section "B-66, the sharpness pass on the CC0 camera set": 10 photos (4864 x 3648) in 162 ms on six workers (705 on one), about 16 ms of wall time a photo, the page cache cold or warm alike; the window thread's work at most 1.1 ms a frame meanwhile; the pass's number within 0.989-1.034 of the full decode's 512 px copy, the same order | 0263 |
@@ -555,6 +557,27 @@ The boxes:
   none shows as a drop or a frame gap over 33 ms. testpc's sway logged 3 libinput "event
   processing lagging behind" lines for the bench keyboard in B-60 (B-57's window: 2); z20's
   nothing.
+
+## B-70, the AV1 CPU per thread and the HLG clip's log (2026-11-10)
+T-201's and T-206's done-whens, with the owner's encoder paused: bench_kit's headless rig on desktop
+(rig-preflight CHECK ok, foreign busy cores 0.61 / 0.55), blik at HEAD 4558123 (`just bench-build`;
+it still prints 0.6.81), mpv 0.41.0 with `--vo=gpu --gpu-api=opengl` (blik's renderer). Five pairs
+of `vhd-granvia-snow-av1` (1920 x 1080, 59.94 fps), fullscreen, 12 s of playback each.
+- **CPU, % of one core (five runs):** blik 2.65, 2.57, 2.98, 4.97, 2.57; mpv 3.48, 2.07, 1.90, 2.73,
+  2.07. Medians 2.6 / 2.1 = 1.28x, +0.6 points. 0 drops of 719 for both.
+- **Threads (medians):** blik's window thread `blik` 1.3 (1.2-2.5), mpv's `vo` 1.0 (0.8-1.8); the core
+  `core` 0.8 against mpv's main thread 0.7; `lua/osc` 0.2 against 0.2; `blik:cs0` 0.2 against
+  `mpv:cs0` 0.2.
+- **Frame lines (one blik run):** 784 window frames in 12.085 s (64.9 a second) for 724 video
+  frames (59.9 a second); each video render 0.23 ms median, 0.33 p95; the longest gap between
+  video frames 20 ms.
+- **HLG (`v4k-crewe-train-hevc10`, 3840 x 2160, 59.94 fps, one pair):** CPU blik / mpv 5.2 / 4.8 %,
+  0 drops; libmpv's log: `GL_VERSION='4.6 (Core Profile) Mesa 26.2.6-arch1.1'`, the tone-mapping
+  compute shader with its `PeakDetect` buffer, no `Disabling HDR peak computation`; the same under
+  `hdr-compute-peak=yes` (a scratch run on the same rig, not kept).
+- **Reading:** on desktop the extra is blik's egui frame around the video (+0.3 points on the window
+  thread), and 5 window frames a second beyond the video's; the OSC's extra on laptop's screen
+  (B-65) does not repeat headless. B-71 asks the fleet for 0.6.82 on laptop.
 
 ## B-69, the `i` overlay's plugins on worker lanes (2026-11-10)
 T-210's done-when, measured as B-68 was: bench_kit's headless rig on desktop (rig-preflight CHECK
