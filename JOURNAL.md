@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0279 | 2026-11-10 | T-204: SIGTERM, SIGINT and SIGHUP quit as q does (a pipe the handler writes to, a thread that wakes the window), so libmpv's cores shut down and their scripts' `shutdown` runs; `PARTS=signal` | (this) | D-273 |
 | 0278 | 2026-11-10 | T-094: `blik rename` tokens `{make}` `{model}` `{lens}` `{n}` and `{genre}` from a `genre` WASM plugin (Luminary's classify); a second run finds `{n}` names already named; `[plugins] genre = false` refuses | (this) | D-272, 14 |
 | 0277 | 2026-11-10 | T-101: alt+d marks every picture of a near-duplicate group but its sharpest; the shift+o pass also hashes its decode, `dupes::near_groups` shared with `blik dupes`; plugin-test case D | (this) | D-271, 14 |
 | 0276 | 2026-11-10 | T-223: a tile's own mute holds across focus moves (the owner: "per-tile mute must work"); blik follows each core's `mute` while the tile has the sound and gives it back when the focus returns; `PARTS=mute` 4 FAIL on 0.6.79, 8/8 on the fix; the single-video unmute of H-119's run c not reproduced | (this) | D-269, 25 |

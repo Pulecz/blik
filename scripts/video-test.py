@@ -4020,6 +4020,53 @@ _VIDEO = "crates/blik/src/video.rs"
 _MAIN = "crates/blik/src/main.rs"
 _TILES = ["crates/blik/src/video_tiles.rs", "crates/blik/src/tile_into.rs", _VIDEO]
 _TOOLS = ["crates/blik-core/src/videotools.rs", _MAIN]
+def signal_part(rig):
+    """T-204: SIGTERM, SIGINT and SIGHUP end blik as q does. A 2-tile blik with a scratch script that writes a
+    file at mpv's `shutdown` event in each core: after the signal both cores wrote and blik exits 0 (0.6.81
+    died by the signal and no core wrote)."""
+    folder = SCRATCH / "signal"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    a, b = folder / "a.mkv", folder / "b.mkv"
+    sound_clip(a, "1280x720")
+    sound_clip(b, "960x720")
+    mpv = folder / "mpv"
+    mpv.mkdir()
+    lua = folder / "mark.lua"
+    lua.write_text('mp.register_event("shutdown", function()\n'
+                   f'  local f = io.open("{folder}/shut-" .. mp.get_property("filename", "none") .. ".txt", "w")\n'
+                   '  if f then f:write("shutdown\\n") f:close() end\n'
+                   'end)\n')
+    (mpv / "mpv.conf").write_text(f"[t204]\nscripts-append={lua}\n")
+    cfg = str(config("signal", '\n[video]\nat_end = "stay"\n'))
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        for f in folder.glob("shut-*.txt"):
+            f.unlink()
+        sock = folder / f"{sig.name}.sock"
+        argv = [str(BLIK), "--verbose", "--config", cfg, f"--input-ipc-server={sock}", f"--mpv-config={mpv}",
+                "--mpv-profile=t204", "--tiles", str(a), str(b)]
+        p = Proc(argv, rig.env_for(f"blik-video-signal-{sig.name}", fresh=True))
+        ipc = None
+        try:
+            ipc = Ipc(sock)
+            wait_for(lambda: (ipc.get("time-pos") or -1) > 1.0, 15)
+            wait_for(lambda: len(tile_rects(p)[2]) == 2, 5)
+            ipc.close()
+            ipc = None
+            p.proc.send_signal(sig)
+            try:
+                code = p.proc.wait(15)
+            except subprocess.TimeoutExpired:
+                code = None
+            wrote = sorted(f.name for f in folder.glob("shut-*.txt"))
+            check(f"signal {sig.name}: a 2-tile blik quits as q does, both cores ran their scripts' shutdown, "
+                  "exit 0", code == 0 and len(wrote) == 2, (code, wrote, p.lines("blik: SIG")))
+        finally:
+            if ipc:
+                ipc.close()
+            p.stop()
+
+
 PART_AREAS = {
     "keys": [_VIDEO, _MAIN, "crates/blik-core/src/input.rs"],
     "quiet": [_VIDEO],
@@ -4051,6 +4098,7 @@ PART_AREAS = {
     "arustiles": _TILES + ["crates/blik/src/ipc.rs"],
     "tilechurn": _TILES + ["crates/blik/src/collage.rs", "crates/blik-core/src/collage.rs"],
     "mute": _TILES + [_MAIN],
+    "signal": _TILES + [_MAIN, "crates/blik/src/signals.rs"],
     # input.rs: the collage's keys on a video (collage_video_takes, w on a video, D-264)
     "collagevideo": [_VIDEO, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
                      "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
@@ -4059,7 +4107,7 @@ PART_AREAS = {
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesock", "tilehttp", "viewtile", "viewmem",
-              "thumbnames", "logfile", "redraw", "arustiles", "tilechurn", "mute", "collagevideo", "cc0")
+              "thumbnames", "logfile", "redraw", "arustiles", "tilechurn", "mute", "signal", "collagevideo", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem")
 
 
@@ -4139,6 +4187,7 @@ def main():
                  "arustiles": lambda: arustiles_part(rig, kb),
                  "tilechurn": lambda: tilechurn_part(rig, kb),
                  "mute": lambda: mute_part(rig, kb, ptr),
+                 "signal": lambda: signal_part(rig),
                  "collagevideo": lambda: collagevideo_part(rig, kb, ptr),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0, load, parity and viewmem

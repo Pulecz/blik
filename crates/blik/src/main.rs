@@ -52,6 +52,7 @@ mod dialog;
 mod grid;
 #[cfg(feature = "ipc")]
 mod ipc;
+mod signals;
 mod spreads;
 #[cfg(all(feature = "ipc", feature = "video"))]
 mod tile_into;
@@ -768,6 +769,8 @@ struct App {
     edit_run: Option<EditRun>,
     /// q or the close button while one of those runs: blik closes when it lands.
     quit_after_work: bool,
+    /// SIGTERM, SIGINT or SIGHUP came (T-204): the quit skips the targets prompt.
+    signalled: bool,
     /// When this frame's `ui` began (the longest-frame stamp of a cull run).
     frame_start: Instant,
     /// The previous frame's start, for the `--verbose` frame line (T-187).
@@ -1414,6 +1417,7 @@ impl App {
             cull: None,
             edit_run: None,
             quit_after_work: false,
+            signalled: false,
             frame_start: Instant::now(),
             frame_prev_start: None,
             convert_chooser: false,
@@ -1468,8 +1472,13 @@ impl App {
         if self.wait_before_quit() {
             return;
         }
-        // a view tile closes without the targets prompt: the window's own quit asks it (T-208)
-        if self.targets != self.targets_loaded && !self.exit_dialog && self.host == Host::Window {
+        // a view tile closes without the targets prompt: the window's own quit asks it (T-208); a
+        // signal quits without it too, as mpv does (T-204)
+        if self.targets != self.targets_loaded
+            && !self.exit_dialog
+            && self.host == Host::Window
+            && !self.signalled
+        {
             self.exit_dialog = true;
         } else {
             self.quit_now(ctx);
@@ -1485,6 +1494,17 @@ impl App {
         self.quit_after_work = true;
         self.alert("blik closes when the running file operation ends".to_string());
         true
+    }
+
+    /// SIGTERM, SIGINT or SIGHUP (T-204): quit as q does, so every libmpv core shuts down and its
+    /// scripts' `shutdown` runs; a running file operation still lands first (`wait_before_quit`).
+    fn signal_quit(&mut self, sig: i32, ctx: &egui::Context) {
+        if self.verbose {
+            println!("blik: {}: quitting as q does", signals::name(sig));
+        }
+        self.signalled = true;
+        self.exit_dialog = false;
+        self.request_quit(ctx);
     }
 
     /// The landing of a cull op or a write-back: quit if q came meanwhile.
@@ -5597,13 +5617,16 @@ impl eframe::App for App {
     /// Runs before `ui` each frame, and alone while the window is hidden (another workspace): the IPC
     /// socket's commands run here so a controller never waits on a hidden window (T-063).
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if self.host == Host::Window {
+            if let Some(sig) = signals::take() {
+                self.signal_quit(sig, ctx);
+            }
+        }
         #[cfg(feature = "ipc")]
         self.ipc_logic(ctx);
         // each view tile's own socket (T-208)
         #[cfg(all(feature = "ipc", feature = "video"))]
         self.tiles_views_logic(ctx);
-        #[cfg(not(feature = "ipc"))]
-        let _ = ctx;
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
@@ -9526,6 +9549,13 @@ fn main() -> eframe::Result<()> {
         options,
         Box::new(move |cc| {
             let mut app = App::new(cc, playlist, loaded, cur_dir, verbose, start_grid, started);
+            // T-204: a signal quits as q does; the window's next frame takes it
+            let wake = cc.egui_ctx.clone();
+            if let Err(e) = signals::install(move || wake.request_repaint()) {
+                eprintln!(
+                    "blik: SIGTERM / SIGINT / SIGHUP not caught ({e}): they end blik at once"
+                );
+            }
             app.cur_recursive = started_on_dir && recursive;
             // alt+Up from a book on the command line loads its folder (T-182, D-237), and the
             // line says so (T-189, D-239).
