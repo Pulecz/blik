@@ -125,7 +125,9 @@ for t in $suites; do
         && tail -1 "$out" | grep -qE '^[0-9]+/[0-9]+ checks PASS$'; then
         echo "CHECK ok: $t-test ($(tail -1 "$out"), $(( $(date +%s) - t0 )) s)"
     else
-        echo "CHECK FAIL: $t-test ($(tail -1 "$out"), $(( $(date +%s) - t0 )) s)"
+        # the suite's own count (a FAIL's last lines repeat the FAILs, T-228), else its last line
+        sum=$(grep -E '^[0-9]+/[0-9]+ checks PASS' "$out" | tail -1)
+        echo "CHECK FAIL: $t-test (${sum:-$(tail -1 "$out")}, $(( $(date +%s) - t0 )) s)"
         fail=1
     fi
     # D-263: each part's seconds (the video suite prints them), the slowest first
