@@ -14,6 +14,7 @@ use blik_core::{clip_screens, tiles, Command, KeyChord, Mode};
 use crate::{color, video, video_path, App};
 
 mod clip_transport;
+mod clip_view;
 
 /// A tile's shape until mpv reports its video's (most videos are 16:9).
 const UNKNOWN_ASPECT: f32 = 16.0 / 9.0;
@@ -124,6 +125,8 @@ struct Tile {
     clip: Option<usize>,
     /// Its part in a clip screen's one transport (T-217).
     sync: clip_transport::CoreSync,
+    /// The clip screen's view this core was last given (T-218).
+    view_applied: clip_view::Applied,
 }
 
 /// A tile held for another tile's fill: whether it was paused already, and its mute when blik muted it
@@ -154,6 +157,7 @@ impl Tile {
             label: None,
             clip: None,
             sync: clip_transport::CoreSync::default(),
+            view_applied: None,
         }
     }
 
@@ -234,6 +238,8 @@ struct ClipScreens {
     /// The screen's one transport (T-217, D-296), and what each screen left behind (h128).
     tr: clip_transport::Transport,
     left: Vec<Option<clip_transport::Leave>>,
+    /// The screens' one zoom, pan and flash (T-218): kept across screens, the clips' shapes alike.
+    view: clip_view::ClipView,
 }
 
 const NO_SCREENS: &str = "clip screens: none open (blik --clip-screens FILE)";
@@ -737,6 +743,7 @@ impl App {
             n: 0,
             last: None,
             tr: clip_transport::Transport::default(),
+            view: clip_view::ClipView::default(),
         });
         self.video_tiles = Some(t);
         // every tile from frame 0, then all play together (T-217)
@@ -1044,6 +1051,7 @@ impl App {
                     verbose,
                 ) {
                     Ok(mut v) => {
+                        tile.view_applied = None;
                         // a clip screen's core (T-217, D-296): loads paused for the transport's first
                         // barrier, holds its last frame, never skips a late one (`clip_framedrop`);
                         // one tone-map for every tile (D-292, as S29b measured it): the peak is the
@@ -1201,6 +1209,9 @@ impl App {
         if let Some(e) = errors.first() {
             eprintln!("blik: {e}");
             self.alert(e.clone());
+        }
+        if let Some(t) = self.video_tiles.as_mut() {
+            t.clip_view_frame(ctx, verbose);
         }
         self.clip_transport_frame(ctx);
     }
@@ -1391,6 +1402,10 @@ impl App {
         if table.is_some() {
             return false;
         }
+        // clip screens (T-218): mpv's zoom keys and the flash's `b` act on every tile at once
+        if self.clip_view_key(chord) {
+            return true;
+        }
         // clip screens (T-217): mpv's transport keys act on every tile at once
         if let Some(op) = chord.mpv_name().and_then(|n| clip_screens::op_for_key(&n)) {
             if self.clip_transport(op) {
@@ -1431,7 +1446,8 @@ impl App {
         // libmpv draws the framebuffer top row first and letterboxes inside it
         let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
         for i in 0..t.tiles.len() {
-            if let (Some(r), Some(id)) = (t.shown(i, rect), t.tiles[i].tex) {
+            let src = t.clip_flash_source(i);
+            if let (Some(r), Some(id)) = (t.shown(i, rect), t.tiles[src].tex) {
                 painter.image(id, r, uv, egui::Color32::WHITE);
             }
         }
@@ -1455,7 +1471,8 @@ impl App {
         // clip screens (T-216): each tile's label on an opaque plate at its top left, the reference's
         // prefixed REF; drawn over the video, under the focus outline
         for i in 0..t.tiles.len() {
-            let (Some(r), Some(label)) = (t.shown(i, rect), t.tiles[i].label.as_ref()) else {
+            let src = t.clip_flash_source(i);
+            let (Some(r), Some(label)) = (t.shown(i, rect), t.tiles[src].label.as_ref()) else {
                 continue;
             };
             let galley = painter.layout_no_wrap(
@@ -1524,7 +1541,11 @@ impl App {
         }
         let ppp = ctx.pixels_per_point();
         let events = ctx.input(|i| i.events.clone());
+        let (ctrl, hover) = ctx.input(|i| (i.modifiers.ctrl, i.pointer.hover_pos()));
         for e in events {
+            if t.clip_pointer(&e, rect, ctrl, hover, verbose) {
+                continue;
+            }
             match e {
                 egui::Event::PointerMoved(p) => {
                     if let Some(i) = t.pressed.or_else(|| t.hit(p, rect)) {

@@ -4151,6 +4151,7 @@ def containers_part(rig, kb):
 _VIDEO = "crates/blik/src/video.rs"
 _MAIN = "crates/blik/src/main.rs"
 _TILES = ["crates/blik/src/video_tiles.rs", "crates/blik/src/video_tiles/clip_transport.rs",
+          "crates/blik/src/video_tiles/clip_view.rs",
           "crates/blik/src/tile_into.rs", _VIDEO]
 _TOOLS = ["crates/blik-core/src/videotools.rs", _MAIN]
 def signal_part(rig):
@@ -5242,6 +5243,192 @@ def clipsync_part(rig, kb):
           f"framedrop=vo {drops_seen.get('vo')} (D-296: reported, not judged)", flush=True)
 
 
+def clipzoom_part(rig, kb, ptr):
+    """T-218: a clip screen's one view and the flash. Screen 1 holds the band source three times and a CRF 35
+    encode, paused. Alt++ ten times (2x) and ten more (4x) zoom every tile about its centre: at flat sample
+    points of each tile the picture is its own unzoomed picture at the source point c + (r - c) / 2^z, and the
+    source's three tiles show alike; Alt+BS gives the unzoomed picture back. Ctrl+wheel ten notches over a
+    point of tile 2 zooms every tile 2x about that point (the same place in each tile); a Ctrl+drag pans every
+    tile by the drag. Holding `b` on the encode's tile shows the reference's picture in its place, its own
+    again on release; `b` never reaches the tile's mpv (its `deband` stays off)."""
+    import threading  # noqa: PLC0415
+    from bench_kit.vkbd import BUTTONS, _ms, _u32  # noqa: PLC0415 - the pointer's button down / up, no API
+    drv = rig.driver_env()
+    folder = SCRATCH / "clipzoom"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    band_clip(folder / "src.mkv", 16)
+    band_clip(folder / "c35.mkv", 35)
+    screens = folder / "screens.txt"
+    screens.write_text("src.mkv\tsource\nsrc.mkv\tsource B\nc35.mkv\tCRF 35\nsrc.mkv\tsource C\n")
+    env = rig.env_for("blik-video-clipzoom", fresh=True)
+    cfg = str(config("clipzoom", '\n[video]\nat_end = "stay"\n'))
+    sock = folder / "zoom.sock"
+    b = Proc([str(BLIK), "--verbose", "--config", cfg, "--clip-screens", str(screens),
+              f"--input-ipc-server={sock}"], env)
+    ipc = None
+    # sample points as shares of a tile's picture: clear of the label plate (top left), the window's status
+    # plate (bottom left) and the focus outline
+    points = [(x / 20, y / 20) for x in range(3, 18, 2) for y in range(5, 17, 2)]
+
+    def tap(k):
+        if not has_focus(drv, b):
+            raise RuntimeError(f"clipzoom: blik is not focused - {k} not sent")
+        n0 = len(b.out)
+        kb.tap(k)
+        return n0
+
+    def grab():
+        wx, wy, ww, wh = window_rect(drv, b.proc.pid)
+        return pixels(drv, wx, wy, ww, wh), ww, (wx, wy)
+
+    def patch(g, ww, x, y, r):
+        """The mean RGB and the range of luma over a (2r+1) square at window pixel (x, y)."""
+        px = [g[(yy * ww + xx) * 3:(yy * ww + xx) * 3 + 3] for yy in range(int(y) - r, int(y) + r + 1)
+              for xx in range(int(x) - r, int(x) + r + 1)]
+        mean = [sum(c[k] for c in px) / len(px) for k in range(3)]
+        lum = [sum(c) / 3 for c in px]
+        return mean, max(lum) - min(lum)
+
+    def at(rect, s):
+        x, y, w, h = rect
+        return x + s[0] * w, y + s[1] * h
+
+    def matches(g0, g1, ww, rect, centre, z, shift=(0.0, 0.0)):
+        """Of the flat sample points of `rect`: (matched, compared) between the zoomed grab `g1` at r and the
+        unzoomed `g0` at the source point centre + (r - centre - shift) / 2^z (shift in shares of the tile)."""
+        good = n = 0
+        for r in points:
+            s = tuple(centre[k] + (r[k] - centre[k] - shift[k]) / 2 ** z for k in range(2))
+            if not (0.05 < s[0] < 0.95 and 0.05 < s[1] < 0.95):
+                continue
+            m1, f1 = patch(g1, ww, *at(rect, r), 3)
+            m0, f0 = patch(g0, ww, *at(rect, s), 1)
+            if f1 > 40 or f0 > 40:  # an edge: a sub-pixel there decides, never a fair read
+                continue
+            n += 1
+            good += max(abs(m1[k] - m0[k]) for k in range(3)) <= 16
+        return good, n
+
+    def alike(g, ww, ra, rb):
+        """The largest mean difference over the sample points of two tiles (7x7 patches)."""
+        return max(max(abs(a - c) for a, c in zip(patch(g, ww, *at(ra, r), 3)[0], patch(g, ww, *at(rb, r), 3)[0]))
+                   for r in points)
+
+    def zoomed(g0, ww, rects, centre, z, shift=(0.0, 0.0)):
+        """Each source tile (1, 2, 4) and the encode's (3): its share of flat points that match."""
+        g1, _, _ = grab()
+        res = [matches(g0, g1, ww, r, centre, z, shift) for r in rects]
+        return g1, res
+
+    def all_match(res):
+        return all(n >= 8 and good >= 0.9 * n for good, n in res)
+
+    try:
+        wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ up")) == 4 and len(tile_rects(b)[2]) == 4, 20)
+        has_focus(drv, b)
+        ipc = Ipc(sock, timeout=10)
+        wait_for(lambda: b.lines("blik: clip transport show"), 20)
+        n0 = tap("space")
+        wait_for(lambda: any(x.startswith("blik: clip transport pause") for x in b.out[n0:]), 10)
+        rects = tile_rects(b)[2]
+        g0, ww, (wx, wy) = grab()
+        out = []
+        for z, label in ((1, "2x"), (2, "4x")):
+            n0 = len(b.out)
+            for _ in range(10):
+                tap("alt+shift+equal")
+            want = f"blik: clip view zoom {z:.2f} pan 0.000 0.000"
+            line = wait_for(lambda: want in b.out[n0:], 5)
+            got = [None]
+
+            def ready():
+                got[0] = zoomed(g0, ww, rects, (0.5, 0.5), z)
+                g1 = got[0][0]
+                got.append(max(alike(g1, ww, rects[0], rects[k]) for k in (1, 3)))
+                return all_match(got[0][1]) and got[-1] <= 3
+            wait_for(ready, 4)
+            out.append((label, line, got[0][1], got[-1]))
+        check("clipzoom: Alt++ zooms every tile about its centre at 2x and 4x, the same source pixel at the "
+              "same place, the source's three tiles alike",
+              all(line and all_match(res) and same <= 3 for _, line, res, same in out), out)
+        n0 = tap("alt+BackSpace")
+        reset = wait_for(lambda: "blik: clip view zoom 0.00 pan 0.000 0.000" in b.out[n0:], 5)
+        back = [None]
+        wait_for(lambda: (back.__setitem__(0, zoomed(g0, ww, rects, (0.5, 0.5), 0)) or all_match(back[0][1])), 4)
+        check("clipzoom: Alt+BS gives every tile its unzoomed picture back", reset and all_match(back[0][1]),
+              (reset, back[0][1] if back[0] else None))
+        # Ctrl+wheel over a point of tile 2 at (0.3, 0.6) of its picture
+        q = (0.3, 0.6)
+        qx, qy = at(rects[1], q)
+        ptr.move_to(wx + qx, wy + qy)
+        n0 = len(b.out)
+        with kb.held("ctrl"):
+            ptr.scroll(-10)
+        wheel = wait_for(lambda: any(x.startswith("blik: clip view zoom 1.00") for x in b.out[n0:]), 5)
+        got = [None]
+
+        def about_q():
+            got[0] = zoomed(g0, ww, rects, q, 1)
+            return all_match(got[0][1])
+        wait_for(about_q, 4)
+        gq, res = got[0]
+        check("clipzoom: Ctrl+wheel zooms every tile 2x about the pointer's point, the same in each tile",
+              wheel and all_match(res), (wheel, res, b.lines("blik: clip view zoom")[-1:]))
+        # a Ctrl+drag of (-120, -60) window pixels from tile 2's centre pans every tile alike
+        cx, cy = at(rects[1], (0.5, 0.5))
+        dx, dy = -120, -60
+        n0 = len(b.out)
+        with kb.held("ctrl"):
+            ptr.move_to(wx + cx, wy + cy)
+            ptr._send(ptr.ptr, 2, _u32(_ms(), BUTTONS["left"], 1))
+            ptr._send(ptr.ptr, 4)
+            ptr.roundtrip()
+            for k in range(1, 7):
+                ptr.move_to(wx + cx + dx * k / 6, wy + cy + dy * k / 6)
+                frames_after(b, len(b.out), 1, 1.0)
+            ptr._send(ptr.ptr, 2, _u32(_ms(), BUTTONS["left"], 0))
+            ptr._send(ptr.ptr, 4)
+            ptr.roundtrip()
+        dragged = wait_for(lambda: any(x.startswith("blik: clip view zoom 1.00 pan") for x in b.out[n0:]), 3)
+        shift = (dx / rects[1][2], dy / rects[1][3])
+        got = [None]
+
+        def panned():
+            g2, _, _ = grab()
+            # the picture moved by the drag: g2 at r is gq at r - shift, at the same zoom
+            got[0] = [matches(gq, g2, ww, r, (0.5, 0.5), 0, shift) for r in rects]
+            return all_match(got[0])
+        wait_for(panned, 4)
+        check("clipzoom: a Ctrl+drag pans every tile by the drag", dragged and all_match(got[0]),
+              (dragged, got[0], b.lines("blik: clip view zoom")[-1:]))
+        tap("alt+BackSpace")
+        wait_for(lambda: b.lines("blik: clip view zoom")[-1].startswith("blik: clip view zoom 0.00"), 5)
+        # the flash: the encode's tile (place 3) focused, `b` held
+        for _ in range(2):
+            tap("Tab")
+        wait_for(lambda: tile_rects(b)[0] == 3, 3)
+        n0 = len(b.out)
+        holder = threading.Thread(target=kb.tap, args=("b",), kwargs={"hold": 2.0})
+        holder.start()
+        on = wait_for(lambda: "blik: clip flash on" in b.out[n0:], 1.5)
+        shown = [None]
+        wait_for(lambda: (shown.__setitem__(0, alike(grab()[0], ww, rects[0], rects[2])) or shown[0] <= 3), 1.2)
+        holder.join()
+        off = wait_for(lambda: "blik: clip flash off" in b.out[n0:], 2)
+        own = [None]
+        wait_for(lambda: (own.__setitem__(0, alike(grab()[0], ww, rects[0], rects[2])) or own[0] > 10), 2)
+        deband = ipc.get("deband")
+        check("clipzoom: holding b shows the reference's picture in the focused tile's place, its own on release; "
+              "b never reaches the tile's mpv",
+              on and shown[0] is not None and shown[0] <= 3 and off and own[0] is not None and own[0] > 10
+              and deband is False, (on, shown[0], off, own[0], deband))
+    finally:
+        if ipc:
+            ipc.close()
+        b.stop()
+
+
 PART_AREAS = {
     "keys": [_VIDEO, _MAIN, "crates/blik-core/src/input.rs"],
     "quiet": [_VIDEO],
@@ -5288,13 +5475,14 @@ PART_AREAS = {
                           "crates/blik-core/src/clip_screens.rs", "crates/blik-core/src/input.rs"],
     "clipsync": _TILES + [_MAIN, "crates/blik/src/ipc.rs", "crates/blik-core/src/clip_screens.rs",
                           "crates/blik-core/src/config.rs"],
+    "clipzoom": _TILES + [_MAIN, "crates/blik-core/src/clip_screens.rs", "crates/blik-core/src/input.rs"],
 }
 # the parts in the order they run; cc0, load, parity and viewmem only by name (PARTS=)
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesock", "tilehttp", "viewtile", "viewmem",
               "thumbnames", "logfile", "redraw", "arustiles", "tilechurn", "mute", "signal", "info", "tileorder", "tilesize",
-              "tileinfo", "collagevideo", "clipscreens", "clippick", "clipsync", "cc0")
+              "tileinfo", "collagevideo", "clipscreens", "clippick", "clipsync", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem")
 
 
@@ -5656,13 +5844,13 @@ PART_SECONDS = {"tools": 32, "arustiles": 38, "keys": 35, "collagevideo": 42, "i
                 "tileinfo": 5, "signal": 7, "slideshow": 5, "rotated": 5, "mpvkeys": 1, "hint": 2, "edl": 4,
                 "tileorder": 1, "quiet": 2, "thumbnames": 2, "logfile": 2, "fullscreen": 1, "uosc": 1, "profile": 0,
                 "loadlist": 1, "grid": 1, "vulkan": 0, "off": 0, "clipscreens": 20,
-                "clippick": 6, "clipsync": 13}
+                "clippick": 6, "clipsync": 13, "clipzoom": 20}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
 # parts whose timing bar misses under the shared load run alone after the others (T-236): tiles' six
 # 1080p tiles dropped 63-169 frames in 10 s beside three other rigs, 0 alone (journal 0301)
 # clipsync: its in-step reads are timing bars (T-217)
-SOLO_PARTS = ("tiles", "clipsync")
+SOLO_PARTS = ("tiles", "clipsync", "clipzoom")
 
 
 def default_rigs():
@@ -5830,6 +6018,7 @@ def main():
                  "clipscreens": lambda: clipscreens_part(rig, kb),
                  "clippick": lambda: clippick_part(rig, kb),
                  "clipsync": lambda: clipsync_part(rig, kb),
+                 "clipzoom": lambda: clipzoom_part(rig, kb, ptr),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0, load, parity and viewmem
         # run only by name: load plays 18 runs of 12 s against mpv, for a change to how a video plays

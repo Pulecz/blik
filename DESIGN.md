@@ -3218,6 +3218,18 @@ and then crf1 vs crf3, every option".
   - `--verbose`: `blik: clip transport OP: spread S frames, T ms[ (not met)], frame F`, `blik: clip
     drops OP: D1 D2 ...` (each core's `frame-drop-count` since the op began, summed per rise),
     `blik: clip tile N decoder: HDR, in software (D-292)` or `SDR`.
+- **T-218 built (journal 0307, 2026-11-11):** one view for a clip screen, the flash.
+  - mpv's zoom keys are the screen's: Alt++ / Alt+- `video-zoom` +- 0.1 about the centre, Alt+BS zoom
+    and pan back to 0; Ctrl+wheel zooms 0.1 a notch about the pointer's point (as mpv's
+    positioning/cursor-centric-zoom), Ctrl+left drag pans (its drag-to-pan). Every clip core gets
+    the same `video-zoom` / `video-pan-x` / `video-pan-y`; zoomed, a smaller tile zooms further by
+    log2(reference's fitted width / its own), so every tile shows the reference's pixel scale and the
+    same source pixel at the same place. The view stays across screens (the clips' shapes alike).
+    None of these keys or pointer moves reach a tile's own mpv on clip screens.
+  - Holding `b` draws the reference's picture and plate in the focused tile's place (the still
+    compare's blink, D-136); release, or the window losing the key, shows the tile's own again. With
+    the reference focused `b` does nothing. On clip screens `b` never reaches mpv's `cycle deband`.
+  - `--verbose`: `blik: clip view zoom Z pan X Y`, `blik: clip flash on|off`.
 
 ## 28. List filter, colour order and rename from the GUI (T-200, T-232, T-227; D-279 .. D-281)
 Ruled 2026-11-10 at the 0.6.83 plan's start. Searches: none new (areas blik has: the XMP

@@ -292,6 +292,53 @@ pub fn spread(frames: &[Option<i64>]) -> Option<i64> {
     Some(known.iter().max()? - known.iter().min()?)
 }
 
+/// A clip screen's view op (T-218): mpv's zoom keys, screen-wide.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ViewOp {
+    /// `add video-zoom` by this (log2).
+    Zoom(f64),
+    /// mpv's Alt+BS: zoom 0, pan 0.
+    Reset,
+}
+
+/// mpv's default zoom key for `name` (mpv's spelling, [`crate::input::KeyChord::mpv_name`]); `+`
+/// often needs shift, so `Alt+Shift++` is mpv's `Alt++` as typed on such a layout.
+pub fn view_op_for_key(name: &str) -> Option<ViewOp> {
+    Some(match name {
+        "Alt++" | "Alt+Shift++" | "ZOOMIN" => ViewOp::Zoom(0.1),
+        "Alt+-" | "ZOOMOUT" => ViewOp::Zoom(-0.1),
+        "Alt+BS" => ViewOp::Reset,
+        _ => return None,
+    })
+}
+
+/// mpv's zoom range for `video-zoom` here: 1/16x .. 64x.
+pub const ZOOM_MIN: f64 = -4.0;
+pub const ZOOM_MAX: f64 = 6.0;
+
+/// The picture's size fitted into a `w` x `h` tile at `aspect` (width / height), as mpv letterboxes.
+pub fn fit_size(w: f32, h: f32, aspect: f32) -> (f32, f32) {
+    if w / h > aspect {
+        (h * aspect, h)
+    } else {
+        (w, w / aspect)
+    }
+}
+
+/// One axis of `video-pan` after a zoom from `zoom` to `to` about a point `at` pixels from the tile's
+/// centre, `fit` the fitted picture's size on that axis (mpv's pan unit is the scaled picture): the
+/// picture's point under `at` stays there, as mpv's positioning/cursor-centric-zoom does.
+pub fn pan_about(pan: f64, zoom: f64, to: f64, at: f64, fit: f64) -> f64 {
+    let (now, then) = (fit * zoom.exp2(), fit * to.exp2());
+    let u = at / now - pan;
+    at / then - u
+}
+
+/// One axis of `video-pan` after a drag of `d` pixels: the picture follows the pointer.
+pub fn pan_by(pan: f64, zoom: f64, d: f64, fit: f64) -> f64 {
+    pan + d / (fit * zoom.exp2())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -451,5 +498,33 @@ mod tests {
         assert!(parse("\n\n", None, 6, all)
             .unwrap_err()
             .contains("no screen"));
+    }
+
+    #[test]
+    fn zoom_keys_are_mpvs_and_the_point_under_the_cursor_stays() {
+        assert_eq!(view_op_for_key("Alt++"), Some(ViewOp::Zoom(0.1)));
+        assert_eq!(view_op_for_key("Alt+Shift++"), Some(ViewOp::Zoom(0.1)));
+        assert_eq!(view_op_for_key("Alt+-"), Some(ViewOp::Zoom(-0.1)));
+        assert_eq!(view_op_for_key("Alt+BS"), Some(ViewOp::Reset));
+        assert_eq!(view_op_for_key("+"), None);
+        assert_eq!(fit_size(1280.0, 720.0, 16.0 / 9.0), (1280.0, 720.0));
+        assert_eq!(fit_size(1000.0, 1000.0, 2.0), (1000.0, 500.0));
+        assert_eq!(fit_size(1000.0, 400.0, 2.0), (800.0, 400.0));
+        // the picture's point under the cursor before and after: at / (fit * 2^z) - pan
+        let (fit, at) = (640.0_f64, 200.0_f64);
+        let under = |pan: f64, z: f64| at / (fit * z.exp2()) - pan;
+        let mut pan = 0.0;
+        for (from, to) in [(0.0, 1.0), (1.0, 2.0), (2.0, 0.5)] {
+            let p = pan_about(pan, from, to, at, fit);
+            assert!(
+                (under(p, to) - under(pan, from)).abs() < 1e-12,
+                "{from} -> {to}"
+            );
+            pan = p;
+        }
+        // about the centre nothing pans
+        assert_eq!(pan_about(0.0, 0.0, 1.0, 0.0, fit), 0.0);
+        // a drag of 100 px at 2x moves the picture 100 px: pan in units of the 1280 px picture
+        assert!((pan_by(0.0, 1.0, 100.0, fit) - 100.0 / 1280.0).abs() < 1e-12);
     }
 }
