@@ -24,8 +24,9 @@ R=$(basename "$PWD")
 dest=bench/scratch/fleet-$host
 rm -rf "$dest"
 # shellcheck disable=SC2054 # --paths takes the fleet's comma list
-args=(--repo . --paths scripts,bench/mpv_ipc.py --dest "$dest" --fetch "$R/bench/scratch/installed-test-*.out"
-      --fetch "$R/bench/scratch/video/*.ppm" --ship "$blik=$R/bench/bin/blik")
+# one --fetch, a comma list: fleet.py keeps the last --fetch given, so a second one drops the first
+args=(--repo . --paths scripts,bench/mpv_ipc.py --dest "$dest"
+      --fetch "$R/bench/scratch/installed-test-*.out,$R/bench/scratch/video/*.ppm" --ship "$blik=$R/bench/bin/blik")
 shipped=1
 for f in bench/scratch/s22/clips/*.mkv bench/images/public-camera/* bench/images/public-strips/* \
          bench/images/public-videos-1/*; do
