@@ -78,21 +78,3 @@ session chases it until the owner moves it back to Run now or Decide.
   Report back: "done" (the LLM reads h57.log).
 
 ## Decide
-- **H-127** (2026-11-11, T-239, D-294, D-186) The video grid's speed bar on testpc. The suites now
-  run on testpc while this PC (desktop) encodes. Every check there gives the same answer as here
-  but one: "a video's grid frame takes at most 150 ms (median)" (D-186, the grid's frames in
-  software). desktop meets it: 99-116 ms with 0.6.86 in its suite runs and 100 ms alone (2026-11-11,
-  12:23-12:43); testpc (Ryzen 7 5800X3D) takes 182 ms alone, three runs in a row, so it is
-  testpc's slower CPU, not the shared load. Pick one:
-  - **A - per-box bars (recommended).** A speed bar can have a row per box, as the budgets do:
-    desktop keeps D-186's 150 ms, testpc gets its own measured 182 ms + 25 % = 228 ms. Against:
-    on testpc the check then means "no slower than testpc today", never D-186's 150 ms, and each
-    new box needs its own row.
-  - **B - speed bars only on desktop.** On a fleet box a speed bar prints its value as a NOTE and
-    never FAILs; desktop's run, once its encodes end, is the release's speed check. Against: a
-    release checked only on testpc ships with no speed bar enforced until desktop runs.
-  - **C - D-186 everywhere.** testpc FAILs this one check on every run, and a release run there
-    waits on desktop's. Against: a FAIL that always shows on one box gets read past, and then a
-    real one is missed.
-  Done when: your letter; for A, the testpc row and the check reading it, its FAIL on testpc
-  watched with a 100 ms row.

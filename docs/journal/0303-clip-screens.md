@@ -98,7 +98,8 @@ PageDown at the last screen and the socket's wrong list changed nothing.
 it encodes, D-294): every suite inside its testpc budget, 439 s of 543 s (466 s by the clock with
 the payload). chrome 33/33, dialog 31/31, plugin 147/147, ipc 266/266, compare 60/60, collage
 59/59; video 345 PASS lines and one FAIL, the grid bar that testpc misses on its own CPU (189 ms
-against D-186's 150; H-127 asks which bar testpc holds). 0.6.85 on the same scripts and box fails
+against D-186's 150; H-127 asked which bar testpc holds: ruled D-295, testpc's own row 228 ms
+and a NOTE against 150). 0.6.85 on the same scripts and box fails
 the same bar and prints the same 331 other PASS lines; 0.6.86 adds exactly the 14 clipscreens
 checks. Journal 0302's "338/340" for 0.6.85 is not this count (the line it read is UNVERIFIED).
 That run also showed a failed suite's CHECK line gave a repeated FAIL instead of the suite's own

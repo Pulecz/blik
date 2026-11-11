@@ -11,8 +11,9 @@
   time recorded. T-238: `just installed-test` prints each suite's seconds against its budget and
   FAILs a suite past it (video 150 s, the others their T-237 time + 25 %), per box.
 - **Status:** T-238 met; T-239 met but for one speed bar that testpc misses on its own hardware,
-  waiting on the owner's H-127. desktop's run (below) adds two: the uosc checks testpc skips
-  (T-244) and the collage's frame gaps beside four rigs (T-243).
+  waiting on the owner's H-127, ruled the same day (D-295, section below). desktop's run (below)
+  adds two: the uosc checks testpc skips (T-244) and the collage's frame gaps beside four rigs
+  (T-243).
 
 > Plain English for an owner who does not read Rust fluently.
 
@@ -90,7 +91,7 @@ the running total.
   frame takes at most 150 ms (median)" (D-186), counted again under its rig: 317 ms there. Alone
   on testpc it takes 182 ms in three runs in a row (desktop: 108 ms), so the miss is testpc's CPU,
   not the shared load. Every other check gives the same answer as on desktop. Which bar testpc
-  holds is the owner's call (H-127).
+  holds is the owner's call (H-127; ruled D-295, section "H-127 ruled" below).
 - On the way, two FAILs that were the suites' own: dialog's typed path with a capital, and four
   video rigs on 16 threads (two speed bars beside the other rigs). Both fixed in 24e96a4 (see
   Concepts).
@@ -141,6 +142,18 @@ it. Both binaries ran with `FLEET=0 VIDEO=all` and every suite:
   four times, and q three times closes the window.
 - **Box time:** the five planned runs took 12.6 min, against ~22 min estimated. Placing the FAIL
   took another 14 min: 7 part runs alone and 4 suite runs.
+
+## H-127 ruled: a speed bar per box, and a NOTE against D-186 (2026-11-11)
+The owner chose "A + a D-186 note" (D-295). Each box has its own row in `scripts/speed-bars.txt`:
+desktop keeps D-186's 150 ms, and testpc gets 228 ms, its 182 ms alone + 25 %. The grid check reads
+this box's row. A box with no row FAILs the check, naming the row. A box whose row is looser than
+150 prints a NOTE when its median is over 150, so D-186's miss stays in sight. `just installed-test`
+now shows NOTE lines beside PASS and FAIL, and the fleet passes `BARS` along (f24e38b, 4994e8e).
+Watched, with the 0.6.86 package, `PARTS=grid`:
+- testpc, its own row: PASS, and `NOTE  grid frame median 181 ms is over D-186's 150 ms (this box's
+  bar 228 ms, D-295)`; 29 s by the clock, the 2 GB payload included.
+- testpc, `BARS=grid_frame=100`: the check FAILs, 3/4 checks PASS, exit 1; 27 s by the clock.
+- desktop (its encodes paused): PASS against 150, and no NOTE.
 
 ## How to verify
 ```
