@@ -320,6 +320,10 @@ D-293: blik is rewritten fresh, the whole codebase, considered only after every 
 Every suite waits on events (T-236, journal 0301); the suites on testpc while this PC is busy, a time
 budget per suite and box (T-239, T-238, D-294, journal 0302); clip screens for ffmpegger (T-216,
 journal 0303) = 0.6.86 TAGGED (H-128; its notes go to T-217: a screen resumes, `.` steps in step).
+S29c FAIL on drops (journal 0304), built anyway with a barrier on drawn frames (D-296); the pick T-219
+(journal 0305), one transport T-217 (journal 0306), the flash and one zoom T-218 (journal 0307) = 0.6.87,
+never tagged: h129 saw a screen shown again run from frame 0 to its frame; drawn only once there
+= 0.6.88 TAGGED (H-130). The package goes to the owner at once, the suites alongside (D-297).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
