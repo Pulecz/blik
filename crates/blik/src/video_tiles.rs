@@ -9,7 +9,7 @@ use eframe::egui;
 use blik_core::collage::{self, Dir, Layout};
 use blik_core::compare::Pane;
 use blik_core::config::TileSound;
-use blik_core::{tiles, Command, KeyChord, Mode};
+use blik_core::{clip_screens, tiles, Command, KeyChord, Mode};
 
 use crate::{color, video, video_path, App};
 
@@ -18,6 +18,13 @@ const UNKNOWN_ASPECT: f32 = 16.0 / 9.0;
 
 /// Points between two tiles.
 const GAP: f32 = collage::GAP;
+
+/// A clip screen's label plate (T-216): its text size, its inset from the tile's corner, its padding
+/// and its ink; the plate itself is the palette's panel background, opaque.
+const PLATE_TEXT: f32 = 15.0;
+const PLATE_INSET: f32 = 6.0;
+const PLATE_PAD: egui::Vec2 = egui::vec2(8.0, 4.0);
+const PLATE_INK: egui::Color32 = egui::Color32::from_rgb(0xe8, 0xe8, 0xe8);
 
 /// `blik-tile-open` in a window without tiles (T-169).
 #[cfg(feature = "ipc")]
@@ -106,6 +113,8 @@ struct Tile {
     own_mute: video::OwnMute,
     /// Paused (and muted) for another tile's fill (T-226, D-276): what to give back on return.
     held: Option<Held>,
+    /// Its clip's label on a plate at its top left (clip screens, T-216): the reference's `REF ...`.
+    label: Option<String>,
 }
 
 /// A tile held for another tile's fill: whether it was paused already, and its mute when blik muted it
@@ -133,6 +142,7 @@ impl Tile {
             view: None,
             own_mute: video::OwnMute::default(),
             held: None,
+            label: None,
         }
     }
 
@@ -188,6 +198,22 @@ pub(crate) struct Tiles {
     printed: String,
     /// The focused tile's info lines (T-231, D-278): when made, for which tile (its number).
     info: Option<(std::time::Instant, usize, Vec<String>)>,
+    /// Clip screens (T-216, D-291): the screens and the one shown; None = plain tiles.
+    screens: Option<ClipScreens>,
+}
+
+/// Why a screen was not shown (T-216): the socket answers mpv's "property unavailable" / "invalid
+/// parameter".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoScreen {
+    NoneOpen,
+    OutOfRange,
+}
+
+/// `--clip-screens FILE` / `loadlist FILE clip-screens` (T-216): the screens and the one shown (0-based).
+struct ClipScreens {
+    list: Vec<clip_screens::Screen>,
+    at: usize,
 }
 
 fn to_pane(r: egui::Rect) -> Pane {
@@ -199,6 +225,46 @@ fn to_rect(p: Pane) -> egui::Rect {
 }
 
 impl Tiles {
+    /// The tiles of a new window or list: the layout given, nothing filled, the focus on the first.
+    fn new(tiles: Vec<Tile>, layout: Layout, from_viewer: bool, cfg: &TilesCfg) -> Tiles {
+        #[cfg(feature = "ipc")]
+        let next_n = tiles.len() + 1;
+        let had_tiles = !tiles.is_empty();
+        Tiles {
+            tiles,
+            focus: 0,
+            filled: false,
+            layout,
+            from_viewer,
+            had_tiles,
+            #[cfg(feature = "ipc")]
+            next_n,
+            gone_owners: Vec::new(),
+            quitting: false,
+            sound_for: None,
+            pressed: None,
+            share: None,
+            fill_pauses: cfg.fill_pauses,
+            sound_all: cfg.sound == TileSound::All,
+            area: None,
+            printed: String::new(),
+            info: None,
+            screens: None,
+        }
+    }
+
+    /// A number for a tile that opens now: past every tile's (and every socket's, T-169) so far.
+    fn take_number(&mut self) -> usize {
+        let n = self.tiles.iter().map(|x| x.n).max().unwrap_or(0) + 1;
+        #[cfg(feature = "ipc")]
+        let n = {
+            let n = n.max(self.next_n);
+            self.next_n = n + 1;
+            n
+        };
+        n
+    }
+
     fn focused(&self) -> Option<&Tile> {
         self.tiles.get(self.focus)
     }
@@ -545,29 +611,13 @@ impl App {
         }
         self.mode = Mode::Viewer;
         self.crop = None;
-        #[cfg(feature = "ipc")]
-        let next_n = tiles.len() + 1;
         let had_tiles = !tiles.is_empty();
-        self.video_tiles = Some(Tiles {
+        self.video_tiles = Some(Tiles::new(
             tiles,
-            focus: 0,
-            filled: false,
-            layout: self.tiles_cfg.layout,
+            self.tiles_cfg.layout,
             from_viewer,
-            had_tiles,
-            #[cfg(feature = "ipc")]
-            next_n,
-            gone_owners: Vec::new(),
-            quitting: false,
-            sound_for: None,
-            pressed: None,
-            share: None,
-            fill_pauses: self.tiles_cfg.fill_pauses,
-            sound_all: self.tiles_cfg.sound == TileSound::All,
-            area: None,
-            printed: String::new(),
-            info: None,
-        });
+            &self.tiles_cfg,
+        ));
         self.status = Some(if !had_tiles {
             "tiles: waiting for a tile (blik --tile-into=THIS_SOCKET)".to_string()
         } else if refused > 0 {
@@ -576,6 +626,179 @@ impl App {
             "tiles: Tab / alt+arrows move the focus, double click fills, q closes a tile, shift+w goes back"
                 .to_string()
         });
+    }
+
+    /// The clips a screen may hold: `[video] tiles`, at most `tiles::MOST` (T-216).
+    pub(crate) fn clip_screens_most(&self) -> usize {
+        self.tiles_cfg.count.clamp(clip_screens::LEAST, tiles::MOST)
+    }
+
+    /// Open clip screens (T-216, D-291): screen 1's clips as tiles in `best`, each its label on a plate,
+    /// the first the reference. Tiles already open close first; `from_viewer` as `tiles_open`'s.
+    pub(crate) fn clip_screens_open(
+        &mut self,
+        screens: Vec<clip_screens::Screen>,
+        from_viewer: bool,
+    ) -> Result<(), String> {
+        let refuse = |why: &str| Err(format!("clip screens: {why}"));
+        if !self.videos_on {
+            return refuse("videos are off ([plugins] video = false)");
+        }
+        if self.video_setup.is_none() {
+            return Err(NEED_GLOW.to_string());
+        }
+        if self.compare.is_some() || self.collage.is_some() {
+            return refuse("close the compare view (d) or the collage (w) first");
+        }
+        let Some(first) = screens.first() else {
+            return refuse("the list holds no screen");
+        };
+        let from_viewer = match self.video_tiles.take() {
+            Some(mut t) => {
+                t.close_all(self.verbose);
+                #[cfg(feature = "ipc")]
+                self.release_owners(std::mem::take(&mut t.gone_owners));
+                t.from_viewer
+            }
+            None => from_viewer,
+        };
+        let tiles: Vec<Tile> = first
+            .iter()
+            .enumerate()
+            .map(|(i, clip)| {
+                let mut tile = Tile::new(i + 1, vec![clip.path.clone()]);
+                tile.flags = self.tiles_flags.clone();
+                tile.label = Some(clip_screens::plate_label(i, clip));
+                tile
+            })
+            .collect();
+        if self.verbose {
+            println!(
+                "blik: tiles open {} for {} files (best)",
+                tiles.len(),
+                tiles.len()
+            );
+        }
+        self.mode = Mode::Viewer;
+        self.crop = None;
+        let mut t = Tiles::new(tiles, Layout::Best, from_viewer, &self.tiles_cfg);
+        t.screens = Some(ClipScreens {
+            list: screens,
+            at: 0,
+        });
+        self.video_tiles = Some(t);
+        self.clip_screen_announce();
+        Ok(())
+    }
+
+    /// Screen `k` (0-based) of the open clip screens: the cores reused where the count allows, the
+    /// extra ones closed or started, the focus on tile 1.
+    pub(crate) fn clip_screen_show(&mut self, k: usize) -> Result<(), NoScreen> {
+        let verbose = self.verbose;
+        let flags = self.tiles_flags.clone();
+        let Some(s) = self.video_tiles.as_mut().and_then(|t| t.screens.as_mut()) else {
+            return Err(NoScreen::NoneOpen);
+        };
+        let Some(screen) = s.list.get(k).cloned() else {
+            return Err(NoScreen::OutOfRange);
+        };
+        if k == s.at {
+            return Ok(());
+        }
+        s.at = k;
+        let Some(t) = self.video_tiles.as_mut() else {
+            return Err(NoScreen::NoneOpen);
+        };
+        t.set_fill(false, verbose);
+        // a view tile (added by a helper) is never reused: its place takes a new bare tile
+        while let Some(i) = t.tiles.iter().position(|x| x.view.is_some()) {
+            t.close(i, verbose);
+        }
+        while t.tiles.len() > screen.len() {
+            let last = t.tiles.len() - 1;
+            t.close(last, verbose);
+        }
+        let mut errors = Vec::new();
+        for (i, clip) in screen.iter().enumerate() {
+            let label = Some(clip_screens::plate_label(i, clip));
+            let files = vec![clip.path.clone()];
+            if let Some(tile) = t.tiles.get_mut(i) {
+                tile.label = label;
+                tile.files.clone_from(&files);
+                tile.held = None;
+                if let Some(v) = tile.video.as_mut() {
+                    if !v.load_list(&files) {
+                        errors.push(format!("cannot open: {}", clip.path));
+                    }
+                }
+            } else {
+                let n = t.take_number();
+                let mut tile = Tile::new(n, files);
+                tile.flags = flags.clone();
+                tile.label = label;
+                t.tiles.push(tile);
+            }
+        }
+        t.focus = 0;
+        t.sound_for = None;
+        t.info = None;
+        self.clip_screen_announce();
+        if let Some(e) = errors.first() {
+            self.alert(e.clone());
+        }
+        Ok(())
+    }
+
+    /// PageDown / PageUp over clip screens: the next / previous one; at either end the plate says so
+    /// and nothing changes.
+    fn clip_screen_step(&mut self, next: bool) {
+        let Some((at, m)) = self
+            .video_tiles
+            .as_ref()
+            .and_then(|t| t.screens.as_ref())
+            .map(|s| (s.at, s.list.len()))
+        else {
+            return self.alert("clip screens: none open (blik --clip-screens FILE)");
+        };
+        let to = if next { at + 1 } else { at.wrapping_sub(1) };
+        if to >= m {
+            let end = if next { "last" } else { "first" };
+            if self.verbose {
+                println!("blik: clip screen {} of {m}: the {end} screen", at + 1);
+            }
+            self.status = Some(format!("screen {} of {m}: the {end} screen", at + 1));
+            return;
+        }
+        // `to` is in range and screens are open: nothing to refuse
+        let _ = self.clip_screen_show(to);
+    }
+
+    /// The screen shown, 1-based, for the socket's `blik-clip-screen`; None without clip screens.
+    pub(crate) fn clip_screen_number(&self) -> Option<usize> {
+        let s = self.video_tiles.as_ref()?.screens.as_ref()?;
+        Some(s.at + 1)
+    }
+
+    /// The verbose lines and the status plate of the screen shown.
+    fn clip_screen_announce(&mut self) {
+        let Some(t) = self.video_tiles.as_ref() else {
+            return;
+        };
+        let Some(s) = t.screens.as_ref() else {
+            return;
+        };
+        let (k, m) = (s.at + 1, s.list.len());
+        if self.verbose {
+            println!("blik: clip screen {k} of {m}: {} clips", t.tiles.len());
+            for (i, tile) in t.tiles.iter().enumerate() {
+                if let Some(l) = tile.label.as_ref() {
+                    println!("blik: clip label {}: {l}", i + 1);
+                }
+            }
+        }
+        self.status = Some(format!(
+            "screen {k} of {m}: PageDown / PageUp the next / previous screen, Tab the focus"
+        ));
     }
 
     /// Close every tile; the viewer shows blik's list again.
@@ -807,6 +1030,11 @@ impl App {
         if cmd == Command::TilesToggle {
             return self.tiles_toggle();
         }
+        if matches!(cmd, Command::ClipScreenNext | Command::ClipScreenPrev) {
+            self.clip_screen_step(cmd == Command::ClipScreenNext);
+            ctx.request_repaint();
+            return;
+        }
         let verbose = self.verbose;
         let Some(t) = self.video_tiles.as_mut() else {
             return self.alert(format!(
@@ -946,7 +1174,15 @@ impl App {
     /// A key over the tiles: blik's `[keys.tiles]` keys run as commands (false); every other key goes
     /// to the focused tile's mpv by its input.conf name (true = taken).
     pub(crate) fn tiles_key(&mut self, chord: &KeyChord, repeat: bool) -> bool {
-        let table = self.keymap.lookup(Mode::Tiles, chord);
+        // the screens' keys are blik's only while clip screens are open; else the tile's mpv as before
+        let screens = self
+            .video_tiles
+            .as_ref()
+            .is_some_and(|t| t.screens.is_some());
+        let table = self
+            .keymap
+            .lookup(Mode::Tiles, chord)
+            .filter(|c| screens || !matches!(c, Command::ClipScreenNext | Command::ClipScreenPrev));
         // a view tile with the focus (T-208): its open prompt, picker or help takes every key, `?`
         // shows its own keys; the tiles' own keys stay the window's, every other key is the view's
         let focused_view = self.video_tiles.as_mut().and_then(|t| {
@@ -987,6 +1223,7 @@ impl App {
         resp: &egui::Response,
     ) {
         let accent = color(self.palette.accent);
+        let plate_fill = color(self.palette.panel_background);
         let verbose = self.verbose;
         let info = if self.show_info {
             self.tile_info_lines()
@@ -1022,6 +1259,27 @@ impl App {
                 child.set_clip_rect(r);
                 v.frame_ui(&mut child, None);
             }
+        }
+        // clip screens (T-216): each tile's label on an opaque plate at its top left, the reference's
+        // prefixed REF; drawn over the video, under the focus outline
+        for i in 0..t.tiles.len() {
+            let (Some(r), Some(label)) = (t.shown(i, rect), t.tiles[i].label.as_ref()) else {
+                continue;
+            };
+            let galley = painter.layout_no_wrap(
+                label.clone(),
+                egui::FontId::proportional(PLATE_TEXT),
+                PLATE_INK,
+            );
+            let plate = egui::Rect::from_min_size(
+                r.min + egui::vec2(PLATE_INSET, PLATE_INSET),
+                galley.size() + 2.0 * PLATE_PAD,
+            )
+            .intersect(r);
+            painter.rect_filled(plate, 3.0, plate_fill);
+            painter
+                .with_clip_rect(plate)
+                .galley(plate.min + PLATE_PAD, galley, PLATE_INK);
         }
         if !t.filled && t.tiles.len() > 1 {
             if let Some(f) = t.focused() {
@@ -1168,6 +1426,7 @@ mod socket {
             SetProp::LoopFile(hold) => ("loop-file", if *hold { "inf" } else { "no" }.to_string()),
             // blik's own (tile_run sets it), never a core's
             SetProp::TilesLayout(name) => ("blik-tiles-layout", name.clone()),
+            SetProp::ClipScreen(k) => ("blik-clip-screen", k.to_string()),
         }
     }
 
@@ -1471,6 +1730,12 @@ mod socket {
                 IpcCommand::PlaylistPrev => self.tile_cmd(n, &["playlist-prev"]),
                 IpcCommand::CyclePause => self.tile_cmd(n, &["cycle", "pause"]),
                 IpcCommand::Set(SetProp::TilesLayout(name)) => self.tiles_layout_set(&name, ctx),
+                // the window's screens on a tile's socket too, as its layout (T-216)
+                IpcCommand::Set(SetProp::ClipScreen(k)) => {
+                    let r = self.clip_screen_set(k);
+                    ctx.request_repaint();
+                    r
+                }
                 IpcCommand::Set(set) => {
                     let (name, value) = mpv_set(&set);
                     let v = self.tile_video(n).ok_or(proto::ERR_UNAVAILABLE)?;
@@ -1516,6 +1781,11 @@ mod socket {
         ) -> Result<Value, String> {
             if mode == LoadMode::ComparePairs {
                 return Err("compare pairs: not in a video tile".to_string());
+            }
+            if mode == LoadMode::ClipScreens {
+                return Err(
+                    "clip screens: send them to the window's socket, not a tile's".to_string(),
+                );
             }
             let total = files.len();
             let files: Vec<String> = files.into_iter().filter(|f| edl_ok(f)).collect();
@@ -1580,6 +1850,7 @@ mod tests {
             area: None,
             printed: String::new(),
             info: None,
+            screens: None,
         }
     }
 

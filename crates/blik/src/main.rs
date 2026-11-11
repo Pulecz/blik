@@ -4790,7 +4790,9 @@ impl App {
             | Command::TileMoveUp
             | Command::TileMoveDown
             | Command::TileGrow
-            | Command::TileShrink => {
+            | Command::TileShrink
+            | Command::ClipScreenNext
+            | Command::ClipScreenPrev => {
                 #[cfg(feature = "video")]
                 self.tiles_command(cmd, ctx);
                 #[cfg(not(feature = "video"))]
@@ -9046,6 +9048,9 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...>
                    over them); Tab / alt+arrows move the focus, double click fills, q closes a tile,
                    alt+l the next layout; with
                    --input-ipc-server=SOCK and no file the window waits for tiles (--tile-into)
+  --clip-screens FILE  screens of labelled clips side by side, one screen at a time: FILE holds
+                   PATH<TAB>LABEL lines, a blank line between screens, 2 to 6 clips a screen, the
+                   first the reference (REF); PageDown / PageUp the next / previous screen
   --tile-sound=all|focused  whose sound the tiles in this window play, over [video] tile_sound
                    (all: every tile; focused: the outlined one); a --tile-into helper passes it on
   --tile-into=SOCK [--input-ipc-server=OWN] [FILE ...]  a new tile in the tiles window answering on
@@ -9268,6 +9273,8 @@ fn main() -> eframe::Result<()> {
     let mut tiles: Option<Option<blik_core::collage::Layout>> = None;
     // `--tile-into=SOCK` (T-169, D-227): a helper asking the tiles window on SOCK for a tile
     let mut tile_into: Option<PathBuf> = None;
+    // `--clip-screens FILE` (T-216, D-291): ffmpegger's screens of labelled clips, as tiles
+    let mut clip_screens_file: Option<PathBuf> = None;
     // `--tile-view` (T-208, D-260): the helper's tile is a blik view, not a bare mpv
     let mut tile_view = false;
     // `--tile-sound=all|focused` (T-176, D-230): over `[video] tile_sound` for this window
@@ -9292,6 +9299,10 @@ fn main() -> eframe::Result<()> {
         }
         if let Some(path) = a.strip_prefix("--tile-into=") {
             tile_into = Some(PathBuf::from(path));
+            continue;
+        }
+        if let Some(path) = a.strip_prefix("--clip-screens=") {
+            clip_screens_file = Some(PathBuf::from(path));
             continue;
         }
         if let Some(name) = a.strip_prefix("--tile-sound=") {
@@ -9323,6 +9334,10 @@ fn main() -> eframe::Result<()> {
             "--compare-pairs" => compare_pairs = true,
             "--tiles" => tiles = Some(None),
             "--tile-view" => tile_view = true,
+            "--clip-screens" => match args.next() {
+                Some(p) => clip_screens_file = Some(PathBuf::from(p)),
+                None => usage_error("--clip-screens needs the screens' list file"),
+            },
             "--tile-into" => match args.next() {
                 Some(p) => tile_into = Some(PathBuf::from(p)),
                 None => usage_error("--tile-into needs the tiles window's socket"),
@@ -9405,6 +9420,7 @@ fn main() -> eframe::Result<()> {
             usage_error("--tile-into needs the tiles window's socket");
         }
         if tiles.is_some()
+            || clip_screens_file.is_some()
             || start_grid
             || compare_pairs
             || single
@@ -9416,7 +9432,7 @@ fn main() -> eframe::Result<()> {
             || selftest_decode
         {
             usage_error(
-                "--tile-into takes no --tiles, --grid, --compare-pairs, --single or selftest",
+                "--tile-into takes no --tiles, --clip-screens, --grid, --compare-pairs, --single or selftest",
             );
         }
         #[cfg(all(feature = "ipc", feature = "video"))]
@@ -9494,8 +9510,17 @@ fn main() -> eframe::Result<()> {
             );
         }
     }
-    // An IPC socket with nothing named waits for its controller's `loadlist`, like mpv's --idle (T-063).
-    let idle = mpv.ipc.is_some() && paths.is_empty();
+    if clip_screens_file.is_some() {
+        if !cfg!(feature = "video") {
+            usage_error("--clip-screens: videos not compiled in (cargo feature `video`)");
+        }
+        if tiles.is_some() || compare_pairs || start_grid || !paths.is_empty() {
+            usage_error("--clip-screens takes no other file, --tiles, --compare-pairs or --grid");
+        }
+    }
+    // An IPC socket with nothing named waits for its controller's `loadlist`, like mpv's --idle (T-063);
+    // clip screens show their own files over an empty list (T-216), no session resumed.
+    let idle = (mpv.ipc.is_some() || clip_screens_file.is_some()) && paths.is_empty();
     // URLs on the command line (T-074): one list in the given order, files among them as named.
     let url_list = paths
         .iter()
@@ -9846,6 +9871,26 @@ fn main() -> eframe::Result<()> {
             std::process::exit(2);
         }
     }
+    // `--clip-screens FILE` (T-216): the list checked whole before a window opens, a fault with its line
+    #[cfg(feature = "video")]
+    let clip_screens = clip_screens_file.as_ref().map(|f| {
+        let refuse = |why: &str| -> ! {
+            eprintln!("blik: --clip-screens {}: {why}", f.display());
+            std::process::exit(2)
+        };
+        if !loaded.plugins_video {
+            refuse("videos are off ([plugins] video = false)");
+        }
+        if !(gpu && renderer == blik_core::config::Renderer::Glow) {
+            refuse(video_tiles::NEED_GLOW);
+        }
+        let text = std::fs::read_to_string(f).unwrap_or_else(|e| refuse(&e.to_string()));
+        let most = loaded
+            .video_tiles
+            .clamp(blik_core::clip_screens::LEAST, blik_core::tiles::MOST);
+        blik_core::clip_screens::parse(&text, f.parent(), most, |p| Path::new(p).is_file())
+            .unwrap_or_else(|e| refuse(&e))
+    });
     // O-13 stamps: blik's own start ends here; the toolkit's start runs until App::new prints t_app_new
     // (the vendored eframe's inner stamps left with it, T-017, D-212).
     if verbose {
@@ -9915,6 +9960,11 @@ fn main() -> eframe::Result<()> {
                         app.tiles_cfg.layout = l;
                     }
                     app.tiles_open(tile_files, false);
+                }
+                if let Some(screens) = clip_screens {
+                    if let Err(e) = app.clip_screens_open(screens, false) {
+                        app.alert(e);
+                    }
                 }
             }
             #[cfg(feature = "video")]

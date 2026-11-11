@@ -10,6 +10,7 @@ pub mod batch;
 pub mod besteffort;
 pub mod check;
 pub mod chrome;
+pub mod clip_screens;
 pub mod clipboard;
 pub mod collage;
 pub mod colour;

@@ -139,6 +139,10 @@ pub enum Command {
     TileGrow,
     /// One step smaller; from 1/2 back to the layout.
     TileShrink,
+    /// Clip screens (T-216, D-291): the next / previous screen of `--clip-screens` or `loadlist FILE
+    /// clip-screens`; without screens the key goes to the focused tile's mpv as before.
+    ClipScreenNext,
+    ClipScreenPrev,
     /// The slideshow interval `[view] slideshow_step` seconds longer / shorter (mpv's `[` / `]`).
     SlideshowSlower,
     SlideshowFaster,
@@ -401,6 +405,8 @@ impl Command {
             Command::TileMoveDown => "tile_move_down",
             Command::TileGrow => "tile_grow",
             Command::TileShrink => "tile_shrink",
+            Command::ClipScreenNext => "clip_screen_next",
+            Command::ClipScreenPrev => "clip_screen_prev",
             Command::SlideshowSlower => "slideshow_slower",
             Command::SlideshowFaster => "slideshow_faster",
             Command::SlideshowShuffle => "slideshow_shuffle",
@@ -494,7 +500,8 @@ impl Command {
             | CollageSlideshowMode | CollageOpen => "collage",
             TilesToggle | TileNext | TilePrev | TileLeft | TileRight | TileUp | TileDown
             | TileFill | TileClose | TilesLayout | TileBig | TileMoveLeft | TileMoveRight
-            | TileMoveUp | TileMoveDown | TileGrow | TileShrink => "tiles",
+            | TileMoveUp | TileMoveDown | TileGrow | TileShrink | ClipScreenNext
+            | ClipScreenPrev => "tiles",
             Trash
             | DeletePermanent
             | MarkToggle
@@ -648,6 +655,8 @@ impl FromStr for Command {
             "tile_move_down" => Command::TileMoveDown,
             "tile_grow" => Command::TileGrow,
             "tile_shrink" => Command::TileShrink,
+            "clip_screen_next" => Command::ClipScreenNext,
+            "clip_screen_prev" => Command::ClipScreenPrev,
             "slideshow_slower" => Command::SlideshowSlower,
             "slideshow_faster" => Command::SlideshowFaster,
             "slideshow_shuffle" => Command::SlideshowShuffle,
@@ -1599,6 +1608,9 @@ impl Keymap {
             // the size (T-226, D-276): mpv 0.41 binds no Alt+[ and no Alt+]
             (a(Char(']')), TileGrow),
             (a(Char('[')), TileShrink),
+            // clip screens (T-216, D-291): only while screens are open; else mpv's PGDWN / PGUP
+            (p(PageDown), ClipScreenNext),
+            (p(PageUp), ClipScreenPrev),
             (s(Char('w')), TilesToggle),
             // a tile's info as a single video's (T-231, D-278): i blik's panel, shift+i mpv's stats
             (p(Char('i')), ToggleInfo),

@@ -49,7 +49,13 @@ the layout. Each tile keeps its helper's own `--http-header-fields` and
 `--image-display-duration` (`PARTS=tilehttp just video-test`). `--log-file=PATH` writes
 libmpv's own log of the video core (the window's tiles at PATH-tileN, a helper's tile at its
 own path; `PARTS=logfile just video-test`); each core has its own thumbfast names, so tiles
-never share a thumbnail file (`PARTS=thumbnames`).
+never share a thumbnail file (`PARTS=thumbnames`). Screens of labelled clips (ffmpegger's CRF
+compare): `blik --clip-screens FILE` (or a controller's `loadlist FILE clip-screens`) reads one
+clip a line, `PATH<TAB>LABEL`, a blank line between screens, 2 to `[video] tiles` clips a
+screen, the first the reference; a wrong line is refused by its number before a window opens.
+One screen at a time plays as tiles in `best`, each label on a plate at the tile's top left
+(the reference's `REF`); PageDown / PageUp show the next / previous screen, and
+`blik-clip-screen` on the socket reads or sets it (`PARTS=clipscreens just video-test`).
 All keys are a TOML-configurable command map;
 the mouse is optional: `[ui] chrome` adds a menu bar, an icon toolbar or both (the first start
 asks once; F10 shows the menu bar anywhere). File > Open (ctrl+o), Open folder (ctrl+shift+o,

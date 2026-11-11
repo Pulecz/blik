@@ -511,9 +511,18 @@ impl App {
         if let Target::Tile(n) = target {
             return self.tile_run(n, cmd, client, ctx);
         }
+        // a clip screens list replaces the tiles themselves (T-216): the window's, never a tile's
         #[cfg(feature = "video")]
-        if let (true, IpcCommand::LoadList { .. } | IpcCommand::LoadFile { .. }) =
-            (self.video_tiles.is_some(), &cmd)
+        let screens_list = matches!(
+            &cmd,
+            IpcCommand::LoadList {
+                mode: LoadMode::ClipScreens,
+                ..
+            }
+        );
+        #[cfg(feature = "video")]
+        if let (true, false, IpcCommand::LoadList { .. } | IpcCommand::LoadFile { .. }) =
+            (self.video_tiles.is_some(), screens_list, &cmd)
         {
             let n = self
                 .tiles_focused_number()
@@ -521,6 +530,14 @@ impl App {
             return self.tile_run(n, cmd, client, ctx);
         }
         match cmd {
+            IpcCommand::LoadList {
+                path,
+                mode: LoadMode::ClipScreens,
+            } => {
+                let r = self.clip_screens_load(&path);
+                ctx.request_repaint();
+                r
+            }
             IpcCommand::LoadList { path, mode } => {
                 let text =
                     std::fs::read_to_string(&path).map_err(|e| format!("loadlist {path}: {e}"))?;
@@ -535,12 +552,20 @@ impl App {
                 if mode == LoadMode::ComparePairs {
                     return Err("loadfile: compare-pairs takes a list (loadlist)".to_string());
                 }
+                if mode == LoadMode::ClipScreens {
+                    return Err("loadfile: clip-screens takes a list (loadlist)".to_string());
+                }
                 let source = self.ipc_source(&target, None);
                 self.ipc_load(vec![source], mode)
             }
             IpcCommand::PlaylistNext => self.ipc_step(1),
             IpcCommand::PlaylistPrev => self.ipc_step(-1),
             IpcCommand::Set(SetProp::TilesLayout(name)) => self.tiles_layout_set(&name, ctx),
+            IpcCommand::Set(SetProp::ClipScreen(k)) => {
+                let r = self.clip_screen_set(k);
+                ctx.request_repaint();
+                r
+            }
             IpcCommand::Set(set) => self.ipc_set(set),
             IpcCommand::CyclePause => self.ipc_set(SetProp::Pause(!self.paused)),
             IpcCommand::Get(Prop::Other(name)) => match self.video_prop(&name) {
@@ -683,6 +708,8 @@ impl App {
                     self.compare_pairs_start()?;
                 }
             }
+            // ipc_run opens a clip screens list before it reaches here
+            LoadMode::ClipScreens => return Err(proto::ERR_COMMAND.to_string()),
             LoadMode::Append | LoadMode::AppendPlay => {
                 self.playlist.append(sources);
                 if was_empty {
@@ -725,8 +752,69 @@ impl App {
             }
             // ipc_run sets it (it needs the frame's context)
             SetProp::TilesLayout(name) => return self.tiles_layout_set_later(&name),
+            SetProp::ClipScreen(k) => return self.clip_screen_set(k),
         }
         Ok(Value::Null)
+    }
+
+    /// `loadlist FILE clip-screens` (T-216, D-291): the list checked whole (a fault names its line and
+    /// changes nothing), then screen 1 as tiles; a relative path is read from FILE's folder.
+    fn clip_screens_load(&mut self, path: &str) -> Result<Value, String> {
+        #[cfg(feature = "video")]
+        {
+            let text =
+                std::fs::read_to_string(path).map_err(|e| format!("loadlist {path}: {e}"))?;
+            let base = Path::new(path).parent().map(Path::to_path_buf);
+            let screens = blik_core::clip_screens::parse(
+                &text,
+                base.as_deref(),
+                self.clip_screens_most(),
+                |p| Path::new(p).is_file(),
+            )
+            .map_err(|e| format!("clip screens {path}: {e}"));
+            let opened = screens.and_then(|s| self.clip_screens_open(s, true));
+            if let Err(e) = &opened {
+                self.alert(e.clone());
+            }
+            opened.map(|()| Value::Null)
+        }
+        #[cfg(not(feature = "video"))]
+        {
+            let _ = path;
+            Err("clip screens: this build plays no videos".to_string())
+        }
+    }
+
+    /// `blik-clip-screen` (T-216): the screen shown, 1-based; null without clip screens.
+    fn clip_screen_value(&self) -> Value {
+        #[cfg(feature = "video")]
+        if let Some(k) = self.clip_screen_number() {
+            return json!(k);
+        }
+        Value::Null
+    }
+
+    /// A set of `blik-clip-screen`: that screen (1-based) from the next frame; outside 1..M "invalid
+    /// parameter", without clip screens "property unavailable".
+    pub(crate) fn clip_screen_set(&mut self, k: i64) -> Result<Value, String> {
+        #[cfg(feature = "video")]
+        {
+            use crate::video_tiles::NoScreen;
+            let to = usize::try_from(k - 1).map_err(|_| proto::ERR_PARAM.to_string())?;
+            self.clip_screen_show(to).map_err(|e| {
+                match e {
+                    NoScreen::NoneOpen => proto::ERR_UNAVAILABLE,
+                    NoScreen::OutOfRange => proto::ERR_PARAM,
+                }
+                .to_string()
+            })?;
+            Ok(Value::Null)
+        }
+        #[cfg(not(feature = "video"))]
+        {
+            let _ = k;
+            Err(proto::ERR_UNAVAILABLE.to_string())
+        }
     }
 
     /// `blik-tiles-layout` (T-170, D-229): the tiles' layout by name; null without tiles.
@@ -802,6 +890,7 @@ impl App {
                 )),
                 Prop::Collage => Some(Value::Null),
                 Prop::TilesLayout => Some(self.tiles_layout_value()),
+                Prop::ClipScreen => Some(self.clip_screen_value()),
                 other => self
                     .tile_video(n)
                     .map_or(Some(Value::Null), |v| video_read(v, other.name(), how)),
@@ -811,7 +900,10 @@ impl App {
         // its own list; only `focused` (the window's) and the collage's cells stay blik's.
         #[cfg(feature = "video")]
         if self.video_tiles.is_some()
-            && !matches!(prop, Prop::Focused | Prop::Collage | Prop::TilesLayout)
+            && !matches!(
+                prop,
+                Prop::Focused | Prop::Collage | Prop::TilesLayout | Prop::ClipScreen
+            )
         {
             return self
                 .tiles_focused_video()
@@ -841,6 +933,7 @@ impl App {
             Prop::LoopFile => json!(false),
             Prop::Collage => json!(self.collage_indexes()),
             Prop::TilesLayout => self.tiles_layout_value(),
+            Prop::ClipScreen => self.clip_screen_value(),
             Prop::Other(name) => match self.video_value(name, how) {
                 VideoValue::Pending => return None,
                 VideoValue::Is(v) => v,

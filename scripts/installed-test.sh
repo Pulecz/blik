@@ -14,8 +14,9 @@
 # VIDEO=all runs every part.
 # Each suite has a time budget per box (T-238, scripts/suite-budgets.txt): a suite past it FAILs, a suite
 # with no row for this box refuses before the first run; BUDGET=N sets every budget to N s.
+# PARTS=a,b runs those video parts only (a feature's own check on a fleet box): no pass is marked.
 # usage, from the repo root: [VIDEO=auto|1|all|0] [SUITES="chrome ..."] [DRY=1] [FLEET=testpc|0] [FORCE_FLEET=1]
-#   [BUDGET=N] sh scripts/installed-test.sh [BLIK]
+#   [BUDGET=N] [PARTS=a,b] sh scripts/installed-test.sh [BLIK]
 #   (default /usr/bin/blik)
 blik=${1:-/usr/bin/blik}
 v=$("$blik" --version | awk '{print $2}')
@@ -72,6 +73,11 @@ if [ -n "$DRY" ]; then
         *" video "*) DRY=1 SINCE="$since" python -I scripts/video-test.py | sed 's/^/  /' ;;
     esac
     exit 0
+fi
+# a run of some video parts is no release's pass: it reads no mark and writes none
+if [ -n "$PARTS" ]; then
+    mark=bench/scratch/installed-test-parts.ok
+    rm -f "$mark" "$mark.suites"
 fi
 if [ -f "$mark" ] && [ "$(cat "$mark.suites" 2>/dev/null)" = "$suites" ]; then
     echo "CHECK ok: the headless suites ($suites) passed for blik $v on $(cat "$mark"); not run again"

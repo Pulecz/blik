@@ -3131,6 +3131,24 @@ and then crf1 vs crf3, every option".
     `hwupload` fails too ("A hardware device reference is required"). The stack stays on the CPU.
   - Ruled (H-126, D-291, D-292): a follow-up spike S29c on the resume (T-240) before T-217,
     T-216 built now; HDR clips on `hwdec=no`, SDR on the hardware decoder.
+- **T-216 built (journal 0303, 2026-11-11):** the screens as DESIGN 25's tiles, no lockstep yet.
+  - The list: `blik --clip-screens FILE` or `loadlist FILE clip-screens`; one clip a line,
+    `PATH<TAB>LABEL` (no label: the file's name), a blank line between screens, a relative path
+    from the list's folder, URLs refused; 2 to `[video] tiles` clips a screen (2..9, 6 by
+    default), the first the reference. The whole list is checked before anything opens; the
+    first fault is the error with its line number (`blik-core` `clip_screens::parse`).
+  - A screen: its clips as tiles in `best`, each label on a plate (the palette's panel colour) at
+    the tile's top left, the reference's prefixed `REF`; the status plate `screen K of M`.
+  - PageDown / PageUp (`[keys.tiles]` `clip_screen_next` / `clip_screen_prev`) step the screens
+    only while screens are open; otherwise the key is the focused tile's mpv's, as before. A
+    step reuses the cores the next screen needs (`load_list` on each), closes the rest, starts
+    the missing ones, moves the focus to tile 1; at either end the plate says so and nothing
+    changes.
+  - The socket: `blik-clip-screen` reads the screen (1-based, null without screens) and sets it
+    (outside 1..M `invalid parameter`, without screens `property unavailable`). A tile's own
+    socket refuses `loadlist ... clip-screens` (the window's socket opens them).
+  - Not yet: one transport for a screen (T-217 after S29c), the flash and the zoom (T-218), the
+    pick (T-219).
 
 ## 28. List filter, colour order and rename from the GUI (T-200, T-232, T-227; D-279 .. D-281)
 Ruled 2026-11-10 at the 0.6.83 plan's start. Searches: none new (areas blik has: the XMP

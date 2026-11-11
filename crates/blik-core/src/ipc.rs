@@ -34,6 +34,9 @@ pub enum LoadMode {
     /// first pair (reference, active), 3-4 the next; an odd count is refused. Real mpv refuses the
     /// word, so a controller sends it to blik only.
     ComparePairs,
+    /// blik's own (T-216, D-291): FILE is a clip screens list (`PATH<TAB>LABEL` lines, a blank line
+    /// between screens), opened as video tiles one screen at a time. A list, never a `loadfile`.
+    ClipScreens,
 }
 
 impl LoadMode {
@@ -43,6 +46,7 @@ impl LoadMode {
             Some("append") => Ok(LoadMode::Append),
             Some("append-play") => Ok(LoadMode::AppendPlay),
             Some("compare-pairs") => Ok(LoadMode::ComparePairs),
+            Some("clip-screens") => Ok(LoadMode::ClipScreens),
             Some(other) => Err(format!("unknown load mode '{other}'")),
         }
     }
@@ -66,6 +70,8 @@ pub enum Prop {
     /// The video tiles' layout, `grid` | `centre` | `best`, on the window's and every tile's socket;
     /// null without tiles (T-170, D-229).
     TilesLayout,
+    /// The clip screen shown, 1-based; null without clip screens; a set shows that screen (T-216).
+    ClipScreen,
     Other(String),
 }
 
@@ -82,6 +88,7 @@ impl Prop {
             "loop-file" => Prop::LoopFile,
             "blik-collage" => Prop::Collage,
             "blik-tiles-layout" => Prop::TilesLayout,
+            "blik-clip-screen" => Prop::ClipScreen,
             other => Prop::Other(other.to_string()),
         }
     }
@@ -98,6 +105,7 @@ impl Prop {
             Prop::LoopFile => "loop-file",
             Prop::Collage => "blik-collage",
             Prop::TilesLayout => "blik-tiles-layout",
+            Prop::ClipScreen => "blik-clip-screen",
             Prop::Other(n) => n,
         }
     }
@@ -116,6 +124,8 @@ pub enum SetProp {
     /// A layout's name for the video tiles (T-170, D-229), checked where it is set (a wrong one is
     /// "invalid parameter" from blik, never a line passed on to a tile's mpv).
     TilesLayout(String),
+    /// The clip screen to show, 1-based (T-216), checked against the screens where it is set.
+    ClipScreen(i64),
 }
 
 impl SetProp {
@@ -147,6 +157,7 @@ impl SetProp {
                 Value::String(s) => s.clone(),
                 other => other.to_string(),
             }),
+            Prop::ClipScreen => SetProp::ClipScreen(as_i64(value).ok_or(ERR_PARAM)?),
             Prop::PlaylistCount | Prop::Path | Prop::Focused | Prop::Collage => {
                 return Err(ERR_UNAVAILABLE)
             }
@@ -640,6 +651,21 @@ mod tests {
                 path: "/run/pairs.txt".into(),
                 mode: LoadMode::ComparePairs
             })
+        );
+        assert_eq!(
+            cmd(r#"{"command":["loadlist","/run/screens.txt","clip-screens"]}"#),
+            Ok(IpcCommand::LoadList {
+                path: "/run/screens.txt".to_string(),
+                mode: LoadMode::ClipScreens
+            })
+        );
+        assert_eq!(
+            cmd(r#"{"command":["set_property","blik-clip-screen",2]}"#),
+            Ok(IpcCommand::Set(SetProp::ClipScreen(2)))
+        );
+        assert_eq!(
+            cmd(r#"{"command":["get_property","blik-clip-screen"]}"#),
+            Ok(IpcCommand::Get(Prop::ClipScreen))
         );
         assert_eq!(
             cmd(r#"{"command":["loadfile","http://h/blob/ab","append-play"]}"#),

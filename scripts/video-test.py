@@ -4620,6 +4620,155 @@ def tileinfo_part(rig, kb):
             h.stop()
 
 
+def clipscreens_part(rig, kb):
+    """T-216 (D-291): `--clip-screens FILE` opens screen 1 of ffmpegger's list as tiles in `best`, each tile's
+    label on a plate at its top left (the reference's `REF`), the status plate `screen K of M`; a list with a
+    one-clip screen, more than six clips or a missing file is refused with its line number before a window
+    opens; PageDown / PageUp step the screens, the cores reused where the count allows and the focus on tile
+    1, nothing changing at either end; the socket's `blik-clip-screen` reads and sets the screen, and
+    `loadlist FILE clip-screens` opens the screens on a picture window; without screens PageDown reaches the
+    tile's mpv as before."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "clipscreens"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    for name in ("src", "crf22", "crf28", "crf34"):
+        sound_clip(folder / f"{name}.mkv", "640x360", secs=20)
+    shutil.copy(PICS / "cc0-camera-01.jpg", folder / "photo.jpg")
+    good = folder / "screens.txt"
+    good.write_text("src.mkv\tsource\ncrf22.mkv\tCRF 22  41 MB\ncrf28.mkv\tCRF 28  19 MB\n\n"
+                    "src.mkv\ncrf34.mkv\n\n"
+                    "crf22.mkv\tCRF 22\ncrf28.mkv\tCRF 28\ncrf34.mkv\tCRF 34\nsrc.mkv\tsource\n")
+    bad = {"one": ("src.mkv\ncrf22.mkv\n\ncrf28.mkv\n\nsrc.mkv\ncrf34.mkv\n", "line 4: screen 2 has 1 clip"),
+           "seven": ("".join(f"{n}.mkv\n" for n in ("src", "crf22", "crf28", "crf34", "src", "crf22", "crf28")),
+                     "line 7: screen 1 has more than 6 clips"),
+           "missing": ("src.mkv\nnone.mkv\tX\n", "line 2: no such file: none.mkv")}
+    env = rig.env_for("blik-video-clipscreens", fresh=True)
+    cfg = str(config("clipscreens", '\n[video]\nat_end = "stay"\n'))
+    for name, (text, want) in bad.items():
+        f = folder / f"bad-{name}.txt"
+        f.write_text(text)
+        r = subprocess.run([str(BLIK), "--config", cfg, "--clip-screens", str(f)], env=env, capture_output=True,
+                           text=True, timeout=20, stdin=subprocess.DEVNULL)
+        check(f"clipscreens: a list with {name} is refused with its line before a window opens",
+              r.returncode == 2 and want in r.stderr, (r.returncode, r.stderr.strip()[-160:]))
+    sock = folder / "w.sock"
+    b = Proc([str(BLIK), "--verbose", "--config", cfg, "--clip-screens", str(good), f"--input-ipc-server={sock}"],
+             env)
+    ipc = None
+
+    def tap(k):
+        if not has_focus(drv, b):
+            raise RuntimeError(f"clipscreens: blik is not focused - {k} not sent")
+        kb.tap(k)
+
+    def ups():
+        return len(tile_lines(b, r"blik: tile \d+ up"))
+
+    def screen_line(k, m, n):
+        return wait_for(lambda: f"blik: clip screen {k} of {m}: {n} clips" in b.out, 8)
+
+    def labels(n0):
+        return [x.split(": ", 1)[1] for x in b.out[n0:] if x.startswith("blik: clip label ")]
+
+    def plates():
+        """Per tile: the plate's own colour inside its padding, and its ink along the text line."""
+        wx, wy, _, _ = window_rect(drv, b.proc.pid)
+        out = []
+        for (x, y, w, h) in tile_rects(b)[2]:
+            corner = pixels(drv, int(wx + x + 8), int(wy + y + 8), 2, 2)
+            band = pixels(drv, int(wx + x + 14), int(wy + y + 10), 60, 14)
+            bg = all(abs(corner[i] - (0x1c, 0x1c, 0x20)[i % 3]) <= 8 for i in range(len(corner)))
+            ink = sum(1 for i in range(0, len(band) - 2, 3) if min(band[i:i + 3]) > 170)
+            out.append((bg, ink))
+        return out
+
+    try:
+        n0 = 0
+        opened = screen_line(1, 3, 3)
+        wait_for(lambda: ups() == 3 and len(tile_rects(b)[2]) == 3, 15)
+        check("clipscreens: --clip-screens opens screen 1 of 3 as 3 tiles in best, the reference REF",
+              opened and tile_layout(b) == "best" and labels(n0) == ["REF  source", "CRF 22  41 MB", "CRF 28  19 MB"],
+              (tile_layout(b), labels(n0), b.out[-3:]))
+        def lit(seen):
+            return len(seen) == 3 and all(bg and ink >= 8 for bg, ink in seen)
+        seen = [[]]  # the last read, kept for the check (a lambda's own := would bind inside it)
+
+        def read():
+            seen[0] = plates()
+            return lit(seen[0])
+        wait_for(read, 6)
+        check("clipscreens: each tile shows its label on a plate at its top left", lit(seen[0]), seen[0])
+        ipc = Ipc(sock, timeout=10)
+        check("clipscreens: the socket reads blik-clip-screen 1", ipc.get("blik-clip-screen") == 1,
+              ipc.get("blik-clip-screen"))
+        up0, n0 = ups(), len(b.out)
+        tap("Page_Down")
+        two = screen_line(2, 3, 2)
+        wait_for(lambda: len(tile_rects(b)[2]) == 2, 5)
+        check("clipscreens: PageDown shows screen 2 of 3, its two tiles the first two cores, the focus on tile 1",
+              two and ups() == up0 and tile_rects(b)[0] == 1 and labels(n0) == ["REF  src.mkv", "crf34.mkv"],
+              (ups(), up0, tile_rects(b)[:2], labels(n0)))
+        n0 = len(b.out)
+        tap("Page_Down")
+        three = screen_line(3, 3, 4)
+        wait_for(lambda: ups() == up0 + 2 and len(tile_rects(b)[2]) == 4, 15)
+        check("clipscreens: PageDown again shows screen 3 of 3, two more cores for its four clips",
+              three and ups() == up0 + 2 and len(tile_rects(b)[2]) == 4, (ups(), up0, labels(n0)))
+        n0 = len(b.out)
+        tap("Page_Down")
+        end = wait_for(lambda: "blik: clip screen 3 of 3: the last screen" in b.out[n0:], 3)
+        key_done(b, n0, 2)
+        shown = tile_lines(b, r"blik: clip screen \d+ of \d+: \d+ clips")
+        check("clipscreens: PageDown at the last screen says so and changes nothing",
+              end and shown[-1] == "blik: clip screen 3 of 3: 4 clips" and len(tile_rects(b)[2]) == 4,
+              b.out[n0:][-4:])
+        n0 = len(b.out)
+        tap("Page_Up")
+        check("clipscreens: PageUp shows screen 2 of 3 again", screen_line(2, 3, 2), b.out[n0:][-3:])
+        n0 = len(b.out)
+        r = ipc.cmd("set_property", "blik-clip-screen", 1)
+        one = screen_line(1, 3, 3)
+        r9 = ipc.cmd("set_property", "blik-clip-screen", 9)
+        check("clipscreens: set blik-clip-screen 1 shows screen 1; 9 is an invalid parameter",
+              r.get("error") == "success" and one and r9.get("error") == "invalid parameter", (r, r9))
+        bad_list = folder / "bad-one.txt"
+        rb = ipc.cmd("loadlist", str(bad_list), "clip-screens")
+        check("clipscreens: a wrong list on the socket is refused with its line, the screens kept",
+              "line 4" in str(rb.get("error")) and ipc.get("blik-clip-screen") == 1, (rb, ipc.get("blik-clip-screen")))
+    finally:
+        if ipc:
+            ipc.close()
+        b.stop()
+    # a picture window: the socket's list opens the screens over it
+    sock2 = folder / "p.sock"
+    p = Proc([str(BLIK), "--verbose", "--config", cfg, f"--input-ipc-server={sock2}", str(folder / "photo.jpg")], env)
+    try:
+        wait_for(lambda: p.lines("blik: showing "), 15)
+        cl = Ipc(sock2, timeout=10)
+        r = cl.cmd("loadlist", str(good), "clip-screens")
+        on = wait_for(lambda: "blik: clip screen 1 of 3: 3 clips" in p.out, 8)
+        check("clipscreens: loadlist FILE clip-screens on a picture window opens screen 1 of 3",
+              r.get("error") == "success" and on, (r, p.out[-3:]))
+        cl.close()
+    finally:
+        p.stop()
+    # plain tiles: PageDown is the tile's mpv's key, as before
+    t = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, str(folder / "src.mkv"), str(folder / "crf22.mkv")],
+             env)
+    try:
+        wait_for(lambda: len(tile_lines(t, r"blik: tile \d+ up")) == 2, 15)
+        if not has_focus(drv, t):
+            raise RuntimeError("clipscreens: the tiles window is not focused - PageDown not sent")
+        n0 = len(t.out)
+        kb.tap("Page_Down")
+        sent = wait_for(lambda: "blik: video key PGDWN" in t.out[n0:], 3)
+        check("clipscreens: without screens PageDown goes to the focused tile's mpv",
+              sent and not any(x.startswith("blik: clip screen") for x in t.out), t.out[n0:][-3:])
+    finally:
+        t.stop()
+
+
 PART_AREAS = {
     "keys": [_VIDEO, _MAIN, "crates/blik-core/src/input.rs"],
     "quiet": [_VIDEO],
@@ -4660,13 +4809,15 @@ PART_AREAS = {
     "tileinfo": _TILES + [_MAIN, "crates/blik-core/src/input.rs", "crates/blik-core/src/config.rs"],
     "collagevideo": [_VIDEO, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
                      "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
+    "clipscreens": _TILES + [_MAIN, "crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs",
+                             "crates/blik-core/src/clip_screens.rs", "crates/blik-core/src/input.rs"],
 }
 # the parts in the order they run; cc0, load, parity and viewmem only by name (PARTS=)
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesock", "tilehttp", "viewtile", "viewmem",
               "thumbnames", "logfile", "redraw", "arustiles", "tilechurn", "mute", "signal", "info", "tileorder", "tilesize",
-              "tileinfo", "collagevideo", "cc0")
+              "tileinfo", "collagevideo", "clipscreens", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem")
 
 
@@ -5027,7 +5178,7 @@ PART_SECONDS = {"tools": 32, "arustiles": 38, "keys": 35, "collagevideo": 42, "i
                 "tilehttp": 13, "riffle": 11, "tilesize": 5, "gridshow": 10, "tilechurn": 11, "tilesock": 7,
                 "tileinfo": 5, "signal": 7, "slideshow": 5, "rotated": 5, "mpvkeys": 1, "hint": 2, "edl": 4,
                 "tileorder": 1, "quiet": 2, "thumbnames": 2, "logfile": 2, "fullscreen": 1, "uosc": 1, "profile": 0,
-                "loadlist": 1, "grid": 1, "vulkan": 0, "off": 0}
+                "loadlist": 1, "grid": 1, "vulkan": 0, "off": 0, "clipscreens": 20}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
 # parts whose timing bar misses under the shared load run alone after the others (T-236): tiles' six
@@ -5197,6 +5348,7 @@ def main():
                  "tilesize": lambda: tilesize_part(rig, kb),
                  "tileinfo": lambda: tileinfo_part(rig, kb),
                  "collagevideo": lambda: collagevideo_part(rig, kb, ptr),
+                 "clipscreens": lambda: clipscreens_part(rig, kb),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0, load, parity and viewmem
         # run only by name: load plays 18 runs of 12 s against mpv, for a change to how a video plays
