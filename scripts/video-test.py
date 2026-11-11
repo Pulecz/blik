@@ -5302,8 +5302,9 @@ def clipzoom_part(rig, kb, ptr):
             s = tuple(centre[k] + (r[k] - centre[k] - shift[k]) / 2 ** z for k in range(2))
             if not (0.05 < s[0] < 0.95 and 0.05 < s[1] < 0.95):
                 continue
+            # the same source area on both sides: a 7x7 patch zoomed is 7 / 2^z pixels unzoomed
             m1, f1 = patch(g1, ww, *at(rect, r), 3)
-            m0, f0 = patch(g0, ww, *at(rect, s), 1)
+            m0, f0 = patch(g0, ww, *at(rect, s), max(1, round(3 / 2 ** z)))
             if f1 > 40 or f0 > 40:  # an edge: a sub-pixel there decides, never a fair read
                 continue
             n += 1
@@ -5374,7 +5375,8 @@ def clipzoom_part(rig, kb, ptr):
         wait_for(about_q, 4)
         gq, res = got[0]
         check("clipzoom: Ctrl+wheel zooms every tile 2x about the pointer's point, the same in each tile",
-              wheel and all_match(res), (wheel, res, b.lines("blik: clip view zoom")[-1:]))
+              wheel and all_match(res), (wheel, res, [x for x in b.out[n0:] if x.startswith("blik: clip wheel")
+                                                      or x.startswith("blik: clip view zoom")]))
         # a Ctrl+drag of (-120, -60) window pixels from tile 2's centre pans every tile alike
         cx, cy = at(rects[1], (0.5, 0.5))
         dx, dy = -120, -60
