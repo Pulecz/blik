@@ -1001,11 +1001,12 @@ def fullscreen_part(rig, kb):
         off = mode(0)
         check("f on a video fullscreens blik's window, f again leaves it, as mpv's f (T-196)",
               start == 0 and on and off, (start, b.lines("blik: video fullscreen")))
-        n0 = len(b.out)
         subprocess.run(["swaymsg", f"[pid={b.proc.pid}]", "fullscreen", "enable"], env=drv, check=True,
                        capture_output=True)
         sway_on = mode(1)
-        frames_after(b, n0, 2, 1.5)  # blik drew at the new size
+        # counted from sway's state, not from the command: a playing video draws all along, and frames
+        # from before the configure would let f reach libmpv before blik told it the window's state
+        frames_after(b, len(b.out), 2, 1.5)  # blik's frames after the configure: libmpv told
         key_f("after sway")
         left = mode(0)
         check("after the window's own fullscreen one f leaves it (libmpv hears the window, T-196)",
@@ -5029,7 +5030,9 @@ PART_SECONDS = {"tools": 32, "arustiles": 38, "keys": 35, "collagevideo": 42, "i
                 "loadlist": 1, "grid": 1, "vulkan": 0, "off": 0}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
-SOLO_PARTS = ()
+# parts whose timing bar misses under the shared load run alone after the others (T-236): tiles' six
+# 1080p tiles dropped 63-169 frames in 10 s beside three other rigs, 0 alone (journal 0301)
+SOLO_PARTS = ("tiles",)
 
 
 def split_parts(names, n):

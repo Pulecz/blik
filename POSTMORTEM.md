@@ -95,6 +95,16 @@ stay as savings on top.
 - Global rule (the owner, 2026-11-11): no shortcuts in any project unless asked for one
   (~/.claude/CLAUDE.md).
 
+### Measured after the waits (journal 0301, the same day)
+The video suite went 541 -> 362 s on events alone, then 118 s on four rigs. The other nine suites
+went only 282 -> 242 s (-14 %): their sleeps were a small part of the cost. The rest is each
+check's own blik launch in a headless sway, which most checks start for themselves: blik's
+behaviour lives in the window code (main.rs, 10,415 lines), so nothing below the window can test
+it, and every check copied the nearest one's launch. Four rulings that ran the suites less
+(D-231, D-249, D-258, D-263) were read as fixes, so no session looked at the whole again; the
+owner: "HOW DID YOU MADE 40 versions and DID NOT NOTICE THIS MISTAKE?". The suites merged, one
+launch per area and the overlapping checks dropped, is T-241 (planned next session, the owner).
+
 ## 2026-11-11 - h124 asked the owner to see a colour change too small to see (short)
 - What failed: h124 step 3 asked, in one yes / no, whether the Display P3 photo looked duller with
   colour management off than in the run before AND whether the colour line said "not managed".

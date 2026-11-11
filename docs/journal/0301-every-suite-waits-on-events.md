@@ -1,16 +1,60 @@
 # 0301 - Every suite waits on events; the video suite on four rigs at once
 
 - **Date:** 2026-11-11
-- **Commits:** (this) test: every suite waits on events, the video suite on 4 rigs (T-237, T-236)
+- **Commits:** c92e10a test: every suite waits on events, the video suite on 4 rigs (T-237,
+  T-236); (this) the runs filed, `tiles` alone, the fullscreen anchor
 - **Tier:** 2
 - **Decisions:** D-290 (a check waits on the event it reads; parts on several rigs at once)
 - **Done when:** T-237: T-235's rule holds in plugin, collage, ipc, compare, dialog, strip, chrome,
   idle and url; each suite PASSes twice in a row on the package; each suite's seconds before and
   after here. T-236: `VIDEO=all` runs independent parts on N headless rigs at once (N printed),
   340/340 twice in a row on the package, under 150 s on this PC.
-- **Status:** the code is in; NOT YET RUN ON A RIG (the box was busy with the owner's encodes when
-  the edits were done; the owner: "Finish and commit"). The runs and their numbers follow below in
-  the next commit.
+- **Status:** T-236 met; T-237 met but for strip-test, which needs its own `just
+  bench-build-knobs` build and waits on T-242 (on a fleet box: the owner's encodes hold this PC
+  for 12 h, "all other busy test must run on the fleet testpc and the like").
+
+## Results (2026-11-11 03:54-04:15, /usr/bin/blik 0.6.85, the owner's encoders paused)
+One batch, 31 runs. The video suite, `RIGS=4 VIDEO=all`, before the two fixes below: 111 and
+104 s, 338/340 and 339/340; after them: **340/340 twice, 117 s and 118 s** (journal 0300's one
+rig: 362 s). The split printed by the runner:
+
+```
+rigs: 4, then 1 part(s) alone: tiles
+  rig 1: ~85 s: fullscreen riffle loadlist slideshow slideshow_video edl tilesock collagevideo
+  rig 2: ~85 s: quiet mpvkeys uosc rotated thumbnames arustiles tilechurn mute signal
+  rig 3: ~85 s: keys grid containers tilehttp viewtile logfile tileorder tileinfo
+  rig 4: ~84 s: off profile end hint gridshow vulkan tools redraw info tilesize
+```
+
+The two fixes, both in scripts/video-test.py:
+- **`tiles` runs alone** (`SOLO_PARTS`, 23-24 s after the four rigs). Its bar "no tile dropped a
+  frame over 10 s" FAILed twice beside three other rigs (63-169 drops, then 16-22, in 10 s) and
+  holds alone; the bar is not loosened, no other bar moved.
+- **The fullscreen check's anchor.** After sway fullscreens the window, the check waited for two
+  window frames counted from before the `swaymsg` command; a playing video draws all along, so
+  those two frames could come before blik had the configure, and `f` reached libmpv before blik
+  told it the window's state (libmpv then cycled to on, the window stayed fullscreen). The frames
+  are now counted from sway's reported state. A wait bug, not a timeout: FAILed once in four
+  runs before, passed both after.
+
+The other suites, seconds, once on HEAD^'s copies (before) and twice on the new ones (after):
+
+| suite | checks | before | after 1 | after 2 |
+|---|---|---|---|---|
+| plugin | 147 | 82.0 | 64.4 | 64.4 |
+| idle | 13 | 59.6 | 53.6 | 53.6 |
+| ipc | 266 | 37.0 | 30.6 | 30.2 |
+| dialog | 31 | 35.7 | 31.5 | 30.8 |
+| collage | 59 | 33.4 | 31.2 | 31.2 |
+| chrome | 33 | 15.2 | 14.6 | 14.6 |
+| compare | 60 | 13.0 | 10.1 | 10.1 |
+| url | 32 | 6.4 | 6.4 | 6.4 |
+| **sum** | 641 | **282.3** | **242.4** | **241.4** |
+
+Every run PASSed. The sleeps were only 14 % of these suites. What is left is each check's own
+blik launch in a headless sway; those suites merged, one launch per area, is T-241 (POSTMORTEM
+2026-11-11, "Measured after the waits"). One full pass of the suites now: video 118 s + the
+others 242 s = 6 min (0.6.85: 541 + 282 s = 13.7 min).
 
 > Plain English for an owner who does not read Rust fluently.
 
@@ -53,7 +97,10 @@ shared load goes to `SOLO_PARTS` and runs alone afterwards; no bar is loosened.
   0.15 s" means the listing is in. **Would break if:** it reads without asking for frames; the
   arrows after it would then act on an empty list and the check FAIL.
 - **Risk:** the edits are committed before any rig ran them; a wrong wait shows as a FAIL in the
-  next run, never as a pass.
+  next run, never as a pass. (Held: one wrong wait found, the fullscreen anchor, as a FAIL.)
+- **Assumed:** a part alone after the rigs (`SOLO_PARTS`) meets its bar as on one rig. **Would
+  break if:** the other rigs' idle compositors (still up until the end) load the box; `tiles`
+  starts on rig 1 once every other part is done, and met its bar there in both runs.
 
 ## How to verify
 ```
