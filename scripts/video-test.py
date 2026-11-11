@@ -5342,7 +5342,7 @@ PART_SECONDS = {"tools": 32, "arustiles": 38, "keys": 35, "collagevideo": 42, "i
                 "tileinfo": 5, "signal": 7, "slideshow": 5, "rotated": 5, "mpvkeys": 1, "hint": 2, "edl": 4,
                 "tileorder": 1, "quiet": 2, "thumbnames": 2, "logfile": 2, "fullscreen": 1, "uosc": 1, "profile": 0,
                 "loadlist": 1, "grid": 1, "vulkan": 0, "off": 0, "clipscreens": 20,
-                "clippick": 15}
+                "clippick": 6}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
 # parts whose timing bar misses under the shared load run alone after the others (T-236): tiles' six

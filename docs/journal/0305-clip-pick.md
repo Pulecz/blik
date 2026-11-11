@@ -1,7 +1,7 @@
 # 0305 - Clip screens: the pick, `y` / `=`, over the socket and to a file
 
 - **Date:** 2026-11-11
-- **Commits:** (this) the pick, the part; results in the next commit
+- **Commits:** d1c7098 (the pick, the part); (this) the results
 - **Tier:** 2
 - **Decisions:** D-265 (clip compare for ffmpegger), D-019 (never overwrite a file), D-226
   (each tile an mpv with its own keys)
@@ -57,6 +57,20 @@ socket, it reads a file blik appends one line to per pick.
   them.
 - **Risk:** a pick made on a tile a helper added (`--tile-into`) is refused with a line; such a
   tile is not one of the screen's clips.
+
+## Results (2026-11-11)
+`PARTS=clippick` on testpc through the fleet wrapper (this PC encodes, D-294):
+- 0.6.86's package binary: FAIL, 0 of 2 checks (it takes no `--clip-picks`, so the first check
+  fails and the part cannot run to its end): the part fails without T-219, as it must.
+- the release build of d1c7098: 8/8 PASS in 6 s (33 s by the clock with the payload). The existing
+  file refused and kept; null and `[null, null]` before a pick; `y` on tile 2 seen as the verbose
+  line, the property and a property-change event; `y` on tile 3 replacing screen 1's pick; `=` on
+  screen 2; `y` after alt+b moved the tile to place 1 still naming clip 2; the file's four lines
+  in order; without screens `y` and `=` reach the tile's mpv.
+- Not read headless: the status plate's words (`screen K of M, picked: LABEL`). A pixel read shows
+  only that the plate is lit; the owner's package test reads them (H-129).
+- Before the commit, `just test` caught the built-in table binding `=` as `Char('=')` where the
+  config template's `equals` is `Key::Equals` (`template_reproduces_defaults`); fixed in d1c7098.
 
 ## How to verify
 ```
