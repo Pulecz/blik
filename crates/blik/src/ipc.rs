@@ -1147,7 +1147,8 @@ enum Reading {
 enum VideoValue {
     /// No video on screen.
     NoVideo,
-    /// libmpv has sent nothing for it yet (`Reading::Events`).
+    /// libmpv has sent nothing for it yet (`Reading::Events`); only a `video` build has libmpv.
+    #[cfg_attr(not(feature = "video"), allow(dead_code))]
     Pending,
     /// Its value (null while unavailable; with `Reading::Now` unavailable is NoVideo, as before).
     Is(Value),
