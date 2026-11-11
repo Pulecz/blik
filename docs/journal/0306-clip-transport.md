@@ -2,7 +2,9 @@
 
 - **Date:** 2026-11-11
 - **Commits:** 52f01d4 (the video-only build, broken since 0.6.82), 93287eb (a test without
-  `turbo`); (this) the transport, the part; results in the next commit
+  `turbo`), 7b3599c (the transport, the part), 899b349 (the fleet's FAIL numbers), fbbd81c (`{` `}`),
+  d8587d0 (the part's bugs), 92c9513 (tiles on whole pixels), 5050a89 (one tone-map), f8e6372 (the
+  dither bound, T-245); (this) the results
 - **Tier:** 2 (on a FAILed spike, ruled D-296)
 - **Decisions:** D-296 (the shown-frame barrier, `framedrop=no`, drops reported), D-292 (HDR in
   software), D-265, D-226
@@ -67,6 +69,42 @@ and blik makes sure every tile shows the same frame before it lets them go on.
   transport keys stay screen-wide.
 - **Risk:** a key pressed while a barrier runs builds on that barrier's target; a held `.` queues
   steps no faster than the tiles show them.
+
+## Results (2026-11-11)
+`PARTS=clipsync` on testpc through the fleet wrapper, 640x360 band clips (a source, a CRF 35 encode,
+an HDR clip twice on screen 1; the source twice on screen 2):
+- 0.6.86's package binary: 1 of 10 checks, the part stopped at the loop (no transport): it fails
+  without T-217, as it must.
+- The final build (f8e6372): 14/14 in 13 s. The start, a pause, five `.`, five `,`, Right, the
+  socket's seek 2 s and its steps: every tile's band on the frame blik names, spread 0. Playing, at
+  0.25x and through three loop wraps: every capture within 1 frame, worst 0; each wrap from A at
+  spread 0. A paused screen comes back paused on its frame, a playing one playing.
+- Drops (D-296, reported): 0 on every core and every op, with `framedrop=no` (27 ops) and with
+  `vo`. At 640x360 that says nothing about 6 x 4K (S29c's load); the owner's package test plays
+  real clips.
+
+The first runs found five things, two of them blik's:
+- **`{` and `}` never reached blik** (fbbd81c). egui sends shift+[ as `OpenCurlyBracket`, and blik's
+  key map had no arm for it, so on any video those mpv speed keys did nothing since videos took mpv's
+  keys (T-194).
+- **Video tiles were drawn a fraction of a pixel off** (92c9513). blik printed the tile rects
+  rounded, but the layout's rects are fractional; each tile's picture was made at the rounded size
+  and then stretched into the fractional rect, so egui resampled every tile, slightly differently per
+  column. Two tiles of one HDR clip came out 23 levels apart at every vertical edge, while mpv's own
+  renders of both were byte-identical (asked through the socket: `screenshot-to-file` of the decoded
+  frame and of the render at the tile's size). Ruled out first: mpv's shader cache, the decoder
+  switch, the tone-map. Since the tiles window (0.6.58) every tile was a little soft. Now each rect is
+  snapped to whole pixels and the picture is drawn 1:1.
+- **The clip cores lacked S29b's tone-map settings** (5050a89): `hdr-compute-peak=no` and
+  `tone-mapping=bt.2390`, which D-292's "byte-identical in software" was measured with.
+- Three bugs in the part itself (d8587d0): the HDR clip was not tagged PQ (libx264 ignores
+  `-color_trc` given on the command line; `setparams` in the filter chain works), the compare read
+  the label plates, and the drops line was split at the wrong colon.
+- On screen, two places never read byte-identical: eframe dithers every painted pixel by its
+  position (its default, blik never set it), up to 1 level. The HDR line reads "within 1" for that
+  reason; vaapi's gap was 47 (S29b), so 1 still tells software from hardware. Whether blik should
+  dither pictures at all is T-245.
+- The fleet wrapper brought back no FAIL numbers; it now fetches the suites' output (899b349).
 
 ## A build nobody ran
 Building this with `video` and without `ipc` (the transport's socket half is `ipc`-only) failed

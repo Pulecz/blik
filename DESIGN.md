@@ -3199,8 +3199,14 @@ and then crf1 vs crf3, every option".
   - The loop is blik's: the reference at B pauses every core, sends them to A through the barrier,
     and resumes them. The whole clip loops by default, so a screen never ends playing.
   - A core of a clip screen starts paused with `keep-open=yes` and `framedrop=` `[video]
-    clip_framedrop` ("no" by default, "vo" mpv's own; D-296). Its position counts only once its new
-    file loaded (a `FILE_LOADED` count): a reused core reports the old file's for a moment.
+    clip_framedrop` ("no" by default, "vo" mpv's own; D-296), and one tone-map for every tile
+    (`hdr-compute-peak=no`, `tone-mapping=bt.2390`, as S29b measured D-292). Its position counts
+    only once its new file loaded (a `FILE_LOADED` count): a reused core reports the old file's for a
+    moment.
+  - Every tile (clip screens or not) is drawn on whole physical pixels, its texture made at that
+    size and drawn 1:1; a fractional layout rect had egui resample each tile by a shift that differed
+    between columns (one HDR source's two tiles 23 levels apart at edges, journal 0306). On screen two
+    places still differ by eframe's dither, 1 level at most (T-245).
   - D-292: once a tile's transfer is known (`video-params/gamma`), pq or hlg sets `hwdec=no`; a
     barrier waits until `hwdec-current` says no, so the decoder restart never falls mid-play.
   - A screen left keeps its frame, playing or paused, speed and loop; shown again it goes back
