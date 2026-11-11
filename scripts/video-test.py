@@ -4669,11 +4669,14 @@ def clipscreens_part(rig, kb):
         return wait_for(lambda: f"blik: clip screen {k} of {m}: {n} clips" in b.out, 8)
 
     def labels(n0):
-        return [x.split(": ", 1)[1] for x in b.out[n0:] if x.startswith("blik: clip label ")]
+        return [m.group(1) for m in (re.match(r"blik: clip label \d+: (.*)$", x) for x in b.out[n0:]) if m]
 
     def plates():
         """Per tile: the plate's own colour inside its padding, and its ink along the text line."""
-        wx, wy, _, _ = window_rect(drv, b.proc.pid)
+        try:
+            wx, wy, _, _ = window_rect(drv, b.proc.pid)
+        except RuntimeError:  # not in sway's tree yet: no plate read
+            return []
         out = []
         for (x, y, w, h) in tile_rects(b)[2]:
             corner = pixels(drv, int(wx + x + 8), int(wy + y + 8), 2, 2)
@@ -4687,6 +4690,7 @@ def clipscreens_part(rig, kb):
         n0 = 0
         opened = screen_line(1, 3, 3)
         wait_for(lambda: ups() == 3 and len(tile_rects(b)[2]) == 3, 15)
+        has_focus(drv, b)  # the window in sway's tree, focused
         check("clipscreens: --clip-screens opens screen 1 of 3 as 3 tiles in best, the reference REF",
               opened and tile_layout(b) == "best" and labels(n0) == ["REF  source", "CRF 22  41 MB", "CRF 28  19 MB"],
               (tile_layout(b), labels(n0), b.out[-3:]))
