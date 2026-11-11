@@ -1,0 +1,22 @@
+[package]
+name = "blik-spike-s29b-clip-barrier"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "blik-clip-barrier-spike"
+path = "src/main.rs"
+
+# Standalone spike: its own workspace so it never joins the blik app workspace.
+[workspace]
+
+[dependencies]
+# All from the cargo cache (blik's own versions, no new download): eframe 0.36.2 on its glow backend
+# only (libmpv draws through OpenGL, D-179); libmpv linked by hand (src/ffi.rs, the system's
+# /usr/lib/libmpv.so.2, mpv 0.41).
+eframe = { version = "=0.36.2", default-features = false, features = ["default_fonts", "glow", "wayland"] }
+raw-window-handle = "0.6"
+
+[profile.release]
+opt-level = 3

@@ -1,0 +1,306 @@
+[
+ {
+  "name": "1080h264-tiles-n2",
+  "way": "tiles",
+  "fmt": "1080h264",
+  "n": 2,
+  "read": "bars",
+  "same": false,
+  "opts": [],
+  "hwdec_opt": "auto-safe",
+  "gpu": false,
+  "exit": 0,
+  "cpu_pct": 8.0,
+  "rss_peak_mib": 281,
+  "stderr": [],
+  "secs": 28.0,
+  "paused": {
+   "paused0": {
+    "shown_spread": 0
+   },
+   "pause": {
+    "shown_spread": 0
+   },
+   "seek4": {
+    "shown_spread": 0
+   },
+   "step+1": {
+    "shown_spread": 0
+   },
+   "step+2": {
+    "shown_spread": 0
+   },
+   "step+3": {
+    "shown_spread": 0
+   },
+   "step+4": {
+    "shown_spread": 0
+   },
+   "step+5": {
+    "shown_spread": 0
+   },
+   "step-1": {
+    "shown_spread": 0
+   },
+   "step-2": {
+    "shown_spread": 0
+   },
+   "step-3": {
+    "shown_spread": 0
+   },
+   "step-4": {
+    "shown_spread": 0
+   },
+   "step-5": {
+    "shown_spread": 0
+   },
+   "loopoff": {
+    "shown_spread": 0
+   },
+   "end": {
+    "shown_spread": 0
+   }
+  },
+  "playing": {
+   "play": {
+    "lines": 560,
+    "within1": 560,
+    "max": 1,
+    "share1": 1.0
+   },
+   "loop": {
+    "lines": 2385,
+    "within1": 2385,
+    "max": 1,
+    "share1": 1.0
+   },
+   "slow": {
+    "lines": 560,
+    "within1": 560,
+    "max": 0,
+    "share1": 1.0
+   }
+  },
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 3.0,
+    "met": true,
+    "wrap": false
+   },
+   {
+    "op": "pause",
+    "ms": 154.8,
+    "met": true,
+    "wrap": false
+   },
+   {
+    "op": "seek4",
+    "ms": 479.7,
+    "met": true,
+    "wrap": false
+   },
+   {
+    "op": "step+1",
+    "ms": 10.3,
+    "met": true,
+    "wrap": false
+   },
+   {
+    "op": "step+2",
+    "ms": 10.6,
+    "met": true,
+    "wrap": false
+   },
+   {
+    "op": "step+3",
+    "ms": 10.8,
+    "met": true,
+    "wrap": false
+   },
+   {
+    "op": "step+4",
+    "ms": 25.6,
+    "met": true,
+    "wrap": false
+   },
+   {
+    "op": "step+5",
+    "ms": 25.6,
+    "met": true,
+    "wrap": false
+   },
+   {
+    "op": "step-1",
+    "ms": 651.4,
+    "met": true,
+    "wrap": false
+   },
+   {
+    "op": "step-2",
+    "ms": 622.6,
+    "met": true,
+    "wrap": false
+   },
+   {
+    "op": "step-3",
+    "ms": 664.7,
+    "met": true,
+    "wrap": false
+   },
+   {
+    "op": "step-4",
+    "ms": 661.1,
+    "met": true,
+    "wrap": false
+   },
+   {
+    "op": "step-5",
+    "ms": 647.3,
+    "met": true,
+    "wrap": false
+   },
+   {
+    "op": "loop",
+    "ms": 246.3,
+    "met": true,
+    "wrap": true
+   },
+   {
+    "op": "loop",
+    "ms": 260.8,
+    "met": true,
+    "wrap": true
+   },
+   {
+    "op": "loop",
+    "ms": 278.9,
+    "met": true,
+    "wrap": true
+   },
+   {
+    "op": "loopoff",
+    "ms": 154.8,
+    "met": true,
+    "wrap": false
+   },
+   {
+    "op": "end",
+    "ms": 154.8,
+    "met": true,
+    "wrap": false
+   }
+  ],
+  "wraps": [
+   {
+    "k": 0,
+    "ms": 246.3,
+    "spread": 0
+   },
+   {
+    "k": 1,
+    "ms": 260.8,
+    "spread": 0
+   },
+   {
+    "k": 2,
+    "ms": 278.9,
+    "spread": 0
+   }
+  ],
+  "invalid_reads": 0,
+  "frames": 5428,
+  "same_diff": {
+   "same_diff": 628195,
+   "of": 6652960,
+   "max": 56,
+   "mean_abs": 0.456,
+   "rgb0": [
+    122.83,
+    126.79,
+    122.5
+   ],
+   "rgb1": [
+    122.82,
+    126.78,
+    122.48
+   ]
+  },
+  "summary": {
+   "summary": true,
+   "window_frames": 5429,
+   "secs": 27.58,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "delayed": 0
+    },
+    {
+     "core": 1,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "delayed": 0
+    }
+   ]
+  },
+  "ref_frames": {
+   "paused0": 0,
+   "pause": 182,
+   "seek4": 240,
+   "step+1": 241,
+   "step+2": 242,
+   "step+3": 243,
+   "step+4": 244,
+   "step+5": 245,
+   "step-1": 244,
+   "step-2": 243,
+   "step-3": 242,
+   "step-4": 241,
+   "step-5": 240,
+   "loopoff": 360,
+   "end": 406
+  }
+ },
+ {
+  "name": "4khevc10-stackgpu-n2",
+  "way": "stack",
+  "fmt": "4khevc10",
+  "n": 2,
+  "read": "bars",
+  "same": false,
+  "opts": [],
+  "hwdec_opt": "vaapi",
+  "gpu": true,
+  "exit": 0,
+  "cpu_pct": 9.6,
+  "rss_peak_mib": 1401,
+  "stderr": [],
+  "secs": 30.5,
+  "paused": {},
+  "playing": {},
+  "barriers": [],
+  "wraps": [],
+  "invalid_reads": 0,
+  "frames": 0,
+  "error": "not ready in 30 s",
+  "summary": {
+   "summary": true,
+   "window_frames": 5993,
+   "secs": 30.0,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "null",
+     "drops": 0,
+     "decoder_drops": -1,
+     "delayed": 0
+    }
+   ]
+  },
+  "ref_frames": {}
+ }
+]

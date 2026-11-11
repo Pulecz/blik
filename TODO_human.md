@@ -79,4 +79,24 @@ session chases it until the owner moves it back to Run now or Decide.
   Report back: "done" (the LLM reads h57.log).
 
 ## Decide
-(none)
+- **H-126** (2026-11-11, rules T-216 / T-217; S29b, journal 0299) Two rulings for ffmpegger's
+  clip compare. S29b put blik in charge of the clip tiles: after every pause, seek and frame step
+  all tiles show the same frame, steps are exact both ways, and blik's own loop keeps them within
+  one frame over three wraps. What failed: at 4 and 6 tiles of 4K each tile dropped 1-2 frames,
+  at the start and at the loop's jump back to its start (14-20 a tile on a busier box). Separately,
+  the 4K HDR source shown on two hardware-decoded tiles differs by up to 47 levels in a pixel byte
+  (0.28 on average); software decoding makes them identical but costs 5-8 CPU cores and 1.8-4.9 GB
+  at 2-6 tiles.
+  1. The drops. (A) Accept them: a dropped frame or two at a loop's seam is not where an encoding
+     is judged; T-217 is built on S29b's barrier. Against: the owner may notice a hitch at each
+     loop. (B) A follow-up spike S29c first (about 30-45 minutes of session time): resume the
+     tiles staggered, or let each decode ahead while paused, until 0 drops at 4 and 6 x 4K.
+     Against: it may not reach 0, and T-216 / T-217 wait for it. (C, recommended) Build T-216
+     (screens and labels, which do not depend on the drops) now, and run S29c before T-217 (the
+     transport). Against: T-216 alone shows clips you cannot yet step through in lockstep.
+  2. HDR tiles. (A, recommended) Software decoding for HDR clips only, hardware for SDR (1080p
+     differs by at most 1 level on hardware). Against: 6 tiles of 4K HDR load 8 CPU cores and
+     about 5 GB. (B) Hardware everywhere. Against: two tiles of one 4K HDR clip can look
+     different, which reads as an encoding difference. (C) Software everywhere. Against: the
+     same CPU cost on SDR clips for no visible gain.
+  Report back: 1 A / B / C and 2 A / B / C (or your own).

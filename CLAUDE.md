@@ -310,7 +310,8 @@ spike S7 first), BRISQUE as a plugin (T-199), the strip pages spike S30 (T-113).
 (journal 0291), colour management (journal 0292, B-73), S7 PASS for blik's own RAW walk (D-288,
 journal 0293), RAW previews (journal 0294), the brisque plugin within 0.0234 of cv2 (journal 0295),
 S30 PASS for a page lattice (journal 0296) = 0.6.84 TAGGED (H-124; on / off not told apart by eye
-on a near-grey photo, POSTMORTEM 2026-11-11).
+on a near-grey photo, POSTMORTEM 2026-11-11). S29b FAIL on drops alone (T-220, journal 0299): blik's barrier holds
+the clip tiles on one frame through every op; 1-2 drops a tile at a resume at 4-6 x 4K, mpv refuses a GPU stack (H-126).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

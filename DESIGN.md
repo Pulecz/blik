@@ -3024,8 +3024,9 @@ tree, Open and a folder's list are T-182, spreads T-180 (D-233), manga T-181 (D-
   landscape pages.
 
 ## 27. Clip compare for ffmpegger (T-215 .. T-219; D-265)
-UNRULED: S29 FAILed both ways (journal 0272, the S29 bullet below); the tiles go on to spike
-S29b (D-266, T-220, delayed); the done-whens of T-216 .. T-219 follow its numbers.
+UNRULED: S29 FAILed both ways (journal 0272, the S29 bullet below); the tiles went on to spike
+S29b (D-266, T-220), which FAILed on drops alone (journal 0299, the S29b bullet below); the
+owner rules on the drops, then the done-whens of T-216 .. T-219 follow.
 Searches: DESIGN 1's 2026-11-10 line, SURVEY "Compare encodes of one clip".
 ffmpegger (../filmclub_ffmpeger) encodes films; its CRF is picked by eye,
 VMAF only recommending (filmclub_ffmpeger:D-033, D-034). Its `--crf-trial` (filmclub_ffmpeger:T-013)
@@ -3104,6 +3105,28 @@ and then crf1 vs crf3, every option".
     blik's terms is pause all, seek all exact, wait until every core reports the frame shown,
     resume all; a back-step from a kept frame has no libmpv equivalent (mpv's own
     `frame-back-step` decodes back from the keyframe), so queued steps carry it.
+
+- **S29b (journal 0299, FAIL on criterion 5 alone, 2026-11-11):** S29's clips, the tiles under
+  blik's control: an op names a frame, each core walks to it by native steps (one in flight, the
+  next once the last shows), a barrier waits until every tile shows it; blik's own A-B loop pauses
+  all at B, seeks all to A, waits, resumes all in one window frame.
+  - PASS: spread 0 after every pause, seek and step at 2, 4 and 6 tiles in both formats; steps
+    exact both ways; playing, 0.25x and the loop over three wraps 100 % within 1 frame, each wrap
+    from spread 0; 0 invalid reads.
+  - FAIL: 1-2 drops a core at 4 and 6 tiles of 4K on vaapi, at the start and a wrap's resume (14-20
+    a core in the matrix run with a busier box); `hwdec=no` drops none at 6-8 cores of CPU.
+  - Reported: time to show a pause 0.15 s, a seek 0.2-0.8 s, a step forward 10-56 ms, a step back
+    0.7-1.1 s at 1080p and 1.3-2.3 s at 4K (`hwdec=no` 0.6-1.0 s), a wrap 0.2-0.45 s; vaapi 7-16 %
+    CPU; the 4K HDR source twice still differs on vaapi (up to 47 levels in a byte, byte-identical
+    on `hwdec=no`).
+  - mpv's `frame-drop-count` restarts at some seeks: an end-of-run read is not a total (S29's
+    "0 drops" was one).
+  - The stack's GPU arm: mpv refuses it. Inside `lavfi-complex` the decoder finds no vaapi device
+    ("Could not create device"), so frames arrive in software and `scale_vaapi` cannot take them;
+    `hwupload` fails too ("A hardware device reference is required"). The stack stays on the CPU.
+  - For the owner (H-126): accept 1-2 drops a core at a loop's seam for a compare by eye, or a
+    follow-up spike on the resume (staggered, or pre-rolled); and vaapi's HDR difference or
+    `hwdec=no`.
 
 ## 28. List filter, colour order and rename from the GUI (T-200, T-232, T-227; D-279 .. D-281)
 Ruled 2026-11-10 at the 0.6.83 plan's start. Searches: none new (areas blik has: the XMP
