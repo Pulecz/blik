@@ -5365,9 +5365,6 @@ def clipzoom_part(rig, kb, ptr):
         ptr.move_to(wx + qx, wy + qy)
         n0 = len(b.out)
         with kb.held("ctrl"):
-            # the keyboard and the pointer are two devices: a notch sent before blik's frame took the ctrl
-            # press came without it (nine of ten on testpc); a hand holds ctrl long before the wheel turns
-            frames_after(b, len(b.out), 1, 1.0)
             ptr.scroll(-10)
         wheel = wait_for(lambda: any(x.startswith("blik: clip view zoom 1.00") for x in b.out[n0:]), 5)
         got = [None]
@@ -5378,14 +5375,12 @@ def clipzoom_part(rig, kb, ptr):
         wait_for(about_q, 4)
         gq, res = got[0]
         check("clipzoom: Ctrl+wheel zooms every tile 2x about the pointer's point, the same in each tile",
-              wheel and all_match(res), (wheel, res, [x for x in b.out[n0:] if x.startswith("blik: clip wheel")
-                                                      or x.startswith("blik: clip view zoom")]))
+              wheel and all_match(res), (wheel, res, b.lines("blik: clip view zoom")[-1:]))
         # a Ctrl+drag of (-120, -60) window pixels from tile 2's centre pans every tile alike
         cx, cy = at(rects[1], (0.5, 0.5))
         dx, dy = -120, -60
         n0 = len(b.out)
         with kb.held("ctrl"):
-            frames_after(b, len(b.out), 1, 1.0)
             ptr.move_to(wx + cx, wy + cy)
             ptr._send(ptr.ptr, 2, _u32(_ms(), BUTTONS["left"], 1))
             ptr._send(ptr.ptr, 4)
