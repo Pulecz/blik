@@ -1,7 +1,7 @@
 # 0308 - The bench's image sets on the NAS, the rest of bench back in the repo
 
 - **Date:** 2026-11-11
-- **Commits:** (this)
+- **Commits:** c8283fa (the move, the readers, the suites' copy); (this) the results
 - **Tier:** 2
 - **Decisions:** D-298 (new); moves the paths of D-114, D-189 and D-286's tracked lists
 - **Done when:** the plan of 2026-11-11, agreed with the owner ("Only images on NAS"): `git status`
@@ -71,7 +71,24 @@ there, so the NAS holds only the files themselves.
   `bench/sets/` with the rest of HEAD's bench files.
 
 ## Results (2026-11-11)
-Filled in at step 3 of the plan.
+- The tree: `git status` empty with `bench/images` a symlink; the dist condition holds (tracked
+  files equal HEAD) and `git ls-files` tars 1524 files, 17 of them in `bench/sets/`, none under
+  `bench/images/` (run into the scratchpad: `just dist` would overwrite the tagged 0.6.88 tarball).
+- The readers through the link: `fetch.py --print-sha256 --only cc0-camera-01.jpg` 0.1 s;
+  `make-sets.py --check-next --set public-sizes,public-camera` reads both tomls from bench/sets and
+  both nexts differ at fit size; bench.py's `resolve_set` loads public-camera (10 files),
+  public-sizes (9) and public-strips (4) from bench/sets/<set>.toml; `just test`'s
+  `the_public_raw_set_opens_by_its_previews` read all nine RAW files through the link, none skipped.
+- The suites' copy: the first local video-test run copied public-camera's 10 files into
+  `bench/scratch/video/sets/`; the next run copied none (size and mtime kept). A cold copy of
+  public-strips (4 files, 34 MB) from the NAS took 0.1 s.
+- `PARTS=clipzoom just video-test` here: 4 of 5; the Alt++ check FAILs at 2x (each source tile 10
+  of 13 edges placed), the same twice and with HEAD~1's script, so not this change: T-247.
+- testpc through the fleet wrapper (`PARTS=clipzoom`): 5 of 5, the part 5 s, 36 s by the clock with
+  the 47 shipped files (public-camera, public-strips, public-videos-1 and the S22 clips, about 1.2 GB)
+  read through the link. There the shipped set is a real folder on the scratch's disk, so the
+  suite's copy is hard links; main() stops before a rig when the copy lacks its first picture, and
+  the part ran.
 
 ## How to verify
 ```
