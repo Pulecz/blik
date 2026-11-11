@@ -46,6 +46,32 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-11 - h124 asked the owner to see a colour change too small to see (short)
+- What failed: h124 step 3 asked, in one yes / no, whether the Display P3 photo looked duller with
+  colour management off than in the run before AND whether the colour line said "not managed".
+- Caught by: the owner: "can't tell on this photo, it's a [bad] foto of a snowflake!", "IDK",
+  "AAAAAAAAAAAAA", then "no" (the script asked again until yes or no).
+- Cause: the promised sight was never measured. A public-camera photo converted to Display P3 and
+  read as sRGB (what off shows) moves a mean 0.46-1.99 dE00 against on (cc0-camera-05, the one
+  used: 0.66, p95 3.9; vips dE00, 2026-11-11); even pure sRGB primaries move at most 4.4. Run
+  against run, from memory, that is not visible. The joined question cannot say which half failed.
+- Fix: (this) the numbers; H-125 shows a picture and its P3 copy side by side
+  (`--compare-pairs`: alike with management on, apart off), one question per observation.
+- Lesson: a look an owner test promises is measured large on its test media before the handover,
+  a difference between two states is shown side by side in one window, and each yes / no asks
+  one thing.
+
+## 2026-11-11 - asked whether ffmpegger runs while its encoders were paused (short)
+- What failed: at the plan's start the session read `ps -o stat= -C ffmpegger` (`Sl+`) and asked
+  the owner how to handle a running ffmpegger.
+- Caught by: the owner: "IT IS PAUSED YOU BLIND FOOL" (the second time; 2026-11-10: "IT IS PAUSED
+  THE WHOLE PLAN, DUDE check it next time").
+- Cause: ffmpegger is a wrapper that sleeps while its `ffmpeg` children encode; the owner stops the
+  children (`Tl+`), so the wrapper's state says nothing about the pause.
+- Fix: the session's pause check reads `ps -o stat=,comm= -C ffmpeg` (every worker `T` = paused);
+  the plan's heavy steps use it.
+- Lesson: a pause check reads the processes doing the work, never their parent.
+
 ## 2026-11-10 - H-119's mute note was told to the owner as working by design (short)
 - What failed: the owner's H-119 note "I muted and after clicking seekbar it unmuted" was put to
   the owner as tile_sound "focused" working as built (a click on the other tile moves the focus
