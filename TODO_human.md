@@ -22,11 +22,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-130** (2026-11-11, T-217, T-219) blik 0.6.88's package test: a clip screen shown again
-  shows only the frame it was left on (h129 2c); the pick, what y and = record.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.88-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h130.sh`
-  Report back "done", plus anything that looked wrong.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
