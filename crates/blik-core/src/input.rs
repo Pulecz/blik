@@ -143,6 +143,11 @@ pub enum Command {
     /// clip-screens`; without screens the key goes to the focused tile's mpv as before.
     ClipScreenNext,
     ClipScreenPrev,
+    /// Clip screens' pick (T-219): the focused tile preferred / "no visible difference" on the screen
+    /// shown, reported on the socket (`blik-clip-pick`) and to `--clip-picks FILE`; without screens
+    /// the key goes to the focused tile's mpv as before.
+    ClipPick,
+    ClipPickSame,
     /// The slideshow interval `[view] slideshow_step` seconds longer / shorter (mpv's `[` / `]`).
     SlideshowSlower,
     SlideshowFaster,
@@ -331,6 +336,18 @@ fn parse_target(s: &str, prefix: &str) -> Option<u8> {
 }
 
 impl Command {
+    /// The tiles' commands that are blik's only while clip screens are open (T-216, T-219); without
+    /// screens their keys go to the focused tile's mpv (PageDown / PageUp its chapters).
+    pub fn clip_screens_only(self) -> bool {
+        matches!(
+            self,
+            Command::ClipScreenNext
+                | Command::ClipScreenPrev
+                | Command::ClipPick
+                | Command::ClipPickSame
+        )
+    }
+
     /// The canonical lowercase name used in config files.
     pub fn name(self) -> &'static str {
         match self {
@@ -407,6 +424,8 @@ impl Command {
             Command::TileShrink => "tile_shrink",
             Command::ClipScreenNext => "clip_screen_next",
             Command::ClipScreenPrev => "clip_screen_prev",
+            Command::ClipPick => "clip_pick",
+            Command::ClipPickSame => "clip_pick_same",
             Command::SlideshowSlower => "slideshow_slower",
             Command::SlideshowFaster => "slideshow_faster",
             Command::SlideshowShuffle => "slideshow_shuffle",
@@ -501,7 +520,7 @@ impl Command {
             TilesToggle | TileNext | TilePrev | TileLeft | TileRight | TileUp | TileDown
             | TileFill | TileClose | TilesLayout | TileBig | TileMoveLeft | TileMoveRight
             | TileMoveUp | TileMoveDown | TileGrow | TileShrink | ClipScreenNext
-            | ClipScreenPrev => "tiles",
+            | ClipScreenPrev | ClipPick | ClipPickSame => "tiles",
             Trash
             | DeletePermanent
             | MarkToggle
@@ -657,6 +676,8 @@ impl FromStr for Command {
             "tile_shrink" => Command::TileShrink,
             "clip_screen_next" => Command::ClipScreenNext,
             "clip_screen_prev" => Command::ClipScreenPrev,
+            "clip_pick" => Command::ClipPick,
+            "clip_pick_same" => Command::ClipPickSame,
             "slideshow_slower" => Command::SlideshowSlower,
             "slideshow_faster" => Command::SlideshowFaster,
             "slideshow_shuffle" => Command::SlideshowShuffle,
@@ -1611,6 +1632,9 @@ impl Keymap {
             // clip screens (T-216, D-291): only while screens are open; else mpv's PGDWN / PGUP
             (p(PageDown), ClipScreenNext),
             (p(PageUp), ClipScreenPrev),
+            // the pick (T-219): only while screens are open; mpv 0.41 binds neither y nor =
+            (p(Char('y')), ClipPick),
+            (p(Equals), ClipPickSame),
             (s(Char('w')), TilesToggle),
             // a tile's info as a single video's (T-231, D-278): i blik's panel, shift+i mpv's stats
             (p(Char('i')), ToggleInfo),

@@ -1,6 +1,7 @@
 //! Clip screens (T-216, D-291, DESIGN 27): ffmpegger's list of screens, each 2..N clips with a label
 //! per clip, the first clip of a screen the reference. blik shows one screen at a time as video tiles
-//! and steps through them with PageDown / PageUp. Toolkit-agnostic and pure, for the table tests.
+//! and steps through them with PageDown / PageUp; `y` / `=` pick a tile or "no visible difference"
+//! (T-219, `pick_line`). Toolkit-agnostic and pure, for the table tests.
 //!
 //! The file: one clip a line, `PATH<TAB>LABEL` (no tab or an empty label: the file's name), a blank
 //! line between screens; a relative path is read from the list's own folder. A screen with one clip,
@@ -28,6 +29,39 @@ pub fn plate_label(i: usize, clip: &Clip) -> String {
         format!("REF  {}", clip.label)
     } else {
         clip.label.clone()
+    }
+}
+
+/// A pick on one screen (T-219): the tile preferred, or "no visible difference" between them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Pick {
+    /// The tile, 1-based in the screen's order (the reference is 1), and its clip.
+    Tile {
+        tile: usize,
+        clip: Clip,
+    },
+    Same,
+}
+
+/// The picks file's line for a pick on screen `k` (1-based): `K<TAB>T<TAB>LABEL<TAB>PATH`, or
+/// `K<TAB>same`. A tab or a line break inside the label becomes a space, so a line stays four fields.
+pub fn pick_line(k: usize, pick: &Pick) -> String {
+    match pick {
+        Pick::Tile { tile, clip } => {
+            let label: String = clip
+                .label
+                .chars()
+                .map(|c| {
+                    if matches!(c, '\t' | '\n' | '\r') {
+                        ' '
+                    } else {
+                        c
+                    }
+                })
+                .collect();
+            format!("{k}\t{tile}\t{label}\t{}", clip.path)
+        }
+        Pick::Same => format!("{k}\tsame"),
     }
 }
 
@@ -117,6 +151,19 @@ mod tests {
 
     fn labels(s: &Screen) -> Vec<&str> {
         s.iter().map(|c| c.label.as_str()).collect()
+    }
+
+    #[test]
+    fn a_pick_is_one_line_of_tab_fields() {
+        let clip = Clip {
+            path: "/trial/crf28.mkv".into(),
+            label: "CRF 28\t19 MB".into(),
+        };
+        assert_eq!(
+            pick_line(2, &Pick::Tile { tile: 3, clip }),
+            "2\t3\tCRF 28 19 MB\t/trial/crf28.mkv"
+        );
+        assert_eq!(pick_line(1, &Pick::Same), "1\tsame");
     }
 
     #[test]

@@ -4800,6 +4800,136 @@ def clipscreens_part(rig, kb):
         t.stop()
 
 
+def clippick_part(rig, kb):
+    """T-219: on clip screens `y` picks the focused tile's clip and `=` marks the screen "no visible difference";
+    a new pick on a screen replaces its old one; the socket's `blik-clip-pick` (null before the first, observed as
+    a property change) and `blik-clip-picks` (each screen's last pick, null where none) carry them; `--clip-picks
+    FILE` appends each pick as `K<TAB>T<TAB>LABEL<TAB>PATH` or `K<TAB>same`, an existing FILE refused before a
+    window opens; a pick names the clip, not the tile's place (alt+b moves it); without screens y and = reach the
+    focused tile's mpv as before."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "clippick"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    for name in ("src", "crf22", "crf28", "crf34"):
+        sound_clip(folder / f"{name}.mkv", "640x360", secs=20)
+    good = folder / "screens.txt"
+    good.write_text("src.mkv\tsource\ncrf22.mkv\tCRF 22  41 MB\ncrf28.mkv\tCRF 28  19 MB\n\n"
+                    "src.mkv\ncrf34.mkv\tCRF 34\n")
+    env = rig.env_for("blik-video-clippick", fresh=True)
+    cfg = str(config("clippick", '\n[video]\nat_end = "stay"\n'))
+    there = folder / "there.tsv"
+    there.write_text("kept\n")
+    r = subprocess.run([str(BLIK), "--config", cfg, "--clip-screens", str(good), "--clip-picks", str(there)], env=env,
+                       capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL)
+    check("clippick: an existing --clip-picks FILE is refused before a window opens, the file kept",
+          r.returncode == 2 and "already there" in r.stderr and there.read_text() == "kept\n",
+          (r.returncode, r.stderr.strip()[-160:]))
+    out = folder / "picks.tsv"
+    sock = folder / "w.sock"
+    b = Proc([str(BLIK), "--verbose", "--config", cfg, "--clip-screens", str(good), "--clip-picks", str(out),
+              f"--input-ipc-server={sock}"], env)
+    ipc = None
+
+    def tap(k):
+        if not has_focus(drv, b):
+            raise RuntimeError(f"clippick: blik is not focused - {k} not sent")
+        n0 = len(b.out)
+        kb.tap(k)
+        return n0
+
+    def pick_line(n0, want):
+        return wait_for(lambda: want in b.out[n0:], 5)
+
+    def focus_to(k):
+        """Tab until tile number k has the focus (the verbose focus is a tile's number, not its place)."""
+        for _ in range(6):
+            if tile_rects(b)[0] == k:
+                return True
+            n0 = tap("Tab")
+            wait_for(lambda: any(x.startswith("blik: tiles ") and " focus " in x for x in b.out[n0:]), 3)
+        return tile_rects(b)[0] == k
+
+    def changes():
+        with ipc.lock:
+            return [e.get("data") for e in ipc.events if e.get("name") == "blik-clip-pick"]
+
+    def src(name):
+        return str(folder / name)
+
+    try:
+        wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ up")) == 3 and len(tile_rects(b)[2]) == 3, 15)
+        has_focus(drv, b)
+        ipc = Ipc(sock, timeout=10)
+        ipc.cmd("observe_property", 1, "blik-clip-pick")
+        check("clippick: blik-clip-pick is null and blik-clip-picks [null, null] before the first pick",
+              ipc.get("blik-clip-pick") is None and ipc.get("blik-clip-picks") == [None, None],
+              (ipc.get("blik-clip-pick"), ipc.get("blik-clip-picks")))
+        focus_to(2)
+        n0 = tap("y")
+        said = pick_line(n0, "blik: clip pick 1: tile 2 CRF 22  41 MB")
+        one = {"n": 1, "screen": 1, "tile": 2, "label": "CRF 22  41 MB", "path": src("crf22.mkv")}
+        seen = wait_for(lambda: one in changes(), 3)
+        check("clippick: y on tile 2 picks its clip: the verbose line, blik-clip-pick, a property-change event",
+              said and ipc.get("blik-clip-pick") == one and seen, (b.out[n0:][-3:], ipc.get("blik-clip-pick"), changes()))
+        focus_to(3)
+        n0 = tap("y")
+        said = pick_line(n0, "blik: clip pick 1: tile 3 CRF 28  19 MB")
+        two = {"n": 2, "screen": 1, "tile": 3, "label": "CRF 28  19 MB", "path": src("crf28.mkv")}
+        check("clippick: y on tile 3 replaces screen 1's pick, blik-clip-picks [it, null]",
+              said and ipc.get("blik-clip-picks") == [two, None], ipc.get("blik-clip-picks"))
+        n0 = tap("Page_Down")
+        wait_for(lambda: "blik: clip screen 2 of 2: 2 clips" in b.out[n0:], 8)
+        wait_for(lambda: len(tile_rects(b)[2]) == 2, 5)
+        n0 = tap("equal")
+        said = pick_line(n0, "blik: clip pick 2: same")
+        three = {"n": 3, "screen": 2, "same": True}
+        check("clippick: = on screen 2 marks it the same, blik-clip-pick {n 3, screen 2, same}",
+              said and ipc.get("blik-clip-pick") == three and ipc.get("blik-clip-picks") == [two, three],
+              (b.out[n0:][-3:], ipc.get("blik-clip-picks")))
+        # the clip, not the place: CRF 34's tile moved to place 1, y still names clip 2
+        focus_to(2)
+        n0 = tap("alt+b")
+        wait_for(lambda: "blik: tile 2 to place 1" in b.out[n0:], 3)
+        n0 = tap("y")
+        said = pick_line(n0, "blik: clip pick 2: tile 2 CRF 34")
+        check("clippick: y after alt+b moved the tile to place 1 still names its clip, tile 2 CRF 34",
+              said and (ipc.get("blik-clip-pick") or {}).get("tile") == 2, (b.out[n0:][-3:], ipc.get("blik-clip-pick")))
+        ipc.close()
+        ipc = None
+        n0 = tap("q")
+        for _ in range(2):
+            if b.proc.poll() is None:
+                wait_for(lambda: b.proc.poll() is not None or any(" closed" in x for x in b.out[n0:]), 5)
+                if b.proc.poll() is None:
+                    n0 = tap("q")
+        wait_for(lambda: b.proc.poll() is not None, 10)
+    finally:
+        if ipc:
+            ipc.close()
+        b.stop()
+    want = (f"1\t2\tCRF 22  41 MB\t{src('crf22.mkv')}\n1\t3\tCRF 28  19 MB\t{src('crf28.mkv')}\n2\tsame\n"
+            f"2\t2\tCRF 34\t{src('crf34.mkv')}\n")
+    got = out.read_text() if out.exists() else None
+    check("clippick: --clip-picks FILE holds each pick a line, in order, the replaced one too", got == want,
+          repr(got))
+    # plain tiles: y and = are the tile's mpv's keys, as before
+    t = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, src("src.mkv"), src("crf22.mkv")], env)
+    try:
+        wait_for(lambda: len(tile_lines(t, r"blik: tile \d+ up")) == 2, 15)
+        sent = []
+        for k, name in (("y", "y"), ("equal", "=")):
+            if not has_focus(drv, t):
+                raise RuntimeError(f"clippick: the tiles window is not focused - {k} not sent")
+            n0 = len(t.out)
+            kb.tap(k)
+            sent.append(wait_for(lambda: f"blik: video key {name}" in t.out[n0:], 3))
+        check("clippick: without screens y and = go to the focused tile's mpv",
+              all(sent) and not any(x.startswith("blik: clip pick") for x in t.out), (sent, t.out[-3:]))
+    finally:
+        t.stop()
+
+
 PART_AREAS = {
     "keys": [_VIDEO, _MAIN, "crates/blik-core/src/input.rs"],
     "quiet": [_VIDEO],
@@ -4842,13 +4972,15 @@ PART_AREAS = {
                      "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
     "clipscreens": _TILES + [_MAIN, "crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs",
                              "crates/blik-core/src/clip_screens.rs", "crates/blik-core/src/input.rs"],
+    "clippick": _TILES + [_MAIN, "crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs",
+                          "crates/blik-core/src/clip_screens.rs", "crates/blik-core/src/input.rs"],
 }
 # the parts in the order they run; cc0, load, parity and viewmem only by name (PARTS=)
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesock", "tilehttp", "viewtile", "viewmem",
               "thumbnames", "logfile", "redraw", "arustiles", "tilechurn", "mute", "signal", "info", "tileorder", "tilesize",
-              "tileinfo", "collagevideo", "clipscreens", "cc0")
+              "tileinfo", "collagevideo", "clipscreens", "clippick", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem")
 
 
@@ -5209,7 +5341,8 @@ PART_SECONDS = {"tools": 32, "arustiles": 38, "keys": 35, "collagevideo": 42, "i
                 "tilehttp": 13, "riffle": 11, "tilesize": 5, "gridshow": 10, "tilechurn": 11, "tilesock": 7,
                 "tileinfo": 5, "signal": 7, "slideshow": 5, "rotated": 5, "mpvkeys": 1, "hint": 2, "edl": 4,
                 "tileorder": 1, "quiet": 2, "thumbnames": 2, "logfile": 2, "fullscreen": 1, "uosc": 1, "profile": 0,
-                "loadlist": 1, "grid": 1, "vulkan": 0, "off": 0, "clipscreens": 20}
+                "loadlist": 1, "grid": 1, "vulkan": 0, "off": 0, "clipscreens": 20,
+                "clippick": 15}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
 # parts whose timing bar misses under the shared load run alone after the others (T-236): tiles' six
@@ -5380,6 +5513,7 @@ def main():
                  "tileinfo": lambda: tileinfo_part(rig, kb),
                  "collagevideo": lambda: collagevideo_part(rig, kb, ptr),
                  "clipscreens": lambda: clipscreens_part(rig, kb),
+                 "clippick": lambda: clippick_part(rig, kb),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0, load, parity and viewmem
         # run only by name: load plays 18 runs of 12 s against mpv, for a change to how a video plays

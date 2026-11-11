@@ -31,7 +31,7 @@
 #   collage_slideshow_mode collage_open) | tiles (and under [keys.tiles]: tile_next tile_prev
 #   tile_left tile_right tile_up tile_down tile_fill tile_close tiles_layout tile_big tile_move_left
 #   tile_move_right tile_move_up tile_move_down tile_grow tile_shrink clip_screen_next
-#   clip_screen_prev) |
+#   clip_screen_prev clip_pick clip_pick_same) |
 #   grid_up grid_down grid_page_up grid_page_down (grid mode: row / page moves) |
 #   pan_left pan_right pan_up pan_down | trash delete_permanent undo redo | mark_toggle mark_clear |
 #   sort_next mark_below mark_dupes_keep_sharpest (sort by sharpness or colour, mark the less sharp,
@@ -265,6 +265,8 @@ q = "tile_close"
 # clip screens (D-291, --clip-screens): the next / previous screen; without screens the tile's mpv
 pagedown = "clip_screen_next"
 pageup = "clip_screen_prev"
+y = "clip_pick"
+equals = "clip_pick_same"
 "shift+w" = "tiles"
 # a tile's info as a single video's (D-278): blik's panel on the focused tile, mpv's stats page
 i = "toggle_info"

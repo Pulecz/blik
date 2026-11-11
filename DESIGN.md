@@ -3164,7 +3164,26 @@ and then crf1 vs crf3, every option".
     (outside 1..M `invalid parameter`, without screens `property unavailable`). A tile's own
     socket refuses `loadlist ... clip-screens` (the window's socket opens them).
   - Not yet: one transport for a screen (T-217 after S29c), the flash and the zoom (T-218), the
-    pick (T-219).
+    pick (T-219, built below).
+- **T-219 built (journal 0305, 2026-11-11):** the pick.
+  - `y` (`clip_pick`) marks the focused tile's clip preferred, `=` (`clip_pick_same`, config key
+    `equals`) the screen "no visible difference"; both `[keys.tiles]`, blik's only while screens
+    are open (mpv 0.41 binds neither; without screens the key is the tile's mpv's). A new pick on
+    a screen replaces that screen's pick. The pick names the clip (its place in the list's screen,
+    1 the reference), never the tile's place, which alt+b and the moves change (T-225).
+  - The status plate `screen K of M, picked: LABEL` (or `same`); `--verbose` prints `blik: clip pick
+    K: tile T LABEL` or `blik: clip pick K: same`.
+  - The socket, both read-only: `blik-clip-pick` the newest, `{"n", "screen", "tile", "label",
+    "path"}` or `{"n", "screen", "same": true}`, null before the first; `n` counts the picks, so a
+    pick repeated is still a change to an observer. `blik-clip-picks` each screen's last pick in
+    screen order, null where none. A new list (`loadlist ... clip-screens`) starts afresh.
+  - `--clip-picks FILE`: each pick appended as `K<TAB>T<TAB>LABEL<TAB>PATH` or `K<TAB>same` (a tab or
+    newline in a label becomes a space), the replaced ones too: the file is the log, the socket the
+    state. FILE is made new before a window opens; an existing one is refused (D-019). It needs
+    `--clip-screens FILE` or a socket.
+  - The tiles window's own properties are one list in blik-core (`Prop::is_window_own`): T-216's
+    socket bug was a second hand-kept list that missed `blik-clip-screen`.
+
 ## 28. List filter, colour order and rename from the GUI (T-200, T-232, T-227; D-279 .. D-281)
 Ruled 2026-11-10 at the 0.6.83 plan's start. Searches: none new (areas blik has: the XMP
 sidecar T-096, the plugin pass D-253, organize D-074 / D-272).

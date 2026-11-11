@@ -656,6 +656,10 @@ struct App {
     /// The window's `--http-header-fields` and `--image-display-duration` for its own tiles (D-232).
     #[cfg(feature = "video")]
     tiles_flags: video_tiles::OwnFlags,
+    /// `--clip-picks FILE` (T-219): the file each pick on clip screens is appended to, made new at the
+    /// start (D-019), and its path for the error line.
+    #[cfg(feature = "video")]
+    clip_picks_out: Option<(PathBuf, std::fs::File)>,
     /// Why videos cannot play (no glow, libmpv refused): shown on the video's plate.
     #[cfg(feature = "video")]
     video_err: Option<String>,
@@ -1404,6 +1408,8 @@ impl App {
             mpv_cfg: video::MpvConfig::default(),
             #[cfg(feature = "video")]
             tiles_flags: video_tiles::OwnFlags::default(),
+            #[cfg(feature = "video")]
+            clip_picks_out: None,
             #[cfg(feature = "video")]
             video_err: None,
             #[cfg(feature = "video")]
@@ -4792,7 +4798,9 @@ impl App {
             | Command::TileGrow
             | Command::TileShrink
             | Command::ClipScreenNext
-            | Command::ClipScreenPrev => {
+            | Command::ClipScreenPrev
+            | Command::ClipPick
+            | Command::ClipPickSame => {
                 #[cfg(feature = "video")]
                 self.tiles_command(cmd, ctx);
                 #[cfg(not(feature = "video"))]
@@ -9050,7 +9058,10 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...>
                    --input-ipc-server=SOCK and no file the window waits for tiles (--tile-into)
   --clip-screens FILE  screens of labelled clips side by side, one screen at a time: FILE holds
                    PATH<TAB>LABEL lines, a blank line between screens, 2 to 6 clips a screen, the
-                   first the reference (REF); PageDown / PageUp the next / previous screen
+                   first the reference (REF); PageDown / PageUp the next / previous screen, y picks
+                   the focused tile, = marks no visible difference
+  --clip-picks FILE  append each pick on clip screens to FILE (made new; an existing file is
+                   refused), a line SCREEN<TAB>TILE<TAB>LABEL<TAB>PATH or SCREEN<TAB>same
   --tile-sound=all|focused  whose sound the tiles in this window play, over [video] tile_sound
                    (all: every tile; focused: the outlined one); a --tile-into helper passes it on
   --tile-into=SOCK [--input-ipc-server=OWN] [FILE ...]  a new tile in the tiles window answering on
@@ -9275,6 +9286,8 @@ fn main() -> eframe::Result<()> {
     let mut tile_into: Option<PathBuf> = None;
     // `--clip-screens FILE` (T-216, D-291): ffmpegger's screens of labelled clips, as tiles
     let mut clip_screens_file: Option<PathBuf> = None;
+    // `--clip-picks FILE` (T-219): each pick on clip screens appended to FILE, made new
+    let mut clip_picks_file: Option<PathBuf> = None;
     // `--tile-view` (T-208, D-260): the helper's tile is a blik view, not a bare mpv
     let mut tile_view = false;
     // `--tile-sound=all|focused` (T-176, D-230): over `[video] tile_sound` for this window
@@ -9303,6 +9316,10 @@ fn main() -> eframe::Result<()> {
         }
         if let Some(path) = a.strip_prefix("--clip-screens=") {
             clip_screens_file = Some(PathBuf::from(path));
+            continue;
+        }
+        if let Some(path) = a.strip_prefix("--clip-picks=") {
+            clip_picks_file = Some(PathBuf::from(path));
             continue;
         }
         if let Some(name) = a.strip_prefix("--tile-sound=") {
@@ -9337,6 +9354,10 @@ fn main() -> eframe::Result<()> {
             "--clip-screens" => match args.next() {
                 Some(p) => clip_screens_file = Some(PathBuf::from(p)),
                 None => usage_error("--clip-screens needs the screens' list file"),
+            },
+            "--clip-picks" => match args.next() {
+                Some(p) => clip_picks_file = Some(PathBuf::from(p)),
+                None => usage_error("--clip-picks needs the file the picks go to"),
             },
             "--tile-into" => match args.next() {
                 Some(p) => tile_into = Some(PathBuf::from(p)),
@@ -9421,6 +9442,7 @@ fn main() -> eframe::Result<()> {
         }
         if tiles.is_some()
             || clip_screens_file.is_some()
+            || clip_picks_file.is_some()
             || start_grid
             || compare_pairs
             || single
@@ -9432,7 +9454,7 @@ fn main() -> eframe::Result<()> {
             || selftest_decode
         {
             usage_error(
-                "--tile-into takes no --tiles, --clip-screens, --grid, --compare-pairs, --single or selftest",
+                "--tile-into takes no --tiles, --clip-screens, --clip-picks, --grid, --compare-pairs, --single or selftest",
             );
         }
         #[cfg(all(feature = "ipc", feature = "video"))]
@@ -9516,6 +9538,15 @@ fn main() -> eframe::Result<()> {
         }
         if tiles.is_some() || compare_pairs || start_grid || !paths.is_empty() {
             usage_error("--clip-screens takes no other file, --tiles, --compare-pairs or --grid");
+        }
+    }
+    if clip_picks_file.is_some() {
+        if !cfg!(feature = "video") {
+            usage_error("--clip-picks: videos not compiled in (cargo feature `video`)");
+        }
+        // the screens come from the command line or a controller's `loadlist FILE clip-screens`
+        if clip_screens_file.is_none() && mpv.ipc.is_none() {
+            usage_error("--clip-picks needs --clip-screens FILE or --input-ipc-server=SOCK");
         }
     }
     // An IPC socket with nothing named waits for its controller's `loadlist`, like mpv's --idle (T-063);
@@ -9891,6 +9922,28 @@ fn main() -> eframe::Result<()> {
         blik_core::clip_screens::parse(&text, f.parent(), most, |p| Path::new(p).is_file())
             .unwrap_or_else(|e| refuse(&e))
     });
+    // `--clip-picks FILE` (T-219): made new before a window opens; an existing file is refused (D-019)
+    #[cfg(feature = "video")]
+    let clip_picks_out = clip_picks_file.map(|f| {
+        match std::fs::OpenOptions::new()
+            .append(true)
+            .create_new(true)
+            .open(&f)
+        {
+            Ok(file) => (f, file),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                eprintln!(
+                    "blik: --clip-picks {}: already there; blik never overwrites a file (D-019)",
+                    f.display()
+                );
+                std::process::exit(2)
+            }
+            Err(e) => {
+                eprintln!("blik: --clip-picks {}: {e}", f.display());
+                std::process::exit(2)
+            }
+        }
+    });
     // O-13 stamps: blik's own start ends here; the toolkit's start runs until App::new prints t_app_new
     // (the vendored eframe's inner stamps left with it, T-017, D-212).
     if verbose {
@@ -9954,6 +10007,7 @@ fn main() -> eframe::Result<()> {
                     // the window's own tiles log at PATH-tileN (D-255)
                     log_file: None,
                 };
+                app.clip_picks_out = clip_picks_out;
                 // the cores start in the first frame (T-161)
                 if let Some(layout) = tiles {
                     if let Some(l) = layout {

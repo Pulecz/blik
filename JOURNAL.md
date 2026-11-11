@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0305 | 2026-11-11 | Clip screens' pick: `y` the focused tile's clip, `=` no visible difference; `blik-clip-pick` / `blik-clip-picks` on the socket, `--clip-picks FILE`; blik's own properties one list in blik-core | (this) | D-265, D-019 |
 | 0304 | 2026-11-11 | Spike S29c FAIL: no config at 0 drops a core; the shown-frame barrier drops only at the start (4K HDR in software, 1080p) and 1-2 at 4K SDR wraps; T-217 built with `framedrop=no`, drops reported | (this) | D-296 |
 | 0303 | 2026-11-11 | Clip screens for ffmpegger: `--clip-screens FILE` / `loadlist FILE clip-screens`, labelled tiles a screen, PageDown / PageUp, `blik-clip-screen`; 14/14 on testpc | 0730bf9 | D-291, D-265 |
 | 0302 | 2026-11-11 | The suites on testpc while this PC is busy (fleet-installed-test.sh), a time budget per suite and box (suite-budgets.txt); testpc 432 s, one speed bar its own (H-127) | ab555bb | D-294, D-290 |

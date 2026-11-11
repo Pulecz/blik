@@ -786,6 +786,24 @@ impl App {
     }
 
     /// `blik-clip-screen` (T-216): the screen shown, 1-based; null without clip screens.
+    /// `blik-clip-pick` (T-219): the newest pick on the clip screens open; null before the first.
+    fn clip_pick_value(&self) -> Value {
+        #[cfg(feature = "video")]
+        if let Some(v) = self.clip_pick_json() {
+            return v;
+        }
+        Value::Null
+    }
+
+    /// `blik-clip-picks` (T-219): the last pick of each screen, null where none; null without screens.
+    fn clip_picks_value(&self) -> Value {
+        #[cfg(feature = "video")]
+        if let Some(v) = self.clip_picks_json() {
+            return v;
+        }
+        Value::Null
+    }
+
     fn clip_screen_value(&self) -> Value {
         #[cfg(feature = "video")]
         if let Some(k) = self.clip_screen_number() {
@@ -891,6 +909,8 @@ impl App {
                 Prop::Collage => Some(Value::Null),
                 Prop::TilesLayout => Some(self.tiles_layout_value()),
                 Prop::ClipScreen => Some(self.clip_screen_value()),
+                Prop::ClipPick => Some(self.clip_pick_value()),
+                Prop::ClipPicks => Some(self.clip_picks_value()),
                 other => self
                     .tile_video(n)
                     .map_or(Some(Value::Null), |v| video_read(v, other.name(), how)),
@@ -899,12 +919,7 @@ impl App {
         // Video tiles (T-161, D-226): the window socket answers for the focused tile, whose mpv has
         // its own list; only `focused` (the window's) and the collage's cells stay blik's.
         #[cfg(feature = "video")]
-        if self.video_tiles.is_some()
-            && !matches!(
-                prop,
-                Prop::Focused | Prop::Collage | Prop::TilesLayout | Prop::ClipScreen
-            )
-        {
+        if self.video_tiles.is_some() && !prop.is_window_own() {
             return self
                 .tiles_focused_video()
                 .map_or(Some(Value::Null), |v| video_read(v, prop.name(), how));
@@ -934,6 +949,8 @@ impl App {
             Prop::Collage => json!(self.collage_indexes()),
             Prop::TilesLayout => self.tiles_layout_value(),
             Prop::ClipScreen => self.clip_screen_value(),
+            Prop::ClipPick => self.clip_pick_value(),
+            Prop::ClipPicks => self.clip_picks_value(),
             Prop::Other(name) => match self.video_value(name, how) {
                 VideoValue::Pending => return None,
                 VideoValue::Is(v) => v,
@@ -997,12 +1014,13 @@ impl App {
         // A tile's own socket (T-169, D-227): every line goes to that tile's mpv, its OSD text too,
         // except what blik answers for the tile (`tile_run`): `focused`, observing, key bindings,
         // messages, its list (the EDL check), `quit` (that tile) and blik's own commands.
+        let own = matches!(parsed, Ok(IpcCommand::Get(p)) if p.is_window_own());
         if let Target::Tile(n) = target {
+            if own {
+                return None;
+            }
             if let Ok(
-                IpcCommand::Get(
-                    Prop::Focused | Prop::Collage | Prop::TilesLayout | Prop::ClipScreen,
-                )
-                | IpcCommand::Set(SetProp::TilesLayout(_) | SetProp::ClipScreen(_))
+                IpcCommand::Set(SetProp::TilesLayout(_) | SetProp::ClipScreen(_))
                 | IpcCommand::Observe { .. }
                 | IpcCommand::Unobserve { .. }
                 | IpcCommand::KeyBind { .. }
@@ -1041,11 +1059,9 @@ impl App {
                 return Some(code(v.set("pause", if *p { "yes" } else { "no" })))
             }
             Ok(IpcCommand::CyclePause) => return Some(code(v.command(&["cycle", "pause"]))),
+            _ if own => return None,
             Ok(
-                IpcCommand::Get(
-                    Prop::Focused | Prop::Collage | Prop::TilesLayout | Prop::ClipScreen,
-                )
-                | IpcCommand::Set(SetProp::TilesLayout(_) | SetProp::ClipScreen(_))
+                IpcCommand::Set(SetProp::TilesLayout(_) | SetProp::ClipScreen(_))
                 | IpcCommand::Observe { .. }
                 | IpcCommand::Unobserve { .. }
                 | IpcCommand::KeyBind { .. }

@@ -115,6 +115,9 @@ struct Tile {
     held: Option<Held>,
     /// Its clip's label on a plate at its top left (clip screens, T-216): the reference's `REF ...`.
     label: Option<String>,
+    /// Its clip's place on the screen shown, 0 the reference (T-219): a pick names the clip, not the
+    /// tile's place, which alt+b and the moves change (T-225).
+    clip: Option<usize>,
 }
 
 /// A tile held for another tile's fill: whether it was paused already, and its mute when blik muted it
@@ -143,6 +146,7 @@ impl Tile {
             own_mute: video::OwnMute::default(),
             held: None,
             label: None,
+            clip: None,
         }
     }
 
@@ -214,6 +218,25 @@ pub(crate) enum NoScreen {
 struct ClipScreens {
     list: Vec<clip_screens::Screen>,
     at: usize,
+    /// The last pick of each screen with its number (T-219); a new list starts afresh.
+    picks: Vec<Option<(u64, clip_screens::Pick)>>,
+    /// Picks made on this list: `blik-clip-pick`'s `n`, so a pick repeated still changes the value.
+    n: u64,
+    /// The newest pick: its number, its screen (0-based), the pick.
+    last: Option<(u64, usize, clip_screens::Pick)>,
+}
+
+const NO_SCREENS: &str = "clip screens: none open (blik --clip-screens FILE)";
+
+/// A pick as the socket gives it (T-219): `{"n", "screen", "tile", "label", "path"}` or `{"n",
+/// "screen", "same": true}`, the screen and tile 1-based.
+fn pick_json(n: u64, k: usize, pick: &clip_screens::Pick) -> serde_json::Value {
+    match pick {
+        clip_screens::Pick::Tile { tile, clip } => serde_json::json!({
+            "n": n, "screen": k + 1, "tile": tile, "label": clip.label, "path": clip.path
+        }),
+        clip_screens::Pick::Same => serde_json::json!({"n": n, "screen": k + 1, "same": true}),
+    }
 }
 
 fn to_pane(r: egui::Rect) -> Pane {
@@ -669,6 +692,7 @@ impl App {
                 let mut tile = Tile::new(i + 1, vec![clip.path.clone()]);
                 tile.flags = self.tiles_flags.clone();
                 tile.label = Some(clip_screens::plate_label(i, clip));
+                tile.clip = Some(i);
                 tile
             })
             .collect();
@@ -683,8 +707,11 @@ impl App {
         self.crop = None;
         let mut t = Tiles::new(tiles, Layout::Best, from_viewer, &self.tiles_cfg);
         t.screens = Some(ClipScreens {
+            picks: vec![None; screens.len()],
             list: screens,
             at: 0,
+            n: 0,
+            last: None,
         });
         self.video_tiles = Some(t);
         self.clip_screen_announce();
@@ -724,6 +751,7 @@ impl App {
             let files = vec![clip.path.clone()];
             if let Some(tile) = t.tiles.get_mut(i) {
                 tile.label = label;
+                tile.clip = Some(i);
                 tile.files.clone_from(&files);
                 tile.held = None;
                 if let Some(v) = tile.video.as_mut() {
@@ -736,6 +764,7 @@ impl App {
                 let mut tile = Tile::new(n, files);
                 tile.flags = flags.clone();
                 tile.label = label;
+                tile.clip = Some(i);
                 t.tiles.push(tile);
             }
         }
@@ -758,7 +787,7 @@ impl App {
             .and_then(|t| t.screens.as_ref())
             .map(|s| (s.at, s.list.len()))
         else {
-            return self.alert("clip screens: none open (blik --clip-screens FILE)");
+            return self.alert(NO_SCREENS);
         };
         let to = if next { at + 1 } else { at.wrapping_sub(1) };
         if to >= m {
@@ -771,6 +800,87 @@ impl App {
         }
         // `to` is in range and screens are open: nothing to refuse
         let _ = self.clip_screen_show(to);
+    }
+
+    /// `y` / `=` on clip screens (T-219): the focused tile's clip preferred, or "no visible difference",
+    /// for the screen shown, in place of that screen's earlier pick; the status plate, the verbose
+    /// line, `--clip-picks FILE` and the socket's `blik-clip-pick` / `blik-clip-picks` carry it.
+    fn clip_pick(&mut self, same: bool) {
+        let (k, m, pick) = match self.clip_pick_make(same) {
+            Ok(made) => made,
+            Err(e) => return self.alert(e),
+        };
+        let (what, shown) = match &pick {
+            clip_screens::Pick::Tile { tile, clip } => {
+                (format!("tile {tile} {}", clip.label), clip.label.clone())
+            }
+            clip_screens::Pick::Same => ("same".to_string(), "same".to_string()),
+        };
+        if self.verbose {
+            println!("blik: clip pick {}: {what}", k + 1);
+        }
+        self.status = Some(format!("screen {} of {m}, picked: {shown}", k + 1));
+        if let Some((path, f)) = self.clip_picks_out.as_mut() {
+            use std::io::Write;
+            let line = clip_screens::pick_line(k + 1, &pick);
+            if let Err(e) = writeln!(f, "{line}").and_then(|()| f.flush()) {
+                let msg = format!("--clip-picks {}: {e}", path.display());
+                eprintln!("blik: {msg}");
+                self.alert(msg);
+            }
+        }
+    }
+
+    /// The pick itself, kept on the screens: (screen 0-based, screens, pick).
+    fn clip_pick_make(&mut self, same: bool) -> Result<(usize, usize, clip_screens::Pick), String> {
+        let t = self
+            .video_tiles
+            .as_mut()
+            .ok_or_else(|| NO_SCREENS.to_string())?;
+        let clip = t.tiles.get(t.focus).and_then(|x| x.clip);
+        let s = t.screens.as_mut().ok_or_else(|| NO_SCREENS.to_string())?;
+        let k = s.at;
+        let pick = if same {
+            clip_screens::Pick::Same
+        } else {
+            let c = clip
+                .and_then(|i| s.list.get(k)?.get(i).cloned().map(|c| (i, c)))
+                .ok_or_else(|| {
+                    "clip pick: the focused tile is none of the screen's clips".to_string()
+                })?;
+            clip_screens::Pick::Tile {
+                tile: c.0 + 1,
+                clip: c.1,
+            }
+        };
+        s.n += 1;
+        if let Some(slot) = s.picks.get_mut(k) {
+            *slot = Some((s.n, pick.clone()));
+        }
+        s.last = Some((s.n, k, pick.clone()));
+        Ok((k, s.list.len(), pick))
+    }
+
+    /// `blik-clip-pick`: the newest pick; None before the first or without clip screens.
+    pub(crate) fn clip_pick_json(&self) -> Option<serde_json::Value> {
+        let s = self.video_tiles.as_ref()?.screens.as_ref()?;
+        let (n, k, pick) = s.last.as_ref()?;
+        Some(pick_json(*n, *k, pick))
+    }
+
+    /// `blik-clip-picks`: each screen's last pick in screen order, null where none; None without screens.
+    pub(crate) fn clip_picks_json(&self) -> Option<serde_json::Value> {
+        let s = self.video_tiles.as_ref()?.screens.as_ref()?;
+        Some(serde_json::Value::Array(
+            s.picks
+                .iter()
+                .enumerate()
+                .map(|(k, p)| {
+                    p.as_ref()
+                        .map_or(serde_json::Value::Null, |(n, p)| pick_json(*n, k, p))
+                })
+                .collect(),
+        ))
     }
 
     /// The screen shown, 1-based, for the socket's `blik-clip-screen`; None without clip screens.
@@ -1035,6 +1145,11 @@ impl App {
             ctx.request_repaint();
             return;
         }
+        if matches!(cmd, Command::ClipPick | Command::ClipPickSame) {
+            self.clip_pick(cmd == Command::ClipPickSame);
+            ctx.request_repaint();
+            return;
+        }
         let verbose = self.verbose;
         let Some(t) = self.video_tiles.as_mut() else {
             return self.alert(format!(
@@ -1182,7 +1297,7 @@ impl App {
         let table = self
             .keymap
             .lookup(Mode::Tiles, chord)
-            .filter(|c| screens || !matches!(c, Command::ClipScreenNext | Command::ClipScreenPrev));
+            .filter(|c| screens || !c.clip_screens_only());
         // a view tile with the focus (T-208): its open prompt, picker or help takes every key, `?`
         // shows its own keys; the tiles' own keys stay the window's, every other key is the view's
         let focused_view = self.video_tiles.as_mut().and_then(|t| {

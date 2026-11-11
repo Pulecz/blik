@@ -72,6 +72,11 @@ pub enum Prop {
     TilesLayout,
     /// The clip screen shown, 1-based; null without clip screens; a set shows that screen (T-216).
     ClipScreen,
+    /// The newest pick on clip screens (T-219), `{"n", "screen", "tile", "label", "path"}` or `{"n",
+    /// "screen", "same": true}`; null before the first. Read-only.
+    ClipPick,
+    /// The last pick of each clip screen, in screen order, null where none was made (T-219). Read-only.
+    ClipPicks,
     Other(String),
 }
 
@@ -89,6 +94,8 @@ impl Prop {
             "blik-collage" => Prop::Collage,
             "blik-tiles-layout" => Prop::TilesLayout,
             "blik-clip-screen" => Prop::ClipScreen,
+            "blik-clip-pick" => Prop::ClipPick,
+            "blik-clip-picks" => Prop::ClipPicks,
             other => Prop::Other(other.to_string()),
         }
     }
@@ -106,8 +113,26 @@ impl Prop {
             Prop::Collage => "blik-collage",
             Prop::TilesLayout => "blik-tiles-layout",
             Prop::ClipScreen => "blik-clip-screen",
+            Prop::ClipPick => "blik-clip-pick",
+            Prop::ClipPicks => "blik-clip-picks",
             Prop::Other(n) => n,
         }
+    }
+
+    /// blik's own properties of a tiles window (T-170, T-216, T-219): the window's socket and each
+    /// tile's answer them from blik, never from a tile's mpv. One list, so a new property cannot be
+    /// missed in one of the places that route a line (journal 0303: `blik-clip-screen` went to a
+    /// tile's mpv because one of two hand-kept lists lacked it).
+    pub fn is_window_own(&self) -> bool {
+        matches!(
+            self,
+            Prop::Focused
+                | Prop::Collage
+                | Prop::TilesLayout
+                | Prop::ClipScreen
+                | Prop::ClipPick
+                | Prop::ClipPicks
+        )
     }
 }
 
@@ -158,9 +183,12 @@ impl SetProp {
                 other => other.to_string(),
             }),
             Prop::ClipScreen => SetProp::ClipScreen(as_i64(value).ok_or(ERR_PARAM)?),
-            Prop::PlaylistCount | Prop::Path | Prop::Focused | Prop::Collage => {
-                return Err(ERR_UNAVAILABLE)
-            }
+            Prop::PlaylistCount
+            | Prop::Path
+            | Prop::Focused
+            | Prop::Collage
+            | Prop::ClipPick
+            | Prop::ClipPicks => return Err(ERR_UNAVAILABLE),
             Prop::Other(_) => return Err(ERR_NOT_FOUND),
         })
     }
@@ -668,6 +696,14 @@ mod tests {
             Ok(IpcCommand::Get(Prop::ClipScreen))
         );
         assert_eq!(
+            cmd(r#"{"command":["get_property","blik-clip-pick"]}"#),
+            Ok(IpcCommand::Get(Prop::ClipPick))
+        );
+        assert_eq!(
+            cmd(r#"{"command":["get_property","blik-clip-picks"]}"#),
+            Ok(IpcCommand::Get(Prop::ClipPicks))
+        );
+        assert_eq!(
             cmd(r#"{"command":["loadfile","http://h/blob/ab","append-play"]}"#),
             Ok(IpcCommand::LoadFile {
                 target: "http://h/blob/ab".into(),
@@ -823,6 +859,11 @@ mod tests {
         );
         assert_eq!(Prop::parse("blik-collage"), Prop::Collage);
         assert_eq!(Prop::Collage.name(), "blik-collage");
+        // T-219: the picks are read-only
+        for name in ["blik-clip-pick", "blik-clip-picks"] {
+            assert_eq!(SetProp::parse(name, &json!(1)), Err(ERR_UNAVAILABLE));
+            assert_eq!(Prop::parse(name).name(), name);
+        }
         assert_eq!(
             SetProp::parse("image-display-duration", &json!("inf")),
             Ok(SetProp::ImageDisplayDuration(None))
