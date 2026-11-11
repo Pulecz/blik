@@ -21,7 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
-| 0303 | 2026-11-11 | Clip screens for ffmpegger: `--clip-screens FILE` / `loadlist FILE clip-screens`, labelled tiles a screen, PageDown / PageUp, `blik-clip-screen` | (this) | D-291, D-265 |
+| 0303 | 2026-11-11 | Clip screens for ffmpegger: `--clip-screens FILE` / `loadlist FILE clip-screens`, labelled tiles a screen, PageDown / PageUp, `blik-clip-screen`; 14/14 on testpc | 0730bf9 | D-291, D-265 |
 | 0302 | 2026-11-11 | The suites on testpc while this PC is busy (fleet-installed-test.sh), a time budget per suite and box (suite-budgets.txt); testpc 432 s, one speed bar its own (H-127) | ab555bb | D-294, D-290 |
 | 0301 | 2026-11-11 | Every suite waits on events (one shared suite_waits.py, a guard per suite); the video suite on 4 rigs at once (RIGS=N): 362 -> 118 s, the others 282 -> 242 s | c92e10a | D-290 |
 | 0300 | 2026-11-11 | The video suite waits on events, not fixed sleeps: 340/340 twice, parts 536 -> 362 s; a bare sleep refuses the run | (this) | D-290 |

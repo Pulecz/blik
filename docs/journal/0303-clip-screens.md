@@ -1,7 +1,8 @@
 # 0303 - Clip screens: ffmpegger's screens of labelled clips, one at a time as tiles
 
 - **Date:** 2026-11-11
-- **Commits:** (this)
+- **Commits:** 0730bf9 (the screens, the part, PARTS through the fleet wrapper); a70c65f, 74e23fc
+  (the part's own two slips, the socket fix); (this) the results
 - **Tier:** 2
 - **Decisions:** D-291 (T-216 built now), D-265 (clip compare for ffmpegger), D-217 (the
   `loadlist` flag slot), D-226 (each tile an mpv with its own list)
@@ -79,7 +80,18 @@ shows half its screens.
   keys); a 10 s trial clip has no chapters, a longer clip loses them there.
 
 ## Results (2026-11-11)
-(filled after the run)
+`PARTS=clipscreens` on testpc (this PC busy, D-294), the release build of 74e23fc: 14/14 PASS in
+6 s. Before that, two runs FAILed:
+- the first, 2 checks, both the part's own: its label read kept the `clip label N:` prefix, and
+  it asked sway for the window before waiting on it;
+- the second, 3 checks, blik's: on the tiles window's socket `blik-clip-screen` went to the
+  focused tile's mpv ("property not found"). `video_ipc` keeps blik's own properties out of a
+  core by two lists; both named `blik-tiles-layout` and not the new one. Fixed in 74e23fc.
+
+What the part saw: the three faulty lists refused by line (4, 7, 2) with exit 2; screen 1's
+three plates lit (the panel colour at each corner, 135-149 bright pixels of text); screen 2
+kept two of the three cores (no new core started); screen 3 started two more for its four;
+PageDown at the last screen and the socket's wrong list changed nothing.
 
 ## How to verify
 ```
