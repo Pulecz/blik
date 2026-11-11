@@ -77,6 +77,10 @@ does. `[view] colour_management = false` turns it all off.
 - **Measured (B-73):** the cost per open. A 24 MP Display P3 JPEG's scaled first paint takes
   3.3 ms more (33.1 against 29.8 ms off), its full decode 21.9 ms more (67.8 against 45.9, the
   conversion on four threads); sRGB-tagged and untagged files cost nothing measurable.
+- **Owner check (H-124, 2026-11-11, 0.6.84):** the colour line and the switch's "not managed" line
+  seen; on against off not told apart by eye, because h124 used a near-grey photo
+  (cc0-camera-05, a snowflake): "can't tell on this photo". The test's slip, not the feature's
+  (POSTMORTEM 2026-11-11); H-125 repeats the look on the photo with the largest measured delta.
 
 ## How to verify
 ```
