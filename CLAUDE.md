@@ -316,6 +316,7 @@ the clip tiles on one frame through every op; 1-2 drops a tile at a resume at 4-
 item, T-112 the dropped values reviewed = 0.6.85 TAGGED (H-125: the colour card on / off told apart
 side by side). The video suite waits on events, never a fixed sleep (T-235, D-290,
 journal 0300: 340/340 twice, parts 536 -> 362 s; a bare sleep refuses the run).
+D-293: blik is rewritten fresh, the whole codebase, considered only after every task and the polish.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
