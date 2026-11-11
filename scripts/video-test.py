@@ -5294,9 +5294,12 @@ def clipzoom_part(rig, kb, ptr):
         x, y, w, h = rect
         return x + s[0] * w, y + s[1] * h
 
+    misses = []
+
     def matches(g0, g1, ww, rect, centre, z, shift=(0.0, 0.0)):
         """Of the flat sample points of `rect`: (matched, compared) between the zoomed grab `g1` at r and the
         unzoomed `g0` at the source point centre + (r - centre - shift) / 2^z (shift in shares of the tile)."""
+        misses.clear()
         good = n = 0
         for r in points:
             s = tuple(centre[k] + (r[k] - centre[k] - shift[k]) / 2 ** z for k in range(2))
@@ -5308,7 +5311,10 @@ def clipzoom_part(rig, kb, ptr):
             if f1 > 40 or f0 > 40:  # an edge: a sub-pixel there decides, never a fair read
                 continue
             n += 1
-            good += max(abs(m1[k] - m0[k]) for k in range(3)) <= 16
+            d = max(abs(m1[k] - m0[k]) for k in range(3))
+            good += d <= 16
+            if d > 16:
+                misses.append((r, round(d)))
         return good, n
 
     def alike(g, ww, ra, rb):
@@ -5380,6 +5386,7 @@ def clipzoom_part(rig, kb, ptr):
         cx, cy = at(rects[1], (0.5, 0.5))
         dx, dy = -120, -60
         n0 = len(b.out)
+        before = b.lines("blik: clip view zoom")[-1:]
         with kb.held("ctrl"):
             ptr.move_to(wx + cx, wy + cy)
             ptr._send(ptr.ptr, 2, _u32(_ms(), BUTTONS["left"], 1))
@@ -5402,7 +5409,7 @@ def clipzoom_part(rig, kb, ptr):
             return all_match(got[0])
         wait_for(panned, 4)
         check("clipzoom: a Ctrl+drag pans every tile by the drag", dragged and all_match(got[0]),
-              (dragged, got[0], b.lines("blik: clip view zoom")[-1:]))
+              (dragged, got[0], before, b.lines("blik: clip view zoom")[-1:], misses[:8]))
         tap("alt+BackSpace")
         wait_for(lambda: b.lines("blik: clip view zoom")[-1].startswith("blik: clip view zoom 0.00"), 5)
         # the flash: the encode's tile (place 3) focused, `b` held
