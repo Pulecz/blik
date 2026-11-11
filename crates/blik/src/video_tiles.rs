@@ -1045,11 +1045,15 @@ impl App {
                 ) {
                     Ok(mut v) => {
                         // a clip screen's core (T-217, D-296): loads paused for the transport's first
-                        // barrier, holds its last frame, never skips a late one (`clip_framedrop`)
+                        // barrier, holds its last frame, never skips a late one (`clip_framedrop`);
+                        // one tone-map for every tile (D-292, as S29b measured it): the peak is the
+                        // clip's tag, never measured per core from that core's own frames
                         if tile.clip.is_some() {
                             v.set("pause", "yes");
                             v.set("keep-open", "yes");
                             v.set("framedrop", cfg.clip_framedrop);
+                            v.set("hdr-compute-peak", "no");
+                            v.set("tone-mapping", "bt.2390");
                             if let Some(sp) = clip_speed.as_deref() {
                                 v.set("speed", sp);
                             }
