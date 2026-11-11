@@ -46,6 +46,55 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-11 - the headless suites were built on fixed sleeps and grew to 12 minutes a release
+
+### Trigger / symptom
+0.6.85's `just installed-test` on the package took 11 min 52 s (02:19:59-02:31:51); its video
+suite 541 s (40 parts, 340 checks), past D-231's 5 minutes ("NOTE: the video suite took over 5
+minutes"). Before it the session waited 18 minutes for the box to go quiet (the owner's game
+held about 9 cores). The owner: "this takes FOREVER, THIS IS SO BADLY WRITTEN TESTS", "WHY DID
+YOU MAKE IT SO [BAD]?", "do job properly, NEVER SHORTCUTS", "NO SHORTCUTS ANYWHERE!".
+
+### Timeline
+- T-116 (0.6.43, 2026-10-16, d65ce1a): the video suite starts, 51 checks in 412 lines, 9
+  `time.sleep` calls; its checks sleep a fixed time and then read blik's log.
+- Every video row after it adds a part in the same pattern: 146 `time.sleep` calls in
+  scripts/video-test.py by 0.6.85 (157 s of literal sleep in the source, more in loops), one
+  blik + libmpv + rig per case, all parts one after another.
+- The cost showed and was cut by skipping, never by speed: `load` by name only (D-199, 8 -> 3
+  min), the suite only on video changes (D-249), parts by area and timed (D-263, 0.6.75: 312 s),
+  rule B by function (D-284) and by item (D-289, 0.6.84: 329 s).
+- 0.6.85: T-112 changed video.rs and ipc.rs themselves, so every part ran: 541 s.
+
+### Root cause
+A fixed sleep was the quickest way to make a new check pass on its first try, and each part was
+written that way and copied into the next; no part had a time budget and the suite's total was
+read only when it was past the owner's bar. The cost then moved from the session's time into the
+owner's wait on every release.
+
+### Which assumptions broke
+No journal ledger held it: 0257, 0269 and 0297 assumed which files hold video code, never that
+the parts themselves are fast. The unwritten assumption was "a part's sleeps are cheap". That gap
+is the finding.
+
+### Blast radius / recovery
+Every release since 0.6.43 waited on the suite (0.6.73 14 minutes for all suites; 0.6.84 329 s of
+video); no wrong result is known: every run PASSed. Nothing to revert; the suites are rewritten
+(T-235 .. T-239). Last known-good tag v0.6.84.
+
+### DESIGN updates
+D-290 added (waits on events, parallel rigs, an enforced budget, results checked where the owner
+sees them); D-231's 5 minutes becomes the hard cap under D-290's 150 s; D-249 / D-263 / D-289
+stay as savings on top.
+
+### Lessons
+- A test waits on the event it checks; a sleep is a timeout, or the measured duration itself
+  with its reason on the line.
+- A suite has a time budget, read as a whole every time a part is added, and enforced.
+- When a check gets slow, fix its cost; skipping runs is a saving on top, never the fix.
+- Global rule (the owner, 2026-11-11): no shortcuts in any project unless asked for one
+  (~/.claude/CLAUDE.md).
+
 ## 2026-11-11 - h124 asked the owner to see a colour change too small to see (short)
 - What failed: h124 step 3 asked, in one yes / no, whether the Display P3 photo looked duller with
   colour management off than in the run before AND whether the colour line said "not managed".
