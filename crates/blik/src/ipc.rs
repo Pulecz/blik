@@ -999,8 +999,10 @@ impl App {
         // messages, its list (the EDL check), `quit` (that tile) and blik's own commands.
         if let Target::Tile(n) = target {
             if let Ok(
-                IpcCommand::Get(Prop::Focused | Prop::Collage | Prop::TilesLayout)
-                | IpcCommand::Set(SetProp::TilesLayout(_))
+                IpcCommand::Get(
+                    Prop::Focused | Prop::Collage | Prop::TilesLayout | Prop::ClipScreen,
+                )
+                | IpcCommand::Set(SetProp::TilesLayout(_) | SetProp::ClipScreen(_))
                 | IpcCommand::Observe { .. }
                 | IpcCommand::Unobserve { .. }
                 | IpcCommand::KeyBind { .. }
@@ -1040,8 +1042,10 @@ impl App {
             }
             Ok(IpcCommand::CyclePause) => return Some(code(v.command(&["cycle", "pause"]))),
             Ok(
-                IpcCommand::Get(Prop::Focused | Prop::Collage | Prop::TilesLayout)
-                | IpcCommand::Set(SetProp::TilesLayout(_))
+                IpcCommand::Get(
+                    Prop::Focused | Prop::Collage | Prop::TilesLayout | Prop::ClipScreen,
+                )
+                | IpcCommand::Set(SetProp::TilesLayout(_) | SetProp::ClipScreen(_))
                 | IpcCommand::Observe { .. }
                 | IpcCommand::Unobserve { .. }
                 | IpcCommand::KeyBind { .. }
