@@ -402,8 +402,9 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   (owner 2026-10-07). Reason: copy-pasting commands from chat cost the owner six items a day.
   An hNN.sh holds only the version check and the owner's GUI steps (D-188): the headless suites
   are `just installed-test` (chrome, dialog, video on video changes, D-249; once per
-  version), which the AGENT runs on the packaged binary it built before the owner's install
-  (D-228), never the owner (owner 2026-10-17: "I don't want to wait 300s when I have to
+  version), which the AGENT runs on the packaged binary it built, alongside the owner's test
+  (D-297: the package and the hNN.sh go to the owner at once; the suites gate only the tag),
+  never the owner (owner 2026-10-17: "I don't want to wait 300s when I have to
   verify the funcionalit").
   Every key route is replayed headless before handing over; a count the owner may repeat is
   checked with `>=`. A count is per feature, never per tile or per step, and checks `>= 1`;
@@ -570,9 +571,11 @@ file in the KB's root: the KB pulls it with `make intake`.
   dist/PKGBUILD`, then `just build` (D-228: `just dist`, then `makepkg -f -C -c` in dist/, no
   root; only the agent runs makepkg there, since two runs in one dist/ clobbered each other on
   2026-09-01; its check() is the package's test gate, no `just test-package` before it, D-258),
-  namcap on the built package and `just installed-test` on its binary -> the OWNER runs only
-  `sudo pacman -U` on the named package and tests it -> the agent checks /usr/bin/blik is
-  that binary (sha256) -> tag vX.Y.Z on the owner's confirm. Never tag on `cargo run` alone
+  namcap on the built package -> at once the `sudo pacman -U` line, the hNN.sh and the
+  handoffs; the OWNER runs only `sudo pacman -U` on the named package and tests it while the
+  agent runs `just installed-test` on its binary and the hNN routes' replay (D-297) -> the agent
+  checks /usr/bin/blik is that binary (sha256) -> tag vX.Y.Z on the owner's confirm and green
+  suites. Never tag on `cargo run` alone
   (v0.4.2 was tagged before its package existed). Reason for 'unasked': the T-001 fix sat
   behind a 0.6.0 `make dist` (journal 0040; now `just dist`). Risky directions branch from a tag.
 
@@ -657,7 +660,7 @@ first, then only the DESIGN sections the current step names.
   run (it chmods, TODO_human).
 - `just ascii-check` - non-ASCII in tracked *.rs / *.md / *.toml fails.
 - `just installed-test [BLIK]` - the headless suites against /usr/bin/blik (or BLIK), once per
-  version; the agent's, on the packaged binary before the owner's install (D-188, D-228). It
+  version; the agent's, on the packaged binary, alongside the owner's test (D-188, D-297). It
   reads the rig's load check first (`scripts/rig-preflight.py`: foreign busy cores, not load1).
   The video part only on video changes (`VIDEO=auto|1|all|0`, D-249, D-263), the plugin / ipc / compare /
   collage parts by their areas (D-258; `SUITES="..."` forces a list, `DRY=1` prints it).

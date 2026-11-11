@@ -128,6 +128,9 @@ until every tile has drawn the screen's frame; their plates stay. And a screen b
 each core straight to its frame instead of stepping, since with the tiles black each step would
 only be one more wait. `PARTS=clipsync` grabs the window over and over from the key to the show
 line, and every tile band it reads there must be the frame the screen goes to, paused and playing.
+h129 otherwise passed by the owner's eye: paused in step, steps in step, one zoom, the flash; its
+`=` was never pressed (the pick had not been explained; h130 says what y and = record). From
+0.6.88 the package and its hNN.sh go to the owner at once, the suites alongside (D-297).
 On testpc (4cb0d22, ff85b07's test fixes): clipsync and clippick 23/23; the 0.6.87 package fails
 the playing return (frames 0 and 1 drawn on the way to 62). Its paused return passed on 0.6.87 by
 timing: a seek of 48 frames left frame 0 on screen for less than one capture there.
