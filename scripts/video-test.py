@@ -4975,7 +4975,7 @@ def clipsync_part(rig, kb):
     blik's barrier waits until every tile has drawn the target frame: after the start, a pause, five `.`,
     five `,`, a seek and the socket's ops every tile's band shows the same frame, the one blik names;
     playing at 1x and 0.25x and over three A-B loop wraps every sample of the window has the tiles within 1
-    frame; HDR decodes in software, its two tiles byte-identical paused, SDR's two within S29b's 1 level on a
+    frame; HDR decodes in software, its two tiles alike paused (1 level: eframe's dither), SDR's two within 1 on a
     hardware decoder; a screen shown again resumes where it was, paused or playing; the socket's pause, seek,
     frame-step, frame-back-step, speed and time-pos act on the screen. Each core's drops per op are
     reported (D-296), with `framedrop=no` and with mpv's `vo`, never judged."""
@@ -5092,11 +5092,28 @@ def clipsync_part(rig, kb):
             pw, ph = vw * s, vh * s
             px, py = x + (w - pw) / 2, y + (h - ph) / 2
             x0, x1 = int(px + pw * 0.1), int(px + pw * 0.9)
-            return b"".join(g[(yy * ww + x0) * 3:(yy * ww + x1) * 3]
-                            for yy in range(int(py + ph * 0.3), int(py + ph * 0.7), 7))
-        a3, a4 = pic(rects[2]), pic(rects[3])
-        diff = max((abs(x - y) for x, y in zip(a3, a4)), default=999) if len(a3) == len(a4) else 999
-        check("clipsync: the HDR source's two tiles are byte-identical paused (software, D-292)", diff == 0, diff)
+            return [(yy, g[(yy * ww + x0) * 3:(yy * ww + x1) * 3])
+                    for yy in range(int(py + ph * 0.3), int(py + ph * 0.7), 7)]
+
+        def differ(a, b):
+            """(the largest byte difference, bytes that differ, the share of the picture's width
+            and height where the largest is) between two tiles' `pic` rows; 999 when the shapes differ."""
+            if len(a) != len(b) or any(len(x[1]) != len(y[1]) for x, y in zip(a, b)):
+                return 999, None, None
+            big, n, at = 0, 0, None
+            for k, ((_, ra), (_, rb)) in enumerate(zip(a, b)):
+                for j, (x, y) in enumerate(zip(ra, rb)):
+                    d = abs(x - y)
+                    n += d > 0
+                    if d > big:
+                        big, at = d, (round(0.1 + 0.8 * (j // 3) / max(1, len(ra) // 3), 2),
+                                      round(0.3 + 0.4 * k / max(1, len(a)), 2))
+            return big, n, at
+        # mpv draws both alike; on screen eframe dithers every painted pixel by its position (its default
+        # `dithering`, T-245), so two places differ by 1 at most; vaapi showed one HDR source 47 apart (S29b)
+        diff = differ(pic(rects[2]), pic(rects[3]))
+        check("clipsync: the HDR source's two tiles show alike paused, within eframe's 1-level dither (software, "
+              "D-292)", diff[0] <= 1, diff)
         frame = p[1] if p else 0
         for k in range(1, 6):
             n0 = tap(b, "period")
@@ -5201,10 +5218,9 @@ def clipsync_part(rig, kb):
         op_done(b, n0, "pause")
         g, ww = grab(b)
         rects = tile_rects(b)[2]
-        s1, s2 = pic(rects[0]), pic(rects[1])
-        sdiff = max((abs(x - y) for x, y in zip(s1, s2)), default=999) if len(s1) == len(s2) else 999
+        sdiff = differ(pic(rects[0]), pic(rects[1]))
         check("clipsync: the SDR source's two tiles differ by at most 1 level paused (S29b's hardware bound)",
-              sdiff <= 1, sdiff)
+              sdiff[0] <= 1, sdiff)
         n0 = tap(b, "Page_Up")
         back = op_done(b, n0, "show", 15)
         wait_for(lambda: len(tile_rects(b)[2]) == 4, 5)
