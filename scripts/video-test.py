@@ -12,6 +12,7 @@ dropped frames and CPU; a third starts with `[plugins] video = false`.
 BLIK=<a blik> picks the binary (default target/release/blik). usage: python -I scripts/video-test.py
 """
 
+import ast
 import json
 import os
 import re
@@ -45,6 +46,81 @@ def check(name, ok, detail=""):
 class Proc(mpv_ipc.Proc):
     def __init__(self, argv, env):
         super().__init__(argv, env, cwd=SCRATCH)
+
+
+# D-290: a check waits on the event it reads, never a fixed sleep standing in for it. The waits:
+# wait_for (a state: a socket property, a log line, a file), key_taken (the window frame that took
+# a key), pixels_until (a grab that meets its threshold); `hold` is the one plain sleep, for a
+# duration the check itself measures, its reason a required argument (SELFTEST's guard).
+FRAME = re.compile(r"blik: frame unix_ms=\d+ since_ms=[\d.]+ keys=(\d+) repeats=(\d+)$")
+
+
+def key_taken(b, n0, timeout):
+    """True once a window frame after b.out[n0] took a key (blik's --verbose frame line, T-187)."""
+    def taken():
+        return any((m := FRAME.match(x)) and int(m.group(1)) + int(m.group(2)) >= 1 for x in b.out[n0:])
+    return wait_for(taken, timeout)
+
+
+def pixels_until(drv, box, ok, timeout):
+    """Grab `box` until `ok(grab)` holds or `timeout` s pass; the last grab either way."""
+    end = time.monotonic() + timeout
+    while True:
+        g = pixels(drv, *box)
+        if ok(g) or time.monotonic() >= end:
+            return g
+        time.sleep(0.05)  # poll: the grab itself is the wait
+
+
+def key_done(b, n0, timeout):
+    """True once the frame after the one that took a key (after b.out[n0]) began: the key's frame ran to its
+    end, for a key whose check is that nothing changed."""
+    def done():
+        hit = False
+        for x in b.out[n0:]:
+            m = FRAME.match(x)
+            if m and hit:
+                return True
+            if m and int(m.group(1)) + int(m.group(2)) >= 1:
+                hit = True
+        return False
+    return wait_for(done, timeout)
+
+
+def frames_after(b, n0, count, timeout):
+    """True once `count` window frames began after b.out[n0]: a frame line prints as its frame starts, so the
+    second one means the first was on screen."""
+    return wait_for(lambda: sum(1 for x in b.out[n0:] if FRAME.match(x)) >= count, timeout)
+
+
+def tile_layout(b):
+    """The layout named in the last `blik: tiles N LAYOUT focus K...` line (None before one)."""
+    lines = [x for x in b.lines("blik: tiles ") if " focus " in x]
+    return lines[-1].split()[3] if lines else None
+
+
+def last_index(b, prefix):
+    """The index in b.out of the last line starting with `prefix` (0 if none)."""
+    return max((i for i, x in enumerate(b.out) if x.startswith(prefix)), default=0)
+
+
+def settled(drv, region, timeout, step=0.1, near=60):
+    """The first grab of `region` that matches the one before it (moved <= near) within `timeout` s."""
+    end = time.monotonic() + timeout
+    prev = pixels(drv, *region)
+    while True:
+        time.sleep(step)  # poll: two grabs apart, the compare is the wait
+        cur = pixels(drv, *region)
+        if moved(cur, prev) <= near or time.monotonic() >= end:
+            return cur
+        prev = cur
+
+
+def hold(secs, why):
+    """The one plain sleep (D-290): a duration the check itself measures; `why` names it."""
+    if not why.startswith("measured: "):
+        raise ValueError(f"hold needs 'measured: <what>', got {why!r}")
+    time.sleep(secs)
 
 
 def window_rect(drv, pid):
@@ -148,8 +224,9 @@ def keys_part(rig, kb, ptr):
         def tap(k, settle=0.4):
             if not has_focus(drv, b):
                 raise RuntimeError(f"blik is not focused - {k} not sent")
+            n0 = len(b.out)
             kb.tap(k)
-            time.sleep(settle)
+            key_taken(b, n0, settle * 3)
 
         tap("Right")
         loaded = wait_for(lambda: b.lines("blik: video load "), 8)
@@ -158,13 +235,12 @@ def keys_part(rig, kb, ptr):
         check("the video plays (time-pos over IPC moves)", playing, ipc.get("time-pos"))
         # the status line draws over a video (T-124): the first video's hint, then it fades (5 s)
         ipc.cmd("set_property", "pause", True)
-        time.sleep(0.4)
+        wait_for(lambda: ipc.get("pause") is True, 1.2)
         wx, wy, ww, wh = window_rect(drv, b.proc.pid)
         status_box = (wx + 4, wy + wh - 44, min(900, ww - 8), 40)
         with_hint = pixels(drv, *status_box)
         faded = wait_for(lambda: b.lines("blik: status faded"), 8)
-        time.sleep(0.4)
-        hint = differ(with_hint, pixels(drv, *status_box))
+        hint = differ(with_hint, pixels_until(drv, status_box, lambda g: differ(with_hint, g) > 1.0, 1.2))
         check("the first video's hint draws over the video, then fades", faded and hint > 1.0,
               f"hint against faded {hint:.1f}")
         ipc.cmd("set_property", "pause", False)
@@ -173,18 +249,19 @@ def keys_part(rig, kb, ptr):
         check("it plays with sound (mute no, an audio track)", ipc.get("mute") is False
               and ipc.get("current-ao") not in (None, ""), (ipc.get("mute"), ipc.get("current-ao")))
         tap("space")
-        check("space pauses (mpv's key)", ipc.get("pause") is True, ipc.get("pause"))
+        check("space pauses (mpv's key)", wait_for(lambda: ipc.get("pause") is True, 1.2), ipc.get("pause"))
         tap("space")
-        check("space resumes", ipc.get("pause") is False, ipc.get("pause"))
+        check("space resumes", wait_for(lambda: ipc.get("pause") is False, 1.2), ipc.get("pause"))
         ipc.cmd("set_property", "pause", True)
-        check("IPC set_property pause reaches the video", ipc.get("pause") is True, ipc.get("pause"))
+        check("IPC set_property pause reaches the video", wait_for(lambda: ipc.get("pause") is True, 1.2),
+              ipc.get("pause"))
         ipc.cmd("seek", 10, "absolute+exact")
-        time.sleep(0.4)
+        wait_for(lambda: abs((ipc.get("time-pos") or 0) - 10) < 0.2, 1.2)
         # a media library organizer observes time-pos (its watch progress): property-change events follow the video
         ipc.cmd("set_property", "pause", False)
         ipc.cmd("observe_property", 7, "time-pos")
         v0 = len(b.lines("blik: vframe "))
-        time.sleep(1.0)
+        hold(1.0, "measured: the vframe lines and time-pos events of 1 s of playback")
         vlines = b.lines("blik: vframe ")[v0:]
         # T-184: --verbose prints one line per video frame drawn, with the unix ms and the render's own ms
         vok = [ln for ln in vlines if re.fullmatch(r"blik: vframe unix_ms=\d+ render_ms=\d+\.\d\d", ln)]
@@ -198,8 +275,8 @@ def keys_part(rig, kb, ptr):
         ipc.cmd("unobserve_property", 7)
         ipc.cmd("set_property", "pause", True)
         ipc.cmd("seek", 10, "absolute+exact")
-        time.sleep(0.4)
-        check("IPC seek reaches the video", abs((ipc.get("time-pos") or 0) - 10) < 0.2, ipc.get("time-pos"))
+        check("IPC seek reaches the video", wait_for(lambda: abs((ipc.get("time-pos") or 0) - 10) < 0.2, 1.2),
+              ipc.get("time-pos"))
         # T-188: a short seek while paused starts and ends between two of blik's polls; mpv sends
         # seeking true then false, and so must blik (video-bench's seek rows wait on the false)
         # (B-51: keyframe seeks in a playing video, some over before blik's next frame)
@@ -208,68 +285,76 @@ def keys_part(rig, kb, ptr):
         # render thread) waits on libmpv's core; only the socket's own requests may (a written limit)
         w0 = len(b.lines("blik: mpv wait "))
         ipc.cmd("observe_property", 8, "seeking")
-        time.sleep(0.3)
+
+        def seeking_since(n0):
+            with ipc.lock:
+                return [e.get("data") for e in ipc.events[n0:] if e.get("id") == 8]
+
+        def true_false(seen):
+            return sum(1 for x, y in zip(seen, seen[1:]) if x is True and y is False)
+
+        wait_for(lambda: seeking_since(0), 0.9)  # the observe's first event, before the count starts
         with ipc.lock:
             n0 = len(ipc.events)
         for i in range(10):
             ipc.cmd("seek", 2 + (i % 2), "absolute")
-            time.sleep(0.4)
-        with ipc.lock:
-            seen = [e.get("data") for e in ipc.events[n0:] if e.get("id") == 8]
-        pairs = sum(1 for a, b in zip(seen, seen[1:]) if a is True and b is False)
+            wait_for(lambda: true_false(seeking_since(n0)) > i, 1.2)
+        seen = seeking_since(n0)
+        pairs = true_false(seen)
         check("observe_property seeking: each of 10 keyframe seeks sends true, then false (T-188)", pairs == 10,
               f"{pairs} pairs: {seen}")
         ipc.cmd("unobserve_property", 8)
         ipc.cmd("set_property", "pause", True)
         ipc.cmd("seek", 10, "absolute+exact")
-        time.sleep(0.4)
+        wait_for(lambda: abs((ipc.get("time-pos") or 0) - 10) < 0.2, 1.2)
+
+        def near(want):
+            pos = ipc.get("time-pos")
+            return pos is not None and abs(pos - want) < 2.1
+
         for key, want in (("Right", 15), ("Left", 10), ("Up", 28), ("Down", 0)):
             tap(key)
-            pos = ipc.get("time-pos")
-            if pos is None:
-                time.sleep(0.6)
-                pos = ipc.get("time-pos")
-            check(f"{key} seeks (mpv's binding)", pos is not None and abs(pos - want) < 2.1, pos)
+            check(f"{key} seeks (mpv's binding)", wait_for(lambda: near(want), 3.0), ipc.get("time-pos"))
         waits = [ln for ln in b.lines("blik: mpv wait ")[w0:]
                  if not ln.startswith(("blik: mpv wait get_json ", "blik: mpv wait set "))]
         check("no wait on libmpv's core in the frame loop or a key during 14 seeks (T-192)", not waits,
               waits[:3])
         ipc.cmd("seek", 10, "absolute+exact")
-        time.sleep(0.3)
-        f0 = ipc.get("estimated-frame-number")
+        wait_for(lambda: abs((ipc.get("time-pos") or 0) - 10) < 0.05, 0.9)
+        f0 = wait_for(lambda: ipc.get("estimated-frame-number"), 0.9)
         tap("period")
-        f1 = ipc.get("estimated-frame-number")
-        check(". steps one frame", f0 is not None and f1 == f0 + 1, (f0, f1))
+        f1 = wait_for(lambda: ipc.get("estimated-frame-number") == f0 + 1, 1.2) and f0 + 1
+        check(". steps one frame", f0 is not None and f1 == f0 + 1, (f0, ipc.get("estimated-frame-number")))
         tap("comma")
-        check(", steps one back", ipc.get("estimated-frame-number") == f0, ipc.get("estimated-frame-number"))
+        check(", steps one back", wait_for(lambda: ipc.get("estimated-frame-number") == f0, 1.2),
+              ipc.get("estimated-frame-number"))
         tap("m")
-        check("m mutes (mpv's key on a video)", ipc.get("mute") is True, ipc.get("mute"))
+        check("m mutes (mpv's key on a video)", wait_for(lambda: ipc.get("mute") is True, 1.2), ipc.get("mute"))
         tap("m")
-        check("m unmutes", ipc.get("mute") is False, ipc.get("mute"))
+        check("m unmutes", wait_for(lambda: ipc.get("mute") is False, 1.2), ipc.get("mute"))
         v0 = ipc.get("volume")
         tap("9")
-        check("9 lowers the volume by 2", ipc.get("volume") == v0 - 2, (v0, ipc.get("volume")))
+        check("9 lowers the volume by 2", wait_for(lambda: ipc.get("volume") == v0 - 2, 1.2), (v0, ipc.get("volume")))
         tap("0")
-        check("0 raises it back", ipc.get("volume") == v0, ipc.get("volume"))
+        check("0 raises it back", wait_for(lambda: ipc.get("volume") == v0, 1.2), ipc.get("volume"))
         tap("l")
-        a = ipc.get("ab-loop-a")
-        check("l sets A of the A-B loop", a not in (None, "no"), a)
+        check("l sets A of the A-B loop", wait_for(lambda: ipc.get("ab-loop-a") not in (None, "no"), 1.2),
+              ipc.get("ab-loop-a"))
         tap("l")
         tap("l")  # A, B, then cleared
         tap("1")
         check("1 unarmed is mpv's (contrast -1), nothing moves",
-              ipc.get("contrast") == -1 and (mix / "b-clip.mkv").exists(), ipc.get("contrast"))
+              wait_for(lambda: ipc.get("contrast") == -1, 1.2) and (mix / "b-clip.mkv").exists(), ipc.get("contrast"))
         tap("2")
         n = len(b.lines("blik: marked "))
         ipc.cmd("set_property", "pause", True)
-        time.sleep(0.4)
+        wait_for(lambda: ipc.get("pause") is True, 1.2)
         wx, wy, ww, wh = window_rect(drv, b.proc.pid)
         status_box = (wx + 4, wy + wh - 44, min(900, ww - 8), 40)
         before = pixels(drv, *status_box)
         tap("ctrl+m")
         check("Ctrl+M marks the video", wait_for(lambda: len(b.lines("blik: marked ")) > n, 3), b.out[-2:])
-        time.sleep(0.3)
-        line = differ(before, pixels(drv, *status_box))
+        line = differ(before, pixels_until(drv, status_box, lambda g: differ(before, g) > 1.0, 0.9))
         check("its \"1 marked\" line draws over the video", line > 1.0, f"{line:.1f}")
         ipc.cmd("set_property", "pause", False)
         tap("ctrl+m")
@@ -280,21 +365,17 @@ def keys_part(rig, kb, ptr):
             raise RuntimeError("blik is not focused - right click not sent")
         ptr.move_to(x, y)
         ptr.click("right")
-        time.sleep(0.4)
-        check("right click pauses (mpv's binding)", ipc.get("pause") is True, ipc.get("pause"))
+        check("right click pauses (mpv's binding)", wait_for(lambda: ipc.get("pause") is True, 1.2), ipc.get("pause"))
         ptr.click("right")
-        time.sleep(0.4)
-        check("right click resumes", ipc.get("pause") is False, ipc.get("pause"))
+        check("right click resumes", wait_for(lambda: ipc.get("pause") is False, 1.2), ipc.get("pause"))
         # the wheel: mpv 0.41's WHEEL_UP / WHEEL_DOWN add volume 2 / -2
         ipc.cmd("set_property", "volume", 50)
-        time.sleep(0.3)
+        wait_for(lambda: ipc.get("volume") == 50, 0.9)
         ptr.scroll(-1)
-        time.sleep(0.5)
-        up = ipc.get("volume")
-        check("wheel up raises the volume by 2 (mpv's binding)", up == 52, up)
+        check("wheel up raises the volume by 2 (mpv's binding)", wait_for(lambda: ipc.get("volume") == 52, 1.5),
+              ipc.get("volume"))
         ptr.scroll(1)
-        time.sleep(0.5)
-        check("wheel down lowers it back", ipc.get("volume") == 50, ipc.get("volume"))
+        check("wheel down lowers it back", wait_for(lambda: ipc.get("volume") == 50, 1.5), ipc.get("volume"))
         ipc.cmd("set_property", "volume", 100)
         # Enter: blik's grid, the video stops; Enter again plays it again
         loads = len(b.lines("blik: video load "))
@@ -306,15 +387,14 @@ def keys_part(rig, kb, ptr):
         # a media library organizer's osd-overlay panel (its rating line) shows over a video as over a picture; the panel
         # is small in the region: 2.8 with it, 0.0 without (0.6.43 before the fix drew none)
         ipc.cmd("set_property", "pause", True)
-        time.sleep(0.4)
+        wait_for(lambda: ipc.get("pause") is True, 1.2)
         wx, wy, _, _ = window_rect(drv, b.proc.pid)
-        before = pixels(drv, wx + 10, wy + 10, 360, 70)
+        panel = (wx + 10, wy + 10, 360, 70)
+        before = pixels(drv, *panel)
         ipc.cmd("osd-overlay", 42, "ass-events", "{\\b1}Title{\\b0}\\N3 stars")
-        time.sleep(0.5)
-        shown = differ(before, pixels(drv, wx + 10, wy + 10, 360, 70))
+        shown = differ(before, pixels_until(drv, panel, lambda g: differ(before, g) > 1.0, 1.5))
         ipc.cmd("osd-overlay", 42, "none", "")
-        time.sleep(0.5)
-        gone = differ(before, pixels(drv, wx + 10, wy + 10, 360, 70))
+        gone = differ(before, pixels_until(drv, panel, lambda g: differ(before, g) < 0.5, 1.5))
         check("osd-overlay (a media library organizer's panel) draws over the video and goes", shown > 1.0 and gone < 0.5,
               f"with {shown:.1f}, after none {gone:.1f}")
         ipc.cmd("set_property", "pause", False)
@@ -322,7 +402,7 @@ def keys_part(rig, kb, ptr):
         # last frame and Right goes on (end_part checks the default, "next")
         ipc.cmd("seek", 100, "absolute")
         at_end = wait_for(lambda: ipc.get("eof-reached") is True, 8)
-        time.sleep(1.0)
+        hold(1.0, "measured: 1 s at the end in which blik must not move on")
         check("at_end = stay: the video holds its last frame", at_end and not b.lines("blik: video end, next"),
               ipc.get("eof-reached"))
         shown = len(b.lines("blik: showing "))
@@ -381,7 +461,7 @@ def play(argv, env, sock, clip):
         wait_for(lambda: (ipc.get("time-pos") or 0) > 1.0, 15)
         d0 = (ipc.get("frame-drop-count") or 0) + (ipc.get("vo-delayed-frame-count") or 0)
         c0, t0 = cpu_ticks(p.proc.pid), time.monotonic()
-        time.sleep(PLAY_S)
+        hold(PLAY_S, "measured: PLAY_S s of playback, its drops and CPU")
         c1, t1 = cpu_ticks(p.proc.pid), time.monotonic()
         d1 = (ipc.get("frame-drop-count") or 0) + (ipc.get("vo-delayed-frame-count") or 0)
         fps = ipc.get("container-fps") or 60
@@ -495,8 +575,8 @@ def profile_part(rig, kb):
             raise RuntimeError("blik is not focused - k not sent")
         ipc.cmd("set_property", "pause", False)
         kb.tap("k")
-        time.sleep(0.4)
-        check("--mpv-config: the folder's input.conf (k pauses)", ipc.get("pause") is True, ipc.get("pause"))
+        check("--mpv-config: the folder's input.conf (k pauses)", wait_for(lambda: ipc.get("pause") is True, 1.2),
+              ipc.get("pause"))
     finally:
         if ipc:
             ipc.close()
@@ -514,11 +594,13 @@ def riffle_part(rig, kb):
     ipc = None
     drv = rig.driver_env()
 
-    def hold(k, secs):
+    def press(k, secs):
+        """`k` held `secs` s, then released; back once a window frame took it."""
         if not has_focus(drv, b):
             raise RuntimeError(f"blik is not focused - {k} not sent")
+        n0 = len(b.out)
         kb.tap(k, hold=secs)
-        time.sleep(0.5)
+        key_taken(b, n0, 1.5)
 
     def showing(name, since):
         return [x for x in b.lines("blik: showing ")[since:] if name in x]
@@ -527,17 +609,17 @@ def riffle_part(rig, kb):
         ipc = Ipc(sock)
         wait_for(lambda: b.lines("blik: showing "), 10)
         shown, loads = len(b.lines("blik: showing ")), len(b.lines("blik: video load "))
-        hold("shift+period", 1.5)
+        press("shift+period", 1.5)
         check("> held from a picture riffles through the video to the last picture",
               wait_for(lambda: showing("c-photo", shown), 5) and len(b.lines("blik: video load ")) > loads,
               b.out[-3:])
         shown, loads = len(b.lines("blik: showing ")), len(b.lines("blik: video load "))
-        hold("shift+comma", 1.5)
+        press("shift+comma", 1.5)
         check("< held riffles back through the video to the first picture",
               wait_for(lambda: showing("a-photo", shown), 5) and len(b.lines("blik: video load ")) > loads,
               b.out[-3:])
         loads = len(b.lines("blik: video load "))
-        hold("Right", 0.05)
+        press("Right", 0.05)
         wait_for(lambda: len(b.lines("blik: video load ")) > loads, 8)
         wait_for(lambda: (ipc.get("time-pos") or -1) >= 0, 8)
         # paused at 0: "the start" holds through the presses (a playing clip leaves 0.5 s in a moment)
@@ -545,10 +627,11 @@ def riffle_part(rig, kb):
         ipc.cmd("seek", 0, "absolute+exact")
         wait_for(lambda: (ipc.get("time-pos") or 1) < 0.1, 5)
         shown = len(b.lines("blik: showing "))
-        hold("Left", 0.3)
+        press("Left", 0.3)
+        hold(0.5, "measured: 0.5 s after a short Left in which blik must stay on the video")
         check("a short Left at a video's start stays on the video",
               not showing("a-photo", shown) and not b.lines("blik: video start held, prev"), b.out[-2:])
-        hold("Left", 1.6)
+        press("Left", 1.6)
         # the picture shown before prints no second "showing" line: the path over IPC tells
         check("Left held a second at a video's start goes to the picture before",
               wait_for(lambda: str(ipc.get("path") or "").endswith("a-photo.jpg"), 5)
@@ -611,7 +694,7 @@ def grid_part(rig):
         ms = sorted(float(x.split()[3]) for x in rows if " failed: " not in x)
         med = ms[len(ms) // 2] if ms else 999.0
         check("a video's grid frame takes at most 150 ms (median)", med <= 150, f"median {med:.0f} ms, {ms}")
-        time.sleep(1.0)
+        frames_after(b, last_index(b, "blik: video thumb "), 2, 1.0)  # the last thumb on screen
         x, y, w, h = window_rect(rig.driver_env(), b.proc.pid)
         img = pixels(rig.driver_env(), x, y, min(w, 1600), min(h, 400))
         (SCRATCH / "grid.rgb").write_bytes(img)
@@ -656,10 +739,10 @@ def gridshow_part(rig, kb):
                   str(folder)], rig.env_for(f"blik-video-gridshow-{mode}", fresh=True))
         try:
             wait_for(lambda b=b: b.lines("blik: video thumb "), 15)
-            time.sleep(1.0)
+            frames_after(b, last_index(b, "blik: video thumb "), 2, 1.0)  # the clip's thumb on screen
             if mode == "off":
                 tap(b, "Right")
-                time.sleep(2.0)
+                hold(2.0, "measured: 2 s on the video cell in which no slideshow may start")
                 check('video_slideshow = "off": the selected video cell starts no slideshow',
                       not b.lines("blik: slideshow") and slideshow_threads(b.proc.pid) == 0, b.out[-2:])
                 continue
@@ -679,7 +762,7 @@ def gridshow_part(rig, kb):
                 if all(moved(img, s) > 60 for s in seen):
                     seen.append(img)
                 threads = max(threads, slideshow_threads(b.proc.pid))
-                time.sleep(0.1)
+                hold(0.1, "measured: the step of the 5 s sample")
             starts = b.lines("blik: slideshow frame ")
             margin = min((moved(p, q) for i, p in enumerate(seen) for q in seen[:i]), default=0)
             check("the selected 4K HEVC cell takes >= 5 different frames in 5 s", len(seen) >= 5,
@@ -698,9 +781,9 @@ def gridshow_part(rig, kb):
             gone = wait_for(lambda b=b: slideshow_threads(b.proc.pid) == 0, 3)
             check("the cursor back on the picture: the slideshow stops, its worker ends",
                   b.lines("blik: slideshow stop ") and gone, b.out[-3:])
-            time.sleep(1.0)
-            whys, still = len(b.lines("blik: why:")), pixels(drv, *region)
-            time.sleep(2.0)
+            still = settled(drv, region, 3.0)  # the slideshow's last frame drawn
+            whys = len(b.lines("blik: why:"))
+            hold(2.0, "measured: 2 s in which the cell stays still and blik draws no frame")
             check("then the cell stays still and blik draws no frame for 2 s",
                   moved(pixels(drv, *region), still) <= 60 and len(b.lines("blik: why:")) == whys,
                   b.lines("blik: why:")[whys:][:2])
@@ -764,7 +847,7 @@ def end_last_part(rig, kb):
         wait_for(lambda: b.lines("blik: video load "), 10)
         if not wait_for(lambda: has_focus(drv, b), 8):
             raise RuntimeError(f"{label}: blik is not focused - Up not sent")
-        time.sleep(0.8)
+        wait_for(lambda: len(b.lines("blik: vframe ")) >= 10, 2.4)  # playing: ten frames drawn
         if not has_focus(drv, b):
             raise RuntimeError(f"{label}: blik lost the focus - Up not sent")
         t0 = time.monotonic()
@@ -780,12 +863,18 @@ def end_last_part(rig, kb):
     finally:
         b.stop()
     # T-197: mpv's own time from Up to its exit, measured beside blik's (keep-open=no ends at once)
-    m = Proc(["mpv", "--no-config", "--gpu-api=opengl", "--terminal=no", str(last / "z-clip.mkv")],
-             rig.env_for("mpv-video-endlast", fresh=True))
+    msock = SCRATCH / "endlast-mpv.sock"
+    msock.unlink(missing_ok=True)
+    m = Proc(["mpv", "--no-config", "--gpu-api=opengl", "--terminal=no", f"--input-ipc-server={msock}",
+              str(last / "z-clip.mkv")], rig.env_for("mpv-video-endlast", fresh=True))
+    mipc = None
     try:
         if not wait_for(lambda: has_focus(drv, m), 8):
             raise RuntimeError("endlast mpv: not focused - Up not sent")
-        time.sleep(1.5)
+        mipc = Ipc(msock)
+        wait_for(lambda: (mipc.get("time-pos") or 0) > 0.2, 4.5)  # playing, as blik's ten frames
+        mipc.close()
+        mipc = None
         if not has_focus(drv, m):
             raise RuntimeError("endlast mpv: lost the focus - Up not sent")
         t0 = time.monotonic()
@@ -793,6 +882,8 @@ def end_last_part(rig, kb):
         mpv_rc = exits(m, 4)
         mpv_ms = round((time.monotonic() - t0) * 1000)
     finally:
+        if mipc:
+            mipc.close()
         m.stop()
     b = Proc([str(BLIK), "--verbose", "--config", str(config("endlast")), str(last / "z-clip.mkv")],
              rig.env_for("blik-video-endlast", fresh=True))
@@ -869,7 +960,9 @@ def hint_part(rig, kb):
         """`?` (shift+slash) on blik's window; the focus guard first (a stray key lands elsewhere)."""
         if not has_focus(drv, b):
             raise RuntimeError(f"{label}: blik is not focused - ? not sent")
+        n0 = len(b.out)
         kb.tap("shift+slash")
+        key_taken(b, n0, 0.9)
 
     def showing(b, name):
         return wait_for(lambda: [x for x in b.lines("blik: showing ") if name in x], 8)
@@ -895,7 +988,6 @@ def hint_part(rig, kb):
         check("? on a picture of a list that holds a video lists mpv's keys too", shown and sect,
               b.lines("blik: help") or b.out[-3:])
         help_key(b, "hint close")  # ? closes the help again; nothing else runs while it is up
-        time.sleep(0.3)
         ipc.cmd("loadfile", str(other / "e-clip.mkv"), "replace")
         again = wait_for(lambda: len(b.lines("blik: video hint")) == 2, 10)
         check("hint = once: another list shows the hint again on its first video", again,
@@ -915,7 +1007,7 @@ def hint_part(rig, kb):
               str(mix / "b-clip.mkv")], rig.env_for("blik-video-hinthelp", fresh=True))
     try:
         wait_for(lambda: b.lines("blik: video load "), 10)
-        time.sleep(2.0)
+        wait_for(lambda: len(b.lines("blik: vframe ")) >= 10, 6)  # on screen: a hint would print by now
         help_key(b, "hinthelp")
         sect = wait_for(lambda: b.lines("blik: help video, video section"), 4)
         check("hint = help: no hint on the video, ? lists mpv's keys", sect and not b.lines("blik: video hint")
@@ -935,14 +1027,16 @@ def fullscreen_part(rig, kb):
     def key_f(label):
         if not has_focus(drv, b):
             raise RuntimeError(f"fullscreen {label}: blik is not focused - f not sent")
+        n0 = len(b.out)
         kb.tap("f")
+        key_taken(b, n0, 1.2)
 
     def mode(want):
         return wait_for(lambda: window_fullscreen(drv, b.proc.pid) == want, 3)
 
     try:
         wait_for(lambda: b.lines("blik: video load "), 10)
-        time.sleep(1.5)
+        wait_for(lambda: len(b.lines("blik: vframe ")) >= 10 and has_focus(drv, b), 4.5)  # playing, focused
         start = window_fullscreen(drv, b.proc.pid)
         key_f("on")
         on = mode(1)
@@ -950,10 +1044,11 @@ def fullscreen_part(rig, kb):
         off = mode(0)
         check("f on a video fullscreens blik's window, f again leaves it, as mpv's f (T-196)",
               start == 0 and on and off, (start, b.lines("blik: video fullscreen")))
+        n0 = len(b.out)
         subprocess.run(["swaymsg", f"[pid={b.proc.pid}]", "fullscreen", "enable"], env=drv, check=True,
                        capture_output=True)
         sway_on = mode(1)
-        time.sleep(0.5)
+        frames_after(b, n0, 2, 1.5)  # blik drew at the new size
         key_f("after sway")
         left = mode(0)
         check("after the window's own fullscreen one f leaves it (libmpv hears the window, T-196)",
@@ -973,24 +1068,26 @@ def mpvkeys_part(rig, kb):
     def key(k):
         if not has_focus(drv, b):
             raise RuntimeError(f"mpvkeys: blik is not focused - {k} not sent")
+        n0 = len(b.out)
         kb.tap(k)
+        key_taken(b, n0, 1.2)
 
     def mode(want):
         return wait_for(lambda: window_fullscreen(drv, b.proc.pid) == want, 3)
 
     try:
         wait_for(lambda: b.lines("blik: video load "), 10)
-        time.sleep(1.5)
+        wait_for(lambda: len(b.lines("blik: vframe ")) >= 10 and has_focus(drv, b), 4.5)  # playing, focused
         key("Delete")
-        time.sleep(0.6)
         check("--keys=mpv: Delete on a video trashes nothing, it reaches mpv (T-195)",
-              (mix / "b-clip.mkv").exists() and b.proc.poll() is None and b.lines("blik: video key DEL"),
+              wait_for(lambda: b.lines("blik: video key DEL"), 1.8) and (mix / "b-clip.mkv").exists()
+              and b.proc.poll() is None,
               [x for x in b.out if x.startswith(("blik: video key", "blik: trash"))][-3:])
         key("f")
         on = mode(1)
         key("Escape")
         off = mode(0)
-        time.sleep(0.5)
+        hold(0.5, "measured: 0.5 s after Esc in which blik must not quit")
         check("--keys=mpv: Esc on a fullscreen video leaves fullscreen, blik runs on (T-195)",
               on and off and b.proc.poll() is None, (on, off, b.proc.poll(), b.lines("blik: video fullscreen")))
         # T-207 (D-259): the grid on a video, by Shift+Enter and by F8, and back to the video
@@ -1005,7 +1102,7 @@ def mpvkeys_part(rig, kb):
         check("--keys=mpv: Shift+Enter and F8 open the grid on a video and close it again (T-207)",
               g_on and g_off and g_on2 and g_off2 and b.proc.poll() is None,
               [x for x in b.out if x.startswith("blik: grid")][-4:])
-        time.sleep(0.5)
+        frames_after(b, last_index(b, "blik: grid off"), 2, 1.5)  # the video back on screen
         key("Return")
         nxt = wait_for(lambda: [x for x in b.lines("blik: showing ") if "c-photo" in x], 4)
         check("--keys=mpv: Enter on a video shows the next file, not the grid (T-195)",
@@ -1073,7 +1170,7 @@ def parity_part(rig, kb):
                 if not has_focus(drv, p):
                     raise RuntimeError(f"parity {name}: lost the focus before {k} - not sent")
                 kb.tap(k)
-                time.sleep(0.8)
+                hold(0.8, "measured: 0.8 s after each key, the same for both players, so time-pos's move compares")
                 if p.proc.poll() is not None:
                     out.append((k, f"exited {p.proc.returncode}", {}))
                     continue
@@ -1158,7 +1255,7 @@ def slideshow_part(rig):
         on_clip = wait_for(lambda c=ipc: str(c.get("path") or "").endswith("b-clip.mkv"), 6)
         check("--image-display-duration=2: the picture moves on to the video by itself", on_clip, b.out[-2:])
         wait_for(lambda c=ipc: (c.get("time-pos") or -1) > 0, 10)
-        time.sleep(3.5)
+        wait_for(lambda c=ipc: (c.get("time-pos") or 0) > 2.5, 10.5)  # past the picture's 2 s
         pos = ipc.get("time-pos") or 0
         check("the video plays on past the picture's 2 s (still current, time-pos > 2.5)",
               str(ipc.get("path") or "").endswith("b-clip.mkv") and pos > 2.5, f"time-pos {pos}, {b.out[-2:]}")
@@ -1184,11 +1281,14 @@ def slideshow_video_part(rig):
         wait_for(lambda: b.lines("blik: showing "), 10)
         t_show = time.monotonic()
         loaded = wait_for(lambda: b.lines("blik: video load "), 8, 0.01)
-        gap = time.monotonic() - t_show
+        t_load = time.monotonic()
+        gap = t_load - t_show
         check("no input: the slideshow loads the video within 2.6 s of the picture", loaded and gap < 2.6,
               f"{gap:.2f} s, {b.out[-2:]}")
-        time.sleep(2.5)
         ipc = Ipc(sock)
+        # the deadline is the check: past 1.5 s of the video within 2.5 s of its load
+        wait_for(lambda: ipc.get("pause") is False and (ipc.get("time-pos") or 0) > 1.5,
+                 max(0.1, 2.5 - (time.monotonic() - t_load)))
         pos, paused = ipc.get("time-pos") or 0, ipc.get("pause")
         check("no input: the video plays by itself (pause false, time-pos > 1.5 s at 2.5 s after its load)",
               paused is False and pos > 1.5, f"pause {paused}, time-pos {pos}")
@@ -1207,12 +1307,12 @@ def slideshow_video_part(rig):
         ipc.cmd("set_property", "pause", True)
         ipc.cmd("playlist-next")
         wait_for(lambda: b.lines("blik: video load "), 5)
-        time.sleep(1.5)
+        hold(1.5, "measured: 1.5 s in which the paused slideshow's video must stay paused")
         pos, paused = ipc.get("time-pos") or 0, ipc.get("pause")
         check("a paused slideshow keeps the video it moves to paused", paused is True and pos < 0.5,
               f"pause {paused}, time-pos {pos}")
         ipc.cmd("set_property", "pause", False)
-        time.sleep(1.5)
+        wait_for(lambda: (ipc.get("time-pos") or 0) > 1.0, 4.5)
         pos = ipc.get("time-pos") or 0
         check("unpaused, the video plays", pos > 1.0, f"time-pos {pos}")
     finally:
@@ -1231,7 +1331,7 @@ def slideshow_video_part(rig):
         wait_for(lambda: (ipc.get("time-pos") or -1) > 0, 15)
         ipc.cmd("seek", 25, "absolute")
         on_d = wait_for(lambda: str(ipc.get("path") or "").endswith("d-clip.mkv"), 15)
-        time.sleep(1.5)
+        wait_for(lambda: ipc.get("pause") is False and (ipc.get("time-pos") or 0) > 0.8, 4.5)
         pos, paused = ipc.get("time-pos") or 0, ipc.get("pause")
         check("the video after one that played to its end plays (keep-open's pause is not carried)",
               on_d and paused is False and pos > 0.8, f"on d {bool(on_d)}, pause {paused}, time-pos {pos}")
@@ -1306,7 +1406,7 @@ def cc0_part(rig):
             ipc = Ipc(sock)
             plays = wait_for(lambda c=ipc: (c.get("time-pos") or 0) > 1.0, 15)
             d0 = (ipc.get("frame-drop-count") or 0) + (ipc.get("vo-delayed-frame-count") or 0)
-            time.sleep(3.0)
+            hold(3.0, "measured: 3 s of the clip playing, its drops")
             d1 = (ipc.get("frame-drop-count") or 0) + (ipc.get("vo-delayed-frame-count") or 0)
             info = (f"{ipc.get('video-codec')} {ipc.get('width')}x{ipc.get('height')} "
                     f"{ipc.get('container-fps') or 0:.2f} fps, hwdec {ipc.get('hwdec-current')}, "
@@ -1375,7 +1475,7 @@ def rotated_part(rig, kb):
              rig.env_for("blik-video-grid", fresh=True))
     try:
         got = wait_for(lambda: len(b.lines("blik: video thumb ")) >= 3 or b.proc.poll() is not None, 30)
-        time.sleep(0.5)
+        hold(0.5, "measured: 0.5 s after the thumbs in which the grid must not abort (D-198)")
         rows = b.lines("blik: video thumb ")
         dims = [m.group(1, 2) for x in rows if (m := re.search(r" (\d+)x(\d+) level", x))]
         check("the grid stays up on clips flagged 90 / 180 / 270 and makes a frame of each",
@@ -1398,8 +1498,9 @@ def rotated_part(rig, kb):
         for k in ("alt+x", "r"):
             if not has_focus(drv, b):
                 raise RuntimeError(f"blik is not focused - {k} not sent")
+            n0 = len(b.out)
             kb.tap(k)
-            time.sleep(0.4)
+            key_taken(b, n0, 1.2)
         wait_for(lambda: any(" made " in x or " failed: " in x or " refused: " in x
                              for x in b.lines("blik: video tool rotate")), 30)
         made = folder / "rot90-rot-right.mkv"
@@ -1443,8 +1544,9 @@ def tools_part(rig, kb):
             def tap(k, settle=0.4):
                 if not has_focus(drv, b):
                     raise RuntimeError(f"blik is not focused - {k} not sent")
+                n0 = len(b.out)
                 kb.tap(k)
-                time.sleep(settle)
+                key_taken(b, n0, settle * 3)
 
             def tool(key, wait=90):
                 """alt+x then `key`: the file the tool made, or the line that says why not."""
@@ -1466,15 +1568,15 @@ def tools_part(rig, kb):
             n = len(b.lines("blik: video tools "))
             tap("alt+x")
             tap("Escape")
-            said = b.lines("blik: video tools ")[n:]
-            check(f"{clip}: Esc closes the chooser, blik stays up",
-                  said == ["blik: video tools chooser up", "blik: video tools cancelled"]
-                  and b.proc.poll() is None, said)
+            closed = wait_for(lambda: b.lines("blik: video tools ")[n:]
+                              == ["blik: video tools chooser up", "blik: video tools cancelled"], 1.2)
+            check(f"{clip}: Esc closes the chooser, blik stays up", closed and b.proc.poll() is None,
+                  b.lines("blik: video tools ")[n:])
 
             ipc.cmd("set_property", "ab-loop-a", 2.0)
             ipc.cmd("set_property", "ab-loop-b", 5.0)
-            time.sleep(0.3)
-            check(f"{clip}: A-B set over IPC (2 s, 5 s)", (ipc.get("ab-loop-a"), ipc.get("ab-loop-b")) == (2, 5),
+            check(f"{clip}: A-B set over IPC (2 s, 5 s)",
+                  wait_for(lambda: (ipc.get("ab-loop-a"), ipc.get("ab-loop-b")) == (2, 5), 0.9),
                   (ipc.get("ab-loop-a"), ipc.get("ab-loop-b")))
 
             def duration(p):
@@ -1561,7 +1663,7 @@ def tools_part(rig, kb):
                 # file is made; the status line carries it (and the bar on its plate)
                 ipc.cmd("set_property", "ab-loop-a", 2.0)
                 ipc.cmd("set_property", "ab-loop-b", 20.0)
-                time.sleep(0.3)
+                wait_for(lambda: (ipc.get("ab-loop-a"), ipc.get("ab-loop-b")) == (2, 20), 0.9)
                 for key, name in (("w", "webp"), ("g", "gif")):
                     n = len(b.lines("blik: video tool "))
                     made, line = tool(key, wait=180)
@@ -1591,10 +1693,9 @@ def tools_part(rig, kb):
                 tap("w", settle=0)
                 wait_for(lambda: any(" webp at " in x and 10 <= int(x.rsplit(" at ", 1)[1].split()[0]) <= 80
                                      for x in b.lines("blik: video tool ")[n:]), 30)
-                time.sleep(0.1)
-                running = accent_px()
+                running = wait_for(lambda: (c := accent_px()) >= 60 and c, 0.3) or accent_px()
                 wait_for(lambda: any(" made " in x for x in b.lines("blik: video tool ")[n:]), 60)
-                time.sleep(0.3)
+                wait_for(lambda: accent_px() <= running // 10, 0.9)
                 after = accent_px()
                 check(f"{clip}: the bar shows on the status plate while w runs, gone after",
                       running >= 60 and after <= running // 10, (running, after))
@@ -1716,7 +1817,7 @@ def tiles_part(rig, kb, ptr):
               focus == 1 and len(rows) == 2 and inside and apart
               and all(abs(r[2] / r[3] - 16 / 9) < 0.02 for r in rects), (rects, ww, wh))
         ipc = Ipc(sock)
-        time.sleep(2.0)
+        wait_for(lambda: (ipc.get("time-pos") or 0) > 1.2, 6.0)  # the tiles started together: past 1 s
         # every tile through the window socket (it answers for the focused tile), Tab by Tab
         seen = []
         for k in range(6):
@@ -1726,7 +1827,7 @@ def tiles_part(rig, kb, ptr):
             t0 = ipc.get("time-pos") or 0
             seen.append({"tile": tile_rects(b)[0], "path": ipc.get("path"), "hwdec": ipc.get("hwdec-current"),
                          "mute": ipc.get("mute"), "drops": ipc.get("frame-drop-count"), "t0": t0})
-        time.sleep(0.6)
+        wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ sound$")) >= 5, 1.8)  # the last Tab's sound line
         check("Tab moves the focus through tiles 1 .. 6", [s_["tile"] for s_ in seen] == [1, 2, 3, 4, 5, 6],
               [s_["tile"] for s_ in seen])
         check("the socket answers for the focused tile: its own file (tile k plays file k)",
@@ -1739,7 +1840,7 @@ def tiles_part(rig, kb, ptr):
               [s_["mute"] for s_ in seen])
         check("every tile plays (time-pos past 1 s)", all(s_["t0"] > 1.0 for s_ in seen),
               [round(s_["t0"], 2) for s_ in seen])
-        time.sleep(10.0)
+        hold(10.0, "measured: 10 s of six tiles playing, their drops")
         drops = []
         for k in range(6):
             tap(b, "Tab")
@@ -1771,17 +1872,17 @@ def tiles_part(rig, kb, ptr):
             raise RuntimeError("blik is not focused - double click not sent")
         ptr.move_to(cx, cy)
         ptr.click("left")
-        time.sleep(0.08)
+        hold(0.08, "measured: the gap between a double click's two clicks")
         ptr.click("left")
         fill = wait_for(lambda: tile_rects(b)[:2] == (3, True), 3)
         check("a double click on tile 3 focuses it and fills the window", fill, tile_rects(b)[:2])
         check("filled: the socket answers for tile 3", Path(ipc.get("path") or "").name == names[2].name,
               ipc.get("path"))
         # apart from the first pair by more than egui's double-click time, or it counts a triple click
-        time.sleep(0.6)
+        hold(0.6, "measured: more than egui's double-click time (0.3 s) since the last pair")
         ptr.move_to(x + ww / 2, y + wh / 2)
         ptr.click("left")
-        time.sleep(0.08)
+        hold(0.08, "measured: the gap between a double click's two clicks")
         ptr.click("left")
         check("a double click again returns to the grid", wait_for(lambda: tile_rects(b)[:2] == (3, False), 3),
               tile_rects(b)[:2])
@@ -1793,12 +1894,12 @@ def tiles_part(rig, kb, ptr):
         check("Esc on a filled tile returns it to its cell, blik runs on (T-207)",
               refill and unfill and b.proc.poll() is None, (refill, tile_rects(b)[:2], b.proc.poll()))
         tap(b, "Escape")
-        time.sleep(0.5)
+        hold(0.5, "measured: 0.5 s after Esc in which nothing may close")
         check("Esc over the tiles, none filled, windowed: nothing closes (T-207)",
               b.proc.poll() is None and len(tile_rects(b)[2]) == 6, (b.proc.poll(), tile_rects(b)))
         # a single click on tile 6 focuses it
         cx, cy = x + rects[5][0] + rects[5][2] / 2, y + rects[5][1] + rects[5][3] / 2
-        time.sleep(0.5)
+        hold(0.5, "measured: more than egui's double-click time since the last click")
         ptr.move_to(cx, cy)
         ptr.click("left")
         check("a click on tile 6 focuses it", focus_is(b, 6), tile_rects(b)[0])
@@ -1806,9 +1907,9 @@ def tiles_part(rig, kb, ptr):
         tap(b, "q")
         closed = wait_for(lambda: b.lines("blik: tile 6 closed") and len(tile_rects(b)[2]) == 5, 3)
         check("q closes the focused tile (6), five tiles laid out again", closed, tile_rects(b))
-        for _ in range(5):
+        for i in range(5):
             tap(b, "q")
-            time.sleep(0.3)
+            wait_for(lambda i=i: b.proc.poll() is not None or len(tile_rects(b)[2]) <= 4 - i, 0.9)
         try:
             code = b.proc.wait(5)
         except subprocess.TimeoutExpired:
@@ -1882,7 +1983,8 @@ def tiles_part(rig, kb, ptr):
         # centre and best). The start hint fades first, so a lit plate after alt+l is the name's.
         wx, wy, ww, wh = window_rect(drv, b.proc.pid)
         wait_for(lambda: b.lines("blik: status faded"), 8)
-        time.sleep(0.3)  # the line prints in the frame that drops it; the next frame shows that
+        # the line prints in the frame that drops it; the next frame shows that
+        frames_after(b, last_index(b, "blik: status faded"), 2, 0.9)
         dark = pixels(drv, wx, wy + wh - 40, 400, 40)
         names_seen = []
         for want in ["grid", "centre", "best"]:
@@ -1894,7 +1996,7 @@ def tiles_part(rig, kb, ptr):
         check("alt+l cycles the layout: grid -> centre -> best", names_seen == ["grid", "centre", "best"]
               and [x.split()[-1] for x in b.lines("blik: tiles layout ")] == ["grid", "centre", "best"],
               (names_seen, b.lines("blik: tiles layout ")))
-        time.sleep(0.3)
+        frames_after(b, last_index(b, "blik: tiles layout "), 2, 0.9)  # the last name on the plate
         lit = pixels(drv, wx, wy + wh - 40, 400, 40)
         bright = (sum(1 for v in dark if v > 150), sum(1 for v in lit if v > 150))
         check("alt+l puts the layout's name on the status plate (bottom left, dark before it)",
@@ -1934,16 +2036,16 @@ def tiles_part(rig, kb, ptr):
              rig.env_for("blik-video-tiles-viewer", fresh=True))
     try:
         wait_for(lambda: b.lines("blik: first-paint "), 10)
-        time.sleep(1.0)
+        wait_for(lambda: has_focus(drv, b), 3)
         tap(b, "shift+w")
         opened = wait_for(lambda: b.lines("blik: tiles open 3 for 3 files")
                           and len(tile_lines(b, r"blik: tile \d+ up")) == 3, 10)
         check("shift+w in the viewer opens the folder's 3 videos as tiles (the pictures stay out)", opened,
               b.lines("blik: tiles open"))
-        time.sleep(1.0)
+        frames_after(b, last_index(b, "blik: tile "), 2, 3.0)  # the three tiles on screen
         tap(b, "shift+w")
         back = wait_for(lambda: b.lines("blik: tiles off"), 3)
-        time.sleep(0.5)
+        hold(0.5, "measured: 0.5 s after the tiles close in which blik must stay up")
         check("shift+w again closes the tiles, blik stays up", back and b.proc.poll() is None, b.out[-3:])
     finally:
         b.stop()
@@ -1955,7 +2057,7 @@ def tiles_part(rig, kb, ptr):
         code = b.proc.wait(10)
     except subprocess.TimeoutExpired:
         code = None
-    time.sleep(0.2)
+    wait_for(lambda: any("--tiles: tiles play on the OpenGL renderer" in x for x in b.out), 0.6)  # the pump's last lines
     check("--tiles on wgpu refuses with a line (exit 2)",
           code == 2 and any("--tiles: tiles play on the OpenGL renderer" in x for x in b.out), (code, b.out[-2:]))
     b.stop()
@@ -2049,7 +2151,7 @@ def tilesock_part(rig, kb):
     procs.append(w)
     try:
         wipc = dial(win)
-        time.sleep(1.5)
+        hold(1.5, "measured: 1.5 s in which a window waiting for tiles draws no frame loop")
         frames = [int(m.group(1)) for x in w.lines("blik: why: ") for m in [re.search(r"frames (\d+)", x)] if m]
         check("--tiles with a socket and no file opens a window that waits for tiles, idle (no frame loop)",
               w.proc.poll() is None and w.lines("blik: tiles open 0 for 0 files")
@@ -2157,7 +2259,7 @@ def tilesock_part(rig, kb):
         Ipc(vsock).close()
         h = helper(5, clips[0], into=vsock)
         code = exit_code(h.proc, 8)
-        time.sleep(0.2)
+        wait_for(lambda: any("this window shows no tiles" in x for x in h.out), 0.6)  # the pump's last lines
         check("a plain viewer refuses blik-tile-open: the helper exits 1 with its line",
               code == 1 and any("this window shows no tiles" in x for x in h.out), (code, h.out[-2:]))
         codes = []
@@ -2180,7 +2282,7 @@ def tilesock_part(rig, kb):
     rips = []
     try:
         ok = wait_for(lambda: all(s_.exists() for s_ in socks2), 20)
-        time.sleep(1.0)
+        wait_for(lambda: len(own_window_pids(win2)) == 1, 3.0)  # the race settled on one window
         pids = own_window_pids(win2)
         alive = [r_.proc.poll() is None for r_ in racers]
         rips = [Ipc(s_, timeout=10) for s_ in socks2] if ok else []
@@ -2222,7 +2324,7 @@ def tilesock_part(rig, kb):
         focused = len(pids) == 1 and wait_for(lambda: focused_pid(drv) == pids[0], 5)
         if focused:
             kb.tap("Tab")
-        time.sleep(0.5)
+        hold(0.5, "measured: 0.5 s after Tab in which neither tile may be muted")
         after_tab = [ip.get("mute") for ip in aips]
         check("helpers with --tile-sound=all: one window, both tiles unmuted, still unmuted after Tab",
               up and focused and start == [False, False] and after_tab == [False, False],
@@ -2231,7 +2333,7 @@ def tilesock_part(rig, kb):
         for _ in range(2):
             if focused_pid(drv) == pids[0]:
                 kb.tap("Tab")
-            time.sleep(0.4)
+            hold(0.4, "measured: 0.4 s after each Tab in which tile 1's mute must hold")
         held = [ip.get("mute") for ip in aips]
         check("--tile-sound=all: a `mute yes` on tile 1's socket holds over two Tabs", held == [True, False], held)
         for ip in aips:
@@ -2282,7 +2384,7 @@ def thumbnames_part(rig):
                  rig.env_for("blik-video-thumbnames", fresh=True))
         try:
             wait_for(lambda: out.exists() and len(out.read_text().splitlines()) >= 4, 15)
-            time.sleep(0.5)
+            hold(0.5, "measured: 0.5 s for a stray fifth line the counts below would catch")
             rows = [x.split(" ") for x in out.read_text().splitlines()] if out.exists() else []
         finally:
             b.stop()
@@ -2446,7 +2548,7 @@ def viewtile_part(rig, kb):
     procs.append(w)
     try:
         dial(win)
-        time.sleep(1.0)
+        frames_after(w, 0, 2, 3.0)  # the tiles window drew
         h1 = helper(1, *pics)
         v1 = dial(socks[0])
         up = wait_for(lambda: v1.get("playlist-count") == 3 and name(v1) == "p1.jpg", 8)
@@ -2484,7 +2586,7 @@ def viewtile_part(rig, kb):
               first and moved and muted and unmuted,
               (first, moved, muted, unmuted, last_focused(v1), last_focused(v2)))
         start = int(time.time() * 1000)
-        time.sleep(2.0)
+        hold(2.0, "measured: 2 s of the window's frames for their gaps' p95")
         gaps = sorted(frame_gaps(w, start))
         p95 = gaps[int(len(gaps) * 0.95) - 1] if gaps else None
         check("while a view plays its clip the window's frames keep their pace (95 % of gaps under 33 ms)",
@@ -2514,7 +2616,7 @@ def viewtile_part(rig, kb):
         check("a view tile with --image-display-duration=1 runs blik's slideshow (its position moves on)",
               adv, v3.get("playlist-pos"))
         tap("Escape")
-        time.sleep(0.5)
+        hold(0.5, "measured: 0.5 s after Esc in which nothing may close")
         check("Esc closes nothing in the tiles window (three view tiles stay)",
               w.proc.poll() is None and len(tile_rects(w)[2]) == 3, (w.proc.poll(), tile_rects(w)))
         has_focus(drv, w)
@@ -2558,11 +2660,13 @@ def viewtile_beside(rig, folder, env, cfg, pics):
         wait_for(lambda: win.exists(), 5)
         procs.append(Proc([str(BLIK), f"--tile-into={win}", "--tile-view", "--keys=mpv", "--config", cfg,
                            f"--input-ipc-server={folder / 'b1.sock'}", str(pics[1])], env))
-        time.sleep(1)
+        wait_for(lambda: w.lines("blik: tile 1 view up"), 10)  # tile 1 first, then tile 2
         procs.append(Proc([str(BLIK), f"--tile-into={win}", "--tile-view", "--keys=mpv", "--config", cfg,
                            f"--input-ipc-server={folder / 'b2.sock'}", str(clip), str(pics[0])], env))
         up = wait_for(lambda: w.lines("blik: tile 2 view up") and len(tile_rects(w)[2]) == 2, 10)
-        time.sleep(3)
+        b2 = Ipc(folder / "b2.sock")
+        wait_for(lambda: (b2.get("time-pos") or 0) > 1.0, 9)  # the view tile's clip plays
+        b2.close()
         x, y, ww, wh = window_rect(drv, w.proc.pid)
         rects = sorted(tile_rects(w)[2], key=lambda r: (r[1], r[0]))
         lit = []
@@ -2572,7 +2676,7 @@ def viewtile_beside(rig, folder, env, cfg, pics):
                 px = pixels(drv, int(x + r[0] + 4), int(y + r[1] + 4), int(r[2] - 8), int(r[3] - 8))
                 idx = range(0, len(px) - 2, 3 * 7)
                 lit.append(round(sum(1 for i in idx if max(px[i], px[i + 1], px[i + 2]) > 12) / len(idx), 3))
-                time.sleep(1.0)
+                hold(1.0, "measured: the 1 s step between the four shots")
         check("beside another window, a view tile's clip fills its cell (each shot at least 90 % lit; H-112)",
               len(lit) == 4 and min(lit) >= 0.9, (f"{ww}x{wh}", [tuple(int(v) for v in r) for r in rects], lit))
     finally:
@@ -2664,8 +2768,9 @@ def collagevideo_part(rig, kb, ptr):
     def tap(b, k):
         if not has_focus(drv, b):
             raise RuntimeError(f"blik not focused - {k} not sent")
+        n0 = len(b.out)
         kb.tap(k)
-        time.sleep(0.5)
+        key_taken(b, n0, 1.5)
 
     def shot(b, r):
         x, y, _, _ = window_rect(drv, b.proc.pid)
@@ -2686,8 +2791,8 @@ def collagevideo_part(rig, kb, ptr):
         b = start(f"--input-ipc-server={sock}", folder)
         wait_for(lambda: b.lines("blik: first-paint"), 15)
         tap(b, "w")
-        six = wait_for(lambda: len(plays(b)) >= 6, 20)
-        time.sleep(2.5)
+        six = wait_for(lambda: sorted(p for _, p, _ in plays(b)) == [2, 3, 4, 5, 6, 7], 20)
+        hold(0.5, "measured: 0.5 s after the six in which no seventh cell may start")
         pl = plays(b)
         check("w over 8 clips and 2 photos at count 10: six cells play, positions 2-7 (the page order)",
               six and sorted(p for _, p, _ in pl) == [2, 3, 4, 5, 6, 7], pl)
@@ -2696,7 +2801,7 @@ def collagevideo_part(rig, kb, ptr):
         rects = collage_rects(b)
         playing = collage_playing(b)
         a = {i: shot(b, r) for i, r in playing.items()}
-        time.sleep(2.0)
+        hold(2.0, "measured: 2 s over which each playing cell must change")
         z = {i: shot(b, r) for i, r in playing.items()}
         lit = {i: (lit_share(a[i]), lit_share(z[i])) for i in a}
         mov = {i: moved(a[i], z[i]) for i in a}
@@ -2711,7 +2816,7 @@ def collagevideo_part(rig, kb, ptr):
               stills and not any(p in (8, 9) for _, p, _ in plays(b)),
               [lit_share(shot(b, rects[i])) for i in (8, 9)] if len(rects) == 10 else rects)
         ph_a = [shot(b, rects[i]) for i in (0, 1)] if len(rects) == 10 else []
-        time.sleep(1.5)
+        hold(1.5, "measured: 1.5 s over which the photo cells must not change")
         ph_z = [shot(b, rects[i]) for i in (0, 1)] if len(rects) == 10 else []
         check("the photo cells are lit and unchanged", len(ph_a) == 2
               and all(lit_share(x) >= 0.5 for x in ph_a) and all(differ(x, y) < 1.0 for x, y in zip(ph_a, ph_z)),
@@ -2719,7 +2824,7 @@ def collagevideo_part(rig, kb, ptr):
         # ---- the load while six play ----
         since = int(time.time() * 1000)
         t0 = cpu_ticks(b.proc.pid)
-        time.sleep(5.0)
+        hold(5.0, "measured: 5 s of six cells playing, CPU and frame gaps")
         cpu = (cpu_ticks(b.proc.pid) - t0) / TICK / 5.0 * 100
         gaps = frame_gaps(b, since)
         check("while six cells play, the window's frame gaps are at most 33 ms",
@@ -2740,8 +2845,9 @@ def collagevideo_part(rig, kb, ptr):
         r3 = collage_playing(b).get(ids.get(3))
         if r3:
             x, y, _, _ = window_rect(drv, b.proc.pid)
+            n0 = len(b.out)
             ptr.move_to(int(x + r3[0] + r3[2] / 2), int(y + r3[1] + r3[3] / 2))
-            time.sleep(0.3)
+            frames_after(b, n0, 2, 0.9)  # the hover seen by a frame
             if not has_focus(drv, b):
                 raise RuntimeError("blik not focused - wheel not sent")
             ptr.scroll(3)
@@ -2755,9 +2861,13 @@ def collagevideo_part(rig, kb, ptr):
         worst = {}
         for k in ("minus", "space", "BackSpace", "equal", "v"):
             tap(b, k)
-            time.sleep(1.0)
-            pc = collage_playing(b)
-            worst[k] = min((lit_share(shot(b, r)) for r in pc.values()), default=None)
+
+            def lowest():
+                return min((lit_share(shot(b, r)) for r in collage_playing(b).values()), default=None)
+
+            # the check's own bar: every playing cell at least 90 % lit within 1 s of the key
+            wait_for(lambda: (v := lowest()) is not None and v >= 0.9, 1.0)
+            worst[k] = lowest()
         check("-, space, Backspace, + and v while playing: every playing cell at least 90 % lit within 1 s",
               all(v is not None and v >= 0.9 for v in worst.values()), worst)
         # ---- a mark, a refused Delete ----
@@ -2767,7 +2877,7 @@ def collagevideo_part(rig, kb, ptr):
         marked = wait_for(lambda: b.lines("blik: marked 1"), 2)
         tap(b, "Delete")
         refused = wait_for(lambda: any("not in the collage yet" in x for x in b.lines("blik: alert ")), 2)
-        time.sleep(1.0)
+        hold(1.0, "measured: 1 s after Delete in which no cell may stop")
         check("m marks the cursor's cell; Delete prints the collage's refusal (T-072) and no cell stops",
               marked and refused and len(b.lines("blik: collage cell stop ")) == stops,
               (b.lines("blik: marked")[-1:], b.lines("blik: alert ")[-1:]))
@@ -2780,9 +2890,9 @@ def collagevideo_part(rig, kb, ptr):
         n_plays = len(plays(b))
         tap(b, "Return")
         full = wait_for(lambda: len(b.lines("blik: collage cell stop ")) >= stops + 6, 4)
-        time.sleep(2.0)
         x, y, ww, wh = window_rect(drv, b.proc.pid)
-        area_lit = lit_share(pixels(drv, x + ww // 4, y + wh // 4, ww // 2, wh // 2))
+        middle = (x + ww // 4, y + wh // 4, ww // 2, wh // 2)
+        area_lit = lit_share(pixels_until(drv, middle, lambda g: lit_share(g) >= 0.9, 6.0))
         ip = Ipc(sock, timeout=5)
         try:
             # the socket's first read only asks libmpv (D-243): None until its first event
@@ -2827,7 +2937,7 @@ def collagevideo_part(rig, kb, ptr):
         for k in (1, 2, 3):
             os.link(folder / f"v{k}{Path(CV_CLIPS[k - 1]).suffix}", only / f"v{k}{Path(CV_CLIPS[k - 1]).suffix}")
         b = start(only)
-        time.sleep(2.0)
+        wait_for(lambda: b.lines("blik: first-paint"), 15)
         tap(b, "w")
         three = wait_for(lambda: len(plays(b)) >= 3, 15)
         tap(b, "w")
@@ -2843,7 +2953,7 @@ def collagevideo_part(rig, kb, ptr):
         wait_for(lambda: len(plays(b)) >= 6, 20)
         tap(b, "Right")
         tap(b, "Right")
-        time.sleep(1.0)
+        hold(1.0, "measured: 1 s after the cursor moves in which blik may set no mute")
         pl = plays(b)
         check("--tile-sound=all: every cell starts unmuted and blik sets no mute on a cursor move",
               len(pl) >= 6 and all(m == "no" for _, _, m in pl) and not b.lines("blik: collage cell sound "),
@@ -2859,10 +2969,10 @@ def collagevideo_part(rig, kb, ptr):
         wait_for(lambda: b.lines("blik: first-paint"), 15)
         tap(b, "w")
         up = wait_for(lambda: len(plays(b)) == 1, 15)
-        time.sleep(1.0)
+        frames_after(b, last_index(b, "blik: collage cell plays "), 10, 3.0)  # the cell drawn, playing
         r = list(collage_playing(b).values())
         a0 = shot(b, r[0]) if r else b""
-        time.sleep(5.0)
+        hold(5.0, "measured: 5 s, past the 2 s clip's end, after which it must still play")
         a1 = shot(b, r[0]) if r else b""
         check("a 2 s clip still plays after 5 s, on the same core (one plays line, a loop line)",
               up and len(plays(b)) == 1 and b.lines("blik: collage cell looped ") and moved(a0, a1) > 100,
@@ -2894,10 +3004,9 @@ def collagevideo_part(rig, kb, ptr):
                            f"--input-ipc-server={folder / 'v1.sock'}", str(folder / "a1.jpg"),
                            str(folder / "v1.mkv")], env))
         wait_for(lambda: w.lines("blik: tile 1 view up") and has_focus(drv, w), 10)
-        time.sleep(1.0)
         tap(w, "w")
         vt = wait_for(lambda: len(plays(w)) == 1, 15)
-        time.sleep(1.5)
+        wait_for(lambda: (r_ := list(collage_playing(w).values())) and lit_share(shot(w, r_[0])) >= 0.9, 4.5)
         r = list(collage_playing(w).values())
         check("w in a view tile with a clip: its collage cell plays, lit",
               vt and r and lit_share(shot(w, r[0])) >= 0.9, (plays(w), r))
@@ -2925,7 +3034,7 @@ def viewmem_part(rig):
 
     def rest_cpu(pid):
         t0 = cpu_ticks(pid)
-        time.sleep(5.0)
+        hold(5.0, "measured: 5 s of CPU at rest")
         return (cpu_ticks(pid) - t0) / TICK / 5.0 * 100
 
     one_sock = folder / "one.sock"
@@ -2933,7 +3042,7 @@ def viewmem_part(rig):
     try:
         ip = Ipc(one_sock, timeout=10)
         wait_for(lambda: Path(ip.get("path") or "").name == photos[0].name, 10)
-        time.sleep(3.0)
+        hold(3.0, "measured: 3 s after the picture shows, when the rest numbers are read")
         one = (rss_mb(b.proc.pid), rest_cpu(b.proc.pid))
         ip.close()
     finally:
@@ -2949,7 +3058,7 @@ def viewmem_part(rig):
                                  f"--input-ipc-server={sock}"] + [str(p) for p in photos], env))
             ipcs.append(Ipc(sock, timeout=10))
         shown = all(wait_for(lambda i=i: Path(i.get("path") or "").name == photos[0].name, 10) for i in ipcs)
-        time.sleep(3.0)
+        hold(3.0, "measured: 3 s after the pictures show, when the rest numbers are read")
         four = (rss_mb(w.proc.pid), rest_cpu(w.proc.pid))
         helpers_mb = sum(rss_mb(h.proc.pid) for h in helpers)
     finally:
@@ -3057,8 +3166,7 @@ def tilehttp_part(rig, kb):
         # the duration: tile 1 (inf) holds picture 1, tile 2 (its own 1 s) moves on
         t0 = time.monotonic()
         moved2 = wait_for(lambda: (t2.get("playlist-pos") or 0) >= 1, 4)
-        while time.monotonic() - t0 < 3.0:
-            time.sleep(0.1)
+        hold(max(0.0, 3.0 - (time.monotonic() - t0)), "measured: 3 s in which tile 1 (inf) must hold picture 1")
         pos1 = t1.get("playlist-pos")
         check("each tile its own duration: tile 1 (inf) holds picture 1 over 3 s, tile 2 (1 s) moves on",
               pos1 == 0 and moved2 and t1.get("playlist-count") == 2,
@@ -3081,7 +3189,7 @@ def tilehttp_part(rig, kb):
         helper(3, base + "c1")
         t3 = dial(socks[2])
         wait_for(lambda: seen("c"), 8)
-        time.sleep(1.0)
+        hold(1.0, "measured: 1 s after the refused request in which nothing may show")
         c = seen("c")
         check("a helper with no header sends none: its picture is refused (401), nothing shown",
               c and all(x == ("", 401) for x in c) and t3.get("width") is None, (c, t3.get("width")))
@@ -3095,7 +3203,7 @@ def tilehttp_part(rig, kb):
         t4.cmd("loadfile", str(gif), "replace")
         t4.cmd("loadfile", str(folder / "red.png"), "append")
         started = wait_for(lambda: (t4.get("time-pos") or 0) > 0, 8)
-        time.sleep(2.5)
+        hold(2.5, "measured: 2.5 s in which loop-file inf must hold the GIF")
         pos_held = t4.get("playlist-pos")
         t4.cmd("set_property", "loop-file", "no")
         moved4 = wait_for(lambda: t4.get("playlist-pos") == 1, 4)
@@ -3197,7 +3305,7 @@ def arustiles_part(rig, kb):
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
-            time.sleep(0.3)  # a media library organizer's blob answers a moment later than a local file
+            hold(0.3, "measured: a media library organizer's blob answers a moment later than a local file (simulated)")
             data = path.read_bytes()
             rng = re.match(r"bytes=(\d+)-(\d*)$", self.headers.get("Range", ""))
             try:
@@ -3227,16 +3335,23 @@ def arustiles_part(rig, kb):
     os.link(PICS / "cc0-camera-01.jpg", pic)
     cfg = str(config("arustiles"))
 
-    def shots(w, cells):
+    def lit_row(w, cells):
         x, y, _, _ = window_rect(drv, w.proc.pid)
+        row = []
+        for cell, size in cells:
+            fx, fy, fw, fh = fitted(cell, size)
+            row.append(lit_share(pixels(drv, int(x + fx), int(y + fy), max(1, int(fw)), max(1, int(fh)))))
+        return row
+
+    def shots(w, cells):
+        # first every clip drawn (lit) at its new shape, then four shots 1 s apart: a tile that goes dark
+        # between them (T-221's look) fails the check
+        wait_for(lambda: min(lit_row(w, cells)) >= 0.9, 6)
         out = []
-        for _ in range(4):
-            row = []
-            for cell, size in cells:
-                fx, fy, fw, fh = fitted(cell, size)
-                row.append(lit_share(pixels(drv, int(x + fx), int(y + fy), max(1, int(fw)), max(1, int(fh)))))
-            out.append(row)
-            time.sleep(1.0)
+        for i in range(4):
+            if i:
+                hold(1.0, "measured: four shots over 3 s, a tile that goes dark in between is seen")
+            out.append(lit_row(w, cells))
         return out
 
     # two of the four by default (D-231's 5 minutes; all four read the same on 0.6.77 and 0.6.78):
@@ -3263,7 +3378,7 @@ def arustiles_part(rig, kb):
                 for k in (1, 2, 3):
                     procs.append(Proc([str(BLIK), f"--tile-into={win}", f"--input-ipc-server={socks[k - 1]}",
                                        f"--log-file={logs[k - 1]}", *flags], env))
-                    time.sleep(0.05)
+                    hold(0.05, "measured: a media library organizer's launch, its tiles started 50 ms apart")
                 for k in (1, 2, 3):
                     wait_for(lambda: socks[k - 1].exists(), 10)
                     ip = Ipc(socks[k - 1], timeout=10)
@@ -3274,14 +3389,14 @@ def arustiles_part(rig, kb):
                     if r.get("error") != "success":
                         print(f"      loadlist on tile {k}: {r}", flush=True)
                 ipcs[-1].cmd("set_property", "blik-tiles-layout", "best")
-                up = wait_for(lambda: len(tile_rects(w)[2]) == 3
+                up = wait_for(lambda: len(tile_rects(w)[2]) == 3 and tile_layout(w) == "best"
                               and all((ip.get("time-pos") or 0) > 0.5 for ip in ipcs), 20)
-                time.sleep(2.0)
                 sizes = [ipcs[k].get("width") for k in range(3)]
                 cells = list(zip(tile_rects(w)[2], ARUS_SIZES))
                 beside = shots(w, cells) if up else []
+                laid = tile_rects(w)[2]
                 n.stop()
-                time.sleep(2.0)
+                wait_for(lambda: tile_rects(w)[2] != laid, 6)  # the retile once the window beside is gone
                 cells2 = list(zip(tile_rects(w)[2], ARUS_SIZES))
                 alone = shots(w, cells2) if up else []
                 _, _, ww, wh = window_rect(drv, w.proc.pid)
@@ -3351,9 +3466,10 @@ def churn_log(log, t0, after):
 THUMBFAST = Path.home() / ".local" / "share" / "mpvtender" / "plugins" / "thumbfast" / "thumbfast.lua"
 
 
-def sound_clip(path, size, secs=40, rate=30):
-    """A clip with a sound track (a test picture and a tone): mute has something to act on."""
-    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i", f"testsrc2=s={size}:r={rate}:d={secs}",
+def sound_clip(path, size, secs=40, rate=30, picture="testsrc2"):
+    """A clip with a sound track (a test picture and a tone): mute has something to act on. `picture` is a lavfi
+    source (`color=c=0x404040` a still grey, on which the OSC's bar is seen appearing)."""
+    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i", f"{picture}{':' if '=' in picture else '='}s={size}:r={rate}:d={secs}",
                     "-f", "lavfi", "-i", f"sine=frequency=440:duration={secs}", "-c:v", "libx264", "-preset", "veryfast",
                     "-c:a", "aac", "-shortest", str(path)], check=True, stdin=subprocess.DEVNULL)
 
@@ -3369,8 +3485,8 @@ def mute_part(rig, kb, ptr):
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
     a, b = folder / "a.mkv", folder / "b.mkv"
-    sound_clip(a, "1280x720")
-    sound_clip(b, "960x720")
+    sound_clip(a, "1280x720", picture="color=c=0x404040")
+    sound_clip(b, "960x720", picture="color=c=0x404040")
     profiles = ["plain"]
     if UOSC.is_dir() and THUMBFAST.is_file():
         mpv = folder / "mpv"
@@ -3402,18 +3518,33 @@ def mute_part(rig, kb, ptr):
                 else:
                     rects = [(0.0, 0.0, float(ww), float(wh))]
 
-                def mute_now():
-                    time.sleep(0.8)
+                def mute_now(want, focus=None):
+                    # the focused tile first (its focus line), then its mute (the window socket answers the
+                    # focused tile's); the old fixed 0.8 s is the timeout x 3
+                    if focus is not None:
+                        wait_for(lambda: tile_rects(b_)[0] == focus, 2.4)
+                    wait_for(lambda: ipc.get("mute") is want, 2.4)
                     return ipc.get("mute")
 
-                def click(px, py, settle=0.5):
+                last_click = [0.0]
+
+                def click(px, py, osc=False):
                     if not has_focus(drv, b_):
                         raise RuntimeError(f"mute {shape} {prof}: blik is not focused - click not sent")
-                    ptr.move_to(px, py)
-                    time.sleep(0.15)
-                    ptr.move_to(px + 2, py)  # a second motion: the OSC and uosc wake on movement
-                    time.sleep(settle)
+                    gap = 0.65 - (time.monotonic() - last_click[0])
+                    if gap > 0:
+                        hold(gap, "measured: clicks 0.65 s apart, egui takes two within 0.3 s for a double, "
+                             "three within 0.6 s for a triple")
+                    band = (int(px - 300), int(py - 25), 600, 50)
+                    before = pixels(drv, *band) if osc else None
+                    for dx in (0, 2):  # a second motion: the OSC and uosc wake on movement
+                        n0 = len(b_.out)
+                        ptr.move_to(px + dx, py)
+                        frames_after(b_, n0, 2, 1.0)  # the window ran a frame after the motion
+                    if osc:  # the OSC's bar (uosc's timeline) drawn over the still grey
+                        pixels_until(drv, band, lambda g: moved(g, before) >= 100, 1.5)
                     ptr.click("left")
+                    last_click[0] = time.monotonic()
 
                 def key(k):
                     if not has_focus(drv, b_):
@@ -3422,31 +3553,31 @@ def mute_part(rig, kb, ptr):
 
                 r1 = rects[0]
                 key("m")
-                muted = mute_now()
+                muted = mute_now(True)
                 t0 = ipc.get("time-pos") or 0
                 # the seekbar: the OSC's bottom bar and uosc's timeline sit at the area's bottom
-                click(x + r1[0] + r1[2] * 0.35, y + r1[1] + r1[3] - 22)
-                after_seek = mute_now()
+                click(x + r1[0] + r1[2] * 0.35, y + r1[1] + r1[3] - 22, osc=True)
+                wait_for(lambda: abs((ipc.get("time-pos") or 0) - t0) > 3, 2.4)
+                after_seek = mute_now(True)
                 t1 = ipc.get("time-pos") or 0
                 check(f"mute {shape} {prof}: m mutes, a click on the seekbar seeks and leaves it muted",
                       muted is True and after_seek is True and abs(t1 - t0) > 3, (muted, after_seek, t0, t1))
                 if shape != "tiles":
                     continue
                 r2 = rects[1]
-                click(x + r2[0] + r2[2] / 2, y + r2[1] + r2[3] / 2, settle=0.1)
-                other = mute_now()
-                time.sleep(0.6)  # apart from the first click by more than a double click
-                click(x + r1[0] + r1[2] / 2, y + r1[1] + r1[3] / 2, settle=0.1)
-                back = mute_now()
+                click(x + r2[0] + r2[2] / 2, y + r2[1] + r2[3] / 2)
+                other = mute_now(False, focus=2)
+                click(x + r1[0] + r1[2] / 2, y + r1[1] + r1[3] / 2)
+                back = mute_now(True, focus=1)
                 check(f"mute tiles {prof}: tile 2 gets the sound when focused, tile 1 is still muted when the focus "
                       "comes back", other is False and back is True and tile_rects(b_)[0] == 1,
                       (other, back, tile_rects(b_)[0]))
                 key("m")
-                again = mute_now()
-                click(x + r2[0] + r2[2] / 2, y + r2[1] + r2[3] / 2, settle=0.1)
-                time.sleep(1.4)
-                click(x + r1[0] + r1[2] / 2, y + r1[1] + r1[3] / 2, settle=0.1)
-                kept = mute_now()
+                again = mute_now(False)
+                click(x + r2[0] + r2[2] / 2, y + r2[1] + r2[3] / 2)
+                wait_for(lambda: tile_rects(b_)[0] == 2, 2.4)
+                click(x + r1[0] + r1[2] / 2, y + r1[1] + r1[3] / 2)
+                kept = mute_now(False, focus=1)
                 check(f"mute tiles {prof}: m again gives tile 1 the sound, and it keeps it through a focus move",
                       again is False and kept is False, (again, kept))
             finally:
@@ -3502,7 +3633,7 @@ def tilechurn_part(rig, kb):
             starts.append(time.monotonic())
             procs.append(Proc([str(BLIK), f"--tile-into={win}", f"--input-ipc-server={socks[k]}",
                                f"--log-file={logs[k]}", *flags], env))
-            time.sleep(0.05)
+            hold(0.05, "measured: a media library organizer's launch, its tiles started 50 ms apart")
         for k in range(4):
             wait_for(lambda: socks[k].exists(), 10)
             ip = Ipc(socks[k], timeout=10)
@@ -3516,7 +3647,7 @@ def tilechurn_part(rig, kb):
         up = wait_for(lambda: len(tile_rects(w)[2]) == 4
                       and all((ip.get("time-pos") or 0) > 0.3 for ip in ipcs), 15)
         settled = time.monotonic() + 0.5
-        time.sleep(0.5)
+        hold(0.5, "measured: the reshape count starts 0.5 s after every tile plays (journal 0275)")
         shots = []
         for _ in range(4):
             x, y, _, _ = window_rect(drv, w.proc.pid)
@@ -3528,8 +3659,8 @@ def tilechurn_part(rig, kb):
                     row.append(lit_share(pixels(drv, int(x + fx), int(y + fy), max(1, int(fw)),
                                                 max(1, int(fh)))))
             shots.append(row)
-            time.sleep(1.5)
-        time.sleep(3.0)
+            hold(1.5, "measured: four shots 1.5 s apart through tile 4's file changes")
+        hold(3.0, "measured: 9 s of tile 4's file changes counted in the logs (journal 0275)")
         ended = time.monotonic()
         _, _, ww, wh = window_rect(drv, w.proc.pid)
         got = [churn_log(lg, t0, settled) for lg, t0 in zip(logs, starts)]
@@ -3580,16 +3711,26 @@ def arustiles_view(rig, folder, base, cfg, pic):
         rects = tile_rects(w)[2]
         return (rects[0], ARUS_SIZES[0]) if rects else None
 
+    def lit_now(w):
+        c = view_cell(w)
+        if not c:
+            return None
+        x, y, _, _ = window_rect(drv, w.proc.pid)
+        fx, fy, fw, fh = fitted(*c)
+        return lit_share(pixels(drv, int(x + fx), int(y + fy), max(1, int(fw)), max(1, int(fh))))
+
     def lit4(w):
+        # first the clip drawn (lit) in its new cell, then four shots 1 s apart: a cell that goes dark
+        # between them fails the check
+        wait_for(lambda: (lit_now(w) or 0) >= 0.9, 6)
         out = []
-        for _ in range(4):
-            c = view_cell(w)
-            if not c:
+        for i in range(4):
+            if i:
+                hold(1.0, "measured: four shots over 3 s, a cell that goes dark in between is seen")
+            v = lit_now(w)
+            if v is None:
                 return out
-            x, y, _, _ = window_rect(drv, w.proc.pid)
-            fx, fy, fw, fh = fitted(*c)
-            out.append(lit_share(pixels(drv, int(x + fx), int(y + fy), max(1, int(fw)), max(1, int(fh)))))
-            time.sleep(1.0)
+            out.append(v)
         return out
 
     try:
@@ -3611,7 +3752,6 @@ def arustiles_view(rig, folder, base, cfg, pic):
         pl.write_text(f"{base}h264-1.mkv\n{base}view-pic.jpg\n")
         v.cmd("loadlist", str(pl), "replace")
         up1 = wait_for(lambda: w.lines("blik: tile 1 view up") and len(tile_rects(w)[2]) == 1, 15)
-        time.sleep(2.0)
         alone = lit4(w)
         # two plain tiles join: the view tile's cell shrinks twice
         for k in (2, 3):
@@ -3623,13 +3763,13 @@ def arustiles_view(rig, folder, base, cfg, pic):
             p2 = folder / f"mpv-view-{k}.pl"
             p2.write_text(f"{base}h264-{k}.mkv\n")
             ip.cmd("loadlist", str(p2), "replace")
-            time.sleep(0.5)
+            wait_for(lambda: len(tile_rects(w)[2]) == k, 10)  # this tile in the layout before the next joins
         ipcs[-1].cmd("set_property", "blik-tiles-layout", "best")
-        up3 = wait_for(lambda: len(tile_rects(w)[2]) == 3, 15)
-        time.sleep(3.0)
+        up3 = wait_for(lambda: len(tile_rects(w)[2]) == 3 and tile_layout(w) == "best", 15)
         three = lit4(w)
+        laid = tile_rects(w)[2]
         n.stop()
-        time.sleep(2.0)
+        wait_for(lambda: tile_rects(w)[2] != laid, 6)  # the retile once the window beside is gone
         retiled = lit4(w)
         rects = [tuple(int(c) for c in r) for r in tile_rects(w)[2]]
         check("a media library organizer's view tile (a portrait clip, then a picture): its clip at least 90 % lit alone, after two "
@@ -3718,12 +3858,14 @@ def redraw_part(rig, kb, ptr):
         rects = tile_rects(b)[2]
         return [halves_shown(drv, (wx + r[0], wy + r[1], r[2], r[3]), *t) for r, t in zip(rects, tones)]
 
-    def settled(b, n, label, tones):
+    def drawn_at(b, n, label, tones):
+        # the layout line, then the grabs until every tile shows its two halves; the old fixed 1.5 s is the
+        # timeout, so a tile left with the GPU's leftovers (a picture never gets a new frame) still fails
         laid = wait_for(lambda: len(tile_rects(b)[2]) == n, 8)
-        time.sleep(1.5)
-        got = tiles_shown(b, tones)
+        ok = lambda g: len(g) == n and all(min(s) >= 0.95 for s in g)  # noqa: E731
+        got = wait_for(lambda: (g := tiles_shown(b, tones)) and ok(g) and g, 1.5) or tiles_shown(b, tones)
         check(f"redraw: {label}: every tile drawn at its new shape (>= 95 % of each half its colour)",
-              laid and len(got) == n and all(min(s) >= 0.95 for s in got), got)
+              laid and ok(got), got)
 
     b = Proc([str(BLIK), "--verbose", "--tiles", "--config", cfg, f"--input-ipc-server={win}"], env)
     procs.append(b)
@@ -3740,16 +3882,17 @@ def redraw_part(rig, kb, ptr):
         pics = [("red", "white"), ("blue", "white")]
         # the portrait picture reports its shape after the layout's first 16:9 guess: both tiles reshape
         wait_for(lambda: any(r[2] < r[3] for r in tile_rects(b)[2]), 8)
-        settled(b, 2, "two pictures, the second's shape known", pics)
+        drawn_at(b, 2, "two pictures, the second's shape known", pics)
         helper(3, str(folder / "lw.mkv"))
         ipc3 = Ipc(socks[2], timeout=10)
-        settled(b, 3, "a helper adds a clip", pics + [("lime", "white")])
+        drawn_at(b, 3, "a helper adds a clip", pics + [("lime", "white")])
         for k in range(2):
+            lay = tile_layout(b)
             tap(b, "alt+l")
-            time.sleep(0.5)
-            settled(b, 3, f"alt+l ({k + 1})", pics + [("lime", "white")])
+            wait_for(lambda: tile_layout(b) != lay, 1.5)  # the next layout's line
+            drawn_at(b, 3, f"alt+l ({k + 1})", pics + [("lime", "white")])
         ipc3.cmd("quit")
-        settled(b, 2, "the clip's tile quits", pics)
+        drawn_at(b, 2, "the clip's tile quits", pics)
     finally:
         if ipc3:
             ipc3.close()
@@ -3775,13 +3918,15 @@ def redraw_part(rig, kb, ptr):
             vh = vw * 9 / 16
             return halves_shown(drv, (x + (w - vw) / 2, y + (h - vh) / 2, vw, vh), "yellow", "blue")
 
-        time.sleep(1.0)
-        check("redraw: the paused clip in the viewer", min(video_shown()) >= 0.95, video_shown())
+        shown = wait_for(lambda: (g := video_shown()) and min(g) >= 0.95 and g, 3.0) or video_shown()
+        check("redraw: the paused clip in the viewer", min(shown) >= 0.95, shown)
         for size in ("1600 900", "1200 1000"):
+            was = window_rect(drv, v.proc.pid)[2:]
             subprocess.run(["swaymsg", f"[pid={v.proc.pid}] floating enable, resize set {size}"], env=drv,
                            capture_output=True, check=True)
-            time.sleep(1.5)
-            got = video_shown()
+            wait_for(lambda: window_rect(drv, v.proc.pid)[2:] != was, 3)  # sway's new size
+            # the old fixed 1.5 s is the timeout: a paused clip gets no new frame to hide leftovers
+            got = wait_for(lambda: (g := video_shown()) and min(g) >= 0.95 and g, 1.5) or video_shown()
             check(f"redraw: the paused clip, its window resized to {size.replace(' ', 'x')}: drawn at the new "
                   "size", min(got) >= 0.95 and ipc.get("pause") is True, (got, window_rect(drv, v.proc.pid)))
     finally:
@@ -3857,7 +4002,7 @@ def edl_part(rig, kb):
     b, ipc = opened(url)
     try:
         refused = wait_for(lambda: b.lines("blik: edl refused: the EDL names a URL"), 10)
-        time.sleep(1.0)
+        hold(1.0, "measured: 1 s after the refusal in which libmpv must not open the EDL")
         check("an EDL naming a URL is refused before libmpv opens it (no time-pos)",
               refused and ipc.get("time-pos") is None, (b.lines("blik: edl"), ipc.get("time-pos")))
         # H-88's key: q closes blik on a refused EDL too (no libmpv core was made)
@@ -3965,14 +4110,16 @@ def containers_part(rig, kb):
             ipc.cmd("set_property", "pause", True)
             ipc.cmd("set_property", "ab-loop-a", 0.5)
             ipc.cmd("set_property", "ab-loop-b", 2.5)
-            time.sleep(0.3)
+            wait_for(lambda: ipc.get("pause") is True and ipc.get("ab-loop-a") == 0.5
+                     and ipc.get("ab-loop-b") == 2.5, 0.9)
             for key in keys:
                 n = len(b.lines("blik: video tool "))
                 for k in ("alt+x", key):
                     if not has_focus(drv, b):
                         raise RuntimeError(f"blik is not focused - {k} not sent")
+                    n0 = len(b.out)
                     kb.tap(k)
-                    time.sleep(0.4)
+                    key_taken(b, n0, 1.2)
                 wait_for(lambda n=n: any(" made " in x or " failed: " in x or " refused: " in x
                                          for x in b.lines("blik: video tool ")[n:]), 60)
                 done = [x for x in b.lines("blik: video tool ")[n:]
@@ -4167,7 +4314,7 @@ def info_part(rig, kb):
                 check(f"{name}: i shows blik's overlay; its lines equal mpv --no-config's and the core's hwdec",
                       bool(lines) and "blik: info on" in b.out[mark:] and not missing and len(want) >= 4,
                       (missing, got))
-                time.sleep(2.0)
+                hold(2.0, "measured: 2 s of window frames while the overlay shows")
                 gaps = sorted(frame_gaps(b, start + 300))
                 p95 = gaps[int(len(gaps) * 0.95) - 1] if gaps else None
                 check(f"{name}: the window's frames keep their pace while it shows (95 % of gaps under 33 ms)",
@@ -4176,16 +4323,14 @@ def info_part(rig, kb):
                 tap("i")
                 hidden = wait_for(lambda: "blik: info off" in b.out[mark:], 3)
                 ipc.cmd("set_property", "pause", True)
-                time.sleep(0.8)
+                wait_for(lambda: ipc.get("pause") is True, 2.4)
                 x, y, ww, wh = window_rect(drv, b.proc.pid)
                 region = (x + 10, y + 10, min(600, ww - 20), min(400, wh - 20))
-                before = pixels(drv, *region)
+                before = settled(drv, region, 2.4)  # the paused picture, two grabs alike
                 tap("shift+i")
-                time.sleep(1.2)
-                stats = differ(before, pixels(drv, *region))
+                stats = differ(before, pixels_until(drv, region, lambda g: differ(before, g) > 3, 3.6))
                 tap("shift+i")
-                time.sleep(1.2)
-                gone = differ(before, pixels(drv, *region))
+                gone = differ(before, pixels_until(drv, region, lambda g: differ(before, g) < 1.5, 3.6))
                 check(f"{name}: i hides it; shift+i turns mpv's stats page on and off",
                       hidden and stats > 3 and gone < 1.5 and "blik: info on" not in b.out[mark:],
                       (hidden, round(stats, 2), round(gone, 2)))
@@ -4199,7 +4344,7 @@ def info_part(rig, kb):
              rig.env_for("blik-video-info-picture", fresh=True))
     try:
         wait_for(lambda: has_focus(drv, b), 15)
-        time.sleep(0.5)
+        frames_after(b, 0, 2, 5)  # the picture's first frame on screen
         mark = len(b.out)
         if not has_focus(drv, b):
             raise RuntimeError("info picture: blik is not focused - i not sent")
@@ -4252,10 +4397,11 @@ def tileorder_part(rig, kb):
 
     def focus_on(n):
         for _ in range(4):
-            if tile_rects(w)[0] == n:
+            was = tile_rects(w)[0]
+            if was == n:
                 return
             tap("Tab")
-            time.sleep(0.5)
+            wait_for(lambda: tile_rects(w)[0] != was, 1.5)
 
     try:
         wipc = Ipc(win, timeout=10)
@@ -4356,12 +4502,13 @@ def tilesize_part(rig, kb):
         own[1].cmd("set_property", "pause", True)
         own[2].cmd("set_property", "mute", True)
         for _ in range(4):
-            if tile_rects(w)[0] == 1:  # tile 1 (the verbose focus is a tile's number)
+            was = tile_rects(w)[0]
+            if was == 1:  # tile 1 (the verbose focus is a tile's number)
                 break
             tap("Tab")
-            time.sleep(0.5)
-        time.sleep(0.5)
+            wait_for(lambda: tile_rects(w)[0] != was, 1.5)
         state = lambda: [(o.get("pause"), o.get("mute")) for o in own]  # noqa: E731
+        wait_for(lambda: state()[1:] == [(True, False), (False, True)], 1.5)  # tile 2 paused, tile 3 muted
         mark = len(w.out)
         tap("alt+Return")
         held = wait_for(lambda: state()[1:] == [(True, True), (True, True)], 3)
@@ -4374,8 +4521,12 @@ def tilesize_part(rig, kb):
               back, (during, state()))
         widths = []
         for k in range(6):
+            was, n0 = label(), len(w.out)
             tap("alt+bracketright")
-            time.sleep(0.6)
+            if k < 5:  # each step a new share line
+                wait_for(lambda: label() != was, 1.8)
+            else:  # share80 is the last: the key's frame ran, the share is still the same
+                key_done(w, n0, 1.8)
             widths.append((label(), tile_rects(w)[2][0][2] if tile_rects(w)[2] else None))
         names = [x[0] for x in widths]
         # the big tile's width grows until its height fits the window (a 16:9 tile in a 16:10 window
@@ -4385,13 +4536,16 @@ def tilesize_part(rig, kb):
               names == ["share50", "share60", "share67", "share75", "share80", "share80"]
               and all(px[i] <= px[i + 1] for i in range(5)) and px[2] > px[0] and tile_rects(w)[0] == 1, widths)
         for k in range(5):
+            was = label()
             tap("alt+bracketleft")
-            time.sleep(0.4)
+            wait_for(lambda: label() != was, 1.2)  # share80 75 67 60 50 then the layout
         back_to = label()
+        was = label()
         tap("alt+bracketright")
-        time.sleep(0.5)
+        wait_for(lambda: label() != was, 1.5)
+        was = label()
         tap("alt+l")
-        time.sleep(0.5)
+        wait_for(lambda: label() != was, 1.5)
         check("tilesize: alt+[ steps back to the layout; alt+l from a share returns to the layout it left",
               back_to == "grid" and label() == "grid", (back_to, label()))
         mark = len(w.out)
@@ -4453,19 +4607,20 @@ def tileinfo_part(rig, kb):
         wait_for(lambda: all((o.get("time-pos") or -1) > 1.0 for o in own), 20)
         wait_for(lambda: has_focus(drv, w), 10)
         for _ in range(4):
-            if focus() == 1:
+            was = focus()
+            if was == 1:
                 break
             tap("Tab")
-            time.sleep(0.5)
+            wait_for(lambda: focus() != was, 1.5)
         tap("ctrl+Tab")
         nxt = wait_for(lambda: focus() == 2, 3)
         tap("ctrl+shift+Tab")
         back = wait_for(lambda: focus() == 1, 3)
         check("tileinfo: ctrl+Tab moves the focus to the next tile, ctrl+shift+Tab back", nxt and back, focus())
         # a media library organizer binds Tab on every tile's own socket (its info panel); here the bind pauses that tile
-        for o in own:
-            o.cmd("keybind", "Tab", "set pause yes")
-        time.sleep(0.3)
+        binds = [o.cmd("keybind", "Tab", "set pause yes").get("error") for o in own]  # the reply: bound
+        if binds != ["success"] * 3:
+            print(f"      keybind replies: {binds}", flush=True)
         tap("Tab")
         bound = wait_for(lambda: own[0].get("pause") is True, 3)
         stayed = focus() == 1
@@ -4488,17 +4643,15 @@ def tileinfo_part(rig, kb):
         tap("i")
         off = wait_for(lambda: "blik: info off" in w.out[mark:], 3)
         own[2].cmd("set_property", "pause", True)
-        time.sleep(0.8)
+        wait_for(lambda: own[2].get("pause") is True, 2.4)
         x, y, _, _ = window_rect(drv, w.proc.pid)
         rx, ry, rw, rh = tile_rects(w)[2][2]
         region = (int(x + rx + 10), int(y + ry + 10), int(min(400, rw - 20)), int(min(250, rh - 20)))
-        before = pixels(drv, *region)
+        before = settled(drv, region, 2.4)  # the paused tile, two grabs alike
         tap("shift+i")
-        time.sleep(1.2)
-        stats = differ(before, pixels(drv, *region))
+        stats = differ(before, pixels_until(drv, region, lambda g: differ(before, g) > 3, 3.6))
         tap("shift+i")
-        time.sleep(1.2)
-        gone = differ(before, pixels(drv, *region))
+        gone = differ(before, pixels_until(drv, region, lambda g: differ(before, g) < 1.5, 3.6))
         check("tileinfo: i hides it; shift+i turns mpv's stats page on and off on the focused tile",
               off and stats > 3 and gone < 1.5, (off, round(stats, 2), round(gone, 2)))
     finally:
@@ -4784,6 +4937,54 @@ def file_video(path, since):
     return bool(video), lines
 
 
+SLEEP_OK = {("pixels_until",), ("settled",), ("hold",)}  # the module's polls inside a wait, and the measured sleep
+
+
+def sleep_guard(src):
+    """D-290: every sleep in `src` outside the module's waits (`pixels_until`, `settled`) and `hold`, and every
+    `hold` whose reason is not a 'measured: ...' literal, as 'line N: what'. A nested def of the same name does not
+    count: only the module-level helpers may sleep."""
+    bad = []
+
+    def reason(call):
+        why = call.args[1] if len(call.args) > 1 else next((k.value for k in call.keywords if k.arg == "why"), None)
+        if isinstance(why, ast.JoinedStr) and why.values:
+            why = why.values[0]
+        return why.value if isinstance(why, ast.Constant) and isinstance(why.value, str) else ""
+
+    def walk(node, path):
+        for ch in ast.iter_child_nodes(node):
+            sub = path + (ch.name,) if isinstance(ch, (ast.FunctionDef, ast.AsyncFunctionDef)) else path
+            if isinstance(ch, ast.Call):
+                f = ch.func
+                if ((isinstance(f, ast.Attribute) and f.attr == "sleep") or (isinstance(f, ast.Name) and f.id == "sleep")) \
+                        and path not in SLEEP_OK:
+                    bad.append(f"line {ch.lineno}: a bare sleep in {'.'.join(path) or 'the module'}")
+                if isinstance(f, ast.Name) and f.id == "hold" and not reason(ch).startswith("measured: "):
+                    bad.append(f"line {ch.lineno}: a hold without a 'measured: ...' reason")
+            walk(ch, sub)
+
+    walk(ast.parse(src), ())
+    return bad
+
+
+def sleep_selftest():
+    """SELFTEST=1: this file passes the guard; a planted bare sleep, a nested `settled` that sleeps and a hold
+    without its reason each fail it."""
+    src = Path(__file__).read_text()
+    cases = [("this file", src, 0),
+             ("a planted bare sleep", src + "\n\ndef planted():\n    time.sleep(0.4)\n", 1),
+             ("a nested settled that sleeps", src + "\n\ndef part():\n    def settled():\n        time.sleep(1)\n", 1),
+             ("a hold without its reason", src + "\n\ndef part2():\n    hold(0.5, 'settle')\n", 1)]
+    failed = 0
+    for name, text, want in cases:
+        got = sleep_guard(text)
+        ok = len(got) == want
+        failed += not ok
+        print(f"{'PASS' if ok else 'FAIL'}  sleep guard: {name}  -- {got or 'clean'}")
+    return failed
+
+
 def rule_b_selftest():
     """SELFTEST=1: synthetic diffs through `touched_items` (D-284, D-289)."""
     old = "use x;\nfn image_a() {\n    let a = 1;\n}\nfn play_video() {\n    let v = 2;\n}\n"
@@ -4911,7 +5112,11 @@ def part_pick():
 
 def main():
     if os.environ.get("SELFTEST"):
-        return rule_b_selftest()
+        return 1 if sleep_selftest() + rule_b_selftest() else 0
+    bare = sleep_guard(Path(__file__).read_text())
+    if bare:
+        print("a check waits on its event, never a fixed sleep (D-290):\n  " + "\n  ".join(bare), file=sys.stderr)
+        return 2
     run, skipped = part_pick()
     if os.environ.get("DRY"):
         for name, why in run:
