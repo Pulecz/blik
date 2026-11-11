@@ -5294,27 +5294,50 @@ def clipzoom_part(rig, kb, ptr):
         x, y, w, h = rect
         return x + s[0] * w, y + s[1] * h
 
-    misses = []
+    def edges(g, ww, rect, share, axis):
+        """Tile shares of the strong luma steps along the tile's row (axis 0) or column (axis 1) at `share`, clear
+        of the focus outline and of mpv's OSC at a tile's bottom."""
+        x, y, w, h = rect
+        n = int(w if axis == 0 else h)
+
+        def lum(k):
+            a, b = (x + k, y + share * h) if axis == 0 else (x + share * w, y + k)
+            o = (int(b) * ww + int(a)) * 3
+            return sum(g[o:o + 3]) / 3
+        vals = [lum(k) for k in range(n)]
+        lo, hi = int(0.05 * n), int(0.9 * n)
+        out, k = [], lo
+        while k < hi:
+            if abs(vals[k + 2] - vals[k - 2]) > 80:
+                j = k
+                while j < hi and abs(vals[j + 2] - vals[j - 2]) > 80:
+                    j += 1
+                out.append((k + j) / 2 / n)
+                k = j + 1
+            else:
+                k += 1
+        return out
 
     def matches(g0, g1, ww, rect, centre, z, shift=(0.0, 0.0)):
-        """Of the flat sample points of `rect`: (matched, compared) between the zoomed grab `g1` at r and the
-        unzoomed `g0` at the source point centre + (r - centre - shift) / 2^z (shift in shares of the tile)."""
-        misses.clear()
+        """(matched, edges): of the strong edges along five rows and five columns of the zoomed grab `g1`, those
+        with an edge of the unzoomed `g0` within 3 of g0's pixels at the source point centre + (r - centre -
+        shift) / 2^z (shares of the tile). An edge is placed to a pixel, where a flat colour area matches at any
+        zoom (a grab at 0.8 passed for 1.0 that way)."""
+        x, y, w, h = rect
         good = n = 0
-        for r in points:
-            s = tuple(centre[k] + (r[k] - centre[k] - shift[k]) / 2 ** z for k in range(2))
-            if not (0.05 < s[0] < 0.95 and 0.05 < s[1] < 0.95):
-                continue
-            # the same source area on both sides: a 7x7 patch zoomed is 7 / 2^z pixels unzoomed
-            m1, f1 = patch(g1, ww, *at(rect, r), 3)
-            m0, f0 = patch(g0, ww, *at(rect, s), max(1, round(3 / 2 ** z)))
-            if f1 > 40 or f0 > 40:  # an edge: a sub-pixel there decides, never a fair read
-                continue
-            n += 1
-            d = max(abs(m1[k] - m0[k]) for k in range(3))
-            good += d <= 16
-            if d > 16:
-                misses.append((r, round(d)))
+        for axis, size in ((0, w), (1, h)):
+            o = 1 - axis
+            for share in (0.2, 0.35, 0.5, 0.65, 0.8):
+                s_line = centre[o] + (share - centre[o] - shift[o]) / 2 ** z
+                if not 0.1 < s_line < 0.9:
+                    continue
+                e0 = edges(g0, ww, rect, s_line, axis)
+                for e1 in edges(g1, ww, rect, share, axis):
+                    s = centre[axis] + (e1 - centre[axis] - shift[axis]) / 2 ** z
+                    if not 0.08 < s < 0.88:
+                        continue
+                    n += 1
+                    good += any(abs(s - f) * size <= 3 for f in e0)
         return good, n
 
     def alike(g, ww, ra, rb):
@@ -5329,28 +5352,11 @@ def clipzoom_part(rig, kb, ptr):
         return g1, res
 
     def all_match(res):
-        return all(n >= 8 and good >= 0.9 * n for good, n in res)
+        return all(n >= 6 and good >= 0.9 * n for good, n in res)
 
-    def moved_by(g0, g1, ww, rect):
-        """The picture's measured move from grab g0 to g1 in tile `rect`, in window pixels: the offset (dx, dy)
-        under which the most sample points of g1 match g0 at r - (dx, dy), and that count."""
-        x, y, w, h = rect
-        grid = [(x + (0.1 + 0.8 * i / 11) * w, y + (0.1 + 0.8 * j / 7) * h) for i in range(12) for j in range(8)]
-
-        def px(g, a, b):
-            o = (int(b) * ww + int(a)) * 3
-            return g[o:o + 3]
-
-        def score(d):
-            n = 0
-            for a, b in grid:
-                sa, sb = a - d[0], b - d[1]
-                if x <= sa < x + w and y <= sb < y + h:
-                    n += max(abs(c1 - c0) for c1, c0 in zip(px(g1, a, b), px(g0, sa, sb))) <= 16
-            return n
-        top = max(((dx, dy) for dx in range(-240, 81, 4) for dy in range(-160, 81, 4)), key=score)
-        top = max(((top[0] + i, top[1] + j) for i in range(-4, 5) for j in range(-4, 5)), key=score)
-        return top, score(top), len(grid)
+    def none_match(res):
+        """The control: the same grab against a zoom 0.2 off matches at most half its edges in every tile."""
+        return all(good <= 0.5 * n for good, n in res)
 
     try:
         wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ up")) == 4 and len(tile_rects(b)[2]) == 4, 20)
@@ -5376,10 +5382,12 @@ def clipzoom_part(rig, kb, ptr):
                 got.append(max(alike(g1, ww, rects[0], rects[k]) for k in (1, 3)))
                 return all_match(got[0][1]) and got[-1] <= 3
             wait_for(ready, 4)
-            out.append((label, line, got[0][1], got[-1]))
+            g1 = got[0][0]
+            control = [matches(g0, g1, ww, r, (0.5, 0.5), z - 0.2) for r in rects]
+            out.append((label, line, got[0][1], got[-1], "control", control))
         check("clipzoom: Alt++ zooms every tile about its centre at 2x and 4x, the same source pixel at the "
-              "same place, the source's three tiles alike",
-              all(line and all_match(res) and same <= 3 for _, line, res, same in out), out)
+              "same place, the source's three tiles alike (a zoom 0.2 off fails the same grab)",
+              all(line and all_match(res) and same <= 3 and none_match(c) for _, line, res, same, _, c in out), out)
         n0 = tap("alt+BackSpace")
         reset = wait_for(lambda: "blik: clip view zoom 0.00 pan 0.000 0.000" in b.out[n0:], 5)
         back = [None]
@@ -5434,9 +5442,7 @@ def clipzoom_part(rig, kb, ptr):
             for name, g in (("before", gq), ("after", grab()[0])):
                 (folder / f"drag-{name}.ppm").write_bytes(b"P6 %d %d 255\n" % (ww, wh) + bytes(g))
         check("clipzoom: a Ctrl+drag pans every tile by the drag", dragged and all_match(got[0]),
-              (dragged, got[0], before, b.lines("blik: clip view zoom")[-1:], misses[:8],
-               "moved", [moved_by(gq, grab()[0], ww, r) for r in rects[:2]], "drag", (dx, dy), "rects", rects[:2],
-               "mpv", [ipc.get(k) for k in ("video-zoom", "video-pan-x", "video-pan-y")]))
+              (dragged, got[0], before, b.lines("blik: clip view zoom")[-1:]))
         tap("alt+BackSpace")
         wait_for(lambda: b.lines("blik: clip view zoom")[-1].startswith("blik: clip view zoom 0.00"), 5)
         # the flash: the encode's tile (place 3) focused, `b` held

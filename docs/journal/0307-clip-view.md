@@ -31,6 +31,13 @@ reference's in place, the way `b` blinks in blik's still-picture compare.
   much smaller its fitted picture is than the reference's.
 - **Why the keys stop at blik.** mpv's own Ctrl+wheel and Ctrl+drag run its positioning script,
   which would zoom or pan only the tile under the pointer and break the comparison.
+- **How the part checks a zoom.** The part's clips are large flat colour areas with a barcode band.
+  Comparing colours at points passed a picture drawn at the wrong zoom: a flat area matches at any
+  nearby zoom (testpc: a grab with 8 of the 10 wheel notches drawn passed as 2x, and the drag check
+  then compared against that stale picture). The part now finds the sharp edges along five rows and
+  five columns of each zoomed tile and requires each to sit within 3 pixels of where the unzoomed
+  picture puts it. The same grab checked against a zoom 0.2 off must fail (2-3 of 10 edges match),
+  so the check can tell the zooms apart.
 - **A wheel event can be two notches.** When the wheel turns fast, one window frame can carry two
   notches as one event; blik zooms by the event's size, never a fixed step per event.
 
