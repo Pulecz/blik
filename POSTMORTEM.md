@@ -46,6 +46,17 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-11 - a clip screen shown again ran from frame 0 to its frame on the owner's screen (short)
+- What failed: 0.6.87's package showed a clip screen's return as its first frame and a run up to
+  the frame left; T-217's done-when ("resumes where it was left") read as met.
+- Caught by: the owner in h129 step 2c: "it went from first frame and paused at the stopped one".
+- Cause: the barrier waited for the right frame before play, but nothing hid what the cores drew
+  on the way (a file loads at frame 0; the walk stepped up to 30 single frames); clipsync checked
+  only the end state after the show line.
+- Fix: 4cb0d22 (no clip picture until the show barrier meets; a show op seeks straight), shipped
+  in 0.6.88; clipsync now reads every capture from the key to the show line.
+- Lesson: a transition's check watches the screen DURING the transition, not only its end state.
+
 ## 2026-11-11 - the headless suites were built on fixed sleeps and grew to 12 minutes a release
 
 ### Trigger / symptom
