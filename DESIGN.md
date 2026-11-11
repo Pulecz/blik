@@ -3183,6 +3183,35 @@ and then crf1 vs crf3, every option".
     `--clip-screens FILE` or a socket.
   - The tiles window's own properties are one list in blik-core (`Prop::is_window_own`): T-216's
     socket bug was a second hand-kept list that missed `blik-clip-screen`.
+- **T-217 built (journal 0306, 2026-11-11, D-296):** one transport for a clip screen.
+  - On clip screens mpv's default transport keys are blik's for every tile at once, whatever a
+    user's input.conf binds: Space / p pause and play, `.` / `,` one frame forward / back, Left /
+    Right 5 s and Up / Down 60 s made exact, `[` `]` `{` `}` the speed (x 1/1.1, 1.1, 0.5, 2),
+    Backspace speed 1, `l` the A-B loop (A, then B, then off; off and A alone loop to the clip's
+    end). Without screens these keys stay the tile's mpv's.
+  - An op names a frame (position x fps, ffmpegger's clips: one rate, timestamps from 0). Each core
+    walks there: native `frame-step` up to 30 frames forward, an exact seek back or further. A
+    barrier waits until every tile has DRAWN that frame: its position there, not seeking, a frame
+    drawn since the op, then drawn once more (the update flag, then the render; never the position
+    alone, S29c). Then every core plays again in one window frame. A pause snaps: every core
+    paused, 120 ms to settle, the furthest frame the target. 6 s unmet: reported `(not met)`, and the
+    transport goes on.
+  - The loop is blik's: the reference at B pauses every core, sends them to A through the barrier,
+    and resumes them. The whole clip loops by default, so a screen never ends playing.
+  - A core of a clip screen starts paused with `keep-open=yes` and `framedrop=` `[video]
+    clip_framedrop` ("no" by default, "vo" mpv's own; D-296). Its position counts only once its new
+    file loaded (a `FILE_LOADED` count): a reused core reports the old file's for a moment.
+  - D-292: once a tile's transfer is known (`video-params/gamma`), pq or hlg sets `hwdec=no`; a
+    barrier waits until `hwdec-current` says no, so the decoder restart never falls mid-play.
+  - A screen left keeps its frame, playing or paused, speed and loop; shown again it goes back
+    there through the barrier, paused or playing as it was; one left paused on its last frame
+    starts from frame 0 (the owner, h128).
+  - The window socket on clip screens: `set pause`, `cycle pause`, `seek` (relative or absolute;
+    a percent seek goes on to the focused tile), `frame-step`, `frame-back-step` and `set speed` are
+    the screen's ops; `time-pos` (get and observe) is the reference's.
+  - `--verbose`: `blik: clip transport OP: spread S frames, T ms[ (not met)], frame F`, `blik: clip
+    drops OP: D1 D2 ...` (each core's `frame-drop-count` since the op began, summed per rise),
+    `blik: clip tile N decoder: HDR, in software (D-292)` or `SDR`.
 
 ## 28. List filter, colour order and rename from the GUI (T-200, T-232, T-227; D-279 .. D-281)
 Ruled 2026-11-10 at the 0.6.83 plan's start. Searches: none new (areas blik has: the XMP

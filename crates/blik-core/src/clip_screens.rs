@@ -141,6 +141,157 @@ pub fn parse(
     Ok(screens)
 }
 
+/// One transport op on a clip screen (T-217, D-296): mpv's default key for it, or the socket.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Op {
+    /// Space / p: pause or play.
+    Toggle,
+    /// The socket's `set pause`: true pauses, false plays.
+    Pause(bool),
+    /// `.` / `,`: frames forward (+) or back (-), paused after.
+    Step(i64),
+    /// Left / Right / Up / Down: seconds from the reference's position, made exact.
+    Seek(f64),
+    /// The socket's absolute seek: seconds from the clip's start, exact.
+    SeekTo(f64),
+    /// `[` `]` `{` `}`: the speed multiplied by this.
+    SpeedMul(f64),
+    /// Backspace, the socket's `set speed`: the speed set to this.
+    SpeedSet(f64),
+    /// `l`: the A-B loop's next state.
+    Loop,
+}
+
+/// The op mpv 0.41's default input.conf binds to a key (blik's mpv key name), on clip screens blik's
+/// for every tile at once. `{` / `}` arrive as Shift+[ / Shift+] (blik names the key, not the symbol).
+pub fn op_for_key(name: &str) -> Option<Op> {
+    Some(match name {
+        "SPACE" | "p" => Op::Toggle,
+        "." => Op::Step(1),
+        "," => Op::Step(-1),
+        "RIGHT" => Op::Seek(5.0),
+        "LEFT" => Op::Seek(-5.0),
+        "UP" => Op::Seek(60.0),
+        "DOWN" => Op::Seek(-60.0),
+        "[" => Op::SpeedMul(1.0 / 1.1),
+        "]" => Op::SpeedMul(1.1),
+        "{" | "Shift+[" => Op::SpeedMul(0.5),
+        "}" | "Shift+]" => Op::SpeedMul(2.0),
+        "BS" => Op::SpeedSet(1.0),
+        "l" => Op::Loop,
+        _ => return None,
+    })
+}
+
+/// mpv's speed range.
+pub const SPEED_MIN: f64 = 0.01;
+pub const SPEED_MAX: f64 = 100.0;
+
+/// The speed after a speed op; any other op leaves it.
+pub fn speed_after(now: f64, op: Op) -> f64 {
+    match op {
+        Op::SpeedMul(m) => (now * m).clamp(SPEED_MIN, SPEED_MAX),
+        Op::SpeedSet(v) => v.clamp(SPEED_MIN, SPEED_MAX),
+        _ => now,
+    }
+}
+
+/// A position in seconds as a frame number (ffmpegger's clips: one frame rate, timestamps from 0).
+pub fn frame_of(secs: f64, fps: f64) -> i64 {
+    (secs * fps).round() as i64
+}
+
+/// A frame number as the seconds an exact seek lands on it.
+pub fn secs_of(frame: i64, fps: f64) -> f64 {
+    frame as f64 / fps
+}
+
+/// The last frame of a clip of `duration` seconds.
+pub fn last_frame(duration: f64, fps: f64) -> i64 {
+    ((duration * fps).round() as i64 - 1).max(0)
+}
+
+/// The A-B loop over every tile (`l`): the whole clip by default, then A set (A to the end), then A and B,
+/// then the whole clip again. Frames.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AbLoop {
+    #[default]
+    Whole,
+    A(i64),
+    Ab(i64, i64),
+}
+
+impl AbLoop {
+    /// The next state with `l` pressed at frame `at`: B before A swaps them, B on A is one frame later.
+    pub fn next(self, at: i64) -> AbLoop {
+        match self {
+            AbLoop::Whole => AbLoop::A(at),
+            AbLoop::A(a) if at == a => AbLoop::Ab(a, a + 1),
+            AbLoop::A(a) => AbLoop::Ab(a.min(at), a.max(at)),
+            AbLoop::Ab(..) => AbLoop::Whole,
+        }
+    }
+
+    /// The frames played over and over, `last` the clip's last frame.
+    pub fn range(self, last: i64) -> (i64, i64) {
+        match self {
+            AbLoop::Whole => (0, last),
+            AbLoop::A(a) => (a.min(last), last),
+            AbLoop::Ab(a, b) => (a.min(last), b.min(last)),
+        }
+    }
+}
+
+/// A core's dropped frames summed over reads (S29b, S29c): mpv's `frame-drop-count` restarts at some
+/// seeks, so a rise is new drops and a fall is a restart whose new value is all new.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DropSum {
+    last: Option<i64>,
+    pub total: i64,
+}
+
+impl DropSum {
+    /// Take a read; returns the drops new since the last one (the first read counts whole).
+    pub fn read(&mut self, now: i64) -> i64 {
+        let new = match self.last {
+            Some(p) if now >= p => now - p,
+            _ => now,
+        };
+        self.last = Some(now);
+        self.total += new;
+        new
+    }
+}
+
+/// The most frames forward a core walks by native steps; further, and every move back, is an exact seek
+/// (a step back decodes from the keyframe as a seek does; S29b).
+pub const STEP_MAX: i64 = 30;
+
+/// How a core gets from frame `now` to `want`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Move {
+    There,
+    Step,
+    Seek,
+}
+
+pub fn move_for(now: i64, want: i64) -> Move {
+    if now == want {
+        Move::There
+    } else if want > now && want - now <= STEP_MAX {
+        Move::Step
+    } else {
+        Move::Seek
+    }
+}
+
+/// The frames between the furthest-apart tiles; None while any is unknown.
+pub fn spread(frames: &[Option<i64>]) -> Option<i64> {
+    let known: Option<Vec<i64>> = frames.iter().copied().collect();
+    let known = known?;
+    Some(known.iter().max()? - known.iter().min()?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -151,6 +302,66 @@ mod tests {
 
     fn labels(s: &Screen) -> Vec<&str> {
         s.iter().map(|c| c.label.as_str()).collect()
+    }
+
+    #[test]
+    fn transport_keys_are_mpvs_defaults() {
+        assert_eq!(op_for_key("SPACE"), Some(Op::Toggle));
+        assert_eq!(op_for_key("p"), Some(Op::Toggle));
+        assert_eq!(op_for_key(","), Some(Op::Step(-1)));
+        assert_eq!(op_for_key("UP"), Some(Op::Seek(60.0)));
+        assert_eq!(op_for_key("Shift+["), Some(Op::SpeedMul(0.5)));
+        assert_eq!(op_for_key("BS"), Some(Op::SpeedSet(1.0)));
+        assert_eq!(op_for_key("q"), None);
+        // 0.25x is `{` twice, back to 1 with Backspace; mpv's range holds
+        let s = speed_after(speed_after(1.0, Op::SpeedMul(0.5)), Op::SpeedMul(0.5));
+        assert!((s - 0.25).abs() < 1e-9);
+        assert_eq!(speed_after(s, Op::SpeedSet(1.0)), 1.0);
+        assert_eq!(speed_after(80.0, Op::SpeedMul(2.0)), SPEED_MAX);
+        assert_eq!(speed_after(3.0, Op::Toggle), 3.0);
+    }
+
+    #[test]
+    fn frames_seconds_and_the_last_frame() {
+        assert_eq!(frame_of(4.0, 24.0), 96);
+        assert_eq!(frame_of(secs_of(97, 23.976), 23.976), 97);
+        assert_eq!(last_frame(10.0, 24.0), 239);
+        assert_eq!(last_frame(0.0, 24.0), 0);
+    }
+
+    #[test]
+    fn the_ab_loop_cycles_whole_a_ab_whole() {
+        let l = AbLoop::default();
+        assert_eq!(l.range(239), (0, 239));
+        let a = l.next(48);
+        assert_eq!(a, AbLoop::A(48));
+        assert_eq!(a.range(239), (48, 239));
+        assert_eq!(a.next(144), AbLoop::Ab(48, 144));
+        assert_eq!(a.next(10), AbLoop::Ab(10, 48), "B before A swaps them");
+        assert_eq!(a.next(48), AbLoop::Ab(48, 49));
+        assert_eq!(AbLoop::Ab(48, 144).next(5), AbLoop::Whole);
+        assert_eq!(AbLoop::Ab(48, 500).range(239), (48, 239));
+    }
+
+    #[test]
+    fn drops_sum_per_rise_a_fall_is_a_restart() {
+        let mut d = DropSum::default();
+        assert_eq!(d.read(2), 2, "the first read counts whole");
+        assert_eq!(d.read(2), 0);
+        assert_eq!(d.read(5), 3);
+        assert_eq!(d.read(1), 1, "a fall: mpv restarted its count");
+        assert_eq!(d.total, 6);
+    }
+
+    #[test]
+    fn a_core_steps_forward_and_seeks_back_or_far() {
+        assert_eq!(move_for(10, 10), Move::There);
+        assert_eq!(move_for(10, 11), Move::Step);
+        assert_eq!(move_for(10, 10 + STEP_MAX), Move::Step);
+        assert_eq!(move_for(10, 11 + STEP_MAX), Move::Seek);
+        assert_eq!(move_for(10, 9), Move::Seek);
+        assert_eq!(spread(&[Some(4), Some(6), Some(5)]), Some(2));
+        assert_eq!(spread(&[Some(4), None]), None);
     }
 
     #[test]

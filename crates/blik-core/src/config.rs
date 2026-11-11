@@ -487,6 +487,9 @@ pub struct LoadedConfig {
     pub video_tile_sound: TileSound,
     /// `[video] tile_fill` (default "pause"; T-226, D-276): a filled tile pauses and mutes the others.
     pub video_tile_fill_pause: bool,
+    /// `[video] clip_framedrop` (default "no"; T-217, D-296): mpv's `framedrop` on clip screens' cores;
+    /// "no" shows a late frame late instead of skipping it, "vo" is mpv's own default.
+    pub video_clip_framedrop: &'static str,
     /// `[grid] video_slideshow` (default selected; T-139, D-224): which video cell flips through
     /// its keyframes.
     pub grid_video_slideshow: GridSlideshow,
@@ -592,6 +595,7 @@ impl LoadedConfig {
             video_tiles_layout: crate::collage::Layout::Grid,
             video_tile_sound: TileSound::Focused,
             video_tile_fill_pause: true,
+            video_clip_framedrop: "no",
             grid_video_slideshow: GridSlideshow::Selected,
             plugins_ipc: true,
             ipc_server_auto: false,
@@ -818,6 +822,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "tiles_layout",
             "tile_sound",
             "tile_fill",
+            "clip_framedrop",
         ],
     ),
     ("grid", &["video_slideshow"]),
@@ -1112,6 +1117,20 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         label,
         w,
     ) == "pause";
+    cfg.video_clip_framedrop = if section_choice(
+        &table,
+        "video",
+        "clip_framedrop",
+        &["no", "vo"],
+        "no",
+        label,
+        w,
+    ) == "vo"
+    {
+        "vo"
+    } else {
+        "no"
+    };
     cfg.grid_video_slideshow = grid_slideshow_from_toml(&table, label, w);
     cfg.ipc_server_auto =
         section_choice(&table, "ipc", "server", &["off", "auto"], "off", label, w) == "auto";
@@ -3240,6 +3259,12 @@ mod tests {
         assert!(cfg.video_tile_fill_pause);
         let play = parse("[video]\ntile_fill = \"play\"\n", "t");
         assert!(!play.video_tile_fill_pause && play.warnings.is_empty());
+        // T-217 (D-296): clip screens' framedrop, "no" by default, mpv's "vo" when asked
+        assert_eq!(cfg.video_clip_framedrop, "no");
+        let vo = parse("[video]\nclip_framedrop = \"vo\"\n", "t");
+        assert!(vo.video_clip_framedrop == "vo" && vo.warnings.is_empty());
+        let bad = parse("[video]\nclip_framedrop = \"decoder\"\n", "t");
+        assert!(bad.video_clip_framedrop == "no" && !bad.warnings.is_empty());
         // T-170's two (D-229)
         for (name, kind) in [
             ("centre", crate::collage::Layout::Centre),

@@ -1134,6 +1134,7 @@ impl App {
             layout: loaded.video_tiles_layout,
             sound: loaded.video_tile_sound,
             fill_pauses: loaded.video_tile_fill_pause,
+            clip_framedrop: loaded.video_clip_framedrop,
         };
         #[cfg(feature = "video")]
         let video_setup = seed.video_setup.clone();

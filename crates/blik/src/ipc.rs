@@ -918,6 +918,13 @@ impl App {
         }
         // Video tiles (T-161, D-226): the window socket answers for the focused tile, whose mpv has
         // its own list; only `focused` (the window's) and the collage's cells stay blik's.
+        // clip screens (T-217): `time-pos` is the screen's, the reference's position
+        #[cfg(feature = "video")]
+        if matches!(prop, Prop::Other(n) if n == "time-pos") {
+            if let Some(secs) = self.clip_time_pos() {
+                return Some(json!(secs));
+            }
+        }
         #[cfg(feature = "video")]
         if self.video_tiles.is_some() && !prop.is_window_own() {
             return self
@@ -1036,6 +1043,10 @@ impl App {
             }
             let v = self.tile_video(n)?;
             return mpv_line(v, line);
+        }
+        // clip screens (T-217): pause, seek, steps and speed are the screen's, every tile at once
+        if let Some(r) = self.clip_socket(line, parsed) {
+            return Some(r);
         }
         // Video tiles (T-161, D-226): every line goes to the focused tile's mpv (its list, its
         // playback), except what is the window's: `focused`, observing, key bindings, messages, the

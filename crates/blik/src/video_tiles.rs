@@ -13,6 +13,8 @@ use blik_core::{clip_screens, tiles, Command, KeyChord, Mode};
 
 use crate::{color, video, video_path, App};
 
+mod clip_transport;
+
 /// A tile's shape until mpv reports its video's (most videos are 16:9).
 const UNKNOWN_ASPECT: f32 = 16.0 / 9.0;
 
@@ -43,6 +45,8 @@ pub(crate) struct TilesCfg {
     pub(crate) sound: TileSound,
     /// `[video] tile_fill = "pause"` (D-276): a fill pauses and mutes the other tiles.
     pub(crate) fill_pauses: bool,
+    /// `[video] clip_framedrop` (T-217, D-296): mpv's `framedrop` on clip screens' cores.
+    pub(crate) clip_framedrop: &'static str,
 }
 
 /// A tile's own mpv flags (T-178, D-232): the window's command line for its first tiles, a helper's
@@ -118,6 +122,8 @@ struct Tile {
     /// Its clip's place on the screen shown, 0 the reference (T-219): a pick names the clip, not the
     /// tile's place, which alt+b and the moves change (T-225).
     clip: Option<usize>,
+    /// Its part in a clip screen's one transport (T-217).
+    sync: clip_transport::CoreSync,
 }
 
 /// A tile held for another tile's fill: whether it was paused already, and its mute when blik muted it
@@ -147,6 +153,7 @@ impl Tile {
             held: None,
             label: None,
             clip: None,
+            sync: clip_transport::CoreSync::default(),
         }
     }
 
@@ -224,12 +231,16 @@ struct ClipScreens {
     n: u64,
     /// The newest pick: its number, its screen (0-based), the pick.
     last: Option<(u64, usize, clip_screens::Pick)>,
+    /// The screen's one transport (T-217, D-296), and what each screen left behind (h128).
+    tr: clip_transport::Transport,
+    left: Vec<Option<clip_transport::Leave>>,
 }
 
 const NO_SCREENS: &str = "clip screens: none open (blik --clip-screens FILE)";
 
 /// A pick as the socket gives it (T-219): `{"n", "screen", "tile", "label", "path"}` or `{"n",
 /// "screen", "same": true}`, the screen and tile 1-based.
+#[cfg(feature = "ipc")]
 fn pick_json(n: u64, k: usize, pick: &clip_screens::Pick) -> serde_json::Value {
     match pick {
         clip_screens::Pick::Tile { tile, clip } => serde_json::json!({
@@ -652,6 +663,7 @@ impl App {
     }
 
     /// The clips a screen may hold: `[video] tiles`, at most `tiles::MOST` (T-216).
+    #[cfg(feature = "ipc")]
     pub(crate) fn clip_screens_most(&self) -> usize {
         self.tiles_cfg.count.clamp(clip_screens::LEAST, tiles::MOST)
     }
@@ -708,12 +720,16 @@ impl App {
         let mut t = Tiles::new(tiles, Layout::Best, from_viewer, &self.tiles_cfg);
         t.screens = Some(ClipScreens {
             picks: vec![None; screens.len()],
+            left: vec![None; screens.len()],
             list: screens,
             at: 0,
             n: 0,
             last: None,
+            tr: clip_transport::Transport::default(),
         });
         self.video_tiles = Some(t);
+        // every tile from frame 0, then all play together (T-217)
+        self.clip_op_start("show", Some(0), 0, true);
         self.clip_screen_announce();
         Ok(())
     }
@@ -732,7 +748,19 @@ impl App {
         if k == s.at {
             return Ok(());
         }
+        let old = s.at;
+        let leave = self.clip_leave();
+        let Some(s) = self.video_tiles.as_mut().and_then(|t| t.screens.as_mut()) else {
+            return Err(NoScreen::NoneOpen);
+        };
+        if let Some(slot) = s.left.get_mut(old) {
+            *slot = leave;
+        }
         s.at = k;
+        let back = s.left.get(k).copied().flatten();
+        s.tr.speed = back.map_or(1.0, |b| b.speed);
+        s.tr.ab = back.map_or(clip_screens::AbLoop::Whole, |b| b.ab);
+        let speed = format!("{:.6}", s.tr.speed);
         let Some(t) = self.video_tiles.as_mut() else {
             return Err(NoScreen::NoneOpen);
         };
@@ -755,6 +783,10 @@ impl App {
                 tile.files.clone_from(&files);
                 tile.held = None;
                 if let Some(v) = tile.video.as_mut() {
+                    // the new file loads paused at the screen's speed; its old values stop counting
+                    tile.sync.loading(v.loads());
+                    v.set_soon("pause", "yes");
+                    v.set_soon("speed", &speed);
                     if !v.load_list(&files) {
                         errors.push(format!("cannot open: {}", clip.path));
                     }
@@ -771,6 +803,13 @@ impl App {
         t.focus = 0;
         t.sound_for = None;
         t.info = None;
+        // back where it was left, playing or paused as it was; one that had ended from its start (h128)
+        let (want, resume) = match back {
+            Some(b) if !b.ended => (b.frame, b.playing),
+            Some(_) => (0, true),
+            None => (0, true),
+        };
+        self.clip_op_start("show", Some(want), 0, resume);
         self.clip_screen_announce();
         if let Some(e) = errors.first() {
             self.alert(e.clone());
@@ -862,6 +901,7 @@ impl App {
     }
 
     /// `blik-clip-pick`: the newest pick; None before the first or without clip screens.
+    #[cfg(feature = "ipc")]
     pub(crate) fn clip_pick_json(&self) -> Option<serde_json::Value> {
         let s = self.video_tiles.as_ref()?.screens.as_ref()?;
         let (n, k, pick) = s.last.as_ref()?;
@@ -869,6 +909,7 @@ impl App {
     }
 
     /// `blik-clip-picks`: each screen's last pick in screen order, null where none; None without screens.
+    #[cfg(feature = "ipc")]
     pub(crate) fn clip_picks_json(&self) -> Option<serde_json::Value> {
         let s = self.video_tiles.as_ref()?.screens.as_ref()?;
         Some(serde_json::Value::Array(
@@ -884,6 +925,7 @@ impl App {
     }
 
     /// The screen shown, 1-based, for the socket's `blik-clip-screen`; None without clip screens.
+    #[cfg(feature = "ipc")]
     pub(crate) fn clip_screen_number(&self) -> Option<usize> {
         let s = self.video_tiles.as_ref()?.screens.as_ref()?;
         Some(s.at + 1)
@@ -968,6 +1010,8 @@ impl App {
                 self.video_tiles = None;
                 return self.alert(NEED_GLOW);
             };
+            // a clip screen's speed (T-217): a core started for a screen plays at it
+            let clip_speed = t.screens.as_ref().map(|s| format!("{:.6}", s.tr.speed));
             for (i, tile) in t.tiles.iter_mut().enumerate() {
                 if !tile.pending {
                     continue;
@@ -989,6 +1033,16 @@ impl App {
                     verbose,
                 ) {
                     Ok(mut v) => {
+                        // a clip screen's core (T-217, D-296): loads paused for the transport's first
+                        // barrier, holds its last frame, never skips a late one (`clip_framedrop`)
+                        if tile.clip.is_some() {
+                            v.set("pause", "yes");
+                            v.set("keep-open", "yes");
+                            v.set("framedrop", cfg.clip_framedrop);
+                            if let Some(sp) = clip_speed.as_deref() {
+                                v.set("speed", sp);
+                            }
+                        }
                         let mute =
                             cfg.sound == TileSound::Focused && tile.own_mute.set(i == t.focus);
                         // before the list: no tile plays a moment of sound it should not
@@ -1133,6 +1187,7 @@ impl App {
             eprintln!("blik: {e}");
             self.alert(e.clone());
         }
+        self.clip_transport_frame(ctx);
     }
 
     /// The tiles' commands (`[keys.tiles]`). Without tiles only shift+w acts; the rest says so.
@@ -1320,6 +1375,12 @@ impl App {
         }
         if table.is_some() {
             return false;
+        }
+        // clip screens (T-217): mpv's transport keys act on every tile at once
+        if let Some(op) = chord.mpv_name().and_then(|n| clip_screens::op_for_key(&n)) {
+            if self.clip_transport(op) {
+                return true;
+            }
         }
         if let (Some(v), Some(name)) = (self.tiles_focused_video(), chord.mpv_name()) {
             v.key(&name);

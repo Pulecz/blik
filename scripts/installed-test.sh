@@ -29,7 +29,8 @@ mkdir -p bench/scratch
 tag=$(git describe --tags --abbrev=0 --exclude="v$v" 2>/dev/null || true)
 area() {
     case "$1" in
-        video) echo crates/blik/src/video.rs crates/blik/src/video_tiles.rs crates/blik/src/tile_into.rs \
+        video) echo crates/blik/src/video.rs crates/blik/src/video_tiles.rs crates/blik/src/video_tiles/ \
+            crates/blik/src/tile_into.rs \
             crates/blik-core/src/videotools.rs scripts/video-test.py ;;
         plugin) echo plugins crates/blik-core/src/plugin.rs crates/blik-core/src/sharpness.rs \
             crates/blik-core/src/lut.rs crates/blik-core/src/xmp.rs scripts/plugin-test.py ;;

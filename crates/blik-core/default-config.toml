@@ -806,6 +806,8 @@ q = "quit"
 #   (default: paused and muted, each given its own pause and mute back on return; D-276) or "play".
 #   alt+] makes the focused tile the big one beside a column of the others and steps its share of the
 #   width (1/2, 3/5, 2/3, 3/4, 4/5); alt+[ steps back, and from 1/2 returns to the layout, as alt+l does.
+#   `clip_framedrop` is mpv's framedrop on clip screens' tiles (--clip-screens, T-217, D-296): "no"
+#   (default: a late frame shows late, never skipped, as a compare by eye wants) or "vo" (mpv's own).
 # [video]
 # at_end = "next"
 # hint = "once"
@@ -813,6 +815,7 @@ q = "quit"
 # tiles_layout = "grid"
 # tile_sound = "focused"
 # tile_fill = "pause"
+# clip_framedrop = "no"
 
 # The grid's videos (T-139, D-224): video_slideshow is which video cell flips through six of its
 #   keyframes, one every 0.7 s: "selected" (default) the cell under the keyboard cursor, "hover" the

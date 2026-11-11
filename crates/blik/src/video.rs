@@ -114,6 +114,7 @@ mod ffi {
     pub const EVENT_SHUTDOWN: c_int = 1;
     pub const EVENT_START_FILE: c_int = 6;
     pub const EVENT_END_FILE: c_int = 7;
+    pub const EVENT_FILE_LOADED: c_int = 8;
     pub const EVENT_PLAYBACK_RESTART: c_int = 21;
     pub const FORMAT_FLAG_OBSERVE: c_int = 3;
     pub const FORMAT_INT64_OBSERVE: c_int = 4;
@@ -489,6 +490,8 @@ const FULLSCREEN_ID: u64 = 7;
 const DURATION_ID: u64 = 8;
 /// `mute` (T-223): the user's own mute (m, a script's button) a tile keeps across focus moves.
 const MUTE_ID: u64 = 9;
+/// `frame-drop-count` (T-217, D-296): clip screens report each core's drops per op.
+const DROPS_ID: u64 = 10;
 /// The properties a video's `i` overlay shows (T-211, D-274), observed from `INFO_BASE` on, in
 /// this order. libmpv refuses an OSD-string observe (MPV_ERROR_PROPERTY_FORMAT), so they are
 /// observed as plain strings (an event only when the value changes) and the event thread reads each
@@ -538,6 +541,10 @@ struct Mirror {
     mute: AtomicU8,
     /// `duration` as f64 bits, NaN while unknown (T-197).
     duration: AtomicU64,
+    /// `frame-drop-count`, `POS_UNKNOWN` while unknown (T-217).
+    drops: AtomicI64,
+    /// Files loaded (`FILE_LOADED` events, T-217): a value read after a new count is the new file's.
+    loads: AtomicU64,
     /// The keys whose mpv binding seeks ahead by N seconds (T-197), read once on the calls thread
     /// from `input-bindings` (mpv's defaults and input.conf), never by the window thread.
     ahead: std::sync::OnceLock<std::collections::HashMap<String, f64>>,
@@ -559,6 +566,8 @@ impl Mirror {
             fullscreen: AtomicU8::new(PAUSE_UNKNOWN),
             mute: AtomicU8::new(PAUSE_UNKNOWN),
             duration: AtomicU64::new(f64::NAN.to_bits()),
+            drops: AtomicI64::new(POS_UNKNOWN),
+            loads: AtomicU64::new(0),
             ahead: std::sync::OnceLock::new(),
             info: Mutex::new(Default::default()),
             #[cfg(feature = "ipc")]
@@ -588,14 +597,19 @@ impl Mirror {
                     have(ffi::FORMAT_FLAG_OBSERVE) && unsafe { *(prop.data as *const c_int) } != 0;
                 self.eof.store(eof, Ordering::Release);
             }
-            PLAYLIST_POS_ID => {
+            PLAYLIST_POS_ID | DROPS_ID => {
                 let pos = if have(ffi::FORMAT_INT64_OBSERVE) {
                     // SAFETY: an INT64's data points at an int64
                     unsafe { *(prop.data as *const i64) }
                 } else {
                     POS_UNKNOWN
                 };
-                self.playlist_pos.store(pos, Ordering::Release);
+                let to = if id == DROPS_ID {
+                    &self.drops
+                } else {
+                    &self.playlist_pos
+                };
+                to.store(pos, Ordering::Release);
             }
             PAUSE_ID | FULLSCREEN_ID | MUTE_ID => {
                 let on = if have(ffi::FORMAT_FLAG_OBSERVE) {
@@ -865,6 +879,10 @@ pub struct Video {
     /// lit 1 s and 5 s later go into libmpv's own log (`print-text`), so a broken tile on the
     /// owner's screen leaves numbers in the log a controller keeps. `None` without a log file.
     render_note: Option<RenderNote>,
+    /// T-217: `frame` drew this core (a new frame, a resize, or a redraw asked) since `take_drawn`.
+    drawn: bool,
+    /// T-217: draw the current frame again at the next `frame`, new or not.
+    redraw: bool,
 }
 
 /// T-221: the last framebuffer size change, and which of its two lit samples are taken.
@@ -1015,6 +1033,7 @@ impl Video {
             (FULLSCREEN_ID, "fullscreen", ffi::FORMAT_FLAG_OBSERVE),
             (DURATION_ID, "duration", ffi::FORMAT_DOUBLE_OBSERVE),
             (MUTE_ID, "mute", ffi::FORMAT_FLAG_OBSERVE),
+            (DROPS_ID, "frame-drop-count", ffi::FORMAT_INT64_OBSERVE),
         ]
         .into_iter()
         .chain(
@@ -1082,6 +1101,9 @@ impl Video {
                             playing.store(false, Ordering::Release);
                             heard.eof.store(false, Ordering::Release);
                         }
+                        ffi::EVENT_FILE_LOADED => {
+                            heard.loads.fetch_add(1, Ordering::AcqRel);
+                        }
                         ffi::EVENT_PLAYBACK_RESTART => playing.store(true, Ordering::Release),
                         ffi::EVENT_PROPERTY_CHANGE
                             if matches!(
@@ -1093,13 +1115,14 @@ impl Video {
                                     | FULLSCREEN_ID
                                     | DURATION_ID
                                     | MUTE_ID
+                                    | DROPS_ID
                             ) =>
                         {
                             // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
                             let prop = unsafe { &*(ev.data as *const ffi::mpv_event_property) };
                             // SAFETY: the format says what the data points at (NONE: unavailable)
                             unsafe { heard.store(ev.reply_userdata, prop) };
-                            if matches!(ev.reply_userdata, TIME_POS_ID | DURATION_ID) {
+                            if matches!(ev.reply_userdata, TIME_POS_ID | DURATION_ID | DROPS_ID) {
                                 wake = Wake2::No;
                             }
                         }
@@ -1271,6 +1294,8 @@ impl Video {
             caller: Some(caller),
             verbose,
             render_note: log.map(|_| RenderNote::default()),
+            drawn: false,
+            redraw: false,
         })
     }
 
@@ -1371,9 +1396,54 @@ impl Video {
         self.seeks.load(Ordering::Acquire)
     }
 
+    /// `frame-drop-count` as the event thread last heard it (T-217); None while unknown.
+    pub fn drops(&self) -> Option<i64> {
+        let d = self.mirror.drops.load(Ordering::Acquire);
+        (d != POS_UNKNOWN).then_some(d)
+    }
+
+    /// Files this core has loaded (T-217): read before a load, a larger count later means the values
+    /// read since belong to the new file.
+    pub fn loads(&self) -> u64 {
+        self.mirror.loads.load(Ordering::Acquire)
+    }
+
+    /// `container-fps` (from the `i` overlay's values, T-211); None while unknown.
+    pub fn fps(&self) -> Option<f64> {
+        let i = INFO_PROPS.iter().position(|p| *p == "container-fps")?;
+        self.info()[i]
+            .as_deref()?
+            .parse::<f64>()
+            .ok()
+            .filter(|f| *f > 0.0)
+    }
+
+    /// The video's transfer is HDR (`video-params/gamma` pq or hlg; D-292); None while unknown.
+    pub fn hdr(&self) -> Option<bool> {
+        let i = INFO_PROPS.iter().position(|p| *p == "video-params/gamma")?;
+        let g = self.info()[i].clone()?;
+        Some(matches!(g.as_str(), "pq" | "hlg"))
+    }
+
+    /// `hwdec-current` as mpv's OSD prints it; None while unknown.
+    pub fn hwdec_current(&self) -> Option<String> {
+        let i = INFO_PROPS.iter().position(|p| *p == "hwdec-current")?;
+        self.info()[i].clone()
+    }
+
+    /// T-217: whether `frame` drew since the last call (cleared by the read).
+    pub fn take_drawn(&mut self) -> bool {
+        std::mem::take(&mut self.drawn)
+    }
+
+    /// T-217: draw the current frame again at the next `frame`, new or not (a barrier makes sure the
+    /// frame on screen is the one the position names).
+    pub fn redraw(&mut self) {
+        self.redraw = true;
+    }
+
     /// `seeking` as the event thread heard it (T-192). Read after `seek_starts`: a count that went up
     /// with this still false means a seek began and ended between the two reads of a poll.
-    #[cfg(feature = "ipc")]
     pub fn seeking(&self) -> bool {
         self.mirror.seeking.load(Ordering::Acquire)
     }
@@ -1625,7 +1695,7 @@ impl Video {
         // a new or resized texture holds only black (cleared in `target`): draw mpv's current frame
         // into it now, since a resize is no new frame and mpv sets no UPDATE_FRAME for it; a picture
         // or a paused video would show black (before T-179 the GPU's leftovers) until its next frame
-        let mut draw = fresh;
+        let mut draw = fresh || std::mem::take(&mut self.redraw);
         if self.wake.pending.swap(false, Ordering::AcqRel) {
             // SAFETY: valid render context
             let flags = unsafe { ffi::mpv_render_context_update(self.rc) };
@@ -1664,6 +1734,7 @@ impl Video {
             let r = unsafe { ffi::mpv_render_context_render(self.rc, rp.as_mut_ptr()) };
             if r >= 0 {
                 self.note_lit(fbo, size);
+                self.drawn = true;
             }
             // SAFETY: back to eframe's own framebuffer
             unsafe { self.gl.bind_framebuffer(glow::FRAMEBUFFER, None) };

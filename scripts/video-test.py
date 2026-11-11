@@ -4150,7 +4150,8 @@ def containers_part(rig, kb):
 # this script alone picks no part: a part's new checks run while it is built (D-258).
 _VIDEO = "crates/blik/src/video.rs"
 _MAIN = "crates/blik/src/main.rs"
-_TILES = ["crates/blik/src/video_tiles.rs", "crates/blik/src/tile_into.rs", _VIDEO]
+_TILES = ["crates/blik/src/video_tiles.rs", "crates/blik/src/video_tiles/clip_transport.rs",
+          "crates/blik/src/tile_into.rs", _VIDEO]
 _TOOLS = ["crates/blik-core/src/videotools.rs", _MAIN]
 def signal_part(rig):
     """T-204: SIGTERM, SIGINT and SIGHUP end blik as q does. A 2-tile blik with a scratch script that writes a
@@ -4930,6 +4931,293 @@ def clippick_part(rig, kb):
         t.stop()
 
 
+def band_clip(path, crf, hdr=False, secs=10, fps=24):
+    """T-217: a 640x360 clip whose frame number n is a barcode across the picture's middle (clear of the
+    label plates at the top left and the status plate at the bottom left): a black band, block 0 white,
+    blocks 1-12 the bits (lowest first), block 13 black. `hdr` tags it PQ / BT.2020 (D-292)."""
+    f = ["noise=alls=6:allf=t", "drawbox=x=0:y=ih*11/24:w=iw:h=ih/12:color=black:t=fill",
+         "drawbox=x=0:y=ih*11/24:w=iw/14:h=ih/12:color=white:t=fill"]
+    for b in range(12):
+        f.append(f"drawbox=x=iw*{b + 1}/14:y=ih*11/24:w=iw/14:h=ih/12:color=white:t=fill"
+                 f":enable='eq(mod(floor(n/{2 ** b}),2),1)'")
+    tags = ["-color_trc", "smpte2084", "-color_primaries", "bt2020", "-colorspace", "bt2020nc"] if hdr else []
+    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i",
+                    f"testsrc2=s=640x360:r={fps}:d={secs}", "-vf", ",".join(f), "-c:v", "libx264", "-preset",
+                    "veryfast", "-crf", str(crf), "-g", str(fps * 2), *tags, str(path)],
+                   check=True, stdin=subprocess.DEVNULL)
+
+
+def band_of(grab, ww, rect, vw=640, vh=360):
+    """The frame number in a band clip's tile, from a window grab (RGB rows of `ww` pixels): 14 block
+    centres along the picture's middle row, light or dark against the two marker blocks. None when a marker
+    is wrong (a misplaced read)."""
+    x, y, w, h = rect
+    s = min(w / vw, h / vh)
+    pw, ph = vw * s, vh * s
+    px, py = x + (w - pw) / 2, y + (h - ph) / 2
+    row = int(py + ph / 2)
+
+    def lum(k):
+        cx = int(px + (k + 0.5) * pw / 14)
+        vals = [sum(grab[(row * ww + c) * 3:(row * ww + c) * 3 + 3]) / 3 for c in range(cx - 2, cx + 3)]
+        return sum(vals) / len(vals)
+    white, black = lum(0), lum(13)
+    if white - black < 60:
+        return None
+    mid = (white + black) / 2
+    return sum(1 << b for b in range(12) if lum(b + 1) > mid)
+
+
+def clipsync_part(rig, kb):
+    """T-217 (D-296): one transport for a clip screen. Screen 1 holds a source, a CRF 35 encode and an HDR
+    clip twice (PQ-tagged), each with its frame number as a band; screen 2 the source twice and the encode.
+    blik's barrier waits until every tile has drawn the target frame: after the start, a pause, five `.`,
+    five `,`, a seek and the socket's ops every tile's band shows the same frame, the one blik names;
+    playing at 1x and 0.25x and over three A-B loop wraps every sample of the window has the tiles within 1
+    frame; HDR decodes in software, its two tiles byte-identical paused, SDR's two within S29b's 1 level on a
+    hardware decoder; a screen shown again resumes where it was, paused or playing; the socket's pause, seek,
+    frame-step, frame-back-step, speed and time-pos act on the screen. Each core's drops per op are
+    reported (D-296), with `framedrop=no` and with mpv's `vo`, never judged."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "clipsync"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    band_clip(folder / "src.mkv", 16)
+    band_clip(folder / "c35.mkv", 35)
+    band_clip(folder / "hdr.mkv", 20, hdr=True)
+    screens = folder / "screens.txt"
+    screens.write_text("src.mkv\tsource\nc35.mkv\tCRF 35\nhdr.mkv\tHDR A\nhdr.mkv\tHDR B\n\n"
+                       "src.mkv\tsource\nsrc.mkv\tsource again\nc35.mkv\tCRF 35\n")
+    env = rig.env_for("blik-video-clipsync", fresh=True)
+    drops_seen = {}
+
+    def run(framedrop, body):
+        cfg = str(config(f"clipsync-{framedrop}", f'\n[video]\nat_end = "stay"\nclip_framedrop = "{framedrop}"\n'))
+        sock = folder / f"{framedrop}.sock"
+        b = Proc([str(BLIK), "--verbose", "--config", cfg, "--clip-screens", str(screens),
+                  f"--input-ipc-server={sock}"], env)
+        ipc = None
+        try:
+            wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ up")) == 4 and len(tile_rects(b)[2]) == 4, 20)
+            has_focus(drv, b)
+            ipc = Ipc(sock, timeout=10)
+            body(b, ipc)
+        finally:
+            if ipc:
+                ipc.close()
+            b.stop()
+            drops_seen[framedrop] = [sum(int(v) for v in x.split(": ", 1)[1].split()) for x in
+                                     b.lines("blik: clip drops ")]
+
+    def tap(b, k):
+        if not has_focus(drv, b):
+            raise RuntimeError(f"clipsync: blik is not focused - {k} not sent")
+        n0 = len(b.out)
+        kb.tap(k)
+        return n0
+
+    def op_done(b, n0, name, timeout=10):
+        """The op's line after n0: (spread, frame, met), or None."""
+        pat = re.compile(rf"blik: clip transport {name}: spread (\S+) frames, \d+ ms( \(not met\))?, frame (\d+)")
+        got = []
+
+        def seen():
+            for x in b.out[n0:]:
+                m = pat.match(x)
+                if m:
+                    got.append((m.group(1), int(m.group(3)), m.group(2) is None))
+                    return True
+            return False
+        wait_for(seen, timeout)
+        return got[0] if got else None
+
+    def grab(b):
+        wx, wy, ww, wh = window_rect(drv, b.proc.pid)
+        return pixels(drv, wx, wy, ww, wh), ww
+
+    def bands(b):
+        g, ww = grab(b)
+        return [band_of(g, ww, r) for r in tile_rects(b)[2]]
+
+    def shows(b, frame, timeout=3):
+        """Every tile's band shows `frame` (a capture can trail blik's draw by a refresh)."""
+        last = [None]
+
+        def ok():
+            last[0] = bands(b)
+            return all(v == frame for v in last[0])
+        return wait_for(ok, timeout), last[0]
+
+    def in_step(b, n=20):
+        """`n` window captures while playing: (captures with every tile within 1 frame, captures read, worst)."""
+        good, read, worst = 0, 0, 0
+        for _ in range(n):
+            v = bands(b)
+            if None in v:
+                continue
+            read += 1
+            sp = max(v) - min(v)
+            worst = max(worst, sp)
+            good += sp <= 1
+        return good, read, worst
+
+    def main_body(b, ipc):
+        start = op_done(b, 0, "show", 20)
+        check("clipsync: --clip-screens starts every tile at frame 0 through the barrier (spread 0, met)",
+              start is not None and start[0] == "0" and start[1] == 0 and start[2], (start, b.out[-4:]))
+        dec = b.lines("blik: clip tile ")
+        hdr_sw = sum(1 for x in dec if x.endswith("decoder: HDR, in software (D-292)"))
+        sdr = sum(1 for x in dec if x.endswith("decoder: SDR (D-292)"))
+        check("clipsync: the two HDR tiles decode in software, the two SDR tiles on mpv's choice (D-292)",
+              hdr_sw == 2 and sdr == 2, dec)
+        good, read, worst = in_step(b, 12)
+        check("clipsync: playing after the start, every capture has the tiles within 1 frame",
+              read >= 8 and good == read, (good, read, worst))
+        n0 = tap(b, "space")
+        p = op_done(b, n0, "pause")
+        ok, seen = shows(b, p[1] if p else -1)
+        check("clipsync: Space pauses every tile on one frame, the frame blik names (spread 0, met)",
+              p is not None and p[0] == "0" and p[2] and ok, (p, seen))
+        # D-292: the two HDR tiles (places 3, 4) byte-identical paused; SDR's tiles in screen 2
+        g, ww = grab(b)
+        rects = tile_rects(b)[2]
+
+        def pic(r):
+            """Every 7th row of a tile's picture from the last grab `g`."""
+            x, y, w, h = (int(v) for v in r)
+            return b"".join(g[((y + yy) * ww + x) * 3:((y + yy) * ww + x + w) * 3] for yy in range(4, h - 4, 7))
+        a3, a4 = pic(rects[2]), pic(rects[3])
+        diff = max((abs(x - y) for x, y in zip(a3, a4)), default=999) if len(a3) == len(a4) else 999
+        check("clipsync: the HDR source's two tiles are byte-identical paused (software, D-292)", diff == 0, diff)
+        frame = p[1] if p else 0
+        for k in range(1, 6):
+            n0 = tap(b, "period")
+            s = op_done(b, n0, "step")
+            ok, seen = shows(b, frame + k)
+            if not (s and s[0] == "0" and s[1] == frame + k and ok):
+                break
+        check("clipsync: five . move every tile one frame each, every band on blik's frame",
+              s is not None and s[1] == frame + 5 and ok, (s, seen, frame))
+        for k in range(4, -1, -1):
+            n0 = tap(b, "comma")
+            s = op_done(b, n0, "step")
+            ok, seen = shows(b, frame + k)
+            if not (s and s[0] == "0" and s[1] == frame + k and ok):
+                break
+        check("clipsync: five , move every tile back one frame each", s is not None and s[1] == frame and ok,
+              (s, seen, frame))
+        n0 = tap(b, "Right")
+        s = op_done(b, n0, "seek")
+        want = min(frame + 5 * 24, 239)
+        ok, seen = shows(b, want)
+        check("clipsync: Right seeks every tile exactly 5 s (120 frames) on, spread 0", s is not None and
+              s[1] == want and s[0] == "0" and ok, (s, seen, want))
+        # 0.25x: { twice, then Space plays
+        for _ in range(2):
+            n0 = tap(b, "shift+bracketleft")
+            wait_for(lambda: any(x.startswith("blik: clip transport speed") for x in b.out[n0:]), 3)
+        slow = b.lines("blik: clip transport speed")[-1:]
+        n0 = tap(b, "space")
+        op_done(b, n0, "play")
+        good, read, worst = in_step(b, 12)
+        check("clipsync: { twice plays at 0.25x, every capture within 1 frame", slow == [
+              "blik: clip transport speed 0.250"] and read >= 8 and good == read, (slow, good, read, worst))
+        tap(b, "BackSpace")
+        # an A-B loop of about a second, three wraps, each from spread 0, every capture inside A..B
+        n0 = tap(b, "l")
+        wait_for(lambda: any("loop: A at frame" in x for x in b.out[n0:]), 3)
+        a = int(re.search(r"A at frame (\d+)", b.lines("blik: clip transport loop: A")[-1]).group(1))
+        wait_for(lambda: (bands(b)[0] or 0) >= a + 24, 4)
+        n0 = tap(b, "l")
+        wait_for(lambda: any("loop: frames" in x for x in b.out[n0:]), 3)
+        m = re.search(r"frames (\d+) to (\d+)", b.lines("blik: clip transport loop: frames")[-1])
+        lo, hi = int(m.group(1)), int(m.group(2))
+        wraps = []
+        wait_for(lambda: len([x for x in b.out[n0:] if x.startswith("blik: clip transport loop: spread")]) >= 3, 15)
+        for x in b.out[n0:]:
+            mm = re.match(r"blik: clip transport loop: spread (\S+) frames, \d+ ms( \(not met\))?, frame (\d+)", x)
+            if mm:
+                wraps.append((mm.group(1), int(mm.group(3)), mm.group(2) is None))
+        good, read, worst = in_step(b, 12)
+        inside = all(lo <= (v or lo) <= hi + 1 for v in bands(b))
+        check("clipsync: an A-B loop wraps every tile three times, each from A at spread 0, playing within 1 frame",
+              len(wraps) >= 3 and all(w == ("0", lo, True) for w in wraps[:3]) and read >= 8 and good == read
+              and inside, (wraps[:3], lo, hi, good, read, worst))
+        n0 = tap(b, "l")
+        wait_for(lambda: any("loop: the whole clip" in x for x in b.out[n0:]), 3)
+        # the socket: pause, an absolute seek, steps, the speed, time-pos (the reference's)
+        n0 = len(b.out)
+        r1 = ipc.cmd("set_property", "pause", True)
+        sp = op_done(b, n0, "pause")
+        n0 = len(b.out)
+        r2 = ipc.cmd("seek", 2, "absolute")
+        sk = op_done(b, n0, "seek")
+        ok48, seen48 = shows(b, 48)
+        n0 = len(b.out)
+        r3 = ipc.cmd("frame-step")
+        st = op_done(b, n0, "step")
+        n0 = len(b.out)
+        r4 = ipc.cmd("frame-back-step")
+        bk = op_done(b, n0, "step")
+        tp = ipc.get("time-pos")
+        n0 = len(b.out)
+        r5 = ipc.cmd("set_property", "speed", 0.5)
+        spd = wait_for(lambda: "blik: clip transport speed 0.500" in b.out[n0:], 3)
+        ipc.cmd("set_property", "speed", 1)
+        check("clipsync: the socket's pause, seek 2 absolute, frame-step, frame-back-step and speed act on the "
+              "screen; time-pos is the reference's",
+              all(r.get("error") == "success" for r in (r1, r2, r3, r4, r5)) and sp is not None and sk is not None
+              and sk[1] == 48 and ok48 and st is not None and st[1] == 49 and bk is not None and bk[1] == 48
+              and spd and isinstance(tp, (int, float)) and abs(tp * 24 - 48) < 0.6,
+              (sp, sk, seen48, st, bk, tp, spd))
+        # a screen shown again: paused at 48 stays paused at 48; playing resumes playing
+        n0 = tap(b, "Page_Down")
+        two = op_done(b, n0, "show", 15)
+        wait_for(lambda: len(tile_rects(b)[2]) == 3, 5)
+        n0 = tap(b, "Page_Up")
+        back = op_done(b, n0, "show", 15)
+        wait_for(lambda: len(tile_rects(b)[2]) == 4, 5)
+        ok, seen = shows(b, 48, 4)
+        # still paused: the reference's band does not move off 48 within a second
+        left = wait_for(lambda: (bands(b)[0] or 48) != 48, 1.0)
+        check("clipsync: a paused screen shown again is back at its frame, still paused (h128)",
+              two is not None and two[1] == 0 and back is not None and back[1] == 48 and ok and not left,
+              (two, back, seen, left))
+        n0 = tap(b, "space")
+        op_done(b, n0, "play")
+        wait_for(lambda: (bands(b)[0] or 0) >= 60, 4)
+        n0 = tap(b, "Page_Down")
+        op_done(b, n0, "show", 15)
+        # D-292 for SDR: screen 2's two source tiles, paused
+        n0 = tap(b, "space")
+        op_done(b, n0, "pause")
+        g, ww = grab(b)
+        rects = tile_rects(b)[2]
+        s1, s2 = pic(rects[0]), pic(rects[1])
+        sdiff = max((abs(x - y) for x, y in zip(s1, s2)), default=999) if len(s1) == len(s2) else 999
+        check("clipsync: the SDR source's two tiles differ by at most 1 level paused (S29b's hardware bound)",
+              sdiff <= 1, sdiff)
+        n0 = tap(b, "Page_Up")
+        back = op_done(b, n0, "show", 15)
+        wait_for(lambda: len(tile_rects(b)[2]) == 4, 5)
+        f0 = (bands(b)[0] or 0)
+        moving = wait_for(lambda: (bands(b)[0] or 0) >= f0 + 12, 3)
+        check("clipsync: a playing screen shown again resumes playing from about where it was",
+              back is not None and back[1] >= 60 and moving, (back, f0))
+
+    run("no", main_body)
+
+    def vo_body(b, ipc):
+        op_done(b, 0, "show", 20)
+        in_step(b, 20)
+        n0 = tap(b, "space")
+        op_done(b, n0, "pause")
+
+    run("vo", vo_body)
+    print(f"NOTE  clipsync: drops summed per op over the tiles, framedrop=no {drops_seen.get('no')}, "
+          f"framedrop=vo {drops_seen.get('vo')} (D-296: reported, not judged)", flush=True)
+
+
 PART_AREAS = {
     "keys": [_VIDEO, _MAIN, "crates/blik-core/src/input.rs"],
     "quiet": [_VIDEO],
@@ -4974,13 +5262,15 @@ PART_AREAS = {
                              "crates/blik-core/src/clip_screens.rs", "crates/blik-core/src/input.rs"],
     "clippick": _TILES + [_MAIN, "crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs",
                           "crates/blik-core/src/clip_screens.rs", "crates/blik-core/src/input.rs"],
+    "clipsync": _TILES + [_MAIN, "crates/blik/src/ipc.rs", "crates/blik-core/src/clip_screens.rs",
+                          "crates/blik-core/src/config.rs"],
 }
 # the parts in the order they run; cc0, load, parity and viewmem only by name (PARTS=)
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesock", "tilehttp", "viewtile", "viewmem",
               "thumbnames", "logfile", "redraw", "arustiles", "tilechurn", "mute", "signal", "info", "tileorder", "tilesize",
-              "tileinfo", "collagevideo", "clipscreens", "clippick", "cc0")
+              "tileinfo", "collagevideo", "clipscreens", "clippick", "clipsync", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem")
 
 
@@ -5342,12 +5632,13 @@ PART_SECONDS = {"tools": 32, "arustiles": 38, "keys": 35, "collagevideo": 42, "i
                 "tileinfo": 5, "signal": 7, "slideshow": 5, "rotated": 5, "mpvkeys": 1, "hint": 2, "edl": 4,
                 "tileorder": 1, "quiet": 2, "thumbnames": 2, "logfile": 2, "fullscreen": 1, "uosc": 1, "profile": 0,
                 "loadlist": 1, "grid": 1, "vulkan": 0, "off": 0, "clipscreens": 20,
-                "clippick": 6}
+                "clippick": 6, "clipsync": 45}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
 # parts whose timing bar misses under the shared load run alone after the others (T-236): tiles' six
 # 1080p tiles dropped 63-169 frames in 10 s beside three other rigs, 0 alone (journal 0301)
-SOLO_PARTS = ("tiles",)
+# clipsync: its in-step reads are timing bars (T-217)
+SOLO_PARTS = ("tiles", "clipsync")
 
 
 def default_rigs():
@@ -5514,6 +5805,7 @@ def main():
                  "collagevideo": lambda: collagevideo_part(rig, kb, ptr),
                  "clipscreens": lambda: clipscreens_part(rig, kb),
                  "clippick": lambda: clippick_part(rig, kb),
+                 "clipsync": lambda: clipsync_part(rig, kb),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0, load, parity and viewmem
         # run only by name: load plays 18 runs of 12 s against mpv, for a change to how a video plays
