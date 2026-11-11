@@ -122,8 +122,9 @@ def run(rig, kb):
             kb.tap(k)
 
         def type_text(text):
+            # a capital is shift + its letter: a fleet box's run dir (mktemp, D-294) holds capitals
             for ch in text:
-                key(KEYS.get(ch, ch))
+                key(KEYS.get(ch, f"shift+{ch.lower()}" if ch.isupper() else ch))
 
         def go_to(folder):
             """In the picker: `/` edits the path, the folder typed over it, Enter goes there."""

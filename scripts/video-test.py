@@ -9,8 +9,8 @@ guard; what each did is read back over blik's own mpv JSON socket, which passes 
 libmpv. A second part plays the 4K60 clips in blik and in mpv (`--vo=gpu`, the renderer libmpv uses) for
 dropped frames and CPU; a third starts with `[plugins] video = false`.
 
-BLIK=<a blik> picks the binary (default target/release/blik). RIGS=N (default 4) runs the parts on N
-headless rigs at once (T-236), RIGS=1 on one. usage: python -I scripts/video-test.py
+BLIK=<a blik> picks the binary (default target/release/blik). RIGS=N runs the parts on N headless rigs
+at once (T-236; default one rig per 8 CPU threads: 4 on desktop, 2 on testpc, D-294), RIGS=1 on one. usage: python -I scripts/video-test.py
 """
 
 import json
@@ -5035,6 +5035,12 @@ PART_SECONDS = {"tools": 32, "arustiles": 38, "keys": 35, "collagevideo": 42, "i
 SOLO_PARTS = ("tiles",)
 
 
+def default_rigs():
+    """One rig per 8 CPU threads (T-236, D-294): desktop's 32 give 4, testpc's 16 give 2; testpc's grid frames
+    took 298 ms (bar 150) beside three other rigs."""
+    return max(1, (os.cpu_count() or 8) // 8)
+
+
 def split_parts(names, n):
     """The parts over `n` rigs: the longest first onto the rig with the fewest seconds so far (each rig's
     parts then in PART_ORDER); returns the non-empty buckets and their seconds."""
@@ -5151,7 +5157,7 @@ def main():
     from bench_kit.vkbd import VirtualKeyboard, VirtualPointer  # noqa: PLC0415
     global SCRATCH
     slot = os.environ.get("RIG_SLOT")
-    rigs = 1 if slot or os.environ.get("AS_GIVEN") else max(1, min(int(os.environ.get("RIGS", "4")), len(run)))
+    rigs = 1 if slot or os.environ.get("AS_GIVEN") else max(1, min(int(os.environ.get("RIGS") or default_rigs()), len(run)))
     if rigs > 1:
         return run_parallel(run, skipped, rigs, kit_rig)
     if slot:  # one rig of a parallel run (T-236): its own scratch, the rig the parent brought up
