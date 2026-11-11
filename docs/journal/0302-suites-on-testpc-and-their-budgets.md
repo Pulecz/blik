@@ -2,7 +2,7 @@
 
 - **Date:** 2026-11-11
 - **Commits:** 24e96a4 (a capital typed as shift + its letter; one video rig per 8 CPU threads);
-  (this) the fleet wrapper, the budgets
+  ab555bb (the fleet wrapper, the budgets); (this) the runs filed
 - **Tier:** 2
 - **Decisions:** D-294 (the suites on testpc), D-290 (an enforced budget)
 - **Done when:** T-239: what testpc lacks is listed; at a rig-preflight FAIL here, `just
@@ -10,8 +10,8 @@
   there and their logs come back; 0.6.85's binary gives the same PASS list there as here, its wall
   time recorded. T-238: `just installed-test` prints each suite's seconds against its budget and
   FAILs a suite past it (video 150 s, the others their T-237 time + 25 %), per box.
-- **Status:** the wiring and the budgets are in; their runs on testpc follow in this entry. T-239
-  waits on H-127 (one speed bar that testpc misses on its own hardware).
+- **Status:** T-238 met; T-239 met but for one speed bar that testpc misses on its own hardware,
+  waiting on the owner's H-127.
 
 > Plain English for an owner who does not read Rust fluently.
 
@@ -63,6 +63,33 @@ the running total.
   area. **Would break if:** a part needs a file outside the shipped sets; it then FAILs loudly
   there.
 - **Risk:** each run ships about 2 GB over the LAN. Measured below as part of the wall time.
+
+## Results (2026-11-11, /usr/bin/blik 0.6.85 shipped to testpc)
+- The watched failure, `FORCE_FLEET=1 BUDGET=1 SUITES=compare`: compare 60/60 PASS in 13 s, then
+  `CHECK FAIL: compare-test took 13 s, past its budget of 1 s on testpc (T-238)`, exit 1; 37 s by
+  the clock, the shipping included.
+- The full pass through `just installed-test` with `FORCE_FLEET=1` (04:44-04:52), every suite
+  inside its testpc budget:
+
+| suite | checks | seconds | budget |
+|---|---|---|---|
+| chrome | 33/33 | 15 | 19 |
+| dialog | 31/31 | 29 | 38 |
+| video (2 rigs) | 338/340 | 226 | 282 |
+| plugin | 147/147 | 81 | 100 |
+| ipc | 266/266 | 35 | 45 |
+| compare | 60/60 | 12 | 17 |
+| collage | 59/59 | 34 | 42 |
+| **all** | | **432** | **543** |
+
+  457 s by the clock with the 2 GB payload. The two video FAILs are one check, "a video's grid
+  frame takes at most 150 ms (median)" (D-186), counted again under its rig: 317 ms there. Alone
+  on testpc it takes 182 ms in three runs in a row (desktop: 108 ms), so the miss is testpc's CPU,
+  not the shared load. Every other check gives the same answer as on desktop. Which bar testpc
+  holds is the owner's call (H-127).
+- On the way, two FAILs that were the suites' own: dialog's typed path with a capital, and four
+  video rigs on 16 threads (two speed bars beside the other rigs). Both fixed in 24e96a4 (see
+  Concepts).
 
 ## How to verify
 ```
