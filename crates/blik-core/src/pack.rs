@@ -11,10 +11,6 @@
 //!   else 96 dpi.
 //!
 //! Sources are only read; an archive never replaces a file (`name (1).cbz`, D-019).
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -154,7 +150,7 @@ pub fn write(kind: Kind, archive: &Archive, out: &Path) -> Result<Written, Strin
             decoded,
         }),
         Err(e) => {
-            let _ = std::fs::remove_file(&dest);
+            crate::besteffort::remove_file(&dest);
             Err(e)
         }
     }
@@ -507,7 +503,7 @@ mod tests {
 
     fn scratch(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("blik-pack-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
     }
@@ -577,7 +573,7 @@ mod tests {
         assert!(plan(&[empty], false)
             .unwrap_err()
             .starts_with("no images in"));
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
     }
 
     #[test]
@@ -624,7 +620,7 @@ mod tests {
         }
         let again = write(Kind::Cbz, &a, &out).unwrap();
         assert_eq!(again.dest, out.join("Book (1).cbz"));
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
     }
 
     #[test]
@@ -679,7 +675,7 @@ mod tests {
                 .unwrap();
             assert!(String::from_utf8_lossy(&o.stdout).contains("Pages:           2"));
         }
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
     }
 
     /// A JPEG without JFIF density but with EXIF XResolution 180/1 inch (a Panasonic camera's
@@ -723,7 +719,7 @@ mod tests {
             find(&pdf, b"/MediaBox [0 0 25.60 19.20]"),
             "64x48 px at 180 dpi"
         );
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
     }
 
     #[test]
@@ -733,6 +729,6 @@ mod tests {
         let info = jpeg_info(&jpeg).unwrap();
         assert_eq!((info.width, info.height, info.components), (64, 48, 3));
         assert_eq!(jpeg_info(b"\x89PNG"), None);
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
     }
 }

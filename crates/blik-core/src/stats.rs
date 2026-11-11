@@ -1,9 +1,5 @@
 //! `blik stats` (D-076): what is in a folder, from headers and EXIF only - no picture is decoded.
 //! The output is aggregates only: no file names, so it can be pasted anywhere.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::collections::BTreeMap;
 use std::io::{BufReader, Read};
@@ -551,7 +547,7 @@ mod tests {
     #[test]
     fn aggregates_without_names() {
         let dir = std::env::temp_dir().join(format!("blik-stats-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let a = exif(
             "DC-TZ200",
@@ -618,7 +614,7 @@ mod tests {
             !r.contains("a.jpg") && !r.contains(dir.to_str().unwrap()),
             "no names"
         );
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
     }
 
     #[test]

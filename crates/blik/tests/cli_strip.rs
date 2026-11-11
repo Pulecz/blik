@@ -1,10 +1,8 @@
 //! `blik strip` / `blik orient` through the real binary: the summary line, own file names, flag refusals,
 //! and untouched sources. Config and state homes point into cargo's per-target scratch dir, never the
 //! owner's.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
+
+mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -14,7 +12,7 @@ use blik_core::DecodedImage;
 
 fn root(name: &str) -> PathBuf {
     let r = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("cli-strip-{name}"));
-    let _ = std::fs::remove_dir_all(&r);
+    common::remove_tree(&r);
     std::fs::create_dir_all(r.join("in")).unwrap();
     r
 }

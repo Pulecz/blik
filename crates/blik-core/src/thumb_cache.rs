@@ -13,10 +13,6 @@
 //! - **Forgotten** whenever blik trashes, deletes, moves, renames or rewrites a file, whether the
 //!   cache is on or not: a deleted photo must not live on as a thumbnail (the spec asks this of the
 //!   app that deletes).
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
@@ -165,7 +161,7 @@ fn store_in(root: &Path, path: &Path, stamp: Stamp, img: &DecodedImage) -> Resul
     let written = write_png(&tmp, &uri, stamp, img)
         .and_then(|()| std::fs::rename(&tmp, dir.join(&name)).map_err(|e| e.to_string()));
     if written.is_err() {
-        let _ = std::fs::remove_file(&tmp);
+        crate::besteffort::remove_file(&tmp);
     }
     written.map_err(|e| format!("thumbnail cache {}: {e}", dir.display()))
 }
@@ -211,7 +207,7 @@ pub fn forget(path: &Path) {
 fn forget_in(root: &Path, path: &Path) {
     let name = file_name(&uri(path));
     for bucket in BUCKETS {
-        let _ = std::fs::remove_file(root.join(bucket).join(&name));
+        crate::besteffort::remove_file(&root.join(bucket).join(&name));
     }
 }
 
@@ -222,7 +218,7 @@ mod tests {
     fn scratch(name: &str) -> PathBuf {
         let d =
             std::env::temp_dir().join(format!("blik-thumb-cache-t-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
     }
@@ -292,7 +288,7 @@ mod tests {
         assert_eq!(mode(&entry), 0o600);
         assert_eq!(mode(&root.join("large")), 0o700);
         assert_eq!(std::fs::read_dir(root.join("large")).unwrap().count(), 1);
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
     }
 
     #[test]
@@ -308,6 +304,6 @@ mod tests {
         forget_in(&root, &photo);
         assert!(load_from(&root, &photo, stamp).is_none());
         assert!(!root.join("normal").join(&name).exists());
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
     }
 }

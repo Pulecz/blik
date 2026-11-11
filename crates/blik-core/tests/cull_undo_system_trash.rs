@@ -1,10 +1,8 @@
 //! Cull trash -> undo through the REAL XDG trash (the `trash` crate), never the owner's: XDG_DATA_HOME
 //! points into cargo's per-target scratch dir, the images live beside it on the same filesystem.
 //! One test in its own binary, so setting the variable races nothing.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
+
+mod common;
 
 use blik_core::cull::{trash_targets, undo_last};
 use blik_core::fileops::CompanionRule;
@@ -13,7 +11,7 @@ use blik_core::{Playlist, Source};
 #[test]
 fn trash_then_one_undo_brings_image_and_json_sidecar_back_fast() {
     let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("cull-undo-system-trash");
-    let _ = std::fs::remove_dir_all(&root);
+    common::remove_tree(&root);
     let data_home = root.join("xdg-data");
     std::fs::create_dir_all(&data_home).unwrap();
     std::env::set_var("XDG_DATA_HOME", &data_home);
@@ -64,5 +62,5 @@ fn trash_then_one_undo_brings_image_and_json_sidecar_back_fast() {
     assert!(!img.exists() && !side.exists(), "redo: {}", o.status);
     undo_last(&mut pl, &mut slot);
     assert!(img.exists() && side.exists());
-    let _ = std::fs::remove_dir_all(&root);
+    common::remove_tree(&root);
 }

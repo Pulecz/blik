@@ -1,9 +1,7 @@
 //! `blik sheet` through the real binary: pages, the summary, the flag checks.
 //! Config and state homes point into cargo's per-target scratch dir, never the owner's.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
+
+mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -13,7 +11,7 @@ use blik_core::DecodedImage;
 
 fn root(name: &str) -> PathBuf {
     let r = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("cli-sheet-{name}"));
-    let _ = std::fs::remove_dir_all(&r);
+    common::remove_tree(&r);
     std::fs::create_dir_all(r.join("Book/ch 2")).unwrap();
     r
 }
@@ -99,7 +97,7 @@ fn sheets_page_and_check_their_flags() {
         assert_eq!(o.status.code(), Some(2));
         assert!(String::from_utf8_lossy(&o.stderr).contains(msg), "{msg}");
     }
-    let _ = std::fs::remove_dir_all(&r);
+    common::remove_tree(&r);
 }
 
 /// The colour of a sheet's top-left pixel (the page margin).
@@ -144,5 +142,5 @@ fn themes_come_from_config_and_flags_override_them() {
         near(grey, [230; 3]),
         "--background over the theme: {grey:?}"
     );
-    let _ = std::fs::remove_dir_all(&r);
+    common::remove_tree(&r);
 }

@@ -21,10 +21,6 @@
 //! is a headless scan + prefetch benchmark (no window); `blik --selftest-thumbs <dir> [max]` is a headless,
 //! READ-ONLY grid-thumbnail benchmark (scan + decode throughput + flat RSS); `blik --selftest-cull
 //! <sandbox>` is a headless, DESTRUCTIVE cull round-trip check (guarded by a `.blik-cull-sandbox` sentinel).
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -1838,7 +1834,7 @@ impl App {
                     Err(_) => Err("the clipboard helper stopped".to_string()),
                 }
             };
-            let _ = tx.send(copy());
+            blik_core::besteffort::send(&tx, copy());
         });
         self.clipboard_rx = Some(rx);
         self.status = Some("copying to the clipboard ...".to_string());
@@ -1932,11 +1928,11 @@ impl App {
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let tick = || {
-                let _ = tx.send(CullMsg::Progress);
+                blik_core::besteffort::send(&tx, CullMsg::Progress);
                 ctx.request_repaint();
             };
             let done = job.run(&tick);
-            let _ = tx.send(CullMsg::Finished(Box::new(done)));
+            blik_core::besteffort::send(&tx, CullMsg::Finished(Box::new(done)));
             ctx.request_repaint();
         });
         self.status = Some(format!("{verb} 0/{total} ..."));
@@ -3277,7 +3273,7 @@ impl App {
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(write());
+            blik_core::besteffort::send(&tx, write());
             ctx.request_repaint();
         });
         self.status = Some("writing ...".to_string());
@@ -3403,11 +3399,11 @@ impl App {
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let tick = || {
-                let _ = tx.send(BulkMsg::Progress);
+                blik_core::besteffort::send(&tx, BulkMsg::Progress);
                 ctx.request_repaint();
             };
             let r = blik_core::write_bulk(&paths, op, &options, lossy, policy, &SystemTrash, &tick);
-            let _ = tx.send(BulkMsg::Finished(Box::new(r)));
+            blik_core::besteffort::send(&tx, BulkMsg::Finished(Box::new(r)));
             ctx.request_repaint();
         });
         let rotated = self.mode == Mode::Viewer && self.view.rotation_quarters != 0;
@@ -3654,7 +3650,10 @@ impl App {
             Redo::Edit(rec) => match edit_undo::undo(&rec, &SystemTrash, true) {
                 Ok((msg, reverse)) => {
                     self.stamp_undo("redo edit", 1, 1);
-                    let _ = edit_undo::save(&reverse);
+                    let msg = match edit_undo::save(&reverse) {
+                        Ok(()) => msg,
+                        Err(e) => format!("{msg}  (u to undo until quit: {e})"),
+                    };
                     self.refresh_path(rec.path());
                     let note = self.history.push_keep_redo(Action::Edit(reverse));
                     self.status = Some(match note {
@@ -5216,14 +5215,14 @@ impl App {
                             .push((dest.clone(), stamp));
                     }
                 }
-                let _ = tx.send(ExportMsg::Progress);
+                blik_core::besteffort::send(&tx, ExportMsg::Progress);
                 ctx.request_repaint();
             });
             let made = made.into_inner().unwrap_or_else(|p| p.into_inner());
-            let _ = tx.send(ExportMsg::Finished(Box::new((
-                summary,
-                batch::Export { made, job, items },
-            ))));
+            blik_core::besteffort::send(
+                &tx,
+                ExportMsg::Finished(Box::new((summary, batch::Export { made, job, items }))),
+            );
             ctx.request_repaint();
         });
         let rotated = self.mode == Mode::Viewer && self.view.rotation_quarters != 0;
@@ -5399,7 +5398,7 @@ impl App {
         std::thread::spawn(move || {
             // once a frame from the sheet; ffmpeg's share is thinned below
             let progress = |f: f64| {
-                let _ = tx.send(VideoToolMsg::Progress(f.clamp(0.0, 1.0) as f32));
+                blik_core::besteffort::send(&tx, VideoToolMsg::Progress(f.clamp(0.0, 1.0) as f32));
                 ctx.request_repaint();
             };
             let r = if tool == Tool::Sheet {
@@ -5443,7 +5442,7 @@ impl App {
                     })
                 })()
             };
-            let _ = tx.send(VideoToolMsg::Done(r));
+            blik_core::besteffort::send(&tx, VideoToolMsg::Done(r));
             ctx.request_repaint();
         });
         if self.verbose {
@@ -6556,7 +6555,6 @@ impl App {
         // A video plays in the whole area; the mouse is mpv's (T-116, D-180).
         #[cfg(feature = "video")]
         if collage_rects.is_none() && self.video_shown().is_some() {
-            let _ = resp;
             self.video_content(ui, &ctx, rect);
             let mut top = rect.min.y + 10.0;
             if self.show_info {
@@ -9929,8 +9927,9 @@ fn main() -> eframe::Result<()> {
                 let server = ipc::Server::start(listener, path, move || ctx.request_repaint());
                 app.ipc = Some(ipc::IpcState::new(server, headers));
             }
+            // without the socket nothing serves the HTTP header fields (T-178)
             #[cfg(not(feature = "ipc"))]
-            let _ = headers;
+            drop(headers);
             Ok(Box::new(app))
         }),
     );

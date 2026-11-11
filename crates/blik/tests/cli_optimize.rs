@@ -1,9 +1,7 @@
 //! `blik optimize` through the real binary: the summary, the never-larger copy, the flag checks.
 //! Config and state homes point into cargo's per-target scratch dir, never the owner's.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
+
+mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -13,7 +11,7 @@ use blik_core::DecodedImage;
 
 fn root(name: &str) -> PathBuf {
     let r = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("cli-optimize-{name}"));
-    let _ = std::fs::remove_dir_all(&r);
+    common::remove_tree(&r);
     std::fs::create_dir_all(r.join("in")).unwrap();
     r
 }
@@ -108,5 +106,5 @@ fn optimize_squeezes_png_skips_webp_and_checks_flags() {
         ],
     );
     assert_eq!(o.status.code(), Some(2), "an encoder flag is refused");
-    let _ = std::fs::remove_dir_all(&r);
+    common::remove_tree(&r);
 }

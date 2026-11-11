@@ -1,9 +1,5 @@
 //! Save a copy as (T-079, D-145, DESIGN 18): the shown picture's bytes, unchanged, at a path the
 //! user picks - never replacing a file (D-019) - and its undo / redo through the trash.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::path::{Path, PathBuf};
 
@@ -122,7 +118,7 @@ mod tests {
 
     fn scratch(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("blik-save-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
     }

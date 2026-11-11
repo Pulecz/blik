@@ -1,17 +1,15 @@
 //! Bare `blik` resumes the last session (T-012, D-088). Only the refusals run here - a resume that
 //! works opens a window. Config and state homes point into cargo's per-target scratch dir, never the
 //! owner's.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
+
+mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn root(name: &str) -> PathBuf {
     let r = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("cli-session-{name}"));
-    let _ = std::fs::remove_dir_all(&r);
+    common::remove_tree(&r);
     std::fs::create_dir_all(r.join("state")).unwrap();
     std::fs::create_dir_all(r.join("config")).unwrap();
     r
@@ -42,7 +40,7 @@ fn bare_blik_without_a_session_says_there_is_nothing_to_resume() {
         "{}",
         stderr(&o)
     );
-    let _ = std::fs::remove_dir_all(&r);
+    common::remove_tree(&r);
 }
 
 #[test]
@@ -64,7 +62,7 @@ fn bare_blik_names_a_last_folder_that_is_gone() {
         err.contains("is gone") && err.contains("vanished folder"),
         "{err}"
     );
-    let _ = std::fs::remove_dir_all(&r);
+    common::remove_tree(&r);
 }
 
 #[test]
@@ -88,5 +86,5 @@ fn bare_blik_with_resume_off_reads_no_session() {
         "{}",
         stderr(&o)
     );
-    let _ = std::fs::remove_dir_all(&r);
+    common::remove_tree(&r);
 }

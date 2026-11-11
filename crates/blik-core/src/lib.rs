@@ -7,6 +7,7 @@
 
 pub mod archive;
 pub mod batch;
+pub mod besteffort;
 pub mod check;
 pub mod chrome;
 pub mod clipboard;
@@ -57,6 +58,8 @@ pub mod spread;
 pub mod srgb;
 pub mod stats;
 pub mod strip;
+#[cfg(test)]
+mod testutil;
 pub mod thumb_cache;
 pub mod thumbs;
 pub mod tiles;

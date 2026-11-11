@@ -2,10 +2,8 @@
 //! into cargo's per-target scratch dir, and the edited file lives beside it on the same filesystem,
 //! so the crate uses that home trash. One test in its own binary, so setting the variable races
 //! nothing.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
+
+mod common;
 
 use blik_core::edit_undo::{undo, EditUndo, SystemTrash, UndoMode, UndoPolicy};
 use blik_core::{write_crop_undoable, CropRect};
@@ -13,7 +11,7 @@ use blik_core::{write_crop_undoable, CropRect};
 #[test]
 fn crop_undo_round_trips_through_the_system_trash() {
     let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("edit-undo-system-trash");
-    let _ = std::fs::remove_dir_all(&root);
+    common::remove_tree(&root);
     let data_home = root.join("xdg-data");
     std::fs::create_dir_all(&data_home).unwrap();
     std::env::set_var("XDG_DATA_HOME", &data_home);
@@ -61,5 +59,5 @@ fn crop_undo_round_trips_through_the_system_trash() {
         "first original + the undone edit; the restored one left the trash"
     );
     assert_ne!(std::fs::read(&path).unwrap(), original);
-    let _ = std::fs::remove_dir_all(&root);
+    common::remove_tree(&root);
 }

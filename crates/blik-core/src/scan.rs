@@ -1,9 +1,5 @@
 //! Directory scan: collect image files under a directory (one filesystem), sorted by path; the sort
 //! orders (natural = the default, name, mtime, size) and the natural comparator the folder tree shares.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
@@ -450,7 +446,7 @@ mod tests {
     #[test]
     fn scan_recursive_prunes_dot_dirs_and_orders_folder_files_first() {
         let dir = std::env::temp_dir().join(format!("blik_scan_rec_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
         for d in ["b", "a/sub10", "a/sub2", ".git"] {
             std::fs::create_dir_all(dir.join(d)).unwrap();
         }
@@ -487,7 +483,7 @@ mod tests {
         // H-63's guard counts the same walk: 6 images deep (the .git one pruned), 2 flat.
         assert!(more_images_than(&dir, true, 5) && !more_images_than(&dir, true, 6));
         assert!(more_images_than(&dir, false, 1) && !more_images_than(&dir, false, 2));
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
     }
 
     #[test]
@@ -517,7 +513,7 @@ mod tests {
     #[test]
     fn sort_paths_by_size_stats_files() {
         let dir = std::env::temp_dir().join(format!("blik_sort_{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
         let big = dir.join("big.png");
         let small = dir.join("small.png");
         std::fs::write(&big, vec![0u8; 100]).unwrap();
@@ -527,6 +523,6 @@ mod tests {
         assert_eq!(v, vec![small.clone(), big.clone()], "ascending by size");
         sort_paths(&mut v, SortKey::Size, true);
         assert_eq!(v, vec![big, small], "reversed = descending");
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
     }
 }

@@ -35,7 +35,7 @@ string_slice = "warn"
 # async-tokio.md#stdsyncmutex-never-crosses-await
 await_holding_lock = "deny"
 # let_underscore_must_use is left out, as a private repo did (lints.md's noise note): it fired 162 times
-# here, on the same `let _ =` sites let_underscore_drop below finds; T-112 reviews them.
+# here, on the same `let _ =` sites let_underscore_drop below finds; T-112 reviewed them (journal 0298).
 
 [workspace.lints.rust]
 # `_ = fallible();` drops an error, and no clippy lint sees that form.

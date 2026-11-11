@@ -9,10 +9,6 @@
 //!
 //! The program runs detached (stdio to /dev/null, reaped by a thread); the front-end watches the
 //! file's mtime and reloads it when the program saves.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::path::{Path, PathBuf};
 
@@ -360,6 +356,10 @@ pub fn spawn(argv: &[String]) -> Result<(), String> {
         .spawn()
         .map_err(|e| format!("cannot start {program}: {e}"))?;
     std::thread::spawn(move || {
+        #[expect(
+            let_underscore_drop,
+            reason = "reaps the child so it leaves no zombie; the program runs on its own"
+        )]
         let _ = child.wait();
     });
     Ok(())
@@ -507,7 +507,7 @@ mod tests {
     #[test]
     fn desktop_scan_dedupes_ids_sorts_by_name_and_skips_unrunnable() {
         let root = std::env::temp_dir().join(format!("blik-openwith-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        crate::testutil::remove_tree(&root);
         let (a, b) = (root.join("a"), root.join("b"));
         std::fs::create_dir_all(&a).unwrap();
         std::fs::create_dir_all(&b).unwrap();
@@ -528,7 +528,7 @@ mod tests {
             .map(|e| e.name)
             .collect();
         assert_eq!(names, ["Mine", "Zed Paint"]);
-        let _ = std::fs::remove_dir_all(&root);
+        crate::testutil::remove_tree(&root);
     }
 
     #[test]

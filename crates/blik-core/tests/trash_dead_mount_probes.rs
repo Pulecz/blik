@@ -2,10 +2,6 @@
 //! them; `scripts/dead-mount-test.py` runs each in its own process, with a FUSE mount that never
 //! answers present and XDG_DATA_HOME / BLIK_PROBE_DIR in its scratch dir (one filesystem, so the
 //! home trash is the file's trash), and reports which ones hang.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::path::PathBuf;
 
@@ -21,12 +17,20 @@ fn probe_file(name: &str) -> PathBuf {
 #[test]
 #[ignore = "scripts/dead-mount-test.py runs it"]
 fn crate_trash_folders() {
+    #[expect(
+        let_underscore_drop,
+        reason = "the probe checks that the call returns, not what it returns"
+    )]
     let _ = trash::os_limited::trash_folders();
 }
 
 #[test]
 #[ignore = "scripts/dead-mount-test.py runs it"]
 fn crate_list() {
+    #[expect(
+        let_underscore_drop,
+        reason = "the probe checks that the call returns, not what it returns"
+    )]
     let _ = trash::os_limited::list();
 }
 

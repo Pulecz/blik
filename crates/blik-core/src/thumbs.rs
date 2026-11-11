@@ -21,10 +21,6 @@
 //!   load/unload).
 //! - The UI reads a decoded thumb with [`Thumbnailer::get`] each frame - a brief lock, never a blocking
 //!   decode on the UI thread. A landed decode calls `wake` (a repaint).
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -176,6 +172,10 @@ impl Thumbnailer {
     /// Videos get their grid frame from `f` (T-124, D-186). Set once, before the first video is
     /// wanted; a second call is ignored.
     pub fn set_video(&self, f: VideoFrameFn) {
+        #[expect(
+            let_underscore_drop,
+            reason = "set once: a second call keeps the first function"
+        )]
         let _ = self.shared.video.set(f);
     }
 
@@ -295,7 +295,7 @@ impl Drop for Thumbnailer {
         }
         self.shared.cv.notify_all();
         for h in self.workers.drain(..) {
-            let _ = h.join();
+            crate::besteffort::join(h, "thumbnail");
         }
     }
 }
@@ -612,7 +612,7 @@ mod tests {
             "a PNG: full decode"
         );
         assert!(s.read_ms > 0.0 && s.decode_ms > 0.0, "{s:?}");
-        let _ = std::fs::remove_file(&path);
+        crate::testutil::remove_file(&path);
     }
 
     /// A Display P3 picture's thumb is in sRGB like the viewer's picture (T-052, D-285).
@@ -648,7 +648,7 @@ mod tests {
         assert_eq!((s.cache_hits, s.full, s.read_ms), (1, 0, 0.0), "{s:?}");
         assert_eq!((a.width, a.height, &a.rgba), (b.width, b.height, &b.rgba));
         crate::thumb_cache::forget(&path);
-        let _ = std::fs::remove_file(&path);
+        crate::testutil::remove_file(&path);
     }
 
     /// Scroll steps refill the queue while a slow decode runs: no second worker takes the same id.
@@ -681,8 +681,8 @@ mod tests {
         poll_some(|| t.get(1)).expect("the slow one decoded");
         poll_some(|| t.get(2)).expect("the quick one decoded");
         assert_eq!(t.decoded_count(), 2, "{:?}", t.stats());
-        let _ = std::fs::remove_file(&slow);
-        let _ = std::fs::remove_file(&quick);
+        crate::testutil::remove_file(&slow);
+        crate::testutil::remove_file(&quick);
     }
 
     #[test]
@@ -740,7 +740,7 @@ mod tests {
             t.shared.want.lock().unwrap().queue.is_empty(),
             "unchanged window does not refill the queue"
         );
-        let _ = std::fs::remove_file(&path);
+        crate::testutil::remove_file(&path);
     }
 
     #[test]
@@ -765,6 +765,6 @@ mod tests {
             t.shared.want.lock().unwrap().queue.is_empty(),
             "dirty was consumed: the next unchanged window is a no-op again"
         );
-        let _ = std::fs::remove_file(&path);
+        crate::testutil::remove_file(&path);
     }
 }

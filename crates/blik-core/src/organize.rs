@@ -6,10 +6,6 @@
 //!
 //! Companion files (XMP / JSON sidecars, the RAW of a pair, D-056) move with their image and take its
 //! new name, so `P1260112.xmp` follows `P1260112.jpg` to `20261007_143205_P1260112.xmp`.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
@@ -933,6 +929,10 @@ pub fn undo(log: &Path) -> Result<Undone, String> {
             continue;
         }
         if let Some(parent) = from.parent() {
+            #[expect(
+                let_underscore_drop,
+                reason = "the rename below reports a folder that could not be made"
+            )]
             let _ = std::fs::create_dir_all(parent);
         }
         match fileops::rename_noclobber(&to, &from) {
@@ -993,7 +993,7 @@ mod tests {
 
     fn scratch(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("blik-organize-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
     }

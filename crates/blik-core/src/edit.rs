@@ -16,10 +16,6 @@
 //! (tmp beside the file + rename); `keep_mtime` restores the original mtime afterwards - a lossless
 //! rotate does not change WHAT the photo is, so its timestamp survives by default (`[edit]
 //! rotate_keeps_mtime`).
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::path::{Path, PathBuf};
 
@@ -985,7 +981,7 @@ mod tests {
 
     fn scratch_dir(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("blik-edit-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -1031,7 +1027,7 @@ mod tests {
             !dir.join("probe.png.blik-tmp").exists(),
             "no tmp left behind"
         );
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
     }
 
     #[test]
@@ -1049,7 +1045,7 @@ mod tests {
         ));
         let on_disk = image::open(&path).unwrap().to_rgb8();
         assert_eq!(on_disk, image::imageops::rotate180(&img));
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
     }
 
     #[test]
@@ -1065,7 +1061,7 @@ mod tests {
             b"not really webp",
             "file untouched"
         );
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
     }
 
     #[test]
@@ -1094,7 +1090,7 @@ mod tests {
         let expect = image::imageops::crop_imm(&display, 5, 7, 12, 20).to_image();
         assert_eq!(on_disk, expect, "pixel-exact crop of what was on screen");
         assert!(!dir.join("probe.png.blik-tmp").exists());
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
     }
 
     #[test]
@@ -1118,7 +1114,7 @@ mod tests {
         let now =
             filetime::FileTime::from_last_modification_time(&std::fs::metadata(&path).unwrap());
         assert_ne!(now, old, "a crop changes the photo, so the mtime moves");
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
     }
 
     #[test]
@@ -1151,7 +1147,7 @@ mod tests {
         .unwrap_err();
         assert!(empty.contains("empty"), "{empty}");
         assert_eq!(std::fs::read(&path).unwrap(), b"not really webp");
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
     }
 
     #[test]
@@ -1179,7 +1175,7 @@ mod tests {
         let updated =
             filetime::FileTime::from_last_modification_time(&std::fs::metadata(&path).unwrap());
         assert_ne!(updated, old, "without the flag the mtime moves");
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
     }
 
     // ---- JPEG paths (need the default `turbo` feature) ----
@@ -1231,7 +1227,7 @@ mod tests {
         );
         undo(&again, &bin, false).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), original);
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
     }
 
     /// A record persisted by blik up to 0.6.22 (`kind = "inverse"`) still undoes after the update:
@@ -1263,7 +1259,7 @@ mod tests {
         };
         undo(&rec, &NoTrash, false).unwrap();
         assert_eq!(image::open(&path).unwrap().to_rgb8(), img);
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
     }
 
     /// D-108: memory mode caps the bulk run's originals in total, not per file. The files past the
@@ -1306,7 +1302,7 @@ mod tests {
         for p in &paths {
             assert_eq!(std::fs::read(p).unwrap(), original);
         }
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
     }
 
     #[test]
@@ -1328,7 +1324,7 @@ mod tests {
         assert_eq!(image::open(&path).unwrap().width(), 10);
         crate::edit_undo::undo(&rec.unwrap(), &bin, false).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), original);
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
     }
 
     #[cfg(feature = "turbo")]
@@ -1439,7 +1435,7 @@ mod tests {
             assert!(matches!(rec, EditUndo::Memory { .. }));
             undo(&rec, &bin, false).unwrap();
             assert_eq!(std::fs::read(&odd).unwrap(), odd_original);
-            let _ = std::fs::remove_dir_all(&dir);
+            crate::testutil::remove_tree(&dir);
         }
 
         #[test]
@@ -1510,7 +1506,7 @@ mod tests {
                 undo(&rec.unwrap(), &bin, false).unwrap();
                 assert_eq!(std::fs::read(&path).unwrap(), original, "{mode:?}");
                 assert_eq!(Stamp::of(&path).unwrap(), original_stamp, "{mode:?}");
-                let _ = std::fs::remove_dir_all(&dir);
+                crate::testutil::remove_tree(&dir);
             }
         }
 
@@ -1635,7 +1631,7 @@ mod tests {
                 decode(&std::fs::read(&paths[0]).unwrap()).dimensions(),
                 (96, 160)
             );
-            let _ = std::fs::remove_dir_all(&dir);
+            crate::testutil::remove_tree(&dir);
         }
 
         #[test]
@@ -1666,7 +1662,7 @@ mod tests {
                 decode(&original),
                 "there-and-back decodes byte-identical"
             );
-            let _ = std::fs::remove_dir_all(&dir);
+            crate::testutil::remove_tree(&dir);
         }
 
         #[test]
@@ -1694,7 +1690,7 @@ mod tests {
                 max_diff(&decode(&out), &expect) <= 4,
                 "pixels = screen content + CW"
             );
-            let _ = std::fs::remove_dir_all(&dir);
+            crate::testutil::remove_tree(&dir);
         }
 
         #[test]
@@ -1731,7 +1727,7 @@ mod tests {
                 max_diff(&decode(&out), &expect) <= 4,
                 "pixels = the framed screen region (IDCT rounding tolerance)"
             );
-            let _ = std::fs::remove_dir_all(&dir);
+            crate::testutil::remove_tree(&dir);
         }
 
         #[test]
@@ -1784,7 +1780,7 @@ mod tests {
             let out = decode(&std::fs::read(&path).unwrap());
             assert_eq!(out.dimensions(), (84, 54));
             assert!(!dir.join("probe.jpg.blik-tmp").exists());
-            let _ = std::fs::remove_dir_all(&dir);
+            crate::testutil::remove_tree(&dir);
         }
 
         #[test]
@@ -1795,7 +1791,7 @@ mod tests {
             std::fs::write(&path, synth_jpeg(160, 96, turbojpeg::Subsamp::Sub2x1)).unwrap();
             assert_eq!(crate::edit::crop_grid(&path, 0), (16, 8));
             assert_eq!(crate::edit::crop_grid(&path, 1), (8, 16));
-            let _ = std::fs::remove_dir_all(&dir);
+            crate::testutil::remove_tree(&dir);
         }
 
         #[test]
@@ -1837,7 +1833,7 @@ mod tests {
                 "one quality-95 generation stays close to the reference"
             );
             assert!(!dir.join("probe.jpg.blik-tmp").exists());
-            let _ = std::fs::remove_dir_all(&dir);
+            crate::testutil::remove_tree(&dir);
         }
 
         #[test]
@@ -1858,7 +1854,7 @@ mod tests {
                 "file untouched on refusal"
             );
             assert!(!dir.join("probe.jpg.blik-tmp").exists());
-            let _ = std::fs::remove_dir_all(&dir);
+            crate::testutil::remove_tree(&dir);
         }
 
         #[test]
@@ -1888,7 +1884,7 @@ mod tests {
             let kept =
                 filetime::FileTime::from_last_modification_time(&std::fs::metadata(&path).unwrap());
             assert_eq!(kept, old, "keep_mtime applies to the lossy path too");
-            let _ = std::fs::remove_dir_all(&dir);
+            crate::testutil::remove_tree(&dir);
         }
     }
 }

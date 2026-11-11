@@ -3,10 +3,6 @@
 //! never replaced (` (n)` names, created with create-new semantics so even a race cannot clobber one).
 //! Every image is decoded upright (EXIF orientation applied), so outputs need no orientation tag; the
 //! carried EXIF gets Orientation = 1. See DESIGN sec 5 "blik shrink + blik convert".
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::ffi::OsStr;
 use std::io::Write;
@@ -858,7 +854,7 @@ pub fn write_new(dir: &Path, name: &OsStr, bytes: &[u8]) -> Result<PathBuf, Stri
         };
         if let Err(e) = file.write_all(bytes).and_then(|_| file.sync_all()) {
             drop(file);
-            let _ = std::fs::remove_file(&dest);
+            crate::besteffort::remove_file(&dest);
             return Err(format!("write {}: {e}", dest.display()));
         }
         return Ok(dest);
@@ -975,7 +971,7 @@ mod tests {
 
     fn scratch(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("blik-batch-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
     }
@@ -1710,7 +1706,7 @@ mod tests {
             panic!()
         };
         assert!(Meta::read(&std::fs::read(dest).unwrap()).icc.is_some());
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
     }
 
     #[test]
@@ -1732,6 +1728,6 @@ mod tests {
             Outcome::Failed(e) => assert!(e.starts_with("--srgb: unreadable ICC profile"), "{e}"),
             o => panic!("{o:?}"),
         }
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
     }
 }

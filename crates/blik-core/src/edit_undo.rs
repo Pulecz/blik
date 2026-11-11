@@ -18,10 +18,6 @@
 //! One record at a time (single-level, shared with cull undo in the app). Trash and inverse records
 //! persist in `<state dir>/edit-undo.toml`, so `u` still works after a restart; every undo first
 //! checks the file is still the one the edit wrote (size + mtime) and refuses otherwise.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -94,6 +90,10 @@ impl Stamp {
 
     fn set_mtime(&self, path: &Path) {
         // Best-effort, like the edit path: a filesystem that cannot set times still has the bytes.
+        #[expect(
+            let_underscore_drop,
+            reason = "best-effort: a filesystem without settable times keeps the bytes"
+        )]
         let _ = filetime::set_file_mtime(
             path,
             filetime::FileTime::from_unix_time(self.mtime_s, self.mtime_ns),
@@ -262,7 +262,7 @@ impl<'a> Sink<'a> {
                 let id = match self.bin.trash(path) {
                     Ok(id) => id,
                     Err(e) => {
-                        let _ = std::fs::remove_file(&tmp);
+                        crate::besteffort::remove_file(&tmp);
                         return Err(format!(
                             "{e} - file kept as is (no trash here: set [edit] undo = \"memory\" \
                              or \"off\")"
@@ -270,7 +270,7 @@ impl<'a> Sink<'a> {
                     }
                 };
                 if let Err(e) = std::fs::rename(&tmp, path) {
-                    let _ = std::fs::remove_file(&tmp);
+                    crate::besteffort::remove_file(&tmp);
                     let back = self.bin.restore(&id, path);
                     return Err(match back {
                         Ok(()) => format!("rename to {}: {e} - original restored", path.display()),
@@ -327,7 +327,7 @@ fn write_tmp(path: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
     };
     if let Err(e) = f.write_all(bytes).and_then(|_| f.sync_all()) {
         drop(f);
-        let _ = std::fs::remove_file(&tmp);
+        crate::besteffort::remove_file(&tmp);
         return Err(format!("write {}: {e}", tmp.display()));
     }
     Ok(tmp)
@@ -339,7 +339,7 @@ pub(crate) fn overwrite_atomic(path: &Path, bytes: &[u8], keep_mtime: bool) -> R
     let before = Stamp::of(path)?;
     let tmp = write_tmp(path, bytes)?;
     if let Err(e) = std::fs::rename(&tmp, path) {
-        let _ = std::fs::remove_file(&tmp);
+        crate::besteffort::remove_file(&tmp);
         return Err(format!("rename to {}: {e}", path.display()));
     }
     if keep_mtime {
@@ -489,7 +489,7 @@ pub fn save(rec: &EditUndo) -> Result<(), String> {
 /// Forget the persisted record (used, superseded by a cull op, or memory-mode).
 pub fn clear() {
     if let Some(file) = record_file() {
-        let _ = std::fs::remove_file(file);
+        crate::besteffort::remove_file(&file);
     }
 }
 
@@ -530,7 +530,7 @@ fn save_to(file: &Path, rec: &EditUndo) -> Result<(), String> {
             t.insert("keep_mtime".into(), (*keep_mtime).into());
         }
         EditUndo::Memory { .. } => {
-            let _ = std::fs::remove_file(file);
+            crate::besteffort::remove_file(file);
             return Ok(());
         }
     }
@@ -634,7 +634,7 @@ pub(crate) mod tests {
 
     pub(crate) fn scratch(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("blik-edit-undo-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
     }
@@ -842,6 +842,6 @@ pub(crate) mod tests {
             std::fs::read(d.join("p.jpg.blik-tmp")).unwrap(),
             b"someone's"
         );
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
     }
 }

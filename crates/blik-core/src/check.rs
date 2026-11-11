@@ -11,10 +11,6 @@
 //!
 //! Bytes after the image are a warning, except camera previews (a second JPEG after a JPEG's EOI)
 //! and zero padding, which are normal.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -926,7 +922,7 @@ mod tests {
     #[test]
     fn run_counts_and_reports() {
         let dir = std::env::temp_dir().join(format!("blik-check-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let good = file(Format::Jpeg, false);
         std::fs::write(dir.join("a.jpg"), &good).unwrap();
@@ -947,6 +943,6 @@ mod tests {
             .line()
             .contains("WebP 1 (no checksum over the picture data)"));
         assert!(expand(&[dir.join("nope")], false).is_err());
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
     }
 }

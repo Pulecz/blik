@@ -4,10 +4,6 @@
 //! session cache, `wake()` (= repaint) after each. The panel passes the VISIBLE folder rows each frame; an
 //! unchanged list is a no-op, so a still tree costs zero wakeups. Never counts an other-filesystem row
 //! (the caller filters them) and never walks: one flat readdir per folder, d_type only, no stat.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -109,7 +105,7 @@ impl Drop for Counter {
         self.shared.want.lock().unwrap().stop = true;
         self.shared.cv.notify_all();
         for handle in self.workers.drain(..) {
-            let _ = handle.join();
+            crate::besteffort::join(handle, "counts");
         }
     }
 }
@@ -167,7 +163,7 @@ mod tests {
 
     fn scratch(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("blik-counts-{}-{tag}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         std::fs::write(dir.join("a.jpg"), b"").unwrap();
         std::fs::write(dir.join("b.PNG"), b"").unwrap();
@@ -180,7 +176,7 @@ mod tests {
         let dir = scratch("direct");
         assert_eq!(count_dir(&dir), Ok(Count { images: 2, dirs: 1 }));
         assert!(count_dir(&dir.join("nope")).is_err());
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
     }
 
     #[test]
@@ -232,6 +228,6 @@ mod tests {
         }
         assert_eq!(counter.get(&dir), Some(Ok(Count { images: 3, dirs: 1 })));
         drop(counter);
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
     }
 }

@@ -4,10 +4,6 @@
 //! RELATIVE to their folder (a recursive load reaches into subfolders). Written on a folder switch
 //! and on quit, never per step. `[session] resume = false` reads and writes nothing.
 //! Config-free like `recent.rs`: the caller passes the cap.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::path::{Path, PathBuf};
 
@@ -178,7 +174,7 @@ mod tests {
     #[test]
     fn remember_fronts_caps_and_roundtrips() {
         let dir = std::env::temp_dir().join(format!("blik-session-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
         let file = dir.join("session.toml");
         assert_eq!(load_from(&file), Session::default(), "missing file = empty");
 
@@ -211,7 +207,7 @@ mod tests {
             None,
             "a last without a file is no last"
         );
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
     }
 
     #[test]

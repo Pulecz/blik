@@ -4,10 +4,6 @@
 //! changed), metadata (EXIF fields in, a string out) - and four imports, nothing else: `params_get`,
 //! `data_get` (D-221), `log`, `progress`. Every call gets a fresh instance, a memory cap and a deadline; a trap or the
 //! deadline ends that call with an error and never blik.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use crate::DecodedImage;
 use std::fmt;
@@ -546,7 +542,7 @@ mod rt {
             });
             let result = f(store);
             let _ = done.send(());
-            let _ = watchdog.join();
+            crate::besteffort::join(watchdog, "plugin watchdog");
             result.map_err(|e| match e.downcast_ref::<Trap>() {
                 Some(Trap::Interrupt) => PluginError::Timeout,
                 _ => PluginError::Trap(format!("{e:#}").lines().next().unwrap_or("").into()),

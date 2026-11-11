@@ -2,10 +2,6 @@
 //! writer thread per client. Lines come in over a channel and wake the window; the window thread parses
 //! and runs them (`blik_core::ipc` is the protocol) and hands replies and events back to the writers.
 //! Nothing here touches the window's state.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -146,14 +142,14 @@ impl Server {
     /// Queue a line for one client (dropped if it has gone).
     pub fn send(&self, client: u64, line: String) {
         if let Some(tx) = self.lock().get(&client) {
-            let _ = tx.send(line);
+            blik_core::besteffort::send(tx, line);
         }
     }
 
     /// Queue a line for every client.
     pub fn broadcast(&self, line: &str) {
         for tx in self.lock().values() {
-            let _ = tx.send(line.to_string());
+            blik_core::besteffort::send(tx, line.to_string());
         }
     }
 
@@ -164,7 +160,7 @@ impl Server {
             let mut clients = self.lock();
             let line = blik_core::ipc::event_shutdown();
             for tx in clients.values() {
-                let _ = tx.send(line.clone());
+                blik_core::besteffort::send(tx, line.clone());
             }
             let n = clients.len();
             clients.clear(); // drops the senders: each writer ends after its queue
@@ -180,7 +176,7 @@ impl Server {
         let ours =
             std::fs::symlink_metadata(&self.path).is_ok_and(|m| (m.dev(), m.ino()) == self.ident);
         if ours {
-            let _ = std::fs::remove_file(&self.path);
+            blik_core::besteffort::remove_file(&self.path);
         }
     }
 
@@ -189,7 +185,7 @@ impl Server {
     #[cfg(feature = "video")]
     pub fn close(&self, client: u64) {
         if let Some(tx) = self.lock().remove(&client) {
-            let _ = tx.send(blik_core::ipc::event_shutdown());
+            blik_core::besteffort::send(&tx, blik_core::ipc::event_shutdown());
         }
     }
 
@@ -200,8 +196,10 @@ impl Server {
 
 fn spawn_writer(mut conn: UnixStream, rx: Receiver<String>, done: Sender<()>) {
     // A controller that stops reading must not hold the writer forever (its own lines only).
-    let _ = conn.set_write_timeout(Some(Duration::from_secs(2)));
-    let _ = std::thread::Builder::new()
+    if let Err(e) = conn.set_write_timeout(Some(Duration::from_secs(2))) {
+        eprintln!("blik: ipc: no write timeout for a client: {e}");
+    }
+    let started = std::thread::Builder::new()
         .name("blik-ipc-write".into())
         .spawn(move || {
             for mut line in rx {
@@ -210,9 +208,16 @@ fn spawn_writer(mut conn: UnixStream, rx: Receiver<String>, done: Sender<()>) {
                     break;
                 }
             }
+            #[expect(
+                let_underscore_drop,
+                reason = "a client that is gone cannot take the rest; its reader ends it"
+            )]
             let _ = conn.flush();
             let _ = done.send(());
         });
+    if let Err(e) = started {
+        eprintln!("blik: ipc: cannot start a client's writer thread: {e}");
+    }
 }
 
 fn spawn_reader(
@@ -222,7 +227,7 @@ fn spawn_reader(
     clients: Arc<Mutex<HashMap<u64, Sender<String>>>>,
     wake: Arc<impl Fn() + Send + Sync + 'static>,
 ) {
-    let _ = std::thread::Builder::new()
+    let started = std::thread::Builder::new()
         .name("blik-ipc-read".into())
         .spawn(move || {
             let mut reader = BufReader::new(conn);
@@ -251,9 +256,12 @@ fn spawn_reader(
                 .lock()
                 .unwrap_or_else(|p| p.into_inner())
                 .remove(&id);
-            let _ = tx.send(Incoming::Closed { client: id });
+            blik_core::besteffort::send(&tx, Incoming::Closed { client: id });
             wake();
         });
+    if let Err(e) = started {
+        eprintln!("blik: ipc: cannot start a client's reader thread: {e}");
+    }
 }
 
 /// One `observe_property`: whose, its id, and the value last sent (None = not sent yet).
@@ -1036,6 +1044,15 @@ fn video_read(v: &video::Video, name: &str, how: Reading) -> Option<Value> {
 mod tests {
     use super::*;
 
+    /// Remove a test's scratch tree; gone already is fine, another failure is printed (T-112).
+    fn remove_tree(d: &std::path::Path) {
+        match std::fs::remove_dir_all(d) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => eprintln!("test: cannot remove {}: {e}", d.display()),
+        }
+    }
+
     #[test]
     fn a_seek_between_two_polls_is_reported_once() {
         let off = json!(false);
@@ -1055,7 +1072,7 @@ mod tests {
     /// Under the temp dir like main's tests: a socket path must stay under 108 bytes.
     fn scratch(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("blik-ipc-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        remove_tree(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
     }
@@ -1076,7 +1093,7 @@ mod tests {
         std::fs::write(&f, b"x").unwrap();
         assert!(bind(&f).unwrap_err().contains("not a socket"));
         assert_eq!(std::fs::read(&f).unwrap(), b"x");
-        let _ = std::fs::remove_dir_all(&d);
+        remove_tree(&d);
     }
 
     #[test]
@@ -1113,6 +1130,6 @@ mod tests {
         let _other = bind(&p2).unwrap();
         s2.shutdown(Duration::from_millis(100));
         assert!(p2.exists(), "a successor's socket must not be removed");
-        let _ = std::fs::remove_dir_all(&d);
+        remove_tree(&d);
     }
 }

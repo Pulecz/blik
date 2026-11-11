@@ -18,10 +18,6 @@
 //! - A move never dereferences a symlink: same-device `rename` moves the link itself; across filesystems it
 //!   is refused (copying would silently turn the link into a full file). A COPY always follows the link (a
 //!   copy of the image into a bin is what was asked for).
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -304,7 +300,7 @@ fn copy_new(from: &Path, dest: &Path) -> Result<(), NoClobber> {
         .and_then(|_| dst.sync_all());
     if let Err(e) = copied {
         drop(dst);
-        let _ = std::fs::remove_file(dest);
+        crate::besteffort::remove_file(dest);
         return Err(fail(e));
     }
     Ok(())
@@ -328,6 +324,10 @@ fn copy_then_remove(from: &Path, dest: &Path) -> Result<(), NoClobber> {
     copy_new(from, dest)?;
     if let Ok(meta) = std::fs::metadata(from) {
         let mtime = filetime::FileTime::from_last_modification_time(&meta);
+        #[expect(
+            let_underscore_drop,
+            reason = "best-effort: the move keeps the bytes where the filesystem sets no times"
+        )]
         let _ = filetime::set_file_mtime(dest, mtime);
     }
     std::fs::remove_file(from)
@@ -446,7 +446,7 @@ fn move_noclobber_inner(from: &Path, to: &Path) -> Result<(), NoClobber> {
         Ok(()) => {
             if let Err(e) = std::fs::remove_file(from) {
                 // Two names for one file now: take the new one back, so the source stays as it was.
-                let _ = std::fs::remove_file(to);
+                crate::besteffort::remove_file(to);
                 return Err(NoClobber::Failed(format!("rename {}: {e}", from.display())));
             }
             Ok(())
@@ -651,7 +651,7 @@ mod tests {
             load(&moved, stamp).is_none(),
             "a deleted file keeps no thumbnail"
         );
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
     }
 
     #[test]
@@ -699,7 +699,7 @@ mod tests {
             &rule
         )
         .is_empty());
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
     }
 
     #[test]
@@ -733,7 +733,7 @@ mod tests {
             ["image-1245.jpeg.json", "image-1245.json", "image-1245.yaml"]
         );
         assert!(names(&CompanionRule::none()).is_empty());
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
     }
 
     #[test]
@@ -746,7 +746,7 @@ mod tests {
         for bad in ["", ".", "..", "a/b"] {
             assert!(make_dir(&d, bad).is_err(), "{bad:?} must be refused");
         }
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
     }
 
     #[test]

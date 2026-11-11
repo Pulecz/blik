@@ -1,17 +1,15 @@
 //! `blik recompress` through the real binary: JPEG -> JPEG XL -> the identical JPEG, the skips,
 //! the flag checks. Config and state homes point into cargo's per-target scratch dir.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 #![cfg(feature = "jxl")]
+
+mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn root(name: &str) -> PathBuf {
     let r = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("cli-recompress-{name}"));
-    let _ = std::fs::remove_dir_all(&r);
+    common::remove_tree(&r);
     std::fs::create_dir_all(r.join("in")).unwrap();
     r
 }
@@ -73,7 +71,7 @@ fn restore_gives_the_jpeg_back_and_skips_pixel_jxl() {
         std::fs::read(out.join("photo.jpg")).unwrap(),
         std::fs::read(fixture("jxl-rot6.jpg")).unwrap()
     );
-    let _ = std::fs::remove_dir_all(&r);
+    common::remove_tree(&r);
 }
 
 #[test]
@@ -115,7 +113,7 @@ fn recompress_round_trip_when_cjxl_is_installed() {
         std::fs::read(r.join("in/photo.jpg")).unwrap(),
         "byte for byte"
     );
-    let _ = std::fs::remove_dir_all(&r);
+    common::remove_tree(&r);
 }
 
 #[test]
@@ -140,5 +138,5 @@ fn recompress_flag_checks() {
             String::from_utf8_lossy(&o.stderr)
         );
     }
-    let _ = std::fs::remove_dir_all(&r);
+    common::remove_tree(&r);
 }

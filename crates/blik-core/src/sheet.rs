@@ -5,10 +5,6 @@
 //! No new crate: the label font is Ubuntu Light from `epaint_default_fonts` (already in the
 //! binary for the GUI), its glyph outlines come from `skrifa` (egui's font reader) and are filled
 //! by `tiny-skia` (resvg's rasterizer).
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::path::{Path, PathBuf};
 
@@ -492,7 +488,7 @@ mod tests {
 
     fn scratch(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("blik-sheet-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
     }
@@ -603,7 +599,7 @@ mod tests {
             label_band.into_iter().any(|(x, y)| at(x, y)[0] < 100),
             "a name under cell 1"
         );
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
     }
 
     #[test]
@@ -684,7 +680,7 @@ mod tests {
         assert_eq!(s.sheets[0], out.join("Book-sheet-01.jpg"));
         let again = write_all(&plan, &l, 85, &out, 1);
         assert_eq!(again.sheets[0], out.join("Book-sheet-01 (1).jpg"));
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
     }
 
     #[test]
@@ -723,7 +719,7 @@ mod tests {
         };
         assert_eq!(corner(custom).0, [1, 2, 3]);
         assert_eq!(Theme::preset("explorer"), None);
-        let _ = std::fs::remove_dir_all(&d);
+        crate::testutil::remove_tree(&d);
     }
 
     #[test]

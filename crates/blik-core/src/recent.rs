@@ -2,10 +2,6 @@
 //! list in the state dir, most recent first, written whenever a folder is opened - unless `[tree]
 //! recent = 0`, which turns the memory off and never writes the file (the side-effect toggle blik's
 //! defaults philosophy asks for). Config-free otherwise: nothing here reads the config file.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::path::{Path, PathBuf};
 
@@ -86,7 +82,7 @@ mod tests {
     #[test]
     fn push_dedupes_fronts_caps_and_roundtrips() {
         let dir = std::env::temp_dir().join(format!("blik-recent-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
         let file = dir.join("recent.toml");
         assert!(load_from(&file).is_empty(), "missing file = empty");
         push_in(&file, Path::new("/a"), 3).unwrap();
@@ -113,6 +109,6 @@ mod tests {
         std::fs::write(&file, "dirs = [\n").unwrap();
         assert!(load_from(&file).is_empty(), "a broken file reads as empty");
         assert_eq!(push(Path::new("/x"), 0).unwrap(), Vec::<PathBuf>::new());
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
     }
 }

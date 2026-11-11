@@ -7,16 +7,13 @@
 //!   set to the answer, written only when no config exists - never by a package, a CLI subcommand, a
 //!   selftest, a controller-driven (`--input-ipc-server`) start or the bench;
 //! - on an upgrade that changed the shipped defaults, write `config.toml.new` beside the user's file
-//!   (marker advances before the write; all failures silent; the user's file is never touched).
+//!   (marker advances before the write; a failure is printed, never fatal; the user's file is never
+//!   touched).
 //!
 //! Divergence from the standard, on purpose: blik OVERLAYS the user's config on the built-in defaults (so a
 //! partial config tweaks one key rather than disabling every unlisted key - the right model for a keymap).
 //! The defaults live in the shipped `DEFAULT_CONFIG` template that `init` writes complete, so there is no
 //! hidden overriding layer. The upgrade hash uses FNV-1a (change-detection), not filtrum's sha256.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -2343,10 +2340,7 @@ pub fn init() -> InitResult {
     let result = init_at(&file, &machine_config(DEFAULT_CONFIG, machine_ram_mib()));
     if matches!(result, InitResult::Written(_)) {
         if let Some(marker) = state_dir().map(|d| d.join("config-template-id")) {
-            if let Some(parent) = marker.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            let _ = std::fs::write(&marker, template_id());
+            write_marker(&marker, &template_id());
         }
     }
     result
@@ -2381,15 +2375,28 @@ fn write_first_run_at(
     f.write_all(crate::chrome::first_run_config(&template, answer).as_bytes())
         .map_err(|e| format!("{}: {e}", file.display()))?;
     if let Some(m) = marker {
-        if let Some(parent) = m.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        let _ = std::fs::write(m, template_id());
+        write_marker(m, &template_id());
     }
     Ok(file.to_path_buf())
 }
 
 // --- upgrade notice ----------------------------------------------------------------------------------
+
+/// Write the template marker (the id of the default config a config.toml was written from). A marker
+/// that cannot be written is printed, not fatal: the next start then offers config.toml.new again.
+fn write_marker(marker: &Path, id: &str) {
+    let written = match marker.parent() {
+        Some(parent) => std::fs::create_dir_all(parent),
+        None => Ok(()),
+    }
+    .and_then(|()| std::fs::write(marker, id));
+    if let Err(e) = written {
+        eprintln!(
+            "blik: cannot write {}: {e} (the config update notice may repeat)",
+            marker.display()
+        );
+    }
+}
 
 /// Stable short id of the shipped default template (FNV-1a 64, hex). Change-detection only, not crypto.
 pub fn template_id() -> String {
@@ -2417,23 +2424,23 @@ fn write_update_at(
     }
     // Advance the marker BEFORE writing .new, so deleting .new does not respawn it - only the NEXT template
     // change does. Runs even on a fresh install (no config yet), so a later change is measured from now.
-    if let Some(parent) = marker.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let _ = std::fs::write(marker, current_id);
+    write_marker(marker, current_id);
     if !config.exists() {
         return None;
     }
     let new = config.with_file_name("config.toml.new");
     match std::fs::write(&new, template) {
         Ok(()) => Some(new),
-        Err(_) => None,
+        Err(e) => {
+            eprintln!("blik: cannot write {}: {e}", new.display());
+            None
+        }
     }
 }
 
 /// Pacnew-style upgrade notice: if the shipped defaults changed since last run AND a user config exists,
-/// write `config.toml.new` beside it. All failures silent; the user's file is never touched. Call once at
-/// startup. Returns the `.new` path if one was written.
+/// write `config.toml.new` beside it. A failure is printed, never fatal (T-112); the user's file is never
+/// touched. Call once at startup. Returns the `.new` path if one was written.
 pub fn maybe_write_template_update() -> Option<PathBuf> {
     let marker = state_dir()?.join("config-template-id");
     let config = config_file()?;
@@ -2756,7 +2763,7 @@ mod tests {
     #[test]
     fn the_first_run_write_never_replaces_a_config_and_advances_the_marker() {
         let dir = std::env::temp_dir().join(format!("blik-first-run-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
         let file = dir.join("config").join("config.toml");
         let marker = dir.join("state").join("config-template-id");
         let got = write_first_run_at(
@@ -2993,7 +3000,7 @@ mod tests {
     #[test]
     fn targets_state_roundtrips_and_overlays_slot_by_slot() {
         let dir = std::env::temp_dir().join(format!("blik-targets-state-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
         let file = dir.join("targets.toml");
         let mut saved = no_targets();
         saved[0] = Some(PathBuf::from("/keep"));
@@ -3024,7 +3031,7 @@ mod tests {
         overlay_targets_from(&file, &mut targets, &mut warnings);
         assert_eq!(warnings.len(), 1);
         assert_eq!(targets[0], Some(PathBuf::from("/keep")));
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
     }
 
     #[test]
@@ -3579,7 +3586,7 @@ mod tests {
         assert_eq!(missing.warnings.len(), 1, "an explicit missing file warns");
         assert!(missing.path.is_none());
         assert_eq!(missing.thumb_workers, DEFAULT_THUMB_WORKERS);
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
     }
 
     #[test]
@@ -3596,7 +3603,7 @@ mod tests {
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("blik-cfgtest-{name}"));
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::testutil::remove_tree(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }

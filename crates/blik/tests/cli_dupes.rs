@@ -1,9 +1,7 @@
 //! `blik dupes` through the real binary: exact and near groups, `--json`, `-r`, usage errors.
 //! Config and state homes point into cargo's per-target scratch dir, never the owner's.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
+
+mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -13,7 +11,7 @@ use blik_core::DecodedImage;
 
 fn root(name: &str) -> PathBuf {
     let r = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("cli-dupes-{name}"));
-    let _ = std::fs::remove_dir_all(&r);
+    common::remove_tree(&r);
     std::fs::create_dir_all(r.join("in/sub")).unwrap();
     r
 }
@@ -104,7 +102,7 @@ fn groups_exact_and_near_copies_and_reports_a_summary() {
     let o = blik(&r, &["dupes", dir.to_str().unwrap()]);
     let out = String::from_utf8_lossy(&o.stdout);
     assert!(!out.contains("exact ("), "{out}");
-    let _ = std::fs::remove_dir_all(&r);
+    common::remove_tree(&r);
 }
 
 #[test]
@@ -131,7 +129,7 @@ fn json_lines_on_stdout_summary_on_stderr() {
     );
     assert!(lines[1].contains(r#""dhash":""#), "{}", lines[1]);
     assert!(String::from_utf8_lossy(&o.stderr).starts_with("dupes: 4 files"));
-    let _ = std::fs::remove_dir_all(&r);
+    common::remove_tree(&r);
 }
 
 fn blik_stdin(root: &Path, args: &[&str], stdin: &[u8]) -> Output {
@@ -170,7 +168,7 @@ fn files_from_stdin_lines_and_nul() {
     assert!(String::from_utf8_lossy(&o.stdout).contains("exact (2 files, "));
     let o = blik(&r, &["dupes", "-0", r.join("in").to_str().unwrap()]);
     assert_eq!(o.status.code(), Some(2), "-0 without --files-from");
-    let _ = std::fs::remove_dir_all(&r);
+    common::remove_tree(&r);
 }
 
 #[test]
@@ -182,5 +180,5 @@ fn bad_threshold_is_a_usage_error() {
     );
     assert_eq!(o.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&o.stderr).contains("--threshold 40: a number 0-32"));
-    let _ = std::fs::remove_dir_all(&r);
+    common::remove_tree(&r);
 }

@@ -6,10 +6,6 @@
 //! The restore step needs no tool: libjxl (T-105) rebuilds the JPEG from the reconstruction data. The
 //! forward step runs that restore too and refuses to write a JPEG XL that does not give the
 //! source back byte for byte.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -58,7 +54,7 @@ impl TempFile {
 
 impl Drop for TempFile {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+        crate::besteffort::remove_file(&self.0);
     }
 }
 

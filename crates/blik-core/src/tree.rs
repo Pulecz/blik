@@ -10,10 +10,6 @@
 //!   costs one `metadata` (to learn whether it points at a directory). Mount boundaries come from ONE read
 //!   of `/proc/self/mountinfo`, so flagging an `[fs]` child costs nothing per row.
 //! - PURE NAV: [`Tree::apply`] is a function of (rows, tree) -> effect, unit-tested without a window.
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -677,7 +673,7 @@ mod tests {
     #[test]
     fn read_children_lists_dirs_only_sorted_and_flags_mounts_and_hidden() {
         let base = std::env::temp_dir().join(format!("blik-tree-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        crate::testutil::remove_tree(&base);
         std::fs::create_dir_all(base.join("dir10")).unwrap();
         std::fs::create_dir_all(base.join("dir2")).unwrap();
         std::fs::create_dir_all(base.join(".hidden")).unwrap();
@@ -705,6 +701,6 @@ mod tests {
         let rows = t.flatten();
         assert_eq!(rows.len(), 3, "root + two visible dirs (hidden off)");
         assert!(rows[2].other_fs());
-        let _ = std::fs::remove_dir_all(&base);
+        crate::testutil::remove_tree(&base);
     }
 }

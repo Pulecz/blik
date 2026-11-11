@@ -6,10 +6,6 @@
 //! JPEG goes through libjpeg-turbo when the `turbo` feature is on (4:2:0, optimized Huffman tables),
 //! else through the `image` crate's pure-Rust encoder. AVIF uses the ravif encoder the `image` crate
 //! already links (RESEARCH_batch-uses.md finding 2).
-#![allow(
-    let_underscore_drop,
-    reason = "T-112: each `let _ =` here drops a value with a destructor (often an error) and is reviewed there"
-)]
 
 use std::io::Cursor;
 
@@ -183,6 +179,10 @@ pub fn encode(
     let mut notes = Vec::new();
     // EXIF for the non-JPEG targets, orientation reset (a TIFF without the tag is carried as is).
     let exif = meta.and_then(|m| m.exif.clone()).map(|mut t| {
+        #[expect(
+            let_underscore_drop,
+            reason = "a TIFF without the tag (its Err) is carried as is"
+        )]
         let _ = jpeg_meta::patch_tiff_orientation(&mut t, 1);
         t
     });

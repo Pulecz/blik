@@ -1208,6 +1208,10 @@ impl Video {
                     if verbose {
                         println!("blik: video keys that seek ahead {}", ahead.len());
                     }
+                    #[expect(
+                        let_underscore_drop,
+                        reason = "set once per core: a second list keeps the first"
+                    )]
                     let _ = m.ahead.set(ahead);
                     for call in inbox {
                         match call {
@@ -1274,9 +1278,10 @@ impl Video {
     /// Hand a command to the calls thread (T-192): the window thread never waits on libmpv's core.
     fn call(&self, args: &[&str]) {
         if let Some(c) = &self.calls {
-            let _ = c.send(Call::Command(
-                args.iter().map(|a| (*a).to_owned()).collect(),
-            ));
+            blik_core::besteffort::send(
+                c,
+                Call::Command(args.iter().map(|a| (*a).to_owned()).collect()),
+            );
         }
     }
 
@@ -1354,7 +1359,7 @@ impl Video {
         let mut o = self.mirror.observed.lock().ok()?;
         if let Some(id) = o.ask(name) {
             if let Some(c) = &self.calls {
-                let _ = c.send(Call::Observe(id, name.to_owned()));
+                blik_core::besteffort::send(c, Call::Observe(id, name.to_owned()));
             }
             return None;
         }
@@ -1843,13 +1848,13 @@ impl Video {
         // the calls handed over run first (the render context is gone: none waits on a render)
         self.calls = None;
         if let Some(c) = self.caller.take() {
-            let _ = c.join();
+            blik_core::besteffort::join(c, "video calls");
         }
         if let Some(ev) = self.events.take() {
             if !self.shut_down() {
                 self.command(&["quit"]);
             }
-            let _ = ev.join();
+            blik_core::besteffort::join(ev, "video events");
             // SAFETY: the event thread is gone; nothing else uses the handle
             unsafe { ffi::mpv_terminate_destroy(self.h.0) };
         }
