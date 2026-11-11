@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0297 | 2026-11-11 | T-234: rule B by item (arm, closure, field, element, statement) in the five area files; v0.6.83..v0.6.84 picks 1 video part, not 22 | (this) | D-289 |
 | 0296 | 2026-11-11 | S30 PASS: a strip's pages by a lattice of one page height, 22 of 22 boundaries on the T-084 strips; gutter rows alone fail on flat page content | (this) | - |
 | 0295 | 2026-11-11 | T-199: the brisque plugin, OpenCV's BRISQUE (LIVE model) in `i`, within 0.0234 points of cv2 on ten CC0 photos | (this) | D-287 |
 | 0294 | 2026-11-11 | T-053: a camera RAW without a same-named picture opens by its largest embedded JPEG, turned by its orientation; culled with its sidecars | (this) | D-286, D-288 |

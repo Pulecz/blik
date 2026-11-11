@@ -605,6 +605,10 @@ file in the KB's root: the KB pulls it with `make intake`.
   `PART_AREAS` in scripts/video-test.py; `VIDEO=all` runs every part, `DRY=1` prints the pick)
   and its seconds print, the slowest first. Reason: 0.6.75's suite took 312 s; the owner,
   2026-11-08: "Time parts, skip by area".
+  In main.rs, config.rs, prefetch.rs, thumbs.rs and scan.rs only a changed item (arm, closure,
+  field, statement) that names video counts; comments and tests count nothing (D-289, rule B).
+  Reason: 0.6.84's image-only changes ran 22 parts for 329 s (the owner, 2026-11-11: "Item level,
+  all files").
 - A decoder behind a cargo feature ships with fixture tests that `just test` runs (D-051).
   Reason: v0.4.2-v0.6.0 refused every HEIF/AVIF; the guard was only compile-checked
   (POSTMORTEM 2026-10-06).

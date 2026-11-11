@@ -4559,16 +4559,40 @@ PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscr
 BY_NAME = ("cc0", "load", "parity", "viewmem")
 
 
-# D-284 (T-233, rule B): a main.rs change counts for the parts only inside a function that names video
+# D-284 (T-233) and D-289 (T-234), rule B: a change in one of ITEM_FILES counts for the parts that list
+# the file only inside an item whose text names video
 VIDEO_WORDS = re.compile(r"video|tile|mpv|vframe", re.IGNORECASE)
 FN_LINE = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+(\w+)")
+ITEM_FILES = (_MAIN, "crates/blik-core/src/config.rs", "crates/blik-core/src/prefetch.rs",
+              "crates/blik-core/src/thumbs.rs", "crates/blik-core/src/scan.rs")
+# a function longer than this is judged by its statements, a shorter one whole (D-289)
+LARGE_FN = 60
+ARM_HEAD = re.compile(r"=>\s*\{\s*$")
+CLOSURE_HEAD = re.compile(r"\|[^|]*\|\s*(?:->\s*[^{]+)?\{\s*$")
+DECL_HEAD = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:struct|enum|union)\b")
+IMPL_HEAD = re.compile(r"^\s*(?:unsafe\s+)?(?:impl|trait|mod)\b")
+USE_HEAD = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?use\b")
+TEST_ATTR = re.compile(r"^\s*#\[(?:cfg\(test\)|test)\]")
+LIT_HEAD = re.compile(r"\b[A-Z]\w*(?:::\w+)*\s*\{\s*$")
+MATCH_HEAD = re.compile(r"\bmatch\b.*\{\s*$")
+BLOCK_WORD = re.compile(r"^\s*(?:\}\s*)?(?:if|else|while|for|loop|match|unsafe)\b")
 
 
 def _code_only(line):
-    """A line without its string and char literals and its `//` comment, for counting braces."""
+    """A line without its string and char literals and its `//` comment, for counting brackets."""
     line = re.sub(r'"(?:\\.|[^"\\])*"', '""', line)
     line = re.sub(r"'(?:\\.|[^'\\])'", "''", line)
     return line.split("//", 1)[0]
+
+
+def _no_comment(line):
+    """A line without its `//` comment (a `//` inside a string kept), for the video test."""
+    out = []
+    for m in re.finditer(r'"(?:\\.|[^"\\])*"|//.*$|[^"/]+|/', line):
+        if m.group(0).startswith("//"):
+            break
+        out.append(m.group(0))
+    return "".join(out)
 
 
 def fn_spans(text):
@@ -4592,61 +4616,252 @@ def fn_spans(text):
     return spans
 
 
-def touched_fns(old_text, new_text, diff):
-    """{name: names video} for the functions a `git diff -U0` touches: removed lines by the old file's
-    functions, added ones by the new file's, each line by the innermost function holding it. A line
-    outside every function counts on its own text, under `(outside functions)`."""
-    sides = {"old": (fn_spans(old_text), old_text.splitlines()),
-             "new": (fn_spans(new_text), new_text.splitlines())}
+class Items:
+    """A Rust file's bracket structure, to find the item around a line (D-289): for each line the
+    open brackets at its start, each `{`'s closing line, and which `{` opens a function's body."""
+
+    def __init__(self, text):
+        self.lines = text.splitlines()
+        self.code = [_code_only(ln) for ln in self.lines]
+        self.stack_at = []
+        self.depth_end = []
+        self.close = {}
+        stack = []
+        for i, code in enumerate(self.code):
+            self.stack_at.append(list(stack))
+            for col, ch in enumerate(code):
+                if ch in "{([":
+                    stack.append((ch, i, col))
+                elif ch in "})]" and stack:
+                    _, oi, oc = stack.pop()
+                    self.close[(oi, oc)] = i
+            self.depth_end.append(len(stack))
+        # a function's body: the first `{` from the signature that closes on the function's last line
+        # ((line, column) of the `{`, 0-based -> (name, first line, last line))
+        self.fn_body = {}
+        # a `{` under `#[cfg(test)]` or `#[test]` (its attribute lines directly above): never shipped
+        self.test_body = set()
+        for (oi, oc) in self.close:
+            if self.code[oi][oc] != "{":
+                continue
+            a = oi - 1
+            while a >= 0 and self.lines[a].lstrip().startswith(("#[", "///", "//")):
+                if TEST_ATTR.match(self.lines[a]):
+                    self.test_body.add((oi, oc))
+                    break
+                a -= 1
+        for first, last, name, _ in fn_spans(text):
+            for (oi, oc), ci in sorted(self.close.items()):
+                if ci == last - 1 and first - 1 <= oi < last and self.code[oi][oc] == "{":
+                    self.fn_body[(oi, oc)] = (name, first - 1, last - 1)
+                    break
+
+    def _kind(self, oi, oc):
+        code = self.code[oi]
+        if (oi, oc) in self.fn_body:
+            return "fn"
+        if ARM_HEAD.search(code):
+            return "arm"
+        if CLOSURE_HEAD.search(code):
+            return "closure"
+        if DECL_HEAD.match(code) or USE_HEAD.match(code):
+            return "decl"
+        if IMPL_HEAD.match(code):
+            return "impl"
+        if MATCH_HEAD.search(code):
+            return "match"
+        if LIT_HEAD.search(code) and not BLOCK_WORD.match(code):
+            return "literal"
+        return "block"
+
+    def _ends_member(self, i, k):
+        return self.depth_end[i] == k and self.code[i].rstrip().endswith((";", ",", "}"))
+
+    def _member(self, line, k):
+        """The run of lines around `line` that is one member (a statement, a field, an arm without
+        braces) of a group whose inside has depth `k`."""
+        s = line
+        while s > 0:
+            p = s - 1
+            if len(self.stack_at[p]) < k or self._ends_member(p, k):
+                break
+            s = p
+        e = line
+        while e < len(self.lines) - 1:
+            if self.depth_end[e] < k or self._ends_member(e, k):
+                break
+            e += 1
+        return s, e
+
+    def item(self, line):
+        """(label, first line, last line, the text the video test reads) of the smallest item holding
+        0-based `line`: a match arm (with or without braces), a closure, a function under LARGE_FN
+        lines, an array's element, else the field or statement holding it; the text carries the head line of every group
+        around the item. None for a line inside a test (`#[cfg(test)]`, `#[test]`)."""
+        stack = self.stack_at[line] if line < len(self.stack_at) else []
+        if any((oi, oc) in self.test_body for _, oi, oc in stack) or TEST_ATTR.match(self.lines[line]):
+            return None
+        fn = next((self.fn_body[(oi, oc)] for _, oi, oc in reversed(stack) if (oi, oc) in self.fn_body), None)
+        own = next((v for (oi, _), v in self.fn_body.items() if oi == line), None)
+        if own is not None and (fn is None or own[1] >= fn[1]):
+            # the signature line of a function: the function when small, else the line itself
+            name, first, last = own
+            if last - first + 1 <= LARGE_FN:
+                return name, first, last, "\n".join(_no_comment(ln) for ln in self.lines[first:last + 1])
+            return f"{name}: signature", line, line, _no_comment(self.lines[line])
+        where = fn[0] if fn else "(outside functions)"
+        span = None
+        for j in range(len(stack) - 1, -1, -1):
+            ch, oi, oc = stack[j]
+            if ch == "[":
+                # an array or slice literal (config.rs's KNOWN keys): its element
+                span = ("element",) + self._member(line, j + 1)
+                break
+            if ch != "{":
+                continue
+            kind = self._kind(oi, oc)
+            if kind in ("arm", "closure"):
+                span = (kind, oi, self.close.get((oi, oc), oi))
+            elif kind == "fn":
+                _, first, last = self.fn_body[(oi, oc)]
+                if last - first + 1 <= LARGE_FN:
+                    span = ("fn", first, last)
+                else:
+                    span = ("statement",) + self._member(line, j + 1)
+            elif kind in ("decl", "literal", "impl", "match"):
+                span = ({"impl": "item", "match": "arm"}.get(kind, "field"),) + self._member(line, j + 1)
+            else:
+                continue
+            break
+        if span is None:
+            span = ("item",) + self._member(line, 0)
+        kind, s, e = span
+        heads = [self.lines[oi] for oi in sorted({oi for _, oi, _ in stack if oi < s})]
+        text = "\n".join(_no_comment(ln) for ln in heads + self.lines[s:e + 1])
+        label = where if kind == "fn" else f"{where}: {kind} {s + 1}-{e + 1}"
+        return label, s, e, text
+
+
+def touched_items(old_text, new_text, diff):
+    """({label: names video} for the items a `git diff -U0` touches, the count of changed lines that
+    change no shipped code) (D-289): removed lines by the old file's items, added ones by the new
+    file's; a line that is only a comment or blank, or inside a test, selects nothing."""
+    sides = {"old": Items(old_text), "new": Items(new_text)}
     out = {}
+    inert = 0
     for m in re.finditer(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", diff, re.MULTILINE):
         a, b = int(m.group(1)), int(m.group(2) or 1)
         c, d = int(m.group(3)), int(m.group(4) or 1)
         for side, first, count in (("old", a, b), ("new", c, d)):
-            spans, lines = sides[side]
-            for line in range(first, first + count):
-                inside = [s for s in spans if s[0] <= line <= s[1]]
-                if inside:
-                    _, _, name, body = max(inside, key=lambda s: s[0])
-                else:
-                    name, body = "(outside functions)", lines[line - 1] if line <= len(lines) else ""
-                out[name] = out.get(name, False) or bool(VIDEO_WORDS.search(body))
-    return out
+            items = sides[side]
+            for line in range(first - 1, first - 1 + count):
+                if line >= len(items.lines):
+                    continue
+                found = items.item(line) if items.code[line].strip() else None
+                if found is None:
+                    inert += 1
+                    continue
+                label, _, _, text = found
+                out[label] = out.get(label, False) or bool(VIDEO_WORDS.search(text))
+    return out, inert
 
 
-def main_rs_video(since):
-    """Whether main.rs's changes since `since` touch a function that names video (D-284), and the
-    DRY lines that say which functions did and did not."""
+def file_video(path, since):
+    """Whether `path`'s changes since `since` touch an item that names video (D-289), and the DRY
+    lines that say which items did and did not."""
     def git(*args):
         return subprocess.run(["git", *args], cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True,
                               text=True, check=True).stdout
-    diff = git("diff", "-U0", f"{since}..HEAD", "--", _MAIN)
-    fns = touched_fns(git("show", f"{since}:{_MAIN}"), git("show", f"HEAD:{_MAIN}"), diff)
-    video = sorted(n for n, v in fns.items() if v)
-    quiet = sorted(n for n, v in fns.items() if not v)
-    lines = [f"main.rs: {len(video)} touched functions name video" + (f" ({', '.join(video[:12])}"
-             + (", ..." if len(video) > 12 else "") + ")" if video else ""),
-             f"main.rs: {len(quiet)} touched functions name no video (no part for them, D-284)"]
+    diff = git("diff", "-U0", f"{since}..HEAD", "--", path)
+    old = subprocess.run(["git", "show", f"{since}:{path}"], cwd=ROOT, stdin=subprocess.DEVNULL,
+                         capture_output=True, text=True, check=False).stdout
+    items, inert = touched_items(old, git("show", f"HEAD:{path}"), diff)
+    name = Path(path).name
+    lines = [f"{name}: item {label}: {'names video' if v else 'no video'}" for label, v in sorted(items.items())]
+    video = sum(items.values())
+    lines.append(f"{name}: {video} of {len(items)} touched items name video, {inert} changed lines are"
+                 " comments, blank or tests" + ("" if video else " (no part for this file, D-289)"))
     return bool(video), lines
 
 
 def rule_b_selftest():
-    """SELFTEST=1: four synthetic diffs through `touched_fns` (D-284)."""
+    """SELFTEST=1: synthetic diffs through `touched_items` (D-284, D-289)."""
     old = "use x;\nfn image_a() {\n    let a = 1;\n}\nfn play_video() {\n    let v = 2;\n}\n"
+    big = ("fn update(&mut self, key: Key) {\n"
+           "    match key {\n"
+           "        Key::Next => {\n"
+           "            self.next();\n"
+           "        }\n"
+           "        Key::Seek => {\n"
+           "            self.video.seek(5);\n"
+           "        }\n"
+           "    }\n"
+           "    let s = Self {\n"
+           "        info_full: false,\n"
+           "        tiles: Vec::new(),\n"
+           "    };\n"
+           + "    self.pad();\n" * LARGE_FN + "}\n")
+    conf = ("fn parse(t: &Table) -> Config {\n"
+            "    let mut cfg = Config::default();\n"
+            "    for (k, v) in t {\n"
+            "        match k.as_str() {\n"
+            "            \"colour_management\" => cfg.colour = v.as_bool(),\n"
+            "            \"tile_sound\" => cfg.sound = v.as_str(),\n"
+            "            _ => warn(k),\n"
+            "        }\n"
+            "    }\n"
+            "    // the video section is read below\n"
+            "    cfg.checked = true;\n"
+            + "    cfg.pad();\n" * LARGE_FN + "    cfg\n}\n")
     cases = [
-        ("an image function only", "@@ -3 +3 @@\n-    let a = 1;\n+    let a = 3;\n",
+        ("an image function only", old, "@@ -3 +3 @@\n-    let a = 1;\n+    let a = 3;\n",
          old.replace("let a = 1", "let a = 3"), {"image_a": False}),
-        ("a video function", "@@ -6 +6 @@\n-    let v = 2;\n+    let v = 4;\n",
+        ("a video function", old, "@@ -6 +6 @@\n-    let v = 2;\n+    let v = 4;\n",
          old.replace("let v = 2", "let v = 4"), {"play_video": True}),
-        ("a new line naming tiles in an image function",
+        ("a new line naming tiles in an image function", old,
          "@@ -3,0 +4 @@\n+    self.tiles_on();\n", old.replace("let a = 1;\n", "let a = 1;\n    self.tiles_on();\n"),
          {"image_a": True}),
-        ("a field outside every function", "@@ -1,0 +2 @@\n+struct A { info_full: bool }\n",
-         old.replace("use x;\n", "use x;\nstruct A { info_full: bool }\n"), {"(outside functions)": False}),
+        ("a field outside every function", old, "@@ -1,0 +2 @@\n+struct A { info_full: bool }\n",
+         old.replace("use x;\n", "use x;\nstruct A { info_full: bool }\n"), {"(outside functions): item 2-2": False}),
+        ("an image arm of a large function", big, "@@ -4 +4 @@\n-            self.next();\n+            self.next2();\n",
+         big.replace("self.next();", "self.next2();"), {"update: arm 3-5": False}),
+        ("a video arm of a large function", big, "@@ -7 +7 @@\n-            self.video.seek(5);\n+            self.video.seek(6);\n",
+         big.replace("seek(5)", "seek(6)"), {"update: arm 6-8": True}),
+        ("an image field of a struct literal beside a video one", big,
+         "@@ -11 +11 @@\n-        info_full: false,\n+        info_full: true,\n",
+         big.replace("info_full: false", "info_full: true"), {"update: field 11-11": False}),
+        ("an image config statement", conf, ("@@ -5 +5 @@\n-            \"colour_management\" => cfg.colour = v.as_bool(),\n"
+                                              "+            \"colour_management\" => cfg.colour = !v.as_bool(),\n"),
+         conf.replace("cfg.colour = v", "cfg.colour = !v"), {"parse: arm 5-5": False}),
+        ("a video config statement", conf, ("@@ -6 +6 @@\n-            \"tile_sound\" => cfg.sound = v.as_str(),\n"
+                                            "+            \"tile_sound\" => cfg.sound = v.to_str(),\n"),
+         conf.replace("v.as_str()", "v.to_str()"), {"parse: arm 6-6": True}),
+        ("a statement under a comment naming video", conf, "@@ -11 +11 @@\n-    cfg.checked = true;\n+    cfg.checked = false;\n",
+         conf.replace("checked = true", "checked = false"), {"parse: statement 10-11": False}),
+    ]
+    tested = old + "#[cfg(test)]\nmod tests {\n    #[test]\n    fn a_video() {\n        let v = 1;\n    }\n}\n"
+    cases += [
+        ("a doc comment naming video", old, "@@ -1,0 +2 @@\n+/// plays the video\n",
+         old.replace("fn image_a", "/// plays the video\nfn image_a"), {}),
+        ("a test naming video", tested, "@@ -12 +12 @@\n-        let v = 1;\n+        let v = 2;\n",
+         tested.replace("let v = 1", "let v = 2"), {}),
+        ("a key of an image section in a table of sections",
+         'const K: &[(&str, &[&str])] = &[\n    ("view", &[\n        "a",\n    ]),\n    ("video", &[\n        "b",\n    ]),\n];\n',
+         '@@ -3 +3 @@\n-        "a",\n+        "c",\n',
+         'const K: &[(&str, &[&str])] = &[\n    ("view", &[\n        "c",\n    ]),\n    ("video", &[\n        "b",\n    ]),\n];\n',
+         {"(outside functions): element 3-3": False}),
+        ("a key of the video section",
+         'const K: &[(&str, &[&str])] = &[\n    ("view", &[\n        "a",\n    ]),\n    ("video", &[\n        "b",\n    ]),\n];\n',
+         '@@ -6 +6 @@\n-        "b",\n+        "d",\n',
+         'const K: &[(&str, &[&str])] = &[\n    ("view", &[\n        "a",\n    ]),\n    ("video", &[\n        "d",\n    ]),\n];\n',
+         {"(outside functions): element 6-6": True}),
+        ("an import beside a video one", "use a::{\n    image_x,\n    video_y,\n};\n",
+         "@@ -2 +2 @@\n-    image_x,\n+    image_z,\n", "use a::{\n    image_z,\n    video_y,\n};\n",
+         {"(outside functions): field 2-2": False}),
     ]
     failed = 0
-    for name, diff, new, want in cases:
-        got = touched_fns(old, new, diff)
+    for name, before, diff, after, want in cases:
+        got, _ = touched_items(before, after, diff)
         ok = got == want
         failed += not ok
         print(f"{'PASS' if ok else 'FAIL'}  rule B: {name}  -- {got}")
@@ -4654,7 +4869,7 @@ def rule_b_selftest():
 
 
 def part_pick():
-    """(name, why) for each part that runs, and the skip lines (D-263, D-284)."""
+    """(name, why) for each part that runs, and the skip lines (D-263, D-284, D-289)."""
     only = [p for p in os.environ.get("PARTS", "").split(",") if p]
     since = os.environ.get("SINCE", "")
     changed = None
@@ -4663,10 +4878,12 @@ def part_pick():
         out = subprocess.run(["git", "diff", "--name-only", f"{since}..HEAD"], cwd=ROOT,
                              stdin=subprocess.DEVNULL, capture_output=True, text=True, check=True).stdout
         changed = set(out.split())
-        if _MAIN in changed:
-            video, notes = main_rs_video(since)
-            if not video:
-                changed.discard(_MAIN)
+        for path in ITEM_FILES:
+            if path in changed:
+                video, lines = file_video(path, since)
+                notes += lines
+                if not video:
+                    changed.discard(path)
     run, skipped = [], list(notes)
     if only and os.environ.get("AS_GIVEN"):
         # T-228: AS_GIVEN=1 runs PARTS in the order given, a name twice runs twice (a part placed
