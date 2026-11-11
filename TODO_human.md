@@ -22,17 +22,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-125** (2026-11-11, blik 0.6.85; T-234, T-112; h124 step 3 again) Install 0.6.85 and look at
-  colour management on a picture where it makes a large difference. h124's photo was nearly grey,
-  so on and off looked alike; this time a generated colour card (six bars and a rainbow) and a
-  copy tagged with a wide-gamut profile (Krita's LargeRGB) are shown side by side. Measured on
-  screen (0.6.85 drawing both, a screenshot, pane against pane): with colour management on they
-  differ by dE00 0.25 on average (invisible); off, by dE00 9.2 (plainly duller). Two blik runs,
-  about 2 minutes.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.85-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h125.sh` and follow it: run on (do the
-     two cards look the same?), run off (does the left card look duller than the right one?).
-  Report back: "done" (the session reads h125.log).
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

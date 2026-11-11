@@ -81,6 +81,9 @@ does. `[view] colour_management = false` turns it all off.
   seen; on against off not told apart by eye, because h124 used a near-grey photo
   (cc0-camera-05, a snowflake): "can't tell on this photo". The test's slip, not the feature's
   (POSTMORTEM 2026-11-11); H-125 repeats the look on the photo with the largest measured delta.
+- **Owner check (H-125, 2026-11-11, 0.6.85):** a colour card and its LargeRGB-tagged copy side
+  by side (`--compare-pairs`): with colour management on the owner saw them the same, off the
+  copy duller; on screen the panes measured dE00 0.25 and 9.2 (a screenshot, pane against pane).
 
 ## How to verify
 ```
