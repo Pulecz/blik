@@ -25,7 +25,7 @@ dest=bench/scratch/fleet-$host
 rm -rf "$dest"
 # shellcheck disable=SC2054 # --paths takes the fleet's comma list
 args=(--repo . --paths scripts,bench/mpv_ipc.py --dest "$dest" --fetch "$R/bench/scratch/installed-test-*.out"
-      --ship "$blik=$R/bench/bin/blik")
+      --fetch "$R/bench/scratch/video/*.ppm" --ship "$blik=$R/bench/bin/blik")
 shipped=1
 for f in bench/scratch/s22/clips/*.mkv bench/images/public-camera/* bench/images/public-strips/* \
          bench/images/public-videos-1/*; do
@@ -48,6 +48,10 @@ set -e
 # which installed-test's summary cuts at ` -- `
 for f in "$dest/$R"/bench/scratch/installed-test-*.out; do
     [ -f "$f" ] && grep -E '^FAIL  .* -- ' "$f" | awk '!seen[$0]++' | sed 's/^/  /'
+done
+# a part's grabs at a FAIL (the parts' own synthetic clips), for a look here
+for f in "$dest/$R"/bench/scratch/video/*/*.ppm; do
+    [ -f "$f" ] && echo "  grab: $f"
 done
 echo "CHECK $([ "$rc" = 0 ] && echo ok || echo FAIL): the suites on $host, rc $rc, $(( $(date +%s) - t0 )) s by the clock"
 exit "$rc"

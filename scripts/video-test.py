@@ -5428,7 +5428,11 @@ def clipzoom_part(rig, kb, ptr):
             # the picture moved by the drag: g2 at r is gq at r - shift, at the same zoom
             got[0] = [matches(gq, g2, ww, r, (0.5, 0.5), 0, shift) for r in rects]
             return all_match(got[0])
-        wait_for(panned, 4)
+        if not wait_for(panned, 4):
+            # the two grabs for a look: the band clips are the part's own synthetic pictures
+            wh = len(gq) // (3 * ww)
+            for name, g in (("before", gq), ("after", grab()[0])):
+                (folder / f"drag-{name}.ppm").write_bytes(b"P6 %d %d 255\n" % (ww, wh) + bytes(g))
         check("clipzoom: a Ctrl+drag pans every tile by the drag", dragged and all_match(got[0]),
               (dragged, got[0], before, b.lines("blik: clip view zoom")[-1:], misses[:8],
                "moved", [moved_by(gq, grab()[0], ww, r) for r in rects[:2]], "drag", (dx, dy), "rects", rects[:2],
