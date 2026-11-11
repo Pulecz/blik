@@ -6051,8 +6051,9 @@ impl App {
                             ..
                         } => to_core_key(*key).map(|k| {
                             let mut mods = to_core_mods(*modifiers);
-                            // `?` arrives with shift held on most layouts; the binding is plain `?`.
-                            if k == Key::Char('?') {
+                            // `?`, `{` and `}` arrive with shift held on most layouts; the binding
+                            // and mpv's name are the plain character.
+                            if matches!(k, Key::Char('?' | '{' | '}')) {
                                 mods.shift = false;
                             }
                             (KeyChord::new(k, mods), *repeat)
@@ -7546,6 +7547,9 @@ fn to_core_key(k: egui::Key) -> Option<Key> {
         E::Period => Key::Char('.'),
         E::OpenBracket => Key::Char('['),
         E::CloseBracket => Key::Char(']'),
+        // mpv's x0.5 / x2 speed keys (T-217): shift+[ / shift+] arrive as their typed text
+        E::OpenCurlyBracket => Key::Char('{'),
+        E::CloseCurlyBracket => Key::Char('}'),
         E::Num0 => Key::Char('0'),
         E::Num1 => Key::Char('1'),
         E::Num2 => Key::Char('2'),
@@ -10127,6 +10131,20 @@ fn bench_present_delay(v: Option<&str>) -> Option<std::time::Duration> {
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU32, Ordering};
+
+    #[test]
+    fn curly_brackets_reach_mpv_as_its_speed_keys() {
+        // egui sends shift+[ / shift+] as their typed text (T-217); dropped before, they never reached mpv
+        for (e, c, name) in [
+            (egui::Key::OpenCurlyBracket, '{', "{"),
+            (egui::Key::CloseCurlyBracket, '}', "}"),
+        ] {
+            assert_eq!(to_core_key(e), Some(Key::Char(c)));
+            let chord = KeyChord::plain(Key::Char(c));
+            assert_eq!(chord.mpv_name().as_deref(), Some(name));
+            assert!(blik_core::clip_screens::op_for_key(name).is_some());
+        }
+    }
 
     #[test]
     fn no_gpu_takes_the_cpu_adapter_and_never_a_gpu() {
