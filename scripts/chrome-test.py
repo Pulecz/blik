@@ -29,7 +29,6 @@ import re
 import statistics
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # importing compare-test's helpers leaves no __pycache__ in scripts/
@@ -37,6 +36,8 @@ _spec = importlib.util.spec_from_file_location("compare_test", Path(__file__).wi
 ct = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ct)
 check, wait_for, Blik, Ipc, Screen = ct.check, ct.wait_for, ct.Blik, ct.Ipc, ct.Screen
+suite_waits = ct.suite_waits
+from suite_waits import frames_after, hold  # noqa: E402 (compare-test put scripts/ on the path)
 
 ROOT, KIT, BLIK = ct.ROOT, ct.KIT, ct.BLIK
 BLIK_OLD = Path(os.environ.get("BLIK_OLD", "/usr/bin/blik"))
@@ -89,9 +90,10 @@ def blik_focused(drv):
     return bool(found)
 
 
-def click(pointer, x, y):
+def click(b, pointer, x, y):
+    n0 = len(b.out)
     pointer.move_to(x, y)
-    time.sleep(0.15)
+    frames_after(b, n0, 2, 0.45)  # the window ran a frame after the motion: the button is hovered
     pointer.click()
 
 
@@ -188,7 +190,7 @@ def run(rig, kb):
             from bench_kit.vkbd import VirtualPointer  # noqa: PLC0415
             pointer = VirtualPointer(drv)  # one device for the whole click (kit 0.2.10, journal 0135)
             try:
-                click(pointer, screen.x + x + w // 2, screen.y + y + h // 2)
+                click(b, pointer, screen.x + x + w // 2, screen.y + y + h // 2)
             finally:
                 pointer.close()
             check("a click on the toolbar's Next shows picture 2 (as the Right key does)",
@@ -213,7 +215,7 @@ def run(rig, kb):
         wait_for(lambda: "blik: menu bar hidden" in b.out[since:])
         held = len(b.out)
         ipc_cmd(ipc, "blik", "undo")
-        time.sleep(6.5)
+        hold(6.5, "measured: 6.5 s, past the 5 s fade (H-59), in which the alert must stay")
         check("an alert ('nothing to undo') does not fade", "blik: status faded" not in b.out[held:])
         check("the session switch wrote no config", not any((Path(env["XDG_CONFIG_HOME"]) / "blik").glob("config.toml")))
         stop(b, started)
@@ -224,7 +226,7 @@ def run(rig, kb):
         sock = Path(fresh["XDG_RUNTIME_DIR"]) / "chrome-ipc-fresh.sock"
         b = start(fresh, f"--input-ipc-server={sock}", str(pics))
         wait_for(lambda: chrome_line(b))
-        time.sleep(0.5)
+        frames_after(b, 0, 3, 1.5)  # the first frames drawn: a first-run question would be up by now
         check("a controller-driven start with no config never asks",
               "blik: first-run: asking the chrome mode" not in b.out and not cfg_file.exists())
         stop(b, started)
@@ -316,6 +318,9 @@ def run(rig, kb):
 
 
 def main():
+    if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
+        return 1 if suite_waits.guard_selftest(__file__) else 0
+    suite_waits.guard_or_exit(__file__)
     if not BLIK.exists():
         print(f"no {BLIK}: run `cargo build --release` first", file=sys.stderr)
         return 2

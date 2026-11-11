@@ -21,6 +21,10 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+sys.dont_write_bytecode = True  # importing suite_waits leaves no __pycache__ in scripts/
+import suite_waits  # noqa: E402
+from suite_waits import key_done  # noqa: E402
 KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
 SCRATCH = ROOT / "bench" / "scratch" / "strip"
 PICS = ROOT / "bench" / "images" / "public-strips"
@@ -39,14 +43,21 @@ def check(name, ok, detail=""):
     return ok
 
 
-def wait_for(pred, timeout=10.0):
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        v = pred()
-        if v:
-            return v
-        time.sleep(0.02)
-    return pred()
+def wait_for(pred, timeout=10.0, period=0.02):
+    return suite_waits.wait_for(pred, timeout, period)
+
+
+def strips_quiet(b, quiet_s, timeout):
+    """True once no new `blik: strip` line came for `quiet_s` s: the smooth scroll or zoom settled."""
+    state = {"n": len(b.strips()), "t": time.monotonic()}
+
+    def quiet():
+        n = len(b.strips())
+        if n != state["n"]:
+            state.update(n=n, t=time.monotonic())
+        return time.monotonic() - state["t"] >= quiet_s
+
+    return wait_for(quiet, timeout, 0.05)
 
 
 class Blik:
@@ -102,7 +113,7 @@ def run(rig, kb, ptr):
     b = Blik(env, "--config", str(conf), str(PICS))
 
     def key(k, want_strips=None, want_showing=None):
-        n_s, n_v = len(b.strips()), len(b.showing())
+        n_s, n_v, n0 = len(b.strips()), len(b.showing()), len(b.out)
         if not focused_pid(drv) == b.proc.pid:
             raise RuntimeError(f"blik is not focused - {k} not sent")
         kb.tap(k)
@@ -110,18 +121,14 @@ def run(rig, kb, ptr):
             wait_for(lambda: len(b.strips()) >= n_s + want_strips, 5)
         if want_showing:
             wait_for(lambda: len(b.showing()) >= n_v + want_showing, 8)
-        time.sleep(0.15)
+        key_done(b, n0, 0.45)  # the key's frame ran to its end
 
     def wheel(n):
         """n wheel notches (positive = down) over blik's window; waits until the smooth scroll settles."""
         if not focused_pid(drv) == b.proc.pid:
             raise RuntimeError(f"blik is not focused - wheel {n} not sent")
         ptr.scroll(n)
-        seen, quiet = len(b.strips()), time.monotonic()
-        while time.monotonic() - quiet < 0.4:
-            time.sleep(0.05)
-            if len(b.strips()) != seen:
-                seen, quiet = len(b.strips()), time.monotonic()
+        strips_quiet(b, 0.4, 10)
 
     try:
         check("the first strip opens", wait_for(lambda: b.strips(), 15), str(b.out[-3:]))
@@ -204,14 +211,14 @@ def run_slideshow(rig):
     b = Blik(env, "--config", str(conf), "--image-display-duration=1", str(PICS))
     timeline, seen = [], 0
     try:
-        end = time.monotonic() + 40
-        while time.monotonic() < end:
+        def record():
+            nonlocal seen
             while seen < len(b.out):
                 timeline.append((time.monotonic(), b.out[seen]))
                 seen += 1
-            if any("b-strip-10-gutters" in x for _, x in timeline if x.startswith("blik: showing ")):
-                break
-            time.sleep(0.01)
+            return any("b-strip-10-gutters" in x for _, x in timeline if x.startswith("blik: showing "))
+
+        wait_for(record, 40, 0.01)  # each line's arrival time kept, until the next strip shows
         h = window_height(drv, b.proc.pid)
     finally:
         b.stop()
@@ -281,7 +288,9 @@ def run_tall(rig, kb, ptr):
                 raise RuntimeError("blik is not focused - Ctrl+wheel not sent")
             with kb.held("ctrl"):
                 ptr.scroll(1)
-        time.sleep(0.5)
+        # the 0.25x floor reached and the zoom settled (the old fixed 0.5 s x 3 the timeout)
+        wait_for(lambda: any((m := STRIP_ZOOM.match(x)) and float(m.group(1)) <= 0.2501 for x in b.out), 1.5)
+        strips_quiet(b, 0.2, 1.5)
         if focused_pid(drv) != b.proc.pid:
             raise RuntimeError("blik is not focused - wheel not sent")
         ptr.scroll(400, gap=0.008)
@@ -320,9 +329,10 @@ def run_seam(rig, kb):
             for _ in range(2):
                 if focused_pid(drv) != b.proc.pid:
                     raise RuntimeError("blik is not focused - n not sent")
+                n0 = len(b.out)
                 kb.tap("n")
-                time.sleep(0.3)
-            time.sleep(0.8)
+                key_done(b, n0, 0.9)  # the filter's frame drawn
+            strips_quiet(b, 0.2, 2.4)
             shot = SCRATCH / f"seam-{name}.png"
             subprocess.run(["grim", str(shot)], env=drv, check=True)
             shots.append(shot)
@@ -336,6 +346,9 @@ def run_seam(rig, kb):
 
 
 def main():
+    if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
+        return 1 if suite_waits.guard_selftest(__file__) else 0
+    suite_waits.guard_or_exit(__file__)
     if not KNOBS.exists():
         print(f"no {KNOBS}: run `just bench-build-knobs` first (the seam check)", file=sys.stderr)
         return 2

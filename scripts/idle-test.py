@@ -29,6 +29,8 @@ _spec = importlib.util.spec_from_file_location("compare_test", Path(__file__).wi
 ct = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ct)
 check, wait_for, Blik, Ipc = ct.check, ct.wait_for, ct.Blik, ct.Ipc
+suite_waits = ct.suite_waits
+from suite_waits import drawing_stopped, hold  # noqa: E402 (compare-test put scripts/ on the path)
 
 ROOT, KIT, BLIK = ct.ROOT, ct.KIT, ct.BLIK
 SCRATCH = ROOT / "bench" / "scratch" / "idle"
@@ -54,7 +56,7 @@ def ask(ipc, prop):
 
 def share(pid, seconds):
     c0, t0 = cpu_s(pid), time.monotonic()
-    time.sleep(seconds)
+    hold(seconds, "measured: the CPU share over this window")
     return (cpu_s(pid) - c0) / (time.monotonic() - t0) * 100
 
 
@@ -76,14 +78,14 @@ def one(rig, window, renderer):
         pid = b.proc.pid
         node = window.wait_window(pid, 10, drv)
         check(f"{renderer}: its window is in the rig's tree and visible", bool(node and node.get("visible")))
-        time.sleep(SETTLE_S)
+        drawing_stopped(b, 0.5, SETTLE_S * 3)  # idle: no frame for 0.5 s (the old fixed 2 s x 3 the timeout)
         idle = share(pid, IDLE_S)
         check(f"{renderer}: idle CPU under {LIMIT} % of a thread", idle < LIMIT, f"{idle:.2f} % over {IDLE_S:.0f} s")
         shown = next(w["name"] for w in json.loads(window.swaymsg("-t", "get_workspaces", env=drv)) if w["visible"])
         window.swaymsg(f"[pid={pid}]", "move", "container", "to", "workspace", "idle-hidden", env=drv)
         node = window.find(pid, drv)
         check(f"{renderer}: moved to a hidden workspace (sway: not visible)", bool(node) and not node.get("visible"))
-        time.sleep(SETTLE_S)
+        drawing_stopped(b, 0.5, SETTLE_S * 3)  # hidden: no frame for 0.5 s
         hidden = share(pid, IDLE_S)
         check(f"{renderer}: hidden CPU under {LIMIT} % of a thread", hidden < LIMIT, f"{hidden:.2f} % over {IDLE_S:.0f} s")
         print(f"  {renderer}: idle {idle:.2f} %, hidden {hidden:.2f} % of one thread")
@@ -103,6 +105,9 @@ def one(rig, window, renderer):
 
 
 def main():
+    if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
+        return 1 if suite_waits.guard_selftest(__file__) else 0
+    suite_waits.guard_or_exit(__file__)
     if not BLIK.exists():
         print(f"no {BLIK}: run `just bench-build` first", file=sys.stderr)
         return 2

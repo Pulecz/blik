@@ -26,9 +26,9 @@ import hashlib
 import http.server
 import importlib.util
 import json
+import os
 import sys
 import threading
-import time
 import zipfile
 from pathlib import Path
 
@@ -37,6 +37,13 @@ _spec = importlib.util.spec_from_file_location("compare_test", Path(__file__).wi
 ct = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ct)
 check, wait_for, Blik, Ipc = ct.check, ct.wait_for, ct.Blik, ct.Ipc
+suite_waits = ct.suite_waits
+from suite_waits import drawing_stopped, frames_after, key_done  # noqa: E402 (compare-test put scripts/ on the path)
+
+
+def line_at(b, pred, n0):
+    """The index in b.out (from `n0`) of the first line `pred` takes, else the end."""
+    return next((i for i in range(n0, len(b.out)) if pred(b.out[i])), len(b.out))
 
 ROOT, KIT, BLIK = ct.ROOT, ct.KIT, ct.BLIK
 SCRATCH = ROOT / "bench" / "scratch" / "dialog"
@@ -120,20 +127,24 @@ def run(rig, kb):
 
         def go_to(folder):
             """In the picker: `/` edits the path, the folder typed over it, Enter goes there."""
+            n0 = len(b.out)
             key("slash")
-            time.sleep(0.2)
+            key_done(b, n0, 0.6)  # the path line took the key
             key("ctrl+a")
             type_text(str(folder))
+            n0 = len(b.out)
             key("Return")
-            time.sleep(0.4)
+            key_done(b, n0, 1.2)
+            drawing_stopped(b, 0.15, 1.2)  # the folder's listing loaded: the picker stopped drawing
 
         # ---- Open: a typed folder, the arrows, Enter ----
         n = len(b.out)
         key("ctrl+o")
         check("ctrl+o opens the picker", wait_for(lambda: any(l.startswith("blik: dialog open_file") for l in b.out[n:])))
         check("its path line is ready to type (D-149)", wait_for(lambda: "blik: dialog path line ready" in b.out[n:]))
+        n0 = len(b.out)
         key("Right")
-        time.sleep(0.3)
+        key_done(b, n0, 0.9)  # Right's frame ran
         check("blik's keys do nothing while the picker is up (Right did not move)", path().endswith("/a/1.png"), path())
         go_to(other)
         key("Down")
@@ -155,7 +166,7 @@ def run(rig, kb):
         n = len(b.out)
         key("ctrl+o")
         wait_for(lambda: "blik: dialog path line ready" in b.out[n:])
-        time.sleep(0.4)
+        frames_after(b, line_at(b, lambda x: x == "blik: dialog path line ready", n), 2, 1.2)  # its first frame drawn
         key("ctrl+a")
         # other/, not a/: blik reopens a folder at the last picture seen there (resume), and the save
         # checks below start from a/1.png
@@ -168,7 +179,7 @@ def run(rig, kb):
         n = len(b.out)
         key("ctrl+o")
         wait_for(lambda: "blik: dialog path line ready" in b.out[n:])
-        time.sleep(0.4)
+        frames_after(b, line_at(b, lambda x: x == "blik: dialog path line ready", n), 2, 1.2)  # its first frame drawn
         key("ctrl+a")
         type_text(str(book))
         key("Return")
@@ -224,7 +235,8 @@ def run(rig, kb):
         check("the same name again is refused and the picker comes back in that folder",
               wait_for(lambda: any(l == f"blik: dialog save_copy in {home_out}" for l in b.out[n:]))
               and not any(l.startswith("blik: saved") for l in b.out[n:]))
-        time.sleep(0.5)  # the picker draws its first frame before it takes keys
+        # the picker draws its first frame before it takes keys
+        frames_after(b, line_at(b, lambda x: x == f"blik: dialog save_copy in {home_out}", n), 2, 1.5)
         key("Escape")
         wait_for(lambda: "blik: dialog cancelled" in b.out[n:])
         check("nothing was overwritten", first.exists() and first.stat().st_mtime_ns == mtime)
@@ -285,15 +297,20 @@ def run(rig, kb):
               f"{before} -> {(path(), ipc.get('playlist-count'))}")
         # D-150: the refusal is amber on a dark plate (the owner, H-64: "not in white letters. Not enough
         # contrast"). The status line sits at the window's bottom-left, over nest/1.png's grey (90, 90, 90).
-        time.sleep(0.4)
         scr = ct.Screen(rig.driver_env())
-        scr.grab()
-        amber = plate = 0
-        for px in range(scr.x, scr.x + 900, 2):
-            for py in range(scr.y + scr.h - 40, scr.y + scr.h, 2):
-                r, g, b_ = scr.img.getpixel((px, py))
-                amber += r > 200 and 120 < g < 200 and b_ < 90
-                plate += r < 50 and g < 50 and b_ < 55
+
+        def plate_px():
+            scr.grab()
+            amber = plate = 0
+            for px in range(scr.x, scr.x + 900, 2):
+                for py in range(scr.y + scr.h - 40, scr.y + scr.h, 2):
+                    r, g, b_ = scr.img.getpixel((px, py))
+                    amber += r > 200 and 120 < g < 200 and b_ < 90
+                    plate += r < 50 and g < 50 and b_ < 55
+            return amber, plate
+
+        # the grabs until the plate is drawn (the old fixed 0.4 s x 3 the timeout)
+        amber, plate = suite_waits.grab_until(plate_px, lambda g: g[0] > 20 and g[1] > 200, 1.2)
         check("the refusal is amber text on a dark plate (D-150)", amber > 20 and plate > 200,
               f"amber px {amber}, plate px {plate}")
         n = len(b.out)
@@ -340,6 +357,9 @@ def run(rig, kb):
 
 
 def main():
+    if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
+        return 1 if suite_waits.guard_selftest(__file__) else 0
+    suite_waits.guard_or_exit(__file__)
     if not BLIK.exists():
         print(f"no {BLIK}: run `cargo build --release` first", file=sys.stderr)
         return 2

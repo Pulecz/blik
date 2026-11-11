@@ -33,6 +33,8 @@ _spec = importlib.util.spec_from_file_location("compare_test", Path(__file__).wi
 ct = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ct)
 check, wait_for, Blik, Ipc, Screen, near = ct.check, ct.wait_for, ct.Blik, ct.Ipc, ct.Screen, ct.near
+suite_waits = ct.suite_waits
+from suite_waits import grab_until, hold, key_done  # noqa: E402 (compare-test put scripts/ on the path)
 
 ROOT, KIT, BLIK = ct.ROOT, ct.KIT, ct.BLIK
 sys.path.insert(0, str(ROOT / "bench"))
@@ -177,11 +179,13 @@ def run(rig, kb):
         check("Enter again: back to the page", wait_for(lambda: "blik: collage page" in b.out))
         on_screen(list(range(6)), "back on the page")
         n_quiet = len(seen())
-        time.sleep(1.0)
+        hold(1.0, "measured: 1 s in which no blik-collage event may come")
         check("blik-collage: no event while nothing changes (1 s)", len(seen()) == n_quiet, seen()[n_quiet:])
         trash_before = ct.trashed(env["HOME"])
+        n0 = len(b.out)
         key("Delete")
-        time.sleep(0.5)
+        key_done(b, n0, 1.5)
+        hold(0.5, "measured: 0.5 s after Delete in which no trash may happen (the trash runs on a worker, D-107)")
         check("Delete is refused in the collage (nothing in the trash, 14 pictures)",
               ct.trashed(env["HOME"]) == trash_before and ipc.get("playlist-count") == 14)
 
@@ -200,21 +204,20 @@ def run(rig, kb):
             return bar_length(screen)
         steps = n_steps()
         wait_for(lambda: n_steps() > steps, 5.0)
-        time.sleep(0.4)
-        a1 = grab_len()
-        time.sleep(0.6)
+        a1 = grab_until(grab_len, lambda n: n > 0, 1.2)  # the new picture's bar drawn
+        hold(0.6, "measured: two grabs 0.6 s apart, the bar must grow between them")
         a2 = grab_len()
         check("the bar grows over the picture's time", 0 < a1 < a2, f"{a1} then {a2}")
         mid = wait_for(lambda: (lambda n: n if 0.45 * screen.w <= n <= 0.75 * screen.w else None)(grab_len()), 3.0, 0.05)
         key("p")
-        time.sleep(0.3)
+        wait_for(lambda: ipc.get("pause") is True, 0.9)
         p1 = grab_len()
-        time.sleep(0.8)
+        hold(0.8, "measured: two grabs 0.8 s apart while paused, the bar must stand still")
         p2 = grab_len()
         check("p: the bar stands still while paused", mid and abs(p1 - p2) <= 3, f"{p1} then {p2}")
         check("p: a controller sees pause = true", ipc.get("pause") is True)
         key("p")
-        time.sleep(0.25)
+        wait_for(lambda: ipc.get("pause") is False, 0.75)
         r1 = grab_len()
         check("p again: the bar continues from where it stood (not from 0)", r1 >= p2 - 3, f"{p2} then {r1}")
 
@@ -228,22 +231,22 @@ def run(rig, kb):
         key("r")
         steps = n_steps()
         wait_for(lambda: n_steps() > steps, 5.0)
-        time.sleep(0.5)
+        # the step's cell drawn: two grabs of the cells alike (the old fixed 0.5 s x 3 the timeout)
         l1 = layout_line(b)
-        c1 = cell_colours(screen, l1[3])
+        c1 = suite_waits.settled(lambda: cell_colours(screen, l1[3]), lambda x, y: x == y, 1.5)
         steps = n_steps()
         check("rolling: a step comes", wait_for(lambda: n_steps() > steps, 5.0))
-        time.sleep(0.5)
         l2 = layout_line(b)
-        c2 = cell_colours(screen, l2[3])
+        c2 = suite_waits.settled(lambda: cell_colours(screen, l2[3]), lambda x, y: x == y, 1.5)
 
         def ids(cs):
             return sorted(next((i for i, k in enumerate(COLOURS) if near(c, k)), -1) for c in cs)
         s1, s2 = ids(c1), ids(c2)
         changed = len(set(s1) - set(s2))
         check("rolling: exactly one cell changed its picture", changed == 1 and len(s2) == 6, f"{s1} -> {s2}")
+        n0 = len(b.out)
         key("s")
-        time.sleep(0.3)
+        key_done(b, n0, 0.9)  # s's frame ran: the slideshow stopped
         ev = seen()
         rolled = next(((a, c) for a, c in zip(ev, ev[1:]) if a and c and len(a) == len(c) == 6
                        and sum(x != y for x, y in zip(a, c)) == 1), None)
@@ -264,23 +267,25 @@ def run(rig, kb):
         check("] x3: 0.5 s a picture", wait_for(lambda: "blik: slideshow_secs=0.5" in b.out))
         key("s")
         seq = [pos()]
-        end = time.monotonic() + 9.0
-        while len(seq) < 14 and time.monotonic() < end:
+
+        def record():
             p = pos()
             if p is not None and p != seq[-1]:
                 seq.append(p)
-            time.sleep(0.03)
+            return len(seq) >= 14
+
+        wait_for(record, 9.0, 0.03)  # each new position kept, until a round of 14
         check("shuffle: the first round shows each of the 14 pictures once",
               len(seq) == 14 and len(set(seq)) == 14, str(seq))
         check("shuffle: not the list order", seq != sorted(seq), str(seq))
         key("s")
 
         # ---- inf: no slideshow, no bar ----
+        n0 = len(b.out)
         key("s")
-        time.sleep(0.4)
+        key_done(b, n0, 1.2)
         ipc.s.sendall(b'{"command":["set_property","image-display-duration","inf"],"request_id":900}\n')
-        time.sleep(0.5)
-        check("image-display-duration inf: no bar", grab_len() == 0)
+        check("image-display-duration inf: no bar", grab_until(grab_len, lambda n: n == 0, 1.5) == 0)
         ipc.s.sendall(b'{"command":["quit"],"request_id":901}\n')
         check("quit: blik exits", wait_for(lambda: b.proc.poll() is not None, 5.0))
 
@@ -305,13 +310,13 @@ def run(rig, kb):
             raise RuntimeError("fade window not focused - no key sent")
         kb.tap("s")
         check("fade: the slideshow moves on", wait_for(lambda: ipc2.get("playlist-pos") == 1, 4.0))
-        time.sleep(0.5)
+        hold(0.5, "measured: 0.5 s into the 1.5 s fade, its middle third")
         screen2.grab()
         c = screen2.at(screen2.x + screen2.w / 2, screen2.y + screen2.h / 2)
         check("fade: half way, the centre is a blend of red and blue", c[0] > 60 and c[2] > 60, str(c))
         check('slideshow_progress = "never": no bar while the slideshow runs', bar_length(screen2) == 0)
         cpu_never = (cpu_ticks(f.proc.pid), time.monotonic())
-        time.sleep(4.0)
+        hold(4.0, "measured: the CPU share over 4 s of the slideshow")
         never_pct = (cpu_ticks(f.proc.pid) - cpu_never[0]) / os.sysconf("SC_CLK_TCK") / (time.monotonic() - cpu_never[1]) * 100
         ipc2.s.sendall(b'{"command":["quit"],"request_id":902}\n')
         wait_for(lambda: f.proc.poll() is not None, 5.0)
@@ -326,10 +331,11 @@ def run(rig, kb):
         wait_for(lambda: ipc3.get("focused") is True)
         if ipc3.get("focused") is not True:
             raise RuntimeError("bar window not focused - no key sent")
+        n0 = len(g.out)
         kb.tap("s")
-        time.sleep(0.5)
+        key_done(g, n0, 1.5)  # the slideshow started
         t0 = (cpu_ticks(g.proc.pid), time.monotonic())
-        time.sleep(4.0)
+        hold(4.0, "measured: the CPU share over 4 s of the slideshow")
         bar_pct = (cpu_ticks(g.proc.pid) - t0[0]) / os.sysconf("SC_CLK_TCK") / (time.monotonic() - t0[1]) * 100
         check(f"CPU of a slideshow: {bar_pct:.1f} % with the bar, {never_pct:.1f} % without (fade on)",
               bar_pct < 25.0, f"{bar_pct:.1f} %")
@@ -362,6 +368,9 @@ def run(rig, kb):
 
 
 def main():
+    if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
+        return 1 if suite_waits.guard_selftest(__file__) else 0
+    suite_waits.guard_or_exit(__file__)
     if not BLIK.exists():
         print(f"no {BLIK}: run `cargo build --release` first", file=sys.stderr)
         return 2

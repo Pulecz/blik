@@ -33,6 +33,8 @@ _spec = importlib.util.spec_from_file_location("ipc_test", Path(__file__).with_n
 it = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(it)
 check, wait_for, Blik, Client = it.check, it.wait_for, it.Blik, it.Client
+suite_waits = it.suite_waits
+from suite_waits import hold, key_done  # noqa: E402 (ipc-test put scripts/ on the path)
 
 ROOT = it.ROOT
 KIT = it.KIT
@@ -63,7 +65,7 @@ class Pages(http.server.BaseHTTPRequestHandler):
         if self.path in Pages.files:
             body, ctype = Pages.files[self.path]
             if self.path == "/slow.jpg":
-                time.sleep(SLOW_S)
+                hold(SLOW_S, "measured: the slow server's delay before its reply")
             return self._send(200, body, ctype)
         if self.path == "/redirect":
             self.send_response(302)
@@ -176,8 +178,10 @@ def run(rig, kb):
         for k in ("Delete", "alt+r"):
             if cl.cmd("get_property", "focused").get("data") is not True:
                 raise RuntimeError(f"focus lost before {k}")
+            n0 = len(b.out)
             kb.tap(k)
-            time.sleep(0.5)
+            key_done(b, n0, 1.5)  # the key's frame ran
+            hold(0.5, "measured: 0.5 s after the key in which no file work may change the list (a worker, D-107)")
             check(f"{k} on a URL picture: still nine items, still at the first",
                   cl.cmd("get_property", "playlist-count").get("data") == 9
                   and cl.cmd("get_property", "playlist-pos").get("data") == 0)
@@ -212,6 +216,9 @@ def run(rig, kb):
 
 
 def main():
+    if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
+        return 1 if suite_waits.guard_selftest(__file__) else 0
+    suite_waits.guard_or_exit(__file__)
     if not it.BLIK.exists():
         print(f"no {it.BLIK}: run `cargo build --release` first", file=sys.stderr)
         return 2

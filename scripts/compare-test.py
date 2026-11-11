@@ -25,10 +25,13 @@ import socket
 import subprocess
 import sys
 import threading
-import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+sys.dont_write_bytecode = True  # importing suite_waits leaves no __pycache__ in scripts/
+import suite_waits  # noqa: E402
+from suite_waits import frames_after, key_done  # noqa: E402
 KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
 SCRATCH = ROOT / "bench" / "scratch" / "compare"
 # BLIK=/usr/bin/blik tests the installed package instead (the owner's package test).
@@ -47,13 +50,7 @@ def check(name, ok, detail=""):
 
 
 def wait_for(pred, timeout=WAIT, step=0.05):
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        v = pred()
-        if v:
-            return v
-        time.sleep(step)
-    return pred()
+    return suite_waits.wait_for(pred, timeout, step)
 
 
 def make_pictures(d):
@@ -196,6 +193,21 @@ def expect(screen, name, wants, stacked=False, timeout=4.0):
     return check(name, wait_for(ok, timeout, step=0.1), f"saw {seen}")
 
 
+def stripes_until(screen, lo, hi, timeout=1.8):
+    """Grab until the active / reference stripe width ratio is inside (lo, hi), the new view drawn; the
+    last (active, reference) widths either way (the old fixed 0.6 s x 3 is the timeout)."""
+    last = [(0.0, 0.0)]
+
+    def ok():
+        screen.grab()
+        cells = screen.cells()
+        last[0] = (stripe_width(screen, cells[0]), stripe_width(screen, cells[1]))
+        return lo < last[0][0] / max(last[0][1], 0.1) < hi
+
+    wait_for(ok, timeout, step=0.1)
+    return last[0]
+
+
 def stripe_width(screen, cell):
     """The mean width of the complete light / dark runs across the middle 400 px of a cell's centre row."""
     x, y, w, h = cell
@@ -282,9 +294,9 @@ def run(rig, kb):
 
         held = threading.Thread(target=key, args=("b",), kwargs={"hold": 2.0})
         held.start()
-        time.sleep(0.4)
+        # the grabs wait for the flash (the old 0.4 s + 1.4 s), well inside the 2 s hold
         expect(screen, "b held: the reference (red) in the active pane's place", [(0, 0.3, RED), (1, 0.3, RED)],
-               timeout=1.4)
+               timeout=1.8)
         held.join()
         expect(screen, "b released: the active (green) again", [(0, 0.3, GREEN), (1, 0.3, RED)])
 
@@ -314,22 +326,18 @@ def run(rig, kb):
         key("shift+x")
         check("shift+x at the end: the active moves back to 5-stripes (600x400)",
               wait_for(lambda: name() == "5-stripes.png"))
-        time.sleep(0.6)
-        screen.grab()
-        cells = screen.cells()
-        a, r = stripe_width(screen, cells[0]), stripe_width(screen, cells[1])
+        a, r = stripes_until(screen, 1.6, 2.4)
         check("same region: the half-size picture's stripes are about twice as wide", 1.6 < a / max(r, 0.1) < 2.4,
               f"active {a:.1f} px, reference {r:.1f} px")
         key("z")
-        time.sleep(0.6)
-        screen.grab()
-        a, r = stripe_width(screen, cells[0]), stripe_width(screen, cells[1])
+        a, r = stripes_until(screen, 0.85, 1.18)
         check("z same pixel: equal stripe widths", 0.85 < a / max(r, 0.1) < 1.18,
               f"active {a:.1f} px, reference {r:.1f} px")
 
         key("Escape")
         check("Esc: compare off", wait_for(lambda: "blik: compare off" in b.out))
-        time.sleep(0.3)
+        off = next(i for i, x in enumerate(b.out) if x == "blik: compare off")
+        frames_after(b, off, 2, 0.9)  # two frames drawn after Esc: blik went on
         check("Esc: blik keeps running", b.proc.poll() is None and ipc.get("playlist-count") == count)
     finally:
         b.stop()
@@ -386,28 +394,24 @@ def run_pairs(rig, kb):
         key("f")
         held = threading.Thread(target=key, args=("b",), kwargs={"hold": 2.0})
         held.start()
-        time.sleep(0.4)
+        # the grabs wait for the flash (the old 0.4 s + 1.4 s), well inside the 2 s hold
         expect(screen, "pairs b held: the reference (blue) in the active pane's place",
-               [(0, 0.3, BLUE), (1, 0.3, BLUE)], timeout=1.4)
+               [(0, 0.3, BLUE), (1, 0.3, BLUE)], timeout=1.8)
         held.join()
         expect(screen, "pairs b released: the active (gray) again", [(0, 0.3, GRAY), (1, 0.3, BLUE)])
 
         key("shift+g")
         check("pairs shift+g: the last pair, active 6-stripes (1200x800)", wait_for(lambda: name() == "6-stripes.png"))
-        time.sleep(0.6)
-        screen.grab()
-        cells = screen.cells()
-        a, r = stripe_width(screen, cells[0]), stripe_width(screen, cells[1])
+        a, r = stripes_until(screen, 0.4, 0.62)
         check("pairs same region: the full-size picture's stripes are about half as wide", 0.4 < a / max(r, 0.1) < 0.62,
               f"active {a:.1f} px, reference {r:.1f} px")
         key("z")
-        time.sleep(0.6)
-        screen.grab()
-        a, r = stripe_width(screen, cells[0]), stripe_width(screen, cells[1])
+        a, r = stripes_until(screen, 0.85, 1.18)
         check("pairs z same pixel: equal stripe widths", 0.85 < a / max(r, 0.1) < 1.18,
               f"active {a:.1f} px, reference {r:.1f} px")
+        n0 = len(b.out)
         key("l")
-        time.sleep(0.3)
+        key_done(b, n0, 0.9)  # the key's frame ran: the pair stays
         check("pairs l on the last pair: it stays", name() == "6-stripes.png")
 
         key("Escape")
@@ -422,6 +426,9 @@ def run_pairs(rig, kb):
 
 
 def main():
+    if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
+        return 1 if suite_waits.guard_selftest(__file__) else 0
+    suite_waits.guard_or_exit(__file__)
     if not BLIK.exists():
         print(f"no {BLIK}: run `cargo build --release` first", file=sys.stderr)
         return 2

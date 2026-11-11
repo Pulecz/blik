@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0301 | 2026-11-11 | Every suite waits on events (one shared suite_waits.py, a guard per suite); the video suite on 4 rigs at once (RIGS=N) | (this) | D-290 |
 | 0300 | 2026-11-11 | The video suite waits on events, not fixed sleeps: 340/340 twice, parts 536 -> 362 s; a bare sleep refuses the run | (this) | D-290 |
 | 0299 | 2026-11-11 | S29b FAIL on drops: blik's barrier holds every op on one frame (spread 0, exact steps, the loop within 1); 1-2 drops a core at a resume at 4-6 x 4K; mpv refuses the GPU stack | (this) | D-266 |
 | 0298 | 2026-11-11 | T-112: 170 dropped values with a destructor reviewed; 28 now print, a redo's undo save shows, 19 sends by one rule, 8 kept with a reason | (this) | - |

@@ -40,10 +40,13 @@ import socket
 import subprocess
 import sys
 import threading
-import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+sys.dont_write_bytecode = True  # importing suite_waits leaves no __pycache__ in scripts/
+import suite_waits  # noqa: E402
+from suite_waits import drawing_stopped, frames_after, hold, key_done  # noqa: E402
 KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
 SCRATCH = ROOT / "bench" / "scratch" / "ipc"
 # BLIK=/usr/bin/blik tests the installed package instead (the owner's package test).
@@ -61,13 +64,7 @@ def check(name, ok, detail=""):
 
 
 def wait_for(pred, timeout=WAIT, step=0.02):
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        v = pred()
-        if v:
-            return v
-        time.sleep(step)
-    return pred()
+    return suite_waits.wait_for(pred, timeout, step)
 
 
 class Blik:
@@ -110,21 +107,23 @@ class Client:
 
     def __init__(self, path):
         # Retry while refused: a stale file is there before the new blik has replaced it.
-        end = time.monotonic() + WAIT
-        while True:
-            self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            try:
-                self.s.connect(str(path))
-                break
-            except (FileNotFoundError, ConnectionRefusedError):
-                self.s.close()
-                if time.monotonic() > end:
-                    raise
-                time.sleep(0.02)
+        self.s = wait_for(lambda: self._connect(path), WAIT)
+        if not self.s:
+            raise ConnectionRefusedError(f"no blik answers at {path} in {WAIT:.0f} s")
         self.rid = 0
         self.replies, self.events = {}, []
         self.lock = threading.Lock()
         threading.Thread(target=self._read, daemon=True).start()
+
+    @staticmethod
+    def _connect(path):
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            s.connect(str(path))
+            return s
+        except (FileNotFoundError, ConnectionRefusedError):
+            s.close()
+            return None
 
     def _read(self):
         buf = b""
@@ -205,7 +204,7 @@ class Pictures(http.server.BaseHTTPRequestHandler):
             return self._send(200, body, ctype)
         if self.path.startswith("/slow/"):
             # T-185: a read slower than the key repeat, so the read-ahead cannot keep up
-            time.sleep(0.15)
+            hold(0.15, "measured: the slow server's read time, slower than the key repeat")
             body, ctype = Pictures.files["/blob/a"]
             return self._send(200, body, ctype)
         if self.path == "/text":
@@ -400,12 +399,12 @@ def run(rig, kb):
         check("A: the slideshow moves on by itself (2 -> 3)", ca.prop("playlist-pos", 3, m, timeout=4))
         ca.ok("A: loop-file inf", "set_property", "loop-file", "inf")
         m = ca.mark()
-        time.sleep(2.5)
+        hold(2.5, "measured: 2.5 s, past two 1 s slideshow intervals, in which the picture must stay")
         check("A: loop-file inf holds the picture", not ca.event(lambda e: e.get("name") == "playlist-pos", m, timeout=0.1))
         ca.ok("A: loop-file no", "set_property", "loop-file", "no")
         check("A: loop-file no lets it move on (3 -> 4)", ca.prop("playlist-pos", 4, m, timeout=4))
         m = ca.mark()
-        time.sleep(2.5)
+        hold(2.5, "measured: 2.5 s, past two 1 s slideshow intervals, in which the last picture must stay")
         check("A: the last picture stays (no wrap, no stop)", not ca.event(lambda e: e.get("name") == "playlist-pos", m, timeout=0.1))
         ca.ok("A: image-display-duration inf", "set_property", "image-display-duration", "inf")
         _, d = ca.ok("A: get_property image-display-duration", "get_property", "image-display-duration")
@@ -472,7 +471,7 @@ def run(rig, kb):
         if check("B: focus guard before its key", wait_for(lambda: cb.cmd("get_property", "focused").get("data") is True)):
             kb.tap("j")
             check("B: its key came to B", cb.event(lambda e: e.get("args") == ["b-only"], mb))
-        time.sleep(0.5)
+        hold(0.5, "measured: 0.5 s after B's key in which A must see none of B's events")
         with ca.lock:
             leaked = [e for e in ca.events[ma:] if not (e.get("event") == "property-change" and e.get("name") == "focused")]
         check("A <-> B: A saw nothing of B (only its own focus change)", not leaked, str(leaked))
@@ -570,7 +569,7 @@ def run(rig, kb):
                 lambda: cr.cmd("get_property", "focused").get("data") is True)):
             raise RuntimeError("the riffle window is not focused - no key sent")
         kb.tap("Right", hold=3.0)
-        time.sleep(1.5)
+        frames_after(r, len(r.out), 2, 4.5)  # two frames after the key up: the repeats ended
         places = [int(x.split("(", 1)[1].split("/", 1)[0]) for x in r.out
                   if x.startswith(f"blik: showing {base}/slow/")]
         pos = cr.cmd("get_property", "playlist-pos").get("data")
@@ -631,13 +630,16 @@ def run(rig, kb):
         check("K: f -> fullscreen", wait_for(lambda: fullscreen(drv, k.proc.pid)))
         kb.tap("Escape")
         check("K: Esc -> windowed again", wait_for(lambda: not fullscreen(drv, k.proc.pid)))
+        n0 = len(k.out)
         kb.tap("Escape")
-        time.sleep(0.5)
+        key_done(k, n0, 1.5)  # the frame after Esc's began: a quit would have closed the window
         check("K: Esc while windowed does not quit", k.proc.poll() is None
               and ck.cmd("get_property", "playlist-count").get("data") == 3)
+        n0 = len(k.out)
         kb.tap("Delete")
         kb.tap("alt+BackSpace")
-        time.sleep(0.5)
+        suite_waits.keys_done(k, n0, 2, 1.5)
+        hold(0.5, "measured: 0.5 s after the keys in which no trash may happen (the trash runs on a worker, D-107)")
         check("K: Delete trashes nothing (the shown file stays)", pics[1].exists() and k.proc.poll() is None)
         kb.tap("shift+Return")
         check("K: Shift+Enter opens the grid (D-155)", wait_for(lambda: "blik: grid on" in k.out))
@@ -657,8 +659,10 @@ def run(rig, kb):
                 lambda: cl.cmd("get_property", "focused").get("data") is True)):
             raise RuntimeError("blik L is not focused - no key sent")
         m = cl.mark()
+        n0 = len(lw.out)
         kb.tap("Return")
-        time.sleep(1.0)
+        key_done(lw, n0, 3.0)  # Enter's frame ran
+        cl.cmd("get_property", "playlist-pos")  # a fence: an event from that frame comes before this reply
         with cl.lock:
             moved = [e for e in cl.events[m:] if e.get("name") == "playlist-pos"]
         check("L: without --keys, Enter does not move the list", not moved, str(moved))
@@ -827,15 +831,15 @@ def run(rig, kb):
         line_px = light_in(got[1], 0, shh - 45, min(sw, 900), shh)
         check("shelf: the book line is on screen (bottom left)", line_px >= 30, f"{line_px} light px")
         check("shelf: the line fades (5 s)", wait_for(lambda: "blik: status faded" in sh.out, timeout=9))
-        time.sleep(0.3)
-        after = cover_corner()
+        after = wait_for(lambda: (c := cover_corner()) and light_in(c[1], 0, shh - 45, min(sw, 900), shh) < 5 and c,
+                         0.9) or cover_corner()
         faded_px = light_in(after[1], 0, shh - 45, min(sw, 900), shh)
         check("shelf: after the fade the line is gone, the mark stays",
               faded_px < 5 and bool(after[0]) and after[0][0] >= 150, f"line {faded_px} px, mark {after[0]}")
         cs.ok("shelf: to a1.jpg (a picture of the cover's colour)", "set_property", "playlist-pos", 0)
         wait_for(lambda: sh.showing(shelf / "a1.jpg"), timeout=10)
-        time.sleep(0.3)
-        pic = cover_corner()
+        pic = wait_for(lambda: (c := cover_corner()) and c[0] and c[0][0] < 10 and c[0][1] < 3 and c, 0.9) \
+            or cover_corner()
         check("shelf: no mark on a picture", bool(pic[0]) and pic[0][0] < 10 and pic[0][1] < 3, f"dark, light {pic[0]}")
         cs.ok("shelf: back to the .cbz", "set_property", "playlist-pos", 1)
         wait_for(lambda: cs.cmd("get_property", "path").get("data") == str(shelf / "a2.cbz"), timeout=5)
@@ -1125,14 +1129,15 @@ def run(rig, kb):
             check("auto: it answers (one picture, not an idle start)",
                   ce.cmd("get_property", "playlist-count").get("data") == 1)
             # T-056: an idle window draws no frame, so --verbose prints no `blik: why:` line
-            time.sleep(2.0)
+            drawing_stopped(e_out, 0.5, 6.0)  # idle: no frame for 0.5 s (the old fixed 2 s x 3 the timeout)
             before = list(e_out)
-            time.sleep(3.0)
+            hold(3.0, "measured: 3 s in which an idle window prints no repaint cause")
             new = [x for x in e_out[len(before):] if x.startswith("blik: why:")]
             check("idle: no repaint causes in 3 s (T-056)", not new, str(new[:3]))
-            for _ in range(15):  # 1.5 s of IPC requests: each wakes a frame
+            for _ in range(15):  # IPC requests, each its own wake, until a cause is named (1.5 s at most)
                 ce.cmd("get_property", "playlist-count")
-                time.sleep(0.1)
+                if wait_for(lambda: any(x.startswith("blik: why:") for x in e_out), timeout=0.1):
+                    break
             check("--verbose names repaint causes while frames come (T-056)",
                   wait_for(lambda: any(x.startswith("blik: why:") for x in e_out), timeout=3), str(e_out[-3:]))
             ce.ok("auto: quit", "quit")
@@ -1148,6 +1153,9 @@ def run(rig, kb):
 
 
 def main():
+    if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
+        return 1 if suite_waits.guard_selftest(__file__) else 0
+    suite_waits.guard_or_exit(__file__)
     if not BLIK.exists():
         print(f"no {BLIK}: run `cargo build --release` first", file=sys.stderr)
         return 2

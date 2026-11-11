@@ -77,10 +77,13 @@ import signal
 import subprocess
 import sys
 import threading
-import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+sys.dont_write_bytecode = True  # importing suite_waits leaves no __pycache__ in scripts/
+import suite_waits  # noqa: E402
+from suite_waits import frames_after, hold, key_done  # noqa: E402
 KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
 SCRATCH = ROOT / "bench" / "scratch" / "plugin"
 BLIK = Path(os.environ.get("BLIK", ROOT / "target" / "release" / "blik")).absolute()
@@ -93,14 +96,13 @@ def check(name, ok, detail=""):
     return ok
 
 
-def wait_for(pred, timeout=10.0):
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        v = pred()
-        if v:
-            return v
-        time.sleep(0.02)
-    return pred()
+def wait_for(pred, timeout=10.0, period=0.02):
+    return suite_waits.wait_for(pred, timeout, period)
+
+
+def pos_is(sock, i, timeout):
+    """True once the socket reports playlist-pos `i`."""
+    return wait_for(lambda: (ipc(sock, "get_property", "playlist-pos") or {}).get("data") == i, timeout)
 
 
 class Blik:
@@ -199,7 +201,8 @@ def info_window(rig, kb, name, plugins, shown, want, look):
             raise RuntimeError(f"{name}: blik is not focused - the second i not sent")
         kb.tap("i")
         line = wait_for(lambda: b.line(want), 3)
-        time.sleep(0.4)
+        if line:  # the frame after the plugin's line drawn: its swatches on screen
+            frames_after(b, b.out.index(line), 2, 1.2)
         return line, look(drv, b)
     finally:
         b.stop()
@@ -488,7 +491,7 @@ def sharpness_cases(rig, kb, drv):
             check(f"X: shift+o orders the folder sharpest first ({order})", order == want, f"want {want}")
             # Y: alt+m on the third marks exactly the three blurrier ones; shift+m clears them
             ipc(sock, "set_property", "playlist-pos", 2)
-            time.sleep(0.2)
+            pos_is(sock, 2, 0.6)
             seen_lines = len(b.out)
             kb.tap("alt+m")
             marked = wait_for(lambda: next((l for l in b.out[seen_lines:] if l.startswith("blik: mark_below ")),
@@ -503,7 +506,7 @@ def sharpness_cases(rig, kb, drv):
             kb.tap("shift+o")
             back = wait_for(lambda: b.line("blik: order list"), 3)
             ipc(sock, "set_property", "playlist-pos", 0)
-            time.sleep(0.2)
+            wait_for(lambda: shown(sock) == "a.png", 0.6)
             check("X: shift+o twice more (by colour, then the list) goes back to the folder's own order",
                   colour and back and shown(sock) == "a.png", f"{colour} {back} {shown(sock)}")
     finally:
@@ -515,7 +518,7 @@ def sharpness_cases(rig, kb, drv):
             alert = wait_for(lambda: b.line("blik: alert sort by sharpness"), 3)
             check(f"Z: assess = false: shift+o says why ({alert})",
                   alert is not None and "assess plugin is off" in alert, str(alert))
-            time.sleep(0.5)
+            hold(0.5, "measured: 0.5 s after the alert in which no sharpness pass may start")
             check("Z: no pass runs", b.line("blik: sharpness pass") is None)
             kb.tap("alt+d")
             alert = wait_for(lambda: b.line("blik: alert alt+d"), 3)
@@ -581,16 +584,17 @@ def luts(name, plugins, rig, kb, drv, pic):
         check(f"{name}: first paint", wait_for(lambda: b.line("blik: first-paint"), 15))
         if not check(f"{name}: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5)):
             return
-        time.sleep(0.3)
+        frames_after(b, len(b.out), 2, 0.9)  # two frames after the focus: the picture on screen
         before = centre(drv)
         seen = []
         for want in ("a-invert.cube", "c-identity.cube", None):
-            n = len(b.lines("blik: lut "))
+            n, n0 = len(b.lines("blik: lut ")), len(b.out)
             kb.tap("shift+l")
             if want:
                 wait_for(lambda: len(b.lines("blik: lut ")) > n and b.lines("blik: lut ")[-1].startswith(
                     f"blik: lut {want} "), 3)
-            time.sleep(0.4)
+            key_done(b, n0, 1.2)
+            frames_after(b, len(b.out), 2, 1.2)  # the LUT's frame drawn
             seen.append(centre(drv))
         made = [l for l in b.lines("blik: lut ") if " ms" in l]
         if on:
@@ -641,16 +645,20 @@ def peaking(name, plugins, rig, kb, drv, pic):
         check(f"{name}: first paint", wait_for(lambda: b.line("blik: first-paint"), 15))
         if not check(f"{name}: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5)):
             return
-        time.sleep(0.3)
+        frames_after(b, len(b.out), 2, 0.9)  # two frames after the focus: the picture on screen
         before = marks(drv)
         seen = []
-        for key in ("shift+f", "Right", "shift+f", "Left"):
+        for k, key in enumerate(("shift+f", "Right", "shift+f", "Left")):
             if focused_pid(drv) != b.proc.pid:
                 check(f"{name}: blik kept the focus before {key}", False)
                 return
+            n, n0 = len(b.lines("blik: peaking ")), len(b.out)
             kb.tap(key)
-            time.sleep(0.8)
-            seen.append(marks(drv))
+            key_done(b, n0, 2.4)
+            if on and k < 2:  # peaking on: its line for this picture, then the frame that draws it
+                wait_for(lambda: len(b.lines("blik: peaking ")) > n, 2.4)
+            # the screen still: two grabs alike (the old fixed 0.8 s x 3 the timeout)
+            seen.append(suite_waits.settled(lambda: marks(drv), lambda x, y: x == y, 2.4))
         made = b.lines("blik: peaking ")
         check(f"{name}: no peaking colours before shift+f ({before})", before == (0, 0, 0), str(before))
         if on:
@@ -752,7 +760,7 @@ def info_cases(rig, kb, drv):
             return
         short = after("i", "blik: info short")
         line = panel("blik: picture info: ", ["cam.jpg", "640 x 480 px"])
-        time.sleep(0.5)
+        hold(0.5, "measured: 0.5 s in which the short view must run no plugin")
         check(f"IV: the first i is the short view ({line})",
               short is not None and line is not None and "cam.jpg" in line and "Panasonic" not in line
               and b.line("blik: plugin ") is None, str(line))
@@ -765,7 +773,7 @@ def info_cases(rig, kb, drv):
         off = after("i", "blik: info off")
         check("IV: the third i hides it", off is not None)
         tap("Return")
-        time.sleep(0.5)
+        wait_for(lambda: "blik: grid on" in b.out, 1.5)
         after("i", "blik: info short")
         line = panel("blik: grid info: ", ["cam.jpg", "640 x 480 px"])
         check(f"IV: in the grid i shows the selected picture's panel, its size from the header ({line})",
@@ -781,11 +789,11 @@ def names_of(sock):
     out = []
     for i in range(n or 0):
         ipc(sock, "set_property", "playlist-pos", i)
-        time.sleep(0.1)
+        pos_is(sock, i, 0.3)
         p = ipc(sock, "get_property", "path")
         out.append(Path(p["data"]).name if p and "data" in p else None)
     ipc(sock, "set_property", "playlist-pos", 0)
-    time.sleep(0.1)
+    pos_is(sock, 0, 0.3)
     return out
 
 
@@ -831,34 +839,33 @@ def rename_cases(rig, kb, drv):
             return
         tap("m")
         tap("Right")
-        time.sleep(0.2)
+        pos_is(sock, 1, 0.6)
         tap("m")
         plan = after("F2", "blik: rename plan ")
         check(f"RN: F2 plans the two marked with p1's sidecar ({plan})",
               plan == "blik: rename plan 2 images 1 companions: p1.jpg -> 20261007_143205_p1.jpg", str(plan))
-        gone = after("Escape", "blik: rename cancelled")
-        time.sleep(0.3)
+        gone = after("Escape", "blik: rename cancelled")  # the plan dropped: no file work follows it
         check("RN: Esc drops the plan, nothing moved", gone is not None and files() == before, str(files()))
         after("F2", "blik: rename plan ")
         done = after("Return", "blik: rename applied ")
-        time.sleep(0.3)
+        wait_for(lambda: files() == renamed, 0.9)
         check(f"RN: Enter renames both and the sidecar ({done})",
               done == "blik: rename applied 3 moved 0 failed" and files() == renamed, str(files()))
         names = names_of(sock)
         check(f"RN: the list follows the new names ({names})",
               names == ["20261007_143205_p1.jpg", "20261007_143300_p2.jpg", "p3.jpg", "z.png"], str(names))
         undone = after("u", "blik: rename undone ")
-        time.sleep(0.3)
+        wait_for(lambda: files() == before, 0.9)
         check(f"RN: u puts the old names back ({undone})",
               undone == "blik: rename undone 3 restored 0 refused" and files() == before, str(files()))
         check("RN: the list has the old names again", names_of(sock) == ["p1.jpg", "p2.jpg", "p3.jpg", "z.png"],
               str(names_of(sock)))
         again = after("shift+u", "blik: rename applied ")
-        time.sleep(0.3)
+        wait_for(lambda: files() == renamed, 0.9)
         check(f"RN: U renames again ({again})", again is not None and files() == renamed, str(files()))
         tap("shift+m")
         ipc(sock, "set_property", "playlist-pos", 3)
-        time.sleep(0.3)
+        pos_is(sock, 3, 0.9)
         none = after("F2", "blik: rename: nothing to rename")
         check(f"RN: F2 on a picture without a capture date says so ({none})",
               none == "blik: rename: nothing to rename, 1 skipped (no capture date 1)", str(none))
@@ -952,7 +959,7 @@ def filter_cases(rig, kb, drv):
         seen = len(b.out)
         kb.tap("1")
         moved = wait_for(lambda: next((ln for ln in b.out[seen:] if ln.startswith("blik: cull ")), None), 5)
-        time.sleep(0.3)
+        wait_for(lambda: sorted(x.name for x in target.iterdir()) == ["c.png", "c.png.xmp"], 0.9)
         check(f"FC: 1 moves only the shown picture, its sidecar along ({moved})",
               moved is not None and (target / "c.png").exists() and (folder / "d.png").exists()
               and sorted(x.name for x in target.iterdir()) == ["c.png", "c.png.xmp"],
@@ -960,12 +967,13 @@ def filter_cases(rig, kb, drv):
         seen = len(b.out)
         kb.tap("u")
         wait_for(lambda: next((ln for ln in b.out[seen:] if ln.startswith("blik: cull ")), None), 5)
-        time.sleep(0.3)
+        wait_for(lambda: (folder / "c.png").exists() and (folder / "c.png.xmp").exists() and not any(target.iterdir()),
+                 0.9)
         check("FC: u brings it back, its sidecar too", (folder / "c.png").exists() and (folder / "c.png.xmp").exists()
               and not any(target.iterdir()))
         got = step("blik: filter: no screenshots, ", 5)
         final = wait_for(lambda: b.line("blik: sharpness pass"), 20)
-        time.sleep(0.5)
+        wait_for(lambda: b.lines("blik: filter: no screenshots, ")[-1:] == ["blik: filter: no screenshots, 5 of 6"], 1.5)
         last = [ln for ln in b.out if ln.startswith("blik: filter: no screenshots, ")]
         check(f"FD: ctrl+f hides the screen once the pass has run ({last[-1:]})",
               final is not None and last and last[-1] == "blik: filter: no screenshots, 5 of 6", str(last[-3:]))
@@ -979,6 +987,9 @@ def filter_cases(rig, kb, drv):
 
 
 def main():
+    if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
+        return 1 if suite_waits.guard_selftest(__file__) else 0
+    suite_waits.guard_or_exit(__file__)
     if not BLIK.exists():
         print(f"no {BLIK}: build blik with the `wasm` feature first", file=sys.stderr)
         return 2

@@ -9,10 +9,10 @@ guard; what each did is read back over blik's own mpv JSON socket, which passes 
 libmpv. A second part plays the 4K60 clips in blik and in mpv (`--vo=gpu`, the renderer libmpv uses) for
 dropped frames and CPU; a third starts with `[plugins] video = false`.
 
-BLIK=<a blik> picks the binary (default target/release/blik). usage: python -I scripts/video-test.py
+BLIK=<a blik> picks the binary (default target/release/blik). RIGS=N (default 4) runs the parts on N
+headless rigs at once (T-236), RIGS=1 on one. usage: python -I scripts/video-test.py
 """
 
-import ast
 import json
 import os
 import re
@@ -35,6 +35,10 @@ TICK = os.sysconf("SC_CLK_TCK")
 sys.path.insert(0, str(ROOT / "bench"))
 import mpv_ipc  # noqa: E402
 from mpv_ipc import Ipc, cpu_ticks, wait_for  # noqa: E402
+sys.path.insert(0, str(ROOT / "scripts"))
+sys.dont_write_bytecode = True  # importing suite_waits leaves no __pycache__ in scripts/
+import suite_waits  # noqa: E402
+from suite_waits import FRAME, frames_after, hold, key_done, key_taken  # noqa: E402,F401
 
 
 def check(name, ok, detail=""):
@@ -48,49 +52,16 @@ class Proc(mpv_ipc.Proc):
         super().__init__(argv, env, cwd=SCRATCH)
 
 
-# D-290: a check waits on the event it reads, never a fixed sleep standing in for it. The waits:
-# wait_for (a state: a socket property, a log line, a file), key_taken (the window frame that took
-# a key), pixels_until (a grab that meets its threshold); `hold` is the one plain sleep, for a
-# duration the check itself measures, its reason a required argument (SELFTEST's guard).
-FRAME = re.compile(r"blik: frame unix_ms=\d+ since_ms=[\d.]+ keys=(\d+) repeats=(\d+)$")
-
-
-def key_taken(b, n0, timeout):
-    """True once a window frame after b.out[n0] took a key (blik's --verbose frame line, T-187)."""
-    def taken():
-        return any((m := FRAME.match(x)) and int(m.group(1)) + int(m.group(2)) >= 1 for x in b.out[n0:])
-    return wait_for(taken, timeout)
+# D-290: a check waits on the event it reads, never a fixed sleep standing in for it; the waits are
+# scripts/suite_waits.py's (T-237), shared with the other suites: key_taken (the window frame that took a
+# key), key_done, frames_after, and the grabs below; `hold` is the one plain sleep, for a duration the
+# check itself measures, its reason a required argument (the guard at the start and in SELFTEST).
 
 
 def pixels_until(drv, box, ok, timeout):
     """Grab `box` until `ok(grab)` holds or `timeout` s pass; the last grab either way."""
-    end = time.monotonic() + timeout
-    while True:
-        g = pixels(drv, *box)
-        if ok(g) or time.monotonic() >= end:
-            return g
-        time.sleep(0.05)  # poll: the grab itself is the wait
+    return suite_waits.grab_until(lambda: pixels(drv, *box), ok, timeout)
 
-
-def key_done(b, n0, timeout):
-    """True once the frame after the one that took a key (after b.out[n0]) began: the key's frame ran to its
-    end, for a key whose check is that nothing changed."""
-    def done():
-        hit = False
-        for x in b.out[n0:]:
-            m = FRAME.match(x)
-            if m and hit:
-                return True
-            if m and int(m.group(1)) + int(m.group(2)) >= 1:
-                hit = True
-        return False
-    return wait_for(done, timeout)
-
-
-def frames_after(b, n0, count, timeout):
-    """True once `count` window frames began after b.out[n0]: a frame line prints as its frame starts, so the
-    second one means the first was on screen."""
-    return wait_for(lambda: sum(1 for x in b.out[n0:] if FRAME.match(x)) >= count, timeout)
 
 
 def tile_layout(b):
@@ -106,21 +77,7 @@ def last_index(b, prefix):
 
 def settled(drv, region, timeout, step=0.1, near=60):
     """The first grab of `region` that matches the one before it (moved <= near) within `timeout` s."""
-    end = time.monotonic() + timeout
-    prev = pixels(drv, *region)
-    while True:
-        time.sleep(step)  # poll: two grabs apart, the compare is the wait
-        cur = pixels(drv, *region)
-        if moved(cur, prev) <= near or time.monotonic() >= end:
-            return cur
-        prev = cur
-
-
-def hold(secs, why):
-    """The one plain sleep (D-290): a duration the check itself measures; `why` names it."""
-    if not why.startswith("measured: "):
-        raise ValueError(f"hold needs 'measured: <what>', got {why!r}")
-    time.sleep(secs)
+    return suite_waits.settled(lambda: pixels(drv, *region), lambda a, b: moved(a, b) <= near, timeout, step)
 
 
 def window_rect(drv, pid):
@@ -4937,54 +4894,6 @@ def file_video(path, since):
     return bool(video), lines
 
 
-SLEEP_OK = {("pixels_until",), ("settled",), ("hold",)}  # the module's polls inside a wait, and the measured sleep
-
-
-def sleep_guard(src):
-    """D-290: every sleep in `src` outside the module's waits (`pixels_until`, `settled`) and `hold`, and every
-    `hold` whose reason is not a 'measured: ...' literal, as 'line N: what'. A nested def of the same name does not
-    count: only the module-level helpers may sleep."""
-    bad = []
-
-    def reason(call):
-        why = call.args[1] if len(call.args) > 1 else next((k.value for k in call.keywords if k.arg == "why"), None)
-        if isinstance(why, ast.JoinedStr) and why.values:
-            why = why.values[0]
-        return why.value if isinstance(why, ast.Constant) and isinstance(why.value, str) else ""
-
-    def walk(node, path):
-        for ch in ast.iter_child_nodes(node):
-            sub = path + (ch.name,) if isinstance(ch, (ast.FunctionDef, ast.AsyncFunctionDef)) else path
-            if isinstance(ch, ast.Call):
-                f = ch.func
-                if ((isinstance(f, ast.Attribute) and f.attr == "sleep") or (isinstance(f, ast.Name) and f.id == "sleep")) \
-                        and path not in SLEEP_OK:
-                    bad.append(f"line {ch.lineno}: a bare sleep in {'.'.join(path) or 'the module'}")
-                if isinstance(f, ast.Name) and f.id == "hold" and not reason(ch).startswith("measured: "):
-                    bad.append(f"line {ch.lineno}: a hold without a 'measured: ...' reason")
-            walk(ch, sub)
-
-    walk(ast.parse(src), ())
-    return bad
-
-
-def sleep_selftest():
-    """SELFTEST=1: this file passes the guard; a planted bare sleep, a nested `settled` that sleeps and a hold
-    without its reason each fail it."""
-    src = Path(__file__).read_text()
-    cases = [("this file", src, 0),
-             ("a planted bare sleep", src + "\n\ndef planted():\n    time.sleep(0.4)\n", 1),
-             ("a nested settled that sleeps", src + "\n\ndef part():\n    def settled():\n        time.sleep(1)\n", 1),
-             ("a hold without its reason", src + "\n\ndef part2():\n    hold(0.5, 'settle')\n", 1)]
-    failed = 0
-    for name, text, want in cases:
-        got = sleep_guard(text)
-        ok = len(got) == want
-        failed += not ok
-        print(f"{'PASS' if ok else 'FAIL'}  sleep guard: {name}  -- {got or 'clean'}")
-    return failed
-
-
 def rule_b_selftest():
     """SELFTEST=1: synthetic diffs through `touched_items` (D-284, D-289)."""
     old = "use x;\nfn image_a() {\n    let a = 1;\n}\nfn play_video() {\n    let v = 2;\n}\n"
@@ -5110,13 +5019,114 @@ def part_pick():
     return run, skipped
 
 
+# T-236: each part's seconds on 0.6.85's package with T-235's waits (journal 0300, run 2), for the split
+# of a parallel run; a part missing here counts as 10 s
+PART_SECONDS = {"tools": 32, "arustiles": 38, "keys": 35, "collagevideo": 42, "info": 22, "mute": 18,
+                "containers": 18, "tiles": 23, "slideshow_video": 14, "viewtile": 10, "redraw": 2, "end": 11,
+                "tilehttp": 13, "riffle": 11, "tilesize": 5, "gridshow": 10, "tilechurn": 11, "tilesock": 7,
+                "tileinfo": 5, "signal": 7, "slideshow": 5, "rotated": 5, "mpvkeys": 1, "hint": 2, "edl": 4,
+                "tileorder": 1, "quiet": 2, "thumbnames": 2, "logfile": 2, "fullscreen": 1, "uosc": 1, "profile": 0,
+                "loadlist": 1, "grid": 1, "vulkan": 0, "off": 0}
+# T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
+# run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
+SOLO_PARTS = ()
+
+
+def split_parts(names, n):
+    """The parts over `n` rigs: the longest first onto the rig with the fewest seconds so far (each rig's
+    parts then in PART_ORDER); returns the non-empty buckets and their seconds."""
+    loads, buckets = [0.0] * n, [[] for _ in range(n)]
+    for name in sorted(names, key=lambda p: -PART_SECONDS.get(p, 10)):
+        k = loads.index(min(loads))
+        buckets[k].append(name)
+        loads[k] += PART_SECONDS.get(name, 10)
+    order = {p: i for i, p in enumerate(PART_ORDER)}
+    kept = [(sorted(b, key=order.get), s) for b, s in zip(buckets, loads) if b]
+    return [b for b, _ in kept], [s for _, s in kept]
+
+
+def run_parallel(run, skipped, n, kit_rig):
+    """T-236 (D-290): the picked parts on `n` headless rigs at once. The parent brings every rig up in turn
+    (each one's load check sees only the parent's own idle rigs), starts one child of this script per rig
+    (RIG_SLOT=k, PARTS=its share), prints each part's lines whole when the part ends with the wall time
+    so far, then the merged count and every FAIL again; SOLO_PARTS run after, alone, on rig 1."""
+    import threading  # noqa: PLC0415
+    names = [p for p, _ in run]
+    solo = [p for p in names if p in SOLO_PARTS]
+    buckets, loads = split_parts([p for p in names if p not in SOLO_PARTS], n)
+    for line in skipped:
+        print(line, flush=True)
+    rigs = []
+    t0 = time.monotonic()
+    lock = threading.Lock()
+    sums, fails = [], []
+
+    def child(k, parts):
+        env = dict(os.environ, RIG_SLOT=str(k), PARTS=",".join(parts))
+        env.pop("AS_GIVEN", None)
+        p = subprocess.Popen([sys.executable, "-I", "-u", __file__], env=env, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        block, done = [], False
+        for line in p.stdout:
+            line = line.rstrip("\n")
+            m = re.match(r"^(\d+)/(\d+) checks PASS", line)
+            if m:
+                done = True
+                with lock:
+                    sums.append((k, int(m.group(1)), int(m.group(2))))
+                continue
+            if done:  # the child's FAILs again (T-228): the parent lists them once, merged
+                if line.startswith("FAIL  "):
+                    with lock:
+                        fails.append(f"FAIL  [rig {k}] {line[6:]}")
+                continue
+            block.append(line)
+            if re.match(r"^part \w+: \d+ s$", line):
+                with lock:
+                    print("\n".join(block), flush=True)
+                    print(f"  rig {k}, {time.monotonic() - t0:.0f} s since the start", flush=True)
+                block = []
+        rc = p.wait()
+        with lock:
+            if block:
+                print("\n".join(block), flush=True)
+            if not done:
+                sums.append((k, 0, 1))
+                fails.append(f"FAIL  [rig {k}] ended without its summary (exit {rc})")
+
+    try:
+        for k in range(1, len(buckets) + (1 if solo and not buckets else 0) + 1):
+            scratch = SCRATCH / f"r{k}"
+            scratch.mkdir(parents=True, exist_ok=True)
+            r = kit_rig.Rig(f"blik-video-r{k}", scratch / "rig")
+            r.up(gui=True, audio=True)
+            rigs.append(r)
+        print(f"rigs: {len(buckets)}" + (f", then {len(solo)} part(s) alone: {' '.join(solo)}" if solo else ""),
+              flush=True)
+        for k, (b, s) in enumerate(zip(buckets, loads), 1):
+            print(f"  rig {k}: ~{s:.0f} s: {' '.join(b)}", flush=True)
+        threads = [threading.Thread(target=child, args=(k, b)) for k, b in enumerate(buckets, 1)]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join()
+        if solo:
+            child(1, solo)
+    finally:
+        for r in rigs:
+            r.down(quiet=True)
+    passed, total = sum(s[1] for s in sums), sum(s[2] for s in sums)
+    print(f"\n{len(buckets)} rigs, {time.monotonic() - t0:.0f} s by the clock")
+    print(f"{passed}/{total} checks PASS" + (f"; FAIL: {total - passed}" if passed < total else ""))
+    for line in fails:
+        print(line)
+    return 0 if passed == total and not fails else 1
+
+
 def main():
     if os.environ.get("SELFTEST"):
-        return 1 if sleep_selftest() + rule_b_selftest() else 0
-    bare = sleep_guard(Path(__file__).read_text())
-    if bare:
-        print("a check waits on its event, never a fixed sleep (D-290):\n  " + "\n  ".join(bare), file=sys.stderr)
-        return 2
+        return 1 if suite_waits.guard_selftest(__file__) + rule_b_selftest() else 0
+    suite_waits.guard_or_exit(__file__)
     run, skipped = part_pick()
     if os.environ.get("DRY"):
         for name, why in run:
@@ -5136,8 +5146,15 @@ def main():
     sys.path.insert(0, str(KIT))
     from bench_kit import rig as kit_rig  # noqa: PLC0415
     from bench_kit.vkbd import VirtualKeyboard, VirtualPointer  # noqa: PLC0415
+    global SCRATCH
+    slot = os.environ.get("RIG_SLOT")
+    rigs = 1 if slot or os.environ.get("AS_GIVEN") else max(1, min(int(os.environ.get("RIGS", "4")), len(run)))
+    if rigs > 1:
+        return run_parallel(run, skipped, rigs, kit_rig)
+    if slot:  # one rig of a parallel run (T-236): its own scratch, the rig the parent brought up
+        SCRATCH = SCRATCH / f"r{slot}"
     SCRATCH.mkdir(parents=True, exist_ok=True)
-    rig = kit_rig.Rig("blik-video", SCRATCH / "rig")
+    rig = kit_rig.Rig(f"blik-video-r{slot}" if slot else "blik-video", SCRATCH / "rig")
     rig.up(gui=True, audio=True)
     kb = ptr = None
     try:
@@ -5192,7 +5209,8 @@ def main():
             kb.close()
         if ptr:
             ptr.close()
-        rig.down(quiet=True)
+        if not slot:  # a parallel run's rigs are the parent's to take down
+            rig.down(quiet=True)
     failed = [(n, d) for n, ok, d in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} checks PASS" + (f"; FAIL: {len(failed)}" if failed else ""))
     # T-228: each FAIL again with its numbers, so a long run's summary says what missed by how much
