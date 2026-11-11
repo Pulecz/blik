@@ -254,6 +254,17 @@ fn to_pane(r: egui::Rect) -> Pane {
     Pane::new(r.min.x, r.min.y, r.width(), r.height())
 }
 
+/// `r` on whole physical pixels (T-217): a tile's texture is made at its rect's pixel size and drawn
+/// 1:1. A fractional rect had egui resample it by a sub-pixel shift that differed between columns (one
+/// HDR source's two tiles 23 levels apart at every vertical edge, any tile slightly soft).
+fn snap_px(r: egui::Rect, ppp: f32) -> egui::Rect {
+    let px = |v: f32| (v * ppp).round() / ppp;
+    egui::Rect::from_min_max(
+        egui::pos2(px(r.min.x), px(r.min.y)),
+        egui::pos2(px(r.max.x), px(r.max.y)),
+    )
+}
+
 fn to_rect(p: Pane) -> egui::Rect {
     egui::Rect::from_min_size(egui::pos2(p.x, p.y), egui::vec2(p.w, p.h))
 }
@@ -1138,8 +1149,9 @@ impl App {
             Some(i) => collage::big_share(to_pane(area), &aspects, collage::BIG_SHARES[i], GAP),
             None => collage::layout(t.layout, to_pane(area), &aspects, GAP),
         };
+        let ppp = ctx.pixels_per_point();
         for (tile, p) in t.tiles.iter_mut().zip(&panes) {
-            tile.rect = to_rect(*p);
+            tile.rect = snap_px(to_rect(*p), ppp);
         }
         if verbose {
             let n = t.focused().map_or(0, |f| f.n);
@@ -1167,11 +1179,10 @@ impl App {
         }
         // each core draws into its own texture at the size it shows (the others keep playing while one
         // fills the window)
-        let ppp = ctx.pixels_per_point();
         let (focus, filled) = (t.focus, t.filled);
         for (i, tile) in t.tiles.iter_mut().enumerate() {
             let r = if filled && i == focus {
-                area
+                snap_px(area, ppp)
             } else {
                 tile.rect
             };
@@ -1409,6 +1420,7 @@ impl App {
         let Some(t) = self.video_tiles.as_mut() else {
             return;
         };
+        let rect = snap_px(rect, ctx.pixels_per_point());
         t.area = Some(rect);
         let painter = ui.painter().clone();
         painter.rect_filled(rect, 0.0, egui::Color32::BLACK);
@@ -1997,6 +2009,24 @@ mod socket {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tile_rect_lands_on_whole_pixels_at_any_scale() {
+        // a 2x2 layout's second column starts at a fraction of a pixel (T-217)
+        let r = egui::Rect::from_min_size(egui::pos2(1722.4, 710.6), egui::vec2(1255.3, 705.8));
+        for ppp in [1.0_f32, 1.25, 1.5, 2.0] {
+            let s = snap_px(r, ppp);
+            let whole = |v: f32| ((v * ppp) - (v * ppp).round()).abs() < 1e-3;
+            for v in [s.min.x, s.min.y, s.max.x, s.max.y] {
+                assert!(whole(v), "{v} at {ppp}");
+            }
+            assert!(
+                (s.min.x - r.min.x).abs() <= 0.5 / ppp && (s.max.y - r.max.y).abs() <= 0.5 / ppp
+            );
+            // the texture's size (rounded pixels) is the drawn size: no resampling
+            assert!(whole(s.width()) && whole(s.height()));
+        }
+    }
 
     fn tiles_of(rects: &[egui::Rect]) -> Tiles {
         Tiles {
