@@ -236,7 +236,11 @@ contexts in one window; S27 measures that path itself.
 Searches in DESIGN 1. (R) = named, not read yet. The ask: ffmpegger's CRF trial (DESIGN 27),
 several encodes of one scene in step, the owner picks.
 - pixop/video-compare (GPL-2.0, C++14, FFmpeg libraries + SDL2; AUR `video-compare`) - READ
-  2026-11-10 (README.md, src/playback_timing.h, src/video_compare.cpp). The closest in
+  2026-11-10 (README.md, src/playback_timing.h, src/video_compare.cpp); cloned into reference/
+  and read again 2026-11-11 at cc23e74 (src/playback_navigation.h, playback_seek.h,
+  video_filterer.cpp, video_compare.cpp's main loop): a 50-frame buffer per side carries every
+  back-step and the buffer loop, the sides pop together only on a pass none had to catch up
+  (DESIGN 27). The closest in
   feature: a reference on the left against one or more renditions on the right
   (`video-compare ref.mp4 r1.mp4 r2.mp4`, the active right switched in the UI, so two shown at
   once), a slider split or `-m hstack|vstack`, play in step, playback speed, an in-buffer loop

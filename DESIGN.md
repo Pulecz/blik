@@ -3093,6 +3093,17 @@ and then crf1 vs crf3, every option".
     the stack means a new filter graph.
   - Ruled (D-266): the tiles, spike S29b (T-220, delayed until the owner names its turn),
     pixop/video-compare read from its source first, plus a GPU arm of the stack.
+  - video-compare read from its source (cc23e74, 2026-11-11; GPL-2.0, patterns only, no code):
+    one loop per window frame; a side whose timestamp is behind another's by more than 0.8 of
+    the smaller frame duration (at least 1/480 s) drops a frame, and the sides take their next
+    frames together only on a pass where none had to catch up: a barrier per shown frame. A
+    back-step never seeks: each side keeps its last 50 decoded frames and a step moves an index
+    within the frames all sides hold; its loop plays that buffer forward or ping-pong. HDR goes
+    through one libavfilter chain per side (`zscale` + `tonemap`, on whenever the transfer is
+    HDR; a "relative" mode scales a dimmer side by the two peaks). For S29b: the barrier in
+    blik's terms is pause all, seek all exact, wait until every core reports the frame shown,
+    resume all; a back-step from a kept frame has no libmpv equivalent (mpv's own
+    `frame-back-step` decodes back from the keyframe), so queued steps carry it.
 
 ## 28. List filter, colour order and rename from the GUI (T-200, T-232, T-227; D-279 .. D-281)
 Ruled 2026-11-10 at the 0.6.83 plan's start. Searches: none new (areas blik has: the XMP

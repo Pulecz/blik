@@ -1,7 +1,7 @@
 # 0298 - every dropped value with a destructor reviewed: printed, handled, or kept with a reason
 
 - **Date:** 2026-11-11
-- **Commits:** (this and the two before) `besteffort` and `testutil` in blik-core, the tests'
+- **Commits:** ca84982 `besteffort` and `testutil` in blik-core, the tests'
   `common` modules, the 170 sites
 - **Tier:** 2
 - **Decisions:** none new (the fail-loudly rule, CLAUDE.md; the KB's lint block, T-112)
