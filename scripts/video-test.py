@@ -41,6 +41,26 @@ import suite_waits  # noqa: E402
 from suite_waits import FRAME, frames_after, hold, key_done, key_taken  # noqa: E402,F401
 
 
+# H-127 (D-295): a speed bar per box, in scripts/speed-bars.txt (box, check, ms), as the suites' budgets are per
+# box; BARS=name=ms[,name=ms] sets one for a run (the watched failure). D-186's 150 ms for the grid stays the
+# design bar: a box whose row is looser prints a NOTE when its median misses it.
+HOST = os.uname().nodename
+GRID_DESIGN_MS = 150
+
+
+def speed_bar(name, host=HOST):
+    """This box's bar for `name` in ms (BARS first, then scripts/speed-bars.txt); None with no row."""
+    for kv in filter(None, os.environ.get("BARS", "").split(",")):
+        k, _, v = kv.partition("=")
+        if k == name:
+            return float(v)
+    for line in (ROOT / "scripts" / "speed-bars.txt").read_text().splitlines():
+        f = line.split()
+        if len(f) == 3 and f[0] == host and f[1] == name:
+            return float(f[2])
+    return None
+
+
 def check(name, ok, detail=""):
     RESULTS.append((name, bool(ok), detail))
     print(f"{'PASS' if ok else 'FAIL'}  {name}{('  -- ' + str(detail)) if detail != '' else ''}", flush=True)
@@ -629,7 +649,8 @@ def loadlist_part(rig):
 
 def grid_part(rig):
     """D-186: the grid shows a frame of every S22 clip (libmpv in software, the keyframe before 10 %),
-    not the X of a failed thumbnail and not black, in at most 150 ms a video (median)."""
+    not the X of a failed thumbnail and not black, in at most this box's bar a video (median; D-295,
+    scripts/speed-bars.txt: D-186's 150 ms on desktop)."""
     folder = SCRATCH / "gridclips"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
@@ -650,7 +671,13 @@ def grid_part(rig):
               len(levels) == len(clips) and min(levels) >= 8, levels)
         ms = sorted(float(x.split()[3]) for x in rows if " failed: " not in x)
         med = ms[len(ms) // 2] if ms else 999.0
-        check("a video's grid frame takes at most 150 ms (median)", med <= 150, f"median {med:.0f} ms, {ms}")
+        bar = speed_bar("grid_frame")
+        check("a video's grid frame takes at most this box's bar (median)", bar is not None and med <= bar,
+              f"median {med:.0f} ms, bar {bar:.0f} ms on {HOST}, {ms}" if bar is not None
+              else f"median {med:.0f} ms; no grid_frame row for {HOST} in scripts/speed-bars.txt (D-295)")
+        if bar is not None and bar > GRID_DESIGN_MS and med > GRID_DESIGN_MS:
+            print(f"NOTE  grid frame median {med:.0f} ms is over D-186's {GRID_DESIGN_MS} ms "
+                  f"(this box's bar {bar:.0f} ms, D-295)", flush=True)
         frames_after(b, last_index(b, "blik: video thumb "), 2, 1.0)  # the last thumb on screen
         x, y, w, h = window_rect(rig.driver_env(), b.proc.pid)
         img = pixels(rig.driver_env(), x, y, min(w, 1600), min(h, 400))

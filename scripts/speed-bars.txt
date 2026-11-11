@@ -1,0 +1,8 @@
+# H-127 (D-295): a speed bar per box (`uname -n`), in ms, read by the check named in the second column.
+# A box with no row FAILs that check, naming the row; BARS=name=ms sets one for a run (the watched failure).
+# grid_frame: a video's grid frame, the median over the S22 clips (scripts/video-test.py's grid part). D-186's
+# design bar is 150 ms; a box whose row is looser prints a NOTE when its median is over 150.
+# box    check       ms
+desktop   grid_frame  150
+# testpc (Ryzen 7 5800X3D): 182 ms alone, three runs in a row (journal 0302), + 25 %
+testpc   grid_frame  228
