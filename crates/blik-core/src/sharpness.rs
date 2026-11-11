@@ -704,9 +704,11 @@ mod tests {
         let n: Vec<f32> = got.iter().map(|l| *l.sharpness.as_ref().unwrap()).collect();
         assert!(n[0] > 10.0 * n[1], "PNG sharp {} soft {}", n[0], n[1]);
         assert!(n[2] > 10.0 * n[3], "JPEG sharp {} soft {}", n[2], n[3]);
-        // the JPEG went through the 1/2 scale (1200 px wide, 600 covers 512) and still reads alike
-        assert!(
-            crate::jpeg_thumb::scaled_upright(&std::fs::read(&paths[2]).unwrap(), 512).is_some()
+        // with libjpeg-turbo the JPEG went through the 1/2 scale (1200 px wide, 600 covers 512) and
+        // still reads alike; without it (`turbo` off) there is no scaled decode and it was decoded in full
+        assert_eq!(
+            crate::jpeg_thumb::scaled_upright(&std::fs::read(&paths[2]).unwrap(), 512).is_some(),
+            cfg!(feature = "turbo")
         );
         let mut known = Results::default();
         for l in &got {
