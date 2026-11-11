@@ -24,7 +24,7 @@ R=$(basename "$PWD")
 dest=bench/scratch/fleet-$host
 rm -rf "$dest"
 # shellcheck disable=SC2054 # --paths takes the fleet's comma list
-args=(--repo . --paths scripts,bench/mpv_ipc.py --dest "$dest" --fetch "$R/out-none"
+args=(--repo . --paths scripts,bench/mpv_ipc.py --dest "$dest" --fetch "$R/bench/scratch/installed-test-*.out"
       --ship "$blik=$R/bench/bin/blik")
 shipped=1
 for f in bench/scratch/s22/clips/*.mkv bench/images/public-camera/* bench/images/public-strips/* \
@@ -44,5 +44,10 @@ python -I ../bench_kit/tools/fleet.py run "$host" "${args[@]}" -- \
     env SUITES="$suites" FLEET=0 sh -c 'sh scripts/installed-test.sh "$PWD/bench/bin/blik"' </dev/null 2>&1 | tee "$log"
 rc=${PIPESTATUS[0]}
 set -e
+# the suites' own output comes back (CC0 sets and generated clips only): each FAIL again with its numbers (T-228),
+# which installed-test's summary cuts at ` -- `
+for f in "$dest/$R"/bench/scratch/installed-test-*.out; do
+    [ -f "$f" ] && grep -E '^FAIL  .* -- ' "$f" | awk '!seen[$0]++' | sed 's/^/  /'
+done
 echo "CHECK $([ "$rc" = 0 ] && echo ok || echo FAIL): the suites on $host, rc $rc, $(( $(date +%s) - t0 )) s by the clock"
 exit "$rc"
