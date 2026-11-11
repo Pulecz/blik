@@ -3163,8 +3163,8 @@ and then crf1 vs crf3, every option".
   - The socket: `blik-clip-screen` reads the screen (1-based, null without screens) and sets it
     (outside 1..M `invalid parameter`, without screens `property unavailable`). A tile's own
     socket refuses `loadlist ... clip-screens` (the window's socket opens them).
-  - Not yet: one transport for a screen (T-217 after S29c), the flash and the zoom (T-218), the
-    pick (T-219, built below).
+  - Built below: the pick (T-219), one transport for a screen (T-217), the flash and the zoom
+    (T-218).
 - **T-219 built (journal 0305, 2026-11-11):** the pick.
   - `y` (`clip_pick`) marks the focused tile's clip preferred, `=` (`clip_pick_same`, config key
     `equals`) the screen "no visible difference"; both `[keys.tiles]`, blik's only while screens

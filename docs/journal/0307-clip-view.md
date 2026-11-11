@@ -1,7 +1,9 @@
 # 0307 - Clip screens: one zoom and pan for every tile, and the flash
 
 - **Date:** 2026-11-11
-- **Commits:** (this) the view, the flash, the part; results in the next commit
+- **Commits:** 86a5df4 (the view, the flash, the part), 0f4ce67 .. 534581d (the part's detail lines,
+  the fleet's grabs at a FAIL), b5c9664 (the part's edge check), 581e81a (the wheel's own ctrl),
+  348b725 (a video build without ipc warned); (this) the results
 - **Tier:** 2
 - **Decisions:** D-265 (clip compare for ffmpegger), D-136 (the still compare's blink `b`), D-226
 - **Done when:** see TASKS T-218: on a clip screen, holding `b` shows the reference's picture in the
@@ -58,6 +60,30 @@ reference's in place, the way `b` blinks in blik's still-picture compare.
   it; another key would carry it.
 - **Risk:** the part drives the pointer's button down and up through bench_kit's private calls (its
   pointer has only a click); a kit change can break that line.
+
+## Results (2026-11-11)
+`PARTS=clipzoom` on testpc through the fleet wrapper (the band clips: the source three times and a
+CRF 35 encode on one screen, paused):
+- 0.6.86's package binary: 0 of 5 checks (no screen-wide zoom, `b` reached mpv).
+- The final build (348b725): 5/5 in three runs in a row, 5-6 s a run. Alt++ ten and twenty times
+  puts every tile at 2x and 4x about its centre, 8-10 edges a tile each within 3 pixels of where
+  the unzoomed picture puts them, the source's three tiles alike within 0.04 levels; the same grab
+  against a zoom 0.2 off matches 2-3 of 10. Alt+BS gives the unzoomed picture back. Ten Ctrl+wheel
+  notches over a point of tile 2 zoom every tile 2x about that point. A Ctrl+drag of (-120, -60)
+  moves every tile's picture by it. Holding `b` on the encode's tile shows the reference's picture
+  there (0.04 levels from it), its own on release (29 levels), and mpv's `deband` stays off.
+
+The first runs found one bug of blik's and two of the part's:
+- **The last wheel notch went to mpv** (581e81a). blik read Ctrl from the window frame's state; a
+  notch and the key's release can arrive in one frame, and that state then says released. Ten notches
+  gave 0.90, not 1.00, and the last notch changed the tile's volume. Each wheel event and button press
+  now carries its own Ctrl, which blik reads.
+- **The part's check matched flat colours** (b5c9664), see "How the part checks a zoom" above: one
+  testpc run in four passed.
+- The fleet wrapper now brings back a part's two grabs at a FAIL (the part's own synthetic clips),
+  which is how the stale picture was seen (534581d).
+- A video build without the socket warned about an unused kind of view (since T-208, 0.6.74; no
+  package affected), fixed in 348b725.
 
 ## How to verify
 ```
