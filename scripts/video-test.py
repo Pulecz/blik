@@ -5331,6 +5331,22 @@ def clipzoom_part(rig, kb, ptr):
     def all_match(res):
         return all(n >= 8 and good >= 0.9 * n for good, n in res)
 
+    def moved_by(g0, g1, ww, rect, span=200):
+        """The picture's measured move from grab g0 to g1 in tile `rect`, in window pixels: the offset that best
+        lines up a column's luma profile (y) and a row's (x) at the tile's centre."""
+        x, y, w, h = (int(v) for v in rect)
+
+        def lum(g, px, py):
+            return sum(g[(py * ww + px) * 3:(py * ww + px) * 3 + 3]) / 3
+
+        def best(a, b):
+            n = len(a)
+            return min(range(-span, span + 1), key=lambda d: sum(abs(b[i] - a[i - d]) for i in range(max(0, d), min(n, n + d))) / max(1, n - abs(d)))
+        cx, cy = x + w // 2, y + h // 2
+        col = [[lum(g, cx, yy) for yy in range(y + h // 20, y + h - h // 20)] for g in (g0, g1)]
+        row = [[lum(g, xx, cy) for xx in range(x + w // 20, x + w - w // 20)] for g in (g0, g1)]
+        return best(*row), best(*col)
+
     try:
         wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ up")) == 4 and len(tile_rects(b)[2]) == 4, 20)
         has_focus(drv, b)
@@ -5409,7 +5425,8 @@ def clipzoom_part(rig, kb, ptr):
             return all_match(got[0])
         wait_for(panned, 4)
         check("clipzoom: a Ctrl+drag pans every tile by the drag", dragged and all_match(got[0]),
-              (dragged, got[0], before, b.lines("blik: clip view zoom")[-1:], misses[:8]))
+              (dragged, got[0], before, b.lines("blik: clip view zoom")[-1:], misses[:8],
+               "moved", [moved_by(gq, grab()[0], ww, r) for r in rects[:2]], "drag", (dx, dy), "rects", rects[:2]))
         tap("alt+BackSpace")
         wait_for(lambda: b.lines("blik: clip view zoom")[-1].startswith("blik: clip view zoom 0.00"), 5)
         # the flash: the encode's tile (place 3) focused, `b` held
