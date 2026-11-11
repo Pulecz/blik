@@ -4899,12 +4899,11 @@ def clippick_part(rig, kb):
               said and (ipc.get("blik-clip-pick") or {}).get("tile") == 2, (b.out[n0:][-3:], ipc.get("blik-clip-pick")))
         ipc.close()
         ipc = None
-        n0 = tap("q")
-        for _ in range(2):
-            if b.proc.poll() is None:
-                wait_for(lambda: b.proc.poll() is not None or any(" closed" in x for x in b.out[n0:]), 5)
-                if b.proc.poll() is None:
-                    n0 = tap("q")
+        # one q a tile, each waiting for its close: after the last one the window is already quitting, and a
+        # further q found no focus (testpc, 0.6.87's suites)
+        for _ in range(len(tile_rects(b)[2])):
+            n0 = tap("q")
+            wait_for(lambda: b.proc.poll() is not None or any(" closed" in x for x in b.out[n0:]), 5)
         wait_for(lambda: b.proc.poll() is not None, 10)
     finally:
         if ipc:
@@ -5240,8 +5239,9 @@ def clipsync_part(rig, kb):
         g, ww = grab(b)
         rects = tile_rects(b)[2]
         sdiff = differ(pic(rects[0]), pic(rects[1]))
-        check("clipsync: the SDR source's two tiles differ by at most 1 level paused (S29b's hardware bound)",
-              sdiff[0] <= 1, sdiff)
+        # S29b's hardware bound (1, mpv's own frames) plus eframe's dither on screen (1, T-245): 2
+        check("clipsync: the SDR source's two tiles differ by at most 2 levels paused (S29b's hardware bound 1, "
+              "eframe's dither 1)", sdiff[0] <= 2, sdiff)
         n0 = tap(b, "Page_Up")
         back, way = watch_show(b, n0)
         wait_for(lambda: len(tile_rects(b)[2]) == 4, 5)
