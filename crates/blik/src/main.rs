@@ -925,7 +925,8 @@ struct App {
 /// Where a blik view draws (T-208, D-260): the whole window, or one tile of the tiles window (its
 /// number in the open order).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(feature = "video"), allow(dead_code))]
+// a view tile is made only through the socket (video_tiles' `socket` module)
+#[cfg_attr(not(all(feature = "video", feature = "ipc")), allow(dead_code))]
 enum Host {
     Window,
     Tile(usize),
