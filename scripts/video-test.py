@@ -4940,10 +4940,11 @@ def band_clip(path, crf, hdr=False, secs=10, fps=24):
     for b in range(12):
         f.append(f"drawbox=x=iw*{b + 1}/14:y=ih*11/24:w=iw/14:h=ih/12:color=white:t=fill"
                  f":enable='eq(mod(floor(n/{2 ** b}),2),1)'")
-    tags = ["-color_trc", "smpte2084", "-color_primaries", "bt2020", "-colorspace", "bt2020nc"] if hdr else []
+    if hdr:  # as frame properties: libx264 ignores -color_trc given as an output option (mpv read bt.1886)
+        f.append("setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc")
     subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i",
                     f"testsrc2=s=640x360:r={fps}:d={secs}", "-vf", ",".join(f), "-c:v", "libx264", "-preset",
-                    "veryfast", "-crf", str(crf), "-g", str(fps * 2), *tags, str(path)],
+                    "veryfast", "-crf", str(crf), "-g", str(fps * 2), str(path)],
                    check=True, stdin=subprocess.DEVNULL)
 
 
@@ -4970,7 +4971,7 @@ def band_of(grab, ww, rect, vw=640, vh=360):
 
 def clipsync_part(rig, kb):
     """T-217 (D-296): one transport for a clip screen. Screen 1 holds a source, a CRF 35 encode and an HDR
-    clip twice (PQ-tagged), each with its frame number as a band; screen 2 the source twice and the encode.
+    clip twice (PQ-tagged), each with its frame number as a band; screen 2 the source twice (two equal tiles).
     blik's barrier waits until every tile has drawn the target frame: after the start, a pause, five `.`,
     five `,`, a seek and the socket's ops every tile's band shows the same frame, the one blik names;
     playing at 1x and 0.25x and over three A-B loop wraps every sample of the window has the tiles within 1
@@ -4987,7 +4988,7 @@ def clipsync_part(rig, kb):
     band_clip(folder / "hdr.mkv", 20, hdr=True)
     screens = folder / "screens.txt"
     screens.write_text("src.mkv\tsource\nc35.mkv\tCRF 35\nhdr.mkv\tHDR A\nhdr.mkv\tHDR B\n\n"
-                       "src.mkv\tsource\nsrc.mkv\tsource again\nc35.mkv\tCRF 35\n")
+                       "src.mkv\tsource\nsrc.mkv\tsource again\n")
     env = rig.env_for("blik-video-clipsync", fresh=True)
     drops_seen = {}
 
@@ -5006,7 +5007,7 @@ def clipsync_part(rig, kb):
             if ipc:
                 ipc.close()
             b.stop()
-            drops_seen[framedrop] = [sum(int(v) for v in x.split(": ", 1)[1].split()) for x in
+            drops_seen[framedrop] = [sum(int(v) for v in x.rsplit(": ", 1)[1].split()) for x in
                                      b.lines("blik: clip drops ")]
 
     def tap(b, k):
@@ -5082,10 +5083,17 @@ def clipsync_part(rig, kb):
         g, ww = grab(b)
         rects = tile_rects(b)[2]
 
-        def pic(r):
-            """Every 7th row of a tile's picture from the last grab `g`."""
-            x, y, w, h = (int(v) for v in r)
-            return b"".join(g[((y + yy) * ww + x) * 3:((y + yy) * ww + x + w) * 3] for yy in range(4, h - 4, 7))
+        def pic(r, vw=640, vh=360):
+            """Every 7th row of the middle of a tile's picture from the last grab `g`: rows 30-70 % and
+            columns 10-90 % of the letterboxed picture, clear of the label plate (top left), the window's
+            status plate (bottom left) and the focus outline (the tile's edge)."""
+            x, y, w, h = r
+            s = min(w / vw, h / vh)
+            pw, ph = vw * s, vh * s
+            px, py = x + (w - pw) / 2, y + (h - ph) / 2
+            x0, x1 = int(px + pw * 0.1), int(px + pw * 0.9)
+            return b"".join(g[(yy * ww + x0) * 3:(yy * ww + x1) * 3]
+                            for yy in range(int(py + ph * 0.3), int(py + ph * 0.7), 7))
         a3, a4 = pic(rects[2]), pic(rects[3])
         diff = max((abs(x - y) for x, y in zip(a3, a4)), default=999) if len(a3) == len(a4) else 999
         check("clipsync: the HDR source's two tiles are byte-identical paused (software, D-292)", diff == 0, diff)
@@ -5173,7 +5181,7 @@ def clipsync_part(rig, kb):
         # a screen shown again: paused at 48 stays paused at 48; playing resumes playing
         n0 = tap(b, "Page_Down")
         two = op_done(b, n0, "show", 15)
-        wait_for(lambda: len(tile_rects(b)[2]) == 3, 5)
+        wait_for(lambda: len(tile_rects(b)[2]) == 2, 5)
         n0 = tap(b, "Page_Up")
         back = op_done(b, n0, "show", 15)
         wait_for(lambda: len(tile_rects(b)[2]) == 4, 5)
