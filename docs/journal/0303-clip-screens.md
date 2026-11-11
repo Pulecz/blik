@@ -113,6 +113,18 @@ On desktop (12:23, its encodes paused; journal 0302's section): 307 s of 381 s, 
 but the collage's frame-gap check, which fails beside the other rigs on 0.6.85 too (T-243);
 the grid bar holds here (99-116 ms); h128's two routes print CHECK ok.
 
+## The owner's package test (H-128, 2026-11-11)
+blik 0.6.86 installed from the package; /usr/bin/blik's sha256 begins 1fb8e5d1c14f7f51, the
+package binary's. h128.log: the version check ok, the four verdicts CHECK ok (REF on screen 1
+seen 7 times, screen 2 3 times, screen 1 again 3 times, an end of the list 4 times), and yes to
+all three questions: the labels on plates, screen 2's two tiles, the last screen's plate. Tagged
+v0.6.86 on 86aafb6. The owner's two notes both go to T-217, the screen's one transport:
+- "on switching to page if the clip already finished play it from start, if it not finished
+  resume". Today a screen shown again starts its clips from 0. Ruled per screen, inside T-217,
+  because the transport there gives a screen one position.
+- "synced play so . rolls each same frame should be supported": T-217's frame step on every
+  tile at once, after spike S29c (T-240).
+
 ## How to verify
 ```
 PARTS=clipscreens just video-test

@@ -37,16 +37,6 @@ Report back "done", plus anything that looked wrong.
      and present to them."; Winit version `0.30.13 (the same ToDuration(gap) on master)`;
      Submit.
   Report back: the issue's URL.
-- **H-128** (2026-11-11, blik 0.6.86; T-216) Install 0.6.86 and look at clip screens, ffmpegger's
-  screens of labelled clips. The test makes four 10 s clips of one test picture (the source and
-  three CRFs) and a list of two screens; blik shows one screen at a time as tiles, each label on a
-  plate at the tile's top left, PageDown / PageUp step the screens. Both routes of the script
-  were replayed headless on this package first. One blik run, about 2 minutes.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.86-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h128.sh` and follow it: read the three
-     labels, PageDown, PageDown, PageUp, q three times, then three yes / no questions.
-  Report back: "done" (the session reads h128.log).
-
 ## Parked
 Items the owner put off: moved here unchanged, steps and all; nothing waits on one, no
 session chases it until the owner moves it back to Run now or Decide.
