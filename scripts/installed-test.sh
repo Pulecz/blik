@@ -15,8 +15,9 @@
 # Each suite has a time budget per box (T-238, scripts/suite-budgets.txt): a suite past it FAILs, a suite
 # with no row for this box refuses before the first run; BUDGET=N sets every budget to N s.
 # PARTS=a,b runs those video parts only (a feature's own check on a fleet box): no pass is marked.
+# BARS=name=ms sets a speed bar for the run (D-295, scripts/speed-bars.txt; the watched failure).
 # usage, from the repo root: [VIDEO=auto|1|all|0] [SUITES="chrome ..."] [DRY=1] [FLEET=testpc|0] [FORCE_FLEET=1]
-#   [BUDGET=N] [PARTS=a,b] sh scripts/installed-test.sh [BLIK]
+#   [BUDGET=N] [PARTS=a,b] [BARS=name=ms] sh scripts/installed-test.sh [BLIK]
 #   (default /usr/bin/blik)
 blik=${1:-/usr/bin/blik}
 v=$("$blik" --version | awk '{print $2}')
@@ -121,7 +122,7 @@ for t in $suites; do
     echo "== $t-test (blik $v)"
     t0=$(date +%s)
     if BLIK="$blik" BLIK_OLD=none SINCE="$since" python -I -u "scripts/$t-test.py" 2>&1 | tee "$out" \
-        | grep --line-buffered -E '^(PASS|FAIL) ' | sed -u -E 's/ -- .*//; s/^/  /' \
+        | grep --line-buffered -E '^(PASS|FAIL|NOTE) ' | sed -u -E 's/ -- .*//; s/^/  /' \
         && tail -1 "$out" | grep -qE '^[0-9]+/[0-9]+ checks PASS$'; then
         echo "CHECK ok: $t-test ($(tail -1 "$out"), $(( $(date +%s) - t0 )) s)"
     else

@@ -3,7 +3,8 @@
 # Sent: HEAD's scripts/ and bench/mpv_ipc.py (committed files only, so scripts/ must match HEAD), the blik binary,
 # the generated clips and the CC0 sets public-camera, public-strips and public-videos-1; never the owner's files.
 # Only the suites' output comes back. The box has no git, so every part of a picked suite runs there.
-# BUDGET, VIDEO and PARTS go along (PARTS=a,b: those video parts only, a check while a feature is built).
+# BUDGET, VIDEO, PARTS and BARS go along (PARTS=a,b: those video parts only, a check while a feature is
+# built; BARS=name=ms: a speed bar for the run, D-295).
 # usage, from the repo root: sh scripts/fleet-installed-test.sh BLIK HOST "SUITES"
 set -e
 blik=$1; host=$2; suites=$3
@@ -30,7 +31,7 @@ for f in bench/scratch/s22/clips/*.mkv bench/images/public-camera/* bench/images
          bench/images/public-videos-1/*; do
     [ -f "$f" ] && args+=(--ship "$f=$R/$f") && shipped=$(( shipped + 1 ))
 done
-for k in BUDGET VIDEO PARTS; do
+for k in BUDGET VIDEO PARTS BARS; do
     [ -n "${!k:-}" ] && args+=(--env "$k=${!k}")
 done
 log=bench/scratch/installed-test-$host.log
