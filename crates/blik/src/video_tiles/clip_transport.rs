@@ -69,6 +69,15 @@ pub(crate) struct Transport {
     op: Option<Barrier>,
 }
 
+impl Transport {
+    /// A screen is being shown (opened, changed or returned to) and its barrier has not met: its
+    /// tiles draw no picture until then, so the frames a core passes on its way (its file's first
+    /// frame, a walk) never reach the screen (h129 2c).
+    pub(crate) fn showing(&self) -> bool {
+        self.op.as_ref().is_some_and(|b| b.name == "show")
+    }
+}
+
 impl Default for Transport {
     fn default() -> Transport {
         Transport {
@@ -399,7 +408,13 @@ impl App {
             let Some(now) = pos else {
                 continue;
             };
-            match cs::move_for(now, want) {
+            // a screen shown seeks straight to its frame: single steps there would be one more wait
+            // each while its tiles stay undrawn
+            let mv = match cs::move_for(now, want) {
+                Move::Step if b.name == "show" => Move::Seek,
+                m => m,
+            };
+            match mv {
                 Move::There => {}
                 Move::Step => {
                     v.command_soon(&["frame-step"]);

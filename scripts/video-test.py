@@ -5041,6 +5041,23 @@ def clipsync_part(rig, kb):
         g, ww = grab(b)
         return [band_of(g, ww, r) for r in tile_rects(b)[2]]
 
+    def watch_show(b, n0, timeout=15):
+        """A screen change from n0 watched to its show line: (the line as op_done gives it, every tile band read
+        in the window captures before it). A tile still undrawn reads None and is left out."""
+        pat = re.compile(r"blik: clip transport show: spread (\S+) frames, \d+ ms( \(not met\))?, frame (\d+)")
+        got, seen = [], []
+
+        def done():
+            for x in b.out[n0:]:
+                m = pat.match(x)
+                if m:
+                    got.append((m.group(1), int(m.group(3)), m.group(2) is None))
+                    return True
+            seen.extend(f for f in bands(b) if f is not None)
+            return False
+        wait_for(done, timeout)
+        return (got[0] if got else None), seen
+
     def shows(b, frame, timeout=3):
         """Every tile's band shows `frame` (a capture can trail blik's draw by a refresh)."""
         last = [None]
@@ -5201,7 +5218,7 @@ def clipsync_part(rig, kb):
         two = op_done(b, n0, "show", 15)
         wait_for(lambda: len(tile_rects(b)[2]) == 2, 5)
         n0 = tap(b, "Page_Up")
-        back = op_done(b, n0, "show", 15)
+        back, way = watch_show(b, n0)
         wait_for(lambda: len(tile_rects(b)[2]) == 4, 5)
         ok, seen = shows(b, 48, 4)
         # still paused: the reference's band does not move off 48 within a second
@@ -5209,6 +5226,9 @@ def clipsync_part(rig, kb):
         check("clipsync: a paused screen shown again is back at its frame, still paused (h128)",
               two is not None and two[1] == 0 and back is not None and back[1] == 48 and ok and not left,
               (two, back, seen, left))
+        stray = sorted({f for f in way if f != 48})
+        check("clipsync: on its way back a paused screen's tiles draw no frame but the one it was left on (h129 2c)",
+              back is not None and not stray, (back, len(way), stray))
         n0 = tap(b, "space")
         op_done(b, n0, "play")
         wait_for(lambda: (bands(b)[0] or 0) >= 60, 4)
@@ -5223,12 +5243,14 @@ def clipsync_part(rig, kb):
         check("clipsync: the SDR source's two tiles differ by at most 1 level paused (S29b's hardware bound)",
               sdiff[0] <= 1, sdiff)
         n0 = tap(b, "Page_Up")
-        back = op_done(b, n0, "show", 15)
+        back, way = watch_show(b, n0)
         wait_for(lambda: len(tile_rects(b)[2]) == 4, 5)
         f0 = (bands(b)[0] or 0)
         moving = wait_for(lambda: (bands(b)[0] or 0) >= f0 + 12, 3)
-        check("clipsync: a playing screen shown again resumes playing from about where it was",
-              back is not None and back[1] >= 60 and moving, (back, f0))
+        stray = sorted({f for f in way if back is None or f != back[1]})
+        check("clipsync: a playing screen shown again resumes playing from about where it was, drawing no frame "
+              "on its way back but the one it resumes from (h129 2c)",
+              back is not None and back[1] >= 60 and moving and not stray, (back, f0, len(way), stray))
 
     run("no", main_body)
 

@@ -116,6 +116,19 @@ Fixed alone in 52f01d4. The same run found a test that assumed libjpeg-turbo sin
 product was right), fixed in 93287eb. Every feature alone then passes; the 0.6.87 release runs
 `just test-features` with the other test sets.
 
+## The way back, after h129 (2026-11-11)
+The owner's package test of 0.6.87 (h129, step 2c) answered no to "back on screen 1, still
+stopped on the frame you left": the tiles showed their first frame and walked to the one left
+before they stopped. Both halves of the barrier did what they were built for, and that was the
+fault: a core given its file again opens it at frame 0 and draws it, and the barrier then walked
+it forward one single step at a time when the frame was within 30, every step drawn. The barrier
+waited for the right frame before letting the tiles play, but never hid what they drew on the way.
+Now, while a screen is being shown (opened, changed or returned to), its tiles draw no picture
+until every tile has drawn the screen's frame; their plates stay. And a screen being shown seeks
+each core straight to its frame instead of stepping, since with the tiles black each step would
+only be one more wait. `PARTS=clipsync` grabs the window over and over from the key to the show
+line, and every tile band it reads there must be the frame the screen goes to, paused and playing.
+
 ## How to verify
 ```
 PARTS=clipsync just video-test

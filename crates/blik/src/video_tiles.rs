@@ -1445,7 +1445,13 @@ impl App {
         painter.rect_filled(rect, 0.0, egui::Color32::BLACK);
         // libmpv draws the framebuffer top row first and letterboxes inside it
         let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+        // a clip screen being shown: its tiles stay black (their plates drawn) until every tile has
+        // drawn the screen's frame (h129 2c)
+        let hold = t.screens.as_ref().is_some_and(|s| s.tr.showing());
         for i in 0..t.tiles.len() {
+            if hold && t.tiles[i].clip.is_some() {
+                continue;
+            }
             let src = t.clip_flash_source(i);
             if let (Some(r), Some(id)) = (t.shown(i, rect), t.tiles[src].tex) {
                 painter.image(id, r, uv, egui::Color32::WHITE);
