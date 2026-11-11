@@ -123,12 +123,12 @@ impl Tiles {
     }
 
     /// A pointer event on a clip screen: Ctrl+wheel zooms about the pointer, a Ctrl+left drag pans.
-    /// True when taken (never passed on to the tile's mpv).
+    /// True when taken (never passed on to the tile's mpv). Ctrl is the event's own: a notch and the
+    /// key's release can come in one window frame, and the frame's state then says released.
     pub(crate) fn clip_pointer(
         &mut self,
         e: &egui::Event,
         area: egui::Rect,
-        ctrl: bool,
         hover: Option<egui::Pos2>,
         verbose: bool,
     ) -> bool {
@@ -136,7 +136,12 @@ impl Tiles {
             return false;
         }
         match e {
-            egui::Event::MouseWheel { unit, delta, .. } if ctrl && delta.y != 0.0 => {
+            egui::Event::MouseWheel {
+                unit,
+                delta,
+                modifiers,
+                ..
+            } if modifiers.ctrl && delta.y != 0.0 => {
                 let Some(p) = hover else {
                     return true;
                 };
@@ -157,13 +162,13 @@ impl Tiles {
                 pos,
                 button: egui::PointerButton::Primary,
                 pressed,
-                ..
+                modifiers,
             } => {
                 let on_tile = self.hit(*pos, area).is_some();
                 let Some(s) = self.screens.as_mut() else {
                     return false;
                 };
-                if *pressed && ctrl && on_tile {
+                if *pressed && modifiers.ctrl && on_tile {
                     s.view.drag = Some((*pos, s.view.pan));
                     return true;
                 }

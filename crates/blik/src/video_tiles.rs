@@ -1541,9 +1541,9 @@ impl App {
         }
         let ppp = ctx.pixels_per_point();
         let events = ctx.input(|i| i.events.clone());
-        let (ctrl, hover) = ctx.input(|i| (i.modifiers.ctrl, i.pointer.hover_pos()));
+        let hover = ctx.input(|i| i.pointer.hover_pos());
         for e in events {
-            if t.clip_pointer(&e, rect, ctrl, hover, verbose) {
+            if t.clip_pointer(&e, rect, hover, verbose) {
                 continue;
             }
             match e {
