@@ -128,6 +128,11 @@ until every tile has drawn the screen's frame; their plates stay. And a screen b
 each core straight to its frame instead of stepping, since with the tiles black each step would
 only be one more wait. `PARTS=clipsync` grabs the window over and over from the key to the show
 line, and every tile band it reads there must be the frame the screen goes to, paused and playing.
+On testpc (4cb0d22, ff85b07's test fixes): clipsync and clippick 23/23; the 0.6.87 package fails
+the playing return (frames 0 and 1 drawn on the way to 62). Its paused return passed on 0.6.87 by
+timing: a seek of 48 frames left frame 0 on screen for less than one capture there.
+The same suite run found two test bugs, fixed in ff85b07: clippick sent one q too many after its
+last tile closed, and the SDR pair's bound left out eframe's dither (S29b's 1 plus 1).
 
 ## How to verify
 ```
