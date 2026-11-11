@@ -25,7 +25,6 @@ use std::sync::atomic::{
     AtomicBool, AtomicI64, AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering,
 };
 use std::sync::Arc;
-#[cfg(feature = "ipc")]
 use std::sync::Mutex;
 
 use blik_core::DecodeError;
