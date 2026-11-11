@@ -109,6 +109,10 @@ script's own verdicts on blik's output): the scripted one (PageDown, PageDown at
 PageUp, q three times) and a minimal one in another order (PageUp at the first, PageDown,
 PageUp, q three times) both print CHECK ok four times, and q three times closes the window.
 
+On desktop (12:23, its encodes paused; journal 0302's section): 307 s of 381 s, every suite PASS
+but the collage's frame-gap check, which fails beside the other rigs on 0.6.85 too (T-243);
+the grid bar holds here (99-116 ms); h128's two routes print CHECK ok.
+
 ## How to verify
 ```
 PARTS=clipscreens just video-test

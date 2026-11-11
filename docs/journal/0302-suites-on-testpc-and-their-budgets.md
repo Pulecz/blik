@@ -11,7 +11,8 @@
   time recorded. T-238: `just installed-test` prints each suite's seconds against its budget and
   FAILs a suite past it (video 150 s, the others their T-237 time + 25 %), per box.
 - **Status:** T-238 met; T-239 met but for one speed bar that testpc misses on its own hardware,
-  waiting on the owner's H-127.
+  waiting on the owner's H-127. desktop's run (below) adds two: the uosc checks testpc skips
+  (T-244) and the collage's frame gaps beside four rigs (T-243).
 
 > Plain English for an owner who does not read Rust fluently.
 
@@ -28,7 +29,8 @@ fleet (bench_kit's `fleet.py run`). It ships:
 
 Only the suites' output comes back. testpc already had everything the suites use: sway, grim,
 mpv, ffmpeg, PipeWire, the libraries blik links and Python 3.14. A read-only fleet command checked
-it, so no handoff was needed.
+it, so no handoff was needed. (Superseded by desktop's run below: testpc has no uosc, so the eight
+uosc checks skip there with a plain `skip` line that no count shows; T-244.)
 
 Each suite also has a time budget per box, in `scripts/suite-budgets.txt`. The video suite's is
 D-290's 150 s on desktop; every other suite's is its time in journal 0301 + 25 %. testpc's rows are
@@ -58,7 +60,9 @@ the running total.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** testpc's PASS list stands for desktop's (D-294). **Would break if:** a check
-  depends on this PC's GPU or display. One speed bar already does (H-127).
+  depends on this PC's GPU or display. One speed bar already does (H-127). Measured on
+  desktop (section below): it holds but for the uosc checks testpc skips (T-244) and the
+  collage's frame gaps beside four rigs (T-243).
 - **Assumed:** the box runs every part of a picked suite, since it has no git to pick parts by
   area. **Would break if:** a part needs a file outside the shipped sets; it then FAILs loudly
   there.
@@ -90,6 +94,53 @@ the running total.
 - On the way, two FAILs that were the suites' own: dialog's typed path with a capital, and four
   video rigs on 16 threads (two speed bars beside the other rigs). Both fixed in 24e96a4 (see
   Concepts).
+
+## desktop's run (2026-11-11 12:21-12:49, its encodes paused)
+The owner paused the encodes and asked for the same tests here. ffmpeg showed `T` before and after
+every run, and each suite's load check passed, with the owner's other programs running beside
+it. Both binaries ran with `FLEET=0 VIDEO=all` and every suite:
+
+| suite | 0.6.86 checks | 0.6.86 s | 0.6.85 checks | 0.6.85 s | budget |
+|---|---|---|---|---|---|
+| chrome | 33/33 | 14 | 33/33 | 15 | 19 -> 18 |
+| dialog | 31/31 | 32 | 31/31 | 31 | 40 -> 40 |
+| video (4 rigs) | 353/354 | 125 | 340/346 | 147 | 150 |
+| plugin | 147/147 | 64 | 147/147 | 67 | 81 -> 80 |
+| ipc | 266/266 | 30 | 266/266 | 30 | 39 -> 38 |
+| compare | 60/60 | 10 | 60/60 | 10 | 13 -> 13 |
+| collage | 59/59 | 32 | 59/59 | 32 | 39 -> 40 |
+| **all** | | **307** | | **332** | 381 -> 379 |
+
+- **The budgets.** desktop's rows are now 0.6.86's seconds + 25 %. Journal 0301's dev-build numbers
+  had stood in for them. The video row stays D-290's 150 s.
+- **0.6.85's six video FAILs.** These are the clipscreens part's five checks plus "a part ran to the
+  end". 0.6.85 has no `--clip-screens` and prints its usage, the same as on testpc.
+- **The PASS lists against testpc's** (the same scripts):
+  - The six other suites give the same counts, all PASS.
+  - In the video suite, desktop has nine PASS lines that testpc lacks:
+    - the grid bar, which testpc misses on its own CPU (H-127);
+    - eight uosc checks. testpc has no uosc, so they skip there (T-244).
+  - Every other line is the same. The T-197 line differs only in the times printed in its name.
+- **The one FAIL: the collage's frame gaps.** "While six cells play, the window's frame gaps are at
+  most 33 ms" fails beside the other rigs on both binaries.
+
+  | binary | 4 rigs (FAILs) | alone (PASSes) |
+  |---|---|---|
+  | 0.6.86 | 2 of 3 (75 ms; the first run's numbers were overwritten) | 3 of 3 (8.5-8.8 ms) |
+  | 0.6.85 | 2 of 3 (180 and 122 ms) | 3 of 3 (8.2-8.7 ms) |
+
+  Alone, the two binaries are equal on CPU too: 13.6-15.0 % of a core against 14.0-14.2. So the miss
+  is the suite's parallel run, not 0.6.86. It is the same class as `tiles`, which runs alone for
+  that reason (journal 0301). testpc's two rigs passed it in every run. It is T-243.
+- **The grid bar here.** 0.6.86's medians are 116 and 99 ms in its suite runs and 100 ms alone;
+  0.6.85's are 102, 105 and 100 ms. D-186's 150 holds on desktop.
+- **The watched failure, on the local path.** `FLEET=0 BUDGET=1 SUITES=compare` gave 60/60 PASS
+  in 10 s, then `CHECK FAIL: compare-test took 10 s, past its budget of 1 s on desktop (T-238)`,
+  exit 1.
+- **h128.sh's two routes on the package.** Both the scripted and the minimal route print CHECK ok
+  four times, and q three times closes the window.
+- **Box time:** the five planned runs took 12.6 min, against ~22 min estimated. Placing the FAIL
+  took another 14 min: 7 part runs alone and 4 suite runs.
 
 ## How to verify
 ```
