@@ -12,7 +12,10 @@
 # each suite once, here, not also on the dev build.
 # The video suite's parts follow their own files the same way (D-263, PART_AREAS in video-test.py);
 # VIDEO=all runs every part.
-# usage, from the repo root: [VIDEO=auto|1|all|0] [SUITES="chrome ..."] [DRY=1] sh scripts/installed-test.sh [BLIK]
+# Each suite has a time budget per box (T-238, scripts/suite-budgets.txt): a suite past it FAILs, a suite
+# with no row for this box refuses before the first run; BUDGET=N sets every budget to N s.
+# usage, from the repo root: [VIDEO=auto|1|all|0] [SUITES="chrome ..."] [DRY=1] [FLEET=testpc|0] [FORCE_FLEET=1]
+#   [BUDGET=N] sh scripts/installed-test.sh [BLIK]
 #   (default /usr/bin/blik)
 blik=${1:-/usr/bin/blik}
 v=$("$blik" --version | awk '{print $2}')
@@ -74,9 +77,39 @@ if [ -f "$mark" ] && [ "$(cat "$mark.suites" 2>/dev/null)" = "$suites" ]; then
     echo "CHECK ok: the headless suites ($suites) passed for blik $v on $(cat "$mark"); not run again"
     exit 0
 fi
-# the rig's own load check before the first suite: a busy box stops here, not after ten minutes
-python -I scripts/rig-preflight.py || exit 1
+# T-238: each suite's budget on this box (scripts/suite-budgets.txt); a suite without one refuses before any
+# run. BUDGET=N sets every budget to N s (the watched failure: BUDGET=1).
+host=$(uname -n)
+budget() {
+    if [ -n "$BUDGET" ]; then echo "$BUDGET"; return; fi
+    awk -v h="$host" -v s="$1" '$1 == h && $2 == s { print $3 }' scripts/suite-budgets.txt
+}
+total_budget=0
+for t in $suites; do
+    b=$(budget "$t")
+    if [ -z "$b" ]; then
+        echo "CHECK FAIL: no budget for the $t suite on $host in scripts/suite-budgets.txt (T-238): add its row"
+        exit 2
+    fi
+    total_budget=$(( total_budget + b ))
+done
+# the rig's own load check before the first suite: a busy box stops here, not after ten minutes. Busy, the suites
+# run on a fleet box instead (T-239, D-294): FLEET=testpc (the default) names it, FLEET=0 stops here; FLEET=testpc
+# with FORCE_FLEET=1 sends them there even when this box is free.
+if [ -n "$FORCE_FLEET" ] || ! python -I scripts/rig-preflight.py; then
+    if [ "${FLEET:-testpc}" = 0 ]; then
+        exit 1
+    fi
+    echo "NOTE: the suites run on ${FLEET:-testpc} (D-294): this box is busy or FORCE_FLEET is set"
+    if bash scripts/fleet-installed-test.sh "$blik" "${FLEET:-testpc}" "$suites"; then
+        echo "$(date '+%Y-%m-%d %H:%M') on ${FLEET:-testpc}" > "$mark"
+        echo "$suites" > "$mark.suites"
+        exit 0
+    fi
+    exit 1
+fi
 fail=0
+total=0
 for t in $suites; do
     out="bench/scratch/installed-test-$t.out"
     echo "== $t-test (blik $v)"
@@ -91,11 +124,22 @@ for t in $suites; do
     fi
     # D-263: each part's seconds (the video suite prints them), the slowest first
     grep -E '^part [a-z_]+: [0-9]+ s$' "$out" | sort -t: -k2 -n -r | sed 's/^/  /' || true
+    # T-238: the suite against its budget, and the running total against the budgets' sum
+    secs=$(( $(date +%s) - t0 ))
+    total=$(( total + secs ))
+    b=$(budget "$t")
+    if [ "$secs" -gt "$b" ]; then
+        echo "CHECK FAIL: $t-test took $secs s, past its budget of $b s on $host (T-238); running total $total s of $total_budget s"
+        fail=1
+    else
+        echo "  budget: $secs s of $b s on $host; running total $total s of $total_budget s"
+    fi
     # D-231: the release's video suite stays on this PC while it takes under 5 minutes
     if [ "$t" = video ] && [ $(( $(date +%s) - t0 )) -gt 300 ]; then
         echo "NOTE: the video suite took over 5 minutes: trim it or ask the owner (D-231)"
     fi
 done
+echo "suites: $total s of $total_budget s on $host"
 if [ "$fail" = 0 ]; then
     date '+%Y-%m-%d %H:%M' > "$mark"
     echo "$suites" > "$mark.suites"

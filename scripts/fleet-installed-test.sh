@@ -1,0 +1,46 @@
+#!/bin/bash
+# T-239 (D-294): installed-test's suites on a fleet box (testpc) through exarch's fleet, while this box is busy.
+# Sent: HEAD's scripts/ and bench/mpv_ipc.py (committed files only, so scripts/ must match HEAD), the blik binary,
+# the generated clips and the CC0 sets public-camera, public-strips and public-videos-1; never the owner's files.
+# Only the suites' output comes back. The box has no git, so every part of a picked suite runs there.
+# usage, from the repo root: sh scripts/fleet-installed-test.sh BLIK HOST "SUITES"
+set -e
+blik=$1; host=$2; suites=$3
+[ -n "$blik" ] && [ -n "$host" ] && [ -n "$suites" ] || { echo "usage: $0 BLIK HOST \"SUITES\""; exit 2; }
+if [ -n "$(git status --porcelain -- scripts bench/mpv_ipc.py)" ]; then
+    echo "CHECK FAIL: scripts/ differs from HEAD; the fleet ships HEAD's committed files only: commit first (D-294)"
+    exit 2
+fi
+for d in bench/scratch/s22/clips bench/images/public-camera bench/images/public-strips bench/images/public-videos-1; do
+    if [ -z "$(ls "$d" 2>/dev/null)" ]; then
+        echo "CHECK FAIL: $d is empty here; it ships to $host (make-clips.sh / bench/make-sets.py first)"
+        exit 2
+    fi
+done
+v=$("$blik" --version | awk '{print $2}')
+R=$(basename "$PWD")
+dest=bench/scratch/fleet-$host
+rm -rf "$dest"
+# shellcheck disable=SC2054 # --paths takes the fleet's comma list
+args=(--repo . --paths scripts,bench/mpv_ipc.py --dest "$dest" --fetch "$R/out-none"
+      --ship "$blik=$R/bench/bin/blik")
+shipped=1
+for f in bench/scratch/s22/clips/*.mkv bench/images/public-camera/* bench/images/public-strips/* \
+         bench/images/public-videos-1/*; do
+    [ -f "$f" ] && args+=(--ship "$f=$R/$f") && shipped=$(( shipped + 1 ))
+done
+for k in BUDGET VIDEO; do
+    [ -n "${!k:-}" ] && args+=(--env "$k=${!k}")
+done
+log=bench/scratch/installed-test-$host.log
+echo "== the suites ($suites) for blik $v on $host (D-294): $shipped files shipped, log in $log"
+t0=$(date +%s)
+set +e
+# FLEET=0 there: the box runs its own suites, never ships them on; $PWD expands on the box
+# shellcheck disable=SC2016
+python -I ../bench_kit/tools/fleet.py run "$host" "${args[@]}" -- \
+    env SUITES="$suites" FLEET=0 sh -c 'sh scripts/installed-test.sh "$PWD/bench/bin/blik"' </dev/null 2>&1 | tee "$log"
+rc=${PIPESTATUS[0]}
+set -e
+echo "CHECK $([ "$rc" = 0 ] && echo ok || echo FAIL): the suites on $host, rc $rc, $(( $(date +%s) - t0 )) s by the clock"
+exit "$rc"

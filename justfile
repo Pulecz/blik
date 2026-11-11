@@ -53,7 +53,9 @@ memcap-test OTHER="" FORMATS="": bench-build
 
 # D-188: chrome, dialog and video tests against a built or installed blik (default /usr/bin/blik), once per
 # version; the agent runs it on the packaged binary before the owner's install (D-228), never an owner script.
-# The video part only when video code changed since the last tag (D-249; VIDEO=1 forces it, VIDEO=0 skips it)
+# The video part only when video code changed since the last tag (D-249; VIDEO=1 forces it, VIDEO=0 skips it).
+# Each suite within its budget on this box (T-238, scripts/suite-budgets.txt); this box busy, they run on testpc
+# (T-239, D-294; FLEET=0 stops instead, FORCE_FLEET=1 sends them there anyway)
 installed-test BLIK="/usr/bin/blik":
     sh scripts/installed-test.sh {{BLIK}}
 

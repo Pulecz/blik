@@ -1,0 +1,21 @@
+# T-238 (D-290, D-294): each headless suite's time budget in seconds, per box (`uname -n`).
+# `just installed-test` FAILs a suite that takes longer and refuses a suite with no row here.
+# The video suite: D-290's 150 s; every other suite its time in journal 0301 + 25 %, rounded up.
+# A box's numbers are its own (bench_kit's fleet rule): testpc's rows come from its own run.
+# desktop's are re-measured once its encodes end (the owner, 2026-11-11).
+# box    suite    seconds
+desktop   video    150
+desktop   plugin   81
+desktop   ipc      39
+desktop   compare  13
+desktop   collage  39
+desktop   chrome   19
+desktop   dialog   40
+# testpc (Ryzen 7 5800X3D, 16 threads, 2 video rigs): its fleet runs of 2026-11-11 + 25 %, rounded up
+testpc   video    282
+testpc   plugin   100
+testpc   ipc      45
+testpc   compare  17
+testpc   collage  42
+testpc   chrome   19
+testpc   dialog   38
