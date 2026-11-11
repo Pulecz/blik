@@ -27,7 +27,10 @@ ROOT = Path(__file__).resolve().parent.parent
 KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
 SCRATCH = ROOT / "bench" / "scratch" / "video"
 CLIPS = ROOT / "bench" / "scratch" / "s22" / "clips"
-PICS = ROOT / "bench" / "images" / "public-camera"
+# D-298: bench/images is the NAS through a symlink; the parts read local copies, staged by bench_sets.stage
+# (a hard link from the NAS into the scratch cannot exist). public-camera is staged once a run, in main().
+STAGE = SCRATCH / "sets"
+PICS = STAGE / "public-camera"
 BLIK = Path(os.environ.get("BLIK", ROOT / "target" / "release" / "blik")).absolute()
 RESULTS = []
 PLAY_S = 12.0
@@ -39,6 +42,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.dont_write_bytecode = True  # importing suite_waits leaves no __pycache__ in scripts/
 import suite_waits  # noqa: E402
 from suite_waits import FRAME, frames_after, hold, key_done, key_taken  # noqa: E402,F401
+import bench_sets  # noqa: E402
 
 
 # H-127 (D-295): a speed bar per box, in scripts/speed-bars.txt (box, check, ms), as the suites' budgets are per
@@ -1113,7 +1117,8 @@ def parity_part(rig, kb):
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
     clip = folder / "snow.mp4"
-    shutil.copy(ROOT / "bench" / "images" / "public-videos-1" / "vhd-granvia-snow-h264.mp4", clip)
+    shutil.copy(bench_sets.stage("public-videos-1", STAGE, ["vhd-granvia-snow-h264.mp4"]) / "vhd-granvia-snow-h264.mp4",
+                clip)
     sock = SCRATCH / "parity.sock"
     players = {
         "mpv": lambda extra: ["mpv", "--no-config", "--gpu-api=opengl", "--terminal=no",
@@ -1377,8 +1382,12 @@ def cc0_part(rig):
     a frame of each. Only by name (PARTS=cc0; VIDEO_SET=public-videos-1 the default): the set is built on
     demand. Drops and CPU are printed, not judged - those are bench_kit's run. VIDEO_SET=public-videos-2 adds
     T-131's checks: the chapters, the second audio track and the SRT and VobSub tracks libmpv sees."""
-    folder = ROOT / "bench" / "images" / os.environ.get("VIDEO_SET", "public-videos-1")
-    clips = sorted(p for p in folder.iterdir() if p.suffix in (".webm", ".mp4", ".mkv"))
+    name = os.environ.get("VIDEO_SET", "public-videos-1")
+    try:
+        folder = bench_sets.stage(name, STAGE)
+    except FileNotFoundError:
+        folder = bench_sets.SETS / name
+    clips = sorted(p for p in folder.iterdir() if p.suffix in (".webm", ".mp4", ".mkv")) if folder.is_dir() else []
     check(f"{folder.name} holds clips", bool(clips), str(folder))
     conf = config("cc0")
     for clip in clips:
@@ -2629,7 +2638,9 @@ def viewtile_beside(rig, folder, env, cfg, pics):
     rest black. Four shots of the clip's cell 1 s apart, each at least 90 % lit (the CC0 AV1 aerial of
     the owner's test when present: night, so "lit" is any channel over 12)."""
     drv = rig.driver_env()
-    av1 = ROOT / "bench" / "images" / "public-videos-1" / "vhd-leningradskaya-aerial-av1.mkv"
+    av1 = bench_sets.SETS / "public-videos-1" / "vhd-leningradskaya-aerial-av1.mkv"
+    if av1.exists():
+        av1 = bench_sets.stage("public-videos-1", STAGE, [av1.name]) / av1.name
     clip = folder / ("b-aerial.mkv" if av1.exists() else "b-clip.mkv")
     shutil.copy(av1 if av1.exists() else CLIPS / "h264-1080p60.mkv", clip)
     win = folder / "b.sock"
@@ -2729,10 +2740,11 @@ def collagevideo_part(rig, kb, ptr):
     words = re.findall(r"[a-z0-9-]+", subprocess.run([str(BLIK), "--version"], capture_output=True,
                                                      text=True).stdout)
     check("--version names video-collage (a controller gates on it)", "video-collage" in words, " ".join(words))
-    src = ROOT / "bench" / "images" / "public-videos-1"
+    src = bench_sets.SETS / "public-videos-1"
     if not check("the CC0 videos are there (python -I bench/make-sets.py --set public-videos-1)",
                  all((src / n).exists() for n in CV_CLIPS)):
         return
+    src = bench_sets.stage("public-videos-1", STAGE, CV_CLIPS)
     folder = SCRATCH / "collagevideo"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
@@ -4258,7 +4270,9 @@ def info_part(rig, kb):
     sound_clip(sdr, "1280x720", rate=60)  # 60 fps as the HLG clip: a frame every 16.7 ms, the bar 33
     mp4 = folder / "sdr.mp4"  # T-229: an MP4's container reads MP4, not mpv's demuxer list
     sound_clip(mp4, "1280x720", secs=20, rate=60)
-    hlg = ROOT / "bench" / "images" / "public-videos-1" / "v4k-crewe-train-hevc10.mkv"
+    hlg = bench_sets.SETS / "public-videos-1" / "v4k-crewe-train-hevc10.mkv"
+    if hlg.is_file():
+        hlg = bench_sets.stage("public-videos-1", STAGE, [hlg.name]) / hlg.name
     clips = [sdr, mp4] + ([hlg] if hlg.is_file() else [])
     if not hlg.is_file():
         print(f"skip  info on an HLG clip: no {hlg}")
@@ -6030,8 +6044,13 @@ def main():
     if not (CLIPS / "h264-1080p60.mkv").exists():
         print("no S22 clips: sh spikes/libmpv_embed/make-clips.sh", file=sys.stderr)
         return 2
+    try:  # D-298: once a run, before the parallel rigs start (each finds the copy in place)
+        bench_sets.stage("public-camera", STAGE)
+    except FileNotFoundError:
+        pass
     if not (PICS / "cc0-camera-01.jpg").exists():
-        print("no public-camera set: python -I bench/make-sets.py --set public-camera", file=sys.stderr)
+        print(f"no public-camera set in {bench_sets.SETS} (the NAS mounted? python -I bench/make-sets.py --set "
+              "public-camera)", file=sys.stderr)
         return 2
     sys.path.insert(0, str(KIT))
     from bench_kit import rig as kit_rig  # noqa: PLC0415

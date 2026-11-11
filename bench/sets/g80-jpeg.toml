@@ -1,6 +1,7 @@
 # Image set "g80-jpeg" - the default set (bare <date>-<host> result names).
 # Files are gitignored (owner's own camera JPEGs, Panasonic G80, 4592x3448, 4-9 MB each); put the ten
-# P1260*.JPG here to reproduce. The harness copies every jpg/png/webp/avif/heic/gif/jxl in this folder.
+# P1260*.JPG in bench/images/g80-jpeg/ to reproduce. The harness copies every jpg/png/webp/avif/heic/gif/jxl
+# in that folder.
 first = "P1260112.JPG"
 second = "P1260118.JPG"
 note = "ten 16 MP camera JPEGs, name order; second directly follows first"

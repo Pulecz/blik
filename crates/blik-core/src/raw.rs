@@ -534,7 +534,7 @@ mod tests {
     }
 
     /// The CC0 files of bench/images/public-raw (`bench/fetch.py --manifest
-    /// bench/images/SOURCES-raw.toml`, gitignored): each opens by its largest preview, the sizes
+    /// bench/sets/SOURCES-raw.toml`, gitignored): each opens by its largest preview, the sizes
     /// S7 measured. Skipped, and says so, when the set is not fetched.
     #[test]
     fn the_public_raw_set_opens_by_its_previews() {

@@ -25,9 +25,10 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.dont_write_bytecode = True  # importing suite_waits leaves no __pycache__ in scripts/
 import suite_waits  # noqa: E402
 from suite_waits import key_done  # noqa: E402
+import bench_sets  # noqa: E402
 KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
 SCRATCH = ROOT / "bench" / "scratch" / "strip"
-PICS = ROOT / "bench" / "images" / "public-strips"
+PICS = SCRATCH / "sets" / "public-strips"  # D-298: a local copy of bench/images (the NAS), staged in main()
 BLIK = Path(os.environ.get("BLIK", ROOT / "target" / "release" / "blik")).absolute()
 # T-115's seam check: a build with bench-knobs tiles a strip under the limit (`just bench-build-knobs`)
 KNOBS = Path(os.environ.get("BLIK_KNOBS", ROOT / "target" / "bench-knobs" / "release" / "blik")).absolute()
@@ -355,8 +356,13 @@ def main():
     if not BLIK.exists():
         print(f"no {BLIK}: run `just bench-build` first", file=sys.stderr)
         return 2
+    try:
+        bench_sets.stage("public-strips", PICS.parent)
+    except FileNotFoundError:
+        pass
     if not (PICS / "a-strip-5-gutters.png").exists():
-        print("no public-strips set: python -I bench/make-sets.py --set public-strips", file=sys.stderr)
+        print(f"no public-strips set in {bench_sets.SETS} (the NAS mounted? python -I bench/make-sets.py --set "
+              "public-strips)", file=sys.stderr)
         return 2
     sys.path.insert(0, str(KIT))
     from bench_kit import rig as kit_rig  # noqa: PLC0415

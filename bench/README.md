@@ -31,14 +31,15 @@ python bench/bench.py --quick                     # regression preset: blik + sw
 python bench/bench.py --runs 20 --cold --cold-runs 10 --next --idle --occluded     # the published batch
 python bench/plot.py bench/results/<date>-<host>.csv --table bench/results/<date>-<host>-tables.md
 ```
-`bench.py --help` lists every knob. Everything stays inside the repo: image sets live in
-`bench/images/<set>/` (the images are gitignored, `SET.toml` with first/second/file list is tracked - see
-`bench/images/README.md`), the scratch is `bench/scratch/` (disposable copies + private viewer configs,
-gitignored, on the repo's real filesystem so file-cold works), workspace `bench` on the focused output.
+`bench.py --help` lists every knob. Image sets live in `bench/images/<set>/` (gitignored; on this rig a
+symlink to the NAS, D-298), each set's first / second / file list in the tracked `bench/sets/<set>.toml` -
+see `bench/sets/README.md`; the scratch is `bench/scratch/` (disposable copies + private viewer configs,
+gitignored, on the repo's real local filesystem so file-cold works and the rigs' sockets can exist),
+workspace `bench` on the focused output.
 Image sets: `--set NAME` picks `bench/images/NAME/`; the default `g80-jpeg` keeps the bare `<date>-<host>`
 result names, any other set writes `<date>-<host>-NAME.csv`, its own proof dir, and `plot.py` names the
-charts `<metric>-NAME.svg`. `--images DIR --first A --second B` override a set's folder and SET.toml (any
-of jpg/png/webp/avif/heic/gif/jxl; names with spaces are fine). A thin fit (a tall screenshot) drops the
+charts `<metric>-NAME.svg`. `--images DIR --first A --second B` override a set's folder and toml (a
+`SET.toml` in DIR is read; any of jpg/png/webp/avif/heic/gif/jxl; names with spaces are fine). A thin fit (a tall screenshot) drops the
 probe region from 96 to 64 px automatically. Second set on this rig: `--set pics2 --runs 10 --next`
 (tall PNG 1342x11035 -> small PNG; a WebP follows).
 `--quick` is the per-feature REGRESSION preset (BENCHMARKS.md "Regression preset"): three viewers, warm

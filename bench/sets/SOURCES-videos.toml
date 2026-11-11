@@ -1,4 +1,4 @@
-# Downloaded bench VIDEOS (T-127, D-189). `python -I bench/fetch.py --manifest bench/images/SOURCES-videos.toml`
+# Downloaded bench VIDEOS (T-127, D-189). `python -I bench/fetch.py --manifest bench/sets/SOURCES-videos.toml`
 # fetches each into bench/images/_sources/<name> (gitignored, not redistributed) and checks its hashes;
 # `python -I bench/make-sets.py --set public-videos-1` cuts and re-encodes them. All from Wikimedia Commons,
 # CC0 1.0 only (the license read per file from the Commons API's LicenseShortName, 2026-10-17): nothing to

@@ -1,4 +1,4 @@
-# Downloaded camera RAW files (T-053, D-286). `python -I bench/fetch.py --manifest bench/images/SOURCES-raw.toml
+# Downloaded camera RAW files (T-053, D-286). `python -I bench/fetch.py --manifest bench/sets/SOURCES-raw.toml
 # --pause 2` fetches each into bench/images/_sources/<name> (gitignored, not redistributed) and checks its
 # SHA-256; `python -I bench/make-sets.py --set public-raw` copies them into bench/images/public-raw. One file
 # per format blik opens by its embedded preview, from raw.pixls.us, CC0 1.0 only: the license read per file

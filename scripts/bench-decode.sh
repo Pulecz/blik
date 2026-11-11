@@ -13,8 +13,11 @@ S=$(mktemp -d)
 trap 'rm -rf "$S"' EXIT
 export XDG_CONFIG_HOME="$S/c" XDG_STATE_HOME="$S/s" XDG_DATA_HOME="$S/d" XDG_CACHE_HOME="$S/k"
 fail=0
-for d in bench/images/*/; do
-    [ -f "$d/SET.toml" ] || continue
-    "$BLIK" --selftest-decode "$d" || fail=1
+# D-298: each set with a tracked bench/sets/<set>.toml; its files in bench/images/<set>/ (the NAS, a symlink)
+for t in bench/sets/*.toml; do
+    s=$(basename "$t" .toml)
+    case "$s" in SOURCES*) continue ;; esac
+    [ -d "bench/images/$s" ] || continue
+    "$BLIK" --selftest-decode "bench/images/$s/" || fail=1
 done
 exit $fail

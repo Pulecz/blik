@@ -93,9 +93,10 @@ def capture(phase, rig=None):
     return {**kit.capture(phase, rig=rig), "gpu": gpu_state()}
 
 
-def static(blik_bin, set_dir, viewers_file, argv, viewer_versions):
-    files = [HERE / "bench.py", HERE / "manifest.py", Path(viewers_file), HERE / "images" / "SOURCES.toml",
-             Path(set_dir) / "SET.toml"]
+def static(blik_bin, set_toml, viewers_file, argv, viewer_versions):
+    """SET_TOML: the set toml the run read, bench/sets/<set>.toml or a --images folder's SET.toml (D-298)."""
+    files = [HERE / "bench.py", HERE / "manifest.py", Path(viewers_file), HERE / "sets" / "SOURCES.toml",
+             Path(set_toml)]
     doc, pk = kit.static("image_viewer_organizator", REPO, tested=blik_bin, files=files, argv=argv,
                          contenders=viewer_versions, probes=["region"], driver=HERE / "bench.py",
                          extra={"build": BUILD, "rustc": _out(["rustc", "--version"])})

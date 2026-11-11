@@ -132,10 +132,10 @@ def log(msg):
 
 
 def set_files(name, where=None):
-    """The folder holding the clips, the clips (sorted) and SET.toml's [sha256] table. SET.toml is the
-    tracked one in bench/images/<name>; the clips sit beside it, or in `where` (`--set-dir`: a fleet box
-    keeps a pushed set outside the run's folder, bench_kit:D-068)."""
-    meta = tomllib.loads((ROOT / "bench" / "images" / name / "SET.toml").read_text())
+    """The folder holding the clips, the clips (sorted) and the set toml's [sha256] table. The toml is the
+    tracked bench/sets/<name>.toml (D-298); the clips sit in bench/images/<name> (the NAS through a symlink),
+    or in `where` (`--set-dir`: a fleet box keeps a pushed set outside the run's folder, bench_kit:D-068)."""
+    meta = tomllib.loads((ROOT / "bench" / "sets" / f"{name}.toml").read_text())
     d = Path(where).expanduser() if where else ROOT / "bench" / "images" / name
     return d, [d / f for f in meta["files"]], meta.get("sha256", {})
 
@@ -647,7 +647,7 @@ def preflight(args):
             if not c.exists():
                 bad.append(f"{c.name} missing")
             elif c.name not in sha:
-                bad.append(f"{c.name} has no sha256 in SET.toml")
+                bad.append(f"{c.name} has no sha256 in bench/sets/{args.set}.toml")
             else:
                 h = hashlib.sha256()
                 with open(c, "rb") as fh:
@@ -772,7 +772,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--rig", choices=["display", "headless"], default="display")
     ap.add_argument("--set", default="public-videos-1")
-    ap.add_argument("--set-dir", help="where the clips are, when not beside SET.toml (a pushed copy on a fleet box)")
+    ap.add_argument("--set-dir", help="where the clips are, when not in bench/images/SET (a pushed copy on a fleet box)")
     ap.add_argument("--pairs", type=int, default=5)
     ap.add_argument("--conditions", default=",".join(CONDITIONS))
     ap.add_argument("--clips", default="*", help="a glob over the set's file names")
@@ -890,7 +890,7 @@ def main():
         w.close()
         screen.down()
         static, pk = manifest.static(
-            "blik", repo=ROOT, tested=BLIK, files=[ROOT / "bench" / "images" / args.set / "SET.toml"], argv=sys.argv,
+            "blik", repo=ROOT, tested=BLIK, files=[ROOT / "bench" / "sets" / f"{args.set}.toml"], argv=sys.argv,
             contenders=short, version_argv=[str(BLIK), "--version"], driver=Path(__file__),
             extra={"frame_lines": args.frame_lines, "mpv_log": args.mpv_log, "rig": args.rig, "set": args.set, "set_dir": str(folder), "conditions": conds, "pairs": args.pairs,
                    "window": list(WINDOW), "play_s": PLAY_S, "players": players})

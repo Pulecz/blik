@@ -204,6 +204,6 @@ bench:
     @echo "  python bench/bench.py --calibrate"
     @echo "  python bench/bench.py --runs 20 --cold --cold-runs 10 --next --idle --occluded"
     @echo "  python bench/plot.py bench/results/<date>-<host>.csv --table bench/results/<date>-<host>.md"
-    @echo "second image set (tall PNG + small PNG + WebP; bench/images/pics2/SET.toml):"
+    @echo "second image set (tall PNG + small PNG + WebP; bench/sets/pics2.toml):"
     @echo "  python bench/bench.py --set pics2 --runs 10 --next"
-    @echo "images live in bench/images/<set>/ (gitignored), copies + viewer configs in bench/scratch/ (gitignored)"
+    @echo "images live in bench/images/<set>/ (gitignored, the NAS through a symlink, D-298), set lists in bench/sets/, copies + viewer configs in bench/scratch/ (gitignored)"

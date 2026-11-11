@@ -24,8 +24,8 @@ Safety: the driver never sends a key that can quit, delete or modify anything; e
 SIGTERM (then SIGKILL) to the viewer's process group and waits for its window to vanish; a viewer that exits
 early or never maps is recorded at once (one relaunch), never waited for; the bench workspace must be empty
 before every launch (stray contenders are killed, anything else marks the run invalid); every synthetic key is preceded by a focus assertion (focused sway node pid ==
-the viewer pid); images are disposable copies rebuilt from bench/images/<set>/ into bench/scratch/ (a
-sentinel file guards the rebuild; a post-run integrity check flags any file a viewer touched, so no chmod is
+the viewer pid); images are disposable copies rebuilt from bench/images/<set>/ (the NAS through a symlink,
+D-298) into bench/scratch/ on the local disk (a sentinel file guards the rebuild; a post-run integrity check flags any file a viewer touched, so no chmod is
 ever needed or done); every viewer gets private XDG_* dirs under the scratch so the owner's real configs are
 never touched.
 """
@@ -53,7 +53,8 @@ from PIL import Image, ImageOps
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 SENTINEL = ".blik-bench-sandbox"
-IMAGES = HERE / "images"  # bench/images/<set>/ (gitignored files + a tracked SET.toml per set)
+IMAGES = HERE / "images"  # bench/images/<set>/: the files, gitignored, on the NAS through a symlink (D-298)
+SETS = HERE / "sets"  # bench/sets/<set>.toml: each set's tracked first / second / files (D-298)
 SCRATCH = HERE / "scratch"  # rebuilt copies + private XDG dirs; gitignored, on the repo's real filesystem
 REGION = 96  # probe region edge, px (drops to 64 when the fitted image is narrower than 200 px)
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp", ".avif", ".heic", ".heif", ".gif", ".jxl", ".tif", ".tiff",
@@ -418,19 +419,21 @@ class Bench:
         shutil.rmtree(d, ignore_errors=True)
 
     def resolve_set(self):
-        """`--set NAME` alone means bench/images/NAME + its SET.toml; --images/--first/--second override."""
+        """`--set NAME` alone means bench/images/NAME + bench/sets/NAME.toml (D-298); --images DIR reads a
+        SET.toml inside DIR when there is one; --first/--second override."""
         args = self.args
         src = Path(args.images).expanduser() if args.images else IMAGES / args.set
         meta = {}
-        toml_path = src / "SET.toml"
+        toml_path = src / "SET.toml" if args.images else SETS / f"{args.set}.toml"
+        self.set_toml = toml_path  # the manifest records the toml this run read (D-298)
         if toml_path.exists():
             meta = tomllib.loads(toml_path.read_text())
         first = args.first or meta.get("first")
         second = args.second or meta.get("second")
         if not (first and second):
-            raise SystemExit(f"no --first/--second and no SET.toml in {src}")
+            raise SystemExit(f"no --first/--second and no {toml_path}")
         if not src.is_dir():
-            raise SystemExit(f"image folder {src} missing (see bench/images/README.md)")
+            raise SystemExit(f"image folder {src} missing (the NAS mounted? see bench/sets/README.md)")
         return src, first, second
 
     def prepare_images(self):
@@ -1684,7 +1687,8 @@ class Bench:
             gpu = GpuLoad(self.kit_rig.our_pids() if self.kit_rig else ())
             m_start["gpuload"] = gpu.start_doc()
             canaries = kit_rig_mod.owner_canaries(CANARY_COMMS)
-            m_static, m_packages = manifest.static(self.blik_bin, self.resolve_set()[0], self.args.viewers_file,
+            self.resolve_set()
+            m_static, m_packages = manifest.static(self.blik_bin, self.set_toml, self.args.viewers_file,
                                                    sys.argv, {v.name: v.version() for v in vs})
             new = not self.csv_path.exists()
             with open(self.csv_path, "a", newline="") as fh:
@@ -1803,10 +1807,10 @@ DEFAULT_SET = "g80-jpeg"
 
 def parse():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--set", default=DEFAULT_SET, help="image set = bench/images/<set>/ with its SET.toml; the default keeps bare <date>-<host> result names, any other value adds -<set> to the CSV, proof dir and charts")
+    ap.add_argument("--set", default=DEFAULT_SET, help="image set = bench/images/<set>/ with bench/sets/<set>.toml; the default keeps bare <date>-<host> result names, any other value adds -<set> to the CSV, proof dir and charts")
     ap.add_argument("--images", default="", help="override the set's folder (jpg/png/webp/avif/heic/gif/jxl are copied into the scratch)")
-    ap.add_argument("--first", default="", help="override SET.toml: the image opened")
-    ap.add_argument("--second", default="", help="override SET.toml: must directly follow --first in name order")
+    ap.add_argument("--first", default="", help="override the set's toml: the image opened")
+    ap.add_argument("--second", default="", help="override the set's toml: must directly follow --first in name order")
     ap.add_argument("--scratch", default=str(SCRATCH), help="disposable copies + private XDG dirs; a REAL filesystem (file-cold needs one)")
     ap.add_argument("--workspace", default="bench")
     ap.add_argument("--viewers", default="", help="comma list; default = every installed contender in viewers.toml")

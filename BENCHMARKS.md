@@ -1239,8 +1239,9 @@ are in `bench/results/`. Read with those caveats: blik next 42 -> 29 ms and resi
   Round-robin across viewers so any drift is shared. Load gate: 1-minute load < 2 (it was
   0.6).
 - Image set `g80-jpeg`: P1260112.JPG (Panasonic G80, 4592x3448, 8.6 MiB) then P1260118.JPG,
-  the next in name order. Sets live in `bench/images/<set>/` (images gitignored, `SET.toml`
-  tracked); the harness copies a set into `bench/scratch/img-<set>/` before every invocation
+  the next in name order. Sets live in `bench/images/<set>/` (images gitignored, on the NAS
+  through a symlink since 2026-11-11, D-298), each set's toml tracked in `bench/sets/`; the
+  harness copies a set into `bench/scratch/img-<set>/` before every invocation
   and checks the copy after every viewer run - a run during which a file was deleted,
   renamed or rewritten is kept as `valid=no` (`sandbox drift`). No file permission is ever
   changed (the 0444/0555 copies of 2026-08-29 are gone: they broke the owner's own
@@ -1599,7 +1600,7 @@ python bench/bench.py --preflight
 python bench/bench.py --calibrate
 python bench/bench.py --runs 20 --cold --cold-runs 10 --next --idle --occluded
 python bench/plot.py bench/results/<date>-<host>.csv --table bench/results/<date>-<host>.md
-# the second set (bench/images/pics2/SET.toml)
+# the second set (bench/sets/pics2.toml)
 python bench/bench.py --set pics2 --runs 10 --next
 # regression preset, ~3 min (see below)
 python bench/bench.py --quick

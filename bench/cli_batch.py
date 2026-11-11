@@ -8,7 +8,7 @@ CPU / peak RSS of the process tree, the disturbance monitor, the timed mark held
 counts the outputs, checks each one decodes (`magick identify`) and records their total bytes
 (`out_bytes`). Every tool runs with its own defaults for parallelism, said per task below.
 Every task works on COPIES under bench/scratch/t067-cli, never on bench/images: the originals
-(g80-jpeg: the owner's camera JPEGs; formats and pics2, SET.toml / SOURCES.toml say where from)
+(g80-jpeg: the owner's camera JPEGs; formats and pics2, bench/sets/ says where from)
 are only copied, and their names, sizes and times are compared before and after the run - a
 change fails the run loudly. Reason: 2026-10-12 a wrong exiftool flag (`-testname`, ignored)
 turned the rename dry run into a real rename of g80-jpeg (restored the same night).

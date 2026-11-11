@@ -1043,7 +1043,7 @@ mod tests {
                 }
             }
             // the ten CC0 camera photos (testdata/cc0-camera-*.jpg: 384 px copies, nearest pixel as
-            // blik's own copy, JPEG 85, no EXIF; bench/images/SOURCES.toml has their source and
+            // blik's own copy, JPEG 85, no EXIF; bench/sets/SOURCES.toml has their source and
             // author), judged by their pixels alone
             for k in 1..=10 {
                 let name = format!("testdata/cc0-camera-{k:02}.jpg");

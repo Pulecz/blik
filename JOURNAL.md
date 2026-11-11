@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0308 | 2026-11-11 | The bench's image sets on the NAS behind a `bench/images` symlink; set tomls and SOURCES lists tracked in `bench/sets/`; the suites read a local copy of a set (`scripts/bench_sets.py`) | (this) | D-298 |
 | 0307 | 2026-11-11 | Clip screens' one view: mpv's zoom keys, Ctrl+wheel about the pointer and a Ctrl+drag zoom and pan every tile alike at the reference's pixel scale; holding b flashes the reference in the focused tile | (this) | D-265, D-136 |
 | 0306 | 2026-11-11 | Clip screens' one transport: mpv's transport keys and the socket act on every tile through a barrier on drawn frames, blik's own A-B loop, a screen resumes as left, HDR in software, drops reported per op | (this) | D-296, D-292 |
 | 0305 | 2026-11-11 | Clip screens' pick: `y` the focused tile's clip, `=` no visible difference; `blik-clip-pick` / `blik-clip-picks` on the socket, `--clip-picks FILE`; blik's own properties one list in blik-core | (this) | D-265, D-019 |

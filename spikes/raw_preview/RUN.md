@@ -1,7 +1,7 @@
 # S7 - raw_preview: RUN
 
 Gates T-053 (D-286): which reader finds a camera RAW's largest embedded JPEG and the RAW's
-orientation, on one CC0 file per format (bench/images/public-raw, `bench/images/SOURCES-raw.toml`).
+orientation, on one CC0 file per format (bench/images/public-raw, `bench/sets/SOURCES-raw.toml`).
 
 ## Readers
 - **A libraw:** the system LibRaw (Arch `libraw`) through `shim.c`, compiled by build.rs with the
