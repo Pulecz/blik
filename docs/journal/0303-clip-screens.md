@@ -93,6 +93,22 @@ three plates lit (the panel colour at each corner, 135-149 bright pixels of text
 kept two of the three cores (no new core started); screen 3 started two more for its four;
 PageDown at the last screen and the socket's wrong list changed nothing.
 
+## The release's suites (0.6.86, on testpc)
+`just installed-test` on the package's binary went to testpc (this PC's preflight FAILs while
+it encodes, D-294): every suite inside its testpc budget, 439 s of 543 s (466 s by the clock with
+the payload). chrome 33/33, dialog 31/31, plugin 147/147, ipc 266/266, compare 60/60, collage
+59/59; video 345 PASS lines and one FAIL, the grid bar that testpc misses on its own CPU (189 ms
+against D-186's 150; H-127 asks which bar testpc holds). 0.6.85 on the same scripts and box fails
+the same bar and prints the same 331 other PASS lines; 0.6.86 adds exactly the 14 clipscreens
+checks. Journal 0302's "338/340" for 0.6.85 is not this count (the line it read is UNVERIFIED).
+That run also showed a failed suite's CHECK line gave a repeated FAIL instead of the suite's own
+count; installed-test now prints the count (`0/6 checks PASS; FAIL: 6` on a run made to fail).
+
+h128.sh's two routes, replayed on testpc with the package's binary (a scratch driver, the
+script's own verdicts on blik's output): the scripted one (PageDown, PageDown at the last,
+PageUp, q three times) and a minimal one in another order (PageUp at the first, PageDown,
+PageUp, q three times) both print CHECK ok four times, and q three times closes the window.
+
 ## How to verify
 ```
 PARTS=clipscreens just video-test
