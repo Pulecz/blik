@@ -328,6 +328,10 @@ The bench's sets on the NAS behind a `bench/images` symlink, set tomls in `bench
 journal 0308). The video rows (journal 0309): clipzoom judges a zoom by the whole picture (T-247), uosc
 shipped to testpc (T-244, D-299), testpc's PASS list equals here's (T-239), strip-test twice (T-242,
 T-237); the collage's load alone, but the suite sits at its 150 s budget (T-243 waits on T-249, T-250).
+desktop's video budget 160 s until T-241 (T-249, D-300); a media library organizer's round 0351 answered (journal 0310): a
+helper killed before its tile opens leaves an empty tiles window (T-251), the header over a view
+tile's socket is T-252; a reshaped tile's render logged black once in
+`tilechurn` (T-253; T-221 waits on T-251, T-253).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

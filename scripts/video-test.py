@@ -2106,7 +2106,8 @@ def tilesock_part(rig, kb):
     """T-169, D-227: a socket per tile. `blik --tile-into=WINDOW --input-ipc-server=OWN` asks the tiles
     window for a tile: `loadlist` over OWN plays it, `focused` is true only on the outlined tile's socket,
     its `keybind` acts only while it has the focus, an EDL with a URL is refused, `quit` closes only that
-    tile (its `shutdown`, its socket gone, its helper exits 0), as do q and its helper's end; a plain
+    tile (its `shutdown`, its socket gone, its helper exits 0), as do q and its helper's end (SIGTERM
+    or SIGKILL); a plain
     viewer refuses; the refused flags exit 2. Six helpers started at once into no window: one window in
     a session of its own, six tiles; the window quits at its last tile's close. The helpers' memory.
     Helpers with `--tile-sound=all` (T-176): every tile unmuted, and a controller's mute holds."""
@@ -2148,6 +2149,8 @@ def tilesock_part(rig, kb):
     procs.append(w)
     try:
         wipc = dial(win)
+        # the window's line first (a slow start under load, journal 0310), then the 1.5 s it must stay idle
+        wait_for(lambda: w.lines("blik: tiles open 0 for 0 files"), 10)
         hold(1.5, "measured: 1.5 s in which a window waiting for tiles draws no frame loop")
         frames = [int(m.group(1)) for x in w.lines("blik: why: ") for m in [re.search(r"frames (\d+)", x)] if m]
         check("--tiles with a socket and no file opens a window that waits for tiles, idle (no frame loop)",
@@ -2235,6 +2238,17 @@ def tilesock_part(rig, kb):
         code4 = exit_code(h4.proc, 5)
         check("q on the focused tile (4) closes it and its helper exits 0",
               code4 == 0 and not socks[3].exists() and w.proc.poll() is None, (code4, tile_rects(w)))
+        # a helper SIGKILLed by its recorded pid (no handler runs): the window reads its connection's end,
+        # and its tile closes as on SIGTERM (a media library organizer's slow-start kill, handoff of 2026-11-12)
+        h6 = helper(6, clips[1])
+        t6 = dial(socks[5])
+        wait_for(lambda: t6.get("path"), 8)
+        h6.proc.kill()
+        code6 = exit_code(h6.proc, 5)
+        check("a helper SIGKILLed by its pid closes its tile (5), and its socket goes",
+              code6 == -signal.SIGKILL and wait_for(lambda: w.lines("blik: tile 5 owner gone")
+                                                    and not socks[5].exists(), 5)
+              and wait_for(lambda: len(tile_rects(w)[2]) == 1, 3), (code6, tile_lines(w, r"blik: tile 5 ")))
         # the last tile's quit: the window quits too
         t1.cmd("quit")
         code1, codew = exit_code(h1.proc, 5), exit_code(w.proc, 8)
@@ -5952,7 +5966,7 @@ def part_pick():
 # of a parallel run; a part missing here counts as 10 s
 PART_SECONDS = {"tools": 32, "arustiles": 38, "keys": 35, "collagevideo": 37, "collageload": 10, "info": 22, "mute": 18,
                 "containers": 18, "tiles": 23, "slideshow_video": 14, "viewtile": 10, "redraw": 2, "end": 11,
-                "tilehttp": 13, "riffle": 11, "tilesize": 5, "gridshow": 10, "tilechurn": 11, "tilesock": 7,
+                "tilehttp": 13, "riffle": 11, "tilesize": 5, "gridshow": 10, "tilechurn": 11, "tilesock": 9,
                 "tileinfo": 5, "signal": 7, "slideshow": 5, "rotated": 5, "mpvkeys": 1, "hint": 2, "edl": 4,
                 "tileorder": 1, "quiet": 2, "thumbnames": 2, "logfile": 2, "fullscreen": 1, "uosc": 1, "profile": 0,
                 "loadlist": 1, "grid": 1, "vulkan": 0, "off": 0, "clipscreens": 20,
