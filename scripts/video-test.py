@@ -1331,7 +1331,10 @@ def slideshow_video_part(rig):
         b.stop()
 
 
-UOSC = Path.home() / ".local" / "share" / "mpvtender" / "plugins" / "uosc" / "src" / "uosc"
+# uosc 5.13.0 (public, LGPL-2.1) from mpvtender's plugin folder, never the owner's mpv config; BLIK_UOSC names
+# another copy (a fleet box gets one shipped, D-299)
+UOSC = Path(os.environ.get("BLIK_UOSC", Path.home() / ".local" / "share" / "mpvtender" / "plugins" / "uosc" / "src"
+                           / "uosc"))
 
 
 def uosc_part(rig):
@@ -1339,7 +1342,7 @@ def uosc_part(rig):
     whose profile adds uosc the way mpv_tweaking's does (read from mpvtender's plugin folder, never the owner's
     mpv config); each button runs `script-binding uosc/<name>`, sent here over IPC as the click would."""
     if not UOSC.is_dir():
-        print(f"skip  uosc: no {UOSC}")
+        print(f"NOTE  uosc part skipped, its checks not run: no {UOSC} (T-244)", flush=True)
         return
     mix = make_mix()
     shutil.copy(CLIPS / "h264-1080p60.mkv", mix / "bb-clip.mkv")  # a video next to the video: the bar stays
@@ -2717,6 +2720,71 @@ def collage_playing(b):
     return {}
 
 
+def collage_plays(b):
+    """[(id, position, mute)] of every `blik: collage cell plays` line so far."""
+    out = []
+    for line in b.lines("blik: collage cell plays "):
+        m = re.match(r"blik: collage cell plays (\S+) at (\d+) mute (yes|no)", line)
+        if m:
+            out.append((m.group(1), int(m.group(2)), m.group(3)))
+    return out
+
+
+def collage_page(name):
+    """SCRATCH/NAME holding T-209's page: two CC0 photos (a1, a2) and the 8 CC0 1080p clips (v1..v8), each a hard
+    link from the staged sets; None after a FAIL when the clips are not there."""
+    src = bench_sets.SETS / "public-videos-1"
+    if not check("the CC0 videos are there (python -I bench/make-sets.py --set public-videos-1)",
+                 all((src / n).exists() for n in CV_CLIPS)):
+        return None
+    src = bench_sets.stage("public-videos-1", STAGE, CV_CLIPS)
+    folder = SCRATCH / name
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    os.link(PICS / "cc0-camera-01.jpg", folder / "a1.jpg")
+    os.link(PICS / "cc0-camera-02.jpg", folder / "a2.jpg")
+    for k, n in enumerate(CV_CLIPS, 1):
+        os.link(src / n, folder / f"v{k}{Path(n).suffix}")
+    return folder
+
+
+def collageload_part(rig, kb):
+    """T-243: the load while six collage cells play (T-209's page), the window's frame gaps and blik's CPU over
+    5 s. It runs alone on rig 1 (SOLO_PARTS): beside three other rigs' videos the gaps FAILed 2 of 3 runs
+    (75, 180, 122 ms), alone 6 of 6 at 8.2-8.8 ms (journal 0302)."""
+    drv = rig.driver_env()
+    folder = collage_page("collageload")
+    if folder is None:
+        return
+    env = rig.env_for("blik-video-collageload", fresh=True)
+    cfg = str(config("collageload", '\n[collage]\ncount = 10\n'))
+    b = Proc([str(BLIK), "--verbose", "--config", cfg, str(folder)], env)
+    try:
+        wait_for(lambda: has_focus(drv, b), 10)
+        wait_for(lambda: b.lines("blik: first-paint"), 15)
+        if not has_focus(drv, b):
+            raise RuntimeError("collageload: blik not focused - w not sent")
+        n0 = len(b.out)
+        kb.tap("w")
+        key_taken(b, n0, 1.5)
+        six = wait_for(lambda: sorted(p for _, p, _ in collage_plays(b)) == [2, 3, 4, 5, 6, 7], 20)
+        if not check("collageload: w over 8 clips and 2 photos at count 10 plays six cells", six,
+                     collage_plays(b)):
+            return
+        frames_after(b, last_index(b, "blik: collage cell plays "), 10, 3.0)  # the six drawn, playing
+        since = int(time.time() * 1000)
+        t0 = cpu_ticks(b.proc.pid)
+        hold(5.0, "measured: 5 s of six cells playing, CPU and frame gaps")
+        cpu = (cpu_ticks(b.proc.pid) - t0) / TICK / 5.0 * 100
+        gaps = frame_gaps(b, since)
+        check("while six cells play, the window's frame gaps are at most 33 ms",
+              gaps and max(gaps) <= 33.0, (len(gaps), max(gaps) if gaps else None))
+        print(f"  six cells: CPU {cpu:.1f} % of a core, RSS {rss_kb(b.proc.pid) // 1024} MB "
+              f"(S28's six tiles, other clips: 13.1 %, 368 MB)", flush=True)
+    finally:
+        b.stop()
+
+
 def lit_share(px):
     idx = range(0, len(px) - 2, 3 * 7)
     return round(sum(1 for i in idx if max(px[i], px[i + 1], px[i + 2]) > 12) / max(1, len(idx)), 3)
@@ -2740,18 +2808,9 @@ def collagevideo_part(rig, kb, ptr):
     words = re.findall(r"[a-z0-9-]+", subprocess.run([str(BLIK), "--version"], capture_output=True,
                                                      text=True).stdout)
     check("--version names video-collage (a controller gates on it)", "video-collage" in words, " ".join(words))
-    src = bench_sets.SETS / "public-videos-1"
-    if not check("the CC0 videos are there (python -I bench/make-sets.py --set public-videos-1)",
-                 all((src / n).exists() for n in CV_CLIPS)):
+    folder = collage_page("collagevideo")
+    if folder is None:
         return
-    src = bench_sets.stage("public-videos-1", STAGE, CV_CLIPS)
-    folder = SCRATCH / "collagevideo"
-    shutil.rmtree(folder, ignore_errors=True)
-    folder.mkdir(parents=True)
-    os.link(PICS / "cc0-camera-01.jpg", folder / "a1.jpg")
-    os.link(PICS / "cc0-camera-02.jpg", folder / "a2.jpg")
-    for k, n in enumerate(CV_CLIPS, 1):
-        os.link(src / n, folder / f"v{k}{Path(n).suffix}")
     env = rig.env_for("blik-video-collage", fresh=True)
     cfg = str(config("collagevideo", '\n[collage]\ncount = 10\n\n[view]\nslideshow_secs = 1\n'))
     procs = []
@@ -2773,14 +2832,7 @@ def collagevideo_part(rig, kb, ptr):
         x, y, _, _ = window_rect(drv, b.proc.pid)
         return pixels(drv, int(x + r[0] + 4), int(y + r[1] + 4), int(r[2] - 8), int(r[3] - 8))
 
-    def plays(b):
-        """[(id, position, mute)] of every `plays` line so far."""
-        out = []
-        for line in b.lines("blik: collage cell plays "):
-            m = re.match(r"blik: collage cell plays (\S+) at (\d+) mute (yes|no)", line)
-            if m:
-                out.append((m.group(1), int(m.group(2)), m.group(3)))
-        return out
+    plays = collage_plays
 
     try:
         # ---- the page: six play, two stills, two photos ----
@@ -2818,16 +2870,7 @@ def collagevideo_part(rig, kb, ptr):
         check("the photo cells are lit and unchanged", len(ph_a) == 2
               and all(lit_share(x) >= 0.5 for x in ph_a) and all(differ(x, y) < 1.0 for x, y in zip(ph_a, ph_z)),
               [round(differ(x, y), 2) for x, y in zip(ph_a, ph_z)])
-        # ---- the load while six play ----
-        since = int(time.time() * 1000)
-        t0 = cpu_ticks(b.proc.pid)
-        hold(5.0, "measured: 5 s of six cells playing, CPU and frame gaps")
-        cpu = (cpu_ticks(b.proc.pid) - t0) / TICK / 5.0 * 100
-        gaps = frame_gaps(b, since)
-        check("while six cells play, the window's frame gaps are at most 33 ms",
-              gaps and max(gaps) <= 33.0, (len(gaps), max(gaps) if gaps else None))
-        print(f"  six cells: CPU {cpu:.1f} % of a core, RSS {rss_kb(b.proc.pid) // 1024} MB "
-              f"(S28's six tiles, other clips: 13.1 %, 368 MB)", flush=True)
+        # the load while six play (frame gaps, CPU) is its own part, alone on its rig: collageload (T-243)
         # ---- the sound follows the cursor ----
         ids = {p: i for i, p, _ in plays(b)}
         tap(b, "Right")
@@ -3460,7 +3503,9 @@ def churn_log(log, t0, after):
     return sizes, opens, lits
 
 
-THUMBFAST = Path.home() / ".local" / "share" / "mpvtender" / "plugins" / "thumbfast" / "thumbfast.lua"
+# thumbfast (public, MPL-2.0) the same way: BLIK_THUMBFAST names another copy (D-299)
+THUMBFAST = Path(os.environ.get("BLIK_THUMBFAST", Path.home() / ".local" / "share" / "mpvtender" / "plugins"
+                                / "thumbfast" / "thumbfast.lua"))
 
 
 def sound_clip(path, size, secs=40, rate=30, picture="testsrc2"):
@@ -3491,7 +3536,8 @@ def mute_part(rig, kb, ptr):
         (mpv / "mpv.conf").write_text(f"[a media library organizer]\nosc=no\nscripts-append={UOSC}\nscripts-append={THUMBFAST}\n")
         profiles.append("uosc")
     else:
-        print(f"skip  mute with uosc + thumbfast: no {UOSC} or {THUMBFAST}")
+        print(f"NOTE  mute with uosc + thumbfast skipped, its checks not run: no {UOSC} or {THUMBFAST} (T-244)",
+              flush=True)
     cfg = str(config("mute", '\n[video]\nat_end = "stay"\ntile_sound = "focused"\n'))
     for shape in ("one", "tiles"):
         for prof in profiles:
@@ -4275,7 +4321,7 @@ def info_part(rig, kb):
         hlg = bench_sets.stage("public-videos-1", STAGE, [hlg.name]) / hlg.name
     clips = [sdr, mp4] + ([hlg] if hlg.is_file() else [])
     if not hlg.is_file():
-        print(f"skip  info on an HLG clip: no {hlg}")
+        print(f"NOTE  info on an HLG clip skipped, its checks not run: no {hlg} (T-244)", flush=True)
     cfg = str(config("info", '\n[video]\nat_end = "stay"\n'))
     for ci, clip in enumerate(clips):
         want = info_reference(clip, rig.env_for("mpv-info-ref", fresh=True), folder)
@@ -5546,6 +5592,8 @@ PART_AREAS = {
     "tileinfo": _TILES + [_MAIN, "crates/blik-core/src/input.rs", "crates/blik-core/src/config.rs"],
     "collagevideo": [_VIDEO, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
                      "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
+    "collageload": [_VIDEO, "crates/blik/src/collage.rs", "crates/blik/src/collage_video.rs",
+                    "crates/blik-core/src/collage.rs", "crates/blik-core/src/input.rs"],
     "clipscreens": _TILES + [_MAIN, "crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs",
                              "crates/blik-core/src/clip_screens.rs", "crates/blik-core/src/input.rs"],
     "clippick": _TILES + [_MAIN, "crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs",
@@ -5559,7 +5607,7 @@ PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscr
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesock", "tilehttp", "viewtile", "viewmem",
               "thumbnames", "logfile", "redraw", "arustiles", "tilechurn", "mute", "signal", "info", "tileorder", "tilesize",
-              "tileinfo", "collagevideo", "clipscreens", "clippick", "clipsync", "clipzoom", "cc0")
+              "tileinfo", "collagevideo", "collageload", "clipscreens", "clippick", "clipsync", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem")
 
 
@@ -5915,7 +5963,7 @@ def part_pick():
 
 # T-236: each part's seconds on 0.6.85's package with T-235's waits (journal 0300, run 2), for the split
 # of a parallel run; a part missing here counts as 10 s
-PART_SECONDS = {"tools": 32, "arustiles": 38, "keys": 35, "collagevideo": 42, "info": 22, "mute": 18,
+PART_SECONDS = {"tools": 32, "arustiles": 38, "keys": 35, "collagevideo": 37, "collageload": 10, "info": 22, "mute": 18,
                 "containers": 18, "tiles": 23, "slideshow_video": 14, "viewtile": 10, "redraw": 2, "end": 11,
                 "tilehttp": 13, "riffle": 11, "tilesize": 5, "gridshow": 10, "tilechurn": 11, "tilesock": 7,
                 "tileinfo": 5, "signal": 7, "slideshow": 5, "rotated": 5, "mpvkeys": 1, "hint": 2, "edl": 4,
@@ -5927,7 +5975,8 @@ PART_SECONDS = {"tools": 32, "arustiles": 38, "keys": 35, "collagevideo": 42, "i
 # parts whose timing bar misses under the shared load run alone after the others (T-236): tiles' six
 # 1080p tiles dropped 63-169 frames in 10 s beside three other rigs, 0 alone (journal 0301)
 # clipsync: its in-step reads are timing bars (T-217)
-SOLO_PARTS = ("tiles", "clipsync", "clipzoom")
+# collageload: six cells' frame gaps FAILed 2 of 3 four-rig runs (75-180 ms), 6 of 6 alone at 8-9 ms (T-243)
+SOLO_PARTS = ("tiles", "clipsync", "clipzoom", "collageload")
 
 
 def default_rigs():
@@ -6097,6 +6146,7 @@ def main():
                  "tilesize": lambda: tilesize_part(rig, kb),
                  "tileinfo": lambda: tileinfo_part(rig, kb),
                  "collagevideo": lambda: collagevideo_part(rig, kb, ptr),
+                 "collageload": lambda: collageload_part(rig, kb),
                  "clipscreens": lambda: clipscreens_part(rig, kb),
                  "clippick": lambda: clippick_part(rig, kb),
                  "clipsync": lambda: clipsync_part(rig, kb),

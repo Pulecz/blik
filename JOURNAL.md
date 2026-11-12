@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0309 | 2026-11-12 | The video suite's fleet rows: the collage's six-cell load phase alone on its rig (`collageload`), uosc and thumbfast shipped to the fleet box, a missing tool's skip a NOTE line; clipzoom's 2x check on desktop | (this) | D-299, D-290, D-294 |
 | 0308 | 2026-11-11 | The bench's image sets on the NAS behind a `bench/images` symlink; set tomls and SOURCES lists tracked in `bench/sets/`; the suites read a local copy of a set (`scripts/bench_sets.py`) | (this) | D-298 |
 | 0307 | 2026-11-11 | Clip screens' one view: mpv's zoom keys, Ctrl+wheel about the pointer and a Ctrl+drag zoom and pan every tile alike at the reference's pixel scale; holding b flashes the reference in the focused tile | (this) | D-265, D-136 |
 | 0306 | 2026-11-11 | Clip screens' one transport: mpv's transport keys and the socket act on every tile through a barrier on drawn frames, blik's own A-B loop, a screen resumes as left, HDR in software, drops reported per op | (this) | D-296, D-292 |

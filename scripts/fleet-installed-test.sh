@@ -2,6 +2,8 @@
 # T-239 (D-294): installed-test's suites on a fleet box (testpc) through exarch's fleet, while this box is busy.
 # Sent: HEAD's scripts/ and bench/mpv_ipc.py (committed files only, so scripts/ must match HEAD), the blik binary,
 # the generated clips and the CC0 sets public-camera, public-strips and public-videos-1; never the owner's files.
+# uosc 5.13.0 and thumbfast (public mpv scripts) go from mpvtender's plugin folder, so the uosc checks run there
+# too (T-244, D-299); never the owner's mpv config.
 # Only the suites' output comes back. The box has no git, so every part of a picked suite runs there.
 # BUDGET, VIDEO, PARTS and BARS go along (PARTS=a,b: those video parts only, a check while a feature is
 # built; BARS=name=ms: a speed bar for the run, D-295).
@@ -32,6 +34,15 @@ for f in bench/scratch/s22/clips/*.mkv bench/images/public-camera/* bench/images
          bench/images/public-videos-1/*; do
     [ -f "$f" ] && args+=(--ship "$f=$R/$f") && shipped=$(( shipped + 1 ))
 done
+# uosc (LGPL-2.1) and thumbfast (MPL-2.0), public code, from mpvtender's copy (T-244, D-299)
+plugins=$HOME/.local/share/mpvtender/plugins
+if [ -d "$plugins/uosc/src/uosc" ]; then
+    while IFS= read -r f; do
+        args+=(--ship "$f=$R/bench/plugins/uosc/${f#"$plugins/uosc/src/uosc/"}") && shipped=$(( shipped + 1 ))
+    done < <(find "$plugins/uosc/src/uosc" -xdev -type f | sort)
+fi
+[ -f "$plugins/thumbfast/thumbfast.lua" ] \
+    && args+=(--ship "$plugins/thumbfast/thumbfast.lua=$R/bench/plugins/thumbfast.lua") && shipped=$(( shipped + 1 ))
 for k in BUDGET VIDEO PARTS BARS; do
     [ -n "${!k:-}" ] && args+=(--env "$k=${!k}")
 done
@@ -39,10 +50,12 @@ log=bench/scratch/installed-test-$host.log
 echo "== the suites ($suites) for blik $v on $host (D-294): $shipped files shipped, log in $log"
 t0=$(date +%s)
 set +e
-# FLEET=0 there: the box runs its own suites, never ships them on; $PWD expands on the box
+# FLEET=0 there: the box runs its own suites, never ships them on; $PWD expands on the box, where the shipped
+# uosc and thumbfast are (a missing one prints the part's NOTE line)
 # shellcheck disable=SC2016
 python -I ../bench_kit/tools/fleet.py run "$host" "${args[@]}" -- \
-    env SUITES="$suites" FLEET=0 sh -c 'sh scripts/installed-test.sh "$PWD/bench/bin/blik"' </dev/null 2>&1 | tee "$log"
+    env SUITES="$suites" FLEET=0 sh -c 'BLIK_UOSC="$PWD/bench/plugins/uosc" BLIK_THUMBFAST="$PWD/bench/plugins/thumbfast.lua" \
+        sh scripts/installed-test.sh "$PWD/bench/bin/blik"' </dev/null 2>&1 | tee "$log"
 rc=${PIPESTATUS[0]}
 set -e
 # the suites' own output comes back (CC0 sets and generated clips only): each FAIL again with its numbers (T-228),
