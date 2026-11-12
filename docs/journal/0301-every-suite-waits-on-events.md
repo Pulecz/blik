@@ -9,9 +9,9 @@
   idle and url; each suite PASSes twice in a row on the package; each suite's seconds before and
   after here. T-236: `VIDEO=all` runs independent parts on N headless rigs at once (N printed),
   340/340 twice in a row on the package, under 150 s on this PC.
-- **Status:** T-236 met; T-237 met but for strip-test, which needs its own `just
-  bench-build-knobs` build and waits on T-242 (on a fleet box: the owner's encodes hold this PC
-  for 12 h, "all other busy test must run on the fleet testpc and the like").
+- **Status:** T-236 met; T-237 met. strip-test, which needs its own `just bench-build-knobs`
+  build, waited on T-242 (a fleet box while the owner's encodes held this PC) and ran here on
+  2026-11-12 with the box idle (below the table).
 
 ## Results (2026-11-11 03:54-04:15, /usr/bin/blik 0.6.85, the owner's encoders paused)
 One batch, 31 runs. The video suite, `RIGS=4 VIDEO=all`, before the two fixes below: 111 and
@@ -50,6 +50,10 @@ The other suites, seconds, once on HEAD^'s copies (before) and twice on the new 
 | compare | 60 | 13.0 | 10.1 | 10.1 |
 | url | 32 | 6.4 | 6.4 | 6.4 |
 | **sum** | 641 | **282.3** | **242.4** | **241.4** |
+
+strip-test (T-242), 2026-11-12 on desktop with the box idle, `/usr/bin/blik` 0.6.88 and the
+bench-knobs build of HEAD (75 s to build): c92e10a^'s copy 32 s, the new one 26 s and 25 s, each
+34/34 PASS. The sum of the other suites above is unchanged by it (strip is not in installed-test).
 
 Every run PASSed. The sleeps were only 14 % of these suites. What is left is each check's own
 blik launch in a headless sway; those suites merged, one launch per area, is T-241 (POSTMORTEM

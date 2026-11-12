@@ -325,7 +325,9 @@ S29c FAIL on drops (journal 0304), built anyway with a barrier on drawn frames (
 never tagged: h129 saw a screen shown again run from frame 0 to its frame; drawn only once there
 = 0.6.88 TAGGED (H-130). The package goes to the owner at once, the suites alongside (D-297).
 The bench's sets on the NAS behind a `bench/images` symlink, set tomls in `bench/sets/` (T-246, D-298,
-journal 0308).
+journal 0308). The video rows (journal 0309): clipzoom judges a zoom by the whole picture (T-247), uosc
+shipped to testpc (T-244, D-299), testpc's PASS list equals here's (T-239), strip-test twice (T-242,
+T-237); the collage's load alone, but the suite sits at its 150 s budget (T-243 waits on T-249, T-250).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

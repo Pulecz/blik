@@ -2,7 +2,7 @@
 
 - **Date:** 2026-11-12
 - **Commits:** 21a286a (the collage's load part, uosc and thumbfast shipped, the NOTE lines);
-  (this) clipzoom's zoom check; the results below in a later commit
+  e816aee (clipzoom's zoom check); (this) the results
 - **Tier:** 2
 - **Decisions:** D-299 (new); D-290 (a part's timing bar judged alone), D-294 (the suites on
   testpc)
@@ -13,6 +13,9 @@
   `just installed-test` shows; T-247, the cause of clipzoom's 2x FAIL on desktop is named and the
   check passes three runs on desktop and on testpc. T-239 (journal 0302) closes when testpc's PASS
   list equals desktop's on one package.
+- **Status:** T-247, T-244 and T-239 met; T-242 met, which closes T-237 (journal 0301); T-243's
+  gap check met, its three runs in a row not: it waits on T-249 (the suite's budget, the owner's)
+  and T-250 (two other timing checks beside the owner's browser load). T-248 opened.
 
 > Plain English for an owner who does not read Rust fluently. The WHY and the idioms; the diff is
 > the commit's.
@@ -84,14 +87,48 @@ the asked zoom.
   then both boxes run the newer one, and a changed button name FAILs on both.
   **DESIGN bet:** D-299.
 - **Assumed:** the suite's 150 s budget holds with one more solo part. **Would break if:** the
-  three runs below pass it; then the budget is the owner's to rule.
+  runs below pass it. **Broke:** 147-151 s in six runs, two over; the budget is the owner's to
+  rule (T-249).
 
 - **Assumed:** a misfit of at most 8 and a control twice as large hold on other boxes' rig sizes.
   **Would break if:** a box's tile is much smaller (fewer pixels per source pixel, a larger
   misfit at the right zoom); testpc's three runs below test it.
 
-## Results
-(filled in by the results commit)
+## Results (2026-11-12, `/usr/bin/blik` 0.6.88)
+- **clipzoom (T-247): met.** Here (target/release/blik, 0.6.88's code): 3 of 3 runs 5/5 after the
+  change. In six runs the misfit was 3.1-3.7 at 2x and 4.8-5.6 at 4x; the control 0.2 off was
+  12.6-14.2. clipzoom also passed in each of the six full suite runs below. testpc: 5/5 in its
+  full run and in two `PARTS=clipzoom` runs (35 s each by the clock).
+- **uosc on testpc (T-244): met.** The fleet run shipped 88 files (47 before; 41 are uosc and
+  thumbfast). testpc: 384/384 PASS in 276 s (budget 282), 311 s by the clock. Its 384 names
+  equal desktop's, apart from one that embeds a measured time (23 ms here, 35 ms there). Before,
+  it was 346 against 354. So **T-239 is met** too, on 0.6.88's package rather than 0.6.85's,
+  which is no longer installed.
+- **The collage's load alone (T-243): the gap check met, the done-when not.** "While six cells
+  play, the window's frame gaps are at most 33 ms" passed in 6 of 6 four-rig runs here (1 of 3
+  before, journal 0302); collageload takes 5 s on rig 1 after the parallel phase. The
+  done-when's "three runs in a row" did not hold:
+
+  | run | checks | seconds (budget 150) | the FAIL |
+  |---|---|---|---|
+  | 1 | 384/384 | 150 | - |
+  | 2 | 384/384 | 149 | - |
+  | 3 | 383/384 | 148 | a video's grid frame: median 156 ms, bar 150 |
+  | 4 | 384/384 | 151 | the budget |
+  | 5 | 383/384 | 151 | the collage's "lit within 1 s" after -, space, Backspace, + and v (rig 2); the budget |
+  | 6 | 384/384 | 147 | - |
+
+  The owner's browsers ran at 100-200 % of a core throughout; rig-preflight passed each run (it
+  counts busy cores on the contenders' L3 only). The parallel phase ends at 82-96 s on the four
+  rigs, already balanced; the four solo parts add about 45 s (tiles 24, clipsync 11,
+  collageload 5, clipzoom 5). The suite sits at its budget; the budget is the owner's (D-290),
+  so it is T-249. The two other timing FAILs, one each in six runs, are T-250. T-243 waits on
+  both.
+- **strip-test (T-242): met**, here with the box idle: 34/34 twice, 26 s and 25 s (c92e10a^'s
+  copy 32 s); filed in journal 0301. That closes T-237.
+- **Found:** the wrapper's `--fetch` brought no `.out` or `.ppm` back from testpc (box.json lists
+  the patterns; only `out/box.json` was written). The suite's lines come back through the log,
+  but a FAIL's full numbers would not: T-248.
 
 ## How to verify
 ```

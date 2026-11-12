@@ -13,7 +13,8 @@
 - **Status:** T-238 met; T-239 met but for one speed bar that testpc misses on its own hardware,
   waiting on the owner's H-127, ruled the same day (D-295, section below). desktop's run (below)
   adds two: the uosc checks testpc skips (T-244) and the collage's frame gaps beside four rigs
-  (T-243).
+  (T-243). T-239 met in journal 0309: 0.6.88's package gave the same 384 PASS names on testpc
+  as here, uosc shipped (T-244 done); T-243 waits on the suite's budget (T-249) there.
 
 > Plain English for an owner who does not read Rust fluently.
 
