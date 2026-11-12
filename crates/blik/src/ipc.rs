@@ -293,6 +293,11 @@ impl IpcState {
             headers,
         }
     }
+
+    /// A controller bound `chord` on this socket (`keybind`; `ignore` too, which uses the key up).
+    pub(crate) fn bound(&self, chord: &KeyChord) -> bool {
+        self.binds.contains_key(chord)
+    }
 }
 
 /// Whom a request is for (T-169, D-227): the window's socket, or a video tile's own (its number).

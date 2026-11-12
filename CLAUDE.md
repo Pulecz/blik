@@ -335,7 +335,8 @@ tile's socket is T-252; a reshaped tile's render logged black once in
 The video batch, release 1 (journal 0311): a helper-started tiles window quits when its helper dies
 before a tile came (T-251, D-301, `--tile-starter`), `http-header-fields` over a plain window's and a
 view tile's socket (T-252, D-302), `arustiles` on a media library organizer's real launch (T-221 waits on H-131, T-253),
-a dark tile sample names its GL state (T-253 0 of 20) = 0.6.89.
+a dark tile sample names its GL state (T-253 0 of 20); a view tile's own key binds first (T-254,
+journal 0312; T-255 the grid keys on a video tile waits on a ruling) = 0.6.89.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

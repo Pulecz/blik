@@ -9202,6 +9202,14 @@ fn features_line() -> String {
         ("view-tile", cfg!(all(feature = "video", feature = "ipc"))),
         // T-209 (D-262): the collage's video cells play
         ("video-collage", cfg!(feature = "video")),
+        // T-252 (D-302): `set_property http-header-fields` on a plain window's and a view tile's
+        // socket, so a controller can keep a credential off the command line
+        ("socket-header-fields", cfg!(feature = "ipc")),
+        // T-254: a key bound on a view tile's socket wins over `[keys.tiles]` (D-277)
+        (
+            "view-tile-binds",
+            cfg!(all(feature = "video", feature = "ipc")),
+        ),
     ];
     let on: Vec<&str> = all.iter().filter(|(_, on)| *on).map(|(n, _)| *n).collect();
     if on.is_empty() {

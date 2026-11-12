@@ -1485,8 +1485,15 @@ impl App {
             t.tiles.get_mut(f).and_then(|x| x.view.as_mut())
         });
         if let Some(view) = focused_view {
+            // T-254: a key the view's controller bound on its socket is the view's, over the tiles'
+            // table (D-277: a controller's bind wins over blik's tables); the view runs the bind
+            #[cfg(feature = "ipc")]
+            let bound = view.ipc.as_ref().is_some_and(|st| st.bound(chord));
+            #[cfg(not(feature = "ipc"))]
+            let bound = false;
             // a view tile's i and shift+i are its own view's (D-278)
-            if view.owns_keys()
+            if bound
+                || view.owns_keys()
                 || table.is_none()
                 || matches!(
                     table,

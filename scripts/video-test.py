@@ -2570,8 +2570,10 @@ def viewtile_part(rig, kb):
     # the words, not whitespace runs: the list ends "... view-tile)"
     words = re.findall(r"[a-z0-9-]+", subprocess.run([str(BLIK), "--version"], capture_output=True,
                                                      text=True).stdout)
-    check("--version names view-tile, tiles-esc and video-grid-keys (a controller gates on them)",
-          {"view-tile", "tiles-esc", "video-grid-keys"} <= set(words), " ".join(words))
+    check("--version names view-tile, tiles-esc, video-grid-keys, view-tile-binds and socket-header-fields "
+          "(a controller gates on them)",
+          {"view-tile", "tiles-esc", "video-grid-keys", "view-tile-binds", "socket-header-fields"} <= set(words),
+          " ".join(words))
     folder = SCRATCH / "viewtile"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
@@ -2673,6 +2675,41 @@ def viewtile_part(rig, kb):
         uncol = wait_for(lambda: not v1.get("blik-collage"), 3)
         check("w opens the collage in the focused view (its socket's blik-collage), w again closes it",
               col and uncol, v1.get("blik-collage"))
+        # T-254 (a media library organizer round 0353): a key bound on the focused view tile's socket runs its bind there, over
+        # [keys.tiles]: a media library organizer's Tab shows its info panel and the focus stays; ctrl+Tab still cycles
+        v1.cmd("keybind", "Tab", "script-message a media library organizer info")
+        t0 = time.monotonic()
+        tap("Tab")
+        msg = v1.event_after(t0, "client-message", 3)
+        moved_off = wait_for(lambda: last_focused(v1) is False, 0.6)  # must not come
+        tap("ctrl+Tab")
+        cycled = wait_for(lambda: last_focused(v2) is True, 3)
+        check("T-254: a Tab bound on the focused view tile's socket runs its bind (the message on that socket) "
+              "and the focus stays; ctrl+Tab still cycles the tiles",
+              msg is not None and not moved_off and cycled, (msg, moved_off, cycled))
+        # the overlay a media library organizer draws for that panel, over a view tile's socket, inside that tile only: tile 2's
+        # corner changes (its clip paused), tile 1's corner (the window's) does not
+        v2.cmd("set_property", "pause", True)
+        wait_for(lambda: v2.get("pause") is True, 2)
+        wx, wy, _, _ = window_rect(drv, w.proc.pid)
+        r1, r2 = tile_rects(w)[2][:2]
+        box1 = (int(wx + r1[0] + 10), int(wy + r1[1] + 10), 300, 60)
+        box2 = (int(wx + r2[0] + 10), int(wy + r2[1] + 10), 300, 60)
+        before1, before2 = pixels(drv, *box1), pixels(drv, *box2)
+        v2.cmd("osd-overlay", 42, "ass-events", "{\\b1}Title{\\b0}\\N3 stars")
+        shown = differ(before2, pixels_until(drv, box2, lambda g: differ(before2, g) > 1.0, 1.5))
+        other = differ(before1, pixels(drv, *box1))
+        v2.cmd("osd-overlay", 42, "none", "")
+        gone = differ(before2, pixels_until(drv, box2, lambda g: differ(before2, g) < 0.5, 1.5))
+        v2.cmd("set_property", "pause", False)
+        check("T-254: osd-overlay over a view tile's socket draws inside that tile only, and goes",
+              shown > 1.0 and other < 0.5 and gone < 0.5,
+              f"tile 2 with {shown:.1f}, after none {gone:.1f}; tile 1 {other:.1f}")
+        # tile 2's Tab is bound nowhere: it moves the focus as [keys.tiles] says
+        tap("Tab")
+        back = wait_for(lambda: last_focused(v1) is True, 3)
+        check("T-254: an unbound Tab on a view tile still moves the focus", back,
+              (last_focused(v1), last_focused(v2)))
         helper(3, "--image-display-duration=1", pics[1], pics[2])
         v3 = dial(socks[2])
         adv = wait_for(lambda: v3.get("playlist-pos") == 1, 8)
