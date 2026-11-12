@@ -656,6 +656,10 @@ struct App {
     /// The window's `--http-header-fields` and `--image-display-duration` for its own tiles (D-232).
     #[cfg(feature = "video")]
     tiles_flags: video_tiles::OwnFlags,
+    /// `--tile-starter=PID` (T-251): the helper that started this tiles window; the window quits when
+    /// it ends before any tile came. Taken by the first `tiles_open` that opens none.
+    #[cfg(feature = "video")]
+    tile_starter: Option<u32>,
     /// `--clip-picks FILE` (T-219): the file each pick on clip screens is appended to, made new at the
     /// start (D-019), and its path for the error line.
     #[cfg(feature = "video")]
@@ -1410,6 +1414,8 @@ impl App {
             mpv_cfg: video::MpvConfig::default(),
             #[cfg(feature = "video")]
             tiles_flags: video_tiles::OwnFlags::default(),
+            #[cfg(feature = "video")]
+            tile_starter: None,
             #[cfg(feature = "video")]
             clip_picks_out: None,
             #[cfg(feature = "video")]
@@ -9075,6 +9081,8 @@ const USAGE: &str = "usage: blik [OPTIONS] <file...|dir|http://URL...>
                    tile closes (a controller starts this in place of a player)
   --tile-view      with --tile-into: the tile is a blik view (viewer, grid, collage, slideshow, its
                    videos in blik's core; OWN speaks as a blik window's socket), not a bare mpv
+  --tile-starter=PID  with --tiles (a --tile-into helper sets it on the window it starts): the
+                   window quits when PID ends before any tile came
   --keys=mpv       mpv's keys where they show on a picture (> < Enter, f, Esc leaves fullscreen,
                    Space pause, Alt+arrows pan, F8 / Shift+Enter grid); blik's own keys stay
                    on the rest
@@ -9298,6 +9306,8 @@ fn main() -> eframe::Result<()> {
     let mut tile_view = false;
     // `--tile-sound=all|focused` (T-176, D-230): over `[video] tile_sound` for this window
     let mut tile_sound: Option<blik_core::config::TileSound> = None;
+    // `--tile-starter=PID` (T-251): the `--tile-into` helper that started this tiles window
+    let mut tile_starter: Option<u32> = None;
     let mut verbose = false;
     let mut no_gpu = false;
     let mut keys: Option<KeyProfile> = None;
@@ -9330,6 +9340,13 @@ fn main() -> eframe::Result<()> {
         }
         if let Some(name) = a.strip_prefix("--tile-sound=") {
             tile_sound = Some(parse_tile_sound(name));
+            continue;
+        }
+        if let Some(pid) = a.strip_prefix("--tile-starter=") {
+            match pid.parse::<u32>() {
+                Ok(p) if p > 0 => tile_starter = Some(p),
+                _ => usage_error(&format!("--tile-starter: '{pid}' is not a pid")),
+            }
             continue;
         }
         // mpv's `--name=value` spelling (T-063): what a controller that drives mpv passes.
@@ -9440,6 +9457,9 @@ fn main() -> eframe::Result<()> {
     }
     if tile_view && tile_into.is_none() {
         usage_error("--tile-view goes with --tile-into=SOCK");
+    }
+    if tile_starter.is_some() && (tiles.is_none() || tile_into.is_some()) {
+        usage_error("--tile-starter goes with --tiles (a --tile-into helper sets it)");
     }
     // `--tile-into` (T-169, D-227): the helper; no window, no player of its own.
     if let Some(window) = tile_into {
@@ -10007,6 +10027,7 @@ fn main() -> eframe::Result<()> {
                 if let Some(sound) = tile_sound {
                     app.tiles_cfg.sound = sound;
                 }
+                app.tile_starter = tile_starter;
                 app.tiles_flags = video_tiles::OwnFlags {
                     headers: std::sync::Arc::clone(&headers),
                     duration: mpv.duration,

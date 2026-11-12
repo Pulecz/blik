@@ -151,12 +151,51 @@ pub enum SetProp {
     TilesLayout(String),
     /// The clip screen to show, 1-based (T-216), checked against the screens where it is set.
     ClipScreen(i64),
+    /// `http-header-fields` (T-252): what the next http:// read of a blik window's or a view tile's
+    /// socket carries, in place of `--http-header-fields`; write-only (a read gets no value), so a
+    /// credential set over the socket never goes back out of it.
+    HttpHeaderFields(HeaderFields),
+}
+
+/// Header fields set over a socket (T-252): their Debug shows the names only, never a value.
+#[derive(Clone, PartialEq, Eq, Default)]
+pub struct HeaderFields(pub Vec<(String, String)>);
+
+impl std::fmt::Debug for HeaderFields {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list()
+            .entries(self.0.iter().map(|(name, _)| name))
+            .finish()
+    }
+}
+
+/// `http-header-fields` as mpv takes it: one string `Name: value,...` (empty clears) or a list of
+/// `Name: value` strings, each one field whole (a comma in its value stays).
+fn parse_header_value(value: &Value) -> Option<Vec<(String, String)>> {
+    match value {
+        Value::String(s) => crate::source::parse_header_fields(s).ok(),
+        Value::Null => Some(Vec::new()),
+        Value::Array(items) => items
+            .iter()
+            .map(|item| {
+                let (name, v) = item.as_str()?.split_once(':')?;
+                let name = name.trim();
+                (!name.is_empty() && !name.contains(char::is_whitespace))
+                    .then(|| (name.to_string(), v.trim().to_string()))
+            })
+            .collect(),
+        _ => None,
+    }
 }
 
 impl SetProp {
     /// Check a write: an unknown name is "property not found", a read-only one "property unavailable", a
     /// value of the wrong kind "invalid parameter" (mpv's words).
     pub fn parse(name: &str, value: &Value) -> Result<SetProp, &'static str> {
+        if name == "http-header-fields" {
+            let fields = parse_header_value(value).ok_or(ERR_PARAM)?;
+            return Ok(SetProp::HttpHeaderFields(HeaderFields(fields)));
+        }
         Ok(match Prop::parse(name) {
             Prop::PlaylistPos => SetProp::PlaylistPos(as_i64(value).ok_or(ERR_PARAM)?),
             Prop::Pause => SetProp::Pause(as_bool(value).ok_or(ERR_PARAM)?),
@@ -843,6 +882,44 @@ mod tests {
         ] {
             assert!(cmd(line).is_err(), "{line}");
         }
+    }
+
+    #[test]
+    fn header_fields_set_over_a_socket_parse_as_mpv_and_never_print_a_value() {
+        // T-252: one string as `--http-header-fields`, a list with each field whole, "" clears
+        let set = SetProp::parse(
+            "http-header-fields",
+            &json!("Authorization: Bearer t1,X-A: b"),
+        );
+        let fields = vec![
+            ("Authorization".to_string(), "Bearer t1".to_string()),
+            ("X-A".to_string(), "b".to_string()),
+        ];
+        assert_eq!(set, Ok(SetProp::HttpHeaderFields(HeaderFields(fields))));
+        let shown = format!("{:?}", set.unwrap());
+        assert!(
+            shown.contains("Authorization") && !shown.contains("t1"),
+            "{shown}"
+        );
+        assert_eq!(
+            SetProp::parse("http-header-fields", &json!(["X-A: b, c"])),
+            Ok(SetProp::HttpHeaderFields(HeaderFields(vec![(
+                "X-A".to_string(),
+                "b, c".to_string()
+            )])))
+        );
+        assert_eq!(
+            SetProp::parse("http-header-fields", &json!("")),
+            Ok(SetProp::HttpHeaderFields(HeaderFields::default()))
+        );
+        for bad in [json!("no colon"), json!(5), json!(["bad name: x"])] {
+            assert_eq!(SetProp::parse("http-header-fields", &bad), Err(ERR_PARAM));
+        }
+        // write-only: no property of blik's own to read back
+        assert_eq!(
+            Prop::parse("http-header-fields"),
+            Prop::Other("http-header-fields".to_string())
+        );
     }
 
     #[test]

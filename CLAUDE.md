@@ -332,6 +332,10 @@ desktop's video budget 160 s until T-241 (T-249, D-300); a media library organiz
 helper killed before its tile opens leaves an empty tiles window (T-251), the header over a view
 tile's socket is T-252; a reshaped tile's render logged black once in
 `tilechurn` (T-253; T-221 waits on T-251, T-253).
+The video batch, release 1 (journal 0311): a helper-started tiles window quits when its helper dies
+before a tile came (T-251, D-301, `--tile-starter`), `http-header-fields` over a plain window's and a
+view tile's socket (T-252, D-302), `arustiles` on a media library organizer's real launch (T-221 waits on H-131, T-253),
+a dark tile sample names its GL state (T-253 0 of 20) = 0.6.89.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

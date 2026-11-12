@@ -890,6 +890,8 @@ pub struct Video {
 struct RenderNote {
     since: Option<(std::time::Instant, (i32, i32))>,
     taken: u8,
+    /// T-253: the last sample read dark: the next render at that size is read again, once.
+    again: bool,
 }
 
 /// The lit samples after a size change: seconds after it.
@@ -1762,6 +1764,7 @@ impl Video {
         let size = (size.0.max(1), size.1.max(1));
         note.since = Some((std::time::Instant::now(), size));
         note.taken = 0;
+        note.again = false;
         let was = was.map_or("new".to_string(), |(w, h)| format!("was {w}x{h}"));
         self.call(&[
             "print-text",
@@ -1771,7 +1774,10 @@ impl Video {
 
     /// T-221: 1 s and 5 s after a size change, right after a render into `fbo`, the share of three
     /// rows (a quarter, half and three quarters down) with any channel over 12, into libmpv's log.
-    /// One read of three rows per sample: two per size change, none without a log file.
+    /// One read of three rows per sample: two per size change, none without a log file. T-253: a
+    /// sample under 0.9 reads the next render again (`lit ... again after`), and a sample names the
+    /// OpenGL error and pixel-pack buffer it met, when there is one, so a dark line tells a black
+    /// frame drawn by libmpv from a read that failed.
     fn note_lit(&mut self, fbo: glow::Framebuffer, size: (i32, i32)) {
         let Some(note) = self.render_note.as_mut() else {
             return;
@@ -1781,13 +1787,31 @@ impl Video {
         };
         let k = usize::from(note.taken);
         let after = at.elapsed().as_secs_f32();
-        if k >= LIT_AFTER.len() || after < LIT_AFTER[k] || noted != (size.0.max(1), size.1.max(1)) {
+        let again = note.again;
+        if noted != (size.0.max(1), size.1.max(1))
+            || (!again && (k >= LIT_AFTER.len() || after < LIT_AFTER[k]))
+        {
             return;
         }
-        note.taken += 1;
+        if again {
+            note.again = false;
+        } else {
+            note.taken += 1;
+        }
         let (w, h) = noted;
         let mut row = vec![0u8; w as usize * 4];
         let mut lit = Vec::with_capacity(3);
+        // an error left by an earlier call (libmpv's, egui's) is not the read's own
+        let mut earlier = 0;
+        for _ in 0..8 {
+            // SAFETY: a state query on the current context
+            match unsafe { self.gl.get_error() } {
+                glow::NO_ERROR => break,
+                e => earlier = e,
+            }
+        }
+        // SAFETY: a state query on the current context
+        let pack = unsafe { self.gl.get_parameter_i32(glow::PIXEL_PACK_BUFFER_BINDING) };
         for y in [h / 4, h / 2, h * 3 / 4] {
             // SAFETY: our own framebuffer on the current context; `row` holds one row of RGBA8
             unsafe {
@@ -1805,9 +1829,24 @@ impl Video {
             }
             lit.push(lit_share(&row));
         }
+        // SAFETY: a state query on the current context
+        let read_err = unsafe { self.gl.get_error() };
+        if !again && lit.iter().any(|&v| v < 0.9) {
+            if let Some(note) = self.render_note.as_mut() {
+                note.again = true;
+            }
+        }
+        let gl = if read_err != glow::NO_ERROR || earlier != 0 || pack != 0 {
+            format!(" (gl error {read_err:#x}, earlier {earlier:#x}, pack buffer {pack})")
+        } else {
+            String::new()
+        };
         let line = format!(
-            "blik: render {w}x{h} lit {:.2} {:.2} {:.2} after {after:.1} s",
-            lit[0], lit[1], lit[2]
+            "blik: render {w}x{h} lit {:.2} {:.2} {:.2} {}after {after:.1} s{gl}",
+            lit[0],
+            lit[1],
+            lit[2],
+            if again { "again " } else { "" }
         );
         self.call(&["print-text", &line]);
     }

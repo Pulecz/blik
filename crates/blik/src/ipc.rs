@@ -753,6 +753,11 @@ impl App {
             // ipc_run sets it (it needs the frame's context)
             SetProp::TilesLayout(name) => return self.tiles_layout_set_later(&name),
             SetProp::ClipScreen(k) => return self.clip_screen_set(k),
+            // T-252: the next http:// entry of `loadlist` / `loadfile` carries these, never a log line
+            SetProp::HttpHeaderFields(fields) => match self.ipc.as_mut() {
+                Some(st) => st.headers = Arc::from(fields.0),
+                None => return Err(proto::ERR_UNAVAILABLE.to_string()),
+            },
         }
         Ok(Value::Null)
     }

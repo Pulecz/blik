@@ -215,6 +215,98 @@ pub(crate) struct Tiles {
     info: Option<(std::time::Instant, usize, Vec<String>)>,
     /// Clip screens (T-216, D-291): the screens and the one shown; None = plain tiles.
     screens: Option<ClipScreens>,
+    /// The `--tile-into` helper that started this window with no tile (`--tile-starter`, T-251).
+    starter: Option<Starter>,
+}
+
+/// T-251: the helper that started a tiles window, watched until it ends. A window it started
+/// outlives it (a session of its own), so a helper killed before its tile opened (a media library organizer's 5 s kill)
+/// left a window waiting, empty, for good. Its end is an event (a pidfd), never a timer.
+struct Starter {
+    pid: u32,
+    gone: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    watching: bool,
+}
+
+impl Starter {
+    fn new(pid: u32) -> Starter {
+        Starter {
+            pid,
+            gone: std::sync::Arc::default(),
+            watching: false,
+        }
+    }
+
+    /// Whether the helper has ended; the first call starts the watch, which wakes `ctx` at the end.
+    fn gone(&mut self, ctx: &egui::Context) -> bool {
+        if !self.watching {
+            self.watching = true;
+            let (pid, gone, ctx) = (self.pid, std::sync::Arc::clone(&self.gone), ctx.clone());
+            let spawned = std::thread::Builder::new()
+                .name("blik-tile-starter".into())
+                .spawn(move || {
+                    if watch_until_gone(pid) {
+                        gone.store(true, std::sync::atomic::Ordering::Release);
+                        ctx.request_repaint();
+                    }
+                });
+            if let Err(e) = spawned {
+                eprintln!("blik: cannot watch the helper that started this window: {e}");
+            }
+        }
+        self.gone.load(std::sync::atomic::Ordering::Acquire)
+    }
+}
+
+/// Blocks until process `pid`, this window's parent, ends: true then; false (with its line) when it
+/// cannot be watched, and the window waits for tiles as one started by hand does.
+fn watch_until_gone(pid: u32) -> bool {
+    let Ok(raw) = libc::pid_t::try_from(pid) else {
+        return false;
+    };
+    // SAFETY: pidfd_open takes a pid and flags and returns a new close-on-exec fd or -1
+    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, raw, 0) };
+    if fd < 0 {
+        let e = std::io::Error::last_os_error();
+        if e.raw_os_error() == Some(libc::ESRCH) {
+            return true;
+        }
+        eprintln!("blik: cannot watch the helper that started this window (pid {pid}): {e}");
+        return false;
+    }
+    let Ok(fd) = libc::c_int::try_from(fd) else {
+        return false;
+    };
+    // the helper is this window's parent while it runs: another parent means it ended already, and
+    // the pid the fd opened may be another process's
+    // SAFETY: getppid has no arguments and cannot fail
+    let ended = unsafe { libc::getppid() } != raw;
+    let mut p = libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    let mut ok = true;
+    if !ended {
+        loop {
+            // SAFETY: one valid pollfd for the call; no timeout, the helper's end makes it readable
+            let r = unsafe { libc::poll(&mut p, 1, -1) };
+            if r > 0 {
+                break;
+            }
+            let e = std::io::Error::last_os_error();
+            // a signal (SIGTERM's handler, T-204) interrupts the wait, not the watch; r == 0 cannot
+            // come without a timeout
+            if r < 0 && e.kind() != std::io::ErrorKind::Interrupted {
+                eprintln!("blik: watching the helper that started this window (pid {pid}): {e}");
+                ok = false;
+                break;
+            }
+        }
+    }
+    // SAFETY: our own fd, closed once
+    unsafe { libc::close(fd) };
+    ok
 }
 
 /// Why a screen was not shown (T-216): the socket answers mpv's "property unavailable" / "invalid
@@ -301,6 +393,7 @@ impl Tiles {
             printed: String::new(),
             info: None,
             screens: None,
+            starter: None,
         }
     }
 
@@ -663,12 +756,11 @@ impl App {
         self.mode = Mode::Viewer;
         self.crop = None;
         let had_tiles = !tiles.is_empty();
-        self.video_tiles = Some(Tiles::new(
-            tiles,
-            self.tiles_cfg.layout,
-            from_viewer,
-            &self.tiles_cfg,
-        ));
+        let mut t = Tiles::new(tiles, self.tiles_cfg.layout, from_viewer, &self.tiles_cfg);
+        if !had_tiles {
+            t.starter = self.tile_starter.take().map(Starter::new);
+        }
+        self.video_tiles = Some(t);
         self.status = Some(if !had_tiles {
             "tiles: waiting for a tile (blik --tile-into=THIS_SOCKET)".to_string()
         } else if refused > 0 {
@@ -1098,6 +1190,13 @@ impl App {
             t.close(i, verbose);
         }
         if t.tiles.is_empty() && !t.had_tiles {
+            // T-251: started by a helper that ended before its tile came: nothing will come
+            if t.starter.as_mut().is_some_and(|s| s.gone(ctx)) {
+                if verbose {
+                    println!("blik: tiles window: its helper ended before a tile came, quitting");
+                }
+                return self.tiles_after_close(ctx);
+            }
             // started with none (`--tiles --input-ipc-server`): waits for its first like mpv's --idle
             return;
         }
@@ -1646,6 +1745,16 @@ mod socket {
             // blik's own (tile_run sets it), never a core's
             SetProp::TilesLayout(name) => ("blik-tiles-layout", name.clone()),
             SetProp::ClipScreen(k) => ("blik-clip-screen", k.to_string()),
+            // a bare tile's line goes to its core whole (`video_ipc`); this is the same value
+            SetProp::HttpHeaderFields(fields) => (
+                "http-header-fields",
+                fields
+                    .0
+                    .iter()
+                    .map(|(name, value)| format!("{name}: {value}"))
+                    .collect::<Vec<_>>()
+                    .join(","),
+            ),
         }
     }
 
@@ -2088,6 +2197,7 @@ mod tests {
             printed: String::new(),
             info: None,
             screens: None,
+            starter: None,
         }
     }
 

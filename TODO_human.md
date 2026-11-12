@@ -22,6 +22,13 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-131** (2026-11-13, T-221, T-251) blik 0.6.89 with a media library organizer's tiles: is any tile still dark, and is
+  there an empty tiles window beside the play? The script asks and counts blik's tiles windows
+  (a count only, no command lines).
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.89-1-x86_64.pkg.tar.zst`
+  2. In a terminal, `cd ~/playground/claude/image_viewer_organizator`, then `sh h131.sh`; it tells you
+     when to start a tiles play from a media library organizer.
+  Report back: "done" (the answers are in h131.log).
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is

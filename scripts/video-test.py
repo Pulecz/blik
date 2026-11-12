@@ -2081,6 +2081,22 @@ def session_of(pid):
     return int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[3])
 
 
+def first_child(pid):
+    """The pid of `pid`'s first child as /proc lists it ("" while none, or once `pid` is gone)."""
+    try:
+        return Path(f"/proc/{pid}/task/{pid}/children").read_text().split()[0]
+    except (OSError, IndexError):
+        return ""
+
+
+def proc_state(pid):
+    """Field 3 of /proc/PID/stat, the state letter (Z a zombie); None when the pid is gone."""
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+    except (OSError, IndexError):
+        return None
+
+
 def rss_kb(pid):
     for line in Path(f"/proc/{pid}/status").read_text().splitlines():
         if line.startswith("VmRSS:"):
@@ -2109,7 +2125,8 @@ def tilesock_part(rig, kb):
     tile (its `shutdown`, its socket gone, its helper exits 0), as do q and its helper's end (SIGTERM
     or SIGKILL); a plain
     viewer refuses; the refused flags exit 2. Six helpers started at once into no window: one window in
-    a session of its own, six tiles; the window quits at its last tile's close. The helpers' memory.
+    a session of its own, six tiles; the window quits at its last tile's close. A helper SIGKILLed
+    before its tile opens: the window it started quits (T-251). The helpers' memory.
     Helpers with `--tile-sound=all` (T-176): every tile unmuted, and a controller's mute holds."""
     drv = rig.driver_env()
     folder = SCRATCH / "tilesock"
@@ -2317,6 +2334,41 @@ def tilesock_part(rig, kb):
             r_.stop()
         # a window left by a failed run: its pid, proven this run's own by its scratch socket path
         for pid in own_window_pids(win2):
+            os.kill(pid, signal.SIGTERM)
+
+    # T-251: a helper SIGKILLed by its recorded pid as soon as it has forked the window it starts, before
+    # its tile opens (a media library organizer's kill of a helper slow to show its socket): that window had no tile and will
+    # get none, so it quits, within 1 s of the later of the helper's end and its own socket's start
+    win4 = folder / "w4.sock"
+    own4 = folder / "k1.sock"
+    k1 = Proc([str(BLIK), f"--tile-into={win4}", "--config", cfg, f"--input-ipc-server={own4}", str(clips[0])],
+              env)
+    try:
+        forked = wait_for(lambda: first_child(k1.proc.pid), 10, period=0.005)  # the fork, before its exec
+        k1.proc.kill()
+        t_kill = time.monotonic()
+        code_k = exit_code(k1.proc, 5)
+        wpid = int(forked) if forked else None
+        seen = {}
+
+        def window_gone():
+            if "up" not in seen and win4.exists():
+                seen["up"] = time.monotonic()
+            st = proc_state(wpid)
+            return st is None or st in ("Z", "X")
+
+        gone = wpid is not None and wait_for(window_gone, 10)
+        t_gone = time.monotonic()
+        late = round(t_gone - max(t_kill, seen.get("up", t_kill)), 2)
+        check("a helper SIGKILLed before its tile opens: the window it started quits (no tile), "
+              "within 1 s of the later of that end and the window's start",
+              code_k == -signal.SIGKILL and gone and late <= 1.0 and not own4.exists()
+              and wait_for(lambda: not win4.exists(), 2),
+              (code_k, wpid, gone, late, "up seen" if "up" in seen else "up not seen", win4.exists()))
+    finally:
+        k1.stop()
+        # a window left by 0.6.88 or a failed run: its pid, proven this run's own by its scratch socket path
+        for pid in own_window_pids(win4):
             os.kill(pid, signal.SIGTERM)
 
     # T-176, D-230: helpers with --tile-sound=all start a window whose tiles all play their sound;
@@ -3135,7 +3187,7 @@ def tilehttp_part(rig, kb):
     helper 1 ends and its token is revoked, tile 2 loads a new URL on its own; a helper with no header
     sends none (refused). Tile 1's `--image-display-duration=inf` holds picture 1 while tile 2's own 1 s
     moves on, and a tile with none keeps mpv's default (5 s); `loop-file inf` set on a tile's socket keeps
-    a GIF on entry 1."""
+    a GIF on entry 1. T-252: the header set over a view tile's and a plain window's socket instead."""
     import http.server
     import threading
 
@@ -3150,7 +3202,7 @@ def tilehttp_part(rig, kb):
                     "testsrc2=size=320x180:rate=10:duration=1", str(gif)], check=True, stdin=subprocess.DEVNULL)
     # each URL name maps to a picture; the first letter names the tile it is for (a, b, c)
     blobs = {"a1": "red.png", "a2": "blue.png", "b1": "green.png", "b2": "red.png", "b3": "blue.png",
-             "b9": "green.png", "c1": "red.png"}
+             "b9": "green.png", "c1": "red.png", "d1": "green.png", "e1": "blue.png"}
     valid = {"Bearer tok-a", "Bearer tok-b"}
     log = []  # (monotonic s, blob name, the Authorization header or "", status)
     lock = threading.Lock()
@@ -3264,6 +3316,37 @@ def tilehttp_part(rig, kb):
         check("set_property loop-file inf on a tile's socket keeps a 1 s GIF on entry 1 over 2.5 s; off, it moves on",
               r_loop.get("error") == "success" and started and pos_held == 0 and moved4,
               (r_loop, started, pos_held, t4.get("playlist-pos")))
+        # T-252 (a media library organizer T-753, the credential off argv): `set_property http-header-fields` before the first
+        # loadlist on a view tile's socket and a plain window's; the next http:// read carries it, and the
+        # value shows in no argv and no blik line (the detail prints statuses only)
+        sock_tok = f"Bearer tok-s{os.getpid()}"
+        with lock:
+            valid.add(sock_tok)
+        (folder / "d.txt").write_text(base + "d1\n")
+        (folder / "e.txt").write_text(base + "e1\n")
+        vsock, psock = folder / "v5.sock", folder / "p.sock"
+        hv = Proc([str(BLIK), f"--tile-into={win}", "--tile-view", "--config", cfg, f"--input-ipc-server={vsock}",
+                   str(folder / "red.png")], env)
+        pw = Proc([str(BLIK), "--verbose", "--config", cfg, f"--input-ipc-server={psock}", str(folder / "red.png")],
+                  env)
+        procs.extend([hv, pw])
+        res = {}
+        for name, sock, lst, prefix in (("view tile", vsock, "d.txt", "d"), ("plain window", psock, "e.txt", "e")):
+            wait_for(lambda: sock.exists(), 10)
+            ip = dial(sock)
+            r_set = ip.cmd("set_property", "http-header-fields", f"Authorization: {sock_tok}")
+            r_list = ip.cmd("loadlist", str(folder / lst), "replace")
+            got = wait_for(lambda: seen(prefix), 8) or []
+            res[name] = (r_set.get("error"), r_list.get("error"), [(au == sock_tok, st) for au, st in got])
+        argvs = [Path(f"/proc/{p_}/cmdline").read_bytes() for p_ in own_window_pids(win)]
+        argvs += [Path(f"/proc/{pr.proc.pid}/cmdline").read_bytes() for pr in (hv, pw) if pr.proc.poll() is None]
+        leaked = any(sock_tok.encode() in a_ for a_ in argvs) or any(sock_tok in x for pr in procs for x in pr.out)
+        check("T-252: set_property http-header-fields on a view tile's and a plain window's socket answers "
+              "success; the next http:// read carries it (200); the value in no argv and no blik line",
+              len(res) == 2 and all(e_ == "success" and l_ == "success" and got_ and all(c_ and st == 200
+                                                                                 for c_, st in got_)
+                                    for e_, l_, got_ in res.values()) and not leaked,
+              (res, "the value shown" if leaked else "the value nowhere"))
         for ip in ipcs:
             ip.cmd("quit")
         wait_for(lambda: not own_window_pids(win), 8)
@@ -3328,9 +3411,13 @@ def arustiles_part(rig, kb):
     or whole tile black" (2026-11-10), the look of H-112's view tile, on PLAIN tiles. a media library organizer's launch
     (a media library organizer internal/mpv/mpv.go blikTileArgs, blikArgs, the open sequence): three helpers within 0.15 s with
     no file, each `--tile-into=WIN --tile-sound=all --input-ipc-server=OWN --image-display-duration=inf
-    --keys=mpv`, then `loadlist` on each tile's socket of a local `.pl` file holding the clip's
-    http:// URL (a media library organizer's own list file; the server answers 0.3 s late, with Range as Go's
-    ServeContent), then `blik-tiles-layout best`. A plain blik beside halves
+    --keys=mpv`, then one `loadlist ... replace` on each tile's socket of a local `.pl` file holding the
+    clip's local path (a media library organizer's handoff of 2026-11-12: videos go as paths, pictures as http:// /blob/
+    URLs in view tiles, `arustiles_view`, whose server answers 0.3 s late with Range as Go's
+    ServeContent), then `blik-tiles-layout best`. a media library organizer kills a helper whose socket is not there in
+    5 s and retries into a new window: in the first combination the first helper, into a window of
+    its own, is SIGKILLed at its fork, and no window of its may stay beside the tiles (T-251). A
+    plain blik beside halves
     the screen (the owner's browser), then closes (a media library organizer's retile). The window is started here with the
     helpers' flags and --verbose, so its lines give the cells; a helper starts it the same way otherwise.
     Portrait clips at the owner's three sizes, H.264 and HEVC, with and without an mpv profile. Each
@@ -3425,6 +3512,16 @@ def arustiles_part(rig, kb):
                 n = Proc([str(BLIK), "--config", cfg, str(pic)], env)
                 procs.append(n)
                 wait_for(lambda: focused_pid(drv) == n.proc.pid, 10)
+                win0 = folder / f"w0-{codec}-{int(profile)}.sock"
+                if (codec, profile) == combos[0]:
+                    # a media library organizer's slow-start kill: the play's first helper starts its window, dies before its
+                    # tile opens, and the retry goes into a new window (`win`, below)
+                    k0 = Proc([str(BLIK), f"--tile-into={win0}", f"--input-ipc-server={folder / 'k0.sock'}",
+                               *flags], env)
+                    procs.append(k0)
+                    wait_for(lambda: first_child(k0.proc.pid), 10, period=0.005)
+                    k0.proc.kill()
+                    exit_code(k0.proc, 5)
                 w = Proc([str(BLIK), "--verbose", "--tiles", f"--input-ipc-server={win}", *flags], env)
                 procs.append(w)
                 wait_for(lambda: win.exists(), 5)
@@ -3438,7 +3535,7 @@ def arustiles_part(rig, kb):
                     ip = Ipc(socks[k - 1], timeout=10)
                     ipcs.append(ip)
                     pl = folder / f"mpv-{codec}-{int(profile)}-{k}.pl"
-                    pl.write_text(f"{base}{codec}-{k}.mkv\n")
+                    pl.write_text(f"{folder / f'{codec}-{k}.mkv'}\n")
                     r = ip.cmd("loadlist", str(pl), "replace")
                     if r.get("error") != "success":
                         print(f"      loadlist on tile {k}: {r}", flush=True)
@@ -3455,13 +3552,17 @@ def arustiles_part(rig, kb):
                 alone = shots(w, cells2) if up else []
                 _, _, ww, wh = window_rect(drv, w.proc.pid)
                 name = f"{codec}, {'the a media library organizer profile (hwdec=vaapi)' if profile else 'no profile'}"
-                check(f"a media library organizer's launch, portrait {codec} clips over http, a window beside: every tile's clip "
-                      f"area at least 90 % lit on four shots ({name})",
+                check(f"a media library organizer's launch, portrait {codec} clips as local paths, a window beside: every tile's "
+                      f"clip area at least 90 % lit on four shots ({name})",
                       up and len(beside) == 4 and min(min(r) for r in beside) >= 0.9,
                       (up, sizes, [tuple(int(v) for v in c) for c, _ in cells], beside))
                 check(f"... and after the window beside closes (a retile), at least 90 % lit ({name})",
                       up and len(alone) == 4 and min(min(r) for r in alone) >= 0.9,
                       (f"{ww}x{wh}", [tuple(int(v) for v in c) for c, _ in cells2], alone))
+                if (codec, profile) == combos[0]:
+                    left = own_window_pids(win0)
+                    check("T-221, T-251: the helper a media library organizer killed before its tile opened left no tiles window "
+                          "beside the play (an empty one reads as a black tile)", not left, left)
                 hw = [ip.get("hwdec-current") for ip in ipcs]
                 print(f"      hwdec-current per tile: {hw}", flush=True)
                 if NOTES:
@@ -3481,6 +3582,9 @@ def arustiles_part(rig, kb):
                     ip.close()
                 for pr in reversed(procs):
                     pr.stop()
+                # a window 0.6.88 left: its pid, proven this run's own by its scratch socket path
+                for pid in own_window_pids(win0):
+                    os.kill(pid, signal.SIGTERM)
         arustiles_view(rig, folder, base, cfg, pic)
     finally:
         server.shutdown()
@@ -3668,7 +3772,8 @@ def tilechurn_part(rig, kb):
         lists.append([str(clips[i % len(clips)]) for i in range(files)])
     mpvdir = folder / "mpv"
     mpvdir.mkdir()
-    (mpvdir / "mpv.conf").write_text("[a media library organizer]\nhwdec=vaapi\n")
+    # CHURN_HWDEC=no tells libmpv's vaapi path from its software one (T-253); a media library organizer's profile is vaapi
+    (mpvdir / "mpv.conf").write_text(f"[a media library organizer]\nhwdec={os.environ.get('CHURN_HWDEC', 'vaapi')}\n")
     pic = folder / "beside.jpg"
     os.link(PICS / "cc0-camera-01.jpg", pic)
     cfg = str(config("tilechurn"))
@@ -3729,8 +3834,13 @@ def tilechurn_part(rig, kb):
               (up, f"reshapes per tile {changes}", f"tile 4 decoder opens {shape_opens}",
                f"opens per tile {[o for _s, o, _l in got]}", f"{ended - settled:.1f} s"))
         lits = [[v for _sz, v in lt] for _s, _o, lt in got]
+        # T-253: a dark sample's own line and the one read again at the next render (numbers only)
+        dark = [f"t{k}: {ln.split('blik: ', 1)[1]}" for k, lg in enumerate(logs, 1) if lg.exists()
+                for ln in lg.read_text(errors="replace").splitlines()
+                for m in [re.search(r"blik: render \d+x\d+ lit ([0-9.]+) ([0-9.]+) ([0-9.]+)", ln)]
+                if m and (min(float(m.group(i)) for i in (1, 2, 3)) < 0.9 or "again" in ln)]
         check("T-222: ... every lit sample of each tile's log at least 0.9, at least one per tile",
-              up and all(lt and min(lt) >= 0.9 for lt in lits), lits)
+              up and all(lt and min(lt) >= 0.9 for lt in lits), (lits, dark) if dark else lits)
         good = [sum(1 for row in shots if len(row) > k and row[k] >= 0.9) for k in range(3)]
         check("T-222: ... tiles 1-3 at least 90 % lit on three of four shots", up and min(good) >= 3,
               (good, shots))

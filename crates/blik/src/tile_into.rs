@@ -160,11 +160,13 @@ pub fn run(
 
 /// Start the tiles window in a session of its own (it outlives this helper and its terminal) and wait
 /// until a window answers on `window`: this one, or the one another helper started at the same moment
-/// (the loser's bind refuses a socket that answers, and it exits).
+/// (the loser's bind refuses a socket that answers, and it exits). The window gets this helper's pid
+/// (`--tile-starter`, T-251): a helper killed before its tile opens leaves no empty window behind.
 fn start_window(window: &Path, args: &[String], verbose: bool) -> Result<UnixStream, String> {
     let exe = std::env::current_exe().map_err(|e| format!("cannot find blik itself: {e}"))?;
     let mut cmd = Command::new(exe);
     cmd.args(args)
+        .arg(format!("--tile-starter={}", std::process::id()))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
