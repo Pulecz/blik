@@ -5327,9 +5327,9 @@ def clipsync_part(rig, kb):
 
 def clipzoom_part(rig, kb, ptr):
     """T-218: a clip screen's one view and the flash. Screen 1 holds the band source three times and a CRF 35
-    encode, paused. Alt++ ten times (2x) and ten more (4x) zoom every tile about its centre: at flat sample
-    points of each tile the picture is its own unzoomed picture at the source point c + (r - c) / 2^z, and the
-    source's three tiles show alike; Alt+BS gives the unzoomed picture back. Ctrl+wheel ten notches over a
+    encode, paused. Alt++ ten times (2x) and ten more (4x) zoom every tile about its centre: over a grid of
+    each tile the picture is its own unzoomed picture at the source point c + (r - c) / 2^z, at least twice as
+    close as at a zoom 0.2 lower (T-247), and the source's three tiles show alike; Alt+BS gives the unzoomed picture back. Ctrl+wheel ten notches over a
     point of tile 2 zooms every tile 2x about that point (the same place in each tile); a Ctrl+drag pans every
     tile by the drag. Holding `b` on the encode's tile shows the reference's picture in its place, its own
     again on release; `b` never reaches the tile's mpv (its `deband` stays off)."""
@@ -5376,51 +5376,36 @@ def clipzoom_part(rig, kb, ptr):
         x, y, w, h = rect
         return x + s[0] * w, y + s[1] * h
 
-    def edges(g, ww, rect, share, axis):
-        """Tile shares of the strong luma steps along the tile's row (axis 0) or column (axis 1) at `share`, clear
-        of the focus outline and of mpv's OSC at a tile's bottom."""
-        x, y, w, h = rect
-        n = int(w if axis == 0 else h)
+    def rgb(g, ww, x, y):
+        """The RGB at window pixel (x, y) of a grab, read bilinearly between its four pixels."""
+        x0, y0 = int(x), int(y)
+        fx, fy = x - x0, y - y0
+        a, b = (y0 * ww + x0) * 3, ((y0 + 1) * ww + x0) * 3
+        return [g[a + k] * (1 - fx) * (1 - fy) + g[a + 3 + k] * fx * (1 - fy) + g[b + k] * (1 - fx) * fy
+                + g[b + 3 + k] * fx * fy for k in range(3)]
 
-        def lum(k):
-            a, b = (x + k, y + share * h) if axis == 0 else (x + share * w, y + k)
-            o = (int(b) * ww + int(a)) * 3
-            return sum(g[o:o + 3]) / 3
-        vals = [lum(k) for k in range(n)]
-        lo, hi = int(0.05 * n), int(0.9 * n)
-        out, k = [], lo
-        while k < hi:
-            if abs(vals[k + 2] - vals[k - 2]) > 80:
-                j = k
-                while j < hi and abs(vals[j + 2] - vals[j - 2]) > 80:
-                    j += 1
-                out.append((k + j) / 2 / n)
-                k = j + 1
-            else:
-                k += 1
-        return out
-
-    def matches(g0, g1, ww, rect, centre, z, shift=(0.0, 0.0)):
-        """(matched, edges): of the strong edges along five rows and five columns of the zoomed grab `g1`, those
-        with an edge of the unzoomed `g0` within 3 of g0's pixels at the source point centre + (r - centre -
-        shift) / 2^z (shares of the tile). An edge is placed to a pixel, where a flat colour area matches at any
-        zoom (a grab at 0.8 passed for 1.0 that way)."""
+    def misfit(g0, g1, ww, rect, centre, z, shift=(0.0, 0.0)):
+        """The mean RGB difference between the grab `g1` at the points r of a 36 x 26 grid of the tile (x 0.15
+        to 0.85, y 0.25 to 0.75: clear of the label plate, the status plate and the focus outline) and the
+        earlier grab `g0` at the source point centre + (r - centre - shift) / 2^z, read between g0's pixels
+        (shares of the tile; a source point under a plate is left out). On desktop's grabs of six runs it was
+        3.1-5.6 at the zoom blik showed and 12.6 or more at 0.2 off; a grab taken before the 4x frame was on
+        screen (3.7x) gave 9.5 at 4x and 7.8 at 3.48x. It reads the whole picture: the edges
+        this check read before (T-247) were mostly the barcode band's, whose bottom edge is the tile's centre and
+        stays put at every zoom, and testsrc2's noise squares, split into more steps at 2x than at 1x."""
         x, y, w, h = rect
-        good = n = 0
-        for axis, size in ((0, w), (1, h)):
-            o = 1 - axis
-            for share in (0.2, 0.35, 0.5, 0.65, 0.8):
-                s_line = centre[o] + (share - centre[o] - shift[o]) / 2 ** z
-                if not 0.1 < s_line < 0.9:
+        tot = n = 0
+        for i in range(36):
+            for j in range(26):
+                r = (0.15 + 0.02 * i, 0.25 + 0.02 * j)
+                s = [centre[k] + (r[k] - centre[k] - shift[k]) / 2 ** z for k in (0, 1)]
+                if not (0.1 < s[0] < 0.9 and 0.2 < s[1] < 0.8):
                     continue
-                e0 = edges(g0, ww, rect, s_line, axis)
-                for e1 in edges(g1, ww, rect, share, axis):
-                    s = centre[axis] + (e1 - centre[axis] - shift[axis]) / 2 ** z
-                    if not 0.08 < s < 0.88:
-                        continue
-                    n += 1
-                    good += any(abs(s - f) * size <= 3 for f in e0)
-        return good, n
+                p1 = rgb(g1, ww, x + r[0] * w, y + r[1] * h)
+                p0 = rgb(g0, ww, x + s[0] * w, y + s[1] * h)
+                tot += sum(abs(a - c) for a, c in zip(p1, p0)) / 3
+                n += 1
+        return round(tot / n, 1) if n >= 200 else None
 
     def alike(g, ww, ra, rb):
         """The largest mean difference over the sample points of two tiles (7x7 patches)."""
@@ -5428,17 +5413,18 @@ def clipzoom_part(rig, kb, ptr):
                    for r in points)
 
     def zoomed(g0, ww, rects, centre, z, shift=(0.0, 0.0)):
-        """Each source tile (1, 2, 4) and the encode's (3): its share of flat points that match."""
+        """A new grab and each tile's misfit against `g0` at that zoom: the source tiles (1, 2, 4), the encode's (3)."""
         g1, _, _ = grab()
-        res = [matches(g0, g1, ww, r, centre, z, shift) for r in rects]
+        res = [misfit(g0, g1, ww, r, centre, z, shift) for r in rects]
         return g1, res
 
     def all_match(res):
-        return all(n >= 6 and good >= 0.9 * n for good, n in res)
+        """Every tile shows g0's picture at the zoom asked: a misfit of at most 8 (3.1-5.6 measured)."""
+        return all(d is not None and d <= 8.0 for d in res)
 
-    def none_match(res):
-        """The control: the same grab against a zoom 0.2 off matches at most half its edges in every tile."""
-        return all(good <= 0.5 * n for good, n in res)
+    def none_match(res, control):
+        """The control: the same grab against a zoom 0.2 off misfits at least twice as much in every tile."""
+        return all(c is not None and d is not None and c >= 2 * d for d, c in zip(res, control))
 
     try:
         wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ up")) == 4 and len(tile_rects(b)[2]) == 4, 20)
@@ -5456,20 +5442,21 @@ def clipzoom_part(rig, kb, ptr):
                 tap("alt+shift+equal")
             want = f"blik: clip view zoom {z:.2f} pan 0.000 0.000"
             line = wait_for(lambda: want in b.out[n0:], 5)
-            got = [None]
+            got = [None, None, None]
 
             def ready():
+                # the frame at the zoom asked is on screen: a grab before it (3.7x for 4x) fits a lower zoom
                 got[0] = zoomed(g0, ww, rects, (0.5, 0.5), z)
                 g1 = got[0][0]
-                got.append(max(alike(g1, ww, rects[0], rects[k]) for k in (1, 3)))
-                return all_match(got[0][1]) and got[-1] <= 3
+                got[1] = max(alike(g1, ww, rects[0], rects[k]) for k in (1, 3))
+                got[2] = [misfit(g0, g1, ww, r, (0.5, 0.5), z - 0.2) for r in rects]
+                return all_match(got[0][1]) and got[1] <= 3 and none_match(got[0][1], got[2])
             wait_for(ready, 4)
-            g1 = got[0][0]
-            control = [matches(g0, g1, ww, r, (0.5, 0.5), z - 0.2) for r in rects]
-            out.append((label, line, got[0][1], got[-1], "control", control))
+            out.append((label, line, got[0][1], got[1], "control", got[2]))
         check("clipzoom: Alt++ zooms every tile about its centre at 2x and 4x, the same source pixel at the "
               "same place, the source's three tiles alike (a zoom 0.2 off fails the same grab)",
-              all(line and all_match(res) and same <= 3 and none_match(c) for _, line, res, same, _, c in out), out)
+              all(line and all_match(res) and same <= 3 and none_match(res, c) for _, line, res, same, _, c in out),
+              out)
         n0 = tap("alt+BackSpace")
         reset = wait_for(lambda: "blik: clip view zoom 0.00 pan 0.000 0.000" in b.out[n0:], 5)
         back = [None]
@@ -5516,7 +5503,7 @@ def clipzoom_part(rig, kb, ptr):
         def panned():
             g2, _, _ = grab()
             # the picture moved by the drag: g2 at r is gq at r - shift, at the same zoom
-            got[0] = [matches(gq, g2, ww, r, (0.5, 0.5), 0, shift) for r in rects]
+            got[0] = [misfit(gq, g2, ww, r, (0.5, 0.5), 0, shift) for r in rects]
             return all_match(got[0])
         if not wait_for(panned, 4):
             # the two grabs for a look: the band clips are the part's own synthetic pictures

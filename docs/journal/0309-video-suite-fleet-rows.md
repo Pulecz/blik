@@ -1,8 +1,8 @@
 # 0309 - The video suite's fleet rows: the collage's load alone, uosc on the fleet box, clipzoom at 2x
 
 - **Date:** 2026-11-12
-- **Commits:** (this) the collage's load part, uosc and thumbfast shipped, the NOTE lines; the
-  results below in a later commit
+- **Commits:** 21a286a (the collage's load part, uosc and thumbfast shipped, the NOTE lines);
+  (this) clipzoom's zoom check; the results below in a later commit
 - **Tier:** 2
 - **Decisions:** D-299 (new); D-290 (a part's timing bar judged alone), D-294 (the suites on
   testpc)
@@ -39,6 +39,26 @@ the fleet wrapper ships uosc's 40 files and `thumbfast.lua` with the payload (D-
 `BLIK_THUMBFAST`. A part that is skipped because a tool or file is missing now prints a `NOTE`
 line, which installed-test shows like a PASS or a FAIL.
 
+**clipzoom at 2x on desktop (T-247).** The part checks that Alt++ zooms every tile of a clip
+screen about its centre. It compared the strong edges (sharp brightness steps) along a few rows
+and columns of the zoomed grab with the edges of the unzoomed grab at the matching place. On
+desktop the 2x check failed every run: 10 of 13 edges placed, the bar 90 %. blik was right; the
+check was not:
+- The 3 misses sat inside testsrc2's noise squares. At 2x the detector sees several separate
+  steps in that noise; at 1x it merges them into one run, so they have no partner.
+- With noise steps filtered out, 2 of 6 runs failed the other way. The edges left were mostly
+  the barcode band's (the clip's frame number, across the picture's middle), and the band's
+  bottom edge is the tile's centre, which stays put at any zoom. So the control (the same grab
+  against a zoom 0.2 off, which must fail) passed too.
+- In one of those runs the "4x" grab was taken at 3.7x, before blik's 4x frame was on screen.
+
+The check now reads the whole picture: over a 36 x 26 grid of each tile, the mean colour
+difference between the zoomed grab and the unzoomed grab read at the source point (a "misfit").
+At the zoom blik shows it is 3.1-5.6; at 0.2 off it is 12.6 or more; the early 3.7x grab gave
+9.5. A tile passes at a misfit of at most 8, and Alt++ also needs the control at least twice as
+large. The wait for the zoomed picture now ends only when both hold, so it waits for the frame at
+the asked zoom.
+
 ## Concepts explained
 - **A solo part.** The video suite splits its parts over four headless rigs to finish in about
   two minutes. A check that times something (frame gaps, dropped frames, CPU) then measures the
@@ -53,6 +73,8 @@ line, which installed-test shows like a PASS or a FAIL.
   `THUMBFAST` from the environment; the NOTE lines.
 - `scripts/fleet-installed-test.sh` - the plugins' `--ship` pairs and the two variables on the
   box.
+- `scripts/video-test.py` `clipzoom_part` - `misfit` and its bilinear read `rgb` in place of
+  `edges` / `matches`; the Alt++ wait reads the control.
 
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** the six-cell load phase alone measures blik, not the box. **Would break if:** a
@@ -63,6 +85,10 @@ line, which installed-test shows like a PASS or a FAIL.
   **DESIGN bet:** D-299.
 - **Assumed:** the suite's 150 s budget holds with one more solo part. **Would break if:** the
   three runs below pass it; then the budget is the owner's to rule.
+
+- **Assumed:** a misfit of at most 8 and a control twice as large hold on other boxes' rig sizes.
+  **Would break if:** a box's tile is much smaller (fewer pixels per source pixel, a larger
+  misfit at the right zoom); testpc's three runs below test it.
 
 ## Results
 (filled in by the results commit)
