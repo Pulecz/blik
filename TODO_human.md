@@ -22,12 +22,12 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-136** (2026-11-13, T-264, T-266) Install blik 0.6.93 and run its script. 0.6.93 answers every
+- **H-136** (2026-11-13, T-264, T-266) Install blik 0.6.94 and run its script. 0.6.94 answers every
   socket request a media library organizer makes of a video off blik's window thread (a video under a media library organizer starts at
   once, not after 0.2-0.6 s), and the clip compare keeps the frames it drew, so `,` back to one
   of them comes at once. The script checks the version, asks whether a media library organizer still controls blik as
   before, then opens two frame-numbered clips: Space, five `.`, five `,`, play, stop, five `,`.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.93-1-x86_64.pkg.tar.zst`
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.94-1-x86_64.pkg.tar.zst`
   2. `cd ~/playground/claude/image_viewer_organizator && sh h136.sh`
   Report back: "done" (h136.log holds the answers and the counts).
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
