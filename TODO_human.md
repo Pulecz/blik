@@ -25,8 +25,8 @@ Report back "done", plus anything that looked wrong.
 - **H-132** (2026-11-13, T-221) The video from a media library organizer that h131 found broken 3 times of 4: four
   plays, one at a time, each play's own tile logs digested as numbers next to your answer (fine or
   broken, and what it looked like). The script prints no file name, path or command line.
-  1. In a terminal, `sh ~/playground/claude/image_viewer_organizator/h132.sh`; it tells you when to
-     start and close each play in a media library organizer.
+  1. In a terminal, `cd ~/playground/claude/image_viewer_organizator`, then `sh h132.sh`; it tells you
+     when to start and close each play in a media library organizer.
   Report back: "done" (the answers and digests are in h132.log).
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit

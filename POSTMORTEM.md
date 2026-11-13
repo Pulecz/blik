@@ -60,6 +60,12 @@ Durable takeaways. Candidate hard-rules for CLAUDE.md.
 - Lesson: a count an owner test checks has a lower bound that proves the thing ran (a count of 0 is a
   NOTE, never ok); a sibling handoff path is `../<sibling>` from this repo's root, checked to be a git
   repo before writing.
+- Then h132.sh itself failed for the owner: `sh h132.sh` from the repo root printed `sh: h132.sh: No such
+  file or directory`, since the script cd'd into ~/tmp/blik_test/h132 and re-ran itself as `sh "$0"`; the
+  replay had only used the absolute path. The owner: "there is no h132 fool". Fix: the script resolves its
+  own path (`readlink -f "$0"`) before the cd, replayed from the repo root, from home and by absolute
+  path. Lesson: an hNN.sh is replayed the way the owner starts every one, `sh hNN.sh` from the repo root,
+  besides the way its H-n names.
 
 ## 2026-11-11 - a clip screen shown again ran from frame 0 to its frame on the owner's screen (short)
 - What failed: 0.6.87's package showed a clip screen's return as its first frame and a run up to
