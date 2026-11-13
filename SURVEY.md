@@ -211,6 +211,26 @@ Searches in DESIGN 1. D-183 names the three to measure beside mpv; the rest are 
 - Clapper, Dragon Player, Showtime, Totem, Parole, SMPlayer, MPlayer, Kodi (the Arch
   packages) (R); OpenBenchmarking's mpv test profile (unsynchronized 1080p decode fps) (R).
 
+## libmpv embedders (searched 2026-11-13, T-257, D-306)
+Searches in DESIGN 1. (R) = named, not read yet. How each draws: RESEARCH_libmpv.md section 10.
+- Celluloid (celluloid-player/celluloid, GTK 4) - READ 2026-11-13 at b40b26a (celluloid-model.c,
+  celluloid-controller.c): GtkGLArea's framebuffer on the main thread, no wait for the shape.
+- mpvqt (invent.kde.org libraries/mpvqt, Haruna's libmpv item) - READ 2026-11-13 at 8a4d1ae
+  (src/mpvrenderer.cpp): Qt Quick's render thread, a new framebuffer object per size.
+- qimgv (easymodo/qimgv, Qt 6 image viewer, video through libmpv; the owner's repo has it as
+  `custom/qimgv`) - READ 2026-11-13 at 3127a2d (plugins/player_mpv/src/mpvwidget.cpp): the
+  closest to blik in kind; renders by hand while minimized against vo_libmpv's timeout.
+- ImPlay (tsl0922/ImPlay, ImGui + GLFW) - READ 2026-11-13 at 3f00139 (source/window.cpp,
+  player.cpp, mpv.cpp): its own video thread, one context under a mutex, storage respecified
+  in place before every render, `report_swap` after the UI's swap.
+- media-kit (media-kit/media-kit, Flutter; Harmonoid's player) - READ 2026-11-13 at c533e44
+  (media_kit_video/linux/video_output.cc, texture_gl.cc): an isolated EGL context per player, an
+  EGLImage to Flutter, a new framebuffer and texture per size.
+- mpv-examples (mpv-player/mpv-examples) - READ 2026-11-13 at e0d1a84 (libmpv/sdl/main.c).
+- mpv.net (Windows, mpv's own window), mpv-android, REX-Player (Android), KikoPlay, harmonoid
+  (on media-kit), betterplayer (Flutter), baka-mplayer (Arch extra), stax76/awesome-mpv (a list)
+  (R).
+
 ## Several videos in one window (searched 2026-11-06, T-160 S27)
 Searches in DESIGN 1. (R) = named, not read yet. None found plays several libmpv render
 contexts in one window; S27 measures that path itself.
@@ -273,7 +293,12 @@ several encodes of one scene in step, the owner picks.
   screen under the mouse, its own decoders kept in step (`AVSync.cc`), VMAF and frame-size
   plots. Take nothing new beyond video-compare's; its own decoders, as video-compare.
 - HMS97/VideoComparisonTool (Python): zoom, a top-down and a vertical flash (R).
-- ugai/narabemi (C#): side-by-side video comparison (R).
+- ugai/narabemi (C# / WPF, MIT, FFmpeg 4.4, Windows) - READ 2026-11-13 (its README): "Video
+  playback synchronization is not frame-accurate, not perfect".
+- vork/Framewise (macOS, Swift / Metal / AVFoundation), SuTanTank/VideoCompare,
+  jfleezy23/frame-player (WPF / Avalonia), jayriddle warpdiff (a web page), kacperkan's
+  video-comparison demo (Hugging Face, cached frame navigation), Supra Player and GrayMeta Compar
+  Pro (commercial) (R), named by the 2026-11-13 search (T-257).
 - simpajj/comp-r, happyh/video-comparison-tool (JavaScript, a browser): two videos with a width
   slider (R).
 - vMyth/video-compare (Tauri, React, FFmpeg): synchronized playback, trim, side-by-side export

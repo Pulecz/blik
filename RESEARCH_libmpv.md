@@ -8,7 +8,8 @@ mpv 0.41 headers and package, mpv v0.41.0's source in ../mpv_tweaking/sources/mp
 registry; the rest marked UNVERIFIED). Changelog:
 - 2026-11-13: T-257 (D-306): mpv's source per issue blik hit (section 7), how mpv steps back
   (section 8), what an own path replaces (section 9); master still has no Vulkan or libplacebo
-  render type (section 2's UNVERIFIED for master answered). blik: no line flips.
+  render type (section 2's UNVERIFIED for master answered). How six other embedders draw (section 10).
+  blik: no line flips.
 - 2026-11-02: ffmpeg_'s handoff (2026-11-01): mpv master `add72571ea` adds a Direct3D 11
   render type and still has no Vulkan or libplacebo one, so section 2's "two render types,
   `vo=gpu`'s renderer" holds past 0.41 on Linux. Its offer to place the rare artifacts
@@ -251,3 +252,49 @@ changes requested 2026-01-12 and its 0.42 milestone removed; RFC #18607 is open.
   serve (`seek`, `frame-step`, `frame-back-step`, `pause`, `speed`, `ab-loop-*`, `time-pos`,
   `playlist-pos` ...), input.conf's commands for those keys: M.
 - Not needed on that path: subtitles, scripts, EDL, ytdl, streaming (they stay libmpv's, D-306).
+
+## 10. How other libmpv embedders draw (T-257; read 2026-11-13 from their repositories)
+Clones in `reference/` (read only): celluloid b40b26a, mpvqt 8a4d1ae (Haruna's), qimgv 3127a2d,
+ImPlay 3f00139, media-kit c533e44, mpv-examples e0d1a84. Per embedder: the target, the first
+draw, the thread, the GL context, the pacing.
+- **Celluloid (GTK 4).** Target: whatever framebuffer GtkGLArea has bound at its render signal
+  (`glGetIntegerv(GL_FRAMEBUFFER_BINDING)`), at the area's size, from the first render; it never
+  waits for the video's shape (celluloid-model.c:1250-1270, celluloid-controller.c:488-502).
+  Thread and context: GTK's main thread, GtkGLArea's context. Pacing: the update callback queues
+  a high-priority idle on the main thread, which calls `mpv_render_context_update` and queues a
+  render on `UPDATE_FRAME` (celluloid-model.c:657-679). No `report_swap`, no
+  `BLOCK_FOR_TARGET_TIME` (so each render may block up to `video-timing-offset`).
+- **mpvqt (Haruna, KDE).** A `QQuickFramebufferObject`: Qt makes a new framebuffer object for
+  each size (`createFramebufferObject`), mpv renders into it on Qt Quick's render thread, not the
+  GUI thread; the update callback asks Qt for an update (mpvrenderer.cpp). No `report_swap`.
+- **qimgv (an image viewer with mpv video, the closest to blik in kind; plugin player_mpv).**
+  A `QOpenGLWidget`: `paintGL` renders into Qt's widget framebuffer on the GUI thread; the update
+  callback schedules `update()`. While the window is minimized it renders by hand, because "this
+  confuses mpv's render API, and may lead to small occasional freezes due to video rendering
+  timing out" (plugins/player_mpv/src/mpvwidget.cpp:137-150): the same vo_libmpv 200 ms timeout
+  blik met (section 7).
+- **ImPlay (ImGui + GLFW).** A video thread of its own renders mpv into its own framebuffer when
+  `mpv_render_context_update` reports a frame; the UI loop draws ImGui and swaps, then calls
+  `report_swap` (window.cpp:109-121, player.cpp:155-170). ONE GL context for both threads, taken
+  under a mutex (`ContextGuard`). It respecifies its texture's storage with `glTexImage2D` on the
+  same texture and framebuffer before EVERY render, from the first one (player.cpp:180-192): an
+  in-place storage change alone does not break libmpv on its path (cf. T-258).
+- **media-kit (Flutter; its Linux GL path, 2026-08).** Its own EGL context per player, "NOT
+  shared with Flutter" so that GL state cannot leak between them (video_output.cc:175-200); mpv
+  renders into a framebuffer and texture of that context, exported to Flutter's context as an
+  EGLImage. A size change makes a new framebuffer and texture and deletes the old ones
+  (texture_gl.cc:150-195); renders pass `BLOCK_FOR_TARGET_TIME` (texture_gl.cc:247).
+- **mpv's SDL example.** `ADVANCED_CONTROL` on, one thread: the main loop renders into the
+  window's framebuffer 0 when the update says `UPDATE_FRAME`, then swaps
+  (mpv-examples libmpv/sdl/main.c:85, 120-197).
+- **Against blik's way** (one GL context shared with egui on the window thread, a texture per core
+  registered with egui, D-179, D-305): nobody else waits for the video's shape before the first
+  draw (blik's 0.6.90-0.6.91 did, the cause of the 200 ms start, D-305); media-kit isolates
+  mpv's GL state in a context of its own, the smaller rewrite D-306 put after the release; mpvqt
+  and ImPlay render off the GUI thread; Celluloid, qimgv and the SDL example render on it, as blik
+  does. None plays several cores in step, and none steps back other than through mpv's own
+  `frame-back-step`.
+- **Compare tools with their own decoders** (DESIGN 27, SURVEY): pixop/video-compare and
+  vivictpp keep a ring of decoded frames per input (vivictpp: 50, workers/DecoderWorker.hh:31)
+  and step back by moving a cursor inside it (vivictpp src/workers/FrameBuffer.cc:165-192); a
+  step past the ring seeks. That is the frame cache of T-260's own path.

@@ -79,6 +79,15 @@ repos` "video comparison tool", "compare encodes", "video-compare", "ab video co
 (nothing); read from their own repositories: pixop/video-compare (the closest in feature),
 RadCod3/ezcomp (the closest in method: libmpv), GNOME Identity, vivictorg/vivictpp. Rows: SURVEY
 "Compare encodes of one clip".
+2026-11-13, how libmpv embedders draw and step back (T-257, D-306): the web "libmpv render API
+embed OpenGL FBO separate render thread example 2026", "frame-accurate video comparison tool step
+backward frame cache open source side by side" and "mpv libmpv render API gpu-next vulkan support
+pull request" (PR #16818, RFC #18607); `pacman -Ss libmpv` (haruna, mpvqt, baka-mplayer, qimgv,
+mpv-git); `gh search repos "libmpv" --sort stars` and `gh search repos "libmpv render opengl"`
+(nothing); read from their own repositories: mpv v0.41.0 and master, celluloid, mpvqt, qimgv (the
+closest in kind: an image viewer with libmpv video), ImPlay and media-kit (the closest in method:
+a render thread, an isolated context), mpv-examples, vivictpp. Rows: SURVEY "libmpv embedders"
+and "Compare encodes of one clip".
 2026-11-10, colour management in the viewer (T-052, DESIGN 30): the web "image viewer color
 management embedded ICC profile convert to sRGB linux open source" and "glycin loupe color
 management ICC profile moxcms cicp"; `pacman -Ss 'colord|lcms2|loupe|glycin|gthumb|geeqie|qimgv|
