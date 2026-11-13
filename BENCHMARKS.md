@@ -86,6 +86,8 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-68 | 2026-11-08 | blik 0.6.73 (the package, /usr/bin/blik, sha256 bc18bd09...), the `i` overlay off, on, and on with `[plugins] wasm = false` | desktop headless rig | section "B-68, the `i` overlay's plugins on the window thread": 52-105 ms of the window thread per new picture with `i` on (tilt 33-85, assess 11-16, colours 5, screenshot 1-3, histogram 1-3), 0 with `i` off or `wasm = false` | 0263 |
 | B-67 | 2026-11-08 | blik with T-208 (bff4905's code, built from its tree before the commit, `just bench-build`), one window against a tiles window with four view tiles | desktop headless rig | section "B-67, four view tiles against one window": ten CC0 photos in each; VmRSS 206 MB one window, 208 and 212 MB four view tiles (1.01x, 1.03x; the four helpers 50 MB more), 0.0 % CPU at rest both | 0267 |
 | B-66 | 2026-11-08 | blik with T-164 (259ccf4's code, built from its tree before the commit, `just bench-build`), shift+o's folder pass, one worker against six (`[perf] thumb_workers` default) | desktop headless rig | section "B-66, the sharpness pass on the CC0 camera set": 10 photos (4864 x 3648) in 162 ms on six workers (705 on one), about 16 ms of wall time a photo, the page cache cold or warm alike; the window thread's work at most 1.1 ms a frame meanwhile; the pass's number within 0.989-1.034 of the full decode's 512 px copy, the same order | 0263 |
+| B-74 | 2026-11-13 | blik 0.6.92 (the package, /usr/bin/blik) vs mpv 0.41.0 vs Celluloid vs Haruna, `video-bench.py --rig headless --players blik,mpv,celluloid,haruna --pairs 1 --conditions fullscreen --no-grid --tag t257-0692` on public-videos-1 (24 clips) | desktop (headless; rig-preflight CHECK ok at the start) | section "B-74, B-75: blik 0.6.92 against mpv, Celluloid and Haruna": 96 of 96 valid; first frame median 503 / 137 / 1097 / 605 ms; seek 10 s 143 / 136 / 102 / 146 ms; 0 drops but Haruna's 2 of 719 on one clip | 0318 |
+| B-75 | 2026-11-13 | blik 0.6.92 vs mpv 0.41.0, B-74's command with `--clips 'vhd-*' --mpv-log --tag t257-firstframe` (12 Full HD clips, libmpv's log per run) | desktop (headless) | section "B-74, B-75": first frame median 502 / 132 ms; blik's 296-707 ms fall in 200 ms steps, every blik start logs 1-3 vo_libmpv "not being called or stuck" waits (mpv none): no render for ~0.6 s after `VO:`; T-264 | 0318 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
 Run `baseline-public` on DP-1 (3440x1440@175Hz), conducted by bench_kit in one queue, 48 min,
@@ -559,6 +561,27 @@ The boxes:
   none shows as a drop or a frame gap over 33 ms. testpc's sway logged 3 libinput "event
   processing lagging behind" lines for the bench keyboard in B-60 (B-57's window: 2); z20's
   nothing.
+
+## B-74, B-75: blik 0.6.92 against mpv, Celluloid and Haruna (2026-11-13)
+T-257's done-when (journal 0318): the libmpv embedders that run headless, measured against blik
+0.6.92 on bench_kit's headless rig on desktop (its load check passed at 13:19; the PC had been
+busy before). qimgv, ImPlay and media-kit are not installed; VLC is not a libmpv embedder.
+- B-74 (24 clips, one run each, fullscreen), blik / mpv / Celluloid / Haruna, medians: first
+  frame 503 / 137 / 1097 / 605 ms; seek 10 s 143 / 136 / 102 / 146 ms; seek 2 s 142 / 142 / 148 /
+  145 ms; drops 0 everywhere but Haruna's 2 of 719 (supertree-night HEVC 10-bit). CPU per clip:
+  blik 2.2-37.8 %, mpv 1.3-34.9 %, Celluloid 9.6-51.7 %, Haruna 2.1-39.5 %. CSV
+  `bench/results/2026-11-13-desktop-videos-t257-0692.csv`.
+- blik's first frame per clip falls in steps: about 300 ms on 9 clips, about 500 ms on 12, about
+  700 ms on 3; mpv 108-251 ms on every clip. B-53 (2026-11-06, the same clips): blik 490, mpv
+  126; seeks were 384 then (T-192 brought them to mpv's).
+- B-75 (the 12 Full HD clips with libmpv's log): first frame 502 / 132 ms. Every blik start logs
+  1 to 3 `mpv_render_context_render() not being called or stuck` lines from vo_libmpv's
+  `flip_page` (its 200 ms wait, RESEARCH_libmpv 7), mpv none; 9 of 12 starts show one line per
+  200 ms step. One start (granvia-snow, the source): `VO:` at 0.027 s, the first frame shown at
+  0.227 s after the first wait, two more waits at 0.450 and 0.650 s, then an audio underrun:
+  blik calls no render for about 0.6 s after the core is ready. The single view renders at the
+  window's size from its first frame (main.rs, the video area), so this is not T-256's wait for
+  the shape. Placing it is T-264. CSV `bench/results/2026-11-13-desktop-videos-t257-firstframe.csv`.
 
 ## B-73, colour management's cost per open (2026-11-10)
 T-052's done-when (journal 0292), with the owner's encoder paused: bench_kit's headless rig on

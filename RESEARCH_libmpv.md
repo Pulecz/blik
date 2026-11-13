@@ -10,6 +10,7 @@ registry; the rest marked UNVERIFIED). Changelog:
   (section 8), what an own path replaces (section 9); master still has no Vulkan or libplacebo
   render type (section 2's UNVERIFIED for master answered). How six other embedders draw (section 10).
   libplacebo 7.360's OpenGL backend and vaapi map, read from its headers (section 9, for DESIGN 32).
+  T-258 measured: the black needs the vaapi interop on radeonsi (section 7).
   blik: no line flips.
 - 2026-11-02: ffmpeg_'s handoff (2026-11-01): mpv master `add72571ea` adds a Direct3D 11
   render type and still has no Vulkan or libplacebo one, so section 2's "two render types,
@@ -182,6 +183,14 @@ changes requested 2026-01-12 and its 0.42 milestone removed; RFC #18607 is open.
   driver or to the GL state blik and egui share (T-258's capture). blik sets `TEXTURE_MIN_FILTER`
   `LINEAR` at creation (crates/blik/src/video.rs, `target`), so the texture stays complete after
   a resize; egui_glow sets filters only on its own textures (egui_glow-0.36.1 painter.rs:561-577).
+  Measured 2026-11-13 (journal 0318, the branch `spike/t256`'s `BLIK_T256=old`, `PARTS=onetile`):
+  the in-place resize before `VO:` left 10 of 10 tiles dark on desktop with vaapi, 15 of 15 lit
+  with `hwdec=no` (`ONETILE_HWDEC=no`), and 15 of 15 lit on laptop's Iris Xe with vaapi
+  (intel-media-driver 26.3.5, Mesa 26.2.6). So the trigger needs libmpv's vaapi interop on
+  radeonsi (Mesa 26.2.7). On desktop GL that interop makes its plane textures at each map
+  (`gl_create_textures`, `glGenTextures` of 4 names in the shared context) and imports each
+  plane by `glEGLImageTargetTexStorageEXT` (hwdec/dmabuf_interop_gl.c:209-212, 75-98, 303-305).
+  Which driver state breaks is UNVERIFIED (T-265).
 - **An OSD-string observe is refused (T-211).** `mpv_observe_property` returns
   `MPV_ERROR_PROPERTY_FORMAT` for `MPV_FORMAT_OSD_STRING` by design (client.c:1543-1544; master
   the same); a get of the OSD string works (client.c:985-988). blik's polling stays.
