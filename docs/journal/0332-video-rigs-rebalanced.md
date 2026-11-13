@@ -51,6 +51,47 @@ miss: it names each dark cell, whether its core started after the key, and when 
 lit (looking 5 s more); every run prints each key's seconds to all lit. T-277 (S) waits on the
 next FAIL's numbers.
 
+## The runs (desktop, `FLEET=0 VIDEO=all SUITES="video chrome dialog plugin ipc compare collage"`)
+On the installed 0.6.96, after this entry's commit:
+- run 1: green, 192 s (video 136, lanes 56); the release run of 0.6.96 had taken 323 s;
+- four tries refused or broken by the box, not by blik: the owner's browsers took 2 to 5 cores
+  between the preflight and a rig's own load check (the video suite refused alone once; later a
+  lane suite or collage's alone part refused); every suite that ran passed;
+- run 3: green, 191 s;
+- runs 4 and 5: T-277's FAIL twice (journal 0333 has its numbers); run 4 also FAILed collagevideo's
+  `Enter on a video cell plays it full size ...` once, its numbers lost (run 5's `.out` replaced
+  run 4's; each run's `.out` is kept since).
+testpc (the fleet, 0.6.96, 2 rigs, 2 lanes): green, 348 s (video 246, lanes 101), 2026-11-11's
+432 s before.
+
+On the 0.6.97 package's binary (T-277 fixed): run p1 green, 192 s (video 137, lanes 55).
+
+testpc (the fleet, 2 rigs, 2 lanes), five full runs on the 0.6.97 package's binary: video 246-247
+s, lanes 101-102 s, 347-349 s in all. Runs 3, 5 and 6 green; runs 2 and 4 FAILed `w in a view
+tile with a clip: its collage cell plays, lit` (T-278, below); run 4 also FAILed collage-test's
+`the bar grows over the picture's time` (3438 then 1429 pixels: a slideshow step fell between its
+two grabs, so the second measured the next picture's bar). Fixed in the check (d154dd1): the two
+grabs are paired inside one picture's time, up to three pairs, a pair with a step between dropped.
+Three full runs on the 0.6.96 binary passed the view tile check; the T-277 check FAILs there, as it
+must (0.6.96 logs no first frame line).
+
+## The FAIL on testpc: a view tile's collage cell in a 3:2 cell (T-278)
+`w` in a view tile with a clip opens a collage with one cell, which plays the clip; the check
+waits up to 4.5 s for that cell 90 % lit. Both FAILs read 0.856 lit in a 1353x902 cell, which is
+the layout's 3:2 for a shape it does not know yet, and the cell's core had logged its first frame.
+So the core drew, but its 16:9 shape (`video-params/aspect`) did not reach the layout in 4.5 s, and
+a 16:9 frame letterboxed in a 3:2 cell leaves about 15 % dark. Not seen with collagevideo alone on
+testpc (3 of 3 PASS), nor in the three 0.6.96 runs. Whether T-277's change bears on it is
+UNVERIFIED: its gate decides which texture a cell paints, not the shape the layout reads. The
+check now prints the layout's last lines and the window's frames after the cell started (c5dff36);
+T-278 (S) waits on its next FAIL to place it.
+
+## The budgets
+D-314: after three green runs in a row, each suite's longest + 25 %, rounded up; desktop's video
+150 s (D-300's 160 s ends). testpc's rows from its green runs above: video 309, plugin 59 (41 s
+beside the others + 6 s alone), ipc 45, compare 17, collage 39 (25 + 6), chrome 19, dialog 38,
+lanes 128 (before: 282, 100, 45, 17, 42, 19, 38, 261).
+
 ## Concepts explained
 - **Weights for a split are measurements, not constants.** The longest-first split is only as
   even as the seconds it is given; a part that grew or shrank since they were measured unbalances

@@ -16,12 +16,14 @@ desktop   collage  40
 desktop   chrome   18
 desktop   dialog   40
 desktop   lanes    229
-# testpc (Ryzen 7 5800X3D, 16 threads, 2 video rigs): its fleet runs of 2026-11-11 + 25 %, rounded up
-testpc   video    282
-testpc   plugin   100
+# testpc (Ryzen 7 5800X3D, 16 threads, 2 video rigs, 2 lanes): the longest of its fleet runs of 2026-11-13
+# (0.6.96 and 0.6.97's package, T-241's runner: video 246-247 s, lanes 101-102 s) + 25 %, rounded up; a lane
+# suite's row is its seconds beside the others plus its timing checks alone (D-314)
+testpc   video    309
+testpc   plugin   59
 testpc   ipc      45
 testpc   compare  17
-testpc   collage  42
+testpc   collage  39
 testpc   chrome   19
 testpc   dialog   38
-testpc   lanes    261
+testpc   lanes    128
