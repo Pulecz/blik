@@ -3034,8 +3034,23 @@ def collagevideo_part(rig, kb, ptr):
     cfg = str(config("collagevideo", '\n[collage]\ncount = 10\n\n[view]\nslideshow_secs = 1\n'))
     procs = []
 
+    # CV_HWDEC=no (or another hwdec) plays every core of the part under that hwdec through a profile, to set
+    # T-279's black viewer beside libmpv's vaapi interop (T-258); unset, the part runs as blik's default
+    hw_flags = []
+    if os.environ.get("CV_HWDEC"):
+        mpvdir = SCRATCH / "collagevideo-mpv"
+        shutil.rmtree(mpvdir, ignore_errors=True)
+        mpvdir.mkdir(parents=True)
+        (mpvdir / "mpv.conf").write_text(f"[cv]\nhwdec={os.environ['CV_HWDEC']}\n")
+        hw_flags = [f"--mpv-config={mpvdir}", "--mpv-profile=cv"]
+    # CV_LOG=1: libmpv's log of the part's viewer core (a cell's goes beside it, `-cellN`), so a FAIL of the
+    # Enter check reads whether libmpv drew black into blik's framebuffer (its `blik: render ... lit` lines)
+    vlog = SCRATCH / "collagevideo-viewer.log"
+    if os.environ.get("CV_LOG"):
+        hw_flags.append(f"--log-file={vlog}")
+
     def start(*args):
-        b = Proc([str(BLIK), "--verbose", "--config", cfg] + [str(a) for a in args], env)
+        b = Proc([str(BLIK), "--verbose", "--config", cfg] + hw_flags + [str(a) for a in args], env)
         procs.append(b)
         wait_for(lambda: has_focus(drv, b), 10)
         return b
@@ -3211,14 +3226,17 @@ def collagevideo_part(rig, kb, ptr):
             shown = ip.get("path") or ""
             # T-279: on a FAIL, whether the viewer's clip moves and the window painted since Enter
             p0 = ip.get("time-pos")
-            pos = (p0, wait_for(lambda: (v := ip.get("time-pos")) is not None and v != p0 and v, 1.0))
+            pos = (p0, wait_for(lambda: (v := ip.get("time-pos")) is not None and v != p0 and v, 1.0),
+                   ip.get("hwdec-current"))
         finally:
             ip.close()
         check("Enter on a video cell plays it full size with sound: the cells' cores end, the window's middle"
               " is lit, the viewer plays the clip unmuted", full and area_lit >= 0.9 and mute is False
               and Path(shown).name.startswith("v"),
               (len(b.lines("blik: collage cell stop ")) - stops, area_lit, mute, Path(shown).name,
-               f"time-pos {pos}", painting(b, n_ret), vpasses(b, n_ret)))
+               f"time-pos, time-pos, hwdec {pos}", painting(b, n_ret), vpasses(b, n_ret),
+               [x.split("] ", 1)[-1] for x in (vlog.read_text(errors="replace").splitlines() if vlog.exists() else [])
+                if re.search(r"blik: render .*lit|blik: render .*texture|VO: \[|Using hardware decoding|interop", x)][-10:]))
         tap(b, "Return")
         back = wait_for(lambda: len(plays(b)) >= n_plays + 6, 10)
         check("Enter again: the page and its six cells play again", back, len(plays(b)) - n_plays)
