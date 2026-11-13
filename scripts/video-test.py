@@ -3274,7 +3274,7 @@ def collagevideo_part(rig, kb, ptr):
             lay = [x for x in w.out if x.startswith("blik: collage ") and " cells cursor " in x]
             if not (got and lay and want and got[0][3] > 0):
                 return None
-            cells = [[float(v) for v in t.split(",")] for t in lay[-1].split(": ", 1)[1].split()]
+            cells = [[float(v) for v in t.split(",")] for t in lay[-1].rsplit(": ", 1)[1].split()]
             in_layout = any(all(abs(a - b) <= 1 for a, b in zip(got[0], c)) for c in cells)
             return got[0] if in_layout and abs(got[0][2] / got[0][3] / want - 1) < 0.02 else None
 
