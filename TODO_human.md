@@ -22,12 +22,13 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-132** (2026-11-13, T-221) The video from a media library organizer that h131 found broken 3 times of 4: four
-  plays, one at a time, each play's own tile logs digested as numbers next to your answer (fine or
-  broken, and what it looked like). The script prints no file name, path or command line.
-  1. In a terminal, `cd ~/playground/claude/image_viewer_organizator`, then `sh h132.sh`; it tells you
+- **H-133** (2026-11-13, T-221) blik 0.6.90 with the video from a media library organizer that h132 found broken 3
+  times of 4: four plays, one at a time, each play's own tile logs digested as numbers next to your
+  answer; 0.6.90 draws a tile's first frame only once mpv reports the video's shape.
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.90-1-x86_64.pkg.tar.zst`
+  2. In a terminal, `cd ~/playground/claude/image_viewer_organizator`, then `sh h133.sh`; it tells you
      when to start and close each play in a media library organizer.
-  Report back: "done" (the answers and digests are in h132.log).
+  Report back: "done" (the answers and digests are in h133.log).
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
