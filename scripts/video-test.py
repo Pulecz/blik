@@ -4902,58 +4902,78 @@ def containers_part(rig, kb):
         finally:
             b.stop()
 
-    def opened(path):
-        sock = SCRATCH / "blik.sock"
-        sock.unlink(missing_ok=True)
-        b = Proc([str(BLIK), "--verbose", "--config", str(config("containers", "\n[video]\nat_end = \"stay\"\n")),
-                  f"--input-ipc-server={sock}", str(path)], rig.env_for("blik-video", fresh=True))
-        return b, Ipc(sock)
+    # T-275: one viewer for every play and tool check (it was a blik per clip and per tool run, 15 launches):
+    # each clip loaded over the socket with `loadfile ... replace` (the tools write new files into the folder,
+    # so no list index is relied on)
+    sock = SCRATCH / "blik.sock"
+    sock.unlink(missing_ok=True)
+    b = Proc([str(BLIK), "--verbose", "--config", str(config("containers", "\n[video]\nat_end = \"stay\"\n")),
+              f"--input-ipc-server={sock}", str(clips[0])], rig.env_for("blik-video", fresh=True))
+    ipc = Ipc(sock)
 
-    def plays(path):
-        b, ipc = opened(path)
-        try:
-            return wait_for(lambda: (ipc.get("time-pos") or 0) > 1.0, 15)
-        finally:
-            b.stop()
+    def load(path, past):
+        """`path` loaded; True once its own time-pos is seen under `past` and then past it (a reading of the
+        clip before, which played on, cannot pass). pause and the A-B loop are mpv's global properties: a
+        tool run left them set, so they are cleared first."""
+        ipc.cmd("set_property", "pause", False)
+        ipc.cmd("set_property", "ab-loop-a", "no")
+        ipc.cmd("set_property", "ab-loop-b", "no")
+        ipc.cmd("loadfile", str(path), "replace")
+        low = [False]
 
-    grid(folder, len(clips), f"of the {len(clips)} clips", True)
-    silent = [p.name for p in clips if not plays(p)]
-    check(f"the viewer plays each of the {len(clips)} clips past 1 s", not silent, silent)
-    if extra:
-        grid(SCRATCH / "containers-extra", len(extra), f"of the {len(extra)} VIDEO_EXTRA files", False)
-        silent = [p for p in extra if not plays(p)]
-        check(f"the viewer plays each of the {len(extra)} VIDEO_EXTRA files past 1 s", not silent,
-              f"{len(silent)} did not")
+        def moving():
+            if not str(ipc.get("path") or "").endswith(path.name):
+                return False
+            t = ipc.get("time-pos")
+            if t is None:
+                return False
+            low[0] = low[0] or t < past
+            return low[0] and t > past
+        return wait_for(moving, 15)
 
     def tools_on(ext, keys):
         """alt+x then each key on clip.<ext> with A-B at 0.5-2.5 s: per key, the file made or the line."""
-        b, ipc = opened(folder / f"clip-{ext}.{ext}")
         got = {}
-        try:
-            wait_for(lambda: (ipc.get("time-pos") or 0) > 0.2, 15)
-            ipc.cmd("set_property", "pause", True)
-            ipc.cmd("set_property", "ab-loop-a", 0.5)
-            ipc.cmd("set_property", "ab-loop-b", 2.5)
-            wait_for(lambda: ipc.get("pause") is True and ipc.get("ab-loop-a") == 0.5
-                     and ipc.get("ab-loop-b") == 2.5, 0.9)
-            for key in keys:
-                n = len(b.lines("blik: video tool "))
-                for k in ("alt+x", key):
-                    if not has_focus(drv, b):
-                        raise RuntimeError(f"blik is not focused - {k} not sent")
-                    n0 = len(b.out)
-                    kb.tap(k)
-                    key_taken(b, n0, 1.2)
-                wait_for(lambda n=n: any(" made " in x or " failed: " in x or " refused: " in x
-                                         for x in b.lines("blik: video tool ")[n:]), 60)
-                done = [x for x in b.lines("blik: video tool ")[n:]
-                        if " made " in x or " failed: " in x or " refused: " in x]
-                line = done[-1] if done else "no answer"
-                got[key] = (Path(line.split(" made ", 1)[1]) if " made " in line else None, line)
-        finally:
-            b.stop()
+        load(folder / f"clip-{ext}.{ext}", 0.2)
+        ipc.cmd("set_property", "pause", True)
+        ipc.cmd("set_property", "ab-loop-a", 0.5)
+        ipc.cmd("set_property", "ab-loop-b", 2.5)
+        wait_for(lambda: ipc.get("pause") is True and ipc.get("ab-loop-a") == 0.5
+                 and ipc.get("ab-loop-b") == 2.5, 0.9)
+        for key in keys:
+            n = len(b.lines("blik: video tool "))
+            for k in ("alt+x", key):
+                if not has_focus(drv, b):
+                    raise RuntimeError(f"blik is not focused - {k} not sent")
+                n0 = len(b.out)
+                kb.tap(k)
+                key_taken(b, n0, 1.2)
+            wait_for(lambda n=n: any(" made " in x or " failed: " in x or " refused: " in x
+                                     for x in b.lines("blik: video tool ")[n:]), 60)
+            done = [x for x in b.lines("blik: video tool ")[n:]
+                    if " made " in x or " failed: " in x or " refused: " in x]
+            line = done[-1] if done else "no answer"
+            got[key] = (Path(line.split(" made ", 1)[1]) if " made " in line else None, line)
         return got
 
+    grid(folder, len(clips), f"of the {len(clips)} clips", True)
+    if extra:
+        grid(SCRATCH / "containers-extra", len(extra), f"of the {len(extra)} VIDEO_EXTRA files", False)
+    try:
+        silent = [p.name for p in clips if not load(p, 1.0)]
+        check(f"the viewer plays each of the {len(clips)} clips past 1 s", not silent, silent)
+        if extra:
+            silent = [p for p in extra if not load(p, 1.0)]
+            check(f"the viewer plays each of the {len(extra)} VIDEO_EXTRA files past 1 s", not silent,
+                  f"{len(silent)} did not")
+        tool_checks(tools_on)
+    finally:
+        ipc.close()
+        b.stop()
+
+
+def tool_checks(tools_on):
+    """containers_part's tool checks (T-155), on its one viewer."""
     got = tools_on("rmvb", ("c", "r", "shift+r", "m", "a", "shift+c", "w", "g", "s"))
     refused = {k: line for k, (_, line) in got.items() if k in ("c", "r", "shift+r", "m", "a")}
     check("rmvb: c / r / R / m / a refuse with RealMedia's line (a copy of it does not play)",
