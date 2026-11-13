@@ -16,6 +16,7 @@ at once (T-236; default one rig per 8 CPU threads: 4 on desktop, 2 on testpc, D-
 import json
 import os
 import re
+import select
 import shutil
 import signal
 import statistics
@@ -1934,6 +1935,14 @@ def tiles_part(rig, kb, ptr):
         tap(b, "q")
         closed = wait_for(lambda: b.lines("blik: tile 6 closed") and len(tile_rects(b)[2]) == 5, 3)
         check("q closes the focused tile (6), five tiles laid out again", closed, tile_rects(b))
+        # T-267: the close waited for no render: mpv let the vo go while blik took its frames, then the free
+        vo_lines = b.lines("blik: video close vo ")
+        freed = b.lines("blik: video render context freed in ")
+        vo_ms = [int(m) for m in re.findall(r"in ([0-9]+) ms", vo_lines[-1])] if vo_lines else []
+        free_ms = [int(m) for m in re.findall(r"in ([0-9]+) ms", freed[-1])] if freed else []
+        check("tile 6's close while five play: its vo gone within 150 ms, then the free within 50 ms (T-267)",
+              bool(vo_lines) and " gone " in vo_lines[-1] and vo_ms and vo_ms[0] < 150 and free_ms
+              and free_ms[0] < 50, (vo_lines[-1:], freed[-1:]))
         for i in range(5):
             tap(b, "q")
             wait_for(lambda i=i: b.proc.poll() is not None or len(tile_rects(b)[2]) <= 4 - i, 0.9)
@@ -6470,7 +6479,9 @@ def firstframe_part(rig):
     `time-pos` moving on the socket: no `not being called or stuck` in libmpv's log before a `print-text`
     sent the moment it moved (the start's end in the log's own clock; the quit after it is T-267's), and the
     median launch-to-moving time at most mpv's own (`--vo=gpu` on OpenGL, the same clip and poll) + 50 ms,
-    B-74's measure."""
+    B-74's measure. T-267: no stuck line either from the socket's `quit` to the exit (blik's close freed the
+    render context while vo_libmpv waited 200 ms for a render), and the median `quit` to exit at most mpv's +
+    50 ms."""
     folder = SCRATCH / "firstframe"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
@@ -6480,18 +6491,28 @@ def firstframe_part(rig):
 
     def start(argv, log, sock, env):
         """One start polled on its socket until `time-pos` moves, then marked and quit: (ms from the launch to
-        the move, stuck lines in libmpv's log before the mark), or the reason it gave none."""
+        the move, stuck lines in libmpv's log before the mark, stuck lines after it, ms from the socket's
+        `quit` to the exit), or the reason it gave none."""
         sock.unlink(missing_ok=True)
         t0 = time.monotonic()
         p = Proc(argv, env)
         ipc = None
-        moved_ms = None
+        moved_ms = quit_ms = None
         try:
             ipc = Ipc(sock)
             if wait_for(lambda: (ipc.get("time-pos") or 0) > 0, 15, 0.005):
                 moved_ms = (time.monotonic() - t0) * 1000
                 ipc.cmd("print-text", "firstframe: time-pos moved")
-            ipc.cmd("quit")
+            # sent without waiting for a reply: the time runs from the line to the exit, which a pidfd tells
+            # at once (Popen.wait's timeout polls in doubling sleeps: 31 / 63 ms steps)
+            pidfd = os.pidfd_open(p.proc.pid)
+            try:
+                t_quit = time.monotonic()
+                ipc.s.sendall(b'{"command": ["quit"]}\n')
+                if select.select([pidfd], [], [], 10)[0]:
+                    quit_ms = (time.monotonic() - t_quit) * 1000
+            finally:
+                os.close(pidfd)
             p.proc.wait(10)
         finally:
             if ipc:
@@ -6499,11 +6520,14 @@ def firstframe_part(rig):
             p.stop()
         if moved_ms is None:
             return f"time-pos never moved: {' | '.join(p.out[-2:])[:120]}"
+        if quit_ms is None:
+            return "no exit within 10 s of the socket's quit"
         lines = log.read_text(errors="replace").splitlines()
         mark = next((i for i, x in enumerate(lines) if "firstframe: time-pos moved" in x), None)
         if mark is None:
             return "no mark in libmpv's log"
-        return moved_ms, sum("not being called or stuck" in x for x in lines[:mark])
+        return (moved_ms, sum("not being called or stuck" in x for x in lines[:mark]),
+                sum("not being called or stuck" in x for x in lines[mark:]), quit_ms)
 
     got = {"blik": [], "mpv": []}
     why = []
@@ -6522,14 +6546,23 @@ def firstframe_part(rig):
                 why.append(f"{player} {i}: {r}")
             else:
                 got[player].append(r)
-    stuck = {k: [n for _ms, n in v] for k, v in got.items()}
+    stuck = {k: [r[1] for r in v] for k, v in got.items()}
     check("firstframe: no blik start waits out libmpv's 200 ms for a render while a socket polls time-pos",
           len(got["blik"]) == runs and not any(stuck["blik"]), (stuck, why))
-    med = {k: statistics.median(ms for ms, _n in v) if v else None for k, v in got.items()}
+    med = {k: statistics.median(r[0] for r in v) if v else None for k, v in got.items()}
     check("firstframe: blik's launch to time-pos moving, median, at most mpv's + 50 ms",
           None not in med.values() and med["blik"] <= med["mpv"] + 50,
           {k: (round(v) if v is not None else None) for k, v in med.items()}
-          | {k + " ms": [round(ms) for ms, _n in v] for k, v in got.items()} | {"why": why})
+          | {k + " ms": [round(r[0]) for r in v] for k, v in got.items()} | {"why": why})
+    # T-267: the quit
+    after = {k: [r[2] for r in v] for k, v in got.items()}
+    check("firstframe: no blik quit waits out libmpv's 200 ms for a render (no stuck line after the mark, T-267)",
+          len(got["blik"]) == runs and not any(after["blik"]), after)
+    qmed = {k: statistics.median(r[3] for r in v) if v else None for k, v in got.items()}
+    check("firstframe: the socket's quit to blik's exit, median, at most mpv's + 50 ms (T-267)",
+          None not in qmed.values() and qmed["blik"] <= qmed["mpv"] + 50,
+          {k: (round(v) if v is not None else None) for k, v in qmed.items()}
+          | {k + " ms": [round(r[3]) for r in v] for k, v in got.items()})
 
 PART_AREAS = {
     "keys": [_VIDEO, _MAIN, "crates/blik-core/src/input.rs"],

@@ -26,6 +26,7 @@ use std::sync::atomic::{
 };
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::time::Instant;
 
 use blik_core::DecodeError;
 
@@ -154,6 +155,7 @@ mod ffi {
         mpv_set_property_string:
             unsafe extern "C" fn(*mut mpv_handle, *const c_char, *const c_char) -> c_int,
         mpv_command: unsafe extern "C" fn(*mut mpv_handle, *mut *const c_char) -> c_int,
+        mpv_command_async: unsafe extern "C" fn(*mut mpv_handle, u64, *mut *const c_char) -> c_int,
         mpv_get_property_string:
             unsafe extern "C" fn(*mut mpv_handle, *const c_char) -> *mut c_char,
         mpv_get_property_osd_string:
@@ -218,6 +220,7 @@ mod ffi {
             mpv_free_node_contents: sym(h, c"mpv_free_node_contents")?,
             mpv_set_property_string: sym(h, c"mpv_set_property_string")?,
             mpv_command: sym(h, c"mpv_command")?,
+            mpv_command_async: sym(h, c"mpv_command_async")?,
             mpv_get_property_string: sym(h, c"mpv_get_property_string")?,
             mpv_get_property_osd_string: sym(h, c"mpv_get_property_osd_string")?,
             mpv_free: sym(h, c"mpv_free")?,
@@ -315,6 +318,15 @@ mod ffi {
     pub unsafe fn mpv_command(ctx: *mut mpv_handle, args: *mut *const c_char) -> c_int {
         // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
         unsafe { (lib().mpv_command)(ctx, args) }
+    }
+
+    pub unsafe fn mpv_command_async(
+        ctx: *mut mpv_handle,
+        reply_userdata: u64,
+        args: *mut *const c_char,
+    ) -> c_int {
+        // SAFETY: the caller keeps libmpv's contract; the pointer is libmpv.so.2's own symbol
+        unsafe { (lib().mpv_command_async)(ctx, reply_userdata, args) }
     }
 
     pub unsafe fn mpv_get_property_string(
@@ -497,6 +509,8 @@ const DURATION_ID: u64 = 8;
 const MUTE_ID: u64 = 9;
 /// `frame-drop-count` (T-217, D-296): clip screens report each core's drops per op.
 const DROPS_ID: u64 = 10;
+/// `vo-configured` (T-267): a close takes the vo's frames until mpv has let its vo go.
+const VO_ID: u64 = 11;
 /// The properties a video's `i` overlay shows (T-211, D-274), observed from `INFO_BASE` on, in
 /// this order. libmpv refuses an OSD-string observe (MPV_ERROR_PROPERTY_FORMAT), so they are
 /// observed as plain strings (an event only when the value changes) and the event thread reads each
@@ -563,6 +577,12 @@ struct Mirror {
     /// the lock over each `loadfile`; mpv's replace clears its playlist, so an older list's files left
     /// in the queue would land in the new list.
     list_epoch: Mutex<u64>,
+    /// `vo-configured` (T-267), as `pause`: `PAUSE_UNKNOWN`, 1 no, 2 yes.
+    vo: AtomicU8,
+    /// A count bumped by libmpv's update callback and by a `vo-configured` change, and the condition
+    /// a close waits on between the frames it takes (T-267).
+    nudges: Mutex<u64>,
+    nudged: std::sync::Condvar,
 }
 
 impl Mirror {
@@ -583,6 +603,9 @@ impl Mirror {
             #[cfg(feature = "ipc")]
             observed: Mutex::new(Observed::default()),
             list_epoch: Mutex::new(0),
+            vo: AtomicU8::new(PAUSE_UNKNOWN),
+            nudges: Mutex::new(0),
+            nudged: std::sync::Condvar::new(),
         }
     }
 
@@ -593,6 +616,41 @@ impl Mirror {
                 *slot = text;
             }
         }
+    }
+
+    /// Wake a close waiting between the frames it takes (T-267).
+    fn nudge(&self) {
+        let mut n = self
+            .nudges
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *n = n.wrapping_add(1);
+        self.nudged.notify_all();
+    }
+
+    /// The nudge count now, read before the conditions a wait checks, so a nudge after it is seen.
+    fn nudge_count(&self) -> u64 {
+        *self
+            .nudges
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Wait until a nudge after `seen` or `until`, whichever comes first.
+    fn wait_nudge(&self, seen: u64, until: Instant) {
+        let n = self
+            .nudges
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let left = until.saturating_duration_since(Instant::now());
+        #[expect(
+            let_underscore_drop,
+            reason = "the caller checks its conditions again either way"
+        )]
+        let _ = self
+            .nudged
+            .wait_timeout_while(n, left, |n| *n == seen)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
     }
 
     /// libmpv's event for one of the mirror's ids; an unavailable value (format NONE) is unknown.
@@ -622,7 +680,7 @@ impl Mirror {
                 };
                 to.store(pos, Ordering::Release);
             }
-            PAUSE_ID | FULLSCREEN_ID | MUTE_ID => {
+            PAUSE_ID | FULLSCREEN_ID | MUTE_ID | VO_ID => {
                 let on = if have(ffi::FORMAT_FLAG_OBSERVE) {
                     // SAFETY: a FLAG's data points at an int
                     1 + u8::from(unsafe { *(prop.data as *const c_int) } != 0)
@@ -632,9 +690,13 @@ impl Mirror {
                 let to = match id {
                     PAUSE_ID => &self.pause,
                     FULLSCREEN_ID => &self.fullscreen,
+                    VO_ID => &self.vo,
                     _ => &self.mute,
                 };
                 to.store(on, Ordering::Release);
+                if id == VO_ID {
+                    self.nudge();
+                }
             }
             TIME_POS_ID | DURATION_ID => {
                 let t = if have(ffi::FORMAT_DOUBLE_OBSERVE) {
@@ -881,6 +943,8 @@ impl Asker {
 struct Wake {
     pending: AtomicBool,
     ctx: egui::Context,
+    /// T-267: each update nudges a close waiting between the frames it takes.
+    mirror: Arc<Mirror>,
     /// T-264: under `--verbose` the first updates print when they came (the first frame's waits).
     verbose: bool,
     updates: AtomicU32,
@@ -895,6 +959,7 @@ const START_LINES: u32 = 40;
 unsafe extern "C" fn on_update(data: *mut c_void) {
     let w = unsafe { &*(data as *const Wake) };
     w.pending.store(true, Ordering::Release);
+    w.mirror.nudge();
     if w.verbose {
         let n = w.updates.fetch_add(1, Ordering::Relaxed);
         if n < START_LINES {
@@ -1264,9 +1329,12 @@ impl Video {
             partial.quit_and_destroy();
             return Err(format!("libmpv: OpenGL renderer: {}", err(r)));
         }
+        // T-192: the values the window thread reads every frame, heard here (`Mirror`)
+        let mirror = Arc::new(Mirror::new());
         let wake: &'static Wake = Box::leak(Box::new(Wake {
             pending: AtomicBool::new(false),
             ctx: ctx.clone(),
+            mirror: Arc::clone(&mirror),
             verbose,
             updates: AtomicU32::new(0),
         }));
@@ -1282,8 +1350,6 @@ impl Video {
         let started = Arc::new(AtomicBool::new(false));
         // the end of a file wakes the window (D-184): with keep-open mpv sends no end-file, only
         // this property change
-        // T-192: the values the window thread reads every frame, heard here (`Mirror`)
-        let mirror = Arc::new(Mirror::new());
         for (id, prop, format) in [
             (EOF_ID, "eof-reached", ffi::FORMAT_FLAG_OBSERVE),
             (PLAYLIST_POS_ID, "playlist-pos", ffi::FORMAT_INT64_OBSERVE),
@@ -1293,6 +1359,7 @@ impl Video {
             (DURATION_ID, "duration", ffi::FORMAT_DOUBLE_OBSERVE),
             (MUTE_ID, "mute", ffi::FORMAT_FLAG_OBSERVE),
             (DROPS_ID, "frame-drop-count", ffi::FORMAT_INT64_OBSERVE),
+            (VO_ID, "vo-configured", ffi::FORMAT_FLAG_OBSERVE),
         ]
         .into_iter()
         .chain(
@@ -1375,6 +1442,7 @@ impl Video {
                                     | DURATION_ID
                                     | MUTE_ID
                                     | DROPS_ID
+                                    | VO_ID
                             ) =>
                         {
                             // SAFETY: a PROPERTY_CHANGE event's data is an mpv_event_property
@@ -2091,6 +2159,19 @@ impl Video {
     /// size draws it. Returns whether one was taken.
     pub fn take_hidden_frame(&mut self) -> bool {
         self.note_pass();
+        if !self.take_undrawn() {
+            return false;
+        }
+        self.had_frame = true;
+        if self.render_note.is_some() {
+            self.call(&["print-text", "blik: first frame taken before the shape"]);
+        }
+        true
+    }
+
+    /// The video frame libmpv has waiting, taken without drawing it (`SKIP_RENDERING`): vo_libmpv's
+    /// `flip_page` waits up to 200 ms for exactly this. False when none was waiting.
+    fn take_undrawn(&self) -> bool {
         // SAFETY: valid render context
         if unsafe { ffi::mpv_render_context_update(self.rc) } & ffi::UPDATE_FRAME == 0 {
             return false;
@@ -2119,11 +2200,45 @@ impl Video {
             eprintln!("blik: video render: {}", err(r));
             return false;
         }
-        self.had_frame = true;
-        if self.render_note.is_some() {
-            self.call(&["print-text", "blik: first frame taken before the shape"]);
-        }
         true
+    }
+
+    /// T-267: mpv lets its vo go before the render context is freed, while this thread still takes
+    /// the frames the vo queues. `mpv_render_context_free` stops the video and waits for the vo to
+    /// go (v0.41.0 vo_libmpv.c:252-297), but a vo in `flip_page` waits up to 200 ms for a render of
+    /// the frame it queued (vo_libmpv.c:504-521), and nothing renders while this thread sits in the
+    /// free: every close with a frame queued waited out those 200 ms. `vid=no` (with
+    /// `force-window=no`) makes the core drop its vo at once (player/playloop.c
+    /// `handle_force_window`); meanwhile each queued frame is taken undrawn, until `vo-configured`
+    /// says the vo is gone or `VO_GONE_WAIT` passed. Then the free has no vo to wait for.
+    fn vo_first(&self) {
+        let t0 = Instant::now();
+        if !self.shut_down() {
+            command_async(self.h.0, &["set", "force-window", "no"]);
+            command_async(self.h.0, &["set", "vid", "no"]);
+        }
+        let until = t0 + VO_GONE_WAIT;
+        let mut taken = 0u32;
+        let gone = loop {
+            let seen = self.mirror.nudge_count();
+            if self.mirror.vo.load(Ordering::Acquire) != 2 {
+                break true;
+            }
+            if self.take_undrawn() {
+                taken += 1;
+            }
+            if Instant::now() >= until {
+                break false;
+            }
+            self.mirror.wait_nudge(seen, until);
+        };
+        if self.verbose {
+            println!(
+                "blik: video close vo {} in {} ms, {taken} frame(s) taken undrawn",
+                if gone { "gone" } else { "still up" },
+                t0.elapsed().as_millis()
+            );
+        }
     }
 
     pub fn frame(&mut self, frame: &mut eframe::Frame, size: (i32, i32)) -> egui::TextureId {
@@ -2474,9 +2589,17 @@ impl Video {
     /// mpv's `quit`, the event thread, the handle.
     pub fn close(&mut self) {
         if !self.rc.is_null() {
+            self.vo_first();
+            let t0 = Instant::now();
             // SAFETY: the render context is ours; freed once
             unsafe { ffi::mpv_render_context_free(self.rc) };
             self.rc = std::ptr::null_mut();
+            if self.verbose {
+                println!(
+                    "blik: video render context freed in {} ms",
+                    t0.elapsed().as_millis()
+                );
+            }
         }
         if let Some(mut r) = self.ring.take() {
             r.free(&self.gl);
@@ -2587,6 +2710,25 @@ const INVALID_PARAMETER: c_int = -4;
 /// libmpv's MPV_ERROR_UNINITIALIZED: the answer to a socket request whose core closed first (T-264).
 #[cfg(feature = "ipc")]
 const UNINITIALIZED: c_int = -3;
+
+/// T-267: how long a close takes the vo's frames at most, waiting for mpv to let its vo go.
+const VO_GONE_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// A libmpv command queued without waiting for it (`mpv_command_async`); its reply event is ignored.
+fn command_async(h: *mut ffi::mpv_handle, args: &[&str]) -> i32 {
+    let Ok(owned) = args
+        .iter()
+        .map(|a| CString::new(*a))
+        .collect::<Result<Vec<CString>, _>>()
+    else {
+        return INVALID_PARAMETER;
+    };
+    let mut ptrs: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();
+    ptrs.push(std::ptr::null());
+    // SAFETY: valid handle; a NULL-terminated array of NUL-terminated strings, which libmpv copies
+    // before it returns
+    unsafe { ffi::mpv_command_async(h, 0, ptrs.as_mut_ptr()) }
+}
 
 /// T-270: `files` through `add` in order while list `epoch` is the current one, the lock held over each
 /// add, so a `load_list` that takes the next number waits at most for one add, and none of this list's
@@ -3636,6 +3778,37 @@ mod tests {
         assert_eq!(n.step(4, true, at(21_300)), None);
         assert_eq!(n.step(4, true, at(21_900)), None);
         assert!(n.step(4, true, at(22_300)).is_some());
+    }
+
+    /// T-267: a close's wait between frames ends at the next nudge (an update, the vo's change), a
+    /// nudge it would have missed included, and at its deadline without one.
+    #[test]
+    fn a_close_wait_ends_at_a_nudge_or_its_deadline() {
+        let m = Arc::new(Mirror::new());
+        // a nudge between the count's read and the wait: no wait at all
+        let seen = m.nudge_count();
+        m.nudge();
+        let t0 = Instant::now();
+        m.wait_nudge(seen, t0 + std::time::Duration::from_secs(5));
+        assert!(t0.elapsed() < std::time::Duration::from_secs(1));
+        // a nudge from another thread during the wait ends it
+        let seen = m.nudge_count();
+        let other = Arc::clone(&m);
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let h = std::thread::spawn(move || {
+            rx.recv().unwrap();
+            other.nudge();
+        });
+        let t0 = Instant::now();
+        tx.send(()).unwrap();
+        m.wait_nudge(seen, t0 + std::time::Duration::from_secs(5));
+        assert!(t0.elapsed() < std::time::Duration::from_secs(1));
+        h.join().unwrap();
+        // none: the deadline
+        let seen = m.nudge_count();
+        let t0 = Instant::now();
+        m.wait_nudge(seen, t0 + std::time::Duration::from_millis(30));
+        assert!(t0.elapsed() >= std::time::Duration::from_millis(30));
     }
 
     /// T-270: a list's files after its first, appended off the window thread.
