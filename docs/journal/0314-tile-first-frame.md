@@ -77,6 +77,8 @@ the cell's final size. On the same rig: 20 of 20 lit.
   two-file list), no texture before `VO:` in any tile. `PARTS=tiles,tilesock,viewtile,redraw,
   clipsync,clipscreens` 108/108, 55 s. `just test`, `just test-minimal`, clippy both ways, zero
   warnings, `just fmt-check`.
+- The 0.6.90 package (`just installed-test` on its binary, sha256 9e10dc6e47cf6fb2...): chrome 33/33,
+  dialog 31/31, video 167/167 (the 18 tile parts by area, 85 s of desktop's 160), 132 s in all.
 - Open tasks after this entry: 16 (15 open or waiting, T-144 parked).
 
 ## GUI KB feedback
