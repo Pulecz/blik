@@ -116,3 +116,9 @@ checks per suite below are the suites' own PASS counts, and "while up" is the la
 - `just installed-test`: a `launches ...` line for each part of the video suite and one per
   other suite, and one `SUITE-PID.json` per suite (the video suite: one per rig and one for its
   solo parts) in bench/scratch/launches/.
+
+## GUI KB feedback
+- T-267's close went into the KB as a Battlefield of "The render thread calls only the render API"
+  (gui_lessons_learned 43a13e0). Its `make citations` FAILs on two citations older than that
+  commit: `lessons/egui.md:28` and `research/02-unda-gui.md:48` cite unda's
+  `vendor/eframe/UNDA-PATCH.md`, which no longer exists.
