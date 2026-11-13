@@ -1,0 +1,9810 @@
+[
+ {
+  "name": "ringseek-1080h264-g2-n1",
+  "arm": "ringseek",
+  "fmt": "1080h264",
+  "gop": "g2",
+  "n": 1,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 16.1,
+  "rss_peak_mib": 263,
+  "stderr": [],
+  "secs": 11.2,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 15.5,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 93.4,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 17.2,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 18.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 18.8,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 34.3,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 33.9,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 10.5,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 10.6,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 104.2,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 82.5,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 86.8,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 10.7,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 10.5,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 10.6,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 37.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 152.2,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 10.7,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   }
+  ],
+  "tail_spread": {},
+  "ref": {
+   "paused0": 0,
+   "seek1": 348,
+   "fwd+1": 349,
+   "fwd+2": 350,
+   "fwd+3": 351,
+   "fwd+4": 352,
+   "fwd+5": 353,
+   "back-1": 352,
+   "back-2": 351,
+   "back-3": 350,
+   "back-4": 349,
+   "back-5": 348,
+   "back-6": 347,
+   "back-7": 346,
+   "back-8": 345,
+   "fwd2+1": 346,
+   "fwd2+2": 347,
+   "fwd2+3": 348,
+   "seek2": 156,
+   "pause": 248,
+   "pback-1": 247,
+   "pback-2": 246,
+   "pback-3": 245,
+   "pback-4": 244,
+   "pback-5": 243,
+   "pback-6": 242,
+   "pback-7": 241,
+   "pback-8": 240
+  },
+  "dt": {
+   "paused": 5.25,
+   "seek": 5.14,
+   "fwd": 5.21,
+   "back": 5.15,
+   "play": 5.25,
+   "pause": 5.2,
+   "pback": 5.19
+  },
+  "invalid_reads": 0,
+  "frames": 2057,
+  "summary": {
+   "summary": true,
+   "window_frames": 2059,
+   "secs": 10.93,
+   "ring_bytes": 1188864000,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 60
+    }
+   ]
+  }
+ },
+ {
+  "name": "ringseek-1080h264-g2-n4",
+  "arm": "ringseek",
+  "fmt": "1080h264",
+  "gop": "g2",
+  "n": 4,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 25.9,
+  "rss_peak_mib": 388,
+  "stderr": [],
+  "secs": 11.6,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 27.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 190.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 28.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 24.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 25.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 41.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 42.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 10.0,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 167.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 169.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 180.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 19.8,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 19.7,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 19.8,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 73.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 154.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 10.7,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 10.8,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   }
+  ],
+  "tail_spread": {
+   "paused0": 0,
+   "seek1": 0,
+   "fwd+1": 0,
+   "fwd+2": 0,
+   "fwd+3": 0,
+   "fwd+4": 0,
+   "fwd+5": 0,
+   "back-1": 0,
+   "back-2": 0,
+   "back-3": 0,
+   "back-4": 0,
+   "back-5": 0,
+   "back-6": 0,
+   "back-7": 0,
+   "back-8": 0,
+   "fwd2+1": 0,
+   "fwd2+2": 0,
+   "fwd2+3": 0,
+   "seek2": 0,
+   "pause": 0,
+   "pback-1": 0,
+   "pback-2": 0,
+   "pback-3": 0,
+   "pback-4": 0,
+   "pback-5": 0,
+   "pback-6": 0,
+   "pback-7": 0,
+   "pback-8": 0
+  },
+  "ref": {
+   "paused0": 0,
+   "seek1": 348,
+   "fwd+1": 349,
+   "fwd+2": 350,
+   "fwd+3": 351,
+   "fwd+4": 352,
+   "fwd+5": 353,
+   "back-1": 352,
+   "back-2": 351,
+   "back-3": 350,
+   "back-4": 349,
+   "back-5": 348,
+   "back-6": 347,
+   "back-7": 346,
+   "back-8": 345,
+   "fwd2+1": 346,
+   "fwd2+2": 347,
+   "fwd2+3": 348,
+   "seek2": 156,
+   "pause": 248,
+   "pback-1": 247,
+   "pback-2": 246,
+   "pback-3": 245,
+   "pback-4": 244,
+   "pback-5": 243,
+   "pback-6": 242,
+   "pback-7": 241,
+   "pback-8": 240
+  },
+  "dt": {
+   "paused": 5.05,
+   "seek": 5.12,
+   "fwd": 5.07,
+   "back": 5.09,
+   "play": 11.57,
+   "pause": 5.05,
+   "pback": 5.06
+  },
+  "invalid_reads": 0,
+  "frames": 1760,
+  "summary": {
+   "summary": true,
+   "window_frames": 1760,
+   "secs": 11.44,
+   "ring_bytes": 1188864000,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 60
+    },
+    {
+     "core": 1,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 60
+    },
+    {
+     "core": 2,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 60
+    },
+    {
+     "core": 3,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 60
+    }
+   ]
+  }
+ },
+ {
+  "name": "ringseek-1080h264-g2-n6",
+  "arm": "ringseek",
+  "fmt": "1080h264",
+  "gop": "g2",
+  "n": 6,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 31.9,
+  "rss_peak_mib": 468,
+  "stderr": [],
+  "secs": 12.1,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 42.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 280.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 34.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 28.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 29.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 45.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 46.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 10.0,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 8.3,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 9.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 10.0,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 256.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 259.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 262.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 27.8,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 27.3,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 27.7,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 101.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 150.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 10.0,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   }
+  ],
+  "tail_spread": {
+   "paused0": 0,
+   "seek1": 0,
+   "fwd+1": 0,
+   "fwd+2": 0,
+   "fwd+3": 0,
+   "fwd+4": 0,
+   "fwd+5": 0,
+   "back-1": 0,
+   "back-2": 0,
+   "back-3": 0,
+   "back-4": 0,
+   "back-5": 0,
+   "back-6": 0,
+   "back-7": 0,
+   "back-8": 0,
+   "fwd2+1": 0,
+   "fwd2+2": 0,
+   "fwd2+3": 0,
+   "seek2": 0,
+   "pause": 0,
+   "pback-1": 0,
+   "pback-2": 0,
+   "pback-3": 0,
+   "pback-4": 0,
+   "pback-5": 0,
+   "pback-6": 0,
+   "pback-7": 0,
+   "pback-8": 0
+  },
+  "ref": {
+   "paused0": 0,
+   "seek1": 348,
+   "fwd+1": 349,
+   "fwd+2": 350,
+   "fwd+3": 351,
+   "fwd+4": 352,
+   "fwd+5": 353,
+   "back-1": 352,
+   "back-2": 351,
+   "back-3": 350,
+   "back-4": 349,
+   "back-5": 348,
+   "back-6": 347,
+   "back-7": 346,
+   "back-8": 345,
+   "fwd2+1": 346,
+   "fwd2+2": 347,
+   "fwd2+3": 348,
+   "seek2": 156,
+   "pause": 238,
+   "pback-1": 237,
+   "pback-2": 236,
+   "pback-3": 235,
+   "pback-4": 234,
+   "pback-5": 233,
+   "pback-6": 232,
+   "pback-7": 231,
+   "pback-8": 230
+  },
+  "dt": {
+   "paused": 5.06,
+   "seek": 5.07,
+   "fwd": 5.06,
+   "back": 5.06,
+   "play": 19.8,
+   "pause": 5.05,
+   "pback": 5.05
+  },
+  "invalid_reads": 0,
+  "frames": 1694,
+  "summary": {
+   "summary": true,
+   "window_frames": 1694,
+   "secs": 11.93,
+   "ring_bytes": 1189209600,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 60
+    },
+    {
+     "core": 1,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 60
+    },
+    {
+     "core": 2,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 60
+    },
+    {
+     "core": 3,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 60
+    },
+    {
+     "core": 4,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 60
+    },
+    {
+     "core": 5,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 60
+    }
+   ]
+  }
+ },
+ {
+  "name": "ringseek-1080h264-g10-n1",
+  "arm": "ringseek",
+  "fmt": "1080h264",
+  "gop": "g10",
+  "n": 1,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 18.6,
+  "rss_peak_mib": 263,
+  "stderr": [],
+  "secs": 12.2,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 10.8,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 363.8,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 13.9,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 17.5,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 18.2,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 34.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 35.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 10.5,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 377.6,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 354.6,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 351.3,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 10.0,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 125.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 152.6,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 10.8,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 10.0,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   }
+  ],
+  "tail_spread": {},
+  "ref": {
+   "paused0": 0,
+   "seek1": 1740,
+   "fwd+1": 1741,
+   "fwd+2": 1742,
+   "fwd+3": 1743,
+   "fwd+4": 1744,
+   "fwd+5": 1745,
+   "back-1": 1744,
+   "back-2": 1743,
+   "back-3": 1742,
+   "back-4": 1741,
+   "back-5": 1740,
+   "back-6": 1739,
+   "back-7": 1738,
+   "back-8": 1737,
+   "fwd2+1": 1738,
+   "fwd2+2": 1739,
+   "fwd2+3": 1740,
+   "seek2": 780,
+   "pause": 872,
+   "pback-1": 871,
+   "pback-2": 870,
+   "pback-3": 869,
+   "pback-4": 868,
+   "pback-5": 867,
+   "pback-6": 866,
+   "pback-7": 865,
+   "pback-8": 864
+  },
+  "dt": {
+   "paused": 5.24,
+   "seek": 5.13,
+   "fwd": 5.13,
+   "back": 5.1,
+   "play": 5.25,
+   "pause": 5.23,
+   "pback": 5.18
+  },
+  "invalid_reads": 0,
+  "frames": 2280,
+  "summary": {
+   "summary": true,
+   "window_frames": 2282,
+   "secs": 12.08,
+   "ring_bytes": 1188864000,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 60
+    }
+   ]
+  }
+ },
+ {
+  "name": "ringseek-1080h264-g10-n4",
+  "arm": "ringseek",
+  "fmt": "1080h264",
+  "gop": "g10",
+  "n": 4,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 36.3,
+  "rss_peak_mib": 383,
+  "stderr": [],
+  "secs": 14.0,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 22.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 743.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 24.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 25.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 26.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 43.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 42.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 9.9,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 10.0,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 736.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 741.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 730.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 19.5,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 19.9,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 20.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 259.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 152.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 10.6,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 10.0,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 10.9,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 8.7,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 9.6,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   }
+  ],
+  "tail_spread": {
+   "paused0": 0,
+   "seek1": 0,
+   "fwd+1": 0,
+   "fwd+2": 0,
+   "fwd+3": 0,
+   "fwd+4": 0,
+   "fwd+5": 0,
+   "back-1": 0,
+   "back-2": 0,
+   "back-3": 0,
+   "back-4": 0,
+   "back-5": 0,
+   "back-6": 0,
+   "back-7": 0,
+   "back-8": 0,
+   "fwd2+1": 0,
+   "fwd2+2": 0,
+   "fwd2+3": 0,
+   "seek2": 0,
+   "pause": 0,
+   "pback-1": 0,
+   "pback-2": 0,
+   "pback-3": 0,
+   "pback-4": 0,
+   "pback-5": 0,
+   "pback-6": 0,
+   "pback-7": 0,
+   "pback-8": 0
+  },
+  "ref": {
+   "paused0": 0,
+   "seek1": 1740,
+   "fwd+1": 1741,
+   "fwd+2": 1742,
+   "fwd+3": 1743,
+   "fwd+4": 1744,
+   "fwd+5": 1745,
+   "back-1": 1744,
+   "back-2": 1743,
+   "back-3": 1742,
+   "back-4": 1741,
+   "back-5": 1740,
+   "back-6": 1739,
+   "back-7": 1738,
+   "back-8": 1737,
+   "fwd2+1": 1738,
+   "fwd2+2": 1739,
+   "fwd2+3": 1740,
+   "seek2": 780,
+   "pause": 872,
+   "pback-1": 871,
+   "pback-2": 870,
+   "pback-3": 869,
+   "pback-4": 868,
+   "pback-5": 867,
+   "pback-6": 866,
+   "pback-7": 865,
+   "pback-8": 864
+  },
+  "dt": {
+   "paused": 5.17,
+   "seek": 5.11,
+   "fwd": 5.17,
+   "back": 5.11,
+   "play": 13.04,
+   "pause": 5.16,
+   "pback": 5.15
+  },
+  "invalid_reads": 0,
+  "frames": 2179,
+  "summary": {
+   "summary": true,
+   "window_frames": 2179,
+   "secs": 13.84,
+   "ring_bytes": 1188864000,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 60
+    },
+    {
+     "core": 1,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 60
+    },
+    {
+     "core": 2,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 60
+    },
+    {
+     "core": 3,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 60
+    }
+   ]
+  }
+ },
+ {
+  "name": "ringseek-1080h264-g10-n6",
+  "arm": "ringseek",
+  "fmt": "1080h264",
+  "gop": "g10",
+  "n": 6,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 45.1,
+  "rss_peak_mib": 469,
+  "stderr": [],
+  "secs": 15.8,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 41.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 1122.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 38.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 28.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 29.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 47.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 45.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 10.6,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 1107.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 1096.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 1108.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 28.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 28.8,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 28.9,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 384.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 153.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 11.0,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 11.6,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   }
+  ],
+  "tail_spread": {
+   "paused0": 0,
+   "seek1": 0,
+   "fwd+1": 0,
+   "fwd+2": 0,
+   "fwd+3": 0,
+   "fwd+4": 0,
+   "fwd+5": 0,
+   "back-1": 0,
+   "back-2": 0,
+   "back-3": 0,
+   "back-4": 0,
+   "back-5": 0,
+   "back-6": 0,
+   "back-7": 0,
+   "back-8": 0,
+   "fwd2+1": 0,
+   "fwd2+2": 0,
+   "fwd2+3": 0,
+   "seek2": 0,
+   "pause": 0,
+   "pback-1": 0,
+   "pback-2": 0,
+   "pback-3": 0,
+   "pback-4": 0,
+   "pback-5": 0,
+   "pback-6": 0,
+   "pback-7": 0,
+   "pback-8": 0
+  },
+  "ref": {
+   "paused0": 0,
+   "seek1": 1740,
+   "fwd+1": 1741,
+   "fwd+2": 1742,
+   "fwd+3": 1743,
+   "fwd+4": 1744,
+   "fwd+5": 1745,
+   "back-1": 1744,
+   "back-2": 1743,
+   "back-3": 1742,
+   "back-4": 1741,
+   "back-5": 1740,
+   "back-6": 1739,
+   "back-7": 1738,
+   "back-8": 1737,
+   "fwd2+1": 1738,
+   "fwd2+2": 1739,
+   "fwd2+3": 1740,
+   "seek2": 780,
+   "pause": 862,
+   "pback-1": 861,
+   "pback-2": 860,
+   "pback-3": 859,
+   "pback-4": 858,
+   "pback-5": 857,
+   "pback-6": 856,
+   "pback-7": 855,
+   "pback-8": 854
+  },
+  "dt": {
+   "paused": 5.16,
+   "seek": 5.08,
+   "fwd": 5.17,
+   "back": 5.12,
+   "play": 19.65,
+   "pause": 5.17,
+   "pback": 5.11
+  },
+  "invalid_reads": 0,
+  "frames": 2334,
+  "summary": {
+   "summary": true,
+   "window_frames": 2334,
+   "secs": 15.61,
+   "ring_bytes": 1189209600,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 60
+    },
+    {
+     "core": 1,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 60
+    },
+    {
+     "core": 2,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 60
+    },
+    {
+     "core": 3,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 60
+    },
+    {
+     "core": 4,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 60
+    },
+    {
+     "core": 5,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 60
+    }
+   ]
+  }
+ },
+ {
+  "name": "ringseek-4khevc-g2-n1",
+  "arm": "ringseek",
+  "fmt": "4khevc",
+  "gop": "g2",
+  "n": 1,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 15.4,
+  "rss_peak_mib": 326,
+  "stderr": [],
+  "secs": 11.3,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 23.3,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 135.8,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 20.7,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 37.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 53.5,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 54.7,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 54.4,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 125.8,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 109.4,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 101.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 59.5,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 153.6,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 10.5,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 10.5,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   }
+  ],
+  "tail_spread": {},
+  "ref": {
+   "paused0": 0,
+   "seek1": 174,
+   "fwd+1": 175,
+   "fwd+2": 176,
+   "fwd+3": 177,
+   "fwd+4": 178,
+   "fwd+5": 179,
+   "back-1": 178,
+   "back-2": 177,
+   "back-3": 176,
+   "back-4": 175,
+   "back-5": 174,
+   "back-6": 173,
+   "back-7": 172,
+   "back-8": 171,
+   "fwd2+1": 172,
+   "fwd2+2": 173,
+   "fwd2+3": 174,
+   "seek2": 78,
+   "pause": 124,
+   "pback-1": 123,
+   "pback-2": 122,
+   "pback-3": 121,
+   "pback-4": 120,
+   "pback-5": 119,
+   "pback-6": 118,
+   "pback-7": 117,
+   "pback-8": 116
+  },
+  "dt": {
+   "paused": 5.2,
+   "seek": 5.18,
+   "fwd": 5.2,
+   "back": 5.16,
+   "play": 8.48,
+   "pause": 5.25,
+   "pback": 5.18
+  },
+  "invalid_reads": 0,
+  "frames": 1946,
+  "summary": {
+   "summary": true,
+   "window_frames": 1952,
+   "secs": 11.19,
+   "ring_bytes": 1129420800,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 57
+    }
+   ]
+  }
+ },
+ {
+  "name": "ringseek-4khevc-g2-n4",
+  "arm": "ringseek",
+  "fmt": "4khevc",
+  "gop": "g2",
+  "n": 4,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 27.2,
+  "rss_peak_mib": 643,
+  "stderr": [],
+  "secs": 12.4,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 68.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 288.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 66.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 55.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 70.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 73.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 74.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 11.0,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 243.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 248.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 226.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 161.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 150.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 12.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 13.5,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   }
+  ],
+  "tail_spread": {
+   "paused0": 0,
+   "seek1": 0,
+   "fwd+1": 0,
+   "fwd+2": 0,
+   "fwd+3": 0,
+   "fwd+4": 0,
+   "fwd+5": 0,
+   "back-1": 0,
+   "back-2": 0,
+   "back-3": 0,
+   "back-4": 0,
+   "back-5": 0,
+   "back-6": 0,
+   "back-7": 0,
+   "back-8": 0,
+   "fwd2+1": 0,
+   "fwd2+2": 0,
+   "fwd2+3": 0,
+   "seek2": 0,
+   "pause": 0,
+   "pback-1": 0,
+   "pback-2": 0,
+   "pback-3": 0,
+   "pback-4": 0,
+   "pback-5": 0,
+   "pback-6": 0,
+   "pback-7": 0,
+   "pback-8": 0
+  },
+  "ref": {
+   "paused0": 0,
+   "seek1": 174,
+   "fwd+1": 175,
+   "fwd+2": 176,
+   "fwd+3": 177,
+   "fwd+4": 178,
+   "fwd+5": 179,
+   "back-1": 178,
+   "back-2": 177,
+   "back-3": 176,
+   "back-4": 175,
+   "back-5": 174,
+   "back-6": 173,
+   "back-7": 172,
+   "back-8": 171,
+   "fwd2+1": 172,
+   "fwd2+2": 173,
+   "fwd2+3": 174,
+   "seek2": 78,
+   "pause": 118,
+   "pback-1": 117,
+   "pback-2": 116,
+   "pback-3": 115,
+   "pback-4": 114,
+   "pback-5": 113,
+   "pback-6": 112,
+   "pback-7": 111,
+   "pback-8": 110
+  },
+  "dt": {
+   "paused": 5.16,
+   "seek": 5.17,
+   "fwd": 5.15,
+   "back": 5.17,
+   "play": 40.12,
+   "pause": 5.16,
+   "pback": 5.18
+  },
+  "invalid_reads": 0,
+  "frames": 1715,
+  "summary": {
+   "summary": true,
+   "window_frames": 1716,
+   "secs": 12.24,
+   "ring_bytes": 992640000,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 51
+    },
+    {
+     "core": 1,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 51
+    },
+    {
+     "core": 2,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 51
+    },
+    {
+     "core": 3,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 51
+    }
+   ]
+  }
+ },
+ {
+  "name": "ringseek-4khevc-g2-n6",
+  "arm": "ringseek",
+  "fmt": "4khevc",
+  "gop": "g2",
+  "n": 6,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 34.9,
+  "rss_peak_mib": 853,
+  "stderr": [],
+  "secs": 13.4,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 33.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 429.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 94.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 69.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 85.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 86.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 94.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 10.7,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 366.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 398.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 367.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 76.5,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 77.4,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 76.5,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 214.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 153.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 10.0,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   }
+  ],
+  "tail_spread": {
+   "paused0": 0,
+   "seek1": 0,
+   "fwd+1": 0,
+   "fwd+2": 0,
+   "fwd+3": 0,
+   "fwd+4": 0,
+   "fwd+5": 0,
+   "back-1": 0,
+   "back-2": 0,
+   "back-3": 0,
+   "back-4": 0,
+   "back-5": 0,
+   "back-6": 0,
+   "back-7": 0,
+   "back-8": 0,
+   "fwd2+1": 0,
+   "fwd2+2": 0,
+   "fwd2+3": 0,
+   "seek2": 0,
+   "pause": 0,
+   "pback-1": 0,
+   "pback-2": 0,
+   "pback-3": 0,
+   "pback-4": 0,
+   "pback-5": 0,
+   "pback-6": 0,
+   "pback-7": 0,
+   "pback-8": 0
+  },
+  "ref": {
+   "paused0": 0,
+   "seek1": 174,
+   "fwd+1": 175,
+   "fwd+2": 176,
+   "fwd+3": 177,
+   "fwd+4": 178,
+   "fwd+5": 179,
+   "back-1": 178,
+   "back-2": 177,
+   "back-3": 176,
+   "back-4": 175,
+   "back-5": 174,
+   "back-6": 173,
+   "back-7": 172,
+   "back-8": 171,
+   "fwd2+1": 172,
+   "fwd2+2": 173,
+   "fwd2+3": 174,
+   "seek2": 78,
+   "pause": 113,
+   "pback-1": 112,
+   "pback-2": 111,
+   "pback-3": 110,
+   "pback-4": 109,
+   "pback-5": 108,
+   "pback-6": 107,
+   "pback-7": 106,
+   "pback-8": 105
+  },
+  "dt": {
+   "paused": 5.17,
+   "seek": 5.17,
+   "fwd": 5.16,
+   "back": 5.16,
+   "play": 45.1,
+   "pause": 5.16,
+   "pback": 5.11
+  },
+  "invalid_reads": 0,
+  "frames": 1490,
+  "summary": {
+   "summary": true,
+   "window_frames": 1490,
+   "secs": 13.24,
+   "ring_bytes": 893829600,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 46
+    },
+    {
+     "core": 1,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 46
+    },
+    {
+     "core": 2,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 46
+    },
+    {
+     "core": 3,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 46
+    },
+    {
+     "core": 4,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 46
+    },
+    {
+     "core": 5,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 46
+    }
+   ]
+  }
+ },
+ {
+  "name": "ringseek-4khevc-g10-n1",
+  "arm": "ringseek",
+  "fmt": "4khevc",
+  "gop": "g10",
+  "n": 1,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 17.9,
+  "rss_peak_mib": 326,
+  "stderr": [],
+  "secs": 12.8,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 26.6,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 466.3,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 27.5,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 37.2,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 53.3,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 52.3,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 55.4,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 10.6,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 10.5,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 450.0,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 432.7,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 422.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 15.4,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 15.7,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 15.6,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 163.6,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 150.3,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 10.6,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 10.5,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 10.5,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 10.5,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true
+    ]
+   }
+  ],
+  "tail_spread": {},
+  "ref": {
+   "paused0": 0,
+   "seek1": 870,
+   "fwd+1": 871,
+   "fwd+2": 872,
+   "fwd+3": 873,
+   "fwd+4": 874,
+   "fwd+5": 875,
+   "back-1": 874,
+   "back-2": 873,
+   "back-3": 872,
+   "back-4": 871,
+   "back-5": 870,
+   "back-6": 869,
+   "back-7": 868,
+   "back-8": 867,
+   "fwd2+1": 868,
+   "fwd2+2": 869,
+   "fwd2+3": 870,
+   "seek2": 390,
+   "pause": 436,
+   "pback-1": 435,
+   "pback-2": 434,
+   "pback-3": 433,
+   "pback-4": 432,
+   "pback-5": 431,
+   "pback-6": 430,
+   "pback-7": 429,
+   "pback-8": 428
+  },
+  "dt": {
+   "paused": 5.21,
+   "seek": 5.2,
+   "fwd": 5.25,
+   "back": 5.18,
+   "play": 8.43,
+   "pause": 5.21,
+   "pback": 5.21
+  },
+  "invalid_reads": 0,
+  "frames": 2093,
+  "summary": {
+   "summary": true,
+   "window_frames": 2101,
+   "secs": 12.65,
+   "ring_bytes": 1129420800,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 57
+    }
+   ]
+  }
+ },
+ {
+  "name": "ringseek-4khevc-g10-n4",
+  "arm": "ringseek",
+  "fmt": "4khevc",
+  "gop": "g10",
+  "n": 4,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 38.0,
+  "rss_peak_mib": 639,
+  "stderr": [],
+  "secs": 15.4,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 62.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 953.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 57.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 55.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 71.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 72.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 73.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 10.6,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 9.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 897.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 910.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 892.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 51.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 51.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 51.3,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 343.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 154.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 10.0,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 10.5,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 11.3,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true
+    ]
+   }
+  ],
+  "tail_spread": {
+   "paused0": 0,
+   "seek1": 0,
+   "fwd+1": 0,
+   "fwd+2": 0,
+   "fwd+3": 0,
+   "fwd+4": 0,
+   "fwd+5": 0,
+   "back-1": 0,
+   "back-2": 0,
+   "back-3": 0,
+   "back-4": 0,
+   "back-5": 0,
+   "back-6": 0,
+   "back-7": 0,
+   "back-8": 0,
+   "fwd2+1": 0,
+   "fwd2+2": 0,
+   "fwd2+3": 0,
+   "seek2": 0,
+   "pause": 0,
+   "pback-1": 0,
+   "pback-2": 0,
+   "pback-3": 0,
+   "pback-4": 0,
+   "pback-5": 0,
+   "pback-6": 0,
+   "pback-7": 0,
+   "pback-8": 0
+  },
+  "ref": {
+   "paused0": 0,
+   "seek1": 870,
+   "fwd+1": 871,
+   "fwd+2": 872,
+   "fwd+3": 873,
+   "fwd+4": 874,
+   "fwd+5": 875,
+   "back-1": 874,
+   "back-2": 873,
+   "back-3": 872,
+   "back-4": 871,
+   "back-5": 870,
+   "back-6": 869,
+   "back-7": 868,
+   "back-8": 867,
+   "fwd2+1": 868,
+   "fwd2+2": 869,
+   "fwd2+3": 870,
+   "seek2": 390,
+   "pause": 436,
+   "pback-1": 435,
+   "pback-2": 434,
+   "pback-3": 433,
+   "pback-4": 432,
+   "pback-5": 431,
+   "pback-6": 430,
+   "pback-7": 429,
+   "pback-8": 428
+  },
+  "dt": {
+   "paused": 5.17,
+   "seek": 5.14,
+   "fwd": 5.15,
+   "back": 5.15,
+   "play": 31.44,
+   "pause": 5.15,
+   "pback": 5.16
+  },
+  "invalid_reads": 0,
+  "frames": 2037,
+  "summary": {
+   "summary": true,
+   "window_frames": 2038,
+   "secs": 15.18,
+   "ring_bytes": 1111526400,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 57
+    },
+    {
+     "core": 1,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 57
+    },
+    {
+     "core": 2,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 57
+    },
+    {
+     "core": 3,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 57
+    }
+   ]
+  }
+ },
+ {
+  "name": "ringseek-4khevc-g10-n6",
+  "arm": "ringseek",
+  "fmt": "4khevc",
+  "gop": "g10",
+  "n": 6,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 46.6,
+  "rss_peak_mib": 850,
+  "stderr": [],
+  "secs": 17.7,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 32.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 1430.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 93.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 69.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 84.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 86.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 88.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 10.5,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 1326.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 1369.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 1373.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 76.9,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 77.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 77.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 511.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 153.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 10.3,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 10.4,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 10.2,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 10.1,
+    "met": true,
+    "from_ring": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   }
+  ],
+  "tail_spread": {
+   "paused0": 0,
+   "seek1": 0,
+   "fwd+1": 0,
+   "fwd+2": 0,
+   "fwd+3": 0,
+   "fwd+4": 0,
+   "fwd+5": 0,
+   "back-1": 0,
+   "back-2": 0,
+   "back-3": 0,
+   "back-4": 0,
+   "back-5": 0,
+   "back-6": 0,
+   "back-7": 0,
+   "back-8": 0,
+   "fwd2+1": 0,
+   "fwd2+2": 0,
+   "fwd2+3": 0,
+   "seek2": 0,
+   "pause": 0,
+   "pback-1": 0,
+   "pback-2": 0,
+   "pback-3": 0,
+   "pback-4": 0,
+   "pback-5": 0,
+   "pback-6": 0,
+   "pback-7": 0,
+   "pback-8": 0
+  },
+  "ref": {
+   "paused0": 0,
+   "seek1": 870,
+   "fwd+1": 871,
+   "fwd+2": 872,
+   "fwd+3": 873,
+   "fwd+4": 874,
+   "fwd+5": 875,
+   "back-1": 874,
+   "back-2": 873,
+   "back-3": 872,
+   "back-4": 871,
+   "back-5": 870,
+   "back-6": 869,
+   "back-7": 868,
+   "back-8": 867,
+   "fwd2+1": 868,
+   "fwd2+2": 869,
+   "fwd2+3": 870,
+   "seek2": 390,
+   "pause": 425,
+   "pback-1": 424,
+   "pback-2": 423,
+   "pback-3": 422,
+   "pback-4": 421,
+   "pback-5": 420,
+   "pback-6": 419,
+   "pback-7": 418,
+   "pback-8": 417
+  },
+  "dt": {
+   "paused": 5.16,
+   "seek": 5.13,
+   "fwd": 5.16,
+   "back": 5.15,
+   "play": 45.1,
+   "pause": 5.16,
+   "pback": 5.12
+  },
+  "invalid_reads": 0,
+  "frames": 2267,
+  "summary": {
+   "summary": true,
+   "window_frames": 2267,
+   "secs": 17.48,
+   "ring_bytes": 893829600,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 46
+    },
+    {
+     "core": 1,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 46
+    },
+    {
+     "core": 2,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 46
+    },
+    {
+     "core": 3,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 46
+    },
+    {
+     "core": 4,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 46
+    },
+    {
+     "core": 5,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 46
+    }
+   ]
+  }
+ },
+ {
+  "name": "seekdrop-1080h264-g2-n1",
+  "arm": "seekdrop",
+  "fmt": "1080h264",
+  "gop": "g2",
+  "n": 1,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 15.6,
+  "rss_peak_mib": 262,
+  "stderr": [],
+  "secs": 11.4,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 10.6,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 89.9,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 13.3,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 13.7,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 13.9,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 29.3,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 29.7,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 93.0,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 84.6,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 81.8,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 86.3,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 80.6,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 82.5,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 80.4,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 84.2,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 13.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 13.5,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 13.5,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 36.7,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 152.6,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 19.7,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 19.9,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 18.0,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 20.2,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 19.0,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 18.3,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 15.9,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 19.0,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   }
+  ],
+  "tail_spread": {},
+  "ref": {
+   "paused0": 0,
+   "seek1": 348,
+   "fwd+1": 349,
+   "fwd+2": 350,
+   "fwd+3": 351,
+   "fwd+4": 352,
+   "fwd+5": 353,
+   "back-1": 352,
+   "back-2": 351,
+   "back-3": 350,
+   "back-4": 349,
+   "back-5": 348,
+   "back-6": 347,
+   "back-7": 346,
+   "back-8": 345,
+   "fwd2+1": 346,
+   "fwd2+2": 347,
+   "fwd2+3": 348,
+   "seek2": 156,
+   "pause": 248,
+   "pback-1": 247,
+   "pback-2": 246,
+   "pback-3": 245,
+   "pback-4": 244,
+   "pback-5": 243,
+   "pback-6": 242,
+   "pback-7": 241,
+   "pback-8": 240
+  },
+  "dt": {
+   "paused": 5.24,
+   "seek": 5.18,
+   "fwd": 5.17,
+   "back": 5.14,
+   "play": 5.54,
+   "pause": 5.21,
+   "pback": 5.2
+  },
+  "invalid_reads": 0,
+  "frames": 2128,
+  "summary": {
+   "summary": true,
+   "window_frames": 2130,
+   "secs": 11.27,
+   "ring_bytes": 0,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    }
+   ]
+  }
+ },
+ {
+  "name": "seekdrop-1080h264-g2-n4",
+  "arm": "seekdrop",
+  "fmt": "1080h264",
+  "gop": "g2",
+  "n": 4,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 31.0,
+  "rss_peak_mib": 387,
+  "stderr": [],
+  "secs": 12.6,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 21.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 178.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 25.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 19.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 20.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 37.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 36.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 165.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 171.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 170.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 173.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 164.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 169.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 165.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 174.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 25.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 21.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 23.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 69.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 152.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 43.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 45.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 39.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 48.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 37.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 39.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 24.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 30.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   }
+  ],
+  "tail_spread": {
+   "paused0": 0,
+   "seek1": 0,
+   "fwd+1": 0,
+   "fwd+2": 0,
+   "fwd+3": 0,
+   "fwd+4": 0,
+   "fwd+5": 0,
+   "back-1": 0,
+   "back-2": 0,
+   "back-3": 0,
+   "back-4": 0,
+   "back-5": 0,
+   "back-6": 0,
+   "back-7": 0,
+   "back-8": 0,
+   "fwd2+1": 0,
+   "fwd2+2": 0,
+   "fwd2+3": 0,
+   "seek2": 0,
+   "pause": 0,
+   "pback-1": 0,
+   "pback-2": 0,
+   "pback-3": 0,
+   "pback-4": 0,
+   "pback-5": 0,
+   "pback-6": 0,
+   "pback-7": 0,
+   "pback-8": 0
+  },
+  "ref": {
+   "paused0": 0,
+   "seek1": 348,
+   "fwd+1": 349,
+   "fwd+2": 350,
+   "fwd+3": 351,
+   "fwd+4": 352,
+   "fwd+5": 353,
+   "back-1": 352,
+   "back-2": 351,
+   "back-3": 350,
+   "back-4": 349,
+   "back-5": 348,
+   "back-6": 347,
+   "back-7": 346,
+   "back-8": 345,
+   "fwd2+1": 346,
+   "fwd2+2": 347,
+   "fwd2+3": 348,
+   "seek2": 156,
+   "pause": 248,
+   "pback-1": 247,
+   "pback-2": 246,
+   "pback-3": 245,
+   "pback-4": 244,
+   "pback-5": 243,
+   "pback-6": 242,
+   "pback-7": 241,
+   "pback-8": 240
+  },
+  "dt": {
+   "paused": 5.15,
+   "seek": 5.19,
+   "fwd": 5.15,
+   "back": 9.86,
+   "play": 11.15,
+   "pause": 5.16,
+   "pback": 5.17
+  },
+  "invalid_reads": 0,
+  "frames": 1727,
+  "summary": {
+   "summary": true,
+   "window_frames": 1727,
+   "secs": 12.42,
+   "ring_bytes": 0,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 1,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 2,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 3,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    }
+   ]
+  }
+ },
+ {
+  "name": "seekdrop-1080h264-g2-n6",
+  "arm": "seekdrop",
+  "fmt": "1080h264",
+  "gop": "g2",
+  "n": 6,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 41.4,
+  "rss_peak_mib": 463,
+  "stderr": [],
+  "secs": 13.9,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 43.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 275.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 34.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 22.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 24.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 40.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 40.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 249.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 261.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 265.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 261.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 260.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 252.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 256.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 260.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 28.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 24.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 24.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 106.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 150.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 64.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 58.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 67.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 46.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 56.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 45.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 58.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 262.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   }
+  ],
+  "tail_spread": {
+   "paused0": 0,
+   "seek1": 0,
+   "fwd+1": 0,
+   "fwd+2": 0,
+   "fwd+3": 0,
+   "fwd+4": 0,
+   "fwd+5": 0,
+   "back-1": 0,
+   "back-2": 0,
+   "back-3": 0,
+   "back-4": 0,
+   "back-5": 0,
+   "back-6": 0,
+   "back-7": 0,
+   "back-8": 0,
+   "fwd2+1": 0,
+   "fwd2+2": 0,
+   "fwd2+3": 0,
+   "seek2": 0,
+   "pause": 0,
+   "pback-1": 0,
+   "pback-2": 0,
+   "pback-3": 0,
+   "pback-4": 0,
+   "pback-5": 0,
+   "pback-6": 0,
+   "pback-7": 0,
+   "pback-8": 0
+  },
+  "ref": {
+   "paused0": 0,
+   "seek1": 348,
+   "fwd+1": 349,
+   "fwd+2": 350,
+   "fwd+3": 351,
+   "fwd+4": 352,
+   "fwd+5": 353,
+   "back-1": 352,
+   "back-2": 351,
+   "back-3": 350,
+   "back-4": 349,
+   "back-5": 348,
+   "back-6": 347,
+   "back-7": 346,
+   "back-8": 345,
+   "fwd2+1": 346,
+   "fwd2+2": 347,
+   "fwd2+3": 348,
+   "seek2": 156,
+   "pause": 247,
+   "pback-1": 246,
+   "pback-2": 245,
+   "pback-3": 244,
+   "pback-4": 243,
+   "pback-5": 242,
+   "pback-6": 241,
+   "pback-7": 240,
+   "pback-8": 239
+  },
+  "dt": {
+   "paused": 5.16,
+   "seek": 5.17,
+   "fwd": 5.16,
+   "back": 5.33,
+   "play": 16.82,
+   "pause": 5.16,
+   "pback": 5.17
+  },
+  "invalid_reads": 0,
+  "frames": 1669,
+  "summary": {
+   "summary": true,
+   "window_frames": 1669,
+   "secs": 13.7,
+   "ring_bytes": 0,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 1,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 2,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 3,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 4,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 5,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    }
+   ]
+  }
+ },
+ {
+  "name": "seekdrop-1080h264-g10-n1",
+  "arm": "seekdrop",
+  "fmt": "1080h264",
+  "gop": "g10",
+  "n": 1,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 22.7,
+  "rss_peak_mib": 263,
+  "stderr": [],
+  "secs": 15.3,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 6.4,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 355.6,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 10.6,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 13.4,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 14.6,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 30.7,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 31.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 481.6,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 349.6,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 352.5,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 350.4,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 350.5,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 346.8,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 351.3,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 345.6,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 10.9,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 13.8,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 14.7,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 165.0,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 153.2,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 182.3,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 176.0,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 177.5,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 175.8,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 180.3,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 174.6,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 177.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 175.2,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   }
+  ],
+  "tail_spread": {},
+  "ref": {
+   "paused0": 0,
+   "seek1": 1740,
+   "fwd+1": 1741,
+   "fwd+2": 1742,
+   "fwd+3": 1743,
+   "fwd+4": 1744,
+   "fwd+5": 1745,
+   "back-1": 1744,
+   "back-2": 1743,
+   "back-3": 1742,
+   "back-4": 1741,
+   "back-5": 1740,
+   "back-6": 1739,
+   "back-7": 1738,
+   "back-8": 1737,
+   "fwd2+1": 1738,
+   "fwd2+2": 1739,
+   "fwd2+3": 1740,
+   "seek2": 780,
+   "pause": 872,
+   "pback-1": 871,
+   "pback-2": 870,
+   "pback-3": 869,
+   "pback-4": 868,
+   "pback-5": 867,
+   "pback-6": 866,
+   "pback-7": 865,
+   "pback-8": 864
+  },
+  "dt": {
+   "paused": 5.14,
+   "seek": 5.1,
+   "fwd": 5.17,
+   "back": 5.09,
+   "play": 5.15,
+   "pause": 5.22,
+   "pback": 5.11
+  },
+  "invalid_reads": 0,
+  "frames": 2922,
+  "summary": {
+   "summary": true,
+   "window_frames": 2924,
+   "secs": 15.2,
+   "ring_bytes": 0,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    }
+   ]
+  }
+ },
+ {
+  "name": "seekdrop-1080h264-g10-n4",
+  "arm": "seekdrop",
+  "fmt": "1080h264",
+  "gop": "g10",
+  "n": 4,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 51.7,
+  "rss_peak_mib": 391,
+  "stderr": [],
+  "secs": 20.6,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 20.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 740.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 25.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 19.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 19.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 36.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 36.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 737.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 741.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 748.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 736.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 737.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 743.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 741.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 736.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 20.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 20.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 20.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 255.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 155.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 372.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 383.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 377.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 385.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 365.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 370.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 373.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 371.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   }
+  ],
+  "tail_spread": {
+   "paused0": 0,
+   "seek1": 0,
+   "fwd+1": 0,
+   "fwd+2": 0,
+   "fwd+3": 0,
+   "fwd+4": 0,
+   "fwd+5": 0,
+   "back-1": 0,
+   "back-2": 0,
+   "back-3": 0,
+   "back-4": 0,
+   "back-5": 0,
+   "back-6": 0,
+   "back-7": 0,
+   "back-8": 0,
+   "fwd2+1": 0,
+   "fwd2+2": 0,
+   "fwd2+3": 0,
+   "seek2": 0,
+   "pause": 0,
+   "pback-1": 0,
+   "pback-2": 0,
+   "pback-3": 0,
+   "pback-4": 0,
+   "pback-5": 0,
+   "pback-6": 0,
+   "pback-7": 0,
+   "pback-8": 0
+  },
+  "ref": {
+   "paused0": 0,
+   "seek1": 1740,
+   "fwd+1": 1741,
+   "fwd+2": 1742,
+   "fwd+3": 1743,
+   "fwd+4": 1744,
+   "fwd+5": 1745,
+   "back-1": 1744,
+   "back-2": 1743,
+   "back-3": 1742,
+   "back-4": 1741,
+   "back-5": 1740,
+   "back-6": 1739,
+   "back-7": 1738,
+   "back-8": 1737,
+   "fwd2+1": 1738,
+   "fwd2+2": 1739,
+   "fwd2+3": 1740,
+   "seek2": 780,
+   "pause": 871,
+   "pback-1": 870,
+   "pback-2": 869,
+   "pback-3": 868,
+   "pback-4": 867,
+   "pback-5": 866,
+   "pback-6": 865,
+   "pback-7": 864,
+   "pback-8": 863
+  },
+  "dt": {
+   "paused": 5.15,
+   "seek": 5.11,
+   "fwd": 5.15,
+   "back": 5.1,
+   "play": 10.0,
+   "pause": 5.15,
+   "pback": 5.14
+  },
+  "invalid_reads": 0,
+  "frames": 3091,
+  "summary": {
+   "summary": true,
+   "window_frames": 3091,
+   "secs": 20.41,
+   "ring_bytes": 0,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 1,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 2,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 3,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    }
+   ]
+  }
+ },
+ {
+  "name": "seekdrop-1080h264-g10-n6",
+  "arm": "seekdrop",
+  "fmt": "1080h264",
+  "gop": "g10",
+  "n": 6,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 64.0,
+  "rss_peak_mib": 470,
+  "stderr": [],
+  "secs": 25.8,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 42.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 1119.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 33.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 24.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 24.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 40.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 40.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 1105.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 1105.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 1121.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 1110.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 1119.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 1107.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 1099.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 1100.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 32.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 25.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 27.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 395.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 161.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 568.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 570.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 570.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 567.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 575.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 557.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 563.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 567.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   }
+  ],
+  "tail_spread": {
+   "paused0": 0,
+   "seek1": 0,
+   "fwd+1": 0,
+   "fwd+2": 0,
+   "fwd+3": 0,
+   "fwd+4": 0,
+   "fwd+5": 0,
+   "back-1": 0,
+   "back-2": 0,
+   "back-3": 0,
+   "back-4": 0,
+   "back-5": 0,
+   "back-6": 0,
+   "back-7": 0,
+   "back-8": 0,
+   "fwd2+1": 0,
+   "fwd2+2": 0,
+   "fwd2+3": 0,
+   "seek2": 0,
+   "pause": 0,
+   "pback-1": 0,
+   "pback-2": 0,
+   "pback-3": 0,
+   "pback-4": 0,
+   "pback-5": 0,
+   "pback-6": 0,
+   "pback-7": 0,
+   "pback-8": 0
+  },
+  "ref": {
+   "paused0": 0,
+   "seek1": 1740,
+   "fwd+1": 1741,
+   "fwd+2": 1742,
+   "fwd+3": 1743,
+   "fwd+4": 1744,
+   "fwd+5": 1745,
+   "back-1": 1744,
+   "back-2": 1743,
+   "back-3": 1742,
+   "back-4": 1741,
+   "back-5": 1740,
+   "back-6": 1739,
+   "back-7": 1738,
+   "back-8": 1737,
+   "fwd2+1": 1738,
+   "fwd2+2": 1739,
+   "fwd2+3": 1740,
+   "seek2": 780,
+   "pause": 872,
+   "pback-1": 871,
+   "pback-2": 870,
+   "pback-3": 869,
+   "pback-4": 868,
+   "pback-5": 867,
+   "pback-6": 866,
+   "pback-7": 865,
+   "pback-8": 864
+  },
+  "dt": {
+   "paused": 5.16,
+   "seek": 5.08,
+   "fwd": 5.16,
+   "back": 5.07,
+   "play": 15.29,
+   "pause": 5.17,
+   "pback": 5.1
+  },
+  "invalid_reads": 0,
+  "frames": 3655,
+  "summary": {
+   "summary": true,
+   "window_frames": 3655,
+   "secs": 25.57,
+   "ring_bytes": 0,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 1,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 2,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 3,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 4,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 5,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    }
+   ]
+  }
+ },
+ {
+  "name": "seekdrop-4khevc-g2-n1",
+  "arm": "seekdrop",
+  "fmt": "4khevc",
+  "gop": "g2",
+  "n": 1,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 15.6,
+  "rss_peak_mib": 324,
+  "stderr": [],
+  "secs": 12.4,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 23.9,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 135.5,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 17.3,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 32.7,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 50.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 49.9,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 51.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 125.7,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 110.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 113.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 108.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 119.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 107.8,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 111.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 103.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 17.4,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 33.4,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 48.8,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 60.0,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 154.8,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 29.6,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 38.3,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 27.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 34.6,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 109.2,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 109.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 108.7,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 111.2,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   }
+  ],
+  "tail_spread": {},
+  "ref": {
+   "paused0": 0,
+   "seek1": 174,
+   "fwd+1": 175,
+   "fwd+2": 176,
+   "fwd+3": 177,
+   "fwd+4": 178,
+   "fwd+5": 179,
+   "back-1": 178,
+   "back-2": 177,
+   "back-3": 176,
+   "back-4": 175,
+   "back-5": 174,
+   "back-6": 173,
+   "back-7": 172,
+   "back-8": 171,
+   "fwd2+1": 172,
+   "fwd2+2": 173,
+   "fwd2+3": 174,
+   "seek2": 78,
+   "pause": 124,
+   "pback-1": 123,
+   "pback-2": 122,
+   "pback-3": 121,
+   "pback-4": 120,
+   "pback-5": 119,
+   "pback-6": 118,
+   "pback-7": 117,
+   "pback-8": 116
+  },
+  "dt": {
+   "paused": 5.18,
+   "seek": 5.21,
+   "fwd": 5.2,
+   "back": 5.17,
+   "play": 9.9,
+   "pause": 5.18,
+   "pback": 5.19
+  },
+  "invalid_reads": 0,
+  "frames": 2037,
+  "summary": {
+   "summary": true,
+   "window_frames": 2045,
+   "secs": 12.24,
+   "ring_bytes": 0,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    }
+   ]
+  }
+ },
+ {
+  "name": "seekdrop-4khevc-g2-n4",
+  "arm": "seekdrop",
+  "fmt": "4khevc",
+  "gop": "g2",
+  "n": 4,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 35.8,
+  "rss_peak_mib": 636,
+  "stderr": [],
+  "secs": 15.0,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 31.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 294.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 53.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 52.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 69.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 70.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 75.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 254.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 256.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 256.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 248.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 267.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 219.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 223.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 208.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 34.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 51.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 68.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 143.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 152.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 81.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 98.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 82.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 90.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 230.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 251.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 252.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 270.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   }
+  ],
+  "tail_spread": {
+   "paused0": 0,
+   "seek1": 0,
+   "fwd+1": 0,
+   "fwd+2": 0,
+   "fwd+3": 0,
+   "fwd+4": 0,
+   "fwd+5": 0,
+   "back-1": 0,
+   "back-2": 0,
+   "back-3": 0,
+   "back-4": 0,
+   "back-5": 0,
+   "back-6": 0,
+   "back-7": 0,
+   "back-8": 0,
+   "fwd2+1": 0,
+   "fwd2+2": 0,
+   "fwd2+3": 0,
+   "seek2": 0,
+   "pause": 0,
+   "pback-1": 0,
+   "pback-2": 0,
+   "pback-3": 0,
+   "pback-4": 0,
+   "pback-5": 0,
+   "pback-6": 0,
+   "pback-7": 0,
+   "pback-8": 0
+  },
+  "ref": {
+   "paused0": 0,
+   "seek1": 174,
+   "fwd+1": 175,
+   "fwd+2": 176,
+   "fwd+3": 177,
+   "fwd+4": 178,
+   "fwd+5": 179,
+   "back-1": 178,
+   "back-2": 177,
+   "back-3": 176,
+   "back-4": 175,
+   "back-5": 174,
+   "back-6": 173,
+   "back-7": 172,
+   "back-8": 171,
+   "fwd2+1": 172,
+   "fwd2+2": 173,
+   "fwd2+3": 174,
+   "seek2": 78,
+   "pause": 124,
+   "pback-1": 123,
+   "pback-2": 122,
+   "pback-3": 121,
+   "pback-4": 120,
+   "pback-5": 119,
+   "pback-6": 118,
+   "pback-7": 117,
+   "pback-8": 116
+  },
+  "dt": {
+   "paused": 5.16,
+   "seek": 5.16,
+   "fwd": 5.16,
+   "back": 5.16,
+   "play": 27.44,
+   "pause": 5.17,
+   "pback": 5.17
+  },
+  "invalid_reads": 0,
+  "frames": 1560,
+  "summary": {
+   "summary": true,
+   "window_frames": 1562,
+   "secs": 14.79,
+   "ring_bytes": 0,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 1,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 2,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 3,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    }
+   ]
+  }
+ },
+ {
+  "name": "seekdrop-4khevc-g2-n6",
+  "arm": "seekdrop",
+  "fmt": "4khevc",
+  "gop": "g2",
+  "n": 6,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 48.2,
+  "rss_peak_mib": 848,
+  "stderr": [],
+  "secs": 18.4,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 43.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 452.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 82.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 65.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 83.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 83.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 84.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 366.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 413.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 383.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 392.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 390.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 393.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 362.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 379.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 80.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 65.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 82.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 206.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 150.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 381.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 387.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 413.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 394.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 380.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 340.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 367.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 371.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   }
+  ],
+  "tail_spread": {
+   "paused0": 0,
+   "seek1": 0,
+   "fwd+1": 0,
+   "fwd+2": 0,
+   "fwd+3": 0,
+   "fwd+4": 0,
+   "fwd+5": 0,
+   "back-1": 0,
+   "back-2": 0,
+   "back-3": 0,
+   "back-4": 0,
+   "back-5": 0,
+   "back-6": 0,
+   "back-7": 0,
+   "back-8": 0,
+   "fwd2+1": 0,
+   "fwd2+2": 0,
+   "fwd2+3": 0,
+   "seek2": 0,
+   "pause": 0,
+   "pback-1": 0,
+   "pback-2": 0,
+   "pback-3": 0,
+   "pback-4": 0,
+   "pback-5": 0,
+   "pback-6": 0,
+   "pback-7": 0,
+   "pback-8": 0
+  },
+  "ref": {
+   "paused0": 0,
+   "seek1": 174,
+   "fwd+1": 175,
+   "fwd+2": 176,
+   "fwd+3": 177,
+   "fwd+4": 178,
+   "fwd+5": 179,
+   "back-1": 178,
+   "back-2": 177,
+   "back-3": 176,
+   "back-4": 175,
+   "back-5": 174,
+   "back-6": 173,
+   "back-7": 172,
+   "back-8": 171,
+   "fwd2+1": 172,
+   "fwd2+2": 173,
+   "fwd2+3": 174,
+   "seek2": 78,
+   "pause": 117,
+   "pback-1": 116,
+   "pback-2": 115,
+   "pback-3": 114,
+   "pback-4": 113,
+   "pback-5": 112,
+   "pback-6": 111,
+   "pback-7": 110,
+   "pback-8": 109
+  },
+  "dt": {
+   "paused": 5.16,
+   "seek": 5.16,
+   "fwd": 5.16,
+   "back": 5.31,
+   "play": 41.22,
+   "pause": 5.16,
+   "pback": 5.31
+  },
+  "invalid_reads": 0,
+  "frames": 1256,
+  "summary": {
+   "summary": true,
+   "window_frames": 1256,
+   "secs": 18.19,
+   "ring_bytes": 0,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 1,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 2,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 3,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 4,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 5,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    }
+   ]
+  }
+ },
+ {
+  "name": "seekdrop-4khevc-g10-n1",
+  "arm": "seekdrop",
+  "fmt": "4khevc",
+  "gop": "g10",
+  "n": 1,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 20.7,
+  "rss_peak_mib": 323,
+  "stderr": [],
+  "secs": 16.7,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 24.2,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 452.7,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 24.2,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 32.7,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 49.2,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 49.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 50.6,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 453.6,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 430.5,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 437.5,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 426.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 436.4,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 426.8,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 430.2,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 420.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 24.4,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 32.6,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 49.5,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 203.5,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 150.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 228.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 233.5,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 223.8,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 228.3,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 217.1,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 227.8,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 216.3,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 222.3,
+    "met": true,
+    "from_ring": [
+     false
+    ]
+   }
+  ],
+  "tail_spread": {},
+  "ref": {
+   "paused0": 0,
+   "seek1": 870,
+   "fwd+1": 871,
+   "fwd+2": 872,
+   "fwd+3": 873,
+   "fwd+4": 874,
+   "fwd+5": 875,
+   "back-1": 874,
+   "back-2": 873,
+   "back-3": 872,
+   "back-4": 871,
+   "back-5": 870,
+   "back-6": 869,
+   "back-7": 868,
+   "back-8": 867,
+   "fwd2+1": 868,
+   "fwd2+2": 869,
+   "fwd2+3": 870,
+   "seek2": 390,
+   "pause": 436,
+   "pback-1": 435,
+   "pback-2": 434,
+   "pback-3": 433,
+   "pback-4": 432,
+   "pback-5": 431,
+   "pback-6": 430,
+   "pback-7": 429,
+   "pback-8": 428
+  },
+  "dt": {
+   "paused": 5.2,
+   "seek": 5.27,
+   "fwd": 5.18,
+   "back": 5.21,
+   "play": 7.85,
+   "pause": 5.17,
+   "pback": 7.78
+  },
+  "invalid_reads": 0,
+  "frames": 2538,
+  "summary": {
+   "summary": true,
+   "window_frames": 2546,
+   "secs": 16.53,
+   "ring_bytes": 0,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    }
+   ]
+  }
+ },
+ {
+  "name": "seekdrop-4khevc-g10-n4",
+  "arm": "seekdrop",
+  "fmt": "4khevc",
+  "gop": "g10",
+  "n": 4,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 53.6,
+  "rss_peak_mib": 637,
+  "stderr": [],
+  "secs": 23.8,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 29.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 957.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 55.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 50.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 67.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 68.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 73.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 929.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 914.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 921.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 901.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 934.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 904.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 907.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 888.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 54.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 54.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 72.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 344.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 151.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 465.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 509.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 481.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 504.1,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 491.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 488.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 491.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 476.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false
+    ]
+   }
+  ],
+  "tail_spread": {
+   "paused0": 0,
+   "seek1": 0,
+   "fwd+1": 0,
+   "fwd+2": 0,
+   "fwd+3": 0,
+   "fwd+4": 0,
+   "fwd+5": 0,
+   "back-1": 0,
+   "back-2": 0,
+   "back-3": 0,
+   "back-4": 0,
+   "back-5": 0,
+   "back-6": 0,
+   "back-7": 0,
+   "back-8": 0,
+   "fwd2+1": 0,
+   "fwd2+2": 0,
+   "fwd2+3": 0,
+   "seek2": 0,
+   "pause": 0,
+   "pback-1": 0,
+   "pback-2": 0,
+   "pback-3": 0,
+   "pback-4": 0,
+   "pback-5": 0,
+   "pback-6": 0,
+   "pback-7": 0,
+   "pback-8": 0
+  },
+  "ref": {
+   "paused0": 0,
+   "seek1": 870,
+   "fwd+1": 871,
+   "fwd+2": 872,
+   "fwd+3": 873,
+   "fwd+4": 874,
+   "fwd+5": 875,
+   "back-1": 874,
+   "back-2": 873,
+   "back-3": 872,
+   "back-4": 871,
+   "back-5": 870,
+   "back-6": 869,
+   "back-7": 868,
+   "back-8": 867,
+   "fwd2+1": 868,
+   "fwd2+2": 869,
+   "fwd2+3": 870,
+   "seek2": 390,
+   "pause": 436,
+   "pback-1": 435,
+   "pback-2": 434,
+   "pback-3": 433,
+   "pback-4": 432,
+   "pback-5": 431,
+   "pback-6": 430,
+   "pback-7": 429,
+   "pback-8": 428
+  },
+  "dt": {
+   "paused": 5.15,
+   "seek": 5.13,
+   "fwd": 5.16,
+   "back": 5.13,
+   "play": 27.64,
+   "pause": 5.16,
+   "pback": 5.18
+  },
+  "invalid_reads": 0,
+  "frames": 2793,
+  "summary": {
+   "summary": true,
+   "window_frames": 2795,
+   "secs": 23.67,
+   "ring_bytes": 0,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 1,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 2,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 3,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    }
+   ]
+  }
+ },
+ {
+  "name": "seekdrop-4khevc-g10-n6",
+  "arm": "seekdrop",
+  "fmt": "4khevc",
+  "gop": "g10",
+  "n": 6,
+  "ring": 60,
+  "exit": 0,
+  "cpu_pct": 62.5,
+  "rss_peak_mib": 845,
+  "stderr": [],
+  "secs": 30.9,
+  "barriers": [
+   {
+    "op": "paused0",
+    "ms": 94.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek1",
+    "ms": 1425.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+1",
+    "ms": 80.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+2",
+    "ms": 66.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+3",
+    "ms": 80.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+4",
+    "ms": 80.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd+5",
+    "ms": 87.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-1",
+    "ms": 1396.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-2",
+    "ms": 1395.3,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-3",
+    "ms": 1418.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-4",
+    "ms": 1352.6,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-5",
+    "ms": 1382.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-6",
+    "ms": 1355.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-7",
+    "ms": 1453.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "back-8",
+    "ms": 1477.8,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+1",
+    "ms": 92.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+2",
+    "ms": 67.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "fwd2+3",
+    "ms": 84.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "seek2",
+    "ms": 535.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pause",
+    "ms": 154.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-1",
+    "ms": 681.4,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-2",
+    "ms": 741.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-3",
+    "ms": 775.7,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-4",
+    "ms": 763.5,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-5",
+    "ms": 762.0,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-6",
+    "ms": 747.9,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-7",
+    "ms": 769.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   },
+   {
+    "op": "pback-8",
+    "ms": 717.2,
+    "met": true,
+    "from_ring": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   }
+  ],
+  "tail_spread": {
+   "paused0": 0,
+   "seek1": 0,
+   "fwd+1": 0,
+   "fwd+2": 0,
+   "fwd+3": 0,
+   "fwd+4": 0,
+   "fwd+5": 0,
+   "back-1": 0,
+   "back-2": 0,
+   "back-3": 0,
+   "back-4": 0,
+   "back-5": 0,
+   "back-6": 0,
+   "back-7": 0,
+   "back-8": 0,
+   "fwd2+1": 0,
+   "fwd2+2": 0,
+   "fwd2+3": 0,
+   "seek2": 0,
+   "pause": 0,
+   "pback-1": 0,
+   "pback-2": 0,
+   "pback-3": 0,
+   "pback-4": 0,
+   "pback-5": 0,
+   "pback-6": 0,
+   "pback-7": 0,
+   "pback-8": 0
+  },
+  "ref": {
+   "paused0": 0,
+   "seek1": 870,
+   "fwd+1": 871,
+   "fwd+2": 872,
+   "fwd+3": 873,
+   "fwd+4": 874,
+   "fwd+5": 875,
+   "back-1": 874,
+   "back-2": 873,
+   "back-3": 872,
+   "back-4": 871,
+   "back-5": 870,
+   "back-6": 869,
+   "back-7": 868,
+   "back-8": 867,
+   "fwd2+1": 868,
+   "fwd2+2": 869,
+   "fwd2+3": 870,
+   "seek2": 390,
+   "pause": 429,
+   "pback-1": 428,
+   "pback-2": 427,
+   "pback-3": 426,
+   "pback-4": 425,
+   "pback-5": 424,
+   "pback-6": 423,
+   "pback-7": 422,
+   "pback-8": 421
+  },
+  "dt": {
+   "paused": 5.15,
+   "seek": 5.13,
+   "fwd": 5.16,
+   "back": 5.12,
+   "play": 41.1,
+   "pause": 5.16,
+   "pback": 5.14
+  },
+  "invalid_reads": 0,
+  "frames": 3633,
+  "summary": {
+   "summary": true,
+   "window_frames": 3634,
+   "secs": 30.69,
+   "ring_bytes": 0,
+   "cores": [
+    {
+     "core": 0,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 1,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 2,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 3,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 4,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    },
+    {
+     "core": 5,
+     "hwdec": "vaapi",
+     "drops": 0,
+     "decoder_drops": 0,
+     "ring": 0
+    }
+   ]
+  }
+ }
+]

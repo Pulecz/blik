@@ -3252,6 +3252,17 @@ and then crf1 vs crf3, every option".
     compare's blink, D-136); release, or the window losing the key, shows the tile's own again. With
     the reference focused `b` does nothing. On clip screens `b` never reaches mpv's `cycle deband`.
   - `--verbose`: `blik: clip view zoom Z pan X Y`, `blik: clip flash on|off`.
+- **The step back, a written limit (S31, T-259, journal 0317, 2026-11-13).** `,` steps back by an
+  exact seek, and libmpv decodes from the keyframe before the frame. So a step back is slower than
+  a step forward, more so with keyframes far apart and with more tiles. On laptop (i5-1345U, Iris
+  Xe, vaapi), median per step back against 14-83 ms forward:
+  - 1080p60 H.264, keyframes 2 s apart: 50 ms with 1 tile, 251 ms with 6;
+  - 4K30 HEVC, keyframes 10 s apart: 327 ms with 1 tile, 1064 ms with 6.
+  No libmpv way does better for a frame not yet drawn (S31: `frame-back-step`, the back cache,
+  backward playback, a seek without frame drop are all as slow or slower). Frames already drawn
+  could be kept as textures and shown again in 10 ms (S31's ring, 60 frames: about 1.1 GiB of
+  video memory at the rig's window); that is the owner's ruling, not built. Blik's own path after
+  the public release keeps decoded frames instead (DESIGN 32, S33).
 
 ## 28. List filter, colour order and rename from the GUI (T-200, T-232, T-227; D-279 .. D-281)
 Ruled 2026-11-10 at the 0.6.83 plan's start. Searches: none new (areas blik has: the XMP
