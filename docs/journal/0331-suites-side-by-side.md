@@ -71,6 +71,14 @@ runs with the video suite first are T-241's three):
 - **Assumed:** a suite's checks other than the alone ones hold under the others' load (they wait on
   events, T-236). **Would break if:** a check hides a time bar in a wait's timeout; it would FAIL
   only beside the others, and its line would say which.
+- **Assumed:** each suite's rig starts beside the other suites. A rig's load check (bench_kit's
+  `Rig.up`) counts only its own suite's processes as ours, so the other suites' work counts as
+  foreign load against its 1.5-core bar. That is right for load: they are load, and the timing
+  checks run alone after. **Would break if:** the box sits near the bar with the owner's own work;
+  a lane's later suite then refuses ("rig: refusing to start, the box is busy", the load named),
+  loud, never a false PASS. On a free box the first wave and the later suites started in every run
+  of 2026-11-13 (journal 0332); the refusals that day came with the owner's browsers at 2 to 5
+  cores, which refused the video suite alone too.
 
 ## How to verify
 - `FLEET=0 SUITES="chrome dialog plugin ipc compare collage" just installed-test`: the lanes line,
