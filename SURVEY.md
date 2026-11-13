@@ -97,7 +97,7 @@ Graphical (priority to study in bold intent):
   JPEGView, Bridge, the cullers) with one matrix on blik's criteria:
   RESEARCH_landscape-2026.md.
 
-## Image organizers / photo managers (16)
+## Image organizers / photo managers (17)
 - nomacs - Qt, fast start; ORGANIZER surface: instance sync, EXIF/metadata panels, thumbnail
   preview, plugins, RAW/PSD loaders. rel: HIGH (owner-flagged for the browse/manage half;
   also under viewers).
@@ -113,6 +113,24 @@ Graphical (priority to study in bold intent):
   move/copy/trash + AUTO-ADVANCE + reversible UNDO), deferred write queue. Avoid:
   sidecar/XMP metadata, empty default keys, DAM sidebar panes.
 - Phototonic - Qt, fast viewer+browser. rel: MED.
+- PIC "Personal Image Catalogue" (froggy744/PIC, MIT, Rust + GTK4 0.10 / libadwaita 0.8;
+  v1.0.3 2026-11-13, repo from 2026-09-03, 55 stars; the owner's pointer 2026-11-13) - READ
+  2026-11-13 (README, Cargo.toml, AGENTS.md, docs/THEMES.md, docs/GALLERY_V2.md,
+  docs/honeycomb-render-performance-2026-11-12.md): a Picasa / iPhoto style DAM, a SQLite
+  library (rusqlite), albums, favourites, star ratings, search and filters, non-destructive
+  edits kept as recipes, collages (grid, mosaic, "Smart AI"), SMB / NFS shares, import from
+  cameras; Grid, Photo Wall, Masonry, Honeycomb, Bookshelf and Cover Flow layouts; AppImage
+  + Flatpak; agent-built like blik (its AGENTS.md). Decoding: turbojpeg, image, heif-oxide
+  0.1.0 (a pure-Rust HEIF / HEIC decoder over rust_h265, its crates.io line; blik uses
+  libheif), rawler (RAW, as blik's T-053 read), lcms2, fast_image_resize, rayon. rel: MED
+  for the UI side, LOW otherwise (a DAM: D-003 says blik is never one). Steal: its
+  appearance themes (GTK CSS files with a metadata header, the theme id = the folder name, a
+  community template; themes style widgets only, layout and behaviour stay in the app) and
+  its gallery layouts as references for blik's UI/UX work (T-272); its measured render log
+  (a hex-masked wall from 60 to 120 fps by pre-masking tiles on the CPU, idle CPU 354 % ->
+  ~0 %: a layout knob in the generation key churned every cache, cf. blik's T-222). Avoid:
+  the library database and import, edit recipes, albums (D-003). (R) for the themes' and
+  layouts' look, read with T-272's audit.
 - KPhotoAlbum - Qt/KDE, cataloging/annotation/search. rel: MED (culling/marks ideas).
 - Shotwell - GTK/GNOME (Vala), photo organizer. rel: MED.
 - digiKam - Qt/KDE, heavy DAM + editing plugins, RAW. rel: LOW-MED (skim only; blik is not a
