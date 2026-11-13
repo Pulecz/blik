@@ -69,6 +69,12 @@ sends the 50000 files to mpv one synchronous call each on the window thread, and
 nothing until the last; the owner's logs show the stuck lines at each start the same way. That is
 T-270, its own row: it delays the first frame, it is not the rectangles.
 
+**The owner's first plays on 0.6.95 (H-137).** Two plays in a media library organizer, no break seen. The tile logs hold
+38 file samples and one render gap: 576 ms at a start, the list load (T-270). Four 1 s file samples
+read dark (0.00 to 0.06 lit) on files the owner saw whole, so a dark sample right after a file's start
+is usually a black opening, not the bug; the 5 s sample, and the owner's word on when it broke, are
+what tell them apart. T-269 waits on the next broken play.
+
 ## Concepts explained
 - **A small state machine with the time passed in.** `FileNote::step` takes the load count, whether
   this render drew a new frame, and "now" as arguments instead of reading the clock itself, so the
