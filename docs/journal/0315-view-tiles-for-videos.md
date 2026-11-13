@@ -9,7 +9,7 @@
   video tile open blik's grid of that tile's list and the same key closes it; a `--version` feature
   word for a media library organizer. T-250: the cause named and fixed, then three 4-rig runs in a row PASS both checks.
 - **Status:** T-255's blik part done (`view-tile-videos`, 0.6.91); a media library organizer's launch and the owner's test
-  wait on a media library organizer. T-250: one run of three PASSed; the other two go with 0.6.91's package.
+  wait on a media library organizer. T-250 done: three 4-rig runs in a row on 0.6.91's package PASS both checks.
 
 > Plain English for an owner who does not read Rust fluently. The WHY and the idioms; the diff is
 > the commit's.
@@ -69,7 +69,13 @@ timing parts already do. Its median FAILed only beside another rig's videos (jou
 - T-250, `RIGS=4 VIDEO=all SUITES=video just installed-test` with `grid` alone: 394/394 PASS, grid
   1 s, 157 s of desktop's 160 s. Runs 2 and 3 refused to start: the rig's load check FAILed on a media library organizer at
   87-97 % and the browsers.
-- Open tasks after this entry: 18 (17 open or waiting, T-144 parked).
+- T-250 on 0.6.91's package (sha256 b42e737fd5babea5...), `RIGS=4 VIDEO=all SUITES=video`, three runs in
+  a row from 09:23: 394/394 PASS each, 150 s of 160 each, grid 1 s alone; the grid frame's median and
+  the collage cells' lit check PASS in all three.
+- The release's other suites on the same binary (installed-test's pick by area: chrome dialog video):
+  chrome 33/33 (15 s), dialog 31/31 (31 s). The tag waits on the owner's test of a media library organizer's view-tile
+  launch (D-304).
+- Open tasks after this entry: 17 (16 open or waiting, T-144 parked).
 
 ## How to verify
 ```
