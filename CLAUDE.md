@@ -344,6 +344,8 @@ beside another rig's videos, 2 of 10 (T-250, its fix the owner's ruling).
 shape (T-221, T-253, journal 0314: a media library organizer's broken tiles, 20 of 20 black on 0.6.89 in `onetile`, 20 of 20 lit)
 = 0.6.90 TAGGED (H-133: 4 of 4 plays fine; 2 of 17 tiles still drew before mpv's `VO:`, most start ~200 ms
 later): the mpv investigation T-256, a better way to play videos T-257.
+Video lists as view tiles (T-255, D-304, journal 0315: 32 ms to the first frame against 270, CPU 1.06x),
+`view-tile-videos` for a media library organizer; the grid part alone (T-250, D-303) = 0.6.91.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

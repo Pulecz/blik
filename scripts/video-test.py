@@ -2571,9 +2571,10 @@ def viewtile_part(rig, kb):
     # the words, not whitespace runs: the list ends "... view-tile)"
     words = re.findall(r"[a-z0-9-]+", subprocess.run([str(BLIK), "--version"], capture_output=True,
                                                      text=True).stdout)
-    check("--version names view-tile, tiles-esc, video-grid-keys, view-tile-binds and socket-header-fields "
-          "(a controller gates on them)",
-          {"view-tile", "tiles-esc", "video-grid-keys", "view-tile-binds", "socket-header-fields"} <= set(words),
+    check("--version names view-tile, tiles-esc, video-grid-keys, view-tile-binds, socket-header-fields and "
+          "view-tile-videos (a controller gates on them)",
+          {"view-tile", "tiles-esc", "video-grid-keys", "view-tile-binds", "socket-header-fields",
+           "view-tile-videos"} <= set(words),
           " ".join(words))
     folder = SCRATCH / "viewtile"
     shutil.rmtree(folder, ignore_errors=True)
@@ -3402,13 +3403,13 @@ def tilehttp_part(rig, kb):
 ARUS_SIZES = ("1440x2160", "1176x1764", "1248x1664")
 
 
-def lit_clip(path, size, codec, secs=12):
+def lit_clip(path, size, codec, secs=12, rate=30):
     """A clip lit everywhere (any channel over 12 in every pixel): a blue field with moving noise, so
-    every frame is new and a black or half-drawn tile cannot pass for the picture."""
+    every frame is new and a black or half-drawn tile cannot pass for the picture; `rate` frames a second."""
     enc = (["-c:v", "libx264", "-preset", "veryfast"] if codec == "h264"
            else ["-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error"])
     subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i",
-                    f"color=c=0x3080c0:s={size}:r=30:d={secs},noise=alls=30:allf=t+u,format=yuv420p",
+                    f"color=c=0x3080c0:s={size}:r={rate}:d={secs},noise=alls=30:allf=t+u,format=yuv420p",
                     *enc, "-g", "30", str(path)], check=True, stdin=subprocess.DEVNULL)
 
 
@@ -3744,6 +3745,164 @@ def onetile_part(rig, kb):
     check(f"T-221: a list of a 1280x720 then a 720x1280 clip (the held 16:9 shape, then the portrait's), {m} "
           f"windows: the second clip's area at least 90 % lit on four shots and in blik's lit samples",
           not bad2, {"dark runs": bad2})
+
+
+# T-255 (D-304): the clips of viewvideo's three tiles, in tile order: (file name, WxH, codec, frames a second)
+VIEWVIDEO_CLIPS = (("p1.mkv", "720x1280", "hevc", 30), ("w2.mkv", "1920x1080", "h264", 60),
+                   ("p3.mkv", "720x1280", "hevc", 30))
+
+
+def viewvideo_part(rig, kb):
+    """T-255 (D-304): a media library organizer starts a video-only list as view tiles (`--tile-view`), whose blik view opens its
+    grid on a video, in place of plain tiles. Measured first, against plain tiles of the same lists in the
+    same setup: a tiles window with a media library organizer's profile (hwdec=vaapi) and keys, three helpers each sent one
+    `loadlist ... replace` (a portrait HEVC 720x1280, a 1920x1080 60 fps H.264, a portrait HEVC), fresh
+    windows, VIEWVIDEO_RUNS of each kind (default 10), alternating. Per tile: the seconds from its loadlist
+    to its clip area 90 % lit on the screen, four shots of the three tiles, the drops over 10 s on its socket;
+    the window's CPU over those 10 s. D-304's bar: the view tiles at least 90 % lit on every shot, 0 drops
+    where the plain tiles drop 0, their first frame at most 50 ms after the plain tiles' (median), their CPU
+    at most 1.25x (median). Then in a view tile on a video, --keys=mpv: Shift+Enter and F8 open blik's grid
+    and the same key closes it (Esc there only leaves fullscreen, D-247). By name only (PARTS=viewvideo), about 40 s a pair of runs."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "viewvideo"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    for name, size, codec, rate in VIEWVIDEO_CLIPS:
+        lit_clip(folder / name, size, codec, secs=20, rate=rate)
+    mpvdir = folder / "mpv"
+    mpvdir.mkdir()
+    (mpvdir / "mpv.conf").write_text("[a media library organizer]\nhwdec=vaapi\n")
+    cfg = str(config("viewvideo"))
+    n = int(os.environ.get("VIEWVIDEO_RUNS", "10"))
+
+    def drops(ip):
+        """Dropped + delayed frames on a tile's socket; None when the socket gives no drop count."""
+        d = ip.get("frame-drop-count")
+        return None if d is None else d + (ip.get("vo-delayed-frame-count") or 0)
+
+    def run(k, view, keys=False):
+        """One window of three tiles: {first: [s], shots: [[share]], drops: [n], cpu: %, notes, grid}."""
+        env = rig.env_for(f"blik-video-viewvideo-{k}-{'view' if view else 'plain'}", fresh=True)
+        win = folder / f"w{k}{'v' if view else 'p'}.sock"
+        w = Proc([str(BLIK), "--verbose", "--keys=mpv", "--tiles", "--tile-sound=all", "--config", cfg,
+                  f"--mpv-config={mpvdir}", "--mpv-profile=a media library organizer", f"--input-ipc-server={win}"], env)
+        procs, ipcs = [w], []
+        out = {"first": [], "shots": [], "drops": [], "cpu": None, "notes": [], "grid": None}
+        try:
+            Ipc(win, timeout=10).close()
+            frames_after(w, 0, 2, 3.0)  # the tiles window drew
+            logs = []
+            for t, (name, size, _codec, _rate) in enumerate(VIEWVIDEO_CLIPS, 1):
+                sock = folder / f"t{k}{t}{'v' if view else 'p'}.sock"
+                log = folder / f"t{k}{t}{'v' if view else 'p'}.mpv.log"
+                logs.append(log)
+                pl = folder / f"l{t}.pl"
+                pl.write_text(f"{folder / name}\n")
+                procs.append(Proc([str(BLIK), f"--tile-into={win}", *(["--tile-view"] if view else []),
+                                   f"--input-ipc-server={sock}", f"--log-file={log}", "--keys=mpv",
+                                   "--image-display-duration=inf", "--config", cfg], env))
+                if not wait_for(lambda s=sock: s.exists(), 10) or not wait_for(
+                        lambda t=t: len(tile_rects(w)[2]) == t, 5):
+                    return out
+                ip = Ipc(sock, timeout=10)
+                ipcs.append(ip)
+                x, y, _ww, _wh = window_rect(drv, w.proc.pid)
+                r = tile_rects(w)[2][t - 1]
+                fx, fy, fw, fh = fitted((x + r[0], y + r[1], r[2], r[3]), size, inset=0.1)
+                box = (int(fx), int(fy), max(1, int(fw)), max(1, int(fh)))
+                t0 = time.monotonic()
+                ip.cmd("loadlist", str(pl), "replace")
+                got = suite_waits.grab_until(lambda b=box: pixels(drv, *b), lambda g: lit_share(g) >= 0.9, 8,
+                                             period=0.005)
+                out["first"].append(round(time.monotonic() - t0, 3) if lit_share(got) >= 0.9 else None)
+            wait_for(lambda: all((i.get("time-pos") or 0) > 0.5 for i in ipcs), 5)
+            x, y, _ww, _wh = window_rect(drv, w.proc.pid)
+            rects = tile_rects(w)[2]
+            boxes = []
+            for r, (_name, size, _codec, _rate) in zip(rects, VIEWVIDEO_CLIPS):
+                fx, fy, fw, fh = fitted((x + r[0], y + r[1], r[2], r[3]), size, inset=0.1)
+                boxes.append((int(fx), int(fy), max(1, int(fw)), max(1, int(fh))))
+            for i in range(4):
+                if i:
+                    hold(0.5, "measured: four shots over 1.5 s; a broken tile stays broken for good (h132)")
+                out["shots"].append([lit_share(pixels(drv, *b)) for b in boxes])
+            d0, c0, t0 = [drops(i) for i in ipcs], cpu_ticks(w.proc.pid), time.monotonic()
+            hold(10.0, "measured: 10 s of three tiles playing, their drops and the window's CPU")
+            d1, c1, t1 = [drops(i) for i in ipcs], cpu_ticks(w.proc.pid), time.monotonic()
+            out["drops"] = [None if a is None or b is None else b - a for a, b in zip(d0, d1)]
+            out["cpu"] = round((c1 - c0) / TICK / (t1 - t0) * 100, 1)
+            out["notes"] = [render_notes(lg) for lg in logs]
+            if keys:
+                def tap(key):
+                    if not has_focus(drv, w):
+                        raise RuntimeError(f"blik is not focused - {key} not sent")
+                    kb.tap(key)
+                got = []
+                # the key that opens the grid closes it; Esc there only leaves fullscreen (D-247, D-304)
+                for key in ("shift+Return", "F8"):
+                    on0, off0 = len(w.lines("blik: grid on")), len(w.lines("blik: grid off"))
+                    tap(key)
+                    on = wait_for(lambda o=on0: len(w.lines("blik: grid on")) == o + 1, 3)
+                    tap(key)
+                    off = wait_for(lambda o=off0: len(w.lines("blik: grid off")) == o + 1, 3)
+                    got.append((key, bool(on), bool(off)))
+                out["grid"] = (got, w.proc.poll() is None,
+                               [x_ for x_ in w.out if x_.startswith("blik: grid")][-4:])
+        finally:
+            for i in ipcs:
+                i.close()
+            for h in procs[1:]:
+                h.stop()
+            w.stop()
+        return out
+
+    def median(xs):
+        xs = sorted(v for v in xs if v is not None)
+        return xs[len(xs) // 2] if xs else None
+
+    views, plains = [], []
+    for k in range(1, n + 1):
+        pair = [(True, views), (False, plains)]
+        for view, rows in (pair if k % 2 else pair[::-1]):
+            rows.append(run(k, view, keys=view and k == 1))
+            r = rows[-1]
+            print(f"      run {k} {'view ' if view else 'plain'}: first frame s {r['first']}, shots "
+                  f"{[min(s) for s in r['shots']]}, drops {r['drops']}, cpu {r['cpu']} %, VO to the first size "
+                  f"change ms {[x_['gap'] for x_ in r['notes']]}, texture before VO "
+                  f"{[x_['new_before_vo'] for x_ in r['notes']]}", flush=True)
+
+    def flat(rows, key):
+        return [v for r in rows for v in r[key]]
+
+    v_first, p_first = median(flat(views, "first")), median(flat(plains, "first"))
+    v_cpu, p_cpu = median([r["cpu"] for r in views]), median([r["cpu"] for r in plains])
+    print(f"      D-304: first frame median view {v_first} s, plain {p_first} s; CPU median view {v_cpu} %, "
+          f"plain {p_cpu} %", flush=True)
+    v_shots = [v for r in views for s in r["shots"] for v in s]
+    check(f"T-255: {n} windows of three view tiles (portrait HEVC, 1080p60 H.264, portrait HEVC): every tile's clip "
+          f"area at least 90 % lit on four shots", len(v_shots) == 12 * n and min(v_shots) >= 0.9,
+          {"runs below": [k for k, r in enumerate(views, 1) if len(r["shots"]) < 4 or min(min(s) for s in r["shots"]) < 0.9]})
+    p_shots = [v for r in plains for s in r["shots"] for v in s]
+    check(f"... the same lists as plain tiles, {n} windows: every clip area at least 90 % lit (the comparison's "
+          f"base)", len(p_shots) == 12 * n and min(p_shots) >= 0.9,
+          {"runs below": [k for k, r in enumerate(plains, 1) if len(r["shots"]) < 4 or min(min(s) for s in r["shots"]) < 0.9]})
+    clean = [k for k, r in enumerate(plains) if r["drops"] and all(d == 0 for d in r["drops"])]
+    v_drops = [views[k]["drops"] for k in clean]
+    check("D-304: a view tile drops 0 frames in 10 s where the plain tiles of that pair dropped 0",
+          bool(clean) and all(d is not None and d == 0 for ds in v_drops for d in ds),
+          {"pairs with plain 0": len(clean), "view drops there": v_drops,
+           "plain drops": [r["drops"] for r in plains]})
+    check("D-304: the view tiles' first frame on the screen at most 50 ms after the plain tiles' (median of every "
+          "tile's loadlist to its clip area 90 % lit)",
+          v_first is not None and p_first is not None and v_first <= p_first + 0.05,
+          {"view s": v_first, "plain s": p_first, "view, all": flat(views, "first"),
+           "plain, all": flat(plains, "first")})
+    check("D-304: the tiles window's CPU with three view tiles at most 1.25x with three plain tiles (median "
+          "over 10 s)", v_cpu is not None and p_cpu is not None and v_cpu <= 1.25 * p_cpu,
+          {"view %": v_cpu, "plain %": p_cpu})
+    grid = views[0]["grid"] if views else None
+    check("T-255: in a view tile on a video (--keys=mpv), Shift+Enter and F8 each open blik's grid and the same "
+          "key closes it", grid is not None and all(on and off for _k, on, off in grid[0]) and grid[1], grid)
 
 
 CHURN_TILES = (
@@ -5850,6 +6009,7 @@ PART_AREAS = {
     "redraw": _TILES,
     "arustiles": _TILES + ["crates/blik/src/ipc.rs"],
     "onetile": _TILES,
+    "viewvideo": _TILES + [_MAIN],
     "tilechurn": _TILES + ["crates/blik/src/collage.rs", "crates/blik-core/src/collage.rs"],
     "mute": _TILES + [_MAIN],
     "signal": _TILES + [_MAIN, "crates/blik/src/signals.rs"],
@@ -5875,9 +6035,9 @@ PART_AREAS = {
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesock", "tilehttp", "viewtile", "viewmem",
-              "thumbnames", "logfile", "redraw", "arustiles", "onetile", "tilechurn", "mute", "signal", "info", "tileorder", "tilesize",
+              "thumbnames", "logfile", "redraw", "arustiles", "onetile", "viewvideo", "tilechurn", "mute", "signal", "info", "tileorder", "tilesize",
               "tileinfo", "collagevideo", "collageload", "clipscreens", "clippick", "clipsync", "clipzoom", "cc0")
-BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile")
+BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "viewvideo")
 
 
 # D-284 (T-233) and D-289 (T-234), rule B: a change in one of ITEM_FILES counts for the parts that list
@@ -6410,6 +6570,7 @@ def main():
                  "redraw": lambda: redraw_part(rig, kb, ptr),
                  "arustiles": lambda: arustiles_part(rig, kb),
                  "onetile": lambda: onetile_part(rig, kb),
+                 "viewvideo": lambda: viewvideo_part(rig, kb),
                  "tilechurn": lambda: tilechurn_part(rig, kb),
                  "mute": lambda: mute_part(rig, kb, ptr),
                  "signal": lambda: signal_part(rig),

@@ -9210,6 +9210,12 @@ fn features_line() -> String {
             "view-tile-binds",
             cfg!(all(feature = "video", feature = "ipc")),
         ),
+        // T-255 (D-304): a view tile on a video-only list is measured against plain tiles
+        // (`PARTS=viewvideo`), so a controller may start one there to get blik's grid on a video
+        (
+            "view-tile-videos",
+            cfg!(all(feature = "video", feature = "ipc")),
+        ),
     ];
     let on: Vec<&str> = all.iter().filter(|(_, on)| *on).map(|(n, _)| *n).collect();
     if on.is_empty() {
