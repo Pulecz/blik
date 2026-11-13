@@ -1383,11 +1383,14 @@ def uosc_part(rig):
         # the bar (and its buttons) shows on videos only: next to the second clip, back, back to the photo
         for name, want in (("next", "bb-clip.mkv"), ("prev", "b-clip.mkv"), ("prev", "a-photo.jpg")):
             before = ipc.get("playlist-pos")
+            n0 = len(b.out)
             ipc.cmd("script-binding", f"uosc/{name}")
             moved = wait_for(lambda w=want: str(ipc.get("path") or "").endswith(w), 5)
+            # T-280: on a FAIL, blik's own lines since the click and whether its window painted
             check(f"uosc's {name} moves blik's list (to {want})", moved,
                   f"playlist-pos {before} -> {ipc.get('playlist-pos')}, blik's path {ipc.get('path')}, "
-                  f"the core's filename {ipc.get('filename')}")
+                  f"the core's filename {ipc.get('filename')}; "
+                  f"{[x for x in b.out[n0:] if 'video load' in x or 'core moved' in x][:4]}; {painting(b, n0)}")
             if not moved:
                 break
             if want.endswith(".mkv"):
@@ -2736,11 +2739,13 @@ def viewtile_part(rig, kb):
               first and moved and muted and unmuted,
               (first, moved, muted, unmuted, last_focused(v1), last_focused(v2)))
         start = int(time.time() * 1000)
+        n0 = len(w.out)
         hold(2.0, "measured: 2 s of the window's frames for their gaps' p95")
         gaps = sorted(frame_gaps(w, start))
         p95 = gaps[int(len(gaps) * 0.95) - 1] if gaps else None
+        # T-280: on a FAIL, the window's repaint causes and the cores' passes over those 2 s
         check("while a view plays its clip the window's frames keep their pace (95 % of gaps under 33 ms)",
-              p95 is not None and p95 < 33 and len(gaps) > 60, (len(gaps), p95, gaps[-3:]))
+              p95 is not None and p95 < 33 and len(gaps) > 60, (len(gaps), p95, gaps[-3:], painting(w, n0)))
         tap("Tab")
         wait_for(lambda: last_focused(v1) is True, 3)
         tap("Right")
@@ -2906,6 +2911,20 @@ def collage_playing(b):
                 out[i] = tuple(float(v) for v in r.split(","))
             return out
     return {}
+
+
+def painting(b, n0):
+    """A FAIL's detail on whether `b`'s window painted since its output line `n0` (T-278 .. T-280): its frame
+    lines (count, the first and last one's age now), its cores' vupdate / vpass / vframe and video load lines,
+    and its `blik: why:` repaint lines (source lines and counts only)."""
+    after = b.out[n0:]
+    frames = [int(x.split("unix_ms=")[1].split()[0]) for x in after if suite_waits.FRAME.match(x)]
+    now_ms = round(time.time() * 1000)
+    return (f"{len(frames)} window frames, the first {now_ms - frames[0] if frames else None} and the last "
+            f"{now_ms - frames[-1] if frames else None} ms ago; "
+            + ", ".join(f"{sum(1 for x in after if x.startswith(f'blik: {k} '))} {k}"
+                        for k in ("vupdate", "vpass", "vframe", "video load"))
+            + f"; why: {[x[len('blik: why: '):] for x in after if x.startswith('blik: why: ')][:6]}")
 
 
 def collage_plays(b):
@@ -3142,6 +3161,7 @@ def collagevideo_part(rig, kb, ptr):
                 break
             tap(b, "Right")
         n_plays = len(plays(b))
+        n_ret = len(b.out)
         tap(b, "Return")
         full = wait_for(lambda: len(b.lines("blik: collage cell stop ")) >= stops + 6, 4)
         x, y, ww, wh = window_rect(drv, b.proc.pid)
@@ -3153,12 +3173,16 @@ def collagevideo_part(rig, kb, ptr):
             wait_for(lambda: ip.get("mute") is not None, 3)
             mute = ip.get("mute")
             shown = ip.get("path") or ""
+            # T-279: on a FAIL, whether the viewer's clip moves and the window painted since Enter
+            p0 = ip.get("time-pos")
+            pos = (p0, wait_for(lambda: (v := ip.get("time-pos")) is not None and v != p0 and v, 1.0))
         finally:
             ip.close()
         check("Enter on a video cell plays it full size with sound: the cells' cores end, the window's middle"
               " is lit, the viewer plays the clip unmuted", full and area_lit >= 0.9 and mute is False
               and Path(shown).name.startswith("v"),
-              (len(b.lines("blik: collage cell stop ")) - stops, area_lit, mute, Path(shown).name))
+              (len(b.lines("blik: collage cell stop ")) - stops, area_lit, mute, Path(shown).name,
+               f"time-pos {pos}", painting(b, n_ret)))
         tap(b, "Return")
         back = wait_for(lambda: len(plays(b)) >= n_plays + 6, 10)
         check("Enter again: the page and its six cells play again", back, len(plays(b)) - n_plays)
@@ -3283,22 +3307,11 @@ def collagevideo_part(rig, kb, ptr):
         share = lit_share(shot(w, r)) if r else None
         still = at_shape() == r
         k0 = next((i for i, x in enumerate(w.out) if x.startswith("blik: collage cell plays ")), len(w.out))
-        # on a FAIL: whether the window still painted at the shot (its frame lines since the cell started,
-        # the first and last one's age), the cell's rect lines, the core's passes, the repaint causes
-        frames = [int(x.split("unix_ms=")[1].split()[0]) for x in w.out[k0:] if suite_waits.FRAME.match(x)]
-        now_ms = round(time.time() * 1000)
-        after = w.out[k0:]
-        painting = (f"{len(frames)} window frames after the cell started, the first "
-                    f"{now_ms - frames[0] if frames else None} and the last "
-                    f"{now_ms - frames[-1] if frames else None} ms before the check, "
-                    f"{sum(1 for x in after if x.startswith('blik: collage playing'))} playing lines, the core's "
-                    + ", ".join(f"{sum(1 for x in after if x.startswith(f'blik: {k} '))} {k}"
-                                for k in ("vupdate", "vpass", "vframe"))
-                    + f"; why: {[x[len('blik: why: '):] for x in after if x.startswith('blik: why: ')][:6]}")
         check("w in a view tile with a clip: its collage cell plays at the clip's shape, lit",
               vt and r is not None and still and share is not None and share >= 0.9,
               (plays(w), r, want, still, share, [x for x in w.out if x.startswith("blik: collage cell ")][:6],
-               [x for x in w.out if x.startswith("blik: collage ") and " cells cursor " in x][-2:], painting))
+               [x for x in w.out if x.startswith("blik: collage ") and " cells cursor " in x][-2:],
+               painting(w, k0)))
     finally:
         for b in reversed(procs):
             b.stop()
