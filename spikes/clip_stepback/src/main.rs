@@ -536,8 +536,7 @@ impl App {
                     wake as *const Wake as *mut c_void,
                 )
             };
-            let pos: &'static AtomicU64 =
-                Box::leak(Box::new(AtomicU64::new(f64::NAN.to_bits())));
+            let pos: &'static AtomicU64 = Box::leak(Box::new(AtomicU64::new(f64::NAN.to_bits())));
             let restarts: &'static AtomicU64 = Box::leak(Box::new(AtomicU64::new(0)));
             let name = CString::new("time-pos").unwrap();
             // SAFETY: a live handle, a NUL-terminated name
@@ -734,7 +733,9 @@ impl App {
             let at = est[k];
             if let Some(inf) = c.inflight {
                 let over = match inf {
-                    Inflight::Step(from, t) => (from.is_some() && at != from) || t.elapsed() > RESEND,
+                    Inflight::Step(from, t) => {
+                        (from.is_some() && at != from) || t.elapsed() > RESEND
+                    }
                     Inflight::Seek(t) => at == Some(want) || t.elapsed() > RESEND,
                     Inflight::Turn(n, t) => {
                         c.restarts.load(Ordering::Acquire) > n || t.elapsed() > RESEND
@@ -786,7 +787,11 @@ impl App {
         v
     }
 
-    fn read_band(gl: &glow::Context, fbo: glow::Framebuffer, r: (f64, f64, f64, f64)) -> Option<i64> {
+    fn read_band(
+        gl: &glow::Context,
+        fbo: glow::Framebuffer,
+        r: (f64, f64, f64, f64),
+    ) -> Option<i64> {
         let (x, y, w, h) = r;
         let row_y = (y + h / 24.0).round() as i32;
         let w_px = w.floor() as i32;
@@ -923,15 +928,28 @@ fn keep(gl: &glow::Context, frame: &mut eframe::Frame, core: &mut Core, cap: usi
     if core.ring_slot(live).is_some() || newest == Some(live) {
         return;
     }
-    let Some(t) = core.target.as_ref() else { return };
+    let Some(t) = core.target.as_ref() else {
+        return;
+    };
     let (fbo, size) = (t.fbo, t.size);
     if core.ring.len() < cap {
         let t = make_target(gl, frame, size);
         core.ring.push(Slot { t, frame: None });
     }
     let k = core.ring_next;
-    if core.ring[k].t.size != size || core.showing == Some(k) {
+    if core.showing == Some(k) {
         return;
+    }
+    if core.ring[k].t.size != size {
+        // a slot made at an earlier tile size (the first window frames): made again at this one;
+        // a return here stopped the ring at that slot for good once it wrapped
+        let t = make_target(gl, frame, size);
+        let old = std::mem::replace(&mut core.ring[k].t, t);
+        // SAFETY: objects of this context; the slot is not shown (checked above)
+        unsafe {
+            gl.delete_framebuffer(old.fbo);
+            gl.delete_texture(old.tex);
+        }
     }
     // SAFETY: two framebuffers of this context, the same size; egui's scissor would clip a blit
     unsafe {
@@ -1038,12 +1056,25 @@ impl eframe::App for App {
             let met = self.drive(&est, &shown);
             let waited = self.phase_t.elapsed().as_secs_f64();
             if met || waited > BARRIER_MAX {
-                let ring_shown: Vec<bool> = self.cores.iter().map(|c| c.showing.is_some()).collect();
+                let ring_shown: Vec<bool> =
+                    self.cores.iter().map(|c| c.showing.is_some()).collect();
+                // each tile's kept frames: [count, lowest, highest] (-1 when none)
+                let kept: Vec<String> = self
+                    .cores
+                    .iter()
+                    .map(|c| {
+                        let f: Vec<i64> = c.ring.iter().filter_map(|s| s.frame).collect();
+                        let lo = f.iter().min().copied().unwrap_or(-1);
+                        let hi = f.iter().max().copied().unwrap_or(-1);
+                        format!("[{},{lo},{hi}]", f.len())
+                    })
+                    .collect();
                 self.line(format!(
-                    "{{\"barrier\":\"{name}\",\"ms\":{:.1},\"met\":{met},\"shown\":{},\"est\":{},\"from_ring\":{ring_shown:?}}}",
+                    "{{\"barrier\":\"{name}\",\"ms\":{:.1},\"met\":{met},\"shown\":{},\"est\":{},\"from_ring\":{ring_shown:?},\"kept\":[{}]}}",
                     waited * 1000.0,
                     json_list(&shown),
-                    json_list(&est)
+                    json_list(&est),
+                    kept.join(",")
                 ));
                 self.phase = Phase::Tail;
                 self.phase_t = Instant::now();
@@ -1118,7 +1149,11 @@ fn parse() -> Result<Args, String> {
                     "seekdrop" => Arm::SeekDrop,
                     "backward" => Arm::Backward,
                     "ring" => Arm::Ring,
-                    o => return Err(format!("--arm {o}: native|cache|seek|seekdrop|backward|ring")),
+                    o => {
+                        return Err(format!(
+                            "--arm {o}: native|cache|seek|seekdrop|backward|ring"
+                        ))
+                    }
                 }
             }
             "--ring" => a.ring = val()?.parse().map_err(|e| format!("--ring: {e}"))?,

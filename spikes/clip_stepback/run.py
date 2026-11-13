@@ -95,7 +95,8 @@ def keyframes(path):
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-skip_frame", "nokey",
                         "-show_entries", "frame=pts_time", "-of", "csv=p=0", str(path)],
                        stdin=subprocess.DEVNULL, capture_output=True, text=True, check=True)
-    return [round(float(x), 3) for x in r.stdout.split()]
+    # csv=p=0 ends each line with a comma on ffmpeg 9 ("0.000000,")
+    return [round(float(x), 3) for x in r.stdout.replace(",", " ").split()]
 
 
 def rss_kib(pid):
