@@ -6,6 +6,8 @@ sections 7-9; 2026-11-02: mpv master's render.h via ffmpeg_'s handoff, section 2
 2026-10-16: S22 measured the bridges on the RX 9070 XT, journal 0167; before: the installed
 mpv 0.41 headers and package, mpv v0.41.0's source in ../mpv_tweaking/sources/mpv, the cargo
 registry; the rest marked UNVERIFIED). Changelog:
+- 2026-11-13: T-264 (D-310): why a socket's synchronous get at a start waits for the vo (the
+  dispatch lock, section 7), and the free's wait (T-267). blik: no line flips.
 - 2026-11-13: T-257 (D-306): mpv's source per issue blik hit (section 7), how mpv steps back
   (section 8), what an own path replaces (section 9); master still has no Vulkan or libplacebo
   render type (section 2's UNVERIFIED for master answered). How six other embedders draw (section 10).
@@ -172,7 +174,13 @@ changes requested 2026-01-12 and its 0.42 milestone removed; RFC #18607 is open.
   a start or seek to be shown (`vo_wait_frame`, player/video.c:1284-1289, vo.c:892-899); observed
   properties reach the client only from the core thread (`mp_wait_events`, playloop.c:55;
   client.c:1669-1705). So any client that renders only after a property arrives waits the 200 ms
-  out. A redraw never blocks (vo_libmpv.c:527-528). Same on master.
+  out. A redraw never blocks (vo_libmpv.c:527-528). Same on master. A synchronous
+  `mpv_get_property` (and every other call through `run_locked`) takes the core's dispatch lock
+  (client.c:1059-1062, 1487), which waits until the core thread sits in its idle
+  `mp_dispatch_queue_process` (misc/dispatch.c:364-376), not while it waits in `vo_wait_frame`: a
+  socket's get on the render thread at a start waits the 200 ms out as well (T-264, measured in
+  journal 0319). `mpv_render_context_free` loops until the vo releases the context
+  (vo_libmpv.c:268-285), so a free while the vo waits in `flip_page` can wait it too (T-267).
 - **A texture resized in place before libmpv's first frame (T-258).** libmpv wraps the client's
   framebuffer by id and size only: `wrap_fbo` (opengl/libmpv_gl.c) calls `ra_gl_ctx_resize`,
   which keeps the wrap while the id, width and height match and makes a new one otherwise

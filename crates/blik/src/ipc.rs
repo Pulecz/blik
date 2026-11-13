@@ -3,7 +3,7 @@
 //! and runs them (`blik_core::ipc` is the protocol) and hands replies and events back to the writers.
 //! Nothing here touches the window's state.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -32,6 +32,117 @@ fn seek_missed(seen: Option<u64>, starts: u64, last: Option<&Value>, now: &Value
 pub enum Incoming {
     Line { client: u64, line: String },
     Closed { client: u64 },
+}
+
+impl Incoming {
+    fn client(&self) -> u64 {
+        match self {
+            Incoming::Line { client, .. } | Incoming::Closed { client } => *client,
+        }
+    }
+}
+
+/// Each client's lines in their order (T-264, D-310). mpv answers a client's requests one after the
+/// other; a request that waits for libmpv's answer off the window thread holds the client's later
+/// lines (and its close) here until the answer is written, while other clients go on.
+#[derive(Default)]
+struct Turns {
+    /// Clients with a request whose answer is not written yet.
+    waiting: HashSet<u64>,
+    /// Their later lines, in the order they came.
+    held: VecDeque<Incoming>,
+}
+
+impl Turns {
+    /// The next line to run: a held one whose client's answer came, else the next from `recv`
+    /// (a waiting client's line is held instead).
+    fn next(&mut self, mut recv: impl FnMut() -> Option<Incoming>) -> Option<Incoming> {
+        if let Some(i) = self
+            .held
+            .iter()
+            .position(|h| !self.waiting.contains(&h.client()))
+        {
+            return self.held.remove(i);
+        }
+        // here every held line is a waiting client's: a line of any other client runs now
+        while let Some(incoming) = recv() {
+            if !self.waiting.contains(&incoming.client()) {
+                return Some(incoming);
+            }
+            self.held.push_back(incoming);
+        }
+        None
+    }
+
+    fn wait(&mut self, client: u64) {
+        self.waiting.insert(client);
+    }
+
+    fn free(&mut self, client: u64) {
+        self.waiting.remove(&client);
+    }
+}
+
+/// A socket request's reply: now, or libmpv's answer when it comes (T-264).
+enum Reply {
+    Now(Result<Value, String>),
+    #[cfg(feature = "video")]
+    Later(Later),
+}
+
+/// A request a video's core answers on its calls thread (T-264, D-310), and how its answer becomes
+/// the reply mpv would send.
+#[cfg(feature = "video")]
+struct Later {
+    asker: video::Asker,
+    ask: video::Ask,
+    reply: Box<dyn FnOnce(video::Answer) -> Result<Value, String> + Send>,
+}
+
+#[cfg(feature = "video")]
+impl Later {
+    /// None once the core is closed (its calls thread gone).
+    fn new(
+        v: &video::Video,
+        ask: video::Ask,
+        reply: impl FnOnce(video::Answer) -> Result<Value, String> + Send + 'static,
+    ) -> Option<Later> {
+        Some(Later {
+            asker: v.asker()?,
+            ask,
+            reply: Box::new(reply),
+        })
+    }
+
+    /// The reply now, when the core is closed: mpv's "property unavailable".
+    fn or_gone(later: Option<Later>) -> Reply {
+        later.map_or_else(
+            || Reply::Now(Err(proto::ERR_UNAVAILABLE.to_string())),
+            Reply::Later,
+        )
+    }
+}
+
+/// libmpv's answer to a set or a command, as mpv's reply: its code (T-264).
+#[cfg(feature = "video")]
+fn answer_code(a: video::Answer) -> Result<Value, String> {
+    match a {
+        video::Answer::Code(r) if r < 0 => Err(video::error_text(r)),
+        video::Answer::Code(_) => Ok(Value::Null),
+        video::Answer::Value(_) | video::Answer::Text(_) => Err(proto::ERR_UNAVAILABLE.to_string()),
+    }
+}
+
+/// libmpv's answer to a get, as mpv's reply: the value, or "property unavailable" (T-264).
+#[cfg(feature = "video")]
+fn answer_value(a: video::Answer) -> Result<Value, String> {
+    match a {
+        video::Answer::Value(Some(v)) => Ok(v),
+        video::Answer::Text(Some(t)) => Ok(Value::String(t)),
+        video::Answer::Value(None) | video::Answer::Text(None) | video::Answer::Code(_) => {
+            Err(proto::ERR_UNAVAILABLE.to_string())
+        }
+    }
 }
 
 /// The bound socket and its clients.
@@ -183,6 +294,13 @@ impl Server {
     /// Send `shutdown` to one client and end its writer (T-169: the helper that asked for a tile, its
     /// tile closed); the helper reads the line and exits, which ends its reader here.
     #[cfg(feature = "video")]
+    /// The queue of one client's writer: libmpv's answer is written from the core's calls thread
+    /// (T-264). None once the client has gone.
+    #[cfg(feature = "video")]
+    fn sender(&self, client: u64) -> Option<Sender<String>> {
+        self.lock().get(&client).cloned()
+    }
+
     pub fn close(&self, client: u64) {
         if let Some(tx) = self.lock().remove(&client) {
             blik_core::besteffort::send(&tx, blik_core::ipc::event_shutdown());
@@ -282,6 +400,10 @@ pub struct IpcState {
     binds: HashMap<KeyChord, String>,
     /// `--http-header-fields`: what a URL from `loadlist` / `loadfile` carries.
     headers: Arc<[(String, String)]>,
+    /// Each client's lines in order while one waits for libmpv's answer (T-264).
+    turns: Turns,
+    /// The clients whose answer was written, from the cores' calls threads.
+    answered: (Sender<u64>, Receiver<u64>),
 }
 
 impl IpcState {
@@ -291,6 +413,45 @@ impl IpcState {
             observers: Vec::new(),
             binds: HashMap::new(),
             headers,
+            turns: Turns::default(),
+            answered: mpsc::channel(),
+        }
+    }
+
+    /// The next line to run, in each client's order (T-264).
+    fn next(&mut self) -> Option<Incoming> {
+        while let Ok(client) = self.answered.1.try_recv() {
+            self.turns.free(client);
+        }
+        let server = &self.server;
+        self.turns.next(|| server.try_recv())
+    }
+
+    /// Send `reply` for request `id`: now, or from the core's calls thread when libmpv answers, the
+    /// client's later lines held until then (T-264, D-310).
+    fn reply(&mut self, client: u64, id: i64, reply: Reply, ctx: &egui::Context) {
+        match reply {
+            Reply::Now(r) => self.server.send(client, proto::reply(id, r)),
+            #[cfg(feature = "video")]
+            Reply::Later(later) => {
+                self.turns.wait(client);
+                let out = self.server.sender(client);
+                let answered = self.answered.0.clone();
+                let ctx = ctx.clone();
+                let Later { asker, ask, reply } = later;
+                asker.ask(
+                    ask,
+                    video::Answering::new(move |a| {
+                        // the reply first, then the window hears the client is free: its next line's
+                        // reply always follows this one
+                        if let Some(out) = out {
+                            blik_core::besteffort::send(&out, proto::reply(id, reply(a)));
+                        }
+                        blik_core::besteffort::send(&answered, client);
+                        ctx.request_repaint();
+                    }),
+                );
+            }
         }
     }
 
@@ -364,7 +525,7 @@ impl App {
     /// Up to `LINES_PER_FRAME` lines of one socket; true = more may wait.
     fn ipc_drain(&mut self, target: Target, ctx: &egui::Context) -> bool {
         for _ in 0..LINES_PER_FRAME {
-            let Some(incoming) = self.ipc_at(target).and_then(|st| st.server.try_recv()) else {
+            let Some(incoming) = self.ipc_at_mut(target).and_then(IpcState::next) else {
                 return false;
             };
             match incoming {
@@ -374,14 +535,14 @@ impl App {
                     #[cfg(feature = "video")]
                     let passed = self.video_ipc(target, &line, &req.cmd);
                     #[cfg(not(feature = "video"))]
-                    let passed: Option<Result<Value, String>> = None;
-                    let result = match (passed, req.cmd) {
+                    let passed: Option<Reply> = None;
+                    let reply = match (passed, req.cmd) {
                         (Some(r), _) => r,
-                        (None, Ok(cmd)) => self.ipc_run(cmd, target, Some(client), ctx),
-                        (None, Err(e)) => Err(e),
+                        (None, Ok(cmd)) => self.ipc_reply(cmd, target, Some(client), ctx),
+                        (None, Err(e)) => Reply::Now(Err(e)),
                     };
-                    if let Some(st) = self.ipc_at(target) {
-                        st.server.send(client, proto::reply(req.id, result));
+                    if let Some(st) = self.ipc_at_mut(target) {
+                        st.reply(client, req.id, reply, ctx);
                     }
                 }
                 Incoming::Closed { client } => {
@@ -503,6 +664,48 @@ impl App {
     }
 
     /// One command, from a client (`Some(client)`) or a bound key (`None`), for `target`'s socket.
+    /// A request blik runs (`ipc_run`), but a property read the video's core answers goes to its
+    /// calls thread (T-264, `prop_ask`).
+    fn ipc_reply(
+        &mut self,
+        cmd: IpcCommand,
+        target: Target,
+        client: Option<u64>,
+        ctx: &egui::Context,
+    ) -> Reply {
+        #[cfg(feature = "video")]
+        if let IpcCommand::Get(prop) = &cmd {
+            if let Some(later) = self.prop_ask(target, prop) {
+                return Reply::Later(later);
+            }
+        }
+        Reply::Now(self.ipc_run(cmd, target, client, ctx))
+    }
+
+    /// A `get_property` on the window's socket without tiles that `ipc_run` would read from the
+    /// video's core (T-264): a name blik does not know (`video_prop`) and `pause` (`prop_read`), as
+    /// they read it. With tiles, and on a tile's own socket, `video_ipc` hands every such read to the
+    /// core already (`mpv_line`).
+    #[cfg(feature = "video")]
+    fn prop_ask(&self, target: Target, prop: &Prop) -> Option<Later> {
+        if target != Target::Window || self.video_tiles.is_some() {
+            return None;
+        }
+        self.video_shown()?;
+        let v = self.video.as_ref()?;
+        match prop {
+            Prop::Other(name) => Later::new(v, video::Ask::Get(name.clone()), answer_value),
+            Prop::Pause => {
+                let own = self.paused;
+                Later::new(v, video::Ask::Get("pause".into()), move |a| match a {
+                    video::Answer::Value(Some(p)) if !p.is_null() => Ok(p),
+                    _ => Ok(json!(own)),
+                })
+            }
+            _ => None,
+        }
+    }
+
     fn ipc_run(
         &mut self,
         cmd: IpcCommand,
@@ -1027,7 +1230,7 @@ impl App {
         target: Target,
         line: &str,
         parsed: &Result<IpcCommand, String>,
-    ) -> Option<Result<Value, String>> {
+    ) -> Option<Reply> {
         // A tile's own socket (T-169, D-227): every line goes to that tile's mpv, its OSD text too,
         // except what blik answers for the tile (`tile_run`): `focused`, observing, key bindings,
         // messages, its list (the EDL check), `quit` (that tile) and blik's own commands.
@@ -1056,7 +1259,7 @@ impl App {
         }
         // clip screens (T-217): pause, seek, steps and speed are the screen's, every tile at once
         if let Some(r) = self.clip_socket(line, parsed) {
-            return Some(r);
+            return Some(Reply::Now(r));
         }
         // Video tiles (T-161, D-226): every line goes to the focused tile's mpv (its list, its
         // playback), except what is the window's: `focused`, observing, key bindings, messages, the
@@ -1068,18 +1271,16 @@ impl App {
             self.video_shown()?;
             self.video.as_ref()?
         };
-        let code = |r: i32| {
-            if r < 0 {
-                Err(video::error_text(r))
-            } else {
-                Ok(Value::Null)
-            }
-        };
         match parsed {
             Ok(IpcCommand::Set(SetProp::Pause(p))) => {
-                return Some(code(v.set("pause", if *p { "yes" } else { "no" })))
+                let p = if *p { "yes" } else { "no" };
+                let ask = video::Ask::Set("pause".into(), p.into());
+                return Some(Later::or_gone(Later::new(v, ask, answer_code)));
             }
-            Ok(IpcCommand::CyclePause) => return Some(code(v.command(&["cycle", "pause"]))),
+            Ok(IpcCommand::CyclePause) => {
+                let ask = video::Ask::Command(vec!["cycle".into(), "pause".into()]);
+                return Some(Later::or_gone(Later::new(v, ask, answer_code)));
+            }
             _ if own => return None,
             Ok(
                 IpcCommand::Set(SetProp::TilesLayout(_) | SetProp::ClipScreen(_))
@@ -1103,16 +1304,10 @@ impl App {
 }
 
 /// A request line run by a video's core as mpv runs it: `set_property` / `get_property` /
-/// `get_property_string` by name, any other command by its words. None = not a command line.
+/// `get_property_string` by name, any other command by its words, each answered on the core's calls
+/// thread (T-264). None = not a command line.
 #[cfg(feature = "video")]
-fn mpv_line(v: &video::Video, line: &str) -> Option<Result<Value, String>> {
-    let code = |r: i32| {
-        if r < 0 {
-            Err(video::error_text(r))
-        } else {
-            Ok(Value::Null)
-        }
-    };
+fn mpv_line(v: &video::Video, line: &str) -> Option<Reply> {
     let req: Value = serde_json::from_str(line).ok()?;
     let words: Vec<String> = req
         .get("command")?
@@ -1125,28 +1320,28 @@ fn mpv_line(v: &video::Video, line: &str) -> Option<Result<Value, String>> {
         })
         .collect();
     let name = words.first()?.as_str();
-    Some(match name {
+    let later = match name {
         "set_property" | "set" | "set_property_string" if words.len() >= 3 => {
-            code(v.set(&words[1], &words[2]))
+            let ask = video::Ask::Set(words[1].clone(), words[2].clone());
+            Later::new(v, ask, answer_code)
         }
-        "get_property" if words.len() >= 2 => v
-            .get_json(&words[1])
-            .ok_or_else(|| proto::ERR_UNAVAILABLE.to_string()),
-        "get_property_string" if words.len() >= 2 => v
-            .get(&words[1])
-            .map(Value::String)
-            .ok_or_else(|| proto::ERR_UNAVAILABLE.to_string()),
-        _ => {
-            let args: Vec<&str> = words.iter().map(String::as_str).collect();
-            code(v.command(&args))
+        "get_property" if words.len() >= 2 => {
+            Later::new(v, video::Ask::Get(words[1].clone()), answer_value)
         }
-    })
+        "get_property_string" if words.len() >= 2 => {
+            Later::new(v, video::Ask::GetString(words[1].clone()), answer_value)
+        }
+        _ => Later::new(v, video::Ask::Command(words), answer_code),
+    };
+    Some(Later::or_gone(later))
 }
 
 /// How a property of a video is read (T-192, D-243).
 #[derive(Clone, Copy)]
 enum Reading {
-    /// libmpv's answer now: a socket request, whose reply waits for it (a written limit).
+    /// libmpv's answer now. A socket's `get_property` of the video on screen no longer comes here
+    /// (T-264, D-310: `prop_ask` and `mpv_line` ask the core's calls thread); what is left here
+    /// reads blik's own values when no video's core takes the request.
     Now,
     /// The last value libmpv's events sent: an observer, polled each frame on the window thread,
     /// which is libmpv's render thread and must never wait on its core.
@@ -1186,6 +1381,82 @@ mod tests {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => eprintln!("test: cannot remove {}: {e}", d.display()),
         }
+    }
+
+    fn line(client: u64, text: &str) -> Incoming {
+        Incoming::Line {
+            client,
+            line: text.to_string(),
+        }
+    }
+
+    /// (client, the line's text or "closed") of what `Turns::next` hands out, until it has nothing.
+    fn run_order(turns: &mut Turns, incoming: &mut VecDeque<Incoming>) -> Vec<(u64, String)> {
+        let mut out = Vec::new();
+        while let Some(i) = turns.next(|| incoming.pop_front()) {
+            out.push(match i {
+                Incoming::Line { client, line } => (client, line),
+                Incoming::Closed { client } => (client, "closed".to_string()),
+            });
+        }
+        out
+    }
+
+    #[test]
+    fn a_client_waiting_for_an_answer_keeps_its_order_and_others_go_on() {
+        let mut turns = Turns::default();
+        let mut q: VecDeque<Incoming> = VecDeque::from([line(1, "get time-pos")]);
+        assert_eq!(
+            run_order(&mut turns, &mut q),
+            [(1, "get time-pos".to_string())]
+        );
+        // the get waits for libmpv: client 1's next lines and its close wait, client 2 goes on
+        turns.wait(1);
+        q.extend([
+            line(1, "set pause"),
+            line(2, "get path"),
+            line(1, "get pause"),
+        ]);
+        q.push_back(Incoming::Closed { client: 1 });
+        q.push_back(line(2, "get playlist-pos"));
+        assert_eq!(
+            run_order(&mut turns, &mut q),
+            [
+                (2, "get path".to_string()),
+                (2, "get playlist-pos".to_string())
+            ]
+        );
+        // the answer came: the held lines run in the order they came, the close last
+        turns.free(1);
+        q.push_back(line(2, "get pause"));
+        assert_eq!(
+            run_order(&mut turns, &mut q),
+            [
+                (1, "set pause".to_string()),
+                (1, "get pause".to_string()),
+                (1, "closed".to_string()),
+                (2, "get pause".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn a_second_wait_holds_the_rest_of_the_held_lines() {
+        let mut turns = Turns::default();
+        turns.wait(1);
+        let mut q = VecDeque::from([line(1, "a"), line(1, "b"), line(1, "c")]);
+        assert!(run_order(&mut turns, &mut q).is_empty());
+        turns.free(1);
+        // "a" runs and waits for libmpv in its turn: "b" and "c" stay held
+        let first = turns.next(|| q.pop_front());
+        assert!(matches!(first, Some(Incoming::Line { ref line, .. }) if line == "a"));
+        turns.wait(1);
+        assert!(run_order(&mut turns, &mut q).is_empty());
+        turns.free(1);
+        assert_eq!(
+            run_order(&mut turns, &mut q),
+            [(1, "b".to_string()), (1, "c".to_string())]
+        );
     }
 
     #[test]

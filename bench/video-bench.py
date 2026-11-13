@@ -587,6 +587,12 @@ def one_run(screen, player, clip, cond, mpvdir, cfg, frames_out=None, seeks_out=
         if ipc:
             ipc.close()
         p.stop()
+        if logp is not None and player == "blik":
+            # T-264: blik's own --verbose lines beside libmpv's log (the start's update and pass times)
+            try:
+                (logp.parent / "blik.out").write_text("\n".join(p.out) + "\n")
+            except OSError as e:
+                print(f"blik.out beside {logp}: {type(e).__name__}: {e}", file=sys.stderr)
         if logp is not None and sent:
             try:
                 seeks_out.extend(seek_record(logp.read_text(errors="replace").splitlines(), list(p.out), sent))

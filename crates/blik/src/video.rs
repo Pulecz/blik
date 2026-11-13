@@ -751,13 +751,126 @@ enum Call {
     Command(Vec<String>),
     #[cfg(feature = "ipc")]
     Observe(u64, String),
+    /// A socket request libmpv answers (T-264), answered from the calls thread.
+    #[cfg(feature = "ipc")]
+    Ask(Ask, Answering),
+}
+
+/// A socket request that libmpv answers (T-264, D-310): `get_property`, `get_property_string`,
+/// `set_property` and a command passed to the core. It runs on `blik-mpv-calls`, never on the window
+/// thread: mpv's core holds a reply until its first frame after a load or seek is shown, and that
+/// frame needs the window thread's render (D-243).
+#[cfg(feature = "ipc")]
+pub enum Ask {
+    Get(String),
+    GetString(String),
+    Set(String, String),
+    Command(Vec<String>),
+}
+
+/// libmpv's answer to an `Ask`, in the form of its call: a value, a string, a code.
+#[cfg(feature = "ipc")]
+pub enum Answer {
+    Value(Option<serde_json::Value>),
+    Text(Option<String>),
+    Code(i32),
+}
+
+#[cfg(feature = "ipc")]
+impl Ask {
+    fn run(&self, h: *mut ffi::mpv_handle) -> Answer {
+        match self {
+            Ask::Get(name) => Answer::Value(get_json(h, name)),
+            Ask::GetString(name) => Answer::Text(get(h, name)),
+            Ask::Set(name, value) => Answer::Code(set(h, name, value)),
+            Ask::Command(args) => {
+                let a: Vec<&str> = args.iter().map(String::as_str).collect();
+                Answer::Code(command(h, &a))
+            }
+        }
+    }
+}
+
+/// Who takes an `Ask`'s answer: called exactly once, with libmpv's answer, or with `unanswered`
+/// when the call is dropped before it ran (a core closed with calls queued, the calls thread gone),
+/// so a socket client never waits for a reply that cannot come.
+#[cfg(feature = "ipc")]
+pub struct Answering {
+    take: Option<Box<dyn FnOnce(Answer) + Send>>,
+    unanswered: fn() -> Answer,
+}
+
+#[cfg(feature = "ipc")]
+impl Answering {
+    pub fn new(take: impl FnOnce(Answer) + Send + 'static) -> Answering {
+        Answering {
+            take: Some(Box::new(take)),
+            unanswered: || Answer::Code(UNINITIALIZED),
+        }
+    }
+
+    fn answer(mut self, a: Answer) {
+        if let Some(t) = self.take.take() {
+            t(a);
+        }
+    }
+}
+
+#[cfg(feature = "ipc")]
+impl Drop for Answering {
+    fn drop(&mut self) {
+        if let Some(t) = self.take.take() {
+            t((self.unanswered)());
+        }
+    }
+}
+
+/// A handle on a core's calls thread for socket requests (T-264): taken on the window thread while
+/// the video is there, used without borrowing it.
+#[cfg(feature = "ipc")]
+pub struct Asker {
+    calls: std::sync::mpsc::Sender<Call>,
+    mirror: Arc<Mirror>,
+}
+
+#[cfg(feature = "ipc")]
+impl Asker {
+    /// Hand `ask` to the core; `answering` takes libmpv's answer on the calls thread. A `pause` set
+    /// is known to the window thread at once, as `Video::set` makes it (T-192).
+    pub fn ask(&self, ask: Ask, mut answering: Answering) {
+        if let Ask::Set(name, value) = &ask {
+            if name == "pause" {
+                self.mirror
+                    .pause
+                    .store(if value == "yes" { 2 } else { 1 }, Ordering::Release);
+            }
+        }
+        // the answer of a core that is gone: unavailable, or mpv's "uninitialized"
+        answering.unanswered = match ask {
+            Ask::Get(_) => || Answer::Value(None),
+            Ask::GetString(_) => || Answer::Text(None),
+            Ask::Set(..) | Ask::Command(_) => || Answer::Code(UNINITIALIZED),
+        };
+        // a closed channel hands the call back: dropped here, its `Answering` answers `unanswered`
+        #[expect(
+            let_underscore_drop,
+            reason = "a call the gone thread cannot take is answered by its Answering's drop"
+        )]
+        let _ = self.calls.send(Call::Ask(ask, answering));
+    }
 }
 
 /// Set by libmpv's update callback (which may not call back into mpv): a frame or a redraw is due.
 struct Wake {
     pending: AtomicBool,
     ctx: egui::Context,
+    /// T-264: under `--verbose` the first updates print when they came (the first frame's waits).
+    verbose: bool,
+    updates: AtomicU32,
 }
+
+/// T-264: how many updates and window passes after a load print their times under `--verbose`.
+const START_LINES: u32 = 40;
 
 /// # Safety
 /// `data` is the leaked `Wake` given to `mpv_render_context_set_update_callback`; it lives for the
@@ -765,6 +878,12 @@ struct Wake {
 unsafe extern "C" fn on_update(data: *mut c_void) {
     let w = unsafe { &*(data as *const Wake) };
     w.pending.store(true, Ordering::Release);
+    if w.verbose {
+        let n = w.updates.fetch_add(1, Ordering::Relaxed);
+        if n < START_LINES {
+            println!("blik: vupdate unix_ms={} n={n}", crate::unix_ms_now());
+        }
+    }
     // One frame per mpv update (T-126): egui's `request_repaint()` asks for a second, "settle" frame
     // after each request (egui 0.36.2 context.rs, `outstanding = 1` for a zero delay), which drew
     // every video frame twice (120 frames a second on a 60 fps clip). Any delay under egui's
@@ -910,6 +1029,8 @@ pub struct Video {
     /// T-256: libmpv handed this core a video frame (drawn, or taken by `take_hidden_frame`). Until
     /// then a new size gets a new texture (`target_step`).
     had_frame: bool,
+    /// T-264: `frame` calls since the last `load`; the first `START_LINES` print under `--verbose`.
+    passes: u32,
 }
 
 /// T-256: what a core's texture needs before libmpv draws into it at `size`.
@@ -964,6 +1085,7 @@ impl Video {
         verbose: bool,
     ) -> Result<Video, String> {
         ffi::load()?;
+        let t_create = crate::unix_ms_now();
         // SAFETY: plain constructor; null on failure
         let h = unsafe { ffi::mpv_create() };
         if h.is_null() {
@@ -1066,6 +1188,8 @@ impl Video {
         let wake: &'static Wake = Box::leak(Box::new(Wake {
             pending: AtomicBool::new(false),
             ctx: ctx.clone(),
+            verbose,
+            updates: AtomicU32::new(0),
         }));
         // SAFETY: `wake` lives for the process
         unsafe {
@@ -1318,15 +1442,20 @@ impl Video {
                                     };
                                 }
                             }
+                            #[cfg(feature = "ipc")]
+                            Call::Ask(ask, answering) => answering.answer(ask.run(h.0)),
                         }
                     }
                 })
                 .map_err(|e| format!("libmpv: calls thread: {e}"))?
         };
         if verbose {
+            // T-264: libmpv's log counts from the process's first mpv_create, `create_ms` here
             println!(
-                "blik: video core up (config {}, hwdec interop {interop})",
-                dir_s.as_deref().unwrap_or("none")
+                "blik: video core up (config {}, hwdec interop {interop}) create_ms={t_create} \
+                 unix_ms={}",
+                dir_s.as_deref().unwrap_or("none"),
+                crate::unix_ms_now()
             );
         }
         Ok(Video {
@@ -1353,6 +1482,7 @@ impl Video {
             drawn: false,
             redraw: false,
             had_frame: false,
+            passes: 0,
         })
     }
 
@@ -1565,8 +1695,9 @@ impl Video {
         self.near = Some((prev.map(str::to_owned), next.map(str::to_owned)));
         self.pos = 0;
         if self.verbose {
-            println!("blik: video load {s} {r}");
+            println!("blik: video load {s} {r} unix_ms={}", crate::unix_ms_now());
         }
+        self.passes = 0;
         self.current = Some(path.to_path_buf());
         self.started.store(false, Ordering::Release);
         self.mirror.eof.store(false, Ordering::Release);
@@ -1661,18 +1792,21 @@ impl Video {
 
     /// Set a property from its string form; libmpv's code.
     pub fn set(&self, name: &str, value: &str) -> i32 {
-        let (Ok(n), Ok(v)) = (CString::new(name), CString::new(value)) else {
-            return INVALID_PARAMETER;
-        };
         if name == "pause" {
             // T-192: the window thread knows at once (`paused`), the event thread confirms
             self.mirror
                 .pause
                 .store(if value == "yes" { 2 } else { 1 }, Ordering::Release);
         }
-        // SAFETY: valid handle, NUL-terminated strings
-        self.timed("set", name, || unsafe {
-            ffi::mpv_set_property_string(self.h.0, n.as_ptr(), v.as_ptr())
+        self.timed("set", name, || set(self.h.0, name, value))
+    }
+
+    /// The core's calls thread, for a socket request answered there (T-264); None once closed.
+    #[cfg(feature = "ipc")]
+    pub fn asker(&self) -> Option<Asker> {
+        Some(Asker {
+            calls: self.calls.clone()?,
+            mirror: Arc::clone(&self.mirror),
         })
     }
 
@@ -1803,6 +1937,15 @@ impl Video {
             new_frame = flags & ffi::UPDATE_FRAME != 0;
             draw |= new_frame;
         }
+        // T-264: the first passes after a load, whether an update was pending and a render ran
+        if self.verbose && self.passes < START_LINES {
+            println!(
+                "blik: vpass unix_ms={} n={} new_frame={new_frame} draw={draw} fresh={fresh}",
+                crate::unix_ms_now(),
+                self.passes
+            );
+        }
+        self.passes = self.passes.saturating_add(1);
         if draw {
             let mut f = ffi::mpv_opengl_fbo {
                 fbo: fbo.0.get() as c_int,
@@ -2152,6 +2295,10 @@ fn missing_opts<'a>(have: &str, want: &'a [String]) -> Vec<&'a str> {
 /// libmpv.
 const INVALID_PARAMETER: c_int = -4;
 
+/// libmpv's MPV_ERROR_UNINITIALIZED: the answer to a socket request whose core closed first (T-264).
+#[cfg(feature = "ipc")]
+const UNINITIALIZED: c_int = -3;
+
 fn command(h: *mut ffi::mpv_handle, args: &[&str]) -> i32 {
     let Ok(owned) = args
         .iter()
@@ -2164,6 +2311,14 @@ fn command(h: *mut ffi::mpv_handle, args: &[&str]) -> i32 {
     ptrs.push(std::ptr::null());
     // SAFETY: valid handle; a NULL-terminated array of NUL-terminated strings alive through the call
     unsafe { ffi::mpv_command(h, ptrs.as_mut_ptr()) }
+}
+
+fn set(h: *mut ffi::mpv_handle, name: &str, value: &str) -> i32 {
+    let (Ok(n), Ok(v)) = (CString::new(name), CString::new(value)) else {
+        return INVALID_PARAMETER;
+    };
+    // SAFETY: valid handle, NUL-terminated strings
+    unsafe { ffi::mpv_set_property_string(h, n.as_ptr(), v.as_ptr()) }
 }
 
 fn get(h: *mut ffi::mpv_handle, name: &str) -> Option<String> {
@@ -3050,6 +3205,55 @@ fn cycle_index(elapsed: std::time::Duration, len: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An `Answering` that sends what it was given on a channel, so a test can read it.
+    #[cfg(feature = "ipc")]
+    fn answering() -> (Answering, std::sync::mpsc::Receiver<Answer>) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let a = Answering::new(move |a| {
+            tx.send(a).unwrap();
+        });
+        (a, rx)
+    }
+
+    #[cfg(feature = "ipc")]
+    #[test]
+    fn a_socket_request_is_answered_once_even_when_its_core_is_gone() {
+        // the calls thread is gone before the ask: the get is unavailable, the set uninitialized
+        let (calls, inbox) = std::sync::mpsc::channel::<Call>();
+        drop(inbox);
+        let asker = Asker {
+            calls,
+            mirror: Arc::new(Mirror::new()),
+        };
+        let (a, rx) = answering();
+        asker.ask(Ask::Get("time-pos".into()), a);
+        assert!(matches!(rx.try_recv(), Ok(Answer::Value(None))));
+        assert!(rx.try_recv().is_err(), "answered once");
+        let (a, rx) = answering();
+        asker.ask(Ask::Set("pause".into(), "yes".into()), a);
+        assert!(matches!(rx.try_recv(), Ok(Answer::Code(UNINITIALIZED))));
+        // the pause is known to the window thread at once, as `Video::set` makes it
+        assert_eq!(asker.mirror.pause.load(Ordering::Acquire), 2);
+
+        // queued, then the thread ends without running it: the queue's drop answers
+        let (calls, inbox) = std::sync::mpsc::channel::<Call>();
+        let asker = Asker {
+            calls,
+            mirror: Arc::new(Mirror::new()),
+        };
+        let (a, rx) = answering();
+        asker.ask(Ask::GetString("path".into()), a);
+        assert!(rx.try_recv().is_err(), "not answered while queued");
+        drop(inbox);
+        assert!(matches!(rx.try_recv(), Ok(Answer::Text(None))));
+
+        // answered by the calls thread: the drop after it adds nothing
+        let (a, rx) = answering();
+        a.answer(Answer::Code(0));
+        assert!(matches!(rx.try_recv(), Ok(Answer::Code(0))));
+        assert!(rx.try_recv().is_err(), "answered once");
+    }
 
     /// T-221: the lit share reads every 4th pixel's colour, never its alpha.
     #[test]

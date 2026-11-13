@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import signal
+import statistics
 import subprocess
 import sys
 import time
@@ -6034,6 +6035,75 @@ def clipzoom_part(rig, kb, ptr):
         b.stop()
 
 
+def firstframe_part(rig):
+    """T-264, D-310: a socket client polling `time-pos` from the start (as a media library organizer and the bench do) no longer
+    holds the view's video. Before, its `get_property` waited on the window thread for mpv's core, which held
+    the answer until a frame was shown, a frame only that thread renders: vo_libmpv's 200 ms timeout broke it
+    one to three times a start (0.6.92: 13 waits in 10 starts here, B-75). Judged per start, from the launch to
+    `time-pos` moving on the socket: no `not being called or stuck` in libmpv's log before a `print-text`
+    sent the moment it moved (the start's end in the log's own clock; the quit after it is T-267's), and the
+    median launch-to-moving time at most mpv's own (`--vo=gpu` on OpenGL, the same clip and poll) + 50 ms,
+    B-74's measure."""
+    folder = SCRATCH / "firstframe"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    clip = CLIPS / "h264-1080p60.mkv"
+    runs = int(os.environ.get("FIRSTFRAME_RUNS") or 10)
+    cfg = str(config("firstframe"))
+
+    def start(argv, log, sock, env):
+        """One start polled on its socket until `time-pos` moves, then marked and quit: (ms from the launch to
+        the move, stuck lines in libmpv's log before the mark), or the reason it gave none."""
+        sock.unlink(missing_ok=True)
+        t0 = time.monotonic()
+        p = Proc(argv, env)
+        ipc = None
+        moved_ms = None
+        try:
+            ipc = Ipc(sock)
+            if wait_for(lambda: (ipc.get("time-pos") or 0) > 0, 15, 0.005):
+                moved_ms = (time.monotonic() - t0) * 1000
+                ipc.cmd("print-text", "firstframe: time-pos moved")
+            ipc.cmd("quit")
+            p.proc.wait(10)
+        finally:
+            if ipc:
+                ipc.close()
+            p.stop()
+        if moved_ms is None:
+            return f"time-pos never moved: {' | '.join(p.out[-2:])[:120]}"
+        lines = log.read_text(errors="replace").splitlines()
+        mark = next((i for i, x in enumerate(lines) if "firstframe: time-pos moved" in x), None)
+        if mark is None:
+            return "no mark in libmpv's log"
+        return moved_ms, sum("not being called or stuck" in x for x in lines[:mark])
+
+    got = {"blik": [], "mpv": []}
+    why = []
+    for i in range(runs):
+        for player in ("blik", "mpv"):
+            log, sock = folder / f"{player}{i}.log", folder / f"{player}.sock"
+            env = rig.env_for(f"blik-video-firstframe-{player}", fresh=True)
+            if player == "blik":
+                argv = [str(BLIK), "--config", cfg, f"--input-ipc-server={sock}", f"--log-file={log}",
+                        "--single", str(clip)]
+            else:
+                argv = ["mpv", "--no-config", "--vo=gpu", "--gpu-api=opengl", "--hwdec=auto-safe", "--terminal=no",
+                        f"--input-ipc-server={sock}", f"--log-file={log}", str(clip)]
+            r = start(argv, log, sock, env)
+            if isinstance(r, str):
+                why.append(f"{player} {i}: {r}")
+            else:
+                got[player].append(r)
+    stuck = {k: [n for _ms, n in v] for k, v in got.items()}
+    check("firstframe: no blik start waits out libmpv's 200 ms for a render while a socket polls time-pos",
+          len(got["blik"]) == runs and not any(stuck["blik"]), (stuck, why))
+    med = {k: statistics.median(ms for ms, _n in v) if v else None for k, v in got.items()}
+    check("firstframe: blik's launch to time-pos moving, median, at most mpv's + 50 ms",
+          None not in med.values() and med["blik"] <= med["mpv"] + 50,
+          {k: (round(v) if v is not None else None) for k, v in med.items()}
+          | {k + " ms": [round(ms) for ms, _n in v] for k, v in got.items()} | {"why": why})
+
 PART_AREAS = {
     "keys": [_VIDEO, _MAIN, "crates/blik-core/src/input.rs"],
     "quiet": [_VIDEO],
@@ -6061,6 +6131,7 @@ PART_AREAS = {
     "viewtile": _TILES + [_MAIN],
     "thumbnames": [_VIDEO],
     "logfile": [_VIDEO, "crates/blik/src/cli.rs"],
+    "firstframe": [_VIDEO, _MAIN, "crates/blik/src/ipc.rs"],
     "redraw": _TILES,
     "arustiles": _TILES + ["crates/blik/src/ipc.rs"],
     "onetile": _TILES,
@@ -6090,7 +6161,7 @@ PART_AREAS = {
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesock", "tilehttp", "viewtile", "viewmem",
-              "thumbnames", "logfile", "redraw", "arustiles", "onetile", "viewvideo", "tilechurn", "mute", "signal", "info", "tileorder", "tilesize",
+              "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "viewvideo", "tilechurn", "mute", "signal", "info", "tileorder", "tilesize",
               "tileinfo", "collagevideo", "collageload", "clipscreens", "clippick", "clipsync", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "viewvideo")
 
@@ -6622,6 +6693,7 @@ def main():
                  "viewmem": lambda: viewmem_part(rig),
                  "thumbnames": lambda: thumbnames_part(rig),
                  "logfile": lambda: logfile_part(rig),
+                 "firstframe": lambda: firstframe_part(rig),
                  "redraw": lambda: redraw_part(rig, kb, ptr),
                  "arustiles": lambda: arustiles_part(rig, kb),
                  "onetile": lambda: onetile_part(rig, kb),

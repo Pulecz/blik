@@ -357,6 +357,9 @@ S31 FAIL (journal 0317): a step back only as fast as forward over frames already
 The analysis (journal 0318, B-74, B-75): blik's first video frame 503 against mpv's 137 ms, vo_libmpv waiting
 for blik's render (T-264); T-258's black needs vaapi on radeonsi (T-265). D-308 the frame ring (T-266) and
 T-264 before the release, T-265 after, DESIGN 32 ruled at the release (D-309).
+T-264 done (D-310, journal 0319, B-76): a socket's get waited on the window thread for the core,
+which waited for that thread's render; the core's answers now come from its calls thread, the first
+frame 503 -> 118 ms against mpv's 142 (`PARTS=firstframe`); a close's wait T-267, a seek's T-268.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

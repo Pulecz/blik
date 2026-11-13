@@ -1,0 +1,265 @@
+{
+ "manifest_version": 2,
+ "project": "blik",
+ "bench_kit": "0.2.50 (v0.2.50-24-g4bea7b0)",
+ "host": "desktop",
+ "cpu_model": "AMD Ryzen 9 9950X3D 16-Core Processor",
+ "kernel": {
+  "running": "7.2.14-arch1-1",
+  "installed": "linux 7.2.15.arch1-1",
+  "match": false,
+  "modules_installed": false,
+  "cmdline": "BOOT_IMAGE=/vmlinuz-linux root=<redacted> rw loglevel=3 split_lock_detect=off",
+  "microcode": "amd-ucode 20261019-1"
+ },
+ "graphics": {
+  "packages": {
+   "mesa": "mesa 1:26.2.7-1",
+   "vulkan-radeon": "vulkan-radeon 1:26.2.7-1",
+   "vulkan-icd-loader": "vulkan-icd-loader 1.4.363.0-1",
+   "libdrm": "libdrm 2.4.134-1",
+   "sway": "sway 1:1.12-4",
+   "wlroots0.19": "wlroots0.19 0.19.3-1",
+   "xorg-xwayland": "xorg-xwayland 24.1.15-1",
+   "linux-firmware-amdgpu": "linux-firmware-amdgpu 20261019-1",
+   "linux-firmware-atheros": "linux-firmware-atheros 20261019-1",
+   "linux-firmware-broadcom": "linux-firmware-broadcom 20261019-1",
+   "linux-firmware-cirrus": "linux-firmware-cirrus 20261019-1",
+   "linux-firmware-intel": "linux-firmware-intel 20261019-1",
+   "linux-firmware-mediatek": "linux-firmware-mediatek 20261019-1",
+   "linux-firmware-other": "linux-firmware-other 20261019-1",
+   "linux-firmware-radeon": "linux-firmware-radeon 20261019-1",
+   "linux-firmware-realtek": "linux-firmware-realtek 20261019-1",
+   "linux-firmware-whence": "linux-firmware-whence 20261019-1"
+  },
+  "gpus": [
+   {
+    "card": "card0",
+    "pci": "0000:7d:00.0",
+    "vram_total_mb": 2048
+   },
+   {
+    "card": "card1",
+    "pci": "0000:03:00.0",
+    "vram_total_mb": 16304
+   }
+  ],
+  "outputs": [
+   {
+    "name": "DP-1",
+    "active": true,
+    "mode": "3440x1440@175.000Hz",
+    "scale": 1.0,
+    "adaptive_sync": "disabled",
+    "make_model": "Philips Consumer Electronics Company 34M2C6500"
+   },
+   {
+    "name": "HDMI-A-1",
+    "active": false,
+    "mode": null,
+    "scale": null,
+    "adaptive_sync": null,
+    "make_model": "HLT hotlotus2456"
+   }
+  ],
+  "open_windows": {
+   "count": 61,
+   "by_app_id": {
+    "program-1": 1,
+    "program-2": 11,
+    "foot": 42,
+    "program-3": 1,
+    "program-4": 1,
+    "program-5": 1,
+    "program-6": 1,
+    "program-7": 3
+   }
+  }
+ },
+ "kind": "gui",
+ "tested": {
+  "describe": "v0.6.92-14-gb408dcb-dirty",
+  "describe_source": "git",
+  "head": "a4d24072814ee98eb90c3fafec145d4b4aec81d6",
+  "log": [
+   "a4d2407 docs: D-308 the clip compare's frame ring, D-309 the order after the mpv analysis (T-266 opened)",
+   "3667e37 docs: the targeted mpv analysis done, B-74 / B-75, T-258's condition (T-257, T-258, journal 0318)",
+   "e54ff55 spike: S31 FAIL, the step back on libmpv; the caveat in DESIGN 27 (T-259, journal 0317)",
+   "fae8514 test(video): ONETILE_HWDEC picks the onetile part's hwdec, as CHURN_HWDEC does (T-258)",
+   "518bcdb spike: S31 the screen set on laptop, arm ringseek added for the full set (T-259)"
+  ],
+  "status_short": [
+   "M bench/video-bench.py",
+   " M crates/blik/src/video.rs"
+  ],
+  "binary": "~/playground/claude/image_viewer_organizator/target/release/blik",
+  "binary_sha256": "365a2d97bd4fee70adb2fb03c7f9858ef8d0488c8b83c732e71b023d775b74c0",
+  "binary_mtime": "2026-11-13T14:39:02",
+  "version": "blik 0.6.92 (features: turbo avif-out heif libwebp png-squeeze jxl ipc http wasm video comics log-file tiles-esc video-grid-keys view-tile video-collage socket-header-fields view-tile-binds view-tile-videos)",
+  "package": "? (exit 1)"
+ },
+ "files_sha256": {
+  "bench/sets/public-videos-1.toml": "52a1ce7758b9575ec298381fa246188750bcfd01bd90fe1cddcbf3ad15ed1359"
+ },
+ "command": [
+  "bench/video-bench.py",
+  "--rig",
+  "headless",
+  "--players",
+  "blik",
+  "--pairs",
+  "1",
+  "--conditions",
+  "fullscreen",
+  "--no-grid",
+  "--clips",
+  "vhd-*",
+  "--mpv-log",
+  "--tag",
+  "t264-place"
+ ],
+ "driver": {
+  "path": "~/playground/claude/image_viewer_organizator/bench/video-bench.py",
+  "sha256": "3029694f2d0eb419f56bfee7435bea2d880b7fa1ef4397fbcce9810144571942",
+  "repo": {
+   "describe": "v0.6.92-14-gb408dcb-dirty",
+   "describe_source": "git",
+   "head": "a4d24072814ee98eb90c3fafec145d4b4aec81d6",
+   "log": [
+    "a4d2407 docs: D-308 the clip compare's frame ring, D-309 the order after the mpv analysis (T-266 opened)",
+    "3667e37 docs: the targeted mpv analysis done, B-74 / B-75, T-258's condition (T-257, T-258, journal 0318)",
+    "e54ff55 spike: S31 FAIL, the step back on libmpv; the caveat in DESIGN 27 (T-259, journal 0317)",
+    "fae8514 test(video): ONETILE_HWDEC picks the onetile part's hwdec, as CHURN_HWDEC does (T-258)",
+    "518bcdb spike: S31 the screen set on laptop, arm ringseek added for the full set (T-259)"
+   ],
+   "status_short": [
+    "M bench/video-bench.py",
+    " M crates/blik/src/video.rs"
+   ]
+  }
+ },
+ "contender_versions": {
+  "blik": "0.6.92"
+ },
+ "cpu_affinity": {
+  "driver": "0-31",
+  "spawn_contender": "0-7,16-23"
+ },
+ "probes": [],
+ "profile": null,
+ "packages_count": 3567,
+ "packages_sha256": "7a392e91625d30d855571edada92f2ed9effe7cffa29bffc3ab9d48db3583ee5",
+ "frame_lines": false,
+ "mpv_log": true,
+ "rig": "headless",
+ "set": "public-videos-1",
+ "set_dir": "~/playground/claude/image_viewer_organizator/bench/images/public-videos-1",
+ "conditions": [
+  "fullscreen"
+ ],
+ "pairs": 1,
+ "window": [
+  1280,
+  720
+ ],
+ "play_s": 12.0,
+ "players": [
+  "blik"
+ ],
+ "start": {
+  "phase": "start",
+  "time": "2026-11-13T14:39:23+0100",
+  "uptime_s": 453012,
+  "load": [
+   "16.66",
+   "8.32",
+   "4.64"
+  ],
+  "mem_mb": {
+   "MemTotal": 94104,
+   "MemAvailable": 53376,
+   "SwapTotal": 8191,
+   "SwapFree": 29
+  },
+  "cpu_temp_c": {
+   "Tctl": 73.5,
+   "Tccd1": 58.875,
+   "Tccd2": 61.375
+  },
+  "cpu_thermal": {
+   "clock_mhz_min": 624,
+   "clock_mhz_median": 5458,
+   "clock_mhz_max": 5519,
+   "clock_max_mhz": 5756,
+   "temp_c": 73.5,
+   "temp_sensor": "k10temp/Tctl"
+  },
+  "top_cpu_processes": [
+   "program-2 65.0%",
+   "program-3 54.0%",
+   "program-3 43.0%",
+   "program-8 12.0%",
+   "program-8 11.0%",
+   "sway 5.0%",
+   "ssh 5.0%",
+   "claude 3.0%",
+   "program-8 3.0%",
+   "sshfs 2.0%"
+  ],
+  "cpu": {
+   "governor": "powersave",
+   "epp": "balance_performance",
+   "driver": "amd-pstate-epp",
+   "boost": "1",
+   "online_cpus": 32
+  }
+ },
+ "end": {
+  "phase": "end",
+  "time": "2026-11-13T14:42:16+0100",
+  "uptime_s": 453185,
+  "load": [
+   "4.86",
+   "6.50",
+   "4.55"
+  ],
+  "mem_mb": {
+   "MemTotal": 94104,
+   "MemAvailable": 53469,
+   "SwapTotal": 8191,
+   "SwapFree": 31
+  },
+  "cpu_temp_c": {
+   "Tctl": 74.0,
+   "Tccd1": 56.125,
+   "Tccd2": 80.0
+  },
+  "cpu_thermal": {
+   "clock_mhz_min": 4355,
+   "clock_mhz_median": 5292,
+   "clock_mhz_max": 5390,
+   "clock_max_mhz": 5756,
+   "temp_c": 74.0,
+   "temp_sensor": "k10temp/Tctl"
+  },
+  "top_cpu_processes": [
+   "program-2 75.0%",
+   "program-3 54.0%",
+   "program-3 41.0%",
+   "program-8 31.0%",
+   "program-8 10.0%",
+   "program-8 8.0%",
+   "claude 3.0%",
+   "sway 2.0%",
+   "program-3 2.0%",
+   "systemd 1.0%"
+  ],
+  "cpu": {
+   "governor": "powersave",
+   "epp": "balance_performance",
+   "driver": "amd-pstate-epp",
+   "boost": "1",
+   "online_cpus": 32
+  }
+ }
+}
