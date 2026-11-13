@@ -4,7 +4,7 @@ where a suite's time goes, launch by launch, before checks are merged into fewer
 
 A suite calls `part(name)` as a part begins (a suite without parts: its own name once), `check()` from
 its check function, `started(pid, name)` after each launch, and `part_line(name)` / `report(suite)` to
-print `launches PART: N, S s, C checks` and write `SUITE-PID.json` into bench/scratch/launches/ (one
+print `launches PART: N, S s, C checks, U while up` and write `SUITE-PID.json` into bench/scratch/launches/ (one
 folder every suite and every rig of a parallel run writes, which no suite's cleanup removes;
 installed-test empties it as it starts).
 The exit is read from a pidfd in a thread of its own, which reaps nothing (Popen still waits for its
@@ -31,9 +31,9 @@ def part(name):
 
 
 def check():
-    """A check ran now (called from the suite's check function)."""
+    """A check ran now (called from the suite's check function), in the current part."""
     with _lock:
-        _checks.append(time.monotonic())
+        _checks.append((time.monotonic(), _part[0]))
 
 
 def started(pid, name):
@@ -76,19 +76,27 @@ def rows():
     for r in got:
         t1 = r["t1"] if r["t1"] is not None else now
         r["s"] = round(t1 - r["t0"], 3)
-        r["checks"] = sum(1 for c in checks if r["t0"] <= c <= t1)
+        r["checks"] = sum(1 for c, _p in checks if r["t0"] <= c <= t1)
         r["up_at_report"] = r["t1"] is None
         del r["t0"], r["t1"]
     return got
 
 
+def part_checks():
+    """Each part's checks, made while it ran (a part that checks after its launches exit counts too)."""
+    with _lock:
+        got = [p for _c, p in _checks]
+    return {p: got.count(p) for p in dict.fromkeys(got)}
+
+
 def part_line(name):
-    """`launches NAME: N, S s, C checks` for the launches started in part `name` (S: their seconds
-    added up, launches that overlap counted each)."""
+    """`launches NAME: N, S s, C checks, U while up` for the launches started in part `name` (S: their
+    seconds added up, launches that overlap counted each; C: the part's checks; U: those made while one
+    of its launches was up)."""
     mine = [r for r in rows() if r["part"] == name]
     s = sum(r["s"] for r in mine)
-    c = sum(r["checks"] for r in mine)
-    return f"launches {name}: {len(mine)}, {s:.1f} s, {c} checks"
+    u = sum(r["checks"] for r in mine)
+    return f"launches {name}: {len(mine)}, {s:.1f} s, {part_checks().get(name, 0)} checks, {u} while up"
 
 
 def report(suite, folder=DIR):
@@ -102,7 +110,7 @@ def write(suite, folder=DIR):
     """`SUITE-PID.json` in `folder`: the suite's name, the rig slot of a parallel run, every launch's row."""
     Path(folder).mkdir(parents=True, exist_ok=True)
     body = {"suite": suite, "slot": os.environ.get("RIG_SLOT"), "parts": os.environ.get("PARTS"),
-            "launches": rows()}
+            "part_checks": part_checks(), "launches": rows()}
     Path(folder, f"{suite}-{os.getpid()}.json").write_text(json.dumps(body, indent=1) + "\n")
 
 
@@ -124,7 +132,8 @@ def selftest():
     check()
     got = rows()
     ok = (len(got) == 2 and got[0]["part"] == "a" and got[0]["checks"] == 1 and 0.15 < got[0]["s"] < 1.0
-          and got[1]["part"] == "b" and got[1]["checks"] == 0 and not any(r["up_at_report"] for r in got))
+          and got[1]["part"] == "b" and got[1]["checks"] == 0 and not any(r["up_at_report"] for r in got)
+          and part_checks() == {"a": 1, "b": 1})
     with tempfile.TemporaryDirectory() as d:
         report("selftest", d)
         ok = ok and json.loads(Path(d, f"selftest-{os.getpid()}.json").read_text())["suite"] == "selftest"
