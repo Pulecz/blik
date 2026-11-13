@@ -802,6 +802,8 @@ q = "quit"
 #   at twice a side tile's width, the rest down the sides; "best": the layout whose smallest tile is
 #   biggest, tile 1 in the big place; T-170, D-229; alt+l cycles them), `tile_sound` which tiles play
 #   their sound: "focused" (default, only the tile with the keyboard) or "all" (every tile, mixed).
+#   `tile_focus` what focuses a tile besides the keys: "pointer" (default: moving the pointer into a
+#   tile, and a click) or "click" (a click only; T-271, D-313).
 #   `tile_fill` what a tile filling the window (alt+enter, a double click) does to the others: "pause"
 #   (default: paused and muted, each given its own pause and mute back on return; D-276) or "play".
 #   alt+] makes the focused tile the big one beside a column of the others and steps its share of the
@@ -818,6 +820,7 @@ q = "quit"
 # tiles = 6
 # tiles_layout = "grid"
 # tile_sound = "focused"
+# tile_focus = "pointer"
 # tile_fill = "pause"
 # clip_framedrop = "no"
 # clip_back_frames_mib = 512

@@ -50,6 +50,24 @@ pub(crate) struct TilesCfg {
     pub(crate) clip_framedrop: &'static str,
     /// `[video] clip_back_frames_mib` (T-266, D-308): the clip tiles' kept frames, shared.
     pub(crate) clip_back_frames_mib: usize,
+    /// `[video] tile_focus = "pointer"` (T-271, D-313): the pointer moving into a tile focuses it.
+    pub(crate) pointer_focus: bool,
+}
+
+/// T-271 (D-313): the tile the pointer focuses as it moves over tile `under`: that tile, when focus
+/// follows the pointer, the pointer `moved` inside the window (it was in the window before and its
+/// place changed: a window mapped under a still pointer gets an enter, which is no move), no button
+/// is held (a drag, a press going to one tile) and it is not the focused one already. A layout
+/// moving under a still pointer sends no move at all; a filled window shows one tile, the focused one.
+fn pointer_focus(
+    by_pointer: bool,
+    focus: usize,
+    under: Option<usize>,
+    held: bool,
+    moved: bool,
+) -> Option<usize> {
+    let i = under?;
+    (by_pointer && moved && !held && i != focus).then_some(i)
 }
 
 /// A tile's own mpv flags (T-178, D-232): the window's command line for its first tiles, a helper's
@@ -204,6 +222,8 @@ pub(crate) struct Tiles {
     sound_for: Option<usize>,
     /// The tile a mouse button went down on: its release goes there too.
     pressed: Option<usize>,
+    /// The pointer's last place inside the window (T-271); None = it left or never came.
+    last_pointer: Option<egui::Pos2>,
     /// alt+] / alt+[ (T-226, D-276): the big tile's share of the width, an index into
     /// `collage::BIG_SHARES`; None = the layout.
     share: Option<usize>,
@@ -388,6 +408,7 @@ impl Tiles {
             quitting: false,
             sound_for: None,
             pressed: None,
+            last_pointer: None,
             share: None,
             fill_pauses: cfg.fill_pauses,
             sound_all: cfg.sound == TileSound::All,
@@ -758,6 +779,12 @@ impl App {
         self.mode = Mode::Viewer;
         self.crop = None;
         let had_tiles = !tiles.is_empty();
+        // T-271 (D-313): the pointer first where it focuses
+        let how = if self.tiles_cfg.pointer_focus {
+            "the pointer, Tab and alt+arrows"
+        } else {
+            "Tab / alt+arrows"
+        };
         let mut t = Tiles::new(tiles, self.tiles_cfg.layout, from_viewer, &self.tiles_cfg);
         if !had_tiles {
             t.starter = self.tile_starter.take().map(Starter::new);
@@ -766,10 +793,9 @@ impl App {
         self.status = Some(if !had_tiles {
             "tiles: waiting for a tile (blik --tile-into=THIS_SOCKET)".to_string()
         } else if refused > 0 {
-            format!("tiles: {refused} EDL file(s) refused; Tab / alt+arrows move the focus, double click fills, q closes a tile")
+            format!("tiles: {refused} EDL file(s) refused; {how} move the focus, double click fills, q closes a tile")
         } else {
-            "tiles: Tab / alt+arrows move the focus, double click fills, q closes a tile, shift+w goes back"
-                .to_string()
+            format!("tiles: {how} move the focus, double click fills, q closes a tile, shift+w goes back")
         });
     }
 
@@ -1559,6 +1585,7 @@ impl App {
         } else {
             None
         };
+        let by_pointer = self.tiles_cfg.pointer_focus;
         let Some(t) = self.video_tiles.as_mut() else {
             return;
         };
@@ -1676,7 +1703,20 @@ impl App {
                 continue;
             }
             match e {
+                egui::Event::PointerGone => t.last_pointer = None,
                 egui::Event::PointerMoved(p) => {
+                    // T-271 (D-313): the pointer moving into a tile focuses it
+                    let held = t.pressed.is_some() || ctx.input(|i| i.pointer.any_down());
+                    let moved = t.last_pointer.is_some_and(|q| q != p);
+                    t.last_pointer = Some(p);
+                    let under = t.hit(p, rect);
+                    if let Some(i) = pointer_focus(by_pointer, t.focus, under, held, moved) {
+                        t.focus = i;
+                        if verbose {
+                            println!("blik: tile focus {} (pointer)", t.tiles[i].n);
+                        }
+                        ctx.request_repaint();
+                    }
                     if let Some(i) = t.pressed.or_else(|| t.hit(p, rect)) {
                         if let (Some(r), Some(v)) = (t.shown(i, rect), t.tiles[i].video.as_ref()) {
                             v.mouse_move(
@@ -2214,6 +2254,7 @@ mod tests {
             quitting: false,
             sound_for: None,
             pressed: None,
+            last_pointer: None,
             share: None,
             fill_pauses: true,
             sound_all: false,
@@ -2227,6 +2268,19 @@ mod tests {
 
     fn r(x: f32, y: f32, w: f32, h: f32) -> egui::Rect {
         egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(w, h))
+    }
+
+    #[test]
+    fn the_pointer_focuses_another_tile_only_when_asked_and_no_button_is_held() {
+        // T-271 (D-313): moving into tile 2 with tile 0 focused
+        assert_eq!(pointer_focus(true, 0, Some(2), false, true), Some(2));
+        // the focused tile, no tile (a gap, outside), a held button, the click mode, the window's
+        // enter under a still pointer (no move): nothing
+        assert_eq!(pointer_focus(true, 2, Some(2), false, true), None);
+        assert_eq!(pointer_focus(true, 0, None, false, true), None);
+        assert_eq!(pointer_focus(true, 0, Some(2), true, true), None);
+        assert_eq!(pointer_focus(false, 0, Some(2), false, true), None);
+        assert_eq!(pointer_focus(true, 0, Some(2), false, false), None);
     }
 
     #[test]

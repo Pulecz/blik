@@ -490,6 +490,9 @@ pub struct LoadedConfig {
     pub video_tiles_layout: crate::collage::Layout,
     /// `[video] tile_sound` (default focused; D-210): which tiles play their sound.
     pub video_tile_sound: TileSound,
+    /// `[video] tile_focus` (default pointer; T-271, D-313): whether the pointer moving into a tile
+    /// focuses it, or only a click (and the keys) does.
+    pub video_tile_focus: TileFocus,
     /// `[video] tile_fill` (default "pause"; T-226, D-276): a filled tile pauses and mutes the others.
     pub video_tile_fill_pause: bool,
     /// `[video] clip_framedrop` (default "no"; T-217, D-296): mpv's `framedrop` on clip screens' cores;
@@ -602,6 +605,7 @@ impl LoadedConfig {
             video_tiles: crate::tiles::DEFAULT_TILES,
             video_tiles_layout: crate::collage::Layout::Grid,
             video_tile_sound: TileSound::Focused,
+            video_tile_focus: TileFocus::Pointer,
             video_tile_fill_pause: true,
             video_clip_framedrop: "no",
             video_clip_back_frames_mib: DEFAULT_CLIP_BACK_FRAMES_MIB,
@@ -830,6 +834,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "tiles",
             "tiles_layout",
             "tile_sound",
+            "tile_focus",
             "tile_fill",
             "clip_framedrop",
             "clip_back_frames_mib",
@@ -1118,6 +1123,16 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
         w,
     ))
     .unwrap_or(TileSound::Focused);
+    cfg.video_tile_focus = TileFocus::from_name(section_choice(
+        &table,
+        "video",
+        "tile_focus",
+        &TileFocus::NAMES,
+        "pointer",
+        label,
+        w,
+    ))
+    .unwrap_or(TileFocus::Pointer);
     cfg.video_tile_fill_pause = section_choice(
         &table,
         "video",
@@ -1923,6 +1938,29 @@ impl TileSound {
         match name {
             "focused" => Some(TileSound::Focused),
             "all" => Some(TileSound::All),
+            _ => None,
+        }
+    }
+}
+
+/// `[video] tile_focus` (T-271, D-313): what focuses a tile besides the keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TileFocus {
+    /// The pointer moving into a tile focuses it (the default); a click does too.
+    Pointer,
+    /// Only a click focuses a tile (before 0.6.96).
+    Click,
+}
+
+impl TileFocus {
+    /// The names `[video] tile_focus` takes.
+    pub const NAMES: [&'static str; 2] = ["pointer", "click"];
+
+    /// The setting a name stands for; None for any other word.
+    pub fn from_name(name: &str) -> Option<TileFocus> {
+        match name {
+            "pointer" => Some(TileFocus::Pointer),
+            "click" => Some(TileFocus::Click),
             _ => None,
         }
     }
@@ -3275,6 +3313,12 @@ mod tests {
         assert!(cfg.warnings.is_empty(), "{:?}", cfg.warnings);
         assert_eq!(cfg.video_tiles, 4);
         assert_eq!(cfg.video_tile_sound, TileSound::All);
+        // T-271 (D-313): the pointer focuses a tile by default; "click" keeps the click only
+        assert_eq!(cfg.video_tile_focus, TileFocus::Pointer);
+        let click = parse("[video]\ntile_focus = \"click\"\n", "t");
+        assert!(click.video_tile_focus == TileFocus::Click && click.warnings.is_empty());
+        let odd = parse("[video]\ntile_focus = \"hover\"\n", "t");
+        assert!(odd.video_tile_focus == TileFocus::Pointer && odd.warnings.len() == 1);
         assert!(cfg.video_tile_fill_pause);
         let play = parse("[video]\ntile_fill = \"play\"\n", "t");
         assert!(!play.video_tile_fill_pause && play.warnings.is_empty());

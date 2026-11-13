@@ -1776,8 +1776,9 @@ def tile_lines(b, pattern):
 def tiles_part(rig, kb, ptr):
     """T-161, D-226: `--tiles` opens the videos as tiles, each its own mpv with its own list (8 files
     over 6 tiles: tiles 1 and 2 play two each), laid out by the grid; every tile plays on a hardware
-    decoder with no dropped frame; the sound follows the focus; Tab / alt+arrows / a click move the
-    focus, a double click fills and returns; the window socket answers for the focused tile; q closes
+    decoder with no dropped frame; the sound follows the focus; Tab / alt+arrows / the pointer (T-271,
+    `tile_focus = "click"` keeps it to a click) / a click move the focus, a double click fills and
+    returns; the window socket answers for the focused tile; q closes
     tiles until the last quits blik; `tile_sound = "all"` and `--tile-sound` over it; the layouts and
     alt+l's name on the plate; shift+w from the viewer and back; wgpu
     refuses."""
@@ -1878,6 +1879,19 @@ def tiles_part(rig, kb, ptr):
         down = focus_is(b, 5)
         check("alt+Right from tile 1 focuses tile 2, alt+Down from it tile 5", right and down,
               b.lines("blik: tile focus")[-2:])
+        # T-271 (D-313): by default the pointer moving into a tile focuses it, no click; two moves, as
+        # the first one into the window is its enter, which focuses nothing
+        _, _, rects = tile_rects(b)
+        r2 = rects[1]
+        if not has_focus(drv, b):
+            raise RuntimeError("blik is not focused - pointer not moved")
+        ptr.move_to(x + r2[0] + r2[2] * 0.4, y + r2[1] + r2[3] * 0.4)
+        ptr.move_to(x + r2[0] + r2[2] / 2, y + r2[1] + r2[3] / 2)
+        hovered = focus_is(b, 2)
+        check("the pointer moving into tile 2 focuses it, no click; the socket answers for it (T-271)",
+              hovered and any(ln.endswith("(pointer)") for ln in b.lines("blik: tile focus 2"))
+              and Path(ipc.get("path") or "").name == names[1].name,
+              (tile_rects(b)[0], b.lines("blik: tile focus")[-2:]))
         # a double click on tile 3 focuses and fills it; again returns
         _, _, rects = tile_rects(b)
         cx, cy = x + rects[2][0] + rects[2][2] / 2, y + rects[2][1] + rects[2][3] / 2
@@ -1910,12 +1924,12 @@ def tiles_part(rig, kb, ptr):
         hold(0.5, "measured: 0.5 s after Esc in which nothing may close")
         check("Esc over the tiles, none filled, windowed: nothing closes (T-207)",
               b.proc.poll() is None and len(tile_rects(b)[2]) == 6, (b.proc.poll(), tile_rects(b)))
-        # a single click on tile 6 focuses it
+        # a move and a click on tile 6 focus it (the click alone in tile_focus "click", below)
         cx, cy = x + rects[5][0] + rects[5][2] / 2, y + rects[5][1] + rects[5][3] / 2
         hold(0.5, "measured: more than egui's double-click time since the last click")
         ptr.move_to(cx, cy)
         ptr.click("left")
-        check("a click on tile 6 focuses it", focus_is(b, 6), tile_rects(b)[0])
+        check("a move and a click on tile 6 focus it", focus_is(b, 6), tile_rects(b)[0])
         # q closes the focused tile; the rest lay out again
         tap(b, "q")
         closed = wait_for(lambda: b.lines("blik: tile 6 closed") and len(tile_rects(b)[2]) == 5, 3)
@@ -1939,15 +1953,34 @@ def tiles_part(rig, kb, ptr):
         b.stop()
         (SCRATCH / "tiles.out").write_text("\n".join(b.out) + "\n")
 
-    # tile_sound "all": every tile starts unmuted
+    # tile_sound "all": every tile starts unmuted; tile_focus "click" (T-271, D-313) in the same launch:
+    # a move into a tile focuses nothing, a click does
     b = Proc([str(BLIK), "--verbose", "--tiles", "--config",
-              str(config("tiles-all", '\n[video]\ntile_sound = "all"\n'))] + [str(n) for n in names[:3]],
-             rig.env_for("blik-video-tiles-all", fresh=True))
+              str(config("tiles-all-click", '\n[video]\ntile_sound = "all"\ntile_focus = "click"\n'))]
+             + [str(n) for n in names[:3]], rig.env_for("blik-video-tiles-all", fresh=True))
     try:
         wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ up")) >= 3, 15)
         ups = tile_lines(b, r"blik: tile \d+ up")
         check('tile_sound "all": three tiles, all unmuted', len(ups) == 3
               and all(x.endswith("mute no") for x in ups), ups)
+        has_focus(drv, b)
+        x, y, ww, wh = window_rect(drv, b.proc.pid)
+        wait_for(lambda: len(tile_rects(b)[2]) == 3 and max(r[0] + r[2] for r in tile_rects(b)[2]) > ww * 0.9, 5)
+        _, _, rects = tile_rects(b)
+        r2, r3 = rects[1], rects[2]
+        if not has_focus(drv, b):
+            raise RuntimeError("blik is not focused - pointer not moved")
+        ptr.move_to(x + r2[0] + r2[2] * 0.4, y + r2[1] + r2[3] * 0.4)
+        ptr.move_to(x + r2[0] + r2[2] / 2, y + r2[1] + r2[3] / 2)
+        # Tab after the moves: from tile 1 it reaches 2; had a move focused 2, it would reach 3
+        tap(b, "Tab")
+        tabbed = focus_is(b, 2) and not b.lines("blik: tile focus 2 (pointer)")
+        ptr.move_to(x + r3[0] + r3[2] / 2, y + r3[1] + r3[3] / 2)
+        ptr.click("left")
+        clicked = focus_is(b, 3)
+        check('tile_focus "click": a move focuses no tile, a click does (T-271)',
+              tabbed and clicked and not any(ln.endswith("(pointer)") for ln in b.lines("blik: tile focus")),
+              (tabbed, clicked, b.lines("blik: tile focus")[-3:]))
     finally:
         b.stop()
     # T-176, D-230: --tile-sound over the config's tile_sound; a word outside the two exits 2
@@ -6362,9 +6395,14 @@ def clipzoom_part(rig, kb, ptr):
               (dragged, got[0], before, b.lines("blik: clip view zoom")[-1:]))
         tap("alt+BackSpace")
         wait_for(lambda: b.lines("blik: clip view zoom")[-1].startswith("blik: clip view zoom 0.00"), 5)
-        # the flash: the encode's tile (place 3) focused, `b` held
-        for _ in range(2):
+        # the flash: the encode's tile (place 3) focused, `b` held; Tab from wherever the pointer left the
+        # focus (T-271, D-313: the pan's pointer focused the tile under it)
+        for _ in range(len(tile_rects(b)[2])):
+            was = tile_rects(b)[0]
+            if was == 3:
+                break
             tap("Tab")
+            wait_for(lambda was=was: tile_rects(b)[0] != was, 3)
         wait_for(lambda: tile_rects(b)[0] == 3, 3)
         n0 = len(b.out)
         holder = threading.Thread(target=kb.tap, args=("b",), kwargs={"hold": 2.0})

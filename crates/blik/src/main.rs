@@ -1141,6 +1141,7 @@ impl App {
             fill_pauses: loaded.video_tile_fill_pause,
             clip_framedrop: loaded.video_clip_framedrop,
             clip_back_frames_mib: loaded.video_clip_back_frames_mib,
+            pointer_focus: loaded.video_tile_focus == blik_core::config::TileFocus::Pointer,
         };
         #[cfg(feature = "video")]
         let video_setup = seed.video_setup.clone();
