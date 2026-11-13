@@ -3264,11 +3264,18 @@ def collagevideo_part(rig, kb, ptr):
         r = list(collage_playing(w).values())
         share = lit_share(shot(w, r[0])) if r else None
         k0 = next((i for i, x in enumerate(w.out) if x.startswith("blik: collage cell plays ")), len(w.out))
+        # T-278: whether the window still paints at the shot (its frame lines' count and the last one's age)
+        # and how often the cells' rects were printed since the cell started; a NOTE in every run, so a
+        # PASS can be set beside a FAIL
+        frames = [int(x.split("unix_ms=")[1].split()[0]) for x in w.out[k0:] if suite_waits.FRAME.match(x)]
+        painting = (f"{len(frames)} window frames after the cell started, the last "
+                    f"{round(time.time() * 1000) - frames[-1] if frames else None} ms before the check, "
+                    f"{sum(1 for x in w.out[k0:] if x.startswith('blik: collage playing'))} playing lines")
+        print(f"NOTE  viewtile collage (T-278): {share} lit, rect {r[:1]}, {painting}", flush=True)
         check("w in a view tile with a clip: its collage cell plays, lit",
               vt and share is not None and share >= 0.9,
               (plays(w), r, share, [x for x in w.out if x.startswith("blik: collage cell ")][:6],
-               [x for x in w.out if x.startswith("blik: collage ") and " cells cursor " in x][-2:],
-               f"{sum(1 for x in w.out[k0:] if suite_waits.FRAME.match(x))} window frames after the cell started"))
+               [x for x in w.out if x.startswith("blik: collage ") and " cells cursor " in x][-2:], painting))
     finally:
         for b in reversed(procs):
             b.stop()
