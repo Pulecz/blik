@@ -22,6 +22,14 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-135** (2026-11-13, T-256) Install blik 0.6.92 and play a media library organizer's broken video four times. 0.6.92
+  removes the cause of the black tiles (a tile's texture resized in place before libmpv's first
+  frame now gets a new texture) and the ~200 ms start of every plain tile (the first frame is taken
+  before the video's shape is known). The script checks the version, asks after each play whether
+  the video showed fine, and digests that play's tile logs (numbers only).
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.92-1-x86_64.pkg.tar.zst`
+  2. `sh ~/playground/claude/image_viewer_organizator/h135.sh`
+  Report back: "done" (h135.log holds the answers and the digests).
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
