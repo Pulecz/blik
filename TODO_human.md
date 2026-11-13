@@ -22,12 +22,6 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-134** (2026-11-13, T-255) Install blik 0.6.91: it names `view-tile-videos` in `--version`,
-  so a media library organizer can start video-only lists as view tiles, which open blik's grid with F8 and Shift+Enter.
-  The test with a media library organizer's launch comes as its own item once a media library organizer has the change (blik's handoff to a media library organizer
-  of 2026-11-13).
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.91-1-x86_64.pkg.tar.zst`
-  Report back: "installed".
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
