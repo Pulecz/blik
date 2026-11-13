@@ -3268,9 +3268,15 @@ def collagevideo_part(rig, kb, ptr):
         # and how often the cells' rects were printed since the cell started; a NOTE in every run, so a
         # PASS can be set beside a FAIL
         frames = [int(x.split("unix_ms=")[1].split()[0]) for x in w.out[k0:] if suite_waits.FRAME.match(x)]
-        painting = (f"{len(frames)} window frames after the cell started, the last "
-                    f"{round(time.time() * 1000) - frames[-1] if frames else None} ms before the check, "
-                    f"{sum(1 for x in w.out[k0:] if x.startswith('blik: collage playing'))} playing lines")
+        now_ms = round(time.time() * 1000)
+        after = w.out[k0:]
+        painting = (f"{len(frames)} window frames after the cell started, the first "
+                    f"{now_ms - frames[0] if frames else None} and the last "
+                    f"{now_ms - frames[-1] if frames else None} ms before the check, "
+                    f"{sum(1 for x in after if x.startswith('blik: collage playing'))} playing lines, the core's "
+                    + ", ".join(f"{sum(1 for x in after if x.startswith(f'blik: {k} '))} {k}"
+                                for k in ("vupdate", "vpass", "vframe"))
+                    + f"; why: {[x[len('blik: why: '):] for x in after if x.startswith('blik: why: ')][:6]}")
         print(f"NOTE  viewtile collage (T-278): {share} lit, rect {r[:1]}, {painting}", flush=True)
         check("w in a view tile with a clip: its collage cell plays, lit",
               vt and share is not None and share >= 0.9,
