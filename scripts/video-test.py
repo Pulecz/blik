@@ -3262,8 +3262,10 @@ def collagevideo_part(rig, kb, ptr):
         vt = wait_for(lambda: len(plays(w)) == 1, 15)
         wait_for(lambda: (r_ := list(collage_playing(w).values())) and lit_share(shot(w, r_[0])) >= 0.9, 4.5)
         r = list(collage_playing(w).values())
+        share = lit_share(shot(w, r[0])) if r else None
         check("w in a view tile with a clip: its collage cell plays, lit",
-              vt and r and lit_share(shot(w, r[0])) >= 0.9, (plays(w), r))
+              vt and share is not None and share >= 0.9,
+              (plays(w), r, share, [x for x in w.out if x.startswith("blik: collage cell ")][:6]))
     finally:
         for b in reversed(procs):
             b.stop()
