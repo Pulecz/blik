@@ -1076,6 +1076,46 @@ struct RenderNote {
     taken: u8,
     /// T-253: the last sample read dark: the next render at that size is read again, once.
     again: bool,
+    /// T-269: the samples after each file's first frame.
+    file: FileNote,
+}
+
+/// T-269: when the samples after a file's first frame are due: 1 s and 5 s (`LIT_AFTER`) after the
+/// first new video frame drawn once libmpv reported the file loaded (its FILE_LOADED count, whoever
+/// asked for the file: blik, a socket's `playlist-next`, mpv's own `>` key).
+#[derive(Debug, Default)]
+struct FileNote {
+    /// FILE_LOADED events seen.
+    loads: u64,
+    /// The loaded file's first new video frame drawn; None until it is.
+    since: Option<std::time::Instant>,
+    /// Samples taken since it.
+    taken: u8,
+}
+
+impl FileNote {
+    /// After a render at `now` (`video_frame`: it drew a new video frame) with `loads` files loaded:
+    /// the s since the file's first frame when a sample is due now, else None.
+    fn step(&mut self, loads: u64, video_frame: bool, now: std::time::Instant) -> Option<f32> {
+        if loads != self.loads {
+            self.loads = loads;
+            self.since = None;
+            self.taken = 0;
+        }
+        let Some(at) = self.since else {
+            if video_frame && loads > 0 {
+                self.since = Some(now);
+            }
+            return None;
+        };
+        let after = now.duration_since(at).as_secs_f32();
+        let due = LIT_AFTER.get(usize::from(self.taken))?;
+        if after < *due {
+            return None;
+        }
+        self.taken += 1;
+        Some(after)
+    }
 }
 
 /// The lit samples after a size change: seconds after it.
@@ -2094,6 +2134,7 @@ impl Video {
             let r = unsafe { ffi::mpv_render_context_render(self.rc, rp.as_mut_ptr()) };
             if r >= 0 {
                 self.note_lit(fbo, size);
+                self.note_file(fbo, size, video_frame);
                 self.drawn = true;
                 self.had_frame |= new_frame;
                 self.new_frame_drawn |= video_frame;
@@ -2159,8 +2200,52 @@ impl Video {
             note.taken += 1;
         }
         let (w, h) = noted;
+        let (lit, gl) = self.read_lit(fbo, w, h);
+        if !again && lit.iter().any(|&v| v < 0.9) {
+            if let Some(note) = self.render_note.as_mut() {
+                note.again = true;
+            }
+        }
+        let line = format!(
+            "blik: render {w}x{h} lit {:.2} {:.2} {:.2} {}after {after:.1} s{gl}",
+            lit[0],
+            lit[1],
+            lit[2],
+            if again { "again " } else { "" }
+        );
+        self.call(&["print-text", &line]);
+    }
+
+    /// T-269: 1 s and 5 s after each file's first new video frame (`FileNote`), right after a render
+    /// into `fbo`, the same three rows' lit share as `note_lit`'s, marked `file`: a next or previous
+    /// at one size changes no size, so `note_lit` leaves no number for it. `video_frame`: this
+    /// render drew a new video frame (libmpv's next-frame info). None without a log file.
+    fn note_file(&mut self, fbo: glow::Framebuffer, size: (i32, i32), video_frame: bool) {
+        let loads = self.mirror.loads.load(Ordering::Acquire);
+        let Some(note) = self.render_note.as_mut() else {
+            return;
+        };
+        let Some(after) = note
+            .file
+            .step(loads, video_frame, std::time::Instant::now())
+        else {
+            return;
+        };
+        let (w, h) = (size.0.max(1), size.1.max(1));
+        let (lit, gl) = self.read_lit(fbo, w, h);
+        let line = format!(
+            "blik: render {w}x{h} file lit {:.2} {:.2} {:.2} after {after:.1} s{gl}",
+            lit[0], lit[1], lit[2]
+        );
+        self.call(&["print-text", &line]);
+    }
+
+    /// T-221: the share of three rows of `fbo` (a quarter, half and three quarters down, `w` x `h`)
+    /// with any channel over 12, and, T-253, the OpenGL error and pixel-pack buffer the read met
+    /// (empty when none), so a dark line tells a black frame drawn by libmpv from a read that failed.
+    fn read_lit(&self, fbo: glow::Framebuffer, w: i32, h: i32) -> ([f32; 3], String) {
         let mut row = vec![0u8; w as usize * 4];
-        let mut lit = Vec::with_capacity(3);
+        let mut lit = [0.0; 3];
         // an error left by an earlier call (libmpv's, egui's) is not the read's own
         let mut earlier = 0;
         for _ in 0..8 {
@@ -2172,7 +2257,7 @@ impl Video {
         }
         // SAFETY: a state query on the current context
         let pack = unsafe { self.gl.get_parameter_i32(glow::PIXEL_PACK_BUFFER_BINDING) };
-        for y in [h / 4, h / 2, h * 3 / 4] {
+        for (share, y) in lit.iter_mut().zip([h / 4, h / 2, h * 3 / 4]) {
             // SAFETY: our own framebuffer on the current context; `row` holds one row of RGBA8
             unsafe {
                 self.gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(fbo));
@@ -2187,28 +2272,16 @@ impl Video {
                 );
                 self.gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
             }
-            lit.push(lit_share(&row));
+            *share = lit_share(&row);
         }
         // SAFETY: a state query on the current context
         let read_err = unsafe { self.gl.get_error() };
-        if !again && lit.iter().any(|&v| v < 0.9) {
-            if let Some(note) = self.render_note.as_mut() {
-                note.again = true;
-            }
-        }
         let gl = if read_err != glow::NO_ERROR || earlier != 0 || pack != 0 {
             format!(" (gl error {read_err:#x}, earlier {earlier:#x}, pack buffer {pack})")
         } else {
             String::new()
         };
-        let line = format!(
-            "blik: render {w}x{h} lit {:.2} {:.2} {:.2} {}after {after:.1} s{gl}",
-            lit[0],
-            lit[1],
-            lit[2],
-            if again { "again " } else { "" }
-        );
-        self.call(&["print-text", &line]);
+        (lit, gl)
     }
 
     /// The framebuffer at `size`, and whether its storage is new (made or resized this call). New
@@ -3406,6 +3479,39 @@ mod tests {
         assert_eq!(lit_share(&[0, 0, 0, 255]), 0.0);
         assert_eq!(lit_share(&[]), 0.0);
         assert_eq!(lit_share(&[13, 0, 0, 0]), 1.0);
+    }
+
+    /// T-269: a file's samples count from its first new video frame, 1 s and 5 s, and start again
+    /// with the next file loaded; no file loaded, no samples.
+    #[test]
+    fn file_samples_follow_each_file_first_frame() {
+        let t0 = std::time::Instant::now();
+        let at = |ms: u64| t0 + std::time::Duration::from_millis(ms);
+        let mut n = FileNote::default();
+        // frames before any file loaded: nothing
+        assert_eq!(n.step(0, true, at(0)), None);
+        assert_eq!(n.step(0, true, at(2000)), None);
+        // a file loaded: redraws do not start it, its first new video frame does (at 100 ms)
+        assert_eq!(n.step(1, false, at(50)), None);
+        assert_eq!(n.step(1, true, at(100)), None);
+        assert_eq!(n.step(1, true, at(900)), None);
+        let s = n.step(1, false, at(1150)).unwrap();
+        assert!((s - 1.05).abs() < 1e-3, "{s}");
+        // once per due time: the next render is no sample
+        assert_eq!(n.step(1, true, at(1200)), None);
+        assert_eq!(n.step(1, true, at(5000)), None);
+        let s = n.step(1, true, at(5100)).unwrap();
+        assert!((s - 5.0).abs() < 1e-3, "{s}");
+        // both taken: nothing more for this file
+        assert_eq!(n.step(1, true, at(20_000)), None);
+        // the next file (two loads seen at once count as one new file): its own first frame
+        assert_eq!(n.step(3, false, at(20_100)), None);
+        assert_eq!(n.step(3, true, at(20_200)), None);
+        assert!(n.step(3, true, at(21_200)).is_some());
+        // a file loaded before its first sample: the count starts again at the new file's frame
+        assert_eq!(n.step(4, true, at(21_300)), None);
+        assert_eq!(n.step(4, true, at(21_900)), None);
+        assert!(n.step(4, true, at(22_300)).is_some());
     }
 
     /// T-223: a tile's own mute holds through a focus move and libmpv's lagging events.

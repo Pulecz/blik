@@ -36,7 +36,7 @@ VOCAB = {
     "module", "none", "render", "new", "was", "lit", "decoder", "open", "format", "hw", "sw",
     "hwdec", "failed", "vo", "stuck", "video", "eof", "code", "uninit", "cmd", "error", "warning",
     "sizes", "samples", "dark", "times", "(", ")", ",", "?", "again", "gl", "state", "earlier", "pack",
-    "buffer",
+    "buffer", "file", "same",
 }
 # commands worth a line in the timeline (the rest are counted): the list, the seeks, the end
 CMDS = {"loadfile", "loadlist", "playlist-next", "playlist-prev", "playlist-play-index", "seek",
@@ -71,6 +71,8 @@ def slot(value):
 def digest(path):
     """The timeline (time, words) and the counts of one log."""
     events, counts, cmds, props, mods = [], Counter(), Counter(), Counter(), Counter()
+    # T-269: the decoder opened last and whether a VO line came since, for a file sample's line
+    decoder, vo_new = "?", False
     with open(path, encoding="utf-8", errors="replace") as f:
         for raw in f:
             m = LINE.match(raw.rstrip("\n"))
@@ -127,10 +129,28 @@ def digest(path):
                 events.append((ts, f"render {r.group(1)} lit {r.group(2)} {r.group(3)} {r.group(4)} "
                                    f"{'again ' if r.group(5) else ''}after {r.group(6)} s{gl}"))
                 continue
+            # blik 0.6.95 (T-269): the same rows 1 s and 5 s after each file's first video frame,
+            # named here by the decoder opened last and whether its file brought a VO line
+            r = re.match(r"blik: render ([0-9]+x[0-9]+) file lit ([0-9.]+) ([0-9.]+) ([0-9.]+) after ([0-9.]+) s"
+                         r"( \(gl error 0x([0-9a-f]+), earlier 0x([0-9a-f]+), pack buffer ([0-9]+)\))?$", msg)
+            if mod == "cplayer" and r:
+                counts["file samples"] += 1
+                if min(float(r.group(i)) for i in (2, 3, 4)) < 0.5:
+                    counts["dark file samples"] += 1
+                gl = ""
+                if r.group(6):
+                    counts["gl state samples"] += 1
+                    gl = (f" gl error {int(r.group(7), 16)} earlier {int(r.group(8), 16)}"
+                          f" pack buffer {r.group(9)}")
+                events.append((ts, f"render {r.group(1)} file lit {r.group(2)} {r.group(3)} {r.group(4)} "
+                                   f"after {r.group(5)} s (decoder {decoder}, vo {'new' if vo_new else 'same'})"
+                                   f"{gl}"))
+                continue
             if mod == "vd":
                 r = re.match(r"Opening decoder ([a-z0-9_]+)$", msg)
                 if r:
                     counts["decoder open"] += 1
+                    decoder, vo_new = slot(r.group(1)), False
                     events.append((ts, f"decoder open {slot(r.group(1))}"))
                     continue
                 r = re.match(r"Using hardware decoding \(([a-z0-9_-]+)\)", msg)
@@ -159,6 +179,7 @@ def digest(path):
                 r = re.match(r"VO: \[libmpv\] ([0-9]+x[0-9]+) ([a-z0-9_]+(\[[a-z0-9_]+\])?)$", msg)
                 if r:
                     counts["vo"] += 1
+                    vo_new = True
                     events.append((ts, f"vo {r.group(1)} {slot(r.group(2))}"))
                     continue
                 if msg.startswith("video EOF reached"):
@@ -244,6 +265,10 @@ SELFTEST_LOG = """\
 [   0.700][w][cplayer] hardware, temporary CPU spikes, broken drivers, and broken files. Audio
 [   1.600][i][cplayer] blik: render 642x482 lit 0.02 0.02 0.00 after 1.0 s
 [   1.700][i][cplayer] blik: render 642x482 lit 0.03 0.03 0.01 again after 1.1 s (gl error 0x502, earlier 0x0, pack buffer 3)
+[   1.800][i][cplayer] blik: render 642x482 file lit 0.95 0.96 0.97 after 1.0 s
+[   1.850][i][cplayer] blik: render Planted Name One file lit 0.10 0.10 0.10 after 1.0 s
+[   1.900][v][vd] Opening decoder h264
+[   1.950][i][cplayer] blik: render 642x482 file lit 0.00 0.06 0.77 after 5.0 s (gl error 0x0, earlier 0x500, pack buffer 0)
 [   2.000][i][cplayer] Title: Planted Name One
 [   2.100][v][cplayer] video EOF reached
 [   2.200][d][vd] Uninit decoder.
@@ -287,7 +312,14 @@ def selftest():
         ("the render lines, the dark one counted", "render 642x482 lit 0.02 0.02 0.00 after 1.0 s" in out),
         ("0.6.89's read-again line with its GL state, in decimal (T-253)",
          "render 642x482 lit 0.03 0.03 0.01 again after 1.1 s gl error 1282 earlier 0 pack buffer 3" in out
-         and "again samples 1" in out and "gl state samples 1" in out and "dark samples 2" in out),
+         and "again samples 1" in out and "dark samples 2" in out
+         # the T-269 file sample below carries GL state too: one counter for both kinds
+         and "gl state samples 2" in out),
+        ("T-269: a file sample names the decoder and whether its file brought a VO line",
+         "render 642x482 file lit 0.95 0.96 0.97 after 1.0 s (decoder mpeg4, vo new)" in out
+         and "render 642x482 file lit 0.00 0.06 0.77 after 5.0 s (decoder h264, vo same) gl error 0 "
+             "earlier 1280 pack buffer 0" in out
+         and "file samples 2" in out and "dark file samples 1" in out),
         ("the stuck render and the end", "vo stuck" in out and "eof code 1" in out),
         ("a run of one event folded into one line", "cmd loadfile , 3 times" in out),
         ("commands and properties by name only", "loadfile 4" in out and "loadlist 1" in out
