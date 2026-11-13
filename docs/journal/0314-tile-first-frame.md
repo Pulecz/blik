@@ -9,7 +9,8 @@
   FAILs on the old build and PASSes on the fix (here: the new order check, and `onetile`'s lit
   check, both FAIL on 0.6.89 and PASS on this build). T-253: the cause of the dark sample named
   (the core drew black into the tile's texture; the read was right).
-- **Status:** T-221 and T-253 done; ships in 0.6.90, the owner's h133 to confirm.
+- **Status:** T-221 and T-253 done; 0.6.90 TAGGED (H-133: 4 of 4 plays fine). Why libmpv breaks,
+  and the ~200 ms start wait h133 measured, are T-256; a better way to play videos is T-257.
 
 > Plain English for an owner who does not read Rust fluently. The WHY and the idioms; the diff is
 > the commit's.
@@ -41,8 +42,11 @@ the cell's final size. On the same rig: 20 of 20 lit.
 - **A check on the order, not the outcome.** Whether the old code lost the race depended on
   timing: on the owner's desktop 3 of 4, on the rig always, in the suite never. The new check
   in `arustiles` and `tilechurn` reads each tile's libmpv log: the tile's first `render WxH (new)`
-  must come after mpv's `VO:` line. That order is fixed by the code, so the check FAILs on every
-  run of 0.6.89 whatever the timing, and costs no extra seconds.
+  must come after mpv's `VO:` line. On 0.6.89 the order is fixed by the code (the texture always
+  comes first), so the check FAILs on every run whatever the timing, and costs no extra seconds.
+  On 0.6.90 the code fixes only "after the shape", not "after `VO:`": mpv can report the shape
+  just before it prints `VO:` and sets up its video output. The rig never caught it in 30+ runs;
+  h133 did, in 2 of 17 tiles (corrected 2026-11-13; T-256).
 
 ## Key files walked
 - `crates/blik/src/video_tiles.rs` - the tiles' render loop: a plain tile whose `Video::aspect()` is
@@ -55,14 +59,18 @@ the cell's final size. On the same rig: 20 of 20 lit.
 ## Assumptions + risks (the postmortem ledger)
 - **Assumed:** a texture made before mpv's first video config is what breaks the core. **Would
   break if:** a tile goes dark with its first texture made after `VO:` (the order check passes,
-  the picture does not); `onetile` and the owner's h133 watch for it. **DESIGN bet:** D-226.
+  the picture does not); `onetile` and the owner's h133 watch for it. The gate does not hold the
+  order every time: h133 found 2 of 17 tiles with the texture before `VO:` (closed within 1.1 s,
+  no lit sample, so their picture is not known); T-256. **DESIGN bet:** D-226.
 - **Assumed:** a core with no video track has nothing to draw, so a tile that never gets a shape
   loses nothing. **Would break if:** mpv draws its OSC on an audio-only file in a tile; blik sets
   no `force-window`, so libmpv makes no video output for one.
 - **Assumed:** waiting for the shape costs the owner little. **Would break if:** the first frame
   comes visibly later. On the rig the texture now comes about 200 ms after `VO:` (mpv's own wait
   for a render); 0.6.89's first frame there came at the same time, black. On the owner's desktop
-  the shape arrived 1-24 ms after `VO:` (h132); h133's digests show the new time.
+  the shape arrived 1-24 ms after `VO:` (h132). Measured in h133: the first frame 206-212 ms after
+  `VO:` in 14 of 17 tiles, each 6-8 ms after mpv's "not being called or stuck" wait ends: mpv
+  waits for blik to draw, blik waits for the shape. Not noticed by the owner; T-256.
 - **Assumed:** the collage's video cells are safe. **Would break if:** a collage cell's core
   renders before its shape: its cell takes the still frame's shape, so it does not reshape; not
   measured here.
@@ -80,6 +88,18 @@ the cell's final size. On the same rig: 20 of 20 lit.
 - The 0.6.90 package (`just installed-test` on its binary, sha256 9e10dc6e47cf6fb2...): chrome 33/33,
   dialog 31/31, video 167/167 (the 18 tile parts by area, 85 s of desktop's 160), 132 s in all.
 - Open tasks after this entry: 16 (15 open or waiting, T-144 parked).
+
+## Results (2026-11-13, the owner's desktop, h133)
+- `/usr/bin/blik` = the 0.6.90 build (sha256 9e10dc6e47cf6fb2...). CHECK ok: 4 of 4 plays of the
+  h132 video fine. 17 tile logs: play 1 made 14 (the owner's other videos and a two-tile play
+  among them), plays 2-4 one each. Every lit sample 1.00 (0.99 once), the first tile's reshape
+  542x965 -> 388x690 when the second joined included.
+- The first frame after mpv's `VO:` line: 206-212 ms in 14 tiles (after mpv's 200 ms wait), 4 ms
+  in 1 (a 1920x1080 clip), and in 2 the `render (new)` line before `VO:`, in the same ms.
+- The owner, 2026-11-13: "Keep the whole mpv investigation as a task. There must be a better way
+  how to play videos faster/better then the way we are currently doing": T-256 (why, and the
+  first draw built on it), T-257 (how other libmpv embedders draw, measured, a proposal).
+- Open tasks after h133: 18 (17 open or waiting, T-144 parked).
 
 ## GUI KB feedback
 - The lesson "A view's embedded renderer renders only once the view's own area is laid out, never
