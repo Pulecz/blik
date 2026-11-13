@@ -74,6 +74,15 @@ and the fleet wrapper's missing output from testpc.
   match `video/r1/clipzoom/drag-before.ppm`.
 - Open tasks after this entry: 18 (17 open or waiting, T-144 parked).
 
+## H-131, the 0.6.89 package (the owner, 2026-11-13)
+- `/usr/bin/blik` is the built binary (sha256 4799d41aceeba62b...). No empty tiles window beside
+  the play (T-251 holds on the owner's desktop).
+- A video played from a media library organizer was broken 3 times of 4, the same video fine in blik alone: T-221 is
+  not fixed. h131's window count read 0 during the play and printed ok (POSTMORTEM 2026-11-13);
+  H-132 repeats the play four times with each play's tile logs digested beside its answer.
+- `scripts/tile-log-digest.py` reads 0.6.89's `again` lines and GL-state tails (selftest 18/18),
+  so H-132's digests carry T-253's new evidence.
+
 ## The owner's ruling for T-250 (R3)
 - A. The grid part into SOLO_PARTS: it takes about 1 s, so the suite goes from 150-151 s to about
   152 of 160. Against: the solo phase grows with each part moved there, and the margin left is

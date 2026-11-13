@@ -35,7 +35,8 @@ VOCAB = {
     "not", "shown", "counts", "commands", "set", "properties", "errors", "and", "warnings", "by",
     "module", "none", "render", "new", "was", "lit", "decoder", "open", "format", "hw", "sw",
     "hwdec", "failed", "vo", "stuck", "video", "eof", "code", "uninit", "cmd", "error", "warning",
-    "sizes", "samples", "dark", "times", "(", ")", ",", "?",
+    "sizes", "samples", "dark", "times", "(", ")", ",", "?", "again", "gl", "state", "earlier", "pack",
+    "buffer",
 }
 # commands worth a line in the timeline (the rest are counted): the list, the seeks, the end
 CMDS = {"loadfile", "loadlist", "playlist-next", "playlist-prev", "playlist-play-index", "seek",
@@ -96,14 +97,24 @@ def digest(path):
                 events.append((ts, f"render {r.group(1)} " + ("new" if r.group(2) == "new"
                                                               else f"was {r.group(3)}")))
                 continue
-            r = re.match(r"blik: render ([0-9]+x[0-9]+) lit ([0-9.]+) ([0-9.]+) ([0-9.]+) after ([0-9.]+) s$",
-                         msg)
+            # blik 0.6.89 (T-253): `again` marks the render read again after a sample under 0.9, and a
+            # tail names the GL state when OpenGL reported an error or a pack buffer was bound
+            r = re.match(r"blik: render ([0-9]+x[0-9]+) lit ([0-9.]+) ([0-9.]+) ([0-9.]+) (again )?after ([0-9.]+) s"
+                         r"( \(gl error 0x([0-9a-f]+), earlier 0x([0-9a-f]+), pack buffer ([0-9]+)\))?$", msg)
             if mod == "cplayer" and r:
                 counts["lit samples"] += 1
                 if min(float(r.group(i)) for i in (2, 3, 4)) < 0.5:
                     counts["dark samples"] += 1
+                if r.group(5):
+                    counts["again samples"] += 1
+                gl = ""
+                if r.group(7):
+                    counts["gl state samples"] += 1
+                    # decimal: the guard passes numbers, never a 0x token
+                    gl = (f" gl error {int(r.group(8), 16)} earlier {int(r.group(9), 16)}"
+                          f" pack buffer {r.group(10)}")
                 events.append((ts, f"render {r.group(1)} lit {r.group(2)} {r.group(3)} {r.group(4)} "
-                                   f"after {r.group(5)} s"))
+                                   f"{'again ' if r.group(5) else ''}after {r.group(6)} s{gl}"))
                 continue
             if mod == "vd":
                 r = re.match(r"Opening decoder ([a-z0-9_]+)$", msg)
@@ -217,6 +228,7 @@ SELFTEST_LOG = """\
 [   0.700][w][cplayer] Audio/Video desynchronisation detected! Possible reasons include too slow
 [   0.700][w][cplayer] hardware, temporary CPU spikes, broken drivers, and broken files. Audio
 [   1.600][i][cplayer] blik: render 642x482 lit 0.02 0.02 0.00 after 1.0 s
+[   1.700][i][cplayer] blik: render 642x482 lit 0.03 0.03 0.01 again after 1.1 s (gl error 0x502, earlier 0x0, pack buffer 3)
 [   2.000][i][cplayer] Title: Planted Name One
 [   2.100][v][cplayer] video EOF reached
 [   2.200][d][vd] Uninit decoder.
@@ -257,8 +269,10 @@ def selftest():
         ("the software fallback counted", "hwdec failed 1" in out and "sw 1" in out),
         ("the decoder, its format and the VO", "decoder open mpeg4" in out
          and "decoder format 640x480 yuv420p" in out and "vo 640x480 yuv420p" in out),
-        ("the render lines, the dark one counted", "render 642x482 lit 0.02 0.02 0.00 after 1.0 s" in out
-         and "dark samples 1" in out),
+        ("the render lines, the dark one counted", "render 642x482 lit 0.02 0.02 0.00 after 1.0 s" in out),
+        ("0.6.89's read-again line with its GL state, in decimal (T-253)",
+         "render 642x482 lit 0.03 0.03 0.01 again after 1.1 s gl error 1282 earlier 0 pack buffer 3" in out
+         and "again samples 1" in out and "gl state samples 1" in out and "dark samples 2" in out),
         ("the stuck render and the end", "vo stuck" in out and "eof code 1" in out),
         ("a run of one event folded into one line", "cmd loadfile , 3 times" in out),
         ("commands and properties by name only", "loadfile 4" in out and "loadlist 1" in out

@@ -46,6 +46,21 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-13 - h131 printed CHECK ok on a count of 0, and the a media library organizer handoff went to a folder a media library organizer never reads (short)
+- What failed: h131.sh counted 0 tiles windows "during the play" and printed `CHECK ok: at most one tiles
+  window (0)`, though a media library organizer had started tile helpers in those minutes; and the 0.6.89 handoff to a media library organizer was
+  written to `~/playground/a media library organizer/` (a folder made for it), not a media library organizer's repo at
+  `~/playground/claude/a media library organizer/`, so a media library organizer's session never saw it.
+- Caught by: the session, reading h131.log after the owner's "h131 done, one video played via a media library organizer is
+  broken again"; the wrong folder while reading a media library organizer's launch code for it.
+- Cause: the check's bound was `<= 1`, so 0 (no window up at that moment, or the play not started)
+  passed; the handoff path was written from the repo's parent one level too high.
+- Fix: h132.sh notes a play that started no blik tile instead of passing it, and digests each play's
+  own tile logs; the handoff moved into a media library organizer's repo and the stray folder removed (this commit).
+- Lesson: a count an owner test checks has a lower bound that proves the thing ran (a count of 0 is a
+  NOTE, never ok); a sibling handoff path is `../<sibling>` from this repo's root, checked to be a git
+  repo before writing.
+
 ## 2026-11-11 - a clip screen shown again ran from frame 0 to its frame on the owner's screen (short)
 - What failed: 0.6.87's package showed a clip screen's return as its first frame and a run up to
   the frame left; T-217's done-when ("resumes where it was left") read as met.
