@@ -2927,6 +2927,18 @@ def painting(b, n0):
             + f"; why: {[x[len('blik: why: '):] for x in after if x.startswith('blik: why: ')][:6]}")
 
 
+def vpasses(b, n0):
+    """T-279: the viewer core's loads before line `n0`, and its first passes after it as `n:new_frame/draw/
+    fresh` (1 / 0), `fresh` a new or resized texture: a texture changed before libmpv's first frame is
+    T-258's black (journal 0316)."""
+    before = sum(1 for x in b.out[:n0] if x.startswith("blik: video load "))
+    passes = []
+    for x in b.out[n0:]:
+        if m := re.match(r"blik: vpass unix_ms=\d+ n=(\d+) new_frame=(\w+) draw=(\w+) fresh=(\w+)", x):
+            passes.append(m.group(1) + ":" + "/".join("1" if v == "true" else "0" for v in m.groups()[1:]))
+    return f"{before} video loads before; passes {passes[:16]}"
+
+
 def collage_plays(b):
     """[(id, position, mute)] of every `blik: collage cell plays` line so far."""
     out = []
@@ -3206,7 +3218,7 @@ def collagevideo_part(rig, kb, ptr):
               " is lit, the viewer plays the clip unmuted", full and area_lit >= 0.9 and mute is False
               and Path(shown).name.startswith("v"),
               (len(b.lines("blik: collage cell stop ")) - stops, area_lit, mute, Path(shown).name,
-               f"time-pos {pos}", painting(b, n_ret)))
+               f"time-pos {pos}", painting(b, n_ret), vpasses(b, n_ret)))
         tap(b, "Return")
         back = wait_for(lambda: len(plays(b)) >= n_plays + 6, 10)
         check("Enter again: the page and its six cells play again", back, len(plays(b)) - n_plays)
