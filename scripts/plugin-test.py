@@ -167,13 +167,17 @@ def curves(drv):
     return counts
 
 
-def swatch_pixels(drv, b):
-    """The colour inside each of the five swatch boxes, where blik's --verbose line says they are."""
+def swatch_pixels(drv, b, since=0):
+    """The colour inside each of the five swatch boxes, where blik's --verbose line after line `since`
+    says they are."""
     import re  # noqa: PLC0415
     from PIL import Image  # noqa: PLC0415
+
+    def drawn_lines():
+        return [x for x in b.out[since:] if x.startswith("blik: swatches drawn at")]
     # the last place said: the swatches move down as the lines above them come in (T-210)
-    wait_for(lambda: b.line("blik: swatches drawn at"), 3)
-    drawn = (b.lines("blik: swatches drawn at") or [None])[-1]
+    wait_for(drawn_lines, 3)
+    drawn = (drawn_lines() or [None])[-1]
     m = re.search(r"at (\d+) (\d+), boxes \d+ x \d+ every (\d+)", drawn or "")
     if m is None:
         return None
@@ -211,11 +215,81 @@ def info_window(rig, kb, name, plugins, shown, want, look):
         b.stop()
 
 
-def brisque_cases(rig, kb):
-    """BQ, BR (T-199, D-287): `i` on a photo-like frame (smooth grain, edges) runs the brisque
-    plugin, whose line reads "BRISQUE N (0 best, 100 worst)"; with `[plugins] brisque = false` it
-    does not run."""
-    from PIL import Image, ImageDraw, ImageFilter
+# T-273: the plugin kinds whose `blik: plugin KIND` line comes for every picture in the full view, with every
+# plugin on (blik-core's plugin_jobs; lut and peaking are keys, not overlay plugins)
+PLUGIN_KINDS = ("histogram", "colours", "screenshot", "tilt", "assess", "brisque", "shake", "phone")
+
+
+def since(b, n0, prefix):
+    """The first line after line `n0` starting with `prefix`, and its index: (None, None) when none."""
+    out = list(b.out)
+    return next(((i, x) for i, x in enumerate(out[n0:], n0) if x.startswith(prefix)), (None, None))
+
+
+def info_walk(rig, kb, name, plugins, cases, kinds):
+    """T-273: one blik over `cases` ((case, picture, want, look), copied in that order into one folder) with
+    `plugins` in its config: i twice (the full view, T-106), then each picture in turn (Right). On each it waits
+    for the `blik: plugin KIND` line of every kind in `kinds` before the next picture, so all of a picture's
+    lines come after its switch and before the next (a finished job's line prints whatever picture it was
+    for). Returns {case: (the first `want` line since the switch or None after 3 s, what `look` reads)} and
+    the launch's whole output; a case whose `want` is None waits for no line (checked over the output)."""
+    import shutil  # noqa: PLC0415
+    drv = rig.driver_env()
+    env = rig.env_for(f"blik-{name}", fresh=True)
+    folder = SCRATCH / name
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    shown = []
+    for k, (case, pic, _want, _look) in enumerate(cases):
+        dst = folder / f"{k:02d}-{case}-{pic.name}"
+        shutil.copyfile(pic, dst)
+        if Path(f"{pic}.xmp").exists():
+            shutil.copyfile(f"{pic}.xmp", f"{dst}.xmp")
+        shown.append(dst)
+    conf = SCRATCH / f"{name}.toml"
+    conf.write_text('[ui]\nchrome = "minimal"\n' + plugins)
+    b = Blik(env, "--config", str(conf), str(shown[0]))
+    got, complete = {}, 0
+    try:
+        check(f"{name}: first paint", wait_for(lambda: b.line("blik: first-paint"), 15))
+        if not check(f"{name}: blik has the focus", wait_for(lambda: focused_pid(drv) == b.proc.pid, 5)):
+            return got, list(b.out)
+        # T-106: the plugins show in the full view, the second i
+        kb.tap("i")
+        wait_for(lambda: b.line("blik: info short"), 3)
+        if focused_pid(drv) != b.proc.pid:
+            raise RuntimeError(f"{name}: blik is not focused - the second i not sent")
+        kb.tap("i")
+        n0 = 0  # the first picture's lines: every line since the start
+        for k, (case, _pic, want, look) in enumerate(cases):
+            if k:
+                if focused_pid(drv) != b.proc.pid:
+                    raise RuntimeError(f"{name}: blik is not focused - Right to {case} not sent")
+                n0 = len(b.out)
+                kb.tap("Right")
+                wait_for(lambda: since(b, n0, f"blik: showing {shown[k]} ")[1], 5)
+            if wait_for(lambda: all(since(b, n0, f"blik: plugin {kind} ")[1] for kind in kinds), 5):
+                complete += 1
+            if want is None:  # a case checked over the whole output (`off`): no line awaited
+                got[case] = (None, look(drv, b, n0))
+                continue
+            i, line = since(b, n0, want)
+            if line is None:
+                wait_for(lambda: since(b, n0, want)[1], 3)
+                i, line = since(b, n0, want)
+            if line:  # the frame after the plugin's line drawn: its swatches on screen
+                frames_after(b, i, 2, 1.2)
+            got[case] = (line, look(drv, b, i or n0))
+        check(f"{name}: each picture's {len(kinds)} plugin line(s) came before the next picture "
+              f"({complete} of {len(cases)})", complete == len(cases), str(complete))
+        return got, list(b.out)
+    finally:
+        b.stop()
+
+
+def brisque_picture():
+    """BQ's photo-like frame (smooth grain, edges)."""
+    from PIL import Image, ImageDraw, ImageFilter  # noqa: PLC0415
     (SCRATCH / "brisque").mkdir(exist_ok=True)
     shown = SCRATCH / "brisque" / "grain.png"
     img = Image.effect_noise((800, 600), 60).filter(ImageFilter.GaussianBlur(1.5)).convert("RGB")
@@ -223,18 +297,33 @@ def brisque_cases(rig, kb):
     for i in range(8):
         draw.rectangle((40 + i * 90, 80 + i * 40, 110 + i * 90, 300 + i * 30), fill=(30 * i, 200 - 20 * i, 90))
     img.save(shown)
-    line, _ = info_window(rig, kb, "BQ", "", shown, "blik: plugin brisque", lambda drv, b: None)
+    return shown
+
+
+def brisque_line(line):
+    """BQ's check: the brisque plugin's line reads "BRISQUE N (0 best, 100 worst)"."""
     m = re.search(r'([0-9.]+) ms Ok\("BRISQUE ([0-9.]+) \(0 best, 100 worst\)"\)', line or "")
     check(f"BQ: the brisque plugin's line ({line})", m is not None and 0 <= float(m.group(2)) <= 100, str(line))
     if m:
         print(f"      BQ: the plugin took {m.group(1)} ms, score {m.group(2)}", flush=True)
+
+
+def brisque_cases(rig, kb):
+    """BQ, BR (T-199, D-287) alone (CASES=brisque): `i` on a photo-like frame runs the brisque plugin;
+    with `[plugins] brisque = false` it does not run. The full run has them in run()'s walks (T-273)."""
+    shown = brisque_picture()
+    line, _ = info_window(rig, kb, "BQ", "", shown, "blik: plugin brisque", lambda drv, b: None)
+    brisque_line(line)
     line, _ = info_window(rig, kb, "BR", "[plugins]\nbrisque = false\n", shown, "blik: plugin brisque",
                           lambda drv, b: None)
     check("BR: brisque = false runs no brisque plugin", line is None, str(line))
 
 
 def run(rig, kb):
-    from PIL import Image  # noqa: PLC0415
+    """The plugin cases A .. W, BQ, BR. T-273: the cases with every plugin on share one blik (`info_walk`),
+    the cases that switch one plugin off share another (every per-plugin switch off but the histogram, whose
+    line marks each picture done); B and C (no plugin at all) keep their own."""
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont, TiffImagePlugin  # noqa: PLC0415
     drv = rig.driver_env()
     pic = SCRATCH / "one-colour.png"
     Image.new("RGB", (800, 600), (200, 120, 60)).save(pic)
@@ -242,50 +331,23 @@ def run(rig, kb):
     def window(name, plugins, shown=pic, want="blik: plugin histogram", look=lambda drv, b: curves(drv)):
         return info_window(rig, kb, name, plugins, shown, want, look)
 
-    line, counts = window("A", "")
-    check(f"A: the histogram plugin ran, no error ({line})", line and "(" not in line, str(line))
-    check("A: the overlay shows red, green and blue curves", counts and min(counts) >= 30, str(counts))
-    for name, plugins in (("B", "[plugins]\nhistogram = false\ncolours = false\n"), ("C", "[plugins]\nwasm = false\n")):
-        line, counts = window(name, plugins)
-        check(f"{name}: no plugin ran", line is None, str(line))
-        check(f"{name}: no curves", counts is not None and max(counts) < 50, str(counts))
-    from PIL import TiffImagePlugin  # noqa: PLC0415
     slow = SCRATCH / "slow-shutter.jpg"
     exif = Image.Exif()
     sub = exif.get_ifd(0x8769)
     sub[0x829A] = TiffImagePlugin.IFDRational(1, 8)  # ExposureTime
     sub[0xA405] = 50  # FocalLengthIn35mmFilm
     Image.new("RGB", (800, 600), (90, 90, 90)).save(slow, exif=exif.tobytes())
-    line, _ = window("D", "", slow, "blik: plugin shake")
-    check(f"D: the shake plugin flags 1/8 s at 50 mm ({line})", line and "shake risk: 1/8 s at 50 mm" in line,
-          str(line))
-    line, _ = window("E", "[plugins]\nshake = false\n", slow, "blik: plugin shake")
-    check("E: shake = false runs no shake plugin", line is None, str(line))
-    import re  # noqa: PLC0415
     turned = SCRATCH / "turned-horizon.png"
     level = Image.new("L", (1600, 1000), 200)
     level.paste(70, (0, 500, 1600, 1000))
     # PIL turns counter-clockwise for a positive angle; the middle crop leaves the filled corners out
     level.rotate(-3, resample=Image.Resampling.BICUBIC).crop((200, 125, 1400, 875)).save(turned)
-    line, _ = window("F", "", turned, "blik: plugin tilt")
-    m = re.search(r"degrees: (-?[0-9.]+)", line or "")
-    check(f"F: the tilt plugin measures the 3 degree turn ({line})",
-          m is not None and 2.5 <= float(m.group(1)) <= 3.5, str(line))
-    check("F: its hint reads clockwise", line is not None and "tilted 3." in line and "clockwise" in line
-          and "counter" not in line, str(line))
-    line, _ = window("G", "[plugins]\ntilt = false\n", turned, "blik: plugin tilt")
-    check("G: tilt = false runs no tilt plugin", line is None, str(line))
     pixel = SCRATCH / "pixel-hdr.jpg"
     exif = Image.Exif()
     exif[0x010F] = "Google"  # Make
     exif[0x0110] = "Pixel 8a"  # Model
     exif[0x0131] = "HDR+ 1.0.540532219zd"  # Software
     Image.new("RGB", (800, 600), (40, 90, 140)).save(pixel, exif=exif.tobytes())
-    line, _ = window("H", "", pixel, "blik: plugin phone")
-    check(f"H: the phone plugin names Google's HDR+ ({line})",
-          line is not None and 'Ok("phone processing: Google (HDR+ multi-frame merge)")' in line, str(line))
-    line, _ = window("I", "[plugins]\nphone = false\n", pixel, "blik: plugin phone")
-    check("I: phone = false runs no phone plugin", line is None, str(line))
     bands = SCRATCH / "five-bands.png"
     colours = [(200, 30, 30), (30, 160, 60), (40, 60, 200), (240, 220, 40), (20, 20, 20)]
     img = Image.new("RGB", (1000, 400))
@@ -294,15 +356,6 @@ def run(rig, kb):
         img.paste(c, (x, 0, x + share, 400))
         x += share
     img.save(bands)
-    line, boxes = window("J", "", bands, "blik: plugin colours", swatch_pixels)
-    check(f"J: the colours plugin finds the five colours ({line})",
-          line is not None and all(f"rgb: [{r}, {g}, {b}]" in line for r, g, b in colours), str(line))
-    check(f"J: each swatch box shows its colour, the largest share first ({boxes})",
-          boxes is not None and all(max(abs(a - w) for a, w in zip(got, want)) <= 6
-                                    for got, want in zip(boxes, colours)), str(boxes))
-    line, _ = window("K", "[plugins]\ncolours = false\n", bands, "blik: plugin colours")
-    check("K: colours = false runs no colours plugin", line is None, str(line))
-    from PIL import ImageDraw, ImageFont  # noqa: PLC0415
     shot = SCRATCH / "text-screen.png"
     img = Image.new("RGB", (1280, 800), (255, 255, 255))
     d = ImageDraw.Draw(img)
@@ -315,33 +368,99 @@ def run(rig, kb):
     for i in range(30):
         d.text((12, 44 + i * 22), f"folder {i} item", fill=(20, 20, 20), font=font)
     img.save(shot)
-    line, _ = window("L", "", shot, "blik: plugin screenshot")
-    check(f"L: a drawn text screen looks like a screenshot ({line})",
-          line is not None and "camera false" in line and 'Some("looks like a screenshot: ' in line, str(line))
     camera = SCRATCH / "text-screen-camera.jpg"
     exif = Image.Exif()
     exif[0x010F] = "Panasonic"  # Make
     exif[0x0110] = "DMC-FZ1000"  # Model
     img.save(camera, quality=90, exif=exif.tobytes())
-    line, _ = window("M", "", camera, "blik: plugin screenshot")
-    check(f"M: a camera's EXIF wins over the pixels ({line})",
-          line is not None and "camera true" in line and line.endswith("Ok(None)"), str(line))
-    line, _ = window("N", "[plugins]\nscreenshot = false\n", shot, "blik: plugin screenshot")
-    check("N: screenshot = false runs no screenshot plugin", line is None, str(line))
     rated = SCRATCH / "rated.png"
     Image.new("RGB", (800, 600), (70, 110, 150)).save(rated)
     (SCRATCH / "rated.png.xmp").write_text(
         '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF><rdf:Description rdf:about=""\n'
         '  xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="4" xmp:Label="Blue"/>\n'
         "</rdf:RDF></x:xmpmeta>\n")
-    line, _ = window("O", "", rated, "blik: xmp sidecar")
+    board = Image.new("L", (800, 600))
+    board.putdata([40 if (x // 16 + y // 16) % 2 == 0 else 220 for y in range(600) for x in range(800)])
+    (SCRATCH / "assess").mkdir(exist_ok=True)
+    crisp, blurred = SCRATCH / "assess" / "board-sharp.png", SCRATCH / "assess" / "board-blurred.png"
+    board.convert("RGB").save(crisp)
+    board.convert("RGB").filter(ImageFilter.GaussianBlur(3)).save(blurred)
+    grain = brisque_picture()
+
+    def nothing(drv, b, i):
+        return None
+
+    on, _ = info_walk(rig, kb, "on", "", [
+        ("A", pic, "blik: plugin histogram", lambda drv, b, i: curves(drv)),
+        ("D", slow, "blik: plugin shake", nothing),
+        ("F", turned, "blik: plugin tilt", nothing),
+        ("H", pixel, "blik: plugin phone", nothing),
+        ("J", bands, "blik: plugin colours", swatch_pixels),
+        ("L", shot, "blik: plugin screenshot", nothing),
+        ("M", camera, "blik: plugin screenshot", nothing),
+        ("O", rated, "blik: xmp sidecar", nothing),
+        ("U", crisp, "blik: plugin assess", nothing),
+        ("V", blurred, "blik: plugin assess", nothing),
+        ("BQ", grain, "blik: plugin brisque", nothing),
+    ], PLUGIN_KINDS)
+    line, counts = on.get("A", (None, None))
+    check(f"A: the histogram plugin ran, no error ({line})", line and "(" not in line, str(line))
+    check("A: the overlay shows red, green and blue curves", counts and min(counts) >= 30, str(counts))
+    line, _ = on.get("D", (None, None))
+    check(f"D: the shake plugin flags 1/8 s at 50 mm ({line})", line and "shake risk: 1/8 s at 50 mm" in line,
+          str(line))
+    line, _ = on.get("F", (None, None))
+    m = re.search(r"degrees: (-?[0-9.]+)", line or "")
+    check(f"F: the tilt plugin measures the 3 degree turn ({line})",
+          m is not None and 2.5 <= float(m.group(1)) <= 3.5, str(line))
+    check("F: its hint reads clockwise", line is not None and "tilted 3." in line and "clockwise" in line
+          and "counter" not in line, str(line))
+    line, _ = on.get("H", (None, None))
+    check(f"H: the phone plugin names Google's HDR+ ({line})",
+          line is not None and 'Ok("phone processing: Google (HDR+ multi-frame merge)")' in line, str(line))
+    line, boxes = on.get("J", (None, None))
+    check(f"J: the colours plugin finds the five colours ({line})",
+          line is not None and all(f"rgb: [{r}, {g}, {b}]" in line for r, g, b in colours), str(line))
+    check(f"J: each swatch box shows its colour, the largest share first ({boxes})",
+          boxes is not None and all(max(abs(a - w) for a, w in zip(got, want)) <= 6
+                                    for got, want in zip(boxes, colours)), str(boxes))
+    line, _ = on.get("L", (None, None))
+    check(f"L: a drawn text screen looks like a screenshot ({line})",
+          line is not None and "camera false" in line and 'Some("looks like a screenshot: ' in line, str(line))
+    line, _ = on.get("M", (None, None))
+    check(f"M: a camera's EXIF wins over the pixels ({line})",
+          line is not None and "camera true" in line and line.endswith("Ok(None)"), str(line))
+    line, _ = on.get("O", (None, None))
     check(f"O: the sidecar's rating and label ({line})",
           line is not None and line.endswith('Some("XMP: rated 4 of 5, label Blue")'), str(line))
-    line, _ = window("P", "[plugins]\nxmp = false\n", rated, "blik: xmp sidecar")
-    check("P: xmp = false reads no sidecar", line is None, str(line))
+    sharpness = {}
+    for name in ("U", "V"):
+        line, _ = on.get(name, (None, None))
+        m = re.search(r'Ok\("sharp ([0-9]+), mean [0-9]+, blown [0-9.]+ %, crushed [0-9.]+ %, noise ', line or "")
+        check(f"{name}: the assess plugin's line ({line})", m is not None, str(line))
+        sharpness[name] = int(m.group(1)) if m else None
+    check(f"U, V: the sharp board measures more than ten times the blurred one ({sharpness})",
+          None not in sharpness.values() and sharpness["U"] > 10 * sharpness["V"], str(sharpness))
+    line, _ = on.get("BQ", (None, None))
+    brisque_line(line)
+
+    # every per-plugin switch off but the histogram's: its line marks each picture done; a switched-off plugin's
+    # line anywhere in the launch's output is a FAIL (checked over the whole run, not only its picture)
+    offs = [("E", slow, "shake"), ("G", turned, "tilt"), ("I", pixel, "phone"), ("K", bands, "colours"),
+            ("N", shot, "screenshot"), ("P", rated, "xmp"), ("W", crisp, "assess"), ("BR", grain, "brisque")]
+    want = {"xmp": "blik: xmp sidecar"}
+    _off, out = info_walk(rig, kb, "off", "[plugins]\n" + "".join(f"{k} = false\n" for _c, _p, k in offs), [
+        (case, shown, None, nothing) for case, shown, _key in offs], ("histogram",))
+    for case, _shown, key in offs:
+        hits = [x for x in out if x.startswith(want.get(key, f"blik: plugin {key}"))]
+        what = "reads no sidecar" if key == "xmp" else f"runs no {key} plugin"
+        check(f"{case}: {key} = false {what}", not hits and out != [], str(hits[:1]))
+    for name, plugins in (("B", "[plugins]\nhistogram = false\ncolours = false\n"), ("C", "[plugins]\nwasm = false\n")):
+        line, counts = window(name, plugins)
+        check(f"{name}: no plugin ran", line is None, str(line))
+        check(f"{name}: no curves", counts is not None and max(counts) < 50, str(counts))
     luts("Q", "", rig, kb, drv, pic)
     luts("R", "[plugins]\nlut = false\n", rig, kb, drv, pic)
-    from PIL import ImageFilter  # noqa: PLC0415
     steps = SCRATCH / "peaking"
     steps.mkdir(exist_ok=True)
     sharp = Image.new("RGB", (800, 600), (60, 60, 60))
@@ -353,25 +472,7 @@ def run(rig, kb):
     soft.save(steps / "b-soft.png")
     peaking("S", "", rig, kb, drv, steps / "a-sharp.png")
     peaking("T", "[plugins]\npeaking = false\n", rig, kb, drv, steps / "a-sharp.png")
-    board = Image.new("L", (800, 600))
-    board.putdata([40 if (x // 16 + y // 16) % 2 == 0 else 220 for y in range(600) for x in range(800)])
-    (SCRATCH / "assess").mkdir(exist_ok=True)
-    crisp, blurred = SCRATCH / "assess" / "board-sharp.png", SCRATCH / "assess" / "board-blurred.png"
-    board.convert("RGB").save(crisp)
-    board.convert("RGB").filter(ImageFilter.GaussianBlur(3)).save(blurred)
-    sharpness = {}
-    for name, shown in (("U", crisp), ("V", blurred)):
-        line, _ = window(name, "", shown, "blik: plugin assess")
-        m = re.search(r'Ok\("sharp ([0-9]+), mean [0-9]+, blown [0-9.]+ %, crushed [0-9.]+ %, noise ', line or "")
-        check(f"{name}: the assess plugin's line ({line})", m is not None, str(line))
-        sharpness[name] = int(m.group(1)) if m else None
-    check(f"U, V: the sharp board measures more than ten times the blurred one ({sharpness})",
-          None not in sharpness.values() and sharpness["U"] > 10 * sharpness["V"], str(sharpness))
-    line, _ = window("W", "[plugins]\nassess = false\n", crisp, "blik: plugin assess")
-    check("W: assess = false runs no assess plugin", line is None, str(line))
-    brisque_cases(rig, kb)
     sharpness_cases(rig, kb, drv)
-
 
 def ipc(sock, *command):
     """One request over blik's mpv-style socket; its reply."""
