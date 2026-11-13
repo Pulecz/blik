@@ -350,6 +350,9 @@ T-256 placed (journal 0316, D-305): the 200 ms start was mpv's core waiting for 
 while blik waited for the shape (a frame taken undrawn: 0.077 s against 0.278 s); the black tiles a
 plain tile's texture resized in place before libmpv's first frame (now a new one); the rest is T-258
 = 0.6.92 TAGGED (H-135: 4 of 4 plays fine).
+D-306: before the public release no libmpv rewrite; T-257's targeted mpv reading (T-258 in it) and
+spike S31's step back (T-259) now, the hybrid's design (T-260) now and its build after the release,
+then the whole-mpv reading (T-261); mpv's protocol on every video path, `blik-*` extensions (D-307).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

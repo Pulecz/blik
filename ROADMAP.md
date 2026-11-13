@@ -21,6 +21,11 @@ Order (D-261, 2026-11-08): the image side's tasks -> all tasks -> the video side
 both -> then a readability rewrite (T-109), if one happens, before the public release.
 Jumped by D-265 (2026-11-10): ffmpegger's clip compare (T-215 .. T-220, DESIGN 27), spike S29
 first; S29 FAILed both ways, the tiles go on to spike S29b (T-220, D-266).
+D-306 (2026-11-13): before the public release the video side gets no libmpv rewrite, only
+T-257's targeted mpv reading (T-258 in it) and spike S31's step back (T-259); after the release
+the hybrid (T-260's design: blik's own libav + libplacebo path for the compare, the grid's flips
+and the sheets; libmpv keeps the view, the tiles and a media library organizer), then the whole-mpv reading (T-261).
+Every video path speaks mpv's protocol (D-307).
 
 Next (D-158, 2026-10-13): T-081 big-JPEG first paint -> T-082 JPEG XL decoder spike + T-083
 WebP through libwebp -> spike S22, libmpv inside blik (T-104, D-164) -> the plugin line
