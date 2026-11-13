@@ -46,6 +46,20 @@ D-nnn rows superseded, D-mmm rows added, sections changed.
 ### Lessons
 Durable takeaways. Candidate hard-rules for CLAUDE.md.
 
+## 2026-11-13 - plain tiles from a media library organizer broken since H-112's fix covered view tiles only (short)
+- What failed: a plain tile made its texture at a 16:9 guess before mpv opened the video; libmpv then
+  drew it black or in broken lines for good ("only few bottom lines of video show and every few lines
+  there is a black bar"), 3 plays of 4 on the owner's desktop, from 2026-11-10 (T-221) to 0.6.89.
+- Caught by: the owner ("I am still getting the 'small tiles bug' when I am launching videos from a media library organizer"),
+  then h132's per-play digests.
+- Cause: fdc6741 (H-112, 2026-11-08) stopped view tiles rendering before their area was known; plain
+  tiles ran the same sequence (render before the core's real shape) and were left out. The suite's
+  lit checks passed whenever the race went the good way, which on the rig it always did.
+- Fix: this commit; a plain tile renders nothing until `Video::aspect()` is known; a check on the
+  render lines' order (deterministic), and `onetile` (20 of 20 black on 0.6.89).
+- Lesson: a fix for one path of a failure class is checked against every path that runs the same
+  sequence; a race is tested by the order its log records, not by whether it was lost this time.
+
 ## 2026-11-13 - h131 printed CHECK ok on a count of 0, and the a media library organizer handoff went to a folder a media library organizer never reads (short)
 - What failed: h131.sh counted 0 tiles windows "during the play" and printed `CHECK ok: at most one tiles
   window (0)`, though a media library organizer had started tile helpers in those minutes; and the 0.6.89 handoff to a media library organizer was

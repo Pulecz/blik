@@ -1,0 +1,96 @@
+# 0314 - a plain tile draws no frame before mpv reports its video's shape (T-221)
+
+- **Date:** 2026-11-13
+- **Commits:** (this)
+- **Tier:** 2
+- **Decisions:** D-226 (each tile an mpv core), D-268 (a tile keeps its last shape between files),
+  D-260 (view tiles)
+- **Done when:** T-221: `PARTS=arustiles` replays a media library organizer's launch and every tile is lit; the check
+  FAILs on the old build and PASSes on the fix (here: the new order check, and `onetile`'s lit
+  check, both FAIL on 0.6.89 and PASS on this build). T-253: the cause of the dark sample named
+  (the core drew black into the tile's texture; the read was right).
+- **Status:** T-221 and T-253 done; ships in 0.6.90, the owner's h133 to confirm.
+
+> Plain English for an owner who does not read Rust fluently. The WHY and the idioms; the diff is
+> the commit's.
+
+## What + why
+The owner, since 2026-11-10: videos from a media library organizer show broken tiles; the same videos in blik alone are
+fine. h132 (four plays of one portrait HEVC clip, 720x1280 on vaapi) described it: "only few bottom
+lines of video show and every few lines there is a black bar, then from 20% of the video only right
+side shows the video in same line patern, the rest to top is black", 3 plays of 4. The tile logs
+showed blik's own read of the tile's texture at 0.00 lit in every broken tile: the picture really
+was black, so the read (T-253's worry) was right.
+
+A tile draws its video into a texture of its own. Before this change a plain tile made that
+texture at once, at a guessed shape (16:9 of the window), and mpv rendered into it before it had
+opened the video. When mpv reported the video's shape, the texture changed to the clip's cell.
+Run on the headless rig the way a media library organizer starts one video (`onetile`), 0.6.89 drew the tile black in 20
+of 20 fresh windows. Now a plain tile makes no texture and asks mpv for no frame until mpv has
+reported the video's shape. The cell stays black for that moment, and the first frame is drawn at
+the cell's final size. On the same rig: 20 of 20 lit.
+
+## Concepts explained
+- **What the logs ruled out.** The owner's digests first pointed at the reshape: tiles reshaped
+  1-3 ms after mpv's `VO:` line were lit, 12-24 ms black. The rig's run then broke that theory. In a
+  two-file list the first clip was 16:9, the guess's own shape, so its cell never changed; it was
+  black anyway. The second clip, reshaped 34 ms after its own `VO:`, was lit. What every black tile
+  shares is a texture made, and rendered into by mpv, before mpv's first video config on that core.
+  Why libmpv then draws black for good is not known; the fix avoids that sequence, as fdc6741 did
+  for view tiles (H-112).
+- **A check on the order, not the outcome.** Whether the old code lost the race depended on
+  timing: on the owner's desktop 3 of 4, on the rig always, in the suite never. The new check
+  in `arustiles` and `tilechurn` reads each tile's libmpv log: the tile's first `render WxH (new)`
+  must come after mpv's `VO:` line. That order is fixed by the code, so the check FAILs on every
+  run of 0.6.89 whatever the timing, and costs no extra seconds.
+
+## Key files walked
+- `crates/blik/src/video_tiles.rs` - the tiles' render loop: a plain tile whose `Video::aspect()` is
+  None does not call `frame`; the paint already fills a cell with no texture black, and the
+  aspect's property event already wakes the window.
+- `scripts/video-test.py` - `render_notes` (the `VO:` time, a texture before it, the gap),
+  `first_frame_check` in `arustiles` and `tilechurn`, the `onetile` part (by name only, as `load`).
+- `scripts/tile-log-digest.py` - reads 0.6.89's `again` and GL-state lines (commit 0bc28ce).
+
+## Assumptions + risks (the postmortem ledger)
+- **Assumed:** a texture made before mpv's first video config is what breaks the core. **Would
+  break if:** a tile goes dark with its first texture made after `VO:` (the order check passes,
+  the picture does not); `onetile` and the owner's h133 watch for it. **DESIGN bet:** D-226.
+- **Assumed:** a core with no video track has nothing to draw, so a tile that never gets a shape
+  loses nothing. **Would break if:** mpv draws its OSC on an audio-only file in a tile; blik sets
+  no `force-window`, so libmpv makes no video output for one.
+- **Assumed:** waiting for the shape costs the owner little. **Would break if:** the first frame
+  comes visibly later. On the rig the texture now comes about 200 ms after `VO:` (mpv's own wait
+  for a render); 0.6.89's first frame there came at the same time, black. On the owner's desktop
+  the shape arrived 1-24 ms after `VO:` (h132); h133's digests show the new time.
+- **Assumed:** the collage's video cells are safe. **Would break if:** a collage cell's core
+  renders before its shape: its cell takes the still frame's shape, so it does not reshape; not
+  measured here.
+
+## Results (2026-11-13, desktop's headless rig)
+- 0.6.89 (`/usr/bin/blik`), `PARTS=onetile,arustiles,tilechurn`, 99 s, 11/19 PASS:
+  - `onetile`: 20 of 20 single-clip windows black (the clip area 3 % lit, blik's samples 0.00),
+    the reshape 200-438 ms after `VO:`; in the two-file list the 16:9 clip black in 10 of 10;
+  - the order check FAILed in `arustiles` (both runs) and `tilechurn`; `tilechurn`'s tile 1 also
+    FAILed its lit checks (0.00 samples, 11 % on the screen).
+- This build: the same parts 19/19 PASS, 100 s: `onetile` 30 of 30 lit (both files of the
+  two-file list), no texture before `VO:` in any tile. `PARTS=tiles,tilesock,viewtile,redraw,
+  clipsync,clipscreens` 108/108, 55 s. `just test`, `just test-minimal`, clippy both ways, zero
+  warnings, `just fmt-check`.
+- Open tasks after this entry: 16 (15 open or waiting, T-144 parked).
+
+## GUI KB feedback
+- The lesson "A view's embedded renderer renders only once the view's own area is laid out, never
+  at a fallback such as the window's size" (lessons/images-and-video.md, from blik's H-112) holds
+  wider than a view: any first texture made at a guessed size before libmpv's first video config
+  broke the core for good. blik's plain tiles guessed 16:9 until mpv reported the video's shape, and
+  a 16:9 clip whose cell never changed went black too (blik journal 0314). The lesson's rule could
+  read: make the render target and ask for the first frame only once the video's own size (mpv's
+  `video-params`) and the view's area are both known; test with a one-video launch in fresh
+  windows, many runs, and check the order in libmpv's log, not only lit pixels.
+
+## How to verify
+```
+PARTS=onetile just video-test
+PARTS=arustiles,tilechurn just video-test
+```

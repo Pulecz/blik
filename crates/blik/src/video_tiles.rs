@@ -1301,7 +1301,13 @@ impl App {
                 (r.width() * ppp).round() as i32,
                 (r.height() * ppp).round() as i32,
             );
-            if let Some(v) = tile.video.as_mut() {
+            // A plain tile draws no frame before mpv reports its video's shape (T-221, h132): until
+            // then its cell is the 16:9 guess, and when mpv's first frame was drawn there before the
+            // reshape to the clip's cell, libmpv drew the tile broken for good (a few lit lines, the
+            // rest black; H-112's failure, which fdc6741 avoided for view tiles). The cell stays black
+            // until then (no texture); the aspect's property event wakes the window. A core with no
+            // video reports no shape and has nothing to draw.
+            if let Some(v) = tile.video.as_mut().filter(|v| v.aspect().is_some()) {
                 tile.tex = Some(v.frame(frame, size));
             }
         }

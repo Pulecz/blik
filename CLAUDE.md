@@ -340,6 +340,8 @@ journal 0312; T-255 the grid keys on a video tile waits on a ruling) = 0.6.89.
 The suite on desktop (journal 0313): three runs in a row inside 160 s, 150 / 151 / 150 s (T-249, T-243);
 the fleet's fetch had nothing to bring from a passing run (T-248); the grid frame's median FAILs only
 beside another rig's videos, 2 of 10 (T-250, its fix the owner's ruling).
+0.6.89 TAGGED (H-131, H-132: no empty window). A plain tile draws no frame before mpv reports its video's
+shape (T-221, T-253, journal 0314: a media library organizer's broken tiles, 20 of 20 black on 0.6.89 in `onetile`, 20 of 20 lit) = 0.6.90.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

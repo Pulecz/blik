@@ -3429,18 +3429,43 @@ NOTES = os.environ.get("NOTES", "1") != "0"
 
 def render_notes(log):
     """T-221: a libmpv log's `blik: render WxH (...)` sizes and `lit a b c` samples (the least of
-    the three rows), as {"sizes": [...], "lit": [(size, least)]}."""
-    out = {"sizes": [], "lit": []}
+    the three rows), as {"sizes": [...], "lit": [(size, least)]}; also when mpv's first `VO:` line
+    came ("vo", s), whether blik made its texture before it ("new_before_vo": a frame drawn at a
+    guessed size, the race of h132), and the ms from `VO:` to the next size change ("gap")."""
+    out = {"sizes": [], "lit": [], "vo": None, "new_before_vo": False, "gap": None}
     if not log.exists():
         return out
     for line in log.read_text(errors="replace").splitlines():
-        m = re.search(r"blik: render (\d+x\d+) \((?:new|was \d+x\d+)\)", line)
+        ts = re.match(r"\[\s*([0-9]+\.[0-9]+)\]", line)
+        at = float(ts.group(1)) if ts else None
+        if out["vo"] is None and "[cplayer] VO: [libmpv] " in line:
+            out["vo"] = at
+        m = re.search(r"blik: render (\d+x\d+) \((new|was \d+x\d+)\)", line)
         if m:
             out["sizes"].append(m.group(1))
+            if m.group(2) == "new" and out["vo"] is None:
+                out["new_before_vo"] = True
+            elif out["vo"] is not None and out["gap"] is None and at is not None:
+                out["gap"] = round((at - out["vo"]) * 1000)
         m = re.search(r"blik: render (\d+x\d+) lit ([0-9.]+) ([0-9.]+) ([0-9.]+)", line)
         if m:
             out["lit"].append((m.group(1), min(float(m.group(k)) for k in (2, 3, 4))))
     return out
+
+
+def first_frame_check(logs, what):
+    """T-221 (h132): a plain tile's first frame is drawn at its cell's size. blik makes a tile's texture
+    only once mpv reports the video's shape, so the first `render WxH (new)` comes after mpv's `VO:`
+    line. Before 0.6.90 the texture came at a 16:9 guess; when mpv's first frame was drawn there before
+    the reshape, libmpv drew the tile broken for good (lit 1.00 with the reshape 1-3 ms after `VO:`,
+    0.00 at 12-24 ms). Deterministic: the order, never the race's outcome."""
+    notes = [render_notes(lg) for lg in logs]
+    early = [k for k, n_ in enumerate(notes, 1) if n_["new_before_vo"]]
+    check(f"T-221: each tile's first frame drawn at its cell's size: its texture made only after mpv's "
+          f"VO line ({what})",
+          all(n_["vo"] is not None for n_ in notes) and not early,
+          {"texture before VO, tiles": early, "VO at": [n_["vo"] for n_ in notes],
+           "VO to the first size change, ms": [n_["gap"] for n_ in notes]})
 
 
 def arustiles_part(rig, kb):
@@ -3603,6 +3628,7 @@ def arustiles_part(rig, kb):
                 hw = [ip.get("hwdec-current") for ip in ipcs]
                 print(f"      hwdec-current per tile: {hw}", flush=True)
                 if NOTES:
+                    first_frame_check(logs, name)
                     notes = [render_notes(lg) for lg in logs]
                     lits = [v for n_ in notes for _sz, v in n_["lit"]]
                     check(f"T-221: each tile's --log-file names its render sizes and their lit shares, each at "
@@ -3625,6 +3651,98 @@ def arustiles_part(rig, kb):
         arustiles_view(rig, folder, base, cfg, pic)
     finally:
         server.shutdown()
+
+
+def onetile_part(rig, kb):
+    """T-221 (h132): the owner's broken video from a media library organizer, one portrait HEVC clip (720x1280, vaapi nv12) in
+    a tiles window its helper starts, a media library organizer's way: `--tile-into` with a media library organizer's flags and `--log-file`, one
+    `loadlist ... replace` of a local `.pl`, the a media library organizer profile with hwdec=vaapi. The owner saw "only few
+    bottom lines of video show ... the rest to top is black" in 3 plays of 4, fine in blik alone; the
+    tile logs put it on the reshape from the 16:9 guess to the clip's cell: 1-3 ms after mpv's VO line
+    lit, 12-24 ms black for good. ONETILE_RUNS fresh windows (default 20): the clip area at least 90 %
+    lit on four shots and in blik's own lit samples, the texture made only after VO. Then ONETILE_RUNS
+    // 2 runs of a two-file list, 1280x720 then 720x1280 (the held 16:9 shape, then the portrait's):
+    the second clip's area after its reshape. By name only (PARTS=onetile), about 4 s a run."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "onetile"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    portrait, wide = folder / "portrait.mkv", folder / "wide.mkv"
+    lit_clip(portrait, "720x1280", "hevc")
+    lit_clip(wide, "1280x720", "hevc", secs=2)
+    mpvdir = folder / "mpv"
+    mpvdir.mkdir()
+    (mpvdir / "mpv.conf").write_text("[a media library organizer]\nhwdec=vaapi\n")
+    cfg = str(config("onetile"))
+    flags = ["--tile-sound=all", "--image-display-duration=inf", "--keys=mpv", "--config", cfg,
+             f"--mpv-config={mpvdir}", "--mpv-profile=a media library organizer"]
+    n = int(os.environ.get("ONETILE_RUNS", "20"))
+
+    def run(k, files):
+        """One play in a fresh window: (four lit shares of the last clip's area, its log's notes, hwdec)."""
+        env = rig.env_for(f"blik-video-onetile-{k}", fresh=True)
+        win, sock, log = folder / f"w{k}.sock", folder / f"t{k}.sock", folder / f"t{k}.mpv.log"
+        pl = folder / f"l{k}.pl"
+        pl.write_text("".join(f"{f}\n" for f in files))
+        helper = Proc([str(BLIK), f"--tile-into={win}", f"--input-ipc-server={sock}", f"--log-file={log}",
+                       *flags], env)
+        ip, shots, hw = None, [], None
+        try:
+            if wait_for(lambda: sock.exists(), 10):
+                ip = Ipc(sock, timeout=10)
+                ip.cmd("loadlist", str(pl), "replace")
+                last = len(files) - 1
+                playing = wait_for(lambda: ip.get("playlist-pos") == last and (ip.get("time-pos") or 0) > 0.5, 15)
+                pids = own_window_pids(win)
+                hw = ip.get("hwdec-current")
+                if playing and pids:
+                    x, y, ww, wh = window_rect(drv, pids[0])
+                    fx, fy, fw, fh = fitted((0, 0, ww, wh), "720x1280", inset=0.1)
+                    for i in range(4):
+                        if i:
+                            hold(0.5, "measured: four shots over 1.5 s; h132's broken tiles stayed broken for good")
+                        shots.append(lit_share(pixels(drv, int(x + fx), int(y + fy), max(1, int(fw)),
+                                                      max(1, int(fh)))))
+                # blik's own lit sample comes 1.0 s after the last size change
+                wait_for(lambda: render_notes(log)["lit"], 3)
+        finally:
+            if ip is not None:
+                ip.cmd("quit")
+                ip.close()
+            helper.stop()
+            for pid in own_window_pids(win):
+                os.kill(pid, signal.SIGTERM)
+            wait_for(lambda: not own_window_pids(win), 5)
+        return shots, render_notes(log), hw
+
+    def dark(row):
+        shots, notes, _hw = row
+        return len(shots) < 4 or min(shots) < 0.9 or not notes["lit"] or min(v for _s, v in notes["lit"]) < 0.9
+
+    def lines(rows, k0=0):
+        for k, (shots, notes, hw) in enumerate(rows, k0 + 1):
+            print(f"      run {k}: shots {shots}, blik's lit {[v for _s, v in notes['lit']]}, VO to the first size "
+                  f"change {notes['gap']} ms, texture before VO {notes['new_before_vo']}, hwdec {hw}", flush=True)
+
+    one = [run(k, [portrait]) for k in range(1, n + 1)]
+    lines(one)
+    bad = [k for k, r in enumerate(one, 1) if dark(r)]
+    check(f"T-221: a media library organizer's launch, one portrait HEVC 720x1280 clip on vaapi, {n} fresh windows: the clip area "
+          f"at least 90 % lit on four shots and in blik's lit samples, in every run",
+          not bad, {"dark runs": bad, "gap ms, dark": [one[k - 1][1]["gap"] for k in bad],
+                    "gap ms, lit": [r[1]["gap"] for k, r in enumerate(one, 1) if k not in bad]})
+    early = [k for k, r in enumerate(one, 1) if r[1]["new_before_vo"] or r[1]["vo"] is None]
+    check("T-221: ... in every run the tile's texture made only after mpv's VO line (no frame drawn at a "
+          "guessed size)", not early, {"runs": early})
+    hws = sorted({r[2] for r in one}, key=str)
+    check("... every run decodes on vaapi (the owner's hwdec)", hws == ["vaapi"], hws)
+    m = max(1, n // 2)
+    two = [run(n + k, [wide, portrait]) for k in range(1, m + 1)]
+    lines(two, n)
+    bad2 = [n + k for k, r in enumerate(two, 1) if dark(r)]
+    check(f"T-221: a list of a 1280x720 then a 720x1280 clip (the held 16:9 shape, then the portrait's), {m} "
+          f"windows: the second clip's area at least 90 % lit on four shots and in blik's lit samples",
+          not bad2, {"dark runs": bad2})
 
 
 CHURN_TILES = (
@@ -3885,6 +4003,7 @@ def tilechurn_part(rig, kb):
         over = [s_ for s_ in every if int(s_.split("x")[0]) > ww or int(s_.split("x")[1]) > wh]
         check("T-222: ... no tile renders larger than the window", up and every and not over,
               (f"{ww}x{wh}", sorted(set(over))))
+        first_frame_check(logs, "four tiles of short files")
         if not up:
             print("      the window's last lines: " + " | ".join(w.out[-8:]), flush=True)
         for ip in ipcs:
@@ -5729,6 +5848,7 @@ PART_AREAS = {
     "logfile": [_VIDEO, "crates/blik/src/cli.rs"],
     "redraw": _TILES,
     "arustiles": _TILES + ["crates/blik/src/ipc.rs"],
+    "onetile": _TILES,
     "tilechurn": _TILES + ["crates/blik/src/collage.rs", "crates/blik-core/src/collage.rs"],
     "mute": _TILES + [_MAIN],
     "signal": _TILES + [_MAIN, "crates/blik/src/signals.rs"],
@@ -5750,13 +5870,13 @@ PART_AREAS = {
                           "crates/blik-core/src/config.rs"],
     "clipzoom": _TILES + [_MAIN, "crates/blik-core/src/clip_screens.rs", "crates/blik-core/src/input.rs"],
 }
-# the parts in the order they run; cc0, load, parity and viewmem only by name (PARTS=)
+# the parts in the order they run; cc0, load, parity, viewmem and onetile only by name (PARTS=)
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesock", "tilehttp", "viewtile", "viewmem",
-              "thumbnames", "logfile", "redraw", "arustiles", "tilechurn", "mute", "signal", "info", "tileorder", "tilesize",
+              "thumbnames", "logfile", "redraw", "arustiles", "onetile", "tilechurn", "mute", "signal", "info", "tileorder", "tilesize",
               "tileinfo", "collagevideo", "collageload", "clipscreens", "clippick", "clipsync", "clipzoom", "cc0")
-BY_NAME = ("cc0", "load", "parity", "viewmem")
+BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile")
 
 
 # D-284 (T-233) and D-289 (T-234), rule B: a change in one of ITEM_FILES counts for the parts that list
@@ -6286,6 +6406,7 @@ def main():
                  "logfile": lambda: logfile_part(rig),
                  "redraw": lambda: redraw_part(rig, kb, ptr),
                  "arustiles": lambda: arustiles_part(rig, kb),
+                 "onetile": lambda: onetile_part(rig, kb),
                  "tilechurn": lambda: tilechurn_part(rig, kb),
                  "mute": lambda: mute_part(rig, kb, ptr),
                  "signal": lambda: signal_part(rig),
