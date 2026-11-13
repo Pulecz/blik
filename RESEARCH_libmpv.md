@@ -1,10 +1,14 @@
 # RESEARCH - libmpv inside blik's window (spike S22, T-104, D-164)
 
 Status: LIVING inventory (D-028); findings only, verdicts in DESIGN (D-164) and S22's
-RESULTS. Last verified: 2026-11-02 (mpv master's render.h via ffmpeg_'s handoff, section 2;
+RESULTS. Last verified: 2026-11-13 (mpv v0.41.0 and master fe753a7 read from their clones,
+sections 7-9; 2026-11-02: mpv master's render.h via ffmpeg_'s handoff, section 2;
 2026-10-16: S22 measured the bridges on the RX 9070 XT, journal 0167; before: the installed
 mpv 0.41 headers and package, mpv v0.41.0's source in ../mpv_tweaking/sources/mpv, the cargo
 registry; the rest marked UNVERIFIED). Changelog:
+- 2026-11-13: T-257 (D-306): mpv's source per issue blik hit (section 7), how mpv steps back
+  (section 8), what an own path replaces (section 9); master still has no Vulkan or libplacebo
+  render type (section 2's UNVERIFIED for master answered). blik: no line flips.
 - 2026-11-02: ffmpeg_'s handoff (2026-11-01): mpv master `add72571ea` adds a Direct3D 11
   render type and still has no Vulkan or libplacebo one, so section 2's "two render types,
   `vo=gpu`'s renderer" holds past 0.41 on Linux. Its offer to place the rare artifacts
@@ -36,7 +40,8 @@ The owner's four pains with a media library organizer's lists (journal 0152):
   [/usr/include/mpv/render.h:52-53]. There is no Vulkan type. mpv master (`add72571ea`,
   2026-11-01) adds a Direct3D 11 type and still no Vulkan or libplacebo one
   [mpv master include/mpv/render.h:481-485, read by ffmpeg_, its handoff 2026-11-01;
-  UNVERIFIED here]: an embedder keeps `vo=gpu`'s renderer on master too.
+  read here from master fe753a7, 2026-11-13, section 7]: an embedder keeps `vo=gpu`'s renderer
+  on master too.
 - **Another player changes the renderer, not the decoder.** GStreamer (gst-libav) and libVLC
   decode through FFmpeg's libavcodec too, with dav1d for AV1
   [../ffmpeg_/research/07-playback-engines.md]. rav1d crashes mpv on streams where dav1d
@@ -61,9 +66,8 @@ The owner's four pains with a media library organizer's lists (journal 0152):
   `gl_video_init_hwdecs` sets up the hardware decoders for libmpv's renderer
   [libmpv_gpu.c:91]. `hwdec=vaapi` can therefore stay zero-copy up to libmpv's OpenGL
   texture (UNVERIFIED in practice; S22 measures it).
-- **Later mpv versions:** whether upstream added a Vulkan or libplacebo render type after
-  0.41 is UNVERIFIED. S22 checks mpv's master branch first; such a type would make bridge
-  1 below unnecessary.
+- **Later mpv versions:** no Vulkan or libplacebo render type up to master fe753a7
+  (2026-11-12); PR #16818 (gpu-next, OpenGL only) is a draft, RFC #18607 open (section 7).
 - **The software renderer** is "extremely simple (but slow) ... everything, including color
   conversion, scaling, and OSD rendering, is done on the CPU, single-threaded"; large video
   or display sizes "can make it too slow for realtime" [render.h:128-146]. It needs stride
@@ -151,3 +155,99 @@ embedding, and `--wid` is for X11 and Windows (UNVERIFIED for 0.41's exact list)
   0 drops at 60 fps; libmpv's own interpolation and display-sync were not tried.
 - Audio: libmpv opens its own output (PipeWire); one stream per playing video, nothing for
   blik to do (UNVERIFIED).
+
+## 7. mpv's source per issue blik hit (T-257, D-306; v0.41.0 41f6a64, master fe753a7)
+Read 2026-11-13 from the clones in `reference/mpv-v0.41.0` and `reference/mpv-master`; file:line
+at v0.41.0 unless marked. Master (2026-11-12) changes nothing here for Linux: its vo_libmpv.c
+differs in one line (the caps come from the renderer, 362) and render.h only by the Direct3D 11
+type and its two parameters (`D3D11_INIT_PARAMS` 21, `D3D11_FBO` 22). No Vulkan or libplacebo
+render type on master; PR #16818 (a gpu-next render backend, OpenGL only) is a draft with
+changes requested 2026-01-12 and its 0.42 milestone removed; RFC #18607 is open.
+- **The 200 ms waits at a start and a seek (T-191, T-192, T-256; D-243, D-305).** vo_libmpv's
+  `flip_page` waits up to 200 ms for the client's render after `draw_frame`, then logs "not
+  being called or stuck" (vo_libmpv.c:504-520); the core thread waits for the first frame after
+  a start or seek to be shown (`vo_wait_frame`, player/video.c:1284-1289, vo.c:892-899); observed
+  properties reach the client only from the core thread (`mp_wait_events`, playloop.c:55;
+  client.c:1669-1705). So any client that renders only after a property arrives waits the 200 ms
+  out. A redraw never blocks (vo_libmpv.c:527-528). Same on master.
+- **A texture resized in place before libmpv's first frame (T-258).** libmpv wraps the client's
+  framebuffer by id and size only: `wrap_fbo` (opengl/libmpv_gl.c) calls `ra_gl_ctx_resize`,
+  which keeps the wrap while the id, width and height match and makes a new one otherwise
+  (opengl/context.c:167-179); the wrap is a dummy-format texture that knows nothing of the
+  storage behind it (opengl/ra_gl.c:435-458). A render before the VO exists skips the resize but
+  keeps `need_resize` for later (vo_libmpv.c:352, 368; set again at 677, 734). So mpv's target
+  path holds no state from the old storage that would explain a black core; the lead moves to the
+  driver or to the GL state blik and egui share (T-258's capture). blik sets `TEXTURE_MIN_FILTER`
+  `LINEAR` at creation (crates/blik/src/video.rs, `target`), so the texture stays complete after
+  a resize; egui_glow sets filters only on its own textures (egui_glow-0.36.1 painter.rs:561-577).
+- **An OSD-string observe is refused (T-211).** `mpv_observe_property` returns
+  `MPV_ERROR_PROPERTY_FORMAT` for `MPV_FORMAT_OSD_STRING` by design (client.c:1543-1544; master
+  the same); a get of the OSD string works (client.c:985-988). blik's polling stays.
+- **The step back is slow, and a step sent meanwhile is lost (S29, S29b).** Section 8.
+- **N clips in exact step (S29, S29b, S29c).** Each core has its own playloop and clock; the
+  client API has no shared clock and no "show frame N at this refresh" call. A paused seek or
+  step shows its frame through `draw_frame`, which sets `next_frame` and the update flag
+  (vo_libmpv.c:494-497, 446-447); several cores each raise their own. blik's barrier (D-296)
+  is the client-side substitute; the drops at a resume come from each core restarting its own
+  timing (not pinned further in the source; post-release, D-306).
+- **HDR on vaapi differs between cores (D-292).** The gpu renderer's peak detection keeps a
+  running average per renderer in an SSBO (gpu/video.c:2760-2797), so two cores' tone maps
+  depend on their own frame history; but clip screens already run `hdr-compute-peak=no` and
+  `tone-mapping=bt.2390` (5050a89, crates/blik/src/video_tiles.rs), as S29b's spike did
+  (spikes/clip_barrier/src/main.rs:274), and the vaapi difference stayed. Not the peak; the
+  cause stays open (post-release, D-306).
+- **Memory per core (T-138).** mpv's defaults per core: `demuxer-max-bytes` 150 MiB,
+  `demuxer-max-back-bytes` 50 MiB (demux/demux.c, the option defaults), `hwdec-extra-frames` 6
+  (video/decode/vd_lavc.c:173). blik's grid cores already set `demuxer-max-bytes=128KiB`,
+  `demuxer-readahead-secs=0`, `vd-lavc-threads=2`, `hwdec=no` (crates/blik/src/video.rs, the
+  grid's option list); the view and tile cores keep mpv's defaults.
+- **Renderer.** The render API draws with `gl_video` (gpu/libmpv_gpu.c:88), the renderer of
+  `vo=gpu`; standalone mpv 0.41 defaults to gpu-next (section 2). Unchanged on master.
+
+## 8. How mpv steps back (for spike S31, T-259)
+- `frame-back-step` runs `cmd_frame_step` with -1 (command.c:5838-5872), which calls
+  `add_step_frame(mpctx, -1, true)` (playloop.c:215-227). That queues a `MPSEEK_FRAMESTEP` seek
+  of -1 with `MPSEEK_VERY_EXACT` and pauses, but only while no hr-seek is active: a back-step sent
+  while the last one still decodes is dropped (playloop.c:222-225). This is S29's lost step.
+- The target is the current time (`calculate_framestep_pts` with -1 keeps the offset 0,
+  playloop.c:279-287). A very exact seek moves the demuxer back by at least 0.5 s
+  (`hr_seek_offset = MPMAX(hr_seek_offset, 0.5)`, playloop.c:355-356) to the keyframe before
+  that, and decodes with no decoder frame drop (`hrseek_framedrop = !hr_seek_very_exact && ...`,
+  playloop.c:424). Every frame before the current one is decoded and kept as `saved_frame`; when
+  the current frame arrives, the saved one is shown instead (player/video.c:518-535).
+- Its cost is therefore the decode from a keyframe at least 0.5 s back to the current frame: up
+  to one keyframe interval plus 0.5 s of frames, every frame decoded in full. That fits S29b's
+  0.7-1.1 s at 1080p and 1.3-2.3 s at 4K with 2 s between keyframes.
+- A plain exact seek (`seek T absolute+exact`, `MPSEEK_EXACT`) also decodes from the keyframe
+  before T, with mpv's `hr-seek-demuxer-offset` (default 0) and, by default, decoder frame drop
+  (`hr-seek-framedrop=yes`, options.c:1022): libavcodec skips non-reference frames before the
+  target (`AVDISCARD_NONREF`, vd_lavc.c:1139-1143). Consecutive seeks are merged (`queue_seek`),
+  never dropped. A non-reference B-frame target can be skipped with frame drop on (mpv's own
+  warning for `hr-seek-framedrop`, DOCS/man/options.rst).
+- Backward playback (`play-direction=backward`; setting it seeks exactly to the current time,
+  command.c:8036-8043) decodes forward in batches and reverses the decoder output; then the
+  frame-step commands are "transposed" (`frame-step` moves back), and a back-step "will perform
+  very expensive work to step forward by 1 frame" (DOCS/man/options.rst:585-664). The reversal
+  queue is capped by `video-reversal-buffer` (1 GiB, filters/f_decoder_wrapper.c:146) and, with
+  hardware decoding, by `hwdec-extra-frames` (6): the manual warns that hwdec "will probably
+  exhaust all your GPU memory". `cache=yes` is required; `demuxer-backward-playback-step`
+  defaults to 60 s.
+- So, on libmpv, a step back as fast as a step forward is reachable only (a) within backward
+  playback once the reversed batch is decoded, at the price of a direction switch (an exact seek)
+  and the memory of a batch, or (b) from frames blik keeps itself: the frames blik already drew
+  for each tile, kept as textures. Arm (b) reads no decoded frame from mpv, so its kept frames
+  are at the tile's drawn size and include whatever mpv drew into the target (its OSD).
+
+## 9. What blik's own path would replace (for T-260; sizes in session time)
+- Demux: libavformat, the packet queue and its back cache: M.
+- Decode: libavcodec with vaapi, frames imported into blik's renderer (a dmabuf into Vulkan or
+  GL, or libplacebo's `pl_map_avframe`): L.
+- Render: scaling, colour, tone mapping through libplacebo on blik's device: L.
+- Timing: one clock for N clips, frames shown by their timestamps, a frame cache for the step
+  back (video-compare's way, DESIGN 27): M.
+- Audio: one clip's sound at a time (the focused tile), A-V sync to that clock: M; muted compare
+  screens need none.
+- mpv's protocol for the path (D-307): the command and property names the compare and the grid
+  serve (`seek`, `frame-step`, `frame-back-step`, `pause`, `speed`, `ab-loop-*`, `time-pos`,
+  `playlist-pos` ...), input.conf's commands for those keys: M.
+- Not needed on that path: subtitles, scripts, EDL, ytdl, streaming (they stay libmpv's, D-306).
