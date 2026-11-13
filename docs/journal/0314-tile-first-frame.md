@@ -110,6 +110,9 @@ the cell's final size. On the same rig: 20 of 20 lit.
   read: make the render target and ask for the first frame only once the video's own size (mpv's
   `video-params`) and the view's area are both known; test with a one-video launch in fresh
   windows, many runs, and check the order in libmpv's log, not only lit pixels.
+- a media library organizer's report (handoff round 0363): the owner, asked whether a broken tile from a media library organizer showed
+  since 0.6.90: "None seen". a media library organizer has no check of its own on the `VO:` / `render WxH (new)` order
+  (no a media library organizer code reads either line), so the 2 of 17 early textures change nothing at a media library organizer.
 
 ## How to verify
 ```

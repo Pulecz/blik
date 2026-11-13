@@ -101,6 +101,11 @@ helper is killed the moment it has forked its window, then the play goes into an
 - **T-253, `RIGS=4 AS_GIVEN=1 PARTS=tilechurn,tilechurn,tilechurn,tilechurn`, five rounds:** 20 of
   20 PASS, 46-47 s a round; no sample under 0.9, so no second read was taken.
 - Open tasks after this entry: 22 (21 open or waiting, T-144 parked).
+- a media library organizer's report (handoff round 0363, base a media library organizer 3f0aea83): since a media library organizer 6bd81994, on a blik whose
+  `--version` lists `socket-header-fields`, a media library organizer sends `set_property http-header-fields` on a view
+  tile's and a plain window's socket before their first `loadlist`, off their command lines (a bare
+  tile's since a media library organizer round 0359). The owner's count of `Bearer` over every running mpv and blik
+  command line, 2026-11-13: 0 and 0 (T-252).
 
 ## How to verify
 ```

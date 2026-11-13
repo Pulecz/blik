@@ -58,6 +58,9 @@ Two `--version` words for a media library organizer to gate on: `view-tile-binds
 - This build: 16/16 PASS, 11 s: the bind's message came, the focus stayed, ctrl+Tab moved to tile
   2, the overlay drew in tile 2 only and went (12.8, then 0.0), an unbound Tab moved the focus back.
 - Open tasks after this entry: 21 (20 open or waiting, T-144 parked).
+- a media library organizer's report (handoff round 0363): Tab on a picture view tile, blik 0.6.89: the owner,
+  2026-11-13, "H-173 works" (a media library organizer's item): a media library organizer's info panel shows in the tile and the tile keeps
+  the focus; a media library organizer changed nothing for it (T-254).
 
 ## How to verify
 ```
