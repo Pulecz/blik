@@ -31,6 +31,9 @@ one in flight. `framedrop=no`, as clip screens run (D-296).
 - `ring`: the frames blik drew, kept per tile as copies of the target (`--ring 60` textures at
   the tile's size). A step inside the ring shows the kept frame and sends mpv nothing. Outside it,
   a neighbour frame is mpv's native step and anything further is one exact seek.
+- `ringseek` (added 2026-11-13 after the screen set; the criterion unchanged): `ring` inside the
+  ring, `seekdrop` outside it. The screen set showed `ring` sending a step back to a neighbour
+  frame to the slow `frame-back-step`; this arm is the combination a clip compare would ship.
 
 **The clips** (`run.py --clips`, synthetic, ours): S29's moving test picture with the frame
 number as a barcode band, made by ffmpeg:
@@ -56,6 +59,9 @@ Each paused op is judged on 0.3 s after its barrier.
   at 1 and 4 tiles (24 runs).
 - `--set full`: each arm the screen leaves within 2x of the bar, on 2 formats x 2 intervals x 1,
   4 and 6 tiles (12 runs per arm).
+- After the screen set (2026-11-13, laptop): no arm was within 2x of the bar on both the median
+  and the slowest step back, so no arm can PASS. The full set then runs `ringseek` and `seekdrop`
+  (the shipped compare's step back, DESIGN 27) for the caveat's numbers per clip and tile count.
 
 **Criterion (written before the run).** An arm PASSes when all of these hold in every run of
 `--set full`:

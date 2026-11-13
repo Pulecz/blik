@@ -44,7 +44,7 @@ FORMATS = {
                                  "-x265-params", f"log-level=error:keyint={k}:min-keyint={k}:scenecut=0"]},
 }
 GOPS = {"g2": 2, "g10": 10}
-ARMS = ["native", "cache", "seek", "seekdrop", "backward", "ring"]
+ARMS = ["native", "cache", "seek", "seekdrop", "backward", "ring", "ringseek"]  # ringseek: added after the screen set
 # backward playback with hardware decoding "will probably exhaust all your GPU memory" (mpv's manual)
 HWDEC = {"backward": "no"}
 

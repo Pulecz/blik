@@ -200,6 +200,16 @@ enum Arm {
     SeekDrop,
     Backward,
     Ring,
+    /// `ring` with `seekdrop`'s moves outside the ring (added after the screen set, 2026-11-13:
+    /// `ring` sends a neighbour frame to the slow `frame-back-step`)
+    RingSeek,
+}
+
+impl Arm {
+    /// The arms that keep the frames blik drew.
+    fn keeps(self) -> bool {
+        matches!(self, Arm::Ring | Arm::RingSeek)
+    }
 }
 
 /// One step of the timeline: what is sent at its start.
@@ -317,7 +327,7 @@ fn core(i: usize, a: &Args) -> Result<Handle, String> {
             opts.push(("demuxer-seekable-cache", "yes".into()));
         }
         Arm::Seek => opts.push(("hr-seek-framedrop", "no".into())),
-        Arm::SeekDrop => opts.push(("hr-seek-framedrop", "yes".into())),
+        Arm::SeekDrop | Arm::RingSeek => opts.push(("hr-seek-framedrop", "yes".into())),
         Arm::Native | Arm::Ring => {}
     }
     opts.extend(a.opts.iter().map(|(k, v)| (k.as_str(), v.clone())));
@@ -677,7 +687,7 @@ impl App {
                 }]);
                 c.inflight = Some(Inflight::Step(Some(now), Instant::now()));
             }
-            Arm::Seek | Arm::SeekDrop => {
+            Arm::Seek | Arm::SeekDrop | Arm::RingSeek => {
                 if forward {
                     c.h.send(&["frame-step"]);
                     c.inflight = Some(Inflight::Step(Some(now), Instant::now()));
@@ -749,7 +759,7 @@ impl App {
                 continue;
             }
             all = false;
-            if arm == Arm::Ring {
+            if arm.keeps() {
                 if let Some(s) = c.ring_slot(want) {
                     // a kept frame: shown from the next window frame, mpv not asked
                     c.showing = (c.live != Some(want)).then_some(s);
@@ -995,7 +1005,7 @@ impl eframe::App for App {
         let (cols, rows) = grid(n);
         let (vw, vh) = self.a.vsize;
         let cap = self.a.ring;
-        let ring = self.a.arm == Arm::Ring;
+        let ring = self.a.arm.keeps();
         let cell = egui::vec2(full.width() / cols as f32, full.height() / rows as f32);
         for (i, core) in self.cores.iter_mut().enumerate() {
             let r = egui::Rect::from_min_size(
@@ -1149,9 +1159,10 @@ fn parse() -> Result<Args, String> {
                     "seekdrop" => Arm::SeekDrop,
                     "backward" => Arm::Backward,
                     "ring" => Arm::Ring,
+                    "ringseek" => Arm::RingSeek,
                     o => {
                         return Err(format!(
-                            "--arm {o}: native|cache|seek|seekdrop|backward|ring"
+                            "--arm {o}: native|cache|seek|seekdrop|backward|ring|ringseek"
                         ))
                     }
                 }
