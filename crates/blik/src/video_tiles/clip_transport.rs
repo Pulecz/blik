@@ -38,11 +38,17 @@ pub(crate) struct CoreSync {
     ready: bool,
     /// The core's load count when its screen's file was given: it counts only once past this.
     pub(crate) loads_before: Option<u64>,
-    /// T-266 (D-311): the frame the core drew last, counted on from the last barrier's frame while
-    /// it plays; None when the count stopped (a drop, `time-pos` off the count) or an op runs.
-    count: Option<i64>,
-    /// Its drops total when the count began.
-    drops_at_count: i64,
+    /// T-266 (D-311, D-312): the frame in the core's texture, known by construction: a load's first
+    /// frame, a seek's target, then one on per new video frame while `time-pos` and the drops agree
+    /// with the count. Only a new video frame moves it (a redraw shows the same frame); None when
+    /// not known.
+    known: Option<i64>,
+    /// Its drops total when `known` was last anchored (a load's first frame, a seek's target).
+    drops_at_known: i64,
+    /// A seek sent: its target, which the seek's new frame must name.
+    expect: Option<i64>,
+    /// This op's show already sent the exact seek that anchors `known` (D-312).
+    anchor_sent: bool,
 }
 
 impl CoreSync {
@@ -53,7 +59,8 @@ impl CoreSync {
         self.drawn_since_op = false;
         self.inflight = None;
         self.ready = false;
-        self.count = None;
+        self.known = None;
+        self.expect = None;
     }
 }
 
@@ -320,7 +327,7 @@ impl App {
                 v.set_soon("pause", "yes");
                 v.show_live();
             }
-            tile.sync.count = None;
+            tile.sync.anchor_sent = false;
             tile.sync.inflight = None;
             tile.sync.drawn_since_op = false;
             tile.sync.drops_at_op = tile.sync.drops.total;
@@ -386,31 +393,59 @@ impl App {
             };
             v.ring_fit(budget, clips);
             let pos = pos_of(v, &tile.sync, fps);
-            if v.take_drawn() && !v.seeking() && pos.is_some() {
-                tile.sync.drawn = pos;
-                tile.sync.drawn_since_op = true;
-            }
+            let drew = v.take_drawn();
             if let Some(d) = v.drops() {
                 tile.sync.drops.read(d);
             }
-            // D-311: while playing, each new frame counts on from the last barrier's frame, kept while
-            // the count holds against `time-pos` and the drops
+            // D-312: mpv sets `time-pos` before it queues that frame (player/video.c write_video), so a
+            // redraw of the frame before can render while `time-pos` already names the next one. A
+            // frame's number is taken only when a new video frame renders, and only where it is known
+            // by construction; the ring keeps it then
             if v.take_new_frame() {
-                if let Some(n) = tile.sync.count {
-                    let since = tile.sync.drops.total - tile.sync.drops_at_count;
-                    if cs::count_holds(n + 1, pos, since) {
-                        v.keep(n + 1);
-                        tile.sync.count = Some(n + 1);
-                    } else {
-                        tile.sync.count = None;
-                        if verbose {
-                            println!(
-                                "blik: clip tile {} ring count stopped after frame {n} (time-pos {pos:?}, \
-                                 {since} drops)",
-                                tile.n
-                            );
-                        }
+                let c = &mut tile.sync;
+                let was = c.known;
+                let anchor = if let Some(e) = c.expect {
+                    let hit = pos == Some(e);
+                    if hit {
+                        c.expect = None;
                     }
+                    hit.then_some(e)
+                } else {
+                    None
+                };
+                let since = c.drops.total - c.drops_at_known;
+                c.known = if anchor.is_some() {
+                    c.drops_at_known = c.drops.total;
+                    anchor
+                } else if c.expect.is_some() {
+                    None
+                } else {
+                    was.filter(|&n| cs::count_holds(n + 1, pos, since))
+                        .map(|n| n + 1)
+                };
+                if let Some(k) = c.known {
+                    v.keep(k);
+                } else if let (Some(n), true) = (was, verbose) {
+                    println!(
+                        "blik: clip tile {} frame count stopped after frame {n} (time-pos {pos:?}, \
+                         {since} drops)",
+                        tile.n
+                    );
+                }
+            }
+            // what the core drew names the frame known; only with none known, `time-pos` (D-296)
+            if drew {
+                let c = &mut tile.sync;
+                let at = if c.known.is_some() {
+                    c.known
+                } else if v.seeking() {
+                    None
+                } else {
+                    pos
+                };
+                if at.is_some() {
+                    c.drawn = at;
+                    c.drawn_since_op = true;
                 }
             }
             if !tile.sync.ready && pos.is_some() {
@@ -515,6 +550,17 @@ impl App {
                 }
             }
             if pos == Some(want) && !v.seeking() {
+                // D-312: a screen shown with this tile's frame unknown anchors it: one exact seek to
+                // the frame it is on, whose new frame is that frame by construction
+                if b.name == "show" && c.known.is_none() && !c.anchor_sent && c.inflight.is_none() {
+                    let secs = format!("{:.6}", cs::secs_of(want, fps));
+                    v.command_soon(&["seek", &secs, "absolute", "exact"]);
+                    c.inflight = Some((None, Instant::now()));
+                    c.expect = Some(want);
+                    c.anchor_sent = true;
+                    all = false;
+                    continue;
+                }
                 if c.drawn == Some(want) && c.drawn_since_op {
                     continue;
                 }
@@ -549,6 +595,8 @@ impl App {
                     let secs = format!("{:.6}", cs::secs_of(want, fps));
                     v.command_soon(&["seek", &secs, "absolute", "exact"]);
                     c.inflight = Some((None, Instant::now()));
+                    // D-312: the seek's new frame is `want`, by an exact seek
+                    c.expect = Some(want);
                 }
             }
         }
@@ -568,15 +616,6 @@ impl App {
                 tile.sync.drops.read(d);
             }
             drops.push(tile.sync.drops.total - tile.sync.drops_at_op);
-            // T-266 (D-311): the frame a barrier met is on screen by construction: kept under its
-            // number, and the count while playing goes on from it
-            if all {
-                if let Some(v) = tile.video.as_mut() {
-                    v.keep(want);
-                }
-                tile.sync.count = Some(want);
-                tile.sync.drops_at_count = tile.sync.drops.total;
-            }
         }
         if resume {
             for tile in &t.tiles {

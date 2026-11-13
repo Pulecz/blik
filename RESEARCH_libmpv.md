@@ -6,6 +6,8 @@ sections 7-9; 2026-11-02: mpv master's render.h via ffmpeg_'s handoff, section 2
 2026-10-16: S22 measured the bridges on the RX 9070 XT, journal 0167; before: the installed
 mpv 0.41 headers and package, mpv v0.41.0's source in ../mpv_tweaking/sources/mpv, the cargo
 registry; the rest marked UNVERIFIED). Changelog:
+- 2026-11-13: T-266 (D-312): write_video's order (`vo_is_ready_for_frame`, `video_pts`,
+  `vo_queue_frame`, player/video.c:1223-1275): a redraw can render under the next `time-pos`.
 - 2026-11-13: T-266 (D-311): the next-frame flags in use for the frame ring; `time-pos` set from
   the queued frame (player/video.c:1264) is why it keys by the barrier and a count.
 - 2026-11-13: T-264 (D-310): why a socket's synchronous get at a start waits for the vo (the
