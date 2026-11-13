@@ -1113,6 +1113,8 @@ pub struct Video {
     had_frame: bool,
     /// T-264: `frame` calls since the last `load`; the first `START_LINES` print under `--verbose`.
     passes: u32,
+    /// T-268: the seek count the `vpass` lines last started over at (under `--verbose`).
+    passes_seek: u64,
     /// T-266 (D-308): a clip tile's kept frames; None elsewhere and with no budget.
     ring: Option<ring::Ring>,
     /// T-266 (D-311): the last render drew a new video frame (libmpv's next-frame info: present,
@@ -1653,6 +1655,7 @@ impl Video {
             redraw: false,
             had_frame: false,
             passes: 0,
+            passes_seek: 0,
             ring: None,
             new_frame_drawn: false,
         })
@@ -2288,7 +2291,17 @@ impl Video {
                 draw = false;
             }
         }
-        // T-264: the first passes after a load, whether an update was pending and a render ran
+        // T-264: the first passes after a load, whether an update was pending and a render ran;
+        // T-268: and after each seek (a seek's waits come 0.25-0.64 s after it, B-76)
+        if self.verbose {
+            let seeks = self.seeks.load(Ordering::Acquire);
+            if seeks != self.passes_seek {
+                self.passes_seek = seeks;
+                self.passes = 0;
+                self.wake.updates.store(0, Ordering::Relaxed);
+                println!("blik: vpass seek {seeks} unix_ms={}", crate::unix_ms_now());
+            }
+        }
         if self.verbose && self.passes < START_LINES {
             println!(
                 "blik: vpass unix_ms={} n={} new_frame={new_frame} draw={draw} fresh={fresh}",

@@ -1,0 +1,60 @@
+# bench: bench/video-bench.py (T-130, D-190)
+# set: public-videos-1
+# rig: headless
+# pairs: 1
+# conditions: fullscreen
+# play_s: 12.0
+# players: blik
+contender,version,condition,metric,unit,run,value,valid,note
+blik,0.6.95,v4k-crewe-train-av1@fullscreen,first_frame_ms,ms,1,107.99,yes,hwdec vaapi; threads blik/blik=2.2 blik/core=1.2 blik/lua/osc=0.3 blik/blik:cs0=0.2 blik/blik:gl0=0.1
+blik,0.6.95,v4k-crewe-train-av1@fullscreen,window_w,px,1,3440.00,yes,hwdec vaapi; threads blik/blik=2.2 blik/core=1.2 blik/lua/osc=0.3 blik/blik:cs0=0.2 blik/blik:gl0=0.1
+blik,0.6.95,v4k-crewe-train-av1@fullscreen,window_h,px,1,1440.00,yes,hwdec vaapi; threads blik/blik=2.2 blik/core=1.2 blik/lua/osc=0.3 blik/blik:cs0=0.2 blik/blik:gl0=0.1
+blik,0.6.95,v4k-crewe-train-av1@fullscreen,cpu_pct,%,1,4.06,yes,hwdec vaapi; threads blik/blik=2.2 blik/core=1.2 blik/lua/osc=0.3 blik/blik:cs0=0.2 blik/blik:gl0=0.1
+blik,0.6.95,v4k-crewe-train-av1@fullscreen,dropped_delayed,frames,1,0.00,yes,hwdec vaapi; threads blik/blik=2.2 blik/core=1.2 blik/lua/osc=0.3 blik/blik:cs0=0.2 blik/blik:gl0=0.1
+blik,0.6.95,v4k-crewe-train-av1@fullscreen,frames,frames,1,719.00,yes,hwdec vaapi; threads blik/blik=2.2 blik/core=1.2 blik/lua/osc=0.3 blik/blik:cs0=0.2 blik/blik:gl0=0.1
+blik,0.6.95,v4k-crewe-train-av1@fullscreen,avsync_max_ms,ms,1,0.05,yes,hwdec vaapi; threads blik/blik=2.2 blik/core=1.2 blik/lua/osc=0.3 blik/blik:cs0=0.2 blik/blik:gl0=0.1
+blik,0.6.95,v4k-crewe-train-av1@fullscreen,seek10_ms,ms,1,486.12,yes,hwdec vaapi; threads blik/blik=2.2 blik/core=1.2 blik/lua/osc=0.3 blik/blik:cs0=0.2 blik/blik:gl0=0.1
+blik,0.6.95,v4k-crewe-train-av1@fullscreen,seek2_ms,ms,1,423.01,yes,hwdec vaapi; threads blik/blik=2.2 blik/core=1.2 blik/lua/osc=0.3 blik/blik:cs0=0.2 blik/blik:gl0=0.1
+blik,0.6.95,v4k-drachenberg-morning-av1@fullscreen,first_frame_ms,ms,1,139.82,yes,hwdec vaapi; threads blik/blik=1.5 blik/core=0.8 blik/blik:cs0=0.2 blik/lua/osc=0.1 blik/data-loop.0=0.1
+blik,0.6.95,v4k-drachenberg-morning-av1@fullscreen,window_w,px,1,3440.00,yes,hwdec vaapi; threads blik/blik=1.5 blik/core=0.8 blik/blik:cs0=0.2 blik/lua/osc=0.1 blik/data-loop.0=0.1
+blik,0.6.95,v4k-drachenberg-morning-av1@fullscreen,window_h,px,1,1440.00,yes,hwdec vaapi; threads blik/blik=1.5 blik/core=0.8 blik/blik:cs0=0.2 blik/lua/osc=0.1 blik/data-loop.0=0.1
+blik,0.6.95,v4k-drachenberg-morning-av1@fullscreen,cpu_pct,%,1,2.90,yes,hwdec vaapi; threads blik/blik=1.5 blik/core=0.8 blik/blik:cs0=0.2 blik/lua/osc=0.1 blik/data-loop.0=0.1
+blik,0.6.95,v4k-drachenberg-morning-av1@fullscreen,dropped_delayed,frames,1,0.00,yes,hwdec vaapi; threads blik/blik=1.5 blik/core=0.8 blik/blik:cs0=0.2 blik/lua/osc=0.1 blik/data-loop.0=0.1
+blik,0.6.95,v4k-drachenberg-morning-av1@fullscreen,frames,frames,1,300.00,yes,hwdec vaapi; threads blik/blik=1.5 blik/core=0.8 blik/blik:cs0=0.2 blik/lua/osc=0.1 blik/data-loop.0=0.1
+blik,0.6.95,v4k-drachenberg-morning-av1@fullscreen,avsync_max_ms,ms,1,0.67,yes,hwdec vaapi; threads blik/blik=1.5 blik/core=0.8 blik/blik:cs0=0.2 blik/lua/osc=0.1 blik/data-loop.0=0.1
+blik,0.6.95,v4k-drachenberg-morning-av1@fullscreen,seek10_ms,ms,1,204.44,yes,hwdec vaapi; threads blik/blik=1.5 blik/core=0.8 blik/blik:cs0=0.2 blik/lua/osc=0.1 blik/data-loop.0=0.1
+blik,0.6.95,v4k-drachenberg-morning-av1@fullscreen,seek2_ms,ms,1,227.49,yes,hwdec vaapi; threads blik/blik=1.5 blik/core=0.8 blik/blik:cs0=0.2 blik/lua/osc=0.1 blik/data-loop.0=0.1
+blik,0.6.95,v4k-kalem-boat-av1@fullscreen,first_frame_ms,ms,1,174.48,yes,hwdec vaapi; threads blik/blik=1.7 blik/core=1.0 blik/blik:cs0=0.2 blik/lua/osc=0.2 blik/blik:gl0=0.1
+blik,0.6.95,v4k-kalem-boat-av1@fullscreen,window_w,px,1,3440.00,yes,hwdec vaapi; threads blik/blik=1.7 blik/core=1.0 blik/blik:cs0=0.2 blik/lua/osc=0.2 blik/blik:gl0=0.1
+blik,0.6.95,v4k-kalem-boat-av1@fullscreen,window_h,px,1,1440.00,yes,hwdec vaapi; threads blik/blik=1.7 blik/core=1.0 blik/blik:cs0=0.2 blik/lua/osc=0.2 blik/blik:gl0=0.1
+blik,0.6.95,v4k-kalem-boat-av1@fullscreen,cpu_pct,%,1,3.32,yes,hwdec vaapi; threads blik/blik=1.7 blik/core=1.0 blik/blik:cs0=0.2 blik/lua/osc=0.2 blik/blik:gl0=0.1
+blik,0.6.95,v4k-kalem-boat-av1@fullscreen,dropped_delayed,frames,1,0.00,yes,hwdec vaapi; threads blik/blik=1.7 blik/core=1.0 blik/blik:cs0=0.2 blik/lua/osc=0.2 blik/blik:gl0=0.1
+blik,0.6.95,v4k-kalem-boat-av1@fullscreen,frames,frames,1,300.00,yes,hwdec vaapi; threads blik/blik=1.7 blik/core=1.0 blik/blik:cs0=0.2 blik/lua/osc=0.2 blik/blik:gl0=0.1
+blik,0.6.95,v4k-kalem-boat-av1@fullscreen,seek10_ms,ms,1,430.78,yes,hwdec vaapi; threads blik/blik=1.7 blik/core=1.0 blik/blik:cs0=0.2 blik/lua/osc=0.2 blik/blik:gl0=0.1
+blik,0.6.95,v4k-kalem-boat-av1@fullscreen,seek2_ms,ms,1,430.58,yes,hwdec vaapi; threads blik/blik=1.7 blik/core=1.0 blik/blik:cs0=0.2 blik/lua/osc=0.2 blik/blik:gl0=0.1
+blik,0.6.95,vhd-granvia-snow-av1@fullscreen,first_frame_ms,ms,1,108.08,yes,hwdec vaapi; threads blik/blik=3.0 blik/core=1.2 blik/blik:cs0=0.3 blik/lua/osc=0.2 blik/blik:disk$0=0.0
+blik,0.6.95,vhd-granvia-snow-av1@fullscreen,window_w,px,1,3440.00,yes,hwdec vaapi; threads blik/blik=3.0 blik/core=1.2 blik/blik:cs0=0.3 blik/lua/osc=0.2 blik/blik:disk$0=0.0
+blik,0.6.95,vhd-granvia-snow-av1@fullscreen,window_h,px,1,1440.00,yes,hwdec vaapi; threads blik/blik=3.0 blik/core=1.2 blik/blik:cs0=0.3 blik/lua/osc=0.2 blik/blik:disk$0=0.0
+blik,0.6.95,vhd-granvia-snow-av1@fullscreen,cpu_pct,%,1,5.05,yes,hwdec vaapi; threads blik/blik=3.0 blik/core=1.2 blik/blik:cs0=0.3 blik/lua/osc=0.2 blik/blik:disk$0=0.0
+blik,0.6.95,vhd-granvia-snow-av1@fullscreen,dropped_delayed,frames,1,0.00,yes,hwdec vaapi; threads blik/blik=3.0 blik/core=1.2 blik/blik:cs0=0.3 blik/lua/osc=0.2 blik/blik:disk$0=0.0
+blik,0.6.95,vhd-granvia-snow-av1@fullscreen,frames,frames,1,719.00,yes,hwdec vaapi; threads blik/blik=3.0 blik/core=1.2 blik/blik:cs0=0.3 blik/lua/osc=0.2 blik/blik:disk$0=0.0
+blik,0.6.95,vhd-granvia-snow-av1@fullscreen,avsync_max_ms,ms,1,0.01,yes,hwdec vaapi; threads blik/blik=3.0 blik/core=1.2 blik/blik:cs0=0.3 blik/lua/osc=0.2 blik/blik:disk$0=0.0
+blik,0.6.95,vhd-granvia-snow-av1@fullscreen,seek10_ms,ms,1,204.20,yes,hwdec vaapi; threads blik/blik=3.0 blik/core=1.2 blik/blik:cs0=0.3 blik/lua/osc=0.2 blik/blik:disk$0=0.0
+blik,0.6.95,vhd-granvia-snow-av1@fullscreen,seek2_ms,ms,1,189.98,yes,hwdec vaapi; threads blik/blik=3.0 blik/core=1.2 blik/blik:cs0=0.3 blik/lua/osc=0.2 blik/blik:disk$0=0.0
+blik,0.6.95,vhd-leningradskaya-aerial-av1@fullscreen,first_frame_ms,ms,1,106.02,yes,hwdec vaapi; threads blik/blik=2.7 blik/core=0.9 blik/blik:cs0=0.3 blik/lua/osc=0.2 blik/blik:gl0=0.1
+blik,0.6.95,vhd-leningradskaya-aerial-av1@fullscreen,window_w,px,1,3440.00,yes,hwdec vaapi; threads blik/blik=2.7 blik/core=0.9 blik/blik:cs0=0.3 blik/lua/osc=0.2 blik/blik:gl0=0.1
+blik,0.6.95,vhd-leningradskaya-aerial-av1@fullscreen,window_h,px,1,1440.00,yes,hwdec vaapi; threads blik/blik=2.7 blik/core=0.9 blik/blik:cs0=0.3 blik/lua/osc=0.2 blik/blik:gl0=0.1
+blik,0.6.95,vhd-leningradskaya-aerial-av1@fullscreen,cpu_pct,%,1,4.32,yes,hwdec vaapi; threads blik/blik=2.7 blik/core=0.9 blik/blik:cs0=0.3 blik/lua/osc=0.2 blik/blik:gl0=0.1
+blik,0.6.95,vhd-leningradskaya-aerial-av1@fullscreen,dropped_delayed,frames,1,0.00,yes,hwdec vaapi; threads blik/blik=2.7 blik/core=0.9 blik/blik:cs0=0.3 blik/lua/osc=0.2 blik/blik:gl0=0.1
+blik,0.6.95,vhd-leningradskaya-aerial-av1@fullscreen,frames,frames,1,600.00,yes,hwdec vaapi; threads blik/blik=2.7 blik/core=0.9 blik/blik:cs0=0.3 blik/lua/osc=0.2 blik/blik:gl0=0.1
+blik,0.6.95,vhd-leningradskaya-aerial-av1@fullscreen,seek10_ms,ms,1,126.19,yes,hwdec vaapi; threads blik/blik=2.7 blik/core=0.9 blik/blik:cs0=0.3 blik/lua/osc=0.2 blik/blik:gl0=0.1
+blik,0.6.95,vhd-leningradskaya-aerial-av1@fullscreen,seek2_ms,ms,1,133.45,yes,hwdec vaapi; threads blik/blik=2.7 blik/core=0.9 blik/blik:cs0=0.3 blik/lua/osc=0.2 blik/blik:gl0=0.1
+blik,0.6.95,vhd-supertree-night-av1@fullscreen,first_frame_ms,ms,1,109.88,yes,hwdec vaapi; threads blik/blik=2.5 blik/core=1.2 blik/blik:cs0=0.3 blik/blik:gl0=0.1 blik/lua/osc=0.1
+blik,0.6.95,vhd-supertree-night-av1@fullscreen,window_w,px,1,3440.00,yes,hwdec vaapi; threads blik/blik=2.5 blik/core=1.2 blik/blik:cs0=0.3 blik/blik:gl0=0.1 blik/lua/osc=0.1
+blik,0.6.95,vhd-supertree-night-av1@fullscreen,window_h,px,1,1440.00,yes,hwdec vaapi; threads blik/blik=2.5 blik/core=1.2 blik/blik:cs0=0.3 blik/blik:gl0=0.1 blik/lua/osc=0.1
+blik,0.6.95,vhd-supertree-night-av1@fullscreen,cpu_pct,%,1,4.47,yes,hwdec vaapi; threads blik/blik=2.5 blik/core=1.2 blik/blik:cs0=0.3 blik/blik:gl0=0.1 blik/lua/osc=0.1
+blik,0.6.95,vhd-supertree-night-av1@fullscreen,dropped_delayed,frames,1,0.00,yes,hwdec vaapi; threads blik/blik=2.5 blik/core=1.2 blik/blik:cs0=0.3 blik/blik:gl0=0.1 blik/lua/osc=0.1
+blik,0.6.95,vhd-supertree-night-av1@fullscreen,frames,frames,1,719.00,yes,hwdec vaapi; threads blik/blik=2.5 blik/core=1.2 blik/blik:cs0=0.3 blik/blik:gl0=0.1 blik/lua/osc=0.1
+blik,0.6.95,vhd-supertree-night-av1@fullscreen,avsync_max_ms,ms,1,0.00,yes,hwdec vaapi; threads blik/blik=2.5 blik/core=1.2 blik/blik:cs0=0.3 blik/blik:gl0=0.1 blik/lua/osc=0.1
+blik,0.6.95,vhd-supertree-night-av1@fullscreen,seek10_ms,ms,1,151.23,yes,hwdec vaapi; threads blik/blik=2.5 blik/core=1.2 blik/blik:cs0=0.3 blik/blik:gl0=0.1 blik/lua/osc=0.1
+blik,0.6.95,vhd-supertree-night-av1@fullscreen,seek2_ms,ms,1,152.27,yes,hwdec vaapi; threads blik/blik=2.5 blik/core=1.2 blik/blik:cs0=0.3 blik/blik:gl0=0.1 blik/lua/osc=0.1

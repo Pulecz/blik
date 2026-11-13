@@ -88,6 +88,7 @@ testpc, z20 and yoga3050 are bench_kit's fleet boxes.
 | B-66 | 2026-11-08 | blik with T-164 (259ccf4's code, built from its tree before the commit, `just bench-build`), shift+o's folder pass, one worker against six (`[perf] thumb_workers` default) | desktop headless rig | section "B-66, the sharpness pass on the CC0 camera set": 10 photos (4864 x 3648) in 162 ms on six workers (705 on one), about 16 ms of wall time a photo, the page cache cold or warm alike; the window thread's work at most 1.1 ms a frame meanwhile; the pass's number within 0.989-1.034 of the full decode's 512 px copy, the same order | 0263 |
 | B-74 | 2026-11-13 | blik 0.6.92 (the package, /usr/bin/blik) vs mpv 0.41.0 vs Celluloid vs Haruna, `video-bench.py --rig headless --players blik,mpv,celluloid,haruna --pairs 1 --conditions fullscreen --no-grid --tag t257-0692` on public-videos-1 (24 clips) | desktop (headless; rig-preflight CHECK ok at the start) | section "B-74, B-75: blik 0.6.92 against mpv, Celluloid and Haruna": 96 of 96 valid; first frame median 503 / 137 / 1097 / 605 ms; seek 10 s 143 / 136 / 102 / 146 ms; 0 drops but Haruna's 2 of 719 on one clip | 0318 |
 | B-75 | 2026-11-13 | blik 0.6.92 vs mpv 0.41.0, B-74's command with `--clips 'vhd-*' --mpv-log --tag t257-firstframe` (12 Full HD clips, libmpv's log per run) | desktop (headless) | section "B-74, B-75": first frame median 502 / 132 ms; blik's 296-707 ms fall in 200 ms steps, every blik start logs 1-3 vo_libmpv "not being called or stuck" waits (mpv none): no render for ~0.6 s after `VO:`; T-264 | 0318 |
+| B-77 | 2026-11-13 | blik with T-267's fix (target/release/blik at 20eecff plus the `vpass` lines) vs installed 0.6.95 (the 12 AV1 and HEVC 10-bit clips, blik alone), then B-76's command on the fix (blik and mpv 0.41.0): `video-bench.py --rig headless --players blik[,mpv] --pairs 1 --conditions fullscreen --no-grid --mpv-log [--clips '*-av1.mkv' / '*-hevc10.mkv'] --tag t268-...` | desktop (headless; rig-preflight CHECK ok at the start) | section "B-77: T-268 placed": 0.6.95 6 of 12 runs with one vo wait, 249-644 ms after the last seek, each 1-2 ms before the core's `quit` (the close's free, T-267); the fix 0 of 12; B-76's command 0 of 24 blik runs (B-76: 6), mpv 0 of 24; first frame 114 / 137 ms, seek 10 s 144 / 141, 2 s 149 / 145; AV1 seeks ~205 ms for both players (the decoder); D-190's CPU verdict 2 FAIL of 24 at +2.6 / +2.9 points (B-76: 3) | 0326 |
 | B-76 | 2026-11-13 | blik with T-264's fix (target/release/blik, `just bench-build` at the commit) vs mpv 0.41.0, `video-bench.py --rig headless --players blik,mpv --pairs 1 --conditions fullscreen --no-grid --mpv-log --tag t264-fix` (B-74's 24 clips, libmpv's log per run) | desktop (headless; rig-preflight CHECK ok at the start) | section "B-76: T-264's fix": first frame median 118 / 142 ms (B-74: 503 / 137); 0 vo waits before the first frame shown in 24 of 24 blik starts (B-75: every start of 12); seek 10 s 141 / 135 ms; 0 drops; 6 of 24 blik runs wait once after a seek, AV1 and HEVC 10-bit only (T-268; 2 of 12 before the fix); D-190's CPU verdict 3 FAIL of 24 at 2-6 % of a core (B-74: 4) | 0319 |
 
 ## Baseline on the CC0 sets (2026-10-13, blik 0.6.36, T-054)
@@ -562,6 +563,20 @@ The boxes:
   none shows as a drop or a frame gap over 33 ms. testpc's sway logged 3 libinput "event
   processing lagging behind" lines for the bench keyboard in B-60 (B-57's window: 2); z20's
   nothing.
+
+## B-77: T-268 placed (2026-11-13)
+T-268's done-when (journal 0326) on desktop's headless rig. Raw: `bench/results/2026-11-13-desktop-videos-t268-*`
+(`place-*`: this build, blik alone, AV1 / HEVC 10-bit; `0695-*`: installed 0.6.95, the same; `b76`: B-76's
+command on this build).
+- The waits B-76 put "after a seek" are the close's: on 0.6.95, 6 of 12 runs log one `not being called or
+  stuck` 249-644 ms after the bench's last seek, and each comes 1-2 ms before the core's own `quit`, which
+  0.6.95's close sends right after the render context's free returns (T-267's 200 ms wait). The bench quits
+  35-450 ms after its last seek command (AV1's seeks are the slow ones), so the wait landed in that window.
+- With T-267's fix (20eecff): 0 of 12 on the same clips; B-76's whole command 0 of 24 blik runs, mpv 0 of 24.
+- First frame median blik 114 ms, mpv 137; seek 10 s 144 / 141 ms, 2 s 149 / 145. AV1 seeks take about
+  205 ms for both players on this GPU (4K AV1 restarts 474 / 477 ms), HEVC 10-bit about 25 ms: the decoder.
+- D-190's CPU verdict FAILs 2 of 24 clips (granvia-snow HEVC 10-bit 1.81x, leningradskaya-aerial H.264
+  2.35x; +2.6 and +2.9 points), B-76 3 of 24: the same size, not a change.
 
 ## B-76: T-264's fix (2026-11-13)
 blik with D-310 (a socket's requests to the core off the window thread) against mpv 0.41.0, B-74's
