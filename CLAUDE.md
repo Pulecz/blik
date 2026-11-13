@@ -374,6 +374,13 @@ The S batch (D-270): a tile's focus follows the pointer, `[video] tile_focus` (T
 the vo go before the free, quit 259 -> 55 ms (T-267, journal 0325); B-76's waits after a seek were
 that close (T-268, journal 0326, B-77); the launch ledger for T-241 (journal 0327) = 0.6.96 TAGGED
 (H-138: pointer focus and clicks yes; no start gap, no stuck line at a close in the owner's play).
+T-241's suites faster (D-314: launches merged, the six non-video suites side by side, timing bars
+alone after): plugin- and chrome-test merges (T-273, journal 0328), the overlaps read, none dropped
+(T-274, journal 0329), containers 16 -> 2 launches (T-275, journal 0330), `scripts/suite-lanes.py`
+(T-276, journal 0331: 152 -> 55 s), the video rigs rebalanced and tiles split (journal 0332:
+323 -> 191 s on desktop, testpc's budgets set); a collage cell keeps its still until its core drew
+(T-277, journal 0333) = 0.6.97 (H-139 open). The view tile check's race (T-278, journal 0332);
+desktop's three green runs wait on T-279 (a full-size video black on radeonsi) and T-280 / T-281.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
