@@ -231,6 +231,17 @@ Searches in DESIGN 1. (R) = named, not read yet. How each draws: RESEARCH_libmpv
   (on media-kit), betterplayer (Flutter), baka-mplayer (Arch extra), stax76/awesome-mpv (a list)
   (R).
 
+## Libraries for an own video path (searched 2026-11-13, T-260, DESIGN 32)
+Searches in DESIGN 1. (R) = named, not read yet; read when S32 / S33 start (after the public
+release, D-306).
+- libplacebo (Arch 7.360.1, mpv's renderer for gpu-next) - headers READ 2026-11-13 (opengl.h,
+  utils/libav.h, utils/libav_internal.h): an OpenGL backend on a given EGL context, vaapi frames
+  mapped as dmabufs by `pl_map_avframe`. The renderer of DESIGN 32.
+- ffmpeg-next (crates.io 9.1.0, Rust bindings to libav*) (R).
+- rsmpeg (crates.io 0.18.0+ffmpeg.8.0, Rust bindings to libav*) (R).
+- libplacebo-sys (crates.io 0.1.0, FFI to libplacebo) (R).
+- ffcine-libplacebo-sys (crates.io 0.4.0, FFI to libplacebo, its description: Vulkan backend) (R).
+
 ## Several videos in one window (searched 2026-11-06, T-160 S27)
 Searches in DESIGN 1. (R) = named, not read yet. None found plays several libmpv render
 contexts in one window; S27 measures that path itself.

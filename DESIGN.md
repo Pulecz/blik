@@ -86,8 +86,10 @@ pull request" (PR #16818, RFC #18607); `pacman -Ss libmpv` (haruna, mpvqt, baka-
 mpv-git); `gh search repos "libmpv" --sort stars` and `gh search repos "libmpv render opengl"`
 (nothing); read from their own repositories: mpv v0.41.0 and master, celluloid, mpvqt, qimgv (the
 closest in kind: an image viewer with libmpv video), ImPlay and media-kit (the closest in method:
-a render thread, an isolated context), mpv-examples, vivictpp. Rows: SURVEY "libmpv embedders"
-and "Compare encodes of one clip".
+a render thread, an isolated context), mpv-examples, vivictpp; for DESIGN 32 (T-260): `cargo
+search libplacebo`, `cargo search ffmpeg-next`, `cargo search rsmpeg` (crates.io) and the
+installed libplacebo 7.360 headers. Rows: SURVEY "libmpv embedders", "Libraries for an own
+video path" and "Compare encodes of one clip".
 2026-11-10, colour management in the viewer (T-052, DESIGN 30): the web "image viewer color
 management embedded ICC profile convert to sRGB linux open source" and "glycin loupe color
 management ICC profile moxcms cicp"; `pacman -Ss 'colord|lcms2|loupe|glycin|gthumb|geeqie|qimgv|
@@ -3361,3 +3363,91 @@ Against: an old camera's preview is small (the Kiss F's 1936 x 1288 for 10 MP, t
 1920 x 1440 for 18 MP) and looks soft at 1:1; edits made in a RAW developer are not shown (their
 sidecar is not read); a camera's Adobe RGB setting is marked in EXIF, not by a profile, and is
 shown as sRGB.
+
+## 32. After the public release: blik's own video path (T-260; D-306, D-307)
+A design for after the public release (D-306); the owner rules it and its dependency rows before
+any build. Searches: DESIGN 1's 2026-11-13 line; the findings are RESEARCH_libmpv.md sections
+7-10.
+- **Why.** Three libmpv limits stay public until this path exists (D-306):
+  - N clips in exact step: each core has its own playloop and clock, and the client API has no
+    shared one (S29, S29b, S29c FAIL; RESEARCH_libmpv 7);
+  - the render API draws with `gl_video`, not gpu-next, and has no Vulkan type, on master too
+    (blik's HDR differs from standalone mpv's, D-179);
+  - frames reach blik only already drawn, and each cell costs a whole core (the grid's flips run
+    one each, T-138).
+  A step back is a decode from the keyframe before (RESEARCH_libmpv 8; S31's numbers).
+- **What uses it:** the clip compare (DESIGN 27), the grid's keyframe flips (D-224) and the video
+  sheets (alt+x `s`, `blik sheet VIDEO`; their frames come from libmpv today, T-120). libmpv keeps
+  the single view (DESIGN 21: subtitles, scripts, uosc, EDL, ytdl, streams, `--keys=mpv`), the tiles
+  (DESIGN 25, a socket per tile, D-227) and the collage's videos (T-209), so a media library organizer's paths do not
+  change.
+- **The pieces** (RESEARCH_libmpv 9, sized in session time):
+  1. Demux: libavformat per clip, a packet queue per clip, its own back cache: M.
+  2. Decode: libavcodec, vaapi for SDR. A frame goes into libplacebo by `pl_map_avframe`, which
+     derives a vaapi frame to a DRM PRIME dmabuf (libplacebo 7.360,
+     utils/libav_internal.h:1093-1115, 1311-1319); a software frame is uploaded: L.
+  3. Render: libplacebo's OpenGL backend on eframe's own glow context (`pl_opengl_create`; its
+     `egl_display` and `egl_context` are "Required when importing/exporting dmabufs as
+     textures", opengl.h:84-85). blik's renderer stays glow (D-179) and the pictures' path is
+     untouched; `pl_render_image` draws into each screen's texture: L.
+  4. One clock for N clips. Every screen shows the frame whose timestamp the shared clock
+     reaches, at the same refresh, and play, pause, seek and step act on the clock, never per
+     clip. A ring of decoded frames per clip serves a step back as fast as a step forward
+     (vivictpp keeps 50, RESEARCH_libmpv 10); a step past the ring seeks every clip at once: M.
+  5. Audio: the focused clip's sound, synced to the shared clock, if clip screens keep sound
+     (today the tiles' `[video] tile_sound`); none for the grid's flips and the sheets: M.
+  6. mpv's protocol for the path (D-307), below: M.
+  Together about 2 L + 4 M, 3 to 4 working days of session time, after the spikes.
+- **The protocol it serves (D-307).** The clip screens' transport as DESIGN 27 lists it, by mpv's
+  names:
+  - commands: `seek` (absolute, relative, exact), `frame-step`, `frame-back-step`, `set` /
+    `cycle pause`, `ab-loop`, `set speed` / `multiply speed`, `quit`;
+  - properties: `pause`, `time-pos`, `duration`, `percent-pos`, `speed`, `ab-loop-a`,
+    `ab-loop-b`, `filename`, `width`, `height`, `estimated-frame-number`, `hwdec-current`;
+  - events: `seek`, `playback-restart`, `end-file`, `property-change`;
+  - input.conf's names for those keys; blik's own extensions stay `blik-*` (`blik-clip-screen`,
+    `blik-clip-pick`, `blik-clip-picks`).
+  An mpv option or command the path cannot honour (filters, subtitles, scripts) answers an error
+  naming it, never a silent ignore.
+- **Colour.** libplacebo is the renderer of mpv's gpu-next; libmpv's view draws with mpv's own
+  `gl_video` shaders. So one clip can look different in the compare and in the view:
+  - SDR: expected the same within rounding (BT.709 both ways; S32 measures it);
+  - HDR: tone mapping differs (gpu-next's against `gl_video`'s), the compare then matching
+    standalone mpv rather than blik's view.
+  With one decoder per clip and one libplacebo instance per screen set, D-292's software decode
+  for HDR clips can drop; S32 checks the vaapi HDR frames of two clips against each other.
+- **Dependencies to rule** (each a D-row once the owner rules it):
+  1. libavformat, libavcodec and libavutil linked directly (ffmpeg 9, Arch's `ffmpeg`, installed
+     with mpv today; blik links no libav now, its file tools run the `ffmpeg` program, D-182):
+     through `ffmpeg-next` (crates.io 9.1.0) or a hand-written FFI for the few calls, as blik's
+     libmpv layer is. Against: each ffmpeg soname bump rebuilds blik (mpv has the same), and
+     `ffmpeg-next` can lag a new ffmpeg major.
+  2. libplacebo (Arch's 7.360, installed with mpv) by a hand-written FFI: crates.io's
+     `libplacebo-sys` is 0.1.0 and `ffcine-libplacebo-sys` 0.4.0 names the Vulkan backend only.
+     Against: libplacebo renames calls between majors, and the FFI must follow.
+  Both are loaded at the first compare screen, as libmpv is (D-214), so a start costs nothing.
+- **Spikes first** (each a TASKS row, after the release):
+  - S32 (T-262), libplacebo on eframe's glow context. One 4K HEVC SDR and one 4K HDR clip, vaapi
+    frames mapped as dmabufs into an egui texture. PASS when all of these hold:
+    - no CPU copy of a frame;
+    - a 4K60 SDR clip plays with 0 drops, at no more than 1.25x a libmpv tile's CPU on the same
+      rig;
+    - SDR pixels match standalone mpv's gpu-next within 2 levels per channel;
+    - two vaapi HDR clips of one source show the same levels; the HDR tone map is written down
+      against mpv's.
+  - S33 (T-263), N clips on one clock: 6 x 4K clips stepping both ways, seeking, looping and
+    resuming. PASS when all of these hold:
+    - every op lands every clip on one frame at one refresh;
+    - inside the ring, the step back is within 1.25x of the step forward (S31's bar);
+    - a resume drops 0 frames at 6 x 4K (S29b: 1-2 a tile).
+- **The switch.** The compare moves to this path only after S32 and S33 PASS and the built path
+  beats the shipped compare on S29b's and S31's bars on the same rig. A feature has one path, so
+  nothing falls back silently. The grid's flips and the sheets follow the compare, each its own
+  row.
+Against:
+- two video stacks in one program: two sets of bugs, and two colour paths, so a clip can look
+  different in the compare and in the view (written down per release);
+- two direct dependencies that change their ABI;
+- 3 to 4 working days plus two spikes, after the release;
+- the shipped libmpv compare (D-296's barrier, S31's outcome) stays until the switch and is then
+  deleted, its work lost.

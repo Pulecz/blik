@@ -9,6 +9,7 @@ registry; the rest marked UNVERIFIED). Changelog:
 - 2026-11-13: T-257 (D-306): mpv's source per issue blik hit (section 7), how mpv steps back
   (section 8), what an own path replaces (section 9); master still has no Vulkan or libplacebo
   render type (section 2's UNVERIFIED for master answered). How six other embedders draw (section 10).
+  libplacebo 7.360's OpenGL backend and vaapi map, read from its headers (section 9, for DESIGN 32).
   blik: no line flips.
 - 2026-11-02: ffmpeg_'s handoff (2026-11-01): mpv master `add72571ea` adds a Direct3D 11
   render type and still has no Vulkan or libplacebo one, so section 2's "two render types,
@@ -252,6 +253,13 @@ changes requested 2026-01-12 and its 0.42 milestone removed; RFC #18607 is open.
   serve (`seek`, `frame-step`, `frame-back-step`, `pause`, `speed`, `ab-loop-*`, `time-pos`,
   `playlist-pos` ...), input.conf's commands for those keys: M.
 - Not needed on that path: subtitles, scripts, EDL, ytdl, streaming (they stay libmpv's, D-306).
+- libplacebo for that path (Arch 7.360.1, the installed headers, 2026-11-13): `pl_opengl_create`
+  wraps a caller's OpenGL context, its `egl_display` and `egl_context` "Required when
+  importing/exporting dmabufs as textures" (opengl.h:84-85), so it can draw on eframe's glow
+  context; `pl_map_avframe` maps a `AV_PIX_FMT_VAAPI` frame by deriving a DRM PRIME dmabuf with
+  `av_hwframe_map` (utils/libav_internal.h:1093-1115, 1311-1319). blik links no libav today (its
+  file tools run the `ffmpeg` program, D-182). Rust bindings on crates.io: `ffmpeg-next` 9.1.0,
+  `rsmpeg` 0.18.0+ffmpeg.8.0, `libplacebo-sys` 0.1.0, `ffcine-libplacebo-sys` 0.4.0 (Vulkan backend).
 
 ## 10. How other libmpv embedders draw (T-257; read 2026-11-13 from their repositories)
 Clones in `reference/` (read only): celluloid b40b26a, mpvqt 8a4d1ae (Haruna's), qimgv 3127a2d,
