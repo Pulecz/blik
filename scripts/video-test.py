@@ -1777,15 +1777,8 @@ def tile_lines(b, pattern):
     return [x for x in b.out if re.match(pattern, x)]
 
 
-def tiles_part(rig, kb, ptr):
-    """T-161, D-226: `--tiles` opens the videos as tiles, each its own mpv with its own list (8 files
-    over 6 tiles: tiles 1 and 2 play two each), laid out by the grid; every tile plays on a hardware
-    decoder with no dropped frame; the sound follows the focus; Tab / alt+arrows / the pointer (T-271,
-    `tile_focus = "click"` keeps it to a click) / a click move the focus, a double click fills and
-    returns; the window socket answers for the focused tile; q closes
-    tiles until the last quits blik; `tile_sound = "all"` and `--tile-sound` over it; the layouts and
-    alt+l's name on the plate; shift+w from the viewer and back; wgpu
-    refuses."""
+def tile_clips():
+    """The 8 tile clips (h264, hevc, av1 1080p60 in turn, hard links) in a fresh SCRATCH/tiles."""
     folder = SCRATCH / "tiles"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
@@ -1796,6 +1789,18 @@ def tiles_part(rig, kb, ptr):
         n = folder / f"t{i + 1}-{src}.mkv"
         os.link(CLIPS / f"{src}.mkv", n)
         names.append(n)
+    return names
+
+
+def tiles_part(rig, kb, ptr):
+    """T-161, D-226: `--tiles` opens the videos as tiles, each its own mpv with its own list (8 files
+    over 6 tiles: tiles 1 and 2 play two each), laid out by the grid; every tile plays on a hardware
+    decoder with no dropped frame; the sound follows the focus; Tab / alt+arrows / the pointer (T-271)
+    / a click move the focus, a double click fills and returns; the window socket answers for the
+    focused tile; q closes tiles until the last quits blik. One launch, alone after the other parts
+    (SOLO_PARTS): its drops over 10 s and the close's vo and free times are timing bars; the settings
+    are tilesettings_part's, beside the others (T-241)."""
+    names = tile_clips()
     drv = rig.driver_env()
     sock = SCRATCH / "tiles.sock"
     sock.unlink(missing_ok=True)
@@ -1964,6 +1969,24 @@ def tiles_part(rig, kb, ptr):
             ipc.close()
         b.stop()
         (SCRATCH / "tiles.out").write_text("\n".join(b.out) + "\n")
+
+
+def tilesettings_part(rig, kb, ptr):
+    """T-161, D-226: the tiles' settings, each its own launch: `tile_sound = "all"` with `tile_focus =
+    "click"` (T-271, a click focuses, a move does not), `--tile-sound` over the config, the layouts
+    (`--tiles=best`, alt+l and its name on the plate, the window socket's `blik-tiles-layout`, the
+    config key), shift+w from the viewer and back; wgpu refuses. No timing bar: beside the other parts
+    (split from tiles_part, T-241)."""
+    names = tile_clips()
+    drv = rig.driver_env()
+
+    def tap(b, k):
+        if not has_focus(drv, b):
+            raise RuntimeError(f"blik is not focused - {k} not sent")
+        kb.tap(k)
+
+    def focus_is(b, n):
+        return wait_for(lambda: tile_rects(b)[0] == n, 3)
 
     # tile_sound "all": every tile starts unmuted; tile_focus "click" (T-271, D-313) in the same launch:
     # a move into a tile focuses nothing, a click does
@@ -3063,18 +3086,30 @@ def collagevideo_part(rig, kb, ptr):
         check("the wheel down over a playing cell lowers that cell's volume only",
               vol and last is not None and last < 100 and not others, (last, others))
         # ---- a reshape keeps every playing cell drawn ----
-        worst = {}
+        worst, late, took = {}, {}, {}
         for k in ("minus", "space", "BackSpace", "equal", "v"):
+            n0, t_key = len(b.out), time.monotonic()
             tap(b, k)
 
             def lowest():
                 return min((lit_share(shot(b, r)) for r in collage_playing(b).values()), default=None)
 
             # the check's own bar: every playing cell at least 90 % lit within 1 s of the key
-            wait_for(lambda: (v := lowest()) is not None and v >= 0.9, 1.0)
+            if wait_for(lambda: (v := lowest()) is not None and v >= 0.9, 1.0):
+                took[k] = round(time.monotonic() - t_key, 2)  # T-277: the margin, key to every cell lit
             worst[k] = lowest()
+            if worst[k] is None or worst[k] < 0.9:
+                # T-277: a miss names the dark cells, whether each core started after the key, and when
+                # every cell was lit (looked for 5 s more); the bar stays the check's
+                shares = {i: lit_share(shot(b, r)) for i, r in collage_playing(b).items()}
+                started = {m.group(1) for x in b.out[n0:] if (m := re.match(r"blik: collage cell plays (\S+) ", x))}
+                lit = wait_for(lambda: (v := lowest()) is not None and v >= 0.9, 5.0)
+                late[k] = {"dark": {i: (v, "started after the key" if i in started else "playing before")
+                                    for i, v in shares.items() if v < 0.9},
+                           "cores started": len(started),
+                           "all lit after s": round(time.monotonic() - t_key, 2) if lit else None}
         check("-, space, Backspace, + and v while playing: every playing cell at least 90 % lit within 1 s",
-              all(v is not None and v >= 0.9 for v in worst.values()), worst)
+              all(v is not None and v >= 0.9 for v in worst.values()), (worst, took, late) if late else (worst, took))
         # ---- a mark, a refused Delete ----
         cur = ids.get(3)
         stops = len(b.lines("blik: collage cell stop "))
@@ -6609,6 +6644,7 @@ PART_AREAS = {
     "containers": _TOOLS + ["crates/blik-core/src/scan.rs"],
     "edl": [_VIDEO, "crates/blik-core/src/edl.rs"],
     "tiles": _TILES + ["crates/blik-core/src/tiles.rs"],
+    "tilesettings": _TILES + ["crates/blik-core/src/tiles.rs"],
     "tilesock": _TILES + ["crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs"],
     "tilehttp": _TILES + ["crates/blik-core/src/source.rs"],
     "viewtile": _TILES + [_MAIN],
@@ -6646,7 +6682,7 @@ PART_AREAS = {
 # name (PARTS=)
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
-              "tools", "rotated", "containers", "edl", "tiles", "tilesock", "tilehttp", "viewtile", "viewmem",
+              "tools", "rotated", "containers", "edl", "tiles", "tilesettings", "tilesock", "tilehttp", "viewtile", "viewmem",
               "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "info", "tileorder", "tilesize",
               "tileinfo", "collagevideo", "collageload", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvideo")
@@ -7002,15 +7038,15 @@ def part_pick():
     return run, skipped
 
 
-# T-236: each part's seconds on 0.6.85's package with T-235's waits (journal 0300, run 2), for the split
-# of a parallel run; a part missing here counts as 10 s
-PART_SECONDS = {"tools": 32, "arustiles": 38, "keys": 35, "collagevideo": 37, "collageload": 10, "info": 22, "mute": 18,
-                "containers": 18, "tiles": 23, "slideshow_video": 14, "viewtile": 10, "redraw": 2, "end": 11,
-                "tilehttp": 13, "riffle": 11, "tilesize": 5, "gridshow": 10, "tilechurn": 11, "tilesock": 9,
-                "tileinfo": 5, "signal": 7, "slideshow": 5, "rotated": 5, "mpvkeys": 1, "hint": 2, "edl": 4,
-                "tileorder": 1, "quiet": 2, "thumbnames": 2, "logfile": 2, "fullscreen": 1, "uosc": 1, "profile": 0,
-                "loadlist": 1, "grid": 1, "vulkan": 0, "off": 0, "clipscreens": 20,
-                "clippick": 6, "clipsync": 13, "clipzoom": 6}
+# T-236: each part's seconds for the split of a parallel run, on the installed 0.6.96's four rigs (T-241,
+# journal 0332); a part missing here counts as 10 s
+PART_SECONDS = {"keys": 34, "quiet": 2, "off": 0, "profile": 0, "end": 11, "hint": 2, "fullscreen": 0, "mpvkeys": 1,
+                "riffle": 11, "grid": 1, "gridshow": 10, "loadlist": 1, "vulkan": 0, "slideshow": 5,
+                "slideshow_video": 13, "uosc": 1, "tools": 38, "rotated": 5, "containers": 14, "edl": 4,
+                "tiles": 14, "tilesettings": 7, "tilesock": 7, "tilehttp": 13, "viewtile": 11, "thumbnames": 1,
+                "logfile": 1, "firstframe": 4, "redraw": 2, "arustiles": 37, "tilechurn": 11, "mute": 15,
+                "signal": 6, "info": 23, "tileorder": 0, "tilesize": 6, "tileinfo": 5, "collagevideo": 34,
+                "collageload": 5, "clipscreens": 2, "clippick": 5, "clipsync": 10, "clipback": 3, "clipzoom": 4}
 # T-236: parts whose timing bars (frame gaps, CPU, drops) are judged on a box without the other rigs: they
 # run alone after the parallel phase, on rig 1 (each one's reason in journal 0301)
 # parts whose timing bar misses under the shared load run alone after the others (T-236): tiles' six
@@ -7173,7 +7209,8 @@ def main():
                  "slideshow_video": lambda: slideshow_video_part(rig), "uosc": lambda: uosc_part(rig),
                  "tools": lambda: tools_part(rig, kb), "rotated": lambda: rotated_part(rig, kb),
                  "containers": lambda: containers_part(rig, kb), "edl": lambda: edl_part(rig, kb),
-                 "tiles": lambda: tiles_part(rig, kb, ptr), "tilesock": lambda: tilesock_part(rig, kb),
+                 "tiles": lambda: tiles_part(rig, kb, ptr), "tilesettings": lambda: tilesettings_part(rig, kb, ptr),
+                 "tilesock": lambda: tilesock_part(rig, kb),
                  "tilehttp": lambda: tilehttp_part(rig, kb),
                  "viewtile": lambda: viewtile_part(rig, kb),
                  "viewmem": lambda: viewmem_part(rig),
