@@ -3418,14 +3418,20 @@ def tilehttp_part(rig, kb):
 ARUS_SIZES = ("1440x2160", "1176x1764", "1248x1664")
 
 
-def lit_clip(path, size, codec, secs=12, rate=30):
+def lit_clip(path, size, codec, secs=12, rate=30, sound=False):
     """A clip lit everywhere (any channel over 12 in every pixel): a blue field with moving noise, so
-    every frame is new and a black or half-drawn tile cannot pass for the picture; `rate` frames a second."""
-    enc = (["-c:v", "libx264", "-preset", "veryfast"] if codec == "h264"
-           else ["-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error"])
+    every frame is new and a black or half-drawn tile cannot pass for the picture; `rate` frames a second.
+    `codec` h264, hevc or av1 (SVT-AV1); `sound` adds a quiet tone (Opus), an audio clock as the owner's
+    videos have (T-269)."""
+    enc = {"h264": ["-c:v", "libx264", "-preset", "veryfast"],
+           "hevc": ["-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error"],
+           "av1": ["-c:v", "libsvtav1", "-preset", "12", "-svtav1-params", "lp=4"]}[codec]
+    tone = (["-f", "lavfi", "-i", f"sine=f=440:d={secs}", "-c:a", "libopus", "-b:a", "48k", "-af", "volume=0.1"]
+            if sound else [])
     subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i",
                     f"color=c=0x3080c0:s={size}:r={rate}:d={secs},noise=alls=30:allf=t+u,format=yuv420p",
-                    *enc, "-g", "30", str(path)], check=True, stdin=subprocess.DEVNULL)
+                    *tone, *enc, "-g", "30", str(path)], check=True, stdin=subprocess.DEVNULL,
+                   env={**os.environ, "SVT_LOG": "1"})  # SVT-AV1: errors only
 
 
 def fitted(cell, size, inset=0.05):
@@ -3801,6 +3807,203 @@ def onetile_part(rig, kb):
     check(f"T-221: a list of a 1280x720 then a 720x1280 clip (the held 16:9 shape, then the portrait's), {m} "
           f"windows: the second clip's area at least 90 % lit on four shots and in blik's lit samples",
           not bad2, {"dark runs": bad2})
+
+
+# T-269: codecswitch's clips in list order: (file name, WxH, codec). The owner's dark play went from an AV1
+# 1920x1080 file back to an H.264 one at the same size (no VO reconfig), and on to portrait AV1
+CODECSWITCH_CLIPS = (("h264.mkv", "1920x1080", "h264"), ("av1.mkv", "1920x1080", "av1"),
+                     ("portrait.mkv", "810x1440", "av1"))
+
+
+# T-269: thumbfast beside uosc, from mpvtender's plugin folder as UOSC (never the owner's mpv config)
+THUMBFAST = Path(os.environ.get("BLIK_THUMBFAST", Path.home() / ".local" / "share" / "mpvtender" / "plugins"
+                                / "thumbfast" / "thumbfast.lua"))
+
+
+def codecswitch_part(rig, kb, ptr):
+    """T-269: a media library organizer's plain tile showed "Rectangles on black" after next / previous on 0.6.94, in some plays,
+    a different video each time. One play's log: a `playlist_prev` onto an H.264 1920x1080 file after an AV1
+    one at the same size, then 14 `not being called or stuck` lines, an A/V desync and a 0.00 / 0.06 / 0.77
+    lit sample. a media library organizer's launch as `arustiles` (the window started with the helpers' flags and --verbose, one
+    `--tile-into` helper with `--log-file`, the a media library organizer profile with hwdec=vaapi, one `loadlist ... replace`),
+    a list of CODECSWITCH_LIST lines (default 50000, a media library organizer's size; the three clips of CODECSWITCH_CLIPS, with
+    sound, over and over), then CODECSWITCH_SWITCHES switches (default 30) by mpv's `>` / `<` keys (the
+    owner's next / previous reach mpv as `keypress`) at 0.4-1.5 s, in CODECSWITCH_RUNS fresh windows
+    (default 3). After each switch the new clip's area at least 90 % lit on the screen within 1.5 s; every
+    5th switch three more shots 1 s apart. CODECSWITCH_HWDEC=no takes the vaapi interop out. The owner's
+    plays load uosc and thumbfast (their logs: `load_script`, `overlay_add`, `subprocess`) and move the
+    pointer (1084 `mouse` lines in one play): the profile loads both from mpvtender's plugin folder and
+    the pointer sweeps the timeline between switches; CODECSWITCH_OSC=0 leaves both out. By name only
+    (PARTS=codecswitch), about 1 min a run."""
+    import random
+
+    drv = rig.driver_env()
+    folder = SCRATCH / "codecswitch"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    for name, size, codec in CODECSWITCH_CLIPS:
+        lit_clip(folder / name, size, codec, secs=12, sound=True)
+    mpvdir = folder / "mpv"
+    mpvdir.mkdir()
+    hwdec = os.environ.get("CODECSWITCH_HWDEC", "vaapi")
+    osc = os.environ.get("CODECSWITCH_OSC", "1") == "1"
+    if osc and not (UOSC.is_dir() and THUMBFAST.is_file()):
+        print(f"NOTE  codecswitch runs without uosc and thumbfast: no {UOSC} or {THUMBFAST} (T-244)", flush=True)
+        osc = False
+    (mpvdir / "mpv.conf").write_text(f"[a media library organizer]\nhwdec={hwdec}\n"
+                                     + (f"osc=no\nscripts-append={UOSC}\nscripts-append={THUMBFAST}\n" if osc else ""))
+    cfg = str(config("codecswitch"))
+    flags = ["--tile-sound=all", "--image-display-duration=inf", "--keys=mpv", "--config", cfg,
+             f"--mpv-config={mpvdir}", "--mpv-profile=a media library organizer"]
+    lines = int(os.environ.get("CODECSWITCH_LIST", "50000"))
+    switches = int(os.environ.get("CODECSWITCH_SWITCHES", "30"))
+    runs = int(os.environ.get("CODECSWITCH_RUNS", "3"))
+    # T-269's own lines (blik 0.6.95: `file lit` samples, `render gap`); CODECSWITCH_NOTES=0 for a binary
+    # before them
+    notes = os.environ.get("CODECSWITCH_NOTES", "1") != "0"
+    pl = folder / "list.pl"
+    names = [c[0] for c in CODECSWITCH_CLIPS]
+    pl.write_text("".join(f"{folder / names[i % len(names)]}\n" for i in range(lines)))
+    sizes = {c[0]: c[1] for c in CODECSWITCH_CLIPS}
+    # the owner's pattern: mostly forward, a step back now and then (one of them from AV1 onto H.264)
+    rnd = random.Random(269)
+    keys = [("shift+comma" if rnd.random() < 0.3 else "shift+period") for _ in range(switches)]
+    gaps = [round(rnd.uniform(0.4, 1.5), 2) for _ in range(switches)]
+
+    def run(k):
+        """One play: per switch (from, to, s to lit or None, [shot shares]); the tile log's stuck count;
+        the hwdec; whether every key moved the list."""
+        env = rig.env_for(f"blik-video-codecswitch-{k}", fresh=True)
+        win, sock, log = folder / f"w{k}.sock", folder / f"t{k}.sock", folder / f"t{k}.mpv.log"
+        procs, ip, rows, hw, moved = [], None, [], None, True
+        try:
+            w = Proc([str(BLIK), "--verbose", "--tiles", f"--input-ipc-server={win}", *flags], env)
+            procs.append(w)
+            wait_for(lambda: win.exists(), 5)
+            procs.append(Proc([str(BLIK), f"--tile-into={win}", f"--input-ipc-server={sock}",
+                               f"--log-file={log}", *flags], env))
+            if not wait_for(lambda: sock.exists(), 10):
+                return rows, None, hw, False, 0, [], None
+            ip = Ipc(sock, timeout=10)
+            ip.cmd("loadlist", str(pl), "replace")
+            if not wait_for(lambda: ip.get("playlist-count") == lines, 30):
+                return rows, None, hw, False, 0, [], None
+            # a media library organizer's jump to the clicked item (`set_property playlist-pos`): an H.264 one mid-list, so each `<`
+            # and `>` has an item (mpv's `playlist-prev` is weak: none before the list's start)
+            start = lines // 2 // len(names) * len(names)
+            ip.cmd("set_property", "playlist-pos", start)
+            if not wait_for(lambda: ip.get("playlist-pos") == start and (ip.get("time-pos") or 0) > 0.3, 15):
+                return rows, None, hw, False, 0, [], None
+            hw = ip.get("hwdec-current")
+
+            def gap_ms():
+                return [int(g) for g in re.findall(r"blik: render gap ([0-9]+) ms", log.read_text(errors="replace"))]
+
+            at_start = gap_ms()
+
+            def area():
+                name = Path(ip.get("path") or "").name
+                cells = tile_rects(w)[2]
+                x, y, _, _ = window_rect(drv, w.proc.pid)
+                cx, cy, cw, ch = cells[0] if cells else (0, 0, *window_rect(drv, w.proc.pid)[2:])
+                fx, fy, fw, fh = fitted((cx, cy, cw, ch), sizes.get(name, "1920x1080"), inset=0.1)
+                area.cell = (x + cx, y + cy, cw, ch)
+                return name, (int(x + fx), int(y + fy), max(1, int(fw)), max(1, int(fh)))
+
+            for i, (key, gap) in enumerate(zip(keys, gaps), 1):
+                pos, was = ip.get("playlist-pos"), Path(ip.get("path") or "").name
+                if not has_focus(drv, w):
+                    raise RuntimeError(f"blik is not focused - {key} not sent")
+                kb.tap(key)
+                if not wait_for(lambda: ip.get("playlist-pos") != pos and (ip.get("time-pos") or -1) >= 0, 5):
+                    moved = False
+                    break
+                t0 = time.monotonic()
+                name, box = area()
+                got = suite_waits.grab_until(lambda: pixels(drv, *box), lambda g: lit_share(g) >= 0.9, 1.5,
+                                             period=0.02)
+                lit = round(time.monotonic() - t0, 3) if lit_share(got) >= 0.9 else None
+                shots = []
+                if i % 5 == 0:
+                    for s in range(3):
+                        hold(1.0, "measured: three shots over 3 s, a clip that goes dark after its start is seen")
+                        shots.append(lit_share(pixels(drv, *area()[1])))
+                rows.append((was, name, lit, shots))
+                if not osc:
+                    hold(gap, "measured: the owner's pace between next / previous, 0.4-1.5 s")
+                    continue
+                # the pointer over uosc's timeline (the cell's bottom rows), left to right, about 10 moves a
+                # second (thumbfast's thumbnails follow it), for the owner's pace between switches
+                area()
+                cx, cy, cw, ch = area.cell
+                steps = max(2, int(gap / 0.1))
+                for st in range(steps):
+                    if not has_focus(drv, w):
+                        raise RuntimeError("blik is not focused - the pointer not moved")
+                    ptr.move_to(cx + cw * (0.1 + 0.8 * st / (steps - 1)), cy + ch - 8)
+                    hold(gap / steps, "measured: the owner's pointer, about 10 moves a second over the timeline")
+            # T-269: the render gaps by phase: the list's load (before the start), the switches, and on play 1
+            # the window out of sight on the rig for 1 s (another workspace): blik's passes stop, and the
+            # first pass back logs the gap
+            switched = gap_ms()
+            gap_lines = {"start": at_start, "switches": switched[len(at_start):], "away": None}
+            if k == 1 and notes:
+                subprocess.run(["swaymsg", "workspace", "codecswitch-away"], env=drv, capture_output=True, check=True)
+                hold(1.0, "measured: the tiles window out of sight for 1 s")
+                subprocess.run(["swaymsg", "workspace", "back_and_forth"], env=drv, capture_output=True, check=True)
+                wait_for(lambda: len(gap_ms()) > len(switched), 5)
+                gap_lines["away"] = gap_ms()[len(switched):]
+            text = log.read_text(errors="replace") if log.exists() else ""
+            stuck = text.count("not being called or stuck") if log.exists() else None
+            # the variant did what it says: thumbfast drew thumbnails (uosc asked for them on the timeline)
+            thumbs = text.count("Run command: overlay-add")
+            files = [min(float(v) for v in m) for m in
+                     re.findall(r"blik: render [0-9]+x[0-9]+ file lit ([0-9.]+) ([0-9.]+) ([0-9.]+) after", text)]
+            return rows, stuck, hw, moved, thumbs, files, gap_lines
+        finally:
+            if ip is not None:
+                ip.cmd("quit")
+                ip.close()
+            for pr in reversed(procs):
+                pr.stop()
+            for pid in own_window_pids(win):
+                os.kill(pid, signal.SIGTERM)
+
+    plays = [run(k) for k in range(1, runs + 1)]
+    for k, (rows, stuck, hw, moved, thumbs, files, gap_lines) in enumerate(plays, 1):
+        dark = [(i, a, b, lit, shots) for i, (a, b, lit, shots) in enumerate(rows, 1)
+                if lit is None or (shots and min(shots) < 0.9)]
+        lits = sorted(r[2] for r in rows if r[2] is not None)
+        print(f"      play {k}: file samples {len(files)} (least {min(files) if files else None}), render gaps "
+              f"{gap_lines}", flush=True)
+        print(f"      play {k}: {len(rows)} switches, hwdec {hw}, thumbnails {thumbs}, every key moved the list "
+              f"{moved}, vo stuck "
+              f"{stuck}, s to lit median {lits[len(lits) // 2] if lits else None} max {lits[-1:]}, dark "
+              f"{dark}", flush=True)
+    every = [r for rows, *_ in plays for r in rows]
+    bad = [(k, i, a, b, lit, shots) for k, (rows, *_) in enumerate(plays, 1)
+           for i, (a, b, lit, shots) in enumerate(rows, 1) if lit is None or (shots and min(shots) < 0.9)]
+    check(f"T-269: a media library organizer's launch, a {lines}-line list of H.264 / AV1 / portrait AV1 clips with sound "
+          f"(hwdec={hwdec}{', uosc + thumbfast, the pointer on the timeline' if osc else ''}), {runs} plays of {switches} switches by > / <: each new clip's area at least 90 % lit "
+          f"within 1.5 s, and on three shots every 5th switch",
+          len(every) == runs * switches and not bad,
+          {"switches": len(every), "dark": bad[:8],
+           "the key did not move the list": [k for k, p in enumerate(plays, 1) if not p[3]]})
+    if notes:
+        check("T-269: each play's tile log holds at least 5 `file lit` samples (1 s and 5 s after a file's first "
+              "frame), each at least 0.9 lit", all(len(p[5]) >= 5 and min(p[5]) >= 0.9 for p in plays),
+              [(len(p[5]), min(p[5]) if p[5] else None) for p in plays])
+        away = (plays[0][6] or {}).get("away") or []
+        check("T-269: the tiles window out of sight for 1 s leaves one `render gap` line of at least 800 ms",
+              len(away) == 1 and away[0] >= 800, away)
+        during = [(k, p[6]["switches"]) for k, p in enumerate(plays, 1) if p[6] and p[6]["switches"]]
+        check("T-269: no render gap during the switches (blik's passes went on at each next / previous)",
+              not during, during)
+    if osc:
+        check("... uosc asked thumbfast for thumbnails on the timeline in every play (the owner's `overlay_add`)",
+              all(p[4] >= 1 for p in plays), [p[4] for p in plays])
+    hws = sorted({p[2] for p in plays}, key=str)
+    check(f"... every play's hwdec-current is {hwdec} (vaapi is the owner's)", hws == [hwdec], hws)
 
 
 # T-255 (D-304): the clips of viewvideo's three tiles, in tile order: (file name, WxH, codec, frames a second)
@@ -6284,6 +6487,7 @@ PART_AREAS = {
     "redraw": _TILES,
     "arustiles": _TILES + ["crates/blik/src/ipc.rs"],
     "onetile": _TILES,
+    "codecswitch": _TILES + ["crates/blik/src/ipc.rs"],
     "viewvideo": _TILES + [_MAIN],
     "tilechurn": _TILES + ["crates/blik/src/collage.rs", "crates/blik-core/src/collage.rs"],
     "mute": _TILES + [_MAIN],
@@ -6307,13 +6511,14 @@ PART_AREAS = {
     "clipback": _TILES + [_MAIN, "crates/blik-core/src/clip_screens.rs", "crates/blik-core/src/config.rs", _RING],
     "clipzoom": _TILES + [_MAIN, "crates/blik-core/src/clip_screens.rs", "crates/blik-core/src/input.rs", _RING],
 }
-# the parts in the order they run; cc0, load, parity, viewmem and onetile only by name (PARTS=)
+# the parts in the order they run; cc0, load, parity, viewmem, onetile, codecswitch and viewvideo only by
+# name (PARTS=)
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesock", "tilehttp", "viewtile", "viewmem",
-              "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "viewvideo", "tilechurn", "mute", "signal", "info", "tileorder", "tilesize",
+              "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "codecswitch", "viewvideo", "tilechurn", "mute", "signal", "info", "tileorder", "tilesize",
               "tileinfo", "collagevideo", "collageload", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
-BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "viewvideo")
+BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "codecswitch", "viewvideo")
 
 
 # D-284 (T-233) and D-289 (T-234), rule B: a change in one of ITEM_FILES counts for the parts that list
@@ -6847,6 +7052,7 @@ def main():
                  "redraw": lambda: redraw_part(rig, kb, ptr),
                  "arustiles": lambda: arustiles_part(rig, kb),
                  "onetile": lambda: onetile_part(rig, kb),
+                 "codecswitch": lambda: codecswitch_part(rig, kb, ptr),
                  "viewvideo": lambda: viewvideo_part(rig, kb),
                  "tilechurn": lambda: tilechurn_part(rig, kb),
                  "mute": lambda: mute_part(rig, kb, ptr),

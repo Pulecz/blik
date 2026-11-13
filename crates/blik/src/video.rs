@@ -1078,6 +1078,23 @@ struct RenderNote {
     again: bool,
     /// T-269: the samples after each file's first frame.
     file: FileNote,
+    /// T-269: this core's last pass (`frame` or `take_hidden_frame`), for `render gap` lines.
+    last_pass: Option<std::time::Instant>,
+}
+
+/// T-269: a core's passes more than this far apart while it plays are a `render gap` line: vo_libmpv
+/// waits this long for a render of a frame it queued before it logs `not being called or stuck`.
+const RENDER_GAP: std::time::Duration = std::time::Duration::from_millis(200);
+
+/// T-269: the ms between a core's last pass and this one when they are `RENDER_GAP` or more apart
+/// and its video plays (a paused video asks for no render), else None.
+fn render_gap(
+    last: Option<std::time::Instant>,
+    now: std::time::Instant,
+    playing: bool,
+) -> Option<u128> {
+    let gap = now.duration_since(last?);
+    (playing && gap >= RENDER_GAP).then_some(gap.as_millis())
 }
 
 /// T-269: when the samples after a file's first frame are due: 1 s and 5 s (`LIT_AFTER`) after the
@@ -2011,6 +2028,7 @@ impl Video {
     /// (journal 0316). The frame taken stays libmpv's current one: the texture made at the shape's
     /// size draws it. Returns whether one was taken.
     pub fn take_hidden_frame(&mut self) -> bool {
+        self.note_pass();
         // SAFETY: valid render context
         if unsafe { ffi::mpv_render_context_update(self.rc) } & ffi::UPDATE_FRAME == 0 {
             return false;
@@ -2047,6 +2065,7 @@ impl Video {
     }
 
     pub fn frame(&mut self, frame: &mut eframe::Frame, size: (i32, i32)) -> egui::TextureId {
+        self.note_pass();
         // SAFETY: valid render context; tells libmpv a frame was presented (its timing)
         unsafe { ffi::mpv_render_context_report_swap(self.rc) };
         let was = self.target.as_ref().map(|t| t.size);
@@ -2214,6 +2233,22 @@ impl Video {
             if again { "again " } else { "" }
         );
         self.call(&["print-text", &line]);
+    }
+
+    /// T-269: a pass of this core (`frame` or `take_hidden_frame`) after none for `RENDER_GAP` or more
+    /// while its video plays, into libmpv's log: whether blik's passes stopped (a window thread held,
+    /// a window out of sight) when vo_libmpv logs `not being called or stuck`, or went on while the
+    /// tile drew nothing. None without a log file.
+    fn note_pass(&mut self) {
+        let playing = self.mirror.pause.load(Ordering::Acquire) == 1;
+        let Some(note) = self.render_note.as_mut() else {
+            return;
+        };
+        let now = std::time::Instant::now();
+        let gap = render_gap(note.last_pass.replace(now), now, playing);
+        if let Some(ms) = gap {
+            self.call(&["print-text", &format!("blik: render gap {ms} ms")]);
+        }
     }
 
     /// T-269: 1 s and 5 s after each file's first new video frame (`FileNote`), right after a render
@@ -3512,6 +3547,27 @@ mod tests {
         assert_eq!(n.step(4, true, at(21_300)), None);
         assert_eq!(n.step(4, true, at(21_900)), None);
         assert!(n.step(4, true, at(22_300)).is_some());
+    }
+
+    /// T-269: a gap is logged only while the video plays and only from `RENDER_GAP` on.
+    #[test]
+    fn a_render_gap_counts_only_while_playing_and_past_vo_libmpvs_wait() {
+        let t0 = std::time::Instant::now();
+        let at = |ms: u64| t0 + std::time::Duration::from_millis(ms);
+        assert_eq!(
+            render_gap(None, at(5000), true),
+            None,
+            "the first pass has no gap"
+        );
+        assert_eq!(render_gap(Some(t0), at(16), true), None);
+        assert_eq!(render_gap(Some(t0), at(199), true), None);
+        assert_eq!(render_gap(Some(t0), at(200), true), Some(200));
+        assert_eq!(render_gap(Some(t0), at(3500), true), Some(3500));
+        assert_eq!(
+            render_gap(Some(t0), at(3500), false),
+            None,
+            "paused: no render is asked"
+        );
     }
 
     /// T-223: a tile's own mute holds through a focus move and libmpv's lagging events.

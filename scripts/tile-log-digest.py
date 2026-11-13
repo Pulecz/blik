@@ -36,7 +36,7 @@ VOCAB = {
     "module", "none", "render", "new", "was", "lit", "decoder", "open", "format", "hw", "sw",
     "hwdec", "failed", "vo", "stuck", "video", "eof", "code", "uninit", "cmd", "error", "warning",
     "sizes", "samples", "dark", "times", "(", ")", ",", "?", "again", "gl", "state", "earlier", "pack",
-    "buffer", "file", "same",
+    "buffer", "file", "same", "gap", "gaps", "ms",
 }
 # commands worth a line in the timeline (the rest are counted): the list, the seeks, the end
 CMDS = {"loadfile", "loadlist", "playlist-next", "playlist-prev", "playlist-play-index", "seek",
@@ -145,6 +145,12 @@ def digest(path):
                 events.append((ts, f"render {r.group(1)} file lit {r.group(2)} {r.group(3)} {r.group(4)} "
                                    f"after {r.group(5)} s (decoder {decoder}, vo {'new' if vo_new else 'same'})"
                                    f"{gl}"))
+                continue
+            # blik 0.6.95 (T-269): a pass of the core after none for 200 ms or more while it plays
+            r = re.match(r"blik: render gap ([0-9]+) ms$", msg)
+            if mod == "cplayer" and r:
+                counts["render gaps"] += 1
+                events.append((ts, f"render gap {r.group(1)} ms"))
                 continue
             if mod == "vd":
                 r = re.match(r"Opening decoder ([a-z0-9_]+)$", msg)
@@ -268,6 +274,8 @@ SELFTEST_LOG = """\
 [   1.800][i][cplayer] blik: render 642x482 file lit 0.95 0.96 0.97 after 1.0 s
 [   1.850][i][cplayer] blik: render Planted Name One file lit 0.10 0.10 0.10 after 1.0 s
 [   1.900][v][vd] Opening decoder h264
+[   1.920][i][cplayer] blik: render gap 3512 ms
+[   1.930][i][cplayer] blik: render gap Planted ms
 [   1.950][i][cplayer] blik: render 642x482 file lit 0.00 0.06 0.77 after 5.0 s (gl error 0x0, earlier 0x500, pack buffer 0)
 [   2.000][i][cplayer] Title: Planted Name One
 [   2.100][v][cplayer] video EOF reached
@@ -320,6 +328,7 @@ def selftest():
          and "render 642x482 file lit 0.00 0.06 0.77 after 5.0 s (decoder h264, vo same) gl error 0 "
              "earlier 1280 pack buffer 0" in out
          and "file samples 2" in out and "dark file samples 1" in out),
+        ("T-269: a render gap by its ms, counted", "render gap 3512 ms" in out and "render gaps 1" in out),
         ("the stuck render and the end", "vo stuck" in out and "eof code 1" in out),
         ("a run of one event folded into one line", "cmd loadfile , 3 times" in out),
         ("commands and properties by name only", "loadfile 4" in out and "loadlist 1" in out
