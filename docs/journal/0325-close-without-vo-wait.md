@@ -79,6 +79,21 @@ gave exactly 31 or 63 ms for every quit, the poll's steps and not the exit.
   at 16 ms for a tile among five playing; a core that is stuck itself holds it up to 500 ms (the
   old wait was up to 200 ms, but every time a frame was queued).
 
+## The owner's package test (H-138, 0.6.96, 2026-11-13)
+The batch's three changes in one a media library organizer play (two tiles), read from the tile logs through
+`scripts/tile-log-digest.py` and line counts only:
+- Pointer focus (T-271): the outline followed the pointer without a click; a click on a picture
+  tile did what it did before (the owner's yes to both).
+- The list's start (T-270): no render gap at either tile's start (lists of 1337 and 172 files).
+- The close (T-267): no stuck line at tile 2's close or at tile 1's quit.
+- The 228 stuck lines and 4 render gaps of the script's count are two windows of 15.2 s and
+  8.3 s, the same to the millisecond in both tiles, with no pointer or key command in either
+  (1279 outside them): the tiles window out of sight, where sway sends no frame callbacks and
+  vo_libmpv logs its 200 ms waits (T-224, closed as expected). `codecswitch` plays the same case
+  on purpose (1 s on another workspace): 4 stuck lines and a 1000 ms gap there.
+- Slip: h138.sh went to the owner before its two routes were replayed on the package (CLAUDE.md's
+  owner-test rule); replayed after, both print CHECK ok (5 of 5 and 7 of 7 prompts met).
+
 ## How to verify
 - `just test` (`a_close_wait_ends_at_a_nudge_or_its_deadline`).
 - `PARTS=firstframe just video-test`: 4 of 4; `BLIK=/usr/bin/blik` on 0.6.95 fails the two quit

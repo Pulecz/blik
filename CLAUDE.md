@@ -368,7 +368,12 @@ before it queues the frame); the frame number known by construction (D-312, jour
 never tagged, never installed.
 a media library organizer's tile shows rectangles on black after next / previous (T-269): not reproduced headless
 (`PARTS=codecswitch`, 270 of 270 switches lit on 0.6.94); a tile's log now samples each file and
-logs render gaps (journal 0322) = 0.6.95 for H-137; a 50000-file list holds a start 0.5 s (T-270).
+logs render gaps (journal 0322) = 0.6.95 TAGGED (H-137: 2 plays, no break; T-269 waits on the next).
+The S batch (D-270): a tile's focus follows the pointer, `[video] tile_focus` (T-271, D-313, journal
+0323); a tile's long list goes to the core off the window thread (T-270, journal 0324); a close lets
+the vo go before the free, quit 259 -> 55 ms (T-267, journal 0325); B-76's waits after a seek were
+that close (T-268, journal 0326, B-77); the launch ledger for T-241 (journal 0327) = 0.6.96 TAGGED
+(H-138: pointer focus and clicks yes; no start gap, no stuck line at a close in the owner's play).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
