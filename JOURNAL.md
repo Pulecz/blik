@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0329 | 2026-11-13 | T-274: the suites' 786 check sites read for overlaps (same text, near text per suite, shared terms; `scripts/check-overlaps.py`): every candidate another input, mode or path, so no drop; the per-launch guards go only with merged launches | (this) | D-314 |
 | 0328 | 2026-11-13 | T-273: plugin-test's 19 one-picture cases share two launches (`info_walk`: every plugin kind's line before the next picture; the switched-off group checked over the whole output); 32 -> 15 launches, 65 -> 34 s, 147 -> 115 checks (the merged cases' own start checks); chrome-test's 12 launches all start-time cases, kept | (this) | D-314 |
 | 0327 | 2026-11-13 | T-241 preparation: the launch ledger, each suite's launches with their part, seconds and checks, `launches PART: N, S s, C checks` and `launches.json`; the inventory from 0.6.96's installed-test | (this) | D-290, D-300 |
 | 0326 | 2026-11-13 | T-268: B-76's "waits after a seek" came 1-2 ms before the core's `quit` each, the close's free (T-267) after the bench's last seek; 0.6.95 6 of 12 AV1 / HEVC 10-bit runs, the fix 0 of 12, B-76's command 0 of 24 (B-77) | (this) | B-77 |
