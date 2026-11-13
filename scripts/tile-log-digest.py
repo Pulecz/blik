@@ -97,6 +97,17 @@ def digest(path):
                 events.append((ts, f"render {r.group(1)} " + ("new" if r.group(2) == "new"
                                                               else f"was {r.group(3)}")))
                 continue
+            # blik 0.6.92 (T-256, D-305): a size before libmpv's first frame gets a new texture, and a
+            # plain tile takes a frame waiting before its shape undrawn
+            r = re.match(r"blik: render ([0-9]+x[0-9]+) new texture before the first frame$", msg)
+            if mod == "cplayer" and r:
+                counts["new texture before the first frame"] += 1
+                events.append((ts, f"render {r.group(1)} new texture before the first frame"))
+                continue
+            if mod == "cplayer" and msg == "blik: first frame taken before the shape":
+                counts["first frame taken before the shape"] += 1
+                events.append((ts, "first frame taken before the shape"))
+                continue
             # blik 0.6.89 (T-253): `again` marks the render read again after a sample under 0.9, and a
             # tail names the GL state when OpenGL reported an error or a pack buffer was bound
             r = re.match(r"blik: render ([0-9]+x[0-9]+) lit ([0-9.]+) ([0-9.]+) ([0-9.]+) (again )?after ([0-9.]+) s"
@@ -214,6 +225,8 @@ SELFTEST_LOG = """\
 [   0.004][v][cplayer] Set property: mute=no -> 1
 [   0.004][v][cplayer] Set property: volume=Planted -> 1
 [   0.004][i][cplayer] blik: render 1280x720 (new)
+[   0.005][i][cplayer] blik: render 2518x1416 new texture before the first frame
+[   0.006][i][cplayer] blik: render Planted Name One new texture before the first frame
 [   0.010][e][ffmpeg] http: HTTP error 404 for http://example.invalid/Planted Name One.mp4
 [   0.011][w][stream_callback] Planted Name One could not be opened
 [   0.012][e][Planted.Name] Planted Name One
@@ -223,6 +236,8 @@ SELFTEST_LOG = """\
 [   0.403][v][vd] Using software decoding.
 [   0.404][v][vd] Decoder format: 640x480 yuv420p auto/auto/auto/limited/auto CL=mpeg2/4/h264
 [   0.405][i][cplayer] VO: [libmpv] 640x480 yuv420p
+[   0.406][i][cplayer] blik: first frame taken before the shape
+[   0.407][i][cplayer] blik: first frame taken before the shape Planted Name One
 [   0.600][i][cplayer] blik: render 642x482 (was 1280x720)
 [   0.660][v][vo/libmpv] mpv_render_context_render() not being called or stuck.
 [   0.700][w][cplayer] Audio/Video desynchronisation detected! Possible reasons include too slow

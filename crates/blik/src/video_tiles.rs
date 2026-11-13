@@ -1301,14 +1301,21 @@ impl App {
                 (r.width() * ppp).round() as i32,
                 (r.height() * ppp).round() as i32,
             );
-            // A plain tile draws no frame before mpv reports its video's shape (T-221, h132): until
-            // then its cell is the 16:9 guess, and when mpv's first frame was drawn there before the
-            // reshape to the clip's cell, libmpv drew the tile broken for good (a few lit lines, the
-            // rest black; H-112's failure, which fdc6741 avoided for view tiles). The cell stays black
-            // until then (no texture); the aspect's property event wakes the window. A core with no
-            // video reports no shape and has nothing to draw.
-            if let Some(v) = tile.video.as_mut().filter(|v| v.aspect().is_some()) {
-                tile.tex = Some(v.frame(frame, size));
+            // A plain tile makes its texture once mpv reports its video's shape (T-221, h132): until
+            // then its cell is the 16:9 guess, and a texture sized there and resized in place at
+            // the clip's cell before libmpv's first frame went black for good (T-256: `Video::target`
+            // now makes a new texture for that case; the shape first also spares a frame drawn at a
+            // guessed size). The shape comes only after mpv's first frame is taken, so a frame
+            // libmpv has waiting before it is taken undrawn (`take_hidden_frame`): waiting for the
+            // shape first cost 200 ms a start (journal 0316). The cell stays black until the
+            // texture; the aspect's property event wakes the window. A core with no video reports
+            // no shape and has nothing to draw.
+            if let Some(v) = tile.video.as_mut() {
+                if v.aspect().is_some() {
+                    tile.tex = Some(v.frame(frame, size));
+                } else {
+                    v.take_hidden_frame();
+                }
             }
         }
         if let Some(e) = errors.first() {

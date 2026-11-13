@@ -2885,7 +2885,9 @@ impl App {
         // A view tile's area is its cell, known once its content has run (T-208): it never renders
         // at the window's size first. libmpv drew broken frames for good after a first render at the
         // window's size and the next at the cell's (H-112, POSTMORTEM 2026-11-08); the content asks
-        // for the next frame while the video has no texture.
+        // for the next frame while the video has no texture. T-256 found the same black for good in
+        // plain tiles on a texture resized in place before libmpv's first frame, which `Video::target`
+        // no longer does (journal 0316); whether that was H-112's cause is not pinned (T-258).
         let Some(area) = self
             .video_area
             .or_else(|| (self.host == Host::Window).then(|| ctx.content_rect()))

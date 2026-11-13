@@ -105,6 +105,7 @@ mod ffi {
     pub const PARAM_FLIP_Y: c_int = 4;
     pub const PARAM_WL_DISPLAY: c_int = 9;
     pub const PARAM_BLOCK_FOR_TARGET_TIME: c_int = 12;
+    pub const PARAM_SKIP_RENDERING: c_int = 13;
     pub const PARAM_SW_SIZE: c_int = 17;
     pub const PARAM_SW_FORMAT: c_int = 18;
     pub const PARAM_SW_STRIDE: c_int = 19;
@@ -808,6 +809,29 @@ fn lit_share(row: &[u8]) -> f32 {
 
 /// Clear our framebuffer `fbo` to opaque black, whatever egui's scissor and mask state is, and bind
 /// eframe's own framebuffer back.
+/// A core's texture given up: its framebuffer deleted, its storage one pixel. eframe 0.36.2 has no
+/// call to free a registered texture, so only the name stays (a closed tile, T-161; a size before
+/// libmpv's first frame, T-256).
+fn retire(gl: &glow::Context, t: &Target) {
+    // SAFETY: our own framebuffer and texture on the current context
+    unsafe {
+        gl.delete_framebuffer(t.fbo);
+        gl.bind_texture(glow::TEXTURE_2D, Some(t.tex));
+        gl.tex_image_2d(
+            glow::TEXTURE_2D,
+            0,
+            glow::RGBA8 as i32,
+            1,
+            1,
+            0,
+            glow::RGBA,
+            glow::UNSIGNED_BYTE,
+            glow::PixelUnpackData::Slice(None),
+        );
+        gl.bind_texture(glow::TEXTURE_2D, None);
+    }
+}
+
 fn clear_black(gl: &glow::Context, fbo: glow::Framebuffer) {
     // SAFETY: our own framebuffer on the current context; the scissor test is put back as found
     unsafe {
@@ -883,6 +907,36 @@ pub struct Video {
     drawn: bool,
     /// T-217: draw the current frame again at the next `frame`, new or not.
     redraw: bool,
+    /// T-256: libmpv handed this core a video frame (drawn, or taken by `take_hidden_frame`). Until
+    /// then a new size gets a new texture (`target_step`).
+    had_frame: bool,
+}
+
+/// T-256: what a core's texture needs before libmpv draws into it at `size`.
+#[derive(Debug, PartialEq, Eq)]
+enum TargetStep {
+    /// None yet: a texture and framebuffer are made.
+    Create,
+    /// The size it has.
+    Keep,
+    /// A new size after libmpv's first video frame: the same texture, its storage reallocated.
+    Resize,
+    /// A new size before libmpv's first video frame: a new texture and framebuffer. Reallocating the
+    /// storage there left a plain tile's frames black for good on the rig: 49 of 49 runs that made
+    /// two sizes before mpv's `VO:` line went dark, 86 of 86 with one or none were lit, and the same
+    /// path with a new texture per size was lit 15 of 15 (journal 0316). View tiles that did it
+    /// stayed lit, so the trigger is narrower than the reallocation alone; what else it needs, and
+    /// why libmpv or the driver then draws black, is not pinned (T-258).
+    Replace,
+}
+
+fn target_step(have: Option<(i32, i32)>, size: (i32, i32), had_frame: bool) -> TargetStep {
+    match have {
+        None => TargetStep::Create,
+        Some(h) if h == size => TargetStep::Keep,
+        Some(_) if had_frame => TargetStep::Resize,
+        Some(_) => TargetStep::Replace,
+    }
 }
 
 /// T-221: the last framebuffer size change, and which of its two lit samples are taken.
@@ -1298,6 +1352,7 @@ impl Video {
             render_note: log.map(|_| RenderNote::default()),
             drawn: false,
             redraw: false,
+            had_frame: false,
         })
     }
 
@@ -1683,6 +1738,49 @@ impl Video {
     /// Draw the current frame into the framebuffer when libmpv has one, at `size` pixels, and return
     /// the texture egui shows. Called once per frame while a video is on screen, inside eframe's
     /// frame (its OpenGL context is current).
+    /// T-256: a video frame libmpv has waiting, taken without drawing it, for a core that has no
+    /// texture yet (a plain tile before mpv reports its video's shape). mpv's core thread waits for
+    /// its first frame after a start to be shown (`vo_wait_frame`, player/video.c), and vo_libmpv
+    /// waits up to 200 ms for the render (`flip_page`); the shape reaches blik only from the core
+    /// thread, so a tile that waited for it before drawing waited out those 200 ms every time
+    /// (journal 0316). The frame taken stays libmpv's current one: the texture made at the shape's
+    /// size draws it. Returns whether one was taken.
+    pub fn take_hidden_frame(&mut self) -> bool {
+        // SAFETY: valid render context
+        if unsafe { ffi::mpv_render_context_update(self.rc) } & ffi::UPDATE_FRAME == 0 {
+            return false;
+        }
+        // SAFETY: valid render context; as `frame`, each render call follows a reported swap
+        unsafe { ffi::mpv_render_context_report_swap(self.rc) };
+        let mut skip: c_int = 1;
+        let mut block: c_int = 0;
+        let mut rp = [
+            ffi::mpv_render_param {
+                type_: ffi::PARAM_SKIP_RENDERING,
+                data: (&mut skip as *mut c_int).cast(),
+            },
+            ffi::mpv_render_param {
+                type_: ffi::PARAM_BLOCK_FOR_TARGET_TIME,
+                data: (&mut block as *mut c_int).cast(),
+            },
+            ffi::mpv_render_param {
+                type_: ffi::PARAM_INVALID,
+                data: std::ptr::null_mut(),
+            },
+        ];
+        // SAFETY: valid render context, params alive through the call
+        let r = unsafe { ffi::mpv_render_context_render(self.rc, rp.as_mut_ptr()) };
+        if r < 0 {
+            eprintln!("blik: video render: {}", err(r));
+            return false;
+        }
+        self.had_frame = true;
+        if self.render_note.is_some() {
+            self.call(&["print-text", "blik: first frame taken before the shape"]);
+        }
+        true
+    }
+
     pub fn frame(&mut self, frame: &mut eframe::Frame, size: (i32, i32)) -> egui::TextureId {
         // SAFETY: valid render context; tells libmpv a frame was presented (its timing)
         unsafe { ffi::mpv_render_context_report_swap(self.rc) };
@@ -1698,10 +1796,12 @@ impl Video {
         // into it now, since a resize is no new frame and mpv sets no UPDATE_FRAME for it; a picture
         // or a paused video would show black (before T-179 the GPU's leftovers) until its next frame
         let mut draw = fresh || std::mem::take(&mut self.redraw);
+        let mut new_frame = false;
         if self.wake.pending.swap(false, Ordering::AcqRel) {
             // SAFETY: valid render context
             let flags = unsafe { ffi::mpv_render_context_update(self.rc) };
-            draw |= flags & ffi::UPDATE_FRAME != 0;
+            new_frame = flags & ffi::UPDATE_FRAME != 0;
+            draw |= new_frame;
         }
         if draw {
             let mut f = ffi::mpv_opengl_fbo {
@@ -1737,6 +1837,7 @@ impl Video {
             if r >= 0 {
                 self.note_lit(fbo, size);
                 self.drawn = true;
+                self.had_frame |= new_frame;
             }
             // SAFETY: back to eframe's own framebuffer
             unsafe { self.gl.bind_framebuffer(glow::FRAMEBUFFER, None) };
@@ -1858,9 +1959,24 @@ impl Video {
     fn target(&mut self, frame: &mut eframe::Frame, size: (i32, i32)) -> (&Target, bool) {
         let size = (size.0.max(1), size.1.max(1));
         let mut fresh = false;
+        let step = target_step(self.target.as_ref().map(|t| t.size), size, self.had_frame);
+        if step == TargetStep::Replace {
+            if let Some(t) = self.target.take() {
+                retire(&self.gl, &t);
+                if self.render_note.is_some() {
+                    self.call(&[
+                        "print-text",
+                        &format!(
+                            "blik: render {}x{} new texture before the first frame",
+                            size.0, size.1
+                        ),
+                    ]);
+                }
+            }
+        }
         // eframe owns a registered texture and has no call to free one: a new size reallocates the
         // same texture's storage, so the TextureId stays
-        if let Some(t) = self.target.as_mut().filter(|t| t.size != size) {
+        if let Some(t) = self.target.as_mut().filter(|_| step == TargetStep::Resize) {
             // SAFETY: our own texture on the current context
             unsafe {
                 self.gl.bind_texture(glow::TEXTURE_2D, Some(t.tex));
@@ -1934,25 +2050,10 @@ impl Video {
             self.rc = std::ptr::null_mut();
         }
         if let Some(t) = self.target.take() {
-            // SAFETY: our own framebuffer; the texture is eframe's since it was registered, and
-            // eframe 0.36.2 has no call to free one: its storage shrinks to one pixel, so a closed
-            // tile (T-161) keeps only the name
-            unsafe {
-                self.gl.delete_framebuffer(t.fbo);
-                self.gl.bind_texture(glow::TEXTURE_2D, Some(t.tex));
-                self.gl.tex_image_2d(
-                    glow::TEXTURE_2D,
-                    0,
-                    glow::RGBA8 as i32,
-                    1,
-                    1,
-                    0,
-                    glow::RGBA,
-                    glow::UNSIGNED_BYTE,
-                    glow::PixelUnpackData::Slice(None),
-                );
-                self.gl.bind_texture(glow::TEXTURE_2D, None);
-            }
+            // our own framebuffer; the texture is eframe's since it was registered, and eframe
+            // 0.36.2 has no call to free one: its storage shrinks to one pixel, so a closed tile
+            // (T-161) keeps only the name
+            retire(&self.gl, &t);
         }
         // the calls handed over run first (the render context is gone: none waits on a render)
         self.calls = None;
@@ -3088,6 +3189,30 @@ mod tests {
         // the idle core (-1) is never a move
         assert_eq!(moved_dir(-1, &mut pos, &mut synced), None);
         assert_eq!(pos, 1);
+    }
+
+    /// T-256: a new size before libmpv's first video frame gets a new texture, after it the same
+    /// texture's storage; the size it has keeps it.
+    #[test]
+    fn target_step_replaces_before_the_first_frame() {
+        assert_eq!(target_step(None, (10, 10), false), TargetStep::Create);
+        assert_eq!(target_step(None, (10, 10), true), TargetStep::Create);
+        assert_eq!(
+            target_step(Some((10, 10)), (10, 10), false),
+            TargetStep::Keep
+        );
+        assert_eq!(
+            target_step(Some((10, 10)), (10, 10), true),
+            TargetStep::Keep
+        );
+        assert_eq!(
+            target_step(Some((16, 9)), (9, 16), false),
+            TargetStep::Replace
+        );
+        assert_eq!(
+            target_step(Some((16, 9)), (9, 16), true),
+            TargetStep::Resize
+        );
     }
 
     /// T-192: a socket's property is pending until libmpv's first event; then its last value.

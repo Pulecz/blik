@@ -118,6 +118,20 @@ def window_rect(drv, pid):
     raise RuntimeError(f"no window for pid {pid}")
 
 
+def mapped_rect(drv, pid, timeout):
+    """`window_rect` once sway has mapped the window (polled), None after `timeout` s."""
+    got = []
+
+    def ok():
+        try:
+            got.append(window_rect(drv, pid))
+            return True
+        except RuntimeError:
+            return False
+
+    return got[0] if wait_for(ok, timeout) else None
+
+
 def pixels(drv, x, y, w, h):
     """RGB bytes of a screen region (grim's PPM, header dropped)."""
     out = subprocess.run(["grim", "-t", "ppm", "-g", f"{x},{y} {w}x{h}", "-"], env=drv, capture_output=True,
@@ -3433,8 +3447,12 @@ def render_notes(log):
     """T-221: a libmpv log's `blik: render WxH (...)` sizes and `lit a b c` samples (the least of
     the three rows), as {"sizes": [...], "lit": [(size, least)]}; also when mpv's first `VO:` line
     came ("vo", s), whether blik made its texture before it ("new_before_vo": a frame drawn at a
-    guessed size, the race of h132), and the ms from `VO:` to the next size change ("gap")."""
-    out = {"sizes": [], "lit": [], "vo": None, "new_before_vo": False, "gap": None}
+    guessed size, the race of h132), and the ms from `VO:` to the next size change ("gap"). T-256:
+    "realloc_before_vo", a size change before `VO:` that reallocated the texture (a `(was WxH)` note
+    with no `new texture before the first frame` line before it), the cause of h132's black tiles."""
+    out = {"sizes": [], "lit": [], "vo": None, "new_before_vo": False, "gap": None,
+           "realloc_before_vo": False}
+    replaced = False
     if not log.exists():
         return out
     for line in log.read_text(errors="replace").splitlines():
@@ -3442,9 +3460,14 @@ def render_notes(log):
         at = float(ts.group(1)) if ts else None
         if out["vo"] is None and "[cplayer] VO: [libmpv] " in line:
             out["vo"] = at
+        if re.search(r"blik: render \d+x\d+ new texture before the first frame", line):
+            replaced = True
         m = re.search(r"blik: render (\d+x\d+) \((new|was \d+x\d+)\)", line)
         if m:
             out["sizes"].append(m.group(1))
+            if m.group(2) != "new" and out["vo"] is None:
+                out["realloc_before_vo"] |= not replaced
+            replaced = False
             if m.group(2) == "new" and out["vo"] is None:
                 out["new_before_vo"] = True
             elif out["vo"] is not None and out["gap"] is None and at is not None:
@@ -3455,18 +3478,20 @@ def render_notes(log):
     return out
 
 
-def first_frame_check(logs, what):
-    """T-221 (h132): a plain tile's first frame is drawn at its cell's size. blik makes a tile's texture
-    only once mpv reports the video's shape, so the first `render WxH (new)` comes after mpv's `VO:`
-    line. Before 0.6.90 the texture came at a 16:9 guess; when mpv's first frame was drawn there before
-    the reshape, libmpv drew the tile broken for good (lit 1.00 with the reshape 1-3 ms after `VO:`,
-    0.00 at 12-24 ms). Deterministic: the order, never the race's outcome."""
+def no_early_realloc_check(logs, what):
+    """T-256 (h132, T-221): no tile's texture reallocated before mpv's `VO:` line. On 0.6.89 a plain
+    tile's texture sized at the 16:9 guess and resized in place before `VO:` went black for good
+    (journal 0316: 49 of 49 such runs dark, 86 of 86 lit with one size or none; a new texture per size
+    lit 15 of 15; view tiles that resized in place stayed lit, T-258).
+    `Video::target` makes a new texture for a size before libmpv's first frame. Deterministic: the
+    named cause, never the race's outcome."""
     notes = [render_notes(lg) for lg in logs]
-    early = [k for k, n_ in enumerate(notes, 1) if n_["new_before_vo"]]
-    check(f"T-221: each tile's first frame drawn at its cell's size: its texture made only after mpv's "
-          f"VO line ({what})",
-          all(n_["vo"] is not None for n_ in notes) and not early,
-          {"texture before VO, tiles": early, "VO at": [n_["vo"] for n_ in notes],
+    bad = [k for k, n_ in enumerate(notes, 1) if n_["realloc_before_vo"]]
+    check(f"T-256: no tile's texture reallocated before mpv's VO line, a new size there a new texture "
+          f"({what})",
+          all(n_["vo"] is not None for n_ in notes) and not bad,
+          {"reallocated before VO, tiles": bad, "texture before VO, tiles":
+           [k for k, n_ in enumerate(notes, 1) if n_["new_before_vo"]], "VO at": [n_["vo"] for n_ in notes],
            "VO to the first size change, ms": [n_["gap"] for n_ in notes]})
 
 
@@ -3630,7 +3655,7 @@ def arustiles_part(rig, kb):
                 hw = [ip.get("hwdec-current") for ip in ipcs]
                 print(f"      hwdec-current per tile: {hw}", flush=True)
                 if NOTES:
-                    first_frame_check(logs, name)
+                    no_early_realloc_check(logs, name)
                     notes = [render_notes(lg) for lg in logs]
                     lits = [v for n_ in notes for _sz, v in n_["lit"]]
                     check(f"T-221: each tile's --log-file names its render sizes and their lit shares, each at "
@@ -3661,8 +3686,10 @@ def onetile_part(rig, kb):
     `loadlist ... replace` of a local `.pl`, the a media library organizer profile with hwdec=vaapi. The owner saw "only few
     bottom lines of video show ... the rest to top is black" in 3 plays of 4, fine in blik alone; the
     tile logs put it on the reshape from the 16:9 guess to the clip's cell: 1-3 ms after mpv's VO line
-    lit, 12-24 ms black for good. ONETILE_RUNS fresh windows (default 20): the clip area at least 90 %
-    lit on four shots and in blik's own lit samples, the texture made only after VO. Then ONETILE_RUNS
+    lit, 12-24 ms black for good; T-256 put it on a texture reallocated before VO (journal 0316).
+    ONETILE_RUNS fresh windows (default 20): the clip area at least 90 % lit on four shots and in blik's
+    own lit samples, no texture reallocated before VO, the first frame on the screen within 50 ms of
+    D-304's view tiles (median). Then ONETILE_RUNS
     // 2 runs of a two-file list, 1280x720 then 720x1280 (the held 16:9 shape, then the portrait's):
     the second clip's area after its reshape. By name only (PARTS=onetile), about 4 s a run."""
     drv = rig.driver_env()
@@ -3681,18 +3708,33 @@ def onetile_part(rig, kb):
     n = int(os.environ.get("ONETILE_RUNS", "20"))
 
     def run(k, files):
-        """One play in a fresh window: (four lit shares of the last clip's area, its log's notes, hwdec)."""
+        """One play in a fresh window: (four lit shares of the last clip's area, its log's notes, hwdec,
+        the s from the loadlist to the clip's area 90 % lit on the screen: one-clip runs only, None when
+        it never lit in 8 s)."""
         env = rig.env_for(f"blik-video-onetile-{k}", fresh=True)
         win, sock, log = folder / f"w{k}.sock", folder / f"t{k}.sock", folder / f"t{k}.mpv.log"
         pl = folder / f"l{k}.pl"
         pl.write_text("".join(f"{f}\n" for f in files))
         helper = Proc([str(BLIK), f"--tile-into={win}", f"--input-ipc-server={sock}", f"--log-file={log}",
                        *flags], env)
-        ip, shots, hw = None, [], None
+        ip, shots, hw, first = None, [], None, None
         try:
             if wait_for(lambda: sock.exists(), 10):
                 ip = Ipc(sock, timeout=10)
+                # T-256: the first frame on the screen, polled 5 ms apart as viewvideo does (D-304's
+                # measure); the window's one tile fills it, so the clip's box is known before the list
+                box = None
+                rect = (mapped_rect(drv, own_window_pids(win)[0], 5)
+                        if len(files) == 1 and wait_for(lambda: own_window_pids(win), 5) else None)
+                if rect is not None:
+                    fx, fy, fw, fh = fitted(rect, "720x1280", inset=0.1)
+                    box = (int(fx), int(fy), max(1, int(fw)), max(1, int(fh)))
+                t0 = time.monotonic()
                 ip.cmd("loadlist", str(pl), "replace")
+                if box is not None:
+                    got = suite_waits.grab_until(lambda: pixels(drv, *box), lambda g: lit_share(g) >= 0.9, 8,
+                                                 period=0.005)
+                    first = round(time.monotonic() - t0, 3) if lit_share(got) >= 0.9 else None
                 last = len(files) - 1
                 playing = wait_for(lambda: ip.get("playlist-pos") == last and (ip.get("time-pos") or 0) > 0.5, 15)
                 pids = own_window_pids(win)
@@ -3715,27 +3757,38 @@ def onetile_part(rig, kb):
             for pid in own_window_pids(win):
                 os.kill(pid, signal.SIGTERM)
             wait_for(lambda: not own_window_pids(win), 5)
-        return shots, render_notes(log), hw
+        return shots, render_notes(log), hw, first
 
     def dark(row):
-        shots, notes, _hw = row
+        shots, notes, _hw, _first = row
         return len(shots) < 4 or min(shots) < 0.9 or not notes["lit"] or min(v for _s, v in notes["lit"]) < 0.9
 
     def lines(rows, k0=0):
-        for k, (shots, notes, hw) in enumerate(rows, k0 + 1):
+        for k, (shots, notes, hw, first) in enumerate(rows, k0 + 1):
             print(f"      run {k}: shots {shots}, blik's lit {[v for _s, v in notes['lit']]}, VO to the first size "
-                  f"change {notes['gap']} ms, texture before VO {notes['new_before_vo']}, hwdec {hw}", flush=True)
+                  f"change {notes['gap']} ms, texture before VO {notes['new_before_vo']}, hwdec {hw}, first frame "
+                  f"on the screen {first} s", flush=True)
 
     one = [run(k, [portrait]) for k in range(1, n + 1)]
     lines(one)
+    firsts = sorted(r[3] for r in one if r[3] is not None)
+    print(f"      T-256: the loadlist to the first frame on the screen, {len(firsts)} of {n} lit: median "
+          f"{firsts[len(firsts) // 2] if firsts else None} s, {firsts[:1] + firsts[-1:]} s (D-304's view tiles: "
+          f"0.032 s)", flush=True)
     bad = [k for k, r in enumerate(one, 1) if dark(r)]
     check(f"T-221: a media library organizer's launch, one portrait HEVC 720x1280 clip on vaapi, {n} fresh windows: the clip area "
           f"at least 90 % lit on four shots and in blik's lit samples, in every run",
           not bad, {"dark runs": bad, "gap ms, dark": [one[k - 1][1]["gap"] for k in bad],
                     "gap ms, lit": [r[1]["gap"] for k, r in enumerate(one, 1) if k not in bad]})
-    early = [k for k, r in enumerate(one, 1) if r[1]["new_before_vo"] or r[1]["vo"] is None]
-    check("T-221: ... in every run the tile's texture made only after mpv's VO line (no frame drawn at a "
-          "guessed size)", not early, {"runs": early})
+    early = [k for k, r in enumerate(one, 1) if r[1]["realloc_before_vo"] or r[1]["vo"] is None]
+    check("T-256: ... in every run no texture reallocated before mpv's VO line (the named cause of h132's "
+          "black tiles)", not early, {"runs": early})
+    # T-256: D-304's view tiles drew their first frame 0.032 s after the loadlist (journal 0315); a plain
+    # tile within 50 ms of that. 0.6.91 measured 0.278 s here (vo_libmpv's 200 ms wait, journal 0316).
+    med = firsts[len(firsts) // 2] if firsts else None
+    check(f"T-256: ... the loadlist to the first frame on the screen at most 0.082 s (median of {n}; the view "
+          f"tiles' 0.032 s + 50 ms), in every run lit", len(firsts) == n and med is not None and med <= 0.082,
+          {"median s": med, "range s": firsts[:1] + firsts[-1:], "lit": f"{len(firsts)} of {n}"})
     hws = sorted({r[2] for r in one}, key=str)
     check("... every run decodes on vaapi (the owner's hwdec)", hws == ["vaapi"], hws)
     m = max(1, n // 2)
@@ -4163,7 +4216,7 @@ def tilechurn_part(rig, kb):
         over = [s_ for s_ in every if int(s_.split("x")[0]) > ww or int(s_.split("x")[1]) > wh]
         check("T-222: ... no tile renders larger than the window", up and every and not over,
               (f"{ww}x{wh}", sorted(set(over))))
-        first_frame_check(logs, "four tiles of short files")
+        no_early_realloc_check(logs, "four tiles of short files")
         if not up:
             print("      the window's last lines: " + " | ".join(w.out[-8:]), flush=True)
         for ip in ipcs:
