@@ -3260,13 +3260,31 @@ def collagevideo_part(rig, kb, ptr):
         wait_for(lambda: w.lines("blik: tile 1 view up") and has_focus(drv, w), 10)
         tap(w, "w")
         vt = wait_for(lambda: len(plays(w)) == 1, 15)
-        wait_for(lambda: (r_ := list(collage_playing(w).values())) and lit_share(shot(w, r_[0])) >= 0.9, 4.5)
-        r = list(collage_playing(w).values())
-        share = lit_share(shot(w, r[0])) if r else None
+        # T-278: the cell is measured where it draws at its clip's shape. No still knows the shape when the
+        # collage opens, so the cell starts at the layout's 3:2 and takes the core's shape a pass or more
+        # after its first frame; the `collage playing` rect is a pass older than the layout's own line, so
+        # a shot taken across that reshape measured the old rect over the new cell (0.856 lit, 4 of 11
+        # testpc runs on 0.6.97)
+        dims = [int(v) for v in probe(folder / "v1.mkv", "-select_streams", "v:0", "-show_entries",
+                                      "stream=width,height").split()]
+        want = dims[0] / dims[1] if len(dims) == 2 and dims[1] else None
+
+        def at_shape():
+            got = list(collage_playing(w).values())
+            lay = [x for x in w.out if x.startswith("blik: collage ") and " cells cursor " in x]
+            if not (got and lay and want and got[0][3] > 0):
+                return None
+            cells = [[float(v) for v in t.split(",")] for t in lay[-1].split(": ", 1)[1].split()]
+            in_layout = any(all(abs(a - b) <= 1 for a, b in zip(got[0], c)) for c in cells)
+            return got[0] if in_layout and abs(got[0][2] / got[0][3] / want - 1) < 0.02 else None
+
+        r = wait_for(at_shape, 4.5)
+        wait_for(lambda: r and lit_share(shot(w, r)) >= 0.9, 4.5)
+        share = lit_share(shot(w, r)) if r else None
+        still = at_shape() == r
         k0 = next((i for i, x in enumerate(w.out) if x.startswith("blik: collage cell plays ")), len(w.out))
-        # T-278: whether the window still paints at the shot (its frame lines' count and the last one's age)
-        # and how often the cells' rects were printed since the cell started; a NOTE in every run, so a
-        # PASS can be set beside a FAIL
+        # on a FAIL: whether the window still painted at the shot (its frame lines since the cell started,
+        # the first and last one's age), the cell's rect lines, the core's passes, the repaint causes
         frames = [int(x.split("unix_ms=")[1].split()[0]) for x in w.out[k0:] if suite_waits.FRAME.match(x)]
         now_ms = round(time.time() * 1000)
         after = w.out[k0:]
@@ -3277,10 +3295,9 @@ def collagevideo_part(rig, kb, ptr):
                     + ", ".join(f"{sum(1 for x in after if x.startswith(f'blik: {k} '))} {k}"
                                 for k in ("vupdate", "vpass", "vframe"))
                     + f"; why: {[x[len('blik: why: '):] for x in after if x.startswith('blik: why: ')][:6]}")
-        print(f"NOTE  viewtile collage (T-278): {share} lit, rect {r[:1]}, {painting}", flush=True)
-        check("w in a view tile with a clip: its collage cell plays, lit",
-              vt and share is not None and share >= 0.9,
-              (plays(w), r, share, [x for x in w.out if x.startswith("blik: collage cell ")][:6],
+        check("w in a view tile with a clip: its collage cell plays at the clip's shape, lit",
+              vt and r is not None and still and share is not None and share >= 0.9,
+              (plays(w), r, want, still, share, [x for x in w.out if x.startswith("blik: collage cell ")][:6],
                [x for x in w.out if x.startswith("blik: collage ") and " cells cursor " in x][-2:], painting))
     finally:
         for b in reversed(procs):
