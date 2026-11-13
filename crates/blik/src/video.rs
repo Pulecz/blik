@@ -1120,6 +1120,10 @@ pub struct Video {
     /// T-266 (D-311): the last render drew a new video frame (libmpv's next-frame info: present,
     /// not a redraw, not a repeat), since `take_new_frame`.
     new_frame_drawn: bool,
+    /// T-277: a render drew a video frame into this core's texture, ever (libmpv's next-frame info,
+    /// as `new_frame_drawn`). Until then the texture holds only black: mpv reports a position before
+    /// its first frame, which under load comes a second later.
+    video_drawn: bool,
 }
 
 /// T-256: what a core's texture needs before libmpv draws into it at `size`.
@@ -1658,6 +1662,7 @@ impl Video {
             passes_seek: 0,
             ring: None,
             new_frame_drawn: false,
+            video_drawn: false,
         })
     }
 
@@ -1821,6 +1826,12 @@ impl Video {
     /// T-266 (D-311): whether a render since the last call drew a new video frame.
     pub fn take_new_frame(&mut self) -> bool {
         std::mem::take(&mut self.new_frame_drawn)
+    }
+
+    /// T-277: whether this core's texture holds a video frame (a render drew one, ever); a texture
+    /// shown before that is black.
+    pub fn video_drawn(&self) -> bool {
+        self.video_drawn
     }
 
     /// T-266 (D-308): keep this clip tile's share of `budget_mib` over `tiles` as frames at its
@@ -2347,6 +2358,7 @@ impl Video {
                 self.drawn = true;
                 self.had_frame |= new_frame;
                 self.new_frame_drawn |= video_frame;
+                self.video_drawn |= video_frame;
             }
             // SAFETY: back to eframe's own framebuffer
             unsafe { self.gl.bind_framebuffer(glow::FRAMEBUFFER, None) };

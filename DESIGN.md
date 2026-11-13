@@ -2243,6 +2243,8 @@ IPC, or an image set. Cull keys inside a collage wait until the owner has used i
   it: six 1080p cores in one window drop no frame, the cells cost 1.02x the tiles' CPU).
   - At most 6 cells play (the owner, 2026-11-08: "6"): the cursor's cell first, then the
     page order; the other video cells show the video's still frame, the one the grid shows.
+    A playing cell shows that still too until its core has drawn a video frame (T-277: mpv
+    reports a position before its first frame, and the texture is black up to it).
   - Sound follows the window's `[video] tile_sound` (`--tile-sound` over it, D-230):
     `focused`, the default, unmutes the cursor's cell only; `all` sets no `mute`, so a
     controller's own holds. The wheel over a playing cell goes to its core, where mpv's own

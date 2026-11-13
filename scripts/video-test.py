@@ -3086,7 +3086,7 @@ def collagevideo_part(rig, kb, ptr):
         check("the wheel down over a playing cell lowers that cell's volume only",
               vol and last is not None and last < 100 and not others, (last, others))
         # ---- a reshape keeps every playing cell drawn ----
-        worst, late, took = {}, {}, {}
+        worst, late, took, gap = {}, {}, {}, {}
         for k in ("minus", "space", "BackSpace", "equal", "v"):
             n0, t_key = len(b.out), time.monotonic()
             tap(b, k)
@@ -3098,18 +3098,32 @@ def collagevideo_part(rig, kb, ptr):
             if wait_for(lambda: (v := lowest()) is not None and v >= 0.9, 1.0):
                 took[k] = round(time.monotonic() - t_key, 2)  # T-277: the margin, key to every cell lit
             worst[k] = lowest()
+            started = {m.group(1) for x in b.out[n0:] if (m := re.match(r"blik: collage cell plays (\S+) ", x))}
             if worst[k] is None or worst[k] < 0.9:
                 # T-277: a miss names the dark cells, whether each core started after the key, and when
                 # every cell was lit (looked for 5 s more); the bar stays the check's
                 shares = {i: lit_share(shot(b, r)) for i, r in collage_playing(b).items()}
-                started = {m.group(1) for x in b.out[n0:] if (m := re.match(r"blik: collage cell plays (\S+) ", x))}
                 lit = wait_for(lambda: (v := lowest()) is not None and v >= 0.9, 5.0)
                 late[k] = {"dark": {i: (v, "started after the key" if i in started else "playing before")
                                     for i, v in shares.items() if v < 0.9},
                            "cores started": len(started),
                            "all lit after s": round(time.monotonic() - t_key, 2) if lit else None}
+            if started:
+                # T-277: a new core's cell keeps its still until the core drew a video frame, so from
+                # all lit to every new core's first frame no sample is dark
+                seen = []
+
+                def firsts(n0=n0, started=started, seen=seen):
+                    seen.append(lowest())
+                    return all(f"blik: collage cell first frame {i}" in b.out[n0:] for i in started)
+
+                came = wait_for(firsts, 10.0)
+                gap[k] = (min((v for v in seen if v is not None), default=None), len(seen),
+                          f"{len(started)} new cores" + ("" if came else ", a first frame missing"))
         check("-, space, Backspace, + and v while playing: every playing cell at least 90 % lit within 1 s",
               all(v is not None and v >= 0.9 for v in worst.values()), (worst, took, late) if late else (worst, took))
+        check("a cell whose core starts shows its still until the core's first frame, never dark (T-277)",
+              gap and all(g[0] is not None and g[0] >= 0.9 and "missing" not in g[2] for g in gap.values()), gap)
         # ---- a mark, a refused Delete ----
         cur = ids.get(3)
         stops = len(b.lines("blik: collage cell stop "))

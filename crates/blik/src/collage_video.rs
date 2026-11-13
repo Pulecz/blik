@@ -28,6 +28,8 @@ struct Cell {
     /// replaces a video cell only after one full play).
     furthest: f64,
     looped: bool,
+    /// T-277: the cell shows its core's texture (it holds a video frame); its still until then.
+    shown: bool,
     /// The volume last heard (the verbose line names a change).
     #[cfg(feature = "ipc")]
     volume: Option<f64>,
@@ -184,6 +186,7 @@ impl App {
                         muted: (!sound_all).then_some(mute),
                         furthest: 0.0,
                         looped: false,
+                        shown: false,
                         #[cfg(feature = "ipc")]
                         volume: None,
                     });
@@ -246,6 +249,12 @@ impl App {
                 continue;
             }
             c.tex = Some(c.video.frame(frame, size));
+            if !c.shown && c.video.video_drawn() {
+                c.shown = true;
+                if verbose {
+                    println!("blik: collage cell first frame {}", c.id);
+                }
+            }
             if let Some(t) = c.video.time_pos() {
                 if !c.looped && t + 0.5 < c.furthest {
                     c.looped = true;
@@ -299,8 +308,10 @@ impl App {
     ) -> Option<VideoCell> {
         self.cell_video(id)?;
         if let Some(c) = self.cell_cores.cells.iter().find(|c| c.id == id) {
-            // the core's texture once its video plays; the still until then
-            if let (Some(tex), Some(_)) = (c.tex, c.video.time_pos()) {
+            // the core's texture once it holds a video frame; the still until then (T-277: mpv
+            // reports a position before its first frame, and the texture is black up to that frame:
+            // a page turn beside other work showed the cells black for a second)
+            if let (Some(tex), true) = (c.tex, c.shown) {
                 return Some(VideoCell::Playing(tex));
             }
         }
