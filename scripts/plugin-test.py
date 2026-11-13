@@ -82,6 +82,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.dont_write_bytecode = True  # importing suite_waits leaves no __pycache__ in scripts/
+import launch_ledger  # noqa: E402 - T-241's inventory
 import suite_waits  # noqa: E402
 from suite_waits import frames_after, hold, key_done  # noqa: E402
 KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
@@ -92,6 +93,7 @@ RESULTS = []
 
 def check(name, ok, detail=""):
     RESULTS.append((name, bool(ok)))
+    launch_ledger.check()
     print(f"{'PASS' if ok else 'FAIL'}  {name}{('  -- ' + detail) if detail and not ok else ''}", flush=True)
     return ok
 
@@ -111,6 +113,7 @@ class Blik:
         self.proc = subprocess.Popen([str(BLIK), "--verbose", *args], env=env, cwd=SCRATCH,
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                      start_new_session=True)
+        launch_ledger.started(self.proc.pid, "blik")
         threading.Thread(target=self._pump, daemon=True).start()
 
     def _pump(self):
@@ -987,6 +990,7 @@ def filter_cases(rig, kb, drv):
 
 
 def main():
+    launch_ledger.part("plugin")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
         return 1 if suite_waits.guard_selftest(__file__) else 0
     suite_waits.guard_or_exit(__file__)
@@ -1020,6 +1024,7 @@ def main():
             kb.close()
         rig.down(quiet=True)
     failed = [n for n, ok in RESULTS if not ok]
+    launch_ledger.report(SCRATCH, "plugin")
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} checks PASS" + (f"; FAIL: {len(failed)}" if failed else ""))
     return 1 if failed else 0
 

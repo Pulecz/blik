@@ -1,0 +1,131 @@
+"""T-241's launch ledger: every process a suite starts (blik, mpv, a helper blik), the part it ran in,
+its seconds from the start to the exit, and the checks that ran while it was up. The inventory of
+where a suite's time goes, launch by launch, before checks are merged into fewer launches.
+
+A suite calls `part(name)` as a part begins (a suite without parts: its own name once), `check()` from
+its check function, `started(pid, name)` after each launch, and `part_line(name)` / `report(scratch,
+suite)` to print `launches PART: N, S s, C checks` and write `launches.json` into its scratch folder.
+The exit is read from a pidfd in a thread of its own, which reaps nothing (Popen still waits for its
+child); a launch still up at the report counts to the report's time."""
+
+import json
+import os
+import select
+import threading
+import time
+from pathlib import Path
+
+_lock = threading.Lock()
+_part = ["-"]
+_checks = []
+_rows = []
+_waiters = []
+
+
+def part(name):
+    """The part the next launches run in."""
+    _part[0] = name
+
+
+def check():
+    """A check ran now (called from the suite's check function)."""
+    with _lock:
+        _checks.append(time.monotonic())
+
+
+def started(pid, name):
+    """Process `pid` (`name`: what it is, never a path) was started now; its exit is noted when it comes."""
+    row = {"part": _part[0], "name": name, "t0": time.monotonic(), "t1": None}
+    with _lock:
+        _rows.append(row)
+    try:
+        fd = os.pidfd_open(pid)
+    except OSError:  # gone already: its exit is not known, the report's time stands in
+        return
+
+    def wait():
+        try:
+            select.select([fd], [], [])
+            row["t1"] = time.monotonic()
+        finally:
+            os.close(fd)
+
+    t = threading.Thread(target=wait, daemon=True)
+    t.start()
+    with _lock:
+        _waiters.append(t)
+
+
+def noted(timeout):
+    """Wait until every exit so far is noted, at most `timeout` s (the selftest's; a suite reports as is)."""
+    end = time.monotonic() + timeout
+    with _lock:
+        waiters = list(_waiters)
+    for t in waiters:
+        t.join(max(0.0, end - time.monotonic()))
+
+
+def rows():
+    """Each launch: part, name, seconds up, checks while up (a launch still up counts to now)."""
+    now = time.monotonic()
+    with _lock:
+        got, checks = [dict(r) for r in _rows], list(_checks)
+    for r in got:
+        t1 = r["t1"] if r["t1"] is not None else now
+        r["s"] = round(t1 - r["t0"], 3)
+        r["checks"] = sum(1 for c in checks if r["t0"] <= c <= t1)
+        r["up_at_report"] = r["t1"] is None
+        del r["t0"], r["t1"]
+    return got
+
+
+def part_line(name):
+    """`launches NAME: N, S s, C checks` for the launches started in part `name` (S: their seconds
+    added up, launches that overlap counted each)."""
+    mine = [r for r in rows() if r["part"] == name]
+    s = sum(r["s"] for r in mine)
+    c = sum(r["checks"] for r in mine)
+    return f"launches {name}: {len(mine)}, {s:.1f} s, {c} checks"
+
+
+def report(scratch, suite):
+    """Every part's line, then `launches.json` in `scratch`."""
+    for name in dict.fromkeys(r["part"] for r in rows()):
+        print(part_line(name), flush=True)
+    write(scratch, suite)
+
+
+def write(scratch, suite):
+    """`launches.json` in `scratch`: the suite's name and every launch's row."""
+    Path(scratch).mkdir(parents=True, exist_ok=True)
+    Path(scratch, "launches.json").write_text(json.dumps({"suite": suite, "launches": rows()}, indent=1) + "\n")
+
+
+def selftest():
+    """Two launches of `sleep` and two checks: the seconds, the checks per launch, the parts and the file."""
+    import subprocess  # noqa: PLC0415
+    import tempfile  # noqa: PLC0415
+
+    part("a")
+    p = subprocess.Popen(["sleep", "0.2"])
+    started(p.pid, "sleep")
+    check()
+    p.wait()
+    part("b")
+    q = subprocess.Popen(["sleep", "0.05"])
+    started(q.pid, "sleep")
+    q.wait()
+    noted(2.0)
+    check()
+    got = rows()
+    ok = (len(got) == 2 and got[0]["part"] == "a" and got[0]["checks"] == 1 and 0.15 < got[0]["s"] < 1.0
+          and got[1]["part"] == "b" and got[1]["checks"] == 0 and not any(r["up_at_report"] for r in got))
+    with tempfile.TemporaryDirectory() as d:
+        report(d, "selftest")
+        ok = ok and json.loads(Path(d, "launches.json").read_text())["suite"] == "selftest"
+    print("launch_ledger selftest:", "PASS" if ok else f"FAIL {got}")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(selftest())

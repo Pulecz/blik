@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0327 | 2026-11-13 | T-241 preparation: the launch ledger, each suite's launches with their part, seconds and checks, `launches PART: N, S s, C checks` and `launches.json`; the inventory from 0.6.96's installed-test | (this) | D-290, D-300 |
 | 0326 | 2026-11-13 | T-268: B-76's "waits after a seek" came 1-2 ms before the core's `quit` each, the close's free (T-267) after the bench's last seek; 0.6.95 6 of 12 AV1 / HEVC 10-bit runs, the fix 0 of 12, B-76's command 0 of 24 (B-77) | (this) | B-77 |
 | 0325 | 2026-11-13 | T-267: a close froze the render context while vo_libmpv waited in `flip_page` for a render only the closing thread could do (0.6.95: 6 of 10 quits 259 ms, mpv 31); now `vid=no` first, the vo's frames taken undrawn until `vo-configured` is false, then the free: 0 of 10, median 55 ms | (this) | D-243 |
 | 0324 | 2026-11-13 | T-270: a tile's 50000-file list held the window thread 0.55 s at each start (one `loadfile` call per file); the files after the first now go to the tile's calls thread in order, a list number drops a replaced list's leftovers; no start gap, the first picture's median 0.173 s against a 3-line list's 0.166 | (this) | D-243, D-310 |

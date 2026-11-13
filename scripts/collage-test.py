@@ -368,6 +368,7 @@ def run(rig, kb):
 
 
 def main():
+    ct.launch_ledger.part("collage")
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
         return 1 if suite_waits.guard_selftest(__file__) else 0
     suite_waits.guard_or_exit(__file__)
@@ -391,6 +392,7 @@ def main():
             kb.close()
         rig.down(quiet=True)
     failed = [n for n, ok in ct.RESULTS if not ok]
+    ct.launch_ledger.report(SCRATCH, "collage")
     print(f"\n{len(ct.RESULTS) - len(failed)}/{len(ct.RESULTS)} checks PASS"
           + (f"; FAIL: {len(failed)}" if failed else ""))
     return 1 if failed else 0

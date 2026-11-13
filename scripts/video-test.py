@@ -42,6 +42,7 @@ import mpv_ipc  # noqa: E402
 from mpv_ipc import Ipc, cpu_ticks, wait_for  # noqa: E402
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.dont_write_bytecode = True  # importing suite_waits leaves no __pycache__ in scripts/
+import launch_ledger  # noqa: E402 - T-241's inventory
 import suite_waits  # noqa: E402
 from suite_waits import FRAME, frames_after, hold, key_done, key_taken  # noqa: E402,F401
 import bench_sets  # noqa: E402
@@ -69,6 +70,7 @@ def speed_bar(name, host=HOST):
 
 def check(name, ok, detail=""):
     RESULTS.append((name, bool(ok), detail))
+    launch_ledger.check()
     print(f"{'PASS' if ok else 'FAIL'}  {name}{('  -- ' + str(detail)) if detail != '' else ''}", flush=True)
     return ok
 
@@ -76,6 +78,7 @@ def check(name, ok, detail=""):
 class Proc(mpv_ipc.Proc):
     def __init__(self, argv, env):
         super().__init__(argv, env, cwd=SCRATCH)
+        launch_ledger.started(self.proc.pid, Path(argv[0]).name)
 
 
 # D-290: a check waits on the event it reads, never a fixed sleep standing in for it; the waits are
@@ -7187,10 +7190,14 @@ def main():
         for name, _why in run:
             part = parts[name]
             t0 = time.monotonic()
+            launch_ledger.part(name)
             try:
                 part()
             except Exception as e:  # noqa: BLE001 - a FAIL row, the next part still runs
                 check("a part ran to the end", False, f"{type(e).__name__}: {e}")
+            # T-241: the part's launches, before its time line (a parallel run's parent prints a child's
+            # block at that line)
+            print(launch_ledger.part_line(name), flush=True)
             print(f"part {name}: {time.monotonic() - t0:.0f} s", flush=True)
     finally:
         if kb:
@@ -7200,6 +7207,7 @@ def main():
         if not slot:  # a parallel run's rigs are the parent's to take down
             rig.down(quiet=True)
     failed = [(n, d) for n, ok, d in RESULTS if not ok]
+    launch_ledger.write(SCRATCH, "video")
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} checks PASS" + (f"; FAIL: {len(failed)}" if failed else ""))
     # T-228: each FAIL again with its numbers, so a long run's summary says what missed by how much
     for n, d in failed:
