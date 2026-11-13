@@ -366,6 +366,9 @@ the socket's `time-pos` on clip screens is the screen's. 0.6.93's package FAILed
 video suite (a kept frame filed under the next number: the barrier met on a redraw, as mpv sets `time-pos`
 before it queues the frame); the frame number known by construction (D-312, journal 0321) = 0.6.94; 0.6.93
 never tagged, never installed.
+a media library organizer's tile shows rectangles on black after next / previous (T-269): not reproduced headless
+(`PARTS=codecswitch`, 270 of 270 switches lit on 0.6.94); a tile's log now samples each file and
+logs render gaps (journal 0322) = 0.6.95 for H-137; a 50000-file list holds a start 0.5 s (T-270).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
