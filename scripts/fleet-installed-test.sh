@@ -63,9 +63,10 @@ set -e
 for f in "$dest/$R"/bench/scratch/installed-test-*.out; do
     [ -f "$f" ] && grep -E '^FAIL  .* -- ' "$f" | awk '!seen[$0]++' | sed 's/^/  /'
 done
-# a part's grabs at a FAIL (the parts' own synthetic clips), for a look here
-for f in "$dest/$R"/bench/scratch/video/*/*.ppm; do
-    [ -f "$f" ] && echo "  grab: $f"
-done
+# a part's grabs at a FAIL (the parts' own synthetic clips), for a look here; a parallel run's rig keeps its
+# own scratch one level deeper (video/rK/PART/*.ppm, T-248), so at any depth
+if [ -d "$dest/$R/bench/scratch/video" ]; then
+    find "$dest/$R/bench/scratch/video" -xdev -type f -name '*.ppm' | sort | sed 's/^/  grab: /'
+fi
 echo "CHECK $([ "$rc" = 0 ] && echo ok || echo FAIL): the suites on $host, rc $rc, $(( $(date +%s) - t0 )) s by the clock"
 exit "$rc"
