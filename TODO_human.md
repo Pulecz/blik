@@ -22,6 +22,17 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
+- **H-138** (2026-11-13, T-271, T-270, T-267) Install blik 0.6.96, then play a media library organizer with several
+  tiles while its script waits. Three changes: the focused tile (outline, and the sound with
+  `tile_sound = "focused"`) now follows the mouse pointer without a click, a click still does what
+  it did (`[video] tile_focus = "click"` in blik's config.toml brings back the old way); a tile's
+  ~50000-file list no longer freezes the tiles window for half a second at each start; closing a
+  tile or quitting no longer waits 0.2 s for a frame. The script checks the version, waits while
+  you play, asks two yes / no questions (did the outline follow the pointer; did a click on a
+  picture tile still work) and counts lines in a media library organizer's tile logs (numbers only).
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.96-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h138.sh`
+  Report back: "done", plus anything that looked wrong.
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
