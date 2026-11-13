@@ -26,6 +26,9 @@ T-257's targeted mpv reading (T-258 in it) and spike S31's step back (T-259); af
 the hybrid (T-260's design: blik's own libav + libplacebo path for the compare, the grid's flips
 and the sheets; libmpv keeps the view, the tiles and a media library organizer), then the whole-mpv reading (T-261).
 Every video path speaks mpv's protocol (D-307).
+D-308 / D-309 (2026-11-13): before the release also T-264 (the first video frame) and T-266 (the
+clip compare's frame ring, 512 MiB by default); T-265 (a Mesa report) after it; DESIGN 32 ruled at
+the release.
 
 Next (D-158, 2026-10-13): T-081 big-JPEG first paint -> T-082 JPEG XL decoder spike + T-083
 WebP through libwebp -> spike S22, libmpv inside blik (T-104, D-164) -> the plugin line

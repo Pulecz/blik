@@ -353,6 +353,10 @@ plain tile's texture resized in place before libmpv's first frame (now a new one
 D-306: before the public release no libmpv rewrite; T-257's targeted mpv reading (T-258 in it) and
 spike S31's step back (T-259) now, the hybrid's design (T-260) now and its build after the release,
 then the whole-mpv reading (T-261); mpv's protocol on every video path, `blik-*` extensions (D-307).
+S31 FAIL (journal 0317): a step back only as fast as forward over frames already drawn; the caveat in DESIGN 27.
+The analysis (journal 0318, B-74, B-75): blik's first video frame 503 against mpv's 137 ms, vo_libmpv waiting
+for blik's render (T-264); T-258's black needs vaapi on radeonsi (T-265). D-308 the frame ring (T-266) and
+T-264 before the release, T-265 after, DESIGN 32 ruled at the release (D-309).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.
