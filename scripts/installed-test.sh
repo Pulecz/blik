@@ -14,6 +14,8 @@
 # VIDEO=all runs every part.
 # Each suite has a time budget per box (T-238, scripts/suite-budgets.txt): a suite past it FAILs, a suite
 # with no row for this box refuses before the first run; BUDGET=N sets every budget to N s.
+# The video suite runs first; the others after it side by side, one per lane, their timing checks alone
+# after (T-276, D-314, scripts/suite-lanes.py; LANES=N sets the lanes), with their phase's own budget.
 # PARTS=a,b runs those video parts only (a feature's own check on a fleet box): no pass is marked.
 # BARS=name=ms sets a speed bar for the run (D-295, scripts/speed-bars.txt; the watched failure).
 # usage, from the repo root: [VIDEO=auto|1|all|0] [SUITES="chrome ..."] [DRY=1] [FLEET=testpc|0] [FORCE_FLEET=1]
@@ -92,15 +94,30 @@ budget() {
     if [ -n "$BUDGET" ]; then echo "$BUDGET"; return; fi
     awk -v h="$host" -v s="$1" '$1 == h && $2 == s { print $3 }' scripts/suite-budgets.txt
 }
+# T-276 (D-314): the video suite runs first, on its own rigs; the other suites after it side by side
+# (scripts/suite-lanes.py), whose phase has its own budget, the `lanes` row.
 total_budget=0
+lanesuites=
 for t in $suites; do
     b=$(budget "$t")
     if [ -z "$b" ]; then
         echo "CHECK FAIL: no budget for the $t suite on $host in scripts/suite-budgets.txt (T-238): add its row"
         exit 2
     fi
-    total_budget=$(( total_budget + b ))
+    if [ "$t" = video ]; then
+        total_budget=$(( total_budget + b ))
+    else
+        lanesuites="$lanesuites $t"
+    fi
 done
+if [ -n "$lanesuites" ]; then
+    b=$(budget lanes)
+    if [ -z "$b" ]; then
+        echo "CHECK FAIL: no budget for the lanes on $host in scripts/suite-budgets.txt (T-276): add its row"
+        exit 2
+    fi
+    total_budget=$(( total_budget + b ))
+fi
 # the rig's own load check before the first suite: a busy box stops here, not after ten minutes. Busy, the suites
 # run on a fleet box instead (T-239, D-294): FLEET=testpc (the default) names it, FLEET=0 stops here; FLEET=testpc
 # with FORCE_FLEET=1 sends them there even when this box is free.
@@ -121,6 +138,7 @@ rm -rf bench/scratch/launches
 fail=0
 total=0
 for t in $suites; do
+    [ "$t" = video ] || continue
     out="bench/scratch/installed-test-$t.out"
     echo "== $t-test (blik $v)"
     t0=$(date +%s)
@@ -151,12 +169,21 @@ for t in $suites; do
         echo "NOTE: the video suite took over 5 minutes: trim it or ask the owner (D-231)"
     fi
 done
+# T-276: the other suites side by side, then their timing checks alone; each suite's lines printed whole when
+# it ends; the script checks each suite's budget and the phase's against the `lanes` row
+if [ -n "$lanesuites" ]; then
+    t0=$(date +%s)
+    # the suites' names split on purpose
+    # shellcheck disable=SC2086
+    python -I -u scripts/suite-lanes.py "$blik" "$since" $lanesuites || fail=1
+    total=$(( total + $(date +%s) - t0 ))
+fi
 echo "suites: $total s of $total_budget s on $host"
 if [ "$fail" = 0 ]; then
     date '+%Y-%m-%d %H:%M' > "$mark"
     echo "$suites" > "$mark.suites"
     for t in $suites; do
-        rm -f "bench/scratch/installed-test-$t.out"
+        rm -f "bench/scratch/installed-test-$t.out" "bench/scratch/installed-test-$t-timed.out"
     done
 fi
 rm -rf bench/scratch/chrome bench/scratch/dialog

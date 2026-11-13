@@ -89,6 +89,9 @@ KIT = Path(os.environ.get("BENCH_KIT", ROOT.parent / "bench_kit"))
 SCRATCH = ROOT / "bench" / "scratch" / "plugin"
 BLIK = Path(os.environ.get("BLIK", ROOT / "target" / "release" / "blik")).absolute()
 RESULTS = []
+# D-314 (T-276): installed-test runs the suites side by side with SUITE_TIMED=skip, then the timing checks
+# alone with SUITE_TIMED=only: here sharpness_cases (X: the window thread's work per frame during the pass)
+TIMED = os.environ.get("SUITE_TIMED", "all")
 
 
 def check(name, ok, detail=""):
@@ -472,7 +475,8 @@ def run(rig, kb):
     soft.save(steps / "b-soft.png")
     peaking("S", "", rig, kb, drv, steps / "a-sharp.png")
     peaking("T", "[plugins]\npeaking = false\n", rig, kb, drv, steps / "a-sharp.png")
-    sharpness_cases(rig, kb, drv)
+    if TIMED != "skip":  # D-314: X is a timing bar, run alone after the parallel phase
+        sharpness_cases(rig, kb, drv)
 
 def ipc(sock, *command):
     """One request over blik's mpv-style socket; its reply."""
@@ -1102,6 +1106,9 @@ def main():
     if " wasm" not in version:
         print(f"{BLIK} has no `wasm` feature: {version.strip()}", file=sys.stderr)
         return 2
+    if TIMED not in ("all", "skip", "only"):
+        print(f"SUITE_TIMED must be all, skip or only, not {TIMED!r}", file=sys.stderr)
+        return 2
     sys.path.insert(0, str(KIT))
     from bench_kit import rig as kit_rig  # noqa: PLC0415
     from bench_kit.vkbd import VirtualKeyboard  # noqa: PLC0415
@@ -1111,7 +1118,9 @@ def main():
     kb = None
     try:
         kb = VirtualKeyboard(rig.driver_env())
-        if os.environ.get("CASES") == "list":
+        if TIMED == "only":
+            sharpness_cases(rig, kb, rig.driver_env())
+        elif os.environ.get("CASES") == "list":
             list_cases(rig, kb, rig.driver_env())
         elif os.environ.get("CASES") == "brisque":
             brisque_cases(rig, kb)

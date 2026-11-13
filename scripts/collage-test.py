@@ -41,6 +41,9 @@ sys.path.insert(0, str(ROOT / "bench"))
 from mpv_ipc import Ipc as EventIpc  # noqa: E402 - a second client that records the events (T-158)
 SCRATCH = ROOT / "bench" / "scratch" / "collage"
 ct.SCRATCH = SCRATCH  # Screen writes its shots here
+# D-314 (T-276): installed-test runs the suites side by side with SUITE_TIMED=skip, then the timing checks
+# alone with SUITE_TIMED=only: here the CPU of a slideshow with the bar
+TIMED = os.environ.get("SUITE_TIMED", "all")
 
 COLOURS = [(220, 40, 40), (40, 200, 40), (40, 40, 220), (220, 220, 40), (40, 220, 220), (220, 40, 220),
            (240, 140, 20), (120, 60, 200), (20, 120, 60), (200, 120, 160), (100, 100, 100),
@@ -87,6 +90,55 @@ def bar_length(screen):
 def cpu_ticks(pid):
     fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
     return int(fields[11]) + int(fields[12])  # utime + stime
+
+
+def two_pictures(rig):
+    """The fade's and the bar's folder: a red and a blue picture."""
+    from PIL import Image  # noqa: PLC0415
+    two = SCRATCH / "rig" / "two"
+    if two.exists():
+        rig.scratch_rmtree(two)
+    two.mkdir(parents=True)
+    Image.new("RGB", (600, 400), (230, 30, 30)).save(two / "a.png")
+    Image.new("RGB", (600, 400), (30, 30, 230)).save(two / "b.png")
+    return two
+
+
+def bar_cpu(env, rt, two, kb, started, never_pct):
+    """The CPU of a slideshow with the bar (no fade), against the fade run's without it when measured (a
+    timing bar: alone after the parallel phase, D-314)."""
+    bar = SCRATCH / "bar.toml"
+    bar.write_text('[view]\nslideshow_secs = 1\nslideshow_progress = "always"\n')
+    sock3 = rt / "blik-bar.sock"
+    g = Blik(env, f"--input-ipc-server={sock3}", "--config", str(bar), str(two))
+    started.append(g)
+    ipc3 = Ipc(sock3)
+    wait_for(lambda: ipc3.get("focused") is True)
+    if ipc3.get("focused") is not True:
+        raise RuntimeError("bar window not focused - no key sent")
+    n0 = len(g.out)
+    kb.tap("s")
+    key_done(g, n0, 1.5)  # the slideshow started
+    t0 = (cpu_ticks(g.proc.pid), time.monotonic())
+    hold(4.0, "measured: the CPU share over 4 s of the slideshow")
+    bar_pct = (cpu_ticks(g.proc.pid) - t0[0]) / os.sysconf("SC_CLK_TCK") / (time.monotonic() - t0[1]) * 100
+    without = f"{never_pct:.1f} %" if never_pct is not None else "not measured alone"
+    check(f"CPU of a slideshow: {bar_pct:.1f} % with the bar, {without} without (fade on)",
+          bar_pct < 25.0, f"{bar_pct:.1f} %")
+    ipc3.s.sendall(b'{"command":["quit"],"request_id":903}\n')
+    wait_for(lambda: g.proc.poll() is not None, 5.0)
+
+
+def timed_only(rig, kb):
+    """SUITE_TIMED=only (D-314): the slideshow's CPU with the bar, alone."""
+    env = rig.env_for("blik-collage", fresh=True)
+    rt = Path(env["XDG_RUNTIME_DIR"])
+    started = []
+    try:
+        bar_cpu(env, rt, two_pictures(rig), kb, started, None)
+    finally:
+        for p in started:
+            p.stop()
 
 
 def run(rig, kb):
@@ -293,13 +345,7 @@ def run(rig, kb):
         fade = SCRATCH / "fade.toml"
         fade.write_text('[view]\nslideshow_secs = 1\nslideshow_transition = "fade"\nslideshow_fade_ms = 1500\n'
                         'slideshow_progress = "never"\n')
-        two = SCRATCH / "rig" / "two"
-        if two.exists():
-            rig.scratch_rmtree(two)
-        two.mkdir(parents=True)
-        from PIL import Image  # noqa: PLC0415
-        Image.new("RGB", (600, 400), (230, 30, 30)).save(two / "a.png")
-        Image.new("RGB", (600, 400), (30, 30, 230)).save(two / "b.png")
+        two = two_pictures(rig)
         sock2 = rt / "blik-fade.sock"
         f = Blik(env, f"--input-ipc-server={sock2}", "--config", str(fade), str(two))
         started.append(f)
@@ -315,32 +361,15 @@ def run(rig, kb):
         c = screen2.at(screen2.x + screen2.w / 2, screen2.y + screen2.h / 2)
         check("fade: half way, the centre is a blend of red and blue", c[0] > 60 and c[2] > 60, str(c))
         check('slideshow_progress = "never": no bar while the slideshow runs', bar_length(screen2) == 0)
-        cpu_never = (cpu_ticks(f.proc.pid), time.monotonic())
-        hold(4.0, "measured: the CPU share over 4 s of the slideshow")
-        never_pct = (cpu_ticks(f.proc.pid) - cpu_never[0]) / os.sysconf("SC_CLK_TCK") / (time.monotonic() - cpu_never[1]) * 100
+        never_pct = None
+        if TIMED != "skip":  # D-314: the CPU shares are timing; the parallel phase leaves them out
+            cpu_never = (cpu_ticks(f.proc.pid), time.monotonic())
+            hold(4.0, "measured: the CPU share over 4 s of the slideshow")
+            never_pct = (cpu_ticks(f.proc.pid) - cpu_never[0]) / os.sysconf("SC_CLK_TCK") / (time.monotonic() - cpu_never[1]) * 100
         ipc2.s.sendall(b'{"command":["quit"],"request_id":902}\n')
         wait_for(lambda: f.proc.poll() is not None, 5.0)
-
-        # the CPU of a slideshow with the bar (no fade), against the fade run's without it
-        bar = SCRATCH / "bar.toml"
-        bar.write_text('[view]\nslideshow_secs = 1\nslideshow_progress = "always"\n')
-        sock3 = rt / "blik-bar.sock"
-        g = Blik(env, f"--input-ipc-server={sock3}", "--config", str(bar), str(two))
-        started.append(g)
-        ipc3 = Ipc(sock3)
-        wait_for(lambda: ipc3.get("focused") is True)
-        if ipc3.get("focused") is not True:
-            raise RuntimeError("bar window not focused - no key sent")
-        n0 = len(g.out)
-        kb.tap("s")
-        key_done(g, n0, 1.5)  # the slideshow started
-        t0 = (cpu_ticks(g.proc.pid), time.monotonic())
-        hold(4.0, "measured: the CPU share over 4 s of the slideshow")
-        bar_pct = (cpu_ticks(g.proc.pid) - t0[0]) / os.sysconf("SC_CLK_TCK") / (time.monotonic() - t0[1]) * 100
-        check(f"CPU of a slideshow: {bar_pct:.1f} % with the bar, {never_pct:.1f} % without (fade on)",
-              bar_pct < 25.0, f"{bar_pct:.1f} %")
-        ipc3.s.sendall(b'{"command":["quit"],"request_id":903}\n')
-        wait_for(lambda: g.proc.poll() is not None, 5.0)
+        if TIMED != "skip":
+            bar_cpu(env, rt, two, kb, started, never_pct)
 
         # an image set file: its list, in its order
         st = SCRATCH / "rig" / "pics" / "SET.toml"
@@ -372,6 +401,9 @@ def main():
     if os.environ.get("SELFTEST"):  # D-290's guard, watched failing on planted sleeps
         return 1 if suite_waits.guard_selftest(__file__) else 0
     suite_waits.guard_or_exit(__file__)
+    if TIMED not in ("all", "skip", "only"):
+        print(f"SUITE_TIMED must be all, skip or only, not {TIMED!r}", file=sys.stderr)
+        return 2
     if not BLIK.exists():
         print(f"no {BLIK}: run `cargo build --release` first", file=sys.stderr)
         return 2
@@ -384,7 +416,10 @@ def main():
     kb = None
     try:
         kb = VirtualKeyboard(rig.driver_env())
-        run(rig, kb)
+        if TIMED == "only":
+            timed_only(rig, kb)
+        else:
+            run(rig, kb)
     except Exception as e:  # noqa: BLE001 - reported as a FAIL, the rig still goes down
         check("the test ran to the end", False, f"{type(e).__name__}: {e}")
     finally:

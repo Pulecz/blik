@@ -3,6 +3,8 @@
 # The video suite: D-290's 150 s (desktop 160 s until T-241's merged launches, D-300); every other
 # suite its own run's time + 25 %, rounded up.
 # A box's numbers are its own (bench_kit's fleet rule): each box's rows come from its own run.
+# `lanes` (T-276, D-314): the wall time of the non-video suites side by side, their timing checks alone
+# included; until T-241's three runs measure it, the sum of those suites' rows (one after another).
 # desktop (Ryzen 9 9950X3D, 32 threads, 4 video rigs): the 0.6.86 package's run of 2026-11-11 12:23, its
 # encodes paused (journal 0302), + 25 %
 # box    suite    seconds
@@ -13,6 +15,7 @@ desktop   compare  13
 desktop   collage  40
 desktop   chrome   18
 desktop   dialog   40
+desktop   lanes    229
 # testpc (Ryzen 7 5800X3D, 16 threads, 2 video rigs): its fleet runs of 2026-11-11 + 25 %, rounded up
 testpc   video    282
 testpc   plugin   100
@@ -21,3 +24,4 @@ testpc   compare  17
 testpc   collage  42
 testpc   chrome   19
 testpc   dialog   38
+testpc   lanes    261

@@ -21,6 +21,7 @@ Index and charter for the per-entry design journal in docs/journal/. Newest firs
 ## Index
 | #    | date       | title                    | commits | decisions / DESIGN refs |
 |------|------------|--------------------------|---------|-------------------------|
+| 0331 | 2026-11-13 | T-276: chrome, dialog, plugin, ipc, compare and collage side by side after the video suite (`scripts/suite-lanes.py`, one lane per 8 threads, longest budget first, each suite's lines printed whole at its exit), the timing checks alone after (`SUITE_TIMED`); 55 s against 152, 564 checks the same | (this) | D-314 |
 | 0330 | 2026-11-13 | T-275: containers' plays and tool runs on one viewer (`loadfile ... replace`, its own time-pos seen under then past the mark), 16 -> 2 launches, 14 of 14; viewtile, tilehttp, collagevideo and arustiles kept: their launches are what they test | (this) | D-314 |
 | 0329 | 2026-11-13 | T-274: the suites' 786 check sites read for overlaps (same text, near text per suite, shared terms; `scripts/check-overlaps.py`): every candidate another input, mode or path, so no drop; the per-launch guards go only with merged launches | (this) | D-314 |
 | 0328 | 2026-11-13 | T-273: plugin-test's 19 one-picture cases share two launches (`info_walk`: every plugin kind's line before the next picture; the switched-off group checked over the whole output); 32 -> 15 launches, 65 -> 34 s, 147 -> 115 checks (the merged cases' own start checks); chrome-test's 12 launches all start-time cases, kept | (this) | D-314 |
