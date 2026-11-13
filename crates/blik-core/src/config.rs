@@ -230,6 +230,11 @@ const CACHE_MB_RANGE: std::ops::RangeInclusive<i64> = 32..=4096;
 /// Default ceiling on one picture's decoded pixels in MiB (`[perf] decode_max_mb`, D-202): 2048 = a
 /// 536 MP picture as RGBA. blik's own, in place of the image crate's 512 MiB, which refused a 216 MP PNG.
 pub const DEFAULT_DECODE_MAX_MB: usize = 2048;
+/// `[video] clip_back_frames_mib`'s default (D-308): 16 frames at a 4K window, 64 at 1080p.
+pub const DEFAULT_CLIP_BACK_FRAMES_MIB: usize = 512;
+/// Accepted range for `[video] clip_back_frames_mib`: 0 keeps none; 1 TiB is a sanity cap.
+const CLIP_BACK_FRAMES_MIB_RANGE: std::ops::RangeInclusive<i64> = 0..=1_048_576;
+
 /// Accepted range for `[perf] decode_max_mb`: 256 MiB holds a 67 MP picture; 65536 is a sanity cap.
 const DECODE_MAX_MB_RANGE: std::ops::RangeInclusive<i64> = 256..=65536;
 /// Default slideshow auto-advance interval, seconds (`[view] slideshow_secs`).
@@ -490,6 +495,9 @@ pub struct LoadedConfig {
     /// `[video] clip_framedrop` (default "no"; T-217, D-296): mpv's `framedrop` on clip screens' cores;
     /// "no" shows a late frame late instead of skipping it, "vo" is mpv's own default.
     pub video_clip_framedrop: &'static str,
+    /// `[video] clip_back_frames_mib` (default 512, 0 = off; T-266, D-308): the video memory clip
+    /// screens' tiles share for the frames they keep, so a step back to one shows it at once.
+    pub video_clip_back_frames_mib: usize,
     /// `[grid] video_slideshow` (default selected; T-139, D-224): which video cell flips through
     /// its keyframes.
     pub grid_video_slideshow: GridSlideshow,
@@ -596,6 +604,7 @@ impl LoadedConfig {
             video_tile_sound: TileSound::Focused,
             video_tile_fill_pause: true,
             video_clip_framedrop: "no",
+            video_clip_back_frames_mib: DEFAULT_CLIP_BACK_FRAMES_MIB,
             grid_video_slideshow: GridSlideshow::Selected,
             plugins_ipc: true,
             ipc_server_auto: false,
@@ -823,6 +832,7 @@ const KNOWN_TABLES: &[(&str, &[&str])] = &[
             "tile_sound",
             "tile_fill",
             "clip_framedrop",
+            "clip_back_frames_mib",
         ],
     ),
     ("grid", &["video_slideshow"]),
@@ -1131,6 +1141,15 @@ pub fn parse(text: &str, label: &str) -> LoadedConfig {
     } else {
         "no"
     };
+    cfg.video_clip_back_frames_mib = section_integer(
+        &table,
+        "video",
+        "clip_back_frames_mib",
+        &CLIP_BACK_FRAMES_MIB_RANGE,
+        DEFAULT_CLIP_BACK_FRAMES_MIB,
+        label,
+        w,
+    );
     cfg.grid_video_slideshow = grid_slideshow_from_toml(&table, label, w);
     cfg.ipc_server_auto =
         section_choice(&table, "ipc", "server", &["off", "auto"], "off", label, w) == "auto";
@@ -3265,6 +3284,19 @@ mod tests {
         assert!(vo.video_clip_framedrop == "vo" && vo.warnings.is_empty());
         let bad = parse("[video]\nclip_framedrop = \"decoder\"\n", "t");
         assert!(bad.video_clip_framedrop == "no" && !bad.warnings.is_empty());
+        // T-266 (D-308): the frame ring's budget, 512 MiB by default, 0 off, larger allowed
+        assert_eq!(cfg.video_clip_back_frames_mib, 512);
+        for (text, want, warns) in [
+            ("0", 0, false),
+            ("4096", 4096, false),
+            ("-1", 512, true),
+            ("\"lots\"", 512, true),
+            ("2000000", 512, true),
+        ] {
+            let c = parse(&format!("[video]\nclip_back_frames_mib = {text}\n"), "t");
+            assert_eq!(c.video_clip_back_frames_mib, want, "{text}");
+            assert_eq!(!c.warnings.is_empty(), warns, "{text}: {:?}", c.warnings);
+        }
         // T-170's two (D-229)
         for (name, kind) in [
             ("centre", crate::collage::Layout::Centre),

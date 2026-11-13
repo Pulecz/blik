@@ -4708,6 +4708,8 @@ _TILES = ["crates/blik/src/video_tiles.rs", "crates/blik/src/video_tiles/clip_tr
           "crates/blik/src/video_tiles/clip_view.rs",
           "crates/blik/src/tile_into.rs", _VIDEO]
 _TOOLS = ["crates/blik-core/src/videotools.rs", _MAIN]
+# T-266: the clip tiles' frame ring
+_RING = "crates/blik/src/video/ring.rs"
 def signal_part(rig):
     """T-204: SIGTERM, SIGINT and SIGHUP end blik as q does. A 2-tile blik with a scratch script that writes a
     file at mpv's `shutdown` event in each core: after the signal both cores wrote and blik exits 0 (0.6.81
@@ -5821,6 +5823,153 @@ def clipsync_part(rig, kb):
           f"framedrop=vo {drops_seen.get('vo')} (D-296: reported, not judged)", flush=True)
 
 
+def clipback_part(rig, kb):
+    """T-266 (D-308, D-311): a clip screen's frame ring. One screen of two band clips (the source and a CRF 35
+    encode) under a 64 MiB budget, a few frames a tile at the rig's window: the ring's size is the budget over
+    the tiles and one frame's bytes. Paused, as many `.` as the ring holds go through the barrier; then each
+    `,` within the ring is shown from it (blik's step line names both tiles from the ring), every tile's band
+    on the frame blik names, key to screen by the median within 1.25x of a step forward; the next `,`, past
+    the ring, lands through the barrier's exact seek. Played about a second and paused, the frames counted
+    while playing (D-311's keys) step back from the ring with every band right. A zoom drops the kept
+    frames: the screen walks to its frame through the barrier. Every ring line's bytes stay within the
+    budget."""
+    drv = rig.driver_env()
+    folder = SCRATCH / "clipback"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    band_clip(folder / "src.mkv", 16)
+    band_clip(folder / "c35.mkv", 35)
+    screens = folder / "screens.txt"
+    screens.write_text("src.mkv\tsource\nc35.mkv\tCRF 35\n")
+    budget_mib = 64
+    cfg = str(config("clipback", f'\n[video]\nat_end = "stay"\nclip_back_frames_mib = {budget_mib}\n'))
+    sock = folder / "clipback.sock"
+    env = rig.env_for("blik-video-clipback", fresh=True)
+    step_pat = re.compile(r"blik: clip transport (\w+): spread (\S+) frames, \d+ ms( \(not met\))?, frame (\d+)"
+                          r"(, kept: (\d+) tiles from the ring)?")
+
+    def tap(b, k):
+        if not has_focus(drv, b):
+            raise RuntimeError(f"clipback: blik is not focused - {k} not sent")
+        n0 = len(b.out)
+        t0 = time.monotonic()
+        kb.tap(k)
+        return n0, t0
+
+    def op_done(b, n0, name, timeout=10):
+        """The op's line after n0: (spread, frame, met, tiles from the ring or None), or None."""
+        got = []
+
+        def seen():
+            for x in b.out[n0:]:
+                m = step_pat.match(x)
+                if m and m.group(1) == name:
+                    got.append((m.group(2), int(m.group(4)), m.group(3) is None,
+                                int(m.group(6)) if m.group(6) else None))
+                    return True
+            return False
+        wait_for(seen, timeout)
+        return got[0] if got else None
+
+    def bands(b):
+        wx, wy, ww, wh = window_rect(drv, b.proc.pid)
+        g = pixels(drv, wx, wy, ww, wh)
+        return [band_of(g, ww, r) for r in tile_rects(b)[2]]
+
+    def shown_at(b, frame, t0, timeout=3):
+        """(seconds from t0 until every tile's band shows `frame`, None when it never does; the last read)."""
+        last = [None]
+
+        def ok():
+            last[0] = bands(b)
+            return all(v == frame for v in last[0])
+        if not wait_for(ok, timeout):
+            return None, last[0]
+        return time.monotonic() - t0, last[0]
+
+    def steps(b, key, frames, from_ring):
+        """One `key` per frame of `frames`: (key-to-screen seconds of each, the first miss or None). A step's
+        line must name the frame at spread 0, met, from the ring (both tiles) or not, and the bands show it."""
+        took = []
+        for f in frames:
+            n0, t0 = tap(b, key)
+            s = op_done(b, n0, "step")
+            dt, seen = shown_at(b, f, t0)
+            ring_ok = s is not None and (s[3] == 2 if from_ring else s[3] is None)
+            if not (s and s[0] == "0" and s[1] == f and s[2] and ring_ok and dt is not None):
+                return took, (f, s, seen)
+            took.append(dt)
+        return took, None
+
+    b = Proc([str(BLIK), "--verbose", "--config", cfg, "--clip-screens", str(screens),
+              f"--input-ipc-server={sock}"], env)
+    try:
+        wait_for(lambda: len(tile_lines(b, r"blik: tile \d+ up")) == 2 and len(tile_rects(b)[2]) == 2, 20)
+        start = op_done(b, 0, "show", 20)
+        n0, _ = tap(b, "space")
+        p = op_done(b, n0, "pause")
+        made = [re.match(r"blik: clip ring made: (\d+) frames at (\d+)x(\d+) ", x)
+                for x in b.lines("blik: clip ring made: ")][-2:]
+        caps = [(int(m.group(1)), int(m.group(2)), int(m.group(3))) for m in made if m]
+        want_caps = [budget_mib * 1024 * 1024 // 2 // (w * h * 4) for _, w, h in caps]
+        cap = min((c for c, _, _ in caps), default=0)
+        check(f"clipback: each tile's ring holds {budget_mib} MiB over 2 tiles at its target's size (>= 3 frames)",
+              len(caps) == 2 and [c for c, _, _ in caps] == want_caps and cap >= 3, (caps, want_caps, start, p))
+        if not (p and cap >= 3):
+            return
+        frame = p[1]
+        top = frame + cap
+        fwd, miss_f = steps(b, "period", range(frame + 1, top + 1), False)
+        check(f"clipback: {cap} . step every tile forward through the barrier, every band on blik's frame",
+              miss_f is None, (miss_f, frame))
+        back, miss_b = steps(b, "comma", range(top - 1, frame, -1), True)
+        check(f"clipback: {cap - 1} , within the ring are shown from it on both tiles, every band on blik's frame",
+              miss_b is None, (miss_b, top))
+        mf = statistics.median(fwd) if fwd else None
+        mb = statistics.median(back) if back else None
+        ms = lambda xs: [round(x * 1000) for x in xs]  # noqa: E731
+        check("clipback: a step back from the ring reaches the screen within 1.25x of a step forward, by the "
+              "median and the slowest (key to screen)", mf is not None and mb is not None and mb <= 1.25 * mf
+              and max(back) <= 1.25 * max(fwd), ("back", ms(back), "forward", ms(fwd)))
+        _, miss_p = steps(b, "comma", [frame], False)
+        check("clipback: the next , past the ring lands through the barrier's exact seek, every band on its frame",
+              miss_p is None, miss_p)
+        # played about a second: an event on screen (every band 24 frames on), never a fixed sleep
+        n0, _ = tap(b, "space")
+        pl = op_done(b, n0, "play")
+        on = (pl[1] if pl else frame) + 24
+        wait_for(lambda: all(v is not None and v >= on for v in bands(b)), 5)
+        n0, _ = tap(b, "space")
+        p2 = op_done(b, n0, "pause")
+        k = min(cap - 1, 5)
+        at = p2[1] if p2 else -1
+        _, miss_c = steps(b, "comma", range(at - 1, at - 1 - k, -1), True)
+        stopped = b.lines("blik: clip tile ")
+        stopped = [x for x in stopped if " ring count stopped " in x]
+        check(f"clipback: after playing, {k} , step back over the frames counted while playing, from the ring "
+              "on both tiles, every band right (D-311)", p2 is not None and miss_c is None, (miss_c, p2, stopped))
+        # a zoom drops the kept frames: the screen walks to its frame through the barrier, zoomed and back
+        shown = at - k
+        n0, t0 = tap(b, "alt+shift+equal")
+        z = op_done(b, n0, "step")
+        dt, seen = shown_at(b, shown, t0)
+        n1, t1 = tap(b, "alt+BackSpace")
+        dt1, seen1 = shown_at(b, shown, t1)
+        check("clipback: a zoom over frames from the ring walks every tile to that frame through the barrier, "
+              "and Alt+BS keeps it", z is not None and z[1] == shown and z[0] == "0" and z[3] is None
+              and dt is not None and dt1 is not None, (z, seen, seen1, shown))
+        rings = [re.match(r"blik: clip ring (\d+) frames, (\d+) bytes of (\d+) bytes", x)
+                 for x in b.lines("blik: clip ring ") if " made: " not in x]
+        rings = [(int(m.group(2)), int(m.group(3))) for m in rings if m]
+        check("clipback: the rings' bytes never pass the budget",
+              rings and all(u <= cap_b == budget_mib * 1024 * 1024 for u, cap_b in rings),
+              (max(rings) if rings else None, len(rings)))
+        print(f"NOTE  clipback: key to screen, step forward {round(mf * 1000) if mf else None} ms, back from the "
+              f"ring {round(mb * 1000) if mb else None} ms (median); {len(stopped)} count stops", flush=True)
+    finally:
+        b.stop()
+
+
 def clipzoom_part(rig, kb, ptr):
     """T-218: a clip screen's one view and the flash. Screen 1 holds the band source three times and a CRF 35
     encode, paused. Alt++ ten times (2x) and ten more (4x) zoom every tile about its centre: over a grid of
@@ -6154,15 +6303,16 @@ PART_AREAS = {
     "clippick": _TILES + [_MAIN, "crates/blik/src/ipc.rs", "crates/blik-core/src/ipc.rs",
                           "crates/blik-core/src/clip_screens.rs", "crates/blik-core/src/input.rs"],
     "clipsync": _TILES + [_MAIN, "crates/blik/src/ipc.rs", "crates/blik-core/src/clip_screens.rs",
-                          "crates/blik-core/src/config.rs"],
-    "clipzoom": _TILES + [_MAIN, "crates/blik-core/src/clip_screens.rs", "crates/blik-core/src/input.rs"],
+                          "crates/blik-core/src/config.rs", _RING],
+    "clipback": _TILES + [_MAIN, "crates/blik-core/src/clip_screens.rs", "crates/blik-core/src/config.rs", _RING],
+    "clipzoom": _TILES + [_MAIN, "crates/blik-core/src/clip_screens.rs", "crates/blik-core/src/input.rs", _RING],
 }
 # the parts in the order they run; cc0, load, parity, viewmem and onetile only by name (PARTS=)
 PART_ORDER = ("keys", "quiet", "load", "off", "profile", "end", "hint", "fullscreen", "mpvkeys", "riffle",
               "parity", "grid", "gridshow", "loadlist", "vulkan", "slideshow", "slideshow_video", "uosc",
               "tools", "rotated", "containers", "edl", "tiles", "tilesock", "tilehttp", "viewtile", "viewmem",
               "thumbnames", "logfile", "firstframe", "redraw", "arustiles", "onetile", "viewvideo", "tilechurn", "mute", "signal", "info", "tileorder", "tilesize",
-              "tileinfo", "collagevideo", "collageload", "clipscreens", "clippick", "clipsync", "clipzoom", "cc0")
+              "tileinfo", "collagevideo", "collageload", "clipscreens", "clippick", "clipsync", "clipback", "clipzoom", "cc0")
 BY_NAME = ("cc0", "load", "parity", "viewmem", "onetile", "viewvideo")
 
 
@@ -6710,6 +6860,7 @@ def main():
                  "clipscreens": lambda: clipscreens_part(rig, kb),
                  "clippick": lambda: clippick_part(rig, kb),
                  "clipsync": lambda: clipsync_part(rig, kb),
+                 "clipback": lambda: clipback_part(rig, kb),
                  "clipzoom": lambda: clipzoom_part(rig, kb, ptr),
                  "cc0": lambda: cc0_part(rig)}
         # PARTS=grid,end runs only those (a quick rerun while fixing one); cc0, load, parity and viewmem

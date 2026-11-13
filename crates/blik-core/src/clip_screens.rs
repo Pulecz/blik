@@ -292,6 +292,73 @@ pub fn spread(frames: &[Option<i64>]) -> Option<i64> {
     Some(known.iter().max()? - known.iter().min()?)
 }
 
+/// T-266 (D-308): how many frames one clip tile keeps: its share of `budget_mib` over `tiles`, in
+/// copies of `w` x `h` RGBA pixels (4 bytes each). 0 when the budget is off or under one frame.
+pub fn ring_frames(budget_mib: usize, tiles: usize, w: i32, h: i32) -> usize {
+    let frame = u64::from(w.max(0).unsigned_abs()) * u64::from(h.max(0).unsigned_abs()) * 4;
+    if tiles == 0 || frame == 0 {
+        return 0;
+    }
+    let share = (budget_mib as u64) * 1024 * 1024 / tiles as u64;
+    usize::try_from(share / frame).unwrap_or(usize::MAX)
+}
+
+/// D-311: a count of new frames since a barrier's frame still names the frame drawn: no drop since
+/// the barrier, and `time-pos` is the counted frame or the next (mpv names the frame it queues,
+/// which can be the one after the frame drawn).
+pub fn count_holds(counted: i64, pos: Option<i64>, drops_since: i64) -> bool {
+    drops_since == 0 && pos.is_some_and(|p| p == counted || p == counted + 1)
+}
+
+/// The frame numbers a tile's ring holds, by slot (T-266, D-311): where a frame goes and where a kept
+/// one is. The textures behind the slots are the renderer's.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RingKeys {
+    slots: Vec<Option<i64>>,
+}
+
+impl RingKeys {
+    /// An empty ring of `frames` slots.
+    pub fn new(frames: usize) -> RingKeys {
+        RingKeys {
+            slots: vec![None; frames],
+        }
+    }
+
+    pub fn capacity(&self) -> usize {
+        self.slots.len()
+    }
+
+    /// The frames kept now.
+    pub fn kept(&self) -> usize {
+        self.slots.iter().flatten().count()
+    }
+
+    /// The slot holding `frame`, if kept.
+    pub fn slot_of(&self, frame: i64) -> Option<usize> {
+        self.slots.iter().position(|s| *s == Some(frame))
+    }
+
+    /// The slot to write `frame` into, now holding it: its own slot when kept already, else a free
+    /// one, else the slot of the kept frame furthest from it. None for a ring of no slots.
+    pub fn place(&mut self, frame: i64) -> Option<usize> {
+        let i = self
+            .slot_of(frame)
+            .or_else(|| self.slots.iter().position(Option::is_none))
+            .or_else(|| {
+                (0..self.slots.len())
+                    .max_by_key(|&i| self.slots[i].map_or(0, |f| (f - frame).abs()))
+            })?;
+        self.slots[i] = Some(frame);
+        Some(i)
+    }
+
+    /// Nothing kept (a new size, zoom or file); the slots stay.
+    pub fn clear(&mut self) {
+        self.slots.iter_mut().for_each(|s| *s = None);
+    }
+}
+
 /// A clip screen's view op (T-218): mpv's zoom keys, screen-wide.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ViewOp {
@@ -349,6 +416,54 @@ mod tests {
 
     fn labels(s: &Screen) -> Vec<&str> {
         s.iter().map(|c| c.label.as_str()).collect()
+    }
+
+    #[test]
+    fn a_rings_budget_is_shared_by_the_tiles() {
+        // D-308's sizing: 512 MiB holds 16 frames of a 4K window, 64 of a 1080p one
+        assert_eq!(ring_frames(512, 1, 3840, 2160), 16);
+        assert_eq!(ring_frames(512, 1, 1920, 1080), 64);
+        // four tiles of a 1080p window: each a quarter of the window and of the budget
+        assert_eq!(ring_frames(512, 4, 960, 540), 64);
+        assert_eq!(ring_frames(0, 4, 960, 540), 0);
+        assert_eq!(ring_frames(512, 0, 960, 540), 0);
+        assert_eq!(ring_frames(512, 2, 0, 540), 0);
+        // a share under one frame keeps none
+        assert_eq!(ring_frames(1, 6, 3840, 2160), 0);
+    }
+
+    #[test]
+    fn a_count_holds_while_time_pos_is_it_or_the_next_and_nothing_dropped() {
+        assert!(count_holds(100, Some(100), 0));
+        assert!(count_holds(100, Some(101), 0));
+        assert!(!count_holds(100, Some(102), 0));
+        assert!(!count_holds(100, Some(99), 0));
+        assert!(!count_holds(100, None, 0));
+        assert!(!count_holds(100, Some(100), 1));
+    }
+
+    #[test]
+    fn a_ring_fills_free_slots_keeps_a_frame_once_and_drops_the_furthest() {
+        let mut r = RingKeys::new(3);
+        assert_eq!(
+            (r.place(10), r.place(11), r.place(12)),
+            (Some(0), Some(1), Some(2))
+        );
+        assert_eq!(r.kept(), 3);
+        // kept already: the same slot
+        assert_eq!(r.place(11), Some(1));
+        // full: 13 takes 10's slot (the furthest), 9 then takes 13's
+        assert_eq!(r.place(13), Some(0));
+        assert_eq!(r.slot_of(10), None);
+        assert_eq!(r.place(9), Some(0));
+        assert_eq!(
+            (r.slot_of(9), r.slot_of(11), r.slot_of(12)),
+            (Some(0), Some(1), Some(2))
+        );
+        r.clear();
+        assert_eq!((r.kept(), r.capacity()), (0, 3));
+        assert_eq!(r.slot_of(9), None);
+        assert_eq!(RingKeys::new(0).place(5), None);
     }
 
     #[test]

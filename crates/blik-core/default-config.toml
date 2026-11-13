@@ -808,6 +808,10 @@ q = "quit"
 #   width (1/2, 3/5, 2/3, 3/4, 4/5); alt+[ steps back, and from 1/2 returns to the layout, as alt+l does.
 #   `clip_framedrop` is mpv's framedrop on clip screens' tiles (--clip-screens, T-217, D-296): "no"
 #   (default: a late frame shows late, never skipped, as a compare by eye wants) or "vo" (mpv's own).
+#   `clip_back_frames_mib` is the video memory clip screens' tiles share for the frames they drew
+#   (T-266, D-308; 0 = off): a step back to a kept frame shows at once, any other takes an exact seek.
+#   Frames kept = MiB / (window pixels x 4 bytes): 512 (default) holds 16 frames at a 4K window and
+#   64 at 1080p; 2048 or more suits a GPU with 8 GB or more of its own memory.
 # [video]
 # at_end = "next"
 # hint = "once"
@@ -816,6 +820,7 @@ q = "quit"
 # tile_sound = "focused"
 # tile_fill = "pause"
 # clip_framedrop = "no"
+# clip_back_frames_mib = 512
 
 # The grid's videos (T-139, D-224): video_slideshow is which video cell flips through six of its
 #   keyframes, one every 0.7 s: "selected" (default) the cell under the keyboard cursor, "hover" the

@@ -48,6 +48,8 @@ pub(crate) struct TilesCfg {
     pub(crate) fill_pauses: bool,
     /// `[video] clip_framedrop` (T-217, D-296): mpv's `framedrop` on clip screens' cores.
     pub(crate) clip_framedrop: &'static str,
+    /// `[video] clip_back_frames_mib` (T-266, D-308): the clip tiles' kept frames, shared.
+    pub(crate) clip_back_frames_mib: usize,
 }
 
 /// A tile's own mpv flags (T-178, D-232): the window's command line for its first tiles, a helper's
@@ -893,8 +895,10 @@ impl App {
                 tile.files.clone_from(&files);
                 tile.held = None;
                 if let Some(v) = tile.video.as_mut() {
-                    // the new file loads paused at the screen's speed; its old values stop counting
+                    // the new file loads paused at the screen's speed; its old values stop counting,
+                    // and its kept frames are the old file's (T-266)
                     tile.sync.loading(v.loads());
+                    v.ring_clear();
                     v.set_soon("pause", "yes");
                     v.set_soon("speed", &speed);
                     if !v.load_list(&files) {

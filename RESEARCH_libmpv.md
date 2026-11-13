@@ -6,6 +6,8 @@ sections 7-9; 2026-11-02: mpv master's render.h via ffmpeg_'s handoff, section 2
 2026-10-16: S22 measured the bridges on the RX 9070 XT, journal 0167; before: the installed
 mpv 0.41 headers and package, mpv v0.41.0's source in ../mpv_tweaking/sources/mpv, the cargo
 registry; the rest marked UNVERIFIED). Changelog:
+- 2026-11-13: T-266 (D-311): the next-frame flags in use for the frame ring; `time-pos` set from
+  the queued frame (player/video.c:1264) is why it keys by the barrier and a count.
 - 2026-11-13: T-264 (D-310): why a socket's synchronous get at a start waits for the vo (the
   dispatch lock, section 7), and the free's wait (T-267). blik: no line flips.
 - 2026-11-13: T-257 (D-306): mpv's source per issue blik hit (section 7), how mpv steps back
@@ -82,7 +84,8 @@ The owner's four pains with a media library organizer's lists (journal 0152):
   wrong wait "will freeze the mpv core thread forever" [render.h:35-107].
 - **Frame timing parameters:** `MPV_RENDER_PARAM_NEXT_FRAME_INFO`,
   `MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME` and `MPV_RENDER_PARAM_SKIP_RENDERING`
-  [render.h:300-333].
+  [render.h:300-333]. blik: HAVE the next-frame flags (present, redraw, repeat) telling a new
+  frame from a redraw for the clip compare's frame ring (T-266, D-311).
 - **Hardware decode interop:** `MPV_RENDER_PARAM_WL_DISPLAY` ("Wayland display, sometimes
   used for hwdec") [render.h:241-247] and the DRM display parameters [render.h:338-344].
 - **Licence:** Arch's mpv is "GPL-2.0-or-later AND LGPL-2.1-or-later" (pacman -Qi mpv). That
@@ -318,7 +321,7 @@ draw, the thread, the GL context, the pacing.
   mpv's GL state in a context of its own, the smaller rewrite D-306 put after the release; mpvqt
   and ImPlay render off the GUI thread; Celluloid, qimgv and the SDL example render on it, as blik
   does. None plays several cores in step, and none steps back other than through mpv's own
-  `frame-back-step`.
+  `frame-back-step`; blik's clip compare keeps the frames it drew since T-266 (D-311).
 - **Compare tools with their own decoders** (DESIGN 27, SURVEY): pixop/video-compare and
   vivictpp keep a ring of decoded frames per input (vivictpp: 50, workers/DecoderWorker.hh:31)
   and step back by moving a cursor inside it (vivictpp src/workers/FrameBuffer.cc:165-192); a

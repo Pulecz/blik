@@ -360,6 +360,9 @@ T-264 before the release, T-265 after, DESIGN 32 ruled at the release (D-309).
 T-264 done (D-310, journal 0319, B-76): a socket's get waited on the window thread for the core,
 which waited for that thread's render; the core's answers now come from its calls thread, the first
 frame 503 -> 118 ms against mpv's 142 (`PARTS=firstframe`); a close's wait T-267, a seek's T-268.
+T-266 the clip compare's frame ring done (D-311, journal 0320, `PARTS=clipback`): frames named by the
+barrier and counted while playing, a step back from the ring 47 ms key to screen against 87 forward;
+the socket's `time-pos` on clip screens is the screen's.
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

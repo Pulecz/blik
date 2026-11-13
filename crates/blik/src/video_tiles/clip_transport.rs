@@ -38,6 +38,11 @@ pub(crate) struct CoreSync {
     ready: bool,
     /// The core's load count when its screen's file was given: it counts only once past this.
     pub(crate) loads_before: Option<u64>,
+    /// T-266 (D-311): the frame the core drew last, counted on from the last barrier's frame while
+    /// it plays; None when the count stopped (a drop, `time-pos` off the count) or an op runs.
+    count: Option<i64>,
+    /// Its drops total when the count began.
+    drops_at_count: i64,
 }
 
 impl CoreSync {
@@ -48,6 +53,7 @@ impl CoreSync {
         self.drawn_since_op = false;
         self.inflight = None;
         self.ready = false;
+        self.count = None;
     }
 }
 
@@ -67,6 +73,9 @@ pub(crate) struct Transport {
     pub(crate) speed: f64,
     pub(crate) ab: AbLoop,
     op: Option<Barrier>,
+    /// T-266 (D-311): the frame shown from the tiles' rings, the cores paused elsewhere; None when
+    /// every tile shows its core's own frame.
+    kept_at: Option<i64>,
 }
 
 impl Transport {
@@ -85,6 +94,7 @@ impl Default for Transport {
             speed: 1.0,
             ab: AbLoop::Whole,
             op: None,
+            kept_at: None,
         }
     }
 }
@@ -132,9 +142,14 @@ impl App {
     #[cfg(feature = "ipc")]
     pub(crate) fn clip_time_pos(&self) -> Option<f64> {
         let t = self.video_tiles.as_ref()?;
-        t.screens.as_ref()?;
+        let s = t.screens.as_ref()?;
         let tile = t.tiles.iter().find(|x| x.clip == Some(0))?;
-        tile.video.as_ref()?.time_pos()
+        let v = tile.video.as_ref()?;
+        // a frame shown from the rings is where the screen is (T-266)
+        if let Some(k) = s.tr.kept_at {
+            return Some(cs::secs_of(k, v.fps()?));
+        }
+        v.time_pos()
     }
 
     /// Whether clip screens are open (their transport takes mpv's transport keys).
@@ -155,8 +170,9 @@ impl App {
             return false;
         };
         let tr = &mut s.tr;
-        // a key pressed while a barrier runs builds on its target, not on a core still walking there
-        let base = tr.op.as_ref().and_then(|b| b.want).or(pos);
+        // a key pressed while a barrier runs builds on its target, not on a core still walking there;
+        // a frame shown from the rings is where the screen is (T-266)
+        let base = tr.op.as_ref().and_then(|b| b.want).or(tr.kept_at).or(pos);
         let clamp = |f: i64| f.clamp(0, last.unwrap_or(i64::MAX));
         match op {
             Op::SpeedMul(_) | Op::SpeedSet(_) => {
@@ -199,6 +215,14 @@ impl App {
             return true;
         }
         let playing = tr.playing;
+        let op_running = tr.op.is_some();
+        // T-266 (D-311): a paused step every tile has kept, or holds live, shows at once, nothing sent
+        // to mpv
+        if let (Op::Step(d), false, false, Some(b)) = (op, playing, op_running, base) {
+            if self.clip_show_kept(clamp(b + d), verbose) {
+                return true;
+            }
+        }
         let (name, want, then_step, resume) = match op {
             Op::Toggle if playing => ("pause", None, 0, false),
             Op::Toggle => ("play", base, 0, true),
@@ -215,10 +239,10 @@ impl App {
             Op::SeekTo(secs) => ("seek", Some(clamp(cs::frame_of(secs, fps))), 0, playing),
             _ => return true,
         };
-        if name == "pause" && !playing && tr.op.is_none() {
+        if name == "pause" && !playing && !op_running {
             return true;
         }
-        if name == "play" && playing && tr.op.is_none() {
+        if name == "play" && playing && !op_running {
             return true;
         }
         if name == "play" && want.is_none() {
@@ -228,7 +252,56 @@ impl App {
         true
     }
 
-    /// Start an op: every core paused, the barrier armed; `want` None = a pause's snap.
+    /// T-266 (D-311): show frame `want` on every clip tile from what it has, its ring or its core's
+    /// own frame when the core sits there; false, and nothing changed, when a tile has neither.
+    fn clip_show_kept(&mut self, want: i64, verbose: bool) -> bool {
+        let t0 = Instant::now();
+        let budget = self.tiles_cfg.clip_back_frames_mib;
+        let Some(t) = self.video_tiles.as_mut() else {
+            return false;
+        };
+        let has = |x: &crate::video_tiles::Tile| {
+            x.video
+                .as_ref()
+                .is_some_and(|v| x.sync.drawn == Some(want) || v.kept(want))
+        };
+        let clips = t.tiles.iter().filter(|x| x.clip.is_some());
+        if clips.clone().next().is_none() || !clips.clone().all(has) {
+            return false;
+        }
+        let (mut from_ring, mut kept, mut bytes) = (0, 0, 0);
+        for tile in t.tiles.iter_mut().filter(|x| x.clip.is_some()) {
+            let Some(v) = tile.video.as_mut() else {
+                continue;
+            };
+            if tile.sync.drawn == Some(want) {
+                v.show_live();
+            } else if v.show_kept(want) {
+                from_ring += 1;
+            }
+            let (k, b) = v.ring_use();
+            kept += k;
+            bytes += b;
+        }
+        if let Some(s) = t.screens.as_mut() {
+            s.tr.kept_at = (from_ring > 0).then_some(want);
+        }
+        if verbose {
+            // the barrier's own line, so a reader of steps reads both alike; every tile shows `want`
+            // by construction
+            println!(
+                "blik: clip transport step: spread 0 frames, {} ms, frame {want}, kept: {from_ring} \
+                 tiles from the ring, {} us",
+                t0.elapsed().as_millis(),
+                t0.elapsed().as_micros()
+            );
+            ring_line(kept, bytes, budget);
+        }
+        true
+    }
+
+    /// Start an op: every core paused and its own frame shown again, the barrier armed; `want` None =
+    /// a pause's snap.
     pub(crate) fn clip_op_start(
         &mut self,
         name: &'static str,
@@ -243,9 +316,11 @@ impl App {
             if tile.clip.is_none() {
                 continue;
             }
-            if let Some(v) = tile.video.as_ref() {
+            if let Some(v) = tile.video.as_mut() {
                 v.set_soon("pause", "yes");
+                v.show_live();
             }
+            tile.sync.count = None;
             tile.sync.inflight = None;
             tile.sync.drawn_since_op = false;
             tile.sync.drops_at_op = tile.sync.drops.total;
@@ -254,6 +329,7 @@ impl App {
             return;
         };
         s.tr.playing = resume;
+        s.tr.kept_at = None;
         let now = Instant::now();
         s.tr.op = Some(Barrier {
             name,
@@ -269,7 +345,12 @@ impl App {
     pub(crate) fn clip_leave(&self) -> Option<Leave> {
         let s = self.video_tiles.as_ref()?.screens.as_ref()?;
         let (_, pos, last) = self.clip_ref()?;
-        let frame = s.tr.op.as_ref().and_then(|b| b.want).or(pos)?;
+        let frame =
+            s.tr.op
+                .as_ref()
+                .and_then(|b| b.want)
+                .or(s.tr.kept_at)
+                .or(pos)?;
         Some(Leave {
             frame,
             ended: last.is_some_and(|l| frame >= l) && s.tr.ab == AbLoop::Whole && !s.tr.playing,
@@ -286,6 +367,7 @@ impl App {
             return;
         }
         let verbose = self.verbose;
+        let budget = self.tiles_cfg.clip_back_frames_mib;
         let Some((fps, ref_pos, last)) = self.clip_ref() else {
             ctx.request_repaint_after(Duration::from_millis(20));
             return;
@@ -293,6 +375,7 @@ impl App {
         let Some(t) = self.video_tiles.as_mut() else {
             return;
         };
+        let clips = t.tiles.iter().filter(|x| x.clip.is_some()).count();
         // what each core drew this frame, and an HDR file's decoder (D-292)
         for tile in &mut t.tiles {
             if tile.clip.is_none() {
@@ -301,10 +384,34 @@ impl App {
             let Some(v) = tile.video.as_mut() else {
                 continue;
             };
+            v.ring_fit(budget, clips);
             let pos = pos_of(v, &tile.sync, fps);
             if v.take_drawn() && !v.seeking() && pos.is_some() {
                 tile.sync.drawn = pos;
                 tile.sync.drawn_since_op = true;
+            }
+            if let Some(d) = v.drops() {
+                tile.sync.drops.read(d);
+            }
+            // D-311: while playing, each new frame counts on from the last barrier's frame, kept while
+            // the count holds against `time-pos` and the drops
+            if v.take_new_frame() {
+                if let Some(n) = tile.sync.count {
+                    let since = tile.sync.drops.total - tile.sync.drops_at_count;
+                    if cs::count_holds(n + 1, pos, since) {
+                        v.keep(n + 1);
+                        tile.sync.count = Some(n + 1);
+                    } else {
+                        tile.sync.count = None;
+                        if verbose {
+                            println!(
+                                "blik: clip tile {} ring count stopped after frame {n} (time-pos {pos:?}, \
+                                 {since} drops)",
+                                tile.n
+                            );
+                        }
+                    }
+                }
             }
             if !tile.sync.ready && pos.is_some() {
                 let path = tile.files.first().cloned();
@@ -331,6 +438,24 @@ impl App {
             return;
         };
         let Some(b) = s.tr.op.as_mut() else {
+            // T-266: a tile that lost the frame shown from the rings (a zoom, a new size) walks there
+            if let Some(k) = s.tr.kept_at {
+                let lost = t.tiles.iter().filter(|x| x.clip.is_some()).find(|x| {
+                    x.video
+                        .as_ref()
+                        .is_some_and(|v| v.showing_kept() != Some(k) && x.sync.drawn != Some(k))
+                });
+                if let Some(x) = lost {
+                    if verbose {
+                        println!(
+                            "blik: clip transport: tile {} lost kept frame {k} (drawn {:?})",
+                            x.n, x.sync.drawn
+                        );
+                    }
+                    self.clip_op_start("step", Some(k), 0, false);
+                }
+                return;
+            }
             // playing: the loop wraps every tile at B through the barrier
             if s.tr.playing {
                 if let (Some(at), Some(last)) = (ref_pos, last) {
@@ -443,6 +568,15 @@ impl App {
                 tile.sync.drops.read(d);
             }
             drops.push(tile.sync.drops.total - tile.sync.drops_at_op);
+            // T-266 (D-311): the frame a barrier met is on screen by construction: kept under its
+            // number, and the count while playing goes on from it
+            if all {
+                if let Some(v) = tile.video.as_mut() {
+                    v.keep(want);
+                }
+                tile.sync.count = Some(want);
+                tile.sync.drops_at_count = tile.sync.drops.total;
+            }
         }
         if resume {
             for tile in &t.tiles {
@@ -462,8 +596,23 @@ impl App {
             );
             let d: Vec<String> = drops.iter().map(i64::to_string).collect();
             println!("blik: clip drops {name}: {}", d.join(" "));
+            let (kept, bytes) = t
+                .tiles
+                .iter()
+                .filter(|x| x.clip.is_some())
+                .filter_map(|x| x.video.as_ref().map(crate::video::Video::ring_use))
+                .fold((0, 0), |(k, b), (k2, b2)| (k + k2, b + b2));
+            ring_line(kept, bytes, budget);
         }
     }
+}
+
+/// T-266: the kept frames of every clip tile and their video memory against the budget (`--verbose`).
+fn ring_line(kept: usize, bytes: u64, budget_mib: usize) {
+    println!(
+        "blik: clip ring {kept} frames, {bytes} bytes of {} bytes",
+        budget_mib as u64 * 1024 * 1024
+    );
 }
 
 #[cfg(feature = "ipc")]
@@ -475,11 +624,32 @@ impl App {
         line: &str,
         parsed: &Result<blik_core::ipc::IpcCommand, String>,
     ) -> Option<Result<serde_json::Value, String>> {
-        use blik_core::ipc::{IpcCommand, SetProp};
+        use blik_core::ipc::{IpcCommand, Prop, SetProp, ERR_UNAVAILABLE};
         if !self.clip_transport_on() {
             return None;
         }
         let op = match parsed {
+            // the screen's position, the reference's, a frame shown from the rings included (T-266);
+            // the focused tile's core would answer its own, which a kept frame leaves elsewhere
+            Ok(IpcCommand::Get(Prop::Other(n))) if n == "time-pos" => {
+                let string = serde_json::from_str::<serde_json::Value>(line)
+                    .ok()
+                    .and_then(|v| {
+                        Some(v.get("command")?.get(0)?.as_str()? == "get_property_string")
+                    })
+                    .unwrap_or(false);
+                return Some(
+                    self.clip_time_pos()
+                        .map(|secs| {
+                            if string {
+                                serde_json::json!(format!("{secs:.6}"))
+                            } else {
+                                serde_json::json!(secs)
+                            }
+                        })
+                        .ok_or_else(|| ERR_UNAVAILABLE.to_string()),
+                );
+            }
             Ok(IpcCommand::Set(SetProp::Pause(p))) => Op::Pause(*p),
             Ok(IpcCommand::CyclePause) => Op::Toggle,
             Ok(_) => return None,

@@ -75,12 +75,14 @@ impl Tiles {
             };
             let stamp = Some((gen, fit.round() as i32));
             let tile = &mut self.tiles[i];
-            let Some(v) = tile.video.as_ref() else {
+            let Some(v) = tile.video.as_mut() else {
                 continue;
             };
             if tile.view_applied == stamp {
                 continue;
             }
+            // the kept frames were drawn at the old zoom and pan (T-266)
+            v.ring_clear();
             // zoomed, a smaller tile zooms further: every tile at the reference's pixel scale
             let z = if zoom == 0.0 {
                 0.0

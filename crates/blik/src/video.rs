@@ -29,6 +29,8 @@ use std::sync::Mutex;
 
 use blik_core::DecodeError;
 
+mod ring;
+
 /// The libmpv calls blik makes, from /usr/include/mpv/{client,render,render_gl}.h (mpv 0.41,
 /// libmpv.so.2; D-182).
 mod ffi {
@@ -122,7 +124,9 @@ mod ffi {
     pub const FORMAT_DOUBLE_OBSERVE: c_int = 5;
     pub const EVENT_PROPERTY_CHANGE: c_int = 22;
     pub const PARAM_NEXT_FRAME_INFO: c_int = 11;
+    pub const FRAME_INFO_PRESENT: u64 = 1;
     pub const FRAME_INFO_REDRAW: u64 = 1 << 1;
+    pub const FRAME_INFO_REPEAT: u64 = 1 << 2;
     #[repr(C)]
     pub struct mpv_render_frame_info {
         pub flags: u64,
@@ -1031,6 +1035,11 @@ pub struct Video {
     had_frame: bool,
     /// T-264: `frame` calls since the last `load`; the first `START_LINES` print under `--verbose`.
     passes: u32,
+    /// T-266 (D-308): a clip tile's kept frames; None elsewhere and with no budget.
+    ring: Option<ring::Ring>,
+    /// T-266 (D-311): the last render drew a new video frame (libmpv's next-frame info: present,
+    /// not a redraw, not a repeat), since `take_new_frame`.
+    new_frame_drawn: bool,
 }
 
 /// T-256: what a core's texture needs before libmpv draws into it at `size`.
@@ -1483,6 +1492,8 @@ impl Video {
             redraw: false,
             had_frame: false,
             passes: 0,
+            ring: None,
+            new_frame_drawn: false,
         })
     }
 
@@ -1627,6 +1638,86 @@ impl Video {
     /// frame on screen is the one the position names).
     pub fn redraw(&mut self) {
         self.redraw = true;
+    }
+
+    /// T-266 (D-311): whether a render since the last call drew a new video frame.
+    pub fn take_new_frame(&mut self) -> bool {
+        std::mem::take(&mut self.new_frame_drawn)
+    }
+
+    /// T-266 (D-308): keep this clip tile's share of `budget_mib` over `tiles` as frames at its
+    /// target's size; a new share or size starts an empty ring, 0 frames none. On the GL context.
+    pub fn ring_fit(&mut self, budget_mib: usize, tiles: usize) {
+        let Some(size) = self.target.as_ref().map(|t| t.size) else {
+            return;
+        };
+        let frames = blik_core::clip_screens::ring_frames(budget_mib, tiles, size.0, size.1);
+        if self.ring.as_ref().is_some_and(|r| r.fits(frames, size)) {
+            return;
+        }
+        if let Some(mut old) = self.ring.take() {
+            if old.showing.is_some() {
+                self.redraw = true;
+            }
+            old.free(&self.gl);
+        }
+        if self.verbose {
+            println!(
+                "blik: clip ring made: {frames} frames at {}x{} ({budget_mib} MiB over {tiles} tiles)",
+                size.0, size.1
+            );
+        }
+        self.ring = (frames > 0).then(|| ring::Ring::new(frames, size));
+    }
+
+    /// T-266 (D-311): copy the frame in the target now into the ring as `frame`.
+    pub fn keep(&mut self, frame: i64) {
+        if let (Some(r), Some(t)) = (self.ring.as_mut(), self.target.as_ref()) {
+            if r.showing.is_none() {
+                r.keep(&self.gl, t.fbo, frame);
+            }
+        }
+    }
+
+    /// The ring holds `frame`.
+    pub fn kept(&self, frame: i64) -> bool {
+        self.ring.as_ref().is_some_and(|r| r.has(frame))
+    }
+
+    /// Show the kept `frame` in place of the core's own (the core held from drawing over it until
+    /// `show_live`); false when it is not kept.
+    pub fn show_kept(&mut self, frame: i64) -> bool {
+        match (self.ring.as_mut(), self.target.as_ref()) {
+            (Some(r), Some(t)) => r.show(&self.gl, t.fbo, frame),
+            _ => false,
+        }
+    }
+
+    /// The core's own frame again, drawn at the next `frame`.
+    pub fn show_live(&mut self) {
+        if let Some(r) = self.ring.as_mut() {
+            if r.showing.take().is_some() {
+                self.redraw = true;
+            }
+        }
+    }
+
+    /// Nothing kept any longer (a zoom, a pan, a new file); the core's own frame shown.
+    pub fn ring_clear(&mut self) {
+        self.show_live();
+        if let Some(r) = self.ring.as_mut() {
+            r.clear();
+        }
+    }
+
+    /// The kept frame shown in place of the core's own, if any.
+    pub fn showing_kept(&self) -> Option<i64> {
+        self.ring.as_ref().and_then(|r| r.showing)
+    }
+
+    /// The kept frames and the video memory their slots take.
+    pub fn ring_use(&self) -> (usize, u64) {
+        self.ring.as_ref().map_or((0, 0), |r| (r.kept(), r.bytes()))
     }
 
     /// `seeking` as the event thread heard it (T-192). Read after `seek_starts`: a count that went up
@@ -1937,6 +2028,30 @@ impl Video {
             new_frame = flags & ffi::UPDATE_FRAME != 0;
             draw |= new_frame;
         }
+        // T-266 (D-311): whether this render is a new video frame, not a redraw or a repeat
+        let video_frame = new_frame && {
+            let f = next_frame_flags(self.rc);
+            f & ffi::FRAME_INFO_PRESENT != 0
+                && f & (ffi::FRAME_INFO_REDRAW | ffi::FRAME_INFO_REPEAT) == 0
+        };
+        if let Some(r) = self.ring.as_mut() {
+            // a new size holds none of the kept copies; a new video frame is never hidden
+            if fresh || video_frame {
+                if let (Some(k), true) = (r.showing.take(), self.verbose) {
+                    let why = if fresh {
+                        "a new target"
+                    } else {
+                        "a new video frame"
+                    };
+                    println!("blik: clip ring let go of frame {k}: {why}");
+                }
+            }
+            if r.showing.is_some() {
+                // a kept frame is in the target: no draw over it (a redraw request never blocks
+                // libmpv's vo, vo_libmpv.c:527-528)
+                draw = false;
+            }
+        }
         // T-264: the first passes after a load, whether an update was pending and a render ran
         if self.verbose && self.passes < START_LINES {
             println!(
@@ -1981,6 +2096,7 @@ impl Video {
                 self.note_lit(fbo, size);
                 self.drawn = true;
                 self.had_frame |= new_frame;
+                self.new_frame_drawn |= video_frame;
             }
             // SAFETY: back to eframe's own framebuffer
             unsafe { self.gl.bind_framebuffer(glow::FRAMEBUFFER, None) };
@@ -2192,6 +2308,9 @@ impl Video {
             unsafe { ffi::mpv_render_context_free(self.rc) };
             self.rc = std::ptr::null_mut();
         }
+        if let Some(mut r) = self.ring.take() {
+            r.free(&self.gl);
+        }
         if let Some(t) = self.target.take() {
             // our own framebuffer; the texture is eframe's since it was registered, and eframe
             // 0.36.2 has no call to free one: its storage shrinks to one pixel, so a closed tile
@@ -2311,6 +2430,25 @@ fn command(h: *mut ffi::mpv_handle, args: &[&str]) -> i32 {
     ptrs.push(std::ptr::null());
     // SAFETY: valid handle; a NULL-terminated array of NUL-terminated strings alive through the call
     unsafe { ffi::mpv_command(h, ptrs.as_mut_ptr()) }
+}
+
+/// libmpv's flags for the frame the renderer has next (`mpv_render_frame_info`), 0 on a failure.
+fn next_frame_flags(rc: *mut ffi::mpv_render_context) -> u64 {
+    let mut info = ffi::mpv_render_frame_info {
+        flags: 0,
+        target_time: 0,
+    };
+    let param = ffi::mpv_render_param {
+        type_: ffi::PARAM_NEXT_FRAME_INFO,
+        data: (&mut info as *mut ffi::mpv_render_frame_info).cast(),
+    };
+    // SAFETY: a live render context; `info` outlives the call
+    let r = unsafe { ffi::mpv_render_context_get_info(rc, param) };
+    if r < 0 {
+        0
+    } else {
+        info.flags
+    }
 }
 
 fn set(h: *mut ffi::mpv_handle, name: &str, value: &str) -> i32 {
