@@ -22,14 +22,17 @@ waits for Enter at the GUI steps, and logs everything to `hNN.log`, which the LL
 Report back "done", plus anything that looked wrong.
 
 ## Run now
-- **H-136** (2026-11-13, T-264, T-266) Install blik 0.6.94 and run its script. 0.6.94 answers every
-  socket request a media library organizer makes of a video off blik's window thread (a video under a media library organizer starts at
-  once, not after 0.2-0.6 s), and the clip compare keeps the frames it drew, so `,` back to one
-  of them comes at once. The script checks the version, asks whether a media library organizer still controls blik as
-  before, then opens two frame-numbered clips: Space, five `.`, five `,`, play, stop, five `,`.
-  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.94-1-x86_64.pkg.tar.zst`
-  2. `cd ~/playground/claude/image_viewer_organizator && sh h136.sh`
-  Report back: "done" (h136.log holds the answers and the counts).
+- **H-137** (2026-11-13, T-269) Install blik 0.6.95, then play a media library organizer as usual while its script waits.
+  a media library organizer's tile showed rectangles on black after next / previous on 0.6.94, in some plays; the session
+  could not make it happen headless (270 switches between H.264 and AV1 files, all lit). 0.6.95
+  writes two more kinds of numbers into the tile log a media library organizer keeps: how lit each file's picture is 1 s
+  and 5 s after it starts, and a `render gap` line when blik stopped drawing the tile for 0.2 s or
+  more while it played. The script checks the version, waits while you play about 10 plays (or until
+  one breaks), asks whether one broke and roughly when, and counts the new lines in the logs.
+  1. `sudo pacman -U ~/playground/claude/image_viewer_organizator/dist/blik-0.6.95-1-x86_64.pkg.tar.zst`
+  2. `cd ~/playground/claude/image_viewer_organizator && sh h137.sh`
+  Report back: "done" (h137.log holds the answers and the counts; the session reads the tile logs
+  through its digest, numbers only).
 - **H-109** (2026-11-07, D-250; T-187 done) Post the winit issue about the slow key repeat: a
   held arrow steps about 20 a second on a 60 Hz screen instead of sway's 25, because winit
   counts each repeat from when its timer was served, about once a refresh (B-60). The text is
