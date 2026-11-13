@@ -3132,13 +3132,37 @@ def collagevideo_part(rig, kb, ptr):
                 # all lit to every new core's first frame no sample is dark
                 seen = []
 
-                def firsts(n0=n0, started=started, seen=seen):
+                def live(n0=n0):
+                    """The cores started after the key whose last line is still `plays`: a core the page turn
+                    started and stopped before it drew (its cell no longer playing) has no first frame to
+                    wait for (desktop p7, p9, p11: 7 cores started on Backspace, 6 play)."""
+                    last = {}
+                    for x in b.out[n0:]:
+                        if m := re.match(r"blik: collage cell (plays|stop) (\S+)", x):
+                            last[m.group(2)] = m.group(1)
+                    return {i for i, s in last.items() if s == "plays"}
+
+                def firsts(n0=n0, seen=seen):
                     seen.append(lowest())
-                    return all(f"blik: collage cell first frame {i}" in b.out[n0:] for i in started)
+                    return all(f"blik: collage cell first frame {i}" in b.out[n0:] for i in live(n0))
 
                 came = wait_for(firsts, 10.0)
+                dropped = [i for i in started if i not in live(n0)
+                           and f"blik: collage cell first frame {i}" not in b.out[n0:]]
+                if dropped:
+                    # T-281: the order of the starts, stops and the layout's cursor after the key
+                    order = []
+                    for x in b.out[n0:]:
+                        if m := re.match(r"blik: collage cell (plays|stop) (\S+)(?: at (\d+))?", x):
+                            order.append(f"{m.group(1)} {m.group(2)}" + (f"@{m.group(3)}" if m.group(3) else ""))
+                        elif x.startswith("blik: collage ") and " cells cursor " in x:
+                            order.append("layout " + x.split(" cells ", 1)[0].rsplit(" ", 1)[1] + " cells cursor "
+                                         + x.split(" cells cursor ", 1)[1].split(":", 1)[0])
+                    print(f"NOTE  collagevideo: {k} started {len(started)} cores, {len(dropped)} stopped before "
+                          f"its first frame: {order[:24]}", flush=True)
                 gap[k] = (min((v for v in seen if v is not None), default=None), len(seen),
-                          f"{len(started)} new cores" + ("" if came else ", a first frame missing"))
+                          f"{len(started)} new cores" + (f", {len(dropped)} stopped before a frame" if dropped
+                                                         else "") + ("" if came else ", a first frame missing"))
         check("-, space, Backspace, + and v while playing: every playing cell at least 90 % lit within 1 s",
               all(v is not None and v >= 0.9 for v in worst.values()), (worst, took, late) if late else (worst, took))
         check("a cell whose core starts shows its still until the core's first frame, never dark (T-277)",
