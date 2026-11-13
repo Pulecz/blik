@@ -3701,7 +3701,9 @@ def onetile_part(rig, kb):
     lit_clip(wide, "1280x720", "hevc", secs=2)
     mpvdir = folder / "mpv"
     mpvdir.mkdir()
-    (mpvdir / "mpv.conf").write_text("[a media library organizer]\nhwdec=vaapi\n")
+    # ONETILE_HWDEC=no takes libmpv's vaapi interop out of the trigger (T-258), as CHURN_HWDEC does for
+    # tilechurn; a media library organizer's profile is vaapi, and a profile's hwdec wins over blik's own option
+    (mpvdir / "mpv.conf").write_text(f"[a media library organizer]\nhwdec={os.environ.get('ONETILE_HWDEC', 'vaapi')}\n")
     cfg = str(config("onetile"))
     flags = ["--tile-sound=all", "--image-display-duration=inf", "--keys=mpv", "--config", cfg,
              f"--mpv-config={mpvdir}", "--mpv-profile=a media library organizer"]
