@@ -127,6 +127,9 @@ both kinds, the first frame median view 0.030 s, plain 0.081 s, CPU view 7.9 %, 
   the map), and there the log still shows "stuck" 200 ms after `VO:` with no undrawn take, plus a
   second one at 0.45 s: the window draws no frame yet, so there is nothing to take with. That
   reading is UNVERIFIED, and those runs are not timed.
+- The release's suites on 0.6.92's package binary (sha256 d503b973c378c68f..., installed-test's pick
+  by area, 4 rigs, 12:01): chrome 33/33 (15 s), dialog 31/31 (31 s), video 394/394 (150 s of 160).
+  The tag waits on the owner's h135 (H-135).
 - Open tasks after this entry: 18 (T-256 waits on H-135; T-258 opened; T-144 parked).
 
 ## How to verify
