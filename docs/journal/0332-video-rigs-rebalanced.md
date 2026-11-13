@@ -76,15 +76,33 @@ Three full runs on the 0.6.96 binary passed the view tile check; the T-277 check
 must (0.6.96 logs no first frame line).
 
 ## The FAIL on testpc: a view tile's collage cell in a 3:2 cell (T-278)
-`w` in a view tile with a clip opens a collage with one cell, which plays the clip; the check
-waits up to 4.5 s for that cell 90 % lit. Both FAILs read 0.856 lit in a 1353x902 cell, which is
-the layout's 3:2 for a shape it does not know yet, and the cell's core had logged its first frame.
-So the core drew, but its 16:9 shape (`video-params/aspect`) did not reach the layout in 4.5 s, and
-a 16:9 frame letterboxed in a 3:2 cell leaves about 15 % dark. Not seen with collagevideo alone on
-testpc (3 of 3 PASS), nor in the three 0.6.96 runs. Whether T-277's change bears on it is
-UNVERIFIED: its gate decides which texture a cell paints, not the shape the layout reads. The
-check now prints the layout's last lines and the window's frames after the cell started (c5dff36);
-T-278 (S) waits on its next FAIL to place it.
+`w` in a view tile with a clip opens a collage of two cells, a photo and the clip, which plays.
+The check waited for the clip's cell 90 % lit, then took one more shot and judged that. Both full
+run FAILs read 0.856 lit in a 1353x902 cell, the layout's 3:2 for a shape it does not know yet, with
+the cell's first frame logged. The first reading here (2ee01f6: the core's 16:9 never reached the
+layout) was wrong; the check's detail, widened twice (c5dff36, 2a599ea, 01c5b24: the layout's last
+lines, the window's frame lines, the core's passes), placed it in 11 more testpc video suite runs:
+- the layout's last line had the 16:9 cell (1539,309,1461,822): the shape did reach it;
+- the window's frame lines ran from 110 ms to 8-23 ms before the check, in every run: the window
+  painted throughout, and the wait had met its condition at its first shot;
+- the check's rect comes from `blik: collage playing`, printed before the paint from the last
+  pass's layout, so it is one pass older than the layout's own line.
+
+So: the cell opens at 3:2 (no still knows the clip's shape when the collage opens), is lit
+there at once, and takes the core's 16:9 a pass or more after its first frame. A shot taken
+across that reshape measured the old 3:2 rect over the new 16:9 cell, whose gaps above and
+below are dark: 0.856 (the 40 px rows above and below alone make 0.911; the other 5 % is
+UNVERIFIED, the shot may have caught the pass that drew the old texture into the new cell).
+The PASS runs read either rect at 1.0 lit. blik drew the cell right; the check raced its
+reshape. 4 FAILs in 11 testpc runs on 0.6.97, none in 3 on 0.6.96: T-277 starts the cell's
+texture at the core's first frame, nearer the shape's arrival, which moves the race's odds,
+not blik's picture. The check now waits until the playing rect is in the layout's last line
+at the clip's shape (ffprobe's width / height, within 2 %), measures that rect, and checks
+it is still the layout's after the shot (578cc0f); its name says so: `w in a view tile with
+a clip: its collage cell plays at the clip's shape, lit`. A parse slip in it (the layout
+line split at its first colon) crashed the part in testpc runs 12-13 and desktop's p2-p3;
+fixed in 8024f37. testpc's video suite runs 14-18 on the 0.6.97 package then PASSed the
+check five in a row (T-278 done).
 
 ## The budgets
 D-314: after three green runs in a row, each suite's longest + 25 %, rounded up; desktop's video
