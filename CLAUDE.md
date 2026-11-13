@@ -348,7 +348,8 @@ Video lists as view tiles (T-255, D-304, journal 0315: 32 ms to the first frame 
 `view-tile-videos` for a media library organizer; the grid part alone (T-250, D-303) = 0.6.91.
 T-256 placed (journal 0316, D-305): the 200 ms start was mpv's core waiting for its first frame shown
 while blik waited for the shape (a frame taken undrawn: 0.077 s against 0.278 s); the black tiles a
-plain tile's texture resized in place before libmpv's first frame (now a new one); the rest is T-258.
+plain tile's texture resized in place before libmpv's first frame (now a new one); the rest is T-258
+= 0.6.92 TAGGED (H-135: 4 of 4 plays fine).
 
 ## Self-test (before the first edit of a session)
 Answer from the docs, not from memory; a miss means re-read, not edit.

@@ -10,7 +10,8 @@
   tile lit in `onetile` (N=20), `arustiles`, `tilechurn`; `onetile`'s first frame on the screen at
   most 50 ms after the view tiles' (0.032 s, journal 0315); the order check replaced by a check on
   the named cause; (c) the owner's hNN on the package: 4 of 4 plays fine.
-- **Status:** (a) and (b) done here; (c) is H-135 on 0.6.92.
+- **Status:** done; (c) the owner's h135 on 0.6.92: 4 of 4 plays fine.
+- **Tag:** v0.6.92
 
 > Plain English for an owner who does not read Rust fluently. The WHY and the idioms; the diff is
 > the commit's.
@@ -129,8 +130,12 @@ both kinds, the first frame median view 0.030 s, plain 0.081 s, CPU view 7.9 %, 
   reading is UNVERIFIED, and those runs are not timed.
 - The release's suites on 0.6.92's package binary (sha256 d503b973c378c68f..., installed-test's pick
   by area, 4 rigs, 12:01): chrome 33/33 (15 s), dialog 31/31 (31 s), video 394/394 (150 s of 160).
-  The tag waits on the owner's h135 (H-135).
-- Open tasks after this entry: 18 (T-256 waits on H-135; T-258 opened; T-144 parked).
+- The owner's h135 on the installed package (/usr/bin/blik sha256 d503b973c378c68f...): 4 of 4 plays
+  fine. Play 1 started three tiles; the later plays started none (a media library organizer kept the play). The digest
+  shows the undrawn take in the first tile and the new-texture path in the second, both lit 1.00
+  after; one tile's single sample read 0.00 at 5.9 s, which a dark scene also reads (the owner saw
+  every play fine). The many "stuck" lines come at 22-23 s, when the play closed.
+- Open tasks after this entry: 17 (T-256 done; T-258 opened; T-144 parked).
 
 ## How to verify
 ```
